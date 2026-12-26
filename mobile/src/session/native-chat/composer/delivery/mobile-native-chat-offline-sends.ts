@@ -1,105 +1,51 @@
-import { useSyncExternalStore } from 'react'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
-import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
-import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
-import { saveMobileNativeChatDraft } from '../drafts/mobile-native-chat-draft-persistence'
+import {
+  currentMobileNativeChatOfflineSendSeq,
+  readMobileNativeChatOfflineSends,
+  updateMobileNativeChatOfflineQueue,
+  type MobileNativeChatOfflineSend
+} from './mobile-native-chat-offline-queue'
+import { restoredMobileNativeChatReply } from './mobile-native-chat-offline-replies'
 import {
   restoredFiles,
   restoredImages,
-  savedMobileNativeChatFiles
-} from './mobile-native-chat-in-flight-sends'
-import type {
-  MobileNativeChatInFlightSend,
-  MobileNativeChatSavedQueuedSend
+  savedMobileNativeChatFiles,
+  type MobileNativeChatInFlightSend,
+  type MobileNativeChatSavedQueuedSend
 } from '../drafts/mobile-native-chat-saved-drafts'
-import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
 
-/** A message sent while the desktop was out: it waits on the phone and never sat in the composer. */
-export type MobileNativeChatOfflineSend = {
-  readonly id: string
-  /** Send order, kept so messages that come back late line up as they were sent. */
-  readonly seq: number
-  readonly text: string
-  readonly alternate?: true
-  readonly goal?: true
-  readonly images: readonly PendingNativeChatImage[]
-  readonly files: readonly PendingNativeChatFile[]
-  readonly skills: readonly AgentJournalSkillRef[]
-  readonly skillOrigin: string | null
-  readonly targetSelection?: StructuredAgentSessionTargetSelection
-  /** Set once it may only go on a tap: its send didn't go through, or Orca closed before it went. */
-  readonly paused?: 'failed' | 'closed'
-  /** On its way: it keeps its place until the send settles, but takes no new action. */
-  readonly sending?: true
-  readonly editKey?: string
-}
-
-const NO_SENDS: readonly MobileNativeChatOfflineSend[] = []
-const queues = new Map<string, readonly MobileNativeChatOfflineSend[]>()
-const listeners = createListenerSet()
-let nextSeq = 0
-
-function write(
-  scope: string,
-  update: (
-    current: readonly MobileNativeChatOfflineSend[]
-  ) => readonly MobileNativeChatOfflineSend[],
-  persist = true
-): void {
-  const current = queues.get(scope) ?? NO_SENDS
-  const next = update(current)
-  if (next === current) {
-    return
-  }
-  if (next.length === 0) {
-    queues.delete(scope)
-  } else {
-    queues.set(scope, next)
-  }
-  listeners.notify()
-  // Saved with the tab's chat draft, so a message queued before a kill comes back.
-  if (persist) {
-    saveMobileNativeChatDraft(scope, 'immediate')
-  }
-}
-
-export function mobileNativeChatOfflineSendScopes(): string[] {
-  return [...queues.keys()]
-}
-
-export function readMobileNativeChatOfflineSends(
-  scope: string | null
-): readonly MobileNativeChatOfflineSend[] {
-  return scope ? (queues.get(scope) ?? NO_SENDS) : NO_SENDS
-}
-
-export function queueMobileNativeChatOfflineSend(
-  scope: string,
-  send: Omit<MobileNativeChatOfflineSend, 'id' | 'seq' | 'editKey'>
-): void {
-  write(scope, (current) => [...current, { ...send, id: createUuidV4(), seq: nextSeq++ }])
-}
+export {
+  mobileNativeChatOfflineSendScopes,
+  queueMobileNativeChatOfflineSend,
+  readMobileNativeChatOfflineSends,
+  useMobileNativeChatOfflineSends,
+  type MobileNativeChatOfflineSend
+} from './mobile-native-chat-offline-queue'
+export {
+  queueReturnedMobileNativeChatReply,
+  settleAcceptedMobileNativeChatReplies
+} from './mobile-native-chat-offline-replies'
 
 export function removeMobileNativeChatOfflineSends(scope: string, ids: readonly string[]): void {
   const removed = new Set(ids)
-  write(scope, (current) =>
+  updateMobileNativeChatOfflineQueue(scope, (current) =>
     current.some((send) => removed.has(send.id))
       ? current.filter((send) => !removed.has(send.id))
       : current
   )
 }
 
-/** Puts a send that didn't go back, paused, in its original place: the ones after it wait behind it. */
 export function returnMobileNativeChatOfflineSend(
   scope: string,
   send: MobileNativeChatOfflineSend
 ): void {
-  write(scope, (current) => {
+  updateMobileNativeChatOfflineQueue(scope, (current) => {
     const rest = current.filter((queued) => queued.id !== send.id)
     const at = rest.findIndex((queued) => queued.seq > send.seq)
-    const returned = { ...send, paused: 'failed' as const }
+    const returned = {
+      ...send,
+      paused: send.sessionId ? ('unconfirmed' as const) : ('failed' as const)
+    }
     return at === -1 ? [...rest, returned] : [...rest.slice(0, at), returned, ...rest.slice(at)]
   })
 }
@@ -115,7 +61,8 @@ export function returnMobileNativeChatInFlightToOfflineQueue(
     files,
     targetSelection,
     alternate,
-    goal
+    goal,
+    replySourceMessageId
   }: MobileNativeChatInFlightSend
 ): boolean {
   if (!targetSelection && !alternate && !goal) {
@@ -132,6 +79,7 @@ export function returnMobileNativeChatInFlightToOfflineQueue(
       images: restoredImages(images),
       files: restoredFiles(files),
       ...(targetSelection ? { targetSelection } : {}),
+      ...(replySourceMessageId ? { replySourceMessageId } : {}),
       ...(alternate ? { alternate } : {}),
       ...(goal ? { goal } : {})
     })
@@ -150,8 +98,18 @@ export function savedMobileNativeChatOfflineSends(
       : [
           {
             text: send.text,
+            seq: send.seq,
+            ...(send.sessionId ? { sessionId: send.sessionId } : {}),
+            ...(send.clientMessageId ? { clientMessageId: send.clientMessageId } : {}),
+            ...(send.priorClientMessageIds
+              ? { priorClientMessageIds: send.priorClientMessageIds }
+              : {}),
+            ...(send.paused === 'unconfirmed' ? { unconfirmed: true as const } : {}),
             ...(send.alternate ? { alternate: true as const } : {}),
             ...(send.goal ? { goal: true as const } : {}),
+            ...(send.replySourceMessageId
+              ? { replySourceMessageId: send.replySourceMessageId }
+              : {}),
             skills: send.skills,
             skillOrigin: send.skillOrigin,
             images: send.images.map(({ path }) => ({ path })),
@@ -162,6 +120,18 @@ export function savedMobileNativeChatOfflineSends(
   )
 }
 
+export function canBeginMobileNativeChatOfflineSend(
+  current: readonly MobileNativeChatOfflineSend[],
+  queued: MobileNativeChatOfflineSend
+): boolean {
+  return !current.some(
+    (send) =>
+      (send.sending &&
+        (!send.sessionId || !queued.sessionId || send.sessionId === queued.sessionId)) ||
+      (send.sessionId && send.sessionId === queued.sessionId && send.seq < queued.seq)
+  )
+}
+
 export function beginMobileNativeChatOfflineEdit(
   scope: string,
   id: string,
@@ -169,10 +139,16 @@ export function beginMobileNativeChatOfflineEdit(
 ): MobileNativeChatOfflineSend | undefined {
   const sends = readMobileNativeChatOfflineSends(scope)
   const queued = sends.find((send) => send.id === id)
-  if (!queued || queued.sending || queued.goal || sends.some((send) => send.editKey)) {
+  if (
+    !queued ||
+    queued.sending ||
+    queued.goal ||
+    queued.sessionId ||
+    sends.some((send) => send.editKey)
+  ) {
     return undefined
   }
-  write(
+  updateMobileNativeChatOfflineQueue(
     scope,
     (current) => current.map((send) => (send === queued ? { ...send, editKey } : send)),
     false
@@ -195,7 +171,7 @@ export function finishMobileNativeChatOfflineEdit(
     return false
   }
   const { editKey: _editKey, ...send } = queued
-  write(
+  updateMobileNativeChatOfflineQueue(
     scope,
     (current) => current.map((row) => (row === queued ? { ...send, ...body } : row)),
     body !== undefined
@@ -213,12 +189,12 @@ export function beginMobileNativeChatOfflineSend(
   if (
     !queued ||
     queued.editKey ||
-    (!manual && (queued.paused || sends[0] !== queued)) ||
-    sends.some((send) => send.sending)
+    (!manual && queued.paused) ||
+    !canBeginMobileNativeChatOfflineSend(sends, queued)
   ) {
     return undefined
   }
-  write(scope, (current) =>
+  updateMobileNativeChatOfflineQueue(scope, (current) =>
     current.map((send) => (send === queued ? { ...send, sending: true as const } : send))
   )
   return queued
@@ -226,35 +202,68 @@ export function beginMobileNativeChatOfflineSend(
 
 /** A sent message leaves; one that didn't go stays in its place, paused. */
 export function settleMobileNativeChatOfflineSend(scope: string, id: string, sent: boolean): void {
-  write(scope, (current) =>
+  updateMobileNativeChatOfflineQueue(scope, (current) =>
     sent
       ? current.filter((send) => send.id !== id)
-      : current.map(({ sending: _sending, ...send }) =>
-          send.id === id ? { ...send, paused: 'failed' as const } : send
-        )
+      : current.map((send) => {
+          if (send.id !== id) {
+            return send
+          }
+          const { sending: _sending, ...rest } = send
+          return { ...rest, paused: send.paused === 'unconfirmed' ? 'unconfirmed' : 'failed' }
+        })
   )
 }
 
 /** Messages saved before Orca closed come back paused: nothing goes out later without a tap. */
 export function restoreMobileNativeChatOfflineSends(
   scope: string,
-  saved: readonly MobileNativeChatSavedQueuedSend[]
+  saved: readonly MobileNativeChatSavedQueuedSend[],
+  inFlight: readonly MobileNativeChatInFlightSend[]
 ): void {
-  write(scope, (current) => {
-    if (saved.length === 0) {
+  updateMobileNativeChatOfflineQueue(scope, (current) => {
+    const replies = inFlight.filter(
+      (send) => send.reply && send.sessionId && !current.some((queued) => queued.id === send.id)
+    )
+    if (saved.length === 0 && replies.length === 0) {
       return current
     }
-    // Sent before anything queued while they loaded, so they go first.
-    const first = Math.min(nextSeq, ...current.map((send) => send.seq).filter(Number.isFinite))
-    const restored = saved.map((send, index) => ({
+    const restored: { send: MobileNativeChatOfflineSend; order: number }[] = replies.map(
+      (send, index) => {
+        const order = send.queueSequence ?? index - replies.length
+        return {
+          send: { ...restoredMobileNativeChatReply(send, 0), sending: true as const },
+          order
+        }
+      }
+    )
+    for (const [index, send] of saved.entries()) {
+      restored.push({
+        send: {
+          ...send,
+          images: restoredImages(send.images),
+          files: restoredFiles(send.files),
+          id: createUuidV4(),
+          seq: 0,
+          paused:
+            send.unconfirmed || (send.sessionId && send.seq === undefined)
+              ? 'unconfirmed'
+              : 'closed'
+        },
+        order: send.seq ?? Number.MAX_SAFE_INTEGER / 2 + index
+      })
+    }
+    restored.sort((left, right) => left.order - right.order)
+    // Restored messages go before anything queued while they loaded.
+    const first = Math.min(
+      currentMobileNativeChatOfflineSendSeq(),
+      ...current.map((send) => send.seq).filter(Number.isFinite)
+    )
+    const entries = restored.map(({ send }, index) => ({
       ...send,
-      images: restoredImages(send.images),
-      files: restoredFiles(send.files),
-      id: createUuidV4(),
-      seq: first - saved.length + index,
-      paused: 'closed' as const
+      seq: first - restored.length + index
     }))
-    return [...current, ...restored].sort((a, b) => a.seq - b.seq)
+    return [...entries, ...current].sort((left, right) => left.seq - right.seq)
   })
 }
 
@@ -262,26 +271,26 @@ export function restoreMobileNativeChatOfflineSends(
 export function moveMobileNativeChatOfflineSends(from: string, to: string): void {
   const moved = readMobileNativeChatOfflineSends(from)
   if (moved.length > 0) {
-    write(from, () => NO_SENDS)
-    write(to, (current) => [...current, ...moved].sort((a, b) => a.seq - b.seq))
+    updateMobileNativeChatOfflineQueue(from, () => [])
+    updateMobileNativeChatOfflineQueue(to, (current) =>
+      [...current, ...moved].sort((a, b) => a.seq - b.seq)
+    )
   }
 }
 
 /** A closed tab's queue goes with it, as its draft does. */
 export function dropMobileNativeChatOfflineSends(scope: string): void {
-  write(scope, () => NO_SENDS)
+  updateMobileNativeChatOfflineQueue(scope, () => [])
 }
 
-export function resumeMobileNativeChatOfflineSends(scope: string): void {
-  write(scope, (current) =>
-    current.some((send) => send.paused)
-      ? current.map(({ paused: _paused, ...send }) => send)
+export function resumeMobileNativeChatOfflineSends(scope: string, sessionId?: string | null): void {
+  const canResume = (send: MobileNativeChatOfflineSend) =>
+    send.paused &&
+    send.paused !== 'unconfirmed' &&
+    (!send.sessionId || send.sessionId === sessionId)
+  updateMobileNativeChatOfflineQueue(scope, (current) =>
+    current.some(canResume)
+      ? current.map((send) => (canResume(send) ? { ...send, paused: undefined } : send))
       : current
   )
-}
-
-export function useMobileNativeChatOfflineSends(
-  scope: string | null
-): readonly MobileNativeChatOfflineSend[] {
-  return useSyncExternalStore(listeners.subscribe, () => readMobileNativeChatOfflineSends(scope))
 }

@@ -38,6 +38,7 @@ import {
 } from '../delivery/mobile-native-chat-in-flight-sends'
 import {
   dropMobileNativeChatOfflineSends,
+  queueReturnedMobileNativeChatReply,
   returnMobileNativeChatInFlightToOfflineQueue
 } from '../delivery/mobile-native-chat-offline-sends'
 import {
@@ -200,15 +201,17 @@ export function clearMobileNativeChatDraftForSend(
   editGeneration: number,
   text: string,
   question: MobileNativeChatDraftQuestion = null
-): void {
+): boolean {
   const destination = typeof target === 'string' ? mobileNativeChatDraftDestination(target) : target
   if (!destination.active) {
-    return
+    return false
   }
   const current = readMobileNativeChatDraft(destination.scope, question)
-  if ((current?.editGeneration ?? 0) === editGeneration && (current?.text ?? '') === text) {
-    setMobileNativeChatDraftText(destination, '', 'set', question)
+  if ((current?.editGeneration ?? 0) !== editGeneration || (current?.text ?? '') !== text) {
+    return false
   }
+  setMobileNativeChatDraftText(destination, '', 'set', question)
+  return true
 }
 
 function retireTabText(scope: string): boolean {
@@ -224,7 +227,10 @@ function retireTabText(scope: string): boolean {
 }
 
 /** Puts an unconfirmed saved send back, chips included, then forgets it; true when it went to the box, not the queue. */
-export function returnMobileNativeChatInFlightSend(id: string): boolean {
+export function returnMobileNativeChatInFlightSend(
+  id: string,
+  paused: 'failed' | 'unconfirmed' = 'unconfirmed'
+): boolean {
   const entry = readMobileNativeChatInFlightSend(id)
   if (!entry) {
     return false
@@ -232,6 +238,11 @@ export function returnMobileNativeChatInFlightSend(id: string): boolean {
   const { send } = entry
   const { text, skills, images, files, command } = send
   const destination = mobileNativeChatDraftDestination(entry.scope)
+  if (send.reply) {
+    queueReturnedMobileNativeChatReply(destination.scope, send, paused)
+    settleMobileNativeChatInFlightSend(id, 'returned')
+    return false
+  }
   if (returnMobileNativeChatInFlightToOfflineQueue(entry.scope, destination.active, send)) {
     settleMobileNativeChatInFlightSend(id)
     return false

@@ -1,4 +1,11 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+  type RefObject
+} from 'react'
 import type { AgentSessionRewindSurface } from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { triggerMediumImpact } from '../../../../platform/haptics/haptics'
@@ -33,6 +40,8 @@ import { recomputeOn } from '../../../../hooks/recompute-on'
 import { sayMobileNativeChatRewind } from '../../history/mobile-native-chat-rewind-copy'
 import { useMobileNativeChatRewindDialog } from './use-mobile-native-chat-rewind-dialog'
 import { MobileNativeChatRewindDialog } from './MobileNativeChatRewindDialog'
+import { mobileNativeChatReplyExcerpt } from './mobile-native-chat-reply-source'
+import type { MobileNativeChatReplyTarget } from '../../composer/mobile-native-chat-composer-props'
 
 export function MobileNativeChatRowOverlaysHost({
   conversation,
@@ -41,6 +50,9 @@ export function MobileNativeChatRowOverlaysHost({
   linkOpenMode,
   rewind,
   rewindUnavailable = null,
+  replyAgent,
+  onReply,
+  replyComposerAvailable,
   children
 }: {
   conversation: MobileNativeChatConversation
@@ -51,6 +63,9 @@ export function MobileNativeChatRowOverlaysHost({
   /** The chat's "Rewind to here"; absent where it can't rewind. */
   rewind?: AgentSessionRewindSurface
   rewindUnavailable?: MobileNativeChatRewindUnavailable | null
+  replyAgent?: string
+  onReply?: (target: MobileNativeChatReplyTarget) => void
+  replyComposerAvailable?: RefObject<boolean>
   children?: React.ReactNode
 }): React.JSX.Element {
   const t = useMobileTranslation()
@@ -70,7 +85,7 @@ export function MobileNativeChatRowOverlaysHost({
   // Keep pressed message text with its conversation so streaming cannot rewrite an open sheet.
   const [shown, setShown] = useMobileNativeChatConversationState<{
     image?: MobileNativeChatViewedImage
-    actionsFor?: { message: NativeChatMessage; rewindable?: true }
+    actionsFor?: { message: NativeChatMessage; rewindable?: true; replyable?: true }
     link?: string
   }>(conversation)
   const images = useMemo(() => createMobileNativeChatImageSet(), [])
@@ -96,14 +111,20 @@ export function MobileNativeChatRowOverlaysHost({
         if (via === 'longPress') {
           triggerMediumImpact()
         }
-        setShown({ actionsFor: { message, ...(options?.rewindable ? { rewindable: true } : {}) } })
+        setShown({
+          actionsFor: {
+            message,
+            rewindable: options?.rewindable,
+            replyable: replyComposerAvailable?.current ? true : undefined
+          }
+        })
       },
       openRewind,
       imageSource,
       routeLink,
       openLinkInOrca: onOpenUrlInOrca
     }),
-    [setShown, openRewind, imageSource, images, routeLink, onOpenUrlInOrca]
+    [setShown, openRewind, imageSource, images, routeLink, onOpenUrlInOrca, replyComposerAvailable]
   )
   const openLink = useCallback(
     (url: string) => routeLink(url, (link) => setShown({ link })),
@@ -112,6 +133,11 @@ export function MobileNativeChatRowOverlaysHost({
   // Memoize overlay callbacks so streamed words cannot rebuild them.
   const opened = useMemo(() => {
     const close = () => setShown(null)
+    const message = shown?.actionsFor?.message
+    const excerpt =
+      onReply && shown?.actionsFor?.replyable && message
+        ? mobileNativeChatReplyExcerpt(message)
+        : ''
     return shown?.image ? (
       <TranscriptImageViewer
         images={images}
@@ -124,12 +150,23 @@ export function MobileNativeChatRowOverlaysHost({
         message={shown.actionsFor.message}
         rewindable={shown.actionsFor.rewindable}
         rewindUnavailableMessage={unavailableLine}
+        onReply={
+          onReply && message && excerpt
+            ? () =>
+                onReply({
+                  messageId: message.id,
+                  author: message.role === 'assistant' ? 'agent' : 'user',
+                  agentLabel: replyAgent,
+                  excerpt
+                })
+            : undefined
+        }
         onClose={close}
       />
     ) : shown?.link ? (
       <MobileLinkActionSheet url={shown.link} onClose={close} openInOrca={onOpenUrlInOrca} />
     ) : null
-  }, [shown, setShown, images, onOpenUrlInOrca, unavailableLine])
+  }, [shown, setShown, images, onOpenUrlInOrca, unavailableLine, onReply, replyAgent])
   return (
     <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
       <MarkdownLinkHandlerContext.Provider value={openLink}>

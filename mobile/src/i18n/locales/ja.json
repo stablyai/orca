@@ -740,6 +740,7 @@
       "dismiss": "閉じる",
       "deliveryUnconfirmed": "配信を確認できませんでした — 再試行する前にチャットを確認してください",
       "deliveryUnconfirmedRestored": "送信を確認できませんでした。入力欄に復元しました。",
+      "deliveryUnconfirmedReplyQueued": "返信を確認できませんでした — キューから再試行する前にチャットを確認してください",
       "notSentDisconnected": "メッセージ未送信（切断中）",
       "skillFileLimit": "メッセージが送信されませんでした。選択するスキルファイルは最大 {{max}} 件までにして再試行してください。"
     },
@@ -800,6 +801,7 @@
       "stoppedBeforeSent": "送信前に停止されました"
     },
     "offlineQueue": {
+      "replyUnconfirmed": "返信は既に送信されている可能性があります。再試行する前にチャットを確認してください。",
       "failed": "送信できませんでした — 「送信」をタップして再試行",
       "waitingFor": "{{host}} に再接続すると送信されます",
       "waiting": "デスクトップに再接続すると送信されます",
@@ -2448,6 +2450,17 @@
       "viewedFile": "{{path}}、閲覧済み"
     },
     "native-chat": {
+      "reply": {
+        "action": "返信",
+        "replyingToLabel": "{{name}} に返信中",
+        "replyingToYouLabel": "自分のメッセージに返信中",
+        "cancel": "返信をキャンセル",
+        "repliedTo": "{{name}} への返信",
+        "repliedToYou": "自分のメッセージへの返信",
+        "showOriginal": "元のメッセージを表示",
+        "originalUnavailable": "メッセージを表示できません",
+        "unavailable": "返信できません"
+      },
       "botRuns": {
         "today": "今日",
         "yesterday": "昨日",

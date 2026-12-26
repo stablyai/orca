@@ -13,11 +13,7 @@ export const SendRecordedParams = lazyZodSchema(() =>
   }).strict()
 )
 
-export type SendRecordedResult = {
-  recorded: boolean
-  /** Answers `closeIfAbsent`: the host never took the message and never will. */
-  neverAdmitted?: true
-}
+export type { SendRecordedResult } from './structured-agent-session-send-recorded-result'
 
 export const MAX_EARLIER_OPERATIONS_QUERY = 128
 

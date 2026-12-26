@@ -73,6 +73,18 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: 14,
     paddingVertical: 10
   },
+  replyQuote: {
+    borderLeftWidth: 2,
+    borderLeftColor: colors.textMuted,
+    paddingLeft: spacing.sm
+  },
+  replyQuoteLabel: {
+    fontWeight: '600',
+    color: colors.textPrimary
+  },
+  replyQuoteExcerpt: {
+    color: colors.textSecondary
+  },
   hostNotice: {
     color: colors.textMuted
   },

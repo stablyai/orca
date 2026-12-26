@@ -667,6 +667,7 @@
       "dismiss": "Kapat",
       "deliveryUnconfirmed": "Teslimat doğrulanamadı — yeniden denemeden önce sohbeti kontrol edin",
       "deliveryUnconfirmedRestored": "Doğrulanamadı. Yazma kutusuna geri yüklendi.",
+      "deliveryUnconfirmedReplyQueued": "Yanıt doğrulanamadı — kuyruktan yeniden denemeden önce sohbeti kontrol edin.",
       "notSentDisconnected": "Mesaj gönderilemedi (bağlantı kesildi)",
       "skillFileLimit": "Mesaj gönderilemedi. En fazla {{max}} beceri dosyası seçili tutun ve yeniden deneyin."
     },
@@ -727,6 +728,7 @@
       "stoppedBeforeSent": "Gönderilmeden önce durduruldu"
     },
     "offlineQueue": {
+      "replyUnconfirmed": "Yanıt zaten gönderilmiş olabilir. Tekrar denemeden önce sohbeti kontrol edin.",
       "failed": "Gönderilemedi — yeniden denemek için Gönder'e dokunun",
       "waitingFor": "{{host}} geri geldiğinde gönderilecek",
       "waiting": "Masaüstü geri geldiğinde gönderilecek",
@@ -2251,6 +2253,17 @@
       "label": "Mermaid diyagramı"
     },
     "native-chat": {
+      "reply": {
+        "action": "Yanıtla",
+        "replyingToLabel": "Yanıtlanan: {{name}}",
+        "replyingToYouLabel": "Kendi mesajınıza yanıt veriliyor",
+        "cancel": "Yanıtı iptal et",
+        "repliedTo": "Yanıt verilen: {{name}}",
+        "repliedToYou": "Kendi mesajınıza yanıt",
+        "showOriginal": "Asıl mesajı göster",
+        "originalUnavailable": "Mesaj kullanılamıyor",
+        "unavailable": "Yanıt kullanılamıyor"
+      },
       "botRuns": {
         "today": "Bugün",
         "yesterday": "Dün",

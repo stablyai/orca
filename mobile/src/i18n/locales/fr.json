@@ -750,6 +750,7 @@
       "dismiss": "Ignorer",
       "deliveryUnconfirmed": "Envoi non confirmé — vérifiez le chat avant de réessayer",
       "deliveryUnconfirmedRestored": "Non confirmé. Restauré dans le champ de saisie.",
+      "deliveryUnconfirmedReplyQueued": "Réponse non confirmée. Vérifiez le chat avant de réessayer depuis la file d’attente.",
       "notSentDisconnected": "Message non envoyé (déconnecté)",
       "skillFileLimit": "Message non envoyé. Conservez au maximum {{max}} fichiers de skill sélectionnés et réessayez."
     },
@@ -811,6 +812,7 @@
       "stoppedBeforeSent": "Arrêté avant l'envoi"
     },
     "offlineQueue": {
+      "replyUnconfirmed": "La réponse a peut-être déjà été envoyée. Vérifiez la conversation avant de réessayer.",
       "failed": "Échec de l'envoi — touchez Envoyer pour réessayer",
       "waitingFor": "Sera envoyé au retour de {{host}}",
       "waiting": "Sera envoyé au retour de l'ordinateur",
@@ -2520,6 +2522,17 @@
       "viewedFile": "{{path}} consulté"
     },
     "native-chat": {
+      "reply": {
+        "action": "Répondre",
+        "replyingToLabel": "Réponse à {{name}}",
+        "replyingToYouLabel": "Réponse à votre message",
+        "cancel": "Annuler la réponse",
+        "repliedTo": "Réponse à {{name}}",
+        "repliedToYou": "Réponse à votre message",
+        "showOriginal": "Afficher le message d’origine",
+        "originalUnavailable": "Message indisponible",
+        "unavailable": "Réponse indisponible"
+      },
       "botRuns": {
         "today": "Aujourd’hui",
         "yesterday": "Hier",

@@ -13,7 +13,8 @@ import type { StructuredMobileSendAttachment } from './use-mobile-structured-sen
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import {
   readMobileNativeChatPickedSkills,
-  restoreMobileNativeChatPickedSkills
+  restoreMobileNativeChatPickedSkills,
+  returnMobileNativeChatInFlightSend
 } from '../drafts/mobile-native-chat-draft-store'
 import {
   beginMobileNativeChatInFlightSend,
@@ -22,7 +23,10 @@ import {
 import type { MobileStructuredSends } from './use-mobile-structured-sends'
 import { structuredSessionOperationId } from '../../agent-session/structured-session-operation-id'
 import { isSlashCommandDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
-import { unconfirmedSendRestoredMessage } from './use-mobile-native-chat-unconfirmed-sends'
+import {
+  unconfirmedReplyQueuedMessage,
+  unconfirmedSendRestoredMessage
+} from './use-mobile-native-chat-unconfirmed-sends'
 
 export function useMobileStructuredNativeChatSendBridge(args: {
   agent: StructuredAgentId | undefined
@@ -35,8 +39,12 @@ export function useMobileStructuredNativeChatSendBridge(args: {
     skills?: readonly AgentJournalSkillRef[],
     intent?: MobileNativeChatSendIntent
   ) => Promise<MobileNativeChatSendOutcome>
-  captureSendOrigin: (text: string) => MobileNativeChatSendOrigin | null
-  clearDraftForSend: (origin: MobileNativeChatSendOrigin, text: string) => void
+  captureSendOrigin: (
+    text: string,
+    sentAt?: number,
+    replySourceMessageId?: string
+  ) => MobileNativeChatSendOrigin | null
+  clearDraftForSend: (origin: MobileNativeChatSendOrigin, text: string) => boolean
   restoreRejectedDraft: (
     origin: MobileNativeChatSendOrigin,
     text: string,
@@ -78,7 +86,11 @@ export function useMobileStructuredNativeChatSendBridge(args: {
             _sentAt?: number,
             intent?: MobileNativeChatSendIntent
           ): Promise<MobileNativeChatSendOutcome> => {
-            const origin = captureSendOrigin(text.trimEnd())
+            const origin = captureSendOrigin(
+              text.trimEnd(),
+              undefined,
+              intent?.replySourceMessageId
+            )
             if (!origin) {
               onSendError(
                 translate('chat.sendError.notSentDisconnected', 'Message not sent (disconnected)')
@@ -90,16 +102,17 @@ export function useMobileStructuredNativeChatSendBridge(args: {
             const skills = queued
               ? [...queued.skills]
               : readMobileNativeChatPickedSkills(origin.draftKey)
-            if (!queued) {
-              clearDraftForSend(origin, text)
-            }
+            const cleared = !queued && clearDraftForSend(origin, intent?.originalReplyDraft ?? text)
             // Saved, journal id included, in the same write as the clear, so a kill mid-send can be checked against the journal.
             const clientMessageId = structuredSessionOperationId()
-            const inFlightId = beginMobileNativeChatInFlightSend(origin, 'structured', text, {
-              clientMessageId,
-              command: intent?.goal === true || isSlashCommandDraft(text),
-              intent
-            })
+            const inFlightId =
+              !queued && !cleared && intent?.originalReplyDraft !== undefined
+                ? null
+                : beginMobileNativeChatInFlightSend(origin, 'structured', text, {
+                    clientMessageId,
+                    command: intent?.goal === true || isSlashCommandDraft(text),
+                    intent
+                  })
             const created: { clientMessageId?: string } = {}
             const outcome = await sendStructured(text, images, deadline, attachments, skills, {
               ...intent,
@@ -109,37 +122,59 @@ export function useMobileStructuredNativeChatSendBridge(args: {
                 intent?.onCreated?.(id)
               }
             })
-            const handBack = () => {
-              if (queued) {
+            const handBack = (
+              draft: string,
+              unconfirmed: boolean,
+              preserveConversationCommands = false
+            ) => {
+              if (!cleared) {
                 return
               }
-              restoreRejectedDraft(origin, text)
+              if (intent?.originalReplyDraft !== undefined && inFlightId) {
+                returnMobileNativeChatInFlightSend(
+                  inFlightId,
+                  unconfirmed ? 'unconfirmed' : 'failed'
+                )
+                intent.onReplyHandBack?.()
+                return
+              }
+              restoreRejectedDraft(origin, draft, { preserveConversationCommands })
               restoreMobileNativeChatPickedSkills(origin.draftDestination, skills)
             }
             if (outcome === 'unknown' && created.clientMessageId) {
               // Uncertain input stays an ordinary bubble until the journal records its id, else it returns to the composer.
               holdUnconfirmed(created.clientMessageId, () => {
-                handBack()
-                intent?.onHandBack?.()
-                onSendError(unconfirmedSendRestoredMessage())
+                handBack(text, true)
+                if (intent?.originalReplyDraft === undefined) {
+                  intent?.onHandBack?.()
+                }
+                onSendError(
+                  queued?.sessionId || intent?.originalReplyDraft !== undefined
+                    ? unconfirmedReplyQueuedMessage()
+                    : unconfirmedSendRestoredMessage()
+                )
                 settleMobileNativeChatInFlightSend(inFlightId)
               })
               return outcome
             }
             if (outcome === 'unknown') {
               // A host command whose reply was lost minted no journal id; its text returns now, as a terminal chat's does.
-              settleMobileNativeChatInFlightSend(inFlightId)
               if (queued) {
                 intent?.onHandBack?.()
               } else {
-                restoreRejectedDraft(origin, text, { preserveConversationCommands: true })
+                handBack(text, true, true)
               }
+              settleMobileNativeChatInFlightSend(inFlightId)
               return outcome
             }
-            settleMobileNativeChatInFlightSend(inFlightId, outcome === 'rejected' ? 'kept' : 'sent')
             if (outcome === 'rejected') {
-              handBack()
+              if (queued?.sessionId && inFlightId) {
+                returnMobileNativeChatInFlightSend(inFlightId, 'failed')
+              } else {
+                handBack(text, false)
+              }
             }
+            settleMobileNativeChatInFlightSend(inFlightId, outcome === 'rejected' ? 'kept' : 'sent')
             return outcome
           }
       ),

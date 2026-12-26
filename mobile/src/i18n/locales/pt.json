@@ -742,6 +742,7 @@
       "dismiss": "Descartar",
       "deliveryUnconfirmed": "Entrega não confirmada — verifique o chat antes de tentar novamente",
       "deliveryUnconfirmedRestored": "Não confirmado. Restaurado na caixa de texto.",
+      "deliveryUnconfirmedReplyQueued": "Resposta não confirmada — verifique o chat antes de tentar novamente pela fila.",
       "notSentDisconnected": "Mensagem não enviada (desconectado)",
       "skillFileLimit": "Mensagem não enviada. Mantenha no máximo {{max}} arquivos de skill selecionados e tente novamente."
     },
@@ -803,6 +804,7 @@
       "stoppedBeforeSent": "Interrompida antes do envio"
     },
     "offlineQueue": {
+      "replyUnconfirmed": "A resposta pode já ter sido enviada. Confira o chat antes de tentar novamente.",
       "failed": "Não foi possível enviar — toque em Enviar para tentar de novo",
       "waitingFor": "Será enviada quando {{host}} voltar",
       "waiting": "Será enviada quando o computador voltar",
@@ -2494,6 +2496,17 @@
       "label": "Diagrama Mermaid"
     },
     "native-chat": {
+      "reply": {
+        "action": "Responder",
+        "replyingToLabel": "Respondendo a {{name}}",
+        "replyingToYouLabel": "Respondendo à sua mensagem",
+        "cancel": "Cancelar resposta",
+        "repliedTo": "Resposta a {{name}}",
+        "repliedToYou": "Resposta à sua mensagem",
+        "showOriginal": "Mostrar a mensagem original",
+        "originalUnavailable": "Mensagem indisponível",
+        "unavailable": "Resposta indisponível"
+      },
       "botRuns": {
         "today": "Hoje",
         "yesterday": "Ontem",

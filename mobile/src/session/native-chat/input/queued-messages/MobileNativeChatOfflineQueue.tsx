@@ -26,9 +26,9 @@ export function MobileNativeChatOfflineQueue({
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const { hostName } = useContext(MobileNativeChatNoticeContext)
-  const member = isBotGroupMemberSession(sessionId)
   const { ready } = queue
   const { offline } = queue.composerLock
+  const member = isBotGroupMemberSession(sessionId)
   const cards = useMemo(() => {
     let prior = agent ?? undefined
     let pausedAhead = false
@@ -52,24 +52,36 @@ export function MobileNativeChatOfflineQueue({
         path: image.path
       }))
       const line = queuedMessageCardLine({ text: send.text, images })
-      const caption =
-        send.paused === 'failed'
-          ? t('chat.offlineQueue.failed', "Couldn't send — tap Send to retry")
-          : send.paused === 'closed'
-            ? t('chat.offlineQueue.closed', 'Not sent before Orca closed')
-            : behindPaused
-              ? t('chat.offlineQueue.behind', 'Waiting — a message ahead needs attention')
-              : switchesTo
-                ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
-                    agent: mobileTuiAgentLabel(switchesTo)
-                  })
-                : offline
-                  ? hostName
-                    ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
-                        host: hostName
+      const blockedByReply = queue.sends.some(
+        (ahead) => ahead.sessionId && ahead.sessionId === send.sessionId && ahead.seq < send.seq
+      )
+      const outOfSession = Boolean(send.sessionId && send.sessionId !== sessionId)
+      const caption = member
+        ? t('chat.offlineQueue.member', 'Send this message in the group chat.')
+        : outOfSession
+          ? t('components.native-chat.reply.unavailable', 'Reply unavailable')
+          : send.paused === 'unconfirmed'
+            ? t(
+                'chat.offlineQueue.replyUnconfirmed',
+                'Reply may already have been sent. Check the chat before retrying.'
+              )
+            : send.paused === 'failed'
+              ? t('chat.offlineQueue.failed', "Couldn't send — tap Send to retry")
+              : send.paused === 'closed'
+                ? t('chat.offlineQueue.closed', 'Not sent before Orca closed')
+                : behindPaused
+                  ? t('chat.offlineQueue.behind', 'Waiting — a message ahead needs attention')
+                  : switchesTo
+                    ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
+                        agent: mobileTuiAgentLabel(switchesTo)
                       })
-                    : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
-                  : null
+                    : offline
+                      ? hostName
+                        ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
+                            host: hostName
+                          })
+                        : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
+                      : null
       built.push({
         messageId: send.id,
         position: built.length,
@@ -79,18 +91,19 @@ export function MobileNativeChatOfflineQueue({
         state: 'waiting',
         hold: send.paused ? 'paused' : 'turn',
         // Its own Send can't reach the desktop yet.
-        ...(!member && ready ? {} : { waitsForAgent: true as const }),
+        ...(!member && ready && !outOfSession && !blockedByReply
+          ? {}
+          : { waitsForAgent: true as const }),
+        ...(send.sessionId ? { notEditable: true as const } : {}),
         // Goals are commands and use a different submission path.
         ...(send.goal ? { command: true as const } : {}),
         line: line.trim() ? line : send.files.map((file) => file.name).join(', '),
-        needsAttention: member || send.paused === 'failed',
-        caption: member
-          ? t('chat.offlineQueue.member', 'Send this message in the group chat.')
-          : caption
+        needsAttention: member || send.paused === 'failed' || send.paused === 'unconfirmed',
+        caption
       })
     }
     return built
-  }, [agent, hostName, member, offline, queue.sends, ready, t])
+  }, [agent, hostName, member, offline, queue.sends, ready, sessionId, t])
   if (cards.length === 0) {
     return null
   }

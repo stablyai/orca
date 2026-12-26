@@ -46,6 +46,10 @@ export type MobileNativeChatSendOutcome = 'accepted' | 'rejected' | 'unknown' | 
 export type MobileNativeChatSendIntent = {
   alternate?: true
   goal?: true
+  /** Composer text before its reply quote was added to the outgoing message. */
+  originalReplyDraft?: string
+  replySourceMessageId?: string
+  onReplyHandBack?: () => void
   /** Words as typed, never read as a command (an approval's reply). */
   message?: true
   /** Continues this usage-limit cut; the host refuses it once the chat has moved on. */
@@ -68,6 +72,12 @@ export type MobileNativeChatSendIntent = {
   // Spelled out, not taken from the queue module: this type is read by programs that must not load the page's storage.
   queued?: {
     id: string
+    sessionId?: string
+    clientMessageId?: string
+    priorClientMessageIds?: readonly string[]
+    seq?: number
+    replySourceMessageId?: string
+    paused?: 'failed' | 'closed' | 'unconfirmed'
     images: readonly PendingNativeChatImage[]
     files: readonly PendingNativeChatFile[]
     skills: readonly AgentJournalSkillRef[]

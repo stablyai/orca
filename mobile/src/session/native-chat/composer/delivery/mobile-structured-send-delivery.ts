@@ -12,7 +12,8 @@ export type MobileStructuredSendDelivery = {
 }
 
 export function mobileStructuredSendDelivery(
-  result: StructuredAgentSessionMutationCallResult<AgentSessionSendResult>
+  result: StructuredAgentSessionMutationCallResult<AgentSessionSendResult>,
+  reply = false
 ): MobileStructuredSendDelivery {
   if (result.status === 'unknown') {
     return { outcome: 'unknown', error: null }
@@ -47,6 +48,15 @@ export function mobileStructuredSendDelivery(
   // Recorded rejections stay in history rather than returning to the composer; requeued submissions belong to their cards.
   if (submission.dispatchState === 'rejected' && submission.keptAsQueuedMessageId !== undefined) {
     return { outcome: 'queued', error: null }
+  }
+  if (reply && submission.dispatchState === 'unknown') {
+    return { outcome: 'unknown', error: null }
+  }
+  if (reply && submission.dispatchState === 'rejected') {
+    return {
+      outcome: 'rejected',
+      error: translate('session.structuredSendDelivery.messageNotSent', 'Message not sent')
+    }
   }
   return { outcome: 'accepted', error: null }
 }

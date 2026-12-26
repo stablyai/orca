@@ -1097,6 +1097,7 @@
       "dismiss": "닫기",
       "deliveryUnconfirmed": "전송 확인 불가 — 다시 시도하기 전에 채팅을 확인하세요",
       "deliveryUnconfirmedRestored": "확인되지 않았습니다. 입력창으로 복원했습니다.",
+      "deliveryUnconfirmedReplyQueued": "답장 전송 확인 불가 — 대기열에서 다시 시도하기 전에 채팅을 확인하세요",
       "notSentDisconnected": "메시지 전송 안 됨(연결 끊김)",
       "skillFileLimit": "메시지가 전송되지 않았습니다. 선택한 스킬 파일을 최대 {{max}}개 이하로 유지하고 다시 시도하세요."
     },
@@ -1157,6 +1158,7 @@
       "stoppedBeforeSent": "전송되기 전에 중지됨"
     },
     "offlineQueue": {
+      "replyUnconfirmed": "답장이 이미 전송되었을 수 있습니다. 다시 시도하기 전에 채팅을 확인하세요.",
       "failed": "보내지 못했습니다 — 보내기를 탭해 다시 시도하세요",
       "waitingFor": "{{host}}에 다시 연결되면 보냅니다",
       "waiting": "데스크톱에 다시 연결되면 보냅니다",
@@ -2443,6 +2445,17 @@
       "viewedFile": "{{path}} 확인함"
     },
     "native-chat": {
+      "reply": {
+        "action": "답장",
+        "replyingToLabel": "{{name}}에게 답장 중",
+        "replyingToYouLabel": "내 메시지에 답장 중",
+        "cancel": "답장 취소",
+        "repliedTo": "{{name}}에게 답장함",
+        "repliedToYou": "내 메시지에 답장함",
+        "showOriginal": "원본 메시지 보기",
+        "originalUnavailable": "메시지를 사용할 수 없음",
+        "unavailable": "답장할 수 없습니다"
+      },
       "botRuns": {
         "today": "오늘",
         "yesterday": "어제",

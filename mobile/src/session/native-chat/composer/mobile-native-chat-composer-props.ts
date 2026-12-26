@@ -10,10 +10,18 @@ import type { MobileNativeChatSendIntent } from './delivery/mobile-native-chat-s
 import type { MobileNativeChatMicProps } from './dictation/MobileNativeChatComposerMic'
 import type { MobileNativeChatStructuredComposer } from './commands/mobile-native-chat-structured-composer'
 import type { MobileNativeChatSteerHead } from './menus/use-mobile-native-chat-composer-tray'
+import type { NativeChatReplyContext } from '../../../../../src/shared/native-chat/input/quotes/native-chat-reply-quote'
 import type { MobileNativeChatImageSource } from '../visual/mobile-native-chat-image-preview'
+
+export type MobileNativeChatReplyTarget = NativeChatReplyContext & { messageId: string }
+export type MobileNativeChatComposerReply = {
+  target: MobileNativeChatReplyTarget
+  clear: () => void
+}
 
 export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
   roomReplies?: React.ReactNode
+  reply?: MobileNativeChatComposerReply
   // Applies dictation's edit to the draft this composer shows; false when it can no longer take it.
   insertDictation?: (insert: (draft: string) => string) => boolean | void
   draftScopeKey?: string | null

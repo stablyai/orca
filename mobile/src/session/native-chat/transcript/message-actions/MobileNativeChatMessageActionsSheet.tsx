@@ -5,6 +5,7 @@ import {
   GitFork,
   MessageSquarePlus,
   Pencil,
+  Reply,
   TextSelect,
   Trash2,
   X
@@ -38,6 +39,7 @@ type Props = {
   message: NativeChatMessage
   rewindable?: true
   rewindUnavailableMessage?: string
+  onReply?: () => void
   onClose: () => void
 }
 
@@ -45,6 +47,7 @@ export function MobileNativeChatMessageActionsSheet({
   message,
   rewindable,
   rewindUnavailableMessage,
+  onReply,
   onClose
 }: Props): React.JSX.Element {
   const t = useMobileTranslation()
@@ -52,7 +55,7 @@ export function MobileNativeChatMessageActionsSheet({
   const [sheetVisible, setSheetVisible] = useState(true)
   const [selecting, setSelecting] = useState(false)
   // Wait for the drawer to unmount before presenting another native modal.
-  const afterCloseAction = useRef<'select' | 'rewind' | null>(null)
+  const afterCloseAction = useRef<'select' | 'rewind' | 'reply' | null>(null)
   // Streaming updates must not reset an active native text selection.
   const [text] = useState(() => mobileNativeChatDisplayCopyText(message))
   const closeSheet = () => setSheetVisible(false)
@@ -157,9 +160,20 @@ export function MobileNativeChatMessageActionsSheet({
           onPress: () => void mirror.post(message.id, 'delete')
         }
       : null
+  const replyAction: ActionSheetAction | null = onReply
+    ? {
+        id: 'reply',
+        label: t('components.native-chat.reply.action', 'Reply'),
+        icon: Reply,
+        onPress: () => {
+          afterCloseAction.current = 'reply'
+        }
+      }
+    : null
   // Your own message: Copy, Edit (rewind to it and resend) where the chat can rewind to it, else Copy & start
   // new chat where offered, and Select text; Delete from Slack once mirrored.
   const ownMessageActions: ActionSheetAction[] = [
+    ...(replyAction ? [replyAction] : []),
     { ...copyAction, label: t('common.copy', 'Copy') },
     ...(showEditAndResend ? [editAction] : []),
     ...(fallbackAction ? [fallbackAction] : []),
@@ -181,6 +195,8 @@ export function MobileNativeChatMessageActionsSheet({
           onClose()
           if (next === 'rewind') {
             openRewind(message.id)
+          } else if (next === 'reply') {
+            onReply?.()
           }
         }}
         dragContentToDismiss
@@ -196,6 +212,7 @@ export function MobileNativeChatMessageActionsSheet({
             isOwnUserMessage
               ? ownMessageActions
               : [
+                  ...(replyAction ? [replyAction] : []),
                   copyAction,
                   selectTextAction,
                   ...(fork && forkListed

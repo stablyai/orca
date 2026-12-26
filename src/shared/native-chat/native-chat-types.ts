@@ -283,6 +283,8 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   turnId?: string
   /** Provider conversation-tree predecessor id; older hosts omit it. */
   parentId?: string
+  /** The message this reply quoted, kept out of band so duplicate excerpts stay navigable. */
+  replySourceMessageId?: string
   /** How a user message was delivered when it was not an ordinary prompt. */
   sentAs?: AgentJournalMessageSendMode
   /** Its text was shortened to fit the copy sent to this client; the host keeps it whole. */

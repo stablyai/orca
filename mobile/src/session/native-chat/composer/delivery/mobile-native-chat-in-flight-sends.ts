@@ -4,16 +4,18 @@ import {
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs
 } from '../drafts/mobile-native-chat-draft-inputs'
-import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import type { MobileNativeChatSendOrigin } from '../../transcript/sending/mobile-native-chat-pending-echo'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import { saveMobileNativeChatDraft } from '../drafts/mobile-native-chat-draft-persistence'
-import type {
-  MobileNativeChatInFlightSend,
-  MobileNativeChatSavedFile,
-  MobileNativeChatSavedImage
+import {
+  savedMobileNativeChatFiles,
+  type MobileNativeChatInFlightSend
 } from '../drafts/mobile-native-chat-saved-drafts'
-import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
+import {
+  readMobileNativeChatOfflineSends,
+  removeMobileNativeChatOfflineSends
+} from './mobile-native-chat-offline-sends'
+import { nextMobileNativeChatOfflineSendSeq } from './mobile-native-chat-offline-queue'
 import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
 
 // Sends cleared from the box before their outcome was known. `held` marks one a live hold is waiting on;
@@ -35,38 +37,72 @@ function notifyClaimable(): void {
   savedInFlightListeners.notify()
 }
 
+export {
+  restoredFiles,
+  restoredImages,
+  savedMobileNativeChatFiles
+} from '../drafts/mobile-native-chat-saved-drafts'
+
 export function useMobileNativeChatSavedInFlightVersion(): number {
   const read = (): number => savedInFlightVersion
   return useSyncExternalStore(savedInFlightListeners.subscribe, read, read)
 }
 
-/** Saves the send with the clear that emptied the box, so a kill mid-send cannot lose it. */
-export function beginMobileNativeChatInFlightSend(
-  origin: MobileNativeChatSendOrigin,
+type BeginInFlightSendExtra = {
+  clientMessageId?: string
+  command?: boolean
+  // Its chips (only those this send took); a queued message also brings its own skills and id, so it is saved once.
+  intent?: MobileNativeChatSendIntent
+}
+
+function queuedPriorClientMessageIds(
   kind: MobileNativeChatInFlightSend['kind'],
-  text: string,
-  // A command's restore keeps a lone /clear or /compact and warns instead of saying it is back.
-  extra: {
-    clientMessageId?: string
-    command?: boolean
-    // Its chips (only those this send took); a queued message also brings its own skills and id, so it is saved once.
-    intent?: MobileNativeChatSendIntent
-  } = {}
-): string | null {
-  const destination = origin.draftDestination
-  if (!destination.active) {
-    return null
+  queued: NonNullable<MobileNativeChatSendIntent['queued']> | undefined
+): string[] {
+  if (kind !== 'structured' || !queued?.sessionId) {
+    return []
   }
-  const scope = destination.scope
-  const inputs = readMobileNativeChatDraftInputs(scope)
-  const queued = extra.intent?.queued
+  return [
+    ...(queued.priorClientMessageIds ?? []),
+    ...(queued.clientMessageId ? [queued.clientMessageId] : [])
+  ]
+}
+
+function replySourceField(
+  sources: readonly (string | undefined)[]
+): Pick<MobileNativeChatInFlightSend, 'replySourceMessageId'> {
+  const source = sources.find((value) => value !== undefined && value !== '')
+  return source ? { replySourceMessageId: source } : {}
+}
+
+function inFlightQueueSequence(
+  queued: NonNullable<MobileNativeChatSendIntent['queued']> | undefined,
+  reply: boolean
+): Pick<MobileNativeChatInFlightSend, 'queueSequence'> {
+  if (queued?.sessionId && queued.seq !== undefined) {
+    return { queueSequence: queued.seq }
+  }
+  return reply ? { queueSequence: nextMobileNativeChatOfflineSendSeq() } : {}
+}
+
+function buildInFlightSendEntry(args: {
+  origin: MobileNativeChatSendOrigin
+  kind: MobileNativeChatInFlightSend['kind']
+  text: string
+  inputs: ReturnType<typeof readMobileNativeChatDraftInputs>
+  extra: BeginInFlightSendExtra
+  queued: NonNullable<MobileNativeChatSendIntent['queued']> | undefined
+  id: string
+  reply: boolean
+}): InFlightEntry {
+  const { origin, kind, text, inputs, extra, queued, id, reply } = args
   const carried = queued ?? extra.intent?.carried
-  const id = queued?.id ?? createUuidV4()
+  const priorClientMessageIds = queuedPriorClientMessageIds(kind, queued)
   const targetSelection = extra.intent?.targetSelection ?? queued?.targetSelection
   // A composer send goes back to the box, which can't hold a mode; only a queued one keeps its own.
   const queuedMode = kind === 'structured' && queued ? extra.intent : undefined
-  inFlightSends.set(id, {
-    scope,
+  return {
+    scope: origin.draftDestination.scope,
     held: true,
     // Only the composer's chips: a queued message's own chips were never in the box.
     carriedIds: new Set(
@@ -81,9 +117,17 @@ export function beginMobileNativeChatInFlightSend(
       skills: queued?.skills ?? inputs.skills,
       images: (carried?.images ?? []).map(({ path }) => ({ path })),
       files: savedMobileNativeChatFiles(carried?.files ?? []),
-      sessionId: origin.pendingKey?.slice(origin.draftKey.length + 1) ?? null,
+      sessionId: queued?.sessionId ?? origin.pendingKey?.slice(origin.draftKey.length + 1) ?? null,
       ...(extra.clientMessageId === undefined ? {} : { clientMessageId: extra.clientMessageId }),
+      ...(priorClientMessageIds.length ? { priorClientMessageIds } : {}),
       ...(extra.command ? { command: true } : {}),
+      ...(reply ? { reply: true, previouslyUnconfirmed: queued?.paused === 'unconfirmed' } : {}),
+      ...replySourceField([
+        queued?.replySourceMessageId,
+        extra.intent?.replySourceMessageId,
+        origin.replySourceMessageId
+      ]),
+      ...inFlightQueueSequence(queued, reply),
       ...(queuedMode?.alternate ? { alternate: true } : {}),
       ...(queuedMode?.goal ? { goal: true } : {}),
       normalizedText: origin.normalizedText,
@@ -91,7 +135,38 @@ export function beginMobileNativeChatInFlightSend(
       ...(origin.queuedDuringWorkingEpoch !== undefined ? { queuedDuringWork: true } : {}),
       ...(targetSelection ? { targetSelection } : {})
     }
-  })
+  }
+}
+
+/** Saves the send with the clear that emptied the box, so a kill mid-send cannot lose it. */
+export function beginMobileNativeChatInFlightSend(
+  origin: MobileNativeChatSendOrigin,
+  kind: MobileNativeChatInFlightSend['kind'],
+  text: string,
+  // A command's restore keeps a lone /clear or /compact and warns instead of saying it is back.
+  extra: BeginInFlightSendExtra = {}
+): string | null {
+  const destination = origin.draftDestination
+  if (!destination.active) {
+    return null
+  }
+  const scope = destination.scope
+  const queued = extra.intent?.queued
+  const id = queued?.id ?? createUuidV4()
+  const reply = !!queued?.sessionId || extra.intent?.originalReplyDraft !== undefined
+  inFlightSends.set(
+    id,
+    buildInFlightSendEntry({
+      origin,
+      kind,
+      text,
+      inputs: readMobileNativeChatDraftInputs(scope),
+      extra,
+      queued,
+      id,
+      reply
+    })
+  )
   saveMobileNativeChatDraft(scope, 'immediate')
   return id
 }
@@ -99,7 +174,7 @@ export function beginMobileNativeChatInFlightSend(
 /** The outcome is known (sent, refused, or handed back): the saved copy goes. */
 export function settleMobileNativeChatInFlightSend(
   id: string | null,
-  outcome: 'sent' | 'kept' = 'kept'
+  outcome: 'sent' | 'kept' | 'returned' | 'observed' = 'kept'
 ): void {
   const entry = id ? inFlightSends.get(id) : undefined
   if (!entry || !id) {
@@ -107,15 +182,45 @@ export function settleMobileNativeChatInFlightSend(
   }
   inFlightSends.delete(id)
   const carried = entry.carriedIds
+  const sent = outcome === 'sent' || entry.send.priorAttemptAccepted
   // A sent send's chips leave the box in the same write, so a kill can't bring them back as a draft.
-  if (outcome === 'sent' && carried && carried.size > 0) {
+  if ((sent || outcome === 'returned') && carried && carried.size > 0) {
     updateMobileNativeChatDraftInputs(entry.scope, (inputs) => ({
       ...inputs,
       images: inputs.images.filter((image) => !carried.has(image.id)),
       files: inputs.files.filter((file) => !carried.has(file.id))
     }))
   }
+  if ((sent || outcome === 'observed') && entry.send.reply) {
+    removeMobileNativeChatOfflineSends(entry.scope, [id])
+  }
   saveMobileNativeChatDraft(entry.scope, 'immediate')
+}
+
+/** Remember an older acceptance while the active retry waits for its own outcome. */
+export function recordMobileNativeChatPriorReplyAcceptance(
+  scope: string,
+  sessionId: string,
+  accepted: (clientMessageId: string) => boolean
+): void {
+  let changed = false
+  for (const entry of inFlightSends.values()) {
+    const { send } = entry
+    if (
+      entry.scope === scope &&
+      send.sessionId === sessionId &&
+      send.kind === 'structured' &&
+      send.reply &&
+      !send.priorAttemptAccepted &&
+      send.priorClientMessageIds?.some(accepted)
+    ) {
+      entry.send = { ...send, priorAttemptAccepted: true }
+      changed = true
+    }
+  }
+  if (changed) {
+    saveMobileNativeChatDraft(scope, 'immediate')
+  }
 }
 
 /** Saved sends nobody is waiting on yet; the caller now holds them until it settles or releases them. */
@@ -150,31 +255,10 @@ export function releaseMobileNativeChatInFlightSends(ids: Iterable<string>): voi
 /** A structured send is known by the id the desktop records it under. */
 export function mobileNativeChatInFlightSendIds(clientMessageIds: ReadonlySet<string>): string[] {
   return [...inFlightSends.values()].flatMap(({ send }) =>
-    send.clientMessageId !== undefined && clientMessageIds.has(send.clientMessageId)
+    send.kind === 'structured' && clientMessageIds.has(send.clientMessageId ?? send.id)
       ? [send.id]
       : []
   )
-}
-
-export function savedMobileNativeChatFiles(
-  files: readonly PendingNativeChatFile[]
-): MobileNativeChatSavedFile[] {
-  return files.flatMap(({ name, mime, byteLength, path }) =>
-    path === null ? [] : [{ name, mime, byteLength, path }]
-  )
-}
-
-// Phone previews die with the page; a restored image chip shows its file name instead.
-export function restoredImages(
-  images: readonly MobileNativeChatSavedImage[]
-): PendingNativeChatImage[] {
-  return images.map(({ path }) => ({ id: createUuidV4(), path, previewUri: '' }))
-}
-
-export function restoredFiles(
-  files: readonly MobileNativeChatSavedFile[]
-): PendingNativeChatFile[] {
-  return files.map((file) => ({ ...file, id: createUuidV4() }))
 }
 
 export function readMobileNativeChatInFlightSend(
@@ -189,7 +273,12 @@ export function readMobileNativeChatInFlightSendsByScope(): Map<
 > {
   const byScope = new Map<string, MobileNativeChatInFlightSend[]>()
   for (const { scope, send } of inFlightSends.values()) {
-    byScope.set(scope, [...(byScope.get(scope) ?? []), send])
+    const placeholder = send.reply
+      ? readMobileNativeChatOfflineSends(scope).find(({ id }) => id === send.id)
+      : undefined
+    // The placeholder and the backlog have been renumbered together on restore.
+    const saved = placeholder ? { ...send, queueSequence: placeholder.seq } : send
+    byScope.set(scope, [...(byScope.get(scope) ?? []), saved])
   }
   return byScope
 }

@@ -43,6 +43,13 @@ import {
 
 export type { StructuredMobileSendAttachment }
 
+function replySourceField(intent: MobileNativeChatSendIntent | undefined): {
+  replySourceMessageId?: string
+} {
+  const source = intent?.replySourceMessageId ?? intent?.queued?.replySourceMessageId
+  return source ? { replySourceMessageId: source } : {}
+}
+
 export function useMobileStructuredSendWithOutcome(args: {
   agent: string | null
   client: RpcClient | null
@@ -150,8 +157,7 @@ export function useMobileStructuredSendWithOutcome(args: {
         onSendError(sendCopy.messageNotSentText())
         return 'rejected'
       }
-      const sendAttachments = attachments ?? []
-      const hasAttachments = Boolean(sendAttachments.length || images?.length)
+      const hasAttachments = Boolean(attachments?.length || images?.length)
       // Goal mode: the host sets the objective, or an agent-owned goal takes it as its own /goal.
       const objective = intent?.goal ? structuredAgentSessionGoalObjective(text) : null
       if (objective === '') {
@@ -230,7 +236,7 @@ export function useMobileStructuredSendWithOutcome(args: {
       const skills = a.hostSupport?.sendSkills === true ? (pickedSkills ?? []) : []
       const prepared = prepareMobileStructuredSendBody(
         interactionModePrefix ? interactionModePrefix.prompt : messageText,
-        sendAttachments,
+        attachments ?? [],
         skills
       )
       if (!prepared.ok) {
@@ -275,7 +281,8 @@ export function useMobileStructuredSendWithOutcome(args: {
         options: sendControl.options,
         selection: sendControl.selection,
         afterSequence: stateRef.current.cursor?.sequence,
-        ...(stopping ? { sentWhileStopping: true as const } : {})
+        ...(stopping ? { sentWhileStopping: true as const } : {}),
+        ...replySourceField(intent)
       }
       accept(send, images)
       intent?.onCreated?.(send.clientMessageId)
@@ -292,6 +299,7 @@ export function useMobileStructuredSendWithOutcome(args: {
           : {}),
         deadline,
         clientMessageId: send.clientMessageId,
+        reply: !!intent?.queued?.sessionId || intent?.originalReplyDraft !== undefined,
         onAccepted: (cursor) => acknowledge(send.clientMessageId, cursor),
         onError: onSendError,
         hostUpdate

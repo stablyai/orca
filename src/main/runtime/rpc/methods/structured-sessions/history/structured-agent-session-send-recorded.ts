@@ -27,6 +27,18 @@ function sendRecorded(answer: StructuredSendAnswer): boolean {
   }
 }
 
+function sendRecordedResult(answer: StructuredSendAnswer): SendRecordedResult {
+  return {
+    recorded: sendRecorded(answer),
+    disposition:
+      answer.kind === 'refused'
+        ? 'rejected'
+        : answer.kind === 'unreadable'
+          ? 'unknown'
+          : answer.kind
+  }
+}
+
 export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
   defineMethod({
     name: 'agentSession.sendRecorded',
@@ -37,12 +49,12 @@ export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
       const { sessionId, clientMessageId } = params
       const host = await requireInstalledStructuredHost(ctx, sessionId)
       if (!params.closeIfAbsent) {
-        return { recorded: sendRecorded(await host.reads.sendAnswer(sessionId, clientMessageId)) }
+        return sendRecordedResult(await host.reads.sendAnswer(sessionId, clientMessageId))
       }
       const answer = await host.closeLostSend(sessionId, clientMessageId)
       return answer.kind === 'absent' || answer.kind === 'refused'
-        ? { recorded: false, neverAdmitted: true }
-        : { recorded: sendRecorded(answer) }
+        ? { ...sendRecordedResult(answer), recorded: false, neverAdmitted: true }
+        : sendRecordedResult(answer)
     }
   }),
   defineMethod({

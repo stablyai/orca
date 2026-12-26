@@ -166,8 +166,8 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     [chatPending, workingEpoch]
   )
   const captureTerminalSendOrigin = useCallback(
-    (text: string, sentAt?: number) => {
-      const origin = captureSendOrigin(text, sentAt)
+    (text: string, sentAt?: number, replySourceMessageId?: string) => {
+      const origin = captureSendOrigin(text, sentAt, replySourceMessageId)
       return origin ? { ...origin, queuedDuringWorkingEpoch: workingEpoch } : null
     },
     [captureSendOrigin, workingEpoch]

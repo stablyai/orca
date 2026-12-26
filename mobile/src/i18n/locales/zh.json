@@ -684,6 +684,7 @@
       "dismiss": "关闭",
       "deliveryUnconfirmed": "送达未确认——重试前请先查看聊天",
       "deliveryUnconfirmedRestored": "未确认，已恢复到输入框。",
+      "deliveryUnconfirmedReplyQueued": "回复未确认送达——从队列重试前请先查看聊天",
       "notSentDisconnected": "消息未发送（已断开连接）",
       "skillFileLimit": "消息未发送。最多只能选择 {{max}} 个技能文件，请调整后重试。"
     },
@@ -748,6 +749,7 @@
       "stopCommandsConfirm": "停止所有命令"
     },
     "offlineQueue": {
+      "replyUnconfirmed": "回复可能已发送。请先检查聊天，再重试。",
       "failed": "无法发送 — 点按“发送”重试",
       "waitingFor": "{{host}} 恢复连接后发送",
       "waiting": "桌面端恢复连接后发送",
@@ -2397,6 +2399,17 @@
       "viewedFile": "{{path}} 已查看"
     },
     "native-chat": {
+      "reply": {
+        "action": "回复",
+        "replyingToLabel": "正在回复 {{name}}",
+        "replyingToYouLabel": "正在回复你的消息",
+        "cancel": "取消回复",
+        "repliedTo": "回复了 {{name}}",
+        "repliedToYou": "回复了你的消息",
+        "showOriginal": "显示原消息",
+        "originalUnavailable": "消息不可用",
+        "unavailable": "无法回复"
+      },
       "botRuns": {
         "today": "今天",
         "yesterday": "昨天",

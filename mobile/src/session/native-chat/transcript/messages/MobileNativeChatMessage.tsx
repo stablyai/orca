@@ -19,7 +19,7 @@ import { useMobileFoldedIntoBotRequest } from '../bot-cards/mobile-bot-request-f
 import { MobileNativeChatTookOverRow } from '../MobileNativeChatBotRowNotes'
 import { mobileNativeChatBotItemRow } from './MobileNativeChatBotItemNoteRow'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
-import { MobileNativeChatUserMessageFold } from '../message-content/MobileNativeChatUserMessageFold'
+import { MobileNativeChatUserProse } from './MobileNativeChatUserProse'
 import { TextAttachmentActions } from '../message-actions/MobileNativeChatTextAttachmentActions'
 import { MobileNativeChatMessageMeta } from './MobileNativeChatMessageMeta'
 import { MobileNativeChatAwaitingInputRow } from './MobileNativeChatAwaitingInputRow'
@@ -270,7 +270,7 @@ function MobileNativeChatMessageImpl({
           {...userProseText(message, text)}
         />
         <TextAttachmentActions
-          text={text}
+          text={block.text}
           pastedText={t('chat.textAttachmentPreview.pastedText', 'Pasted text')}
         />
       </View>
@@ -322,19 +322,13 @@ function MobileNativeChatMessageImpl({
                   />
                 ) : null}
                 {isUser ? (
-                  <>
-                    {proseRows(drawnProse.filter(Chat.isImageRefBlock))}
-                    <MobileNativeChatUserMessageFold
-                      text={deriveNativeChatRowContent(message.blocks).markdown}
-                      fontScale={fontScale}
-                      open={userMessageOpen === true}
-                      onToggle={() => onToggleUserMessage?.(message.id)}
-                      recovery={recovery}
-                      status={showFull}
-                    >
-                      {proseRows(drawnProse.filter((block) => !Chat.isImageRefBlock(block)))}
-                    </MobileNativeChatUserMessageFold>
-                  </>
+                  <MobileNativeChatUserProse
+                    {...{ message, draw: proseRow, fontScale, onLongPress, recovery }}
+                    blocks={drawnProse}
+                    open={userMessageOpen === true}
+                    onToggle={() => onToggleUserMessage?.(message.id)}
+                    status={showFull}
+                  />
                 ) : (
                   <MobileNativeChatAnswerProse
                     rowKey={message.id}
