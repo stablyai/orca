@@ -20,8 +20,6 @@ export type OlderFilesCheck = {
   cwdPrefix: string
   /** Files already found to be kept, so later clean passes do not hash them again. */
   kept: Set<string>
-  /** What the latest clean pass kept: files, and whole folders as `dir/`. */
-  keptPaths?: string[]
 }
 
 /** `hash-object --stdin-paths` unquotes a line that starts with `"` and drops a CR at its end. */

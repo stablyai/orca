@@ -53,36 +53,3 @@ export function selectCleanDirectoryTargets(
   }
   return { wholeDirs: coversRoot ? [] : wholeDirs, mixedFiles }
 }
-
-/** Name kept files by the untracked folder they fill, so one ignore rule can cover a renamed folder. */
-export function collapseKeptFiles(
-  dirCandidates: readonly string[],
-  dirFiles: readonly string[],
-  keptFiles: ReadonlySet<string>
-): string[] {
-  const dirs = new Map<string, { kept: string[]; partial: boolean }>()
-  for (const dir of dirCandidates) {
-    dirs.set(`${dir.replace(/^(?:\.\/)+/, '').replace(/\/+$/, '')}/`, { kept: [], partial: false })
-  }
-  const loose: string[] = []
-  for (const file of dirFiles) {
-    let dir: { kept: string[]; partial: boolean } | undefined
-    for (
-      let slash = file.indexOf('/');
-      slash !== -1 && !dir;
-      slash = file.indexOf('/', slash + 1)
-    ) {
-      dir = dirs.get(file.slice(0, slash + 1))
-    }
-    if (keptFiles.has(file)) {
-      const into = dir?.kept ?? loose
-      into.push(file)
-    } else if (dir) {
-      dir.partial = true
-    }
-  }
-  for (const [dir, { kept, partial }] of dirs) {
-    loose.push(...(partial || kept.length === 0 ? kept : [dir]))
-  }
-  return loose
-}
