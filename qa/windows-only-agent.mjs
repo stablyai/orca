@@ -39,9 +39,13 @@ async function leftover({ made, repo, w, H, state, type, selector }) {
     const a = await rpc('agent.launch', { agent: 'claude', surface: 'terminal', prompt: { text: 'hi', delivery: 'submit' }, target: { kind: 'existing', worktree: `id:${e.id}` } }); await sleep(15000); const c = [await tabs(e.id), await hostTabs(e.id)]; await q.shot('empty-after'); verdict('3b an open workspace with every tab closed, launch over RPC: refused, still no tab', b[0].length ? null : !a?.ok && !c[0].length && ids(b[1]) === ids(c[1]), { answer: a?.error ?? a, before: b, after: c, toasts: await js(`return [...document.querySelectorAll('[data-sonner-toast]')].map(e=>e.innerText)`) })
   }
   linuxAgent(); log('claude in the distro now: ' + user('command -v claude')); await sleep(3000); const y = await launch('2', selector, '', made.id); verdict('2 with Claude in the distro: one new tab, Claude runs', y.got.exit === '0' && y.after[0].length === y.before[0].length + 1 && y.agent.length > 0, [y.got.exit, y.after[0], y.agent]); await works('2-shell')
+  // a launch that fails for another reason keeps its tab, which explains it: the workspace's folder is gone from the disk
+  if (!e?.id) return verdict('4 a launch that fails for another reason keeps its tab', null, 'no second workspace')
+  user(`mv '${e.path}' '${e.path}-away'`); await sleep(3000); const z = await launch('4', `id:${e.id}`, '', e.id), text = z.got.err + z.got.out, failed = z.got.exit !== '0' && z.got.exit !== 'NOT ENDED' && !/agent_unconfigured|only on Windows/i.test(text)
+  await js(`g().setActiveWorktree(A.id);await zz(5000);return 1`, { id: e.id }); await q.shot('left-4-tab'); verdict('4 a launch that fails for another reason keeps its tab', failed ? z.after[0].length > z.before[0].length || ids(z.after[1]) !== ids(z.before[1]) : null, [z.got.exit, text.slice(0, 400), z.before, z.after]); log('page ' + short(await js(`return document.body.innerText.slice(-900)`), 1200)); user(`mv '${e.path}-away' '${e.path}'`)
 }
 /** #83969: the New Workspace window for a Git project, Claude as CLI and as Chat, first only on Windows, then in the distro */
-async function gitWindow(repo, w, H, state) {
+async function gitWindow(repo, w, H, state, brief) {
   const DLG = `[...document.querySelectorAll('[role=dialog]')].find(e=>e.getClientRects().length&&/Create worktree/.test(e.innerText))`, POP = `[...document.querySelectorAll('[role=menu],[data-radix-popper-content-wrapper]')].filter(e=>e.getClientRects().length)`
   const NAME = `[...(${DLG}?.querySelectorAll('input')||[])].find(e=>e.getClientRects().length&&/name/i.test(e.placeholder))`, FIELD = `[...(${DLG}?.querySelectorAll('[data-contextual-tour-target=workspace-creation-agent] button')||[])].find(b=>b.innerText.trim())`
   const seen = () => root('cat /opt/qa-agent/claude-stand-in.jsonl.turns.log 2>/dev/null; true').split('\n').filter(Boolean).map((x) => x.slice(0, 240))
@@ -61,6 +65,7 @@ async function gitWindow(repo, w, H, state) {
     await q.shot(`git-${name}-after`); log(`RESULT ${title}: on disk ${disk(name)}, notices ${short([...said], 2500)}\n  page ${short(await now(name), 3000)}\n  distro's Claude ${short(seen().slice(was), 900)}\n  processes ${short(await state(), 900)}`); return true
   }
   const install = () => { linuxAgent(); log('claude in the distro now: ' + user('command -v claude')) }, retry = async (name) => { const was = seen().length; log('Retry ' + await q.click(q.rect(`[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&/^(Retry|Try again)$/.test(b.innerText.trim()))`))); await sleep(30000); await q.shot(`git-${name}-retried`); log(`RESULT ${name}, Retry with Claude in the distro: on disk ${disk(name)}\n  page ${short(await now(name), 3000)}\n  distro's Claude ${short(seen().slice(was), 900)}`) }
+  if (brief) { await make('only on Windows, CLI', `gone${w}`, 'Terminal'); install(); await sleep(3000); return void await make('in the distro, CLI', `hcli${w}`, 'Terminal') }
   if (await make('1 only on Windows, CLI', `gone${w}`, 'Terminal')) { install(); await retry(`gone${w}`) } else install()
   root('rm -f /usr/local/bin/claude'); log(`claude taken away again: "${user('command -v claude')}"`); await sleep(3000); await make('3 only on Windows, Chat', `gchat${w}`, 'Chat')
   install(); await sleep(3000); await make('4 in the distro, CLI', `hcli${w}`, 'Terminal'); await make('4 in the distro, Chat', `hchat${w}`, 'Chat')
@@ -79,7 +84,7 @@ async function parts(mode) {
     windowsCopy: existsSync(winLog) ? readFileSync(winLog, 'utf8').trim().split('\n') : [],
     distroCopy: user("ps -eo pid,args | grep '[c]laude' | cut -c1-160").split('\n')
   })
-  if (mode === 'gitwin') return gitWindow(repo, w, H, state)
+  if (mode === 'gitwin' || mode === 'gitbrief') return gitWindow(repo, w, H, state, mode === 'gitbrief')
   if (mode === 'cli' || mode === 'leftover') {
     // #84129: typed in a terminal of the workspace on the host, as a user does it; each answer goes to a file so the screen can't cut it
     await js(`g().setActiveWorktree(A.id);await zz(4000);return 1`, { id: made.id }); await terminal(); const F = `/home/u/cli-${w}`
@@ -114,7 +119,7 @@ async function parts(mode) {
       ['worktree.create', 'worktree.create', { repo, name: `ws-${w}`, startupAgent: 'claude', startupPrompt: 'hi', activate: true }],
       ['agent.launch, create-worktree', 'agent.launch', { agent: 'claude', surface: 'terminal', prompt: { text: 'hi', delivery: 'submit' }, target: { kind: 'create-worktree', create: { repo, name: `launch-${w}` } } }]
     ]) { const was = await state(), answer = await step(title, () => rpc(method, params)); await sleep(10000); log(`RESULT ${title}: ${answer?.ok ? 'CREATED' : 'REFUSED ' + short(answer?.error ?? answer, 2000)}\n  before ${short(was)}\n  after  ${short(await state())}`) }
-  } else if (mode !== 'typed') await all('windows-only')
+  } else if (mode !== 'typed' && mode !== 'final') await all('windows-only')
   if (mode !== 'typed') {
   await js(`g().setActiveWorktree(A.id);await zz(4000);return 1`, { id: made.id }); await terminal()
   const before = await state(); await q.type(`$(command -v orca-ide || command -v orca) worktree create --name cli-${w} --agent claude --prompt hi`); await enter(); await sleep(20000)
@@ -131,7 +136,7 @@ async function parts(mode) {
     log('Retry ' + await q.click(q.rect(`[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&/^(Retry|Try again)$/.test(b.innerText.trim()))`))); await sleep(30000); await q.shot(`typed-${title}-retried`)
     const b = seen(); log(`RESULT typed, ${title}, after Claude was put into the distro and Retry pressed: agent started in the distro ${b.length > 0}; agent log ${short(b, 1500)}\n  page ${short(await where(typed), 2500)}\n  after ${short(await state())}`)
   }
-  for (const [title, data] of (mode === 'typed' ? [['group', { initialProjectGroupId: group.id }], ['project', { initialRepoId: repo }]] : [['project', { initialRepoId: repo }], ['group', { initialProjectGroupId: group.id }]])) {
+  for (const [title, data] of (mode === 'final' ? [['group', { initialProjectGroupId: group.id }]] : mode === 'typed' ? [['group', { initialProjectGroupId: group.id }], ['project', { initialRepoId: repo }]] : [['project', { initialRepoId: repo }], ['group', { initialProjectGroupId: group.id }]])) {
     const was = await state(); await js(`g().openModal('new-workspace-composer',{...A.d,telemetrySource:'sidebar'});await zz(6000);return 1`, { d: data })
     const FIELD = `[...(${DLG}?.querySelectorAll('[data-contextual-tour-target=workspace-creation-agent] button')||[])].find(b=>b.innerText.trim())`, field = () => js(`return (${FIELD})?.innerText.replace(/\\n+/g,' | ')??'NO FIELD'`), POP = `[...document.querySelectorAll('[role=menu],[data-radix-popper-content-wrapper]')].filter(e=>e.getClientRects().length)`
     log(`window, ${title}: ${short(await js(`return ${DLG}?.innerText.replace(/\\n+/g,' | ')??'NO WINDOW'`), 1200)}`); const NAME = `[...(${DLG}?.querySelectorAll('input')||[])].find(e=>e.getClientRects().length&&/name/i.test(e.placeholder))`
@@ -146,7 +151,13 @@ async function parts(mode) {
     const typed = `win-${title}-${w}`
     log('Create ' + await q.click(q.rect(`[...${DLG}.querySelectorAll('button')].find(b=>/^Create( |\\n|$)/.test(b.innerText.trim())&&!/more/i.test(b.innerText))`)))
     const said = new Set(); for (let i = 0; i < 40; i++) { for (const m of await js(`return [...document.querySelectorAll('[data-sonner-toast],[role=alert]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,400))`).catch(() => [])) said.add(m); if (i === 12) await q.shot(`window-${title}-after`); await sleep(500) }
-    log(`RESULT windows-only, New Workspace window, ${title}: messages ${short([...said], 1500)}\n  window now ${short(await js(`return ${DLG}?.innerText.replace(/\\n+/g,' | ')??'closed'`), 900)}\n  before ${short(was)}\n  after  ${short(await state())}`); if (mode === 'typed') await afterCreate(title, typed, was); await q.esc(); await sleep(1000); if (await js(`return !!${DLG}`)) await js(`g().closeModal();await zz(1000);return 1`)
+    log(`RESULT windows-only, New Workspace window, ${title}: messages ${short([...said], 1500)}\n  window now ${short(await js(`return ${DLG}?.innerText.replace(/\\n+/g,' | ')??'closed'`), 900)}\n  before ${short(was)}\n  after  ${short(await state())}`); if (mode === 'typed' || mode === 'final') await afterCreate(title, typed, was); await q.esc(); await sleep(1000); if (await js(`return !!${DLG}`)) await js(`g().closeModal();await zz(1000);return 1`)
+  }
+  if (mode === 'final') {
+    // Claude turned off in the host's own settings: the name alone must not refuse the workspace
+    const set = await rpc('settings.update', { disabledTuiAgents: ['claude'] }), now = (await rpc('settings.get'))?.result, off = now?.settings?.disabledTuiAgents ?? now?.disabledTuiAgents; log(`Claude turned off on the host: ${set?.ok ?? short(set)}, reads ${short(off)}`)
+    const was = await state(), a = await rpc('worktree.create', { repo, name: `off-${w}`, createdWithAgent: 'claude' }); await sleep(8000); const after = await state()
+    log(`VERDICT ${!off?.includes?.('claude') ? 'NO RESULT' : a?.ok && +after.worktrees === +was.worktrees + 1 ? 'PASS' : 'FAIL'} Claude turned off, created with only createdWithAgent: the workspace is created | ${short(a, 1200)} before ${short(was)} after ${short(after)}`); await q.shot('turned-off'); await rpc('settings.update', { disabledTuiAgents: [] }); return
   }
   if (mode === 'part1' || mode === 'small' || mode === 'typed') return
   linuxAgent()
