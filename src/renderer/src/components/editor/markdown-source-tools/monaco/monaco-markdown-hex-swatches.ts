@@ -13,7 +13,7 @@ function maskFences(content: string): string {
   }
   const parts: string[] = []
   let pos = 0
-  for (const { start, end } of scanCodeFences(content)) {
+  for (const { start, end } of scanCodeFences(content, 'inline')) {
     parts.push(content.slice(pos, start), `${' '.repeat(end - start - 1)}\n`)
     pos = end
   }

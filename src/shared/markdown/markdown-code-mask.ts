@@ -46,11 +46,42 @@ function stripQuoteMarkers(line: string, depth: number): string | null {
   return rest
 }
 
+// An unindented line can still be a lazy continuation of a list paragraph.
+// Only a block boundary makes the next unindented paragraph independent.
+type ProseContext = {
+  paragraphDepth: number | null
+  listDepth: number | null
+  afterBlank: boolean
+}
+
+function trackProse(context: ProseContext, line: string): void {
+  const { depth, rest } = splitBlockquotePrefix(line)
+  if (!rest.trim()) {
+    context.paragraphDepth = null
+    context.afterBlank = true
+    return
+  }
+  const indent = measureIndent(rest)
+  if (HEADING_OR_BREAK_LINE.test(rest)) {
+    context.listDepth = null
+    context.paragraphDepth = null
+  } else if (/^ {0,3}(?:[*+-]|\d{1,9}[.)])(?:[ \t]|$)/.test(rest)) {
+    context.listDepth = depth
+    context.paragraphDepth = null
+  } else if (depth !== context.listDepth || (context.afterBlank && indent < 2)) {
+    context.listDepth = null
+    if (indent < 4) {
+      context.paragraphDepth = depth
+    }
+  }
+  context.afterBlank = false
+}
+
 function readFenceOpening(
   content: string,
   line: string,
   start: number,
-  paragraphDepth: number | null
+  context: ProseContext | null
 ): CodeFence | null {
   const opening = FENCE_OPENING.exec(line)
   if (!opening) {
@@ -58,7 +89,7 @@ function readFenceOpening(
   }
   const [prefix, containers, indent, checkbox, run] = opening
   const listMarker = /[ \t]$/.test(containers)
-  if (checkbox && !listMarker) {
+  if (context && checkbox && !listMarker) {
     return null
   }
   if (run.startsWith('`') && hasBacktick(line, prefix.length, line.length)) {
@@ -68,7 +99,7 @@ function readFenceOpening(
   const isIndented = column > 3
   const quoteDepth = containers.split('>').length - 1
   // Four spaces continue prose, but may start a fence relative to a list item's indent.
-  if (isIndented && !listMarker && paragraphDepth === quoteDepth) {
+  if (isIndented && !listMarker && context?.paragraphDepth === quoteDepth) {
     return null
   }
   return {
@@ -86,11 +117,15 @@ function readFenceOpening(
 }
 
 /** One ordered scan, so the closer of a nested fence never reads as the opener of another. */
-export function scanCodeFences(content: string): CodeFence[] {
+export function scanCodeFences(
+  content: string,
+  mode: 'protect-tags' | 'inline' = 'protect-tags'
+): CodeFence[] {
   const fences: CodeFence[] = []
   let open: CodeFence | null = null
-  let paragraphDepth: number | null = null
-  let listDepth: number | null = null
+  // Tag protection must keep ambiguous nested code visible to the HTML guard.
+  const context: ProseContext | null =
+    mode === 'inline' ? { paragraphDepth: null, listDepth: null, afterBlank: false } : null
 
   forEachMarkdownLine(content, (lineStart, lineEnd, nextLineStart) => {
     const line = content.slice(lineStart, lineEnd)
@@ -112,27 +147,16 @@ export function scanCodeFences(content: string): CodeFence[] {
       }
       open.end = lineStart
     }
-    open = readFenceOpening(content, line, lineStart, paragraphDepth)
+    open = readFenceOpening(content, line, lineStart, context)
     if (open) {
       fences.push(open)
-      paragraphDepth = null
-      listDepth = open.contentColumn ? open.quoteDepth : null
-      return
-    }
-    const { depth, rest } = splitBlockquotePrefix(line)
-    if (!rest.trim() || HEADING_OR_BREAK_LINE.test(rest)) {
-      paragraphDepth = null
-    } else if (/^ {0,3}(?:[*+-]|\d{1,9}[.)])(?:[ \t]|$)/.test(rest)) {
-      listDepth = depth
-      paragraphDepth = null
-    } else {
-      const indent = measureIndent(rest)
-      if (depth !== listDepth || indent < 2) {
-        listDepth = null
-        if (indent < 4) {
-          paragraphDepth = depth
-        }
+      if (context) {
+        context.paragraphDepth = null
+        context.listDepth = open.contentColumn ? open.quoteDepth : null
+        context.afterBlank = true
       }
+    } else if (context) {
+      trackProse(context, line)
     }
   })
   return fences
