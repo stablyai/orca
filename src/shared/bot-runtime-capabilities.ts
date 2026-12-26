@@ -170,6 +170,10 @@ export const BOTS_ITEM_REASSIGN_CAPABILITY = 'bots.item-reassign.v1' as const
 // longer decides anything. An older host ignores the field, so a client sends it only where advertised.
 export const BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY = 'bots.item-mark-prune.v1' as const
 
+// Host limits a bot's GitHub to the repositories its owner chose (bots.github.setRepos) on every path that
+// wakes it; an older host has no such call and drops the choice, so a client offers it only where advertised.
+export const BOTS_GITHUB_REPOS_RUNTIME_CAPABILITY = 'bots.github-repos.v1' as const
+
 // Host takes `clearedThrough` on Activity's item marks (bots.items.owner.mark): one clear of every item through an
 // event, kept per person as `itemsCleared`. An older host drops the field, so a client sends it only where advertised.
 export const BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY = 'bots.item-clear-cursor.v1' as const
@@ -225,6 +229,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
   BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY,
   BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY,
+  BOTS_GITHUB_REPOS_RUNTIME_CAPABILITY,
   BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY,
   BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY,
   BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY

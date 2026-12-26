@@ -37,7 +37,15 @@ export async function answerConversation(
   }
   const { link } = requireLink(seam.store, key)
   // An answer is a delivery too, so a bot's is checked against the bot (paused, gone, bots off).
-  const botRefusal = link.bot && (host.bots ? host.bots.refusal(link.bot.botId) : 'bot_not_found')
+  const botRefusal =
+    link.bot &&
+    (host.bots
+      ? host.bots.refusal(link.bot.botId, {
+          key,
+          ...(answer.asker ? { asker: answer.asker } : {}),
+          admitted: true
+        })
+      : 'bot_not_found')
   if (botRefusal) {
     return refused(botRefusal)
   }

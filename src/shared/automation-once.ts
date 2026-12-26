@@ -7,6 +7,7 @@ import type { Automation } from './automations/automation-definition'
 import {
   claimsTheRun,
   isRetryableStartFailure,
+  latestStartAttempt,
   MAX_START_ATTEMPTS,
   startRetryBackoff
 } from './automations/scheduling/automation-start-retry'
@@ -53,11 +54,28 @@ export function onceHasRetryableStartFailure(
   return runs.some((run) => run.trigger !== 'manual' && isRetryableStartFailure(run))
 }
 
+type OnceStartAttempt = Pick<AutomationRun, 'trigger'> &
+  Partial<Pick<AutomationRun, 'scheduledFor'>>
+
+/** Failed starts of one event, or of the deadline. Another only follows a failed one whose event the bot
+ *  stopped taking, so each has its own tries. */
+function sameOccurrence<Run extends OnceStartAttempt>(
+  failed: readonly Run[],
+  of: OnceStartAttempt
+): Run[] {
+  return failed.filter((run) => run.trigger === of.trigger && run.scheduledFor === of.scheduledFor)
+}
+
+function startsExhausted(failed: readonly OnceStartAttempt[]): boolean {
+  return failed.some((run) => sameOccurrence(failed, run).length >= MAX_START_ATTEMPTS)
+}
+
+type OnceRunStart = Pick<AutomationRun, 'status' | 'trigger' | 'retryableStartFailure'> &
+  OnceStartAttempt
+
 /** Its one run has started (or exhausted all bounded start retries); nothing else may start another. */
-export function onceClaimed(
-  runs: readonly Pick<AutomationRun, 'status' | 'trigger' | 'retryableStartFailure'>[]
-): boolean {
-  let retryableFailures = 0
+export function onceClaimed(runs: readonly OnceRunStart[]): boolean {
+  const failed: OnceRunStart[] = []
   for (const run of runs) {
     if (run.trigger === 'manual') {
       continue
@@ -66,10 +84,10 @@ export function onceClaimed(
       return true
     }
     if (isRetryableStartFailure(run)) {
-      retryableFailures += 1
+      failed.push(run)
     }
   }
-  return retryableFailures >= MAX_START_ATTEMPTS
+  return startsExhausted(failed)
 }
 
 export type OnceStartRetryState =
@@ -112,7 +130,11 @@ export function onceStartRetryState(
       failed.push(run)
     }
   }
-  const backoff = startRetryBackoff(failed, now)
+  if (startsExhausted(failed)) {
+    return { kind: 'exhausted' }
+  }
+  const last = latestStartAttempt(failed)
+  const backoff = startRetryBackoff(last ? sameOccurrence(failed, last) : [], now)
   if (backoff.kind !== 'retry') {
     return backoff
   }
@@ -126,10 +148,8 @@ export function onceStartRetryState(
 }
 
 /** Its one run started and has since finished, or exhausted all bounded start retries. */
-export function onceRunFinished(
-  runs: readonly Pick<AutomationRun, 'status' | 'trigger' | 'retryableStartFailure'>[]
-): boolean {
-  let retryableFailures = 0
+export function onceRunFinished(runs: readonly OnceRunStart[]): boolean {
+  const failed: OnceRunStart[] = []
   const claimed: Pick<AutomationRun, 'status'>[] = []
   for (const run of runs) {
     if (run.trigger === 'manual') {
@@ -138,13 +158,13 @@ export function onceRunFinished(
     if (claimsTheRun(run)) {
       claimed.push(run)
     } else if (isRetryableStartFailure(run)) {
-      retryableFailures += 1
+      failed.push(run)
     }
   }
   if (claimed.length > 0) {
     return claimed.every((run) => isFinalAutomationRunStatus(run.status))
   }
-  return retryableFailures >= MAX_START_ATTEMPTS
+  return startsExhausted(failed)
 }
 
 /** How a wait's run ends it: on its event, or at its deadline. Run now ends nothing. Its Wait over

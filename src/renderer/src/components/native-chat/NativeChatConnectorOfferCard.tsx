@@ -34,6 +34,7 @@ import {
 } from './NativeChatCardFrame'
 import { NativeChatOfferActions, useNativeChatOffer } from './NativeChatOfferActions'
 import { NativeChatGoogleOfferCard } from './NativeChatGoogleOfferCard'
+import { NativeChatGitHubReposOffer } from './NativeChatGitHubReposOffer'
 import { notReaching, ServerSignInOffer, SignInOffer } from './NativeChatSignInOffer'
 import { OrcaCloudSignInLine, orcaCloudSignInReason } from '../bots/connectors/orca-cloud-sign-in'
 import { useOrcaCloudNeedsSignIn } from '../bots/connectors/orca-cloud-signed-out'
@@ -348,6 +349,9 @@ export function NativeChatConnectorOfferCard({
   // Google's events come from the host's own Google sign-in, not through Orca Cloud.
   if (source === 'google') {
     return <NativeChatGoogleOfferCard bot={bot} messageId={messageId} />
+  }
+  if (source === 'github' && offer.repos?.length) {
+    return <NativeChatGitHubReposOffer bot={bot} repos={offer.repos} />
   }
   const props = { bot, offer: { ...offer, source }, messageId }
   return bot.hostId === LOCAL_EXECUTION_HOST_ID ? (

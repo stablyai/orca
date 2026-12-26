@@ -8,6 +8,7 @@ import {
   onceRunFinished,
   onceStartRetryState
 } from '../../shared/automation-once'
+import { onceRunsBotTakes } from './bot-automation-github-repos'
 import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import { recordUnevaluableAutomation } from './dispatch/dispatch-refusal'
@@ -50,13 +51,16 @@ export async function runDueAutomations(input: {
       ctx.store.parts.automations.getAutomationScheduleSpreadMs(automation, occurrence)
     )
     const retryFor = automation.once || due ? null : scheduledStartRetryDue(runs, now)
-    const onceRetryDue = automation.once && onceStartRetryState(runs, now).kind === 'retry'
+    const onceRuns = automation.once
+      ? onceRunsBotTakes(ctx.store.getBots(), automation, runs)
+      : undefined
+    const onceRetryDue = onceRuns && onceStartRetryState(onceRuns, now).kind === 'retry'
     if (!due && !onceRetryDue && retryFor === null) {
       continue
     }
     try {
       if (automation.once) {
-        await runOnceDue(ctx, automation.id, now, runs)
+        await runOnceDue(ctx, automation.id, now, onceRuns)
       } else if (retryFor !== null) {
         await retryScheduledStart(ctx, input.captureTarget(automation), retryFor, now)
       } else {
@@ -176,7 +180,10 @@ export async function runOnceDue(
     if (!automation?.enabled || dueAt === null) {
       return null
     }
-    const runs = prefetchedRuns ?? ctx.store.listAutomationRuns(automationId)
+    // Read with the bot as saved now: its owner may have just taken a repository off, or put it back.
+    const liveRuns = () =>
+      onceRunsBotTakes(ctx.store.getBots(), automation, ctx.store.listAutomationRuns(automationId))
+    const runs = prefetchedRuns ?? liveRuns()
     const retry = onceStartRetryState(runs, now)
     if (retry.kind === 'claimed' || retry.kind === 'waiting' || retry.kind === 'exhausted') {
       return null
@@ -209,7 +216,7 @@ export async function runOnceDue(
       return null
     }
     if (prefetchedRuns) {
-      const latestRetry = onceStartRetryState(ctx.store.listAutomationRuns(automationId), now)
+      const latestRetry = onceStartRetryState(liveRuns(), now)
       if (
         latestRetry.kind === 'claimed' ||
         latestRetry.kind === 'waiting' ||

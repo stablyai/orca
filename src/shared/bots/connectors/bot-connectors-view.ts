@@ -1,6 +1,7 @@
 // `orca bot connectors`: per service, the tool a bot uses, who it acts as, whether it is signed in on
 // this computer, and whether Orca Cloud wakes it there; with the workspaces it is in, as refs.
 import { botLinearWorkspaces, botSlackApps, type Bot } from '../../bot-types'
+import { gitHubReposDetail } from './bot-connectors-github-repos'
 import {
   CONNECTOR_SOURCE_NAMES,
   type ConnectorSource
@@ -220,7 +221,8 @@ export function botConnectorServices(
                   ? ghSignedOutGap(local.server ?? null)
                   : GH_UNREAD
           }),
-      wakes: bot.github !== null
+      wakes: bot.github !== null,
+      ...gitHubReposDetail(bot)
     },
     {
       source: 'linear',

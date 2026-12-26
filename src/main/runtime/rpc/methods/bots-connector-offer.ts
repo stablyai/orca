@@ -7,6 +7,7 @@ import {
   connectorOfferBody,
   connectorOfferReply,
   connectorOfferWorkspace,
+  gitHubReposOfferReply,
   googleOfferReply,
   signInOfferReply,
   type ConnectorOffer
@@ -27,6 +28,8 @@ import {
 import { findLinksForSession } from '../../../external-conversations/external-conversation-links'
 import { runtimeChatHost } from '../../../external-conversations/external-conversation-chat'
 import { CONNECTOR_OFFER_NO_DIRECTIONS } from '../../../../shared/bots/connectors/connector-offer-directions'
+import { parseGitHubRepoNames } from '../../../../shared/bots/connectors/bot-github-repos'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** The bot whose own chat on this host asks; never one a paired device or a Look around names. */
 function offeringBot(
@@ -135,7 +138,7 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
   permission: 'workspace',
   share: 'not-shared',
   params: BotConnectorOffer,
-  handler: async ({ callerSessionId, source, workspace }, { runtime, pairedDeviceId }) => {
+  handler: async ({ callerSessionId, source, workspace, repos }, { runtime, pairedDeviceId }) => {
     runtime.bots.assertEnabled()
     const bot = offeringBot(runtime, callerSessionId, pairedDeviceId)
     const signIn = signInOfferReply(
@@ -163,6 +166,7 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
     const scopedWorkspace = connectorOfferWorkspace(source, workspace)
     let answer: ReturnType<typeof connectorOfferReply>
     let kind: ConnectorOfferCardKind = {}
+    let names: string[] | undefined
     if (source === 'google') {
       const google = await hostGoogleBotState(bot)
       answer = googleOfferReply(google, {
@@ -171,6 +175,13 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
       })
       // Google already on: its Connected card adds another account (googleBotAsk).
       kind = { googleAnotherAccount: google.allowed && google.host === 'connected' }
+    } else if (source === 'github' && repos) {
+      try {
+        names = parseGitHubRepoNames(repos)
+      } catch (error) {
+        throw new InvalidArgumentError(errorMessage(error))
+      }
+      answer = gitHubReposOfferReply(bot, names)
     } else {
       answer = connectorOfferReply(bot, source, scopedWorkspace)
     }
@@ -184,7 +195,8 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
           botId: bot.id,
           source,
           ...(scopedWorkspace ? { workspace: scopedWorkspace } : {}),
-          ...(addAccess ? { addAccess } : {})
+          ...(addAccess ? { addAccess } : {}),
+          ...(names ? { repos: names } : {})
         },
         reply.message,
         kind

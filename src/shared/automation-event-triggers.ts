@@ -197,6 +197,8 @@ export type AutomationRunEvent = {
   actorId?: string
   fromOwner?: true
   place?: string
+  /** GitHub's id of the repository, when the cloud named it, so a saved event is still placed after a rename. */
+  repoId?: string
   url?: string
   text?: string
   webhook?: AutomationRunWebhookCall

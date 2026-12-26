@@ -18,6 +18,7 @@ import {
   type BotCancelledWait,
   withBotCancelledWait
 } from '../bots/automations/bot-cancelled-waits'
+import type { BotGitHubRepo } from '../bots/connectors/bot-github-repos'
 import { withUnrecordedBotHomeAgents } from '../bots/chats/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
@@ -195,6 +196,8 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait
+    /** Host-only (bots.github.setRepos): only these repositories, or null for every one. */
+    githubRepos?: BotGitHubRepo[] | null
   }
 export type BotDeleteParams = z.infer<typeof BotDelete>
 export { BotAvatarRead, BotAvatarUpload } from './bot-avatar-params'
@@ -243,9 +246,19 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     cancelledWait,
     lookAtRevision,
     lookAtEpoch,
+    githubRepos,
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
+  // Only githubRepos changes the repositories: a write of the orgs (an older phone's too) keeps them,
+  // and they go when GitHub does.
+  if (next.github) {
+    const { repos: _written, ...github } = next.github
+    const repos = githubRepos === undefined ? bot.github?.repos : githubRepos
+    next.github = repos ? { ...github, repos } : github
+  } else if (githubRepos) {
+    throw new Error('Connect GitHub to this bot before choosing its repositories.')
+  }
   if (projectId === null) {
     delete next.projectId
   } else if (projectId !== undefined) {

@@ -1,4 +1,4 @@
-// `orca bot connectors [--offer <source>]`: what a bot can use where, or a Connect card for its owner.
+// `orca bot connectors [--offer <source> [--repos owner/name,…]]`: what a bot can use where, or a Connect card for its owner.
 import {
   connectorOfferWorkspace,
   OFFER_SOURCES
@@ -7,9 +7,10 @@ import {
   formatBotConnectors,
   type BotConnectorsView
 } from '../../shared/bots/connectors/bot-connectors-view'
+import { offeredGitHubRepos } from './bot-offer-repos'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalStringFlag, getOptionalStringFlagAllowingEmpty } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callBots } from './bot'
@@ -22,9 +23,14 @@ export const BOT_CONNECTORS_HANDLERS: Record<string, CommandHandler> = {
     }
     const offer = getOptionalStringFlag(flags, 'offer')
     const workspace = getOptionalStringFlag(flags, 'workspace')
+    // An empty --repos is a mistake to refuse, not an absent flag.
+    const reposFlag = getOptionalStringFlagAllowingEmpty(flags, 'repos')
     if (offer === undefined) {
-      if (workspace) {
-        throw new RuntimeClientError('invalid_argument', '--workspace goes with --offer.')
+      if (workspace || reposFlag !== undefined) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          `${workspace ? '--workspace' : '--repos'} goes with --offer.`
+        )
       }
       const view = await callBots<BotConnectorsView>(client, 'bots.connectors', {
         callerSessionId
@@ -36,11 +42,17 @@ export const BOT_CONNECTORS_HANDLERS: Record<string, CommandHandler> = {
     if (!source) {
       throw new RuntimeClientError('invalid_argument', `Offer one of: ${OFFER_SOURCES.join(', ')}`)
     }
+    const repos = offeredGitHubRepos(source, workspace, reposFlag)
     const scopedWorkspace = connectorOfferWorkspace(source, workspace)
     const result = await callBots<{ offered: boolean; message: string }>(
       client,
       'bots.connector.offer',
-      { callerSessionId, source, ...(scopedWorkspace ? { workspace: scopedWorkspace } : {}) }
+      {
+        callerSessionId,
+        source,
+        ...(scopedWorkspace ? { workspace: scopedWorkspace } : {}),
+        ...(repos ? { repos } : {})
+      }
     )
     printResult(result, json, (value) => value.message)
   }

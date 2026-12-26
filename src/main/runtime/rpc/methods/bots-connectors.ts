@@ -8,6 +8,7 @@ import {
   type BotConnectorsView,
   type LocalChatConnectorState
 } from '../../../../shared/bots/connectors/bot-connectors-view'
+import { withChosenGitHubPlaces } from '../../../../shared/bots/connectors/bot-connectors-github-repos'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
 import { BotConnectors } from '../../../../shared/rpc-contract/bots-look-around-params'
 import { readGhSignIn } from '../../../bots/connectors/bot-local-sign-ins'
@@ -206,7 +207,11 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
       places && !(places instanceof Error) && places.ok
         ? PlacesResult.safeParse(places.result).data
         : undefined
-    const mergedWorkspaces = [...(listed?.workspaces ?? []), ...localChat.workspaces]
+    // Only the cloud's GitHub places are narrowed to the bot's repositories; local chat places stay.
+    const mergedWorkspaces = [
+      ...withChosenGitHubPlaces(bot, listed?.workspaces ?? []),
+      ...localChat.workspaces
+    ]
     const workspaces: Workspaces = listed
       ? { workspaces: mergedWorkspaces }
       : {

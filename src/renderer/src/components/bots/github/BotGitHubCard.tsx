@@ -24,6 +24,7 @@ import { useGitHubWhoCanAsk } from './use-github-who-can-ask'
 import { GhSignedOutLine, ghSignedOutStatus, useGhSignedOutHost } from './GhSignedOutLine'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { gitHubCardFace, gitHubInstallationFace, type GitHubCardFace } from './bot-github-card-face'
+import { GitHubReposSection } from './GitHubRepoChoice'
 
 /** One GitHub row's state and its people, for the row and for Who can ask; `ghHost`: where gh is
  *  signed out, when it is. */
@@ -140,6 +141,7 @@ export function BotGitHubCard({
       }
       bot={bot}
       howToAsk={gitHubHowToAsk(bot)}
+      sections={<GitHubReposSection bot={bot} />}
       people={people}
       defaultOpen={defaultOpen}
       add={

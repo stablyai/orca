@@ -11,6 +11,7 @@ import { BotOfferAnswerSchema } from '../requests/bot-offer-answers'
 import { BotCancelledWaitSchema } from '../automations/bot-cancelled-waits'
 import { BotAvatarColorSchema } from '../avatars/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../avatars/bot-avatar-outfit'
+import { BOT_MAX_GITHUB_REPOS, BotGitHubRepoSchema } from '../connectors/bot-github-repos'
 import {
   BotSharePeopleFields,
   BotSharesSchema,
@@ -200,7 +201,14 @@ export const BotSchema = lazyZodSchema(() =>
     /** The first of linearWorkspaces, as `slack` is of slackApps. */
     linear: BotLinearLinkSchema.nullable().default(null),
     linearWorkspaces: z.array(BotLinearLinkSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
-    github: BotGitHubSchema.extend(createBotLinkOwner()).nullable().default(null),
+    github: BotGitHubSchema.extend({
+      ...createBotLinkOwner(),
+      /** Only these repositories; absent is every one. A malformed list reads as none, never as every one.
+       *  Older hosts drop it. */
+      repos: z.array(BotGitHubRepoSchema).max(BOT_MAX_GITHUB_REPOS).optional().catch([])
+    })
+      .nullable()
+      .default(null),
     /** Connected Discord servers; absent on older records, dropped cleanly if malformed. */
     discordServers: z
       .array(BotDiscordLinkSchema)

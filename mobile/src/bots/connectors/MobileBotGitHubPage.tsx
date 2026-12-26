@@ -317,6 +317,15 @@ export function MobileBotGitHubPage(props: {
           onAdd={addRepositories}
         />
       ) : null}
+      {bot.github?.repos ? (
+        <SettingsNote>
+          {t(
+            'bots.github.reposLimited',
+            '{{bot}} listens only to {{repos}}. Change this on its GitHub connector in Orca on your computer.',
+            { bot: bot.name, repos: bot.github.repos.map((repo) => repo.fullName).join(', ') }
+          )}
+        </SettingsNote>
+      ) : null}
       {followOn ? (
         <SettingsNote>
           {t('bots.github.checkingInstalls', 'Checking GitHub for changes…')}

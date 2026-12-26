@@ -11,6 +11,7 @@ import {
   type AutomationRunFailure
 } from '../../shared/automations/history/automation-run-failure-copy'
 import { onceClaimed, onceHasRetryableStartFailure } from '../../shared/automation-once'
+import { onceRunsBotTakes } from './bot-automation-github-repos'
 import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
@@ -23,7 +24,7 @@ export type AutomationOnceEffects = {
 }
 
 export type AutomationTriggerRunContext = {
-  store: Pick<Store, 'listAutomations' | 'listAutomationRuns'> &
+  store: Pick<Store, 'listAutomations' | 'listAutomationRuns' | 'getBots'> &
     StorePartsPick<{
       automations: 'getLatestAutomationOccurrence' | 'getAutomationScheduleSpreadMs'
     }> &
@@ -227,7 +228,11 @@ async function admitEvent(
   const existingRuns = automation?.once ? ctx.store.listAutomationRuns(automationId) : null
   if (
     !automation ||
-    (existingRuns && (onceClaimed(existingRuns) || onceHasRetryableStartFailure(existingRuns)))
+    (existingRuns &&
+      (onceClaimed(existingRuns) ||
+        onceHasRetryableStartFailure(
+          onceRunsBotTakes(ctx.store.getBots(), automation, existingRuns)
+        )))
   ) {
     return null
   }
@@ -319,10 +324,11 @@ async function recordRunInTurn(
   })
 }
 
-/** Run now on an event automation replays its latest event, so it does what the next event would. */
+/** Run now on an event automation replays the latest event it still `takes`, so it does what the next event would. */
 export function latestAutomationEvent(
   store: Pick<Store, 'listAutomationRuns'>,
-  automation: Automation
+  automation: Automation,
+  takes: (event: AutomationRunEvent) => boolean
 ): AutomationRunEvent | undefined {
   if (!automation.on) {
     return undefined
@@ -333,7 +339,7 @@ export function latestAutomationEvent(
     .map((run) => run.event)
     .reduce<AutomationRunEvent | undefined>(
       (latest, event) =>
-        event && (!latest || event.occurredAt > latest.occurredAt) ? event : latest,
+        event && (!latest || event.occurredAt > latest.occurredAt) && takes(event) ? event : latest,
       undefined
     )
 }

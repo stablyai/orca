@@ -41,22 +41,27 @@ function attemptedAt(run: StartAttempt): number {
   return Math.max(run.createdAt, run.startedAt ?? 0, run.dispatchedAt ?? 0, run.launchedAt ?? 0)
 }
 
+export function latestStartAttempt<Run extends StartAttempt>(
+  runs: readonly Run[]
+): Run | undefined {
+  return runs.reduce<Run | undefined>(
+    (newest, run) => (newest && attemptedAt(run) < attemptedAt(newest) ? newest : run),
+    undefined
+  )
+}
+
 /** Whether another attempt is due after these unstarted ones. */
 export function startRetryBackoff<Run extends StartAttempt>(
   failed: readonly Run[],
   now: number
 ): StartRetryBackoff<Run> {
-  const [first, ...rest] = failed
-  if (!first) {
+  const latest = latestStartAttempt(failed)
+  if (!latest) {
     return { kind: 'none' }
   }
   if (failed.length >= MAX_START_ATTEMPTS) {
     return { kind: 'exhausted' }
   }
-  const latest = rest.reduce(
-    (newest, run) => (attemptedAt(run) >= attemptedAt(newest) ? run : newest),
-    first
-  )
   const nextAt = attemptedAt(latest) + START_RETRY_DELAYS_MS[failed.length - 1]!
   return now < nextAt ? { kind: 'waiting', nextAt } : { kind: 'retry', latest }
 }

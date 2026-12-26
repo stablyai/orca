@@ -16,6 +16,11 @@ import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botSessionAgent } from '../turns/bot-preamble'
 import { connectorOpenerActsFor } from '../access/bot-stamped-askers'
+import {
+  botGitHubRepoRuledOut,
+  botTakesGitHubRepo,
+  gitHubThreadRepo
+} from '../../../shared/bots/connectors/bot-github-repos'
 
 export function botConversations(deps: {
   bots: Pick<BotController, 'enabled' | 'list'>
@@ -31,10 +36,23 @@ export function botConversations(deps: {
 }): ConversationBots {
   const find = (botId: string) => deps.bots.list().find((entry) => entry.id === botId)
   return {
-    refusal: (botId) => {
+    refusal: (botId, where) => {
       // Bots off: the hello lists none, and a message already in flight finds none either.
       const bot = deps.bots.enabled() ? find(botId) : undefined
-      return !bot ? 'bot_not_found' : bot.paused ? 'bot_paused' : null
+      if (!bot) {
+        return 'bot_not_found'
+      }
+      if (bot.paused) {
+        return 'bot_paused'
+      }
+      if (where?.key.source !== 'github') {
+        return null
+      }
+      const repo = gitHubThreadRepo(where.key.externalId, where.asker)
+      const refused = where.admitted
+        ? botGitHubRepoRuledOut(bot, repo)
+        : !botTakesGitHubRepo(bot, repo)
+      return refused ? 'github_repo_not_chosen' : null
     },
     open: async ({ kind, botId }, opener) => {
       const bot = find(botId)

@@ -51,7 +51,8 @@ export const storedConnectorOffer = lazyZodSchema(() =>
     source: z.string(),
     workspace: text,
     addAccess: z.literal(true).optional(),
-    signIn: z.literal(true).optional()
+    signIn: z.literal(true).optional(),
+    repos: z.array(z.string()).optional()
   })
 )
 
