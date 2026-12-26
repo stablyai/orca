@@ -81,9 +81,18 @@ it('rechecks authority, login and outside credentials in the final spawn environ
       check({ ANTHROPIC_CUSTOM_HEADERS: 'X-Trace: test', CLAUDE_CODE_USE_FOUNDRY: '0' })
     ).resolves.toBeUndefined()
     await expect(
+      check({ CLAUDE_CODE_USE_BEDROCK: 'off', CLAUDE_CODE_USE_VERTEX: 'no' })
+    ).resolves.toBeUndefined()
+    await expect(
       check({ ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer test' })
     ).rejects.toMatchObject({ reason: 'managedAccountEnvOverride' })
     await expect(check({ CLAUDE_CODE_USE_FOUNDRY: '1' })).rejects.toMatchObject({
+      reason: 'managedAccountEnvOverride'
+    })
+    await expect(check({ CLAUDE_CODE_USE_BEDROCK: 'on' })).rejects.toMatchObject({
+      reason: 'managedAccountEnvOverride'
+    })
+    await expect(check({ CLAUDE_CODE_USE_VERTEX: 'yes' })).rejects.toMatchObject({
       reason: 'managedAccountEnvOverride'
     })
     current = false
