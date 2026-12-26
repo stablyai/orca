@@ -402,7 +402,20 @@
       "certificateChallengeChanged": "証明書のリクエストが変更されました。ページを再試行して、警告の内容を改めて確認してください。",
       "certificateProceedFailed": "Orca はこの証明書のリクエストを承認できませんでした。ページを再試行して、もう一度お試しください。",
       "certificateChallengeUnavailable": "この証明書のリクエストは利用できなくなりました。ページを再試行して、もう一度リクエストしてください。",
-      "thisAddress": "このアドレス"
+      "thisAddress": "このアドレス",
+      "cantReachHost": "{{value0}} に接続できません",
+      "cantLoadPage": "このページを読み込めません",
+      "blockedTitle": "{{host}} はブロックされています",
+      "blockedDescription": "拡張機能がこのページをブロックしました。開くには、拡張機能でこのサイトを許可してから再試行してください。",
+      "notRunningTitle": "{{host}} ではまだ何も動いていません",
+      "notRunningDescription": "このアドレスの開発サーバーを起動してください。",
+      "refusedTitle": "{{host}} が接続を拒否しました",
+      "refusedDescription": "サイトが停止しているか、アドレスが間違っている可能性があります。",
+      "dnsTitle": "{{host}} が見つかりません",
+      "dnsDescription": "アドレスに入力ミスがないか確認してください。",
+      "offlineTitle": "オフラインです",
+      "timeoutTitle": "{{host}} の応答に時間がかかりすぎています",
+      "resetTitle": "{{host}} への接続が中断されました"
     },
     "pagePrompt": {
       "downloadStarted": "ホスト上の {{path}} にダウンロードしています",
@@ -3123,7 +3136,11 @@
     },
     "filePreviewShare": {
       "preparing": "共有するファイルを準備中…",
-      "retry": "共有を再試行"
+      "retry": "共有を再試行",
+      "savingVideo": "動画を保存中…",
+      "saveVideoFailed": "動画を保存できませんでした",
+      "videoTooLarge": "256 MB を超える動画はスマートフォンに保存できません",
+      "videoHostOutdated": "動画を保存するには、このワークスペースを実行している Orca を更新してください"
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} のエディター"
@@ -3207,7 +3224,9 @@
     },
     "filePreviewActions": {
       "openInSession": "セッションで開く",
-      "saveFirst": "先に変更を保存してください"
+      "saveFirst": "先に変更を保存してください",
+      "saveVideo": "動画を保存",
+      "videoSaved": "動画を保存しました"
     },
     "markdownFileLink": {
       "openFailed": "{{path}} を開けませんでした",
@@ -6058,6 +6077,7 @@
       "moreFields_other": "+{{count}} フィールド",
       "loading": "プロジェクトを読み込み中…",
       "noMatches": "一致するプロジェクトのアイテムはありません。",
+      "noField": "{{field}} なし",
       "noItems": "プロジェクトのアイテムがありません。",
       "pullRequestSubtitle": "PR · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "他{{count}}件"
@@ -7084,7 +7104,7 @@
         "unsupported": "選択したオートメーションのホストは、このプロジェクトをサポートしていません。"
       },
       "wslDistroStopped": "WSL ディストリビューション {{distro}} が停止しているため、このスケジュール実行ではディストリビューションを起動しませんでした。ディストリビューションを起動するか、「今すぐ実行」を使ってください。稼働中は以降の実行が行われます。",
-      "wslBridgeOffline": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。",
+      "wslBridgeOffline": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。{{distro}} が WSL 1 の場合は、先に変換してください: {{command}}",
       "wslBridgeOfflineDrive": "{{distro}} 経由で開いている Windows ドライブ上のプロジェクトはオフラインです。Windows ドライブのパスで開くか、Orca から削除してください。",
       "botsOff": "設定でボットがオフになっているため、Orca はこの実行をスキップしました。",
       "botsOffByTeam": "チームによってボットがオフになっているため、Orca はこの実行をスキップしました。",

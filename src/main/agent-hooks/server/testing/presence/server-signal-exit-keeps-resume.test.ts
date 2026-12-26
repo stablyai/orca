@@ -123,6 +123,28 @@ describe('an agent a signal ends', () => {
     expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(false)
   })
 
+  it('hides a dismissed sleeping row without turning sleep into a quit, even after restart', async () => {
+    server.setTerminalPaneLifecycle({ ...lifecycle(), isReversibleStop: () => true })
+    expect(server.settleTerminalPaneSleep(PANE, 'pty-1', 'first')).toBe(true)
+    server.dropStatusEntry(PANE)
+    const expectSleeping = () => {
+      expect(server.getPublicStatusSnapshotForPane(PANE)).toEqual([])
+      expect(server.paneAgentIdentity(PANE)).toMatchObject({
+        ended: false,
+        status: {
+          paneSleep: { ptyId: 'pty-1', incarnationId: 'first' },
+          providerSession: { id: 'session-a' }
+        }
+      })
+    }
+    expectSleeping()
+    server.stop()
+    server = new AgentHookServer()
+    await server.start({ env: 'production', userDataPath })
+    server.setTerminalPaneLifecycle(lifecycle())
+    expectSleeping()
+  })
+
   it('keeps the resume across a restart of the host', async () => {
     await agentDies(143)
     server.stop()

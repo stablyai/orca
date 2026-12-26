@@ -402,7 +402,20 @@
       "certificateChallengeChanged": "Die Zertifikatsanfrage hat sich geändert. Die Seite erneut laden und die neue Warnung prüfen.",
       "certificateProceedFailed": "Orca konnte diese Zertifikatsanfrage nicht genehmigen. Die Seite neu laden und erneut versuchen.",
       "certificateChallengeUnavailable": "Diese Zertifikatsanfrage ist nicht mehr verfügbar. Die Seite erneut laden, um eine neue anzufordern.",
-      "thisAddress": "diese Adresse"
+      "thisAddress": "diese Adresse",
+      "cantReachHost": "{{value0}} ist nicht erreichbar",
+      "cantLoadPage": "Diese Seite kann nicht geladen werden",
+      "blockedTitle": "{{host}} ist blockiert",
+      "blockedDescription": "Eine Erweiterung hat diese Seite blockiert. Zum Öffnen die Website in der Erweiterung zulassen und erneut versuchen.",
+      "notRunningTitle": "Auf {{host}} läuft noch nichts",
+      "notRunningDescription": "Den Entwicklungsserver für diese Adresse starten.",
+      "refusedTitle": "{{host}} hat die Verbindung abgelehnt",
+      "refusedDescription": "Die Website ist möglicherweise nicht verfügbar oder die Adresse ist falsch.",
+      "dnsTitle": "{{host}} konnte nicht gefunden werden",
+      "dnsDescription": "Die Adresse auf Tippfehler prüfen.",
+      "offlineTitle": "Keine Netzwerkverbindung",
+      "timeoutTitle": "{{host}} hat zu lange zum Antworten gebraucht",
+      "resetTitle": "Die Verbindung zu {{host}} wurde unterbrochen"
     },
     "pagePrompt": {
       "downloadStarted": "Wird auf dem Host nach {{path}} heruntergeladen",
@@ -3130,7 +3143,11 @@
     },
     "filePreviewShare": {
       "preparing": "Datei wird zum Teilen vorbereitet…",
-      "retry": "Erneut teilen"
+      "retry": "Erneut teilen",
+      "savingVideo": "Video wird gesichert…",
+      "saveVideoFailed": "Video konnte nicht gesichert werden",
+      "videoTooLarge": "Videos über 256 MB können nicht auf dem Telefon gesichert werden",
+      "videoHostOutdated": "Aktualisiere Orca dort, wo dieser Arbeitsbereich läuft, um Videos zu sichern"
     },
     "filePreviewEditableSource": {
       "editorLabel": "Editor für {{title}}"
@@ -3214,7 +3231,9 @@
     },
     "filePreviewActions": {
       "openInSession": "In Sitzung öffnen",
-      "saveFirst": "Speichere zuerst deine Änderungen"
+      "saveFirst": "Speichere zuerst deine Änderungen",
+      "saveVideo": "Video sichern",
+      "videoSaved": "Video gesichert"
     },
     "markdownFileLink": {
       "openFailed": "{{path}} konnte nicht geöffnet werden",
@@ -6172,6 +6191,7 @@
       "moreFields_other": "+{{count}} Felder",
       "loading": "Projekt wird geladen…",
       "noMatches": "Keine passenden Projekteinträge.",
+      "noField": "Ohne {{field}}",
       "noItems": "Keine Projekteinträge",
       "pullRequestSubtitle": "Pull Request · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}} weitere"
@@ -7091,7 +7111,7 @@
         "unsupported": "Der ausgewählte Automatisierungs-Host unterstützt dieses Projekt nicht."
       },
       "wslDistroStopped": "Die WSL-Distribution {{distro}} ist gestoppt, daher hat dieser geplante Lauf sie nicht gestartet. Starte die Distribution oder nutze „Jetzt ausführen“; spätere Läufe finden statt, solange sie läuft.",
-      "wslBridgeOffline": "Von Windows aus geöffnete Projekte in {{distro}} sind offline. Verschiebe sie auf den Host {{distro}} oder entferne sie aus Orca.",
+      "wslBridgeOffline": "Von Windows aus geöffnete Projekte in {{distro}} sind offline. Verschiebe sie auf den Host {{distro}} oder entferne sie aus Orca. Falls {{distro}} WSL 1 verwendet, konvertiere es zuerst: {{command}}",
       "wslBridgeOfflineDrive": "Über {{distro}} geöffnete Projekte auf Windows-Laufwerken sind offline. Öffne sie unter ihrem Windows-Laufwerkspfad oder entferne sie aus Orca.",
       "botsOff": "Bots sind in den Einstellungen ausgeschaltet, daher hat Orca diesen Lauf übersprungen.",
       "botsOffByTeam": "Bots sind von deinem Team ausgeschaltet, daher hat Orca diese Ausführung übersprungen.",

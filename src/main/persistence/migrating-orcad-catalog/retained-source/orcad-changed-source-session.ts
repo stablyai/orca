@@ -1,12 +1,20 @@
 // The old SSH session of a host whose projects moved, once an older Orca changed it: windows read only the
-// projects no move took. The server's windows show the moved ones, and get the texts typed in the older Orca.
+// projects no move took. The server's windows show the moved ones, and get the texts typed in the older Orca,
+// also when it changed nothing else.
+import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { OrcadMigrationSourceCutover } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { filterWorkspaceRows } from '../../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
 import type { RemoteServerDesktopOverlayStore } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
 import type { Store } from '../../loading-store/store'
 import { appUserDataPath } from '../source/catalog/orcad-source-visibility'
+import {
+  createOrcadMigrationSourceScope,
+  orcadMigrationOwnerMatchesScope,
+  orcadMigrationPartitionScope
+} from '../source/catalog/orcad-source-scope'
 import { orcadMigrationDraftsOnServer } from '../source/worktrees/orcad-source-draft-rename'
-import { movesOutOfChangedSource, workspacesMovedOutOf } from './orcad-moved-source-workspaces'
+import { committedMovesOutOf, workspacesMovedOutOf } from './orcad-moved-source-workspaces'
 import { reconcileManagedOrcadSshTargets } from './orcad-retained-source'
 
 type ServerTexts = Pick<RemoteServerDesktopOverlayStore, 'moved'>
@@ -55,6 +63,27 @@ export async function readyChangedSourceSessions(
   await ready
 }
 
+/** Once a project moved, only an older Orca still opens it in the old session. */
+function wasOpenedSince(
+  store: Store,
+  targetId: string,
+  { manifest, updatedAt }: OrcadMigrationSourceCutover
+): boolean {
+  const hostId = toSshExecutionHostId(targetId)
+  const scope = orcadMigrationPartitionScope(
+    createOrcadMigrationSourceScope({
+      source: manifest.source,
+      catalog: manifest.payload,
+      repos: store.getRepos()
+    }),
+    hostId
+  )
+  const movedAt = Date.parse(updatedAt)
+  return Object.entries(store.getWorkspaceSession(hostId).lastVisitedAtByWorktreeId ?? {}).some(
+    ([key, visitedAt]) => visitedAt > movedAt && orcadMigrationOwnerMatchesScope(key, scope)
+  )
+}
+
 async function handOverTextsOfChangedSources(
   store: Store,
   overlay: ServerTexts | undefined
@@ -67,16 +96,18 @@ async function handOverTextsOfChangedSources(
   } catch (error) {
     console.warn('[ssh] Could not check for hosts an older Orca changed:', error)
   }
-  for (const { id } of store.getSshTargets()) {
+  for (const { id, orcadFence } of store.getSshTargets()) {
     try {
-      for (const { manifest, destinationEnvironmentId } of movesOutOfChangedSource(store, id)) {
-        overlay.moved.addFromOlderSession(
-          destinationEnvironmentId,
-          orcadMigrationDraftsOnServer(
+      for (const move of orcadFence ? committedMovesOutOf(id) : []) {
+        const { manifest, migrationId, destinationEnvironmentId } = move
+        overlay.moved.addFromOlderSession(destinationEnvironmentId, {
+          migrationId,
+          drafts: orcadMigrationDraftsOnServer(
             store.parts.orcadSourceExport.collectOrcadMigrationSourceDrafts(manifest),
             destinationEnvironmentId
-          )
-        )
+          ),
+          wasUsed: orcadFence?.sourceChangedAt !== undefined || wasOpenedSince(store, id, move)
+        })
       }
     } catch (error) {
       // The texts stay in the old session, so the next start tries again.

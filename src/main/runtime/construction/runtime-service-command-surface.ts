@@ -251,5 +251,5 @@ export function installRuntimeServiceCommandSurface(
     waitForMessage: waiters.wait.bind(waiters),
     notifyMessageWaiters: waiters.notify.bind(waiters),
     cancelMessageWaiters: waiters.cancel.bind(waiters)
-  })
+  } satisfies Partial<RuntimeServiceCommandSurface>)
 }
