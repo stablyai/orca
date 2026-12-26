@@ -1,3 +1,4 @@
+import { hostRepoId } from '../repositories/twin-repo-ids'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -217,9 +218,9 @@ export function indexTaskWorkspaces(
       const best = listedScope
         ? pickBetter(
             bucket.byUrlScope?.get(listedScope),
-            bucket.byRepoWithoutUrl?.get(item.source.repoId)
+            bucket.byRepoWithoutUrl?.get(hostRepoId(item.source.repoId))
           )
-        : bucket.byRepoAny.get(item.source.repoId)
+        : bucket.byRepoAny.get(hostRepoId(item.source.repoId))
       return best?.workspace ?? null
     }
     if (item.provider === 'linear') {

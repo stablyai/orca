@@ -267,7 +267,7 @@ export type GitLabMrStartPoint = {
   baseBranch: string
   compareBaseRef?: string
   pushTarget?: GitPushTarget
-  /** Exact local branch name to create/reuse when the MR source is a same-project branch. */
+  /** Exact local branch name to create/reuse: the MR source branch. */
   branchNameOverride?: string
 }
 
