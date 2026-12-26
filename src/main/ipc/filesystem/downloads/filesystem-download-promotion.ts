@@ -6,7 +6,9 @@ import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { changeMacosFileFlags } from '../../../filesystem/macos-file-flags'
 import { fileStatSignature } from '../../../filesystem/file-stat-signature'
+import { linkWithoutReplacing } from '../../../filesystem/link-without-replacing'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
+import { translateMain } from '../../../i18n/main-i18n'
 
 export function decodeDownloadedFileContent(content: string, encoding: 'utf8' | 'base64'): Buffer {
   return encoding === 'base64' ? Buffer.from(content, 'base64') : Buffer.from(content, 'utf8')
@@ -31,17 +33,23 @@ export async function cleanupLocalTransferPath(filePath: string | null): Promise
   await rm(filePath, { force: true }).catch(() => {})
 }
 
-export async function inspectDownloadDestination(destinationPath: string): Promise<string | null> {
+export type DownloadDestinationVersion = { identity: string; ctimeNs: bigint }
+
+export async function inspectDownloadDestination(
+  destinationPath: string
+): Promise<DownloadDestinationVersion | null> {
   try {
     const entry = await lstat(destinationPath, { bigint: true })
     const file = entry.isSymbolicLink() ? await stat(destinationPath, { bigint: true }) : entry
     if (file.isDirectory()) {
       throw new Error('Cannot download to a directory')
     }
-    // Replace moves the directory entry, but the user saw the file it pointed to.
-    return entry === file
-      ? fileStatSignature(entry)
-      : `${fileStatSignature(entry)}/${fileStatSignature(file)}`
+    // Moving the entry to backup can change its ctime, but not the symlink target's.
+    const target = entry === file ? '' : fileStatSignature(file)
+    return {
+      identity: [entry.dev, entry.ino, entry.mode, entry.size, entry.mtimeNs, target].join(':'),
+      ctimeNs: entry.ctimeNs
+    }
   } catch (error) {
     if (isENOENT(error)) {
       return null
@@ -52,7 +60,7 @@ export async function inspectDownloadDestination(destinationPath: string): Promi
 
 export async function assertDestinationStillUnclaimed(destinationPath: string): Promise<void> {
   try {
-    await stat(destinationPath)
+    await lstat(destinationPath)
   } catch (error) {
     if (isENOENT(error)) {
       return
@@ -62,10 +70,27 @@ export async function assertDestinationStillUnclaimed(destinationPath: string): 
   throw new Error('Destination file appeared before download completed')
 }
 
+function destinationChanged(): never {
+  throw new FileWriteRefusedError(
+    translateMain(
+      'native.download.destinationChanged',
+      'The destination changed during the download. Try again.'
+    )
+  )
+}
+
+async function matchesDownloadDestination(
+  path: string,
+  expected: DownloadDestinationVersion
+): Promise<boolean> {
+  const current = await inspectDownloadDestination(path)
+  return current?.identity === expected.identity && current.ctimeNs === expected.ctimeNs
+}
+
 export async function promoteDownloadedFile(
   tempPath: string,
   destinationPath: string,
-  destinationVersion: string | null
+  destinationVersion: DownloadDestinationVersion | null
 ): Promise<void> {
   if (destinationVersion === null) {
     try {
@@ -81,25 +106,44 @@ export async function promoteDownloadedFile(
     return
   }
 
-  if ((await inspectDownloadDestination(destinationPath)) !== destinationVersion) {
-    throw new FileWriteRefusedError(
-      'The destination changed during the download. Please try again.'
-    )
+  if (!(await matchesDownloadDestination(destinationPath, destinationVersion))) {
+    destinationChanged()
   }
   const backupPath = createSiblingTransferPath(destinationPath, 'backup')
-  let backupCreated = false
+  await rename(destinationPath, backupPath)
+  let moved: DownloadDestinationVersion | null
   try {
-    await rename(destinationPath, backupPath)
-    backupCreated = true
-    await rename(tempPath, destinationPath)
-    await cleanupLocalTransferPath(backupPath)
-    await showSavedFileInFinder(destinationPath)
-  } catch (error) {
-    if (backupCreated) {
-      await rename(backupPath, destinationPath).catch(() => {})
+    // An editor can replace the file between the check and the move.
+    moved = await inspectDownloadDestination(backupPath)
+    if (moved?.identity !== destinationVersion.identity) {
+      destinationChanged()
     }
+    await promoteDownloadedFileWithoutOverwrite(tempPath, destinationPath, destinationChanged)
+  } catch (error) {
+    if (!(await linkWithoutReplacing(backupPath, destinationPath).catch(() => false))) {
+      throw new Error(
+        translateMain(
+          'native.download.backupRetained',
+          'Could not restore the previous file. Check the backup at {{path}}. {{reason}}',
+          { path: backupPath, reason: errorMessage(error) }
+        ),
+        { cause: error }
+      )
+    }
+    await cleanupLocalTransferPath(backupPath)
     throw error
   }
+  // An open handle can still write to the moved file while the download is being copied.
+  if (!(await matchesDownloadDestination(backupPath, moved).catch(() => false))) {
+    throw new Error(
+      translateMain(
+        'native.download.backupChanged',
+        'Download saved. The previous file may have changed. Check the backup at {{path}}.',
+        { path: backupPath }
+      )
+    )
+  }
+  await cleanupLocalTransferPath(backupPath)
 }
 
 const COPY_FALLBACK_CHUNK_BYTES = 1024 * 1024
