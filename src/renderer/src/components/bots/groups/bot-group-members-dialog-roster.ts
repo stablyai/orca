@@ -1,9 +1,11 @@
 import { translate } from '@/i18n/i18n'
 import { botRefKey } from '@/lib/bot-hosts'
+import { botSidebarEntryKey } from '../hosts/bot-sidebar-entry-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup, BotGroupRemoteMember } from '../../../../../shared/bots/groups/bot-group'
 import { savedRemoteMemberBot } from '../../../../../shared/bots/groups/bot-group-roster'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -121,4 +123,109 @@ export function remoteRoster(
       ? [(({ computer: _computer, joinedAfter: _joinedAfter, ...rest }) => rest)(kept)]
       : []
   })
+}
+
+/**
+ * Resolves a sidebar folder's saved entry keys into an initial new-group roster using the same
+ * host-compatibility rules as `BotGroupMembersDialog`.
+ */
+export function folderGroupDraftRoster(
+  folderKeys: readonly string[],
+  availableBots: readonly Bot[],
+  canMix: boolean
+): { botCount: number; eligibleKeys: string[] } {
+  const bySidebarKey = new Map<string, Bot>()
+  for (const bot of availableBots) {
+    bySidebarKey.set(botSidebarEntryKey(bot), bot)
+  }
+  const folderBots: Bot[] = []
+  const seen = new Set<string>()
+  for (const key of folderKeys) {
+    const bot = bySidebarKey.get(key)
+    if (!bot) {
+      continue
+    }
+    const refKey = botRefKey(bot)
+    if (seen.has(refKey)) {
+      continue
+    }
+    seen.add(refKey)
+    folderBots.push(bot)
+  }
+  if (folderBots.length === 0) {
+    return { botCount: 0, eligibleKeys: [] }
+  }
+  if (!canMix) {
+    const byHost = new Map<ExecutionHostId, string[]>()
+    for (const bot of folderBots) {
+      const keys = byHost.get(bot.hostId) ?? []
+      keys.push(botRefKey(bot))
+      byHost.set(bot.hostId, keys)
+    }
+    const clusters = [...byHost.values()]
+    return {
+      botCount: folderBots.length,
+      eligibleKeys: clusters.find((cluster) => cluster.length >= 2) ?? clusters[0] ?? []
+    }
+  }
+  const clusters: string[][] = []
+  let mixableBots: Bot[] | null = null
+  const relayedClusters = new Map<ExecutionHostId, string[]>()
+  for (const bot of folderBots) {
+    if (isRelayedWslBotHost(bot.hostId)) {
+      let cluster = relayedClusters.get(bot.hostId)
+      if (!cluster) {
+        cluster = []
+        relayedClusters.set(bot.hostId, cluster)
+        clusters.push(cluster)
+      }
+      cluster.push(botRefKey(bot))
+      continue
+    }
+    if (!mixable(bot.hostId)) {
+      continue
+    }
+    if (!mixableBots) {
+      mixableBots = []
+      clusters.push([])
+    }
+    mixableBots.push(bot)
+  }
+  if (mixableBots) {
+    const mixHosts = new Set(mixableBots.map((bot) => bot.hostId))
+    let mixKeys = mixableBots.map(botRefKey)
+    // A room spanning computers needs a local bot; if none is in the folder, prefer a single paired host with >= 2 bots.
+    if (mixHosts.size > 1 && !mixHosts.has(LOCAL_EXECUTION_HOST_ID)) {
+      const byHost = new Map<ExecutionHostId, string[]>()
+      for (const bot of mixableBots) {
+        const keys = byHost.get(bot.hostId) ?? []
+        keys.push(botRefKey(bot))
+        byHost.set(bot.hostId, keys)
+      }
+      const singleHostReady = [...byHost.values()].find((keys) => keys.length >= 2)
+      if (singleHostReady) {
+        mixKeys = singleHostReady
+      }
+    }
+    const slot = clusters.find((cluster) => cluster.length === 0)
+    if (slot) {
+      slot.push(...mixKeys)
+    }
+  }
+  return {
+    botCount: folderBots.length,
+    eligibleKeys: clusters.find((cluster) => cluster.length >= 2) ?? clusters[0] ?? []
+  }
+}
+
+/** Keeps only `botRefKey` entries present in `bots`, preserving order. */
+export function filterListedBotKeys(
+  keys: readonly string[] | undefined,
+  bots: readonly Bot[]
+): string[] {
+  if (!keys?.length) {
+    return []
+  }
+  const listed = new Set(bots.map(botRefKey))
+  return keys.filter((key) => listed.has(key))
 }

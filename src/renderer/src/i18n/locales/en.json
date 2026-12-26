@@ -35670,6 +35670,8 @@
       "size_other": "{{count}} bots",
       "options": "Options for {{name}}",
       "newChat": "New group chat",
+      "openGroupChat": "Open group chat",
+      "noBotsForGroup": "This folder has no bots yet.",
       "createMenu": "New bot, group chat or folder",
       "saveFailed": "Could not save bot folders on this device.",
       "incomplete": "Some pending decisions could not be loaded.",

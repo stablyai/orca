@@ -42,6 +42,7 @@ import {
 import { BotGroupFaceCluster } from './BotGroupFaceCluster'
 import {
   blocksPick,
+  filterListedBotKeys,
   groupMemberKeys,
   isRelayedWslBotHost,
   remoteRoster,
@@ -61,12 +62,15 @@ export function BotGroupMembersDialog({
   dismissRef,
   group,
   availableBots,
+  initial,
   onClose
 }: {
   dismissRef?: BotDialogDismissRef
   group?: BotGroup
   /** Scopes selectable bots to one window when creating a group inside a popped-out bot window. */
   availableBots?: readonly Bot[]
+  /** Pre-filled name and `botRefKey` picks when creating a group from a Bots sidebar folder. */
+  initial?: { name?: string; selected?: readonly string[] }
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -87,9 +91,13 @@ export function BotGroupMembersDialog({
   )
   const savedKeys = useMemo(() => (group ? groupMemberKeys(group) : []), [group])
   const nameRef = useBotDialogNameRef(Boolean(dismissRef))
-  const [name, setName] = useState(group?.name ?? '')
+  const [name, setName] = useState(
+    group?.name ?? sliceAtCodeUnitLimit((initial?.name ?? '').trim(), BOT_GROUP_NAME_MAX_LENGTH)
+  )
   // In pick order, by host-qualified key: the picture and the suggested name follow it.
-  const [selected, setSelected] = useState<string[]>(savedKeys)
+  const [selected, setSelected] = useState<string[]>(() =>
+    group ? savedKeys : filterListedBotKeys(initial?.selected, allBots)
+  )
   const filterRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [filterUsed, setFilterUsed] = useState(false)
@@ -116,7 +124,7 @@ export function BotGroupMembersDialog({
     ? group
       ? t('bots.groups.needsLocalBot', 'This group needs at least one bot on this computer.')
       : t('bots.groups.pickLocalBot', 'Pick a bot on this computer')
-    : missingText(botGroupMissing(order.length, name, group !== undefined))
+    : missingText(botGroupMissing(picked.length, name, group !== undefined))
   // Editing saves only a real change: a new name, or other members or order.
   const unchanged =
     group !== undefined && botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order)

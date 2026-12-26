@@ -3,7 +3,7 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import { useBotSidebarRename } from './use-bot-sidebar-rename'
 import { BotFolderRow, BotPinnedHeader } from '../folders/BotFolderRow'
-import { BotFolderProvider } from '../folders/BotFolderProvider'
+import { BotFolderProvider, type BotGroupDraft } from '../folders/BotFolderProvider'
 import { useSidebarBotCreation } from './use-sidebar-bot-creation'
 import { useBotSidebarList } from './use-bot-sidebar-list'
 import { useReviewFolder } from '../sharing/use-review-folder'
@@ -93,7 +93,7 @@ export function SidebarBotsSectionContent({
   const activeGroupId = activeRoomId ? findBotGroupRoom(groups, activeRoomId)?.group.id : null
   const deleteGroup = useBotGroupDelete()
   const [newMenuOpen, setNewMenuOpen] = useState(false)
-  const [editingGroup, setEditingGroup] = useState<BotGroup | 'new' | null>(null)
+  const [editingGroup, setEditingGroup] = useState<BotGroup | BotGroupDraft | null>(null)
   const unresolvedClaims = windowScoped
     ? collectUnresolvedBotWindowClaims(windowClaims, bots, savedEntries)
     : []
@@ -202,6 +202,8 @@ export function SidebarBotsSectionContent({
       savedEntries={savedEntries}
       selectionForEntry={selectionForEntry}
       endForReveal={endForReveal}
+      bots={bots}
+      onOpenGroupChat={setEditingGroup}
       onNewBotInFolder={creation.openNewInFolder}
     >
       <div
@@ -243,7 +245,7 @@ export function SidebarBotsSectionContent({
             canCreateGroup={bots.length >= 2}
             onNewBot={creation.openNew}
             onImport={creation.openImport}
-            onNewGroup={() => setEditingGroup('new')}
+            onNewGroup={() => setEditingGroup({})}
           />
         ) : null}
         {!collapsed && offlineStripDown ? (
@@ -401,8 +403,8 @@ export function SidebarBotsSectionContent({
         ) : null}
         {editingGroup ? (
           <LazyBotGroupMembersDialog
-            group={editingGroup === 'new' ? undefined : editingGroup}
-            availableBots={windowScoped && editingGroup === 'new' ? bots : undefined}
+            {...('id' in editingGroup ? { group: editingGroup } : { initial: editingGroup })}
+            availableBots={windowScoped && !('id' in editingGroup) ? bots : undefined}
             onClose={() => setEditingGroup(null)}
           />
         ) : null}
