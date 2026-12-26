@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
+import { findKeybindingConflicts } from './formatting'
 import {
   keybindingFromInput,
+  keybindingFromInputForAction,
   keyTokenFromInput,
   shouldUseNonLatinShortcutPhysicalFallback
 } from './input'
@@ -107,4 +109,33 @@ it('leaves a letter typed with Option to the text unless the user bound that cho
     })
   expect(wrapsWhenSetTo('Alt+O', optionO)).toBe(true)
   expect(wrapsWhenSetTo('Alt+Z', optionZ('ż'))).toBe(true)
+})
+
+it('rejects modifier-only double-tap capture for Plan mode but not other actions', () => {
+  const input = { doubleTapModifier: 'Alt' } as const
+  expect(keybindingFromInputForAction('chat.toggleCodexPlanMode', input, 'darwin').ok).toBe(false)
+  expect(keybindingFromInputForAction('dashboard.toggle', input, 'darwin')).toEqual({
+    ok: true,
+    value: 'DoubleTap+Alt'
+  })
+})
+
+it('keeps the composer Plan chord distinct from native terminal splits', () => {
+  const plan = 'chat.toggleCodexPlanMode'
+  const hasSplitConflict = (platform: NodeJS.Platform, binding: string) =>
+    findKeybindingConflicts(platform, { [plan]: [binding] }).some(
+      ({ actionIds }) => actionIds.includes(plan) && actionIds.includes('terminal.splitRight')
+    )
+  expect(hasSplitConflict('darwin', 'Mod+D')).toBe(true)
+  expect(hasSplitConflict('linux', 'Ctrl+Shift+D')).toBe(true)
+  expect(
+    findKeybindingConflicts('darwin', { [plan]: ['Shift+Tab'] }).some(({ actionIds }) =>
+      actionIds.includes(plan)
+    )
+  ).toBe(false)
+  expect(
+    findKeybindingConflicts('linux', { [plan]: ['Shift+Tab'] }).some(({ actionIds }) =>
+      actionIds.includes(plan)
+    )
+  ).toBe(false)
 })

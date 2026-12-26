@@ -2,6 +2,9 @@ import {
   findKeybindingConflictsForDefinitions,
   formatKeybindingList
 } from '../../../../../shared/keybindings/formatting'
+import { getEffectiveKeybindingsForDefinition } from '#shared/keybindings/effective'
+import { findUnsupportedCodexPlanModeBinding } from '#shared/keybindings/codex-plan-mode-binding'
+import { KEYBINDING_REASON_COPY } from '#shared/keybindings/keybinding-diagnostic-copy'
 import type {
   KeybindingActionId,
   KeybindingDefinition,
@@ -28,6 +31,34 @@ export type ShortcutDefinitionCatalog = {
   definitionsByAction: Map<KeybindingActionId, KeybindingDefinition>
   ignoredConflictActionIds: KeybindingActionId[]
   conflictByAction: Map<KeybindingActionId, string[]>
+}
+
+const CODEX_PLAN_MODE_SHORTCUT = 'chat.toggleCodexPlanMode'
+
+export function codexPlanModeBindingConflict(
+  actionId: KeybindingActionId,
+  bindings: readonly string[],
+  platform: NodeJS.Platform,
+  t: Translate,
+  unchangedBindings: readonly string[] = []
+): string | undefined {
+  const issue = findUnsupportedCodexPlanModeBinding(actionId, bindings, platform, unchangedBindings)
+  if (!issue) {
+    return undefined
+  }
+  return issue.reason === 'paste'
+    ? t(
+        'auto.components.settings.shortcutDefinitionCatalog.bindingConflict',
+        '{{binding}} conflicts with {{actions}}.',
+        {
+          binding: formatKeybindingList([issue.binding], platform),
+          actions: t('menu.paste', 'Paste')
+        }
+      )
+    : t(
+        'settings.shortcuts.validation.doubleTapUnsupported',
+        KEYBINDING_REASON_COPY.doubleTapUnsupported
+      )
 }
 
 export function buildShortcutDefinitionCatalog(
@@ -96,6 +127,21 @@ export function buildShortcutDefinitionCatalog(
             actions: labels
           }
         )
+      ])
+    }
+  }
+  const planDefinition = definitionsByAction.get(CODEX_PLAN_MODE_SHORTCUT)
+  if (planDefinition) {
+    const pasteConflict = codexPlanModeBindingConflict(
+      planDefinition.id,
+      getEffectiveKeybindingsForDefinition(planDefinition, options.platform, options.keybindings),
+      options.platform,
+      t
+    )
+    if (pasteConflict) {
+      conflictByAction.set(CODEX_PLAN_MODE_SHORTCUT, [
+        ...(conflictByAction.get(CODEX_PLAN_MODE_SHORTCUT) ?? []),
+        pasteConflict
       ])
     }
   }
