@@ -37,7 +37,8 @@ export function buildCapabilitySettingsSections(
     isLinearConnected,
     mcpServersAvailable = false,
     promptCacheTimerEnabled = false,
-    showZcodeCliSetup = !isWebClient
+    showZcodeCliSetup = !isWebClient,
+    wslAccountsUsable = false
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -87,7 +88,7 @@ export function buildCapabilitySettingsSections(
       icon: UserCog,
       searchEntries: getAccountsPaneSearchEntries({
         includeZcodeCliSetup: showZcodeCliSetup,
-        wslSupportedPlatform: isLocalWindowsHost
+        wslAccountsUsable
       }),
       group: 'capabilities'
     },

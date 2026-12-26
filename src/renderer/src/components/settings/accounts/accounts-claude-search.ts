@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { searchKeywords } from '../search/settings-search-keywords'
 import type { SettingsSearchEntry } from '../search/settings-search'
+import type { AccountsPaneSectionModel } from './accounts-pane-types'
 import { getRunningSessionSwitchSearchEntries } from './running-session-switch-search'
 
 const CLAUDE_TERMINALS_SECTION_ID = 'accounts-claude-terminals'
@@ -48,18 +49,28 @@ export const getClaudeSearchCatalog = createLocalizedCatalog(() => [
   }
 ])
 
+/** Whether an account can be picked for a WSL distro here. */
+export function hasUsableWslAccounts({
+  isRemoteAccountScope,
+  shownWslDistro,
+  wslAvailable,
+  wslDistros
+}: Pick<AccountsPaneSectionModel, 'isRemoteAccountScope' | 'wslAvailable' | 'wslDistros'> & {
+  shownWslDistro: string | null | undefined
+}): boolean {
+  return !isRemoteAccountScope && (!!shownWslDistro || (wslAvailable && wslDistros.length > 0))
+}
+
 /** Only an account pick for WSL still reads the running terminals setting. */
 export function withShownClaudeTerminalsEntry(
   entries: SettingsSearchEntry[],
-  wslSupportedPlatform: boolean
+  wslAccountsUsable: boolean
 ): SettingsSearchEntry[] {
-  return wslSupportedPlatform
+  return wslAccountsUsable
     ? entries
     : entries.filter((entry) => entry.targetSectionId !== CLAUDE_TERMINALS_SECTION_ID)
 }
 
-export function getAccountsClaudeSearchEntries(
-  wslSupportedPlatform: boolean
-): SettingsSearchEntry[] {
-  return withShownClaudeTerminalsEntry(getClaudeSearchCatalog(), wslSupportedPlatform)
+export function getAccountsClaudeSearchEntries(wslAccountsUsable: boolean): SettingsSearchEntry[] {
+  return withShownClaudeTerminalsEntry(getClaudeSearchCatalog(), wslAccountsUsable)
 }

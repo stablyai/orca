@@ -52,6 +52,9 @@ import {
 import { isOrcaAccountSelfDeleteAvailable } from '../../../../../shared/orca-profiles/account-deletion'
 import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
+import { hasUsableWslAccounts } from '../accounts/accounts-claude-search'
+import { resolveAccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
+import { useWindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { isZcodeCliSetupVisible } from '../agents/launch/zcode-cli-setup-search'
 import { isLocalNotificationsPaneVisible } from '../notifications/notifications-search'
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
@@ -131,6 +134,19 @@ export function useSettingsNavigationMetadata(
       runtimeEnvironments: fieldValue
     })
   )
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const accountOwner = resolveAccountOwner(pickedHost ?? runtimeTarget, runtimeEnvironments)
+  const isRemoteAccountScope = accountOwner.target.kind !== 'local'
+  const localWsl = useWindowsTerminalCapabilities(
+    enabled && !isRemoteAccountScope && (isWindows || isWebClient),
+    false,
+    useWindowsTerminalCapabilityOwnerKey(null)
+  )
+  const wslAccountsUsable = hasUsableWslAccounts({
+    isRemoteAccountScope,
+    shownWslDistro: accountOwner.wslHostDistro,
+    ...localWsl
+  })
   const browserHost = useAppStoreKey('browserSessionHostIdOverride')
   // A removed host falls back to the default even before Browser settings mounts.
   const checkOverride =
@@ -224,6 +240,7 @@ export function useSettingsNavigationMetadata(
               defaultWorktreeHostAvailable,
               promptCacheTimerEnabled,
               showZcodeCliSetup,
+              wslAccountsUsable,
               showLocalNotifications,
               showLocalBrowserSettings,
               showUpdateDelay,
@@ -268,6 +285,7 @@ export function useSettingsNavigationMetadata(
       defaultWorktreeHostAvailable,
       promptCacheTimerEnabled,
       showZcodeCliSetup,
+      wslAccountsUsable,
       showLocalNotifications,
       showLocalBrowserSettings,
       showUpdateDelay,
