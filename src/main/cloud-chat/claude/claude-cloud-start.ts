@@ -7,6 +7,8 @@ import { isClaudeCloudSessionId } from './claude-cloud-session-id'
 const START_TIMEOUT_MS = 90_000
 /** How long a prompt that needs a person may show before the start gives up on it. */
 const PROMPT_GRACE_MS = 3_000
+/** How long Claude Code may take to leave after it named the session. */
+const LEAVE_GRACE_MS = 2_000
 const OUTPUT_TAIL_CHARS = 20_000
 const MAX_SAYS_CHARS = 600
 
@@ -16,6 +18,12 @@ const PROMPT =
   /trustth(?:is|e)(?:folder|project|workspace|files)|doyoutrust|uploadthisrepository|entertoconfirm|(?:log|sign)in(?:to|with)|selectloginmethod/i
 const SIGN_IN = /(?:log|sign)in(?:to|with)|selectloginmethod|notloggedin|pleaserun\/login/i
 
+// Keyboard-mode switches, which stripVTControlCharacters leaves half of behind.
+// eslint-disable-next-line no-control-regex
+const KEYBOARD_MODE = /\u001b\[[<>=][\d;]*[a-z]/g
+
+const plain = (output: string): string =>
+  stripVTControlCharacters(output.replace(KEYBOARD_MODE, ''))
 const squeeze = (text: string): string => text.replace(/\s+/g, '')
 
 export type ClaudeCloudStartScreen =
@@ -24,7 +32,7 @@ export type ClaudeCloudStartScreen =
   | { kind: 'waiting' }
 
 export function readClaudeCloudStartScreen(output: string): ClaudeCloudStartScreen {
-  const text = stripVTControlCharacters(output)
+  const text = plain(output)
   const sessionId = SESSION.exec(text)?.[1]
   if (sessionId && isClaudeCloudSessionId(sessionId)) {
     return { kind: 'started', sessionId }
@@ -34,7 +42,7 @@ export function readClaudeCloudStartScreen(output: string): ClaudeCloudStartScre
 
 /** The end of what the terminal shows, without the lines Claude Code draws around it. */
 function lastWords(output: string): string {
-  return stripVTControlCharacters(output)
+  return plain(output)
     .split(/[\r\n]+/)
     .map((line) => line.trim())
     .filter((line) => /[\p{L}\p{N}]{3}/u.test(line))
@@ -45,8 +53,11 @@ function lastWords(output: string): string {
 
 /**
  * Starts a session on `goal` and resolves with its id. Claude Code only does this in a terminal, so
- * it gets one that nobody sees. A start that ends any other way is never repeated: the session may
- * exist although its address was not read.
+ * it gets one that nobody sees. It also only takes the goal as an argument, so until the command
+ * ends, other accounts on this machine could read it from the process list.
+ *
+ * A start that ends any other way is never repeated: the session may exist although its address was
+ * not read.
  */
 export async function startClaudeCloudSession(
   program: ClaudeCloudProgram & { cwd: string },
@@ -62,6 +73,7 @@ export async function startClaudeCloudSession(
     let output = ''
     let settled = false
     let promptTimer: NodeJS.Timeout | undefined
+    let leaveTimer: NodeJS.Timeout | undefined
     const settle = (finish: () => void): void => {
       if (!settled) {
         settled = true
@@ -88,7 +100,10 @@ export async function startClaudeCloudSession(
       output = (output + chunk).slice(-OUTPUT_TAIL_CHARS)
       const screen = readClaudeCloudStartScreen(output)
       if (screen.kind === 'started') {
-        settle(() => resolve(screen.sessionId))
+        settle(() => {
+          resolve(screen.sessionId)
+          leaveTimer = setTimeout(() => terminal.kill(), LEAVE_GRACE_MS)
+        })
       } else if (screen.kind === 'prompt') {
         promptTimer ??= setTimeout(
           () =>
@@ -99,12 +114,13 @@ export async function startClaudeCloudSession(
         )
       }
     })
-    terminal.onExit(({ exitCode }) =>
+    terminal.onExit(({ exitCode }) => {
+      clearTimeout(leaveTimer)
       fail(
         exitCode === 0
           ? 'Claude ended without naming a cloud session. Look on claude.ai/code before you send this again.'
           : 'Claude could not start a cloud session.'
       )
-    )
+    })
   })
 }
