@@ -25,9 +25,9 @@ function decodeViewportFrame(
 }
 
 export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiplexConnection): void {
-  const { runtime, streams } = state
+  const { runtime } = state
   const inputSequenceLedger = getTerminalInputSequenceLedger(runtime)
-  const canUpdateViewport = (stream: TerminalMultiplexStream): boolean =>
+  const isLive = (stream: TerminalMultiplexStream): boolean =>
     multiplexConn.isMultiplexStreamAttached(state, stream) && !stream.exitDrainTimer
   const applyStreamViewport = (
     stream: TerminalMultiplexStream,
@@ -79,6 +79,7 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
       }
       stream.outputPaused = payload.paused
       if (stream.outputPaused) {
+        stream.canDrainSnapshotOutput = false
         stream.pausedOutputDropNoticeSent = false
         const discardsQueuedOutput =
           stream.ackPendingOutput.length > 0 || stream.ackPendingOutputOverflowed
@@ -119,7 +120,7 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
         stream.desktopClaimTail,
         stream.supportsDesktopViewportClaims,
         () =>
-          canUpdateViewport(stream)
+          isLive(stream)
             ? applyStreamViewport(stream, stream.client!, viewport)
             : Promise.resolve({ applied: false })
       )
@@ -131,12 +132,10 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
         return
       }
       stream.registeredRemoteDesktopDriver = true
-      const claim = () => {
-        // Unsubscribe can run while an earlier claim is settling. Never re-register a closed viewer.
-        if (!canUpdateViewport(stream)) {
-          return false
-        }
-        return runtime.updateRemoteDesktopViewer(
+      // Unsubscribe can run while an earlier claim is settling. Never re-register a closed viewer.
+      const claim = () =>
+        isLive(stream) &&
+        runtime.updateRemoteDesktopViewer(
           stream.ptyId,
           stream.remoteDesktopSubscriptionKey,
           stream.client!.id,
@@ -144,7 +143,6 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
           viewport.rows,
           true
         )
-      }
       stream.desktopClaimTail = stream.desktopClaimTail.then(claim, claim).catch(() => false)
       return
     }
@@ -159,10 +157,11 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
     stream: TerminalMultiplexStream,
     request: multiplexConn.MultiplexSnapshotRequest
   ): Promise<void> => {
-    if (!multiplexConn.isMultiplexStreamAttached(state, stream)) {
+    if (!isLive(stream)) {
       return
     }
     stream.outputBatcher.flush()
+    stream.canDrainSnapshotOutput = !stream.buffering && !stream.outputPaused
     stream.pendingOutputOverflowed = false
     stream.buffering = true
     const requestId = request.requestId
@@ -175,16 +174,17 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
       const readSnapshot = () =>
         snapshotPub.serializeBudgetedRequestedSnapshot(runtime, stream.ptyId, scrollbackRows)
       let serialized = await readSnapshot()
-      if (!multiplexConn.isMultiplexStreamAttached(state, stream)) {
+      if (!isLive(stream)) {
         return
       }
       let size = runtime.getTerminalSize(stream.ptyId)
       let displayMode = runtime.getMobileDisplayMode(stream.ptyId)
       if (stream.pendingOutputOverflowed) {
         // Overflow tail is newer than the initial snapshot; request a current image rather than return null.
+        stream.canDrainSnapshotOutput = false
         yieldedQueries.discardPendingMultiplexOutput(stream)
         serialized = await readSnapshot()
-        if (!multiplexConn.isMultiplexStreamAttached(state, stream)) {
+        if (!isLive(stream)) {
           return
         }
         size = runtime.getTerminalSize(stream.ptyId)
@@ -210,12 +210,7 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
       sentSnapshotOutputSeq = serialized?.droppedScrollbackAnsi ? undefined : serialized?.seq
       sentSnapshotEscapeTail = serialized?.pendingEscapeTailAnsi
       // Flush live chunks already covered by the tagged snapshot before SnapshotStart so the renderer parses them in sequence order.
-      if (
-        typeof requestId === 'number' &&
-        typeof sentSnapshotOutputSeq === 'number' &&
-        !stream.pendingOutputOverflowed &&
-        stream.pendingOutput.length > 0
-      ) {
+      if (typeof requestId === 'number' && typeof sentSnapshotOutputSeq === 'number') {
         let flushedCount = 0
         for (const chunk of stream.pendingOutput) {
           if (typeof chunk.meta?.seq !== 'number' || chunk.meta.seq > sentSnapshotOutputSeq) {
@@ -257,13 +252,17 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
         }
       )
     } catch (error) {
+      if (!isLive(stream)) {
+        return
+      }
       state.sendStreamError(
         stream.streamId,
         error instanceof Error ? error.message : 'Remote terminal snapshot failed.'
       )
     } finally {
-      if (streams.get(stream.streamId) === stream) {
+      if (isLive(stream)) {
         const shouldFlushPendingOutput = !stream.pendingOutputOverflowed
+        stream.canDrainSnapshotOutput = false
         stream.buffering = false
         if (!shouldFlushPendingOutput) {
           yieldedQueries.discardPendingMultiplexOutput(stream)
@@ -294,13 +293,11 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
         stream.pendingOutputOverflowed = false
         stream.outputBatcher.flush()
         // Apply resize parked during buffering now or it waits until the viewer resizes again.
-        if (
-          !stream.isMobile &&
-          stream.client?.id &&
-          stream.registeredRemoteDesktopDriver &&
-          stream.pendingRemoteDesktopViewport
-        ) {
-          const viewport = stream.pendingRemoteDesktopViewport
+        const viewport =
+          !stream.isMobile && stream.client?.id && stream.registeredRemoteDesktopDriver
+            ? stream.pendingRemoteDesktopViewport
+            : null
+        if (viewport && stream.client) {
           stream.pendingRemoteDesktopViewport = null
           void applyStreamViewport(stream, stream.client, viewport).catch(() => {})
         }

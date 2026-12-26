@@ -68,7 +68,7 @@ export type HostUsageLimitCut = NativeChatUsageLimitCut & {
 export type UsageLimitHoldCut = Pick<
   HostUsageLimitCut,
   'turnItemId' | 'turnEndedAt' | 'window' | 'blockers'
-> & { resetsAt: number } & SwitchReset
+> & { resetsAt: number; chain?: number } & SwitchReset
 
 /** Reads a chat's saved conversation without opening it, as main does for unopened chats. */
 export async function readSavedUsageLimitCut(
