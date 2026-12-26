@@ -1,7 +1,16 @@
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import { memo, useContext } from 'react'
-import { ArrowUp, CircleStop, CornerDownRight, ListEnd, Loader2, Save, Square } from 'lucide-react'
+import {
+  ArrowUp,
+  AudioLines,
+  CircleStop,
+  CornerDownRight,
+  ListEnd,
+  Loader2,
+  Save,
+  Square
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -25,6 +34,7 @@ import { NativeChatComposerPermissionPicker } from '../../session/options/contro
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
+import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
 import type { NativeChatContextUsageSummary } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
@@ -54,6 +64,7 @@ export type NativeChatComposerActionsProps = {
   isDictating: boolean
   isDictationHoldMode: boolean
   onAttach: () => void
+  voice?: NativeChatStructuredComposerTransport['voice']
   onDictationToggle: () => void
   onDictationHoldStart: () => void
   onDictationHoldEnd: () => void
@@ -96,6 +107,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   isDictating,
   isDictationHoldMode,
   onAttach,
+  voice,
   onDictationToggle,
   onDictationHoldStart,
   onDictationHoldEnd,
@@ -318,6 +330,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         ]
       : []),
     { id: 'dictation', priority: 2, content: dictation },
+    ...(voice ? [{ id: 'codex-voice', content: <CodexVoiceButton voice={voice} /> }] : []),
     ...(draftNotSaved
       ? [{ id: 'draft', priority: 1, content: <NativeChatComposerDraftNotSavedIcon shown /> }]
       : []),
@@ -389,3 +402,32 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     </>
   )
 })
+
+function CodexVoiceButton({
+  voice
+}: {
+  voice: NonNullable<NativeChatComposerActionsProps['voice']>
+}) {
+  const t = useTranslate()
+  const label = t('components.native-chat.voice.description', 'Talk to Codex in this chat')
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant={voice.expanded ? 'secondary' : 'chat-ghost'}
+          size="icon-sm"
+          className="pointer-coarse:size-11"
+          aria-label={label}
+          aria-expanded={voice.expanded}
+          onClick={voice.toggle}
+        >
+          <AudioLines className="size-4" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  )
+}

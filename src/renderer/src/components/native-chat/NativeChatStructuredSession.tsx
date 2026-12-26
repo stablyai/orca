@@ -1,4 +1,5 @@
 import { useContext } from 'react'
+import { CodexVoice, useCodexVoicePanel } from './voice/CodexVoice'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
 import { NativeChatPairedServerAskStack } from './paired-server-asks/NativeChatPairedServerAskStack'
@@ -194,7 +195,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   )
   useVisibleChatHostAgents(props.target, props.isVisible, props.sessionId)
   const forks = useNativeChatPaneFork(activeProps, controller, ownerWorktreeId)
+  const voice = useCodexVoicePanel(activeProps, Boolean(staged))
   const transport = useNativeChatStructuredComposerTransport({
+    voice: voice.controls,
     props: activeProps,
     controller,
     forks,
@@ -268,6 +271,25 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
               handOff
             )}
             <NativeChatWorkerAutoCloseBanner pane={activeProps} />
+            {voice.visible ? (
+              <CodexVoice
+                key={JSON.stringify([
+                  props.sessionId,
+                  transport.runtimeEnvironmentId,
+                  controller.fence
+                ])}
+                target={props.target}
+                sessionId={props.sessionId}
+                fence={
+                  hostExecution.phase !== 'ready' ||
+                  transport.sessionPending ||
+                  transport.sendBlockedReason
+                    ? null
+                    : controller.fence
+                }
+                onClose={voice.close}
+              />
+            ) : null}
             <NativeChatDockTranscript>
               <NativeChatWorkerChipHost chip={subagents.chip}>
                 <NativeChatContextClearFade

@@ -1,3 +1,4 @@
+import { openCodexVoice } from '../threads/codex-voice'
 import * as codexGoneRun from '../threads/codex-gone-run-catch-up'
 import { createCodexMcpApps } from '../mcp-apps/codex-mcp-apps'
 import { copyCodexConversation } from '../../codex-conversation-copy'
@@ -87,6 +88,11 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   )
   approveAutoReviewDenial = approveCodexAutoReviewDenial(this.sessions)
   readonly mcpApps = createCodexMcpApps(this.sessions)
+  openVoice: NonNullable<SessionAdapter['openVoice']> = (id, fence, sdp, emit) =>
+    openCodexVoice(this.session(id), fence, sdp, emit)
+
+  confirmIdle: NonNullable<SessionAdapter['confirmIdle']> = (id) =>
+    this.sessions.get(id)?.voice?.active ? Promise.resolve('busy') : undefined
 
   supportsLocation = supportsCodexStructuredLocation
   catchUpGoneRun = codexGoneRun.catchUpCodexGoneRun
@@ -109,6 +115,18 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   permissionModeRequiresAcquisition = permission.codexNativeResumeRequirement(this.sessions)
   runningPermissionMode = permission.codexRunningPermissionMode(this.sessions)
+
+  // Codex picks up the new mode at the next turn. Voice may otherwise keep using the old one.
+  applyPermissionMode: NonNullable<SessionAdapter['applyPermissionMode']> = async ({
+    sessionId,
+    fence,
+    mode
+  }) => {
+    const session = this.sessions.get(sessionId)
+    if (session?.fence === fence && this.runningPermissionMode(sessionId) !== mode) {
+      session.voice?.stop()
+    }
+  }
 
   settlePermissionTransition = permission.createCodexPermissionTransition(this.sessions, this)
 
