@@ -1,6 +1,6 @@
 // A moved chat's transcript still names its old folder. These rows tell search the folder it is
 // filed under now, so project scopes and path:/repo: follow the move.
-import type { AiVaultSearchNamedSession } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
+import type { AiVaultSearchNamedSession } from '#shared/ai-vault/search/ai-vault-search-title-match'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { getAiVaultSessionSources } from '../discovery/ai-vault-session-sources-registry'
 import { resolveOrcaJournalRecordCwd } from '../scanners/orca-journal/orca-journal-sqlite-protocol'

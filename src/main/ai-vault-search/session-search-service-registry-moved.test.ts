@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import type { SessionSearchHostScope } from './session-search-service'
 import { searchSessionService, setSessionSearchService } from './session-search-service-registry'
-import { AI_VAULT_SEARCH_NAMED_SESSIONS_MAX } from '../../shared/ai-vault/search/ai-vault-search-title-match'
+import { AI_VAULT_SEARCH_NAMED_SESSIONS_MAX } from '#shared/ai-vault/search/ai-vault-search-title-match'
 
 afterEach(() => setSessionSearchService(null))
 

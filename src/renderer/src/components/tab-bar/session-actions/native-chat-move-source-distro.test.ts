@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Project } from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { AppState } from '@/store/types'
 import { chatMoveSourceWslDistroFrom } from './native-chat-move-source-distro'
 

@@ -30,7 +30,7 @@ vi.mock('../../provider-relay/app-provider-relays', () => ({
 vi.mock('../agent-session-wire/delivery/structured-agent-session-queued-stop', () => ({
   unsettledQueuedMessages: async () => []
 }))
-vi.mock('../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication', () => ({
+vi.mock('#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication', () => ({
   agentSessionLeaseIsReleased: () => true
 }))
 

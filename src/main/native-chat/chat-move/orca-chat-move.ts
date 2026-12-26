@@ -1,10 +1,10 @@
 // Move chat: a chat's whole /clear lineage moves to another project in one store commit; its transcript stays.
-import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
-import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import type {
   OrcaChatMoveRefusal,
   OrcaChatMoveResult
-} from '../../../shared/agent-session/chat-move/orca-chat-move'
+} from '#shared/agent-session/chat-move/orca-chat-move'
 import { botOfSession } from '../../bots/chats/bot-session-tabs'
 import { JournalIndeterminateWriteError } from '../agent-session-journal/journal-sql-owner'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -12,7 +12,7 @@ import { getStructuredAgentSessionHost } from '../agent-session-wire/host/struct
 import type {
   AgentSessionExecutionLocation,
   AgentSessionRecord
-} from '../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   type ChatHost,
   chatLineage,
@@ -22,7 +22,7 @@ import {
   STOP_ATTEMPTS
 } from '../chat-deletion/orca-chat-delete'
 import { unsettledQueuedMessages } from '../agent-session-wire/delivery/structured-agent-session-queued-stop'
-import { agentSessionLeaseIsReleased } from '../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import { agentSessionLeaseIsReleased } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import {
   keptProviderRelay,
   providerRelayRunLiveness

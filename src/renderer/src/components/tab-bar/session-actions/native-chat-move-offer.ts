@@ -10,8 +10,8 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { AGENT_SESSION_MOVE_OPEN_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/chat-move/orca-chat-move'
+} from '#shared/execution-host/execution-host'
+import { AGENT_SESSION_MOVE_OPEN_RUNTIME_CAPABILITY } from '#shared/agent-session/chat-move/orca-chat-move'
 import type { NativeChatTabSession } from './tab-session-history-switch'
 
 /** Only Claude and Codex chats resume by id from another folder. */

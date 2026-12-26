@@ -5,8 +5,8 @@ import { getCachedLocalProjectRuntimeWslContext } from '@/runtime/hosts/prefligh
 import type { LocalProjectRuntimeWslContext } from '@/runtime/hosts/preflight/local-preflight-context-cache'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { worktreeMoveWslDistroFrom } from '../../right-sidebar/ai-vault/session-list/ai-vault-move-destination-distro'
-import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
-import { folderIdOfSelector } from '../../../../../shared/workspace/identity/workspace-scope'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
 
 /** The WSL distro the host filed an open chat under. The host files a chat by the workspace it
  *  runs in, with the rule the Move picker reads destinations by, so the tab's workspace gives it.
