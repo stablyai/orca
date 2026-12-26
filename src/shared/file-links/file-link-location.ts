@@ -28,8 +28,8 @@ export function parseLineColumn(
  * so one with more of a path after it, or nothing, counts only right after a file name.
  */
 export function fileLinkFragmentIndex(href: string): number {
-  // The dot in a number such as `#v1.2` belongs to the fragment.
-  const lastPathMark = (/^.*(?:[\\/]|\D\.|\.\D)/s.exec(href)?.[0].length ?? 0) - 1
+  // The dot in a number such as `#v1.2` belongs to the fragment; `#3.7z` ends in an extension.
+  const lastPathMark = (/^.*(?:[\\/]|\D\.|\.\D|\.\d+[A-Za-z])/s.exec(href)?.[0].length ?? 0) - 1
   let previous = 0
   let index = href.indexOf('#')
   while (index !== -1 && (index < lastPathMark || index === href.length - 1)) {
