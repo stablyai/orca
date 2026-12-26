@@ -120,6 +120,9 @@ describe('Feishu/Lark messages that start automations', () => {
     const { say, settled, fake } = await setUp([automation('triage')])
     await say('@_user_1 look', { mentions: BOT_TAG }, { id: 'ou_owner_ada' })
     await vi.waitFor(() => expect(fake.turns).toHaveLength(1))
+    // Refused with a notice, then without one.
+    await say('@_user_1 look', { mentions: BOT_TAG })
+    await say('@_user_1 look', { mentions: BOT_TAG })
     await say('me too', { root_id: 'om_other', parent_id: 'om_other' })
     await say('hello', { chat_type: 'p2p', chat_id: 'oc_dm' })
     await say('done', {}, { id: 'ou_bot_scout', type: 'app' })
