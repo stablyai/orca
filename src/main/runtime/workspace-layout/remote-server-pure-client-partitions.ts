@@ -16,7 +16,7 @@ import {
   DeferredDowngradeCoordinator,
   disposePartitionStores
 } from './remote-server-pure-client-downgrade'
-import { handBackOnDowngrade } from './remote-server-downgrade-hand-back'
+import { handBackOnDowngrade, removeOverlayTexts } from './remote-server-downgrade-hand-back'
 import { readLastSeenSessionOf } from './remote-server-last-seen-read'
 import {
   RemoteServerLastSeenStore,
@@ -291,7 +291,7 @@ export class RemoteServerPureClientPartitions {
     if (keeps === 'texts') {
       handBackRetiredTexts(envId, this.overlay, this.hooks)
     } else if (keeps === 'nothing') {
-      this.overlay.remove(envId)
+      removeOverlayTexts(this.overlay, envId, markVerifiedNonPure === true)
     }
     if (markVerifiedNonPure === true) {
       this.verifiedNonPureEnvs.add(envId)
