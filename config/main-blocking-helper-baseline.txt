@@ -1346,7 +1346,7 @@
 2 src/main/runtime/rpc/methods/bots-update.ts
 3 src/main/runtime/rpc/methods/bots.ts
 1 src/main/runtime/rpc/methods/bots/access/write-turn.ts
-2 src/main/runtime/rpc/methods/bots/chats/chat-tree.ts
+3 src/main/runtime/rpc/methods/bots/chats/chat-tree.ts # bots.chats.pin: one read per Pin click, none for Unpin, the same shared read the chat list makes; accepts only a chat the list offers Pin for
 1 src/main/runtime/rpc/methods/bots/items/items-add.ts
 1 src/main/runtime/rpc/methods/bots/items/owner-methods.ts
 3 src/main/runtime/rpc/methods/bots/items/write-methods.ts
