@@ -81,8 +81,6 @@ export type StructuredAgentSessionSendRequest = Pick<
   onSettled?: (outcome: StructuredAgentSessionSendOutcome) => void
   /** Do the other thing than the follow-up setting: Cmd/Ctrl+Enter, or the phone's hold menu. */
   alternate?: true
-  /** Steer immediately instead of following the queue setting (e.g. approval decline reply). */
-  delivery?: 'immediate'
 }
 
 export type StructuredAgentSessionReservedSend = {
