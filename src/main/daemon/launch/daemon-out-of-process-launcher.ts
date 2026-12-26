@@ -51,8 +51,9 @@ export function createOutOfProcessLauncher(
       const launchStartedAtMs = Date.now()
       const recoveryDeadlineMs = launchStartedAtMs + DAEMON_RECOVERY_BUDGET_MS
       const pidPath = requestedPidPath ?? getDaemonPidPath(runtimeDir)
-      const server = await serverHost.resolveServerDaemonHost(policy.entryFileName, pidPath)
-      const entryPath = server?.entryPath ?? getDaemonEntryPath(policy.entryFileName)
+      const ownEntryPath = getDaemonEntryPath(policy.entryFileName)
+      const server = await serverHost.resolveServerDaemonHost(ownEntryPath, pidPath)
+      const entryPath = server?.entryPath ?? ownEntryPath
       const launchNonce = requestedLaunchNonce ?? randomUUID()
       // Prove endpoint directories private and ours before adoption or health probes.
       ensureDaemonSocketDir(socketPath)

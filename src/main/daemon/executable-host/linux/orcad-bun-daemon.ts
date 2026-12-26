@@ -16,7 +16,6 @@ import { isBunAotExecutable } from '../../../../shared/runtime/bun-compiled-exec
 import { readSystemBootId } from '../../../system/system-boot'
 import { parseDaemonPidFile } from '../../endpoint/identity/daemon-pid-file-parse'
 import type { OnIncumbentReplacedCallback } from '../../launch/daemon-spawner-types'
-import { getDaemonEntryPath, type DaemonEntryFileName } from '../../launch/daemon-launch-paths'
 import { daemonMayStillRunFromPidRecord } from '../../launch/daemon-legacy-process-liveness'
 import {
   resolveNodePartnerDaemonHost,
@@ -39,9 +38,10 @@ let failedThisRun = false
 
 /** Null off Bun servers and without a Node partner, where the launcher's own daemon is the only one. */
 export async function resolveServerDaemonHost(
-  entryFileName: DaemonEntryFileName = 'daemon-entry.js',
+  ownEntryPath: string,
   pidPath: string
 ): Promise<ServerDaemonHost | null> {
+  const entryFileName = basename(ownEntryPath)
   const partner = await resolveNodePartnerDaemonHost(entryFileName)
   if (!partner) {
     return null
@@ -51,12 +51,11 @@ export async function resolveServerDaemonHost(
   if (entryFileName !== 'daemon-entry.js' || !isBunAotExecutable() || !(await mayRunOnBun())) {
     return onNode
   }
-  const entryPath = getDaemonEntryPath(entryFileName)
-  if (await crashedOnBun(pidPath, entryPath)) {
+  if (await crashedOnBun(pidPath, ownEntryPath)) {
     await noteServerBunDaemonFailure('crashed')
     return onNode
   }
-  return { entryPath, nodeFallback: partner }
+  return { entryPath: ownEntryPath, nodeFallback: partner }
 }
 
 type NodeDaemonHost = { entryPath: string; nodePartnerExecPath: string; nodeFallback: undefined }
