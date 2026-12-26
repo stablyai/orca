@@ -28,7 +28,8 @@
     "delete": "Excluir",
     "close": "Fechar",
     "save": "Salvar",
-    "undo": "Desfazer"
+    "undo": "Desfazer",
+    "deleteNamed": "Excluir “{{name}}”?"
   },
   "quickOpen": {
     "moreMatchesAvailable": "Mais resultados podem estar disponíveis. Refine sua busca para reduzir os resultados.",
@@ -18086,7 +18087,6 @@
           "2faecab10b": "Executar Agora",
           "13118faadf": "Projeto desconhecido",
           "73f630b49d": "Cancelar",
-          "1e2e41392f": "Não perguntar novamente",
           "19a6e30eae": "Atualizar automações",
           "77c2778945": "Automações",
           "e1bf9b1512": "O espaço de trabalho não está disponível.",
@@ -18109,8 +18109,6 @@
           "2430fecf53": "Escolha um local de execução e digite um prompt antes de salvar.",
           "376631ef2b": "Retomar",
           "b457436d6a": "Pausar",
-          "8500baacb4": "origem externa",
-          "36f71740a7": "Espaço de trabalho selecionado",
           "cd8397cc32": "Novo espaço de trabalho em cada execução",
           "paused": "Pausada",
           "missingWorkspace": "Espaço de trabalho faltando",
@@ -18128,8 +18126,8 @@
           "rowActions": "Ações da automação",
           "tableLastRun": "Última execução",
           "ownerChanged": "Esta automação mudou de host. Atualize e tente novamente.",
-          "deleteAutomationDescription": "Excluir <name/> e seu histórico de execuções. Os espaços de trabalho criados por execuções anteriores não serão excluídos.",
-          "deleteExternalAutomationDescription": "Excluir <name/> de <provider/> em <host/>.",
+          "deleteAutomationDescription": "Também exclui o histórico de execuções. Os espaços de trabalho são mantidos.",
+          "deleteExternalAutomationDescription": "De {{provider}} em {{host}} · {{schedule}}",
           "runUsageSummaryTokens_one": "{{cost}} (est.) · {{tokens}} token",
           "runUsageSummaryTokens_other": "{{cost}} (est.) · {{tokens}} tokens",
           "runUsageSummaryTokens_many": "{{cost}} (est.) · {{tokens}} tokens",
@@ -30669,6 +30667,24 @@
     "surfaceTerminal": "Terminal"
   },
   "wslMove": {
+    "leftOut": {
+      "remove": "Remover deste computador",
+      "nowOnHost": "A pasta deste projeto agora é um projeto no host {{distro}}.",
+      "nowInHostProject": "No host {{distro}}, a pasta deste projeto é aberta no projeto em {{path}}.",
+      "removeFolderConfirm": "Isso só remove {{name}} do Orca neste computador. Os arquivos continuam onde estão e o script de arquivamento do grupo não é executado.",
+      "adding": "Adicionando…",
+      "openChats_one": "{{count}} chat aberto neste projeto será fechado.",
+      "openChats_many": "{{count}} chats abertos neste projeto serão fechados.",
+      "openChats_other": "{{count}} chats abertos neste projeto serão fechados.",
+      "openTerminals_one": "{{count}} terminal aberto neste projeto será fechado.",
+      "openTerminals_many": "{{count}} terminais abertos neste projeto serão fechados.",
+      "openTerminals_other": "{{count}} terminais abertos neste projeto serão fechados.",
+      "addConfirm": "Isso abre a mesma pasta como um novo projeto no host {{distro}} e inicia {{distro}} se a distro estiver parada. Os chats, o histórico e as automações ficam neste computador e não vão para o host. A cópia local fica aqui até você removê-la, mas não pode mais ser movida para o host.",
+      "addFolderConfirm": "Isso abre a mesma pasta como um novo projeto de pasta no host {{distro}}, fora do grupo local, e inicia {{distro}} se a distro estiver parada. Os chats, o histórico e as automações ficam neste computador e não vão para o host. A cópia local fica aqui até você removê-la.",
+      "removeFailed": "Não foi possível remover {{name}} do Orca",
+      "removeLeavesHistory": "Nada muda no host {{distro}}. As abas e o histórico do terminal desta cópia são removidos do Orca, e os chats dela deixam de aparecer em um projeto. As automações continuam na lista, mas deixam de ser executadas. Nada disso vai para o host.",
+      "outsideFoldersStay": "As pastas deste projeto que ficam fora de {{distro}} também não vão para o host. O Orca não as altera no disco."
+    },
     "entry": {
       "hostRow": "Mover projetos desta distro…",
       "seeWhyNot": "Ver por que não pode ser movido…",
@@ -30890,6 +30906,8 @@
       "waitingConnectFailed": "Sua movimentação para o host {{distro}} está aguardando porque o Orca não conseguiu se conectar a ele.",
       "waitingConnectOnLaunchOff": "Sua movimentação para o host {{distro}} está aguardando porque Conectar ao iniciar está desativado. Escolha Verificar novamente para continuar.",
       "waitingTryFailed": "A última tentativa de mover para o host {{distro}} não funcionou. Escolha Verificar novamente para tentar outra vez.",
+      "earlierMoveWaitsForText": "Uma movimentação anterior para o host {{distro}} aguarda alterações não salvas. Salve ou desfaça essas alterações. Se um arquivo não estiver aberto, reabra a visualização de alterações em que você o editou, como Todas as alterações.",
+      "unsavedTextNotKept": "Nada foi movido porque não foi possível manter algumas alterações não salvas. Salve ou desfaça essas alterações. Se um arquivo não estiver aberto, reabra a visualização de alterações em que você o editou, como Todas as alterações.",
       "stuck": "Uma movimentação anterior para o host {{distro}} ainda não terminou de se acomodar.",
       "declined": "A movimentação está pausada porque você trouxe estes projetos de volta para este computador.",
       "stateLost": "O Orca perdeu sua escolha anterior para {{distro}}, então não moverá estes projetos por conta própria.",
@@ -30902,6 +30920,10 @@
         "manifestTooLarge": "há mais estado salvo do que uma movimentação comporta",
         "hostUpdate": "o host precisa ser atualizado primeiro",
         "attemptsExhausted": "ela não foi concluída após várias tentativas"
+      },
+      "pausedStep": {
+        "exportIncomplete": "Para ver por que os projetos continuam aqui, abra Configurações e escolha “Mover projetos desta distro…” no menu do host {{distro}}.",
+        "manifestTooLarge": "Feche as abas de que não precisa ou, para mover menos projetos por vez, escolha “Mover projetos desta distro…” no menu do host {{distro}} em Configurações."
       },
       "finishPending": "Uma movimentação anterior para o host {{distro}} já foi concluída lá. O Orca a conclui aqui quando reiniciar, ou agora com Verificar novamente.",
       "pathConflict": "A movimentação de projetos para o host {{distro}} está pausada: {{path}} já está no host como um projeto diferente. Remova um deles e escolha Verificar novamente.",
@@ -33485,7 +33507,7 @@
       "running": "Em execução",
       "deleting": "Excluindo…",
       "deleteFailed": "Não foi possível excluir {{name}}",
-      "deleteDescription": "Excluir <name/> e seu histórico de execuções.",
+      "deleteDescription": "Também exclui o histórico de execuções.",
       "pause": "Pausar {{name}}",
       "resume": "Retomar {{name}}",
       "new": "Nova automação",
@@ -34831,6 +34853,7 @@
       "signInFailure": {
         "unsupported": "Este app ainda não é compatível.",
         "unavailable": "Não foi possível alcançar este app. Verifique o endereço e tente novamente.",
+        "privateSignInServer": "O servidor de login deste app, {{origin}}, usa um endereço privado. O Orca bloqueia essa conexão quando o app usa um endereço público.",
         "noTool": "Este bot não tem mais essa ferramenta.",
         "desktopOnly": "Faça login pelo Orca em {{host}}.",
         "denied": "O acesso não foi permitido.",
