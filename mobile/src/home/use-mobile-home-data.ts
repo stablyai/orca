@@ -33,6 +33,7 @@ import { hostObserverOptions, type HostQuery } from '../query/host-query'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { homeStatsQuery } from '../stats/home-stats-summary-read'
 import { totalHomeStats, type HomeStatsRow } from '../stats/home-stats-total'
+import { useHomeBotSelection } from './bots/use-home-bot-visibility'
 import { useHomeBots } from './bots/use-home-bots'
 import { botAskCount, feedAskRows } from './feed-ask-rows'
 import { useFeedAsks } from './use-feed-asks'
@@ -264,11 +265,17 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     now,
     ...(options?.readAllBotAsks ? { maxItemBots: null } : {})
   })
-  // Omit unfetchedItemsByBot; needsYou.unfetchedAsks already counts every bot's unread items.
-  const botAsks = useMemo(
-    () => botAskCount(feedAskRows(needsYou.asks, bots.rows)) + needsYou.unfetchedAsks,
-    [needsYou.asks, needsYou.unfetchedAsks, bots.rows]
-  )
+  const botList = useHomeBotSelection(bots.rows, needsYou.asks)
+  const { showPaused, listedRows, listedAsks } = botList
+  const { unfetchedAsks, unfetchedItemsByBot } = needsYou
+  const botAsks = useMemo(() => {
+    // Count pending items once, including bots without a chat or access request to carry them.
+    const pending =
+      showPaused || unfetchedAsks === 0
+        ? unfetchedAsks
+        : listedRows.reduce((sum, row) => sum + (unfetchedItemsByBot.get(row.key) ?? 0), 0)
+    return botAskCount(feedAskRows(listedAsks, listedRows)) + pending
+  }, [showPaused, listedAsks, listedRows, unfetchedAsks, unfetchedItemsByBot])
   const activityNeedsYou =
     agentsNeedingYou.length + useActivityBotCount(bots.rows, allClients, homeFocused, now)
 
@@ -277,6 +284,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     hostStates,
     activityNeedsYou,
     needsYou,
+    botList,
     /** The Bots tab's badge: the asks its Needs you lists. */
     botAsks,
     accountsByHost,
