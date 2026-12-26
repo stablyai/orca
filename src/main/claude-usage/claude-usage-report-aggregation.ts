@@ -21,6 +21,10 @@ import {
   type ClaudeBillableTokens
 } from './claude-billable-tokens'
 import { getFilteredDaily, getFilteredSessions } from './claude-usage-scope-filters'
+import {
+  getLocalUsageDay,
+  getUsageRangeCutoff
+} from '../usage/reporting/range-query/usage-calendar-range'
 
 /** Shared pricing for Stats & Usage and the today read; `visit` lets a caller total its own fields in the same pass. */
 export function priceClaudeDailyRows(
@@ -154,6 +158,7 @@ export function buildBreakdown(
   const billableByModel = new Map<string | null, ClaudeBillableTokens>()
   const filteredDaily = getFilteredDaily(state, scope, range)
   const filteredSessions = getFilteredSessions(state, scope, range)
+  const cutoff = getUsageRangeCutoff(range)
 
   for (const daily of filteredDaily) {
     const key = kind === 'model' ? withoutFastLabel(daily.model ?? 'unknown') : daily.projectKey
@@ -188,7 +193,13 @@ export function buildBreakdown(
     )
     const seen = new Set<string>()
     if (kind === 'model') {
-      for (const model of scopedSessionModels(session, matchingLocations, scope)) {
+      // Models are stored without a day, so a session older than the range can only vouch for its last one.
+      const startDay = getLocalUsageDay(session.firstTimestamp)
+      const startedInRange = !cutoff || (startDay !== null && startDay >= cutoff)
+      const models = startedInRange
+        ? scopedSessionModels(session, matchingLocations, scope)
+        : [session.model]
+      for (const model of models) {
         const key = withoutFastLabel(model ?? 'unknown')
         if (seen.has(key)) {
           continue
