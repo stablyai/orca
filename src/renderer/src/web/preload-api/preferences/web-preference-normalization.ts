@@ -90,7 +90,10 @@ export function stripBrowserLocalRuntimeSettings(
     'terminalRemotePredictiveEchoStyle',
     'hostSettingOverrides',
     // What the host accepts from a desktop; a browser never writes those, so it keeps no copy.
-    'hostSettingWrites'
+    'hostSettingWrites',
+    // The host mixes its permission flags into these; web-host-agent-settings takes them apart.
+    'agentDefaultArgs',
+    'agentDefaultEnv'
   ]) {
     Reflect.deleteProperty(current, key)
   }
@@ -244,13 +247,21 @@ export function isStoredSettingsObject(raw: string | null): boolean {
   }
 }
 
-/** Workspace root, nesting and agent choices owned by the paired serving host. */
+/** Workspace root, nesting, agent commands and choices owned by the paired serving host. */
 export function runtimeHostOwnedSettings(
   settings: Partial<GlobalSettings>
 ): Partial<
-  Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces' | 'defaultTuiAgent' | 'disabledTuiAgents'>
+  Pick<
+    GlobalSettings,
+    | 'workspaceDir'
+    | 'nestWorkspaces'
+    | 'defaultTuiAgent'
+    | 'disabledTuiAgents'
+    | 'agentCmdOverrides'
+  >
 > {
   return {
+    ...(settings.agentCmdOverrides ? { agentCmdOverrides: settings.agentCmdOverrides } : {}),
     ...(settings.defaultTuiAgent !== undefined
       ? { defaultTuiAgent: normalizeDefaultTuiAgent(settings.defaultTuiAgent) }
       : {}),
@@ -293,4 +304,7 @@ export function stripStaleEnvironmentRuntimeSettings(settings: Partial<GlobalSet
   delete settings.experimentalNewWorktreeCardStyle
   delete settings.workspaceDir
   delete settings.nestWorkspaces
+  delete settings.defaultTuiAgent
+  delete settings.disabledTuiAgents
+  delete settings.agentCmdOverrides
 }

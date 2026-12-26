@@ -11,6 +11,7 @@ import {
   applyAgentPermissionOverrides,
   PERMISSION_CHOICE_AGENTS
 } from '../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
+import { savePairedWebAgentLaunchSettings } from '@/runtime/agent-launch-settings/paired-web-agent-launch-settings'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 
 export function YoloPermissionsControl({
@@ -33,6 +34,9 @@ export function YoloPermissionsControl({
     setSaving(true)
     setError(false)
     try {
+      if (await savePairedWebAgentLaunchSettings({ type: 'permission', agent, choice: 'own' })) {
+        return
+      }
       const { settings, updateSettingsOrThrow } = useAppStore.getState()
       if (!settings) {
         throw new Error('Settings unavailable')

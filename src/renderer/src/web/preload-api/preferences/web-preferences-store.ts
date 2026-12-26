@@ -1,4 +1,5 @@
 import * as chatSettings from './web-native-chat-settings'
+import * as hostAgents from './web-host-agent-settings'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { normalizeWorktreeVisibilityDefaults } from '../../../../../shared/worktree/visibility/external-worktree-visibility'
@@ -173,9 +174,7 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
     Object.assign(
       runtimeSettings,
       prefNorm.runtimeChatPermissionSetting(result.settings),
-      prefNorm.isSameRuntimeEnvironment(currentEnvironment, requestedEnvironment)
-        ? prefNorm.runtimeHostOwnedSettings(result.settings)
-        : {}
+      hostAgents.take(requestedEnvironment, result.settings)
     )
     chatSettings.publish(requestedEnvironment, result.settings)
     // Read-only host capability; a host without a sharing service omits it, which must not keep a stale local grant.
@@ -190,7 +189,10 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
 
 export function settingsForActiveVisibilityOwner(settings: GlobalSettings): GlobalSettings {
   const environment = requireActiveEnvironmentOrNull()
-  const ownedSettings = chatSettings.project(settingsForZcodePlanSiteOwner(settings, environment))
+  const hostSettings = hostAgents.project(settings)
+  const ownedSettings = chatSettings.project(
+    settingsForZcodePlanSiteOwner(hostSettings, environment)
+  )
   ownedSettings.skillsPageAvailable =
     skillsPageOwner !== null && zcodePlanSiteOwner(environment) === skillsPageOwner
   if (!environment) {
@@ -275,6 +277,7 @@ export async function syncRuntimeBackedSettings(
         if (!sameEnvironment) {
           prefNorm.stripStaleEnvironmentRuntimeSettings(runtimeSettings)
         }
+        Object.assign(runtimeSettings, hostAgents.take(requestedEnvironment, result.settings))
         return settleRuntimeSettings(runtimeSettings)
       } catch (error) {
         if (
@@ -307,14 +310,11 @@ export async function updateRuntimePRBotAuthorOverride(args: {
       prBotAuthorOverrides: normalizePRBotAuthorOverrides(result.settings.prBotAuthorOverrides)
     })
   }
-  const local = getStoredSettings()
-  const next = prefNorm.mergeSettings(local, {
+  return settleRuntimeSettings({
     prBotAuthorOverrides: applyPRBotAuthorOverride(
-      local.prBotAuthorOverrides,
+      getStoredSettings().prBotAuthorOverrides,
       args.author,
       args.isBot
     )
   })
-  writeStoredSettings(next)
-  return next
 }

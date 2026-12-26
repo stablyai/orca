@@ -39,6 +39,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getLocalizedFeatureWallSetupChecklistCopy } from './feature-wall-setup-checklist-localized-copy'
 import { appStoreActions } from '@/store/actions'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import { saveAgentLaunchChoice } from '@/runtime/agent-launch-settings/paired-web-agent-launch-settings'
 
 type FeatureWallSetupChecklistLayout = 'modal' | 'embedded'
 
@@ -213,12 +214,9 @@ function DefaultAgentAction(): React.JSX.Element {
       : null
   const agentSurface: AgentSurface = settings?.agentDefaultSurface === 'chat' ? 'chat' : 'terminal'
   const detectedSet = useMemo(() => new Set(detectedAgentIds ?? []), [detectedAgentIds])
-  const handleSelectAgent = useCallback(
-    (agent: TuiAgent) => {
-      void updateSettings({ defaultTuiAgent: agent })
-    },
-    [updateSettings]
-  )
+  const handleSelectAgent = useCallback((agent: TuiAgent) => {
+    void saveAgentLaunchChoice({ type: 'default', agent }, { defaultTuiAgent: agent })
+  }, [])
   // Unlike onboarding, there is no Continue here, so each choice saves as it is made.
   const handleAgentSurfaceChange = (surface: AgentSurface): void => {
     const updates = agentSurfaceSettingsUpdate(settings, surface)
@@ -230,10 +228,14 @@ function DefaultAgentAction(): React.JSX.Element {
     if (!settings) {
       return
     }
-    void updateSettings({
-      ...applyAllAgentsPermission(settings, enabled ? 'full-access' : 'own'),
-      ...onboardingChatPermissionSetting(settings.nativeChatPermissionMode, enabled, true)
-    })
+    const choice = enabled ? 'full-access' : 'own'
+    void saveAgentLaunchChoice(
+      { type: 'permission', choice },
+      {
+        ...applyAllAgentsPermission(settings, choice),
+        ...onboardingChatPermissionSetting(settings.nativeChatPermissionMode, enabled, true)
+      }
+    )
   }
 
   useEffect(() => {
