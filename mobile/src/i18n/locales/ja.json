@@ -8949,6 +8949,7 @@
       "changesHeading": "変更される内容",
       "homeChatContinuesOn": "ホームチャットは {{agent}} で続行されます",
       "newChatsUse": "新しいチャットと自動化は {{agent}} を使用します",
+      "groupsSwitchToo": "グループも切り替わります",
       "staysSameHeading": "変わらない内容",
       "keptItems": "ホームチャットの履歴、メモリー、スキル、ツール",
       "otherChatsKeep": "他のチャットは現在の Agent のまま維持されます"
