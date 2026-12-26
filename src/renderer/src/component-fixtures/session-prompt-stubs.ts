@@ -82,6 +82,7 @@ export function stubSessionPrompts(
       loadOlder: async () => ({ status: 'empty' }),
       admit: async () => {},
       trackSend: () => ({ issue: () => {}, settle: () => {} }),
+      watchSends: () => () => false,
       publishCreated: () => {}
     } as unknown as StructuredAgentSessionReadOwner
     const target = botHostTarget('local')

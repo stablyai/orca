@@ -11,66 +11,77 @@ import { collectTabPtyIds, RUNNING_CLOSE_PROBE_TIMEOUT_MS } from './terminal-clo
 
 const STALE_ANSWER_MS = 250
 
-/**
- * The tabs a single close would ask about before stopping their work.
- * All checks together take at most RUNNING_CLOSE_PROBE_TIMEOUT_MS; a tab still unconfirmed then counts as running.
- */
-export async function tabIdsWithRunningWork(
+async function tabHasRunningWork(
   worktreeId: string,
-  tabIds: readonly string[]
-): Promise<string[]> {
+  id: string,
+  timeoutMs: number
+): Promise<boolean> {
   const state = useAppStore.getState()
-  if (state.settings?.skipCloseTerminalWithRunningProcessConfirm === true) {
-    return []
-  }
-  const tabByAnyId = new Map(
-    (state.unifiedTabsByWorktree[worktreeId] ?? []).flatMap((tab) => [
-      [tab.entityId, tab] as const,
-      [tab.id, tab] as const
-    ])
-  )
-  const hasRunningWork = async (id: string, timeoutMs: number): Promise<boolean> => {
-    const tab = tabByAnyId.get(id)
-    if (tab?.contentType === 'agent-session') {
-      return (
-        !isBotChatTab(tab, state) &&
-        !chatKeepsRunningOnClose(state, tab) &&
-        (await structuredAgentSessionHasWork(worktreeId, tab, timeoutMs)) &&
-        !threadsListsChat(useAppStore.getState(), tab)
-      )
-    }
-    // A terminal can be in the strip before its unified row lands.
-    if (tab && tab.contentType !== 'terminal') {
-      return false
-    }
-    const terminalTabId = tab?.entityId ?? id
-    const probes = await probePtyRunningWork(
-      collectTabPtyIds(useAppStore.getState(), terminalTabId),
-      { timeoutMs }
+  const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+  const tab =
+    tabs.find((candidate) => candidate.id === id) ??
+    tabs.find((candidate) => candidate.entityId === id)
+  if (tab?.contentType === 'agent-session') {
+    return (
+      !isBotChatTab(tab, state) &&
+      !chatKeepsRunningOnClose(state, tab) &&
+      (await structuredAgentSessionHasWork(worktreeId, tab, timeoutMs)) &&
+      !threadsListsChat(useAppStore.getState(), tab)
     )
-    return busyPtyIdsForClose(terminalTabId, probes).length > 0
   }
+  // A terminal can be in the strip before its unified row lands.
+  if (tab && tab.contentType !== 'terminal') {
+    return false
+  }
+  const terminalTabId = tab?.entityId ?? id
+  const probes = await probePtyRunningWork(collectTabPtyIds(state, terminalTabId), { timeoutMs })
+  return busyPtyIdsForClose(terminalTabId, probes).length > 0
+}
+
+/**
+ * Whether a single close would ask before stopping the work in any of the tabs still selected.
+ * All checks together take at most RUNNING_CLOSE_PROBE_TIMEOUT_MS; tabs still unconfirmed then count as running.
+ */
+export async function selectedTabsHaveRunningWork(
+  worktreeId: string,
+  selectTabIds: () => string[]
+): Promise<boolean> {
   const deadline = Date.now() + RUNNING_CLOSE_PROBE_TIMEOUT_MS
-  let unconfirmed = tabIds
-  const idleSince = new Map<string, number>()
-  while (unconfirmed.length > 0) {
-    const timeoutMs = deadline - Date.now()
-    if (timeoutMs <= 0) {
-      return [...unconfirmed]
-    }
-    const running = await Promise.all(
-      unconfirmed.map(async (id) => {
-        const busy = await hasRunningWork(id, timeoutMs)
-        idleSince.set(id, Date.now())
-        return busy
-      })
-    )
-    if (running.includes(true)) {
-      return unconfirmed.filter((_, index) => running[index])
-    }
+  const idleAnswers = new Map<string, { at: number; tookMs: number }>()
+  const tookMs = (id: string): number => idleAnswers.get(id)?.tookMs ?? 0
+  for (;;) {
+    const tabIds = selectTabIds()
     // Work can start in a tab that answered early while a slow host kept the others waiting.
     const staleBefore = Date.now() - STALE_ANSWER_MS
-    unconfirmed = tabIds.filter((id) => idleSince.get(id)! < staleBefore)
+    const stale = tabIds.filter((id) => (idleAnswers.get(id)?.at ?? 0) < staleBefore)
+    if (stale.length === 0) {
+      return false
+    }
+    if (Date.now() >= deadline) {
+      return true
+    }
+    // A slow re-check would outlast the fresh answers, so it repeats them too, timed to end together.
+    const checking = stale.some((id) => tookMs(id) > STALE_ANSWER_MS) ? tabIds : stale
+    const slowestMs = Math.max(...checking.map(tookMs))
+    const runningIds = new Set<string>()
+    await Promise.all(
+      checking.map(async (id) => {
+        const headStartMs = slowestMs - tookMs(id)
+        if (headStartMs > 0) {
+          await new Promise((resolve) => setTimeout(resolve, headStartMs))
+        }
+        const startedAt = Date.now()
+        const timeoutMs = deadline - startedAt
+        if (timeoutMs <= 0 || (await tabHasRunningWork(worktreeId, id, timeoutMs))) {
+          idleAnswers.delete(id)
+          runningIds.add(id)
+          return
+        }
+        idleAnswers.set(id, { at: Date.now(), tookMs: Date.now() - startedAt })
+      })
+    )
+    if (selectTabIds().some((id) => runningIds.has(id))) {
+      return true
+    }
   }
-  return []
 }

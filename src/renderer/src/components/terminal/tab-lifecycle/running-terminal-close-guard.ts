@@ -37,7 +37,6 @@ export function shouldConfirmRunningTerminalClose(
   return isUserReason(options?.reason) && isUserReason(options?.hostCloseReason)
 }
 
-/** The PTYs to ask about before closing their tab. */
 export function busyPtyIdsForClose(
   terminalTabId: string,
   probes: readonly PtyRunningWorkProbe[]

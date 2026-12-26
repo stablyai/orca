@@ -21,7 +21,7 @@ function createTabIdResolver(worktreeId: string): (id: string) => string {
 export async function closeTabsInTurn(
   worktreeId: string,
   selectTabIds: () => string[],
-  confirm: (tabIds: string[]) => Promise<boolean>,
+  confirm: (selectTabIds: () => string[]) => Promise<boolean>,
   closeTabs: (tabIds: string[]) => void
 ): Promise<void> {
   const resolveTabId = createTabIdResolver(worktreeId)
@@ -51,7 +51,7 @@ export async function closeTabsInTurn(
     await closeTabsAfterConfirmation(
       selectUnhandledTabIds,
       async () => {
-        const confirmed = await confirm(selectUnhandledTabIds())
+        const confirmed = await confirm(selectUnhandledTabIds)
         declined = !confirmed
         return confirmed
       },

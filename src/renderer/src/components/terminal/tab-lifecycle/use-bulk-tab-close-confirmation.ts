@@ -9,19 +9,21 @@ import {
   type BulkTabCloseScope
 } from '../../../../../shared/workspace-layout/tab-groups/bulk-tab-close-confirmation'
 import { closeTabsInTurn } from './bulk-close-turns'
-import { tabIdsWithRunningWork } from './bulk-close-running-work'
+import { selectedTabsHaveRunningWork } from './bulk-close-running-work'
 
 async function confirmStoppingWork(
   worktreeId: string,
-  tabIds: string[],
+  selectTabIds: () => string[],
   confirm: ReturnType<typeof useConfirmationDialog>
 ): Promise<boolean> {
+  const asksAboutWork = (): boolean =>
+    useAppStore.getState().settings?.skipCloseTerminalWithRunningProcessConfirm !== true
   // A failed check cannot prove the tabs idle, so ask.
-  const runningIds = await tabIdsWithRunningWork(worktreeId, tabIds).catch(() => tabIds)
-  if (
-    runningIds.length === 0 ||
-    useAppStore.getState().settings?.skipCloseTerminalWithRunningProcessConfirm === true
-  ) {
+  const mustAsk =
+    asksAboutWork() &&
+    (await selectedTabsHaveRunningWork(worktreeId, selectTabIds).catch(() => true)) &&
+    asksAboutWork()
+  if (!mustAsk) {
     return true
   }
   return confirm({
@@ -64,7 +66,7 @@ export function useBulkTabCloseConfirmation(worktreeId: string | null) {
         void closeTabsInTurn(
           worktreeId,
           selectTabIds,
-          (tabIds) => confirmStoppingWork(worktreeId, tabIds, confirm),
+          (selectPendingTabIds) => confirmStoppingWork(worktreeId, selectPendingTabIds, confirm),
           closeTabs
         )
         return

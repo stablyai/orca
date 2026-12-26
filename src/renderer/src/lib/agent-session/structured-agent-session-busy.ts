@@ -117,13 +117,10 @@ export async function structuredAgentSessionHasWork(
   timeoutMs: number
 ): Promise<boolean> {
   const { target, valid, localBusy, read } = structuredAgentSessionBusyCheck(workspaceId, tab)
-  const watchSends = () =>
-    findStructuredAgentSessionReadOwner(
-      tab.entityId,
-      target,
-      tab.executionHostId ?? ''
-    )?.watchSends()
-  const sentSinceStart = watchSends()
+  const findOwner = () =>
+    findStructuredAgentSessionReadOwner(tab.entityId, target, tab.executionHostId ?? '')
+  const owner = findOwner()
+  const sentSinceStart = owner?.watchSends()
   const local = sentSinceStart?.() ? true : localBusy()
   if (local !== undefined) {
     return local
@@ -139,8 +136,9 @@ export async function structuredAgentSessionHasWork(
     busy ||
     Date.now() >= deadline ||
     !valid() ||
+    // Another owner may have settled sends this check never saw.
+    findOwner() !== owner ||
     sentSinceStart?.() === true ||
-    watchSends()?.() === true ||
     localBusy() === true
   )
 }
