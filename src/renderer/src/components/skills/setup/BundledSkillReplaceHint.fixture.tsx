@@ -11,9 +11,12 @@ import { pinFixtureLanguage, waitForFixtureLanguage } from '../skill-fixture-lan
 import { BrowserAction } from '../../feature-wall/setup/browser/FeatureWallBrowserAction'
 import { BundledSkillInstallStatus } from './BundledSkillInstallStatus'
 import { BundledSkillReplaceHint } from './BundledSkillReplaceHint'
-import { bundledSkillSetupAttentionMessage } from './bundled-skill-setup-result-copy'
+import { bundledSkillSetupAttentionMessage } from '@/lib/skills/presentation/bundled-skill-setup-result-copy'
 import { summarizeBundledSkillOutcomes } from '../../../../../shared/skills/bundled/bundled-skill-summary'
-import { skillBackupLocation, type SkillBackupHost } from '../freshness/skill-backup-location'
+import {
+  skillBackupLocation,
+  type SkillBackupHost
+} from '@/lib/skills/presentation/skill-backup-location'
 
 const HOME = '/home/dev'
 const REMOTE: SkillBackupHost = { kind: 'remote', name: 'build-box' }

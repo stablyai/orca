@@ -12,6 +12,7 @@ import {
   readSealedFrame,
   SEALED_FRAME_FAILURE_MESSAGES
 } from '../remote-runtime-sealed-frame'
+import { errorMessage } from '../../errors/error-message'
 
 type SubscriptionFrameRouterOptions<TResult> = {
   handshake: PairedE2EEClientHandshake
@@ -183,10 +184,7 @@ export class RemoteRuntimeSubscriptionFrameRouter<TResult> {
       this.options.fail(
         error instanceof RemoteRuntimeClientError
           ? error
-          : new RemoteRuntimeClientError(
-              'runtime_error',
-              error instanceof Error ? error.message : String(error)
-            )
+          : new RemoteRuntimeClientError('runtime_error', errorMessage(error))
       )
     }
   }

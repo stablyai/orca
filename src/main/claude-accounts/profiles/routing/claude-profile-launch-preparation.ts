@@ -1,3 +1,4 @@
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   isHookStartupQuitting,
   pendingAgentHookBirthProof
@@ -5,6 +6,7 @@ import {
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
+import { isWindowsClaudeHookHelperBlocked } from '../../../claude/hooks/windows-hook-helper-state'
 import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
 import type { ClaudeProfileRouter, ClaudeProfileRouterSettings } from './claude-profile-router'
@@ -18,20 +20,29 @@ import { isDirectory } from '../claude-profile-homes'
 /** First construction requires setup; a prepared profile keeps its existing bounded refresh behavior. */
 export async function prepareClaudeProfileForLaunch(
   profile: ClaudeProfileDescriptor,
-  setUp: (profile: ClaudeProfileDescriptor) => Promise<ClaudeProfileSetupReport>,
-  waitMs = 5_000
+  setup: Promise<ClaudeProfileSetupReport>,
+  check: Promise<string>,
+  waitMs: number | null = 5_000
 ): Promise<void> {
-  if (!isDirectory(profile.home) || !existsSync(claudeProfileMarkerPath(profile))) {
-    const report = await setUp(profile).catch(() => null)
+  const refresh = setup.catch((error: unknown) => {
+    console.warn('[claude-profile] Account refresh failed:', error)
+    return null
+  })
+  const status = await withTimeout(check, 2000, 'timeout')
+  if (status === 'failed') {
+    throw claudeProfileSetupFailed()
+  }
+  const required = waitMs === null && status !== 'timeout'
+  if (required || !isDirectory(profile.home) || !existsSync(claudeProfileMarkerPath(profile))) {
+    const report = await refresh
     if (report?.outcome !== 'prepared') {
       throw claudeProfileSetupFailed()
     }
     return
   }
-  const refresh = setUp(profile).catch((error: unknown) => {
-    console.warn('[claude-profile] Account refresh failed:', error)
-  })
-  await Promise.race([refresh, new Promise((resolve) => setTimeout(resolve, waitMs).unref())])
+  if (status !== 'timeout' && waitMs !== null) {
+    await withTimeout(refresh, waitMs, null)
+  }
 }
 
 /** Serialize account removal against in-flight setup and concurrent removals for the same account. */
@@ -86,10 +97,15 @@ export class ClaudeProfileSetup {
     private readonly homesCache: { invalidateAccountHomes: () => void }
   ) {}
 
-  removeAccount(accountId: string): Promise<void> {
+  removeAccount(accountId: string, check?: Promise<unknown>): Promise<void> {
     this.deferredHooks.delete(accountId)
     const pending = this.setups.get(accountId) ?? this.releases.get(accountId)
-    return this.removalLock.remove(this.args.dataRoot, accountId, pending, this.homesCache)
+    return this.removalLock.remove(
+      this.args.dataRoot,
+      accountId,
+      Promise.allSettled([pending, check && withTimeout(check, 60_000, undefined)]),
+      this.homesCache
+    )
   }
 
   setUpInBackground(profile: ClaudeProfileDescriptor): void {
@@ -144,12 +160,16 @@ export class ClaudeProfileSetup {
     resumeHooksOnly: boolean
   ): Promise<ClaudeProfileSetupReport> {
     // Captured before any await: the job started first never waits on the later one.
+    const check = this.router.checkAddress(profile.accountId)
     const other = (resumeHooksOnly ? this.setups : this.releases).get(profile.accountId)
     await this.removalLock.wait(profile.accountId)?.catch(() => {})
     if (other) {
       await other.catch(() => {})
     }
     await this.envReady
+    if ((await withTimeout(check, 60_000, 'timeout')) === 'timeout') {
+      return { outcome: 'refused', surfaces: {}, warnings: [] }
+    }
     const settings = this.args.getSettings()
     const proof = pendingAgentHookBirthProof()
     const hooks = !proof && isAgentStatusHooksEnabledForAgent(settings, 'claude')
@@ -179,7 +199,8 @@ export class ClaudeProfileSetup {
         hooks,
         ...(resumeHooksOnly && { resumeHooksOnly }),
         ...(skipManagedHooks && { skipManagedHooks }),
-        claudeVersion: claudeVersion ?? undefined
+        claudeVersion: claudeVersion ?? undefined,
+        ...(isWindowsClaudeHookHelperBlocked() ? { windowsHookHelperBlocked: true } : {})
       })
       if (report.outcome === 'prepared') {
         if (!skipManagedHooks) {
