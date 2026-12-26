@@ -44,6 +44,7 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
   name: 'connector.leaveThread',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: ConnectorLeaveThread,
   handler: async ({ sessionId }, context) => {
     const { runtime } = context

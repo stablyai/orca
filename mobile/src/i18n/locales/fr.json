@@ -8689,6 +8689,7 @@
         "links": "Liens",
         "activity": "Activité",
         "showEarlier": "Afficher les précédents",
+        "earlierFailed": "Impossible d’afficher les précédents.",
         "showLess": "Afficher moins",
         "showMore": "Afficher plus",
         "placeOf": "{{index}} sur {{total}}",

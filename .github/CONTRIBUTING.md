@@ -51,6 +51,8 @@ pnpm check:changed
 
 It runs the checks your changed files need. CI runs the full lint, typecheck, test, and build, so you do not need to run those locally.
 
+Give each concept one file, up to 500 code lines, and keep a helper with a single user in the file that uses it.
+
 If you move or re-import main-process modules, `pnpm build:main-bundle` builds the Electron main and preload bundles as CI does, including the chunk checks.
 
 While iterating, run only what you touched. For typechecks use `pnpm tc` (or `pnpm tc:node`, `pnpm tc:web`, `pnpm tc:cli`); run `pnpm tc:node` after editing shared tests.
