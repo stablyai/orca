@@ -115,6 +115,7 @@ private final class SelectionPanel: NSPanel {
               let info = windows.first(where: {
                 ($0[kCGWindowOwnerPID as String] as? pid_t) == app.processIdentifier && ($0[kCGWindowLayer as String] as? Int) == 0
               }),
+              let windowID = info[kCGWindowNumber as String] as? CGWindowID,
               let raw = info[kCGWindowBounds as String] as? NSDictionary,
               let bounds = CGRect(dictionaryRepresentation: raw),
               let view = panels.compactMap({ $0.contentView as? SelectionView }).first(where: { CGDisplayBounds($0.displayID).contains(bounds) })
@@ -123,7 +124,7 @@ private final class SelectionPanel: NSPanel {
             return
         }
         select(view)
-        view.preselect(bounds)
+        view.preselect(bounds, windowID: windowID)
     }
 
     func finish(_ result: [String: Any]) {
@@ -161,14 +162,14 @@ private final class SelectionPanel: NSPanel {
         needsDisplay = true
     }
 
-    func preselect(_ bounds: CGRect) {
+    func preselect(_ bounds: CGRect, windowID: CGWindowID) {
         guard let picker else { return }
         resolving = true
         selection = bounds
         show("Checking window…")
         let point = CGPoint(x: bounds.midX, y: bounds.midY)
         picker.work = Task {
-            let hit = await picker.targets.select(at: point, region: bounds, display: display, wholeWindow: true)
+            let hit = await picker.targets.select(at: point, region: bounds, display: display, wholeWindowID: windowID)
             guard !Task.isCancelled else { return }
             resolving = false
             target = hit

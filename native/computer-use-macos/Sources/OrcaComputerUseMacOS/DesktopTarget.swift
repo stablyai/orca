@@ -26,12 +26,13 @@ actor DesktopTargets {
         return DesktopTarget.hit(point)?.highlight
     }
 
-    func select(at point: CGPoint, region: CGRect?, display: CGRect, wholeWindow: Bool = false) -> DesktopSelection? {
+    func select(at point: CGPoint, region: CGRect?, display: CGRect, wholeWindowID: CGWindowID? = nil) -> DesktopSelection? {
+        let wholeWindow = wholeWindowID != nil
         guard Self.permitted(),
               let rect = region ?? DesktopTarget.hit(point)?.highlight,
               !rect.isEmpty, display.contains(rect),
               let target = DesktopTarget.hit(point, covering: rect, ignoringOverlays: wholeWindow),
-              region != nil || target.highlight == rect, !wholeWindow || target.bounds == rect,
+              region != nil || target.highlight == rect, !wholeWindow || (target.windowID == wholeWindowID && target.bounds == rect),
               Self.permitted() else { return nil }
         let selection = DesktopSelection(rect: rect, clickPoint: region == nil ? point : nil, windowID: target.windowID,
                                          pid: target.pid, bounds: target.bounds, wholeWindow: wholeWindow)
