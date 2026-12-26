@@ -26,7 +26,9 @@ it.each([
   ['HTML tag at a line start', '&lt;div align="center"&gt; centers the logo'],
   ['HTML comment', 'Write &lt;!-- note --&gt; to hide a line'],
   ['email address', 'Ask the maintainers &lt;team@example.com&gt;'],
-  ['tag in numeric references', 'Press &#60;kbd&#x3E; keys']
+  ['tag in numeric references', 'Press &#60;kbd&#x3E; keys'],
+  ['link address', 'Clone &lt;https://github.com/o/r.git&gt;.'],
+  ['placeholder in a URL', 'curl https://x.com/users/&lt;user-id&gt;']
 ])('keeps an escaped %s escaped through saves', (_what, markdown) => {
   expect(currentMarkdown(surface(markdown).scope)).toBe(markdown)
 })

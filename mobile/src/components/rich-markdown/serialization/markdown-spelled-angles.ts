@@ -30,6 +30,9 @@ export function spelledAngleHtml(text: string): string {
 let spellings: string[] = []
 const HELD_SPELLING = /&\0(\d+);/g
 
+/** A bracket spelled as a reference, or held for one. */
+export const SPELLED_ANGLE = new RegExp(`${ANGLE_REFERENCE.source}|${HELD_SPELLING.source}`, 'i')
+
 /** A text node's text, its bracket held for the reference the source spelled it with, unless edited away. */
 export function holdSpelledAngle(node: Node, text: string): string {
   const span = node.parentElement
