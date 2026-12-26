@@ -17506,7 +17506,9 @@
             "currentProjectLower": "proyecto actual",
             "project": "Proyecto",
             "hostScopeAriaLabel": "Host del historial de sesiones: {{value0}}",
-            "host": "Host"
+            "host": "Host",
+            "viewOptionsChangedAriaLabel": "Opciones de vista del historial de sesiones (cambiadas respecto al valor predeterminado: {{count}})",
+            "viewOptionsChanged": "Opciones de vista (cambiadas: {{count}})"
           },
           "AiVaultSessionDetails": {
             "resumeInWorktree": "Reanudar en worktree",
