@@ -25,7 +25,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import type { WindowOwnershipSnapshot } from '../../../../../../shared/window-ownership/window-claims'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
-import { siblingOfGoneWorkspace } from './gone-workspace-drafts'
+import { recoveredDraftPlace, siblingOfGoneWorkspace } from './gone-workspace-drafts'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 
@@ -78,12 +78,8 @@ export function strandedDraftWorkspace(
       return 'wait'
     }
     const sibling = siblingOfGoneWorkspace(state, worktreeId, draftHostId)
-    const siblingHost = parseExecutionHostId(sibling?.executionHostId)
     // Its text would stay unseen until that server is back.
-    return sibling &&
-      (siblingHost?.kind !== 'runtime' || isRuntimeConnected(state, siblingHost.environmentId))
-      ? sibling
-      : 'active'
+    return sibling && isReachable(state, sibling.executionHostId) ? sibling : 'active'
   }
   const executionHostId = draftHostId ?? getResolvedExecutionHostIdForWorktree(state, worktreeId)
   const host = parseExecutionHostId(executionHostId)
@@ -95,6 +91,29 @@ export function strandedDraftWorkspace(
   return isWorkspaceOwnedByThisWindow(worktreeId, host.id)
     ? { worktreeId, executionHostId: host.id }
     : 'wait'
+}
+
+/** Where a notice's Reopen tries a gone workspace's text, in turn; never a server it would have to start. */
+export function reopenPlaces(
+  state: AppState,
+  { worktreeId, runtimeEnvironmentId }: PersistedOpenFile
+): ReturnType<typeof recoveredDraftPlace>[] {
+  const environmentId = runtimeEnvironmentId?.trim()
+  const hostId = environmentId ? toRuntimeExecutionHostId(environmentId) : undefined
+  const sibling = siblingOfGoneWorkspace(state, worktreeId, hostId)
+  const activeHostId =
+    state.activeWorkspaceExecutionHostId ??
+    (state.activeWorktreeId
+      ? getResolvedExecutionHostIdForWorktree(state, state.activeWorktreeId)
+      : undefined)
+  return [
+    ...(sibling && isReachable(state, sibling.executionHostId) ? [sibling] : []),
+    ...(state.activeWorktreeId &&
+    state.activeWorktreeId !== sibling?.worktreeId &&
+    isReachable(state, activeHostId)
+      ? (['active'] as const)
+      : [])
+  ].map((place) => recoveredDraftPlace(state, worktreeId, place))
 }
 
 function isArchivedWorkspace(state: AppState, worktreeId: string): boolean {
@@ -120,6 +139,11 @@ function serverListsConfirmAbsence(
     (repoId !== undefined && !findIndexedRepoOwnerForHost(state.repos, repoId, hostId)) ||
     workspaceCatalogConfirmsAbsence(state, worktreeId, hostId)
   )
+}
+
+function isReachable(state: AppState, hostId: ExecutionHostId | null | undefined): boolean {
+  const host = parseExecutionHostId(hostId)
+  return host?.kind !== 'runtime' || isRuntimeConnected(state, host.environmentId)
 }
 
 function isRuntimeConnected(state: AppState, environmentId: string): boolean {
