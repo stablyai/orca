@@ -4,6 +4,8 @@ import type {
   CodexManagedAccountRuntimeSelection,
   CodexRateLimitAccountsState
 } from '../../../../shared/agent-accounts/managed-account-types'
+import { claudeAccountDistroKey } from '../../../../shared/claude-account-identity'
+import { resolveClaudeRuntimeSelection } from '../../../../shared/claude-runtime-selection'
 
 type ProviderAccount =
   | ClaudeRateLimitAccountsState['accounts'][number]
@@ -56,6 +58,40 @@ export function getProviderAccountActiveIdForView(
   return selectedIds.length === 1 ? selectedIds[0] : null
 }
 
+export function getClaudeAccountActiveIdForView(
+  selection: ProviderAccountSelection,
+  runtime: ProviderAccountRuntimeView
+): string | null {
+  const slots = selection.activeAccountIdsByRuntime
+  if (runtime.runtime !== 'wsl' || !runtime.wslDistro?.trim() || !slots) {
+    return getProviderAccountActiveIdForView(selection, runtime)
+  }
+  const result = resolveClaudeRuntimeSelection(slots, {
+    runtime: 'wsl',
+    wslDistro: runtime.wslDistro
+  })
+  return result.kind === 'selected' ? result.accountId : null
+}
+
+// Index aliases once per roster snapshot instead of scanning every distro for each row.
+const claudeAliases = new WeakMap<Record<string, string | null>, Map<string, string | null>>()
+
+function activeClaudeRowId(wsl: Record<string, string | null>, distro: string): string | null {
+  if (Object.hasOwn(wsl, distro)) {
+    return wsl[distro] ?? null
+  }
+  let aliases = claudeAliases.get(wsl)
+  if (!aliases) {
+    aliases = new Map()
+    for (const [name, id] of Object.entries(wsl)) {
+      const key = claudeAccountDistroKey(name)
+      aliases.set(key, aliases.has(key) && aliases.get(key) !== id ? null : id)
+    }
+    claudeAliases.set(wsl, aliases)
+  }
+  return aliases.get(claudeAccountDistroKey(distro)) ?? null
+}
+
 export function providerAccountMatchesView(
   account: ProviderAccount,
   runtime: ProviderAccountRuntimeView,
@@ -76,7 +112,15 @@ export function providerAccountMatchesView(
   if (accountView.runtime !== 'wsl') {
     return false
   }
-  return runtime.wslDistro ? accountView.wslDistro === runtime.wslDistro : true
+  if (!runtime.wslDistro) {
+    return true
+  }
+  if ('authMethod' in account && accountView.wslDistro?.trim()) {
+    return (
+      claudeAccountDistroKey(accountView.wslDistro) === claudeAccountDistroKey(runtime.wslDistro)
+    )
+  }
+  return accountView.wslDistro === runtime.wslDistro
 }
 
 export function providerAccountIsActiveInView(
@@ -87,12 +131,14 @@ export function providerAccountIsActiveInView(
     remoteOwner: boolean
   }
 ): boolean {
-  if (options.remoteOwner) {
-    // Remote Windows combines slots; resolve Active from each account’s runtime rather than host-view filtering.
-    return (
-      getProviderAccountActiveIdForView(selection, getProviderAccountRuntime(account)) ===
-      account.id
-    )
+  // Remote Windows combines slots, so each row has its own target.
+  const target = options.remoteOwner ? getProviderAccountRuntime(account) : runtime
+  if ('authMethod' in account && target.runtime === 'wsl') {
+    const wsl = selection.activeAccountIdsByRuntime?.wsl
+    const distro = target.wslDistro?.trim()
+    if (wsl && distro) {
+      return activeClaudeRowId(wsl, distro) === account.id
+    }
   }
-  return getProviderAccountActiveIdForView(selection, runtime) === account.id
+  return getProviderAccountActiveIdForView(selection, target) === account.id
 }

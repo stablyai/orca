@@ -15,6 +15,7 @@ import {
   resolveCodexRestartPromptAccountLabel
 } from '@/lib/agent-session/accounts/codex/codex-session-restart'
 import {
+  getClaudeAccountActiveIdForView,
   getProviderAccountActiveIdForView,
   getProviderAccountRuntime,
   type ProviderAccountRuntimeView
@@ -250,12 +251,12 @@ export function createClaudeAccountActionRunner(
   return async (action, operation, actionRuntime = accountRuntime): Promise<void> => {
     const started = beginAction('claude', accountOwner, action, context.setClaudeAction)
     const before = current
-    const previousActiveAccountId = getProviderAccountActiveIdForView(before, actionRuntime)
+    const previousActiveAccountId = getClaudeAccountActiveIdForView(before, actionRuntime)
     try {
       const { runningSessions, ...next } = await operation()
       await syncClaudeAccounts(next)
       context.recordFeatureInteraction('claude-account-switching')
-      const nextActiveAccountId = getProviderAccountActiveIdForView(next, actionRuntime)
+      const nextActiveAccountId = getClaudeAccountActiveIdForView(next, actionRuntime)
       const switched = previousActiveAccountId !== nextActiveAccountId
       const showUpdatedToast = (): void => {
         toast.info(
