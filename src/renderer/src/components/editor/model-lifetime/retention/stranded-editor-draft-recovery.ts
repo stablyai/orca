@@ -91,8 +91,10 @@ export function recoverStrandedEditorDrafts(): void {
   }
 }
 
+type StrandedDraft = { worktreeId: string; draft: PersistedOpenFile }
+
 type RecoverableDrafts = {
-  toReopen: Map<ClosedUnsavedFile, PersistedOpenFile>
+  toReopen: Map<ClosedUnsavedFile, StrandedDraft>
   /** The open file of each text that the tab of its own file holds by now. */
   inOwnTab: Map<PersistedOpenFile, string>
 }
@@ -144,7 +146,7 @@ function draftWorkspaces(state: AppState, found?: RecoverableDrafts): string {
         content: draft.dirtyDraftContent,
         ...recoveredDraftPlace(state, worktreeId, workspace)
       }
-      found.toReopen.set(file, draft)
+      found.toReopen.set(file, { worktreeId, draft })
     }
   }
   return JSON.stringify(workspaces)
@@ -155,16 +157,42 @@ async function reopenDraftsInTheirWorkspaces(
   toReopen: RecoverableDrafts['toReopen']
 ): Promise<Map<PersistedOpenFile, string>> {
   const openedIn = new Map<PersistedOpenFile, string>()
-  await reopenClosedUnsavedFiles([...toReopen.keys()], {
-    asDirtyDrafts: true,
-    onOpened: (file, openFileId) => {
-      const draft = toReopen.get(file)
-      if (draft) {
-        openedIn.set(draft, openFileId)
+  const reopen = (files: RecoverableDrafts['toReopen']) =>
+    reopenClosedUnsavedFiles([...files.keys()], {
+      asDirtyDrafts: true,
+      onOpened: (file, openFileId) => {
+        const stranded = files.get(file)
+        if (stranded) {
+          openedIn.set(stranded.draft, openFileId)
+        }
       }
-    }
-  })
+    })
+  const refused = await reopen(toReopen)
+  await reopen(inActiveWorkspace(refused, toReopen))
   return openedIn
+}
+
+/** Another workspace of a gone one's project can be out of reach (its host or distro is off): nobody would see the text. */
+function inActiveWorkspace(
+  refused: readonly ClosedUnsavedFile[],
+  toReopen: RecoverableDrafts['toReopen']
+): RecoverableDrafts['toReopen'] {
+  const state = useAppStore.getState()
+  const moved: RecoverableDrafts['toReopen'] = new Map()
+  for (const file of refused) {
+    const stranded = toReopen.get(file)
+    const refusedBy = file.workspace?.worktreeId
+    if (
+      stranded &&
+      refusedBy &&
+      ![stranded.worktreeId, state.activeWorktreeId].includes(refusedBy)
+    ) {
+      const { fileId, filePath, content } = file
+      const place = recoveredDraftPlace(state, stranded.worktreeId, 'active')
+      moved.set({ fileId, filePath, content, ...place }, stranded)
+    }
+  }
+  return moved
 }
 
 /** Why only after a tab holds them: the live drafts now persist, so the stranded copies may go. */

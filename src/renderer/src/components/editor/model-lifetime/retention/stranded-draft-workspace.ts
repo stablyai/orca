@@ -29,7 +29,7 @@ import { siblingOfGoneWorkspace } from './gone-workspace-drafts'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 
-/** Where a stranded draft opens; 'wait' while its own workspace, or another of its project, cannot take it yet. */
+/** Where a stranded draft opens; 'wait' while its own workspace exists but cannot take it yet. */
 type StrandedDraftWorkspace = NonNullable<ClosedUnsavedFile['workspace']> | 'active' | 'wait'
 
 /** Drafts from before their workspace came to this window: the window reads them again, and the other one may have recovered them. */
@@ -63,10 +63,6 @@ export function strandedDraftWorkspace(
   const isFloating = isFloatingWorkspaceId(worktreeId)
   const environmentId = isFloating ? undefined : draft.runtimeEnvironmentId?.trim()
   const draftHostId = environmentId ? toRuntimeExecutionHostId(environmentId) : undefined
-  let workspace: { worktreeId: string; hostId?: ExecutionHostId } = {
-    worktreeId,
-    hostId: draftHostId
-  }
   if (!state.getKnownWorktreeById(worktreeId, draftHostId)) {
     if (isOfferedInNotice(draft) || isArchivedWorkspace(state, worktreeId)) {
       return 'wait'
@@ -82,21 +78,22 @@ export function strandedDraftWorkspace(
       return 'wait'
     }
     const sibling = siblingOfGoneWorkspace(state, worktreeId, draftHostId)
-    if (!sibling) {
-      return 'active'
-    }
-    workspace = { worktreeId: sibling.worktreeId, hostId: sibling.executionHostId }
+    const siblingHost = parseExecutionHostId(sibling?.executionHostId)
+    // Its text would stay unseen until that server is back.
+    return sibling &&
+      (siblingHost?.kind !== 'runtime' || isRuntimeConnected(state, siblingHost.environmentId))
+      ? sibling
+      : 'active'
   }
-  const executionHostId =
-    workspace.hostId ?? getResolvedExecutionHostIdForWorktree(state, worktreeId)
+  const executionHostId = draftHostId ?? getResolvedExecutionHostIdForWorktree(state, worktreeId)
   const host = parseExecutionHostId(executionHostId)
   // Creating its file on a server that is not connected could start that server.
   if (!host || (host.kind === 'runtime' && !isRuntimeConnected(state, host.environmentId))) {
     return 'wait'
   }
   // Its window recovers it; main refuses a tab from this one.
-  return isWorkspaceOwnedByThisWindow(workspace.worktreeId, host.id)
-    ? { worktreeId: workspace.worktreeId, executionHostId: host.id }
+  return isWorkspaceOwnedByThisWindow(worktreeId, host.id)
+    ? { worktreeId, executionHostId: host.id }
     : 'wait'
 }
 

@@ -150,10 +150,7 @@ function restartWindow(): void {
       repos: [repo, farRepo],
       worktreesByRepo: {
         repo: [makeWorktree({ id: HERE, repoId: 'repo', path: '/here', hostId: 'local' })],
-        // Bare, so no other workspace of its project can take the text.
-        far: [
-          makeWorktree({ id: 'far::/far', repoId: 'far', path: '/far', hostId: SSH, isBare: true })
-        ]
+        far: [makeWorktree({ id: 'far::/far', repoId: 'far', path: '/far', hostId: SSH })]
       },
       activeWorktreeId: HERE,
       activeWorkspaceExecutionHostId: 'local',

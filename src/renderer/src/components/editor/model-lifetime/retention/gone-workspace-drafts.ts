@@ -17,20 +17,20 @@ export function siblingOfGoneWorkspace(
   hostId: ExecutionHostId | undefined
 ): DraftWorkspace | null {
   const repoId = splitWorktreeIdForFilesystem(worktreeId)?.repoId
-  const siblings = (repoId ? (selectWorktreesByRepo(state)[repoId] ?? []) : []).flatMap((row) => {
+  const listed = (repoId ? (selectWorktreesByRepo(state)[repoId] ?? []) : []).flatMap((row) => {
     const executionHostId = row.hostId ?? getResolvedExecutionHostIdForWorktree(state, row.id)
-    return executionHostId &&
-      !row.isArchived &&
-      !row.isBare &&
-      (!hostId || executionHostId === hostId) &&
-      isWorkspaceOwnedByThisWindow(row.id, executionHostId)
+    return executionHostId && (!hostId || executionHostId === hostId)
       ? [{ row, executionHostId }]
       : []
   })
-  // The same project on two hosts: nothing says which one the text belongs to.
-  if (new Set(siblings.map(({ executionHostId }) => executionHostId)).size > 1) {
+  // The same project on two hosts, whichever window shows them: nothing says whose text it is.
+  if (new Set(listed.map(({ executionHostId }) => executionHostId)).size > 1) {
     return null
   }
+  const siblings = listed.filter(
+    ({ row, executionHostId }) =>
+      !row.isArchived && !row.isBare && isWorkspaceOwnedByThisWindow(row.id, executionHostId)
+  )
   const sibling =
     siblings.find(({ row }) => row.id === state.activeWorktreeId) ??
     siblings.find(({ row }) => row.isMainWorktree) ??

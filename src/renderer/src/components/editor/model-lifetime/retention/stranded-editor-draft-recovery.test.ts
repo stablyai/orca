@@ -239,7 +239,10 @@ it('opens the text of a gone workspace in another one of its project before the 
           isMainWorktree: true
         })
       ],
-      there: [makeWorktree({ id: 'there::/srv', repoId: 'there', path: '/srv', hostId: SERVER })],
+      there: [
+        makeWorktree({ id: 'there::/twin', repoId: 'there', path: '/twin', hostId: 'local' }),
+        makeWorktree({ id: 'there::/srv', repoId: 'there', path: '/srv', hostId: SERVER })
+      ],
       else: [makeWorktree({ id: 'else::/open', repoId: 'else', path: '/open', hostId: 'local' })]
     },
     activeWorktreeId: 'else::/open',
@@ -275,31 +278,78 @@ it('opens the text of a gone workspace in another one of its project before the 
   expect(origins).toEqual(['gone', 'docs', 'left'])
 })
 
-it('opens the text of a gone workspace in none of its project that is archived, a bare repository or on another host', async () => {
-  const row = (path: string, fields: Partial<Worktree> = {}) =>
-    makeWorktree({ id: `here::${path}`, repoId: 'here', path, hostId: 'local', ...fields })
-  const recoverWith = async (rows: Worktree[]): Promise<Record<string, string>> => {
-    useAppStore.setState({
-      openFiles: [],
-      editorDrafts: {},
-      worktreesByRepo: {
-        here: rows,
-        else: [makeWorktree({ id: 'else::/open', repoId: 'else', path: '/open', hostId: 'local' })]
-      },
-      activeWorktreeId: 'else::/open',
-      strandedEditorDrafts: { 'here::/gone': [draft('gone')] }
-    })
-    recoverStrandedEditorDrafts()
-    await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
-    return recovered()
-  }
-  const bare = row('/bare', { isMainWorktree: true, isBare: true })
-  expect(await recoverWith([bare, row('/old', { isArchived: true }), row('/side')])).toEqual({
-    gone: 'here::/side'
+const recoverGone = async (
+  rows: Worktree[],
+  activeWorktreeId = 'else::/open'
+): Promise<Record<string, string>> => {
+  useAppStore.setState({
+    openFiles: [],
+    editorDrafts: {},
+    worktreesByRepo: {
+      here: rows,
+      else: [makeWorktree({ id: 'else::/open', repoId: 'else', path: '/open', hostId: 'local' })]
+    },
+    activeWorktreeId,
+    strandedEditorDrafts: { 'here::/gone': [draft('gone')] }
   })
-  expect(await recoverWith([row('/main'), row('/main', { hostId: SERVER })])).toEqual({
+  recoverStrandedEditorDrafts()
+  await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
+  return recovered()
+}
+const hereRow = (path: string, fields: Partial<Worktree> = {}) =>
+  makeWorktree({ id: `here::${path}`, repoId: 'here', path, hostId: 'local', ...fields })
+
+it('opens the text of a gone workspace in none of its project that is archived, a bare repository or on another host', async () => {
+  const bare = hereRow('/bare', { isMainWorktree: true, isBare: true })
+  expect(
+    await recoverGone([bare, hereRow('/old', { isArchived: true }), hereRow('/side')])
+  ).toEqual({ gone: 'here::/side' })
+  expect(await recoverGone([hereRow('/main'), hereRow('/main', { hostId: SERVER })])).toEqual({
     gone: 'else::/open'
   })
+})
+
+it('opens the text of a gone workspace at once, and once only, when the rest of its project is out of reach', async () => {
+  const BOX: ExecutionHostId = 'ssh:box'
+  useAppStore.setState({ repos: [repo('here', BOX), repo('else', 'local')] })
+  expect(await recoverGone([hereRow('/main', { hostId: BOX })])).toEqual({ gone: 'else::/open' })
+  expect(origins).toEqual(['here'])
+  useAppStore.setState({
+    sshConnectionStates: new Map([
+      [
+        'box',
+        {
+          targetId: 'box',
+          status: 'connected',
+          error: null,
+          reconnectAttempt: 0,
+          connectionGeneration: 1
+        }
+      ]
+    ])
+  })
+  await settle()
+  expect(created).toEqual(['/open'])
+
+  useAppStore.setState({ repos: [repo('here', SERVER), repo('else', 'local')] })
+  expect(await recoverGone([hereRow('/main', { hostId: SERVER })])).toEqual({ gone: 'else::/open' })
+  connect()
+  await settle()
+  expect(created).toEqual(['/open', '/open'])
+})
+
+it('opens the text of a gone workspace only in a workspace this window shows', async () => {
+  const other = {
+    claims: [],
+    ownerByWorkspace: { [workspaceIdentityOf('local', 'here::/side')]: 'w2' }
+  }
+  setWindowOwnershipSnapshot(other)
+  expect(await recoverGone([hereRow('/side'), hereRow('/last')])).toEqual({ gone: 'here::/last' })
+})
+
+it('opens the text of a gone workspace in the active one of its project before the main checkout', async () => {
+  const rows = [hereRow('/main', { isMainWorktree: true }), hereRow('/side')]
+  expect(await recoverGone(rows, 'here::/side')).toEqual({ gone: 'here::/side' })
 })
 
 it('waits for a list that is still loading', async () => {
