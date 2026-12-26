@@ -153,11 +153,16 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
       Object.assign(ctx.result, savedResumeResult(ctx.resumeAdmission))
     }
     const outcome = await adapter.commit()
+    const refusal = resumeSpawnRefusal(ctx.resumeAdmission)
+    if (outcome.kind === 'registration-exited' || ctx.result.isReattach || refusal) {
+      ctx.movedResumeClaim?.settleFailure(false)
+    } else {
+      ctx.movedResumeClaim?.bind(ctx.result.id)
+    }
     if (
       outcome.kind === 'committed' ||
       (outcome.kind === 'registration-exited' && adapter.drainsExitedStart)
     ) {
-      const refusal = resumeSpawnRefusal(ctx.resumeAdmission)
       forgetRefusedResume(facts.savedResumePaneKey ?? null, refusal)
       if (
         args.worktreeId &&
@@ -285,6 +290,7 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
       : fresh(ctx.paneSpawnOperation ?? { mustExist: false }))
   } catch (caught) {
     const error = adapter.onError?.(caught) ?? caught
+    ctx.movedResumeClaim?.settleFailure(ctx.providerSpawnRequested === true, error)
     adapter.releasePreparation?.()
     adapter.releaseHiddenMark?.()
     cancelRegistration(ctx)
