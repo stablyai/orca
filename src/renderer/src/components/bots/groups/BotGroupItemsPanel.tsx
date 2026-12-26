@@ -120,10 +120,16 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const [openOwner, setOpenOwner] = useState<GroupItemOwner | null>(null)
   const scroll = React.useRef<HTMLDivElement | null>(null)
   const canSearch = merged.shown.length > 0
-  const openRow = (item: BotItem): void => {
+  const availableOwner = (item: BotItem): Bot | null => {
     // The held list may still include a member that left or disconnected during a refresh.
     const owner = merged.botOf(item)
-    if (members.some((bot) => isSameBot(bot, owner)) && !isBotHostDown(owner.hostId)) {
+    return members.some((bot) => isSameBot(bot, owner)) && !isBotHostDown(owner.hostId)
+      ? owner
+      : null
+  }
+  const openRow = (item: BotItem): void => {
+    const owner = availableOwner(item)
+    if (owner) {
       openItem(item.uid, owner.id, owner.hostId)
     }
   }
@@ -131,6 +137,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     groups: merged.list.groups,
     panelRef: scroll,
     enabled: canSearch,
+    canOpen: (item) => availableOwner(item) !== null,
     onOpen: offline ? undefined : openRow
   })
   const activeSearch = canSearch ? search.result : null

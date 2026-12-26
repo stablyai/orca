@@ -27,11 +27,13 @@ export function useBotItemsSearch({
   groups,
   panelRef,
   enabled,
+  canOpen,
   onOpen
 }: {
   groups: BotItemGroups
   panelRef: React.RefObject<HTMLDivElement | null>
   enabled: boolean
+  canOpen?: (item: BotItem) => boolean
   onOpen?: (item: BotItem) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -42,11 +44,18 @@ export function useBotItemsSearch({
   const runSearch = useMemo(() => (open ? createBotItemsSearchIndex(groups) : null), [open, groups])
   const result = useMemo(() => (runSearch ? runSearch(query) : null), [runSearch, query])
   const searching = open && result !== null
-  const firstMatch = useMemo(
-    () =>
-      result ? (BOT_ITEM_GROUP_IDS.map((id) => result.groups[id][0]).find(Boolean) ?? null) : null,
-    [result]
-  )
+  const firstMatch = useMemo(() => {
+    if (result) {
+      for (const id of BOT_ITEM_GROUP_IDS) {
+        const items = result.groups[id]
+        const match = canOpen ? items.find(canOpen) : items[0]
+        if (match) {
+          return match
+        }
+      }
+    }
+    return null
+  }, [result, canOpen])
 
   const openSearch = (): void => {
     if (inputRef.current) {
