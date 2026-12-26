@@ -14,6 +14,7 @@ import type {
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import type { KeptChatAccount } from '../../../../../shared/rpc-contract/accounts/account-rpc-results'
+import type { RpcSendParams } from '../../../../../shared/rpc-contract/rpc-send-params'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { KEPT_CLAUDE_CREATE } from '../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
@@ -25,7 +26,7 @@ const SEND_TIMEOUT_MS = 130_000
 const NONE: ReadonlySet<string> = new Set()
 
 /** Whether chats on this host can keep an account: everything below rests while they cannot. */
-function useKeepsAccounts(target: RuntimeClientTarget, agent: string): boolean {
+export function useKeepsAccounts(target: RuntimeClientTarget, agent: string): boolean {
   const local = target.kind === 'local'
   // A Keep saved by another version switches nothing on: the host has to offer it.
   const offered =
@@ -71,35 +72,36 @@ function useClaudeAccountsKey(target: RuntimeClientTarget, watching: boolean): s
   return target.kind === 'local' ? local : remote
 }
 
-type Answer = { messageId: string; account: KeptChatAccount | null | undefined }
+type Subject = RpcSendParams<'accounts.keptChat'>
+type Answer = { subject: Subject; account: KeptChatAccount | null | undefined }
+const keyOf = (subject: Subject): string =>
+  'paneKey' in subject ? subject.paneKey : subject.messageId
 
-/** `account` is undefined where the host could not answer, and null once the chat can run again. */
-function useKeptAccountAnswer(
+/** `account` is undefined where the host could not answer, and null once it can run again. */
+export function useKeptAccountAnswer(
   target: RuntimeClientTarget,
-  sessionId: string,
-  messageId: string | undefined,
-  attempt: number
+  /** Stable while it names the same message or pane; null asks nothing. */
+  subject: Subject | null,
+  attempt: unknown
 ): Answer | null {
-  const accounts = useClaudeAccountsKey(target, messageId !== undefined)
+  const accounts = useClaudeAccountsKey(target, subject !== null)
   const [answer, setAnswer] = useState<Answer | null>(null)
   useEffect(() => {
-    if (messageId === undefined) {
+    if (!subject) {
       return
     }
     let cancelled = false
     const settle = (account: Answer['account']): void => {
       if (!cancelled) {
-        setAnswer({ messageId, account })
+        setAnswer({ subject, account })
       }
     }
-    void callRuntimeRpc(target, 'accounts.keptChat', { sessionId, messageId }).then(settle, () =>
-      settle(undefined)
-    )
+    void callRuntimeRpc(target, 'accounts.keptChat', subject).then(settle, () => settle(undefined))
     return () => {
       cancelled = true
     }
-  }, [target, sessionId, messageId, accounts, attempt])
-  return answer?.messageId === messageId ? answer : null
+  }, [target, subject, accounts, attempt])
+  return subject && answer && keyOf(answer.subject) === keyOf(subject) ? answer : null
 }
 
 export type KeptChat = {
@@ -135,7 +137,11 @@ export function useKeptChatAccount(input: {
   }, [keeps, cards])
   const [first] = waiting
   const [attempt, setAttempt] = useState(0)
-  const answer = useKeptAccountAnswer(target, sessionId, first, attempt)
+  const subject = useMemo(
+    () => (first === undefined ? null : { sessionId, messageId: first }),
+    [sessionId, first]
+  )
+  const answer = useKeptAccountAnswer(target, subject, attempt)
   const [pressed, setPressed] = useState<{ sessionId: string; account: KeptChatAccount }>()
   const sending = pressed?.sessionId === sessionId ? pressed.account : null
   const account = first === undefined ? null : (sending ?? answer?.account ?? null)

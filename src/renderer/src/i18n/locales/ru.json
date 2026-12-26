@@ -26045,6 +26045,7 @@
       "keptAccount": {
         "removed": "Аккаунт удалён",
         "sendWith": "Отправить через {{account}}",
+        "continueWith": "Продолжить через {{account}}",
         "signInOnHost": "Войдите в {{account}} на {{host}}."
       },
       "antigravityAuth": {

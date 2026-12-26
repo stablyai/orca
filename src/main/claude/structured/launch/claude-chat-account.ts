@@ -1,4 +1,9 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  claudeStateFileAsync,
+  claudeStateLogin
+} from '../../../claude-accounts/sign-in/claude-account-folder'
+import { readClaudeStateObjectAsync } from '../../../claude-accounts/sign-in/claude-state-login'
 import { claudeProfileMissing } from '../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionResumeOutcome } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-agent-start'
@@ -61,9 +66,14 @@ export function claudeChatAccount(record: Resume) {
 }
 export type ClaudeChatAccount = NonNullable<ReturnType<typeof claudeChatAccount>>
 
-export async function claudeChatSidecar(record: Resume, env: Record<string, string>) {
+export async function claudeChatSidecar(
+  record: Resume,
+  env: Record<string, string>,
+  /** Pins the selected account too, for a start a person chose it for. */
+  chosen = false
+) {
   const chat = claudeChatAccount(record)
-  if (!chat || chat.selected || !(await claudeUsesHostCredentials(chat.home(), env))) {
+  if (!chat || (chat.selected && !chosen) || !(await claudeUsesHostCredentials(chat.home(), env))) {
     return
   }
   if (chat.reason) {
@@ -75,10 +85,23 @@ export async function claudeChatSidecar(record: Resume, env: Record<string, stri
   return recipe && { home: recipe.home, env: claudeTargetEnv(env, recipe) }
 }
 
+/** Claude's own sign-out leaves its account file readable but naming nobody; an unreadable one proves nothing. */
+export async function claudeSignedOut(
+  router: ClaudeChatAccount['router'],
+  accountId: string | null
+): Promise<boolean> {
+  if (accountId === null || router.coveredBySystemDefault(accountId)) {
+    return false
+  }
+  const file = await claudeStateFileAsync(router.accountHome(accountId), router.userHome)
+  const state = await readClaudeStateObjectAsync(file)
+  return state.kind === 'parsed' && state.value !== null && !claudeStateLogin(state.value)
+}
+
 /** The account a chat's last start found signed out, until one works or the app restarts. */
 export const failedLogins = new Map<string, { accountId: string | null; at: number }>()
 
-export function keptStartFailure(
+export async function keptStartFailure(
   record: AgentSessionRecord | null | undefined,
   result: Extract<StructuredAgentSessionResumeOutcome, { ok: false }>,
   error: unknown,
@@ -97,16 +120,22 @@ export function keptStartFailure(
     result.retry = true
   }
   const reason = result.failure?.kind ?? result.refusal.details?.reason
-  if (chat && reason === 'notSignedIn') {
-    const { accountId } = (bound?.messageId === startedFor && bound?.targetAccount) || chat
-    failedLogins.set(record.sessionId, { accountId, at: Date.now() })
-  }
-  if (!chat || chat.accountId === null || chat.selected) {
+  if (!chat) {
     return
   }
-  const gone = reason === 'claudeAccountFolderMissing' || (removed && result.accountFenced)
+  const missing = reason === 'claudeAccountFolderMissing'
+  const { accountId } = (bound?.messageId === startedFor && bound?.targetAccount) || chat
+  const signedOut =
+    reason === 'notSignedIn' || (missing && (await claudeSignedOut(chat.router, accountId)))
+  if (signedOut) {
+    failedLogins.set(record.sessionId, { accountId, at: Date.now() })
+  }
+  if (chat.accountId === null || chat.selected) {
+    return
+  }
+  const gone = missing || (removed && result.accountFenced)
   if (gone || (!removed && reason === 'notSignedIn')) {
-    const problem = reason === 'notSignedIn' ? 'signed_out' : (chat.reason ?? 'cannot_check')
+    const problem = chat.reason ?? (signedOut ? 'signed_out' : 'cannot_check')
     // Older clients offer the selected account for every notSignedIn row.
     result.failure = agentSessionFailureFact('launchPreparationFailed', {
       keptAccount: problem,

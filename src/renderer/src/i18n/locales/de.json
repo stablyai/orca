@@ -25150,6 +25150,7 @@
       "keptAccount": {
         "removed": "Konto entfernt",
         "sendWith": "Mit {{account}} senden",
+        "continueWith": "Mit {{account}} fortfahren",
         "signInOnHost": "Melde dich auf {{host}} bei {{account}} an."
       },
       "antigravityAuth": {

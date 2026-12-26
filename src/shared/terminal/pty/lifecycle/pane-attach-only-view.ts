@@ -17,3 +17,8 @@ export function needsResumeCommand(message: string) {
     message.includes('terminal_resume_command_required')
   )
 }
+
+/** A start refused for the conversation's own account, which the pane's title bar explains and fixes. */
+export function isKeptResumeFailure(reason: string | undefined): boolean {
+  return reason === resumeAccountErrors.removed || reason === resumeAccountErrors.signed_out
+}

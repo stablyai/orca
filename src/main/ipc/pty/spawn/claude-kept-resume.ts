@@ -1,13 +1,8 @@
-import {
-  RESUME_COMMAND_REQUIRED,
-  resumeAccountErrors
-} from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { RESUME_COMMAND_REQUIRED } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { withoutInheritedClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { coldRestoreSource } from '../../../pty/host-env/saved-resume-admission'
 import { savedResumeRecord } from '../../../pty/host-env/saved-resume-record'
 import type { PtySpawnOperationState } from './spawn-operation-state'
-import { dirname } from 'node:path'
-import * as folders from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import {
   tokenizeStartupCommand,
   quoteStartupArg,
@@ -16,81 +11,21 @@ import {
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { nameLocalTypedLineShell } from '../../../runtime/terminal/launch/agent-launch-typed-line-shell'
 import * as sessions from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { claudeProfileHomeAccountId } from '../../../claude-accounts/profiles/claude-profile-paths'
 import * as profiles from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import * as chats from '../../../claude/structured/launch/claude-chat-account'
 import { manualAccountMovesEnabled } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import {
+  ClaudeResumeAccountError,
+  continuesOnSelected,
+  ownerOf
+} from '../../../runtime/terminal/launch/claude-kept-pane'
 import type { PtyIpcSpawnState } from '../ipc/spawn-state'
 import type { RuntimePtySpawnState } from '../runtime/spawn-state'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 
 type State = PtyIpcSpawnState | RuntimePtySpawnState
-type Reason = keyof typeof resumeAccountErrors
-
-class ClaudeResumeAccountError extends Error {
-  constructor(readonly reason: Reason) {
-    super(resumeAccountErrors[reason])
-  }
-}
-
-function transcriptOwner(router: ClaudeProfileRouter, path: string | undefined) {
-  const dir = folders.claudeTranscriptConfigDir(path)
-  if (!dir) {
-    return
-  }
-  const id = claudeProfileHomeAccountId(dirname(dirname(router.pointerPath)), dir)
-  const matches = router.savedAccounts().filter((row) => {
-    const folder = folders.resolveClaudePaneFolder(path, [row], undefined, process.platform)
-    return row.managedAuthRuntime !== 'wsl' && (row.id === id || folder?.kind === 'account')
-  })
-  if (matches.length > 1) {
-    return
-  }
-  const system =
-    folders.claudeConfigFolderKey(dir) === folders.claudeConfigFolderKey(router.systemDefaultHome())
-  return matches[0]?.id ?? id ?? (system ? null : undefined)
-}
-
-async function ownerOf(
-  router: ClaudeProfileRouter,
-  runtime: OrcaRuntimeService | undefined,
-  session: sessions.AgentProviderSessionMetadata
-) {
-  const rows = runtime?.getAgentRowsForProviderSession('claude', session) ?? []
-  const owners = new Set<string | null | undefined>()
-  if (rows.length && runtime) {
-    const terminal = runtime.getAutomaticSwitchRuntime().adapters.get('claude')?.terminal
-    if ((await terminal?.warm?.()) === false) {
-      throw new ClaudeResumeAccountError('cannot_check')
-    }
-    for (const row of rows) {
-      if (row.connectionId || row.structuredHost || row.providerSession?.id !== session.id) {
-        continue
-      }
-      const pane = terminal?.paneForKey?.(row.paneKey)
-      const identity =
-        pane?.session?.id === session.id
-          ? pane
-          : row.paneSleep && {
-              paneKey: row.paneKey,
-              pty: { ...row.paneSleep, incarnationId: row.paneSleep.incarnationId ?? null },
-              session: row.providerSession
-            }
-      const path = identity?.session?.transcriptPath ?? row.providerSession.transcriptPath
-      const known = identity && terminal?.resumePaneAccount?.(identity)
-      owners.add(known === undefined ? transcriptOwner(router, path) : known)
-    }
-  }
-  owners.delete(undefined)
-  return owners.size
-    ? owners.size === 1
-      ? [...owners][0]
-      : undefined
-    : transcriptOwner(router, session.transcriptPath)
-}
-
 async function prepareKept(
   runtime: OrcaRuntimeService | undefined,
   router: ClaudeProfileRouter,
@@ -99,7 +34,12 @@ async function prepareKept(
   retry = true
 ): Promise<State['claudeAuth'] | undefined> {
   const { host, hostPick } = router.hostSelection()
+  // Continuing is only ever on the account the person saw: any other selection by now refuses.
+  const chosen = continuesOnSelected(session.id)
   if (!hostPick?.keep) {
+    if (chosen) {
+      throw new ClaudeResumeAccountError('removed')
+    }
     return
   }
   try {
@@ -109,9 +49,13 @@ async function prepareKept(
     }
     const source = { terminalOwner }
     const inherited = withoutInheritedClaudeConfigDir(process.env)
-    const prepared = await chats.claudeChatSidecar(source, { ...inherited, ...env }).catch(() => {
-      throw new ClaudeResumeAccountError(chats.claudeChatAccount(source)?.reason ?? 'cannot_check')
-    })
+    const prepared = await chats
+      .claudeChatSidecar(source, { ...inherited, ...env }, chosen)
+      .catch(async () => {
+        const reason = chats.claudeChatAccount(source)?.reason
+        const signedOut = !reason && (await chats.claudeSignedOut(router, terminalOwner))
+        throw new ClaudeResumeAccountError(reason ?? (signedOut ? 'signed_out' : 'cannot_check'))
+      })
     if (!prepared) {
       return
     }
@@ -122,7 +66,10 @@ async function prepareKept(
       envPatch: router.terminalEnv(),
       validateResume: () => {
         const next = chats.claudeChatAccount(source)
-        if (!next || next.selected) {
+        if (chosen && !next?.selected) {
+          throw new ClaudeResumeAccountError('removed')
+        }
+        if (!next || (next.selected && !chosen)) {
           return undefined
         }
         if (next.reason || next.home() !== configDir) {
@@ -132,7 +79,7 @@ async function prepareKept(
       }
     }
   } catch (error) {
-    if (retry && router.hostSelection().host !== host) {
+    if (retry && !chosen && router.hostSelection().host !== host) {
       return prepareKept(runtime, router, session, env, false)
     }
     throw error instanceof ClaudeResumeAccountError

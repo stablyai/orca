@@ -24065,6 +24065,7 @@
       "keptAccount": {
         "removed": "계정이 제거됨",
         "sendWith": "{{account}}(으)로 보내기",
+        "continueWith": "{{account}}(으)로 계속",
         "signInOnHost": "{{host}}에서 {{account}}에 로그인하세요."
       },
       "antigravityAuth": {

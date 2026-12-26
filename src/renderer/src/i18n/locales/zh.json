@@ -24182,6 +24182,7 @@
       "keptAccount": {
         "removed": "账户已移除",
         "sendWith": "使用 {{account}} 发送",
+        "continueWith": "使用 {{account}} 继续",
         "signInOnHost": "请在 {{host}} 上登录 {{account}}。"
       },
       "antigravityAuth": {

@@ -1,4 +1,5 @@
 import { pinClaudeResume } from './claude-kept-resume'
+import { continueOnAccount } from '../../../runtime/terminal/launch/claude-kept-pane'
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { checkProfile, checkRows } from './claude-resume-profile.test-fixture'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
@@ -385,6 +386,19 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
     rmSync(join(home, 'settings.json'))
     accounts.removeAccount('a')
     await expect(cold()).rejects.toMatchObject({ reason: 'removed' })
+    await expect(resume()).rejects.toMatchObject({ reason: 'removed' })
+    // A person continues it on b: that start alone is pinned to b, and only while b stays selected.
+    const stateOfB = claudeStateFile(accounts.homeB.path)
+    writeFileSync(stateOfB, '{}')
+    await expect(continueOnAccount(id, 'b', resume)).rejects.toMatchObject({ reason: 'signed_out' })
+    writeFileSync(stateOfB, JSON.stringify({ oauthAccount: { emailAddress: 'b@example.test' } }))
+    await continueOnAccount(id, 'b', async () => {
+      const { spawnOptions, applyTeamRules } = await resume()
+      expect(spawnOptions.env?.ORCA_CLAUDE_RESUME_HOME).toBe(accounts.homeB.path)
+      pick('automatic')
+      expect(() => applyTeamRules(spawnOptions)).toThrow('was removed')
+    })
+    pick('person', true)
     await expect(resume()).rejects.toMatchObject({ reason: 'removed' })
   } finally {
     accounts.uninstall()

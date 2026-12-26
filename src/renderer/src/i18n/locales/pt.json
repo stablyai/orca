@@ -26227,6 +26227,7 @@
       "keptAccount": {
         "removed": "Conta removida",
         "sendWith": "Enviar com {{account}}",
+        "continueWith": "Continuar com {{account}}",
         "signInOnHost": "Entre em {{account}} em {{host}}."
       },
       "antigravityAuth": {
