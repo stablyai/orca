@@ -412,7 +412,56 @@ index 3c8f0df8e4b..470d8eec088 100644
        projectGroups: store.getProjectGroups(),
        repos: store.getRepos()
      },
-* Unmerged path src/main/runtime/workspace-layout/layout-command-writes.ts
+diff --git a/src/main/runtime/workspace-layout/layout-command-writes.ts b/src/main/runtime/workspace-layout/layout-command-writes.ts
+index 0f4a19fc0d0..2999f40f7b6 100644
+--- a/src/main/runtime/workspace-layout/layout-command-writes.ts
++++ b/src/main/runtime/workspace-layout/layout-command-writes.ts
+@@ -1,4 +1,5 @@
+ import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
++import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+ import { paneKeyOf } from '#shared/workspace-layout/workspace-layout-model'
+ import { recordingLayoutClose } from '../session-tabs/reopen/closed-tab-reopen'
+ import { rekeyMovedPaneOwners } from '../terminal/identity/moved-pane-owner-rekey'
+@@ -11,6 +12,7 @@ import {
+   type WindowLayoutCommandFollowUps
+ } from '../terminal/layout/runtime-layout-apply'
+ import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
++import { wslBridgeOfflineSubjectOfPty } from '../../pty/host-env/spawn-cwd'
+ import type { WorkspaceLayouts, WorkspaceLayoutsDeps } from './workspace-layouts-contract'
+ 
+ /** Writes a layout command to the partitions that hold its tab, and does what the change brings with it. */
+@@ -70,10 +72,11 @@ export class LayoutCommandWrites {
+   }
+ 
+   private apply(
+-    command: WindowLayoutCommand,
++    requested: WindowLayoutCommand,
+     run: RuntimeLayoutApplyRun | undefined
+   ): Promise<LayoutApplyReply> {
+     const { host, sessions } = this.deps
++    const command = this.keepingOfflineBinding(requested)
+     return applyWindowLayoutCommand(
+       host.requireStore(),
+       (worktreeId, tabId) =>
+@@ -88,6 +91,18 @@ export class LayoutCommandWrites {
+       { ...this.runs.runFor(command), ...run }
+     )
+   }
++
++  /** A Restart drops the pane's binding before its start, which an offline project always refuses. */
++  private keepingOfflineBinding(command: WindowLayoutCommand): WindowLayoutCommand {
++    if (command.type !== 'restartPane') {
++      return command
++    }
++    const { workspace, paneKey } = command
++    const pane = parsePaneKey(paneKey)
++    return pane && wslBridgeOfflineSubjectOfPty(this.deps.host.requireStore(), workspace)
++      ? { type: 'startPane', workspace, tabId: pane.tabId, paneKey }
++      : command
++  }
+ }
+ 
+ function changesWhatRuns(command: WindowLayoutCommand): boolean {
 diff --git a/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-request-session.ts b/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-request-session.ts
 index b1383fd24e9..c784b946c04 100644
 --- a/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-request-session.ts
