@@ -1,8 +1,12 @@
 import type { StructuredAgentSessionHost as Host } from './structured-agent-session-host'
+import type { StructuredAgentSessionHostSession } from './structured-agent-session-host-types'
 import type { AccountMove, Result } from './structured-agent-session-account-move-transition'
 import { isDeepStrictEqual as same } from 'node:util'
-import type { AgentSessionJournal as Journal } from '../../agent-session-journal/journal-store'
-import { liftStructuredQueueRestartHold } from '../delivery/structured-agent-session-queued-pause'
+import type { AgentSessionJournal as Journal } from '../../agent-session-journal/store/journal-store'
+import {
+  liftStructuredQueueRestartHold,
+  markStructuredQueueReopen
+} from '../delivery/structured-agent-session-queued-pause'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 
@@ -11,7 +15,26 @@ export async function withdrawMoveCard(journal: Journal, id: string) {
   return (await queue.get(id))?.state === 'waiting' && (await queue.withdraw([id])).length === 1
 }
 
-export type MoveTurn = { itemId: string; turnId: string; userItemId: string; promptIds: string[] }
+export type MoveTurn = {
+  itemId: string
+  turnId: string
+  userItemId: string
+  promptIds: string[]
+  promptRevisions: Map<string, number>
+}
+
+export function movePrompts(work: NonNullable<Awaited<ReturnType<Host['currentWork']>>>) {
+  const promptRevisions = new Map<string, number>()
+  for (const item of work.actionablePrompts()) {
+    if (
+      item.turnScope?.kind === 'turn' &&
+      item.turnScope.turnItemId === work.activeTurn()?.item.itemId
+    ) {
+      promptRevisions.set(item.itemId, item.revision)
+    }
+  }
+  return { promptIds: work.actionablePromptIds(), promptRevisions }
+}
 
 export async function moveTurnState(journal: Journal, turn: MoveTurn, fence: number) {
   const snapshot = await journal.reads.generation({ itemIds: [turn.itemId] })
@@ -46,7 +69,9 @@ async function readQueue(journal: Journal) {
     epoch: journal.cursor().epoch,
     cards: await queue.list(),
     count: (await journal.reads.input({ kind: 'input-count' })).count,
-    pending: (await journal.reads.input({ kind: 'unsettled-submissions' })).submissions.length,
+    pending: (await journal.reads.input({ kind: 'unsettled-submissions' })).submissions.some(
+      (send) => !send.recovered
+    ),
     pauses: await queue.pauses(),
     floor: journal.reopenFloor()
   }
@@ -97,6 +122,7 @@ function moveQueue(journal: Journal, before: Snapshot) {
     async afterAdmission(fence: number) {
       // A late acceptance lifts mail up to the submission sequence. Keep the whole group beyond it.
       if (attempted) {
+        journal.retainRestartHold()
         await journal.markQueueReopen(fence, 'restart')
         expected.pauses = await queue.pauses()
       }
@@ -131,6 +157,7 @@ export async function checkMoveWork(
     !input.queue ||
     !work ||
     !same(work.actionablePromptIds(), turn?.promptIds ?? []) ||
+    (turn && !same(movePrompts(work).promptRevisions, turn.promptRevisions)) ||
     work.working() !== !!turn ||
     work.activeTurn()?.item.itemId !== turn?.itemId ||
     (await journal.stopMarks.personStopDecides(turn?.turnId ?? null))
@@ -152,4 +179,29 @@ export async function checkMoveWork(
     return { outcome: 'superseded' }
   }
   return queue
+}
+
+export async function preserveMoveQueue(
+  host: Host,
+  id: string,
+  session: StructuredAgentSessionHostSession,
+  queued: boolean
+) {
+  if (queued || session.journal.reopenFloor()) {
+    try {
+      await markStructuredQueueReopen(
+        id,
+        session.journal,
+        host.deps.store.getConversation(id)?.currentFence ?? 0,
+        host.deps.logger,
+        'restart'
+      )
+    } catch (error) {
+      host.deps.logger.warn('reading the queue fence failed', {
+        scope: 'account-move',
+        sessionId: id,
+        error
+      })
+    }
+  }
 }

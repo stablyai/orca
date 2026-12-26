@@ -31,7 +31,7 @@ import { BotItemOfflineContext } from '@/components/bots/items/bot-item-offline-
 import { BotItemLinkOpenedContext } from '@/components/bots/items/bot-item-link-opened'
 import { ActivityItemLinkBotContext } from '@/components/native-chat/markdown/native-chat-markdown-item-links'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
   activityPopoverCollisionPadding,
   readAppHeaderHeight
@@ -39,9 +39,9 @@ import {
 
 // Toasts and the dictation pill render outside the React tree, and item rows handle their own toggle/switch on click.
 // Nested menus/dialogs/pickers inside BotItemView are React descendants, so Radix DismissableLayer keeps them open.
-// The whole row, so its read/clear actions and checkbox don't dismiss the popover either.
+// Closing on pointerdown can drop an answered row or end windowing, moving the pressed row before its click.
 const KEEP_OPEN_OUTSIDE_SELECTOR =
-  '[data-sonner-toaster], [data-dictation-pill], [data-activity-inbox-item-row], [data-activity-inbox-item-row-controls]'
+  '[data-sonner-toaster], [data-dictation-pill], [data-activity-inbox-item-row], [data-activity-inbox-item-row-controls], [data-activity-inbox-scroll] [data-activity-inbox-key]'
 
 const NESTED_HOVER_CARD_SELECTOR = '[data-slot="hover-card-content"][data-inside-popover]'
 
@@ -84,7 +84,7 @@ export function ActivityInboxBotItemPopover({
   item: BotItem
   open: boolean
   canOpenInBot?: boolean
-  onOpenChange: (open: boolean) => void
+  onOpenChange: (open: boolean, restoreFocus?: boolean) => void
   onOpenInBot: () => void
   renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLDivElement>) => React.ReactNode
 }): React.JSX.Element {
@@ -130,7 +130,7 @@ export function ActivityInboxBotItemPopoverFrame({
   itemTitle: string
   open: boolean
   canOpenInBot?: boolean
-  onOpenChange: (open: boolean) => void
+  onOpenChange: (open: boolean, restoreFocus?: boolean) => void
   onOpenInBot: () => void
   renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLDivElement>) => React.ReactNode
   children: (commentRef: React.RefObject<BotItemCommentBoxHandle | null>) => React.ReactNode
@@ -157,7 +157,7 @@ export function ActivityInboxBotItemPopoverFrame({
 
   const closeFromInside = useLatestHandler((): void => {
     dismissedFromInsideRef.current = true
-    onOpenChange(false)
+    onOpenChange(false, true)
   })
 
   const closeFromOutside = useLatestHandler((): void => {
@@ -218,7 +218,10 @@ export function ActivityInboxBotItemPopoverFrame({
   }
 
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => onOpenChange(next, dismissedFromInsideRef.current)}
+    >
       <PopoverAnchor asChild>{renderAnchor(contentId, anchorRef)}</PopoverAnchor>
       <PopoverContent
         ref={contentRef}
@@ -246,9 +249,7 @@ export function ActivityInboxBotItemPopoverFrame({
             }
             anchorRef.current
               ?.querySelector<HTMLButtonElement>('[data-activity-inbox-row-button]')
-              ?.focus({
-                preventScroll: true
-              })
+              ?.focus()
           }
         }}
         onEscapeKeyDown={(event) => {

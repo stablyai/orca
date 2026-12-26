@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Store } from '../persistence/loading-store/store'
 
 vi.mock('electron', () => ({ protocol: { handle: vi.fn() } }))
-vi.mock('../ipc/filesystem/access/local-file-access-resolution', () => ({
+vi.mock('../filesystem/access/local-file-access-resolution', () => ({
   resolveLocalFileRequestPath: vi.fn(async (filePath: string) => filePath)
 }))
 vi.mock('../wsl/filesystem/wsl-unc-access-gate', () => ({

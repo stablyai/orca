@@ -35,7 +35,8 @@ export type BotOpenTarget =
       readonly draft?: string
       readonly itemId?: string
     }
-  | { readonly kind: 'groupRoom'; readonly roomId: string }
+  /** No room: the one the owning window last showed. */
+  | { readonly kind: 'groupRoom'; readonly roomId?: string }
   | { readonly kind: 'needsYou' }
   | { readonly kind: 'newChat' }
   | { readonly kind: 'home' }
@@ -126,6 +127,9 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
       }
     }
     case 'groupRoom':
+      if (raw.roomId === undefined) {
+        return { kind: 'groupRoom' }
+      }
       return isNonEmptyString(raw.roomId) ? { kind: 'groupRoom', roomId: raw.roomId } : null
     case 'needsYou':
       return { kind: 'needsYou' }

@@ -33,14 +33,14 @@ function shareCheck(check: CheckAttempt, forceCheck: () => CheckAttempt): void {
   }
 }
 
-export type UnansweredRun = {
+type UnansweredRun = {
   row: AgentCliUpdateRun
   deadline: ReturnType<typeof setTimeout>
   /** Set once the host emitted `agentCliUpdateFinished` for this agent. */
   finished: boolean
 }
 
-export type ActiveOwnRun = {
+type ActiveOwnRun = {
   finishSeen: boolean
   waitingForAnswer: boolean
   /** A timed-out update still needs its finish read while waiting for a late answer. */
@@ -75,7 +75,7 @@ export function createHostUpdateEventState(): HostUpdateEventState {
 const followed = new WeakMap<HostUpdateEventState, { client: RpcClient; stop: () => void }>()
 
 /** Stops watching a computer once none of its runs is unanswered, or when it is forgotten. */
-export function stopFollowingLostRuns(state: HostUpdateEventState): void {
+function stopFollowingLostRuns(state: HostUpdateEventState): void {
   const active = followed.get(state)
   if (!active) {
     return

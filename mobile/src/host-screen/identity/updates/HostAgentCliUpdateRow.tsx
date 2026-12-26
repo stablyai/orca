@@ -16,11 +16,8 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { spacing, type as textType } from '../../../theme/mobile-theme'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import {
-  checkHostAgentCliUpdates,
-  dismissHostAgentCliOutcome,
-  type HostAgentCliUpdates
-} from './host-agent-cli-updates'
+import { checkHostAgentCliUpdates, dismissHostAgentCliOutcome } from './host-agent-cli-updates'
+import type { HostAgentCliUpdates } from './host-agent-cli-updates-state'
 
 /** One agent CLI on the computer: what's out, its update as it runs, or how to update it by hand. */
 export function HostAgentCliUpdateRow(props: {

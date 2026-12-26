@@ -7,7 +7,7 @@ import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runti
 import { joinFrameDrawnServerTab, type FrameDrawnServerTab } from './frame-drawn-server-browser-tab'
 import { adoptHostPage } from './remote-browser-host-page-adoption'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
-import * as pending from './remote-browser-initial-open'
+import * as pending from '@/lib/browser/navigation/remote-browser-initial-open'
 import type {
   RemoteBrowserOperationToken,
   RemoteBrowserOperationTokens

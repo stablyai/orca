@@ -10,7 +10,7 @@ import { JOURNAL_READER_START_TIMEOUT_CODE } from '../native-chat/agent-session-
 import {
   JOURNAL_WRITER_EXITED_CODE,
   JournalIndeterminateWriteError
-} from '../native-chat/agent-session-journal/journal-sql-owner-worker'
+} from '../native-chat/agent-session-journal/sql-writer/journal-sql-owner-worker'
 import {
   isBackgroundRefreshSuspended,
   systemPowerGeneration
@@ -105,6 +105,9 @@ export function reportChatHistoryCleanupRun(run: {
   telemetry?: ChatHistoryCleanupTelemetry
   elapsedMs: number
 }): void {
+  if (run.outcome === 'skipped_no_nested_parents') {
+    return
+  }
   const agents = run.telemetry?.agents
   const orcaChats = agents?.orcaChats ?? EMPTY_AGENT_TOTALS
   const claude = agents?.claude ?? EMPTY_AGENT_TOTALS
