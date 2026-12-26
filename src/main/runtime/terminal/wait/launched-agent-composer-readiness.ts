@@ -112,14 +112,14 @@ function observesLaunchedAgentExit(
   )
 }
 
-function waitWatchingForAgentExit(
+export function waitWatchingForAgentExit<T>(
   runtime: LaunchedAgentReadinessRuntime,
   handle: string,
   agent: TuiAgent,
   creation: TerminalReadinessCreation | undefined,
   signal: AbortSignal | undefined,
-  wait: (signal?: AbortSignal) => Promise<RuntimeTerminalWait>
-): Promise<RuntimeTerminalWait> {
+  wait: (signal?: AbortSignal) => Promise<T>
+): Promise<T> {
   const ptyId = freshLaunchPtyId(handle, creation)
   return ptyId && observesLaunchedAgentExit(runtime)
     ? failOnLaunchedAgentExit(runtime, ptyId, agent, signal, wait)

@@ -214,7 +214,12 @@ export async function publishedQueue(
 }
 
 /** Queue mutations as any client sends them; a usage-limit refusal comes back as its message. */
-export function queueActions({ current, fence, host, journal }: Relaunched) {
+export function queueActions({
+  current,
+  fence,
+  host,
+  journal
+}: Pick<Relaunched, 'current' | 'fence' | 'host' | 'journal'>) {
   const envelope = (method: string, fields: Record<string, unknown> = {}) => ({
     ...current.envelope(fields, `agentSession.${method}`, hostTestOperationId()),
     expectedRuntimeFence: fence()
