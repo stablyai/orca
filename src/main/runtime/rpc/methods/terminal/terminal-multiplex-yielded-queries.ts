@@ -60,11 +60,16 @@ export function recordYieldedTerminalQueries(
     const seq = mapsToSeq ? query.endSeq : meta.seq
     if (isStatelessRendererReplyCsiQuery(query.data)) {
       stream.yieldedQueries.push({ seq, data: query.data, at })
-    } else if (stream.buffering && !isMode2031Change(query.data)) {
+    } else if ((stream.buffering || stream.snapshotLead) && !isMode2031Change(query.data)) {
       stream.yieldedQueries.push({ seq, data: query.data, at, stateful: true })
     }
   }
-  if (stream.yieldedQueries.length > YIELDED_QUERY_MAX_ENTRIES) {
+  let excess = stream.yieldedQueries.length - YIELDED_QUERY_MAX_ENTRIES
+  if (excess > 0) {
+    // Stateful queries go first: the fence a program waits on is stateless.
+    stream.yieldedQueries = stream.yieldedQueries.filter(
+      (query) => !query.stateful || excess-- <= 0
+    )
     stream.yieldedQueries.splice(0, stream.yieldedQueries.length - YIELDED_QUERY_MAX_ENTRIES)
   }
   return queries.length > 0

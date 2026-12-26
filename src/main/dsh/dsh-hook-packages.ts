@@ -8,6 +8,7 @@ import {
   readdir as readdirRemote
 } from '../agent-hooks/installation/remote/hook-sftp-operations'
 import { readTextFileRemote } from '../agent-hooks/installation/remote/hook-text-files-remote'
+import type { CommandOverrideSettings } from '../agent-hooks/installation/local-agent-cli-presence'
 import { dshInstallationsLackPackages } from './dsh-installation-packages'
 import {
   parseManifest,
@@ -244,11 +245,14 @@ async function* remoteProfileNames(
   }
 }
 
-export function checkDshHookPackages(dshHome: string): Promise<DshHookPackagesCheck> {
+export function checkDshHookPackages(
+  dshHome: string,
+  settings?: CommandOverrideSettings
+): Promise<DshHookPackagesCheck> {
   const profilesDir = join(dshHome, 'profiles')
   const names = localProfileNames(profilesDir)
   return checkProfiles(profilesDir, names, join, readLocalManifest, isDefinitiveAbsence, () =>
-    dshInstallationsLackPackages(DSH_HOOK_PACKAGES)
+    dshInstallationsLackPackages(DSH_HOOK_PACKAGES, settings)
   )
 }
 
