@@ -41,7 +41,7 @@ export function EphemeralVmCleanupStopDialog({
         }
       }}
     >
-      <DialogContent size="confirm" scrollable showCloseButton={!isStopping}>
+      <DialogContent size="confirm" scrollable showCloseButton busy={isStopping}>
         <DialogHeader>
           <DialogTitle className="[overflow-wrap:anywhere]">
             {t(

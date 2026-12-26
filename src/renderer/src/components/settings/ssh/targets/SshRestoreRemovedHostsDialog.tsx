@@ -60,6 +60,8 @@ export function SshRestoreRemovedHostsDialog({
   }, [open])
 
   const aliases = removed.status === 'ready' ? removed.aliases : []
+  // A cut-off list with no removed host shown may still hide some, so it is not empty.
+  const nothingToRestore = removed.status === 'ready' && removed.complete && aliases.length === 0
   return (
     <Dialog
       open={open}
@@ -109,8 +111,11 @@ export function SshRestoreRemovedHostsDialog({
         </DialogHeader>
         <div role="status" className="text-[13px] text-muted-foreground empty:hidden">
           {removed.status === 'loading' ? (
-            <Loader2 className="size-3 animate-spin" />
-          ) : removed.status === 'ready' && aliases.length === 0 ? (
+            <>
+              <Loader2 aria-hidden="true" className="size-3 animate-spin" />
+              <span className="sr-only">{t('common.loading', 'Loading…')}</span>
+            </>
+          ) : nothingToRestore ? (
             t(
               'auto.components.settings.SshRestoreRemovedHosts.none',
               'No removed hosts from ~/.ssh/config.'
@@ -147,11 +152,7 @@ export function SshRestoreRemovedHostsDialog({
           <Button
             size="sm"
             onClick={() => void onConfirm()}
-            disabled={
-              busy ||
-              removed.status === 'loading' ||
-              (removed.status === 'ready' && aliases.length === 0)
-            }
+            disabled={busy || removed.status === 'loading' || nothingToRestore}
           >
             {busy ? <Loader2 className="size-3 animate-spin" /> : null}
             {t('auto.components.settings.SshRestoreRemovedHosts.confirm', 'Restore')}

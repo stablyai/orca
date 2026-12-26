@@ -14987,11 +14987,11 @@
           "permissionDenied": "El acceso al micrófono está bloqueado. Concédelo en la configuración de tu sistema y vuelve a intentarlo."
         },
         "EphemeralVmCleanupStopDialog": {
-          "stopping": "Parada…",
-          "confirm": "detener la limpieza",
+          "stopping": "Deteniendo…",
+          "confirm": "Detener la limpieza",
           "title": "¿Detener la limpieza de {{name}}?",
           "description": "La máquina virtual puede seguir en funcionamiento y generar cargos. Puedes volver a intentarlo más tarde.",
-          "cancel": "seguir limpiando"
+          "cancel": "Seguir limpiando"
         },
         "BrowserTerminalLinkActionsSetting": {
           "titleV2": "Clics en enlaces a archivos y URL",
