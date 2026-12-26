@@ -95,3 +95,20 @@ export function savedClaudeManagedAccountSummary(
     lastAuthenticatedAt: account.lastAuthenticatedAt
   }
 }
+
+export function listClaudeAccountSummaries(
+  accounts: ClaudeManagedAccount[],
+  summarize: (account: ClaudeManagedAccount) => ClaudeManagedAccountSummary,
+  names: ManagedAccountDisplayNames | undefined
+): ClaudeManagedAccountSummary[] {
+  return accounts
+    .map((account) => {
+      try {
+        return summarize(account)
+      } catch (error) {
+        console.warn('[claude-accounts] Could not read account folder:', error)
+        return { ...savedClaudeManagedAccountSummary(account, names), needsSignIn: true }
+      }
+    })
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+}

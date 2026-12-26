@@ -10,7 +10,12 @@ import {
 } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { clearUnsharedClaudeHomeHolds } from '../../rate-limits/providers/claude/claude-usage-holds'
-import { listingFolderLogin, systemDefaultDetails, type ListingMode } from './claude-listing-logins'
+import {
+  claudeStateFile,
+  isSameClaudeLogin,
+  readClaudeFolderLogin
+} from '../sign-in/claude-account-folder'
+import type { ListingMode, SelectionRouter } from './claude-listing-logins'
 import { invalidateClaudeLoginRenewalChecks } from '../runtime-auth/claude-login-renewal-due'
 import { savedWslClaudeAccountHome } from '../profiles/wsl/claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthService } from '../runtime-auth-service'
@@ -33,6 +38,7 @@ import {
   type ClaudeSelectionOutcome
 } from './claude-account-selection-sync'
 import {
+  listClaudeAccountSummaries,
   resolveObservedClaudeFolderSummary,
   savedClaudeManagedAccountSummary
 } from './observed-claude-managed-login'
@@ -61,14 +67,7 @@ export type ClaudeAccountRuntime = Pick<
   ClaudeRuntimeAuthService,
   'syncForCurrentSelection' | 'publishAll' | 'removeAccountFolder' | 'prepareAccountFolder'
 > & {
-  router: Pick<
-    ClaudeRuntimeAuthService['router'],
-    | 'accountHome'
-    | 'userConfigDir'
-    | 'systemDefaultHome'
-    | 'copiedLoginIntoSystemDefault'
-    | 'coveredBySystemDefault'
-  >
+  router: SelectionRouter
 }
 
 export type ClaudeAccountUsage = Pick<
@@ -100,22 +99,24 @@ export class ClaudeAccountSelection {
     }
     const settings = this.store.getSettings()
     const selection = normalizeClaudeRuntimeSelection(settings)
-    const accounts = settings.claudeManagedAccounts
-      .map((account): ClaudeManagedAccountSummary => {
-        try {
-          return this.summarize(account, mode)
-        } catch (error) {
-          console.warn('[claude-accounts] Could not read account folder:', error)
-          return { ...this.savedSummary(account), needsSignIn: true }
-        }
-      })
-      .sort((a, b) => b.updatedAt - a.updatedAt)
+    const accounts = listClaudeAccountSummaries(
+      settings.claudeManagedAccounts,
+      (account) => this.summarize(account, mode),
+      settings.managedAccountDisplayNames
+    )
+    const observed = mode === 'folders' ? { login: null, copied: false } : mode
+    const login = observed
+      ? observed.login
+      : readClaudeFolderLogin(claudeStateFile(router.userConfigDir()), 5_000)
+    const copied = login && (observed?.copied ?? router.copiedLoginIntoSystemDefault())
     return {
       accounts,
       activeAccountId: selection.host,
       activeAccountIdsByRuntime: { host: selection.host, wsl: selection.wsl },
       ...(accounts.length && { systemDefaultHome: router.systemDefaultHome() }),
-      ...systemDefaultDetails(router, mode)
+      ...(login && { systemDefaultEmail: login.email }),
+      ...(login?.organizationUuid && { systemDefaultOrganizationUuid: login.organizationUuid }),
+      ...(copied && { systemDefaultMayBeCopied: true })
     }
   }
 
@@ -123,15 +124,19 @@ export class ClaudeAccountSelection {
     account: ClaudeManagedAccount,
     mode?: ListingMode
   ): ClaudeManagedAccountSummary {
+    const saved = () =>
+      savedClaudeManagedAccountSummary(account, this.store.getSettings().managedAccountDisplayNames)
     if (account.managedAuthRuntime === 'wsl') {
-      const summary = this.savedSummary(account)
+      const summary = saved()
       return savedWslClaudeAccountHome(account) ? summary : { ...summary, needsSignIn: true }
     }
     const home = this.runtimeAuth.router.accountHome(account.id)
     if (mode === 'folders') {
-      return { ...this.savedSummary(account), home }
+      return { ...saved(), home }
     }
-    const { login, covered } = listingFolderLogin(this.runtimeAuth.router, account, home, mode)
+    // Null is a completed read. New or moved homes need another lookup.
+    const observed = mode?.folders.get(home)
+    const login = observed === undefined ? readClaudeFolderLogin(claudeStateFile(home)) : observed
     if (login) {
       const settings = this.store.getSettings()
       return resolveObservedClaudeFolderSummary(account, home, login, {
@@ -142,17 +147,14 @@ export class ClaudeAccountSelection {
         evictCache: (id) => this.rateLimits.evictInactiveClaudeCache(id)
       })
     }
-    const summary = this.savedSummary(account)
+    const summary = saved()
+    const covered =
+      mode && observed !== undefined
+        ? mode.login && isSameClaudeLogin(account, mode.login)
+        : this.runtimeAuth.router.coveredBySystemDefault(account.id)
     return covered
       ? { ...summary, home, runsOnSystemDefault: true }
       : { ...summary, home, needsSignIn: true }
-  }
-
-  private savedSummary(account: ClaudeManagedAccount): ClaudeManagedAccountSummary {
-    return savedClaudeManagedAccountSummary(
-      account,
-      this.store.getSettings().managedAccountDisplayNames
-    )
   }
 
   async remove(accountId: string): Promise<ClaudeRateLimitAccountsState> {
