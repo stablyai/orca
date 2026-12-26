@@ -5,7 +5,7 @@ import {
   AGENT_TEAMS_TEAM_ID_ENV,
   INHERITED_ORCA_IDENTITY_ENV_KEYS,
   INHERITED_ORCA_TEAM_ENV_KEYS
-} from '../../src/main/ipc/pty/host-env/inherited-orca-identity-env'
+} from '../../src/main/pty/host-env/inherited-orca-identity-env'
 
 /** Built entries that start children: the desktop/serve main and the terminal daemon. */
 export const HOST_ENTRY_FILE_NAMES: ReadonlySet<string> = new Set([

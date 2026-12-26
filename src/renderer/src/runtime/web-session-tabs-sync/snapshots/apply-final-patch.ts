@@ -7,6 +7,10 @@ import {
   buildRemirroredClosedTabMarkerLiftPatch,
   buildRetractedMirroredTabSweepPatch
 } from '../agent-status/agent-status-primitives'
+import {
+  buildClosedMirrorSessionRecordsPatch,
+  endedMirrorTabIds
+} from '../agent-status/closed-mirror-session-records'
 import { isWebSessionTabsWorktreeRemovalFrame } from '../tracking/session-tabs-inventory-absence'
 import { adoptMirroredEditorBuffers } from '../../../store/slices/editor/buffers/editor-buffer-record'
 import { buildEditorBufferViewIndex } from '../../../store/slices/editor/buffers/editor-buffer-views'
@@ -63,7 +67,7 @@ export function buildWebSessionTabsFinalPatch(
   // Capture ownership before the batch reducer removes rows from its mutable state.
   const retractionPaneKeys = collectCollidingRetractionPaneKeys(
     state,
-    removedTerminalResourceIds,
+    [...removedTerminalResourceIds, ...endedMirrorTabIds(state, snapshot)],
     environmentId,
     worktreeId,
     batchContext
@@ -78,17 +82,21 @@ export function buildWebSessionTabsFinalPatch(
           now,
           batchContext
         )
-  const agentStatusPatch = buildMirroredAgentStatusPatch(
-    state,
-    currentTerminalTabs,
-    terminalSurfaceTabs,
-    mirroredTerminalTabs,
-    environmentId,
-    worktreeId,
-    new Set(isWebSessionTabsWorktreeRemovalFrame(snapshot) ? [] : removedTerminalResourceIds),
-    now,
-    batchContext
-  )
+  // A paired desktop's frame carries no terminals, so it is no evidence about the owner's agents.
+  const agentStatusPatch =
+    context.options?.contentScope === 'browser'
+      ? null
+      : buildMirroredAgentStatusPatch(
+          state,
+          currentTerminalTabs,
+          terminalSurfaceTabs,
+          mirroredTerminalTabs,
+          environmentId,
+          worktreeId,
+          new Set(isWebSessionTabsWorktreeRemovalFrame(snapshot) ? [] : removedTerminalResourceIds),
+          now,
+          batchContext
+        )
   // A tombstone clears this host's view of a worktree; it is not a terminal retraction.
   const retractedTabSweepPatch = isWebSessionTabsWorktreeRemovalFrame(snapshot)
     ? null
@@ -99,6 +107,16 @@ export function buildWebSessionTabsFinalPatch(
         removedTerminalResourceIds,
         retractionPaneKeys,
         batchContext
+      )
+  const sessionRecordsPatch = isWebSessionTabsWorktreeRemovalFrame(snapshot)
+    ? null
+    : buildClosedMirrorSessionRecordsPatch(
+        state,
+        agentStatusPatch,
+        nextTabsByWorktree,
+        snapshot,
+        removedTerminalResourceIds,
+        retractionPaneKeys
       )
   const remirroredClosedTabLiftPatch = buildRemirroredClosedTabMarkerLiftPatch(
     retractedTabSweepPatch?.recentlyClosedAgentStatusTabIds ??
@@ -123,6 +141,7 @@ export function buildWebSessionTabsFinalPatch(
     ...runtimePaneTitlePatch,
     ...agentStatusPatch,
     ...retractedTabSweepPatch,
+    ...sessionRecordsPatch,
     ...remirroredClosedTabLiftPatch,
     ...(adoptedEditorBuffers
       ? { openFiles: adoptedEditorBuffers.views, editorBuffers: adoptedEditorBuffers.editorBuffers }

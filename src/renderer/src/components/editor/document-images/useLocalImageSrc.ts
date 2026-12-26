@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
+import { repositoryRootHref } from '@/lib/editor/markdown/markdown-internal-links'
 import { resolveImageAbsolutePath } from '../markdown/link-routing/markdown-preview-links'
 import { readLocalImagePreview } from './local-image-src-reader'
 import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
@@ -90,15 +91,9 @@ export function useLocalImageSrcResult(
   const cachedSrc = useSyncExternalStore(keySubscribe, () =>
     !externalSrc && cacheKey ? blobUrlCache.get(cacheKey) : undefined
   )
-  const readImage = useEffectEvent((): Promise<string | null> => {
-    if (rawSrc && readBrowserAttachmentFile(rawSrc)) {
-      return loadLocalImageAbsolutePath(rawSrc)
-    }
-    const absolutePath = rawSrc ? resolveImageAbsolutePath(rawSrc, filePath) : null
-    return absolutePath
-      ? loadLocalImageAbsolutePath(absolutePath, connectionId, runtimeContext, access)
-      : Promise.resolve(null)
-  })
+  const readImage = useEffectEvent(async (): Promise<string | null> =>
+    rawSrc ? loadLocalImageSrc(rawSrc, filePath, connectionId, runtimeContext, access) : null
+  )
 
   useEffect(() => {
     if (!cacheKey) {
@@ -206,14 +201,17 @@ export async function loadLocalImageSrc(
     return cached
   }
 
-  return loadLocalImageAbsolutePath(absolutePath, connectionId, runtimeContext, access)
+  const rootSrc = repositoryRootHref(rawSrc, filePath, runtimeContext?.worktreePath)
+  const rootPath = rootSrc ? resolveImageAbsolutePath(rootSrc, filePath) : null
+  return loadLocalImageAbsolutePath(absolutePath, connectionId, runtimeContext, access, rootPath)
 }
 
 export function loadLocalImageAbsolutePath(
   absolutePath: string,
   connectionId?: string | null,
   runtimeContext?: LocalImageRuntimeContext | null,
-  access?: LocalFileAccess
+  access?: LocalFileAccess,
+  rootPath?: string | null
 ): Promise<string | null> {
   if (runtimeContext === null) {
     return Promise.resolve(null)
@@ -240,7 +238,7 @@ export function loadLocalImageAbsolutePath(
     getLocalImageCacheGeneration() !== readGeneration && !isImmutableLocalImageCacheKey(cacheKey)
   const loadPromise = enqueueLocalImageLoad(
     () =>
-      readLocalImagePreview(absolutePath, connectionId, runtimeContext, access).then(
+      readLocalImagePreview(absolutePath, connectionId, runtimeContext, access, rootPath).then(
         async (result) => {
           if (superseded()) {
             return null

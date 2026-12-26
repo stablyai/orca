@@ -2,7 +2,8 @@ import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutove
 import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { wslMoveChatBlockers } from '../quiescence/wsl-move-terminal-gate'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
-import { refusal, type WslMovePrepared } from './wsl-move-driver-plan'
+import type { WslMovePrepared } from './wsl-move-driver-plan'
+import { refusal } from './wsl-move-driver-plan-export'
 
 /** A deliberate stop; `refusal` is what the user sees once the move is back at zero. */
 export class WslMoveStop extends Error {
@@ -33,7 +34,11 @@ export async function proveStillExited(
     const detail = 'terminals-started-after-pause'
     throw new WslMoveStop(
       detail,
-      refusal('wsl_move_pause_failed', { detail, pauseReason: 'terminals_live' })
+      refusal('wsl_move_pause_failed', {
+        detail,
+        pauseReason: 'terminals_live',
+        terminalNames: proof.terminalNames
+      })
     )
   }
   if (proof.verdict === 'unverifiable') {
@@ -41,7 +46,12 @@ export async function proveStillExited(
     const detail = `exit-unverifiable: ${proof.reason}`
     throw new WslMoveStop(
       detail,
-      refusal('wsl_move_pause_failed', { detail, pauseReason: 'exit_unverifiable' })
+      refusal('wsl_move_pause_failed', {
+        detail,
+        pauseReason: proof.pauseReason,
+        otherDaemon: proof.otherDaemon,
+        terminalNames: proof.terminalNames
+      })
     )
   }
   const blockers = wslMoveChatBlockers((await deps.gateInputs(prepared.scope)).chats)

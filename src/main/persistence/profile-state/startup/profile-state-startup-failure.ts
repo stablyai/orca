@@ -1,5 +1,6 @@
 import { profileStateSectionLabels } from '../recovery/profile-state-section-labels'
 import type { ProfileStateDialogTranslate } from './profile-state-startup-recovery-dialog'
+import { isRecord } from '#shared/validation/record'
 
 // Logs keep English; dialogs pass translateMain.
 const english: ProfileStateDialogTranslate = (_key, fallback, options) =>
@@ -293,8 +294,4 @@ function isProfileStateAuthorityFailure(error: unknown): error is ProfileStateAu
   return (
     isRecord(error) && error.code === 'ambiguous-profile-state' && typeof error.message === 'string'
   )
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
