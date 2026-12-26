@@ -34,7 +34,7 @@ class ImageTileInfo {
 export class ImageStorage implements IDisposable {
   // storage
   private _images: Map<number, IImageSpec> = new Map();
-  // Clients may upload several images before they print the placeholder cells that show them, in upload order.
+  // Placeholder images not seen on screen yet: clients may upload several before they print the cells that show them.
   private readonly _awaitingCells: Set<number> = new Set();
   // Keyed by line object, so rows follow scroll regions, line inserts and scrollback like cells do.
   private readonly _placedRows: WeakMap<IBufferLine, IPlacedRow[]> = new WeakMap();
@@ -176,10 +176,6 @@ export class ImageStorage implements IDisposable {
     return this._awaitingCells.size > 0;
   }
 
-  public isAwaitingCellsOf(id: number): boolean {
-    return this._awaitingCells.has(id);
-  }
-
   /** Viewport lines, then the live screen lines below a scrolled-up viewport if asked for. */
   public *getShownLines(withLiveScreen: boolean): IterableIterator<IBufferLine> {
     const { lines, ydisp, ybase } = this._terminal._core.buffer;
@@ -192,21 +188,36 @@ export class ImageStorage implements IDisposable {
     }
   }
 
-  /** Stop waiting for awaited images on `line` and for older ones, whose cells came and went unseen. */
+  /** Stop waiting for images whose cells are on `line`. */
   public settleAwaitingCells(line: IBufferLine, cols: number): void {
     if (!this.isAwaitingCells) return;
     const shown = new Set<number>();
     this.onCollectVisibleImages?.(line, cols, shown);
-    const newest = Math.max(...[...shown].filter(id => this._awaitingCells.has(id)));
-    for (const id of this._awaitingCells) {
-      if (id <= newest) this._awaitingCells.delete(id);
-    }
+    for (const id of shown) this._awaitingCells.delete(id);
   }
 
-  /** Images on the viewport or the live screen, or about to be printed there. */
-  public getVisibleImages(): Set<number> {
+  /**
+   * Images outside the viewport and live screen, oldest first, up to the first one still waiting for its cells:
+   * the client is about to redraw then, so what shows now is no better to keep than plain age order.
+   * Visible images stop waiting here too, since cells masked before the upload never reach settleAwaitingCells.
+   */
+  public getOffScreenImages(): Set<number> {
+    const visible = this._getVisibleImages();
+    const ids = new Set<number>();
+    for (const id of this._images.keys()) {
+      if (visible.has(id)) {
+        this._awaitingCells.delete(id);
+        continue;
+      }
+      if (this._awaitingCells.has(id)) break;
+      ids.add(id);
+    }
+    return ids;
+  }
+
+  private _getVisibleImages(): Set<number> {
     const cols = this._terminal.cols;
-    const ids = new Set<number>(this._awaitingCells);
+    const ids = new Set<number>();
     for (const line of this.getShownLines(true)) {
       this.onCollectVisibleImages?.(line, cols, ids);
       for (const placed of this._rowsOn(line)) {
@@ -292,7 +303,7 @@ export class ImageStorage implements IDisposable {
     return tile;
   }
 
-  public addUnplacedImage(img: HTMLCanvasElement | ImageBitmap, opts: IAddImageOpts, awaitsCells: boolean): number {
+  public addUnplacedImage(img: HTMLCanvasElement | ImageBitmap, opts: IAddImageOpts): number {
     // never allow storage to exceed memory limit
     this._evictImages(img.width * img.height);
 
@@ -314,7 +325,7 @@ export class ImageStorage implements IDisposable {
       layer: opts.layer,
       zIndex: opts.zIndex
     });
-    if (awaitsCells) this._awaitingCells.add(imageId);
+    this._awaitingCells.add(imageId);
     this.onImageAdded?.();
     return imageId;
   }
@@ -683,15 +694,15 @@ export class ImageStorage implements IDisposable {
 
   // TODO: Do we need some blob offloading tricks here to avoid early eviction?
   // also see https://stackoverflow.com/questions/28307789/is-there-any-limitation-on-javascript-max-blob-size
-  // Orca: oldest images outside the viewport and live screen go first, the others only when that is not enough (#23547).
+  // Orca: off-screen images go first, then plain age order when that is not enough (#23547).
   private _evictImages(room: number): void {
     let current = this._getStoredPixels();
     if (current + room <= this._pixelLimit) return;
-    const visible = this.getVisibleImages();
-    for (const evictVisible of [false, true]) {
-      for (const [id, spec] of this._images) {
+    for (const ids of [this.getOffScreenImages(), this._images.keys()]) {
+      for (const id of ids) {
         if (current + room <= this._pixelLimit) return;
-        if (visible.has(id) !== evictVisible || !spec.orig) continue;
+        const spec = this._images.get(id);
+        if (!spec?.orig) continue;
         current -= spec.orig.width * spec.orig.height;
         if (spec.actual && spec.orig !== spec.actual) {
           current -= spec.actual.width * spec.actual.height;

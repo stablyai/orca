@@ -144,8 +144,6 @@ export interface IKittyImageData {
   height: number;
   format: 24 | 32 | 100;
   compression?: string;
-  // Re-sent while its placeholder cells were already printed, so the next placement need not wait for them.
-  hasPrintedCells?: boolean;
 }
 
 export interface IVirtualPlacement {

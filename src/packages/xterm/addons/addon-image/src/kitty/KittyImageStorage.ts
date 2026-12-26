@@ -115,7 +115,6 @@ export class KittyImageStorage implements IDisposable {
   public storeImage(id: number | undefined, imageData: Omit<IKittyImageData, 'id'>, retainVirtual = false): number {
     const imageId = id ?? this._nextImageId++;
 
-    const hasPrintedCells = this._images.get(imageId)?.hasPrintedCells || this._hasPrintedPlacement(imageId);
     if (!retainVirtual) this._deleteVirtualPlacements(imageId);
     this._deletePhysicalPlacements(imageId);
 
@@ -126,7 +125,7 @@ export class KittyImageStorage implements IDisposable {
     // Encoded images awaiting placement are outside ImageStorage's pixel budget.
     // Unplaced payloads are evicted first so a new upload cannot erase a visible
     // image while abandoned blobs still hold budget; placed ones go only when
-    // that is not enough, off-screen ones before visible ones, because the byte
+    // that is not enough, starting with getOffScreenImages, because the byte
     // cap is a hard bound. The new image is always stored, so an oversized one
     // overshoots by at most one payload (itself bounded by kittySizeLimit) rather
     // than being dropped after an OK ack.
@@ -135,8 +134,11 @@ export class KittyImageStorage implements IDisposable {
     let retainedBytes = 0;
     for (const image of this._images.values()) retainedBytes += image.data.size;
     if (retainedBytes + imageData.data.size > byteLimit) {
-      const visible = this._visibleKittyIds();
-      const evictionRank = (kittyId: number): number => visible.has(kittyId) ? 2 : this._isPlaced(kittyId) ? 1 : 0;
+      const offScreen = this._storage.getOffScreenImages();
+      const evictionRank = (kittyId: number): number => {
+        if (!this._isPlaced(kittyId)) return 0;
+        return this._storageIdsOf(kittyId).every(id => offScreen.has(id)) ? 1 : 2;
+      };
       for (const rank of [0, 1, 2]) {
         for (const [oldestId, image] of this._images) {
           if (retainedBytes + imageData.data.size <= byteLimit) break;
@@ -149,8 +151,7 @@ export class KittyImageStorage implements IDisposable {
 
     this._images.set(imageId, {
       ...imageData,
-      id: imageId,
-      hasPrintedCells
+      id: imageId
     });
     return imageId;
   }
@@ -185,11 +186,8 @@ export class KittyImageStorage implements IDisposable {
     const previous = this._virtualPlacements.get(kittyId)?.get(placementId);
     if (image.width * image.height * 4 > this._storage.getLimit() * 1000000) throw new Error('virtual image exceeds storage limit');
     if (!previous && this._virtualStorageIds.size >= KittyImageStorage._maxStoredImages) throw new Error('virtual placement limit exceeded');
-    const stored = this._images.get(kittyId);
-    const awaitsCells = !stored?.hasPrintedCells && !this._hasPrintedPlacement(kittyId);
-    if (stored) stored.hasPrintedCells = false;
     if (previous) this._storage.deleteImage(previous.storageId);
-    const storageId = this._storage.addUnplacedImage(image, { scrolling: false, layer: 'top', zIndex: 0, cursorPos: 'iip' }, awaitsCells);
+    const storageId = this._storage.addUnplacedImage(image, { scrolling: false, layer: 'top', zIndex: 0, cursorPos: 'iip' });
     let placements = this._virtualPlacements.get(kittyId);
     if (!placements) {
       placements = new Map();
@@ -235,20 +233,9 @@ export class KittyImageStorage implements IDisposable {
     return this._virtualPlacements.has(kittyId) || this._physicalPlacements.has(kittyId);
   }
 
-  private _hasPrintedPlacement(kittyId: number): boolean {
-    for (const { storageId } of this._virtualPlacements.get(kittyId)?.values() ?? []) {
-      if (!this._storage.isAwaitingCellsOf(storageId)) return true;
-    }
-    return false;
-  }
-
-  private _visibleKittyIds(): Set<number> {
-    const ids = new Set<number>();
-    for (const storageId of this._storage.getVisibleImages()) {
-      const kittyId = this._virtualStorageIds.get(storageId)?.kittyId ?? this._storageIdToKittyId.get(storageId);
-      if (kittyId !== undefined) ids.add(kittyId);
-    }
-    return ids;
+  private _storageIdsOf(kittyId: number): number[] {
+    const virtual = [...this._virtualPlacements.get(kittyId)?.values() ?? []].map(({ storageId }) => storageId);
+    return [...virtual, ...this._physicalPlacements.get(kittyId)?.keys() ?? []];
   }
 
   /** Placements in scrollback stay. */
