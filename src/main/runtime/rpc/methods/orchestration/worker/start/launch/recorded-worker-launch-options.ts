@@ -1,5 +1,9 @@
 import { z } from 'zod'
+import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { lazyZodSchema } from '../../../../../../../../shared/schema/lazy-zod-schema'
+import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+
+type RetryLaunchRuntime = Partial<Pick<OrcaRuntimeService, 'resolveOrchestrationAgentLauncher'>>
 
 const RecordedStartOptions = lazyZodSchema(() =>
   z.looseObject({
@@ -11,13 +15,15 @@ const RecordedStartOptions = lazyZodSchema(() =>
           .looseObject({
             agent: z.string().nullish(),
             model: z.string().nullish(),
-            effort: z.string().nullish()
+            effort: z.string().nullish(),
+            serviceTier: z.string().nullish()
           })
           .nullish(),
         effective: z
           .looseObject({
             model: z.string().nullish(),
-            effort: z.string().nullish()
+            effort: z.string().nullish(),
+            serviceTier: z.string().nullish()
           })
           .nullish()
       })
@@ -30,7 +36,8 @@ export type RecordedWorkerLaunchOptions = {
   requestedAgent?: string
   model?: string
   effort?: string
-  effective?: { model?: string; effort?: string }
+  serviceTier?: string
+  effective?: { model?: string; effort?: string; serviceTier?: string }
   resolvedWorktreeId?: string
 }
 
@@ -56,9 +63,11 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
     requestedAgent,
     model: nonEmptyOption(requested?.model),
     effort: nonEmptyOption(requested?.effort),
+    serviceTier: nonEmptyOption(requested?.serviceTier),
     effective: {
       model: nonEmptyOption(effective?.model),
-      effort: nonEmptyOption(effective?.effort)
+      effort: nonEmptyOption(effective?.effort),
+      serviceTier: nonEmptyOption(effective?.serviceTier)
     },
     resolvedWorktreeId: nonEmptyOption(parsed.data.resolvedWorktreeId)
   }
@@ -70,9 +79,45 @@ export function parseRetriedWorkerLaunchOptions(
   dispatch: { follow_up_of_dispatch_id: string | null }
 ): RecordedWorkerLaunchOptions {
   const prior = parseRecordedWorkerLaunchOptions(raw)
-  const requestedNothing = !prior.model && !prior.effort
+  const requestedNothing = !prior.model && !prior.effort && !prior.serviceTier
   // A launch refuses an effort without its model.
   return dispatch.follow_up_of_dispatch_id && requestedNothing && prior.effective?.model
     ? { ...prior, ...prior.effective }
     : prior
+}
+
+export function matchesRetriedAgent(
+  runtime: RetryLaunchRuntime,
+  remoteServer: boolean,
+  effectiveAgent: string | undefined,
+  prior: RecordedWorkerLaunchOptions
+): boolean {
+  if (!effectiveAgent || !prior.agent) {
+    return false
+  }
+  if (
+    effectiveAgent === prior.agent ||
+    (prior.requestedAgent !== undefined && effectiveAgent === prior.requestedAgent)
+  ) {
+    return true
+  }
+  if (remoteServer) {
+    return false
+  }
+  const resolvedEffective = resolveLauncher(runtime, effectiveAgent)
+  const resolvedPrior =
+    resolveLauncher(runtime, prior.agent) ??
+    (prior.requestedAgent ? resolveLauncher(runtime, prior.requestedAgent) : undefined)
+  return resolvedEffective !== undefined && resolvedEffective === resolvedPrior
+}
+
+function resolveLauncher(runtime: RetryLaunchRuntime, selector: string): string | undefined {
+  if (isTuiAgent(selector)) {
+    return selector
+  }
+  try {
+    return runtime.resolveOrchestrationAgentLauncher?.(selector)
+  } catch {
+    return undefined
+  }
 }

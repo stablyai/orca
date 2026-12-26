@@ -4,6 +4,7 @@ import {
   isStructuredOnlyWorkerLaunchPreferences,
   structuredOnlyModelLaunchRefusal
 } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
+import { AGENT_LAUNCH_SERVICE_TIER_RUNTIME_CAPABILITY } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -16,6 +17,7 @@ export type OrchestrationWorkerLaunchSelection = {
   agent: TuiAgent | null
   model: string | null
   effort: string | null
+  serviceTier?: string
 }
 
 export type OrchestrationWorkerLaunchReceipt = {
@@ -29,11 +31,13 @@ export function createWorkerLaunchReceipt(args: {
   agent: TuiAgent | null
   model?: string
   effort?: string
+  serviceTier?: string
 }): OrchestrationWorkerLaunchReceipt {
   const selection = {
     agent: args.agent,
     model: args.model ?? null,
-    effort: args.effort ?? null
+    effort: args.effort ?? null,
+    ...(args.serviceTier ? { serviceTier: args.serviceTier } : {})
   }
   return { requested: selection, effective: { ...selection } }
 }
@@ -46,9 +50,10 @@ export function structuredWorkerLaunchReceipt(
   return {
     ...receipt,
     effective: {
-      ...(receipt.effective ?? receipt.requested),
+      agent: (receipt.effective ?? receipt.requested).agent,
       model: options?.model ?? null,
-      effort: options?.effort ?? null
+      effort: options?.effort ?? null,
+      ...(options?.serviceTier ? { serviceTier: options.serviceTier } : {})
     }
   }
 }
@@ -70,7 +75,8 @@ export function reusedWorkerLaunchReceipt(
     effective: {
       agent: receipt.effective?.agent ?? (isTuiAgent(liveAgent) ? liveAgent : null),
       model: running?.options?.model ?? null,
-      effort: running?.options?.effort ?? null
+      effort: running?.options?.effort ?? null,
+      ...(running?.options?.serviceTier ? { serviceTier: running.options.serviceTier } : {})
     },
     effectiveSource: running ? 'session' : 'unavailable'
   }
@@ -80,23 +86,18 @@ export function createPendingWorkerLaunchReceipt(args: {
   agent: TuiAgent | null
   model?: string
   effort?: string
+  serviceTier?: string
 }): OrchestrationWorkerLaunchReceipt {
-  return {
-    requested: {
-      agent: args.agent,
-      model: args.model ?? null,
-      effort: args.effort ?? null
-    },
-    effective: null
-  }
+  return { requested: createWorkerLaunchReceipt(args).requested, effective: null }
 }
 
 export function formatDroppedInheritedLaunchWarning(
-  dropped: { model?: string; effort?: string },
+  dropped: AgentLaunchPreferences,
   reason: string
 ): string {
   const parts = [
     dropped.model ? `model ${dropped.model}` : undefined,
+    dropped.serviceTier ? `service tier ${dropped.serviceTier}` : undefined,
     dropped.effort ? `effort ${dropped.effort}` : undefined
   ].filter((part): part is string => Boolean(part))
   const detail = reason.replace(/\s+/g, ' ').trim()
@@ -152,7 +153,7 @@ export function resolveWorkerLaunchPreferences(
 } {
   const checked = checkAgentLaunchModelPreferences(args)
   if ('refusal' in checked) {
-    if (args.inheritedLaunchPreferences && (args.model || args.effort)) {
+    if (args.inheritedLaunchPreferences && (args.model || args.effort || args.serviceTier)) {
       return {
         preferences: undefined,
         receipt: createWorkerLaunchReceipt({ agent: args.agent }),
@@ -172,28 +173,14 @@ export function assertWorkerLaunchPreferencesCreateTerminal(args: {
   terminal?: string
   model?: string
   effort?: string
+  serviceTier?: string
 }): void {
-  if (args.terminal && (args.model || args.effort)) {
+  if (args.terminal && (args.model || args.effort || args.serviceTier)) {
     throw new OrchestrationError(
       'invalid_argument',
-      '--model and --effort cannot be applied when reusing an existing terminal.'
-    )
-  }
-}
-
-export function assertWorkerLaunchPreferencesRuntimeSupported(args: {
-  model?: string
-  effort?: string
-  capabilities?: readonly string[]
-  serverName: string
-}): void {
-  if (
-    (args.model || args.effort) &&
-    !args.capabilities?.includes(ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
-  ) {
-    throw new OrchestrationError(
-      'capability_unsupported',
-      `Connected server ${args.serverName} does not support worker model or effort overrides.`
+      args.serviceTier
+        ? '--service-tier cannot be applied when reusing an existing terminal.'
+        : '--model and --effort cannot be applied when reusing an existing terminal.'
     )
   }
 }
@@ -203,6 +190,7 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
     agent?: string
     model?: string
     effort?: string
+    serviceTier?: string
     inheritedLaunchPreferences?: boolean
   }
   createsWorktree: boolean
@@ -211,47 +199,67 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
 }): {
   model: string | undefined
   effort: string | undefined
+  serviceTier: string | undefined
   requestedLaunch: OrchestrationWorkerLaunchReceipt
   warning?: string
 } {
   const { params, createsWorktree, capabilities, serverName } = args
-  let { model, effort } = params
+  let { model, effort, serviceTier } = params
   let warning: string | undefined
   const tuiAgent = isTuiAgent(params.agent) ? params.agent : null
-  if ((model || effort) && tuiAgent && (tuiAgent !== 'opencode' || createsWorktree)) {
+  if (
+    (model || effort || serviceTier) &&
+    tuiAgent &&
+    (tuiAgent !== 'opencode' || createsWorktree)
+  ) {
     const checked = checkAgentLaunchModelPreferences({
       agent: tuiAgent,
       createsWorktree,
       model,
-      effort
+      effort,
+      serviceTier
     })
     if ('refusal' in checked) {
       if (!params.inheritedLaunchPreferences) {
         throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
       }
-      warning = formatDroppedInheritedLaunchWarning({ model, effort }, checked.refusal.message)
+      warning = formatDroppedInheritedLaunchWarning(
+        { model, effort, serviceTier },
+        checked.refusal.message
+      )
       model = undefined
       effort = undefined
+      serviceTier = undefined
     }
   }
+  const missingTier =
+    serviceTier && !capabilities?.includes(AGENT_LAUNCH_SERVICE_TIER_RUNTIME_CAPABILITY)
   if (
-    (model || effort) &&
-    !capabilities?.includes(ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
+    missingTier ||
+    ((model || effort) &&
+      !capabilities?.includes(ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY))
   ) {
+    const reason = missingTier
+      ? `Connected server ${serverName} does not support --service-tier.`
+      : `Connected server ${serverName} does not support worker model or effort overrides.`
     if (!params.inheritedLaunchPreferences) {
-      assertWorkerLaunchPreferencesRuntimeSupported({ model, effort, capabilities, serverName })
+      throw new OrchestrationError('capability_unsupported', reason)
     }
-    warning = formatDroppedInheritedLaunchWarning(
-      { model, effort },
-      `Connected server ${serverName} does not support worker model or effort overrides.`
-    )
+    warning = formatDroppedInheritedLaunchWarning({ model, effort, serviceTier }, reason)
     model = undefined
     effort = undefined
+    serviceTier = undefined
   }
   return {
     model,
     effort,
-    requestedLaunch: createPendingWorkerLaunchReceipt({ agent: tuiAgent, model, effort }),
+    serviceTier,
+    requestedLaunch: createPendingWorkerLaunchReceipt({
+      agent: tuiAgent,
+      model,
+      effort,
+      serviceTier
+    }),
     ...(warning ? { warning } : {})
   }
 }
