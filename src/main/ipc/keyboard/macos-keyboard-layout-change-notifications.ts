@@ -21,6 +21,7 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
   let disposed = false
   let subscriptionId: number
   let generation = 0
+  let pendingGeneration: number | null = null
   const broadcast = (event: KeyboardLayoutChangeEvent): void => {
     for (const window of BrowserWindow.getAllWindows()) {
       try {
@@ -34,9 +35,22 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
   }
   const refreshAfterCurrentRead = async (nextGeneration: number): Promise<void> => {
     await waitForMacKeyboardLayoutSnapshotIdle()
-    if (!disposed && nextGeneration === generation) {
-      broadcast({ phase: 'refresh', generation: nextGeneration })
+    if (disposed || nextGeneration !== generation) {
+      return
     }
+    if (app.isActive()) {
+      broadcast({ phase: 'refresh', generation: nextGeneration })
+    } else {
+      pendingGeneration = nextGeneration
+    }
+  }
+  // Renderers ignore their own focus refresh until this event unblocks them.
+  const refreshOnActivation = (): void => {
+    if (pendingGeneration !== generation) {
+      return
+    }
+    pendingGeneration = null
+    broadcast({ phase: 'refresh', generation })
   }
 
   try {
@@ -63,6 +77,7 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
     }
     disposed = true
     app.removeListener('will-quit', dispose)
+    app.removeListener('did-become-active', refreshOnActivation)
     try {
       systemPreferences.unsubscribeNotification(subscriptionId)
     } catch {
@@ -70,6 +85,7 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
     }
     setMacKeyboardLayoutSnapshotCaching(null)
   }
+  app.on('did-become-active', refreshOnActivation)
   app.once('will-quit', dispose)
   return dispose
 }
