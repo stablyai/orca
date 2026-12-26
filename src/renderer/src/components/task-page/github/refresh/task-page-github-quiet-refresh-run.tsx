@@ -1,11 +1,13 @@
-import type { TaskPageGitHubQuietRefreshPreludeModel } from './use-task-page-github-quiet-refresh'
+import type { useTaskPageGitHubQuietRefreshScope } from './use-task-page-github-quiet-refresh'
+import type { TaskPageGroups } from '../../task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import {
   getOrCreateQuietRevalidateState,
   beginTaskPageQuietRevalidateRun,
   finishTaskPageQuietRevalidateRun
-} from '@/components/task-page/github/refresh/task-page-github-work-item-quiet-state'
-import { taskPageGitHubItemKey } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-keys'
-import { getTaskPageGitHubConfirmedAuthorityItemKeys } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-registry'
+} from '@/store/github/task-records/task-page-github-work-item-quiet-state'
+import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
+import { getTaskPageGitHubConfirmedAuthorityItemKeys } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import {
   clearTaskPageGitHubAuthorityAbsentFromLoadedItems,
   getTaskPageGitHubRevalidatableAuthorityItemKeys
@@ -30,29 +32,36 @@ import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-re
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import { taskPageToGitHubApiPage } from '../../../../../../shared/work-items/work-item-pagination'
 import { useAppStore } from '@/store/index'
-export function runTaskPageGitHubQuietRefresh(model: TaskPageGitHubQuietRefreshPreludeModel) {
+export type TaskPageGitHubQuietRefreshGroups = Pick<
+  TaskPageGroups,
+  | 'repoScope'
+  | 'sourceState'
+  | 'githubModeState'
+  | 'githubSearch'
+  | 'githubPages'
+  | 'githubLoad'
+  | 'githubMutations'
+> & { quietRefresh: ReturnType<typeof useTaskPageGitHubQuietRefreshScope> }
+
+export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefreshGroups) {
+  const { selectedRepos } = groups.repoScope
+  const { taskSource } = groups.sourceState
+  const { githubMode } = groups.githubModeState
+  const { appliedTaskSearch } = groups.githubSearch
   const {
-    fetchWorkItemsAcrossRepos,
-    selectedRepos,
-    taskSource,
-    githubMode,
-    appliedTaskSearch,
-    quietRefreshNonce,
-    setQuietRefreshNonce,
     githubPerRepoPageLimit,
     githubPageSize,
     pages,
     setPages,
     currentPage,
     pagesRef,
-    currentPageRef,
-    hardRefreshEpochRef,
-    fetchWorkItemsNextPage,
-    githubWorkItemMutationQueryKey,
-    quietRevalidateMountedRef,
-    quietRevalidateOwnerRef,
-    quietRevalidateScopeRef
-  } = model
+    currentPageRef
+  } = groups.githubPages
+  const { quietRefreshNonce, setQuietRefreshNonce, hardRefreshEpochRef } = groups.githubLoad
+  const { githubWorkItemMutationQueryKey } = groups.githubMutations
+  const { quietRevalidateMountedRef, quietRevalidateOwnerRef, quietRevalidateScopeRef } =
+    groups.quietRefresh
+  const { fetchWorkItemsAcrossRepos, fetchWorkItemsNextPage } = appStoreActions
   if (quietRefreshNonce === 0) {
     return
   }

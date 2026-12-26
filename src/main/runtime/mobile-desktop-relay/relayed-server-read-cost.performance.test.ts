@@ -71,11 +71,15 @@ function server(count: number) {
   let version = 0
   const runtime = {
     // A fresh scan per call, as the real one builds its rows.
-    getWorktreePs: async () => ({
-      worktrees: Array.from({ length: count }, (_, index) => serverRow(index, version)),
-      totalCount: count,
-      truncated: false
-    }),
+    parts: {
+      overview: {
+        getWorktreePs: async () => ({
+          worktrees: Array.from({ length: count }, (_, index) => serverRow(index, version)),
+          totalCount: count,
+          truncated: false
+        })
+      }
+    },
     getRuntimeId: () => 'rt-server'
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worktree.ps reads only these.

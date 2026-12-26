@@ -31,11 +31,27 @@ export function compileScreenCondition(screen: ScreenCondition): ScreenMatcher {
   if (!screen.rows) {
     return () => true
   }
-  const rows = screen.rows.map((row) =>
-    'optional' in row
-      ? { matches: compileTextTest(row.optional), optional: true }
-      : { matches: compileTextTest(row), optional: false }
-  )
+  const findRow = compileScreenRowFinder(screen.rows, screen)
+  return (screenLines) => findRow(screenLines) !== null
+}
+
+function namesText(test: TextTest): boolean {
+  return 'regex' in test || 'contains' in test || Boolean(test.all?.length || test.any?.length)
+}
+
+/** The top row the condition recognizes by its text; rows it only rules text out of are not part of it. */
+export function compileScreenRowFinder(
+  screenRows: NonNullable<ScreenCondition['rows']>,
+  screen: Pick<ScreenCondition, 'endsWithinBottom' | 'noneAbove'>
+): (screenLines: readonly string[]) => number | null {
+  const rows = screenRows.map((row) => {
+    const test = 'optional' in row ? row.optional : row
+    return {
+      matches: compileTextTest(test),
+      optional: 'optional' in row,
+      namesText: namesText(test)
+    }
+  })
   const endsWithinBottom = screen.endsWithinBottom ?? 1
   const noneAbove = screen.noneAbove ? compileTextTest(screen.noneAbove) : null
   const lastRow = rows.at(-1)
@@ -48,16 +64,20 @@ export function compileScreenCondition(screen: ScreenCondition): ScreenMatcher {
       end -= 1
     }
     if (end < lowestEnd) {
-      return false
+      return null
     }
     let cursor = end - 1
+    let top = end
     for (const row of rowsUpward) {
       if (row.matches(lines[cursor] ?? '')) {
+        top = row.namesText ? cursor : top
         cursor -= 1
       } else if (!row.optional) {
-        return false
+        return null
       }
     }
-    return noneAbove === null || !lines.slice(0, Math.max(0, cursor + 1)).some(noneAbove)
+    return noneAbove !== null && lines.slice(0, Math.max(0, cursor + 1)).some(noneAbove)
+      ? null
+      : Math.max(0, top)
   }
 }

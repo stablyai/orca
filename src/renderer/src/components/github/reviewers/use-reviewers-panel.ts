@@ -30,8 +30,13 @@ export function useReviewersPanel({
   onReviewersRequested,
   onMutated,
   ownerTarget,
-  surface
-}: ReviewersPanelInput & { ownerTarget: RuntimeClientTarget; surface: ReviewersPanelSurface }) {
+  surface,
+  announce
+}: ReviewersPanelInput & {
+  ownerTarget: RuntimeClientTarget
+  surface: ReviewersPanelSurface
+  announce: (message: string) => void
+}) {
   const [open, setOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const { reviewerInput, setReviewerInput, reviewerField, setReviewerError } = useReviewerInput()
@@ -114,7 +119,8 @@ export function useReviewersPanel({
     setReviewerInput,
     setReviewerError,
     onReviewersRequested,
-    onMutated
+    onMutated,
+    announce
   }
 
   return {

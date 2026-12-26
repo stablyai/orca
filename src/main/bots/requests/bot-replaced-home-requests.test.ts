@@ -33,7 +33,7 @@ beforeEach(() => {
   db = new OrchestrationDb(':memory:')
   // A Run's mailbox needs no session record, so a sender told of a drop would show here.
   asker = `run:${
-    db.createRun({
+    db.runs.createRun({
       objective: 'asker',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
@@ -148,15 +148,15 @@ async function replaceHome(next: OrcaSessionId): Promise<void> {
 }
 
 const mailTo = (sessionId: OrcaSessionId) =>
-  db.getAllMessagesForHandle(formatOrcaSessionAddress(sessionId))
+  db.inbox.getAllMessagesForHandle(formatOrcaSessionAddress(sessionId))
 
-const askerTold = () => db.getAllMessagesForHandle(asker).map(({ body }) => body)
+const askerTold = () => db.inbox.getAllMessagesForHandle(asker).map(({ body }) => body)
 
 it('moves a replaced Home Chat its open requests once, telling no sender', async () => {
   const read = request('msg_read', OLD_HOME, 'handoff')
-  db.markAsReadAndDelivered([read], { kind: 'session', sessionId: OLD_HOME })
+  db.inbox.markAsReadAndDelivered([read], { kind: 'session', sessionId: OLD_HOME })
   const pointed = request('msg_pointed', OLD_HOME, 'question')
-  db.markAsDelivered([pointed], formatOrcaSessionAddress(OLD_HOME))
+  db.inbox.markAsDelivered([pointed], formatOrcaSessionAddress(OLD_HOME))
   const answered = request('msg_answered', OLD_HOME, 'handoff')
   db.botRequestOutcomes.recordBotAnswer(answered)
   const otherChat = request(
@@ -184,8 +184,8 @@ it('moves a replaced Home Chat its open requests once, telling no sender', async
   expect(notice?.body).toContain(
     `orca orchestration inbox --terminal ${formatOrcaSessionAddress(NEW_HOME)} --full`
   )
-  expect(db.getMessageById(answered)?.to_handle).toBe(formatOrcaSessionAddress(OLD_HOME))
-  expect(db.getMessageById(otherChat)?.to_handle).not.toBe(formatOrcaSessionAddress(NEW_HOME))
+  expect(db.inbox.getMessageById(answered)?.to_handle).toBe(formatOrcaSessionAddress(OLD_HOME))
+  expect(db.inbox.getMessageById(otherChat)?.to_handle).not.toBe(formatOrcaSessionAddress(NEW_HOME))
   // The answer still ends it for its sender, from the Chat that has it now.
   expect(db.botRequestOutcomes.recordBotAnswer(read)).toEqual({ posted: false })
 })

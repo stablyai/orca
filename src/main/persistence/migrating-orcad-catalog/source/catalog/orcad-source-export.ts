@@ -39,24 +39,18 @@ import {
 
 type OrcadSourceExportRuntime = Pick<
   StoreRuntimeState,
-  'state' | 'terminalScrollbackSnapshotStorage' | 'retainedScrollbackRefsByMigrationId'
+  'state' | 'terminalScrollbackSnapshotStorage' | 'migrationScrollback'
 >
 
-const orcadSourceExportContext = Symbol('OrcadSourceExportPersistence')
-
 export class OrcadSourceExportPersistence {
-  readonly [orcadSourceExportContext]: OrcadSourceExportRuntime
-
-  constructor(runtime: OrcadSourceExportRuntime) {
-    this[orcadSourceExportContext] = runtime
-  }
+  constructor(private readonly runtime: OrcadSourceExportRuntime) {}
 
   collectOrcadMigrationSourceDormantState(
     source: OrcadMigrationManifestSource,
     catalog: OrcadMigrationCatalogPayload,
     destinationEnvironmentId?: string
   ): OrcadMigrationDormantStatePayload {
-    const runtime = this[orcadSourceExportContext]
+    const runtime = this.runtime
     return collectOrcadMigrationSourceDormantState(
       runtime.state,
       source,
@@ -78,7 +72,7 @@ export class OrcadSourceExportPersistence {
       state
     ) => ({ state, unfolded: state })
   ): OrcadMigrationSourceDormantInspection {
-    const runtime = this[orcadSourceExportContext]
+    const runtime = this.runtime
     const { state: view, unfolded } = viewOf(runtime.state)
     const inspection = collectOrcadMigrationSourceDormantState(
       view,
@@ -103,22 +97,22 @@ export class OrcadSourceExportPersistence {
   }
 
   collectOrcadMigrationSourceDrafts(manifest: OrcadMigrationManifest): OrcadMigrationSourceDrafts {
-    return collectOrcadMigrationSourceDrafts(this[orcadSourceExportContext].state, manifest)
+    return collectOrcadMigrationSourceDrafts(this.runtime.state, manifest)
   }
 
   createOrcadMigrationDeltaView(moved: OrcadMigrationManifest): OrcadMigrationDeltaView {
-    return createOrcadMigrationDeltaView(this[orcadSourceExportContext], moved)
+    return createOrcadMigrationDeltaView(this.runtime, moved)
   }
 
   /** Preview "Move anyway" without recording consent. */
   createOrcadMigrationLeaveBehindView(targetId: string): OrcadMigrationDeltaView {
-    return createOrcadMigrationLeaveBehindView(this[orcadSourceExportContext], targetId)
+    return createOrcadMigrationLeaveBehindView(this.runtime, targetId)
   }
 
   inspectOrcadMigrationUntransferredDependencies(
     manifest: OrcadMigrationManifest
   ): OrcadMigrationSourceDependencyCensus {
-    const runtime = this[orcadSourceExportContext]
+    const runtime = this.runtime
     return collectOrcadMigrationUntransferredDependencyCensus(
       runtime.state,
       manifest,
@@ -128,7 +122,7 @@ export class OrcadSourceExportPersistence {
 
   /** Retain unfinished migrations' snapshots even if their tabs close. */
   syncOrcadMigrationScrollbackRetention(pending: readonly OrcadMigrationManifest[]): void {
-    syncOrcadMigrationScrollbackRetention(this[orcadSourceExportContext], pending)
+    syncOrcadMigrationScrollbackRetention(this.runtime, pending)
   }
 
   /** Verify snapshot bytes against the signed manifest so changed buffers cannot be transferred. */
@@ -143,13 +137,11 @@ export class OrcadSourceExportPersistence {
     if (!descriptor) {
       throw new Error('orcad_migration_source_snapshot_unknown')
     }
-    const runtime = this[orcadSourceExportContext]
+    const runtime = this.runtime
     return readOrcadMigrationSourceScrollbackChunk({
       state: runtime.state,
       descriptor,
-      retained: [...runtime.retainedScrollbackRefsByMigrationId.values()].some((refs) =>
-        refs.has(ref)
-      ),
+      retained: runtime.migrationScrollback.has(ref),
       offset,
       length: ORCAD_MIGRATION_SCROLLBACK_CHUNK_BYTES,
       storage: runtime.terminalScrollbackSnapshotStorage

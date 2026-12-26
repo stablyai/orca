@@ -64,7 +64,7 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
             projectTurnItemEvent(
               projectBackgroundTaskEvent(event, ctx),
               ctx,
-              host.sessionAgent(params.sessionId)
+              host.reads.sessionAgent(params.sessionId)
             ),
             ctx
           )
@@ -114,7 +114,7 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
     recordMobileViewOpened(ctx, {
       surface: 'chat',
       viewKey: `agentSession:${params.sessionId}`,
-      agent: () => host.sessionAgent(params.sessionId)
+      agent: () => host.reads.sessionAgent(params.sessionId)
     })
   }
 })

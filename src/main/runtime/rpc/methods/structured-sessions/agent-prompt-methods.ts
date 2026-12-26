@@ -26,12 +26,14 @@ export const AGENT_PROMPT_METHODS = [
   defineMethod({
     name: 'agentPrompt.listPending',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentPromptListPendingParams,
     handler: (_params, ctx) => serviceFor(ctx.runtime).listPending()
   }),
   defineMethod({
     name: 'agentPrompt.respond',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentPromptRespondParams,
     handler: (params, ctx) =>
       serviceFor(ctx.runtime).respond({
