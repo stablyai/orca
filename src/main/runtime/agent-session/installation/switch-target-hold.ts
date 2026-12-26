@@ -1,5 +1,5 @@
 import { automaticHostPick } from '../../../providers/accounts/host-account-mutation-queue'
-import { usageSignedOutAt } from '../../../../shared/agent-usage/rate-limits/usage-sign-out'
+import { usageSignedOutAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { SwitchProvider } from '../../../../shared/agent-accounts/usage-limited-switch'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type {
