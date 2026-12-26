@@ -1,4 +1,7 @@
 import type {
+  AutomaticAccountSwitchCut,
+  AutomaticSwitchOnwardCause,
+  AutomaticSwitchProvider,
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
@@ -6,7 +9,7 @@ import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-time
 import {
   isTerminalPaneAccountsWarm,
   warmTerminalPaneAccounts
-} from '../identity/terminal-pane-account-registry'
+} from '../../../pty/pane/terminal-pane-account-registry'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
@@ -15,10 +18,33 @@ import type {
   TerminalLimitSwitchOutcome,
   TerminalUsageLimitDeps
 } from './terminal-usage-limit-detect'
-import type { ActiveTerminalOnward, PendingTerminalOnward } from './terminal-usage-limit-onward'
+
+export type PendingTerminalOnward = {
+  provider: AutomaticSwitchProvider
+  originalCut: AutomaticAccountSwitchCut['cut']
+  originalId: string
+  cutId: string
+  ptyId: string
+  incarnationId: string | null | undefined
+  accountId: string
+  sourceAccountId: string | null
+  sessionId?: string
+  accepted?: boolean
+  hop: number
+  launchToken?: string
+  opening?: ReturnType<typeof liveClaudeOpening>
+}
+
+export type ActiveTerminalOnward = PendingTerminalOnward & {
+  signedOutAt: number
+  cause?: AutomaticSwitchOnwardCause
+  resetsAt?: number
+}
+
+export const isManagedQuota = (pending: ActiveTerminalOnward) =>
+  pending.cause === 'quota' && pending.provider !== 'antigravity'
 
 export type TerminalOutcomeEntry = {
-  isClaude?: true
   // Retry an unopened database (undefined) on hydration. Keep a confirmed absence (null).
   dispatchId?: string | null
   onward?: ActiveTerminalOnward | null
@@ -28,7 +54,6 @@ export type TerminalOutcomeEntry = {
   superseded?: true
   unhydrated?: true
   resolvedAccount?: true
-  opening?: { turnStartedAt: number; launchToken?: string; sessionId?: string }
 }
 
 type OutcomeByPane = Map<string, TerminalOutcomeEntry>
@@ -48,20 +73,13 @@ export function trackTerminalWorkingTurn(
     change.kind !== 'seeded' && pendingByPane.size
       ? pendingByPane.get(paneIdentityKey(change.paneKey))
       : undefined
-  if (
-    change.kind === 'observed' &&
-    (!previousStop?.isClaude || !previousStop.resolvedAccount || previousStop.opening) &&
-    pending?.provider !== 'claude'
-  ) {
+  if (change.kind === 'observed' && pending?.provider !== 'claude') {
     return
   }
   const row =
     previousStop || pending?.provider === 'claude' ? deps.readHookRow(change.paneKey) : null
   if (change.kind !== 'seeded' && row?.agentType === 'claude') {
     const opening = liveClaudeOpening(row)
-    if (previousStop?.resolvedAccount) {
-      previousStop.opening ??= opening
-    }
     // Late work of the replaced process neither opens nor cancels the resumed launch's turn.
     if (pending?.provider === 'claude' && opening?.launchToken === pending.launchToken && opening) {
       pending.opening ??= opening
@@ -168,7 +186,6 @@ export function trackTerminalOutcome(
 ): void {
   let bind!: (p: Promise<TerminalLimitSwitchOutcome>) => void
   const entry: TerminalOutcomeEntry = {
-    isClaude: row.agentType === 'claude' ? true : undefined,
     stateStartedAt: row.stateStartedAt,
     turnEndedAt: terminalRowTurnEndedAt(row),
     promise: new Promise<TerminalLimitSwitchOutcome>((resolve) => {

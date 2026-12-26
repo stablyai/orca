@@ -81,6 +81,7 @@ function makeClaudeHarness(options?: {
   cooldowns?: Record<string, number>
   cannotFollow?: boolean
   followup?: { deliver: (handle: string) => Promise<boolean>; adopted?: boolean }
+  replacementRow?: () => AgentStatusIpcPayload | null
   laterPaneRestart?: Promise<void>
   switchImpl?: (
     cuts: readonly AutomaticAccountSwitchCut[]
@@ -150,7 +151,14 @@ function makeClaudeHarness(options?: {
         }
         Reflect.apply(
           AgentTerminalLaunches.prototype.deliverFollowup,
-          { host: { deliverStartupFollowup: options?.followup?.deliver ?? (async () => true) } },
+          {
+            host: {
+              deliverStartupFollowup: async (handle: string) => {
+                await s.followupBeforePaste?.(handle)
+                return options?.followup?.deliver(handle) ?? true
+              }
+            }
+          },
           [{ handle: nextPtyId }, { startupFollowup }, options?.followup?.adopted ?? false]
         )
       }
@@ -198,7 +206,8 @@ function makeClaudeHarness(options?: {
     adapters: () => adapters,
     paneMover: () => paneMover,
     hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
-    readHookRow: () => (currentPane.pty.ptyId === PTY_ID ? (row ?? null) : null),
+    readHookRow: () =>
+      currentPane.pty.ptyId === PTY_ID ? (row ?? null) : (options?.replacementRow?.() ?? null),
     phaseOf: () => 'done',
     readCooldowns: () => cooldowns,
     now: () => NOW
@@ -238,10 +247,16 @@ describe('TerminalUsageLimit', () => {
           row,
           continuesAfterLimit: delivery !== 'off',
           laterPaneRestart: laterPane?.promise,
+          replacementRow: () => replacementRow,
           followup: {
             adopted: delivery === 'adopted',
             deliver: (handle) => {
               if (accepts) {
+                replacementRow = makeRow({
+                  state: 'working',
+                  stateStartedAt: NOW,
+                  turnStartedAt: NOW
+                })
                 continuations.push(handle)
               }
               return delivery === 'timeout'
@@ -736,6 +751,7 @@ describe('TerminalUsageLimit Claude refusal and onward gate', () => {
             pty: { ...makePty(`pty-${target}`), incarnationId: `inc-${target}` },
             account: target
           }
+          opts?.beforeFollowup?.(pane.pty.ptyId)
           if (target === 'acc-b') {
             movedToB.resolve()
           }
@@ -757,7 +773,16 @@ describe('TerminalUsageLimit Claude refusal and onward gate', () => {
         })
         trigger.observe(movedToDone())
         expect((await withTimeoutResult(movedToB.promise, 2000)).ok).toBe(true)
-        row = stampChanged ? makeRow({ agentType: provider, stateStartedAt: NOW - 500 }) : null
+        row = stampChanged
+          ? makeRow({
+              agentType: provider,
+              stateStartedAt: NOW - 500,
+              mainAgent: { state: 'done', stateStartedAt: NOW - 500 }
+            })
+          : null
+        if (stampChanged) {
+          trigger.observe(movedToDone())
+        }
         gate.resolve(true)
         await trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)
         row = failRow(NOW, provider === 'codex' ? 'unauthorized' : 'authentication_failed')

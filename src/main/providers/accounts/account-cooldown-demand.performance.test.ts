@@ -71,7 +71,7 @@ describe('cooldown scale contract (N=10 vs 10N=100)', () => {
       const u = NOW + 3_600_000
       const ids = Array.from({ length: n }, (_, i) => `acct-${i}`)
       let [rev, indexes] = [1, 0]
-      const at = { session: [70, u] as const, updatedAt: NOW }
+      const at = { session: [100, u] as const, updatedAt: NOW }
       const rows = ids.map((id) => ({ accountId: id, rateLimits: makeReading('codex', id, at) }))
       const service = {
         cachedUsageRevision: () => rev,

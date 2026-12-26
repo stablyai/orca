@@ -249,7 +249,8 @@ export const agentHookInstallFailedSchema = lazyZodSchema(() =>
   z
     .object({
       agent: hookInstallAgentSchema,
-      error_message: z.union([z.literal('unknown'), z.string().regex(ERRNO_CODE_PATTERN)])
+      error_message: z.union([z.literal('unknown'), z.string().regex(ERRNO_CODE_PATTERN)]),
+      step: z.enum(['folder', 'temp', 'backup', 'replace', 'unknown']).optional()
     })
     .strict()
 )
