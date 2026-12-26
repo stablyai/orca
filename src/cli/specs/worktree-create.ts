@@ -62,6 +62,7 @@ export const WORKTREE_CREATE_COMMAND_SPEC: CommandSpec = {
     'After a runtime_timeout or dropped reply without --agent, check `orca worktree ps --json` or re-issue the same command with --retry-request <id> from the error; --retry-request only joins an in-flight create or replays a recent result and refuses with retry_not_replayable if the entry is gone instead of creating a duplicate.',
     'With --agent --json, result.launch says what started: launch.outcome.kind (structured chat or terminal), launch.outcome.handle, and launch.receipt.detail for why. An Orca host older than this returns the terminal agent handle in result.agentTerminalHandle instead.',
     'Repo-defined setup hooks follow the repository setup policy; pass --setup run to force them.',
+    "Without --agent, when setup runs and the host's Default agent setting is Blank Terminal, only the Setup terminal opens; otherwise an empty shell opens beside it.",
     'Pass --activate when the CLI caller intentionally wants to reveal the new worktree in the app.',
     'Passing --run-hooks is kept as a legacy alias for --setup run and reveals the worktree; agents should pass --setup run instead unless the user asked to switch to it.',
     'Use --pr for GitHub pull requests; --gitlab-issue and --gitlab-mr write separate GitLab links. GitLab URLs must match the stored source project or remote; they cannot select a foreign project.'

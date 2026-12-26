@@ -326,6 +326,13 @@ export default function NewWorkspaceComposerCard(
           setupFailed={Boolean(
             import.meta.env.DEV && setupControlsEnabled && setupConfig && props.setupFailure
           )}
+          // Project groups still open a shell beside setup.
+          setupWillRun={
+            selectedRepoIsGit &&
+            props.branchesEnabled !== false &&
+            showSetupAgentStartupPolicy &&
+            props.resolvedSetupDecision === 'run'
+          }
         />
         <NewWorkspaceComposerAdvancedSection
           {...props}

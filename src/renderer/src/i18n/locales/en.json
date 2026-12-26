@@ -26934,7 +26934,8 @@
         "yamlSource": "orca.yaml",
         "bothSources": "orca.yaml + local",
         "localSource": "local settings"
-      }
+      },
+      "blankTerminalSetupOnly": "Blank Terminal (setup only)"
     },
     "JiraIssueWorkspace": {
       "pendingChange": "Another issue change is in progress."

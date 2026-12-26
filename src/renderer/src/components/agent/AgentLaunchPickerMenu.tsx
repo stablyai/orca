@@ -68,6 +68,7 @@ export function AgentLaunchPickerMenu({
   defaultAgent,
   onSetDefault,
   onSelectBlankTerminal,
+  blankTerminalLabel,
   choices
 }: {
   model?: NewTabAgentMenuModel
@@ -91,6 +92,7 @@ export function AgentLaunchPickerMenu({
   defaultAgent?: AgentPickerEntry['agent'] | 'blank' | null
   onSetDefault?: (agent: AgentPickerEntry['agent'] | 'blank') => void
   onSelectBlankTerminal?: () => void
+  blankTerminalLabel?: string
   /** Non-agent rows; a search lists the ones it matches and Enter can pick them. */
   choices?: readonly AgentPickerChoice[]
 }) {
@@ -231,7 +233,8 @@ export function AgentLaunchPickerMenu({
                 onSelect={onSelectBlankTerminal}
               >
                 <Terminal className="size-4" />
-                {t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
+                {blankTerminalLabel ??
+                  t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
               </DropdownMenuItem>
             </AgentDefaultContextMenu>
           ) : null}

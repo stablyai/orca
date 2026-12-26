@@ -126,7 +126,7 @@ export class ManagedWorktreeCreation {
       events.begin(repo.path, { isFolder: true })
       // A folder workspace is a registration, not a filesystem create, so it is host-agnostic.
       return (await import('./runtime-folder-worktree-create')).createRuntimeFolderWorktree({
-        request: withLineageProvenance(args, folderLineage),
+        request: { ...withLineageProvenance(args, folderLineage), setupOnly: startup.setupOnly },
         repo,
         startup: startup.effectiveStartup,
         startupFollowup: startup.effectiveStartupFollowup,
@@ -242,7 +242,7 @@ export class ManagedWorktreeCreation {
       lineage?.parentWorktreeId
     )
     const terminalResult = await startRuntimeLocalWorktreeTerminals({
-      request: args,
+      request: { ...args, setupOnly: startup.setupOnly },
       repo,
       worktree,
       setup,

@@ -28,6 +28,7 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   | 'onSetDefaultAgent'
 > & {
   setupFailed?: boolean
+  setupWillRun?: boolean
 }
 
 export function NewWorkspaceComposerAgentSection({
@@ -43,6 +44,7 @@ export function NewWorkspaceComposerAgentSection({
   onCreate,
   advancedOpen,
   setupFailed = false,
+  setupWillRun = false,
   onToggleAdvanced,
   defaultTuiAgent,
   onSetDefaultAgent
@@ -106,7 +108,11 @@ export function NewWorkspaceComposerAgentSection({
           getPendingEntries={pending ? getPendingEntries : undefined}
           setupDisabled={agentSetupDisabled}
           onTriggerEnter={createDisabled ? undefined : onCreate}
-          emptyLabel={t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
+          emptyLabel={
+            setupWillRun
+              ? t('components.newWorkspace.blankTerminalSetupOnly', 'Blank Terminal (setup only)')
+              : t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')
+          }
           defaultAgent={defaultTuiAgent}
           onSetDefault={onSetDefaultAgent}
           onSelectBlankTerminal={() => onQuickAgentChange(null)}
