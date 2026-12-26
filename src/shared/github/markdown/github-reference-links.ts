@@ -211,7 +211,7 @@ function splitGitHubReferenceText(
 function walkGitHubReferences(
   node: MarkdownNode,
   defaultRepo: GitHubRepoReference | null,
-  insideRawAnchor = false
+  insideRawAnchor: boolean
 ): boolean {
   if (
     !node.children ||
@@ -261,8 +261,7 @@ function walkGitHubReferences(
  *  `defaultRepo` leaves bare `#123` as text. */
 export function linkGitHubReferences(
   node: MarkdownNode,
-  defaultRepo: GitHubRepoReference | null,
-  insideRawAnchor = false
+  defaultRepo: GitHubRepoReference | null
 ): void {
-  walkGitHubReferences(node, defaultRepo, insideRawAnchor)
+  walkGitHubReferences(node, defaultRepo, false)
 }
