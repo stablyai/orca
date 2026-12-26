@@ -10,6 +10,8 @@ export type HeldInputRelease = {
   params: Record<string, unknown>
   /** Original mouse button when `params.button` is neutralized to `'none'` for non-click cancel. */
   releaseButton?: string
+  /** Cross-site frame that received the press; undefined for the page itself. */
+  frameId?: string
 }
 
 export type PageHoldHooks = {
@@ -102,9 +104,13 @@ export function trackRemoteCliInput<T>(
   webContentsId: number | undefined,
   method: string,
   params: Record<string, unknown> | undefined,
-  deliver: () => Promise<T>
+  deliver: () => Promise<T>,
+  frameId?: string
 ): Promise<T> {
   const input = params ? heldInput(method, params) : undefined
+  if (input?.release && frameId) {
+    input.release.frameId = frameId
+  }
   if (webContentsId === undefined || !input) {
     return deliver()
   }

@@ -62,6 +62,19 @@ export function forgetFrameDrag(webContents: WebContents): void {
   clientDragSources.delete(webContents)
 }
 
+/** Takes the open drag that started in the frame, and returns the event that ends it there. */
+export function takeFrameDragCancel(
+  webContents: WebContents,
+  frameId: string | undefined
+): Record<string, unknown> | null {
+  const drag = dragByGuest.get(webContents)
+  if (!drag || drag.frameId !== frameId) {
+    return null
+  }
+  dragByGuest.delete(webContents)
+  return { type: 'dragCancel', x: -1, y: -1, data: drag.data }
+}
+
 /**
  * A client ends its drag on the page, which leaves the drag open in the cross-site frame it started
  * in, and that frame takes no more mouse input. Returns the step that ends it there too.

@@ -51,6 +51,22 @@ onForgetGuestFrameSessions((webContents) => {
   }
 })
 
+/** Ends a revoked press's capture; returns which of the still held `buttons` are held in its frame. */
+export function endPressCapture(
+  webContents: WebContents,
+  frameId: string | undefined,
+  buttons: number
+): number {
+  if (pressedRouteByGuest.get(webContents)?.frameIds.at(-1) !== frameId) {
+    // A later press took the capture to another frame, and its button with it.
+    return 0
+  }
+  if (buttons === 0) {
+    pressedRouteByGuest.delete(webContents)
+  }
+  return buttons
+}
+
 function isButtonHeld(params: Record<string, unknown>): boolean {
   return typeof params.buttons === 'number' && params.buttons !== 0
 }
@@ -293,15 +309,31 @@ export async function prepareOffscreenPagePointerInput(
   }
   const prepared = (send: () => Promise<unknown>): PreparedPointerInput => ({
     deliver: async () => {
-      const result = await send()
-      // Only delivered input moves the capture: a refused release keeps it for cleanup's release.
-      if (type === 'mouseReleased' && !isButtonHeld(params)) {
-        pressedRouteByGuest.delete(webContents)
-      } else if (type === 'mousePressed' || captured) {
+      const before = pressedRouteByGuest.get(webContents)
+      const own = { ...route }
+      if (type === 'mousePressed' || captured) {
+        // Set at the send, so a late reply can't bring back a capture that cleanup ended meanwhile.
         // Keeps the remapped or reattached frames, so later held events don't repeat the recovery.
-        pressedRouteByGuest.set(webContents, route)
+        pressedRouteByGuest.set(webContents, own)
       }
-      return result
+      const isCurrent = (): boolean => pressedRouteByGuest.get(webContents) === own
+      try {
+        const result = await send()
+        if (type === 'mouseReleased' && !isButtonHeld(params) && isCurrent()) {
+          pressedRouteByGuest.delete(webContents)
+        }
+        return result
+      } catch (error) {
+        // Only delivered input moves the capture: a refused release keeps it for cleanup's release.
+        if (isCurrent()) {
+          if (before) {
+            pressedRouteByGuest.set(webContents, before)
+          } else {
+            pressedRouteByGuest.delete(webContents)
+          }
+        }
+        throw error
+      }
     },
     prepareAgain: async () => prepared(await prepareRouteAgain())
   })
