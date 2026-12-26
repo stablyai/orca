@@ -14,7 +14,7 @@ export function getDefaultNativeChatSettings() {
     nativeChatPromptSuggestionsFallback: false,
     nativeChatPromptSuggestionPredictor: { mode: 'auto' as const },
     nativeChatInlineVisuals: true,
-    nativeChatA2uiSurfaces: true,
+    nativeChatA2uiSurfaces: false,
     nativeChatLinkPreviews: true,
     nativeChatOpenedPullRequests: true,
     nativeChatScrollToLatestOnSend: true,

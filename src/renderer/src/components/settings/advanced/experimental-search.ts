@@ -132,6 +132,20 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['settings.experimental.macTerminalHostIdentity.kw.terminal', 'terminal']
         ])
       },
+      a2uiSurfaces: {
+        title: translate('settings.experimental.a2uiSurfaces.title', 'A2UI surfaces'),
+        description: translate(
+          'settings.experimental.a2uiSurfaces.description',
+          'Let agents draw interactive surfaces in new chats.'
+        ),
+        targetSectionId: 'experimental-a2ui-surfaces',
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['settings.experimental.a2uiSurfaces.kw.a2ui', 'a2ui'],
+          ['settings.experimental.a2uiSurfaces.kw.surfaces', 'surfaces'],
+          ['settings.experimental.a2uiSurfaces.kw.generative', 'generative']
+        ])
+      },
       slackQuestionCards: {
         title: translate(
           'settings.experimental.slackQuestionCards.title',

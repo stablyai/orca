@@ -3538,6 +3538,15 @@
           "noRoute": "no route to host",
           "terminal": "terminal"
         }
+      },
+      "a2uiSurfaces": {
+        "title": "A2UI surfaces",
+        "description": "Let agents draw interactive surfaces in new chats.",
+        "kw": {
+          "a2ui": "a2ui",
+          "surfaces": "surfaces",
+          "generative": "generative"
+        }
       }
     },
     "recoverServer": {
@@ -26252,11 +26261,7 @@
         "bareGitHubReferencesSearchNumber": "issue number",
         "bareGitHubReferencesSearchAutolink": "autolink",
         "bareGitHubReferencesSearchPreview": "preview",
-        "a2uiSurfacesToggleLabel": "Toggle A2UI surfaces",
-        "a2uiSurfacesTitle": "A2UI surfaces",
-        "a2uiSurfacesCopy": "Let agents draw interactive surfaces in new chats.",
-        "a2uiSurfacesSearchSurfaces": "surfaces",
-        "a2uiSurfacesSearchGenerative": "generative"
+        "a2uiSurfacesToggleLabel": "Toggle A2UI surfaces"
       },
       "voice": {
         "dictationLanguage": {

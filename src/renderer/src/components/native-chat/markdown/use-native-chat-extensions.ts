@@ -13,10 +13,10 @@ export function useExtensions(
   a2uiExtension: CommentMarkdownExtension | undefined
 } {
   const visualExtension = useNativeChatVisualMarkdownExtension(messageId)
-  // Absent means on; off omits the a2ui extension, so fences render as plain code blocks.
+  // Opt-in: only `=== true` adds the a2ui extension, so an absent or false setting leaves fences as plain code blocks.
   const a2uiSurfacesEnabled = useAppStoreKey(
     'settings',
-    (settings) => settings?.nativeChatA2uiSurfaces !== false
+    (settings) => settings?.nativeChatA2uiSurfaces === true
   )
   const a2uiExtension = useNativeChatA2uiMarkdownExtension(
     messageId,

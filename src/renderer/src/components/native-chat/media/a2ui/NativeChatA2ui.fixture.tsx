@@ -124,19 +124,20 @@ async function waitForSurface(frame: HTMLElement): Promise<void> {
   }
 }
 
+// Default is off, so the on-state is explicit: stub the setting the extension reads.
 export const basic = defineFixture({
   width: 640,
+  setup: () =>
+    useAppStore.setState((state) =>
+      state.settings ? { settings: { ...state.settings, nativeChatA2uiSurfaces: true } } : {}
+    ),
   interact: waitForSurface,
   render: () => <FixtureRow>{message(BASIC_SOURCE, 'msg-basic')}</FixtureRow>
 })
 
-// The settings gate: the same fence, with nativeChatA2uiSurfaces off, stays a plain code block.
+// The default-off gate: no stub, the same fence stays a plain code block.
 export const surfacesOff = defineFixture({
   width: 640,
-  setup: () =>
-    useAppStore.setState((state) =>
-      state.settings ? { settings: { ...state.settings, nativeChatA2uiSurfaces: false } } : {}
-    ),
   render: () => <FixtureRow>{message(BASIC_SOURCE, 'msg-a2ui-off')}</FixtureRow>
 })
 

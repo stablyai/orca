@@ -19,6 +19,7 @@ import { PetExperimentalSetting } from './PetExperimentalSetting'
 import { SharedCodexServersExperimentalSetting } from './SharedCodexServersExperimentalSetting'
 import { HostExperimentalSetting } from './HostExperimentalSetting'
 import { MacTerminalHostIdentitySetting } from './MacTerminalHostIdentitySetting'
+import { NativeChatA2uiSurfacesSetting } from './NativeChatA2uiSurfacesSetting'
 import { ActivityCenterExperimentalSetting } from '../../activity/settings/ActivityCenterExperimentalSetting'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
@@ -61,6 +62,9 @@ export function ExperimentalPane({
   const showMacTerminalHostIdentity =
     macTerminalHostIdentitySettingAvailable() &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().macTerminalHostIdentity])
+  const showA2uiSurfaces = matchesSettingsSearch(searchQuery, [
+    getExperimentalSearchEntry().a2uiSurfaces
+  ])
 
   return (
     <div className="space-y-10">
@@ -99,6 +103,10 @@ export function ExperimentalPane({
 
         {showMacTerminalHostIdentity ? (
           <MacTerminalHostIdentitySetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
+
+        {showA2uiSurfaces ? (
+          <NativeChatA2uiSurfacesSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
         <HostExperimentalSetting

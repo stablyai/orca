@@ -210,7 +210,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   nativeChatQueueFollowUps?: boolean
   /** Teach newly started native chats to create inline visuals; absent means on. */
   nativeChatInlineVisuals?: boolean
-  /** Teach newly started native chats to emit A2UI surfaces and render them; absent means on. */
+  /** Teach newly started native chats to emit A2UI surfaces and render them; experimental, absent means off. */
   nativeChatA2uiSurfaces?: boolean
   /** Hovering a web link in chat or a terminal fetches the page to preview it; absent means on. GitHub cards ignore this. */
   nativeChatLinkPreviews?: boolean
