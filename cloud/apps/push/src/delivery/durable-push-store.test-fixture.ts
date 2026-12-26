@@ -107,8 +107,11 @@ export async function within<T>(operation: Promise<T>, ms: number): Promise<T> {
   }
 }
 
+export const CANDIDATE_SQL = 'SELECT registration_id, runnable_at, batch_id'
+export const DEVICE_HEAD_SQL = 'SELECT queued.*'
+
 // Parks the first transaction to run a matching statement right after it, locks still held.
-export function pauseAfter(database: PushDatabase, prefix: string) {
+export function pauseAfter(database: PushDatabase, prefix = DEVICE_HEAD_SQL) {
   let reached!: () => void
   const atCandidate = new Promise<void>((resolve) => (reached = resolve))
   let release!: () => void
