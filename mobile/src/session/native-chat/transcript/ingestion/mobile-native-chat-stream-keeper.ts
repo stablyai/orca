@@ -5,6 +5,7 @@ import { subscribeConnectionRevival } from '../../../../diagnostics/connection/c
 import { randomV4Uuid } from '../../../../platform/random-v4-uuid'
 import { isMobileMethodUnavailableError } from '../../../../transport/rpc/mobile-method-unavailable'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
+import { transcriptReadCapabilities } from '../../agent-session/mobile-native-chat-page-read-operations'
 import { mobileNativeChatResumePoint } from '../persistence/mobile-native-chat-transcript-cache'
 
 // Finite: a relayed server that revoked this phone fails with the same code as one that restarted.
@@ -54,7 +55,7 @@ export function keepMobileNativeChatStreamOpen(args: {
         limit,
         // Use a distinct token per stream so another viewer cannot evict this host feed.
         subscriptionId: buildNativeChatSubscriptionId(agent, sessionId, randomV4Uuid()),
-        capabilities: { transcriptPending: 1, transcriptSourceOrder: 1 },
+        capabilities: { transcriptPending: 1, ...transcriptReadCapabilities(agent) },
         ...(transcriptPath ? { transcriptPath } : {}),
         ...(resumeAfter ? { resumeAfter } : {})
       },

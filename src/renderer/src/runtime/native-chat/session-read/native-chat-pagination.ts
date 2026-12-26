@@ -22,6 +22,11 @@ export function hasMoreNativeChatHistory(returnedCount: number, requestedLimit: 
   return returnedCount >= requestedLimit
 }
 
+/** The newest file a row's read covers; only rows that share it have comparable `transcriptOrder`. */
+export function nativeChatTranscriptTip(message: NativeChatMessage | undefined) {
+  return message?.transcriptSource?.split('.')[0]
+}
+
 /** Rows on screen: the base plus the live rows past it, which overlap. */
 export function nativeChatHeldRowCount(
   base: readonly NativeChatMessage[],
@@ -40,7 +45,9 @@ export function nativeChatHistoryCursor(
     return undefined
   }
   const cursor = message.transcriptOrder
-  return Number.isSafeInteger(cursor) && cursor! >= 0 ? cursor : undefined
+  return Number.isSafeInteger(cursor) && (cursor! >= 0 || message.transcriptSource !== undefined)
+    ? cursor
+    : undefined
 }
 
 /** A bounded live tail that starts after the held window's last row hides a gap only a full reread repairs. */
@@ -51,6 +58,9 @@ export function nativeChatLiveTailJoinsBase(
 ): boolean {
   if (liveTail.length === 0) {
     return true
+  }
+  if (nativeChatTranscriptTip(base.at(-1)) !== nativeChatTranscriptTip(liveTail[0])) {
+    return false
   }
   const start = nativeChatHistoryCursor(agent, liveTail[0])
   const end = nativeChatHistoryCursor(agent, base.at(-1))
