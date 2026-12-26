@@ -35,7 +35,7 @@ import { botItemGroupName } from '../../../../../shared/bots/items/bot-item-stat
 import { botItemsByBot, setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing, type BotItemSnoozing } from './BotItemSnooze'
 import { BotItemRowsWindow } from './BotItemRowsWindow'
-import { BotItemStaleCancelConfirm } from './BotItemStaleCancelConfirm'
+import { BotItemStaleCancelConfirm, useStaleCancellation } from './BotItemStaleCancelConfirm'
 import { useBotItemGroupBack } from './use-bot-item-group-back'
 import { BotItemGroupPaging, useBotItemGroupPaging } from './BotItemGroupPaging'
 import { useEmptySearchGroupFocus } from './use-bot-item-row-focus-recovery'
@@ -314,7 +314,7 @@ function BotItemGroup({
     open,
     unfold
   })
-  const [confirming, setConfirming] = useState(false)
+  const { confirming, request, dismiss } = useStaleCancellation(items, owner.botOf, searching)
   const count = needsYou ? botNeedsYouCount(activeAsks.needs.length, items.length) : total
   if (useNeedsYouSection && needsYouExpanded && !backItem && (!open || count === 0)) {
     setNeedsYouExpanded(false)
@@ -371,7 +371,7 @@ function BotItemGroup({
         }
         actions={
           onCancelAll && !searching && items.length > 0 ? (
-            <Button variant="ghost" size="xs" className="h-6" onClick={() => setConfirming(true)}>
+            <Button variant="ghost" size="xs" className="h-6" onClick={request}>
               {t('bots.items.stale.cancelAll', 'Cancel all')}
             </Button>
           ) : null
@@ -381,9 +381,9 @@ function BotItemGroup({
         <BotItemStaleCancelConfirm
           count={items.length}
           reason={staleReason}
-          onKeep={() => setConfirming(false)}
+          onKeep={dismiss}
           onConfirm={() => {
-            setConfirming(false)
+            dismiss()
             void onCancelAll()
           }}
         />
