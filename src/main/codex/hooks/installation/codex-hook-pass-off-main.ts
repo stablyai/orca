@@ -39,7 +39,6 @@ export async function runCodexHookPassEffectsOffMain(
     adoptFileObservation({ matches: false, files: [] })
     const effects = await recoverAfterWorkerFailure(request, configMirror, error, configPreparation)
     if (
-      error instanceof WorkerThreadTimeoutError ||
       request.mode !== 'refresh' ||
       !request.launch ||
       !configMirror ||
@@ -47,11 +46,15 @@ export async function runCodexHookPassEffectsOffMain(
     ) {
       return effects
     }
+    const configRecovered = configPreparation?.run() !== false
+    if (error instanceof WorkerThreadTimeoutError && configRecovered) {
+      return effects
+    }
     // Shared starts still owe one hook refresh after settings recovery.
     try {
       result = await runCodexHookPassOnTrustWorker({
         ...request,
-        configMirror: configPreparation?.run() === false ? configMirror : null,
+        configMirror: configRecovered ? null : configMirror,
         observation: null
       })
     } catch {

@@ -69,7 +69,9 @@ vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-client', () 
     onWorkerPass?.(request)
     if (failWorkerPasses > 0) {
       failWorkerPasses -= 1
-      throw workerFailure ?? new Error('trust worker failed')
+      const failure = workerFailure ?? new Error('trust worker failed')
+      workerFailure = undefined
+      throw failure
     }
     if (request.mode === 'mirror' && mirrorGate) {
       await mirrorGate.pause()
@@ -532,7 +534,8 @@ describe('managed hook selection', () => {
     { name: '1 exit', failures: 1, declineMain: false, timeout: false },
     { name: '2 exits', failures: 2, declineMain: false, timeout: false },
     { name: '2 exits, declined main copy', failures: 2, declineMain: true, timeout: false },
-    { name: 'timeout', failures: 1, declineMain: false, timeout: true }
+    { name: 'timeout', failures: 1, declineMain: false, timeout: true },
+    { name: 'timeout then exit, declined main copy', failures: 2, declineMain: true, timeout: true }
   ])('recovers settings and hooks ($name)', async ({ failures, declineMain, timeout }) => {
     const systemHomePath = join(testHome, '.codex')
     const runtimeHomePath = join(testHome, 'worker-fails-home')
@@ -574,15 +577,16 @@ describe('managed hook selection', () => {
         prepareCodexPinnedLaunchHome(pinnedDeps, runtimeHomePath, systemHomePath)
       )
     )
+    const skipRefresh = timeout && !declineMain
     expect(mainThreadCopies).toBe(failures === 2 ? 1 : 0)
     expect(totalCopies).toBe(declineMain ? 2 : 1)
-    expect(modes).toEqual(timeout ? ['refresh', 'mirror'] : ['refresh', 'mirror', 'refresh'])
+    expect(modes).toEqual(skipRefresh ? ['refresh', 'mirror'] : ['refresh', 'mirror', 'refresh'])
     expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain(
       'model = "fallback"'
     )
     const runtimeHooks = readFileSync(join(runtimeHomePath, 'hooks.json'), 'utf8')
     expect(runtimeHooks).toContain('echo keep-user')
-    if (!timeout) {
+    if (!skipRefresh) {
       expect(runtimeHooks).not.toContain(managedScriptFileName('codex'))
     }
   })

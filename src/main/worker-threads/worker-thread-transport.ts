@@ -1,8 +1,6 @@
 import type { TransferListItem, Worker } from 'node:worker_threads'
 
-export class WorkerThreadTimeoutError extends Error {
-  override readonly name = 'WorkerThreadTimeoutError'
-}
+export class WorkerThreadTimeoutError extends Error {}
 
 export function workerTimeoutError(
   options: { describeTimeout: (ms: number) => string },
