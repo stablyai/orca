@@ -136,7 +136,7 @@ Orca creates a separate, revocable token for each paired client. On the server, 
 
 Use `orca serve` when the host should run without the desktop window—for example, a headless Linux server or a service-managed VM. For a MacBook or desktop you can leave signed in, the in-app setup above is simpler.
 
-On headless Linux x64, if you want paired clients to update the server, run it with `--supervise` — the simplest way is [as a service](#orca-serve-as-a-service). Stop any foreground `orca-ide serve` first (the service waits while another Orca serves the same profile), then install the service and create a pairing URL once it is running. With `orca-ide` on `PATH`, run `orca-ide serve service install` and `orca-ide pair --address <server-address>`; for a [server-only tarball](#install-only-the-server-on-linux) install without adding it to `PATH`, invoke `"$HOME/.local/share/orca-server/bin/orca-ide"` directly for both commands (passing `--command "$HOME/.local/share/orca-server/bin/orca-ide"` to `serve service install`), or prepend `"$HOME/.local/share/orca-server/bin"` to `PATH` first.
+On headless Linux x64, if you want paired clients to update the server, run it with `--supervise` — the simplest way is [as a service](#orca-serve-as-a-service). Stop any foreground `orca-ide serve` first (the service waits while another Orca serves the same profile), then install the service and create a pairing URL once it is running. With `orca-ide` on `PATH`, run `orca-ide serve service install` and `orca-ide pair --address <server-tailscale-ip-or-lan-address>` (that works for Tailscale and LAN clients by default; if pairing over a public address, pass `--pairing-address <public-hostname>` or `--allow-public` to `serve service install`). For a [server-only tarball](#install-only-the-server-on-linux) install without adding it to `PATH`, invoke `"$HOME/.local/share/orca-server/bin/orca-ide"` directly for both commands (passing `--command "$HOME/.local/share/orca-server/bin/orca-ide"` to `serve service install`), or prepend `"$HOME/.local/share/orca-server/bin"` to `PATH` first.
 
 To run in the foreground instead, install Orca and its bundled CLI on the server, then run:
 
@@ -210,11 +210,12 @@ Each release also publishes the server alone for Linux x64 and arm64: orcad, the
 ```bash
 arch=$(uname -m | sed 's/x86_64/x64/; s/aarch64/arm64/')
 base=https://github.com/stablyai/orca/releases/latest/download
-curl -fsSLO "$base/orca-server-linux-$arch.tar.gz" -O "$base/orca-server-sha256sums.txt"
-sha256sum --check --ignore-missing orca-server-sha256sums.txt
-mkdir -p "$HOME/.local/share/orca-server"
-tar -xzf "orca-server-linux-$arch.tar.gz" -C "$HOME/.local/share/orca-server" --strip-components=1
-"$HOME/.local/share/orca-server/bin/orca-ide" serve --pairing-address <server-tailscale-ip-or-hostname>
+curl -fsSLO "$base/orca-server-linux-$arch.tar.gz" -O "$base/orca-server-sha256sums.txt" && \
+  sha256sum --check --ignore-missing orca-server-sha256sums.txt && \
+  rm -rf "$HOME/.local/share/orca-server" && \
+  mkdir -p "$HOME/.local/share/orca-server" && \
+  tar -xzf "orca-server-linux-$arch.tar.gz" -C "$HOME/.local/share/orca-server" --strip-components=1 && \
+  "$HOME/.local/share/orca-server/bin/orca-ide" serve --pairing-address <server-tailscale-ip-or-hostname>
 ```
 
 To pin a release, replace `latest/download` with `download/v<version>`, and keep that release's checksum in your script rather than downloading it next to the archive. The server needs glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8 and later).
@@ -224,14 +225,14 @@ To pin a release, replace `latest/download` with `download/v<version>`, and keep
 ```bash
 cli="$HOME/.local/share/orca-server/bin/orca-ide"
 "$cli" serve service install --command "$cli"
-"$cli" pair --address <server-address>
+"$cli" pair --address <server-tailscale-ip-or-lan-address>
 ```
 
-Or prepend `"$HOME/.local/share/orca-server/bin"` to `PATH` before running `orca-ide serve service install` and `orca-ide pair --address <server-address>`. A server-only install has no browser panes, dictation or paired web client, because those come with the desktop app.
+Or prepend `"$HOME/.local/share/orca-server/bin"` to `PATH` before running `orca-ide serve service install` and `orca-ide pair --address <server-tailscale-ip-or-lan-address>`. That default works for Tailscale and LAN clients; if pairing over a public address, pass `--pairing-address <public-hostname>` or `--allow-public` to `serve service install`. A server-only install has no browser panes, dictation or paired web client, because those come with the desktop app.
 
 On Linux x64, paired desktops (and phones connected through a paired desktop) can update a server running the default `orcad` runtime—installed from the server tarball (Node or standalone Bun), the AppImage, or a `.deb`/`.rpm` package—when it runs with `--supervise` (for example via `orca-ide serve service install`) and a writable data directory. Those `orcad` updates need no `sudo`: they stage and activate under `.orca-remote/` in the data directory without modifying the base install directory or the existing `systemd` user service unit. Unsupervised `orcad` servers (without `--supervise`), `arm64` Linux `orcad` installs, and Linux `.deb`/`.rpm` installs running the desktop GUI (**Share this computer**) or `ORCA_SERVE_RUNTIME=electron` still update by hand. Builds predating the remote updater need one manual upgrade first: stop the server, replace the base install directory (or upgrade the package or AppImage) with a newer release, and start it again, after which paired clients can update it.
 
-After a paired `orcad` update, the server boots from its active copy under `.orca-remote/` in the data directory rather than the base install directory or package. When you later launch a base release that supports slot selection, replacing the base install with a strictly newer release boots that newer release and keeps remote updates working, while an older base install (logged at startup) or an equal base install is ignored—so manual downgrade is not done by overwriting the base directory alone. A package server keeps using the installed package for browser panes and dictation. If a new version fails its startup check, the server rolls back to the previous version on its own; if an updated server later crashes repeatedly (6 failures in 15 minutes), the supervisor stops restarting it and it stays stopped until someone logs in to that machine and starts it (for example with `orca-ide serve service install`, or `orca-ide serve --supervise --force` outside a service).
+After a paired `orcad` update, the server boots from its active copy under `.orca-remote/` in the data directory rather than the base install directory or package. When you later launch a base release that supports slot selection, replacing the base install with a strictly newer release boots that newer release and keeps remote updates working, while an older base install (logged at startup) or an equal base install is ignored—so manual downgrade is not done by overwriting the base directory alone. A package server keeps using the installed package for browser panes and dictation. If a new version fails its startup check, the server attempts to roll back to the previous version on its own; if restoring the previous version fails, the supervisor stops and leaves the server stopped until an operator recovers it. If an updated server later crashes repeatedly (6 failures in 15 minutes), the supervisor also stops restarting it and it stays stopped until someone logs in to that machine and starts it (for example with `orca-ide serve service install`, or `orca-ide serve --supervise --force` outside a service).
 
 ### `orca serve` as a service
 
@@ -243,7 +244,7 @@ orca serve service status
 orca serve service uninstall
 ```
 
-`install` writes a LaunchAgent on macOS or a systemd user unit on Linux that runs `orca serve --supervise --no-pairing` for this profile. Paired-client updates leave that unit file and your data directory intact, while re-running `orca serve service install` rewrites the unit file (pass your existing flags again if you rerun it). The supervisor restarts the server with growing delays instead of looping on repeated failures, and waits while an update replaces the app. The service never prints a pairing link to its log — create pairings with [`orca pair`](#pair-without-restarting-the-server) or from the desktop app, or run `orca serve` in a terminal while the service is stopped. On Linux the service stops at logout unless lingering is on (`loginctl enable-linger`), which `install` reports. `status` says whether it is running, and `uninstall` stops it and removes the unit while leaving the terminal daemon and its sessions running. These service commands are not available on Windows yet.
+`install` writes a LaunchAgent on macOS or a systemd user unit on Linux that runs `orca serve --supervise --no-pairing` for this profile. Paired-client updates leave that unit file and your data directory intact, while re-running `orca serve service install` rewrites the unit file—if you rerun it, pass your existing flags again and re-apply any manual unit edits, such as custom `Environment=` settings (for example `ORCA_TERMINAL_MEMORY_MAX` or `ORCA_SERVE_GPU`). The supervisor restarts the server with growing delays instead of looping on repeated failures, and waits while an update replaces the app. The service never prints a pairing link to its log — create pairings with [`orca pair`](#pair-without-restarting-the-server) or from the desktop app, or run `orca serve` in a terminal while the service is stopped. On Linux the service stops at logout unless lingering is on (`loginctl enable-linger`), which `install` reports. `status` says whether it is running, and `uninstall` stops it and removes the unit while leaving the terminal daemon and its sessions running. These service commands are not available on Windows yet.
 
 Use `orca serve --supervise` directly when another service manager or a container already restarts the process.
 
