@@ -281,7 +281,7 @@ export function installFakeServerPaneHost(
     [...host.streams].findLast(([, t]) => t === terminal)![0]
   async function announceSleep(handle: string): Promise<void> {
     const { applyHostWorkspaceRowEvent } =
-      await import('@/hooks/ipc-events/workspace-catalog/worktree-metadata-set-events')
+      await import('@/app-shell/ipc-events/workspace-catalog/worktree-metadata-set-events')
     applyHostWorkspaceRowEvent('env-1', {
       type: 'worktreeTerminalSleepState',
       worktreeId: 'wt-1',

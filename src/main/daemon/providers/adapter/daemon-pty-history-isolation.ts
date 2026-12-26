@@ -7,27 +7,29 @@ import {
   logHistoryInjection
 } from '../../../pty/history/terminal-history'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
-import { resolveWslSessionContext } from '../../pty-subprocess/wsl-session-context'
 
-/** Gives a new workspace terminal its own shell history file. */
-export function withHistoryIsolation(opts: PtySpawnOptions): PtySpawnOptions {
-  const wslContext = resolveWslSessionContext({
-    cwd: opts.cwd,
-    sessionId: opts.sessionId,
-    shellOverride: opts.shellOverride,
-    terminalWindowsWslDistro: opts.terminalWindowsWslDistro
-  })
-  if (
-    opts.attachOnly === true ||
-    (opts.sessionId !== undefined && opts.isNewSession !== true) ||
-    !opts.worktreeId ||
-    opts.historyIsolationEnabled !== true ||
-    (process.platform === 'win32' && !wslContext)
-  ) {
+export function isolatesHistory(
+  opts: PtySpawnOptions,
+  wslDistro: string | undefined
+): opts is PtySpawnOptions & { worktreeId: string } {
+  return (
+    opts.attachOnly !== true &&
+    Boolean(opts.worktreeId) &&
+    opts.historyIsolationEnabled === true &&
+    (process.platform !== 'win32' || Boolean(wslDistro))
+  )
+}
+
+/** Gives a new shell the history file of its workspace. */
+export function withHistoryIsolation(
+  opts: PtySpawnOptions,
+  wslDistro: string | undefined
+): PtySpawnOptions {
+  if (!isolatesHistory(opts, wslDistro)) {
     return opts
   }
   const env = { ...opts.env }
-  const preferredShell = wslContext
+  const preferredShell = wslDistro
     ? 'bash'
     : opts.shellOverride || env.SHELL || process.env.SHELL || '/bin/zsh'
   const shellPath = resolveUnixShellPath(preferredShell)
@@ -36,10 +38,10 @@ export function withHistoryIsolation(opts: PtySpawnOptions): PtySpawnOptions {
     opts.worktreeId,
     shellPath,
     opts.cwd ?? resolveSafePtyDefaultCwd(),
-    wslContext ? { wslDistro: wslContext.distro } : undefined
+    wslDistro ? { wslDistro } : undefined
   )
-  if (wslContext) {
-    injectWslFishHistoryEnv(env, opts.worktreeId, wslContext.distro)
+  if (wslDistro) {
+    injectWslFishHistoryEnv(env, opts.worktreeId, wslDistro)
     addWslEnvKeys(env, ['HISTFILE', 'fish_history'])
   }
   logHistoryInjection(opts.worktreeId, result)

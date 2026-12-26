@@ -6,13 +6,51 @@ import type {
   RuntimeEnvironmentSubscribeArgs
 } from '../subscriptions/runtime-environment-subscription-setup'
 import { openTeammateViewStream, refusal } from './teammate-view-channel'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { RuntimeEnvironmentStoreError } from '#shared/remote-runtime/host-store/runtime-environment-store-records'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
+import { isTeammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
+
+type ViewSubscribeArgs = RuntimeEnvironmentSubscribeArgs & { subscriptionId: string }
+
+function refuseSubscription(
+  document: DocumentDeliveryEndpoint,
+  subscriptionId: string
+): { subscriptionId: string; requestId: string } {
+  const requestId = `teammate-view:${subscriptionId}`
+  if (!document.isGone()) {
+    for (const payload of [{ type: 'response', response: refusal(requestId) }, { type: 'close' }]) {
+      document.send('runtimeEnvironments:subscriptionEvent', { subscriptionId, ...payload })
+    }
+  }
+  return { subscriptionId, requestId }
+}
+
+/** A failed stream on a view another host answers: refused as one answered here is when that server
+ *  was removed, was disconnected by the user or refuses this device, so the window leaves the view
+ *  instead of retrying it. */
+export function refuseEndedTeammateView(
+  document: DocumentDeliveryEndpoint,
+  { selector, subscriptionId }: ViewSubscribeArgs,
+  error: unknown
+): { subscriptionId: string; requestId: string } {
+  const accessEnded =
+    isRuntimeEnvironmentManuallyDisconnected(selector) ||
+    (error instanceof RuntimeEnvironmentStoreError
+      ? error.code === 'invalid_argument'
+      : error instanceof RemoteRuntimeClientError && error.code === 'unauthorized')
+  if (!isTeammateViewOwner(selector) || !accessEnded) {
+    throw error
+  }
+  return refuseSubscription(document, subscriptionId)
+}
 
 /** A window's stream on a view (`isTeammateViewSelector`). Speaks the environment
  *  subscription events the preload reads, and is kept with the window's other streams so their
  *  unsubscribe and binary sends reach it. */
 export function openTeammateViewSubscription(
   document: DocumentDeliveryEndpoint,
-  args: RuntimeEnvironmentSubscribeArgs & { subscriptionId: string },
+  args: ViewSubscribeArgs,
   fromWindow: boolean,
   retained: Map<string, RetainedRemoteRuntimeSubscription>
 ): { subscriptionId: string; requestId: string } {
@@ -51,9 +89,7 @@ export function openTeammateViewSubscription(
   )
   if (!stream) {
     lifetime.dispose()
-    send({ type: 'response', response: refusal(requestId) })
-    send({ type: 'close' })
-    return { subscriptionId, requestId }
+    return refuseSubscription(document, subscriptionId)
   }
   const close = (): void => {
     stream.close()

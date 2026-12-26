@@ -1,6 +1,17 @@
 import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import {
+  link,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import path from 'node:path'
+import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import {
   CHECKPOINT_INDEX_CONFIG,
   runCheckpointGit,
@@ -13,8 +24,6 @@ import {
   type CaptureIndexMeta
 } from './git-checkpoint-index-staleness'
 
-export type { CaptureIndexLocation }
-
 const DIRECTORY = 'orca-checkpoint-indexes'
 const IDLE_MS = 14 * 24 * 60 * 60 * 1000
 const MAX_INDEXES = 256
@@ -22,6 +31,8 @@ const LIST_MAX_BUFFER = 16 * 1024 * 1024
 const EVICT_INTERVAL_MS = 10 * 60_000
 const MAX_EVICT_ROOTS = 64
 const lastEvictByRoot = new Map<string, number>()
+/** A background pass runs outside the workspace lock, so it can meet a capture of its chat in one directory. */
+const queueByDirectory = new Map<string, Promise<void>>()
 
 function noteRootEvicted(root: string, now: number): void {
   if (lastEvictByRoot.has(root)) {
@@ -99,6 +110,11 @@ export {
   parseGitBool
 } from './git-checkpoint-capture-config'
 
+/** Without its meta file a kept index is ignored, and the next save replaces it. */
+export async function dropCaptureIndex(location: CaptureIndexLocation): Promise<void> {
+  await rm(path.join(location.directory, 'meta.json'), { force: true })
+}
+
 export async function claimCaptureIndex(input: {
   target: CheckpointGitTarget
   location: CaptureIndexLocation
@@ -110,15 +126,17 @@ export async function claimCaptureIndex(input: {
   env: NodeJS.ProcessEnv
 }): Promise<string | undefined> {
   try {
-    const metaFile = path.join(input.location.directory, 'meta.json')
-    const raw = await readFile(metaFile, 'utf8')
-    await rm(metaFile, { force: true })
-    const meta = parseCaptureIndexMeta(raw)
-    if (!meta) {
-      return undefined
-    }
-    await rename(path.join(input.location.directory, `index.${meta.tree}`), input.indexFile)
+    const { directory } = input.location
+    const meta = await runKeyedSerializedOperation(queueByDirectory, directory, async () => {
+      const kept = parseCaptureIndexMeta(await readFile(path.join(directory, 'meta.json'), 'utf8'))
+      if (kept) {
+        // Git replaces index files instead of writing into them, so the kept one outlives a capture that runs out of time.
+        await link(path.join(directory, `index.${kept.tree}`), input.indexFile)
+      }
+      return kept
+    })
     if (
+      !meta ||
       meta.scope !== input.location.scope ||
       meta.cwd !== input.location.cwd ||
       meta.fingerprint !== input.fingerprint
@@ -203,14 +221,23 @@ export async function claimCaptureIndex(input: {
   }
 }
 
-export async function saveCaptureIndex(input: {
+type SavedCaptureIndex = {
   location: CaptureIndexLocation
   indexFile: string
   tree: string
   fingerprint: string
-}): Promise<void> {
+}
+
+/** False when no reusable index was kept. */
+export const saveCaptureIndex = (input: SavedCaptureIndex): Promise<boolean> =>
+  runKeyedSerializedOperation(queueByDirectory, input.location.directory, () =>
+    replaceCaptureIndex(input)
+  )
+
+async function replaceCaptureIndex(input: SavedCaptureIndex): Promise<boolean> {
   const { directory } = input.location
   const root = path.dirname(directory)
+  let saved = false
   try {
     const existed = await stat(directory).then(
       () => true,
@@ -233,6 +260,7 @@ export async function saveCaptureIndex(input: {
       'utf8'
     )
     await rename(`${metaFile}.tmp`, metaFile)
+    saved = true
     const dirEntries = await readdir(directory)
     await Promise.all(
       dirEntries
@@ -241,7 +269,7 @@ export async function saveCaptureIndex(input: {
     )
     const now = Date.now()
     if (existed && now - (lastEvictByRoot.get(root) ?? 0) < EVICT_INTERVAL_MS) {
-      return
+      return saved
     }
     noteRootEvicted(root, now)
     const rootEntries = (await readdir(root)).filter(
@@ -270,4 +298,5 @@ export async function saveCaptureIndex(input: {
   } finally {
     await rm(input.indexFile, { force: true }).catch(() => {})
   }
+  return saved
 }
