@@ -16,7 +16,7 @@ export function listedBrowserTabsByPageId(
     worktreeId,
     includeEngineTabs: windowOwns(list),
     liveTabs: browser.agentBrowserBridge?.tabList?.(worktreeId).tabs ?? [],
-    clientPages: getRuntimeBrowserPageRegistry(host.service).everyPage(list),
+    clientPages: getRuntimeBrowserPageRegistry(host.key).everyPage(list),
     unstartedTabs: browser.serveBrowserTabs.listUnstarted(worktreeId),
     readEngineTabs
   })

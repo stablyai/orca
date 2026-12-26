@@ -18,6 +18,7 @@ import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'
 import type { TerminalOutput } from '../../terminal/output/terminal-output-contract'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
 import type { WorktreeSleepResumeCapturer } from '../../terminal/stop/worktree-sleep-resume-capture'
+import type { MainSurfaces } from '../../terminal/surface/main-surfaces-contract'
 import type { RuntimeWindow } from '../../window-ownership/runtime-window-contract'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
 import type { RuntimeWorkspaces } from '../../workspaces/runtime-workspaces-contract'
@@ -56,6 +57,7 @@ export type AgentResume = {
 }
 
 export type AgentResumeDeps = {
+  mainSurfaces: MainSurfaces
   window: RuntimeWindow
   host: RuntimeHost
   orchestration: RuntimeOrchestration
@@ -76,6 +78,7 @@ export type AgentResumeDeps = {
 
 /** What the runtime service offers its callers from here. */
 export const AGENT_RESUME_API = [
+  'agentSessionResumeClaims',
   'assertAgentSleepAdmitted',
   'forgetHookStatusResume',
   'forgetRefusedSavedResume',
@@ -90,10 +93,11 @@ export const AGENT_RESUME_API = [
   'resumeSleptPane',
   'resumeSleptWorkspaceAgents',
   'retireExitedPaneResume',
-  'retireStrandedSleepRecord',
+  'retireStrandedSleepRecords',
   'retrySleptMailboxWakes',
   'shutdownReconnectFactsFor',
   'sleptAgentHandleForPane',
+  'sleptAgentWakes',
   'sleptAgents',
   'wakeRecordsForWorktree',
   'wakeSleptAgentHandle',

@@ -3,14 +3,13 @@ import {
   TerminalIdentityReadContext
 } from '../query/terminal-identity-read-context'
 import type { TerminalIdentitySource } from '../identity/terminal-identity-source'
-import { captureMainSurfacesPtysForPane } from '../surface/main-terminal-surfaces'
 import type { PaneTerminals } from './pane-terminals'
 import type { TerminalRecordsDeps } from './terminal-records-contract'
 
 /** Opens a read of many terminals that captures the records once instead of asking per terminal. */
 export class TerminalIdentityReads {
   constructor(
-    private readonly deps: Pick<TerminalRecordsDeps, 'host' | 'orchestration'>,
+    private readonly deps: Pick<TerminalRecordsDeps, 'mainSurfaces' | 'orchestration'>,
     private readonly identity: TerminalIdentitySource,
     private readonly panes: PaneTerminals
   ) {}
@@ -32,7 +31,7 @@ export class TerminalIdentityReads {
       ptys: this.identity.ptys,
       capturePaneOf: () => this.panes.captureReader(),
       leavesForId: (id: string) => this.identity.paneCandidates.leavesForId(id),
-      capturePtysForPane: () => captureMainSurfacesPtysForPane(this.deps.host.service)
+      capturePtysForPane: () => this.deps.mainSurfaces.capturePtysForPane()
     }
   }
 }

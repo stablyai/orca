@@ -12,6 +12,7 @@ import type { SavedSessions } from '../../workspaces/session-hosts/saved-session
 import type { PtyHost } from '../lifecycle/pty-host-contract'
 import type { PtyRegistry } from '../lifecycle/pty-registry-contract'
 import type { TerminalRecords } from '../records/terminal-records-contract'
+import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import type { MobileTerminalCreates } from './mobile-terminal-creates'
 import type { OwnedMobileTerminals } from './owned-mobile-terminals'
 import type { TerminalLaunches } from './terminal-launches-contract'
@@ -27,6 +28,7 @@ export type MobileTerminals = {
 }
 
 export type MobileTerminalsDeps = {
+  mainSurfaces: MainSurfaces
   window: RuntimeWindow
   host: RuntimeHost
   records: TerminalRecords
