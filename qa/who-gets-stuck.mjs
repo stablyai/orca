@@ -1,0 +1,51 @@
+// Which ways lead to a terminal that does not take keys: host added by the real dialog or by the direct call (new profile, used distro), ordinary restarts, an update. Real keys only, nothing sent past the window. No agent involved
+import * as q from './lib.mjs'
+import { app } from './repoint.mjs'
+import { hostProject, answers, onlyRealKeys, connection, ready } from './bridge-drop.mjs'
+const { step, log, js, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, short = (x, n = 1200) => JSON.stringify(x)?.slice(0, n), up = () => q.running().split(',').includes('qarun'), OLDROOT = 'D:\\a\\v322', NEWROOT = q.root
+const envs = () => js(`return (g().runtimeEnvironments??[]).map(e=>e.id)`).catch(String), all = []; let started = 0
+const note = async (t) => log(`HOST LIST IN THE WINDOW ${t}, ${Date.now() - started} ms after the app was up: ${short(await envs())}`)
+const press = async (sel) => { let c; for (let i = 0; i < 20; i++) { c = await q.click(q.rect(sel)); if (/clicked/.test(String(c))) break; await sleep(400) } return c }
+/** Settings, Add WSL distro, choose, Add: clicks only */
+async function byDialog() {
+  await js(`await g().updateSettings({experimentalWslHosts:true});await zz(1500);g().openSettingsPage();g().openSettingsTarget({pane:'servers',repoId:null,sectionId:'wsl-hosts'});await zz(1500);return 1`)
+  const o = [await press(`[...document.querySelectorAll('[data-settings-section="wsl-hosts"] button')].find(b=>/^Add WSL distro$/.test(b.innerText.trim())&&!b.disabled)`), await press(`document.querySelector('#add-wsl-distro:not([disabled])')`), await press(`[...document.querySelectorAll('[role=option]')].find(e=>/^qarun/.test(e.innerText.trim()))`)]; await sleep(500)
+  const t = Date.now(), add = `[...document.querySelectorAll('[role=dialog] button')].filter(b=>/^Add( |$)/.test(b.innerText.trim())&&!b.disabled).pop()`; o.push(await press(add)); await sleep(1500); if (await js(`return !!${add}`)) { log('first press on Add did nothing, pressed again'); o.push(await press(add)) }
+  if (!await ready(120)) { await q.shot('dialog-failed'); throw new Error('SETUP: the dialog did not add the host ' + short(o)) } const ms = Date.now() - t; await js(`for(let i=0;i<40&&document.querySelector('#add-wsl-distro');i++)await zz(250);return 1`); await q.leaveSettings(); return { ms, clicks: o }
+}
+const newTab = async () => { const W = await q.win(); await W.press('t', 84, 2); W.close(); await sleep(6000) }
+/** the terminal on screen now, then a new one beside it */
+async function check(name) {
+  let on = true; const every = (async () => { while (on) { await note('while typing'); await sleep(5000) } })(), t = Date.now() - started, a = await answers(1); on = false; await every; await connection(`${name}, after typing`); await q.shot(name.replace(/\W+/g, '-')); let later = null
+  if (!a) { await sleep(60000); await q.shot(`${name.replace(/\W+/g, '-')}-60s-later`); later = await answers(1) }
+  await newTab(); const b = await answers(1); all.push([name, a, b]); log(`RESULT ${name}: typing began ${t} ms after the app was up; the terminal answers ${a}${later === null ? '' : `, a minute later ${later}`}; a new terminal answers ${b}`)
+}
+const close = async () => { await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); await sleep(4000) }
+const start = async (tag) => { const r = await step('start app again', () => q.startApp(tag, OFF)); started = Date.now(); if (!/page up/.test(String(r))) throw new Error('SETUP: Orca did not start') }
+const hook = (add) => ({ add: () => { started = Date.now(); return add() }, note })
+const cases = {
+  /** new profiles on a distro whose server an earlier Orca used */
+  async added(tag, w, how, n) {
+    await hostProject(tag, w); if (!await answers()) throw new Error('SETUP: the first terminal does not answer')
+    for (let i = 1; i <= n; i++) { await close(); q.hold('qarun'); await hostProject(`${tag}n${i}`, `${w}n${i}`, hook(how === 'dialog' ? byDialog : () => q.addHost('qarun'))); await check(`new profile ${i}, host added by ${how === 'dialog' ? 'the dialog' : 'a direct call'}`) }
+  },
+  async restarts(tag, w, quits, kills, stops) {
+    await hostProject(tag, w); if (!await answers()) throw new Error('SETUP: the first terminal does not answer')
+    for (let i = 1; i <= quits; i++) { await close(); q.hold('qarun'); await start(tag); await check(`restart after a normal quit ${i}`) }
+    for (let i = 1; i <= kills; i++) { log('ended by force ' + String(await q.killApp()).slice(0, 80)); await sleep(5000); q.hold('qarun'); await start(tag); await check(`restart after a forced end ${i}`) }
+    for (let i = 1; i <= stops; i++) {
+      await close(); for (let k = 0; k < 4; k++) { await step('stop the distro, 20 s', () => q.stopDistro('qarun')); if (!up()) break } if (up()) throw new Error('SETUP: the distro does not stay stopped')
+      await start(tag); await sleep(5000); log(`distro running before Start ${up()}`); await q.shot(`stopped-${i}`); const c = await press(`[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/^Start$/.test(b.innerText.trim())).sort((a,b)=>a.getBoundingClientRect().x-b.getBoundingClientRect().x)[0]`), t = Date.now(); log('Start ' + c); if (!/clicked/.test(String(c))) { log(`SETUP: no Start button in stop ${i}`); continue }
+      let ran = null, gone = null; while (Date.now() - t < 60000 && (ran === null || gone === null)) { if (ran === null && up()) ran = Date.now() - t; if (!await js(`return /is stopped|Connecting to/.test([...document.querySelectorAll('.xterm')].map(e=>e.closest('[data-pane-id],[data-leaf-id]')?.innerText??e.parentElement?.parentElement?.parentElement?.innerText??'').join(' '))||[...document.querySelectorAll('button')].some(b=>b.offsetParent&&/^Start$/.test(b.innerText.trim()))`)) gone ??= Date.now() - t; await sleep(300) }
+      log(`RESULT stopped ${i}: after Start the distro ran at ${ran} ms, the card was gone at ${gone} ms`); await check(`distro stopped, Start pressed ${i}`)
+    }
+  },
+  /** the released v1.4.323 first, then this build on the same profile; the distro keeps running */
+  async update(tag, w, n) {
+    for (let i = 1; i <= n; i++) {
+      q.setRoot(OLDROOT); const t = `${tag}u${i}`, made = await hostProject(t, `${w}u${i}`, hook(byDialog)); log(`v1.4.323 terminal answers ${await answers()} ${short(made)}`); await close(); q.hold('qarun')
+      q.setRoot(NEWROOT); await start(t); await check(`update ${i}, first start of the new build`); await close(); q.hold('qarun'); await start(t); await check(`update ${i}, second start of the new build`); await close(); q.hold('qarun')
+    }
+  }
+}
+export async function run(...list) { app(); onlyRealKeys(); let i = 0; for (const [n, ...a] of list) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; log(`##### ${n} ${a}`); try { await cases[n]('gs' + id, 'g' + id, ...a) } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } try { await q.killApp() } catch {} } log(`RESULT all [name, terminal, new terminal]: ${short(all, 4000)}`); process.exit(0) }
