@@ -44,13 +44,13 @@ export function wakeChatWorkerAfterBackgroundExit(
     .slice(0, 24)}`
   const to = `dispatch:${dispatch.id}`
   // Mail already waiting (an `orca-bg-wake` WAKE, say) starts that turn by itself.
-  if (db.getMessageById(id) || db.hasUnreadMessages(to)) {
+  if (db.inbox.getMessageById(id) || db.inbox.hasUnreadMessages(to)) {
     return
   }
   const commands = wait.commands?.length
     ? `\n\n${wait.commands.map((command) => `- ${command}`).join('\n')}`
     : ''
-  const message = db.insertMessage({
+  const message = db.messages.insertMessage({
     id,
     from: BACKGROUND_WAKE_SENDER,
     to,

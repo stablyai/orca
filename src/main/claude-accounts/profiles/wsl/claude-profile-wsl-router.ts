@@ -60,22 +60,27 @@ export class ClaudeWslProfileRouter {
       )
   }
 
-  /** Startup must not boot stopped distros, nor one a list still names while it stops. */
-  async runningDistros(): Promise<string[]> {
+  /** Distros with an account; one a list still names while it stops counts as stopped. */
+  async accountDistros(): Promise<{ distro: string; running: boolean }[]> {
+    const distros = new Map<string, string>()
+    for (const { managedAuthRuntime, wslDistro } of this.args.getSettings().claudeManagedAccounts) {
+      const distro = managedAuthRuntime === 'wsl' && wslDistro?.trim()
+      if (distro) {
+        distros.set(getClaudeWslSelectionKey(distro), distro)
+      }
+    }
     // No WSL account means nothing to publish: skip the `wsl.exe` list (#28000).
-    if (
-      !this.args.getSettings().claudeManagedAccounts.some((a) => a.managedAuthRuntime === 'wsl')
-    ) {
+    if (distros.size === 0) {
       return []
     }
-    const running = await listRunningWslDistrosAsync({ requireConfirmed: true })
-    const withAccounts = running.filter((distro) => this.accountIn(distro))
-    const settled = await Promise.all(
-      withAccounts.map(async (distro) =>
-        (await blockedWslDistroForPath('', distro)) ? null : distro
-      )
+    const listed = await listRunningWslDistrosAsync({ requireConfirmed: true }).catch(() => [])
+    const running = new Set(listed.map(getClaudeWslSelectionKey))
+    return Promise.all(
+      [...distros].map(async ([key, distro]) => ({
+        distro,
+        running: running.has(key) && !(await blockedWslDistroForPath('', distro))
+      }))
     )
-    return settled.filter((distro): distro is string => distro !== null)
   }
 
   private async resolve(distro: string, action: 'use' | 'publish' | 'remove' = 'use') {

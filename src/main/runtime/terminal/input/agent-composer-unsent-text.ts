@@ -34,6 +34,18 @@ export function agentComposerHoldsUnsentText(
   )
 }
 
+/** `agentComposerHoldsUnsentText` for a refusal with no time limit: text right of the cursor may be
+ *  a suggestion, which NO_COLOR paints without its dim. */
+export function agentComposerHoldsTextAtCursor(
+  context: TerminalCursorContext | null,
+  agent: TerminalAgent | null
+): boolean {
+  return agentComposerHoldsUnsentText(
+    context && { ...context, afterCursor: '', rawAfterCursor: '' },
+    agent
+  )
+}
+
 /** `agentComposerHoldsUnsentText` for a provider snapshot, which has no live cursor context; null when it can't tell. */
 export function providerScreenHoldsUnsentText(
   screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'composerDraft'> | null,

@@ -2,7 +2,7 @@
 // placement of it. Decided from facts no window or terminal state can race: the caller's scope, a
 // teammate terminal's id, a worker's own Run, a chat's stamp. Never worked out from what is around.
 import type { Bot } from '../../../shared/bot-types'
-import { botHomeKey } from '../../../shared/bots/bot-home-of'
+import { botHomeKey } from '../../../shared/bots/chats/bot-home-of'
 import type { PersonWorkspaceRef } from '../../../shared/workspace/identity/person-workspace-key'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { DispatchCreator } from '../../runtime/orchestration/db/dispatch-depth'
@@ -47,7 +47,7 @@ export function dispatchStarterOf(
     // A worker's terminal (anywhere, kept open after its Run) does its Run's starter's work.
     const run = sources
       .getOrchestrationDb()
-      .getLatestDispatchForTerminal(creator.handle, creator.paneKey)
+      .dispatchLookup.getLatestDispatchForTerminal(creator.handle, creator.paneKey)
     if (run && !creator.orcaSessionId) {
       return runStarter(run)
     }
