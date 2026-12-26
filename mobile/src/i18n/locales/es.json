@@ -710,7 +710,7 @@
       "compactionTokensAfter": "ahora {{after}} tokens",
       "idleCompaction": "Contexto compactado en inactividad",
       "automaticSwitchMoved": "Movido a {{account}}",
-      "automaticSwitchOnwardMoved": "{{from}} no tiene sesión iniciada. Se cambió a {{to}}",
+      "automaticSwitchOnwardMoved": "{{from}} tiene la sesión cerrada. Se cambió a {{to}}",
       "permissionNextMessage": "{{mode}} se aplica a partir de tu próximo mensaje. Detén esta respuesta para aplicarlo ahora.",
       "permissionOwnNextMessage": "La configuración de {{agent}} se aplica a partir de tu próximo mensaje. Detén esta respuesta para aplicarla ahora.",
       "codexModelRerouted": "Codex cambió de modelo: {{from}} → {{to}}.",

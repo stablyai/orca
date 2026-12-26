@@ -131,7 +131,7 @@ export function NativeChatAutomaticSwitchRow({
         })
       : t(
           'components.native-chat.notices.automaticSwitchOnwardMoved',
-          "{{from}} isn't signed in. Switched to {{to}}",
+          '{{from}} is signed out. Switched to {{to}}',
           { from: look.from, to: look.to }
         )
   return <NativeChatAutomaticSwitchDivider label={label} />

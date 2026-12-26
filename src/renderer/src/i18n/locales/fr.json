@@ -23881,7 +23881,7 @@
         "changedInChat": "Modifié dans ce chat · {{when}}",
         "changedAt": "Modifié · {{when}}",
         "automaticSwitchMoved": "Basculé sur {{account}}",
-        "automaticSwitchOnwardMoved": "{{from}} n’est pas connecté. Basculé sur {{to}}",
+        "automaticSwitchOnwardMoved": "{{from}} est déconnecté. Basculé sur {{to}}",
         "permissionNextMessage": "{{mode}} s’appliquera à partir de votre prochain message. Arrêtez cette réponse pour l’appliquer maintenant.",
         "permissionOwnNextMessage": "Les paramètres de {{agent}} s’appliqueront à partir de votre prochain message. Arrêtez cette réponse pour les appliquer maintenant.",
         "codexModelRerouted": "Codex a changé de modèle : {{from}} → {{to}}."
@@ -24993,10 +24993,10 @@
         "signedInNextAccount": "Connecté. Votre prochain message utilisera le compte « {{nextAccount}} ».",
         "notSent": "Non envoyé : {{agent}} n’est pas connecté.",
         "notSignedIn": "{{agent}} n’est pas connecté.",
-        "notSignedInOnAccount": "{{agent}} n’est pas connecté au compte « {{account}} ».",
-        "notSignedInNextAccount": "{{agent}} n’est pas connecté au compte « {{account}} ». Votre prochain message utilisera le compte « {{nextAccount}} ».",
+        "notSignedInOnAccount": "{{account}} est déconnecté.",
+        "notSignedInNextAccount": "{{account}} est déconnecté. Votre prochain message utilisera le compte « {{nextAccount}} ».",
         "notSignedInOnHost": "{{agent}} n’est pas connecté sur {{host}}.",
-        "switchedAccountNotSignedIn": "Orca a basculé cette conversation sur le compte « {{account}} », qui n’est pas connecté.",
+        "switchedAccountNotSignedIn": "Orca a basculé cette conversation sur le compte « {{account}} », qui est déconnecté.",
         "opensAntigravitySettings": "Ouvre Paramètres → Comptes → Antigravity",
         "signIn": "Se connecter",
         "signsInClaudeAccount": "Connecte ce compte Claude",
@@ -29032,8 +29032,8 @@
       "notSignedIn": "{{agent}} n’a plus de quota. Vos autres comptes doivent être reconnectés avant qu’Orca puisse basculer.",
       "couldNotCheck": "Impossible de vérifier les autres comptes {{agent}} ; ce chat reste donc sur celui-ci.",
       "historyCannotMove": "{{agent}} n’a plus de quota, mais ce chat ne peut pas continuer sur un autre compte. Démarrez un nouveau chat pour en utiliser un.",
-      "onwardMoved": "Vous n’êtes pas connecté à {{from}}. Basculé sur {{to}}.",
-      "onwardStopped": "Vous n’êtes pas connecté à {{from}} et aucun autre compte {{agent}} n’est prêt. Connectez-vous à {{from}} pour continuer.",
+      "onwardMoved": "{{from}} est déconnecté. Basculé sur {{to}}.",
+      "onwardStopped": "{{from}} est déconnecté et aucun autre compte {{agent}} n’est prêt. Connectez-vous à {{from}} pour continuer.",
       "staysOnProfile": "Ce chat reste sur {{from}}. Les nouveaux chats utilisent {{to}}."
     },
     "automaticSwitch": {

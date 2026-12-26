@@ -644,7 +644,7 @@
       "compactionTokensAfter": "现 {{after}} 个 token",
       "idleCompaction": "空闲时已压缩上下文",
       "automaticSwitchMoved": "已切换至 {{account}}",
-      "automaticSwitchOnwardMoved": "{{from}} 未登录。已切换至 {{to}}",
+      "automaticSwitchOnwardMoved": "{{from}} 已退出登录。已切换至 {{to}}",
       "permissionNextMessage": "{{mode}} 将从你的下一条消息开始生效。停止当前回复即可立即应用。",
       "permissionOwnNextMessage": "{{agent}} 设置将从你的下一条消息开始生效。停止当前回复即可立即应用。",
       "codexModelRerouted": "Codex 已切换模型：{{from}} → {{to}}。",

@@ -1057,7 +1057,7 @@
       "compactionTokensAfter": "현재 {{after}} 토큰",
       "idleCompaction": "유휴 중 컨텍스트 압축됨",
       "automaticSwitchMoved": "{{account}}(으)로 이동됨",
-      "automaticSwitchOnwardMoved": "{{from}}에 로그인되어 있지 않습니다. {{to}}(으)로 전환됨",
+      "automaticSwitchOnwardMoved": "{{from}} 계정이 로그아웃되었습니다. {{to}}(으)로 전환됨",
       "permissionNextMessage": "{{mode}}은(는) 다음 메시지부터 적용됩니다. 지금 적용하려면 이 응답을 중지하세요.",
       "permissionOwnNextMessage": "{{agent}} 설정은 다음 메시지부터 적용됩니다. 지금 적용하려면 이 응답을 중지하세요.",
       "codexModelRerouted": "Codex가 모델을 전환했습니다: {{from}} → {{to}}.",
