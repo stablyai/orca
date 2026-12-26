@@ -3,6 +3,7 @@
  * @license MIT
  */
 
+import type { GroundRunHandler } from '../fast/FastPath';
 import { IDisposable, IParams, ParamsArray } from '../Types';
 import { ParserState } from './Constants';
 
@@ -145,6 +146,7 @@ export type PrintFallbackHandlerType = PrintHandlerType;
  * EscapeSequenceParser interface.
  */
 export interface IEscapeSequenceParser extends IDisposable {
+  groundRun?: GroundRunHandler;
   /**
    * Preceding grapheme-join-state.
    * Used for joining grapheme clusters across calls to `print`.

@@ -92,7 +92,8 @@ async function historySessionPath(
     {
       additionalCodexSessionsDirs: configuredAdditionalCodexHomePaths().map((home) =>
         join(home, 'sessions')
-      )
+      ),
+      includeArchivedCodex: true
     },
     wslHome ? [wslHome] : []
   )

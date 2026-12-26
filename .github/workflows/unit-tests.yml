@@ -15,13 +15,9 @@ on:
         type: string
 
       shards:
-        description: JSON array of shard assignments, produced by unit-plan.yml.
+        description: JSON array of shard assignments, produced by ci-unit-matrix.mjs.
         required: true
         type: string
-      download_selection_plan:
-        description: Download an applied selection plan; full runs discover and shard the entire inventory.
-        default: true
-        type: boolean
 
       module_cache:
         description: Transform cache policy (off, job only, shared, cold producer, or warm restore).
@@ -107,7 +103,7 @@ jobs:
 
       - name: Restore common Vitest transforms
         id: shared-transforms
-        if: inputs.module_cache == 'shared' && !inputs.download_selection_plan
+        if: inputs.module_cache == 'shared'
         background: true
         continue-on-error: true
         uses: ./.github/actions/prepare-unit-transforms
@@ -155,23 +151,13 @@ jobs:
           ORCA_UNIT_CACHE_MODE: ${{ inputs.module_cache }}
         run: node config/scripts/ci/unit-cache/ci-unit-module-cache.mjs prepare
 
-      - uses: actions/download-artifact@v8
-        if: inputs.download_selection_plan
-        continue-on-error: true
-        with:
-          name: unit-selection-attempt-${{ github.run_attempt }}
-          path: ci-shards/
-
       # Prime the existing checkout-local SQLite scan while Electron extracts.
-      - name: Record full unit discovery and prepare worker routing
+      - name: Prepare worker routing
         if: inputs.phase_diagnostics
         continue-on-error: true
         run: >-
           node --input-type=module -e '
-          import { discoverUnitFiles } from "./config/scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs";
-          import { writeAssignment } from "./config/scripts/ci/sharding/ci-shard-assignment.mjs";
           import { findSqliteRuntimeTests } from "./config/scripts/test-runtime/sqlite-admission/vitest-sqlite-runtime-scan.mjs";
-          writeAssignment("ci-shards/unit-discovery.json", { files: discoverUnitFiles() });
           findSqliteRuntimeTests();'
 
       - wait: [electron-install, shared-transforms]

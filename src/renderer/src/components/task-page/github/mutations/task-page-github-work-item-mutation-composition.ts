@@ -20,14 +20,14 @@ import {
   setSoftHiddenItemKeys,
   setStickyHideEntry,
   updateSoftHiddenItemKey
-} from './task-page-github-work-item-mutation-registry'
-import { getLastConfirmedClientValue } from './task-page-github-confirmed-client-values'
-import { taskPageGitHubItemKey } from './task-page-github-work-item-mutation-keys'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
+import { getLastConfirmedClientValue } from '@/store/github/task-records/task-page-github-confirmed-client-values'
+import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type {
   PendingListOp,
   PendingOp,
   TaskPageGitHubListFamily
-} from './task-page-github-work-item-registry-types'
+} from '@/store/github/task-records/task-page-github-work-item-registry-types'
 
 export function freezeTaskPageGitHubUsers(
   users: readonly GitHubAssignableUser[]

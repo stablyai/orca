@@ -34,12 +34,14 @@ import {
   orcadSlotDir,
   resolveOrcadSlotIdentity,
   slotProvenStopped,
-  stopOrcadSlot,
-  stopOrcadSlotKillingStuckBun,
-  ORCAD_SLOT_STOP_WAIT_SECONDS,
   type OrcadSlotIdentity,
   type OrcadSlotOptions
 } from './orcad-recovery-slot'
+import {
+  ORCAD_SLOT_STOP_WAIT_SECONDS,
+  stopOrcadSlot,
+  stopOrcadSlotKillingStuckBun
+} from './orcad-slot-stop'
 import {
   recoverOrcadIncumbent,
   type OrcadIncumbentRecoveryOptions

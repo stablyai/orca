@@ -1,6 +1,6 @@
 // Delete bot…, from the sidebar row's menu and from the bot's settings: the same confirm and the same delete.
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { deleteFolderWorkspaceUnlessUnsaved } from '@/components/sidebar/workspace-actions/deletion/folder-workspace-delete'
 import { useTranslate } from '@/i18n/use-translate'
 import { deleteBot } from '@/lib/bot-catalog'

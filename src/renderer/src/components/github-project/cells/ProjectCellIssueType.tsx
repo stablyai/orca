@@ -17,8 +17,7 @@ import type {
   GitHubProjectRow
 } from '../../../../../shared/github/projects/project-types'
 import { chipStyle, colorHex, singleSelectChipColors } from './project-cell-chip-colors'
-
-const subscribeToNothing = () => () => {}
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export function ProjectIssueTypeCell({
   row,

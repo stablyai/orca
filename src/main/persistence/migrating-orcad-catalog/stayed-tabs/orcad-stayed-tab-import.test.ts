@@ -285,6 +285,131 @@ it('leaves out unsaved text and rows it can not hold, names them, and takes the 
   })
 })
 
+it('takes every tab when the host uses the id of their group in another workspace', () => {
+  const other = 'app::/home/dev/app'
+  host = open({
+    tabGroups: { [other]: [{ id: 'g1', worktreeId: other, activeTabId: null, tabOrder: [] }] }
+  })
+  expect(host.parts.orcadStayedTabs.importStayedTabs(request)).toEqual(TAKEN)
+  const { unifiedTabs, tabGroups, tabGroupLayouts, activeGroupIdByWorktree } =
+    host.getWorkspaceSession()
+  const groupId = tabGroups?.[ID]?.[0]?.id
+  expect(groupId).toEqual(expect.not.stringMatching(/^g1$/))
+  expect(tabGroups?.[ID]).toHaveLength(1)
+  expect(tabGroups?.[ID]?.[0]?.tabOrder).toEqual(tabIds())
+  expect(tabGroups?.[other]?.map(({ id }) => id)).toEqual(['g1'])
+  expect(unifiedTabs?.[ID]?.map((tab) => tab.groupId)).toEqual([groupId, groupId, groupId])
+  expect(tabGroupLayouts?.[ID]).toEqual({ type: 'leaf', groupId })
+  expect(activeGroupIdByWorktree?.[ID]).toBe(groupId)
+})
+
+it('takes a tab group that was saved twice as one', () => {
+  const [group] = stayed.tabGroups![ID]!
+  const [shell, ...files] = group!.tabOrder
+  const tabGroups = {
+    [ID]: [
+      { ...group!, tabOrder: [shell!] },
+      { ...group!, tabOrder: files }
+    ]
+  }
+  const session = { ...stayed, tabGroups }
+  expect(host.parts.orcadStayedTabs.importStayedTabs({ ...request, session })).toEqual(TAKEN)
+  expect(host.getWorkspaceSession().tabGroups?.[ID]).toMatchObject([
+    { id: 'g1', tabOrder: group!.tabOrder }
+  ])
+})
+
+it.each([
+  ['with its own row', {}],
+  ['that only the tab bar has', { tabsByWorktree: {} }]
+])('leaves out a terminal %s whose id has another record on the host', (_name, sent) => {
+  const layout = stayed.terminalLayoutsByTabId.shell!
+  const onHost = { ...layout, titlesByLeafId: { [LEAF]: 'host' } }
+  host = open({ terminalLayoutsByTabId: { shell: onHost } })
+  const session = { ...stayed, ...sent }
+  expect(host.parts.orcadStayedTabs.importStayedTabs({ ...request, session })).toEqual({
+    state: 'imported',
+    notTaken: [{ kind: 'terminal', id: 'shell', reason: 'invalid' }]
+  })
+  expect(tabIds()).toEqual([file('a.txt').filePath, file('b.txt').filePath])
+  expect(host.getWorkspaceSession().terminalLayoutsByTabId.shell).toMatchObject(onHost)
+})
+
+it("takes the rest when another workspace's tab bar has the id of a terminal only this bar has", () => {
+  const other = 'app::/home/dev/app'
+  const [shell] = stayed.unifiedTabs![ID]!
+  const onHost = { ...shell!, worktreeId: other, groupId: 'theirs' }
+  host = open({
+    unifiedTabs: { [other]: [onHost] },
+    tabGroups: {
+      [other]: [{ id: 'theirs', worktreeId: other, activeTabId: 'shell', tabOrder: ['shell'] }]
+    }
+  })
+  const session = { ...stayed, tabsByWorktree: {} }
+  expect(host.parts.orcadStayedTabs.importStayedTabs({ ...request, session })).toEqual({
+    state: 'imported',
+    notTaken: [{ kind: 'terminal', id: 'shell', reason: 'invalid' }]
+  })
+  expect(tabIds()).toEqual([file('a.txt').filePath, file('b.txt').filePath])
+  // With the id free, the terminal comes with its panes.
+  host = open()
+  expect(host.parts.orcadStayedTabs.importStayedTabs({ ...request, session })).toEqual(TAKEN)
+  expect(host.getWorkspaceSession().terminalLayoutsByTabId.shell?.activeLeafId).toBe(LEAF)
+})
+
+it('leaves out a browser tab whose id has other pages on the host', () => {
+  const { activePageId: _active, pageIds: _pages, ...shown } = browserTab('page')
+  const page = { ...shown, workspaceId: 'web' }
+  host = open({ browserPagesByWorkspace: { web: [page] } })
+  expect(host.parts.orcadStayedTabs.importStayedTabs(request)).toEqual({
+    state: 'imported',
+    notTaken: [{ kind: 'browser', id: 'web', reason: 'invalid' }]
+  })
+  expect(tabIds()).toHaveLength(3)
+  expect(host.getWorkspaceSession().browserPagesByWorkspace?.web).toHaveLength(1)
+})
+
+it('leaves out a terminal whose old pane record is a pane of another terminal', () => {
+  const pane = '22222222-2222-4222-8222-222222222222'
+  const layout = stayed.terminalLayoutsByTabId.shell!
+  host = open({
+    tabsByWorktree: { 'app::/home/dev/app': [{ ...terminalTab, id: 'other', ptyId: 'p' }] },
+    terminalLayoutsByTabId: {
+      other: { root: { type: 'leaf', leafId: pane }, activeLeafId: pane, expandedLeafId: null }
+    }
+  })
+  const session = {
+    ...stayed,
+    terminalLayoutsByTabId: { shell: { ...layout, titlesByLeafId: { [pane]: 'old' } } }
+  }
+  expect(host.parts.orcadStayedTabs.importStayedTabs({ ...request, session }).notTaken).toEqual([
+    { kind: 'terminal', id: 'shell', reason: 'invalid' }
+  ])
+})
+
+it('leaves out a terminal that names one pane twice', () => {
+  const pane = { type: 'leaf' as const, leafId: LEAF }
+  const root = { type: 'split' as const, direction: 'vertical' as const, first: pane, second: pane }
+  const layout = { ...stayed.terminalLayoutsByTabId.shell!, root }
+  const session = { ...stayed, terminalLayoutsByTabId: { shell: layout } }
+  expect(host.parts.orcadStayedTabs.importStayedTabs({ ...request, session }).notTaken).toEqual([
+    { kind: 'terminal', id: 'shell', reason: 'invalid' }
+  ])
+})
+
+it('holds back a terminal the workspace itself still shows, so it can come later', () => {
+  const layout = { ...stayed.terminalLayoutsByTabId.shell!, titlesByLeafId: { [LEAF]: 'host' } }
+  host = open({
+    tabsByWorktree: { [ID]: [{ ...terminalTab, ptyId: 'p' }] },
+    terminalLayoutsByTabId: { shell: layout }
+  })
+  expect(host.parts.orcadStayedTabs.importStayedTabs(request).notTaken).toContainEqual({
+    kind: 'terminal',
+    id: 'shell',
+    reason: 'has-own-tabs'
+  })
+})
+
 it("keeps the host's own view of a file, and names a terminal only the tab bar has", () => {
   const path = file('a.txt').filePath
   host = open({ markdownFrontmatterVisible: { [path]: true } })

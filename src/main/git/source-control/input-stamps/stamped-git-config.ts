@@ -51,6 +51,7 @@ type SharedRepoConfig = {
   values: ReadonlyMap<StampedGitConfigKey, string>
   diffTextconvDrivers: ReadonlySet<string>
   hasBlameIgnoreRevsFile: boolean
+  hasSubmodules: boolean
   sharedFiles: readonly string[]
   stamp: WorktreeDiffStamp
   atMs: number
@@ -269,6 +270,7 @@ async function readUncachedConfig(
     values,
     diffTextconvDrivers,
     hasBlameIgnoreRevsFile,
+    hasSubmodules,
     inputFiles,
     originFiles,
     conditionalIncludeTargets,
@@ -311,6 +313,7 @@ async function readUncachedConfig(
       values,
       diffTextconvDrivers,
       hasBlameIgnoreRevsFile,
+      hasSubmodules,
       sharedFiles: sharedStampedFiles,
       stamp: sharedStampBefore,
       atMs

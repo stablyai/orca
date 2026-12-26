@@ -2,7 +2,7 @@ import { useAppStore } from '@/store'
 import { unfoldProjectsSectionForReveal } from './reveal-ancestors'
 import { clearSidebarListPointerFocus } from './list-pointer-focus'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
-import { activePaneIsCoveredByNativeChat } from '@/components/terminal-pane/chat/native-chat-covered-pane'
+import { activePaneIsCoveredByNativeChat } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
 import {
   findRegisteredTerminalTab,
   focusRuntimeTerminalSurface

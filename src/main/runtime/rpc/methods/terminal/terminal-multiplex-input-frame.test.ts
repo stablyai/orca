@@ -4,12 +4,14 @@ import {
   TerminalStreamOpcode,
   decodeTerminalStreamFrame,
   encodeTerminalStreamFrame,
+  encodeTerminalStreamJson,
   encodeTerminalStreamText
 } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
 import { RuntimeTerminalWriter } from '../../../terminal/input/runtime-terminal-writer'
 import { TerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import { handleMultiplexInputFrame } from './terminal-multiplex-input-frame'
+import { installMultiplexSlotFrames } from './terminal-multiplex-slot-frames'
 import type { TerminalMultiplexStream, TerminalViewportClient } from './terminal-stream-types'
 
 afterEach(() => {
@@ -193,5 +195,69 @@ describe('handleMultiplexInputFrame', () => {
     legacySend('\x1b[?1;2c')
     legacySend('ok')
     await vi.waitFor(() => expect(sent).toEqual(['\x1b[1;2R', 'ok']))
+  })
+
+  it('writes typing once when its stream closes in the same burst and a successor resends it', async () => {
+    const written: string[] = []
+    const acks: { streamId: number; seq: number; kind: string }[] = []
+    const streams = new Map<number, TerminalMultiplexStream>()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: claims, input and unsubscribe touch only these members.
+    const state = {
+      runtime: {
+        getDriver: () => ({ kind: 'idle' }),
+        updateRemoteDesktopViewer: async () => true,
+        sendTerminal: async (_handle: string, action: { text: string }) => {
+          written.push(action.text)
+          return { handle: 'terminal-1', accepted: true, bytesWritten: action.text.length }
+        }
+      },
+      streams,
+      closed: false,
+      cancelPendingPtyWaits: () => {},
+      detachStream: (streamId: number) => streams.delete(streamId),
+      sendInputAck: (stream: TerminalMultiplexStream, seq: number, kind: string) =>
+        acks.push({ streamId: stream.streamId, seq, kind })
+    } as unknown as TerminalMultiplexConnection
+    installMultiplexSlotFrames(state)
+    const open = (streamId: number): TerminalMultiplexStream => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a sequenced desktop stream reads only these fields here.
+      const stream = {
+        streamId,
+        terminal: 'terminal-1',
+        ptyId: 'pty-1',
+        client: { id: 'desktop-1', type: 'desktop' },
+        isMobile: false,
+        inputSessionId: 'pane-1',
+        desktopClaimTail: Promise.resolve(true)
+      } as unknown as TerminalMultiplexStream
+      streams.set(streamId, stream)
+      return stream
+    }
+    const receive = (
+      stream: TerminalMultiplexStream,
+      opcode: TerminalStreamOpcode,
+      seq = 0,
+      payload: Uint8Array = new Uint8Array()
+    ): void => state.handleSlotFrame(stream, { opcode, streamId: stream.streamId, seq, payload })
+
+    // An outage queues all of these, and the host reads them back to back when it ends.
+    const abandoned = open(1)
+    receive(
+      abandoned,
+      TerminalStreamOpcode.ClaimViewport,
+      0,
+      encodeTerminalStreamJson({ cols: 80, rows: 24 })
+    )
+    receive(abandoned, TerminalStreamOpcode.Input, 1, encodeTerminalStreamText('git '))
+    receive(abandoned, TerminalStreamOpcode.Input, 2, encodeTerminalStreamText('status'))
+    receive(abandoned, TerminalStreamOpcode.Unsubscribe)
+    const successor = open(2)
+    for (let resend = 0; resend < 2; resend += 1) {
+      receive(successor, TerminalStreamOpcode.Input, 1, encodeTerminalStreamText('git '))
+      receive(successor, TerminalStreamOpcode.Input, 2, encodeTerminalStreamText('status'))
+    }
+
+    await vi.waitFor(() => expect(acks).toContainEqual({ streamId: 2, seq: 2, kind: 'applied' }))
+    expect(written).toEqual(['git ', 'status'])
   })
 })

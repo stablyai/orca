@@ -2,14 +2,14 @@ import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
-import { canReadWorkspaceReferenceReview } from './workspace-reference-review-source'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
+import { canReadWorkspaceReferenceReview } from '@/lib/workspace/references/workspace-reference-review-source'
 import {
   getWorkspaceReferenceRequest,
   getWorkspaceReferenceRuntimeVersion,
   matchWorkspaceReferenceReview,
   type WorkspaceReferenceRequest
-} from './workspace-reference-details'
+} from '@/lib/workspace/references/workspace-reference-details'
 
 function isUnloadedReview(review: WorktreeCardPrDisplay): boolean {
   return !review.url || !review.state

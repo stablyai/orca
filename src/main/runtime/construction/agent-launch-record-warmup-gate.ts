@@ -1,4 +1,4 @@
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 
 /** Warm the launch ledger only after startup settles and a launch-capable client connects; admission still opens it on demand. */
 export type AgentLaunchRecordWarmupGate = {

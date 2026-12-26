@@ -118,6 +118,9 @@ const LOW_VOLUME_4401_MIN = 5
 // while a real outage window reached about 2,600. These floors sit above that baseline.
 const AUTH_HELD_MIN = 200
 const KEYS_UNAVAILABLE_REFRESH_MIN = 1500
+// In production, under about 100 a window even in a reconnect wave; desktops looping on a stale epoch
+// reached thousands.
+const CONTROL_4409_MIN = 500
 // Director share rules also need this many failing answers, so a handful at the volume floor
 // (1 of 20 is 5%) does not page.
 const DIRECTOR_5XX_MIN = 5
@@ -180,6 +183,7 @@ SELECT
   sumIf(_sample_interval, blob1 = 'control_active' AND blob2 IN ('new', 'rebind')) AS reconnects,
   sumIf(_sample_interval, blob1 = 'refuse' AND endsWith(blob2, ':4401')) AS refuse_4401,
   sumIf(_sample_interval, blob1 = 'refuse' AND (endsWith(blob2, ':4429') OR endsWith(blob2, ':4503'))) AS refuse_busy,
+  sumIf(_sample_interval, blob1 = 'refuse' AND blob2 = 'control:4409') AS refuse_control_4409,
   sumIf(_sample_interval, blob1 = 'control_close') AS control_close,
   sumIf(_sample_interval, blob1 = 'db_op') AS db_ops,
   sumIf(_sample_interval, blob1 = 'db_op' AND blob2 != 'ok') AS db_failures,
@@ -294,6 +298,14 @@ export const RULES: Rule[] = [
     id: 'busy-refusals',
     breach: (c, t) => hellos(c) >= t.minVolume && pct(c.refuse_busy, hellos(c)) > 5,
     describe: (c) => `4429/4503 refusals ${c.refuse_busy} = ${pct(c.refuse_busy, hellos(c)).toFixed(1)}% of hellos`
+  },
+  {
+    // Desktops refused for a stale assignment epoch. They retry every few seconds on the epoch they
+    // hold, so a flood means assignments are changing under connected desktops, whose control then
+    // cannot be renewed. Phones still connect meanwhile, so nothing else shows it.
+    id: 'stale-epoch-refusals',
+    breach: (c) => (c.refuse_control_4409 ?? 0) >= CONTROL_4409_MIN,
+    describe: (c) => `desktop 4409 refusals ${c.refuse_control_4409 ?? 0} in ${WINDOW_MIN} min`
   },
   {
     id: 'database',

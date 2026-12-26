@@ -15,12 +15,16 @@ import {
   withHermesWorkerTurn,
   type HermesWorkerTurn
 } from '../../../../../orchestration/workers/lifecycle/hermes-worker-turn'
-import { setWorkerStopTurnProven } from '../../../../../orchestration/db/worker-dispatch/worker-stop-turn-proof'
+import {
+  isFencedByStop,
+  setWorkerStopTurnProven
+} from '../../../../../orchestration/db/worker-dispatch/worker-stop-turn-proof'
 import {
   ORCHESTRATION_WORKER_STOP_HELPERS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_STOP_VERDICT_RUNTIME_CAPABILITY
 } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { inspectWorkerTerminal } from '../observation/worker-observation'
 import { resolvePinnedFederatedServer } from '../../../../../orchestration/legacy-remote-home/pinned-federated-server'
 import { refuseFederatedStopWhileKeptOpen } from '../worker-keep-open'
@@ -138,6 +142,20 @@ export async function stopSingleWorker(
     }
   }
 
+  const receipt = await stopLocalWorker(runtime, db, dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
+  // A stop of a chat that is still starting reports once that start ends.
+  if (!receipt.alreadySettled && worker?.state !== 'stopping' && isFencedByStop(worker)) {
+    bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
+  }
+  return receipt
+}
+
+async function stopLocalWorker(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  dispatchId: string
+): Promise<WorkerStopReceipt> {
   const awaitingAgent = isWorkerAwaitingAgent(db.workerDispatches.getWorkerDispatch(dispatchId))
   const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.getRuntimeId())
   cancelWorkerStartWait(dispatchId)
@@ -180,7 +198,6 @@ export async function stopSingleWorker(
   const liveHandle = observation.terminalHandle ?? handle
   // The host exit can settle this stop while terminal inspection is awaiting inventory.
   if (db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'stopped') {
-    bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
     runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
     return {
       dispatchId,
@@ -252,7 +269,6 @@ async function closeWorkerTerminal(
   if (unproven && db.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'abandoned') {
     return unproven
   }
-  bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
   runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   if (unproven) {
     return unproven

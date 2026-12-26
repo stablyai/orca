@@ -11,7 +11,7 @@ import { selectWorktreeTitleActivityStatus } from '@/components/sidebar/workspac
 import { selectWorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
 import { readersWorktreeStatus } from '../../../../../shared/bots/sharing/bot-others-work'
 import { rankBotHomeStatus } from '../../../../../shared/bots/sidebar/bot-row-status'
-import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
+import { selectLiveAgentStatusEntriesForWorktree } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import type { WorktreeStatus } from '../../../../../shared/worktree/row-display/worktree-status-rollup'
 import { rankBotFeedHomeStatus, useBotHomeFeedAgentStatusEntries } from './bot-feed-home-status'
 

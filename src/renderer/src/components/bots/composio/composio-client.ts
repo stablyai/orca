@@ -1,14 +1,14 @@
 // A bot's Composio apps as its cards, Add connector and Tools read them: the key's state and the bot's
 // sign-ins, read once per bot however many show them, and again on the host's bots-changed notice.
 import { useEffect, useSyncExternalStore } from 'react'
-import { openBotSettings } from '../panel/bot-settings-open'
+import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botHostTarget, botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
 import { botToolErrorMessage } from '../tools/bot-tools-client'
-import { retryBotToolCheck } from '../tools/bot-tools-revision'
+import { retryBotToolCheck } from '@/lib/bots/settings/bot-tools-revision'
 import type {
   ComposioApp,
   ComposioAppPage,

@@ -1,6 +1,8 @@
 import type { GitCapabilityCache } from '../commands/git-capability-cache'
+import { findGitSubcommandIndex } from '../commands/git-command-classification'
 import type { BranchTargetProofMemo, GitBranchCleanupExec } from './git-branch-cleanup'
 import { printedMergedTreeId } from './git-branch-tree-proof'
+import { exitedWithCode1 } from './git-optional-stdout'
 
 // About 3,000 worktrees times a few distinct target commits each.
 const MAX_ENTRIES = 8192
@@ -38,19 +40,15 @@ export class UnlandedBranchProofs {
   }
 }
 
-function exitedWithCode1(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 1
-}
-
-/** Exit 1 is the answer for these two; every other failure, timeout or abort leaves the proof inconclusive. */
+/** Exit 1 is the answer for these three (`config` found no merge driver); every other failure, timeout or abort leaves the proof inconclusive. */
 export function isProofAnswerExit(argv: string[], error: unknown): boolean {
   if (!exitedWithCode1(error)) {
     return false
   }
-  if (argv[0] === 'merge-base' && argv[1] === '--is-ancestor') {
+  if (argv[0] === 'config' || (argv[0] === 'merge-base' && argv[1] === '--is-ancestor')) {
     return true
   }
-  return argv[0] === 'merge-tree' && printedMergedTreeId(error)
+  return argv[findGitSubcommandIndex(argv)] === 'merge-tree' && printedMergedTreeId(error)
 }
 
 /** Serves and stores conclusive "not landed" answers; `scope` must name the object store and everything else the proof reads. */

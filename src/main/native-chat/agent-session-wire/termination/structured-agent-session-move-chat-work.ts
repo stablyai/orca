@@ -2,6 +2,7 @@
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
+import { openUsageLimitChats } from '../recovery/structured-agent-session-usage-limit-disposition'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionConversations } from '../host/structured-agent-session-conversations'
 import type { StructuredAgentSessionHostRuntimeState } from '../host/structured-agent-session-host-runtime-state'
@@ -131,6 +132,44 @@ export async function readStructuredAgentSessionMoveBlockingChats(
           ]
         : []
     })
+  )
+  return chats.flat()
+}
+
+/** Open chats at their usage limit that Orca continues by itself, which a pause would cancel. */
+export async function readStructuredAgentSessionScheduledContinues(
+  host: {
+    deps: Pick<StructuredAgentSessionHostDeps, 'store'>
+    usageLimitContinue: {
+      readCleanupUsageLimitWait: (id: string) => Promise<'waiting' | 'none' | 'unavailable'>
+    }
+  },
+  workspaceIds: readonly string[]
+): Promise<StructuredAgentSessionMoveBlockingChat[]> {
+  const { store } = host.deps
+  const chats = await Promise.all(
+    openUsageLimitChats(store).map(
+      async (sessionId): Promise<StructuredAgentSessionMoveBlockingChat[]> => {
+        const record = store.getConversation(sessionId)
+        const { executionHostId, workspaceId } = record?.location ?? {}
+        if (
+          !record ||
+          !workspaceId ||
+          executionHostId !== LOCAL_EXECUTION_HOST_ID ||
+          !workspaceIds.includes(workspaceId)
+        ) {
+          return []
+        }
+        const wait = await withTimeout(
+          host.usageLimitContinue.readCleanupUsageLimitWait(sessionId).catch(() => 'unavailable'),
+          READ_TIMEOUT_MS,
+          'unavailable'
+        )
+        const title = agentSessionRecordShownName(store, record)
+        const state = wait === 'waiting' ? 'working' : 'unverifiable'
+        return wait === 'none' ? [] : [{ sessionId, workspaceId, title, state }]
+      }
+    )
   )
   return chats.flat()
 }

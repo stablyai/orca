@@ -214,6 +214,8 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                   row.stale && props.staleStateEmpty ? null : agentRowGlyph(row, props.simple)
                 }
                 visibilityKey={props.visibilityKey}
+                inStep={props.feedLead !== undefined}
+                largeQuestion
               />
             </View>
             {props.simple ? (

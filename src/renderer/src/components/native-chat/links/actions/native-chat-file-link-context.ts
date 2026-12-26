@@ -14,7 +14,7 @@ import {
   type NativeChatTabDirectoryState
 } from '../../pane/routing/native-chat-tab-directory'
 
-import { createNativeChatTabOwnerSelector } from '../../pane/ownership/native-chat-tab-owner'
+import { createNativeChatTabOwnerSelector } from '@/lib/agent-session/tab-identity/native-chat-tab-owner'
 
 export type NativeChatFileLinkContext = {
   worktreeId: string

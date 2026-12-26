@@ -67,7 +67,7 @@ export async function sendRunPromptKeptAtRestart(
   // A teardown that began during the reads never starts the agent's turn.
   signal.throwIfAborted()
   const fields = { messageId }
-  const sent = await host.queuedMessageSend(
+  const sent = await host.queued.queuedMessageSend(
     { callerKey: rpcCallerOperationKey(AUTOMATION_AGENT_CALLER) },
     {
       envelope: {

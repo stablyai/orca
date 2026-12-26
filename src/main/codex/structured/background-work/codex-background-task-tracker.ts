@@ -198,17 +198,18 @@ export class CodexBackgroundTaskTracker {
     }
   }
 
-  /** Codex drops some commands' completions (openai/codex#53488); unlisted ones have ended. */
+  /** Codex drops some commands' completions (openai/codex#53488); returns the unlisted, now ended. */
   endUnlisted(
     threadId: string,
     itemIds: readonly string[],
     listed: CodexListedBackgroundTerminals
-  ): void {
+  ): string[] {
     const ended = this.commands.endUnlisted(threadId, itemIds, listed)
     this.childWork.restateCommands(ended)
     if (this.updateProjection([], ended)) {
       this.refresh()
     }
+    return ended.map(({ itemId }) => itemId)
   }
 
   clear(processExit?: StructuredAgentSessionEndedEvent['processExit']): boolean {

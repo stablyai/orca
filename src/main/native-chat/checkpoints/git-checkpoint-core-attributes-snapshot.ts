@@ -159,6 +159,7 @@ export function createRestoreScratchPaths(
   liveAttrsIndex: string
   liveCoreAttrsPath: string
   checkpointCoreAttrsPath: string
+  checkoutDir: string
   cleanup: () => Promise<void>
 } {
   const makePath = (name: string) =>
@@ -167,14 +168,25 @@ export function createRestoreScratchPaths(
   const liveAttrsIndex = makePath('orca-restore-attrs')
   const liveCoreAttrsPath = makePath('orca-restore-core-attrs')
   const checkpointCoreAttrsPath = makePath('orca-restore-ckpt-core-attrs')
+  const checkoutDir = makePath('orca-restore-checkout')
   const cleanup = async () => {
     const host = (filePath: string) => toHostFsPath(filePath, wslDistro)
     const files = [
       ...[tempIndex, liveAttrsIndex].flatMap((p) => [host(p), `${host(p)}.lock`]),
       host(liveCoreAttrsPath),
-      host(checkpointCoreAttrsPath)
+      host(checkpointCoreAttrsPath),
+      host(checkoutDir)
     ]
-    await Promise.all(files.map((file) => rm(file, { force: true }).catch(() => {})))
+    await Promise.all(
+      files.map((file) => rm(file, { recursive: true, force: true }).catch(() => {}))
+    )
   }
-  return { tempIndex, liveAttrsIndex, liveCoreAttrsPath, checkpointCoreAttrsPath, cleanup }
+  return {
+    tempIndex,
+    liveAttrsIndex,
+    liveCoreAttrsPath,
+    checkpointCoreAttrsPath,
+    checkoutDir,
+    cleanup
+  }
 }

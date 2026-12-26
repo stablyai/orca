@@ -1,5 +1,5 @@
 import { dirname, extname, relative } from 'node:path'
-import type { AiVaultAgentSource } from './session-scanner-agent-sources'
+import type { AiVaultAgentSource } from './ai-vault-agent-source'
 
 export function isDiscoverableSessionFile(
   source: AiVaultAgentSource,
@@ -9,7 +9,7 @@ export function isDiscoverableSessionFile(
   if (!source.extensions.includes(extname(filePath).toLowerCase())) {
     return false
   }
-  if (source.filePredicate && !source.filePredicate(filePath)) {
+  if (source.filePredicate && !source.filePredicate(filePath, rootDir)) {
     return false
   }
   const { directoryPredicate } = source

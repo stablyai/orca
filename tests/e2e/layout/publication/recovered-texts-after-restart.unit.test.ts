@@ -154,7 +154,8 @@ function restartWindow(): void {
       },
       activeWorktreeId: HERE,
       activeWorkspaceExecutionHostId: 'local',
-      workspaceSessionReady: true
+      workspaceSessionReady: true,
+      startupWorktreeRefreshCompleted: true
     },
     true
   )
@@ -280,25 +281,6 @@ it.each([
   }
 )
 
-it('keeps a text that main did not store in its new file, also across a restart', async () => {
-  vi.spyOn(console, 'warn').mockReturnValue()
-  layout.addTab = () => {}
-  openStore('local')
-  restartWindow()
-  useAppStore.getState().setHydrationSucceeded(true)
-  recoverStrandedEditorDrafts()
-  await vi.waitFor(() => expect(console.warn).toHaveBeenCalled())
-  expect(created).toEqual([HERE])
-  expect(waitingTexts()).toEqual(['typed'])
-  restartWindow()
-  expect(useAppStore.getState().strandedEditorDrafts).toMatchObject({
-    [AWAY.local]: [{ dirtyDraftContent: 'typed' }]
-  })
-  // The next try finds the new file closed, so its text is no longer wanted.
-  useAppStore.getState().setHydrationSucceeded(true)
-  await vi.waitFor(() => expect(waitingTexts()).toEqual([]), { timeout: 5_000 })
-})
-
 it.each(['the disk is full', 'main is locked'])(
   'keeps the waiting copy while %s, and lets go of it later',
   async (reason) => {
@@ -318,3 +300,26 @@ it.each(['the disk is full', 'main is locked'])(
     expect(created).toEqual([HERE])
   }
 )
+
+// Last: this window's module still counts the text as reopened, which only a real restart forgets.
+it('keeps a text that main did not store in its new file, also across a restart', async () => {
+  vi.spyOn(console, 'warn').mockReturnValue()
+  layout.addTab = () => {}
+  const timers = vi.spyOn(globalThis, 'setTimeout')
+  openStore('local')
+  restartWindow()
+  useAppStore.getState().setHydrationSucceeded(true)
+  recoverStrandedEditorDrafts()
+  await vi.waitFor(() => expect(console.warn).toHaveBeenCalled())
+  expect(created).toEqual([HERE])
+  expect(waitingTexts()).toEqual(['typed'])
+  // A restart ends the window's next try too.
+  const nextTry = timers.mock.calls.findIndex(([, delayMs]) => delayMs === 2_000)
+  expect(nextTry).not.toBe(-1)
+  clearTimeout(timers.mock.results[nextTry]!.value)
+  restartWindow()
+  expect(useAppStore.getState().strandedEditorDrafts).toMatchObject({
+    [AWAY.local]: [{ dirtyDraftContent: 'typed' }]
+  })
+  expect(waitingTexts()).toEqual(['typed'])
+})

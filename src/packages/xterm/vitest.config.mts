@@ -14,8 +14,10 @@ const importJsdom = {
   }
 }
 
-export default defineConfig({
+/** `--mode headless` builds the core as Node and Bun get it, with the fast path on. */
+export default defineConfig(({ mode }) => ({
   root,
+  define: { __HEADLESS_FAST_PATH__: String(mode === 'headless') },
   plugins: [importJsdom],
   resolve: {
     alias: [
@@ -27,7 +29,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     globals: true,
-    setupFiles: ['tests/mocha-globals.ts'],
+    setupFiles: ['tests/mocha-globals.ts', ...(mode === 'headless' ? ['tests/fast-path.ts'] : [])],
     include: ['src/**/*.test.ts', 'addons/*/src/**/*.test.ts', 'tests/**/*.test.ts'],
     exclude: [
       '**/node_modules/**',
@@ -37,6 +39,8 @@ export default defineConfig({
       'src/browser/Terminal2.test.ts',
       // Reads 11 MB of upstream's sample images.
       'addons/addon-image/src/IIPMetrics.test.ts',
+      // Reads 800 KB of upstream's sample fonts.
+      'addons/addon-ligatures/src/fontLigatures/index.test.ts',
       // Needs jsdom's computed styles.
       'src/browser/services/MouseCoordsService.test.ts',
       // Its stub elements predate Orca's composition rewrite, which src/renderer tests cover.
@@ -44,4 +48,4 @@ export default defineConfig({
     ],
     maxWorkers: 2
   }
-})
+}))

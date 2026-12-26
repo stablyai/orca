@@ -110,6 +110,7 @@ export function useTerminalPaneProjection({
       showSshReconnectOverlay,
       visibleLaunchRefusal,
       visibleTerminalError,
+      showsChat: chat.effectiveChatViewMode || terminalTab?.viewMode === 'chat',
       activeAgentId
     },
     chatView: {

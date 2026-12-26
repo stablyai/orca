@@ -1,7 +1,7 @@
 // @protected-copy
 import React, { useState } from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'

@@ -5,11 +5,13 @@ import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/ope
 import type { MarkdownDefaultViewMode } from '../../../../../shared/editor/markdown/markdown-default-view-mode'
 import {
   canOpenMarkdownPreview,
+  getEditorToggleModes
+} from '../view-mode/markdown-preview-controls'
+import {
   getDefaultMarkdownViewMode,
-  getEditorToggleModes,
   getEditorViewLanguage,
   getMarkdownViewModes
-} from '../view-mode/markdown-preview-controls'
+} from '@/lib/editor/view-state/markdown-view-modes'
 import { getEditorHeaderOpenFileState } from './header/editor-header'
 import type { EditorToggleValue } from '../view-mode/EditorViewToggle'
 import type { FileContent } from '../loading/editor-panel-content-types'

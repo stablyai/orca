@@ -11,7 +11,7 @@ import {
   testState
 } from '../../../persistence/persistence-test-harness'
 import { listFolderRepoWorktrees } from './folder-workspace-catalog'
-import { hasConflictingStoredWorktreeOwner } from './worktree-host-ownership'
+import { hasConflictingStoredWorktreeOwner } from '../../../workspaces/catalog/worktree-host-ownership'
 
 const repo = makeRepo({ id: 'p', path: '/work/a::workspace:b', kind: 'folder' })
 const rootId = 'p::/work/a::workspace:b'

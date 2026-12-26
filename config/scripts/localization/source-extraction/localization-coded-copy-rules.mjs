@@ -36,6 +36,7 @@ export const ENGLISH_CATALOG_PATH = path.join(
 export const ERROR_MESSAGE_PREFIXES = [
   'src/renderer/src/components/bots/',
   'src/renderer/src/components/settings/bots/',
+  'src/renderer/src/lib/bots/',
   'mobile/src/bots/'
 ]
 

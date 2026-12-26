@@ -23,7 +23,7 @@ import {
   workspaceMarkerTabs,
   workspaceLiveMarkerTabIds
 } from '@/store/slices/workspace-attention/workspace-live-markers'
-import { activateWorktreeAgentPane } from '../activity/use-worktree-agent-activation'
+import { activateWorktreeAgentPane } from '@/lib/agent-session/open/use-worktree-agent-activation'
 import { expandWorktreeAgentList } from '../activity/worktree-card-agents-expansion-state'
 import type { SlotAgentSignals } from './worktree-card-slot-agent-signals'
 import type { SlotLineKind, SlotLineSignal } from './worktree-card-slot-signal'

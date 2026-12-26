@@ -19,7 +19,7 @@ import {
 import {
   flushNativeChatComposerDrafts,
   nativeChatComposerDraftWritesSettled
-} from '@/components/native-chat/drafts/native-chat-composer-draft-persistence'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import {
   buildWorkspaceSessionPayload,
   shouldPersistWorkspaceSession

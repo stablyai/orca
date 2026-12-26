@@ -12,7 +12,7 @@ import {
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
-import { useChecksPanelTerminalWorktree } from '@/components/right-sidebar/checks-panel/refresh/use-checks-panel-terminal-worktree'
+import { useChecksPanelTerminalWorktree } from '@/lib/source-control/checks/use-checks-panel-terminal-worktree'
 import {
   pullRequestTabId,
   pullRequestTabWorktreeId

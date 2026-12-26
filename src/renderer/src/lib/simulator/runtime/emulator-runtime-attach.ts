@@ -11,7 +11,7 @@ import type {
   EmulatorStreamInfo,
   SimulatorDeviceRow
 } from '@/lib/simulator/runtime/emulator-pane-types'
-import { scrcpyDeviceIdFromStreamUrl } from '@/components/emulator-pane/streaming/emulator-scrcpy-stream-url'
+import { scrcpyDeviceIdFromStreamUrl } from '@/lib/simulator/runtime/emulator-scrcpy-stream-url'
 import { formatSimulatorTabLabel } from '../tabs/simulator-tab-label'
 import { emulatorRuntimeTarget } from './emulator-runtime-target'
 import { EMULATOR_ATTACH_RPC_TIMEOUT_MS } from '../../../../../shared/emulator/emulator-attach-timeouts'

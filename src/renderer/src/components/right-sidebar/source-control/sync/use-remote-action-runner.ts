@@ -16,6 +16,7 @@ import type { SourceControlWorktreeContext } from '../listing/use-worktree-conte
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import { refreshSourceControlAfterRemoteAction, resolveRemoteActionError } from './remote-refresh'
 import { orcaRebaseMarkerFromResult } from './orca-rebase-marker'
+import { recordFailedRemoteAction } from './settle-worktree-notices'
 import type { SourceControlStatusRefresh } from './use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
@@ -263,7 +264,7 @@ export function useSourceControlRemoteActionRunner({
               entriesSnapshotTotalCount: recoveryEntrySnapshot.totalCount,
               sequence
             }
-            operationStore.setState({ remoteActionError: actionError })
+            recordFailedRemoteAction(operationStore, target.worktreeId, actionError)
             return { status: 'failed', error: actionError }
           }
         },

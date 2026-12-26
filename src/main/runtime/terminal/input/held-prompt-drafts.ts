@@ -37,7 +37,7 @@ export class HeldPromptDrafts {
       return false
     }
     const draft = readCursorAgentPasteDraft(this.screens.readRuled(ptyId)?.lines ?? [])
-    return !isHeldAgentPromptDraft(draft ?? undefined, prompt, 0)
+    return !isHeldAgentPromptDraft(draft ?? undefined, prompt, 0, 'cursor')
   }
 
   /** Fail-closed synchronous check run after prepareScreenBeforeEnter on deferred mail Enters. */
@@ -61,8 +61,10 @@ export class HeldPromptDrafts {
     if (draft === null) {
       // Unrecognised composers (cursor/droid/amp, or focus-out frames) keep pre-fix Enter instead
       // of releasing into a blind redrive that would double-stage over the first pointer. OMP hides
-      // its caret under a selector, which an Enter would answer.
-      return isAntigravity || (agent === 'omp' && context?.cursorHidden) ? 'unreadable' : 'matched'
+      // its caret under a selector, which an Enter would answer; Kimi's box is read even unfocused.
+      return isAntigravity || agent === 'kimi' || (agent === 'omp' && context?.cursorHidden)
+        ? 'unreadable'
+        : 'matched'
     }
     return isHeldAgentPromptDraft(draft || undefined, pointer, 0) ? 'matched' : 'missing'
   }

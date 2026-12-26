@@ -101,7 +101,7 @@ export function settleWslAutomountRoot(
   distro: string,
   options: {
     signal?: AbortSignal
-    admit?: () => Promise<void> | null
+    admit?: () => Promise<unknown> | null
     read?: WslAutomountRootReader
   } = {}
 ): Promise<void> | null {

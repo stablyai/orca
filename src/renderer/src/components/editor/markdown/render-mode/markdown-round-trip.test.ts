@@ -271,7 +271,7 @@ describe('rich markdown ordered list start numbers', () => {
     [' 9. Run tests\n10. Publish\n11. Verify', '9. Run tests\n10. Publish\n11. Verify'],
     [
       '1. Release\n\n    9. Run tests\n   10. Publish\n   11. Verify\n2. Done',
-      '1. Release\n   9. Run tests\n   10. Publish\n   11. Verify\n2. Done'
+      '1. Release\n   \n   9. Run tests\n   10. Publish\n   11. Verify\n2. Done'
     ],
     ['  1. a\n1. b\n2. c', '1. a\n2. b\n3. c'],
     [' 1. a\n2. b\n 3. c', '1. a\n2. b\n3. c']
@@ -459,6 +459,17 @@ describe('rich markdown linked images', () => {
   ])('keeps the target of %j without linking its neighbours', (source, expected) => {
     expect(roundTripMarkdown(source)).toBe(expected)
     expect(roundTripMarkdown(expected)).toBe(expected)
+  })
+})
+
+describe('rich markdown links around inline HTML', () => {
+  it.each([
+    '[<img src="logo.svg" alt="Logo" />](https://a.b)',
+    '# Docs [<img width="100" src="logo.svg">](https://a.b/docs "Home")',
+    'See [<b>bold</b> text](https://a.b) and [<img src="i.png">](https://a.b/i) here.',
+    '<b>bold</b> next to [text](https://a.b)'
+  ])('keeps the link in %j', (source) => {
+    expect(roundTripMarkdown(source)).toBe(source)
   })
 })
 

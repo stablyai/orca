@@ -23,7 +23,7 @@ import {
   NATIVE_CHAT_PERMISSION_MODE_ICONS,
   nativeChatPermissionModeDescription,
   nativeChatPermissionModeLabel
-} from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
+} from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import {
   SettingsControlsOffContext,
   SettingsInsetGroup

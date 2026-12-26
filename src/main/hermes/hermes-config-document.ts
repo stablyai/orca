@@ -135,7 +135,7 @@ export function updateHermesPluginDocument(
       }
       for (const key of keys) {
         if (key in nextSection) {
-          updateStringSequence(section, sectionKey, key, nextSection[key])
+          updateStringSequence(section, sectionKey, key, Reflect.get(nextSection, key))
         }
       }
     }

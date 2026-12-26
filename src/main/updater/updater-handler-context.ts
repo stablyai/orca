@@ -2,6 +2,7 @@ import type { UpdateStatus } from '../../shared/updater/update-status-types'
 import type { UpdaterCodedMessage } from '../../shared/updater/updater-failure-copy'
 import type { ElectronAutoUpdater } from './electron-updater-loader'
 import type { UpdaterCollaborators } from './updater-collaborators'
+import { abandonDeferredMacInstall } from './mac-install/updater-mac-install'
 
 export type UpdaterHandlerContext = {
   autoUpdater: ElectronAutoUpdater
@@ -107,6 +108,7 @@ export function createUpdaterHandlerContext(
     finishMacStaging: () => macStaging.finish(),
     failMacStaging: (error) => {
       macStaging.finish()
+      abandonDeferredMacInstall()
       installer.failMacStaging(error)
     },
     isAwaitingMacStaging: () => installer.isAwaitingMacStaging(),

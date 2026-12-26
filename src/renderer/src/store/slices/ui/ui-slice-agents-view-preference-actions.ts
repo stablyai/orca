@@ -5,6 +5,7 @@ import {
   DEFAULT_AGENTS_READ_FILTER
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
+import { toggleCollapsedGroupSet } from './collapsed-group-toggle'
 import type { AppStoreSet } from '../../types'
 
 /** Agents-view preferences; each setter persists immediately and stays separate from workspace-nav state. */
@@ -67,6 +68,14 @@ export function createAgentsViewPreferenceActions(set: AppStoreSet): Partial<UIS
       set({ agentsGroupBy: v })
       window.api.ui.set({ agentsGroupBy: v }).catch(console.error)
     },
+    // Why: keys outlive empty groups so a folded group stays folded when it refills.
+    agentsCollapsedGroups: new Set<string>(),
+    toggleAgentsCollapsedGroup: (key) =>
+      set((s) => {
+        const next = toggleCollapsedGroupSet(s.agentsCollapsedGroups, key)
+        window.api.ui.set({ agentsCollapsedGroups: [...next] }).catch(console.error)
+        return { agentsCollapsedGroups: next }
+      }),
     activityInboxStatusFilter: DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
     setActivityInboxStatusFilter: (v) => {
       set({ activityInboxStatusFilter: v })

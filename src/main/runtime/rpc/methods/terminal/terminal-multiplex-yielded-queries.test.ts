@@ -41,8 +41,10 @@ async function attachToHiddenPty() {
     getSize: () => ({ cols: 80, rows: 24 })
   })
   markHiddenRendererPty(PTY_ID)
-  vi.spyOn(runtime, 'resolveLiveLeafForHandle').mockReturnValue(testDouble({ ptyId: PTY_ID }))
-  vi.spyOn(runtime, 'readTerminal').mockResolvedValue(testDouble({ tail: [] }))
+  vi.spyOn(runtime.parts.records, 'resolveLiveLeafForHandle').mockReturnValue(
+    testDouble({ ptyId: PTY_ID })
+  )
+  vi.spyOn(runtime.parts.queries, 'readTerminal').mockResolvedValue(testDouble({ tail: [] }))
 
   let snapshot = ''
   const live: string[] = []

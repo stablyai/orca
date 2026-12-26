@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, writeFile } from 'node:fs/promises'
-import { join, relative, sep } from 'node:path'
+import { basename, dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { runProcess } from '@orca/process-host'
+import { isBunCompiledExecutable } from '#shared/runtime/bun-compiled-executable'
 import { getPackagedAppRoot } from '../../runtime/app-launch/packaged-cli-interpreter'
 import { createPluginChildEnv } from './plugin-child-env'
 import { selectPluginTestNode, type PluginTestNode } from './plugin-test-node'
@@ -12,9 +13,13 @@ export const PLUGIN_TEST_FILE = /\.test\.(?:tsx?|mts|jsx?|mjs)$/i
 // Not plugin sources: dependencies, Orca's own generated files, VCS and build output.
 const SKIPPED_DIRS = new Set(['node_modules', '.orca', '.git', 'dist', 'out', 'coverage'])
 
-/** The app this CLI belongs to: `<Resources>/app.asar.unpacked` when packaged, else the checkout. */
+/** The app this CLI belongs to: `<Resources>/app.asar.unpacked` when packaged, the server's folder
+ *  when orcad bundles the CLI into one `out/cli/index.js` or compiles it in, else the checkout. */
 export const pluginAppRoot = (): string =>
-  getPackagedAppRoot() ?? join(__dirname, '..', '..', '..', '..')
+  getPackagedAppRoot() ??
+  (isBunCompiledExecutable()
+    ? dirname(process.execPath)
+    : join(__dirname, ...(basename(__dirname) === 'cli' ? ['..', '..'] : ['..', '..', '..', '..'])))
 
 /** The files Orca ships for testing components panels, from the app this CLI belongs to. */
 export function pluginTestingFiles(appRoot = pluginAppRoot()) {

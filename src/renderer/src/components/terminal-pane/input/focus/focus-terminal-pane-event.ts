@@ -2,7 +2,7 @@ import type { FocusTerminalPaneDetail } from '@/constants/terminal'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { resolveLeafIdForManager } from '@/lib/pane-manager/pane-key-resolution'
 import { useAppStore } from '@/store/index'
-import { flashFocusedPaneRim } from './focused-pane-rim-flash'
+import { flashFocusedPaneRim } from '@/lib/pane-manager/pane-focus/focused-pane-rim-flash'
 
 type FocusTerminalPaneManager = {
   getNumericIdForLeaf(leafId: string): number | null

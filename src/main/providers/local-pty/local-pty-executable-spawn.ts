@@ -1,10 +1,7 @@
 import { basename, isAbsolute, join } from 'node:path'
 import { existsSync, accessSync, statSync, chmodSync, constants as fsConstants } from 'node:fs'
 import type * as pty from 'node-pty'
-import {
-  nodePtyNativeBuildEntryDir,
-  usesNodePtySpawnHelper
-} from '../../orcad/native-runtime/node-pty-spawn-helper'
+import { nodePtyNativeBuildEntryDir, usesNodePtySpawnHelper } from '../../pty/node-pty-spawn-helper'
 import { TERMINAL_SPAWN_ISSUE_REQUEST } from '../../../shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {

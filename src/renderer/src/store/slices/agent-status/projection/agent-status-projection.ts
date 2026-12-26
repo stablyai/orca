@@ -186,7 +186,19 @@ export class AgentStatusProjection {
     return readProjectionMobileSnapshots(this.data, statuses)
   }
   isLivePaneKey(key: string, layouts: AppState['terminalLayoutsByTabId']): boolean {
-    return classifyPaneKeyLiveness(layouts, this.data.represented)(key) === 'live'
+    return (
+      classifyPaneKeyLiveness(layouts, this.data.represented, this.data.tabWorktrees)(key) ===
+      'live'
+    )
+  }
+  noteForgotten(key: string, chat = false): void {
+    this.data.noteForgotten(key, chat)
+  }
+  clearForgotten(key: string): void {
+    this.data.clearForgotten(key)
+  }
+  forgotten(chat = false): Set<string> {
+    return (chat ? this.data.forgottenChats : this.data.forgotten).keys
   }
   evictionKeys(
     statuses: AppState['agentStatusByPaneKey'],
@@ -255,6 +267,10 @@ export class AgentStatusProjection {
         }
       }
       data.fullResync ||= fullResync
+      if (fullResync) {
+        data.forgotten.clear()
+        data.forgottenChats.clear()
+      }
       for (const key of refreshKeys) {
         data.notices.add(`status\0${key}`)
       }

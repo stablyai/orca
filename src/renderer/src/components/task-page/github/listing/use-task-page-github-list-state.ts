@@ -7,7 +7,7 @@ import {
   CROSS_REPO_DISPLAY_LIMIT,
   getTaskPagePerRepoLimit
 } from '../../../../../../shared/work-items/work-item-pagination'
-import { taskPageGitHubResumeCache } from '@/components/task-page/github/cache/task-page-github-resume-cache'
+import { taskPageGitHubResumeCache } from '@/store/github/sources/task-page-github-resume-cache'
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'

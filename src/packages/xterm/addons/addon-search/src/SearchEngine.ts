@@ -37,6 +37,13 @@ const enum Constants {
   NON_WORD_CHARACTERS = ' ~!@#$%^&*()+`-=[]{}|\\;:"\',./<>?'
 }
 
+// Orca: İ (U+0130) is the one character whose toLowerCase() is longer (i + U+0307), which moved
+// every match after it off the buffer columns. Folding it to i keeps the lowercase line as long.
+function toLowerCaseSameLength(text: string): string {
+  const lower = text.toLowerCase();
+  return lower.length === text.length ? lower : text.replace(/\u0130/g, 'i').toLowerCase();
+}
+
 /**
  * Core search engine that handles finding text within terminal content.
  * This class is responsible for the actual search algorithms and position calculations.
@@ -321,8 +328,8 @@ export class SearchEngine {
     let searchTerm = term;
     let searchStringLine = stringLine;
     if (!searchOptions.regex) {
-      searchTerm = searchOptions.caseSensitive ? term : term.toLowerCase();
-      searchStringLine = searchOptions.caseSensitive ? stringLine : stringLine.toLowerCase();
+      searchTerm = searchOptions.caseSensitive ? term : toLowerCaseSameLength(term);
+      searchStringLine = searchOptions.caseSensitive ? stringLine : toLowerCaseSameLength(stringLine);
     }
 
     let resultIndex = -1;

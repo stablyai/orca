@@ -2,10 +2,11 @@
 // host, as one rule list. Each rule is decided once, from the caller scope stamped at admission
 // (`botShareCallerScopeOf`); handlers and the tab store get the answer, never re-check the caller.
 //
-//  1. Methods. A teammate calls only what teammate-method-classes.json admits: the workspace tier by
-//     its class (`scoped` | `filtered` | `own`; unlisted is `refused`), a chats-only teammate by each
-//     method's `share` rule. `teammateMethodClass`. A teammate reaches every chat of the shared
-//     agent, whoever it is for (`botShareReachesSession`); whose a chat is decides only how it lists.
+//  1. Methods. A teammate calls only what is declared for them: the workspace tier by the method's
+//     `callers.teammate` class (`scoped` | `filtered` | `own`; undeclared is `refused`), read from
+//     declared-rpc-callers.generated.ts; a chats-only teammate by its `share` rule. `teammateMethodClass`.
+//     A teammate reaches every chat of the shared agent, whoever it is for (`botShareReachesSession`);
+//     whose a chat is decides only how it lists.
 //  2. Workspaces. Every list and stream a teammate reads is kept to the shared agent's workspaces (its
 //     Home and its workers' worktrees): `filtered` methods, through `withTeammateLists` or their
 //     handlers (`TEAMMATE_HANDLER_FILTERED`, teammate-workspace-view.ts).
@@ -46,7 +47,12 @@
 //  6. Read marks. The host's read marks (a chat's unread, notification attention, a workspace's unread,
 //     a thread's "new") are the owner's: a teammate's open or read never writes them, and none is read
 //     out to them as theirs (`ownsHostReadMarks`, checked inside each writer on the reader it is handed).
-import classes from '../../runtime/rpc/callers/teammate-method-classes.json'
+import { DECLARED_RPC_CALLERS } from '../../runtime/rpc/callers/declared-rpc-callers.generated'
+import type {
+  HostWindowCondition,
+  RpcMethodCallers,
+  RpcTeammateReach
+} from '../../runtime/rpc/callers/rpc-method-callers'
 import { z } from 'zod'
 import { RUNTIME_NAVIGATION_TARGETS } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { Bot } from '../../../shared/bot-types'
@@ -63,52 +69,42 @@ import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
  *  agent's workspaces). `filtered`: a list or stream kept to the agent's workspaces. `own`: bound to the
  *  caller's own connection, uploads, subscriptions or device. `refused`: the owner's own host,
  *  accounts, settings or other workspaces. */
-export type TeammateMethodClass = 'scoped' | 'filtered' | 'own' | 'refused'
+export type TeammateMethodClass = RpcTeammateReach['class'] | 'refused'
 
-export const TEAMMATE_METHOD_CLASSES: readonly TeammateMethodClass[] = [
-  'scoped',
-  'filtered',
-  'own',
-  'refused'
-]
-const CLASS_BY_METHOD: ReadonlyMap<string, TeammateMethodClass> = new Map(
-  TEAMMATE_METHOD_CLASSES.flatMap((kind) =>
-    classes[kind].map((name: string) => [name, kind] as const)
+// Maps, not the generated record: a call's name is the caller's text, and `constructor` is no method.
+const CALLERS_OF: ReadonlyMap<string, RpcMethodCallers> = new Map(
+  Object.entries(DECLARED_RPC_CALLERS)
+)
+const REACH_OF: ReadonlyMap<string, RpcTeammateReach> = new Map(
+  [...CALLERS_OF].flatMap(([name, { teammate }]) =>
+    typeof teammate === 'string' ? [] : [[name, teammate] as const]
   )
 )
 
 export function teammateMethodClass(methodName: string): TeammateMethodClass {
-  return CLASS_BY_METHOD.get(methodName) ?? 'refused'
+  return REACH_OF.get(methodName)?.class ?? 'refused'
 }
 
-/** Every agent method a teammate reaches, in one of two kinds, decided once at admission. Shared-agent
- *  only: held to the shared agent (any agent, webhook or chat it names must be that agent's, and no
- *  agent's token is taken). Account-wide: it would also change the owner's other agents (the Composio
- *  key, the Google app, an integration's default agent or link), so a teammate is refused. */
-export const TEAMMATE_SHARED_AGENT_ONLY: ReadonlySet<string> = new Set(classes.sharedAgentOnly)
-export const TEAMMATE_ACCOUNT_WIDE: ReadonlySet<string> = new Set(classes.accountWide)
+/** Every agent method a teammate reaches is held to the shared agent: any agent, webhook or chat it
+ *  names must be that agent's, and no agent's token is taken. */
+export const TEAMMATE_SHARED_AGENT_ONLY: ReadonlySet<string> = new Set(
+  [...REACH_OF.keys()].filter((name) => /^(bots|google|webhooks)\./.test(name))
+)
 
-/** Every classified method, for the census test. */
-export const TEAMMATE_METHOD_CLASS_TABLE = classes
-
-const VIEW_OWNER_OWN_FACTS = new Set<string>(classes.viewOwnerWindow.ownFacts)
-const VIEW_OWNER_QUIET_STREAMS = new Set<string>(classes.viewOwnerWindow.quietStreams)
+/** Agent methods that would also change the owner's other agents (the Composio key, the Google app, an
+ *  integration's default agent or link), so a teammate is refused. */
+export const TEAMMATE_ACCOUNT_WIDE: ReadonlySet<string> = new Set(
+  [...CALLERS_OF].filter(([, { teammate }]) => teammate === 'accountWide').map(([name]) => name)
+)
 
 /** How the owner's window view channel dispatches `methodName`: read-only host facts the window
  *  reads whatever workspace it shows, quiet streams unused by a device, or the teammate's device. */
 export function teammateViewWindowMode(methodName: string): 'own-fact' | 'quiet-stream' | 'device' {
-  if (VIEW_OWNER_OWN_FACTS.has(methodName)) {
-    return 'own-fact'
-  }
-  if (VIEW_OWNER_QUIET_STREAMS.has(methodName)) {
-    return 'quiet-stream'
-  }
-  return 'device'
+  return CALLERS_OF.get(methodName)?.viewWindow ?? 'device'
 }
 
 // ── 3. Host window ──────────────────────────────────────────────────────────────────────────────
 
-export type HostWindowCondition = keyof typeof classes.hostWindow.conditional
 /** The caller, and which paired device hosts a browser page (undefined for a host page, null for
  *  an anonymous client-hosted page). */
 export type HostWindowCaller = {
@@ -170,15 +166,6 @@ export const HOST_WINDOW_CONDITIONS: Record<
   namedTerminal: (params) => params.terminal !== undefined
 }
 
-const HOST_WINDOW_REFUSED = new Set(classes.hostWindow.refused)
-const HOST_WINDOW_NONE = new Set(classes.hostWindow.none)
-const isCondition = (name: string): name is HostWindowCondition => name in HOST_WINDOW_CONDITIONS
-const CONDITION_OF = new Map(
-  Object.entries(classes.hostWindow.conditional).flatMap(([condition, methods]) =>
-    isCondition(condition) ? methods.map((method) => [method, condition] as const) : []
-  )
-)
-
 /** The workspace a browser call names, whose list `inOwnList` is (`CallerTabLists.browserListOf`). */
 export function browserTarget(rawParams: unknown): { worktree?: string } {
   const { worktree } = HostWindowParams.safeParse(rawParams).data ?? {}
@@ -195,14 +182,11 @@ export function reachesHostWindow(
   if (params.navigation && params.navigation !== 'caller') {
     return true
   }
-  if (HOST_WINDOW_NONE.has(methodName)) {
+  const hostWindow = REACH_OF.get(methodName)?.hostWindow ?? 'always'
+  if (hostWindow === 'none') {
     return false
   }
-  const condition = CONDITION_OF.get(methodName)
-  // Refused, or not classified at all.
-  return condition === undefined || HOST_WINDOW_REFUSED.has(methodName)
-    ? true
-    : !HOST_WINDOW_CONDITIONS[condition](params, caller)
+  return hostWindow === 'always' || !HOST_WINDOW_CONDITIONS[hostWindow](params, caller)
 }
 
 // ── 4. Tabs ─────────────────────────────────────────────────────────────────────────────────────
@@ -324,18 +308,15 @@ export function homeTabListOf(
     : 'host'
 }
 
-const HOME_TAB_HOST_LIST: ReadonlySet<string> = new Set(classes.homeTabs.hostList)
-const HOME_TAB_OWN_WORKSPACE: ReadonlySet<string> = new Set(classes.homeTabs.ownWorkspace)
-
 /** Rule 4: a call that writes the host's tab list of a workspace, refused in a teammate's own Home. */
 export function writesHostTabList(methodName: string): boolean {
-  return HOME_TAB_HOST_LIST.has(methodName)
+  return REACH_OF.get(methodName)?.homeTabs === 'hostList'
 }
 
 /** Rule 3: a call that writes the tab list of the workspace it names (in a teammate's own Home, their
  *  own workspace's); naming none, the host's window would pick one, so a teammate's is refused. */
 export function writesNamedTabList(methodName: string): boolean {
-  return HOME_TAB_HOST_LIST.has(methodName) || HOME_TAB_OWN_WORKSPACE.has(methodName)
+  return REACH_OF.get(methodName)?.homeTabs !== undefined
 }
 
 /** A tab list read names: `'owner'` or a teammate by account. Absent, the caller's own (`tabOwnerOf`). */

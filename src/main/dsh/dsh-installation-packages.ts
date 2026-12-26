@@ -5,7 +5,11 @@ import { delimiter, dirname, join } from 'node:path'
 import { runCliFsReadsAsync } from '../../shared/shell/command-resolution/cli-fs-reads'
 import { findEveryCliCommand } from '../../shared/shell/command-resolution/every-cli-command-lookup'
 import { packagedCommandFile } from '../../shared/shell/command-resolution/packaged-command-file'
-import { resolveSearchPath } from '../agent-hooks/installation/local-agent-cli-presence'
+import {
+  detectLocalManagedAgentCliPresence,
+  resolveSearchPath,
+  type CommandOverrideSettings
+} from '../agent-hooks/installation/local-agent-cli-presence'
 import { dshInstallDirectories } from './dsh-install-directories'
 import { readLocalManifest } from './dsh-package-manifest'
 
@@ -37,12 +41,28 @@ async function installationLacksPackages(
 }
 
 /** DSH offers every profile the packages of the installation running it, so each one must lack them. */
-export async function dshInstallationsLackPackages(packages: readonly string[]): Promise<boolean> {
+export async function dshInstallationsLackPackages(
+  packages: readonly string[],
+  settings?: CommandOverrideSettings
+): Promise<boolean> {
+  const searchPath = await resolveSearchPath()
   const pathEnv = [
-    await resolveSearchPath(),
+    searchPath,
     ...dshInstallDirectories({ env: process.env, homePath: homedir() })
   ].join(delimiter)
+  // No default candidates, so this finds only the user's custom command.
+  const { dsh: custom } = await detectLocalManagedAgentCliPresence(
+    [{ agent: 'dsh', tuiAgent: 'dsh', executableCandidates: [] }],
+    settings,
+    { pathEnv: searchPath }
+  )
+  if (custom?.state === 'unknown') {
+    return false
+  }
   const commands = await runCliFsReadsAsync(findEveryCliCommand('dsh', pathEnv))
+  if (custom?.executablePath) {
+    commands.push(custom.executablePath)
+  }
   const lacking = await Promise.all(
     commands.map((command) => installationLacksPackages(command, packages))
   )

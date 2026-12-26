@@ -19,7 +19,7 @@ import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import type { WorkspaceCreationTargetResolution } from '@/lib/workspace/creation/project-host-workspace-target'
 import type { OrcaVmRecipe } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
-import { toFolderWorkspaceLinkedTask } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
+import { toFolderWorkspaceLinkedTask } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 
 export function quickLaunchRoutes(
   store: AgentLaunchRouteStore,

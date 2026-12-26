@@ -155,6 +155,25 @@ describe('WorktreeCreateIdempotencyLedger', () => {
     ledger.dispose()
   })
 
+  it('answers a retry with another manual order from the first create until its workspace is removed', async () => {
+    const ledger = new WorktreeCreateIdempotencyLedger(60_000, 16)
+    let count = 0
+    const create = (manualOrder: number) =>
+      ledger.run(
+        worktreeCreateDedupeOptions({ ...baseParams, manualOrder }),
+        async () => ({ id: `wt-${++count}` }),
+        ({ id }) => id
+      )
+
+    expect(await create(1_000)).toEqual({ id: 'wt-1' })
+    ledger.forgetWorktree('wt-other')
+    expect(await create(9_000)).toEqual({ id: 'wt-1' })
+
+    ledger.forgetWorktree('wt-1')
+    expect(await create(10_000)).toEqual({ id: 'wt-2' })
+    ledger.dispose()
+  })
+
   it('isolates mutation keys across paired devices and local callers', async () => {
     const ledger = new WorktreeCreateIdempotencyLedger(60_000, 16)
     const localResult = await ledger.run(

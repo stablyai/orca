@@ -17,8 +17,8 @@ export type RuntimeLocalWorktreeCreateBase = {
   /** The base the add uses: the request's, or the local branch it fell back to. */
   baseBranch: string
   remoteTrackingBase: RemoteTrackingBase | null
-  /** Refresh after naming without changing base: tracking ref if present, otherwise fetch origin for nonlocal bases. */
-  deferredRefresh: 'tracking_ref' | 'origin' | null
+  /** Refresh after naming without changing base: tracking ref if present, otherwise fetch origin, then the recorded remote, for nonlocal bases. */
+  deferredRefresh: 'tracking_ref' | 'remote' | null
   baseFallback?: WorktreeCreateBaseFallback
   verifiedBase?: VerifiedWorktreeBase
 }
@@ -44,7 +44,7 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
     base: RemoteTrackingBase,
     options?: LocalGitExecOptions
   ) => Promise<boolean>
-  fetchRemote: (path: string, remote: string, options?: LocalGitExecOptions) => Promise<void>
+  fetchMissingBase: (baseBranch: string, options?: LocalGitExecOptions) => Promise<void>
   refreshRemoteTrackingBase: (
     repoPath: string,
     base: RemoteTrackingBase,
@@ -63,7 +63,7 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
   const remoteTrackingBase = await args.resolveRemoteTrackingBase(repoPath, baseBranch, options)
   if (!remoteTrackingBase) {
     const { usable, verified } = await probeLocalWorktreeBaseRef(repoPath, baseBranch, options)
-    let fetchedOrigin = false
+    let fetchedRemote = false
     const remoteOnly = usable
       ? null
       : await resolveRemoteOnlyBase(
@@ -72,8 +72,8 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
           options,
           (base) => args.refreshRemoteTrackingBase(repoPath, base, options),
           async () => {
-            fetchedOrigin = true
-            await args.fetchRemote(repoPath, 'origin', options).catch(() => undefined)
+            fetchedRemote = true
+            await args.fetchMissingBase(baseBranch, options).catch(() => undefined)
           }
         )
     if (remoteOnly) {
@@ -86,7 +86,7 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
     return {
       baseBranch,
       remoteTrackingBase: null,
-      deferredRefresh: usable || fetchedOrigin ? null : 'origin',
+      deferredRefresh: usable || fetchedRemote ? null : 'remote',
       ...(verified ? { verifiedBase: verified } : {})
     }
   }

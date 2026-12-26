@@ -25,7 +25,7 @@ import { removeWorktreeMetaRow } from '../host-qualified-worktree-meta'
 import { onOwnershipItemGone } from '../window-ownership-item-gone'
 import { windowViewPatchForMain } from '../window-save-view'
 import { dropWorkspacesTheListingInvalidates } from './invalid-workspace-layout-purge'
-import { withoutRecoveredTexts } from './missing-workspace-unsaved-texts'
+import { canForgetWaitingText, withoutRecoveredTexts } from './missing-workspace-unsaved-texts'
 
 const AWAY = 'repo::/srv/away'
 const row = {
@@ -290,4 +290,32 @@ it('forgets only the texts that were recovered, and none a tab still shows', () 
   expect(withoutRecoveredTexts(shown, [...recovered, other])?.openFilesByWorktree).toEqual({
     [AWAY]: [row]
   })
+})
+
+it('keeps the waiting copy until its new file is saved with the same text', () => {
+  const waiting = { ...row, fromProjectMove: true as const, workspaceMissing: true as const }
+  const canForget = (nowIn: typeof row, ...saved: PersistedOpenFile[]) =>
+    canForgetWaitingText([{ session: sessionWithText(waiting, ...saved), isFenced: false }], {
+      worktreeId: AWAY,
+      filePath: row.filePath,
+      content: 'typed',
+      nowIn: { worktreeId: AWAY, filePath: nowIn.filePath, content: 'typed' }
+    })
+  const newFile = { ...row, filePath: '/srv/away/new.md', relativePath: 'new.md' }
+  expect(canForget(newFile, newFile)).toBe(true)
+  expect(canForget(newFile, { ...newFile, dirtyDraftContent: 'older' })).toBe(false)
+  expect(canForget(newFile, { ...newFile, filePath: '/srv/away/other.md' })).toBe(false)
+  // At the path of the waiting copy, that copy is no proof of the new file.
+  expect(canForget(row)).toBe(false)
+})
+
+it('keeps the texts of a workspace added again after its removal in Orca', () => {
+  openStore('local')
+  removeWorktreeMetaRow(store, AWAY, 'local')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the purge reads only the ids of a scan's rows
+  const listed = [{ id: AWAY }] as DetectedWorktreeListResult['worktrees']
+  dropWorkspacesTheListingInvalidates(store, { ...emptyScan, worktrees: listed })
+  store.parts.sessionSnapshots.setWorkspaceSession(sessionWithText(), 'local')
+  scanLeavesOut()
+  expect(savedTexts('local')).toEqual(['typed'])
 })

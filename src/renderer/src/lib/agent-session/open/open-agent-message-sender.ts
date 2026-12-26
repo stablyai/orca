@@ -25,7 +25,7 @@ import {
   agentMessageSenderReplacedOnHandle,
   agentMessageSenderUnavailableText,
   resolveAgentMessageSenderTarget
-} from '@/components/native-chat/messages/agent-senders/native-chat-agent-message-sender-target'
+} from '@/lib/agent-session/senders/native-chat-agent-message-sender-target'
 import { getKnownExecutionHostIdForWorktree } from '../../workspace/ownership/worktree-runtime-owner'
 import {
   executionHostIdForStructuredTarget,

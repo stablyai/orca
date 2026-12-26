@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
-import { notifyEditorFileCacheStale } from '../../autosave/editor-autosave'
+import { notifyEditorFileCacheStale } from '@/lib/editor/autosave/editor-autosave'
 import { isEditorModelDirty } from '../../save/queue/editor-save-disk-precondition'
 
 /** Never push clean cached text that disagrees with its current disk baseline into a live model. */

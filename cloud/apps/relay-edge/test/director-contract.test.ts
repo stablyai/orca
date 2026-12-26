@@ -110,6 +110,17 @@ describe('desktop: POST /v1/assign through the shipped client', () => {
     expect(Object.keys(raw).sort()).toEqual(['assignmentEpoch', 'cellUrl', 'lease', 'v'])
     expect(AssignmentResponseSchema.parse(raw)).toEqual(raw)
   })
+
+  it('only a reconnect without a region correction may switch the URL of a connected host', async () => {
+    const d = director()
+    await assign(d)
+    const asks = vi.spyOn(d.hosts.namespace.get(HOST), 'directorAssign')
+    const issue = { v: 1, action: 'issue-window' } as const
+    await assign(d, { reconnect: true, regionCorrection: issue })
+    await assign(d, { reconnect: true })
+    await assign(d)
+    expect(asks.mock.calls.map(([ask]) => ask.switchable)).toEqual([false, true, false])
+  })
 })
 
 describe('phone: POST /v1/resolve through the shipped client', () => {

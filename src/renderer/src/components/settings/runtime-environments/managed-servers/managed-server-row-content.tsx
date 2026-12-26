@@ -14,7 +14,7 @@ import {
   migrationPhaseLabel,
   recoveryLabel,
   terminalCensusLabel
-} from './managed-server-copy'
+} from '@/runtime/hosts/updates/managed-server-copy'
 import { useServerUnsavedTextsLabel } from '../../../sidebar/host-lifecycle/use-server-unsaved-texts-label'
 import type { ManagedServerLifecycle } from './use-managed-server-lifecycle'
 

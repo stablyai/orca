@@ -2,7 +2,12 @@
 import type { EventProps } from '../../../../shared/telemetry/telemetry-event-classification'
 
 type TerminalsBucket = EventProps<'ssh_host_server_legacy_relay_bridge'>['terminals']
-type ActivityReport = (targetId: string, phase: 'active', terminals: number) => void
+type ActivityReport = (
+  targetId: string,
+  phase: 'active',
+  terminals: number,
+  nodeMajor?: number | null
+) => void
 
 /** An attached terminal can cross midnight without pane or attach events. */
 const CHECK_INTERVAL_MS = 60 * 60 * 1000
@@ -13,19 +18,20 @@ let timer: ReturnType<typeof setInterval> | null = null
 export function reportDailyRelayActivity(
   targetId: string,
   liveTerminals: number,
-  report: ActivityReport
+  report: ActivityReport,
+  nodeMajor?: number | null
 ): void {
   const day = new Date().toISOString().slice(0, 10)
   if (liveTerminals <= 0 || reportedDayByTarget.get(targetId) === day) {
     return
   }
   reportedDayByTarget.set(targetId, day)
-  report(targetId, 'active', liveTerminals)
+  report(targetId, 'active', liveTerminals, nodeMajor)
 }
 
 export function watchDailyRelayActivity(
   host: { report: ActivityReport } | null,
-  liveByTarget: () => Iterable<readonly [string, number]>
+  liveByTarget: () => Iterable<readonly [string, number, number | null]>
 ): void {
   reportedDayByTarget.clear()
   if (timer) {
@@ -36,8 +42,8 @@ export function watchDailyRelayActivity(
     return
   }
   timer = setInterval(() => {
-    for (const [targetId, live] of liveByTarget()) {
-      reportDailyRelayActivity(targetId, live, host.report)
+    for (const [targetId, live, nodeMajor] of liveByTarget()) {
+      reportDailyRelayActivity(targetId, live, host.report, nodeMajor)
     }
   }, CHECK_INTERVAL_MS)
   timer.unref?.()

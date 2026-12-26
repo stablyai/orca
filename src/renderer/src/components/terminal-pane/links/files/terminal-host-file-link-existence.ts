@@ -4,11 +4,11 @@ import { runtimeHostPathsExist } from '@/runtime/files/metadata/runtime-path-exi
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { createPathExistenceBatch } from '../../../../../../shared/file-access/path-existence-batch'
 import type { FileLinkTarget } from './terminal-file-link-target'
-import { HostFileRefusal } from '../../host-files/host-file-refusal'
+import { HostFileRefusal } from '@/lib/files/open/host-file-refusal'
 import {
   isHostWorkspaceRoot,
   resolveHostWorkspaceFile
-} from '../../host-files/terminal-host-workspace-file'
+} from '@/lib/files/open/terminal-host-workspace-file'
 import {
   readTerminalPathExistence,
   writeTerminalPathExistence,

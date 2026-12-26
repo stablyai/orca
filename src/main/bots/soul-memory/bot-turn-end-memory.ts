@@ -2,7 +2,7 @@
 // records what of SOUL.md, MEMORY.md and memory/ the chat's next turn already knows.
 import { join } from 'node:path'
 import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { toolCallHasSideEffects } from '../../../shared/agent-session/requests/tool-call-side-effects'
+import { toolCallMayWriteFiles } from '../../../shared/agent-session/requests/tool-call-side-effects'
 import type {
   AgentJournalPlainStatusItem,
   AgentJournalRenderItem
@@ -59,7 +59,7 @@ const hasEditRow = (rows: readonly AgentJournalRenderItem[]): boolean =>
   rows.some(
     ({ body }) =>
       body.kind === 'diff' ||
-      (body.kind === 'tool-call' && toolCallHasSideEffects(body.name, body.input))
+      (body.kind === 'tool-call' && toolCallMayWriteFiles(body.name, body.input))
   )
 
 async function memoryWriter(

@@ -33,9 +33,9 @@ import {
 } from '../automations/bot-automation-card'
 import type { BotNeedsYouAsks } from '../needs-you/BotNeedsYouSection'
 import { BotUpcomingSection } from '../automations/BotUpcomingSection'
-import { useBotForWorkspace, useBotGroupForWorkspace } from '../workspaces/bot-workspace'
+import { useBotForWorkspace, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { BotGroupItemsPanel } from '../groups/BotGroupItemsPanel'
-import { setBotSettingsPlace, useBotSettingsPlace } from '../settings-view/bot-settings-place'
+import { setBotSettingsPlace, useBotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
 import { BotSettingsView } from '../settings-view/BotSettingsView'
 import {
   BOT_ITEM_GROUP_IDS,
@@ -47,8 +47,12 @@ import {
   BotItemsFilterButton,
   BotItemsFilterChips,
   type BotItemsPeople
-} from '../items/BotItemsFilter'
-import { BotItemsSearchBar, BotItemsSearchButton, useBotItemsSearch } from '../items/BotItemsSearch'
+} from '../items/list/BotItemsFilter'
+import {
+  BotItemsSearchBar,
+  BotItemsSearchButton,
+  useBotItemsSearch
+} from '../items/list/BotItemsSearch'
 import {
   botItemPersonMark,
   botPersonPick,
@@ -57,14 +61,15 @@ import {
   type BotChatPersonPick
 } from '../../../../../shared/bots/chats/bot-chat-people'
 import { useBotPeoplePick } from '../access/BotPersonPickItems'
-import { BotItemsSection } from '../items/BotItemsSection'
-import { BotItemsReadFailed } from '../items/BotItemsReadFailed'
+import { BotItemsSection } from '../items/list/BotItemsSection'
+import { BotItemsReadFailed } from '../items/list/BotItemsReadFailed'
+import { beginItemChatFollow, useItemChatFollow } from '../items/opening/bot-item-beside-chat-open'
 import { BotItemPane } from '../items/BotItemPane'
-import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/bot-item-open'
+import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/opening/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
-import { useBotItems } from '../items/use-bot-items'
-import { useBotItemsHeldView } from '../items/use-bot-items-held-view'
-import { useBotItemsSeenMark, useMarkBotItemsOpened } from '../items/use-bot-items-seen-mark'
+import { useBotItems } from '../items/list/use-bot-items'
+import { useBotItemsHeldView } from '../items/list/use-bot-items-held-view'
+import { useBotItemsSeenMark, useMarkBotItemsOpened } from '../items/list/use-bot-items-seen-mark'
 import {
   loadedBotItemWalkList,
   useBotItemWalk,
@@ -76,7 +81,7 @@ import {
   botItemsShownReadState,
   useBotItemsShownGroups,
   useBotItemsShownRead
-} from '../items/use-bot-items-shown-list'
+} from '../items/list/use-bot-items-shown-list'
 import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/right-sidebar-gutter-resize'
 
 /** Focus after the panel shows Activity again: the gear that opened settings. */
@@ -213,7 +218,7 @@ function BotActivityTab({
     groups: list.groups,
     panelRef: scroll,
     enabled: canSearch,
-    onOpen: offline ? undefined : (item) => openItem(item.uid)
+    onOpen: offline ? undefined : (item) => openListed(item)
   })
   // Held, a person's own read is closed; the bot's stays open.
   const walkList: BotItemWalkList =
@@ -250,12 +255,15 @@ function BotActivityTab({
     items.landed,
     walk.uid === null && !hasPendingBotItemOpenRequest(bot)
   )
-  const openItem = (uid: string): void => {
+  const openItem = useItemChatFollow(openUid, (uid) => {
     setReturnTo(null)
     walk.open(uid)
+  })
+  const openListed = (item: BotItem): void => {
+    const needs = list.groups.needs_you.some((each) => each.uid === item.uid)
+    openItem(item.uid, needs ? beginItemChatFollow(bot, item.uid) : undefined)
   }
-  // A chat's item chip asks for an item: open it here when it is this bot's.
-  useBotItemOpenRequest(bot, openItem)
+  useBotItemOpenRequest(bot, (uid, _owner, follow) => openItem(uid, follow))
   const back = (): void => {
     const left = walk.close()
     const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => walkList.groups[id].map((item) => item.uid))
@@ -372,7 +380,7 @@ function BotActivityTab({
           onFilter={setFilter}
           now={clock}
           focusUid={returnTo}
-          onOpen={(item) => openItem(item.uid)}
+          onOpen={openListed}
           botRead={shownRead}
           asks={asks}
           offline={offline}

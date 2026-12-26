@@ -34,7 +34,7 @@ import {
   formatSheetsWrite
 } from './google-files-format'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { callGoogle, googleCallParams } from './google-call'
+import { callGoogle, downloadFromGoogle, googleCallParams } from './google-call'
 import { attachedFile, refuseForwardedShell, saveDownload } from '../slack/slack-action-files'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 
@@ -157,18 +157,18 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     if (download !== undefined) {
       refuseForwardedShell()
       const out = getPresentStringFlag(flags, 'out')
-      const result = await callGoogle<DriveDownload>(client, 'google.drive.download', {
-        ...googleCallParams(flags),
-        ref: typeof download === 'string' ? download : getRequiredStringFlag(flags, 'ref')
-      })
-      const { data, ...file } = result.result
-      const savedTo = await saveDownload(cwd, out, {
-        id: file.file.id,
-        name: file.name,
-        data
-      })
+      const { reply, data } = await downloadFromGoogle<DriveDownload>(
+        client,
+        'google.drive.download',
+        {
+          ...googleCallParams(flags),
+          ref: typeof download === 'string' ? download : getRequiredStringFlag(flags, 'ref')
+        }
+      )
+      const file = reply.result
+      const savedTo = await saveDownload(cwd, out, { id: file.file.id, name: file.name, data })
       printResult(
-        { ...result, result: { ...file, savedTo } },
+        { ...reply, result: { ...file, savedTo } },
         json,
         () => `Saved ${file.name} to ${savedTo}`
       )

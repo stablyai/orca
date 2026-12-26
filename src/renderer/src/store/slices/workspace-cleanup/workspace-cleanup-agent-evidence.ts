@@ -17,9 +17,9 @@ import {
 import {
   buildActivityTabHostIndex,
   resolveActivityExecutionHostId
-} from '@/components/activity/events/activity-event-builder-context'
-import { buildWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
-import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
+} from '@/lib/workspace/activity/activity-tab-hosts'
+import { buildWorktreeAgentRows } from '@/store/slices/agent-status/projection/worktree-agent-rows'
+import { selectLiveAgentStatusEntriesForWorktree } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import { isExecutionHostAliasForWorktree } from '@/lib/workspace/ownership/worktree-execution-host-alias'
 import {
   findIndexedDetectedWorktrees,

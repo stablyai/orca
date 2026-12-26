@@ -5,7 +5,7 @@ import { ProfileStateWriterError } from '../../persistence/profile-state/writer/
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RpcContext } from '../../runtime/rpc/core'
-import { deleteBotHandler } from '../../runtime/rpc/methods/bots-delete-cleanup'
+import { deleteBotHandler } from '../../runtime/rpc/methods/bots/roster/delete-cleanup'
 import { updateBot } from '../../runtime/rpc/methods/bots-update'
 import { BotController } from './bot-controller'
 import { applyBotPackage } from '../sharing/bot-package-apply'

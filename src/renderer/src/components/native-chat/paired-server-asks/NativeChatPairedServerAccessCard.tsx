@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SecuritySurface } from '@/components/ui/security-surface'
 import { useApprovalCardFrameClasses } from '../prompts/native-chat-approval-card-frame'
-import { useNativeChatPromptCardFocus } from '../prompts/use-native-chat-prompt-card-focus'
+import { useNativeChatPromptCardFocus } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import type { PairedServerAskDecision } from './use-paired-server-ask-decisions'
 
 /** One prompt for a whole paired server, raised off the pane, with nothing the server wrote. */

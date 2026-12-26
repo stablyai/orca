@@ -18,6 +18,16 @@ export async function git(args, cwd) {
   return result.stdout
 }
 
+/** Upstream's commits after `from`, oldest first. Fetches history only: about 5 MB. */
+export async function listNewCommits(directory, repository, { from, to }) {
+  const bare = join(directory, 'history')
+  mkdirSync(bare, { recursive: true })
+  await git(['init', '--quiet', '--bare'], bare)
+  await git(['fetch', '--quiet', '--filter=tree:0', repository, from, to], bare)
+  const log = await git(['log', '--reverse', '--format=%h %cs %s', `${from}..${to}`], bare)
+  return log.split('\n').filter(Boolean)
+}
+
 /** Checks out each commit as `directory/<name>`, sharing one shallow repository. */
 export async function checkOutUpstream(directory, repository, commits) {
   const bare = join(directory, 'repository')

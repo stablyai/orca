@@ -48,7 +48,7 @@ import {
 } from './window-group-ownership'
 import {
   editorTabOfFile,
-  fileTabElsewhere
+  openedTabElsewhere
 } from '../../../shared/window-ownership/window-group-layout-moves'
 import type { MoveRequest } from './window-arrival-front'
 import { executeGroupRelease } from './window-group-release'
@@ -250,15 +250,17 @@ export class WindowGroupOwnership {
     if (!ws || !layout) {
       return null
     }
-    // A file another window shows is focused there, not opened twice. A sender with no window
+    // A file or room another window shows is not opened twice. A sender with no window
     // (the CLI, agents, phones) opens into the owner's groups, so the owner's share is its view.
     const elsewhere =
-      command.type === 'openEditorTab'
-        ? fileTabElsewhere(layout, command, (visibility ?? this.ownerVisibility(ws, layout)).tab)
+      command.type === 'openEditorTab' || command.type === 'openRoomTab'
+        ? openedTabElsewhere(layout, command, (visibility ?? this.ownerVisibility(ws, layout)).tab)
         : undefined
     if (elsewhere) {
-      const owner = this.ownerOfTab(ws, elsewhere)
-      this.ports().windows.focusWindow(owner, 'focus')
+      // Bots open rooms too, so main raises nothing for one: a person's window selects the tab itself.
+      if (command.type === 'openEditorTab') {
+        this.ports().windows.focusWindow(this.ownerOfTab(ws, elsewhere), 'focus')
+      }
       return Promise.resolve({ ok: true, result: { tabId: elsewhere } })
     }
     const levels = ownershipLevelsOf(this.state)

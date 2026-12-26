@@ -100,7 +100,7 @@ it.each([
   try {
     await vi.advanceTimersByTimeAsync(1_000)
     if (respawned) {
-      codex.runtime['agentPromptLifecycles'].startGeneration(PTY_ID)
+      codex.runtime.parts.input.agentPromptLifecycles.startGeneration(PTY_ID)
     }
     codex.runtime.onPtyData(PTY_ID, `\x1b]0;${title}\x07`, 3)
     codex.sendMail()

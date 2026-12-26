@@ -57,7 +57,12 @@ function SlackMessage({ asker = ASKER }: { asker?: ConnectorAsker }): React.JSX.
 
 export const slackMarkup = defineFixture({ width: 640, render: () => <SlackMessage /> })
 // Every fold open, so the earlier messages show.
-const OPEN = { read: () => true, write: () => {}, toolRunMeasurements: new Map() }
+const OPEN = {
+  read: () => true,
+  write: () => {},
+  toolRunMeasurements: new Map(),
+  reasoningScroll: new Map()
+}
 export const slackEarlierMessages = defineFixture({
   width: 640,
   render: () => (

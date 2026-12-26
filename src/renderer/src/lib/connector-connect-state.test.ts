@@ -14,6 +14,12 @@ import {
   startConnectorConnect,
   useConnectorConnect
 } from './connector-connect-state'
+import { useRunPendingGitHubAccess } from './bot-github-pending-access'
+import { refreshBotGitHub, useBotGitHubRead } from './bot-github-state'
+import { closeGitHubInstall, minimizeGitHubInstall } from './bot-github-install-record'
+import type { Bot } from '../../../shared/bot-types'
+import { useConnectorSetup } from '../components/bots/connectors/ConnectorSetupDialogs'
+import { makeBot } from '../components/automations/automations-page-fixtures'
 
 const { rpc, readStatus, openHostPage, openPairedPage } = vi.hoisted(() => ({
   rpc: vi.fn(),
@@ -309,3 +315,133 @@ it('does not forward a loopback callback to another window’s newer paired host
     outcome: { ok: false }
   })
 })
+
+it.each([
+  { host: 'current', destination: 'regular' },
+  { host: 'current', destination: 'paired' },
+  { host: 'older', destination: 'regular' },
+  { host: 'older', destination: 'paired' }
+] as const)(
+  'opens Add org in the chosen browser ($host host, $destination)',
+  async ({ host, destination }) => {
+    const installUrl = 'https://example.test/install'
+    const start = host === 'current' ? { addAccess: true } : {}
+    if (host === 'older') {
+      capabilities([])
+    }
+    rpc.mockImplementation(async (_target, method) => {
+      switch (method) {
+        case 'bots.github.state':
+          return { ok: true, value: { installUrl, account: null, installations: [] } }
+        case 'bots.connect.start':
+          return { ok: true, value: { tripId: 'trip', authorizeUrl: url, ...start } }
+        case 'bots.connect.wait':
+          return { state: 'done', result: { ok: true, value: null } }
+        default:
+          return { ok: true, value: null }
+      }
+    })
+    await refreshBotGitHub(bot.hostId)
+    const connected = makeBot({ github: {} })
+    Object.assign(connected, bot)
+    const { result } = renderHook(() => useConnectorSetup(connected))
+
+    act(() => result.current.start('github', { workspace: 'acme-labs', destination }))
+
+    const page = host === 'current' ? url : installUrl
+    if (destination === 'regular') {
+      await vi.waitFor(() => expect(openUrl).toHaveBeenCalledWith(page))
+      expect(openPairedPage).not.toHaveBeenCalled()
+    } else {
+      await vi.waitFor(() =>
+        expect(openPairedPage).toHaveBeenCalledWith(bot.hostId, page, expect.anything())
+      )
+      expect(openUrl).not.toHaveBeenCalled()
+    }
+    expect(openHostPage).not.toHaveBeenCalled()
+    act(() => closeGitHubInstall())
+  }
+)
+
+it.each([
+  'stays open',
+  'retries',
+  'closes',
+  'minimizes',
+  'loses its host for a while',
+  'loses GitHub'
+] as const)(
+  'keeps an Add org browser choice made before GitHub is read (setup %s)',
+  async (setup) => {
+    const cold = { id: 'cold', hostId: `runtime:cold ${setup}` } as const
+    replaceRuntimeEnvironmentRevisions([{ ...pairing, id: `cold ${setup}` }])
+    const states = [Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>()]
+    const [first, second] = states
+    rpc.mockImplementation(async (_target, method) => {
+      switch (method) {
+        case 'bots.github.state':
+          return states.shift()?.promise
+        case 'bots.connect.start':
+          return { ok: true, value: { tripId: 'trip', authorizeUrl: url, addAccess: true } }
+        case 'bots.connect.wait':
+          return { state: 'done', result: { ok: true, value: null } }
+        default:
+          return { ok: true, value: null }
+      }
+    })
+    const ready = {
+      ok: true,
+      value: {
+        installUrl: 'https://example.test/install',
+        account: { userId: '1', login: 'octocat' },
+        installations: [{ installationId: '1', accountLogin: 'octocat' }]
+      }
+    }
+    let reading = refreshBotGitHub(cold.hostId)
+    const connected = makeBot({ github: {} })
+    Object.assign(connected, cold)
+    // As the setup surface follows it, with the bot as currently listed.
+    const initialProps: { listed: Bot | undefined } = { listed: connected }
+    const surface = renderHook(
+      ({ listed }: typeof initialProps) =>
+        useRunPendingGitHubAccess(listed, useBotGitHubRead(cold.hostId)),
+      { initialProps, reactStrictMode: true }
+    )
+    const { result } = renderHook(() => useConnectorSetup(connected))
+    act(() => result.current.start('github', { workspace: 'acme-labs', destination: 'paired' }))
+    if (setup === 'closes') {
+      act(() => closeGitHubInstall())
+    }
+    if (setup === 'minimizes') {
+      act(() => minimizeGitHubInstall())
+    }
+    if (setup === 'loses its host for a while') {
+      surface.rerender({ listed: undefined })
+      surface.rerender({ listed: connected })
+    }
+    if (setup === 'loses GitHub') {
+      surface.rerender({ listed: { ...connected, github: null } })
+    }
+    if (setup === 'retries') {
+      first.resolve({ ok: false, error: 'fixture' })
+      await act(() => reading)
+      reading = refreshBotGitHub(cold.hostId)
+      second.resolve(ready)
+    }
+    first.resolve(ready)
+    await act(() => reading)
+    await vi.advanceTimersByTimeAsync(100)
+
+    const starts = rpc.mock.calls.filter(([, method]) => method === 'bots.connect.start')
+    if (setup !== 'stays open' && setup !== 'retries') {
+      expect(starts).toEqual([])
+      expect(openPairedPage).not.toHaveBeenCalled()
+    } else {
+      expect(starts).toHaveLength(1)
+      expect(starts[0]?.[2]).toMatchObject({ addAccess: { workspace: 'acme-labs' } })
+      expect(openPairedPage).toHaveBeenCalledExactlyOnceWith(cold.hostId, url, expect.anything())
+    }
+    expect(openUrl).not.toHaveBeenCalled()
+    act(() => closeGitHubInstall())
+  }
+)

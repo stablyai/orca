@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import type * as HostShutdownState from '../../../startup/quit/host-shutdown-state'
+import type * as HostShutdownState from '../../../host/host-shutdown-state'
 import { setupTerminals } from '../../../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
@@ -16,7 +16,7 @@ import { DaemonClient } from '../../transport/client/daemon-client'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
 
 const shutdown = vi.hoisted(() => ({ requested: false }))
-vi.mock('../../../startup/quit/host-shutdown-state', async (importOriginal) => ({
+vi.mock('../../../host/host-shutdown-state', async (importOriginal) => ({
   ...(await importOriginal<typeof HostShutdownState>()),
   isHostShuttingDown: () => shutdown.requested
 }))

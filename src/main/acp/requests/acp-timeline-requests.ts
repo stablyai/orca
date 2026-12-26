@@ -6,6 +6,8 @@ import {
 } from '../../../shared/native-chat/tools/native-chat-tool-summary'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { fileChangeApprovalDetail } from '../../native-chat/agent-session-journal/item-lifecycle/journal-file-change-approval-detail'
+import { boundedPatch } from '../../native-chat/agent-session-timeline/provider-timeline-bounded-patch'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
   pendingAcpResolution,
@@ -55,7 +57,7 @@ export function acpPermissionPresentation(
       ...(toolName ? { toolName } : {}),
       ...(about ? { description: about } : {}),
       ...(plan ? { subject: plan } : {}),
-      detail: toolInputDetail(input),
+      detail: toolInputDetail(input) ?? proposedEdits(toolCall),
       options: options.map((option) => ({
         id: option.optionId,
         label: dialect?.permissionOptionLabel?.(option) ?? option.name,
@@ -145,6 +147,34 @@ function permissionReason({ title, rawInput, content }: ToolCallUpdate): string 
 function toolInputDetail(input: unknown): string | null {
   const detail = truncateToolDetail(formatToolInput(input))
   return detail === '' || detail === '{}' || detail === '[]' ? null : detail
+}
+
+const EDIT_DETAIL_LIMITS = { inlineHeadBytes: 64 * 1024 }
+// One request can name many files and is presented on the main process.
+const REQUEST_DIFF_BUDGET_MS = 4
+
+/** The request's diffs, which its title leaves out. OpenCode's title is the file's path. */
+function proposedEdits({ title, content }: ToolCallUpdate): string | null {
+  const deadline = performance.now() + REQUEST_DIFF_BUDGET_MS
+  let diffLength = 0
+  const edits = (content ?? []).flatMap((block) => {
+    if (block.type !== 'diff') {
+      return []
+    }
+    const label = block.path === title ? '' : block.path
+    if (diffLength >= EDIT_DETAIL_LIMITS.inlineHeadBytes) {
+      return [{ path: block.path, label, diff: '' }]
+    }
+    const patch = boundedPatch(block.path, block.oldText ?? null, block.newText, {
+      fullDiffTextLimit: 0,
+      timeoutMs: deadline - performance.now()
+    })
+    const hunks = patch.search(/^@@ /m)
+    const diff = hunks === -1 ? '' : patch.slice(hunks).replace(/\n$/, '')
+    diffLength += diff.length
+    return [{ path: block.path, label, diff }]
+  })
+  return fileChangeApprovalDetail(edits, EDIT_DETAIL_LIMITS)
 }
 
 /** The running call a request names, with its whole input; undefined once it settled or its turn ended. */

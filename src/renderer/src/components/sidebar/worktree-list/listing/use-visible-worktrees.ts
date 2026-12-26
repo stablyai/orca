@@ -25,11 +25,11 @@ import {
   getVisibleWorktreeTerminalActivityTabs,
   getStructuredChatWorktreeIds,
   getWorktreeIdsWithLivePty
-} from './visible-worktree-activity-inputs'
+} from '@/lib/workspace/sidebar-visibility/visible-worktree-activity-inputs'
 import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import type { SidebarWorktreeFilters } from './use-filters'
-import { useReusedArrayIdentity } from './use-reused-array-identity'
-import { useSleepingSweepRetention } from './use-sleeping-sweep-retention'
+import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
+import { useSleepingSweepRetention } from '@/lib/workspace/sidebar-visibility/use-sleeping-sweep-retention'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
 import { useBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'

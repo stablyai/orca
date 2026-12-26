@@ -9,7 +9,7 @@ import { setRelayedWslHosts } from '../../../../../../shared/remote-runtime/rela
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { FileExplorerFilesTreePane } from './FileExplorerFilesTreePane'
 import { createFileExplorerRowProjection } from './file-explorer-row-projection'
-import type { DirCache, TreeNode } from './file-explorer-types'
+import type { DirCache, TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 const ROOT = '/home/u/app'
 const RAW = /raw refusal/

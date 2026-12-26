@@ -52,7 +52,7 @@ export function useFileExplorerNameFilter({
     enabled: hasNameFilterQuery && !queryTooLarge,
     worktreeId: activeWorktreeId,
     query,
-    hostFilterWhenCapped: true,
+    whenCapped: 'filter-on-host',
     refreshNonce
   })
   const [showAllQuery, setShowAllQuery] = useState<string | null>(null)

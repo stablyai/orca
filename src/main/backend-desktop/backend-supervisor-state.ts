@@ -20,7 +20,7 @@ export type BackendSupervisorOptions = {
   listTrustedWindows?: () => WebContents[]
   isProcessAlive?: (pid: number) => boolean
   forceKillPid?: (pid: number) => void
-  onRuntimeControl?: (method: string, params: unknown) => Promise<unknown>
+  onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>
 }
 
 export function backendRoleMessages(role: BackendSupervisorRole) {

@@ -2,41 +2,70 @@ import { Unplug } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  selectWslBridgeOfflineLocalPath,
-  selectWslBridgeOfflineWorkspaceDistro,
-  type WslBridgeOfflineOwner
-} from '@/components/wsl-move/wsl-bridge-offline'
-import {
-  useWslMappedDriveShare,
-  wslMappedDriveLetterOf
-} from '@/components/wsl-move/wsl-mapped-drive-share-store'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../../../shared/worktree/types'
+import { OfflineWslFolderWorkspace, OfflineWslRepo } from '@/components/wsl-move/OfflineWslProject'
+import { WslBridgeOfflineIndicator } from '@/components/wsl-move/WslBridgeOfflineIndicator'
+import { useLocalFolderWorkspace } from '@/components/wsl-move/use-local-folder-workspace'
+import { useWslBridgeOfflineWorkspaceDistro } from '@/components/wsl-move/use-wsl-bridge-offline-distro'
 
-/** Title-row mark for a Windows-drive project's workspace inside WSL while the bridge is offline. */
+/**
+ * Title-row mark while the bridge is offline: the project's own mark and menu where no project
+ * header above shows it, and a Windows-drive project's workspace inside WSL.
+ */
 export function WorktreeCardWslBridgeOfflineBadge({
+  repo,
+  worktree,
+  markInHeader
+}: {
+  repo: Repo | null | undefined
+  worktree: Pick<Worktree, 'id' | 'path'>
+  /** The card's project header shows the project's mark. */
+  markInHeader: boolean
+}): React.JSX.Element | null {
+  const offline = useAppStoreKey('wslBridgeOffline')
+  if (!offline) {
+    return null
+  }
+  if (repo) {
+    const driveProjectMark = <DriveProjectWorkspaceMark repo={repo} path={worktree.path} />
+    return markInHeader ? (
+      driveProjectMark
+    ) : (
+      <OfflineWslRepo repo={repo} fallback={driveProjectMark}>
+        {(project) => <WslBridgeOfflineIndicator {...project} />}
+      </OfflineWslRepo>
+    )
+  }
+  const scope = markInHeader ? null : parseWorkspaceKey(worktree.id)
+  return scope?.type === 'folder' ? (
+    <FolderWorkspaceMark folderWorkspaceId={scope.folderWorkspaceId} />
+  ) : null
+}
+
+function FolderWorkspaceMark({
+  folderWorkspaceId
+}: {
+  folderWorkspaceId: string
+}): React.JSX.Element | null {
+  const folder = useLocalFolderWorkspace(folderWorkspaceId)
+  return folder ? (
+    <OfflineWslFolderWorkspace folder={folder}>
+      {(project) => <WslBridgeOfflineIndicator {...project} />}
+    </OfflineWslFolderWorkspace>
+  ) : null
+}
+
+function DriveProjectWorkspaceMark({
   repo,
   path
 }: {
-  repo: WslBridgeOfflineOwner | null | undefined
+  repo: Repo
   path: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  // Only a local project asks for its drive letters' shares, only while the bridge is offline.
-  const projectPath = useAppStoreKey('wslBridgeOffline', (wslBridgeOffline) =>
-    repo ? selectWslBridgeOfflineLocalPath({ wslBridgeOffline }, repo) : null
-  )
-  const ownerShare = useWslMappedDriveShare(projectPath)
-  const sameDrive =
-    projectPath && wslMappedDriveLetterOf(projectPath) === wslMappedDriveLetterOf(path)
-  const distinctShare = useWslMappedDriveShare(projectPath && !sameDrive ? path : null)
-  const workspaceShare = sameDrive ? ownerShare : distinctShare
-  const distro =
-    repo && projectPath
-      ? selectWslBridgeOfflineWorkspaceDistro({ wslBridgeOffline: true }, repo, path, {
-          owner: ownerShare,
-          workspace: workspaceShare
-        })
-      : null
+  const distro = useWslBridgeOfflineWorkspaceDistro(repo, path)
   if (!distro) {
     return null
   }

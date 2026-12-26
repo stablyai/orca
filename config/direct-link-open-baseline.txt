@@ -7,7 +7,7 @@
 # Prune after a fix: pnpm check:direct-link-open-ratchet --prune
 1 src/renderer/src/components/bots/composio/composio-client.ts
 1 src/renderer/src/components/bots/google/google-connect-client.ts
-1 src/renderer/src/components/bots/tools/bot-tool-sign-in-state.ts
+1 src/renderer/src/lib/bots/settings/bot-tool-sign-in-state.ts
 1 src/renderer/src/components/browser-pane/assemble-chrome/browser-page-viewport-overlays.tsx
 1 src/renderer/src/components/browser-pane/assemble-chrome/context-menu/browser-page-context-menu-items.tsx
 1 src/renderer/src/components/browser-pane/navigate/client-hosted-browser-load-failure.tsx
