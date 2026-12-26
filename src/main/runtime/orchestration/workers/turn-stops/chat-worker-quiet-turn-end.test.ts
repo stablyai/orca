@@ -93,6 +93,7 @@ async function startWorker() {
   const clock = createClock()
   // A watch reads the running turn when it starts; only then can it tell how that turn ended.
   let watchReading = false
+  let watchHeld = false
   const journal: ChatModelWaitJournal = {
     observe: (sessionId, onItems, onSeed) => {
       watchReading = true
@@ -175,13 +176,16 @@ async function startWorker() {
     await eventually(async () => {
       const work = await rig.host.currentWork(SESSION)
       expect(turnRuns).toBe(work?.working())
-      expect(watchReading).toBe(false)
+      expect(watchReading && !watchHeld).toBe(false)
     })
   }
   // The first status a chat is seen in is its baseline: a turn that ended before it is never reported.
   await settle()
   return {
     journal: sessions.get(SESSION)!.journal,
+    holdWatch: (held: boolean) => {
+      watchHeld = held
+    },
     chatStatus: () => status,
     say: async (text: string, messageId: string) => {
       const update = {
@@ -319,12 +323,14 @@ it('keeps a silent turn end inferred when the initial running-turn lookup finish
       return running
     })
 
+    worker.holdWatch(true)
     await worker.say('Checking the result.', 'msg_1')
     await started.promise
     await worker.advance(20 * SECOND)
     expect(worker.chatStatus()).toBe('idle')
     expect(worker.mail()).toEqual([])
 
+    worker.holdWatch(false)
     release.resolve()
     await worker.advance(8 * MINUTE)
     expect(worker.mail()).toEqual([])
