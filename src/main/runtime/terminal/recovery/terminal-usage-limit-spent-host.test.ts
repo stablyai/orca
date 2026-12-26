@@ -29,7 +29,13 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import { switchTargetHold } from '../../agent-session/installation/switch-target-hold'
-import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
+import { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
+import {
+  activePatch,
+  delayedDelivery,
+  paneRestartMover,
+  type PaneRestartOptions
+} from './terminal-usage-limit-restart-cases.test-fixture'
 import { offHostLimitRecorder } from './terminal-usage-limit-cooldown'
 import * as detect from './terminal-usage-limit-detect'
 import type * as telemetryClient from '../../../telemetry/client'
@@ -58,16 +64,6 @@ const CLAUDE_TOK = JSON.stringify({
 })
 const tempDirs: string[] = []
 const tick = () => new Promise<void>((r) => setImmediate(() => setImmediate(() => setImmediate(r))))
-const activePatch = (p: 'claude' | 'codex', id: string): Partial<GlobalSettings> =>
-  p === 'claude'
-    ? {
-        activeClaudeManagedAccountId: id,
-        activeClaudeManagedAccountIdsByRuntime: { host: id, wsl: {} }
-      }
-    : {
-        activeCodexManagedAccountId: id,
-        activeCodexManagedAccountIdsByRuntime: { host: id, wsl: {} }
-      }
 const LIMIT_FN = {
   claude: detect.detectClaudeTerminalUsageLimit,
   codex: detect.detectCodexTerminalUsageLimit,
@@ -89,25 +85,7 @@ afterEach(() => {
   }
 })
 
-async function setup(o: {
-  provider: 'claude' | 'codex' | 'antigravity'
-  order?: readonly string[]
-  host?: string | null
-  paneCount?: number
-  accounts?: readonly string[]
-  models?: readonly string[]
-  resets?: readonly number[]
-  noReset?: boolean
-  room?: boolean
-  spent?: readonly string[]
-  extraCd?: Record<string, number>
-  launchEnv?: NodeJS.ProcessEnv
-  resumes?: boolean
-  cannotFollow?: boolean
-  onSelect?: () => Promise<void> | void
-  onSwitchStart?: () => Promise<void> | void
-  onMoveCheck?: () => Promise<void> | void
-}) {
+async function setup(o: PaneRestartOptions) {
   const { provider } = o
   const isAgy = provider === 'antigravity'
   const host = o.host === undefined ? 'b' : o.host
@@ -186,7 +164,10 @@ async function setup(o: {
   const paneAccts = new Map<string, string | null | undefined>()
   const rows = new Map<string, ReturnType<typeof makeRow>>()
   const failure = {
-    claude: { error: 'rate_limit', message: "You've hit your limit · resets 8pm (UTC)" },
+    claude: {
+      error: 'rate_limit',
+      message: o.noReset ? "You've hit your limit" : "You've hit your limit · resets 8pm (UTC)"
+    },
     codex: {
       error: 'usage_limit_exceeded',
       message: "You've hit your usage limit.",
@@ -245,21 +226,8 @@ async function setup(o: {
     return path ? { variable, path } : null
   }
   const noteOffHostLimit = vi.fn(offHostLimitRecorder(() => store, provider))
-  const mover = new AutomaticPaneMover({
-    isSwitchingEnabled: isEnabled,
-    continuesAfterUsageLimit: () => true,
-    phaseOf: () => 'done',
-    restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: async (ptyId, _s, stillCurrent, beforeStop) => {
-      if (!(await stillCurrent()) || !beforeStop(makePty(ptyId))) {
-        return { ok: false, reason: 'busy' }
-      }
-      const nextId = `${ptyId}-next`
-      const i = panes.findIndex((p) => p.pty.ptyId === ptyId)
-      panes[i] = { ...panes[i]!, pty: makePty(nextId) }
-      return { ok: true, ptyId: nextId, followupAccepted: Promise.resolve(true) }
-    }
-  })
+  const runFacts = new TerminalRunFactsRegister()
+  const mover = paneRestartMover(isEnabled, panes, rows, o.delivery)
   const usage =
     o.room && !isAgy
       ? {
@@ -355,6 +323,7 @@ async function setup(o: {
     }
   }
   const trigger = new TerminalUsageLimit({
+    runFacts,
     isSwitchingEnabled: isEnabled,
     adapters: () => new Map([[provider, adapter]]),
     paneMover: () => mover,
@@ -365,6 +334,8 @@ async function setup(o: {
     now
   })
   return {
+    send: (kind: 'driving' | 'orchestration') =>
+      runFacts.recordInput(panes[0]!.pty.ptyId, kind, 'hello'),
     switchSpy,
     noteOffHostLimit,
     hostAccount,
@@ -445,6 +416,11 @@ describe('terminal limit when host is already on a spent account', () => {
 
 it.each([
   ['both refuse', 'b', 1],
+  ['claude refuses', 'b', 1],
+  ['driving', 'a', 1],
+  ['orchestration', 'a', 1],
+  ['rejected', 'a', 1],
+  ['early refusal', 'b', 1],
   ['b signs out', 'a', 1],
   ['fresh pane joins', 'b', 2],
   ['fresh pane joins', 'a', 3],
@@ -456,12 +432,16 @@ it.each([
   'keeps pane refusals local when %s (%s, %i panes)',
   async (scenario, expected, count) => {
     const signedOut = scenario === 'b signs out'
+    const foreign = scenario === 'driving' || scenario === 'orchestration'
+    const early = scenario === 'early refusal'
+    const rejected = scenario === 'rejected'
+    const delivery = foreign || rejected || early ? delayedDelivery() : undefined
     const joined = count > 1
     const extra = count > 3
     const moved = scenario === 'host moved' || scenario === 'person picked'
     let gate: PromiseWithResolvers<void> | undefined
     const h = await setup({
-      provider: 'codex',
+      provider: scenario === 'claude refuses' ? 'claude' : 'codex',
       host: 'a',
       order: moved || extra ? ['a', 'b', 'c'] : ['a', 'b'],
       spent: [],
@@ -469,6 +449,7 @@ it.each([
       room: true,
       resets: signedOut ? [NOW + 3 * HOUR] : undefined,
       paneCount: count,
+      delivery,
       accounts: count === 2 ? ['a', 'b'] : extra ? ['c'] : undefined,
       onSwitchStart: () => gate?.promise
     })
@@ -479,7 +460,19 @@ it.each([
     }
     const older = Array.from({ length: Math.max(1, count - 1) }, (_, i) => i)
     const stopOlder = (turn: number) => Promise.all(older.map((i) => h.stop(i, turn)))
-    expect(await stopOlder(0)).toEqual(older.map(() => MOVED))
+    const first = stopOlder(0)
+    if (delivery) {
+      await delivery.started.promise
+      expect(h.paneAccount()).toBe('b')
+      if (foreign) {
+        h.send(scenario)
+      }
+      if (early) {
+        expect(await h.stop(0, 10)).toMatchObject({ outcome: 'unmoved' })
+      }
+      delivery.accepted.resolve(!rejected)
+    }
+    expect(await first).toEqual(older.map(() => ({ ...MOVED, continued: !rejected })))
     expect(h.paneAccount()).toBe('b')
     if (moved) {
       h.setSettings({
@@ -501,12 +494,14 @@ it.each([
       expect(await pending).toMatchObject(older.map(() => ({ outcome: 'unmoved' })))
       expect(await fresh).toEqual(MOVED)
       expect(h.paneAccount(count - 1)).toBe(count === 2 ? 'a' : 'b')
-    } else {
-      if (signedOut) {
+    } else if (!early) {
+      if (signedOut || scenario === 'claude refuses') {
         h.setSettings({ accountCooldowns: {} })
       }
       const result = await h.stop(0, 10, signedOut)
-      expect(result).toMatchObject(moved || signedOut ? MOVED : { outcome: 'unmoved' })
+      expect(result).toMatchObject(
+        expected === 'a' ? { outcome: 'moved', continued: !rejected } : { outcome: 'unmoved' }
+      )
       expect(h.hostAccount()).toBe(expected)
     }
     expect(h.paneAccount()).toBe(expected)

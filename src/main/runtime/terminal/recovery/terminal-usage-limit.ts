@@ -1,3 +1,4 @@
+import { isPersonTypedTerminalInput } from '../../../../shared/terminal/input/terminal-untyped-input'
 import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -22,6 +23,7 @@ import {
   UNMOVED,
   type InFlightTerminalSwitch
 } from './terminal-usage-limit-join'
+import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import * as outcomes from './terminal-outcome-tracking'
 
 export type { TerminalLimitSwitchOutcome, TerminalUsageLimitDeps }
@@ -43,8 +45,21 @@ export class TerminalUsageLimit {
   private readonly limitReached = new AutomaticSwitchLimitReachedDeduper()
   private readonly startedAt: number
   private sawEnabled = false
-  constructor(private readonly deps: TerminalUsageLimitDeps) {
+  constructor(
+    private readonly deps: TerminalUsageLimitDeps & {
+      runFacts?: Pick<TerminalRunFactsRegister, 'onInput'>
+    }
+  ) {
     this.startedAt = deps.now()
+    deps.runFacts?.onInput((ptyId, _at, data) => {
+      if (this.pendingOnwardByPane.size && isPersonTypedTerminalInput(data)) {
+        for (const [key, pending] of this.pendingOnwardByPane) {
+          if (pending.ptyId === ptyId) {
+            this.pendingOnwardByPane.delete(key)
+          }
+        }
+      }
+    })
   }
 
   observe(change: AgentPaneChange, retry?: outcomes.TerminalOutcomeEntry): void {
@@ -273,7 +288,6 @@ export class TerminalUsageLimit {
       onward,
       onwardAccount: onward?.accountId,
       turnEndedAt: entry.turnEndedAt,
-      stateStartedAt: () => entry.stateStartedAt,
       deps: this.deps,
       now,
       deadline,

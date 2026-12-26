@@ -19,11 +19,7 @@ import {
   type TerminalLimitSwitchOutcome,
   type TerminalUsageLimitDeps
 } from './terminal-usage-limit-detect'
-import {
-  maybeRememberTerminalOnward,
-  moveLimitedTerminalPane,
-  runTerminalSwitch
-} from './terminal-usage-limit-onward'
+import { moveLimitedTerminalPane, runTerminalSwitch } from './terminal-usage-limit-onward'
 import type { ActiveTerminalOnward, PendingTerminalOnward } from './terminal-outcome-tracking'
 
 export type InFlightTerminalSwitch = {
@@ -190,7 +186,6 @@ export async function continueLimitedTerminal(
     deps: TerminalUsageLimitDeps
     now: number
     deadline: number
-    stateStartedAt: () => number
     canContinue: () => boolean
   }
 ): Promise<TerminalLimitSwitchOutcome> {
@@ -198,7 +193,6 @@ export async function continueLimitedTerminal(
     adapter,
     terminal,
     agy,
-    pane,
     paneKey,
     account,
     limit,
@@ -264,20 +258,12 @@ export async function continueLimitedTerminal(
   if (agy && !ackFollow()) {
     return UNMOVED
   }
-  const outcome = await moveLimitedTerminalPane({ ...args, mover: deps.paneMover() })
-  maybeRememberTerminalOnward(
-    args.pendingOnwardByPane,
-    paneKey,
-    adapter.provider,
-    terminal,
-    pane.pty,
-    account,
+  const outcome = await moveLimitedTerminalPane({
+    ...args,
+    mover: deps.paneMover(),
     originalCut,
-    outcome,
-    deps.readHookRow(paneKey)?.stateStartedAt,
-    args.stateStartedAt(),
     originalId
-  )
+  })
   trackTerminalSwitchContinued(adapter.provider, switched.value, outcome, deps.now() - turnEndedAt)
   return outcome
 }
