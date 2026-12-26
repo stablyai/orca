@@ -168,21 +168,21 @@ export function projectWorkerAttentionInputs(
 }
 
 export function getWorkerAttentionFactsForDispatches(
-  this: OrchestrationDb,
+  db: OrchestrationDb,
   dispatchIds: readonly string[],
   authorityNow: number
 ): Map<string, WorkerAttentionFacts> {
-  return projectWorkerAttentionInputs(readWorkerAttentionInputs(this, dispatchIds), authorityNow)
+  return projectWorkerAttentionInputs(readWorkerAttentionInputs(db, dispatchIds), authorityNow)
 }
 
 export function getWorkerAttentionFacts(
-  this: OrchestrationDb,
+  db: OrchestrationDb,
   dispatchId: string,
   authorityNow: number
 ): WorkerAttentionFacts {
-  const facts = this.getWorkerAttentionFactsForDispatches([dispatchId], authorityNow).get(
-    dispatchId
-  )
+  const facts = db.terminalListing
+    .getWorkerAttentionFactsForDispatches([dispatchId], authorityNow)
+    .get(dispatchId)
   if (!facts) {
     throw new Error(`Dispatch ${dispatchId} was not found.`)
   }

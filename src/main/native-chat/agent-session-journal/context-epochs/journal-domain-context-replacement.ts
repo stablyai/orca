@@ -56,7 +56,6 @@ import type {
   JournalDomainContextCommit,
   JournalDomainContextCoordinate
 } from './journal-domain-context-command'
-export type { JournalDomainContextCommit } from './journal-domain-context-command'
 
 export function readJournalDomainContextHead(db: Database.Database, target: Target) {
   const head = db

@@ -107,14 +107,14 @@ export function senderParty(
     return {
       address,
       terminalHandle: null,
-      orcaSessionId: db?.getFederatedDispatch(id)
+      orcaSessionId: db?.federatedDispatches.getFederatedDispatch(id)
         ? null
-        : (db?.getDispatchContextById(id)?.assignee_orca_session_id ?? null)
+        : (db?.dispatches.getDispatchContextById(id)?.assignee_orca_session_id ?? null)
     }
   }
   if (address.startsWith('run:')) {
     // A run speaks as its coordinator, but only under the binding it was sent from.
-    const run = db?.getRun(address.slice(4))
+    const run = db?.runs.getRun(address.slice(4))
     const sent = sentAt ? exposeUtcTimestamp(sentAt) : null
     const coordinator = run && (!sent || sent >= run.updated_at) ? runCoordinatorKey(run) : null
     return {

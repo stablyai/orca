@@ -81,7 +81,11 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
     options: TerminalSurfaceCloseOptions = {}
   ): Promise<string[]> {
     const store = this.store
-    if (!store?.getWorkspaceSession || !store.setWorkspaceSession || !store.runDurableMutation) {
+    if (
+      !store?.getWorkspaceSession ||
+      !store.parts?.sessionSnapshots?.setWorkspaceSession ||
+      !store.runDurableMutation
+    ) {
       throw new Error('workspace_session_unavailable')
     }
     // Already-removed layout tabs have no newer owner to protect; refusing would strand them.
@@ -110,7 +114,8 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
           ownerMatches: () => !acknowledgeTabRetirement || acknowledgeTabRetirement().matches,
           hostIds,
           getSession: (hostId) => store.getWorkspaceSession!(hostId),
-          setSession: (session, hostId) => store.setWorkspaceSession!(session, hostId),
+          setSession: (session, hostId) =>
+            store.parts!.sessionSnapshots!.setWorkspaceSession!(session, hostId),
           onClosed: (closedPtyIds) => {
             ptyIdsToKill = closedPtyIds
           }

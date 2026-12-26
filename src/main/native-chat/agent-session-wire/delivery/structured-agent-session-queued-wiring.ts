@@ -1,4 +1,4 @@
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type {
   StructuredAgentSessionCaller,
@@ -10,9 +10,9 @@ import { sessionOwesWorkForProviderSwitch } from '../operations/structured-agent
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   deleteQueuedStructuredAgentMessage,
-  resumeStructuredAgentQueue,
   sendQueuedStructuredAgentMessage
 } from './structured-agent-session-queued-mutations'
+import { resumeStructuredAgentQueue } from './structured-agent-session-queued-resume'
 import {
   captureQueuedLiveSelection,
   sendAllQueuedStructuredAgentMessages

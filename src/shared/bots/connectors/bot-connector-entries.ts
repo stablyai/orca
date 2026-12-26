@@ -20,7 +20,7 @@ import type { BotOwnTool, BotToolProblem } from '../../bot-tools'
 import { COMPOSIO_SESSION_MCP_URL, type ComposioConnection } from '../../composio/composio-apps'
 import { composioAppName } from '../../composio/composio-curated-apps'
 import type { ConnectorGitHubInstallation } from '../../connector-bot-github-contract'
-import { BOT_MCP_APPS, type BotMcpApp } from '../bot-mcp-apps'
+import { BOT_MCP_APPS, type BotMcpApp } from './bot-mcp-apps'
 import { botToolSubtitle, botToolTitle, isBotUrlTool } from '../tools/bot-tool-labels'
 import {
   botConnectorTitles,

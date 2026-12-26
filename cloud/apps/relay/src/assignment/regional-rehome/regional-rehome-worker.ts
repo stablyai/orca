@@ -1,4 +1,7 @@
-import { IdleRegionalRehomeResponseSchema, isGlobalIdleRegionalRehomeDeferral } from '@orca-cloud/relay-contract/idle-regional-rehome'
+import {
+  IdleRegionalRehomeResponseSchema,
+  isGlobalIdleRegionalRehomeDeferral
+} from '@orca-cloud/relay-contract/idle-regional-rehome'
 import type { RelayAssignmentStore } from '../assignment-store.js'
 import type { RelayConfig } from '../../config.js'
 import { googleMetadataIdentityToken } from '../../authentication/google-metadata-identity-token.js'
@@ -42,11 +45,15 @@ export function startRegionalRehomeWorker(
   let stopped = false
   let inFlight = false
   const run = async (): Promise<void> => {
-    if (stopped || inFlight) return
+    if (stopped || inFlight) {
+      return
+    }
     inFlight = true
     try {
       const candidates = await assignments.selectIdleRegionalRehomeCandidates(safetySnapshot())
-      if (candidates.length === 0) return
+      if (candidates.length === 0) {
+        return
+      }
       const token = await tokenProvider(audience)
       const outcomes: Record<string, number> = {}
       const tally = (key: string) => {
@@ -54,7 +61,9 @@ export function startRegionalRehomeWorker(
       }
       let stoppedBy: string | null = null
       for (const candidate of candidates) {
-        if (stopped) break
+        if (stopped) {
+          break
+        }
         const { sourceCellUrl, ...request } = candidate
         try {
           const response = await fetchImpl(new URL('/v1/admin/host-idle-rehome', sourceCellUrl), {
@@ -67,7 +76,9 @@ export function startRegionalRehomeWorker(
             }),
             signal: AbortSignal.timeout(options.requestTimeoutMs ?? 10_000)
           })
-          if (!response.ok) throw new Error(`regional_rehome_source_${response.status}`)
+          if (!response.ok) {
+            throw new Error(`regional_rehome_source_${response.status}`)
+          }
           const body = IdleRegionalRehomeResponseSchema.parse(await response.json())
           tally(body.reason ? `${body.outcome}:${body.reason}` : body.outcome)
           if (body.outcome === 'committed') {

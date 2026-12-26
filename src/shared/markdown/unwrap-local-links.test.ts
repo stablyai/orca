@@ -13,6 +13,7 @@ describe('unwrapLocalLinks', () => {
     expect(unwrapLocalLinks('Path [/Users/x/report.pdf](/Users/x/report.pdf).')).toBe(
       'Path report.pdf.'
     )
+    expect(unwrapLocalLinks('Folder [/Users/x/C#/a.cs](/Users/x/C#/a.cs).')).toBe('Folder a.cs.')
     expect(unwrapLocalLinks('Uri [file:///Users/x/report.pdf](file:///Users/x/report.pdf).')).toBe(
       'Uri report.pdf.'
     )

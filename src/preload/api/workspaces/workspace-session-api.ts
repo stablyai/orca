@@ -14,6 +14,7 @@ import type {
   WorkspaceSessionSetResult
 } from '../../../shared/workspace-session/workspace-session-set'
 import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+import type { ReopenedText } from '../../../shared/workspace-session/recovered-text'
 import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 
 export type WorkspaceSessionApi = {
@@ -69,11 +70,15 @@ export type WorkspaceSessionApi = {
     ) => () => void
     /** List environment IDs whose runtime:* partition is frozen on the pure-client path. */
     listPureClientFrozen?: () => Promise<string[]>
+    /** One key per file whose unsaved text this computer stores for a paired server. */
+    listUnsavedServerFiles?: (environmentId: string) => Promise<string[]>
     /** Save incremental desktop-only view changes (local webview pages, unsaved drafts) for a pure-client paired server outside profile-state.db. */
     savePureClientDesktopOverlay?: (
       environmentId: string,
       patch: PureClientDesktopOverlayPatch
     ) => Promise<void>
+    /** Files of their own are saved with these texts, so main's waiting copies go. */
+    forgetRecoveredTexts?: (texts: readonly ReopenedText[]) => Promise<boolean[]>
     readTerminalScrollback: (args: { ref: string }) => Promise<string | null>
   }
   cache: {

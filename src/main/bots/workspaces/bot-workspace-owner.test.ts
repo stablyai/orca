@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { botOwnerOf, readHostBotWorkspacePlace } from './bot-workspace-place'
 import { updateRuntimeManagedWorktreeMetadata } from '../../runtime/workspaces/metadata/runtime-managed-worktree-metadata'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { WorkspaceBotOwner } from '../../../shared/worktree/types'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
