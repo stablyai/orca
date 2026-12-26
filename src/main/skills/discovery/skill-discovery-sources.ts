@@ -19,6 +19,7 @@ import type { SkillProviderRootOverrides } from '../providers/skill-provider-des
 import { isSkillFolderOwnerOthersRead } from '../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import { stablePathId } from './skill-discovery-classification'
 import { resolveXdgAppConfigDirectory } from '../../../shared/agent-launch/environment/xdg-app-config-directory'
+import { resolveCodexSkillRoots } from '../providers/codex-skill-roots'
 import {
   resolveDefaultHermesSkillsRoot,
   resolveEnvironmentHomeSkillsRoot,
@@ -173,16 +174,10 @@ export function buildSkillDiscoverySources(
         ),
         'skills'
       )
+  const codex = resolveCodexSkillRoots(home, args.pathApi)
   const roots: SkillScanRoot[] = [
     // Why: Codex reads `.agents/skills` today; this legacy home still holds older installs.
-    source(
-      'home-codex',
-      'Codex home',
-      pathApi.join(home, '.codex', 'skills'),
-      'home',
-      ['codex'],
-      'codex'
-    ),
+    ...codex.homeSources,
     source(
       'home-agents',
       'Agent skills home',
@@ -194,7 +189,7 @@ export function buildSkillDiscoverySources(
     source(
       'codex-plugin-cache',
       'Codex plugin cache',
-      pathApi.join(home, '.codex', 'plugins', 'cache'),
+      codex.pluginCacheRoot,
       'plugin',
       ['codex', 'agent-skills'],
       'codex'
