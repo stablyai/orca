@@ -250,6 +250,7 @@ export class DirectRpcClient implements RpcClient {
     negotiateMobileRuntimeCapabilities({
       sendRequest: (m, p) => this.requests.sendAuthenticatedRequest(m, p, 5_000),
       hostId: this.options.hostId,
+      showPass: this.options.showPass,
       current: () => this.socketSession === session && this.authenticationGeneration === generation,
       onReady: () => {
         this.reconnect.authenticated()
