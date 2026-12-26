@@ -21,6 +21,8 @@ import { closeFinishedBotChat } from '../chats/bot-finished-chat-close'
 import { botOfSession } from '../chats/bot-session-tabs'
 import { createBotIdleItemChatRouter } from '../chats/bot-idle-item-chat'
 import { botSessionAgent } from './bot-preamble'
+import { loadedBotGroups } from '../groups/bot-group-runtime-registry'
+import { settleRefusedGroupSwitch } from '../groups/bot-group-stopped-turn'
 import { noteBotGroupMemberReply } from '../groups/bot-group-latest'
 
 /** A bot session's turn ended, its work too: settle the request it answered. */
@@ -172,12 +174,22 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
   return {
     turnEnded: (sessionId, turnId, ended) => botTurnEnded(runtime, sessionId, turnId, ended),
     turnReplied: (sessionId, turnId, placed) => botTurnReplied(runtime, sessionId, turnId, placed),
-    requestFailed: (failure) =>
+    requestFailed: (failure) => {
+      const groups =
+        isBotGroupMemberSession(failure.sessionId) && failure.kind === 'refused-send'
+          ? loadedBotGroups(runtime, failure.sessionId)
+          : null
+      if (groups) {
+        void settleRefusedGroupSwitch(groups, failure).catch((error: unknown) =>
+          console.warn('[bot-groups] could not settle a refused switch', error)
+        )
+      }
       void import('../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
         .then(({ settleBotRequestFailure }) => settleBotRequestFailure(runtime, failure))
         .catch((error: unknown) =>
           console.warn('[bots] could not settle a failed bot request', error)
-        ),
+        )
+    },
     groupRoomOf: (sessionId) => botGroupRoomOfSession(runtime, sessionId),
     recentChats: notes.recentChats,
     unansweredQuestionNote: notes.turnNote,
