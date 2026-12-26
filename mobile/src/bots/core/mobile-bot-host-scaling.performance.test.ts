@@ -19,7 +19,7 @@ import {
   noteListedBots,
   useBotAvatarUpload
 } from '../avatars/bot-avatar-uploads'
-import { useBotPurposes } from '../create/use-bot-purposes'
+import { mobileMentionReadLimiter, useBotPurposes } from '../create/use-bot-purposes'
 import {
   evictUnwatchedHostBots,
   forgetHostBots,
@@ -123,85 +123,114 @@ it.each([10, 100])(
   }
 )
 
+async function watchPurposes(io: ReturnType<typeof countIo>, size: number, watchers = size) {
+  let generation = 1
+  const client = createFakeRpcClient({ getGeneration: () => generation })
+  const seen: (string | undefined)[] = []
+  const reply = { wait: Promise.resolve(), fail: false, specialty: '' }
+  const cache = new QueryClient()
+  const hosts = servers(size).map((hostId) => ({
+    hostId,
+    label: 'Server ' + hostId,
+    health: 'available',
+    relay: 'ready'
+  }))
+  const reads: string[] = []
+  const roster = io.wrap('rpc', (exec: string) => {
+    reads.push(exec)
+    return { bots: [{ id: 'bot', specialty: reply.specialty || exec }] }
+  })
+  client.sendRequest = async (method, _, options) => {
+    if (method !== 'bots.roster') {
+      return rpcSuccess(method, { hosts: hosts.map((host) => ({ ...host })) })
+    }
+    const data = roster(String(options?.envelope?.executionHost))
+    await reply.wait
+    if (reply.fail) {
+      throw new Error('Roster unavailable')
+    }
+    return rpcSuccess(method, data)
+  }
+  const feed = relayHostsFeed(client)
+  const stop = feed.subscribe(() => {}, true)
+  await feed.read()
+  const purposes = new Set<string>()
+  function Observer({ exec, active }: { active: boolean; exec: `runtime:${string}` }) {
+    const purpose = useBotPurposes(serverRouteRpcClient(client, exec), 'pair', exec, active).get(
+      'bot'
+    )
+    seen.push(purpose)
+    if (purpose) {
+      purposes.add(purpose)
+    }
+    return null
+  }
+  let view!: ReturnType<typeof create>
+  const tree = (targets: typeof hosts, active = true) =>
+    createElement(
+      QueryClientProvider,
+      { client: cache },
+      targets.map(({ hostId }, key) => createElement(Observer, { key, exec: hostId, active }))
+    )
+  act(() => {
+    view = create(tree(hosts.slice(0, watchers)))
+  })
+  const advance = async () => {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3100)
+    })
+  }
+  await advance()
+  expect(purposes.size).toBe(watchers)
+  reads.length = 0
+  const desktop = client.streams.find((s) => !s.envelope?.executionHost)
+  const server = client.streams.find((s) => s.envelope?.executionHost === 'runtime:0')
+  if (!desktop || !server) {
+    throw new Error('Missing relay or server stream')
+  }
+  const notice = async () => {
+    desktop.emit({ type: 'relayHostsChanged' })
+    server.emit({ type: 'relayHostsChanged' })
+    await advance()
+  }
+  return {
+    reply,
+    seen,
+    cache,
+    render(targets: typeof hosts, active = true) {
+      act(() => view.update(tree(targets, active)))
+    },
+    async reconnect() {
+      generation++
+      act(() => client.pushState('connected'))
+      await advance()
+    },
+    async returnServer() {
+      hosts[0].relay = 'unavailable'
+      await notice()
+      hosts[0].relay = 'ready'
+      await notice()
+    },
+    hosts,
+    reads,
+    notice,
+    advance,
+    server,
+    feed,
+    cleanup() {
+      act(() => view.unmount())
+      stop()
+      cache.clear()
+    }
+  }
+}
+
 it('reads one roster per server return or bot edit and none for three relay notices', async () => {
   vi.useFakeTimers()
   const io = countIo()
   try {
     await expectIoAtScale(
-      async (size) => {
-        const client = createFakeRpcClient()
-        const cache = new QueryClient()
-        const hosts = servers(size).map((hostId) => ({
-          hostId,
-          label: 'Server ' + hostId,
-          health: 'available',
-          relay: 'ready'
-        }))
-        const reads: string[] = []
-        const roster = io.wrap('rpc', (exec: string) => {
-          reads.push(exec)
-          return { bots: [{ id: 'bot', specialty: exec }] }
-        })
-        client.sendRequest = async (method, _, options) =>
-          rpcSuccess(
-            method,
-            method === 'bots.roster' ? roster(String(options?.envelope?.executionHost)) : { hosts }
-          )
-        const feed = relayHostsFeed(client)
-        const stop = feed.subscribe(() => {}, true)
-        await feed.read()
-        const purposes = new Set<string>()
-        function Observer({ exec }: { exec: `runtime:${string}` }) {
-          const purpose = useBotPurposes(serverRouteRpcClient(client, exec), 'pair', exec).get(
-            'bot'
-          )
-          if (purpose) {
-            purposes.add(purpose)
-          }
-          return null
-        }
-        let view!: ReturnType<typeof create>
-        act(() => {
-          view = create(
-            createElement(
-              QueryClientProvider,
-              { client: cache },
-              hosts.map(({ hostId }) => createElement(Observer, { key: hostId, exec: hostId }))
-            )
-          )
-        })
-        const advance = async () => {
-          await act(async () => {
-            await vi.advanceTimersByTimeAsync(3100)
-          })
-        }
-        await advance()
-        expect(purposes.size).toBe(size)
-        reads.length = 0
-        const desktop = client.streams.find((s) => !s.envelope?.executionHost)
-        const server = client.streams.find((s) => s.envelope?.executionHost === 'runtime:0')
-        if (!desktop || !server) {
-          throw new Error('Missing relay or server stream')
-        }
-        const notice = async () => {
-          desktop.emit({ type: 'relayHostsChanged' })
-          server.emit({ type: 'relayHostsChanged' })
-          await advance()
-        }
-        return {
-          hosts,
-          reads,
-          notice,
-          advance,
-          server,
-          feed,
-          cleanup() {
-            act(() => view.unmount())
-            stop()
-            cache.clear()
-          }
-        }
-      },
+      (size) => watchPurposes(io, size),
       async ({ hosts, reads, notice, advance, server, feed }) => {
         hosts[0].label = 'Renamed'
         for (let i = 0; i < 3; i++) {
@@ -223,5 +252,117 @@ it('reads one roster per server return or bot edit and none for three relay noti
     )
   } finally {
     io.restore()
+  }
+})
+
+it.each(['single', 'repeated'])(
+  'admits only the current queued roster after %s server returns',
+  async (mode) => {
+    vi.useFakeTimers()
+    const io = countIo()
+    try {
+      await expectIoAtScale(
+        (size) => watchPurposes(io, size, 1),
+        async (
+          { server, advance, returnServer, reads, feed, reply, seen, render, hosts },
+          size
+        ) => {
+          const gate = Promise.withResolvers<void>()
+          const holds = Array.from({ length: 4 }, () =>
+            mobileMentionReadLimiter.run(() => gate.promise)
+          )
+          const returns = mode === 'single' ? 1 : size
+          try {
+            server.emit({ type: 'botsChanged', kinds: ['bot'] })
+            await advance()
+            expect(mobileMentionReadLimiter.pending()).toBe(1)
+            for (let i = 0; i < returns; i++) {
+              await returnServer()
+            }
+            expect(feed.getServerReturns('runtime:0')?.count).toBe(returns)
+            expect(reads).toEqual([])
+            // A second reader joining and leaving must not cancel the survivor's queued read.
+            render([hosts[0], hosts[0]])
+            render([hosts[0]])
+            reply.specialty = 'Updated'
+          } finally {
+            gate.resolve()
+            await Promise.all(holds)
+            await advance()
+          }
+          expect(reads).toEqual(['runtime:0'])
+          expect(seen.at(-1)).toBe('Updated')
+        },
+        { n: 10, ceiling: { fs: 0, rpc: 1, sql: 0 }, io, cleanup: (state) => state.cleanup() }
+      )
+    } finally {
+      io.restore()
+    }
+  }
+)
+
+it.each(['reconnect', 'returnServer'] as const)(
+  'keeps descriptions through a pending and failed %s refresh',
+  async (event) => {
+    vi.useFakeTimers()
+    const io = countIo()
+    const state = await watchPurposes(io, 2, 1)
+    const { seen, reads, reply, cache, advance, render, hosts } = state
+    const gate = Promise.withResolvers<void>()
+    try {
+      render([hosts[0]], false)
+      expect.soft(seen.at(-1)).toBeUndefined()
+      reply.wait = gate.promise
+      reply.fail = true
+      seen.length = 0
+      render([hosts[0]])
+      await state[event]()
+      expect(reads).toEqual(['runtime:0'])
+      expect(cache.isFetching()).toBe(1)
+      expect.soft(new Set(seen)).toEqual(new Set(['runtime:0']))
+      gate.resolve()
+      await advance()
+      expect(cache.isFetching()).toBe(0)
+      expect(new Set(seen)).toEqual(new Set(['runtime:0']))
+      render([hosts[1]])
+      expect(seen.at(-1)).toBeUndefined()
+    } finally {
+      gate.resolve()
+      state.cleanup()
+      io.restore()
+    }
+  }
+)
+
+it('retries a local roster that crossed a reconnect while the reader is still mounted', async () => {
+  vi.useFakeTimers()
+  let generation = 1
+  const client = createFakeRpcClient({ getGeneration: () => generation })
+  client.sendRequest = async (method) => {
+    const specialty = generation === 1 ? 'Stale' : 'Current'
+    generation = 2
+    return rpcSuccess(method, { bots: [{ id: 'bot', specialty }] })
+  }
+  const cache = new QueryClient()
+  const seen = new Set<string>()
+  function Reader() {
+    const purpose = useBotPurposes(client, 'pair').get('bot')
+    if (purpose) {
+      seen.add(purpose)
+    }
+    return null
+  }
+  let view!: ReturnType<typeof create>
+  act(() => {
+    view = create(createElement(QueryClientProvider, { client: cache }, createElement(Reader)))
+  })
+  try {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3100)
+    })
+    expect([...seen]).toEqual(['Current'])
+  } finally {
+    act(() => view.unmount())
+    cache.clear()
   }
 })

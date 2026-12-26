@@ -9,6 +9,7 @@ import { defineHostQuery, type HostQueryRead, useHostQuery } from '../../query/h
 import type { HostQueryParams, HostQueryTarget } from '../../query/host-query-key'
 import { ReadCrossedReconnectError } from '../../query/host-query-errors'
 import { hostConnectionEpoch } from '../../query/host-status-query'
+import { useLastShownData } from '../../query/use-last-shown-data'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { relayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
 import { botClientId, botListEpoch, botRelayFeed } from '../core/host-bots-read'
@@ -17,7 +18,8 @@ import { botRoster } from '../bot-group-operations'
 
 const NO_PURPOSES: ReadonlyMap<string, string> = new Map()
 const activePurposes = new Map<string, number>()
-const obsKey = (h: string, ex: string, id: number) => `${h}\0${ex}\0${id}`
+const purposeScope = (h: string, ex: string, id: number) => `${h}\0${ex}\0${id}`
+const obsKey = (scope: string, epoch: HostQueryParams[string]) => `${scope}\0${epoch}`
 const bumpObs = (k: string, d: number, n = (activePurposes.get(k) ?? 0) + d) =>
   void (n > 0 ? activePurposes.set(k, n) : activePurposes.delete(k))
 export const mobileMentionReadLimiter = createPairedHostReadLimiter()
@@ -42,7 +44,10 @@ export async function readHostBotPurposes(
   r?: HostQueryRead
 ): Promise<ReadonlyMap<string, string>> {
   const cid = inp?.clientId
-  const k = r && !r.live && t && typeof cid === 'number' ? obsKey(r.hostId, t.exec, cid) : null
+  const k =
+    r && !r.live && t && typeof cid === 'number'
+      ? obsKey(purposeScope(r.hostId, t.exec, cid), inp?.epoch ?? null)
+      : null
   const o = { priority: true, wanted: k ? () => (activePurposes.get(k) ?? 0) > 0 : undefined }
   const res = await mobileMentionReadLimiter.run(() => readHostBotPurposesRaw(client), o)
   if (!res) {
@@ -89,8 +94,6 @@ export function useBotPurposes(
   active = true
 ): ReadonlyMap<string, string> {
   const enabled = active && client !== null && !!pairedHostId
-  const key = enabled ? obsKey(pairedHostId, exec, botClientId(client)) : null
-  useLayoutEffect(() => (key ? (bumpObs(key, 1), () => bumpObs(key, -1)) : undefined), [key])
   const remote = exec !== LOCAL_EXECUTION_HOST_ID
   const subscribe = useCallback(
     (notify: () => void) => {
@@ -109,12 +112,22 @@ export function useBotPurposes(
   )
   const snapshot = () => botPurposeEpoch(client, exec)
   const epoch = useSyncExternalStore(subscribe, snapshot, snapshot)
+  const clientId = client ? botClientId(client) : null
+  const scope = enabled && clientId !== null ? purposeScope(pairedHostId, exec, clientId) : null
+  const key = scope && obsKey(scope, epoch)
+  useLayoutEffect(() => {
+    if (!key) {
+      return
+    }
+    bumpObs(key, 1)
+    return () => bumpObs(key, -1)
+  }, [key])
   const query = useHostQuery(
     remote ? remotePurposesQuery : botPurposesQuery,
     { hostId: pairedHostId ?? '', client },
     { exec },
-    { clientId: client ? botClientId(client) : null, epoch },
+    { clientId, epoch },
     { enabled, subscribed: enabled }
   )
-  return query.data ?? NO_PURPOSES
+  return useLastShownData(enabled ? query.data : undefined, scope) ?? NO_PURPOSES
 }
