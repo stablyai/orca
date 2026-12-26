@@ -234,7 +234,18 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
       provenance: 'profile:a',
       validateResume: () => home
     }
-    for (const arg of ['say "q" & a | b > c', 'a^b', 'a!b!', '%PATH%', 'R&D', 'a\\"b']) {
+    const cmd = {
+      launchAgent: 'claude' as const,
+      cols: 80,
+      rows: 24,
+      command:
+        'claude --model "claude-opus-5-6[1m]" "C:\\Program Files (x86)\\José, R&D" "a^b" "a!b!" "say ""q"" & echo unexpected"'
+    }
+    pinClaudeResume(cmd, auth, 'cmd')
+    expect(cmd.command).toContain(
+      '"claude" "--model" "claude-opus-5-6[1m]" "C:\\Program Files (x86)\\José, R&D" "a^b" "a!b!" "say ""q"" & echo unexpected"'
+    )
+    for (const arg of ['say "q" & a | b > c', 'line\nbreak', '%PATH%', 'a\\"b']) {
       expect(() =>
         pinClaudeResume(
           { launchAgent: 'claude', cols: 80, rows: 24, command: `claude "${arg}"` },
