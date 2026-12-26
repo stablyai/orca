@@ -110,8 +110,10 @@ function leadingIndentWidth(line: string): number {
 
 /** The column the marker's content starts at, or null when the line has no marker followed by a space or tab. */
 function markerContentColumn(line: string): number | null {
-  const marker = line.match(/^\s*(?:[-*+]|\d+[.)])[ \t]+/)
-  return marker ? indentationWidth(marker[0]) : null
+  const marker = line.match(/^(\s*)((?:[-*+]|\d+[.)])[ \t]+)/)
+  // A tab after the marker reaches the next tab stop: `-\t` puts the content at column 4, not 5.
+  const stop = (column: number, char: string) => column + (char === '\t' ? 4 - (column % 4) : 1)
+  return marker ? Array.from(marker[2]!).reduce(stop, indentationWidth(marker[1]!)) : null
 }
 
 function removeIndentation(line: string, width: number): string {
@@ -121,7 +123,7 @@ function removeIndentation(line: string, width: number): string {
     if (line[index] === ' ') {
       removed += 1
     } else if (line[index] === '\t') {
-      removed += 4
+      removed += 4 - (removed % 4)
     } else {
       break
     }
