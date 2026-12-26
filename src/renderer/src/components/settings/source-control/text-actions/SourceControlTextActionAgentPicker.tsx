@@ -114,13 +114,14 @@ const TextActionPicker = memo(
       : LOCAL_COMMIT_MESSAGE_HOST_KEY
     const scope = props.repoId ? 'repo' : 'global'
     const [menuOpen, setMenuOpen] = useState(false)
-    const { hiddenOmpModelIds: hidden, ...discovery } = useTextActionModelDiscovery(
+    const discovery = useTextActionModelDiscovery(
       hostKey,
       props.repoId,
       props.writeSourceControlAiSettings,
       props.remoteEnvironmentId,
       source
     )
+    const { hiddenOmpModelIds } = discovery
     const choice = props.draft.modelChoice
     const defaultAgent = props.remoteEnvironmentId
       ? props.hostDefaultTuiAgent
@@ -253,7 +254,9 @@ const TextActionPicker = memo(
                 id: model.id,
                 label: model.label,
                 isDefault: model.id === params?.model,
-                ...(agent.id === 'omp' && hidden.has(model.id) ? { hidden: true as const } : {}),
+                ...(agent.id === 'omp' && hiddenOmpModelIds.has(model.id)
+                  ? { hidden: true as const }
+                  : {}),
                 efforts:
                   model.thinkingLevels?.map((level) => ({
                     value: level.id,
@@ -272,7 +275,7 @@ const TextActionPicker = memo(
           }
         ]
       })
-    }, [source, repoAi, operation, scope, hostKey, choice, defaultAgent, legacy, hidden])
+    }, [source, repoAi, operation, scope, hostKey, choice, defaultAgent, legacy, hiddenOmpModelIds])
     const agentArgs = props.draft.agentArgs ?? ''
     const ownerKey = JSON.stringify([
       operation,

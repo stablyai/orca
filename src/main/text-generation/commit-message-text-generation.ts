@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import type { TextGenerationFailureFields } from '../../shared/text-generation/text-generation-failure-copy'
 import type { BranchNameWorkContext } from '../../shared/source-control/ai/naming/branch-name-from-work'
 import type { ConversationNameContext } from '../../shared/source-control/ai/generation/conversation-name-generation'
@@ -80,24 +81,16 @@ export async function discoverCommitMessageModelsLocal(
   }
   // Pickers list models on open, which is not a start: a stopped distro keeps its seed list.
   const refusal = async () => (wslDistro ? wslDiscoveryRefusal(wslDistro) : null)
-  const workspaceCwd = cwd?.trim() ? cwd : undefined
-  const readsOmpWorkspaceScope =
-    agentId === 'omp' && workspaceCwd !== undefined && !(await refusal())
-  const readsOmpNativeHostScope = agentId === 'omp' && cwd === undefined && !wslDistro
+  // Without a workspace, OMP's scope is the user's own, as read from their home folder.
+  const scopeCwd = cwd ?? (wslDistro ? undefined : homedir())
+  const readsOmpScope = agentId === 'omp' && scopeCwd !== undefined && !(await refusal())
   const listing = discoverModelsWithHostCache(
     { agentId, agentCommandOverride, env, options },
     async () => (await refusal()) ?? discoverModelsLocal({ agentId, options, ...probe })
   )
-  return readsOmpWorkspaceScope
-    ? hideModelsOutsideOmpScope(listing, {
-        cwd: workspaceCwd,
-        wslDistro,
-        useCwdForNative: true,
-        ...probe
-      })
-    : readsOmpNativeHostScope
-      ? hideModelsOutsideOmpScope(listing, { useCwdForNative: false, ...probe })
-      : listing
+  return readsOmpScope
+    ? hideModelsOutsideOmpScope(listing, { cwd: scopeCwd, wslDistro, ...probe })
+    : listing
 }
 
 async function wslDiscoveryRefusal(

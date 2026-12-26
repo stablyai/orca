@@ -18,21 +18,19 @@ export function runSourceControlPolicyProbe(input: {
   target: LocalGenerationTarget
   signal: AbortSignal
   spawnAgent: SpawnSourceControlAgent
-  useCwdForNative?: boolean
 }): LocalProcessExecution<{ stdout: string; stderr: string }> {
   input.signal.throwIfAborted()
-  const useCwdForNative = input.useCwdForNative ?? true
   const child = input.spawnAgent({
     binary: input.plan.binary,
     args: input.args,
-    cwd: useCwdForNative ? input.target.cwd : undefined,
+    cwd: input.target.cwd,
     wslDistro: input.target.wslDistro,
     env: input.target.wslDistro
       ? input.target.env
       : mergeCommandEnvironment(input.target.env, input.plan.env, process.platform),
     commandEnv: input.plan.env,
     stdinMode: 'pipe',
-    useCwdForNative
+    useCwdForNative: true
   })
   const owner = Promise.withResolvers<void>()
   const result = Promise.withResolvers<{ stdout: string; stderr: string }>()
