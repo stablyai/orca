@@ -17,6 +17,19 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
     if (stream.exitDrainTimer) {
       clearTimeout(stream.exitDrainTimer)
     } else {
+      if (
+        endVerdict === 'exited' &&
+        stream.canDrainSnapshotOutput &&
+        !stream.pendingOutputOverflowed
+      ) {
+        // The pending snapshot won't be published, so none of these bytes are covered.
+        stream.buffering = false
+        for (const chunk of stream.pendingOutput) {
+          stream.outputBatcher.push(chunk.data, chunk.meta)
+        }
+        stream.pendingOutput = []
+        stream.pendingOutputBytes = 0
+      }
       stream.outputBatcher.flush()
       // A failed send during flush may have closed the entire connection.
       if (streams.get(streamId) !== stream) {
