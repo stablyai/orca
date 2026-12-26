@@ -1,6 +1,16 @@
-import { fetchDeepSeekFromConfig, hashDeepSeekConfig } from '../service-deepseek-usage-fetch'
+import {
+  fetchDeepSeekFromConfig,
+  hashDeepSeekConfig,
+  resolveDeepSeekCycleState,
+  startDeepSeekUsageFetch
+} from '../service-deepseek-usage-fetch'
 import { settleSiblingProviderResult } from '../service-sibling-provider-result'
-import type { DeepSeekConfigResolver, DeepSeekResolvedConfig } from '../service-types'
+import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  DeepSeekConfigResolver,
+  DeepSeekResolvedConfig,
+  FullFetchOptions
+} from '../service-types'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { pendingOrDisabledSnapshot, type SiblingProviderHost } from './sibling-provider-host'
 import { UsageConfigGeneration } from './usage-config-generation'
@@ -41,6 +51,44 @@ export class DeepSeekUsage {
       ...this.host.currentState(),
       deepseek: pendingOrDisabledSnapshot(this.host, 'deepseek')
     })
+  }
+
+  startFullCycle(signal: AbortSignal, options?: FullFetchOptions) {
+    const beforeFetch = this.host.currentState().deepseek
+    const providerSignal = this.host.providerUsageAbortSignal('deepseek')
+    const cycle = new AbortController()
+    const task = startDeepSeekUsageFetch({
+      signal: AbortSignal.any([signal, providerSignal, cycle.signal]),
+      enabled: this.host.isProviderUsageEnabled('deepseek'),
+      rateLimitedUntilMs: !options?.force ? beforeFetch?.usageMetadata?.retryAtMs : undefined,
+      previous: beforeFetch,
+      resolveConfig: () => this.resolveConfig(),
+      getGeneration: () => this.generation.current,
+      getLastConfigHash: () => this.generation.lastConfigHash,
+      onConfigChanged: (nextHash) => void this.generation.advance(nextHash),
+      withFetchingStatus: (prev) => this.host.withFetchingStatus(prev, 'deepseek'),
+      onBeforeFetch: (deepseek) => this.host.updateState({ ...this.host.currentState(), deepseek }),
+      getCurrent: () => this.host.currentState().deepseek
+    })
+    return {
+      promise: task.promise,
+      abort: () => cycle.abort(),
+      restoreIfAborted: task.restoreIfAborted,
+      resolve: (fetched: Awaited<typeof task.promise>): ProviderRateLimits | null =>
+        resolveDeepSeekCycleState({
+          enabledNow: this.host.isProviderUsageEnabled('deepseek'),
+          aborted: providerSignal.aborted,
+          currentGeneration: this.generation.current,
+          fetchGeneration: fetched.generation,
+          configChanged: fetched.configChanged,
+          skipped: fetched.skipped,
+          settled: fetched.settled,
+          beforeFetch,
+          current: this.host.currentState().deepseek,
+          applyStalePolicy: (fresh, prev) => this.host.applyStalePolicy(fresh, prev),
+          onSettled: (reading) => this.host.trackActiveFailureStreak('deepseek', reading)
+        })
+    }
   }
 
   async runCycle(signal: AbortSignal, options?: { force?: boolean }): Promise<void> {

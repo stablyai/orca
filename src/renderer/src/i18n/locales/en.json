@@ -1375,7 +1375,8 @@
         "antigravityToggleDescription": "Subscription usage for the active workspace.",
         "deepseekToggleDescription": "Prepaid API balance.",
         "copilotToggleDescription": "AI credits remaining on your Copilot CLI account.",
-        "mistralVibeToggleDescription": "Monthly budget from the Vibe CLI."
+        "mistralVibeToggleDescription": "Monthly budget from the Vibe CLI.",
+        "bf16ToggleDescription": "Prepaid USD balance."
       },
       "menuBarIcon": {
         "description": "Access Orca and check activity from the macOS menu bar.",
@@ -7724,7 +7725,8 @@
             "claudeUseMultiKindTooltip_other": "Uses 1 of {{count}} resets",
             "claudeLimitResetsAvailable_one": "{{count}} reset available",
             "claudeLimitResetsAvailable_other": "{{count}} resets available",
-            "mistralVibeUsageMenu": "Mistral Vibe Usage"
+            "mistralVibeUsageMenu": "Mistral Vibe Usage",
+            "bf16UsageMenu": "bf16.ai Balance"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -7974,6 +7976,11 @@
                 "label": "Run Vibe to refresh",
                 "message": "Run vibe in a terminal on the computer running Orca and wait for it to start, then retry usage."
               }
+            },
+            "bf16": {
+              "expired": {
+                "apiKey": "bf16.ai API key was rejected. Replace it in Settings."
+              }
             }
           },
           "SshTargetStatusRow": {
@@ -8192,7 +8199,11 @@
             "toppedUp": "Topped up {{amount}}",
             "granted": "Granted {{amount}}",
             "splitShort": "({{toppedUp}} topped up · {{granted}} granted)",
-            "insufficientShort": "Insufficient balance"
+            "insufficientShort": "Insufficient balance",
+            "reserved": "Reserved {{amount}}",
+            "concurrency": "Concurrency {{inUse}}/{{limit}}",
+            "reservedShort": "({{reserved}} reserved)",
+            "concurrencyShort": "{{inUse}}/{{limit}} concurrent"
           },
           "usageChipTitle": {
             "apiSpendTokens": "tok",
@@ -12843,7 +12854,17 @@
                 "credits": "ai credits"
               }
             },
-            "claudePolling": "polling"
+            "claudePolling": "polling",
+            "bf16": {
+              "title": "bf16.ai",
+              "description": "Track your bf16.ai prepaid USD balance in the status bar and on mobile.",
+              "kw": {
+                "bf16": "bf16",
+                "bf16ai": "bf16.ai",
+                "balance": "balance",
+                "concurrency": "concurrency"
+              }
+            }
           }
         },
         "advanced": {
@@ -13143,7 +13164,11 @@
             "mistralVibeUsage": "Mistral Vibe usage",
             "mistralVibeUsageDescription": "Show the Mistral Vibe monthly budget in the status bar.",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "bf16Title": "bf16.ai balance",
+            "bf16Description": "Show your bf16.ai prepaid USD balance in the status bar.",
+            "bf16": "bf16",
+            "bf16ai": "bf16.ai"
           }
         },
         "auto": {
@@ -17088,6 +17113,41 @@
           "noArgs": "No args",
           "repoCustomArgs": "Repository custom args",
           "globalCustomArgs": "Global custom args"
+        },
+        "Bf16AccountsSection": {
+          "balanceTitle": "Account balance",
+          "balanceDescription": "Live prepaid USD balance for the linked bf16.ai API account.",
+          "title": "bf16.ai",
+          "subtitle": "Track your bf16.ai prepaid USD balance in the status bar and on mobile.",
+          "consoleLink": "API keys docs",
+          "hostOnly": "Change the bf16.ai API key in the desktop app on the computer running Orca.",
+          "keyTitle": "API key",
+          "saved": "Saved",
+          "notSaved": "Not saved",
+          "keyPlaceholder": "Paste your bf16.ai API key",
+          "replace": "Replace",
+          "save": "Save",
+          "forgetKey": "Forget key",
+          "keyHelp": "Used read-only against GET api.bf16.ai/v1/me to show your remaining USD balance, tier, and active concurrency.",
+          "refreshBalance": "Refresh balance",
+          "detailsUnavailable": "bf16.ai API key details are only readable on the computer running Orca.",
+          "keyStored": "API key saved",
+          "keyStoredHelp": "Stored locally and sent only to api.bf16.ai for balance checks. Takes priority over BF16_API_KEY.",
+          "keyStoredOnHostHelpNoName": "Stored on the remote server and sent from there only to api.bf16.ai for balance checks. Takes priority over BF16_API_KEY.",
+          "keyStoredOnHostHelp": "Stored on {{host}} and sent from there only to api.bf16.ai for balance checks. Takes priority over BF16_API_KEY.",
+          "usingEnv": "Using BF16_API_KEY from environment",
+          "usingEnvHelp": "Orca reads BF16_API_KEY from this computer’s environment. Save a key below to override it.",
+          "usingEnvOnHostHelpNoName": "Orca reads BF16_API_KEY from the remote server’s environment. Save a key below to override it.",
+          "usingEnvOnHostHelp": "Orca reads BF16_API_KEY from {{host}}’s environment. Save a key below to override it.",
+          "notConfigured": "No bf16.ai API key linked",
+          "notConfiguredHelp": "Save a bf16.ai API key below, or set BF16_API_KEY in your environment.",
+          "notConfiguredOnHostHelpNoName": "Save a bf16.ai API key below, or set BF16_API_KEY on the remote server.",
+          "notConfiguredOnHostHelp": "Save a bf16.ai API key below, or set BF16_API_KEY on {{host}}.",
+          "keyDescription": "Paste a bf16.ai API key. Stored locally, encrypted when the OS supports it, and sent only to api.bf16.ai for balance checks.",
+          "keyOnHostDescriptionNoName": "Paste a bf16.ai API key. Stored on the remote server and sent from there only to api.bf16.ai for balance checks.",
+          "keyOnHostDescription": "Paste a bf16.ai API key. Stored on {{host}} and sent from there only to api.bf16.ai for balance checks.",
+          "keySaved": "bf16.ai API key saved.",
+          "keySaveFailed": "bf16.ai API key update failed."
         }
       },
       "right": {

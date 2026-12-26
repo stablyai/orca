@@ -580,7 +580,9 @@
       "insufficientBalance": "Insufficient balance for API calls",
       "currencyBalance": "Balance ({{currency}})",
       "balance": "Balance",
-      "balanceBreakdown": "Topped up {{toppedUp}} · Granted {{granted}}"
+      "balanceBreakdown": "Topped up {{toppedUp}} · Granted {{granted}}",
+      "balanceReserved": "Reserved {{reserved}}",
+      "balanceConcurrency": "Concurrency {{inUse}}/{{limit}}"
     },
     "hostSignIn": {
       "errors": {
@@ -9994,6 +9996,11 @@
               "refresh": {
                 "label": "Run Vibe to refresh",
                 "message": "Run vibe in a terminal on the computer running Orca and wait for it to start, then retry usage."
+              }
+            },
+            "bf16": {
+              "expired": {
+                "apiKey": "bf16.ai API key was rejected. Replace it in Settings."
               }
             }
           },

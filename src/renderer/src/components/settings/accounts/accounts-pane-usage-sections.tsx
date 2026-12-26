@@ -6,7 +6,9 @@ import { matchesSettingsSearch } from '../search/settings-search'
 import { SettingsSearchScope } from '../section-layout/settings-section-search-context'
 import { getAccountsCopilotSearchEntries } from './accounts-copilot-search'
 import { getAccountsDeepSeekBalanceRowSearchEntry } from './accounts-deepseek-search'
+import { getAccountsBf16BalanceRowSearchEntry } from './accounts-bf16-search'
 import {
+  getAccountsBf16SearchEntries,
   getAccountsCursorSearchEntries,
   getAccountsDeepSeekSearchEntries,
   getAccountsMiniMaxSearchEntries,
@@ -17,6 +19,7 @@ import { CursorAccountsSection } from './providers/CursorAccountsSection'
 import { MistralVibeAccountsSection } from './providers/MistralVibeAccountsSection'
 import { getAccountsMistralVibeSearchEntries } from './providers/mistral-vibe-accounts-search'
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
+import { Bf16AccountsSection } from './usage/Bf16AccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
 import { ZcodePlanAccountsSection } from './usage/ZcodePlanAccountsSection'
@@ -25,6 +28,10 @@ import type { UsageHostSettingsModel } from './usage/use-usage-host-settings'
 
 const getAccountsDeepSeekBalanceChildEntries = createLocalizedCatalog(() => [
   getAccountsDeepSeekBalanceRowSearchEntry()
+])
+
+const getAccountsBf16BalanceChildEntries = createLocalizedCatalog(() => [
+  getAccountsBf16BalanceRowSearchEntry()
 ])
 
 export function renderAccountsUsageSections(options: {
@@ -48,6 +55,7 @@ export function renderAccountsUsageSections(options: {
   usageHostSettings: UsageHostSettingsModel
   miniMaxRateLimits: RateLimitState['minimax']
   deepSeekRateLimits: RateLimitState['deepseek']
+  bf16RateLimits: RateLimitState['bf16']
   recordFeatureInteraction: (feature: FeatureInteractionId) => void
 }): (React.JSX.Element | null)[] {
   const {
@@ -61,6 +69,7 @@ export function renderAccountsUsageSections(options: {
     usageHostSettings,
     miniMaxRateLimits,
     deepSeekRateLimits,
+    bf16RateLimits,
     recordFeatureInteraction
   } = options
 
@@ -149,6 +158,22 @@ export function renderAccountsUsageSections(options: {
           host={usageCredentialHost}
           hostNamed={usageCredentialHostNamed}
           deepseekRateLimits={deepSeekRateLimits}
+        />
+      </SettingsSearchScope>
+    ) : null,
+    matchesSettingsSearch(searchQuery, [
+      ...getAccountsBf16SearchEntries(),
+      getAccountsBf16BalanceRowSearchEntry()
+    ]) ? (
+      <SettingsSearchScope
+        key={`bf16:${accountOwnerKey}`}
+        entries={getAccountsBf16SearchEntries()}
+        childEntries={getAccountsBf16BalanceChildEntries()}
+      >
+        <Bf16AccountsSection
+          host={usageCredentialHost}
+          hostNamed={usageCredentialHostNamed}
+          bf16RateLimits={bf16RateLimits}
         />
       </SettingsSearchScope>
     ) : null

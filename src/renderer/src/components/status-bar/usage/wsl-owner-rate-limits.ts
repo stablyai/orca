@@ -78,6 +78,7 @@ export function wslOwnerRateLimits(
     minimaxApiKeyConfigured: local.minimaxApiKeyConfigured,
     zcodePlanApiKeyConfigured: local.zcodePlanApiKeyConfigured,
     deepseekApiKeyConfigured: local.deepseekApiKeyConfigured,
+    bf16ApiKeyConfigured: local.bf16ApiKeyConfigured,
     claude: resolve('claude', providers.claude),
     codex: resolve('codex', providers.codex),
     antigravity: resolve('antigravity', providers.antigravity),

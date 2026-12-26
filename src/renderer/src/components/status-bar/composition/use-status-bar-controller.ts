@@ -179,6 +179,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       showZcode ? visibleZcode : null,
       showMuse ? visibleMuse : null,
       credentialUsage('deepseek', rateLimits.deepseek),
+      credentialUsage('bf16', rateLimits.bf16),
       credentialUsage('mistral-vibe', rateLimits.mistralVibe)
     ].filter((p): p is ProviderRateLimits => p !== null)
   )

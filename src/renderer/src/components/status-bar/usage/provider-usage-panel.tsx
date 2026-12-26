@@ -196,7 +196,8 @@ export function ProviderPanel({
   const hasOwnStatusCopy =
     p.usageMetadata?.refreshNeedsGhSetup ||
     isMuseUsageNotReported(p) ||
-    (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token')
+    ((p.provider === 'deepseek' || p.provider === 'bf16') &&
+      p.usageMetadata?.failureKind === 'stale-token')
   const updatedAt = p.updatedAt
   // Why: both labels read Date.now(); recomputeOn ties React Compiler's cache to the clock tick.
   const updatedAgo = updatedAt

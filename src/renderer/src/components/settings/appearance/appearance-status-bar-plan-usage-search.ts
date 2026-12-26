@@ -190,6 +190,26 @@ export function getPlanUsageStatusBarToggles(): StatusBarToggleEntry[] {
       )
     },
     {
+      id: 'bf16',
+      title: translate('auto.components.settings.appearance.search.bf16Title', 'bf16.ai balance'),
+      description: translate(
+        'auto.components.settings.appearance.search.bf16Description',
+        'Show your bf16.ai prepaid USD balance in the status bar.'
+      ),
+      keywords: searchKeywords([
+        ['auto.components.settings.appearance.search.896eb53fd4', 'status bar'],
+        ['auto.components.settings.appearance.search.bf16', 'bf16'],
+        ['auto.components.settings.appearance.search.bf16ai', 'bf16.ai'],
+        ['auto.components.settings.appearance.search.00a028f25f', 'usage'],
+        ['auto.components.settings.appearance.search.balance', 'balance'],
+        ['auto.components.settings.appearance.search.bf16Title', 'bf16.ai balance']
+      ]),
+      toggleDescription: translate(
+        'settings.appearance.statusBar.bf16ToggleDescription',
+        'Prepaid USD balance.'
+      )
+    },
+    {
       id: 'mistral-vibe',
       title: translate(
         'auto.components.settings.appearance.search.mistralVibeUsage',
