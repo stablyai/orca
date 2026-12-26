@@ -4,7 +4,6 @@ import { refreshRuntimeSidebar } from '@/hooks/ipc-events/workspace-catalog/runt
 import { translate } from '@/i18n/i18n'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { toastSetAsideOffer } from '@/runtime/hosts/wsl/wsl-host-set-aside-toast'
-import { failedStartCardInView } from '@/runtime/hosts/wsl/wsl-start-card-in-view'
 import { useAppStore } from '@/store/index'
 
 export async function connectRuntimeEnvironmentAndRecordStatus(
@@ -32,17 +31,16 @@ export async function connectRuntimeEnvironmentAndRecordStatus(
  */
 export async function connectRuntimeHostAndReloadProjects(
   environmentId: string,
-  /** Null: the caller tells the failure itself. */
-  failureMessage?: string | null
+  /** Null: the caller tells the failure itself. A function decides once the connect has failed. */
+  failure?: string | null | (() => string | null)
 ): Promise<boolean> {
   const reachable = await connectRuntimeEnvironmentAndRecordStatus(environmentId, 5_000)
   if (reachable) {
     await refreshRuntimeSidebar(environmentId)
-  } else if (
-    failureMessage !== null &&
-    !failedStartCardInView(environmentId) &&
-    !toastSetAsideOffer(environmentId)
-  ) {
+    return true
+  }
+  const failureMessage = typeof failure === 'function' ? failure() : failure
+  if (failureMessage !== null && !toastSetAsideOffer(environmentId)) {
     toast.error(
       failureMessage ??
         translate(
@@ -51,5 +49,5 @@ export async function connectRuntimeHostAndReloadProjects(
         )
     )
   }
-  return reachable
+  return false
 }

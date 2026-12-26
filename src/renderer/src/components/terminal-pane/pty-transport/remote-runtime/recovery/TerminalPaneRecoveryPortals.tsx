@@ -147,7 +147,11 @@ export function TerminalPaneRecoveryPortals({
     ownerEnvironmentId,
     ownerWslHost?.state ?? relayedPairing.state,
     // A host held back by leftover files dead-ends its panes until it is ready too.
-    refusingUntilReady || distroToSetAside !== undefined || relayedPairing.refused,
+    // So do panes opened after a failed start, which never saw the stop.
+    refusingUntilReady ||
+      distroToSetAside !== undefined ||
+      failedStartDistro !== null ||
+      relayedPairing.refused,
     paneTransportsRef,
     clearHostRefusalErrors
   )

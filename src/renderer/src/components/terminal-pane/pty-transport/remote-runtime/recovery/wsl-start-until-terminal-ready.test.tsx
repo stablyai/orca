@@ -5,7 +5,7 @@ import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
-import { connectRuntimeHostAndReloadProjects } from '@/runtime/hosts/connections/runtime-environment-explicit-connect'
+import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import type { WslHostStatus } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { useTerminalPaneRecoveryCallback } from '../../recovery/use-terminal-pane-recovery-callback'
 import type { PtyTransportRecoveryState } from '../../pty-transport-types'
@@ -163,18 +163,38 @@ it('offers Start in every pane from a failed start on, until the host is ready a
   expect(shown()).toEqual(['nothing', 'nothing'])
 })
 
+it('reopens every pane that was opened only after a failed start', async () => {
+  const [left, right] = [pane(1), pane(2)]
+  await host({ state: 'failed', startFailedForUser: true })
+  render(<Panes panes={[left, right]} />)
+  const shown = (): string[] => [left.shows(), right.shows()]
+  await act(async () => {})
+  expect(shown()).toEqual(['stopped', 'stopped'])
+  await host({ state: 'connecting', startingForUser: true })
+  await host({ state: 'ready' })
+  // "starting" here means that the pane's own reconnect runs.
+  expect(shown()).toEqual(['starting', 'starting'])
+})
+
 it.each([
-  ['drops the notice of a failed start when a pane in view says it', true, {}, 0],
-  ['keeps the notice when no such pane is in view', false, {}, 1],
-  ['keeps the set-aside notice', true, { leftoverServerFiles: true }, 1]
-] as const)('%s', async (_, isPaneInView, extra, notices) => {
+  ['leaves the failure to the card it was started from', { fromPaneCard: true }, true, {}, 0],
+  ['tells the failure when that card is out of view', { fromPaneCard: true }, false, {}, 1],
+  ['tells the failure of a start from elsewhere', {}, true, {}, 1],
+  [
+    'offers to set old server files aside',
+    { fromPaneCard: true },
+    true,
+    { leftoverServerFiles: true },
+    1
+  ]
+] as const)('%s', async (_, from, isPaneInView, extra, notices) => {
   const error = vi.spyOn(toast, 'error').mockReturnValue('')
   vi.stubGlobal('api', {
     runtimeEnvironments: { connect: () => Promise.reject(new Error('gone')) }
   })
   render(<Panes panes={[pane(1)]} isPaneInView={isPaneInView} />)
   await host({ state: 'failed', startFailedForUser: true, ...extra })
-  await act(async () => void (await connectRuntimeHostAndReloadProjects(ENV, 'Couldn’t start')))
+  await act(async () => void (await startWslHostAndReloadProjects(ENV, from)))
   expect(error).toHaveBeenCalledTimes(notices)
   error.mockRestore()
   vi.unstubAllGlobals()

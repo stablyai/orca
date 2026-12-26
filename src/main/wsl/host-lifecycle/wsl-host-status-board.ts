@@ -43,16 +43,26 @@ export class WslHostStatusBoard {
     try {
       await connect()
     } catch (error) {
-      this.userStarts.delete(environmentId)
+      const stillWanted = this.userStarts.delete(environmentId)
       const status = this.get(environmentId)
       // Now, because its own failed status may come later or not at all.
-      if (status && status.state !== 'ready' && status.state !== 'closed') {
+      if (stillWanted && status && status.state !== 'ready' && status.state !== 'closed') {
         this.failedUserStarts.add(environmentId)
         this.set({ ...status, startingForUser: undefined })
       }
       throw error
     } finally {
       this.userStarts.delete(environmentId)
+    }
+  }
+
+  /** The user disconnected the host: neither their start nor its failure is news any more. */
+  endUserStart(environmentId: string): void {
+    const started = this.userStarts.delete(environmentId)
+    const failed = this.failedUserStarts.delete(environmentId)
+    const status = this.get(environmentId)
+    if (status && (started || failed)) {
+      this.set({ ...status, startingForUser: undefined, startFailedForUser: undefined })
     }
   }
 

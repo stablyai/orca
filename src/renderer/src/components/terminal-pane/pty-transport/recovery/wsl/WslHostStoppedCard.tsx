@@ -25,11 +25,13 @@ export function WslHostStoppedCard({
       data={{ 'data-terminal-wsl-host-stopped': environmentId }}
       onStart={() => {
         onStart()
-        void startWslHostAndReloadProjects(environmentId).then((started) => {
-          if (started) {
-            onStarted()
+        void startWslHostAndReloadProjects(environmentId, { fromPaneCard: true }).then(
+          (started) => {
+            if (started) {
+              onStarted()
+            }
           }
-        })
+        )
       }}
     />
   )
