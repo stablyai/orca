@@ -6,6 +6,7 @@ import type { RpcCallerScope } from '../callers/rpc-caller-scope'
 import { RpcDispatcher } from '../dispatcher'
 import { botShareCallerScopeOf } from '../server/pairing/device-principal'
 import { loadAllRpcMethods } from './rpc-method-registry'
+import { withInMemorySessions } from '../../construction/test-context/in-memory-session-store-fixture'
 
 const ALL_RPC_METHODS = await loadAllRpcMethods()
 
@@ -23,9 +24,10 @@ let dispatcher: RpcDispatcher
 beforeEach(() => {
   vi.clearAllMocks()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission and these handlers read no more of the store.
-  const store = { getBots: () => [], getSettings: () => ({}) } as unknown as ConstructorParameters<
-    typeof OrcaRuntimeService
-  >[0]
+  const store = withInMemorySessions({
+    getBots: () => [],
+    getSettings: () => ({})
+  }) as unknown as ConstructorParameters<typeof OrcaRuntimeService>[0]
   const runtime = new OrcaRuntimeService(store)
   Object.assign(runtime.parts.bots, { imessageHost: host })
   dispatcher = new RpcDispatcher({ runtime, methods: ALL_RPC_METHODS })

@@ -47,12 +47,11 @@ import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-cor
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { installBackendWindowGraphLifecycle } from '../ipc/runtime-client/backend-window-graph-lifecycle'
 import { publishHeadlessRuntimeGraph } from '../runtime/session-graph/headless-runtime-graph'
-import { registerBoundPty } from '../runtime/terminal/layout/bind-first-pane.test-fixture'
+import { registerBoundPty, storeOf } from '../runtime/terminal/layout/bind-first-pane.test-fixture'
 import {
   setupLayoutOwnerRuntime,
   WORKTREE_ID as WORKTREE_A
 } from '../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
-import { storeOf } from '../runtime/terminal/layout/profile-session-store.test-fixture'
 import { reportProfileStateSaveDelay } from '../startup/profile-startup/profile-state-save-delay'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../window/app-window-registry'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
@@ -70,8 +69,8 @@ function createRealRuntime() {
   registerBoundPty(runtime, 'pty-a', WORKTREE_A, null, { tabId: TAB_A, leafId: LEAF_A })
   registerBoundPty(runtime, 'pty-b', WORKTREE_B, null, { tabId: TAB_B, leafId: LEAF_B })
   const store = storeOf(runtime)!
-  const session = store.getWorkspaceSession!('local')!
-  store.parts!.sessionSnapshots!.setWorkspaceSession!(
+  const session = store.getWorkspaceSession('local')
+  store.parts.sessionSnapshots.setWorkspaceSession(
     {
       ...session,
       tabGroups: {

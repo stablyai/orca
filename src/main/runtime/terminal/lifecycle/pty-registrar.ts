@@ -188,10 +188,7 @@ export class PtyRegistrar {
     paneKey: string
   ): void {
     const { host, sessions, records } = this.deps
-    if (
-      host.store?.getWorkspaceSession &&
-      !isRuntimeHostedWorkspace(sessions.findSessionHostId(worktreeId))
-    ) {
+    if (host.store && !isRuntimeHostedWorkspace(sessions.findSessionHostId(worktreeId))) {
       assertPaneBoundAtRegistration(pty.ptyId, paneKey, records.paneOfPty(pty).paneKey)
     }
   }

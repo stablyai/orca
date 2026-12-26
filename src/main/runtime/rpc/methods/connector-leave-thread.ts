@@ -128,7 +128,7 @@ async function alreadyLeft(
     throw new ConnectorActError('thread_mute_not_saved', NOT_SAVED)
   }
   try {
-    await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
   } catch (error) {
     console.warn('[connectors] could not save that a bot left its thread', error)
     throw new ConnectorActError('leave_unconfirmed', LEAVE_THREAD_UNCONFIRMED)
