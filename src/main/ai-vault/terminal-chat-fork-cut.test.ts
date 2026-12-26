@@ -2,7 +2,7 @@ import '../claude/transcripts/claude-conversation-worker.test-fixture'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { copyTerminalChatForkCut } from './terminal-chat-fork-cut'
 
 const SOURCE = '00000000-0000-4000-8000-000000000001'
@@ -12,6 +12,7 @@ let rows: Record<string, unknown>[]
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'orca-terminal-fork-'))
+  vi.stubEnv('CLAUDE_CONFIG_DIR', root)
   const project = join(root, 'projects', '-repo-feature')
   await mkdir(project, { recursive: true })
   sourcePath = join(project, `${SOURCE}.jsonl`)
@@ -28,6 +29,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   await rm(root, { force: true, recursive: true })
 })
 
@@ -77,4 +79,29 @@ it('refuses a cut it cannot honor instead of returning an uncut copy', async () 
       forkThroughEntryId: 'entry-1'
     })
   ).rejects.toThrow('cannot be forked at that message')
+})
+
+it('refuses a client-named transcript outside this host’s Claude homes', async () => {
+  const outside = await mkdtemp(join(tmpdir(), 'orca-terminal-fork-outside-'))
+  try {
+    const project = join(outside, 'projects', '-repo-feature')
+    await mkdir(project, { recursive: true })
+    const planted = join(project, `${SOURCE}.jsonl`)
+    await writeFile(planted, await readFile(sourcePath, 'utf8'))
+    const reply = rows.findLast((row) => row.type === 'assistant')!
+    await expect(
+      copyTerminalChatForkCut({
+        agent: 'claude',
+        sessionId: SOURCE,
+        filePath: planted,
+        codexHome: null,
+        executionHostId: 'local',
+        fork: true,
+        forkThroughEntryId: String(reply.uuid),
+        destinationCwd: '/repo/feature-fork'
+      })
+    ).rejects.toThrow('not a session of this agent')
+  } finally {
+    await rm(outside, { force: true, recursive: true })
+  }
 })
