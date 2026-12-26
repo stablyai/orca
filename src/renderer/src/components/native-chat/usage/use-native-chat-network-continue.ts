@@ -91,8 +91,6 @@ export function useNativeChatNetworkContinue(input: {
         return false
       }
       const failedTurn = turnItemId
-      setFailure(null)
-      reportComposerError(null)
       publishStructuredAgentSessionSends(sessionId, { notice: null })
       const current = latestTransport.current
       const admission = current.send(NATIVE_CHAT_NETWORK_CONTINUE_MESSAGE, [], {
@@ -117,7 +115,7 @@ export function useNativeChatNetworkContinue(input: {
       }
       return true
     },
-    [turnItemId, sessionId, reportComposerError, focusComposer, agent]
+    [turnItemId, sessionId, focusComposer, agent]
   )
 
   const autoAllowed =
@@ -159,8 +157,16 @@ export function useNativeChatNetworkContinue(input: {
   }, [autoAllowed, reachable, turnItemId, cut, sessionId, continueNow])
 
   const continueFromRow = useCallback(
-    (hadFocus?: boolean): void => void continueNow(hadFocus),
-    [continueNow]
+    (hadFocus?: boolean): void => {
+      if (turnItemId === null) {
+        return
+      }
+      // A Continue click is the person's newer action, so it clears the last error.
+      setFailure(null)
+      reportComposerError(null)
+      void continueNow(hadFocus)
+    },
+    [turnItemId, reportComposerError, continueNow]
   )
   const clearFailure = useCallback(() => setFailure(null), [])
   const cancelAuto = useCallback(() => {

@@ -51,7 +51,7 @@ export function NativeChatNetworkAutoNote({
         )}
       </p>
       {onCancel ? (
-        <Button type="button" variant="link" size="xs" className="h-auto p-0" onClick={onCancel}>
+        <Button type="button" variant="link" size="inlineText" onClick={onCancel}>
           {t('components.native-chat.interruptedContinue.networkAutoCancel', "Don't continue")}
         </Button>
       ) : null}

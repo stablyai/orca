@@ -2,12 +2,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 
 // Any answer, even an error page, proves DNS and the route to the agent's API work again.
+const FALLBACK_PROBE_URL = 'https://api.anthropic.com/'
 const PROBE_URLS: Partial<Record<string, string>> = {
-  claude: 'https://api.anthropic.com/',
+  claude: FALLBACK_PROBE_URL,
   codex: 'https://api.openai.com/',
   gemini: 'https://generativelanguage.googleapis.com/'
 }
-const FALLBACK_PROBE_URL = PROBE_URLS.claude as string
 const FIRST_DELAY_MS = 2_000
 const MAX_DELAY_MS = 60_000
 const PROBE_TIMEOUT_MS = 10_000
