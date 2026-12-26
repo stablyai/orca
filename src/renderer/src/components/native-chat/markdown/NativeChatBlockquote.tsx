@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { CommentMarkdownBlockSourceContext } from '@/components/comment-markdown/comment-markdown-code-renderers'
 import { NativeChatCopyButton } from '../messages/actions/NativeChatCopyButton'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
-import { readGitHubCalloutKind } from '../../../../../shared/github/markdown/github-callouts'
+import { readGitHubCalloutKind } from '#shared/github/markdown/github-callouts'
 import { nativeChatBlockquoteCopyText } from './native-chat-blockquote-copy-text'
 import { isNativeChatInsightQuote } from './native-chat-insight-callout'
 import {
