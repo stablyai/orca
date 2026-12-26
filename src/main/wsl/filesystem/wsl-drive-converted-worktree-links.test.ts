@@ -95,6 +95,30 @@ describe('Repair on a project already on Git for Windows', () => {
     expect(files.get(B_GIT)).toBe('gitdir: ../app/.git/worktrees/b\n')
   })
 
+  it('repairs what it can on Windows and leaves another repository’s worktree alone', async () => {
+    const files = drive()
+    files.set(A_RECORD, '/mnt/c/src/a/.git\n')
+    files.set(A_GIT, 'gitdir: /mnt/c/src/other/.git/worktrees/a\n')
+    const request = { projectId: 'p', repoId: 'r' }
+    const notRepaired = [{ path: '/mnt/c/src/a', reason: 'other-repo' }]
+    const inWsl = new Map(files)
+    await expect(repairWslDriveProjectWorktreesForRuntime(deps(inWsl), request)).resolves.toEqual({
+      outcome: 'blocked',
+      createdBy: 'wsl-git',
+      records: notRepaired
+    })
+    expect(inWsl).toEqual(files)
+
+    await expect(
+      repairWslDriveProjectWorktreesForRuntime({ ...deps(files), isOnWindows: true }, request)
+    ).resolves.toEqual({ outcome: 'repaired', repaired: 1, notRepaired })
+    expect([files.get(A_RECORD), files.get(A_GIT)]).toEqual([
+      '/mnt/c/src/a/.git\n',
+      'gitdir: /mnt/c/src/other/.git/worktrees/a\n'
+    ])
+    expect(files.get(B_RECORD)).toBe('C:/src/b/.git\n')
+  })
+
   it('repairs a pair on a drive and never touches the link of one inside the distro', async () => {
     const files = drive()
     files.set(A_RECORD, '/home/me/a/.git\n')

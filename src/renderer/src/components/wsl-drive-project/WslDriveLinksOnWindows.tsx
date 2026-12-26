@@ -26,7 +26,7 @@ export function WslDriveLinksOnWindows({
     }
   }, [projectId])
   const repair = async (repoId: string): Promise<void> => {
-    if (!(await repairWslDriveWorktrees({ projectId, repoId, target: 'windows' }, t))) {
+    if (!(await repairWslDriveWorktrees({ projectId, repoId, target: 'windows' }, t, true))) {
       return
     }
     try {
@@ -37,6 +37,6 @@ export function WslDriveLinksOnWindows({
   }
   const blockers = withoutWorktrees(linked, looksInDistro(projectId))
   return blockers.length > 0 ? (
-    <WslDriveProjectBlockers blockers={blockers} onRepair={repair} afterConversion />
+    <WslDriveProjectBlockers blockers={blockers} onRepair={repair} isOnWindows />
   ) : null
 }

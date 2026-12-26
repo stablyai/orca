@@ -99,8 +99,12 @@ async function repairWorktreesForRuntime(
   }
   const plan = await planWslDriveUncWorktreeLinks(guardedWorktreeLinkPlanDeps(deps), repo.path)
   const { blocked, skipped } = withoutDistroWorktrees(plan.blocked, deps.drivePathOf)
-  const left = skipped.length > 0 ? { skipped } : {}
-  if (blocked.length > 0) {
+  const left = {
+    ...(skipped.length > 0 && { skipped }),
+    ...(blocked.length > 0 && { notRepaired: blocked })
+  }
+  // On Windows the others have no Git until repaired, and there may be no WSL Git to fix this one.
+  if (blocked.length > 0 && !deps.isOnWindows) {
     return { outcome: 'blocked', createdBy: 'wsl-git', records: blocked }
   }
   if (plan.links.length === 0) {
@@ -113,7 +117,7 @@ async function repairWorktreesForRuntime(
   }
   // Trust the records: a locked pair, or one changed since the plan, may still name a Linux path.
   const remaining = (await convertedWslAuthoredWorktreePaths(deps, repo.path)).filter(
-    (path) => !skipped.includes(path)
+    (path) => !skipped.includes(path) && !blocked.some((record) => record.path === path)
   )
   if (written === 0 && remaining.length > 0) {
     return { outcome: 'failed', detail: 'links-unchanged' }
