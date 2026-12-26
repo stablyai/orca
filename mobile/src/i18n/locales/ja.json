@@ -2280,7 +2280,7 @@
       "failed": "失敗"
     },
     "terminalShortcutSettings": {
-      "removeShortcut": "{{label}} を削除",
+      "removeShortcut": "{{label}} を外す",
       "moreKeys": "その他のキー",
       "showDirectionPad": "方向パッドを表示",
       "showDirectionPadDescription": "矢印パッドをサイドレールに固定します。オフの場合、レールに各矢印キーが表示されます。",
@@ -2621,7 +2621,7 @@
     },
     "terminalToolbarSettings": {
       "toolbar": "ツールバー",
-      "footer": "項目を左にスワイプして削除します。マイクとキーボードは末尾に固定されます。",
+      "footer": "項目を左にスワイプすると外せます。マイクとキーボードは末尾に固定されます。",
       "footerEditing": "マイクとキーボードは末尾に固定されます。",
       "addToToolbar": "ツールバーに追加",
       "ctrl": "Ctrl",
@@ -4379,7 +4379,7 @@
       "pluginInputRequired": "{{agent}} は「{{plugin}}」プラグインがターミナルペインで入力を待っているため停止しました。チャットセッションでプラグインを無効にするか、{{agent}} のターミナルでタスクを実行してください。",
       "agentSwitchUnavailable": "このチャットを実行しているコンピューターでは {{targetAgent}} を利用できないため、引き続き {{agent}} を使用します。そのコンピューターに {{targetAgent}} をインストールするか、別の Agent を選んでください。",
       "agentSwitchNoAccount": "ここでは {{targetAgent}} にサインインしていないため、切り替えられませんでした。{{targetAgent}} にサインインしてから、このメッセージを再送信してください。このチャットでは引き続き {{agent}} を使用します。",
-      "agentSwitchDropsApprovals": "{{targetAgent}} は実行前に承認を求められないため、承認待ちの間はこのチャットで引き続き {{agent}} を使用します。",
+      "agentSwitchDropsApprovals": "{{targetAgent}} は実行前に承認を求められないため、承認が必要な設定の間はこのチャットで引き続き {{agent}} を使用します。",
       "agentSwitchFailed": "Agent を切り替えられなかったため、このチャットでは引き続き {{agent}} を使用します。",
       "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
       "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex の「システムのデフォルト」フォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
@@ -4939,11 +4939,11 @@
       "tapToFocusPane": "{{title}}、タップしてフォーカス"
     },
     "structuredOpen": {
-      "goneGeneric": "Agent のチャットはこのホスト上に存在しないため、ここで再度開くことはできません。",
+      "goneGeneric": "Agent のチャットはこのホスト上にもう存在しないため、ここで再度開くことはできません。",
       "unknownGeneric": "Agent のチャットがこのホスト上で見つかりませんでした。そのコンピュータに再接続して、もう一度お試しください。",
       "unsupportedGeneric": "Orca を更新するまで、Agent のチャットを再度開くことはできません。",
       "unreachableGeneric": "Agent のチャットはまだ利用できません。しばらくしてから再試行してください。",
-      "gone": "{{agent}} のチャットはこのホスト上に存在しないため、ここで再度開くことはできません。",
+      "gone": "{{agent}} のチャットはこのホスト上にもう存在しないため、ここで再度開くことはできません。",
       "unknown": "{{agent}} のチャットがこのホスト上で見つかりませんでした。そのコンピュータに再接続して、もう一度お試しください。",
       "unsupported": "Orca を更新するまで、{{agent}} のチャットを再度開くことはできません。",
       "unreachable": "{{agent}} のチャットはまだ利用できません。しばらくしてから再試行してください。",
@@ -4992,7 +4992,7 @@
       "keyLabel": "{{word}}、{{combo}} を送信",
       "mode": "モード",
       "no": "いいえ",
-      "queue": "キュー",
+      "queue": "キューに入れる",
       "reject": "拒否",
       "rewind": "巻き戻す",
       "sendNow": "今すぐ送信",
@@ -5045,7 +5045,7 @@
       "oneTab": "1 個のタブ",
       "tabCount": "{{count}} 個のタブ",
       "actionsHint": "このタブの操作を表示します",
-      "hint": "すべてのタブを表示",
+      "hint": "すべてのタブを表示します",
       "needYou_other": "{{count}} 件が対応待ち",
       "needYou_one": "{{count}} 件が要確認"
     },
@@ -5080,7 +5080,7 @@
     },
     "terminalHistory": {
       "title": "履歴",
-      "subtitle": "項目をタップしてターミナルに直接送信します。",
+      "subtitle": "項目をタップすると、ターミナルに直接送信されます。",
       "clear": "履歴をクリア",
       "emptyTitle": "履歴はまだありません",
       "emptyMessage": "音声入力や送信したチャットメッセージがここに表示されます。",
@@ -5816,9 +5816,9 @@
       "commandTemplateEmptyPullRequest": "PR の詳細用のコマンドテンプレートが空です。",
       "commandTemplateEmptyBranchName": "ブランチ名用のコマンドテンプレートが空です。",
       "commandTemplateEmptyChatName": "チャット名用のコマンドテンプレートが空です。",
-      "sourceControlAgentUnsupported": "この操作に対応する Agent を設定 -> Git -> ソース管理 AI で選択してください。対応 Agent: {{agents}}、またはカスタムコマンド。",
+      "sourceControlAgentUnsupported": "この操作に対応する Agent を設定 → Git とレビュー → ソース管理 AI のデフォルト で選択してください。対応 Agent: {{agents}}、またはカスタムコマンド。",
       "chatNameAgentUnsupported": "この操作に対応するチャット名生成用の Agent を設定 -> チャット -> チャット名で選択してください。対応 Agent: {{agents}}、またはカスタムコマンド。",
-      "sourceControlCustomCommandEmpty": "カスタムコマンドが空です。設定 -> Git -> ソース管理 AI で追加してください。",
+      "sourceControlCustomCommandEmpty": "カスタムコマンドが空です。設定 → Git とレビュー → ソース管理 AI のデフォルト で追加してください。",
       "chatNameCustomCommandEmpty": "カスタムコマンドが空です。設定 -> チャット -> チャット名で追加してください。",
       "agentCannotGenerateCommitMessage": "Agent「{{agent}}」はソース管理 AI のコミットメッセージに対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
       "agentCannotGeneratePullRequest": "Agent「{{agent}}」はソース管理 AI の PR の詳細に対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
@@ -5944,7 +5944,7 @@
       "requestFailed": "リクエストに失敗しました",
       "unableToLoadPrDetails": "PR の詳細を読み込めません。",
       "connectionChanged": "Orca サーバーとの接続が変更されました。再試行してください。",
-      "targetCheckTimedOut": "実行中の Orca サーバーの確認がタイムアウトしました。",
+      "targetCheckTimedOut": "実行先の Orca サーバーの確認がタイムアウトしました。",
       "desktopUpdateRequired": "この項目を編集するかリポジトリのオプションを読み込むには、Orca デスクトップを更新してください。"
     },
     "createReviewFailure": {
@@ -5961,7 +5961,7 @@
       "commentPlaceholder": "コメントを追加",
       "comments_one": "{{count}} 件のコメント",
       "comments_other": "{{count}} 件のコメント",
-      "reopenThread": "スレッドを再開",
+      "reopenThread": "スレッドを再オープン",
       "reply": "返信",
       "resolveThread": "スレッドを解決",
       "resolvedCommentBy": "{{author}} の解決済みコメント",
@@ -6025,10 +6025,10 @@
     },
     "hostedMerge": {
       "confirmGitHubMerge": "PR #{{number}} をマージしますか？",
-      "confirmGitHubSquash": "PR #{{number}} のコミットをまとめてマージしますか？",
+      "confirmGitHubSquash": "PR #{{number}} をスカッシュしてマージしますか？",
       "confirmGitHubRebase": "PR #{{number}} をリベースしてマージしますか？",
       "confirmGitLabMerge": "マージリクエスト #{{number}} をマージしますか？",
-      "confirmGitLabSquash": "マージリクエスト #{{number}} のコミットをまとめてマージしますか？",
+      "confirmGitLabSquash": "マージリクエスト #{{number}} をスカッシュしてマージしますか？",
       "confirmGitLabRebase": "マージリクエスト #{{number}} をリベースしてマージしますか？"
     },
     "itemActions": {
@@ -6166,7 +6166,7 @@
       "team": "チーム",
       "updated": "更新日時",
       "newest": "新しい順",
-      "pullRequests": "プルリクエスト"
+      "pullRequests": "PR"
     },
     "pagination": {
       "pageUnreachable": "ページ {{page}} は GitHub 検索で取得できる範囲を超えています。",
@@ -6174,7 +6174,7 @@
     },
     "filterSheet": {
       "issueSource": "Issue ソース",
-      "view": "表示",
+      "view": "ビュー",
       "showOnRows": "行に表示",
       "workspace": "ワークスペース",
       "groupBy": "グループ化",
@@ -6196,7 +6196,7 @@
       "gitlabInboxUnavailable": "利用不可",
       "boards": "ボード",
       "connect": "ソースを接続",
-      "connectSources": "{{sources}}を接続",
+      "connectSources": "{{sources}} に接続",
       "jiraSite": "Jira サイト",
       "linearTeams": "Linear チーム",
       "linearWorkspace": "Linear ワークスペース",
@@ -6214,9 +6214,9 @@
       "openInGitLab": "GitLab で開く",
       "openInJira": "Jira で開く",
       "openInLinear": "Linear で開く",
-      "reopenIssue": "Issue を再開する",
-      "reopenMergeRequest": "MR を再開する",
-      "reopenPullRequest": "PR を再開する",
+      "reopenIssue": "Issue を再オープン",
+      "reopenMergeRequest": "MR を再オープン",
+      "reopenPullRequest": "PR を再オープン",
       "resolvedReview": "解決済みのレビュー",
       "resolvedReviewThread": "解決済みのレビュースレッド",
       "review": "レビュー",
@@ -6256,8 +6256,8 @@
       "needsYourReview": "自分のレビュー待ち",
       "openIssues": "オープンな Issue",
       "closedIssues": "クローズ済みの Issue",
-      "closedPullRequests": "クローズ済みのプルリクエスト",
-      "mergedPullRequests": "マージ済みのプルリクエスト",
+      "closedPullRequests": "クローズ済みの PR",
+      "mergedPullRequests": "マージ済みの PR",
       "showMore": "さらに表示"
     },
     "itemDetailPage": {
@@ -6299,7 +6299,7 @@
       "discussion": "ディスカッション",
       "editComment": "コメントを編集",
       "noComments": "コメントはありません。",
-      "reopenThread": "スレッドを再開",
+      "reopenThread": "スレッドを再オープン",
       "reply": "返信",
       "resolveThread": "スレッドを解決",
       "resolvedCommentBy": "{{author}} のコメント（解決済み）",
@@ -6417,10 +6417,10 @@
     "taskViewOptions": {
       "noLinearTasks": "Linear のタスクはありません。",
       "noClosedIssues": "クローズ済みの Issue はありません",
-      "noClosedPullRequests": "クローズ済みのプルリクエストはありません",
-      "noMergedPullRequests": "マージ済みのプルリクエストはありません",
+      "noClosedPullRequests": "クローズ済みの PR はありません",
+      "noMergedPullRequests": "マージ済みの PR はありません",
       "noOpenIssues": "オープンな Issue はありません",
-      "noOpenPullRequests": "オープンなプルリクエストはありません",
+      "noOpenPullRequests": "オープンな PR はありません",
       "nothingForYou": "あなたに割り当てられたものはありません"
     },
     "tasksCreateDrawers": {
@@ -6516,13 +6516,13 @@
       "refreshStillFailed": "再試行しても Jira を更新できませんでした。",
       "savedTargetMoved": "Jira は保存されていますが、タスクは現在別のコンピューターを使用しています。",
       "tasksComputerStorageHint": "トークンは、Orca がタスクに使用するコンピューターに保存されます。",
-      "title": "Jira を接続",
+      "title": "Jira に接続",
       "siteUrl": "your-team.atlassian.net",
       "email": "Atlassian のメールアドレス",
       "apiToken": "API トークン",
       "createToken": "API トークンを作成",
       "failed": "接続に失敗しました",
-      "serverNeedsUpdate": "このサーバーは先に Orca の更新が必要です。代わりに Orca デスクトップで Jira を接続してください。",
+      "serverNeedsUpdate": "このサーバーは先に Orca の更新が必要です。代わりに Orca デスクトップで Jira に接続してください。",
       "updateHost": "モバイルで Jira を閲覧するには、このホストの Orca を更新してください。"
     },
     "github": {
@@ -6530,7 +6530,7 @@
       "repositoryServer": "このリポジトリを実行しているサーバー"
     },
     "trackerAccount": {
-      "destinationChanged": "このアカウントを保存するコンピュータが変更されました。新しい保存先を確認するには設定をもう一度開いてください。",
+      "destinationChanged": "このアカウントを保存するコンピュータが変更されました。新しい保存先を確認するにはセットアップをもう一度開いてください。",
       "destinationUnconfirmed": "このアカウントを保存するコンピュータを確認できませんでした。再接続してからもう一度お試しください。"
     },
     "commentSend": {
