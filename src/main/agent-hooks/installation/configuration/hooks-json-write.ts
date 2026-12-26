@@ -1,4 +1,8 @@
-import { rethrowFileWriteError } from '../../../filesystem/file-write-error'
+import {
+  rethrowFileWriteError,
+  tagFileWriteStep,
+  type FileWriteStep
+} from '../../../filesystem/file-write-error'
 import {
   readObservedFileSync as readFileSync,
   observeFilePublication
@@ -87,7 +91,11 @@ export function writeHooksJson(
   }
 
   const dir = dirname(writePath)
-  mkdirSync(dir, { recursive: true })
+  try {
+    mkdirSync(dir, { recursive: true })
+  } catch (error) {
+    throw tagFileWriteStep(error, 'folder')
+  }
   // Unique temp paths isolate concurrent writers and preserve the original on write failure.
   const tmpPath = join(dir, `.${Date.now()}-${randomUUID()}.tmp`)
   const stillCurrent = (): boolean => {
@@ -111,14 +119,17 @@ export function writeHooksJson(
 
   let renamed = false
   let backup: ReturnType<typeof stageRollingFileBackup> | null = null
+  let step: FileWriteStep | undefined
   try {
     // Windows read-only mode could prevent deleting a failed temporary write.
     const tmpMode = process.platform === 'win32' ? undefined : existingMode
+    step = 'temp'
     writeFileSync(tmpPath, serialized, { encoding: 'utf-8', mode: tmpMode, flag: 'wx' })
     if (existingMode !== undefined && process.platform !== 'win32') {
       // Preserve requested permissions even with a stricter process umask.
       chmodSync(tmpPath, existingMode)
     }
+    step = undefined
     // A rejected update must not rotate the backup first.
     if (!stillCurrent()) {
       return false
@@ -129,16 +140,20 @@ export function writeHooksJson(
       (typeof existing === 'string' && !isBlankFileContent(existing)) ||
       (!hasComputedFrom && existing === undefined)
     ) {
+      step = 'backup'
       backup = stageRollingFileBackup(writePath, `${writePath}.bak`)
+      step = undefined
       if (!stillCurrent()) {
         return false
       }
     }
     if (hasComputedFrom && options.computedFrom === null) {
       try {
+        step = 'replace'
         const created = publishFileWithoutOverwrite(tmpPath, writePath, {
           repairWindowsAcl: false
         })
+        step = undefined
         if (created) {
           observeFilePublication(writePath, serialized)
         }
@@ -152,10 +167,19 @@ export function writeHooksJson(
         ) {
           throw error
         }
+        step = undefined
       }
     }
     // Checked right before every rename attempt; POSIX rename has no content-compare precondition.
-    renamed = renameFileWithWindowsRetry(tmpPath, writePath, stillCurrent)
+    renamed = renameFileWithWindowsRetry(tmpPath, writePath, () => {
+      step = undefined
+      const current = stillCurrent()
+      if (current) {
+        step = 'replace'
+      }
+      return current
+    })
+    step = undefined
     if (!renamed) {
       return false
     }
@@ -170,7 +194,7 @@ export function writeHooksJson(
     }
     return true
   } catch (error) {
-    return rethrowFileWriteError(error, writePath)
+    return rethrowFileWriteError(step ? tagFileWriteStep(error, step) : error, writePath)
   } finally {
     if (backup) {
       try {
