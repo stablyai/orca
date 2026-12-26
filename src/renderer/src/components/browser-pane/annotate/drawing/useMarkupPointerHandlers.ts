@@ -27,6 +27,8 @@ export function markupPointFromEvent(
 
 export type MarkupPointerParams = {
   capture: MarkupDrawingSize
+  scaleX: number
+  scaleY: number
   busy: boolean
   tool: MarkupTool
   color: string
@@ -41,6 +43,8 @@ export type MarkupPointerParams = {
 export function useMarkupPointerHandlers(params: MarkupPointerParams) {
   const {
     capture,
+    scaleX,
+    scaleY,
     busy,
     tool,
     color,
@@ -109,9 +113,11 @@ export function useMarkupPointerHandlers(params: MarkupPointerParams) {
     (event: React.PointerEvent<HTMLCanvasElement>) => {
       const point = pointFromEvent(event)
       const { pointerId } = event
-      setState((state) => moveGesture(state, pointerId, point, measureTextInkBox))
+      setState((state) =>
+        moveGesture(state, pointerId, point, measureTextInkBox, { x: scaleX, y: scaleY })
+      )
     },
-    [measureTextInkBox, pointFromEvent, setState]
+    [measureTextInkBox, pointFromEvent, scaleX, scaleY, setState]
   )
 
   const onPointerUp = useCallback(

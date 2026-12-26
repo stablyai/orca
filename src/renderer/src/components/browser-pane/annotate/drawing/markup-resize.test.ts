@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { createMarkupDocument } from './markup-drawing-model'
-import { beginDrawGesture, beginEraseGesture, endGesture } from './markup-gesture'
+import { commitShape, createMarkupDocument, type MarkupShape } from './markup-drawing-model'
+import { beginDrawGesture, beginEraseGesture, endGesture, moveGesture } from './markup-gesture'
 import { markupPointFromEvent } from './useMarkupPointerHandlers'
 
 it('keeps ink drawn on a widened pane inside the copied screenshot and erasable after shrinking', () => {
@@ -28,4 +28,19 @@ it('keeps ink drawn on a widened pane inside the copied screenshot and erasable 
   const erasing = beginEraseGesture(marked, 2, eraseAt, () => null)
   const erased = endGesture(erasing, 2)
   expect(erased.doc.shapes).toEqual([])
+})
+
+it('keeps the mark under a clicked one when the click wobbles in a shrunk pane', () => {
+  const line = (id: string): MarkupShape => ({
+    id,
+    kind: 'arrow',
+    color: 'red',
+    width: 4,
+    from: { x: 0, y: 100 },
+    to: { x: 480, y: 100 }
+  })
+  const doc = commitShape(commitShape(createMarkupDocument(), line('under')), line('top'))
+  const pressed = beginEraseGesture({ doc, gesture: null }, 1, { x: 200, y: 100 }, () => null)
+  const wobbled = moveGesture(pressed, 1, { x: 206, y: 100 }, () => null, { x: 0.5, y: 0.5 })
+  expect(endGesture(wobbled, 1).doc.shapes.map((shape) => shape.id)).toEqual(['under'])
 })

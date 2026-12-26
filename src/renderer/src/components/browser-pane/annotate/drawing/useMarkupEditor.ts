@@ -110,6 +110,8 @@ export function useMarkupEditor(
 
   const { cssWidth, cssHeight } = capture
   const { dpr } = size
+  const scaleX = size.width / cssWidth
+  const scaleY = size.height / cssHeight
 
   // Re-rasterize only for ink/size changes, independent of in-progress pointer moves.
   useEffect(() => {
@@ -161,6 +163,8 @@ export function useMarkupEditor(
 
   const pointerHandlers = useMarkupPointerHandlers({
     capture,
+    scaleX,
+    scaleY,
     busy,
     tool,
     color,
@@ -198,8 +202,8 @@ export function useMarkupEditor(
   const cancelPendingText = useCallback(() => setPendingText(null), [])
 
   return {
-    scaleX: size.width / cssWidth,
-    scaleY: size.height / cssHeight,
+    scaleX,
+    scaleY,
     rootRef,
     canvasRef,
     textInputRef,
