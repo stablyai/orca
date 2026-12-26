@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { AiVaultScanIssueError } from '../../parsing/session-scan-issues'
-import { AI_VAULT_SCAN_CANCELLED_MESSAGE } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { AI_VAULT_SCAN_CANCELLED_MESSAGE } from '#shared/ai-vault/contracts/ai-vault-types'
 import { parseVibeSessionFile } from './session-scanner-vibe-parser'
 
 let dir = ''

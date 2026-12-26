@@ -8,17 +8,17 @@ import {
   openTranscriptReadStream,
   wslGatedReadFile
 } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { FileWithMtime } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import { createAccumulator, finalizeSession } from '../../parsing/session-scanner-accumulator'
 import { addSessionContent, addSessionText } from '../../parsing/session-scanner-messages'
 import { arrayValue, asRecord } from '../../parsing/session-record-fields'
 import { isMissingTranscriptPathError } from '../../discovery/session-path-absence'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { AiVaultScanIssueError } from '../../parsing/session-scan-issues'
-import { aiVaultScanIssueText } from '../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { aiVaultScanIssueText } from '#shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 import { applyVibeMetaFields, vibeMetaFields } from './session-scanner-vibe-meta'
 

@@ -1,6 +1,6 @@
 import { lstat, realpath } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { splitPathSegments } from '../../shared/file-access/cross-platform-path'
+import { splitPathSegments } from '#shared/file-access/cross-platform-path'
 
 const folderSegmentsOf = (path: string): string[] =>
   splitPathSegments(dirname(path)).filter((segment) => segment !== '.')

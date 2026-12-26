@@ -2,14 +2,14 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { SessionFileCandidate } from '../session-scanner-types'
 import {
   enrichSessionFromSidecar,
   reuseUnchangedSidecarSession,
   sidecarEnrichesWithoutReparse
 } from './session-scanner-sidecar-enrichment'
-import { AI_VAULT_SCAN_CANCELLED_MESSAGE } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { AI_VAULT_SCAN_CANCELLED_MESSAGE } from '#shared/ai-vault/contracts/ai-vault-types'
 
 let dir = ''
 beforeEach(async () => {

@@ -1,5 +1,5 @@
-import { extractString } from '../../../../shared/text/trimmed-string'
-import { MAX_EPOCH_MS } from '../../../../shared/time/epoch-ms'
+import { extractString } from '#shared/text/trimmed-string'
+import { MAX_EPOCH_MS } from '#shared/time/epoch-ms'
 import { asRecord } from '../../parsing/session-record-fields'
 import { timestampMs } from '../../parsing/session-record-time'
 import { updateTimelineMs } from '../../parsing/session-scanner-accumulator'

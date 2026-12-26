@@ -1,6 +1,6 @@
 import { lstat, readFile, stat } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { normalizeEol } from '../../../shared/text/normalize-eol'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { normalizeEol } from '#shared/text/normalize-eol'
 import { BLOCK_START, header, markerLines } from './acp-folder-context-markers'
 import { VIBE_AGENT_NAME, vibeOwnedRange } from './acp-folder-context-file-vibe'
 import { withoutRestoreLines } from './acp-folder-context-restore'

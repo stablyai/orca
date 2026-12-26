@@ -3,14 +3,14 @@ import {
   isAiVaultDatabaseRowAgent,
   isAiVaultDeletableAgent,
   isAiVaultSyntheticSessionPath as isSyntheticAiVaultSessionPath
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
-import { isVibeUnifiedSessionPath } from '../../../../../../shared/ai-vault/session-display/vibe-unified-session-path'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { parseRoutableExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/ai-vault/contracts/ai-vault-session-deletion'
+import { isVibeUnifiedSessionPath } from '#shared/ai-vault/session-display/vibe-unified-session-path'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+import { agentLabel } from '#shared/ai-vault/session-display/ai-vault-session-filters'
 import { canUseLocalAiVaultSessionPathActions } from '@/lib/agent-session/history/ai-vault-session-path-actions'
 
 /** How the row's owning host answers delete; null support means not yet probed, so the click checks. */

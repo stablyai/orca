@@ -1,4 +1,4 @@
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { header, markerLines } from './acp-folder-context-markers'
 
 /** The agent name folder-context files use for Mistral Vibe. */

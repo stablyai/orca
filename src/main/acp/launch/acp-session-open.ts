@@ -5,7 +5,7 @@ import {
   isAbortSignalReason,
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 
 /** Bounds one hooked session open: a hung agent process must not hold what the hook placed
  *  forever — for vibe the folder slot chain is shared through the filesystem-root slot. Opens

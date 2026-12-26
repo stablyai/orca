@@ -2,13 +2,13 @@ import { dirname, join } from 'node:path'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import {
   getKeyedSerializedQueueTail,
   runKeyedSerializedOperation
-} from '../../../shared/concurrency/keyed-serialized-operations'
-import { splitPathSegments } from '../../../shared/file-access/cross-platform-path'
-import { compareCodeUnits } from '../../../shared/text/code-unit-order'
+} from '#shared/concurrency/keyed-serialized-operations'
+import { splitPathSegments } from '#shared/file-access/cross-platform-path'
+import { compareCodeUnits } from '#shared/text/code-unit-order'
 
 const folderContextSlots = new Map<string, Promise<void>>()
 

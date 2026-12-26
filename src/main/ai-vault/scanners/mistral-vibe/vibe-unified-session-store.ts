@@ -2,8 +2,8 @@ import { createInterface } from 'node:readline'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { gunzip } from 'node:zlib'
-import { aiVaultScanIssueText } from '../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { aiVaultScanIssueText } from '#shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { extractString } from '#shared/text/trimmed-string'
 import {
   openTranscriptReadStream,
   wslGatedReadFile

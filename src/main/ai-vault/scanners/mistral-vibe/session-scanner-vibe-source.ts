@@ -1,7 +1,7 @@
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { resolveAbsoluteDirOverride } from '../../../../shared/file-access/absolute-dir-override'
-import { isVibeUnifiedSessionPath } from '../../../../shared/ai-vault/session-display/vibe-unified-session-path'
+import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
+import { isVibeUnifiedSessionPath } from '#shared/ai-vault/session-display/vibe-unified-session-path'
 import { sessionRootDirs } from '../../discovery/session-scanner-roots'
 import type { AiVaultAgentSource } from '../../discovery/ai-vault-agent-source'
 

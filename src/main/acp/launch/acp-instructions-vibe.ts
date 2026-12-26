@@ -8,7 +8,7 @@ import {
 } from './acp-folder-context-file'
 import { VIBE_AGENT_NAME } from './acp-folder-context-file-vibe'
 import { acquireFolderContextSlotChainForDirs, folderChainDirs } from './acp-folder-context-slots'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 
 // Vibe builds its system prompt from AGENTS.md files at session open (walk-up from the cwd plus
 // $VIBE_HOME/AGENTS.md) and keeps it with the session; new_session discards extra kwargs, so

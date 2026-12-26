@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { usageLimitResetsAt } from '../../../shared/agent-session/failures/agent-session-usage-limit'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { usageLimitResetsAt } from '#shared/agent-session/failures/agent-session-usage-limit'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { SessionConfigSelectOption, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpAgentError } from '../transport/acp-errors'
 import { approvalNameFromToolCall, approvalRequestPresentation } from './acp-approval-presentation'
