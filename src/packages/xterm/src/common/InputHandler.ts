@@ -25,6 +25,7 @@ import { ApcHandler } from './parser/ApcParser';
 import { parseColor } from './input/XParseColor';
 import { Emitter } from './Event';
 import { XTERM_VERSION } from './Version';
+import { hasKittyPlaceholder } from './KittyPlaceholder';
 
 /**
  * Map collect to glevel. Used in `selectCharset`.
@@ -539,6 +540,11 @@ export class InputHandler extends Disposable implements IInputHandler {
       bufferRow.setCellFromCodepoint(this._activeBuffer.x - 1, 0, 1, curAttr);
     }
 
+    const keepsColor = curAttr.extended.underlineColor !== 0 && !curAttr.hasExtendedAttrs() && hasKittyPlaceholder(data, start, end);
+    if (keepsColor) {
+      curAttr.bg |= BgFlags.HAS_EXTENDED;
+    }
+
     let precedingJoinState = this._parser.precedingJoinState;
     for (let pos = start; pos < end; ++pos) {
       code = data[pos];
@@ -664,6 +670,9 @@ export class InputHandler extends Disposable implements IInputHandler {
     }
 
     this._parser.precedingJoinState = precedingJoinState;
+    if (keepsColor) {
+      curAttr.updateExtended();
+    }
 
     // handle wide chars: reset cell to the right if it is second cell of a wide char
     if (this._activeBuffer.x < cols && end - start > 0 && bufferRow.getWidth(this._activeBuffer.x) === 0 && !bufferRow.hasContent(this._activeBuffer.x)) {
@@ -2837,6 +2846,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     this._activeBuffer.savedY = this._activeBuffer.ybase;
     this._activeBuffer.savedCurAttrData.fg = this._curAttrData.fg;
     this._activeBuffer.savedCurAttrData.bg = this._curAttrData.bg;
+    this._activeBuffer.savedCurAttrData.extended = this._curAttrData.extended;
     this._activeBuffer.savedCharset = this._charsetService.charset;
 
     // reset DECOM
@@ -3006,6 +3016,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     this._activeBuffer.savedY = this._activeBuffer.ybase + this._activeBuffer.y;
     this._activeBuffer.savedCurAttrData.fg = this._curAttrData.fg;
     this._activeBuffer.savedCurAttrData.bg = this._curAttrData.bg;
+    this._activeBuffer.savedCurAttrData.extended = this._curAttrData.extended;
     this._activeBuffer.savedCharset = this._charsetService.charset;
     this._activeBuffer.savedCharsets = this._charsetService.charsets.slice();
     this._activeBuffer.savedGlevel = this._charsetService.glevel;
@@ -3028,6 +3039,15 @@ export class InputHandler extends Disposable implements IInputHandler {
     this._activeBuffer.y = Math.max(this._activeBuffer.savedY - this._activeBuffer.ybase, 0);
     this._curAttrData.fg = this._activeBuffer.savedCurAttrData.fg;
     this._curAttrData.bg = this._activeBuffer.savedCurAttrData.bg;
+    // Orca: restore the underline too. A link stays only if it was open when the cursor was saved.
+    const linkId = this._curAttrData.extended.urlId;
+    let extended = this._activeBuffer.savedCurAttrData.extended;
+    if (extended.urlId !== linkId) {
+      extended = extended.clone();
+      extended.urlId = 0;
+    }
+    this._curAttrData.extended = extended;
+    this._curAttrData.updateExtended();
     for (let i = 0; i < this._activeBuffer.savedCharsets.length; i++) {
       this._charsetService.setgCharset(i, this._activeBuffer.savedCharsets[i]);
     }
