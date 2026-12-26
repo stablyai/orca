@@ -6,23 +6,23 @@
  * Reads and writes wait off the main thread; ApiKeyStore runs them one at a time per file.
  */
 import { readFile } from 'node:fs/promises'
-import { isFileMissing } from '../../shared/errors/errno-code'
-import { readBrowserPasswordAgentAccess } from '../../shared/browser/passwords/browser-password-agent-access'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { readBrowserPasswordAgentAccess } from '#shared/browser/passwords/browser-password-agent-access'
 import type {
   ApiKeyAttach,
   ApiKeyEntry,
   ApiKeyStoreFailure,
   ApiKeyStoreResult
-} from '../../shared/api-keys/api-keys-types'
-import { API_KEY_NOTE_MAX } from '../../shared/api-keys/api-key-validation'
+} from '#shared/api-keys/api-keys-types'
+import { API_KEY_NOTE_MAX } from '#shared/api-keys/api-key-validation'
 import {
   API_KEY_DEFAULT_DAILY_LIMIT,
   API_KEY_DEFAULT_METHODS,
   isApiKeyDailyLimit,
   readApiKeyDayUsage,
   readApiKeyMethods
-} from '../../shared/api-keys/api-key-use-limits'
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
+} from '#shared/api-keys/api-key-use-limits'
+import { getSecretStore } from '#shared/secure-storage/secret-store'
 import {
   browserPasswordProtectionFailure,
   type BrowserPasswordStoreFailure
