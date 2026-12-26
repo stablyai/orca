@@ -39,10 +39,8 @@ import {
   applyEditorFileLoadFailure,
   getEditorFileLoadFailureContent
 } from '../external-changes/editor-deleted-file-reload'
-import {
-  acquireEditorFileOperation,
-  isSameEditorFileOperationIdentity
-} from '@/lib/editor/file-operations/editor-file-operation-owner'
+import { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
+import { editorFileReadState } from './editor-file-read-state'
 import { whenFloatingWorkspacePathResolved } from './when-floating-workspace-path-resolved'
 
 export function useEditorPanelFileContentLoader({
@@ -54,7 +52,7 @@ export function useEditorPanelFileContentLoader({
   setFileContents
 }: UseEditorPanelFileContentLoaderParams): EditorPanelFileContentLoader {
   return useCallback<EditorPanelFileContentLoader>(
-    async (filePath, id, worktreeId, relativePath, options) => {
+    async function load(filePath, id, worktreeId, relativePath, options) {
       const generation = ++fileReadGenerationCounterRef.current
       fileReadGenerationRef.current[id] = generation
       outstandingFileReadsRef.current[id] = generation
@@ -66,24 +64,16 @@ export function useEditorPanelFileContentLoader({
         file.filePath === filePath &&
         (worktreeId === undefined || file.worktreeId === worktreeId) &&
         (relativePath === undefined || file.relativePath === relativePath)
-      const requestCurrent = (): boolean => {
-        if (fileReadGenerationRef.current[id] !== generation) {
-          return false
-        }
-        const live = useAppStore.getState().openFiles.find((file) => file.id === id)
-        if ((live && !matchesRequest(live)) || (requiredLive && !live)) {
-          return false
-        }
-        if (requestedFile && live && !isSameEditorFileOperationIdentity(requestedFile, live)) {
-          return false
-        }
-        try {
-          acquisition?.assertCurrent()
-          return true
-        } catch {
-          return false
-        }
-      }
+      const readState = () =>
+        editorFileReadState({
+          isNewest: fileReadGenerationRef.current[id] === generation,
+          live: useAppStore.getState().openFiles.find((file) => file.id === id),
+          matchesRequest,
+          requested: requestedFile,
+          requiresLive: requiredLive,
+          acquisition
+        })
+      const requestCurrent = (): boolean => readState() === 'current'
       try {
         await whenFloatingWorkspacePathResolved(worktreeId)
         const resolvedConnectionId = getConnectionIdForFile(worktreeId ?? null, filePath)
@@ -294,6 +284,10 @@ export function useEditorPanelFileContentLoader({
       } finally {
         if (outstandingFileReadsRef.current[id] === generation) {
           delete outstandingFileReadsRef.current[id]
+        }
+        if (readState() === 'owner-changed') {
+          // Not a user act any more, so it may not start a stopped distro.
+          void load(filePath, id, worktreeId, relativePath, { ...options, wakeWslDistro: false })
         }
       }
     },
