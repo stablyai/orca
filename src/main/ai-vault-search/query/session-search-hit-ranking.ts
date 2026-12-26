@@ -66,7 +66,7 @@ export function rankSessionHits(
       }
     })
   )
-  // Closest title first, then within each closeness message hits before none and by score; newer
+  // Closest title first, equally close ones newest first; then message-only hits by score. Newer
   // sessions win ties and row ids make cursor order deterministic.
   scored.sort(
     (left, right) =>
@@ -78,8 +78,14 @@ export function rankSessionHits(
 }
 
 function relevance(left: Candidate, right: Candidate): number {
+  if (left.titleFit !== right.titleFit) {
+    return right.titleFit - left.titleFit
+  }
+  // The title names the chat; how often its messages repeat the words says nothing more.
+  if (left.titleFit !== AI_VAULT_TITLE_FIT.none) {
+    return 0
+  }
   return (
-    right.titleFit - left.titleFit ||
     Number(right.message !== null) - Number(left.message !== null) ||
     // Without a message the score is only the length prior, which would list short sessions first.
     (left.message ? right.score - left.score : 0)
