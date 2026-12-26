@@ -10,14 +10,12 @@ import {
 import type { Components, ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import {
-  openBotItemNumber,
-  runBotItemLinkOpen,
+  openBotItemReference,
   type BotItemLinkHome
 } from '@/components/bots/items/opening/bot-item-open'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
-import { sayBotItemNotOpened } from '@/lib/bot-link-open-feedback'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -62,17 +60,6 @@ function chatGroup(
 // Activity floats over an unrelated workspace, even when the item belongs to another computer.
 export const ActivityItemLinkBotContext = createContext<Bot | null>(null)
 
-function openChatItem(home: BotItemLinkHome, number: number, always?: Bot): void {
-  void runBotItemLinkOpen(
-    [home.bot.hostId, home.bot.id, 'item', number],
-    async (signal, openPage) =>
-      sayBotItemNotOpened(
-        await openBotItemNumber(home, number, openPage, { signal, always }),
-        home.bot.hostId
-      )
-  )
-}
-
 type SpanProps = ComponentPropsWithoutRef<'span'> & ExtraProps
 
 /** Item links; `span` draws every other span (mentions, visuals). */
@@ -105,7 +92,7 @@ export function createNativeChatItemLinkExtension(
     if (!home) {
       return <>{children}</>
     }
-    const open = (): void => openChatItem(home, number, activityBot ?? undefined)
+    const open = (): void => openBotItemReference(home, number, activityBot ?? undefined)
     return (
       <a
         role="link"

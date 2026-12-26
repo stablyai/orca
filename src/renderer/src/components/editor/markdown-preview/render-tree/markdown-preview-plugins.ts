@@ -1,4 +1,6 @@
 import type { Options as ReactMarkdownOptions } from 'react-markdown'
+import type { Link, LinkReference, Nodes, Root as MdastRoot } from 'mdast'
+import { botItemReferenceNumber } from '#shared/bots/items/bot-item-references'
 import rehypeKatex from 'rehype-katex'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
@@ -56,24 +58,33 @@ function windowsDriveHrefToFileUri(rawHref: string): string {
   return url.toString()
 }
 
-type MdastNodeLike = { type?: unknown; url?: unknown; children?: unknown }
-
-function isMdastNodeLike(value: unknown): value is MdastNodeLike {
-  return typeof value === 'object' && value !== null
+function markItemLink(node: Link | LinkReference, url: string | undefined): void {
+  if (botItemReferenceNumber(url) !== null) {
+    // Keep the item reference as inert data, never as a navigable custom protocol.
+    node.data ??= {}
+    node.data.hProperties = { ...node.data.hProperties, dataOrcaBotItem: url }
+  }
 }
 
-// Keep local file destinations from being mistaken for URL protocols by the sanitizer.
-function remarkLocalFileLinks() {
-  return (tree: unknown) => {
-    const visit = (node: unknown): void => {
-      if (!isMdastNodeLike(node)) {
-        return
+function remarkPreviewLinks() {
+  return (tree: MdastRoot) => {
+    const definitions = new Map<string, string>()
+    const references: LinkReference[] = []
+    const visit = (node: Nodes): void => {
+      if (node.type === 'linkReference') {
+        references.push(node)
       }
-      if (
-        (node.type === 'link' || node.type === 'image' || node.type === 'definition') &&
-        typeof node.url === 'string'
-      ) {
+      if (node.type === 'link' || node.type === 'image' || node.type === 'definition') {
         const url = node.url
+        if (node.type === 'link') {
+          markItemLink(node, url)
+        } else if (node.type === 'definition') {
+          // Match mdast-util-to-hast: the first definition wins, even for a non-item link.
+          const id = node.identifier.toUpperCase()
+          if (!definitions.has(id)) {
+            definitions.set(id, url)
+          }
+        }
         if (WINDOWS_DRIVE_PATH_PATTERN.test(url)) {
           try {
             node.url = windowsDriveHrefToFileUri(url)
@@ -84,13 +95,16 @@ function remarkLocalFileLinks() {
           node.url = toSameFolderFileLinkHref(url)
         }
       }
-      if (Array.isArray(node.children)) {
+      if ('children' in node) {
         for (const child of node.children) {
           visit(child)
         }
       }
     }
     visit(tree)
+    for (const reference of references) {
+      markItemLink(reference, definitions.get(reference.identifier.toUpperCase()))
+    }
   }
 }
 
@@ -122,7 +136,7 @@ const markdownPreviewSanitizeSchema = {
   attributes: {
     ...defaultSchema.attributes,
     '*': [...(defaultSchema.attributes?.['*'] ?? []), 'id'],
-    a: [...(defaultSchema.attributes?.a ?? []), 'href', 'title'],
+    a: [...(defaultSchema.attributes?.a ?? []), 'href', 'title', 'dataOrcaBotItem'],
     blockquote: [
       ...(defaultSchema.attributes?.blockquote ?? []),
       GITHUB_CALLOUT_SANITIZE_ATTRIBUTE
@@ -166,7 +180,7 @@ export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
   // Single dollars follow chat's rule so prices stay prose; remark-math keeps `$$`.
   [remarkMath, { singleDollarTextMath: false }],
   remarkSingleDollarMath,
-  remarkLocalFileLinks,
+  remarkPreviewLinks,
   remarkMarkdownDocLinks
 ]
 export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [

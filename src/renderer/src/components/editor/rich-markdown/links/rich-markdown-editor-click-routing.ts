@@ -6,6 +6,8 @@ import {
 } from '@/lib/files/os-open/local-path-open-guard'
 import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
 import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
+import { openMarkdownBotItem } from '@/components/editor/markdown/link-routing/markdown-bot-item-link'
+import { botItemReferenceNumber } from '#shared/bots/items/bot-item-references'
 import {
   absolutePathToFileUri as toFileUrlForOsEscape,
   resolveMarkdownLinkTarget
@@ -109,6 +111,11 @@ export function handleRichMarkdownEditorClick({
     return modKey
   }
   if (href) {
+    const item = botItemReferenceNumber(href)
+    if (item !== null) {
+      openMarkdownBotItem(item, worktreeId, sourceOwner)
+      return true
+    }
     if (href.startsWith('#')) {
       scrollToAnchorInEditor(rootRef.current, href.slice(1))
       return true
