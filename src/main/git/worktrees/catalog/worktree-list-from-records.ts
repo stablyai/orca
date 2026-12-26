@@ -1,5 +1,5 @@
 import { lstat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { mapWithConcurrencyUntilFailure } from '../../../../shared/concurrency/map-with-concurrency'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { readGitAdminFile } from '../../../../shared/git/metadata/git-common-directory'
@@ -8,20 +8,13 @@ import {
   type WorktreeAdminDirectory
 } from '../../../../shared/git/worktrees/git-worktree-admin'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import {
-  isWslDistroKnownUnregistered,
-  readWslDistroRegistrationsShared
-} from '../../../wsl/discovery/wsl-distro-registration-check'
-import {
-  blockedWslDistroForPath,
-  wslDistroForPath,
-  wslGitDistroForPath
-} from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { wslGitDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   isSparseCheckoutGitDir,
   readGitDirConfigFlag
 } from '../sparse-checkout/worktree-sparse-state'
+import { distroKeptStopped, mayStartStoppedDistro } from './worktree-stopped-distro'
 import {
   WORKTREE_LIST_TIMEOUT_MS,
   getErrorCode,
@@ -30,34 +23,41 @@ import {
 } from '../worktree-operation-options'
 
 const RECORD_READ_CONCURRENCY = 8
-const REGISTRATIONS_MAX_AGE_MS = 60_000
 const MISSING_CHECKOUT_REASON = 'gitdir file points to non-existent location'
 const REFTABLE_HEAD_STUB = 'refs/heads/.invalid'
 
-type LinkedRecord = { path: string; gitDir: string; blockedIn?: string }
+/** `blockedIn`: what distroKeptStopped answered, when the folder must not be looked at. */
+type LinkedRecord = { path: string; gitDir: string; blockedIn?: string | true }
 type ListedHead = { head: string; branch: string }
 type RecordedHead = { head: string | undefined; branch: string }
 
-// What the last real listing of this session said, so a known-missing folder doesn't reappear.
-const prunableWslPathsByRepo = new Map<string, ReadonlySet<string>>()
+/** Git's worktree records can't be read, and asking Git instead could start a stopped distro. */
+export class WorktreeRecordsUnreadableError extends Error {
+  constructor(repoPath: string, options?: ErrorOptions) {
+    super(`Could not read the Git worktree records of ${repoPath}.`, options)
+    this.name = 'WorktreeRecordsUnreadableError'
+  }
+}
 
-export function rememberListedPrunableWslWorktrees(
+// What the last real listing of this session said, so a known-missing folder doesn't reappear.
+const prunablePathsByRepo = new Map<string, ReadonlySet<string>>()
+
+export function rememberListedPrunableWorktrees(
   repoPath: string,
   listed: readonly GitWorktreeInfo[]
 ): void {
-  const paths = listed.flatMap((worktree) =>
-    worktree.prunable && wslDistroForPath(worktree.path) ? [worktree.path] : []
-  )
+  const paths = listed.flatMap((worktree) => (worktree.prunable ? [worktree.path] : []))
   if (paths.length > 0) {
-    prunableWslPathsByRepo.set(repoPath, new Set(paths))
+    prunablePathsByRepo.set(repoPath, new Set(paths))
   } else {
-    prunableWslPathsByRepo.delete(repoPath)
+    prunablePathsByRepo.delete(repoPath)
   }
 }
 
 /**
  * What `git worktree list` prints, built from Git's own records, while a linked worktree's distro is
- * not known to run: Git itself looks into every linked folder. Null when Git may be asked.
+ * not known to run: Git itself looks into every linked folder. Null when Git may be asked, which
+ * needs every record read; unreadable ones throw, so callers keep the rows they last had.
  */
 export async function listWorktreesFromRecordsWhileDistroStopped(
   repoPath: string,
@@ -67,7 +67,7 @@ export async function listWorktreesFromRecordsWhileDistroStopped(
   if (options.wslDistro || wslGitDistroForPath(repoPath)) {
     return null
   }
-  const directories = await readWorktreeAdminDirectories(repoPath, options).catch(() => null)
+  const directories = await readRecordDirectories(repoPath, options)
   const main = directories?.find((entry) => entry.isMain)
   const linked = directories && (await readLinkedRecords(directories))
   if (!main || !linked?.some((record) => record.blockedIn)) {
@@ -85,7 +85,7 @@ export async function listWorktreesFromRecordsWhileDistroStopped(
   // Git prints an all-zero commit, as long as the repo's ids, for a branch without one.
   const noCommit = '0'.repeat(recorded.find(({ head }) => head)?.head?.length ?? 40)
   const heads = recorded.map(({ head = noCommit, branch }) => ({ head, branch }))
-  const knownPrunable = prunableWslPathsByRepo.get(repoPath)
+  const knownPrunable = prunablePathsByRepo.get(repoPath)
   const rows = await mapWithConcurrencyUntilFailure(
     linked,
     RECORD_READ_CONCURRENCY,
@@ -93,6 +93,35 @@ export async function listWorktreesFromRecordsWhileDistroStopped(
   )
   options.signal?.throwIfAborted()
   return [await readMainRow(repoPath, main, heads[0], linked, listOptions), ...rows]
+}
+
+/** Null when the records can't be read but no distro could be started by asking Git. */
+async function readRecordDirectories(
+  repoPath: string,
+  options: GitWorktreeExecOptions
+): Promise<WorktreeAdminDirectory[] | null> {
+  try {
+    return await readWorktreeAdminDirectories(repoPath, options)
+  } catch {
+    options.signal?.throwIfAborted()
+    if (!(await mayStartStoppedDistro())) {
+      return null
+    }
+  }
+  // Finds the repo around a subfolder, or fails as the listing would; it looks into no worktree.
+  const { stdout } = await gitExecFileAsync(
+    ['rev-parse', '--git-common-dir'],
+    gitExecOptions(repoPath, options)
+  )
+  try {
+    return await readWorktreeAdminDirectories(
+      resolve(repoPath, stdout.replace(/\r?\n$/, '')),
+      options
+    )
+  } catch (error) {
+    options.signal?.throwIfAborted()
+    throw new WorktreeRecordsUnreadableError(repoPath, { cause: error })
+  }
 }
 
 function recordId(record: LinkedRecord): string {
@@ -116,20 +145,6 @@ async function readLinkedRecords(
   }
   const order = (record: LinkedRecord): string => record.path.toLowerCase()
   return records.sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0))
-}
-
-async function distroKeptStopped(path: string): Promise<string | null> {
-  const blocked = await blockedWslDistroForPath(path)
-  if (!blocked || blocked.state === 'offline') {
-    return blocked?.distro ?? null
-  }
-  // Nothing can start a distro that is gone, so Git may say its folders are missing.
-  const unregistered = await isWslDistroKnownUnregistered(blocked.distro, () =>
-    readWslDistroRegistrationsShared(undefined, undefined, REGISTRATIONS_MAX_AGE_MS, {
-      retryFailed: true
-    })
-  )
-  return unregistered ? null : blocked.distro
 }
 
 /** Each name's HEAD commit, or undefined for a branch without one. */
