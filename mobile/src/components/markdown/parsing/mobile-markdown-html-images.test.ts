@@ -25,12 +25,14 @@ function imageUrls(src: string): string[] {
 }
 
 describe('document <img> sources', () => {
-  it.each(['assets/logo.svg', '/assets/logo.svg', 'https://example.com/logo.svg'])(
-    'draws %s',
-    (src) => {
-      expect(imageUrls(src)).toEqual([src])
-    }
-  )
+  it.each([
+    'Setup Screens/Install dialog.png',
+    'assets/logo.svg',
+    '/assets/logo.svg',
+    'https://example.com/logo.svg'
+  ])('draws %s', (src) => {
+    expect(imageUrls(src)).toEqual([src])
+  })
 
   it.each([
     '//server/logo.svg',

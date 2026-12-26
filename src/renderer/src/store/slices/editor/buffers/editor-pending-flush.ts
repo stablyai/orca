@@ -25,6 +25,9 @@ export function registerPendingEditorFlush(
   }
 }
 
+/** The mounted views that can hold typed text the drafts do not have yet. */
+export const delayedEditorViewIds = (): string[] => [...pendingEditorFlushes.keys()]
+
 function pendingEntriesOf(viewIds: readonly string[]): PendingEditor[] {
   return viewIds.flatMap((viewId) => [...(pendingEditorFlushes.get(viewId) ?? [])])
 }

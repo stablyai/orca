@@ -3,7 +3,7 @@ import {
   parseWslUncPath,
   toLinuxPath,
   wslUncPathToLinux
-} from '../../shared/file-access/wsl-paths'
+} from '#shared/file-access/wsl-paths'
 
 /** The distro a WSL shell ran this Windows CLI from; the bridge keeps it even when /mnt/c makes cwd a drive path. */
 export function getWslCallerDistro(cwd = process.env.ORCA_CLI_CWD ?? ''): string | null {
