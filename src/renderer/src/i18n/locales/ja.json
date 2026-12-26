@@ -9005,7 +9005,9 @@
           "hostKeepsWorkspaces_other": "このコンピュータから {{host}} とその認証情報を削除します。ホストの {{count}} 件のワークスペースは Orca に残ります。リモートファイルは変更されません。",
           "alsoRemoveWorkspaces_other": "この {{count}} 件のワークスペースも Orca から削除",
           "hostKeepsWorkspaces_one": "{{host}} とその認証情報をこのコンピューターから削除します。{{count}} 件のワークスペースは Orca に残ります（リモートファイルは変更されません）。",
-          "alsoRemoveWorkspaces_one": "このワークスペースも Orca から削除する"
+          "alsoRemoveWorkspaces_one": "このワークスペースも Orca から削除する",
+          "automationsStop_one": "{{count}} 件のオートメーションが実行されなくなります。",
+          "automationsStop_other": "{{count}} 件のオートメーションが実行されなくなります。"
         },
         "HostRenameDialog": {
           "1a2b3c4d5e": "ホスト名を変更",
