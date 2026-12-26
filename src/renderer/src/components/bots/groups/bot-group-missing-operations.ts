@@ -1,4 +1,7 @@
-import type { BotGroupJournalLookup } from '../../../../../shared/bots/groups/bot-group'
+import {
+  isBotGroupWokenOperation,
+  type BotGroupJournalLookup
+} from '../../../../../shared/bots/groups/bot-group'
 import {
   MAX_EARLIER_OPERATIONS_QUERY,
   type EarlierOperationsResult
@@ -88,6 +91,10 @@ export function classifyMissingBotGroupOperations(
   const seen = new Set<string>()
   let admittedOnPage = false
   for (const id of operationIds) {
+    // No chat has a send of this id to page to; its saved reply shows until its rows are read.
+    if (isBotGroupWokenOperation(id)) {
+      continue
+    }
     const { submission, prompt, turnId } = journal.readOperation(id)
     if (turnId !== undefined && journal.hasTurnRecord(turnId)) {
       continue

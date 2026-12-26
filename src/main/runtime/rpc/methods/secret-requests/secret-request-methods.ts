@@ -199,6 +199,7 @@ export const SECRET_REQUEST_METHODS = [
     name: 'secretRequests.create',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SecretRequestCreateParams,
     handler: async (params, ctx): Promise<SecretRequestCreateResult> => {
       const target = targetOf(params, ctx)
@@ -222,6 +223,7 @@ export const SECRET_REQUEST_METHODS = [
     name: 'secretRequests.wait',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SecretRequestWaitParams,
     handler: (params, ctx) =>
       registryFor(ctx.runtime)
@@ -237,6 +239,7 @@ export const SECRET_REQUEST_METHODS = [
     name: 'secretRequests.cancel',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SecretRequestCancelParams,
     handler: (params, ctx) => {
       try {
@@ -251,6 +254,8 @@ export const SECRET_REQUEST_METHODS = [
     name: 'secretRequests.respond',
     permission: 'workspace',
     share: 'not-shared',
+    // The request waits on the host whose agent asked; the phone answers it there.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: SecretRequestRespondParams,
     handler: async (params, ctx) => {
       requirePerson(ctx)
@@ -277,6 +282,7 @@ export const SECRET_REQUEST_METHODS = [
     name: 'secretRequests.subscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: SecretRequestsSubscribeParams,
     handler: async (_params, ctx, emit) => {
       requirePerson(ctx)

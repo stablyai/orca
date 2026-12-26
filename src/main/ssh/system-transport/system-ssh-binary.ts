@@ -168,6 +168,13 @@ export function findSystemSsh(): string | null {
   return findSshOnPath(process.platform)
 }
 
+export async function findSystemSshAsync(): Promise<string | null> {
+  if (process.env.ORCA_SYSTEM_SSH_PATH) {
+    return process.env.ORCA_SYSTEM_SSH_PATH
+  }
+  return (await listSystemSshCandidatesAsync(process.platform))[0] ?? null
+}
+
 /** Prefer an OpenSSH binary with a usable FIDO2 provider (e.g. Homebrew on macOS when Apple's /usr/bin/ssh lacks internal libfido2). */
 export async function findSystemSshForSecurityKey(options?: {
   host?: string
