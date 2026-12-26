@@ -1,5 +1,6 @@
 import {
   projectedComposerDraft,
+  projectedPromptRow,
   restoreProjectedComposerDraft
 } from '../../../daemon/emulation/terminal-screen-projection'
 import { isHeldAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
@@ -38,6 +39,28 @@ function isPastedPromptDraft(
   )
 }
 
+function isRuleRow(line: string | undefined): boolean {
+  return line?.trimStart().startsWith('\u2500') ?? false
+}
+
+/** The rows below the paste held in a `>` composer between rules (Antigravity, Vibe), which the projection does not read. */
+function rowsBelowRuledPrompt(
+  lines: readonly string[],
+  pasted: PastedAgentPrompt
+): readonly string[] | null {
+  const top = lines.findLastIndex(
+    (line, index) => /^\s*>\s/.test(line) && isRuleRow(lines[index - 1])
+  )
+  const height = top === -1 ? -1 : lines.slice(top).findIndex(isRuleRow)
+  if (height === -1) {
+    return null
+  }
+  const rows = lines.slice(top, top + height).map((line) => line.trim())
+  return isPastedPromptDraft(rows.join('\n').slice(1).trim(), pasted)
+    ? lines.slice(top + height)
+    : null
+}
+
 /** What Enter would answer instead of submitting the paste: a dialog on the screen, or a permission
  *  signal. A settled signal holds until a caught-up screen shows exactly the worker brief in the
  *  composer, since an idle title can cover a menu that is still open (#79369). */
@@ -50,9 +73,12 @@ export function readPastedPromptSubmitHold(
   const draft = screen ? projectedComposerDraft(screen) : undefined
   const holdsPrompt = isPastedPromptDraft(draft, pasted)
   if (screen) {
-    // Any other draft goes back: it may be a dialog's selected row, while the prompt's own text may
-    // read like a dialog.
-    const lines = holdsPrompt ? screen.lines : restoreProjectedComposerDraft(screen.lines, draft)
+    // A dialog takes the composer's place, so nothing above or in the held prompt is one (#56830).
+    // Any other draft goes back: it may be a dialog's selected row.
+    const lines = holdsPrompt
+      ? screen.lines.slice(projectedPromptRow(screen.lines) + 1)
+      : (rowsBelowRuledPrompt(screen.lines, pasted) ??
+        restoreProjectedComposerDraft(screen.lines, draft))
     const dialog = detectTerminalWaitBlockedReason(lines.join('\n'))
     if (dialog) {
       return dialog
