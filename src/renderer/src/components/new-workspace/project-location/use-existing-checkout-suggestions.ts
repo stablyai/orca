@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { getProjectCloneCheckTarget } from '../../../store/projects/project-host-routing'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   ExistingCheckoutSuggestion,
   FindExistingCheckoutsArgs
-} from '../../../../../shared/project/host-setup/existing-checkout-suggestions'
-import type { RepoKind } from '../../../../../shared/repository/repo-types'
+} from '#shared/project/host-setup/existing-checkout-suggestions'
+import type { RepoKind } from '#shared/repository/repo-types'
 
 export type ExistingCheckoutSuggestionsState = {
   loading: boolean

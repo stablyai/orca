@@ -1,8 +1,8 @@
 import { lstat, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { deriveGitRemoteIdentity } from '../../../../shared/git/remotes/git-remote-identity'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { deriveGitRemoteIdentity } from '#shared/git/remotes/git-remote-identity'
 import {
   EXISTING_CHECKOUT_SUGGESTION_LIMIT,
   existingCheckoutFolderNames,
@@ -10,8 +10,8 @@ import {
   type ExistingCheckoutCandidate,
   type ExistingCheckoutSuggestion,
   type FindExistingCheckoutsArgs
-} from '../../../../shared/project/host-setup/existing-checkout-suggestions'
-import type { NestedRepoCandidate } from '../../../../shared/project/groups/project-group-types'
+} from '#shared/project/host-setup/existing-checkout-suggestions'
+import type { NestedRepoCandidate } from '#shared/project/groups/project-group-types'
 import {
   hasGitMarker,
   isRealLocalDirectory,
