@@ -3,10 +3,10 @@ import type { AgentInputFocusGuard } from './agent-input-focus-guard'
 import { withAgentInputInjection } from './agent-input-injection'
 import { cdpPointerStateFor, releaseCdpPointerButton } from './cdp-pointer-input'
 import { normalizeCdpPointerButton } from './cdp-pointer-targets'
-import { takeFrameDragCancel } from './cross-site-frame-html-drag'
+import { cancelPressInFrame, takeFrameDragCancel } from './cross-site-frame-html-drag'
 import { dispatchPageKeyEvent } from './guest-direct-key-input'
-import { frameSessionFor, settle, type GuestSessionCdpSender } from './guest-frame-input-sessions'
-import { endPressCapture } from './offscreen-frame-pointer-route'
+import { frameSessionFor, type GuestSessionCdpSender } from './guest-frame-input-sessions'
+import { endPressCapture } from './pressed-pointer-route'
 import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
 import { sendGuestCdpCommand } from '../debugger/guest-cdp-command'
 import { rawGuestSender } from '../debugger/guest-cdp-raw-sender'
@@ -34,21 +34,9 @@ async function releaseHeldMouseButton(
   if (sessionId === null) {
     return
   }
-  const events: Record<string, unknown>[] = [{ ...params, buttons }]
-  if (buttons === 0) {
-    // Clear implicit pointer capture in Chromium without delivering a click to the captured control.
-    events.push({ type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 })
-  }
   await withAgentInputInjection(
     webContents,
-    async () => {
-      if (dragCancel) {
-        // The frame takes no mouse input until its drag ends.
-        await settle(send('Input.dispatchDragEvent', dragCancel, sessionId))
-      }
-      // Bounded, as a hung frame may never answer and would hold the page's queue.
-      await Promise.all(events.map((event) => settle(send(method, event, sessionId))))
-    },
+    () => cancelPressInFrame(send, sessionId, dragCancel, buttons),
     { keyboard: false }
   )
 }
