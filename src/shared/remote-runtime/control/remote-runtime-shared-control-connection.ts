@@ -9,7 +9,7 @@ import { resolveSharedControlReadyWaiters } from './remote-runtime-shared-contro
 import { readSharedControlChannelFrame } from './remote-runtime-shared-control-frame-dispatch'
 import { controlBinaryChannels, releaseControlOneLink } from './remote-runtime-one-link'
 import { closeSharedControlAfterError } from './remote-runtime-shared-control-refusal'
-import * as sharedControlReady from './remote-runtime-shared-control-ready'
+import { isSharedControlReady, openIfChannelClosed } from './remote-runtime-shared-control-ready'
 import * as sharedControlProtocol from './remote-runtime-shared-control-protocol'
 import { SharedControlReconnectScheduler } from './remote-runtime-shared-control-reconnect'
 import { SharedControlRetiredRequestIds } from '../requests/remote-runtime-shared-control-retired-request-ids'
@@ -124,7 +124,7 @@ export class RemoteRuntimeSharedControlConnection {
 
   private readonly publishDiagnostics = (): void => this.diagnostics.publish()
   isReady(): boolean {
-    return sharedControlReady.isSharedControlReady({ state: this.state, channel: this.channel })
+    return isSharedControlReady({ state: this.state, channel: this.channel })
   }
   getDiagnostics = (): SharedControlTypes.RemoteRuntimeSharedConnectionDiagnostics =>
     this.diagnostics.get()
@@ -143,18 +143,19 @@ export class RemoteRuntimeSharedControlConnection {
       readyWaiters: this.readyWaiters,
       timeoutMs,
       signal,
-      open: () => sharedControlReady.openIfChannelClosed(this.channel, () => this.open())
+      open: () => openIfChannelClosed(this.channel, this.reconnect.isScheduled, () => this.open())
     })
   }
 
-  private open(): void {
+  private open({ standingRetry = false }: { standingRetry?: boolean } = {}): void {
     if (this.opening !== null || this.intentionallyClosed) {
       return
     }
     this.reconnect.clear()
     const generation = this.socketGeneration.begin()
     this.opening = generation
-    const demand = this.readyWaiters.length > 0
+    // A scheduled retry belongs to the connection even if all its current waiters abort.
+    const demand = !standingRetry && this.readyWaiters.length > 0
     const current = (): boolean => this.socketGeneration.isCurrent(generation)
     const read = (frame: string | Uint8Array<ArrayBufferLike>): false | void =>
       current() &&
@@ -289,7 +290,7 @@ export class RemoteRuntimeSharedControlConnection {
         this.opening === null,
       subscriptionCount: () => this.subscriptions.size,
       reconnect: this.reconnect,
-      open: () => this.open(),
+      open: () => this.open({ standingRetry: true }),
       publish: this.publishDiagnostics
     })
   }
