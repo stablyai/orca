@@ -4,7 +4,7 @@ import {
   AcpRegistryAgentParams,
   CustomAcpAgentCheckParams,
   CustomAcpAgentSignInParams
-} from '../../../../../shared/rpc-contract/host-management/acp-registry-params'
+} from '#shared/rpc-contract/host-management/acp-registry-params'
 import {
   acpRegistryOperation,
   installAcpRegistryAgent,

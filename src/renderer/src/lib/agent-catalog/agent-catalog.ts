@@ -8,7 +8,7 @@ import { translate } from '@/i18n/i18n'
 import {
   isCustomAcpAgentId,
   type CustomAcpAgentId
-} from '../../../../shared/agent-launch/custom-acp/custom-acp-agent'
+} from '#shared/agent-launch/custom-acp/custom-acp-agent'
 
 export type AgentCatalogEntry = {
   id: TuiAgent

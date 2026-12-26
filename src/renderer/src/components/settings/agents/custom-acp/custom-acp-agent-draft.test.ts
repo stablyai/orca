@@ -3,7 +3,7 @@ import {
   CUSTOM_ACP_AGENT_LIMITS,
   createCustomAcpAgentId,
   type CustomAcpAgent
-} from '../../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
+} from '#shared/agent-launch/custom-acp/custom-acp-agent'
 import {
   customAcpAgentDraftFrom,
   customAcpAgentDraftProblems,

@@ -7,7 +7,7 @@ import {
   type CustomAcpAgent,
   type CustomAcpAgentId,
   type CustomAcpNewChatPermission
-} from '../../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
+} from '#shared/agent-launch/custom-acp/custom-acp-agent'
 
 /** `key` keeps a row's identity while rows above it are removed. */
 export type CustomAcpArgRow = { key: number; value: string }

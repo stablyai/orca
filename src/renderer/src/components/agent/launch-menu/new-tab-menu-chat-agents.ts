@@ -1,14 +1,14 @@
 // The chat agents the new-tab menu offers on a host: built-ins it can open, then its custom ACP agents.
 
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { isCustomAcpAgentId } from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
-import { nativeChatPreferenceFor } from '../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
-import type { AgentSessionAgentAvailability } from '../../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isCustomAcpAgentId } from '#shared/agent-launch/custom-acp/custom-acp-agent'
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
+import type { AgentSessionAgentAvailability } from '#shared/agent-session/agent-discovery/agent-session-agent-availability'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   readHostStructuredAgents,
   type HostStructuredAgentsStatuses

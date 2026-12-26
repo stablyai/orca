@@ -1,6 +1,6 @@
 // The toasts a host-admitted launch shows when its host declines or can't be reached.
 
-import type { ChatAgentId } from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
+import type { ChatAgentId } from '#shared/agent-launch/custom-acp/custom-acp-agent'
 import { toast } from 'sonner'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'

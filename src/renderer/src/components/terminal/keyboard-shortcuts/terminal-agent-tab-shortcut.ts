@@ -18,7 +18,7 @@ import {
 import { chosenAgentChatUnlearned } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { customAcpDefaultAgentForWorktree } from '@/lib/agent-session/launch/shortcuts/custom-acp-default-agent'
-import type { CustomAcpAgent } from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
+import type { CustomAcpAgent } from '#shared/agent-launch/custom-acp/custom-acp-agent'
 
 export type TerminalAgentTabShortcut = {
   actionId: KeybindingActionId | null

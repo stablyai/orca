@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AcpRegistryCatalog,
   AcpRegistryCatalogAgent
-} from '../../../../../../shared/agent-launch/custom-acp/acp-registry-agent-catalog'
-import type { ManagedRuntimeOperation } from '../../../../../../shared/agent-launch/installation/managed-runtime-install'
+} from '#shared/agent-launch/custom-acp/acp-registry-agent-catalog'
+import type { ManagedRuntimeOperation } from '#shared/agent-launch/installation/managed-runtime-install'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { reloadHostStructuredAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents-sync'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // The host's first registry read waits on the CDN; later reads answer from its hourly cache.
 const LIST_TIMEOUT_MS = 90_000

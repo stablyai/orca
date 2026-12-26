@@ -5,7 +5,7 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import {
   isCustomAcpAgentId,
   type CustomAcpAgentId
-} from '../../../shared/agent-launch/custom-acp/custom-acp-agent'
+} from '#shared/agent-launch/custom-acp/custom-acp-agent'
 import {
   expandHomeArgs,
   isSpawnableCommand,

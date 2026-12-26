@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { AcpRegistryCatalog } from '../../../../../../shared/agent-launch/custom-acp/acp-registry-agent-catalog'
-import type { CustomAcpAgentHealth } from '../../../../../../shared/agent-launch/custom-acp/custom-acp-agent-health'
+import type { AcpRegistryCatalog } from '#shared/agent-launch/custom-acp/acp-registry-agent-catalog'
+import type { CustomAcpAgentHealth } from '#shared/agent-launch/custom-acp/custom-acp-agent-health'
 import { AcpRegistryCatalogSetting } from './AcpRegistryCatalogSetting'
 
 const CATALOG: AcpRegistryCatalog = {

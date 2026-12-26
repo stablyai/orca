@@ -1,6 +1,6 @@
 // Send open with the chat’s slot ID, select only after main draws it, and use afterPendingTab before reading the returned tab from store.
 
-import type { ChatAgentId } from '../../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
+import type { ChatAgentId } from '#shared/agent-launch/custom-acp/custom-acp-agent'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { defaultAgentChatLabel } from '../../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'

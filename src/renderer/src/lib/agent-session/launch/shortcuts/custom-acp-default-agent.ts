@@ -3,8 +3,8 @@
 import {
   savedCustomAcpDefaultAgent,
   type CustomAcpAgent
-} from '../../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/agent-launch/custom-acp/custom-acp-agent'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { AppState } from '@/store/types'
 import type { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { resolveStructuredAgentSessionOwner } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'

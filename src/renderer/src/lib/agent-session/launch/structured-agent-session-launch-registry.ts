@@ -1,4 +1,4 @@
-import type { ChatAgentId } from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
+import type { ChatAgentId } from '#shared/agent-launch/custom-acp/custom-acp-agent'
 import { launchStateLifecycle } from './structured-agent-session-launch-lifecycle'
 import { useSyncExternalStore } from 'react'
 import type { StructuredLaunchFailure } from './structured-agent-session-launch-failure'

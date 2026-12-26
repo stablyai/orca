@@ -8,13 +8,13 @@ import {
   savedCustomAcpDefaultAgent,
   type CustomAcpAgent,
   type CustomAcpAgentId
-} from '../../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
-import { buildDefaultAgentSettingsUpdate } from '../../../../../../shared/agent-launch/choices/default-agent-settings'
+} from '#shared/agent-launch/custom-acp/custom-acp-agent'
+import { buildDefaultAgentSettingsUpdate } from '#shared/agent-launch/choices/default-agent-settings'
 import { CustomAcpAgentModelField } from './CustomAcpAgentModelField'
 import { CustomAcpAgentPermissionField } from './CustomAcpAgentPermissionField'
 import { CustomAcpAgentRow } from './CustomAcpAgentRow'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { useAcpRegistryAgentRemoval } from '../acp-registry/use-acp-registry-catalog'

@@ -1,6 +1,6 @@
 // How new chats with a custom ACP agent answer its permission requests; each chat can change its own.
 
-import type { CustomAcpNewChatPermission } from '../../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
+import type { CustomAcpNewChatPermission } from '#shared/agent-launch/custom-acp/custom-acp-agent'
 import { useTranslate } from '@/i18n/use-translate'
 import { Label } from '../../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'

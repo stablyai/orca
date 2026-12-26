@@ -1,7 +1,7 @@
 import {
   normalizeCustomAcpAgents,
   type ChatAgentId
-} from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
+} from '#shared/agent-launch/custom-acp/custom-acp-agent'
 import { structuredAgentSessionCreateParams } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type {

@@ -8,8 +8,8 @@ import type { UseDetectedAgentsResult } from '@/lib/agent-session/launch/invento
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import type { AgentPickerDefaultSettings } from '../../../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
-import type { CustomAcpAgentId } from '../../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { CustomAcpAgentId } from '#shared/agent-launch/custom-acp/custom-acp-agent'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** A custom ACP agent the workspace's host defines; it opens only as a chat. */
 export type CustomAcpAgentMenuRow = {

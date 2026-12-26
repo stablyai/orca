@@ -1,7 +1,7 @@
 // The default model of a custom ACP agent: one of the models it reported, or an id typed in.
 
 import { RefreshCw } from 'lucide-react'
-import type { CustomAcpAgentId } from '../../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
+import type { CustomAcpAgentId } from '#shared/agent-launch/custom-acp/custom-acp-agent'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'

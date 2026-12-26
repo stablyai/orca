@@ -1,11 +1,11 @@
-import { isCustomAcpAgentId } from '../../../shared/agent-launch/custom-acp/custom-acp-agent'
+import { isCustomAcpAgentId } from '#shared/agent-launch/custom-acp/custom-acp-agent'
 import { stat } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
 import {
   expandLeadingHome,
   type resolveCliCommand
-} from '../../../shared/shell/command-resolution/node-cli-command-resolution'
-import { resolveExecutableCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+} from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { resolveExecutableCommandAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
 import { AgentSessionPreSpawnError } from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { resolveGuestNativeProgramAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 

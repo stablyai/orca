@@ -1,4 +1,4 @@
-import type { ChatAgentId } from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
+import type { ChatAgentId } from '#shared/agent-launch/custom-acp/custom-acp-agent'
 import { structuredLaunchesHoldingIdentity } from './structured-agent-session-launch-holders'
 import {
   structuredLaunchIdentity,

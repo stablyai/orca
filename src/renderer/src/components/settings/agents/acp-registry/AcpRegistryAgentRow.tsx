@@ -6,8 +6,8 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import {
   acpRegistryCatalogStatus,
   type AcpRegistryCatalogAgent
-} from '../../../../../../shared/agent-launch/custom-acp/acp-registry-agent-catalog'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-launch/custom-acp/acp-registry-agent-catalog'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../../ui/button'

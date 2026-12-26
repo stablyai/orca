@@ -18,21 +18,21 @@ import {
   normalizeCustomAcpAgents,
   type CustomAcpAgent,
   type CustomAcpAgentId
-} from '../../../shared/agent-launch/custom-acp/custom-acp-agent'
+} from '#shared/agent-launch/custom-acp/custom-acp-agent'
 import type {
   CustomAcpAgentHealth,
   CustomAcpAuthMethod
-} from '../../../shared/agent-launch/custom-acp/custom-acp-agent-health'
-import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
-import { buildShellCommandFromArgv } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { quotePowerShellLiteral } from '../../../shared/shell/launch/powershell-native-argument'
+} from '#shared/agent-launch/custom-acp/custom-acp-agent-health'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import { buildShellCommandFromArgv } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { quotePowerShellLiteral } from '#shared/shell/launch/powershell-native-argument'
 import {
   resolveHostStructuredAgentLaunchEnvironment,
   type LaunchEnvironmentSettings
 } from '../../runtime/agent-session/launch/structured-agent-launch-support'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const ANSWER_MS = 60_000
 // Sign-in may wait on a person finishing it in a browser.

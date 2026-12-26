@@ -1,4 +1,4 @@
-import type { ChatAgentId } from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
+import type { ChatAgentId } from '#shared/agent-launch/custom-acp/custom-acp-agent'
 import { useAppStore } from '@/store/index'
 import { reserveStructuredLaunchSlot } from './structured-agent-session-launch-surface'
 import {

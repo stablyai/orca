@@ -6,9 +6,9 @@ import {
   isCustomAcpAgentId,
   normalizeCustomAcpAgents,
   type CustomAcpAgent
-} from '../../../shared/agent-launch/custom-acp/custom-acp-agent'
+} from '#shared/agent-launch/custom-acp/custom-acp-agent'
 import { customAcpLaunchSpec } from './custom-acp-launch-spec'
-import { setConfiguredAgentLabelSource } from '../../../shared/agent-status/presentation/agent-type-label'
+import { setConfiguredAgentLabelSource } from '#shared/agent-status/presentation/agent-type-label'
 
 type Entry = { agent: CustomAcpAgent; spec: AcpLaunchSpec }
 

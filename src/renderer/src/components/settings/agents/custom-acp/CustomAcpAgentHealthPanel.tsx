@@ -2,18 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Loader2, X } from 'lucide-react'
-import type { CustomAcpAgentId } from '../../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
+import type { CustomAcpAgentId } from '#shared/agent-launch/custom-acp/custom-acp-agent'
 import type {
   CustomAcpAgentHealth,
   CustomAcpAuthMethod
-} from '../../../../../../shared/agent-launch/custom-acp/custom-acp-agent-health'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-launch/custom-acp/custom-acp-agent-health'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../../ui/button'
 import { customAcpAgentCommandLine } from './custom-acp-agent-draft'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const CHECK_TIMEOUT_MS = 3 * 60_000
 // The host waits up to five minutes for sign-in, plus a minute each to start and open a session.

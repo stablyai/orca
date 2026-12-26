@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
-import type { CustomAcpAgent } from '../../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
+import type { CustomAcpAgent } from '#shared/agent-launch/custom-acp/custom-acp-agent'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../../ui/button'

@@ -1,10 +1,10 @@
 // The models a saved custom ACP agent reported, read from this machine's catalog; Refresh lists again.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AgentSessionModelCatalogResult } from '../../../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionModelOption } from '../../../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import type { CustomAcpAgentId } from '../../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
-import type { AgentSessionUnavailable } from '../../../../../../shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { CustomAcpAgentId } from '#shared/agent-launch/custom-acp/custom-acp-agent'
+import type { AgentSessionUnavailable } from '#shared/agent-session/failures/agent-session-availability'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 
 const LOCAL = { kind: 'local' } as const

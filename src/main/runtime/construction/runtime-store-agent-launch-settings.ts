@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 /** Settings the runtime reads to pick, command and permission TUI and chat agents. */
 export type RuntimeAgentLaunchSettings = Partial<

@@ -1,7 +1,7 @@
 // Names of the custom ACP agents hosts advertised, so chats and menus show them by name.
 
-import { isCustomAcpAgentId } from '../../../../shared/agent-launch/custom-acp/custom-acp-agent'
-import { setConfiguredAgentLabelSource } from '../../../../shared/agent-status/presentation/agent-type-label'
+import { isCustomAcpAgentId } from '#shared/agent-launch/custom-acp/custom-acp-agent'
+import { setConfiguredAgentLabelSource } from '#shared/agent-status/presentation/agent-type-label'
 
 const labels = new Map<string, string>()
 

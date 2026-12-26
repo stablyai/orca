@@ -2,7 +2,7 @@ import { terminalLaunchOpened } from './new-tab/launch-agent-in-new-tab-host-age
 import {
   isCustomAcpAgentId,
   type ChatAgentId
-} from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
+} from '#shared/agent-launch/custom-acp/custom-acp-agent'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'

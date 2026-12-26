@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
-import { ACP_REGISTRY_CATALOG_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-launch/custom-acp/acp-registry-agent-catalog'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { ACP_REGISTRY_CATALOG_RUNTIME_CAPABILITY } from '#shared/agent-launch/custom-acp/acp-registry-agent-catalog'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
 import { Button } from '../../../ui/button'

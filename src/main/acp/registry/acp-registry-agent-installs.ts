@@ -5,19 +5,19 @@ import { join } from 'node:path'
 import type {
   ManagedRuntimeInstallState,
   ManagedRuntimeOperation
-} from '../../../shared/agent-launch/installation/managed-runtime-install'
+} from '#shared/agent-launch/installation/managed-runtime-install'
 import {
   CUSTOM_ACP_AGENT_LIMITS,
   normalizeCustomAcpAgents,
   type CustomAcpAgent
-} from '../../../shared/agent-launch/custom-acp/custom-acp-agent'
+} from '#shared/agent-launch/custom-acp/custom-acp-agent'
 import {
   acpRegistryCustomAgentId,
   acpRegistryLaunchFits,
   type AcpRegistryCatalog,
   type AcpRegistryCatalogAgent,
   type AcpRegistryHostSupport
-} from '../../../shared/agent-launch/custom-acp/acp-registry-agent-catalog'
+} from '#shared/agent-launch/custom-acp/acp-registry-agent-catalog'
 import { ManagedRuntimeInstallation } from '../../node-runtime/managed-runtime-installation'
 import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -32,7 +32,7 @@ import {
   type AcpRegistryAgent
 } from './acp-registry-catalog'
 import { acpRegistryRelease, acpRegistryTargetMember } from './acp-registry-managed-runtime'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type SettingsStore = Pick<RuntimeStore, 'getSettings' | 'updateSettings'>
 

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { customAcpLaunchSpec } from './custom-acp-launch-spec'
 import { createAcpStructuredLaunchResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition.test-support'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
-import type { CustomAcpAgent } from '../../../shared/agent-launch/custom-acp/custom-acp-agent'
+import type { CustomAcpAgent } from '#shared/agent-launch/custom-acp/custom-acp-agent'
 
 const agent = (args: string[], value: string): CustomAcpAgent => ({
   id: 'custom-acp-abc123',
