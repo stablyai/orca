@@ -28,7 +28,8 @@
     "delete": "Excluir",
     "close": "Fechar",
     "save": "Salvar",
-    "undo": "Desfazer"
+    "undo": "Desfazer",
+    "deleteNamed": "Excluir “{{name}}”?"
   },
   "quickOpen": {
     "moreMatchesAvailable": "Mais resultados podem estar disponíveis. Refine sua busca para reduzir os resultados.",
@@ -18086,7 +18087,6 @@
           "2faecab10b": "Executar Agora",
           "13118faadf": "Projeto desconhecido",
           "73f630b49d": "Cancelar",
-          "1e2e41392f": "Não perguntar novamente",
           "19a6e30eae": "Atualizar automações",
           "77c2778945": "Automações",
           "e1bf9b1512": "O espaço de trabalho não está disponível.",
@@ -18109,8 +18109,6 @@
           "2430fecf53": "Escolha um local de execução e digite um prompt antes de salvar.",
           "376631ef2b": "Retomar",
           "b457436d6a": "Pausar",
-          "8500baacb4": "origem externa",
-          "36f71740a7": "Espaço de trabalho selecionado",
           "cd8397cc32": "Novo espaço de trabalho em cada execução",
           "paused": "Pausada",
           "missingWorkspace": "Espaço de trabalho faltando",
@@ -18128,8 +18126,8 @@
           "rowActions": "Ações da automação",
           "tableLastRun": "Última execução",
           "ownerChanged": "Esta automação mudou de host. Atualize e tente novamente.",
-          "deleteAutomationDescription": "Excluir <name/> e seu histórico de execuções. Os espaços de trabalho criados por execuções anteriores não serão excluídos.",
-          "deleteExternalAutomationDescription": "Excluir <name/> de <provider/> em <host/>.",
+          "deleteAutomationDescription": "Também exclui o histórico de execuções. Os espaços de trabalho são mantidos.",
+          "deleteExternalAutomationDescription": "De {{provider}} em {{host}} · {{schedule}}",
           "runUsageSummaryTokens_one": "{{cost}} (est.) · {{tokens}} token",
           "runUsageSummaryTokens_other": "{{cost}} (est.) · {{tokens}} tokens",
           "runUsageSummaryTokens_many": "{{cost}} (est.) · {{tokens}} tokens",
@@ -30903,6 +30901,10 @@
         "hostUpdate": "o host precisa ser atualizado primeiro",
         "attemptsExhausted": "ela não foi concluída após várias tentativas"
       },
+      "pausedStep": {
+        "exportIncomplete": "Para ver por que os projetos continuam aqui, abra Configurações e escolha “Mover projetos desta distro…” no menu do host {{distro}}.",
+        "manifestTooLarge": "Feche as abas de que não precisa ou, para mover menos projetos por vez, escolha “Mover projetos desta distro…” no menu do host {{distro}} em Configurações."
+      },
       "finishPending": "Uma movimentação anterior para o host {{distro}} já foi concluída lá. O Orca a conclui aqui quando reiniciar, ou agora com Verificar novamente.",
       "pathConflict": "A movimentação de projetos para o host {{distro}} está pausada: {{path}} já está no host como um projeto diferente. Remova um deles e escolha Verificar novamente.",
       "pathConflictUnnamed": "A movimentação de projetos para o host {{distro}} está pausada: um projeto já está no host como um projeto diferente. Remova um deles e escolha Verificar novamente.",
@@ -33485,7 +33487,7 @@
       "running": "Em execução",
       "deleting": "Excluindo…",
       "deleteFailed": "Não foi possível excluir {{name}}",
-      "deleteDescription": "Excluir <name/> e seu histórico de execuções.",
+      "deleteDescription": "Também exclui o histórico de execuções.",
       "pause": "Pausar {{name}}",
       "resume": "Retomar {{name}}",
       "new": "Nova automação",
@@ -34831,6 +34833,7 @@
       "signInFailure": {
         "unsupported": "Este app ainda não é compatível.",
         "unavailable": "Não foi possível alcançar este app. Verifique o endereço e tente novamente.",
+        "privateSignInServer": "O servidor de login deste app, {{origin}}, usa um endereço privado. O Orca bloqueia essa conexão quando o app usa um endereço público.",
         "noTool": "Este bot não tem mais essa ferramenta.",
         "desktopOnly": "Faça login pelo Orca em {{host}}.",
         "denied": "O acesso não foi permitido.",
@@ -35812,6 +35815,12 @@
       "footnote": "As mensagens do Slack não são afetadas. Você pode alterar isso a qualquer momento em Configurações › Bots.",
       "usePrevious": "Usar opção anterior",
       "keepNew": "Manter novo padrão"
+    },
+    "pins": {
+      "saveFailed": "Não foi possível salvar os itens fixados neste dispositivo.",
+      "removed": "Fixação de {{name}} removida",
+      "position": "{{name}}, {{at}} de {{count}}",
+      "last": "Última decisão pendente"
     },
     "folders": {
       "none": "Sem pasta",
@@ -37018,5 +37027,9 @@
       "untrustedHostKey": "Essa máquina ainda não confia nesta chave de host — conecte-se uma vez a partir de um shell nessa máquina para registrá-la no arquivo known_hosts dela.",
       "httpsSignIn": "Esta clonagem não pode solicitar que você entre na sua conta, então o Git precisa de uma credencial salva para este host na máquina que realiza a clonagem (para o GitHub, entre com gh auth login e depois execute gh auth setup-git). Se houver várias contas salvas, indique qual usar na URL: https://<username>@<host>/<owner>/<repo>.git"
     }
+  },
+  "resetUndo": {
+    "message": "{{setting}}: valor padrão restaurado",
+    "undo": "Desfazer"
   }
 }

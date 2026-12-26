@@ -6,7 +6,7 @@ import {
   readRuntimeStatuses,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { findBotByWorkspace, findBotForChatTab } from '@/components/bots/workspaces/bot-workspace'
+import { findBotByWorkspace, findBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { selectFolderWorkspaceCopies } from '@/store/folder-workspaces/folder-workspace-record-index'
 import {

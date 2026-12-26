@@ -21,11 +21,11 @@ import {
   holdNativeChatStagedInput,
   noteRestoredNativeChatHeldImages,
   type NativeChatStagedInput
-} from '../../native-chat/drafts/native-chat-draft-attachment-staging'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
-} from '../../native-chat/drafts/native-chat-draft-views'
+} from '@/store/native-chat/drafts/native-chat-draft-views'
 import { returnMessageToComposer } from '../../native-chat/session/structured/delivery/structured-agent-session-message-hand-back'
 
 const NOT_COMPOSING = (): boolean => false
