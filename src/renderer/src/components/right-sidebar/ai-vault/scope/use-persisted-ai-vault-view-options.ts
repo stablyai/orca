@@ -13,8 +13,9 @@ import {
   enabledAiVaultAgents,
   readAiVaultViewOptions,
   writeAiVaultViewOptions,
-  toggleAiVaultCollapsedGroup,
-  type AiVaultViewOptions
+  toggleAiVaultGroupCollapse,
+  type AiVaultViewOptions,
+  type ToggleAiVaultGroupOptions
 } from './ai-vault-view-options-persistence'
 import type { AiVaultSessionLimit } from '@/lib/agent-session/history/ai-vault-session-limit'
 
@@ -66,7 +67,8 @@ function refreshOptions(): void {
   showOptions({
     ...stored,
     disabledAgents: keepIfEqual(current.disabledAgents, stored.disabledAgents),
-    collapsedGroups: keepIfEqual(current.collapsedGroups, stored.collapsedGroups)
+    collapsedGroups: keepIfEqual(current.collapsedGroups, stored.collapsedGroups),
+    expandedGroups: keepIfEqual(current.expandedGroups, stored.expandedGroups)
   })
 }
 
@@ -87,17 +89,35 @@ function updateOptions(update: AiVaultViewOptionsUpdate): void {
   showOptions(candidate)
 }
 
-function togglePersistedGroup(key: string): void {
-  updateOptions((current) => ({
-    ...current,
-    collapsedGroups: [...toggleAiVaultCollapsedGroup(new Set(current.collapsedGroups), key)]
-  }))
+function togglePersistedGroup(key: string, options?: ToggleAiVaultGroupOptions): void {
+  updateOptions((current) => {
+    const currentCollapsed = new Set(current.collapsedGroups)
+    const currentExpanded = new Set(current.expandedGroups)
+    const next = toggleAiVaultGroupCollapse(
+      { collapsedGroups: currentCollapsed, expandedGroups: currentExpanded },
+      key,
+      options
+    )
+    if (next.collapsedGroups === currentCollapsed && next.expandedGroups === currentExpanded) {
+      return current
+    }
+    return {
+      ...current,
+      collapsedGroups:
+        next.collapsedGroups === currentCollapsed
+          ? current.collapsedGroups
+          : [...next.collapsedGroups],
+      expandedGroups:
+        next.expandedGroups === currentExpanded ? current.expandedGroups : [...next.expandedGroups]
+    }
+  })
 }
 
 export function usePersistedAiVaultGroupCollapse() {
-  const { collapsedGroups } = useSyncExternalStore(subscribe, getOptions)
+  const { collapsedGroups, expandedGroups } = useSyncExternalStore(subscribe, getOptions)
   return {
     collapsedGroups: useMemo(() => new Set(collapsedGroups), [collapsedGroups]),
+    expandedGroups: useMemo(() => new Set(expandedGroups), [expandedGroups]),
     toggleGroup: togglePersistedGroup
   }
 }
@@ -205,6 +225,7 @@ export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAge
     updateOptions((current) => ({
       ...createDefaultAiVaultViewOptions(),
       collapsedGroups: current.collapsedGroups,
+      expandedGroups: current.expandedGroups,
       // The Session History picker resets only what it shows, so the sidebar keeps its agents and empty-session setting.
       ...(local
         ? { disabledAgents: current.disabledAgents, hideEmptySessions: current.hideEmptySessions }

@@ -30,6 +30,17 @@ export type AiVaultViewOptions = {
   hideEmptySessions: boolean
   sessionLimit: AiVaultSessionLimit
   collapsedGroups: string[]
+  expandedGroups: string[]
+}
+
+type AiVaultGroupCollapseState = {
+  collapsedGroups: ReadonlySet<string>
+  expandedGroups: ReadonlySet<string>
+}
+
+export type ToggleAiVaultGroupOptions = {
+  defaultCollapsed?: boolean
+  listedKeys?: ReadonlySet<string>
 }
 
 type AiVaultViewOptionsStorage = {
@@ -45,7 +56,8 @@ export function createDefaultAiVaultViewOptions(): AiVaultViewOptions {
     group: DEFAULT_AI_VAULT_GROUP,
     hideEmptySessions: DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS,
     sessionLimit: DEFAULT_AI_VAULT_SESSION_LIMIT,
-    collapsedGroups: []
+    collapsedGroups: [],
+    expandedGroups: []
   }
 }
 
@@ -66,6 +78,19 @@ function isAiVaultGroup(value: unknown): value is AiVaultGroup {
   return value === 'project' || value === 'folder' || value === 'agent'
 }
 
+function normalizeGroupKeyList(value: unknown, exclude?: ReadonlySet<string>): string[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  return [
+    ...new Set(
+      value.filter(
+        (key): key is string => typeof key === 'string' && key.length > 0 && !exclude?.has(key)
+      )
+    )
+  ].slice(-MAX_COLLAPSED_GROUPS)
+}
+
 export function normalizeAiVaultViewOptions(value: unknown): AiVaultViewOptions {
   const record = value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
   const catalog = new Set<string>(AI_VAULT_AGENTS)
@@ -75,6 +100,8 @@ export function normalizeAiVaultViewOptions(value: unknown): AiVaultViewOptions 
         (agent): agent is AiVaultAgent => typeof agent === 'string' && catalog.has(agent)
       )
     : []
+  const collapsedGroups = normalizeGroupKeyList(record.collapsedGroups)
+  const expandedGroups = normalizeGroupKeyList(record.expandedGroups, new Set(collapsedGroups))
 
   return {
     disabledAgents,
@@ -88,33 +115,76 @@ export function normalizeAiVaultViewOptions(value: unknown): AiVaultViewOptions 
         ? record.hideEmptySessions
         : DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS,
     sessionLimit: normalizeAiVaultSessionLimit(record.sessionLimit),
-    collapsedGroups: Array.isArray(record.collapsedGroups)
-      ? [
-          ...new Set(
-            record.collapsedGroups.filter(
-              (key): key is string => typeof key === 'string' && key.length > 0
-            )
-          )
-        ].slice(-MAX_COLLAPSED_GROUPS)
-      : []
+    collapsedGroups,
+    expandedGroups
   }
 }
 
-export function toggleAiVaultCollapsedGroup(
+function recordAiVaultGroupKey(
   current: ReadonlySet<string>,
-  key: string
-): ReadonlySet<string> {
+  key: string,
+  listedKeys?: ReadonlySet<string>
+): Set<string> {
   const next = new Set(current)
-  if (next.has(key)) {
-    next.delete(key)
-    return next
-  }
+  // Re-insert so the most recently toggled group stays newest under the LRU cap.
+  next.delete(key)
   next.add(key)
-  const oldest = next.values().next().value
-  if (next.size > MAX_COLLAPSED_GROUPS && oldest !== undefined) {
-    next.delete(oldest)
+  if (next.size > MAX_COLLAPSED_GROUPS) {
+    // Prefer evicting overrides for groups not currently listed before falling back to LRU.
+    for (const candidate of next) {
+      if (next.size <= MAX_COLLAPSED_GROUPS) {
+        break
+      }
+      if (candidate !== key && !listedKeys?.has(candidate)) {
+        next.delete(candidate)
+      }
+    }
+    for (const candidate of next) {
+      if (next.size <= MAX_COLLAPSED_GROUPS) {
+        break
+      }
+      if (candidate !== key) {
+        next.delete(candidate)
+      }
+    }
   }
   return next
+}
+
+function removeAiVaultGroupKey(current: ReadonlySet<string>, key: string): ReadonlySet<string> {
+  if (!current.has(key)) {
+    return current
+  }
+  const next = new Set(current)
+  next.delete(key)
+  return next
+}
+
+export function toggleAiVaultGroupCollapse(
+  current: AiVaultGroupCollapseState,
+  key: string,
+  options?: ToggleAiVaultGroupOptions
+): AiVaultGroupCollapseState {
+  if (key.length === 0) {
+    return current
+  }
+  const defaultCollapsed = options?.defaultCollapsed ?? false
+  const currentlyCollapsed = current.collapsedGroups.has(key)
+    ? true
+    : current.expandedGroups.has(key)
+      ? false
+      : defaultCollapsed
+
+  if (!currentlyCollapsed) {
+    return {
+      collapsedGroups: recordAiVaultGroupKey(current.collapsedGroups, key, options?.listedKeys),
+      expandedGroups: removeAiVaultGroupKey(current.expandedGroups, key)
+    }
+  }
+  return {
+    collapsedGroups: removeAiVaultGroupKey(current.collapsedGroups, key),
+    expandedGroups: recordAiVaultGroupKey(current.expandedGroups, key, options?.listedKeys)
+  }
 }
 
 function getRendererStorage(): AiVaultViewOptionsStorage | null {
