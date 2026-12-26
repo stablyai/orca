@@ -11,7 +11,7 @@ export function structuredTaskOwed(
     return 'unavailable'
   }
   try {
-    const dispatch = db.getDispatchContextById(dispatchId)
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
     const open = dispatch?.status === 'pending' || dispatch?.status === 'dispatched'
     // worker-stop revokes the capability at once, before the stop is proven and settles the Dispatch.
     return open && !dispatch.capability_revoked_at ? 'owed' : 'stale'

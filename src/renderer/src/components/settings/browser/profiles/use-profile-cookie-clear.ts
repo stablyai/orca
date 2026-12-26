@@ -10,7 +10,7 @@ import { BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY } from '../../../../../../share
 import {
   useConfirmationDialog,
   type ConfirmationDialogContextValue
-} from '../../../dismiss/confirmation/confirmation-dialog-context'
+} from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 

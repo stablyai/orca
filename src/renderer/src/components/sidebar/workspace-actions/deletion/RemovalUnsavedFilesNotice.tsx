@@ -11,10 +11,13 @@ const MAX_LISTED_FILES = 5
 /** Memoize targets so the removal notice observes a stable set of affected editor files. */
 export function RemovalUnsavedFilesNotice({
   targets,
-  enabled
+  enabled,
+  warningId
 }: {
   targets: readonly WorktreePurgeTarget[]
   enabled: boolean
+  /** Names the warning without its file list, for a dialog's description. */
+  warningId?: string
 }): JSX.Element | null {
   const t = useTranslate()
   const files = useRemovalUnsavedFiles(targets, enabled)
@@ -28,7 +31,7 @@ export function RemovalUnsavedFilesNotice({
       <div className="flex items-start gap-2">
         <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
         <div className="min-w-0 flex-1">
-          {discardedUnsavedFilesLabel(files.length, t)}
+          <p id={warningId}>{discardedUnsavedFilesLabel(files.length, t)}</p>
           <ul className="mt-1 min-w-0 space-y-0.5">
             {visible.map((file) => (
               <li key={file.id} className="truncate text-foreground" title={file.filePath}>

@@ -32,11 +32,8 @@ import type { TelegramStateStore } from './telegram-state-store'
 
 export { telegramReplyAccount } from './telegram-addressing'
 export {
-  buildPromptKeyboard,
   buildStopKeyboard,
   handleTelegramPromptSeamEvent,
-  postTelegramPrompt,
-  retireTelegramPrompts,
   type PendingTelegramPrompt
 } from './telegram-prompt-format'
 

@@ -55,7 +55,10 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
     claimant: 'client' | 'host' = 'host'
   ): Promise<RuntimeTerminalOrphanAdoptionResult> {
     const store = this.store
-    if (!store?.setWorkspaceSession || (!store.flushPendingOrThrowAsync && !store.flushOrThrow)) {
+    if (
+      !store?.parts?.sessionSnapshots?.setWorkspaceSession ||
+      (!store.flushPendingOrThrowAsync && !store.flushOrThrow)
+    ) {
       throw new Error('workspace_session_unavailable')
     }
     const readSession = () => {
