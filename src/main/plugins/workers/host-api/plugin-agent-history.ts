@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   aiVaultSessionInScope,
@@ -32,7 +33,8 @@ const historyRow = lazyZodSchema(() =>
     modifiedAt: z.string(),
     messageCount: z.number(),
     totalTokens: z.number(),
-    subagent: z.unknown().nullable().optional()
+    subagent: z.unknown().nullable().optional(),
+    structuredSession: z.object({ sessionId: z.string() }).optional().catch(undefined)
   })
 )
 const historyAnswer = lazyZodSchema(() =>
@@ -47,6 +49,7 @@ const historyAnswer = lazyZodSchema(() =>
 export type PluginHistorySession = {
   agent: string
   sessionId: string
+  orcaSessionId?: string
   title: string
   cwd: string | null
   cwdAliases?: string[]
@@ -83,9 +86,15 @@ function toHistorySession(raw: unknown): PluginHistorySession | null {
     return null
   }
   const row = parsed.data
+  const orcaSessionId = row.structuredSession?.sessionId
   return {
     agent: row.agent,
     sessionId: row.sessionId,
+    ...(row.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+    orcaSessionId &&
+    isOrcaSessionId(orcaSessionId)
+      ? { orcaSessionId }
+      : {}),
     title: row.title,
     cwd: row.cwd,
     ...(row.cwdAliases ? { cwdAliases: row.cwdAliases } : {}),
