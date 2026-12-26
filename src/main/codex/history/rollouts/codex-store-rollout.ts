@@ -1,6 +1,7 @@
-import { readdir, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { openDirectory } from '../../../../shared/open-directory'
 import { isLegacySharedCodexHome } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import { readCodexGoneRunRolloutFromWorker } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import {
@@ -53,22 +54,29 @@ async function findCodexArchivedRollout(
 ): Promise<string | null> {
   assertCurrent?.()
   const archivedDir = codexArchivedDirForSessionsDir(sessionsDir)
-  const names = await readdir(archivedDir).catch((error: unknown) => {
+  const wantedId = threadId.toLowerCase()
+  const includeCompressed = !isLegacySharedCodexHome(dirname(sessionsDir))
+  let newest = ''
+  try {
+    // Streamed so a large archive cannot stall the main process.
+    for await (const entry of await openDirectory(archivedDir, { bufferSize: 1024 })) {
+      if (
+        entry.name > newest &&
+        entry.name.toLowerCase().includes(wantedId) &&
+        entry.isFile() &&
+        (includeCompressed || !entry.name.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) &&
+        parseCodexRolloutThreadId(entry.name)?.threadId === wantedId
+      ) {
+        newest = entry.name
+      }
+    }
+  } catch (error) {
     if (strictErrors && !isDefinitiveAbsence(error)) {
       throw error
     }
-    return []
-  })
+    return null
+  }
   assertCurrent?.()
-  const includeCompressed = !isLegacySharedCodexHome(dirname(sessionsDir))
-  const newest = names
-    .filter(
-      (name) =>
-        parseCodexRolloutThreadId(name)?.threadId === threadId.toLowerCase() &&
-        (includeCompressed || !name.endsWith(COMPRESSED_ROLLOUT_SUFFIX))
-    )
-    .sort()
-    .at(-1)
   if (!newest) {
     return null
   }

@@ -51,6 +51,8 @@ it.each([
       const archived = await writeRollout(
         join(codexHome, 'archived_sessions', NAME + archivedSuffix)
       )
+      await writeRollout(join(codexHome, 'archived_sessions', 'nested', NAME))
+      await writeRollout(join(codexHome, 'archived_sessions', 'notes.jsonl'))
       expect(await searched()).toEqual([archived])
       expect((await scanAiVaultSessions(roots)).sessions).toEqual([])
 

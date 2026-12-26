@@ -12,6 +12,8 @@ import {
   getOrcaManagedCodexHomePath,
   getSystemCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
+import { admitTranscriptPath } from '../../../native-chat/transcript-discovery/transcript-path-admission'
+import { isArchivedCodexRolloutName } from '../resume/codex-rollout-layout'
 import { findCodexThreadRollout } from '../rollouts/codex-store-rollout'
 
 const LIVE_TRANSCRIPT_IMPORT = directoryTranscriptImport({
@@ -29,12 +31,17 @@ const LIVE_TRANSCRIPT_IMPORT = directoryTranscriptImport({
 
 const CODEX_TRANSCRIPT_IMPORT: StructuredAgentTranscriptImport = {
   ...LIVE_TRANSCRIPT_IMPORT,
-  admitTranscriptPath: async ({ store, transcriptPath }) =>
-    (await LIVE_TRANSCRIPT_IMPORT.admitTranscriptPath({ store, transcriptPath })) ??
-    LIVE_TRANSCRIPT_IMPORT.admitTranscriptPath({
-      store: codexArchivedDirForSessionsDir(store),
+  admitTranscriptPath: async ({ store, transcriptPath }) => {
+    const live = await LIVE_TRANSCRIPT_IMPORT.admitTranscriptPath({ store, transcriptPath })
+    if (live) {
+      return live
+    }
+    const archived = await admitTranscriptPath(
+      codexArchivedDirForSessionsDir(store),
       transcriptPath
-    })
+    )
+    return archived && isArchivedCodexRolloutName(archived.relativePath) ? archived.path : null
+  }
 }
 
 const CODEX_SESSION_HISTORY: StructuredAgentSessionHistory = {

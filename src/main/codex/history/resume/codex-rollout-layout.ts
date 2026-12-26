@@ -6,9 +6,10 @@ import {
 
 // Only the dated live tree and the flat archive beside it may establish credential provenance.
 const ROLLOUT_RELATIVE_PATH = /^\d{4}\/\d{2}\/\d{2}\/rollout-[^/:]+\.jsonl(?:\.zst)?$/
+const ARCHIVED_ROLLOUT_NAME = /^rollout-[^/\\:]+\.jsonl(?:\.zst)?$/
 const ROLLOUT_LAYOUTS = [
   { folder: 'sessions', layout: ROLLOUT_RELATIVE_PATH },
-  { folder: 'archived_sessions', layout: /^rollout-[^/:]+\.jsonl(?:\.zst)?$/ }
+  { folder: 'archived_sessions', layout: ARCHIVED_ROLLOUT_NAME }
 ] as const
 // Match the case folding used for trusted Windows homes.
 const CODEX_ROLLOUT_LAYOUT_PATH =
@@ -17,6 +18,11 @@ const CODEX_ROLLOUT_LAYOUT_PATH =
 /** Whether a rollout sits in a Codex home's flat archive; a live copy anywhere outranks it. */
 export function isArchivedCodexRolloutPath(filePath: string): boolean {
   return filePath.split(/[\\/]/).at(-2) === 'archived_sessions'
+}
+
+/** Whether a path relative to a Codex archive names a rollout; Codex keeps that folder flat. */
+export function isArchivedCodexRolloutName(relativePath: string): boolean {
+  return ARCHIVED_ROLLOUT_NAME.test(relativePath)
 }
 
 // Only fold extended drive paths; reject device namespaces and extended UNC paths.
