@@ -184,7 +184,7 @@ export async function acpInstructionsWithVisuals(
       return { launch: withMeta, visuals: unloadedVisuals !== null }
     } catch (error) {
       deps.logger?.warn(
-        `${spec.agent} cannot take the visuals instructions; the chat has no visuals`,
+        `${spec.agent} cannot take the chat instructions; visuals or a2ui load failed`,
         {
           scope: 'nativeChatVisuals.acp',
           sessionId: input.sessionId,

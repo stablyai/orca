@@ -53,8 +53,8 @@ an array. Key order inside an object never matters.
 - Components: `id` + `component` + `child`/`children` (references by id). Every
   referenced id must exist; the root must exist. Single-wrapper components (Card, Modal)
   take `child`; containers (Column, Row, List, Tabs) take `children`.
-- Component ids are Unicode identifiers (UAX #31): letters, digits and underscores —
-  no hyphens. The hyphenated namespace belongs to the `surfaceId`.
+- Component ids are Unicode identifiers (UAX #31): a letter or underscore first, then
+  letters, digits and underscores — no hyphens. The hyphenated namespace belongs to the `surfaceId`.
 - A Button's label is its `child`: a Text component. Action event names are snake_case
   `verb_object` (`confirm_order`, `approve_deploy`), unique among a surface's actions.
 - Paths are root-relative and JSON-pointer-like: `/summary`, `/orderId`, `/` for the

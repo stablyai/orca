@@ -194,7 +194,8 @@ async function composedPart<L>(
     visuals: once(async () =>
       readOnly ? null : ((await sources.prepareVisuals?.(record.sessionId)) ?? null)
     ),
-    a2ui: () => a2uiSkill(sources.nativeChatA2ui),
+    // Same invariant as visuals: a read-only session gets no skills either.
+    a2ui: async () => (readOnly ? null : await a2uiSkill(sources.nativeChatA2ui)),
     // A launch asks once; the section is the first call's.
     instructions: (() => {
       let read: Promise<string | null> | null = null
