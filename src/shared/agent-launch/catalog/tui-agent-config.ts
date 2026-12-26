@@ -306,7 +306,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     ctrlEnterEncoding: 'csi-u'
   },
   atomcode: {
-    detectCmd: 'grok',
+    detectCmd: 'atomcode',
     promptInjectionMode: 'argv',
     argvPromptSeparator: '--',
     ctrlEnterEncoding: 'csi-u'

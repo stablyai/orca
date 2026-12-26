@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   ATOMCODE_DEFAULT_MODEL,
@@ -28,7 +29,7 @@ describe('resolveAtomcodeHomeForEnv', () => {
 
   it('derives from USERPROFILE on Windows-style envs', () => {
     expect(resolveAtomcodeHomeForEnv({ USERPROFILE: 'C:\\Users\\u' })).toBe(
-      'C:\\Users\\u\\.atomcode'
+      join('C:\\Users\\u', '.atomcode')
     )
   })
 })

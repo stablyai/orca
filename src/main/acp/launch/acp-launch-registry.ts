@@ -50,6 +50,7 @@ import { CLINE_LAUNCH_SPEC } from '../../cline/cline-acp-launch-spec'
 import { DEVIN_LAUNCH_SPEC } from '../../devin/devin-acp-launch-spec'
 import { CODEBUDDY_LAUNCH_SPEC } from '../../codebuddy/codebuddy-acp-launch-spec'
 import { DSH_LAUNCH_SPEC } from '../../dsh/dsh-acp-launch-spec'
+import { ATOMCODE_LAUNCH_SPEC } from '../../atomcode/atomcode-acp-launch-spec'
 import { QODER_CN_LAUNCH_SPEC } from '../../qoder-cn/qoder-cn-acp-launch-spec'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { OPENCODE_MINIMUM_VERSIONS, OPENCODE2_MINIMUM_VERSIONS } from './acp-minimum-versions'
@@ -196,6 +197,7 @@ const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
 
 export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
   GROK_LAUNCH_SPEC,
+  ATOMCODE_LAUNCH_SPEC,
   OPENCODE_LAUNCH_SPEC,
   OPENCODE2_LAUNCH_SPEC,
   OMP_LAUNCH_SPEC,

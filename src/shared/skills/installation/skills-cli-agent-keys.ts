@@ -44,7 +44,8 @@ export const SKILLS_CLI_AGENT_KEY_BY_TUI_AGENT = {
   openclaw: 'openclaw',
   copilot: 'github-copilot',
   grok: 'grok',
-  atomcode: 'atomcode',
+  // Why: no confirmed community skills CLI target key for AtomCode yet.
+  atomcode: null,
   devin: 'devin',
   ante: null,
   // Only TRAE CN ships the traecli alias Orca detects.

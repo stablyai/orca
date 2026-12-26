@@ -1,69 +1,51 @@
-import { join } from 'node:path'
+import { join, posix, win32 } from 'node:path'
+import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
+import { GENERIC_ACP_DIALECT } from '../acp/acp-dialects/acp-dialect'
+import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
+import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import type { StructuredAgentSessionHistory } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { readAtomcodeConfiguredModel } from './atomcode-configured-model'
 
 export const ATOMCODE_AGENT_ID = 'atomcode' as const
-export const ATOMCODE_LAUNCH_TIMEOUT_MS = 1_800_000 // 30 min: heavy coding tasks exceed shorter timeouts
 
-/**
- * AtomCode (AtomGit) CLI candidate binary locations, mirroring the install
- * layout used by the existing grok/dsh adapters (per-platform search paths).
- */
+/** AtomCode CLI candidate locations, searched after PATH on the execution host. */
 export function atomcodeInstallDirectories(
   env: Readonly<Record<string, string | undefined>>,
-  homePath: string
+  homePath: string,
+  platform: NodeJS.Platform = process.platform
 ): string[] {
-  if (process.platform === 'win32') {
-    const localAppData = env['LOCALAPPDATA']?.trim() || join(homePath, 'AppData', 'Local')
-    const programFiles = env['ProgramFiles']?.trim() || 'C:\\Program Files'
-    return [
-      join(localAppData, 'Programs', 'AtomCode', 'resources', 'runtime', 'cli', 'bin'),
-      join(programFiles, 'AtomCode', 'resources', 'runtime', 'cli', 'bin'),
-      join(localAppData, 'Programs', 'AtomCode')
-    ]
+  const path = platform === 'win32' ? win32 : posix
+  const prefix = env['ATOMCODE_PREFIX']?.trim()
+  const directories =
+    platform === 'win32'
+      ? [win32.join(env['LOCALAPPDATA']?.trim() || win32.join(homePath, 'AppData', 'Local'), 'AtomCode')]
+      : [posix.join(homePath, '.local', 'bin'), '/usr/local/bin']
+  // Both official installers accept an absolute prefix. Do not add a relative path or a search list.
+  if (prefix && path.isAbsolute(prefix) && !prefix.includes(path.delimiter)) {
+    directories.unshift(prefix)
   }
-  if (process.platform === 'darwin') {
-    return [
-      '/Applications/AtomCode.app/Contents/Resources/runtime/cli/bin',
-      join(
-        homePath,
-        'Applications',
-        'AtomCode.app',
-        'Contents',
-        'Resources',
-        'runtime',
-        'cli',
-        'bin'
-      ),
-      join(homePath, '.local', 'bin'),
-      '/usr/local/bin'
-    ]
-  }
-  return [join(homePath, '.local', 'bin'), '/usr/local/bin']
+  return [...new Set(directories)]
 }
 
-export type AtomcodeLaunchOptions = {
-  env: Readonly<Record<string, string | undefined>>
-  homePath?: string
+// Native ACP history import and terminal resume flags are not advertised.
+const ATOMCODE_SESSION_HISTORY: StructuredAgentSessionHistory = {
+  rowAgents: [],
+  rowSessionId: (link) => link.handle.nativeId,
+  parseResumeArgs: () => null
 }
 
-export function buildAtomcodeLaunchOptions(input: AtomcodeLaunchOptions): {
-  agentId: typeof ATOMCODE_AGENT_ID
-  model: string
-  launchArgs: readonly string[]
-  binarySearchPaths: readonly string[]
-  timeoutMs: number
-} {
-  const home = input.homePath ?? input.env['USERPROFILE'] ?? input.env['HOME'] ?? '~'
-  const model = readAtomcodeConfiguredModel(input.env)
-  return {
-    agentId: ATOMCODE_AGENT_ID,
-    model,
-    launchArgs: ['-p', '--no-session-persistence', '-o', 'json', '--model', model],
-    binarySearchPaths: atomcodeInstallDirectories(input.env, home),
-    timeoutMs: ATOMCODE_LAUNCH_TIMEOUT_MS
-  }
-}
-
-export function atomcodeHealthCheck(): { agentId: typeof ATOMCODE_AGENT_ID; healthy: true } {
-  return { agentId: ATOMCODE_AGENT_ID, healthy: true }
+export const ATOMCODE_LAUNCH_SPEC: AcpLaunchSpec = {
+  agent: ATOMCODE_AGENT_ID,
+  command: 'atomcode',
+  // Native ACP server; model selection is applied inside the session via session/set_config_option.
+  args: () => ['acp', '--no-telemetry'],
+  env: {},
+  dialect: GENERIC_ACP_DIALECT,
+  loginCommand: agentSessionSetupFor(ATOMCODE_AGENT_ID)?.loginCommand ?? [],
+  account: directoryAccountBinding('ATOMCODE_HOME', (homePath) => join(homePath, '.atomcode')),
+  installDirectories: ({ env, homePath }) => atomcodeInstallDirectories(env, homePath),
+  configuredModel: (env) => Promise.resolve(readAtomcodeConfiguredModel(env)),
+  modelDiscovery: { kind: 'session', listingNamesConfiguredModel: false },
+  transcriptImport: null,
+  sessionHistory: ATOMCODE_SESSION_HISTORY
 }

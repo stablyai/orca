@@ -43,6 +43,12 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://x.ai/cli'
     },
     {
+      id: 'atomcode',
+      label: translate('auto.lib.agent.catalog.atomcode_label', 'AtomCode'),
+      cmd: 'atomcode',
+      homepageUrl: 'https://atomcode.atomgit.com/docs/en/getting-started.html'
+    },
+    {
       id: 'copilot',
       label: translate('auto.lib.agent.catalog.706b0fe68b', 'GitHub Copilot'),
       cmd: 'copilot',
