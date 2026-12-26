@@ -11,8 +11,7 @@ export const BOT_CHAT_SEARCH_DEBOUNCE_MS = 175
 export type BotChatSearchAsk = (query: string) => Promise<BotChatSearchResult>
 
 type Answer = {
-  query: string
-  attempt: number
+  request: { ask: BotChatSearchAsk; query: string; attempt: number; chatIds: string }
   result: BotChatSearchResult | 'failed'
 }
 
@@ -43,18 +42,24 @@ export function createBotChatSearchHook({
     const retry = useCallback(() => setAttempt((count) => count + 1), [])
     // A chat gone or new since the last answer (a Delete chat, say) is asked again.
     const chatIds = chats.map((chat) => chat.chatId).join('\n')
+    // A filter can change and change back before the first request returns.
+    const request = useMemo(
+      () => ({ ask, query: trimmed, attempt, chatIds }),
+      [ask, trimmed, attempt, chatIds]
+    )
     useEffect(() => {
-      if (!trimmed) {
+      if (!request.query) {
         setAnswer(null)
         return
       }
       let current = true
       const timer = setTimeout(() => {
-        ask(trimmed)
+        request
+          .ask(request.query)
           .catch(() => 'failed' as const)
           .then((result) => {
             if (current) {
-              setAnswer({ query: trimmed, attempt, result })
+              setAnswer({ request, result })
             }
           })
       }, BOT_CHAT_SEARCH_DEBOUNCE_MS)
@@ -62,30 +67,31 @@ export function createBotChatSearchHook({
         current = false
         clearTimeout(timer)
       }
-    }, [ask, trimmed, attempt, chatIds])
+    }, [request])
 
     return useMemo(() => {
-      if (!trimmed) {
+      if (!request.query) {
         return null
       }
-      const pending = answer?.query !== trimmed || answer.attempt !== attempt
-      if (answer?.result === 'failed') {
+      const pending = answer?.request !== request
+      // Keep previous rows between keystrokes, but never across people or hosts.
+      const result = answer?.request.ask === request.ask ? answer.result : undefined
+      if (result === 'failed') {
         return { hits: [], more: 0, pending, failed: !pending, retry }
       }
-      // The last answer stays up while the next is asked, so rows don't blank between keys.
       return {
-        hits: answer
+        hits: result
           ? botChatSearchHits(
-              answer.result,
+              result,
               chats.find((chat) => chat.origin === 'home' && !chat.closed) ?? null
             )
           : [],
-        more: answer?.result.more ?? 0,
-        messageSearch: answer?.result.messageSearch,
+        more: result?.more ?? 0,
+        messageSearch: pending ? undefined : result?.messageSearch,
         pending,
         failed: false,
         retry
       }
-    }, [trimmed, answer, attempt, chats, retry])
+    }, [request, answer, chats, retry])
   }
 }
