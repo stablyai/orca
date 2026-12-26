@@ -2,9 +2,9 @@
  *  here, so a chat waiting out a usage limit reads its own selected account, and only when asked. */
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { HostAccountLaunchEnv } from '../../../../shared/agent-launch/startup/host-account-launch-env'
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
+import type { HostAccountLaunchEnv } from '#shared/agent-launch/startup/host-account-launch-env'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import { fetchActiveClaudeRateLimits } from '../../../rate-limits/providers/claude/claude-active-usage-fetch'
 import { fetchCodexRateLimits } from '../../../rate-limits/providers/codex/codex-fetcher'
@@ -21,16 +21,23 @@ type Slot = {
   source: UsageReadingSource
   limits: ProviderRateLimits | null
   requestedAt?: number
-  reading: boolean
 }
 
 const READ_TIMEOUT_MS = 60_000
+
+function rejectOnAbort(signal: AbortSignal): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+  })
+}
 
 export class DesktopManagedAccountUsage implements Pick<
   RateLimitService,
   'usageReadingAccount' | 'usageReading' | 'requestUsageReading'
 > {
   private readonly slots: Partial<Record<Provider, Slot>> = {}
+  /** Per provider, not per account: a switch must not start a second read beside the first. */
+  private readonly reading = new Set<Provider>()
 
   constructor(
     private readonly launchEnv: () => HostAccountLaunchEnv | null,
@@ -48,8 +55,10 @@ export class DesktopManagedAccountUsage implements Pick<
   requestUsageReading(provider: Provider, options: { notWithinMs?: number } = {}): boolean {
     const env = this.launchEnv()
     const slot = this.slot(provider)
-    // The desktop's "Check Claude usage" switch covers this host too.
-    if (!env || !slot || slot.reading || (provider === 'claude' && !env.readsClaudeUsage)) {
+    if (!env || !slot || this.reading.has(provider)) {
+      return false
+    }
+    if (provider === 'claude' && !this.mayReadClaude()) {
       return false
     }
     const failed = slot.limits !== null && slot.limits.status !== 'ok'
@@ -59,7 +68,7 @@ export class DesktopManagedAccountUsage implements Pick<
       return false
     }
     slot.requestedAt = Date.now()
-    slot.reading = true
+    this.reading.add(provider)
     void this.read(provider, slot.source.home, env)
       .then((limits) => {
         slot.limits = limits
@@ -68,9 +77,14 @@ export class DesktopManagedAccountUsage implements Pick<
         console.warn(`[accounts] Could not read ${provider} usage for a waiting chat:`, error)
       })
       .finally(() => {
-        slot.reading = false
+        this.reading.delete(provider)
       })
     return true
+  }
+
+  /** The desktop's "Check Claude usage" switch covers this host too. */
+  private mayReadClaude(): boolean {
+    return this.launchEnv()?.readsClaudeUsage === true
   }
 
   private slot(provider: Provider): Slot | null {
@@ -87,7 +101,7 @@ export class DesktopManagedAccountUsage implements Pick<
     if (!source || source === current?.source) {
       return current ?? null
     }
-    return (this.slots[provider] = { source, limits: null, reading: false })
+    return (this.slots[provider] = { source, limits: null })
   }
 
   private read(
@@ -97,17 +111,23 @@ export class DesktopManagedAccountUsage implements Pick<
   ): Promise<ProviderRateLimits> {
     const networkProxySettings = this.networkProxySettings()
     const signal = AbortSignal.timeout(READ_TIMEOUT_MS)
-    return provider === 'codex'
-      ? fetchCodexRateLimits({ codexHomePath: home, networkProxySettings, signal })
-      : fetchActiveClaudeRateLimits({
-          authPreparation: {
-            configDir: home,
-            envPatch: env.claude,
-            provenance: env.claude.CLAUDE_CONFIG_DIR ? 'desktop-managed' : 'system'
-          },
-          includeResetGrants: false,
-          networkProxySettings,
-          signal
-        })
+    if (provider === 'codex') {
+      // The reader's wait for the Codex home's lock ignores the signal.
+      return Promise.race([
+        fetchCodexRateLimits({ codexHomePath: home, networkProxySettings, signal }),
+        rejectOnAbort(signal)
+      ])
+    }
+    return fetchActiveClaudeRateLimits({
+      authPreparation: {
+        configDir: home,
+        envPatch: env.claude,
+        provenance: env.claude.CLAUDE_CONFIG_DIR ? 'desktop-managed' : 'system'
+      },
+      includeResetGrants: false,
+      shouldCancelBeforeSend: () => !this.mayReadClaude(),
+      networkProxySettings,
+      signal
+    })
   }
 }

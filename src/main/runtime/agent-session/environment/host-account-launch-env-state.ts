@@ -74,7 +74,10 @@ export class HostAccountLaunchEnvState {
     }
     this.firstHostLaunchEnv.settle()
     try {
-      this.persistHostLaunchEnv?.(launchEnv)
+      // Not the usage switch: a restart must not bring back a permission the desktop withdrew, and
+      // an older orcad refuses a saved file with a field it doesn't know.
+      const { readsClaudeUsage: _unsaved, ...saved } = launchEnv
+      this.persistHostLaunchEnv?.(saved)
     } catch (error) {
       // Environment already applies; persistence failure loses it only on restart before the next push.
       console.warn('[accounts] Could not save the host account env:', error)

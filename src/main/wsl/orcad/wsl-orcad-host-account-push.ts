@@ -3,7 +3,7 @@ import type { HostAccountLaunchEnv } from '../../../shared/agent-launch/startup/
 import {
   HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY,
   HOST_CLAUDE_USAGE_READS_RUNTIME_CAPABILITY
-} from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
+} from '#shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {

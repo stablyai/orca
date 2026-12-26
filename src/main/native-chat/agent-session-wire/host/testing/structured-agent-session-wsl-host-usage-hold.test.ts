@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import { fetchActiveClaudeRateLimits } from '../../../../rate-limits/providers/claude/claude-active-usage-fetch'
 import { partialRuntimeStore } from '../../../../runtime/construction/test-context/runtime-store-partial-fixture'
@@ -113,4 +113,13 @@ it('never reads Claude usage from a WSL host when its desktop turned that off', 
   await pass(RESET + 20_000)
   await eventually(async () => expect(await pass(RESET + 200_000)).toHaveLength(1))
   expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
+})
+
+it('leaves the usage permission out of what a restarted WSL host starts from', () => {
+  const runtime = new OrcaRuntimeService(partialRuntimeStore())
+  const saved: unknown[] = []
+  runtime.restoreHostAccountLaunchEnv(null, (launchEnv) => saved.push(launchEnv))
+  const accounts = { wslDistro: 'Ubuntu', claude: { CLAUDE_CONFIG_DIR: HOME }, terminal: {} }
+  runtime.setHostAccountLaunchEnv({ ...accounts, readsClaudeUsage: true })
+  expect(saved).toEqual([accounts])
 })
