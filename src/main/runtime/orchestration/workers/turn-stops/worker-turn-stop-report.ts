@@ -173,14 +173,16 @@ export function isDeliberateRest(
   if (stop.requestError && !stop.requestError.heldByWaits) {
     return false
   }
-  if (stop.reason === 'background-wait' || deps.isWaitingForMail(`dispatch:${dispatchId}`)) {
+  if (stop.reason === 'background-wait') {
     return true
   }
+  const dispatchWait = deps.isWaitingForMail(`dispatch:${dispatchId}`)
   if (stop.reason !== 'finished') {
-    return false
+    return dispatchWait
   }
   const runWait = deps.redirectedMailWaits?.hold(db, dispatchId)
   if (
+    dispatchWait ||
     db.questions.awaitsAnswerToLatestQuestion(dispatchId) ||
     (target.kind === 'local' && db.dispatchLookup.hasOpenHelperDispatch(dispatchId))
   ) {

@@ -359,7 +359,16 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
     }
   )
 
-  it.each(['peek', 'fenced', 'take', 'peek and take', 'child mail', 'reminted peek'] as const)(
+  const runOutcomes = [
+    'peek',
+    'fenced',
+    'take',
+    'take during Dispatch wait',
+    'peek and take',
+    'child mail',
+    'reminted peek'
+  ] as const
+  it.each(runOutcomes)(
     'decides a held finish when the notified Run check ends with %s',
     async (outcome) => {
       const { dispatchId, leadRunId, messageWaiters, mailbox, deps, reports, start, finish } =
@@ -371,6 +380,11 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
       await first.ready
       const second = outcome === 'peek and take' ? start(false) : undefined
       await second?.ready
+      const address = `dispatch:${dispatchId}`
+      const concurrent =
+        outcome === 'take during Dispatch wait'
+          ? messageWaiters.wait(address, { named: true })
+          : undefined
       expect(finish('held', 1)).toBe(false)
       if (outcome === 'child mail' || outcome === 'reminted peek') {
         db.messages.insertMessage({
@@ -398,7 +412,11 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
         await expect(first.result).resolves.toMatchObject({ messages: [{ subject: 'waiting' }] })
         await second?.result
       }
-      const consumed = outcome === 'take' || outcome === 'peek and take'
+      if (concurrent) {
+        messageWaiters.cancel(address)
+        await concurrent
+      }
+      const consumed = outcome.includes('take')
       expect(readCoordinatorMailSnapshot(db, dispatchId).mailTaken).toBe(consumed ? 2 : 1)
       expect(db.inbox.getUnreadMessages(mailbox)).toHaveLength(
         consumed || outcome === 'child mail' ? 0 : 1
@@ -406,7 +424,6 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
       expect(reports()).toHaveLength(consumed ? 0 : 1)
       expect([...deps.redirectedMailWaits!.release(mailbox)]).toEqual([])
       if (consumed) {
-        const address = `dispatch:${dispatchId}`
         const later = messageWaiters.wait(address, { named: true })
         messageWaiters.cancel(address)
         await later
