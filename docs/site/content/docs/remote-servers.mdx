@@ -288,7 +288,7 @@ Keep the phone on the same tailnet, open Orca Mobile, choose **Pair**, and scan 
 
 ### Pair without restarting the server
 
-Run `orca pair` in a shell on the server as the user running Orca. It works with the desktop app, a foreground `orca serve` process, or a server installed with `orca serve service install`.
+`orca pair` asks the Orca already running on this machine for a new pairing, so you do not have to stop a service or restart `orca serve`. Run it on the server, as the user Orca runs as:
 
 ```bash
 orca pair --mobile --address 100.64.1.20   # QR code and link for Orca Mobile
@@ -297,9 +297,9 @@ orca pair --address 100.64.1.20            # access link for another Orca
 orca-ide pair --mobile --address 100.64.1.20
 ```
 
-A desktop or browser paired directly with the server can also request a phone QR code. On desktop, select the server in Settings, then open **Mobile**. In a paired browser, turn on **Orca Mobile** in the rail's **Customize** menu and open it.
+It works the same against the desktop app, a foreground `orca serve`, or `orca serve service install`. Only the machine's own user can run it.
 
-When the server listens on the network, these QR codes use the server's `--pairing-address` if set. Otherwise the server uses its bound address or selects a LAN or Tailscale address. To choose a different address for one code, run `orca pair --mobile --address <address>` on the server.
+A browser paired with the server can show the phone QR code itself: turn on **Orca Mobile** in the rail's **Customize** menu and open it. When the server listens on the network, QR codes requested by a paired browser or desktop use the server's `--pairing-address` if set. Otherwise the server uses its bound address or selects a LAN or Tailscale address. For a one-off override, run `orca pair --mobile --address` on the server.
 
 A server bound to loopback, such as one Orca manages over SSH or `--bind 127.0.0.1`, stays on loopback. Pair a phone with it through Orca Relay: sign the server in with `orca auth login`, then run `orca pair --mobile --relay`. Or pass `--address` for a tunnel that forwards to it.
 
