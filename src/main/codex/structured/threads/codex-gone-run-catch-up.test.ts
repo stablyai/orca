@@ -162,6 +162,19 @@ it('matches the saved turn end and epoch', () => {
   expect(findMatchedUsageLimitEnd(`${rollout}\n${newerStart}`, 'root')).toBeNull()
 })
 
+it('recovers a usage-limit record at the cutoff only when the preceding byte is a newline', async () => {
+  const { input, journal, itemId } = await runningRoot(hint)
+  const tail = `${end('root')}\n{}`.padEnd(262_144)
+
+  writeRollout(hint, `{}\n ${tail}`)
+  await catchUpCodexGoneRun(input)
+  expect(await journal.reads.terminalUsageLimitStatus(itemId)).toBeNull()
+
+  writeRollout(hint, `{}\n${tail}`)
+  await catchUpCodexGoneRun(input)
+  expect(await journal.reads.terminalUsageLimitStatus(itemId)).toEqual({ observedAt: failedAt })
+})
+
 it('never settles the saved turn with an end that names no turn', async () => {
   const { input, journal } = await runningRoot(hint)
   createDb(home, `/sessions/${hint}`).close()

@@ -17,6 +17,8 @@ export type DiffSectionItemProps = {
   worktreeId?: string
   /** The combined diff's tab; its review notes belong to the copy it names. */
   noteSource?: WorkspaceResource
+  /** Names the tab or pull request, so a half-typed note returns only to its own diff. */
+  draftScope: string
   /** The combined diff tab's new-file line ending, read once for all its editable sections. */
   newModelLineEnding?: EditorLineEnding | null
   loadSection: (index: number) => void
