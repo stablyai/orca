@@ -76,38 +76,46 @@ export async function carryQueuedMessages(
   host: QueuedCarryHost,
   from: string | null,
   to: string,
-  moveRunChat: MoveRunChat
+  moveRunChat: MoveRunChat,
+  { retryOnFailure = false }: { retryOnFailure?: boolean } = {}
 ): Promise<void> {
   if (!from || !host.deps.store.getConversation(from)) {
     return
   }
-  const source = (await host.conversation(from)).journal.queuedMessages
-  const target = (await host.conversation(to)).journal.queuedMessages
-  for (const { messageId } of (await source.list()).filter(carried)) {
-    await host.serialize(from, async () => {
-      const card = await source.get(messageId)
-      if (!carried(card) || (await source.editHeld(messageId))) {
-        return
-      }
-      if (card.body.connectorDelivery) {
-        // Its reply is owed from the chat that took it: withdrawn there, its sender is told it
-        // stopped, and its next message reaches the new Chat.
+  try {
+    const source = (await host.conversation(from)).journal.queuedMessages
+    const target = (await host.conversation(to)).journal.queuedMessages
+    for (const { messageId } of (await source.list()).filter(carried)) {
+      await host.serialize(from, async () => {
+        const card = await source.get(messageId)
+        if (!carried(card) || (await source.editHeld(messageId))) {
+          return
+        }
+        if (card.body.connectorDelivery) {
+          // Its reply is owed from the chat that took it: withdrawn there, its sender is told it
+          // stopped, and its next message reaches the new Chat.
+          await source.withdraw([messageId])
+          return
+        }
+        const hold = card.state === 'returned' ? QUEUED_MESSAGE_PAUSED_SEND_FAILED : card.holdReason
+        const options = carriedOptions(host, card, from, to)
+        // No steer: the turn it was meant to join stays in the old Chat, so it runs as its own turn.
+        await target.insert({
+          messageId,
+          body: card.body,
+          ...(options ? { options } : {}),
+          ...(hold ? { holdReason: hold } : {}),
+          ...(card.unattended !== undefined ? { unattended: card.unattended } : {})
+        })
+        moveBotRunSends(host, card, from, to)
+        await carryRun(moveRunChat, card, from, to)
         await source.withdraw([messageId])
-        return
-      }
-      const hold = card.state === 'returned' ? QUEUED_MESSAGE_PAUSED_SEND_FAILED : card.holdReason
-      const options = carriedOptions(host, card, from, to)
-      // No steer: the turn it was meant to join stays in the old Chat, so it runs as its own turn.
-      await target.insert({
-        messageId,
-        body: card.body,
-        ...(options ? { options } : {}),
-        ...(hold ? { holdReason: hold } : {}),
-        ...(card.unattended !== undefined ? { unattended: card.unattended } : {})
       })
-      moveBotRunSends(host, card, from, to)
-      await carryRun(moveRunChat, card, from, to)
-      await source.withdraw([messageId])
-    })
+    }
+  } catch (error) {
+    if (retryOnFailure) {
+      throw error
+    }
+    console.warn('[bots] could not move queued messages to the new Chat', error)
   }
 }

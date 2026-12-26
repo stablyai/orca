@@ -146,7 +146,8 @@ export function botHomeLifecycle(
     await place?.show(saved, sessionId).catch(() => undefined)
     steps.push(
       async () => deps.handOverRuns?.(saved, of, replaced, sessionId),
-      () => carryQueuedMessages(host, replaced, sessionId, deps.moveRunChat),
+      () =>
+        carryQueuedMessages(host, replaced, sessionId, deps.moveRunChat, { retryOnFailure: true }),
       () => deps.dropUnreadMail(bot, replaced),
       () => nameNewHome(host, saved, of, sessionId, replaced),
       async () => place?.show(saved, sessionId)
@@ -173,10 +174,7 @@ export function botHomeLifecycle(
     const key = `${saved.id}:${botHomeKey(of)}`
     pendingAdoptions.set(key, { replacedRoot, oldSessionId, nextSessionId })
     await deps.handOverRuns?.(saved, of, oldSessionId, nextSessionId)
-    await carryQueuedMessages(host, oldSessionId, nextSessionId, deps.moveRunChat).catch(
-      (error: unknown) =>
-        console.warn('[bots] could not move queued messages to the adopted Home:', error)
-    )
+    await carryQueuedMessages(host, oldSessionId, nextSessionId, deps.moveRunChat)
     await deps.dropUnreadMail(saved, replacedRoot)
     if (oldSessionId !== replacedRoot) {
       await deps.dropUnreadMail(saved, oldSessionId)
