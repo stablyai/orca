@@ -55,10 +55,11 @@ describe('collectWslDriveUncScope with escaping /mnt/<drive> repo paths', () => 
       '\\\\wsl.localhost\\Ubuntu\\mnt\\d\\a\\..\\b'
     )
     const aliased = makeRepo('aliased', '\\\\wsl.localhost\\Ubuntu\\mnt\\d\\b')
+    const rawParent = makeRepo('raw-parent', '\\\\wsl.localhost\\Ubuntu\\mnt\\d\\a')
     const reentered = makeRepo('reentered', '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\..\\c\\project')
     const wholeDrive = makeRepo('whole-drive', '\\\\wsl.localhost\\Ubuntu\\mnt\\c')
     const state = {
-      repos: [escapedWithDotBase, aliased, reentered, wholeDrive],
+      repos: [escapedWithDotBase, aliased, rawParent, reentered, wholeDrive],
       folderWorkspaces: [],
       projectGroups: []
     }
@@ -77,6 +78,11 @@ describe('collectWslDriveUncScope with escaping /mnt/<drive> repo paths', () => 
     expect(scope.refused).toContainEqual({
       kind: 'repo',
       id: 'aliased',
+      reason: 'overlaps-refused-project'
+    })
+    expect(scope.refused).toContainEqual({
+      kind: 'repo',
+      id: 'raw-parent',
       reason: 'overlaps-refused-project'
     })
     expect(scope.refused).toContainEqual({

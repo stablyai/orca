@@ -314,17 +314,24 @@ export function wslDriveUncRefusedSplitBy(
 }
 
 function driveRoots(paths: readonly string[], distro: string): string[] {
-  return paths.flatMap((path) => {
-    const linux = wslUncPathToLinux(path, distro)
-    if (!linux) {
-      return []
+  const roots = new Set<string>()
+  for (const path of paths) {
+    // Keep both raw and dot-resolved forms so overlap checks catch the unnormalized spelling
+    // (`/mnt/d/a/../b` vs `/mnt/d/a`) and the resolved spelling (`/mnt/d/b`, `/mnt/c/../c/project`).
+    const raw = wslUncDrivePathToWindows(path, distro)
+    if (raw) {
+      roots.add(normalizeRuntimePathForComparison(raw))
     }
-    // Resolve dot segments only for overlap comparisons so `/mnt/d/a/../b` matches `/mnt/d/b`
-    // and `/mnt/c/../c/project` still protects `C:\project` without changing converter output.
-    const normalized = posix.normalize(linux)
-    const drive = wslUncDrivePathToWindows(toWindowsWslUncPath(normalized, distro), distro)
-    return drive ? [normalizeRuntimePathForComparison(drive)] : []
-  })
+    const linux = wslUncPathToLinux(path, distro)
+    if (linux) {
+      const normalized = posix.normalize(linux)
+      const drive = wslUncDrivePathToWindows(toWindowsWslUncPath(normalized, distro), distro)
+      if (drive) {
+        roots.add(normalizeRuntimePathForComparison(drive))
+      }
+    }
+  }
+  return [...roots]
 }
 
 function nests(left: string, right: string): boolean {
