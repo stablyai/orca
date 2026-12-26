@@ -10,7 +10,7 @@ import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useStructuredChatPaneActions } from './use-structured-chat-pane-actions'
 import { NativeChatResumeInCliButton } from './NativeChatResumeInCliButton'
 import { NativeChatPaneSplitButton } from './NativeChatPaneSplitButton'
-import { useBotForChatTab } from '../../../bots/workspaces/bot-workspace'
+import { useBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { BotHomeBanner } from '../../../bots/home-chat/BotHomeBanner'
 import {
   botHomeOfSession,

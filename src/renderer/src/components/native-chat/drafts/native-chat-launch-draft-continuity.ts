@@ -10,7 +10,7 @@ import {
   associateLaunchDraftContext,
   nativeChatLaunchPromptDraftOwner,
   type LaunchDraftSource
-} from './native-chat-launch-draft-source'
+} from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import { transitionLaunchDrafts } from './native-chat-launch-draft-transition'
 
 const claims = new WeakMap<SshRepoReadoption, ReadonlyMap<string, ReadonlySet<LaunchDraftSource>>>()

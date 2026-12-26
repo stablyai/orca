@@ -3,7 +3,7 @@ import {
   parseDraftPane,
   pendingCreationId,
   structuredAgentSessionIdOfDraftScope
-} from '@/components/native-chat/drafts/native-chat-draft-scope'
+} from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   chatWorkspaceByTabId,
   structuredChatTabBySessionId,
@@ -16,7 +16,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import type { AppState } from '../../../store/types'
 import { pendingChatAccountOwner } from '@/lib/workspace/ownership/visible-account-surface'
-import type { NativeChatComposerDraftOwner } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
+import type { NativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 
 function workspaceOfDraftScope(
   state: Pick<AppState, 'tabsByWorktree' | 'unifiedTabsByWorktree'>,

@@ -35812,6 +35812,12 @@
       "usePrevious": "Usar opção anterior",
       "keepNew": "Manter novo padrão"
     },
+    "pins": {
+      "saveFailed": "Não foi possível salvar os itens fixados neste dispositivo.",
+      "removed": "Fixação de {{name}} removida",
+      "position": "{{name}}, {{at}} de {{count}}",
+      "last": "Última decisão pendente"
+    },
     "folders": {
       "none": "Sem pasta",
       "invalid": "Pasta de bots inválida",

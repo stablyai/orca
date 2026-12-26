@@ -25,7 +25,7 @@ import {
 } from '@/lib/app-commands/app-menu-selection-actions'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { copyTerminalSelection } from '../../clipboard/terminal-selection-copy'
-import { isInsideNativeChatCover } from '../../chat/native-chat-covered-pane'
+import { isInsideNativeChatCover } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
 import {
   resolveTerminalKeyboardPane,
   synchronizeTerminalKeyboardPane
