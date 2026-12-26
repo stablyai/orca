@@ -212,7 +212,9 @@ export class StructuredAgentSessionKeptOpens {
       retry.dueAt = null
       retry.lastStartedAt = now
       void this.retry(retry)
-        .catch((error: unknown) => this.warn(instance, error))
+        .catch((error: unknown) =>
+          this.warn('settling a chat whose agent turned out not kept failed', instance, error)
+        )
         .finally(() => this.reschedule(instance, retry))
     }
     this.arm(next)
@@ -295,8 +297,9 @@ export class StructuredAgentSessionKeptOpens {
     }
     const outcome = await this.input
       .reattachKept(id, open, () => !this.disposed)
-      .catch((error: unknown) => this.warn(id, error))
-    if (outcome === 'busy') {
+      .catch((error: unknown) => this.warn('reattaching a kept chat agent failed', id, error))
+    // A chat closed and reopened meanwhile has its own wait, which this attempt must not end.
+    if (outcome === 'busy' || this.input.sessions.get(id) !== open) {
       return
     }
     run.reattaches += 1
@@ -307,7 +310,6 @@ export class StructuredAgentSessionKeptOpens {
     } else if (
       outcome === 'attached' ||
       outcome === 'superseded' ||
-      this.input.sessions.get(id) !== open ||
       !this.adopted(id, open, true)
     ) {
       this.release(id)
@@ -342,8 +344,8 @@ export class StructuredAgentSessionKeptOpens {
     this.closed(sessionId)
   }
 
-  private warn(scopeId: string, error: unknown): void {
-    this.input.logger.warn('settling a chat whose agent turned out not kept failed', {
+  private warn(message: string, scopeId: string, error: unknown): void {
+    this.input.logger.warn(message, {
       scope: 'kept-open-reconcile',
       sessionId: scopeId,
       error

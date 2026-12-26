@@ -403,3 +403,61 @@ it.skipIf(process.platform === 'win32')(
     opens.dispose()
   }
 )
+
+it.skipIf(process.platform === 'win32').each(['attached', 'gone'] as const)(
+  "a closed chat's late '%s' reattach leaves the reopened chat waiting for its own",
+  async (staleOutcome) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    let listing: ProviderRelayInfo[] | 'busy' = 'busy'
+    const relays = await fresh([daemon(INSTANCE, () => listing)])
+    const record = chat(relayed(process.pid, process.pid))
+    expect(await relays.providerRelayRunLiveness(record)).toBe('unknown')
+    const { StructuredAgentSessionKeptOpens } =
+      await import('../../delivery/structured-agent-session-kept-open-reconciler')
+    const openChat = () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reconciler reads only child and journal.cursor
+      ({ child: null, journal: { cursor: () => ({ epoch: 'e', sequence: 5 }) } }) as never
+    const closed = openChat()
+    const reopened = openChat()
+    const sessions = new Map([[SESSION, closed]])
+    const stale = Promise.withResolvers<'attached' | 'gone'>()
+    const closedAsked = Promise.withResolvers<void>()
+    const reopenedAsked = Promise.withResolvers<void>()
+    const settle = vi.fn(async () => {})
+    const opens = new StructuredAgentSessionKeptOpens({
+      sessions,
+      serialize: (_id, task) => task(),
+      trackStart: (start) => start,
+      record: () => record,
+      fence: () => 4,
+      settle,
+      reattachKept: async (_id, open) => {
+        if (open === closed) {
+          closedAsked.resolve()
+          return stale.promise
+        }
+        reopenedAsked.resolve()
+        return 'attached'
+      },
+      logger: { warn: () => {} }
+    })
+    try {
+      opens.adopted(SESSION, closed)
+      listing = [relay('r-1')]
+      await vi.advanceTimersByTimeAsync(2_000)
+      await closedAsked.promise
+
+      opens.closed(SESSION)
+      sessions.set(SESSION, reopened)
+      expect(opens.adopted(SESSION, reopened, true)).toBe(true)
+      stale.resolve(staleOutcome)
+      await vi.advanceTimersByTimeAsync(4_000)
+
+      await reopenedAsked.promise
+      expect(settle).not.toHaveBeenCalled()
+    } finally {
+      opens.dispose()
+      vi.useRealTimers()
+    }
+  }
+)

@@ -244,10 +244,9 @@ export class StructuredAgentSessionHost {
     this.stopDelivery()
     await flushStructuredAgentSessionHost({
       ...this.lifetimeContext(),
+      ...this.collaborators(),
       idleSweep: this.lifetime,
-      tasks: this.tasks,
       restartResume: this.restartResume,
-      serialize: this.serialize,
       trigger: options?.trigger ?? 'quit'
     }).finally(() => this.clientDelivery.closeAll())
   }

@@ -100,6 +100,8 @@ async function rebind(
   return 'gone'
 }
 
+class KeptChatRestoreSupersededError extends Error {}
+
 /** The same for a chat already open: nothing starts once `current` no longer holds in its lane. */
 function rebindOpenKeptAgent(
   session: StructuredAgentSessionHostSession,
@@ -116,7 +118,7 @@ function rebindOpenKeptAgent(
       serialize: (id, step) =>
         context.serialize(id, () => {
           if (entering && !current()) {
-            throw new Error('kept chat restore superseded')
+            throw new KeptChatRestoreSupersededError('kept chat restore superseded')
           }
           entering = false
           return step()
@@ -160,7 +162,17 @@ export async function retryKeptStructuredAgentSessionAgent(
     !starting() &&
     lastRunCurrent(context.deps.store.getRecord(sessionId)) &&
     !context.deps.store.isSessionExplicitlyClosed(sessionId)
-  return current() ? rebindOpenKeptAgent(session, context, sessionId, current, start) : 'superseded'
+  if (!current()) {
+    return 'superseded'
+  }
+  try {
+    return await rebindOpenKeptAgent(session, context, sessionId, current, start)
+  } catch (error) {
+    if (error instanceof KeptChatRestoreSupersededError) {
+      return starting() ? 'busy' : 'superseded'
+    }
+    throw error
+  }
 }
 
 export function restoreKeptChatAfterRefusal(
