@@ -35,7 +35,7 @@ const STATUS_ARGS = [
 ] as const
 
 type WorktreeChangedPaths = {
-  /** Paths with a worktree change in any status record. */
+  /** Paths to unstage without touching the working copy. */
   changed: Set<string>
   /** Paths in any status record. */
   reported: Set<string>
@@ -50,6 +50,7 @@ async function readWorktreeChangedPaths(
   const changed = new Set<string>()
   const reported = new Set<string>()
   const stagedDeletes = new Set<string>()
+  const addedGitlinks = new Set<string>()
   for (const args of bulkPathspecCommands(STATUS_ARGS, filePaths, worktreePath, options)) {
     const { stdout } = await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
     const parser = new StatusPorcelainParser()
@@ -58,6 +59,10 @@ async function readWorktreeChangedPaths(
     for (const entry of parser.entries) {
       reported.add(entry.path)
       if (entry.area !== 'staged') {
+        changed.add(entry.path)
+      } else if (entry.status === 'added' && entry.indexMode === '160000') {
+        // After reset, clean -ffdx would remove the entire repository behind this pointer.
+        addedGitlinks.add(entry.path)
         changed.add(entry.path)
       } else if (entry.status === 'deleted') {
         stagedDeletes.add(entry.path)
@@ -71,6 +76,14 @@ async function readWorktreeChangedPaths(
     for (const ignoredPath of parser.ignoredPaths) {
       reported.add(ignoredPath)
       changed.add(ignoredPath)
+    }
+  }
+  if (addedGitlinks.size > 0) {
+    // A gitlink replacing tracked files also has deletions that would restore into the checkout.
+    for (const deleted of stagedDeletes) {
+      if (parentGitPaths(deleted).some((parent) => addedGitlinks.has(parent))) {
+        changed.add(deleted)
+      }
     }
   }
   return { changed, reported, stagedDeletes }
