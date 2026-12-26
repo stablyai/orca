@@ -1,7 +1,6 @@
 // What a resting chat's `/` probe loads: the same discovery inputs its launch would get, so the
 // provider lists what the chat would load, without starting it.
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
 import { enabledNativeChatVisualsSkill } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { ClaudeCliLaunch } from '../../../claude/cli-capabilities/claude-cli-flag-support'
@@ -24,7 +23,6 @@ type AtRestDiscoveryDeps = Pick<
   | 'readOnlySession'
   | 'nativeChatVisuals'
   | 'resolveLaunchArgs'
-  | 'stateDirectory'
   | 'claudeCliFlags'
 >
 
@@ -52,7 +50,6 @@ export function claudeAtRestDiscovery(deps: AtRestDiscoveryDeps) {
     return claudeDiscoveryArgs(
       claudeDiscoveryOptions({
         configuredArgs,
-        attachmentDirectory: agentSessionAttachmentStoreRoot(deps.stateDirectory),
         visuals: visuals && { pluginDir: plugins ? visuals.pluginDir : null },
         linkedRoot: linked.root
       })
