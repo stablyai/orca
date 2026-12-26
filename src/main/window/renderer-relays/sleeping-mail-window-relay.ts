@@ -1,6 +1,6 @@
 import { ipcMain, type BrowserWindow } from 'electron'
 import type { SleepingAgentWakeRequest } from '../../../shared/workspace/lifecycle/workspace-sleep'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { AgentResume } from '../../runtime/agent-session/lifecycle/agent-resume-contract'
 import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import { requestRendererReply } from './renderer-reply-request'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -34,7 +34,7 @@ export function resumeSleepingAgentsInWindow(
 
 export function registerSleepingMailAvailability(
   window: BrowserWindow,
-  runtime: Pick<OrcaRuntimeService, 'retrySleptMailboxWakes' | 'resendSleepingMailWorktrees'>
+  resume: Pick<AgentResume, 'retrySleptMailboxWakes' | 'resendSleepingMailWorktrees'>
 ): () => void {
   const releaseSnapshot = addFanoutListener(
     ipcMain,
@@ -44,7 +44,7 @@ export function registerSleepingMailAvailability(
         event.sender === window.webContents &&
         event.senderFrame === window.webContents.mainFrame
       ) {
-        runtime.resendSleepingMailWorktrees()
+        resume.resendSleepingMailWorktrees()
       }
     }
   )
@@ -59,7 +59,7 @@ export function registerSleepingMailAvailability(
       ) {
         // No pane key: a runtime environment became available, so only its failed or tracked wakes retry.
         const named = typeof environmentId === 'string' && environmentId
-        runtime.retrySleptMailboxWakes(
+        resume.retrySleptMailboxWakes(
           paneKey,
           paneKey === undefined && (named ? toRuntimeExecutionHostId(named) : true)
         )

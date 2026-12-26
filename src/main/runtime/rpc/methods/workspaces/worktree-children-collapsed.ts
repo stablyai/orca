@@ -46,7 +46,7 @@ export const WORKTREE_SET_CHILDREN_COLLAPSED_METHOD = defineMethod({
     if (!target) {
       throw new InvalidArgumentError('Cannot determine the workspace host. Refresh and try again.')
     }
-    const result = setCollapsedSection(runtime, runtime.collapseWriteOrder, {
+    const result = setCollapsedSection(runtime, runtime.parts.sidebar.collapseWriteOrder, {
       key: target.key,
       collapsed,
       opId

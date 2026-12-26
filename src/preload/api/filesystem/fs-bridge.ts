@@ -71,6 +71,8 @@ export const fsApi = {
   }): Promise<LocalFileContent> => ipcRenderer.invoke('fs:readFile', args),
   readPreviewRange: (args: { url: string; offset: number; length: number }): Promise<Uint8Array> =>
     ipcRenderer.invoke('fs:readPreviewRange', args),
+  forgetPreviewRevision: (args: { url: string }): Promise<void> =>
+    ipcRenderer.invoke('fs:forgetPreviewRevision', args),
   grantRuntimeFilePreview: (
     args: RemoteFilePreviewAddress
   ): Promise<{
@@ -193,6 +195,8 @@ export const fsApi = {
   }): Promise<string> => ipcRenderer.invoke('fs:saveConvertedImage', args),
   discardConvertedImages: (paths: string[]): Promise<void> =>
     ipcRenderer.invoke('fs:discardConvertedImages', paths),
+  canWatchLinkedFolder: (args: { rootPath: string; path: string }): Promise<boolean> =>
+    ipcRenderer.invoke('fs:canWatchLinkedFolder', args),
   findSymlinkBelowRoot: (args: {
     rootPath: string
     path: string

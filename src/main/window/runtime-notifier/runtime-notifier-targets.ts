@@ -168,7 +168,7 @@ export function createRuntimeNotifierTargets(
 
   const revealTargetArgs = () => ({
     mainWindow: resolveLiveWindow(MAIN_WINDOW_KEY),
-    listWorktreePtyIds: (id: string) => runtime.listPtyIdsForWorktree(id),
+    listWorktreePtyIds: (id: string) => runtime.parts.graph.listPtyIdsForWorktree(id),
     reportingWindowId: (id: string) => runtime.windowIdReportingWorkspace(id),
     windowById: state.trackedWindows.windowById,
     fallbackFullWindow: state.trackedWindows.fallbackFullWindow

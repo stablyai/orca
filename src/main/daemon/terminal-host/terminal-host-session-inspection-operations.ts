@@ -1,4 +1,5 @@
 import type { Session } from '../sessions/session'
+import { recognizeAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
 import type { HostProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot, TerminalSnapshotReadOptions } from '../protocol/terminal-snapshot'
@@ -36,11 +37,24 @@ export async function observeForegroundOnlyInspection(args: {
   nextObservationEpoch: () => number
 }): Promise<HostProcessInspection> {
   const requestedAt = Date.now()
+  const note = args.session.launchNote.current
   const sample = args.incarnationMatches
     ? await args.session.observeForeground()
     : { verdict: 'unverifiable' as const, reason: 'incarnation_mismatch' }
   const current =
     args.session.isAlive && (!args.currentSession || args.currentSession() === args.session)
+  // Pin the first observed agent job. The last output at export may belong to a replacement.
+  if (
+    current &&
+    note &&
+    args.session.launchAgent &&
+    sample.verdict === 'observed' &&
+    sample.foregroundPgid &&
+    sample.foregroundPgid !== args.session.pid &&
+    recognizeAgentProcess(sample.processName)?.agent === args.session.launchAgent
+  ) {
+    args.session.launchNote.observeJob(note, sample.foregroundPgid)
+  }
   return {
     foregroundProcess: current && sample.verdict === 'observed' ? sample.processName : null,
     hasChildProcesses: true,
