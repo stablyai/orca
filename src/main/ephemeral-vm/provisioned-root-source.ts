@@ -36,7 +36,7 @@ export async function resolveProvisionedRootSource(
   const resolveBase = async (base: string): Promise<string | null> =>
     (await resolveHead(base))
       ? base
-      : ((await findFetchedRemoteBase(repo.path, base, gitOptions))?.base ?? null)
+      : ((await findFetchedRemoteBase(repo.path, base, gitOptions))?.ref ?? null)
   const base = await resolveWorktreeCreateBase({
     requestedBaseBranch: requestedRef?.trim() || undefined,
     repoWorktreeBaseRef: repo.worktreeBaseRef,
