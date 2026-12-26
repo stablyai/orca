@@ -120,15 +120,12 @@ function resolveWslHostStockProgram(
     return null
   }
   let windowsOnly: string | null = null
-  const ownNames = getTuiAgentDetectCommands(config)
-  // OpenCode 2 also installs as plain `opencode`; a distro copy of that may be 1.x, so it is never the program.
-  const names = agent === 'opencode2' ? [...ownNames, 'opencode'] : ownNames
   // A native alias (qoder for qodercli) beats a Windows-only primary name.
-  for (const name of names) {
+  for (const name of getTuiAgentDetectCommands(config)) {
     const candidate = resolveGuestNativeAgentCommand(name, options, probe.mounts)
     if (isWindowsOnlyAgentCommand(candidate)) {
       windowsOnly ??= candidate
-    } else if (candidate !== name && ownNames.includes(name)) {
+    } else if (candidate !== name) {
       return quoteStartupArg(candidate, resolveStartupShell(platform, shell))
     }
   }
