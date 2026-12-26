@@ -26,7 +26,6 @@ export const BranchEntryRow = React.memo(function BranchEntryRow({
   depth = 0,
   isOpenFile = false,
   onRevealInExplorer,
-  connectionId,
   onOpen,
   commentCount,
   showPathHint = true,
@@ -38,7 +37,6 @@ export const BranchEntryRow = React.memo(function BranchEntryRow({
   depth?: number
   isOpenFile?: boolean
   onRevealInExplorer: (worktreeId: string, absolutePath: string) => void
-  connectionId?: string | null
   onOpen: (entry: GitBranchChangeEntry, event?: SourceControlRowOpenEvent) => void
   commentCount: number
   showPathHint?: boolean
@@ -56,7 +54,6 @@ export const BranchEntryRow = React.memo(function BranchEntryRow({
       absolutePath={joinGitFilePath(worktreePath, entry.path)}
       relativePath={entry.path}
       hasWorkingTreeFile={entry.status !== 'deleted' && !workingFileAbsent}
-      connectionId={connectionId}
       onView={() => onOpen(entry)}
       onRevealInExplorer={onRevealInExplorer}
     >

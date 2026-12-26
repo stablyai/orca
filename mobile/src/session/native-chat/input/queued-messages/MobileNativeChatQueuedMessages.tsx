@@ -79,7 +79,7 @@ export type MobileNativeChatQueuedMessagesProps = {
   sendAll?: QueueBatchControl
   onDelete?: (messageId: string) => Promise<boolean>
   onClearAll?: (messageIds: string[]) => Promise<boolean>
-  /** What Delete all deletes and holds, waiting agent mail included; the cards when omitted. */
+  /** What Delete all deletes and holds, never another agent's mail; the cards when omitted. */
   clearIds?: readonly string[]
   /** Offers Clear all while the queue still sends on its own; otherwise only a paused queue does. */
   clearable?: boolean
@@ -236,7 +236,7 @@ export function MobileNativeChatQueuedMessages({
         disabled={queueBusy}
         onPress={() => void run(QUEUE_KEY, onResume && (() => onResume()), undefined, 'resume')}
       />
-      {onClearAll ? (
+      {onClearAll && clearIds.length > 0 ? (
         <MobilePendingButton
           label={t('chat.queuedMessages.deleteAll', 'Delete all')}
           icon={<Trash2 size={12} color={colors.textPrimary} strokeWidth={2} />}
@@ -281,8 +281,7 @@ export function MobileNativeChatQueuedMessages({
       />
     )
   }
-  const menuEditable =
-    menuCard && !menuCard.notEditable && onEdit && !editor && !busyIds.has(menuCard.messageId)
+  const menuEditable = menuCard && onEdit && !editor && !busyIds.has(menuCard.messageId)
   const menuInterrupts =
     menuCard !== undefined &&
     queuedMessageCardSendNowAction(
@@ -383,7 +382,7 @@ export function MobileNativeChatQueuedMessages({
               ]
             : []),
           ...(menuCard?.text && unsentCopy ? [unsentCopy(menuCard.text)] : []),
-          ...(menuCard?.command
+          ...(menuCard?.command || menuCard?.notEditable
             ? []
             : [
                 {

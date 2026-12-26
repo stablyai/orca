@@ -3,7 +3,7 @@
 // account (the owner row); removes and re-sends too. Only Orca people: Slack and GitHub people are
 // each connector's Who can ask. Every share asks Give access first, here, whoever draws the list.
 import { useRef, useState } from 'react'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'

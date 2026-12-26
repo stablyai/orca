@@ -11,7 +11,7 @@ import {
 } from '../../../../../shared/bots/look-around/bot-look-around'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { BotAutomationCardRow } from '../automations/bot-automation-card'
-import { openBotSettings } from '../panel/bot-settings-open'
+import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { everyText, ranText, upcomingAt } from '../automations/bot-upcoming-copy'
 import {
   BotPanelRow,
