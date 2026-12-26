@@ -6,7 +6,7 @@
 //        'back'        the viewing row's Back button
 //        'escape'      Esc while a teammate's workspace is active
 //        'agent-row'   the agent's row in the left sidebar
-//        'list-gone'   the host refused or ended their list (access removed, an older host)
+//        'list-gone'   the host refused their list (access removed, an older host)
 // Restart: none. Viewing is never persisted; `teammateViewReturnTarget` lives in memory only and
 // session serialization rewrites active selection back to the owner's workspace.
 // The workspace runs on its view environment (teammateViewHostId): the paired paths draw and act on it.
