@@ -20189,6 +20189,7 @@
           "invalidSyntax": "Invalid mermaid syntax"
         },
         "MonacoEditor": {
+          "5b155e6ce8": "Run {{value0}}",
           "68cb83f4a7": "Add note on selected text",
           "fd68ae03b3": "Search in Files",
           "largePasteTooLarge": "Paste is too large."

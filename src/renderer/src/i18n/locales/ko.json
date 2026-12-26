@@ -19005,6 +19005,7 @@
           "invalidSyntax": "유효하지 않은 Mermaid 구문"
         },
         "MonacoEditor": {
+          "5b155e6ce8": "{{value0}} 실행",
           "68cb83f4a7": "선택한 텍스트에 메모 추가",
           "fd68ae03b3": "파일에서 검색",
           "largePasteTooLarge": "붙여넣기 내용이 너무 큽니다."

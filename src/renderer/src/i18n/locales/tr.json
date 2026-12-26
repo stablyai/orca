@@ -20058,6 +20058,7 @@
           "invalidSyntax": "Geçersiz Mermaid sözdizimi"
         },
         "MonacoEditor": {
+          "5b155e6ce8": "{{value0}} komutunu çalıştır",
           "68cb83f4a7": "Seçili metne not ekle",
           "fd68ae03b3": "Dosyalarda Ara",
           "largePasteTooLarge": "Yapıştırılan içerik çok büyük."

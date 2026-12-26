@@ -19957,6 +19957,7 @@
           "invalidSyntax": "Syntaxe Mermaid invalide"
         },
         "MonacoEditor": {
+          "5b155e6ce8": "Exécuter {{value0}}",
           "68cb83f4a7": "Ajouter une note sur le texte sélectionné",
           "fd68ae03b3": "Rechercher dans les fichiers",
           "largePasteTooLarge": "Le collage est trop volumineux."

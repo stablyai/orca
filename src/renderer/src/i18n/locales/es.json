@@ -19305,6 +19305,7 @@
           "invalidSyntax": "Sintaxis de Mermaid no válida"
         },
         "MonacoEditor": {
+          "5b155e6ce8": "Ejecutar {{value0}}",
           "68cb83f4a7": "Agregar nota sobre el texto seleccionado",
           "fd68ae03b3": "Buscar en archivos",
           "largePasteTooLarge": "El contenido pegado es demasiado grande."
