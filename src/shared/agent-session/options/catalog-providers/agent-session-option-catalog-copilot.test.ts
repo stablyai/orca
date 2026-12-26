@@ -5,8 +5,50 @@ import {
   parseExtraAgentArgs
 } from '../../../agent-launch/startup/automation-extra-agent-args'
 import { tokenizeStartupCommand } from '../../../agent-launch/startup/tui-agent-startup-shell'
+import { resolveAgentStartupPlanInputs } from '../../../agent-launch/startup/agent-startup-plan-inputs'
+import { buildAgentStartupPlan } from '../../../agent-launch/startup/tui-agent-startup'
 
 describe('COPILOT_LAUNCH_OPTION_CATALOG', () => {
+  it('overrides only the worker context without splitting a deny rule or changing later launches', () => {
+    for (const shell of ['posix', 'powershell', 'cmd'] as const) {
+      const launch = (saved: string, copilotContext?: 'default' | 'long_context') => {
+        const plan = buildAgentStartupPlan({
+          ...resolveAgentStartupPlanInputs({
+            agent: 'copilot',
+            settings: {
+              agentPermissionDefault: 'own',
+              agentDefaultArgs: {
+                copilot: `--deny-tool "shell(git push)" --context=${saved} -- --context default`
+              }
+            },
+            platform: shell === 'posix' ? 'darwin' : 'win32',
+            isRemote: false,
+            shell,
+            copilotContext
+          }),
+          prompt: '',
+          allowEmptyPromptLaunch: true
+        })
+        return tokenizeStartupCommand(plan!.launchCommand, shell)
+      }
+      const expected = (...context: string[]) => ({
+        ok: true,
+        tokens: [
+          'copilot',
+          '--deny-tool',
+          'shell(git push)',
+          ...context,
+          '--',
+          '--context',
+          'default'
+        ]
+      })
+      expect(launch('default', 'long_context')).toMatchObject(expected('--context', 'long_context'))
+      expect(launch('long_context', 'default')).toMatchObject(expected('--context', 'default'))
+      expect(launch('long_context')).toMatchObject(expected('--context=long_context'))
+    }
+  })
+
   it('validates and merges Copilot extra-agent-args across shells and produces a valid placeholder', () => {
     const placeholder = getExtraAgentArgsPlaceholder('copilot')
     expect(placeholder).toBe('--model model-id --reasoning-effort high --context default')

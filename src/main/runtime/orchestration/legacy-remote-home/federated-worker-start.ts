@@ -45,6 +45,13 @@ import {
 
 export async function startFederatedWorker(args: FederatedWorkerStartRequest): Promise<unknown> {
   const { params, runtime, db, task, orchestrationMutation } = args
+  if (params.copilotContext) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      'Update the worker server to use Copilot context overrides.',
+      { effectsApplied: false }
+    )
+  }
   const { workerDispatches } = db
   const recordStart = await prepareWorkerStartCard(runtime, args.callerSession)
   if (!isWorkerStartTimeoutWithinTimerLimit(params.timeoutMs)) {

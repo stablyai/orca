@@ -5,6 +5,7 @@ import type { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_COPILOT_CONTEXT_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -17,7 +18,7 @@ import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker
 import {
   callRemoteStartWithRetryLaunchFallback,
   prepareRemoteOwnedRetryLaunch,
-  withRemoteStartWarning
+  withWorkerStartWarning
 } from '../../../rpc/methods/orchestration/worker/start/worker-retry-launch-defaults'
 import { resolveFederatedWorkerStartBudgets } from '../../../rpc/methods/orchestration/worker/start/launch/worker-start-budgets'
 import { OrchestrationError } from '../../orchestration-error'
@@ -122,6 +123,20 @@ export async function startRemoteOwnedWorker(
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     await prepareWorkerStart(startParams, ctx)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
+  if (
+    params.copilotContext &&
+    !(await serverSupports(
+      runtime,
+      server,
+      ORCHESTRATION_WORKER_COPILOT_CONTEXT_RUNTIME_CAPABILITY
+    ))
+  ) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      `Connected server ${server.name} does not support Copilot worker context overrides.`,
+      { effectsApplied: false }
+    )
+  }
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
@@ -258,7 +273,7 @@ export async function startRemoteOwnedWorker(
       task: task.spec
     })
   }
-  const answer = withRemoteStartWarning(
+  const answer = withWorkerStartWarning(
     inServerTerms(receipt, { server: server.name, forward }),
     retryWarning
   )

@@ -9,6 +9,7 @@ import type { RuntimeTerminalPresentation } from '../../../terminal/runtime/runt
 import { isTerminalLeafId } from '../../../workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '../../../workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
+import type { CopilotContext } from '../../../agent-launch/permissions/copilot-launch-option-names'
 import type { SpawnIntent } from '../../../terminal/pty/admission/spawn-admission-contract'
 import type { TerminalOscColorQueryReplyColors } from '../../../terminal/protocol/queries/terminal-osc-color-reply'
 
@@ -89,6 +90,7 @@ export type AgentSessionClaimedSpawnResult = {
 }
 
 export type AgentLaunchPreferences = {
+  copilotContext?: CopilotContext
   model?: string
   effort?: string
   mode?: string

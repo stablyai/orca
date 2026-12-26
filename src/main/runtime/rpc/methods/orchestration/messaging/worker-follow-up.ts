@@ -22,6 +22,7 @@ import {
 } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { RpcContext } from '../../../core'
 import { startWorker } from '../worker/worker-start-method'
+import { withWorkerStartWarning } from '../worker/start/worker-retry-launch-defaults'
 import {
   chooseWorkerFollowUpPlacement,
   type WorkerFollowUpDelivery
@@ -90,6 +91,7 @@ export async function startWorkerFollowUp(args: {
   let delivery: WorkerFollowUpDelivery = 'follow_up'
   let reopening = false
   let freshInstead = false
+  let hadCopilotContext = false
   let releasedShellOf: string | undefined
   let receipt: unknown
   try {
@@ -109,12 +111,14 @@ export async function startWorkerFollowUp(args: {
       {
         ...workerFollowUpArguments(args.plan),
         place: async (assertCreatorCurrent) => {
-          const placement = await chooseWorkerFollowUpPlacement(ctx.runtime, db, latest, resource, {
-            admit: assertCreatorCurrent,
-            requested: (dispatchId) => {
-              releasedShellOf = dispatchId
-            }
-          })
+          const { hadCopilotContext: priorContext, ...placement } =
+            await chooseWorkerFollowUpPlacement(ctx.runtime, db, latest, resource, {
+              admit: assertCreatorCurrent,
+              requested: (dispatchId) => {
+                releasedShellOf = dispatchId
+              }
+            })
+          hadCopilotContext = !!priorContext
           delivery = placement.delivery
           const { reopen } = placement
           reopening = Boolean(reopen)
@@ -163,7 +167,15 @@ export async function startWorkerFollowUp(args: {
       db.terminalArchives.retainWorkerTerminalResource(started.dispatchId, keptOpen)
     }
   }
-  return { kind: 'started', receipt: started }
+  return {
+    kind: 'started',
+    receipt: withWorkerStartWarning(
+      started,
+      started.delivery === 'started_fresh' && hadCopilotContext
+        ? 'This fresh follow-up uses the saved Copilot context. The previous worker’s context override does not carry over.'
+        : undefined
+    )
+  }
 }
 
 /** Closing the leftover shell was requested before this refusal and stays requested, so the refusal keeps its cause but not its claim that nothing happened. */

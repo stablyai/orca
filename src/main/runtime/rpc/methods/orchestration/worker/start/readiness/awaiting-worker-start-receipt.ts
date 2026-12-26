@@ -25,13 +25,18 @@ export async function continueWorkerStartInBackground(
   }
 ): Promise<unknown> {
   const { dispatchId, terminalHandle, blockedReason } = args
-  const awaited = awaitWorkerAgentInBackground(args)
+  const redactCopilotEcho = args.mode.mode === 'terminal' && !!args.launch.requested.copilotContext
+  const awaited = awaitWorkerAgentInBackground({ ...args, redactCopilotEcho })
   // A structured worker has no screen of its own; the Setup it waits on does.
   const setupTerminal = args.waitForStructuredSetup
     ? args.effects.find((effect) => effect.kind === 'setup')?.terminalId
     : undefined
   const screenHandle = setupTerminal ?? terminalHandle
-  const screen = await readWorkerStartScreen(args.runtime, screenHandle)
+  const screen = await readWorkerStartScreen(
+    args.runtime,
+    screenHandle,
+    redactCopilotEcho && !setupTerminal
+  )
   // Behind Setup, no time can be promised until Setup ends.
   const readyBy =
     awaited.readyBy === null || args.waitForStructuredSetup

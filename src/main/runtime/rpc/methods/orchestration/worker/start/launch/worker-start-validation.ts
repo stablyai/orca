@@ -163,6 +163,7 @@ export async function prepareLocalWorkerStart(args: {
     createsWorktree,
     terminal: params.terminal,
     agent: params.agent,
+    copilotContext: params.copilotContext,
     model: params.model,
     effort: params.effort,
     listedEfforts: args.listedEfforts,
@@ -218,6 +219,7 @@ async function resolveWorkerStartAgent(args: {
   surface?: AgentLaunchSurface
   terminal?: string
   agent?: string
+  copilotContext?: WorkerStartInput['copilotContext']
   model?: string
   effort?: string
   listedEfforts?: readonly string[]
@@ -259,6 +261,7 @@ async function resolveWorkerStartAgent(args: {
       openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
       createsWorktree: args.createsWorktree,
       ...(args.surface ? { surface: args.surface } : {}),
+      copilotContext: args.copilotContext,
       model: args.model,
       effort: args.effort,
       listedEfforts: args.listedEfforts,

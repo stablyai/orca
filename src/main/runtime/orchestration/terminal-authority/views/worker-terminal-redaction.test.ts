@@ -1,5 +1,35 @@
 import { describe, expect, it } from 'vitest'
+import { readWorkerStartScreen } from '../../workers/turn-stops/awaiting-worker-start-report'
 import { redactWorkerTerminalLines, redactWorkerTerminalView } from './worker-terminal-redaction'
+
+describe('Copilot worker startup screens', () => {
+  const screen = (tail: string[], wrapped = false) =>
+    readWorkerStartScreen(
+      {
+        readTerminal: async (handle) => ({
+          handle,
+          status: 'running',
+          tail,
+          truncated: false,
+          nextCursor: null,
+          tailRows: tail.map((_, i) => ({ wrapped: wrapped && i === 1, trailingSpaces: 0 }))
+        })
+      },
+      'term_worker',
+      true
+    )
+
+  const echo = ["copilot --secret-env-vars PRIVATE '--cont", "ext' 'long_context'"]
+  it('hides the wrapped launch while retaining a provider error about the option', async () => {
+    const error = "unknown option '--context'"
+    expect((await screen([...echo, error], true))?.trim()).toBe(error)
+  })
+
+  it('withholds the screen if only joining unmarked rows reveals the launch', async () => {
+    expect(await screen(echo)).toBeUndefined()
+    expect(await screen(['copilot PRIVATE --cont', 'ext default', 'Error'])).toBeUndefined()
+  })
+})
 
 describe('worker terminal capability masking', () => {
   it('does not infer wrapping between independent completed stream lines', () => {

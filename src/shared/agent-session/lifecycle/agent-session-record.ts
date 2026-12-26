@@ -1,3 +1,7 @@
+import {
+  COPILOT_CONTEXT_TIERS,
+  type CopilotContext
+} from '../../agent-launch/permissions/copilot-launch-option-names'
 import { isAgentSessionId } from '../identity/agent-session-id'
 import { isOptionalUsageLimitContinueCancel } from './stopping/agent-session-usage-limit-continue'
 import type { AgentSessionDeathEvidence } from './leases/agent-session-death-evidence'
@@ -170,6 +174,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   reopenedAt?: number
   /** Latest turn edge for lists that must not open conversation history. */
   lastTurn?: AgentSessionLastTurn
+  /** Worker-only launch choice, independent of mutable provider options and live saved Arguments. */
+  copilotContext?: CopilotContext
   launchArgs?: AgentSessionLaunchArgs
   /** The chat this one was forked from; the marker after its inherited history derives from it. */
   forkedFrom?: AgentSessionForkedFrom
@@ -339,6 +345,9 @@ export function isPersistedAgentSessionObservationRecord(
     (record.conversationCommand === undefined ||
       isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
     hasValidOptionalConversationNamingFields(record) &&
+    (record.copilotContext === undefined ||
+      (record.provider === 'copilot' &&
+        COPILOT_CONTEXT_TIERS.some((tier) => tier === record.copilotContext))) &&
     (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
     hasValidOptionalProviderSwitchFields(record) &&
     !Object.hasOwn(record, 'launchEnv') &&

@@ -67,6 +67,13 @@ export function buildOrchestrationRecoveryCommand(
     if (value === undefined || value === null || value === false) {
       continue
     }
+    if (command === 'worker-start' && key === 'copilotContext') {
+      if (value !== 'default' && value !== 'long_context') {
+        return undefined
+      }
+      args.push(`--extra-agent-args=--context=${value}`)
+      continue
+    }
     const flag = `--${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`
     if (value === true) {
       args.push(flag)

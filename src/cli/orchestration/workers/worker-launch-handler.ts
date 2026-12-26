@@ -1,4 +1,4 @@
-import type { CommandHandler } from '../../dispatch/dispatch'
+import type { CommandHandler, HandlerContext } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { withReceiptNext } from '../receipt-next-text'
 import {
@@ -9,7 +9,12 @@ import {
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_WORKER_COPILOT_CONTEXT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+} from '#shared/orchestration/orchestration-runtime-capabilities'
+import { parseExtraAgentArgs } from '#shared/agent-launch/startup/automation-extra-agent-args'
+import { findOptionOccurrence } from '#shared/cli/command-option-occurrence'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
@@ -33,19 +38,85 @@ import { resolveRecipientReference } from '../../tab-reference/copied-tab-refere
 import { refuseAgentServerRoute } from '../identity/agent-server-route'
 import { readWorkerStartWakeNote } from './worker-start-wake-note'
 
+/** Only public launch choices cross the wire. Parser diagnostics can contain rejected values. */
+function workerLaunchFlags({ flags, rawArgs }: HandlerContext) {
+  const model = getOptionalStringFlag(flags, 'model')
+  const effort = getOptionalStringFlag(flags, 'effort')
+  const extraAgentArgs = getPresentStringFlag(flags, 'extra-agent-args')
+  if (!extraAgentArgs) {
+    return { model, effort }
+  }
+  if (
+    rawArgs &&
+    rawArgs.filter((arg) => arg === '--extra-agent-args' || arg.startsWith('--extra-agent-args='))
+      .length > 1
+  ) {
+    throw new RuntimeClientError('invalid_argument', 'Pass --extra-agent-args only once.')
+  }
+  if (flags.get('agent') !== 'copilot' || flags.has('terminal')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--extra-agent-args requires --agent copilot without --terminal.'
+    )
+  }
+  const parsed = parseExtraAgentArgs({ agent: 'copilot', extraAgentArgs })
+  if (!parsed.ok || !parsed.tokens.length) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Copilot worker arguments accept only --model, --reasoning-effort and --context default|long_context.'
+    )
+  }
+  const extraModel = findOptionOccurrence(parsed.tokens, ['--model'], true)?.value
+  const extraEffort = findOptionOccurrence(parsed.tokens, ['--reasoning-effort'], true)?.value
+  const context = findOptionOccurrence(parsed.tokens, ['--context'], true)?.value
+  if (extraModel && !/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/.test(extraModel)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Use a public Copilot model ID in --extra-agent-args.'
+    )
+  }
+  if (
+    (extraModel && flags.has('model')) ||
+    (extraEffort && flags.has('effort')) ||
+    parsed.tokens.filter((token) => token === '--context' || token.startsWith('--context='))
+      .length > 1
+  ) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Set each worker model, effort or context only once.'
+    )
+  }
+  return {
+    model: model ?? extraModel,
+    effort: effort ?? extraEffort,
+    copilotContext: context
+  }
+}
+
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration worker-start': async (ctx) => {
+    const { model, effort, copilotContext } = workerLaunchFlags(ctx)
     const { flags, client, cwd, json } = ctx
     // Read first, while the starting turn still runs, so a later turn this start wakes is told where
     // it came from.
     const wakeNote = await readWorkerStartWakeNote(client)
     await refuseAgentServerRoute('worker-start', ctx)
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
-    const model = getOptionalStringFlag(flags, 'model')
-    const effort = getOptionalStringFlag(flags, 'effort')
-    if (model || effort) {
+    if (model || effort || copilotContext) {
       const status = await client.call<RuntimeStatus>('status.get')
       if (
+        copilotContext &&
+        !status.result.capabilities?.includes(
+          ORCHESTRATION_WORKER_COPILOT_CONTEXT_RUNTIME_CAPABILITY
+        )
+      ) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'Update or restart Orca to use Copilot worker context overrides.'
+        )
+      }
+      if (
+        (model || effort) &&
         !status.result.capabilities?.includes(
           ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
         )
@@ -93,6 +164,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       agent: getOptionalStringFlag(flags, 'agent'),
       model,
       effort,
+      ...(copilotContext ? { copilotContext } : {}),
       terminal,
       retryOf: getPresentNonBlankStringFlag(flags, 'retry-of'),
       timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),

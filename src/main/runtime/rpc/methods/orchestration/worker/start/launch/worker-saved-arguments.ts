@@ -73,21 +73,21 @@ export function appliedSavedArguments(args: {
     const settings = args.runtime.requireStore().getSettings()
     // What the chat's own launch reads and filters.
     const saved = structuredAgentConfiguredArgs(agent, settings)
-    if (args.chat) {
-      return savedArgumentNames(resolveCopilotUserLaunchArgs(saved))
-    }
-    return terminalSavedArguments({
-      saved,
-      choices: settings.agentLaunchChoices?.[agent],
-      requested: args.requested,
-      launchedArgs: terminal?.launchConfig?.agentArgs ?? '',
-      launchedOptions: terminal?.ptyId
-        ? args.runtime.terminalRunFacts.readUntypedLaunchSessionOptions(
-            terminal.ptyId,
-            terminal.incarnationId ?? null
-          )
-        : undefined
-    })
+    const names = args.chat
+      ? resolveCopilotUserLaunchArgs(saved, undefined, process.platform, 'names')
+      : terminalSavedArguments({
+          saved,
+          choices: settings.agentLaunchChoices?.[agent],
+          requested: args.requested,
+          launchedArgs: terminal?.launchConfig?.agentArgs ?? '',
+          launchedOptions: terminal?.ptyId
+            ? args.runtime.terminalRunFacts.readUntypedLaunchSessionOptions(
+                terminal.ptyId,
+                terminal.incarnationId ?? null
+              )
+            : undefined
+        })
+    return args.requested?.copilotContext ? names?.filter((name) => name !== '--context') : names
   } catch {
     // Arguments the launch itself refuses; its own error reports them.
     return undefined

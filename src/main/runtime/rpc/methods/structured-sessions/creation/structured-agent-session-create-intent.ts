@@ -1,3 +1,4 @@
+import type { CopilotContext } from '#shared/agent-launch/permissions/copilot-launch-option-names'
 import { computeAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { AgentSessionMutationEnvelope } from '../../../../../../shared/agent-session/agent-session-wire'
 import type {
@@ -14,6 +15,7 @@ export function structuredAgentSessionCreateIntentFingerprint(params: {
   resumeFrom?: StructuredAgentSessionResumeSource
   tabId?: string
   firstMessage?: StructuredAgentSessionFirstMessage
+  copilotContext?: CopilotContext
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
   userConversationName?: string
@@ -28,6 +30,7 @@ export function structuredAgentSessionCreateIntentFingerprint(params: {
       forkFrom: params.forkFrom,
       tabId: params.tabId,
       firstMessage: params.firstMessage,
+      ...(params.copilotContext ? { copilotContext: params.copilotContext } : {}),
       optionsMode: params.optionsMode,
       options: params.options,
       userConversationName: params.userConversationName

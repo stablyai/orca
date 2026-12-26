@@ -14,6 +14,7 @@ import { structuredWorkerSession } from '../../../../../../orchestration/termina
 
 export type OrchestrationWorkerLaunchSelection = {
   agent: TuiAgent | null
+  copilotContext?: AgentLaunchPreferences['copilotContext']
   model: string | null
   effort: string | null
 }
@@ -27,11 +28,13 @@ export type OrchestrationWorkerLaunchReceipt = {
 
 export function createWorkerLaunchReceipt(args: {
   agent: TuiAgent | null
+  copilotContext?: AgentLaunchPreferences['copilotContext']
   model?: string
   effort?: string
 }): OrchestrationWorkerLaunchReceipt {
   const selection = {
     agent: args.agent,
+    ...(args.copilotContext ? { copilotContext: args.copilotContext } : {}),
     model: args.model ?? null,
     effort: args.effort ?? null
   }
@@ -144,24 +147,29 @@ export function settleWorkerLaunchPreferencesForMode(
 export function resolveWorkerLaunchPreferences(
   args: Parameters<typeof checkAgentLaunchModelPreferences>[0] & {
     inheritedLaunchPreferences?: boolean
+    copilotContext?: AgentLaunchPreferences['copilotContext']
   }
 ): {
   preferences: AgentLaunchPreferences | undefined
   receipt: OrchestrationWorkerLaunchReceipt
   warning?: string
 } {
+  const context =
+    args.agent === 'copilot' && args.copilotContext
+      ? { copilotContext: args.copilotContext }
+      : undefined
   const checked = checkAgentLaunchModelPreferences(args)
   if ('refusal' in checked) {
     if (args.inheritedLaunchPreferences && (args.model || args.effort)) {
       return {
-        preferences: undefined,
-        receipt: createWorkerLaunchReceipt({ agent: args.agent }),
+        preferences: context,
+        receipt: createWorkerLaunchReceipt({ agent: args.agent, ...context }),
         warning: formatDroppedInheritedLaunchWarning(args, checked.refusal.message)
       }
     }
     throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
   }
-  const { preferences } = checked
+  const preferences = context ? { ...checked.preferences, ...context } : checked.preferences
   return {
     preferences,
     receipt: createWorkerLaunchReceipt({ agent: args.agent, ...preferences })
@@ -204,6 +212,7 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
     model?: string
     effort?: string
     inheritedLaunchPreferences?: boolean
+    copilotContext?: AgentLaunchPreferences['copilotContext']
   }
   createsWorktree: boolean
   capabilities?: readonly string[]

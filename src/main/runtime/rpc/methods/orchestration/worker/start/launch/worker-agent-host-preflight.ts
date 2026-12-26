@@ -13,7 +13,19 @@ import {
 } from './worker-launch-preferences'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { OrchestrationWorkerLaunchReceipt } from './worker-launch-preferences'
-
+import { agentLaunchQuotingShell } from '#shared/agent-launch/startup/agent-launch-runtime'
+import { resolveAgentStartupPlanInputs } from '#shared/agent-launch/startup/agent-startup-plan-inputs'
+import {
+  withCopilotWorkerContext,
+  CopilotContextConflict
+} from '#shared/agent-launch/startup/automation-extra-agent-args'
+import { structuredAgentCommandPlan } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
+import { structuredAgentConfiguredArgs } from '../../../../../../../native-chat/agent-launch/structured-agent-configured-args'
+import { resolveCopilotUserLaunchArgs } from '../../../../../../../copilot/copilot-acp-user-launch-args'
+import {
+  newWorktreeLaunchScope,
+  resolveAgentLaunchRuntime
+} from '../../../../../../terminal/launch/agent-launch-scope-runtime'
 import { chatWorkerMode } from '../../../chat-assignee-admission'
 import { lineageModeForResolvedAgent } from '../worker-chat-lineage'
 import type { WorkerStartInput } from '../worker-start-input'
@@ -54,6 +66,9 @@ export async function preflightWorkerLaunchMode(
     }),
     args.chat
   )
+  if (args.params.copilotContext) {
+    await preflightCopilotContext(args.runtime, args.params.copilotContext, mode.mode, args)
+  }
   const settled = settleWorkerLaunchPreferencesForMode(
     args.agent,
     args.reopensTerminal ? 'terminal' : mode.mode,
@@ -62,6 +77,60 @@ export async function preflightWorkerLaunchMode(
     args.resolvedLaunch.warning
   )
   return { mode, launch: settled.launch, warning: joinWorkerStartWarnings(settled.warning) }
+}
+
+async function preflightCopilotContext(
+  runtime: OrcaRuntimeService,
+  context: NonNullable<WorkerStartInput['copilotContext']>,
+  mode: WorkerStartModeReceipt['mode'],
+  target: { resolvedWorktree?: { id: string }; creationTarget?: { repoSelector: string } }
+) {
+  const store = runtime.requireStore()
+  const settings = store.getSettings()
+  const { catalog } = runtime.parts
+  // A newly created workspace can still fall back to a terminal.
+  const scope = target.creationTarget
+    ? newWorktreeLaunchScope(
+        await catalog.resolveRepoSelector(target.creationTarget.repoSelector),
+        settings
+      )
+    : mode === 'terminal' && target.resolvedWorktree
+      ? await catalog.resolveTerminalWorkspaceLaunchScope(`id:${target.resolvedWorktree.id}`)
+      : undefined
+  const launch = scope && resolveAgentLaunchRuntime(store, scope, undefined, 'copilot')
+  try {
+    if (mode === 'structured') {
+      const saved = structuredAgentConfiguredArgs('copilot', settings)
+      const configured = settings.agentCmdOverrides?.copilot?.trim() ?? ''
+      const command = structuredAgentCommandPlan(configured, process.platform)
+      if (configured && !command) {
+        throw new CopilotContextConflict('Check the saved GitHub Copilot Command for shell syntax.')
+      }
+      resolveCopilotUserLaunchArgs(
+        withCopilotWorkerContext(saved, context, command?.prefixArgs ?? [])
+      )
+    }
+    if (launch) {
+      resolveAgentStartupPlanInputs({
+        agent: 'copilot',
+        settings,
+        platform: launch.platform,
+        isRemote: Boolean(scope?.connectionId),
+        shell: agentLaunchQuotingShell(launch),
+        copilotContext: context
+      })
+    }
+  } catch (error) {
+    const reason =
+      error instanceof CopilotContextConflict
+        ? error.message
+        : 'Check GitHub Copilot Command and Arguments in Settings.'
+    throw new OrchestrationError(
+      'invalid_argument',
+      `${reason} To keep the saved setting, omit the worker --context override.`,
+      { effectsApplied: false }
+    )
+  }
 }
 
 /** A paired server's not-installed refusal, naming the server as this Orca calls it. */

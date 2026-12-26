@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { COPILOT_CONTEXT_TIERS } from '../../agent-launch/permissions/copilot-launch-option-names'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 import {
@@ -39,6 +40,7 @@ export const WorkerStartParams = lazyZodSchema(() =>
       agent: OptionalString,
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
+      copilotContext: z.enum(COPILOT_CONTEXT_TIERS).optional(),
       retryOf: OptionalString,
       timeoutMs: OptionalFiniteNumber,
       devMode: z.boolean().optional(),
@@ -59,6 +61,13 @@ export const WorkerStartParams = lazyZodSchema(() =>
       chatLineage: z.literal(true).optional()
     })
     .superRefine((params, ctx) => {
+      if (params.copilotContext && (params.agent !== 'copilot' || params.terminal !== undefined)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['copilotContext'],
+          message: 'Copilot context requires --agent copilot without --terminal.'
+        })
+      }
       if (!params.task && !params.spec) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,

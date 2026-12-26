@@ -191,6 +191,7 @@ async function buildRuntimeAgentTerminalStartupOptions(
           shell: agentLaunchQuotingShell(runtime),
           sessionOptions: sessionOptions ?? host.toSessionOptions(opts.launchPreferences),
           listedEfforts: opts.launchPreferences?.listedEfforts,
+          copilotContext: opts.launchPreferences?.copilotContext,
           ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {})
         })
       ),
