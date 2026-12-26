@@ -190,11 +190,18 @@ export class MobilePairingOffers {
       args.rotate ||
       switchingPendingPolicy ||
       (pending != null && pending.deviceId === args.rotateFromDeviceId)
-    if (rotate && !this.queuePendingRelayRevokes(args.createdByDeviceId)) {
-      return pairingUnavailable(
-        'device_registry_unavailable',
-        'Could not persist Relay cleanup before rotating the pairing code.'
-      )
+    if (rotate && pendingOffers.some((offer) => offer.relayBinding)) {
+      // An invalid replacement must leave the current Relay invite usable.
+      const prerequisites = this.host.validatePrerequisites(args)
+      if (!prerequisites.available) {
+        return prerequisites
+      }
+      if (!this.queuePendingRelayRevokes(args.createdByDeviceId)) {
+        return pairingUnavailable(
+          'device_registry_unavailable',
+          'Could not persist Relay cleanup before rotating the pairing code.'
+        )
+      }
     }
     const direct = this.host.createDirectOffer({ ...args, rotate })
     if (!direct.available) {

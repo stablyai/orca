@@ -116,7 +116,7 @@ async function createChainedMobileOffer(
   const bound = server.getBoundWebSocketHost()
   const address =
     bound !== null && pinnedListenerAddress(bound) !== null
-      ? (options.pairingAddress ?? (await getDefaultPairingAddress(bound, lookup)))
+      ? options.pairingAddress?.trim() || (await getDefaultPairingAddress(bound, lookup))
       : null
   const offer = {
     address,
