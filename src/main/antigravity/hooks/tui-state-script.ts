@@ -1,9 +1,6 @@
 import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-event-rules'
 import { AGENT_HOOK_METADATA_CACHE_DIR } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
-import {
-  WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME,
-  WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE
-} from '../../agent-hooks/installation/commands/windows-native-hook-executable'
+import { buildWindowsNativeHookRunLines } from '../../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { buildPosixFormHookPostCommand } from '../../agent-hooks/installation/scripts/hook-post-command'
 import { buildHookProcessCapture } from '../../agent-hooks/installation/scripts/hook-process-capture'
 import {
@@ -23,13 +20,9 @@ export function getAntigravityTuiStateScript(
       'setlocal DisableDelayedExpansion',
       buildWindowsCmdPaneEarlyExitLine(),
       `set "ORCA_ANTIGRAVITY_EVENT=${ANTIGRAVITY_TUI_CONVERSATION_EVENT}"`,
+      ...buildWindowsNativeHookRunLines('antigravity'),
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       ...buildWindowsHookCoordinateGuardLines(),
-      `if exist "%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}" (`,
-      `  "%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}" antigravity >nul 2>nul`,
-      `  if errorlevel ${WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE} if not errorlevel ${WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE + 1} exit /b 0`,
-      '  if not errorlevel 0 exit /b 0',
-      ')',
       'set "ELECTRON_RUN_AS_NODE=1"',
       'set "BUN_BE_BUN=1"',
       'set "BUN_OPTIONS="',

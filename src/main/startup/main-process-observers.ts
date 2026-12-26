@@ -199,8 +199,8 @@ export function initializeMainProcessObservers(store: Store): void {
     })
   }
   // Inject tracking because plain-Node CLI imports cannot load the telemetry client.
-  setWindowsClaudeHookHelperTelemetry((reason) =>
-    track('windows_claude_hook_helper_checked', { reason })
+  setWindowsClaudeHookHelperTelemetry((reason, program) =>
+    track('windows_claude_hook_helper_checked', { program, reason })
   )
   setCodexTrustGrantTelemetry(({ outcome, hostKind, lane, reason, errorClass, verifyClass }) => {
     track('codex_trust_grant', {

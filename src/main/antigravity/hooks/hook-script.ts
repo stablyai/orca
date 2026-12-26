@@ -13,10 +13,7 @@ import {
   buildWindowsCmdPaneEarlyExitLine,
   buildWindowsHookCoordinateGuardLines
 } from '../../agent-hooks/installation/scripts/hook-stdin-contract'
-import {
-  WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME,
-  WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE
-} from '../../agent-hooks/installation/commands/windows-native-hook-executable'
+import { buildWindowsNativeHookRunLines } from '../../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { getAntigravityNoOpStdout } from './hook-events'
 
 const WINDOWS_RUNTIME_PATH_LINE =
@@ -66,17 +63,11 @@ export function getManagedScript(
       '  echo {}',
       ')',
       buildWindowsCmdPaneEarlyExitLine(),
+      // The native reader skips an Electron start and endpoint.cmd load, whose cost under load hit agy's 10 s kill (#41298).
+      // Drop its stdout: an older copy prints {}, which agy reads as deny.
+      ...buildWindowsNativeHookRunLines('antigravity'),
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       ...buildWindowsHookCoordinateGuardLines(),
-      // The native reader skips an Electron start, whose cost under load hit agy's 10 s kill (#41298).
-      // Drop its stdout: an older copy prints {}, which agy reads as deny. Only the handled code
-      // proves this build read stdin; an older copy (0) or a failed start falls back to Node, and a
-      // crash (negative NTSTATUS) may have consumed stdin, so it skips a duplicate post.
-      `if exist "%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}" (`,
-      `  "%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}" antigravity >nul 2>nul`,
-      `  if errorlevel ${WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE} if not errorlevel ${WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE + 1} exit /b 0`,
-      '  if not errorlevel 0 exit /b 0',
-      ')',
       'set "ELECTRON_RUN_AS_NODE=1"',
       'set "BUN_BE_BUN=1"',
       'set "BUN_OPTIONS="',
