@@ -25,7 +25,11 @@ const HARD_WRAPPED_PATH_START_PATTERN = new RegExp(
 const HARD_WRAPPED_PATH_CHAR_PATTERN = new RegExp(`^${HARD_WRAPPED_PATH_CHAR_SOURCE}$`, 'u')
 const TERMINAL_LINE_HASH_FRAGMENT_STICKY = new RegExp(TERMINAL_LINE_HASH_FRAGMENT, 'uy')
 
-export function isHardWrappedPathFragment(text: string): boolean {
+export function isHardWrappedPathFragment(text: string, previous = ''): boolean {
+  // A row containing only a separator can complete a split language folder.
+  if ((text === '/' || text === '\\') && previous.endsWith('#')) {
+    return isFolderHashAt(previous, previous.length - 1)
+  }
   return HARD_WRAPPED_PATH_FRAGMENT_PATTERN.test(text) && /[\p{L}\p{N}]/u.test(text)
 }
 
