@@ -1,5 +1,5 @@
 import { join, posix, win32 } from 'node:path'
-import { parse as parseJsonc, visit } from 'jsonc-parser'
+import { parse as parseJsonc, stripComments, visit } from 'jsonc-parser'
 import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import type { AcpModelConfigInput } from '../acp/discovery/acp-model-discovery-policy'
 import { assertJsonTextStructureWithinLimits } from '#shared/json-stream/json-text-structure-limit'
@@ -47,10 +47,12 @@ function configuredModelIds(settings: Buffer | undefined): Map<string, string[]>
   let config: unknown
   try {
     const text = withoutByteOrderMark(settings.toString('utf8'))
-    assertJsonTextStructureWithinLimits(text, { structuralTokens: 64 * 1024, nestingDepth: 32 })
+    const limits = { structuralTokens: 64 * 1024, nestingDepth: 32 }
     try {
+      assertJsonTextStructureWithinLimits(text, limits)
       config = JSON.parse(text)
     } catch {
+      assertJsonTextStructureWithinLimits(stripComments(text), limits)
       // Stop at the first syntax error instead of allocating one error per invalid byte.
       const options = { allowTrailingComma: true }
       visit(
