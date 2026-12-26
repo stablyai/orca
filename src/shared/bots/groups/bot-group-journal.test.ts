@@ -4,7 +4,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../agent-session/journal/agent-session-journal-types'
-import { botGroupCompletedText, readBotGroupDisplayTurn } from './bot-group'
+import { botGroupCompletedText, readBotGroupDisplayTurn, withBotGroupTurnAnswer } from './bot-group'
 import { botGroupTurnChain } from './bot-group-turn-chain.test-fixture'
 import { createBotGroupJournalIndexer, indexBotGroupJournal } from './bot-group-journal'
 import {
@@ -244,4 +244,20 @@ it('finds the turn an operation opened, whichever way its send names it', () => 
   for (const operationId of ['card-send', 'steer', 'shared-steer', 'unknown']) {
     expect(botGroupTurnOpenedBy(snapshot, operationId)).toBeUndefined()
   }
+})
+
+it('uses the saved turn end time for room reply timestamps', () => {
+  const endedAt = 1_790_000_000_000
+  const [reply] = withBotGroupTurnAnswer([], {
+    operationId: 'room',
+    reply: 'Done',
+    endedAt
+  })
+  const [legacy] = withBotGroupTurnAnswer([], {
+    operationId: 'legacy-room',
+    reply: 'Older reply'
+  })
+
+  expect(reply).toMatchObject({ role: 'assistant', timestamp: endedAt })
+  expect(legacy).toMatchObject({ role: 'assistant', timestamp: null })
 })

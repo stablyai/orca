@@ -37,11 +37,10 @@ import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAt
 import { NativeChatMarkdownImageOwnerContext } from '../../media/images/native-chat-markdown-image-owner'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import type { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import { useNativeChatBotAnswers } from './native-chat-bot-answer-context'
+import { nativeChatRowChromeReveal } from '../actions/native-chat-row-chrome-reveal'
 
-const USER_META_REVEAL =
-  'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100'
-
-/** Copy, time and rewind reveal on hover; a send still in flight keeps no rewind. Image-only prompts offer no text copy. */
+/** Copy and rewind reveal on hover; Bot chat timestamps stay visible. Image-only prompts offer no text copy. */
 function UserMessageMeta({
   markdown,
   messageId,
@@ -56,18 +55,27 @@ function UserMessageMeta({
   replyable: boolean
   rewind?: { itemId: string; surface: NativeChatRewindSurface }
 }): React.JSX.Element {
+  const reveal = nativeChatRowChromeReveal(useNativeChatBotAnswers(), true)
   return (
     <div
-      // Hover-only, so find skips it.
+      // Row chrome, not transcript: find skips it.
       data-native-chat-find-skip
-      className={cn('mt-0.5 flex h-6 select-none items-center gap-1', USER_META_REVEAL)}
+      className={cn('mt-0.5 flex h-6 select-none items-center gap-1', reveal.containerClassName)}
     >
-      {markdown ? <NativeChatCopyButton text={markdown} /> : null}
-      {markdown && replyable ? (
-        <NativeChatReplyAction source={{ messageId, author: 'user', text: markdown }} />
+      {markdown ? (
+        <span className={cn('flex items-center gap-1', reveal.actionsClassName)}>
+          <NativeChatCopyButton text={markdown} />
+          {replyable ? (
+            <NativeChatReplyAction source={{ messageId, author: 'user', text: markdown }} />
+          ) : null}
+        </span>
       ) : null}
       <NativeChatMessageTimestamp timestamp={timestamp} focusable />
-      {rewind ? <NativeChatRewindAction itemId={rewind.itemId} rewind={rewind.surface} /> : null}
+      {rewind ? (
+        <span className={cn('flex items-center', reveal.actionsClassName)}>
+          <NativeChatRewindAction itemId={rewind.itemId} rewind={rewind.surface} />
+        </span>
+      ) : null}
     </div>
   )
 }

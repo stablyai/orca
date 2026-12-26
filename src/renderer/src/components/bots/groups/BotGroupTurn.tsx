@@ -205,9 +205,9 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     () =>
       withBotGroupTurnAnswer(
         projected.conversation.filter((message) => message.role !== 'user'),
-        { operationId: turn.operationId, answer: turn.answer, reply: turn.reply }
+        turn
       ),
-    [projected.conversation, turn.operationId, turn.answer, turn.reply]
+    [projected.conversation, turn]
   )
   // Each room turn opens its subagents in place, as a chat pane does, keyed to this turn.
   const subagentKey = `bot-group-turn:${turn.operationId}`
