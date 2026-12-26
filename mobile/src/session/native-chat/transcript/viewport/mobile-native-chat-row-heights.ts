@@ -23,7 +23,7 @@ export type RowHeightsState = {
   heights: Map<string, MeasuredRowHeight>
   fallbackSum: number
   fallbackCount: number
-  /** Height given to each unmeasured row in the spacer, held while any is there: a new average would move the reader. */
+  /** Height given to each unmeasured spacer row: held while the reader scrolls, as a new average would move them, and refreshed by a cut at rest. */
   estimate: number | null
   spacer: BottomSpacerCache | null
 }
