@@ -6,6 +6,7 @@ import { searchKeywords } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getVisibleEditorTypographySearchDescriptors } from './editor-typography-search'
 import { getFormatOnSaveSearchEntry } from './EditorFormatOnSaveSetting'
+import { getFileLinkPlacementSearchEntry } from './EditorFileLinkPlacementSetting'
 import { getInsertFinalNewlineSearchEntry } from './EditorInsertFinalNewlineSetting'
 import { getEndOfLineSearchEntry } from './EditorEndOfLineSetting'
 import { getEditorKeybindingsSearchEntry } from './EditorKeybindingsSetting'
@@ -143,6 +144,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ['settings.general.inlineBlameKeywordAnnotation', 'annotation']
     ])
   }),
+  generalSetting(GENERAL_SETTING_ANCHORS.fileLinkPlacement, getFileLinkPlacementSearchEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.markdownView, {
     title: translate('auto.components.settings.general.search.0f9304f821', 'Default Markdown view'),
     description: translate(

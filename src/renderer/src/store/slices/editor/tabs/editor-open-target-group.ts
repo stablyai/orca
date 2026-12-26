@@ -6,6 +6,8 @@ import type { LinkPlacementState } from '@/lib/links/placement/link-open-intent'
 import { resolveLinkOpenSidePlacement } from '@/lib/links/placement/adjacent-link-open-group'
 import { toVisibleTabType } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import { opensFileLinksAsTab } from '../../../../../../shared/editor/file-links/file-link-placement-settings'
 import type {
   Tab,
   TabGroup,
@@ -116,7 +118,9 @@ export type EditorLinkOpenPlacement =
 
 /** Honor/refuse explicit captured targets; automatic links rank around source’s current group. */
 export function resolveEditorLinkOpenPlacement(
-  state: LinkPlacementState,
+  state: LinkPlacementState & {
+    settings?: Partial<Pick<GlobalSettings, 'openFileLinksPlacement'>> | null
+  },
   worktreeId: string,
   intent: EditorOpenLinkIntent,
   fileId: string,
@@ -139,27 +143,31 @@ export function resolveEditorLinkOpenPlacement(
   if (!layout || !source || (source.executionHostId ?? null) !== intent.hostId) {
     return { kind: 'default' }
   }
-  const groupId = pickAdjacentEditorOpenGroupId({
+  const contentType = editorTabContentTypeForMode(mode)
+  const showsFile = (id: string | null): boolean =>
+    tabs.some(
+      (tab) => tab.groupId === id && tab.entityId === fileId && tab.contentType === contentType
+    )
+  const adjacentGroupId = pickAdjacentEditorOpenGroupId({
     layout,
     groups: state.groupsByWorktree?.[worktreeId] ?? [],
     tabs,
     sourceGroupId: source.groupId,
     fileId,
-    contentType: editorTabContentTypeForMode(mode)
+    contentType
   })
-  if (
-    groupId === source.groupId &&
-    !tabs.some(
-      (tab) =>
-        tab.groupId === groupId &&
-        tab.entityId === fileId &&
-        tab.contentType === editorTabContentTypeForMode(mode)
-    )
-  ) {
+  const inSourceGroup = opensFileLinksAsTab(state.settings)
+  // Why: Tab still reuses a view of the file but never joins a neighbor only because it shows an editor.
+  const groupId =
+    inSourceGroup && adjacentGroupId && !showsFile(adjacentGroupId)
+      ? source.groupId
+      : adjacentGroupId
+  if (groupId === source.groupId && !showsFile(groupId)) {
     const placement = resolveLinkOpenSidePlacement({
       layout,
       groups: state.groupsByWorktree?.[worktreeId] ?? [],
-      sourceGroupId: source.groupId
+      sourceGroupId: source.groupId,
+      inSourceGroup
     })
     if (placement && 'split' in placement) {
       return { kind: 'split', split: placement.split }
