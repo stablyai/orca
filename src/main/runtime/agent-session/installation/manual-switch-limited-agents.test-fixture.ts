@@ -33,7 +33,7 @@ export function setup(auto: boolean) {
   const usage = new RateLimitService()
   vi.spyOn(runtime, 'getUsageRateLimits').mockReturnValue(usage)
   vi.spyOn(usage, 'cachedAccountUsage').mockReturnValue(observations('codex'))
-  const switched = runtime.getAutomaticSwitchRuntime()
+  const switched = runtime.parts.usageLimits.getAutomaticSwitchRuntime()
   const terminal = switched.adapters.get('codex')!.terminal!
   const panes: AutomaticSwitchTerminalPane[] = ['one', 'two', 'wsl', 'unknown', 'busy'].map(
     (id) => ({
@@ -62,7 +62,7 @@ export function setup(auto: boolean) {
       }
     })
   )
-  switched.paneMover = createUnsentTextPaneMover(runtime, () => null, {
+  switched.paneMover = createUnsentTextPaneMover(runtime.parts.input, () => null, {
     isSwitchingEnabled: () => auto,
     phaseOf,
     restartRefusalBeforeStop: () => null,

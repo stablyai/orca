@@ -1,4 +1,4 @@
-import { checkpointTerminalPaneAccounts } from '../../../runtime/terminal/identity/terminal-pane-account-registry'
+import { checkpointTerminalPaneAccounts } from '../../../pty/pane/terminal-pane-account-registry'
 import { bindDeferredDaemonPreview } from './daemon-deferred-preview'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import { hasInProcessTerminalSessions } from '../../../providers/pty/kill-all'

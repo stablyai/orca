@@ -64,7 +64,7 @@ async function question({ settings, runtime }: ReturnType<typeof setup>, count: 
 
 it('reports both refused restarts after a confirmed terminal batch', async () => {
   const fixture = setup(false)
-  fixture.runtime.getAutomaticSwitchRuntime().paneMover = new AutomaticPaneMover({
+  fixture.runtime.parts.usageLimits.getAutomaticSwitchRuntime().paneMover = new AutomaticPaneMover({
     isSwitchingEnabled: () => false,
     phaseOf: () => 'done',
     restartRefusalBeforeStop: () => null,
@@ -100,7 +100,7 @@ it('tells a stopped session from one that stayed and one it cannot vouch for', (
 it('reports a terminal whose restart failed after its agent was stopped', async () => {
   const fixture = setup(false)
   const { runtime, panes } = fixture
-  runtime.getAutomaticSwitchRuntime().paneMover = new AutomaticPaneMover({
+  runtime.parts.usageLimits.getAutomaticSwitchRuntime().paneMover = new AutomaticPaneMover({
     isSwitchingEnabled: () => false,
     phaseOf: () => 'done',
     restartRefusalBeforeStop: () => null,
@@ -135,19 +135,21 @@ it('reports a terminal stopped just before another account was selected', async 
   })
   vi.mocked(runtime.agentTransitions.phaseOf).mockReturnValue('done')
   vi.mocked(runtime.agentTransitions.latestRow).mockReturnValue(null)
-  vi.spyOn(runtime, 'manualPaneRestartRefusal').mockResolvedValue(null)
-  vi.spyOn(runtime, 'restartAgentPaneInPlace').mockImplementation(async (_id, args) => {
-    args.manualMove!.stopBegan = true
-    panes.length = 0
-    terminal.hostAccount = () => 'c'
-    return { ok: false, reason: 'create_failed' }
-  })
-  runtime.getAutomaticSwitchRuntime().paneMover = new AutomaticPaneMover({
+  vi.spyOn(runtime.parts.restarts, 'manualPaneRestartRefusal').mockResolvedValue(null)
+  vi.spyOn(runtime.parts.restarts, 'restartAgentPaneInPlace').mockImplementation(
+    async (_id, args) => {
+      args.manualMove!.stopBegan = true
+      panes.length = 0
+      terminal.hostAccount = () => 'c'
+      return { ok: false, reason: 'create_failed' }
+    }
+  )
+  runtime.parts.usageLimits.getAutomaticSwitchRuntime().paneMover = new AutomaticPaneMover({
     isSwitchingEnabled: () => false,
     phaseOf: () => 'done',
-    capturePaneRestartWorker: (pane) => runtime.capturePaneRestartWorker(pane),
+    capturePaneRestartWorker: (pane) => runtime.parts.recovery.capturePaneRestartWorker(pane),
     restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: runtime.restartAgentPaneInPlace
+    restartAgentPaneInPlace: runtime.parts.restarts.restartAgentPaneInPlace
   })
   const answer = await question(fixture, 1)
   expect(await answer()).toEqual({ action: 'admitted' })
@@ -165,8 +167,10 @@ it.each([true, false])(
   async (confirmed) => {
     const fixture = setup(!confirmed)
     const { runtime, sent } = fixture
-    vi.spyOn(runtime, 'composerHoldsUnsentText').mockImplementation((id) => id === 'one')
-    vi.spyOn(runtime, 'readUnsentText').mockResolvedValue(true)
+    vi.spyOn(runtime.parts.input, 'composerHoldsUnsentText').mockImplementation(
+      (id) => id === 'one'
+    )
+    vi.spyOn(runtime.parts.input, 'readUnsentText').mockResolvedValue(true)
     if (confirmed) {
       const answer = await question(fixture, 2)
       expect(await answer()).toEqual({ action: 'admitted' })
@@ -174,8 +178,8 @@ it.each([true, false])(
     } else {
       await usageLimitedAgents(runtime, { provider: 'codex', accountId: 'b' }, { switchedAt: 200 })
       expect(sent).toEqual([])
-      vi.mocked(runtime.composerHoldsUnsentText).mockReturnValue(false)
-      vi.mocked(runtime.readUnsentText).mockResolvedValue(false)
+      vi.mocked(runtime.parts.input.composerHoldsUnsentText).mockReturnValue(false)
+      vi.mocked(runtime.parts.input.readUnsentText).mockResolvedValue(false)
       await usageLimitedAgents(runtime, { provider: 'codex', accountId: 'b' }, { switchedAt: 200 })
       expect(sent).toEqual(['one/one/Continue', 'two/two/Continue'])
     }
@@ -238,12 +242,12 @@ it.each([
     const phaseOf = (key: string) => (working.has(key) ? ('working' as const) : ('done' as const))
     vi.mocked(runtime.agentTransitions.phaseOf).mockImplementation(phaseOf)
     vi.mocked(runtime.agentTransitions.latestRow).mockReturnValue(null)
-    vi.spyOn(runtime, 'manualPaneRestartRefusal').mockResolvedValue(null)
+    vi.spyOn(runtime.parts.restarts, 'manualPaneRestartRefusal').mockResolvedValue(null)
     const gate = Promise.withResolvers<void>()
     const starts: string[] = []
     const continued: string[] = []
     const followup = Promise.withResolvers<void>()
-    const restart: typeof runtime.restartAgentPaneInPlace = async (id, args) => {
+    const restart: typeof runtime.parts.restarts.restartAgentPaneInPlace = async (id, args) => {
       starts.push(
         `${id}:${args.manualMove ? (args.manualMove.busy ? 'continue' : 'idle') : args.followupPrompt ? 'limit' : 'missing'}`
       )
@@ -260,12 +264,12 @@ it.each([
       }
       return { ok: true, ptyId: `new-${id}`, followupAccepted: Promise.resolve(true) }
     }
-    vi.spyOn(runtime, 'restartAgentPaneInPlace').mockImplementation(restart)
-    runtime.getAutomaticSwitchRuntime().paneMover = new AutomaticPaneMover({
+    vi.spyOn(runtime.parts.restarts, 'restartAgentPaneInPlace').mockImplementation(restart)
+    runtime.parts.usageLimits.getAutomaticSwitchRuntime().paneMover = new AutomaticPaneMover({
       isSwitchingEnabled: () => fixture.settings.automaticAccountSwitching,
       continuesAfterUsageLimit: () => true,
       phaseOf,
-      capturePaneRestartWorker: (pane) => runtime.capturePaneRestartWorker(pane),
+      capturePaneRestartWorker: (pane) => runtime.parts.recovery.capturePaneRestartWorker(pane),
       restartRefusalBeforeStop: () => null,
       restartAgentPaneInPlace: restart
     })
@@ -290,7 +294,7 @@ it.each([
         : null
     )
     fixture.terminal.warm = async () => true
-    runtime.reconcileHydratedTerminalLimit(panes[11].paneKey)
+    runtime.parts.usageLimits.reconcileHydratedTerminalLimit(panes[11].paneKey)
     fixture.settings.automaticAccountSwitching = enabled
     gate.resolve()
     await vi.waitFor(() => expect(starts).toHaveLength(12))

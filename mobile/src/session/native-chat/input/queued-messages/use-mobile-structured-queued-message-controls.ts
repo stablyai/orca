@@ -36,6 +36,7 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileStructuredQueuedEdit } from './use-mobile-structured-queued-edit'
 import { useQueuedCommandStop, type CommandStopSource } from './use-mobile-queued-command-stop'
 import { useMobileWaitingAgentMailArrivalAnnouncement } from '../../transcript/agent-messages/use-mobile-waiting-agent-mail-arrival-announcement'
+import type { KeptChat } from '../../../../../../src/shared/agent-session/view/kept-chat-account-hooks'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
 import { clearAllTakes } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import {
@@ -65,6 +66,8 @@ export type MobileStructuredQueuedMessageControls = {
   sessionKey: string
   /** The host still holds this message as a card. */
   holds: (messageId: string) => boolean
+  /** Set while the chat's own account decides whether these messages go. */
+  kept?: KeptChat
 }
 
 const NO_ROWS: readonly NativeChatMessage[] = []

@@ -26,6 +26,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { hasWaitingBotAvatar } from './avatars/bot-avatar-uploads'
 import { groupRead } from './bot-group-operations'
 import { hostBotsKey, readHostBots } from './core/host-bots-read'
+import { relayedGroupRoster } from './relayed-group-roster'
 import type { BotGroupRoomPlace } from './bot-group-room-host'
 import type { PhoneBot } from './core/host-bots-operations'
 import { startHostBotRefresh } from './core/host-bot-refresh'
@@ -73,11 +74,6 @@ function bumpEach(
     next[id] = (next[id] ?? 0) + 1
   })
   return next
-}
-
-function memberLeft(previous: BotGroupTranscript, page: BotGroupTranscript): boolean {
-  const remaining = new Set(page.group.members.map((member) => member.botId))
-  return previous.group.members.some((member) => !remaining.has(member.botId))
 }
 
 type RoomTranscript = { threadId: string | undefined; data: BotGroupTranscript | null }
@@ -143,9 +139,15 @@ export function useMobileBotGroupTranscript(
     let closed = false
     const readRoom: ReadRoom = async (query) =>
       groupRead.interpret(await groupRead.request(client, { groupId, threadId, ...query }))
+    const relay = relayed ? relayedGroupRoster(client, hostKey, roomData(), setBots) : undefined
     earlier.current = earlierBotGroupPage(
       readRoom,
-      apply,
+      (action) => {
+        if (action.kind === 'earlier') {
+          relay?.earlier(roomData(), action.page)
+        }
+        apply(action)
+      },
       (error) => setError(String(error)),
       () => !closed
     )
@@ -153,7 +155,6 @@ export function useMobileBotGroupTranscript(
     let pendingRoster = false
     let pendingRead = false
     let rosterLoaded = false
-    let loadedBotIds: ReadonlySet<string> = new Set()
     let lastPageJson = ''
     const runRead = (includeRoster: boolean): void => {
       if (reading) {
@@ -164,8 +165,11 @@ export function useMobileBotGroupTranscript(
       reading = true
       const fetchRoster = includeRoster || !rosterLoaded
       if (fetchRoster) {
-        // Until this read lands, so one that fails is tried again by the next refresh.
+        relay?.cancel()
+        // A failed required read still retries on the next refresh.
         rosterLoaded = false
+      } else {
+        relay?.check()
       }
       const previous = roomData()
       void Promise.all([
@@ -184,15 +188,9 @@ export function useMobileBotGroupTranscript(
           lastPageJson = pageJson
           if (botsRead?.kind === 'bots') {
             rosterLoaded = true
-            loadedBotIds = new Set(botsRead.bots.map((bot) => bot.id))
             setBots(botsRead.bots)
-          } else if (
-            relayed &&
-            !fetchRoster &&
-            (page.group.members.some((member) => !loadedBotIds.has(member.botId)) ||
-              (changed && previous && memberLeft(previous, page)))
-          ) {
-            // A departing member may have been deleted on the server, leaving old replies with a stale folder.
+          }
+          if (relay?.needsRefresh(page, changed, previous, botsRead, roomData())) {
             pendingRead = true
             pendingRoster = true
           }
@@ -261,6 +259,7 @@ export function useMobileBotGroupTranscript(
     })
     return () => {
       closed = true
+      relay?.cancel()
       earlier.current = null
       refreshRef.current = () => {}
       stop()

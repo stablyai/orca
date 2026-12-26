@@ -183,8 +183,9 @@ export function wireStructuredAgentSessionQueuedMessages(
     },
     queuedMessageSend: (
       caller: StructuredAgentSessionCaller,
-      params: Parameters<typeof sendQueuedStructuredAgentMessage>[2]
-    ) => sendQueuedStructuredAgentMessage(context(), caller, params),
+      params: Parameters<typeof sendQueuedStructuredAgentMessage>[2],
+      bindAccount?: Parameters<typeof sendQueuedStructuredAgentMessage>[3]
+    ) => sendQueuedStructuredAgentMessage(context(), caller, params, bindAccount),
     queuedMessagesSendAll: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof sendAllQueuedStructuredAgentMessages>[2]

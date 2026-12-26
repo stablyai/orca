@@ -124,7 +124,7 @@ export async function updateRuntimeAutomations(
   }
   const written = valid.length > 0 ? store.updateAutomations(valid) : []
   if (written.some((result) => 'automation' in result)) {
-    await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
   }
   let cursor = 0
   return slots.map((slot) => (slot.kind === 'error' ? slot.result : written[cursor++]))
