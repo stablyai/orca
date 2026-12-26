@@ -9,18 +9,33 @@ The folders match upstream's, so its diffs line up:
 | ------------------------------------------------- | --------------------------------------------- |
 | `src/`, `typings/`, `css/`                        | `@xterm/xterm`                                |
 | `headless/`                                       | `@xterm/headless`, built from the same `src/` |
-| `addons/addon-{webgl,search,serialize,image}`     | the addons Orca changes                       |
+| `addons/addon-*/`                                 | one package per addon                         |
 | `variants/`, `scripts/`, `tests/`, `*.config.mts` | Orca's build, upstream merge and test setup   |
 
-The fit, ligatures, unicode11 and web-links addons still come from npm. The mobile app has its own npm copy and patch
-under `mobile/patches`.
+Each package is a pnpm workspace member, and the root `package.json` links to it with `workspace:*`. The mobile app has
+its own npm copy and patch under `mobile/patches`.
+
+## Commands
+
+Run these from the repo root:
+
+| Command                                | What it does                                                    |
+| -------------------------------------- | --------------------------------------------------------------- |
+| `pnpm xterm build`                     | Builds every package, or restores the build from the cache      |
+| `pnpm xterm test`                      | Runs xterm's unit tests                                         |
+| `pnpm xterm upstream [--diff]`         | Shows new upstream commits, likely conflicts and Orca's changes |
+| `pnpm xterm merge-upstream [<commit>]` | Merges upstream, by default the commit of the newest release    |
+| `pnpm xterm check:upstream-build`      | Checks that our tools reproduce xterm's published bundles       |
 
 ## Changing xterm
 
 1. Edit the source. Mark a changed test or a surprising line with an `// Orca:` comment.
-2. `pnpm build:packages` rebuilds what changed. `pnpm dev`, `pnpm test` and the build scripts run it first. Restart
-   `pnpm dev` after an edit here.
-3. `pnpm --dir src/packages/xterm test` runs xterm's unit tests.
+2. `pnpm dev` and `pnpm dev:web` rebuild xterm and reload the page when a file here changes. The terminal daemon
+   keeps the `@xterm/headless` it started with, and it can outlive `pnpm dev`.
+3. `pnpm xterm test`.
+
+Do not add a pnpm patch for these packages. `pnpm install` stops with a message if there is one
+(`config/pnpmfile.cjs`).
 
 Upstream's code style stays as it is, so Orca's linters and formatter skip `src/`, `addons/` and `typings/`.
 
@@ -37,17 +52,17 @@ If an edit makes a patch fail to apply, the build stops and names it. Fix the pa
 
 ## Merging upstream
 
-```sh
-pnpm --dir src/packages/xterm merge-upstream <full commit hash>
-```
+1. `pnpm xterm upstream` shows what is new and which files would conflict. It changes nothing.
+2. `pnpm xterm merge-upstream` makes a three-way merge of every vendored file, then updates `upstream.json` and the
+   package versions. It needs a clean `src/packages/xterm`.
+3. Resolve any conflicts it lists.
+4. Run `pnpm install`, `pnpm xterm check:upstream-build` and `pnpm xterm test`.
 
-It makes a three-way merge of every vendored file, updates `upstream.json` and lists conflicts. Then:
-
-1. Resolve the conflicts.
-2. Set each `package.json` version to the npm release built from that commit.
-3. Update the four npm addons in the root `package.json` to match.
-4. Run `check:upstream-build` and `test` in this folder.
+The default is the newest npm release, not the newest commit, because `check:upstream-build` compares with published
+files.
 
 `check:upstream-build` builds the untouched upstream commit with Orca's tools and compares the result with the bundles
 xterm published. CI runs it on every change here, so a compiler or minifier update cannot change the output unnoticed.
 `terser` is pinned in `pnpm-workspace.yaml` for this reason.
+
+The ligatures test in `src/fontLigatures/` is not run here, because it needs 800 KB of sample fonts we did not copy.

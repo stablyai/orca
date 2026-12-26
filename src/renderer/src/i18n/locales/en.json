@@ -29907,7 +29907,9 @@
       "openSome": "Open {{n}}",
       "open": "Open",
       "later": "Later",
-      "hide": "Don’t show again"
+      "hide": "Don’t show again",
+      "handedOver_one": "{{count}} edit is now in its own workspace on the WSL host. If you don’t see it there, restart Orca.",
+      "handedOver_other": "{{count}} edits are now in their own workspace on the WSL host. If you don’t see them there, restart Orca."
     },
     "typingLock": {
       "title": "Finishing the project move…",
