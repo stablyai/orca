@@ -54,7 +54,8 @@ function lastWords(output: string): string {
 /**
  * Starts a session on `goal` and resolves with its id. Claude Code only does this in a terminal, so
  * it gets one that nobody sees. It also only takes the goal as an argument, so until the command
- * ends, other accounts on this machine could read it from the process list.
+ * ends, other accounts on this machine could read it from the process list: the first message, and
+ * after a switch from the local agent the conversation that came along.
  *
  * A start that ends any other way is never repeated: the session may exist although its address was
  * not read.

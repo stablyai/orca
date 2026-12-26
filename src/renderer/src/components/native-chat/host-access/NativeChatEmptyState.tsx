@@ -159,11 +159,18 @@ function emptyStateCopy(
           NATIVE_CHAT_EMPTY_STATE_COPY.empty.title,
           { value0: agentName }
         ),
-        subtitle: t(
-          'components.native-chat.state.empty.subtitle',
-          NATIVE_CHAT_EMPTY_STATE_COPY.empty.subtitle,
-          { value0: agentName }
-        )
+        subtitle:
+          agent === 'codex-cloud'
+            ? t(
+                'components.native-chat.state.empty.readOnlySubtitle',
+                NATIVE_CHAT_EMPTY_STATE_COPY.empty.readOnlySubtitle,
+                { value0: agentName }
+              )
+            : t(
+                'components.native-chat.state.empty.subtitle',
+                NATIVE_CHAT_EMPTY_STATE_COPY.empty.subtitle,
+                { value0: agentName }
+              )
       }
     }
   }

@@ -9,7 +9,9 @@ export const NATIVE_CHAT_EMPTY_STATE_COPY = {
   },
   empty: {
     title: 'Start a chat with {{value0}}',
-    subtitle: 'Ask {{value0}} to inspect code, explain output, or make a change.'
+    subtitle: 'Ask {{value0}} to inspect code, explain output, or make a change.',
+    /** For an agent that can't change files. */
+    readOnlySubtitle: 'Ask {{value0}} to inspect code or explain output.'
   },
   /** A chat whose conversation the host has not found: new, or not reported by the agent. */
   notFound: {
@@ -25,4 +27,4 @@ export const NATIVE_CHAT_EMPTY_STATE_COPY = {
     title: 'No conversation here',
     subtitle: 'This terminal is not running a recognized coding agent.'
   }
-} as const satisfies Record<string, NativeChatEmptyStateCopy>
+} as const satisfies Record<string, NativeChatEmptyStateCopy & { readOnlySubtitle?: string }>

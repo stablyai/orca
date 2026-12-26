@@ -24006,7 +24006,8 @@
         },
         "empty": {
           "title": "Chat mit {{value0}} starten",
-          "subtitle": "{{value0}} bitten, Code zu prüfen, Ausgaben zu erklären oder eine Änderung vorzunehmen."
+          "subtitle": "{{value0}} bitten, Code zu prüfen, Ausgaben zu erklären oder eine Änderung vorzunehmen.",
+          "readOnlySubtitle": "{{value0}} bitten, Code zu prüfen oder Ausgaben zu erklären."
         }
       },
       "stop": "Agenten stoppen",

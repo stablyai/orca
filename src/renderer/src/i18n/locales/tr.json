@@ -23911,7 +23911,8 @@
         },
         "empty": {
           "title": "{{value0}} ile bir sohbet başlatın",
-          "subtitle": "{{value0}} ajanından kodu incelemesini, çıktıyı açıklamasını veya bir değişiklik yapmasını isteyin."
+          "subtitle": "{{value0}} ajanından kodu incelemesini, çıktıyı açıklamasını veya bir değişiklik yapmasını isteyin.",
+          "readOnlySubtitle": "{{value0}} ajanından kodu incelemesini veya çıktıyı açıklamasını isteyin."
         }
       },
       "stop": "Ajanı durdur",

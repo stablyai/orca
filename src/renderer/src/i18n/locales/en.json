@@ -24058,7 +24058,8 @@
         },
         "empty": {
           "title": "Start a chat with {{value0}}",
-          "subtitle": "Ask {{value0}} to inspect code, explain output, or make a change."
+          "subtitle": "Ask {{value0}} to inspect code, explain output, or make a change.",
+          "readOnlySubtitle": "Ask {{value0}} to inspect code or explain output."
         }
       },
       "stop": "Stop the agent",

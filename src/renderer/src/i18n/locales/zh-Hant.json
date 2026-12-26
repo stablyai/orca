@@ -23999,7 +23999,8 @@
         },
         "empty": {
           "title": "開始與 {{value0}} 聊天",
-          "subtitle": "讓 {{value0}} 檢查程式碼、解釋輸出或進行修改。"
+          "subtitle": "讓 {{value0}} 檢查程式碼、解釋輸出或進行修改。",
+          "readOnlySubtitle": "讓 {{value0}} 檢查程式碼或解釋輸出。"
         }
       },
       "stop": "停止代理程式",

@@ -23659,7 +23659,8 @@
         },
         "empty": {
           "title": "Démarrer un chat avec {{value0}}",
-          "subtitle": "Demandez à {{value0}} d'inspecter du code, d'expliquer une sortie ou de faire une modification."
+          "subtitle": "Demandez à {{value0}} d'inspecter du code, d'expliquer une sortie ou de faire une modification.",
+          "readOnlySubtitle": "Demandez à {{value0}} d'inspecter du code ou d'expliquer une sortie."
         }
       },
       "stop": "Arrêter l'agent",

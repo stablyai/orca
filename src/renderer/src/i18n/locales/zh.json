@@ -22642,7 +22642,8 @@
         },
         "empty": {
           "title": "开始与 {{value0}} 聊天",
-          "subtitle": "让 {{value0}} 检查代码、解释输出或进行修改"
+          "subtitle": "让 {{value0}} 检查代码、解释输出或进行修改",
+          "readOnlySubtitle": "让 {{value0}} 检查代码或解释输出"
         }
       },
       "stop": "停止智能体",

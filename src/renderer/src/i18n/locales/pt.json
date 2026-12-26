@@ -24907,7 +24907,8 @@
         },
         "empty": {
           "title": "Inicie um chat com {{value0}}",
-          "subtitle": "Peça a {{value0}} para inspecionar código, explicar a saída ou fazer uma alteração."
+          "subtitle": "Peça a {{value0}} para inspecionar código, explicar a saída ou fazer uma alteração.",
+          "readOnlySubtitle": "Peça a {{value0}} para inspecionar código ou explicar a saída."
         }
       },
       "stop": "Parar o agente",

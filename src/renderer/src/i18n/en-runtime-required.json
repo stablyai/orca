@@ -2933,6 +2933,7 @@
       },
       "state": {
         "empty": {
+          "readOnlySubtitle": "Ask {{value0}} to inspect code or explain output.",
           "subtitle": "Ask {{value0}} to inspect code, explain output, or make a change.",
           "title": "Start a chat with {{value0}}"
         },

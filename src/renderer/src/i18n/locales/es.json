@@ -23002,7 +23002,8 @@
         },
         "empty": {
           "title": "Iniciar un chat con {{value0}}",
-          "subtitle": "Pídale a {{value0}} que inspeccione el código, explique el resultado o realice un cambio."
+          "subtitle": "Pídale a {{value0}} que inspeccione el código, explique el resultado o realice un cambio.",
+          "readOnlySubtitle": "Pídale a {{value0}} que inspeccione el código o explique el resultado."
         }
       },
       "stop": "Detener el agente",
