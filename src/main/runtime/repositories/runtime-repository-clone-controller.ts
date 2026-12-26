@@ -12,6 +12,7 @@ import type {
   CloneTargetArgs,
   CloneTargetCheck
 } from '../../../shared/git/clone/clone-target-check'
+import { admitClonePath } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
 import { ensureDirectory } from '../../filesystem/ensure-directory'
@@ -107,7 +108,8 @@ export class RuntimeRepositoryCloneController {
     displayName?: string,
     cancellation?: CloneCancellation
   ): Promise<Repo> {
-    if (!this.deps.getStore()) {
+    const store = this.deps.getStore()
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     const trimmedDestination = withoutWin32Namespace(destination.trim())
@@ -120,12 +122,13 @@ export class RuntimeRepositoryCloneController {
         import('../../git/repositories/cloning/clone-path-lock')
       ])
     const trimmedUrl = cloneUrlFromGitHubPage(url.trim())
-    const clonePath = deriveValidatedClonePath({
+    const requestedClonePath = deriveValidatedClonePath({
       url: trimmedUrl,
       destination: trimmedDestination,
       folderName
     })
     await refuseWslHostWindowsDrivePath(trimmedDestination)
+    const clonePath = await admitClonePath(store, requestedClonePath)
     return runWithResolvedClonePathLock(
       clonePath,
       async ({ resolvedDestination, resolvedClonePath }) => {

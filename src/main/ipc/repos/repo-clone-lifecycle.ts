@@ -34,6 +34,7 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
+import { admitClonePath } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
@@ -92,7 +93,7 @@ export function registerRepoCloneHandlers(
 
   ipc.handle('repos:clone', async (event, requested: RepoCloneArgs): Promise<Repo> => {
     const args = { ...requested, url: cloneUrlFromGitHubPage(requested.url) }
-    const clonePath = deriveValidatedClonePath(args)
+    const clonePath = await admitClonePath(store, deriveValidatedClonePath(args))
     // Register before canonicalization and lock wait so Cancel can abort at any pre-spawn point.
     const pendingController = new AbortController()
     addPendingDesktopCloneController(pendingController)

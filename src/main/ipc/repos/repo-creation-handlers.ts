@@ -33,6 +33,7 @@ import { addLocalRepoFromPath } from './local-repo-registration'
 import { restoreOrphanedChats } from '../../runtime/repositories/orphaned-chat-restore'
 import { initializeCreatedGitRepo } from '../../runtime/repositories/repository-git-init'
 import { getDefaultCreateProjectParent } from '../../runtime/repositories/default-create-project-parent'
+import { admitProjectFolder } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { withoutWin32Namespace } from '../../runtime/repositories/win32-namespaced-project-path'
 
 const GIT_AVAILABILITY_TIMEOUT_MS = 1500
@@ -87,7 +88,7 @@ export function registerRepoCreationHandlers(
       args: { parentPath: string; name: string; kind: 'git' | 'folder' }
     ): Promise<{ repo: Repo } | RepoCreateFailure> => {
       const name = args.name?.trim() ?? ''
-      const parentPath = withoutWin32Namespace(args.parentPath?.trim() ?? '')
+      let parentPath = withoutWin32Namespace(args.parentPath?.trim() ?? '')
       // Untrusted IPC kinds must not skip Git initialization yet persist as Git projects.
       const repoKind: 'git' | 'folder' = args.kind === 'folder' ? 'folder' : 'git'
 
@@ -106,6 +107,11 @@ export function registerRepoCreationHandlers(
         return repoCreateFailure('parentNotAbsolute')
       }
 
+      try {
+        parentPath = (await admitProjectFolder(store, parentPath, name)).folder
+      } catch (err) {
+        return { error: errorMessage(err) }
+      }
       const targetPath = join(parentPath, name)
       let targetPathKeys = await getSavedProjectPathKeys(targetPath)
       // This creates a folder on this machine, so a remote project at the same path is not it.

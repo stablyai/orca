@@ -1,0 +1,64 @@
+import type * as FsPromises from 'node:fs/promises'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+// The Windows drive folder these adds reach through a distro.
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof FsPromises>()
+  return {
+    ...fs,
+    stat: (path: string) => fs.stat(path === 'C:\\src\\app' ? process.cwd() : path)
+  }
+})
+
+import { Store } from '../../persistence/loading-store/store'
+import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
+import {
+  noteWslBridgeOffline,
+  resetWslBridgeOfflineForTests
+} from '../../wsl/host-lifecycle/wsl-bridge-offline'
+import { addLocalRepoFromPath } from './local-repo-registration'
+
+const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+const DISTRO_FOLDER = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app'
+
+beforeEach(() => {
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+})
+afterEach(() => {
+  Object.defineProperty(process, 'platform', platform)
+  resetWslBridgeOfflineForTests()
+  closeTestStores()
+})
+
+it('saves a distro folder only while the bridge is online, and still finds it afterwards', async () => {
+  const store = createSqliteTestStore(Store)
+  noteWslBridgeOffline(true)
+  expect(await addLocalRepoFromPath(store, DISTRO_FOLDER, 'folder')).toEqual({
+    error:
+      "Orca can't add projects in WSL distro 'Ubuntu' from Windows anymore. Add /home/dev/app on the Ubuntu host instead. No Ubuntu host yet? In Orca on the Windows PC, choose Add Project and pick this folder."
+  })
+  expect(store.getRepos()).toEqual([])
+
+  noteWslBridgeOffline(false)
+  await addLocalRepoFromPath(store, DISTRO_FOLDER, 'folder')
+  noteWslBridgeOffline(true)
+  expect(await addLocalRepoFromPath(store, DISTRO_FOLDER, 'folder')).toMatchObject({
+    alreadyExisted: true,
+    repo: { path: DISTRO_FOLDER }
+  })
+})
+
+it('saves a Windows folder picked through any distro once, at its drive path', async () => {
+  const store = createSqliteTestStore(Store)
+  noteWslBridgeOffline(true)
+  for (const distro of ['Ubuntu', 'Debian']) {
+    await addLocalRepoFromPath(store, `\\\\wsl.localhost\\${distro}\\mnt\\c\\src\\app`, 'folder')
+  }
+  expect(store.getRepos().map((repo) => repo.path)).toEqual(['C:\\src\\app'])
+  expect(
+    await addLocalRepoFromPath(store, '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\gone', 'folder')
+  ).toEqual({
+    error:
+      "Orca can't open Windows folders through WSL distro 'Ubuntu' anymore. Add C:\\gone instead."
+  })
+})
