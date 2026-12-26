@@ -554,6 +554,9 @@ importers:
       mdast-util-gfm:
         specifier: ^3.1.0
         version: 3.1.0(supports-color@7.2.0)
+      micromark-core-commonmark:
+        specifier: ^2.0.3
+        version: 2.0.3(patch_hash=f1ace51341915ceaeb035bcaf86df28bc7ce1f673ed270c5b3aea8e61e2edcbf)
       micromark-extension-gfm:
         specifier: ^3.0.0
         version: 3.0.0

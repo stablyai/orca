@@ -14193,9 +14193,15 @@
                 "line": {
                   "total": {
                     "chip": {
-                      "daa8e8e59b": "{{value0}} linhas adicionadas, {{value1}} linhas excluídas",
                       "8a9b97b666": "{{value0}} linhas adicionadas",
                       "52c366d88d": "{{value0}} linhas excluídas",
+                      "additions_one": "{{count}} adição",
+                      "additions_other": "{{count}} adições",
+                      "additions_many": "{{count}} adições",
+                      "deletions_one": "{{count}} exclusão",
+                      "deletions_other": "{{count}} exclusões",
+                      "deletions_many": "{{count}} exclusões",
+                      "countsJoin": "{{value0}}, {{value1}}",
                       "4c1f70ba92": "{{value0}} — código de teste: {{value1}} linhas adicionadas, {{value2}} linhas excluídas",
                       "6b2d0f14a7": "Testes",
                       "9e4a3c5081": "Não teste",
@@ -15826,11 +15832,7 @@
           "55f75628c0": "As pastas de projeto no disco não são excluídas.",
           "removeContainedProjects_one": "Remover {{count}} projeto contido no grupo",
           "removeContainedProjects_other": "Remover {{count}} projetos contidos no grupo",
-          "removeContainedProjects_many": "Remover {{count}} projetos contidos no grupo",
-          "deleteGroupDescription": "Excluir <name>{{name}}</name>.",
-          "moreProjects_one": "+{{count}} a mais",
-          "moreProjects_other": "+{{count}} a mais",
-          "moreProjects_many": "+{{count}} a mais"
+          "removeContainedProjects_many": "Remover {{count}} projetos contidos no grupo"
         },
         "HostSectionHeaderMenu": {
           "5b8b4b6a01": "Atualização do servidor necessária",
