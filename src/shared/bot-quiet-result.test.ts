@@ -114,6 +114,8 @@ it.each([
   ['<!DOCTYPE\n# H\n    NO_REPLY', '<!DOCTYPE\n# H'],
   ['<!DOCTYPE\nx\n> # H\n>\n    NO_REPLY', '<!DOCTYPE\nx\n> # H\n>\n    NO_REPLY'],
   ['<?x?>\n    NO_REPLY', '<?x?>\n    NO_REPLY'],
+  ['~~~\nx\n~~~`\t\nDone.NO_REPLY', '~~~\nx\n~~~`\t\nDone.NO_REPLY'],
+  ['```\nx\n```~\nDone.NO_REPLY', '```\nx\n```~\nDone.NO_REPLY'],
   ['~~~\nx\n~~~\t\nDone.NO_REPLY', '~~~\nx\n~~~\t\nDone.'],
   ['<!-- a\n\n    NO_REPLY', '<!-- a'],
   ['<div>\n> # Intro\n    NO_REPLY', '<div>\n> # Intro'],

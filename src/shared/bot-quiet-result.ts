@@ -188,10 +188,11 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
     continuation: boolean,
     list: 'item' | 'ordinal' | null
   ): RegExp | undefined => {
-    // Chat accepts tabs after a closing fence. The rich editor's shared tracker expects spaces.
-    const delimiter = fences.consume(
-      fences.insideFence && content.includes('\t') ? content.replaceAll('\t', ' ') : content
-    )
+    // Chat accepts trailing tabs but, unlike marked, rejects mixed backtick and tilde runs.
+    const fenceLine = fences.insideFence
+      ? (/^(`{3,}|~{3,})[ \t]*$/.exec(content)?.[1] ?? '')
+      : content
+    const delimiter = fences.consume(fenceLine)
     // A setext underline belongs to the same quote as its title. Keep the
     // prefix on fences so a quoted opener cannot swallow unquoted lines.
     const { depth, rest } = splitBlockquotePrefix(content)
