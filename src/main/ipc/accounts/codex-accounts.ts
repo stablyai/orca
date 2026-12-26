@@ -72,19 +72,11 @@ export function registerCodexAccountHandlers(
   ipc.handle(
     'codexAccounts:select',
     (_event, args: { accountId: string | null } & CodexAccountSelectionTarget) => {
-      if (!args.runtime) {
-        // Legacy renderers omit runtime; infer it from the account so valid WSL selection still works.
-        return desktopSelection(
-          codexAccounts.selectAccount(args.accountId),
-          args.accountId,
-          'desktop'
-        )
-      }
-      return desktopSelection(
-        codexAccounts.selectAccountForTarget(args.accountId, args),
-        args.accountId,
-        args.runtime === 'host' ? 'desktop' : undefined
-      )
+      const { accountId, runtime } = args
+      const selection = runtime
+        ? codexAccounts.selectAccountForTarget(accountId, args)
+        : codexAccounts.selectAccount(accountId)
+      return desktopSelection(selection, accountId, runtime === 'wsl' ? undefined : 'desktop')
     }
   )
 }

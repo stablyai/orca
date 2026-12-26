@@ -1,11 +1,8 @@
 import { isDeepStrictEqual } from 'node:util'
 import { savedCodexUser } from '../../../codex-accounts/credentials/saved-codex-user'
 import { codexUsesHostCredentials } from '../../../codex/structured/launch/codex-configured-launch-defaults'
-import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
-import {
-  codexAuthIdentityCurrent,
-  codexReplayAuthEpochForHome
-} from '../../../codex/structured/launch/codex-auth-epoch'
+import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
+import * as auth from '../../../codex/structured/launch/codex-auth-epoch'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import { randomUUID } from 'node:crypto'
 import type { OrcaRuntimeService as Runtime } from '../../orca-runtime'
@@ -45,7 +42,7 @@ export function capturePick(
   const home =
     provider === 'codex' &&
     (target && 'managedHomePath' in target ? target.managedHomePath : getSystemCodexHomePath())
-  const epoch = home ? codexReplayAuthEpochForHome(home) : 0
+  const epoch = home ? auth.codexReplayAuthEpochForHome(home) : 0
   const available = new Set(
     (roster ?? []).filter((a) => a.signedOutAt === undefined && !a.wslDistro).map((a) => a.id)
   )
@@ -73,7 +70,7 @@ export function capturePick(
       hasAccount(accountId) &&
       (!accountId || !s.pausedAccounts?.[provider]?.includes(accountId)) &&
       !isHostStoppingOrShuttingDown() &&
-      (!home || codexAuthIdentityCurrent(home, epoch)) &&
+      (!home || auth.codexAuthIdentityCurrent(home, epoch)) &&
       s.agentDefaultEnv === settings.agentDefaultEnv &&
       !signal.aborted &&
       manualAccountMovesEnabled(provider) &&
@@ -89,7 +86,6 @@ export function capturePick(
     provider,
     accountId,
     repeat,
-    route,
     get auto() {
       return store.getSettings().automaticAccountSwitching === true
     },
@@ -116,11 +112,9 @@ export function capturePick(
 }
 
 type Row = { key: string; live: boolean; run?: () => Promise<unknown>; wait?: () => Promise<void> }
-type Inspect = (starting?: boolean) => Promise<Row | undefined>
+type Inspect = () => Promise<Row | undefined>
 export type Batch = {
   rows: Map<string, Inspect>
   running?: (keys: Map<string, string>) => boolean
-  prepare?: (id: string) => Promise<unknown> | undefined
   release?: () => void
-  counts?: (keys: Map<string, string>) => Record<string, number>
 }

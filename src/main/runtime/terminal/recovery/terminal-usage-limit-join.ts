@@ -181,6 +181,7 @@ export async function continueLimitedTerminal(
     deadline: number
     stateStartedAt: () => number
     canContinue: () => boolean
+    retryAfterMoves: (drained: Promise<boolean>) => void
   }
 ): Promise<TerminalLimitSwitchOutcome> {
   const {
@@ -249,6 +250,10 @@ export async function continueLimitedTerminal(
     deadline
   })
   if (!switched.ok || !isCurrent() || args.worker?.dispatchId !== args.dispatchId) {
+    return UNMOVED
+  }
+  if (switched.value && 'afterMoves' in switched.value && switched.value.afterMoves) {
+    args.retryAfterMoves(switched.value.afterMoves)
     return UNMOVED
   }
   const denied = prediction || onward?.cause === 'quota'
