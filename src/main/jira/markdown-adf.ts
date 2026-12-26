@@ -1,3 +1,5 @@
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
+
 type AdfNode = Record<string, unknown>
 type AdfMark = { type: string; attrs?: Record<string, unknown> }
 
@@ -29,25 +31,17 @@ type ConversionContext = {
 // ADF only allows these block types inside list items and blockquotes.
 const CONTAINER_BLOCKS = new Set(['paragraph', 'list', 'code'])
 
-let parserLoad: Promise<MarkdownParser> | null = null
-
 // Load the grammar only when a Cloud submission needs an ADF document.
-function loadMarkdownParser(): Promise<MarkdownParser> {
-  parserLoad ??= Promise.all([
+const loadMarkdownParser = memoizeSuccessfulLoad((): Promise<MarkdownParser> =>
+  Promise.all([
     import('unified'),
     import('remark-parse'),
     import('../../shared/comment-markdown-parse-plugins')
-  ])
-    .then(([{ unified }, { default: remarkParse }, { commentMarkdownParsePlugins }]) => {
-      const processor = unified().use(remarkParse).use(commentMarkdownParsePlugins)
-      return (markdown: string): MdNode => processor.runSync(processor.parse(markdown), markdown)
-    })
-    .catch((error: unknown) => {
-      parserLoad = null
-      throw error
-    })
-  return parserLoad
-}
+  ]).then(([{ unified }, { default: remarkParse }, { commentMarkdownParsePlugins }]) => {
+    const processor = unified().use(remarkParse).use(commentMarkdownParsePlugins)
+    return (markdown: string): MdNode => processor.runSync(processor.parse(markdown), markdown)
+  })
+)
 
 function sourceText(node: MdNode, context: ConversionContext): string {
   retainReferenceDefinitions(node, context)
