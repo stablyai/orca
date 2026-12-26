@@ -23583,7 +23583,7 @@
         "changedInChat": "In diesem Chat geändert · {{when}}",
         "changedAt": "Geändert · {{when}}",
         "automaticSwitchMoved": "Gewechselt zu {{account}}",
-        "automaticSwitchOnwardMoved": "{{from}} ist nicht angemeldet. Gewechselt zu {{to}}",
+        "automaticSwitchOnwardMoved": "{{from}} ist abgemeldet. Gewechselt zu {{to}}",
         "permissionNextMessage": "{{mode}} gilt ab deiner nächsten Nachricht. Stoppe diese Antwort, um den Modus sofort anzuwenden.",
         "permissionOwnNextMessage": "Die Einstellungen von {{agent}} gelten ab deiner nächsten Nachricht. Stoppe diese Antwort, um sie sofort anzuwenden.",
         "codexModelRerouted": "Codex hat das Modell gewechselt: {{from}} → {{to}}."
@@ -25135,10 +25135,10 @@
         "signedInNextAccount": "Angemeldet. Deine nächste Nachricht verwendet das Konto „{{nextAccount}}“.",
         "notSent": "Nicht gesendet: {{agent}} ist nicht angemeldet.",
         "notSignedIn": "{{agent}} ist nicht angemeldet.",
-        "notSignedInOnAccount": "{{agent}} ist nicht mit dem Konto „{{account}}“ angemeldet.",
-        "notSignedInNextAccount": "{{agent}} ist nicht mit dem Konto „{{account}}“ angemeldet. Deine nächste Nachricht verwendet das Konto „{{nextAccount}}“.",
+        "notSignedInOnAccount": "{{account}} ist abgemeldet.",
+        "notSignedInNextAccount": "{{account}} ist abgemeldet. Deine nächste Nachricht verwendet das Konto „{{nextAccount}}“.",
         "notSignedInOnHost": "{{agent}} ist auf {{host}} nicht angemeldet.",
-        "switchedAccountNotSignedIn": "Orca hat diesen Chat auf das Konto „{{account}}“ umgestellt. Das Konto ist nicht angemeldet.",
+        "switchedAccountNotSignedIn": "Orca hat diesen Chat auf das Konto „{{account}}“ umgestellt. Das Konto ist abgemeldet.",
         "opensAntigravitySettings": "Öffnet Einstellungen → Konten bei KI-Anbietern → Antigravity",
         "signIn": "Anmelden",
         "signsInClaudeAccount": "Meldet dieses Claude-Konto an",
@@ -28758,8 +28758,8 @@
       "notSignedIn": "Das Kontingent von {{agent}} ist erschöpft. Deine anderen Konten müssen erneut angemeldet werden, bevor Orca wechseln kann.",
       "couldNotCheck": "Die anderen {{agent}}-Konten konnten nicht geprüft werden. Dieser Chat bleibt daher beim aktuellen Konto.",
       "historyCannotMove": "Das Kontingent von {{agent}} ist erschöpft, aber dieser Chat kann nicht auf einem anderen Konto fortgesetzt werden. Starte einen neuen Chat, um eines zu nutzen.",
-      "onwardMoved": "Bei {{from}} bist du nicht angemeldet. Zu {{to}} gewechselt.",
-      "onwardStopped": "Bei {{from}} bist du nicht angemeldet, und kein anderes {{agent}}-Konto ist bereit. Melde dich bei {{from}} an, um fortzufahren.",
+      "onwardMoved": "{{from}} ist abgemeldet. Zu {{to}} gewechselt.",
+      "onwardStopped": "{{from}} ist abgemeldet, und kein anderes {{agent}}-Konto ist bereit. Melde dich bei {{from}} an, um fortzufahren.",
       "staysOnProfile": "Dieser Chat bleibt bei {{from}}. Neue Chats verwenden {{to}}."
     },
     "automaticSwitch": {

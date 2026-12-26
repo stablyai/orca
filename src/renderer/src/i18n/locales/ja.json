@@ -22952,7 +22952,7 @@
         "changedInChat": "このチャットで変更 · {{when}}",
         "changedAt": "変更 · {{when}}",
         "automaticSwitchMoved": "{{account}} に切り替えました",
-        "automaticSwitchOnwardMoved": "{{from}} にサインインしていません。{{to}} に切り替えました",
+        "automaticSwitchOnwardMoved": "{{from}} はサインアウトしています。{{to}} に切り替えました",
         "permissionNextMessage": "{{mode}} は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
         "permissionOwnNextMessage": "{{agent}} の設定は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
         "codexModelRerouted": "Codex がモデルを切り替えました: {{from}} → {{to}}。"
@@ -24172,10 +24172,10 @@
         "signedInNextAccount": "サインインしました。次のメッセージでは「{{nextAccount}}」アカウントを使用します。",
         "notSent": "送信されませんでした: {{agent}} にサインインしていません。",
         "notSignedIn": "{{agent}} にサインインしていません。",
-        "notSignedInOnAccount": "{{agent}} に「{{account}}」アカウントでサインインしていません。",
-        "notSignedInNextAccount": "{{agent}} に「{{account}}」アカウントでサインインしていません。次のメッセージでは「{{nextAccount}}」アカウントを使用します。",
+        "notSignedInOnAccount": "{{account}} はサインアウトしています。",
+        "notSignedInNextAccount": "{{account}} はサインアウトしています。次のメッセージでは「{{nextAccount}}」アカウントを使用します。",
         "notSignedInOnHost": "{{host}} の {{agent}} にサインインしていません。",
-        "switchedAccountNotSignedIn": "Orca はこのチャットを「{{account}}」アカウントに切り替えましたが、そのアカウントにはサインインしていません。",
+        "switchedAccountNotSignedIn": "Orca はこのチャットを「{{account}}」アカウントに切り替えましたが、そのアカウントはサインアウトしています。",
         "opensAntigravitySettings": "設定 → AI プロバイダーアカウント → Antigravity を開きます",
         "signIn": "サインイン",
         "signsInClaudeAccount": "この Claude アカウントにサインインします",
@@ -28495,8 +28495,8 @@
       "notSignedIn": "{{agent}} の使用量が上限に達しました。切り替えるには他のアカウントで再度サインインしてください。",
       "couldNotCheck": "他の {{agent}} アカウントを確認できなかったため、このチャットは現在のアカウントのままです。",
       "historyCannotMove": "{{agent}} の使用量が上限に達しましたが、このチャットは別のアカウントで続行できません。別のアカウントを使うには新しいチャットを開始してください。",
-      "onwardMoved": "{{from}} はサインインしていないため、{{to}} に切り替えました。",
-      "onwardStopped": "{{from}} はサインインしておらず、他に利用できる {{agent}} アカウントがありません。続行するには {{from}} にサインインしてください。",
+      "onwardMoved": "{{from}} はサインアウトしているため、{{to}} に切り替えました。",
+      "onwardStopped": "{{from}} はサインアウトしており、他に利用できる {{agent}} アカウントがありません。続行するには {{from}} にサインインしてください。",
       "staysOnProfile": "このチャットは {{from}} のままになります。新しいチャットは {{to}} を使用します。"
     },
     "automaticSwitch": {

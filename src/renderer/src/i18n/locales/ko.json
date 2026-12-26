@@ -22959,7 +22959,7 @@
         "changedInChat": "이 채팅에서 변경됨 · {{when}}",
         "changedAt": "변경됨 · {{when}}",
         "automaticSwitchMoved": "{{account}}(으)로 이동됨",
-        "automaticSwitchOnwardMoved": "{{from}}에 로그인되어 있지 않습니다. {{to}}(으)로 전환됨",
+        "automaticSwitchOnwardMoved": "{{from}} 계정이 로그아웃되었습니다. {{to}}(으)로 전환됨",
         "permissionNextMessage": "{{mode}}은(는) 다음 메시지부터 적용됩니다. 지금 적용하려면 이 응답을 중지하세요.",
         "permissionOwnNextMessage": "{{agent}} 설정은 다음 메시지부터 적용됩니다. 지금 적용하려면 이 응답을 중지하세요.",
         "codexModelRerouted": "Codex가 모델을 전환했습니다: {{from}} → {{to}}.",
@@ -24049,9 +24049,9 @@
         "signedIn": "로그인했습니다. 다시 보내세요.",
         "notSent": "보내지 않음: {{agent}}에 로그인하지 않았습니다.",
         "notSignedIn": "{{agent}}에 로그인하지 않았습니다.",
-        "notSignedInOnAccount": "{{agent}}에 ‘{{account}}’ 계정으로 로그인하지 않았습니다.",
+        "notSignedInOnAccount": "{{account}} 계정이 로그아웃되었습니다.",
         "notSignedInOnHost": "{{host}}의 {{agent}}에 로그인하지 않았습니다.",
-        "switchedAccountNotSignedIn": "Orca가 이 채팅을 ‘{{account}}’ 계정으로 전환했지만, 해당 계정에는 로그인되어 있지 않습니다.",
+        "switchedAccountNotSignedIn": "Orca가 이 채팅을 ‘{{account}}’ 계정으로 전환했지만, 해당 계정은 로그아웃되었습니다.",
         "opensAntigravitySettings": "설정 → 계정 → Antigravity를 엽니다",
         "signIn": "로그인",
         "signsInClaudeAccount": "이 Claude 계정으로 로그인합니다",
@@ -24060,7 +24060,7 @@
         "thenSlashCommand": "로그인한 뒤 {{slashCommand}}을(를) 입력하세요.",
         "signsInAgy": "브라우저에서 Google로 agy에 로그인합니다",
         "signedInNextAccount": "로그인되었습니다. 다음 메시지는 {{nextAccount}}을(를) 사용합니다.",
-        "notSignedInNextAccount": "{{agent}}에 ‘{{account}}’ 계정으로 로그인하지 않았습니다. 다음 메시지는 {{nextAccount}}을(를) 사용합니다."
+        "notSignedInNextAccount": "{{account}} 계정이 로그아웃되었습니다. 다음 메시지는 {{nextAccount}}을(를) 사용합니다."
       },
       "antigravityAuth": {
         "chipLabel": "Antigravity는 {{method}}(으)로 로그인합니다. 변경",
@@ -28511,8 +28511,8 @@
       "couldNotCheck": "다른 {{agent}} 계정을 확인하지 못해 이 채팅은 현재 계정을 계속 사용합니다.",
       "historyCannotMove": "{{agent}}의 사용량이 소진되었지만 이 채팅은 다른 계정에서 계속할 수 없습니다. 다른 계정을 사용하려면 새 채팅을 시작하세요.",
       "staysOnProfile": "이 채팅은 {{from}}을(를) 계속 사용합니다. 새 채팅은 {{to}}을(를) 사용합니다.",
-      "onwardMoved": "{{from}}에 로그인되어 있지 않습니다. {{to}}(으)로 전환했습니다.",
-      "onwardStopped": "{{from}}에 로그인되어 있지 않고 준비된 다른 {{agent}} 계정도 없습니다. 계속하려면 {{from}}에 로그인하세요."
+      "onwardMoved": "{{from}} 계정이 로그아웃되었습니다. {{to}}(으)로 전환했습니다.",
+      "onwardStopped": "{{from}} 계정이 로그아웃되었고 준비된 다른 {{agent}} 계정도 없습니다. 계속하려면 {{from}}에 로그인하세요."
     },
     "automaticSwitch": {
       "saveFailed": "계정 자동 전환 설정을 저장하지 못했습니다",

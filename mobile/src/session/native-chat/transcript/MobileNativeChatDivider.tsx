@@ -126,11 +126,10 @@ export function MobileNativeChatAutomaticSwitchDivider({
   const label =
     look.from === undefined
       ? t('chat.notice.automaticSwitchMoved', 'Moved to {{account}}', { account: look.to })
-      : t(
-          'chat.notice.automaticSwitchOnwardMoved',
-          "{{from}} isn't signed in. Switched to {{to}}",
-          { from: look.from, to: look.to }
-        )
+      : t('chat.notice.automaticSwitchOnwardMoved', '{{from}} is signed out. Switched to {{to}}', {
+          from: look.from,
+          to: look.to
+        })
   return <MobileNativeChatDivider label={label} fontScale={fontScale} Icon={ArrowLeftRight} />
 }
 

@@ -23576,7 +23576,7 @@
       },
       "notices": {
         "automaticSwitchMoved": "Moved to {{account}}",
-        "automaticSwitchOnwardMoved": "{{from}} isn't signed in. Switched to {{to}}",
+        "automaticSwitchOnwardMoved": "{{from}} is signed out. Switched to {{to}}",
         "contextCleared": "Context cleared",
         "compaction": "Context compacted",
         "idleCompaction": "Context compacted while idle",
@@ -25381,10 +25381,10 @@
         "signedInNextAccount": "Signed in. Your next message uses {{nextAccount}}.",
         "notSent": "Not sent: {{agent}} isn't signed in.",
         "notSignedIn": "{{agent}} isn't signed in.",
-        "notSignedInOnAccount": "{{agent}} isn't signed in on {{account}}.",
-        "notSignedInNextAccount": "{{agent}} isn't signed in on {{account}}. Your next message uses {{nextAccount}}.",
+        "notSignedInOnAccount": "{{account}} is signed out.",
+        "notSignedInNextAccount": "{{account}} is signed out. Your next message uses {{nextAccount}}.",
         "notSignedInOnHost": "{{agent}} isn't signed in on {{host}}.",
-        "switchedAccountNotSignedIn": "Orca switched this chat to {{account}}, which isn't signed in.",
+        "switchedAccountNotSignedIn": "Orca switched this chat to {{account}}, which is signed out.",
         "opensAntigravitySettings": "Opens Settings → Accounts → Antigravity",
         "signIn": "Sign in",
         "signsInClaudeAccount": "Signs in this Claude account",
@@ -28566,7 +28566,7 @@
       "historyCannotMove": "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one.",
       "staysOnProfile": "This chat stays on {{from}}. New chats use {{to}}.",
       "onwardMoved": "{{from}} isn't signed in. Switched to {{to}}.",
-      "onwardStopped": "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue."
+      "onwardStopped": "{{from}} is signed out, and no other {{agent}} account is ready. Sign in to {{from}} to continue."
     },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",

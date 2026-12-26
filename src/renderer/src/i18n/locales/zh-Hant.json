@@ -23621,7 +23621,7 @@
         "changedInChat": "已在此聊天中變更 · {{when}}",
         "changedAt": "已變更 · {{when}}",
         "automaticSwitchMoved": "已切換至 {{account}}",
-        "automaticSwitchOnwardMoved": "{{from}} 尚未登入。已切換至 {{to}}",
+        "automaticSwitchOnwardMoved": "{{from}} 已登出。已切換至 {{to}}",
         "permissionNextMessage": "{{mode}} 將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
         "permissionOwnNextMessage": "{{agent}} 設定將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
         "codexModelRerouted": "Codex 已切換模型：{{from}} → {{to}}。"
@@ -25179,10 +25179,10 @@
         "signedInNextAccount": "已登入。你的下一則訊息會使用 {{nextAccount}}。",
         "notSent": "未傳送：{{agent}} 尚未登入。",
         "notSignedIn": "{{agent}} 尚未登入。",
-        "notSignedInOnAccount": "{{agent}} 尚未使用「{{account}}」帳戶登入。",
-        "notSignedInNextAccount": "{{agent}} 尚未使用「{{account}}」帳戶登入。你的下一則訊息會使用 {{nextAccount}}。",
+        "notSignedInOnAccount": "{{account}} 已登出。",
+        "notSignedInNextAccount": "{{account}} 已登出。你的下一則訊息會使用 {{nextAccount}}。",
         "notSignedInOnHost": "{{agent}} 尚未在 {{host}} 上登入。",
-        "switchedAccountNotSignedIn": "Orca 已將此聊天切換至「{{account}}」帳戶，但該帳戶尚未登入。",
+        "switchedAccountNotSignedIn": "Orca 已將此聊天切換至「{{account}}」帳戶，但該帳戶已登出。",
         "opensAntigravitySettings": "開啟「設定 → 帳戶 → Antigravity」",
         "signIn": "登入",
         "signsInClaudeAccount": "登入此 Claude 帳戶",
@@ -28809,8 +28809,8 @@
       "notSignedIn": "{{agent}} 用量已用完。請先重新登入你的其他帳戶，Orca 才能切換。",
       "couldNotCheck": "無法檢查其他 {{agent}} 帳戶，因此此對話維持使用目前帳戶。",
       "historyCannotMove": "{{agent}} 用量已用完，但此對話無法切換到其他帳戶繼續。請開始新對話以使用其他帳戶。",
-      "onwardMoved": "{{from}} 尚未登入，已切換至 {{to}}。",
-      "onwardStopped": "{{from}} 尚未登入，且沒有其他可用的 {{agent}} 帳戶。請登入 {{from}} 以繼續。",
+      "onwardMoved": "{{from}} 已登出，已切換至 {{to}}。",
+      "onwardStopped": "{{from}} 已登出，且沒有其他可用的 {{agent}} 帳戶。請登入 {{from}} 以繼續。",
       "staysOnProfile": "此對話會繼續使用 {{from}}。新對話將使用 {{to}}。"
     },
     "pause": {

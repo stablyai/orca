@@ -702,7 +702,7 @@
       "compactionTokensAfter": "agora {{after}} tokens",
       "idleCompaction": "Contexto compactado enquanto ocioso",
       "automaticSwitchMoved": "Alternado para {{account}}",
-      "automaticSwitchOnwardMoved": "{{from}} não está conectado. Alternado para {{to}}",
+      "automaticSwitchOnwardMoved": "{{from}} está desconectado. Alternado para {{to}}",
       "permissionNextMessage": "{{mode}} se aplica a partir da sua próxima mensagem. Interrompa esta resposta para aplicar agora.",
       "permissionOwnNextMessage": "As configurações de {{agent}} se aplicam a partir da sua próxima mensagem. Interrompa esta resposta para aplicá-las agora.",
       "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}.",

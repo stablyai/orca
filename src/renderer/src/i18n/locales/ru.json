@@ -24410,7 +24410,7 @@
         "changedInChat": "Изменено в этом чате · {{when}}",
         "changedAt": "Изменено · {{when}}",
         "automaticSwitchMoved": "Переключено на {{account}}",
-        "automaticSwitchOnwardMoved": "Вход в {{from}} не выполнен. Переключено на {{to}}",
+        "automaticSwitchOnwardMoved": "Выполнен выход из {{from}}. Переключено на {{to}}",
         "permissionNextMessage": "Режим «{{mode}}» вступит в силу со следующего сообщения. Чтобы применить его сейчас, остановите текущий ответ.",
         "permissionOwnNextMessage": "Настройки агента {{agent}} вступят в силу со следующего сообщения. Чтобы применить их сейчас, остановите текущий ответ.",
         "codexModelRerouted": "Codex сменил модель: {{from}} → {{to}}.",
@@ -26029,9 +26029,9 @@
         "signedIn": "Вход выполнен. Отправьте снова.",
         "notSent": "Не отправлено: вход в {{agent}} не выполнен.",
         "notSignedIn": "Вход в {{agent}} не выполнен.",
-        "notSignedInOnAccount": "Вход в {{agent}} с учётной записью «{{account}}» не выполнен.",
+        "notSignedInOnAccount": "Выполнен выход из {{account}}.",
         "notSignedInOnHost": "Вход в {{agent}} на хосте «{{host}}» не выполнен.",
-        "switchedAccountNotSignedIn": "Orca переключила этот чат на учётную запись «{{account}}». Вход в неё не выполнен.",
+        "switchedAccountNotSignedIn": "Orca переключила этот чат на учётную запись «{{account}}». Из неё выполнен выход.",
         "opensAntigravitySettings": "Открывает «Настройки → Учётные записи → Antigravity»",
         "signIn": "Войти",
         "signsInClaudeAccount": "Выполняет вход в эту учётную запись Claude",
@@ -26040,7 +26040,7 @@
         "thenSlashCommand": "Войдите, затем введите {{slashCommand}}.",
         "signsInAgy": "Выполняет вход в agy через Google в браузере",
         "signedInNextAccount": "Вход выполнен. Следующее сообщение будет отправлено через {{nextAccount}}.",
-        "notSignedInNextAccount": "В {{agent}} не выполнен вход в аккаунт {{account}}. Следующее сообщение будет отправлено через {{nextAccount}}."
+        "notSignedInNextAccount": "Выполнен выход из {{account}}. Следующее сообщение будет отправлено через {{nextAccount}}."
       },
       "antigravityAuth": {
         "chipLabel": "Способ входа в Antigravity: {{method}}. Изменить",
@@ -29871,8 +29871,8 @@
       "notSignedIn": "Квота {{agent}} исчерпана. Чтобы Orca могла переключиться, войдите снова в одну из других учётных записей.",
       "couldNotCheck": "Не удалось проверить другие учётные записи {{agent}}, поэтому чат останется на текущей.",
       "historyCannotMove": "Квота {{agent}} исчерпана. Чтобы воспользоваться другой учётной записью, начните новый чат.",
-      "onwardMoved": "Вход в {{from}} не выполнен. Переключились на {{to}}.",
-      "onwardStopped": "Вход в {{from}} не выполнен, а другие учётные записи {{agent}} недоступны. Войдите в {{from}}, чтобы продолжить.",
+      "onwardMoved": "Выполнен выход из {{from}}. Переключились на {{to}}.",
+      "onwardStopped": "Выполнен выход из {{from}}, а другие учётные записи {{agent}} недоступны. Войдите в {{from}}, чтобы продолжить.",
       "staysOnProfile": "Этот чат остаётся на {{from}}. Новые чаты используют {{to}}."
     },
     "pause": {

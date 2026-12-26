@@ -652,7 +652,7 @@
       "compactionTokensAfter": "сейчас {{after}} токенов",
       "idleCompaction": "Контекст сжат в простое",
       "automaticSwitchMoved": "Переключено на {{account}}",
-      "automaticSwitchOnwardMoved": "Вход в {{from}} не выполнен. Переключено на {{to}}",
+      "automaticSwitchOnwardMoved": "Выполнен выход из {{from}}. Переключено на {{to}}",
       "permissionNextMessage": "Режим «{{mode}}» вступит в силу со следующего сообщения. Чтобы применить его сейчас, остановите текущий ответ.",
       "permissionOwnNextMessage": "Настройки агента {{agent}} вступят в силу со следующего сообщения. Чтобы применить их сейчас, остановите текущий ответ.",
       "codexModelRerouted": "Codex сменил модель: {{from}} → {{to}}.",

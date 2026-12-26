@@ -23412,7 +23412,7 @@
         "changedInChat": "Cambiado en este chat · {{when}}",
         "changedAt": "Cambiado · {{when}}",
         "automaticSwitchMoved": "Movido a {{account}}",
-        "automaticSwitchOnwardMoved": "{{from}} no tiene sesión iniciada. Se cambió a {{to}}",
+        "automaticSwitchOnwardMoved": "{{from}} tiene la sesión cerrada. Se cambió a {{to}}",
         "permissionNextMessage": "{{mode}} se aplica a partir de tu próximo mensaje. Detén esta respuesta para aplicarlo ahora.",
         "permissionOwnNextMessage": "La configuración de {{agent}} se aplica a partir de tu próximo mensaje. Detén esta respuesta para aplicarla ahora.",
         "codexModelRerouted": "Codex cambió de modelo: {{from}} → {{to}}."
@@ -24336,10 +24336,10 @@
         "signedInNextAccount": "Sesión iniciada. Tu próximo mensaje usará la cuenta «{{nextAccount}}».",
         "notSent": "No se envió: {{agent}} no ha iniciado sesión.",
         "notSignedIn": "{{agent}} no ha iniciado sesión.",
-        "notSignedInOnAccount": "{{agent}} no ha iniciado sesión en la cuenta «{{account}}».",
-        "notSignedInNextAccount": "{{agent}} no ha iniciado sesión en la cuenta «{{account}}». Tu próximo mensaje usará la cuenta «{{nextAccount}}».",
+        "notSignedInOnAccount": "{{account}} tiene la sesión cerrada.",
+        "notSignedInNextAccount": "{{account}} tiene la sesión cerrada. Tu próximo mensaje usará la cuenta «{{nextAccount}}».",
         "notSignedInOnHost": "{{agent}} no ha iniciado sesión en {{host}}.",
-        "switchedAccountNotSignedIn": "Orca cambió este chat a la cuenta «{{account}}», en la que no se ha iniciado sesión.",
+        "switchedAccountNotSignedIn": "Orca cambió este chat a la cuenta «{{account}}», que tiene la sesión cerrada.",
         "opensAntigravitySettings": "Abre Ajustes → Cuentas → Antigravity",
         "signIn": "Iniciar sesión",
         "signsInClaudeAccount": "Inicia sesión en esta cuenta de Claude",
@@ -28095,8 +28095,8 @@
       "notSignedIn": "{{agent}} se quedó sin uso. Tus otras cuentas necesitan volver a iniciar sesión antes de que Orca pueda cambiar.",
       "couldNotCheck": "No se pudieron comprobar las otras cuentas de {{agent}}, así que este chat sigue en la cuenta actual.",
       "historyCannotMove": "{{agent}} se quedó sin uso, pero este chat no puede continuar en otra cuenta. Inicia un chat nuevo para usar otra.",
-      "onwardMoved": "No has iniciado sesión en {{from}}. Se cambió a {{to}}.",
-      "onwardStopped": "No has iniciado sesión en {{from}} y no hay otra cuenta de {{agent}} lista. Inicia sesión en {{from}} para continuar.",
+      "onwardMoved": "{{from}} tiene la sesión cerrada. Se cambió a {{to}}.",
+      "onwardStopped": "{{from}} tiene la sesión cerrada y no hay otra cuenta de {{agent}} lista. Inicia sesión en {{from}} para continuar.",
       "staysOnProfile": "Este chat permanece en {{from}}. Los chats nuevos usan {{to}}."
     },
     "automaticSwitch": {
