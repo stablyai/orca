@@ -1,8 +1,9 @@
 import {
-  CodexAppServerTimeoutError,
   isCodexAppServerRequestError,
   isCodexAppServerUnsupportedError
 } from '../../app-server/codex-app-server-request-error'
+import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import { CodexSharedServerLease } from '../../app-server/shared-servers/codex-shared-server-lease'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { isCodexHistoricalReplay, isCodexSessionAuthRetired } from '../launch/codex-auth-retirement'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
@@ -20,6 +21,9 @@ type VoiceSession = Pick<
   | 'codexHome'
 >
 
+// A shared lease can end while its physical provider still owns an unresolved voice call.
+const voiceOwners = new WeakMap<CodexAppServerConnection, Map<string, symbol>>()
+
 export function routeCodexVoice(session: VoiceSession, method: string, params: unknown): void {
   const frame = readRecord(params)
   if (!session.voice || frame.threadId !== session.threadId || isCodexHistoricalReplay(session)) {
@@ -30,7 +34,7 @@ export function routeCodexVoice(session: VoiceSession, method: string, params: u
   } else if (method === 'thread/realtime/error') {
     session.voice.stop()
   } else if (method === 'thread/realtime/closed') {
-    session.voice.close()
+    session.voice.close(true)
   }
 }
 
@@ -57,6 +61,22 @@ export function openCodexVoice(
       'Codex voice is unavailable for this chat. Retry after the previous call closes, or restart the Codex provider connection.'
     )
   }
+  const physical =
+    connection instanceof CodexSharedServerLease ? connection.host.connection : connection
+  const owners = voiceOwners.get(physical) ?? new Map<string, symbol>()
+  voiceOwners.set(physical, owners)
+  if (owners.has(threadId)) {
+    throw new Error(
+      'Codex voice is unavailable for this chat. Restart the Codex provider connection when work is idle.'
+    )
+  }
+  const owner = Symbol()
+  owners.set(threadId, owner)
+  const releaseOwner = (): void => {
+    if (owners.get(threadId) === owner) {
+      owners.delete(threadId)
+    }
+  }
   let stopped = false
   let answered = false
   let stopPending = false
@@ -73,10 +93,20 @@ export function openCodexVoice(
         emit(answer)
       }
     },
-    close() {
+    close(confirmed = false) {
+      if (confirmed) {
+        closedDuringStop = true
+        if (!stopInFlight && !stopOutcomeUnknown) {
+          releaseOwner()
+        }
+      }
       if (session.voice === voice) {
-        if ((stopInFlight || stopOutcomeUnknown) && !connection.closed && !session.ended) {
-          closedDuringStop = true
+        if (
+          confirmed &&
+          (stopInFlight || stopOutcomeUnknown) &&
+          !connection.closed &&
+          !session.ended
+        ) {
           return
         }
         delete session.voice
@@ -129,7 +159,7 @@ export function openCodexVoice(
         () => {
           finish()
           if (closedDuringStop) {
-            voice.close()
+            voice.close(true)
           }
         },
         (error: unknown) => {
@@ -142,7 +172,7 @@ export function openCodexVoice(
           }
           finish()
           if (closedDuringStop && !stopOutcomeUnknown) {
-            voice.close()
+            voice.close(true)
           }
         }
       )
@@ -154,11 +184,11 @@ export function openCodexVoice(
       { timeoutMs: 15000 }
     )
     .catch((error: unknown) => {
-      // A timeout can leave the call running. A confirmed refusal never owned the thread.
-      if (error instanceof CodexAppServerTimeoutError) {
-        voice.stop()
+      // Only a provider refusal proves the start never owned the call.
+      if (isCodexAppServerRequestError(error) || isCodexAppServerUnsupportedError(error)) {
+        voice.close(true)
       } else {
-        voice.close()
+        voice.stop()
       }
     })
   session.voice = voice

@@ -3,7 +3,13 @@ import {
   CodexAppServerRequestError,
   CodexAppServerTimeoutError
 } from '../../app-server/codex-app-server-request-error'
-import { fakeCodex } from '../../app-server/shared-servers/codex-shared-server-pool-fixture'
+import { CodexSharedServerLease } from '../../app-server/shared-servers/codex-shared-server-lease'
+import {
+  chat,
+  fakeCodex,
+  launch,
+  startThread
+} from '../../app-server/shared-servers/codex-shared-server-pool-fixture'
 import { runWithCodexHistoricalReplay } from '../launch/codex-auth-retirement'
 import { openCodexVoice, routeCodexVoice } from './codex-voice'
 
@@ -151,3 +157,85 @@ it('does not admit a successor after a closure with an unknown stop outcome', as
   expect(open).toThrow('Codex voice is unavailable')
   expect(received).toEqual([null])
 })
+
+it.each(['confirmed', 'timeout', 'pending'])(
+  'fences a %s voice stop across shared lease handoff without blocking other threads',
+  async (outcome) => {
+    const { pool, servers } = fakeCodex()
+    let previous: Parameters<typeof openCodexVoice>[0] | undefined
+    const connection = await pool.open(
+      launch(),
+      {
+        onNotification: (method, params) => {
+          if (previous) {
+            routeCodexVoice(previous, method, params)
+          }
+        },
+        onClose: () => previous?.voice?.close()
+      },
+      { sessionId: 'original', skillRoots: [] }
+    )
+    if (!(connection instanceof CodexSharedServerLease)) {
+      throw new Error('Expected a shared Codex lease')
+    }
+    const sibling = await pool.open(launch(), chat().handlers, {
+      sessionId: 'sibling',
+      skillRoots: []
+    })
+    const threadId = await startThread(connection)
+    const siblingThread = await startThread(sibling)
+    previous = { threadId, fence: 1, connection, ended: false }
+
+    const physical = connection.host.connection
+    const request = physical.request.bind(physical)
+    const stopping = Promise.withResolvers<unknown>()
+    const stopStarted = Promise.withResolvers<void>()
+    physical.request = async (method, params, options) => {
+      if (method === 'thread/realtime/stop' && params?.threadId === threadId) {
+        stopStarted.resolve()
+        return stopping.promise
+      }
+      return request(method, params, options)
+    }
+    openCodexVoice(previous, 1, 'old', () => {})()
+    await stopStarted.promise
+    if (outcome === 'confirmed') {
+      servers[0]!.handlers.onNotification?.('thread/realtime/closed', { threadId })
+      stopping.resolve({})
+    } else if (outcome === 'timeout') {
+      stopping.reject(new CodexAppServerTimeoutError('stop timed out'))
+    }
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(await connection.close()).toBe(true)
+    const replacement = await pool.open(launch(), chat().handlers, {
+      sessionId: 'replacement',
+      skillRoots: []
+    })
+    await replacement.request('thread/resume', { threadId })
+    expect(servers).toHaveLength(1)
+    const session = { threadId, fence: 2, connection: replacement, ended: false }
+    const open = () => openCodexVoice(session, 2, 'new', () => {})
+    if (outcome === 'confirmed') {
+      open()
+      routeCodexVoice(session, 'thread/realtime/closed', { threadId })
+    } else {
+      expect(open).toThrow('Codex voice is unavailable')
+      if (outcome === 'pending') {
+        stopping.resolve({})
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        expect(open).toThrow('Codex voice is unavailable')
+      }
+    }
+    await expect(replacement.request('thread/read', { threadId })).resolves.toEqual({
+      thread: { id: 'thread-1', source: null }
+    })
+    const other = { threadId: siblingThread, fence: 1, connection: sibling, ended: false }
+    const received: (string | null)[] = []
+    openCodexVoice(other, 1, 'sibling', (answer) => received.push(answer))
+    routeCodexVoice(other, 'thread/realtime/sdp', { threadId: siblingThread, sdp: 'answer' })
+    routeCodexVoice(other, 'thread/realtime/closed', { threadId: siblingThread })
+    expect(received).toEqual(['answer', null])
+    expect(await replacement.close()).toBe(true)
+    expect(await sibling.close()).toBe(true)
+  }
+)

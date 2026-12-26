@@ -174,7 +174,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   voice?: {
     readonly active: boolean
     answer: (sdp: string) => void
-    close: () => void
+    close: (confirmed?: boolean) => void
     stop: () => void
     retryStop: () => void
   }
