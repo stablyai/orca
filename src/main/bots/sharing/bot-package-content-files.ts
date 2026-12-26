@@ -95,7 +95,9 @@ export function rewrittenPaths(
   return content.files
     .filter((file) => {
       const source = raw.find((entry) => entry.path === file.path)
-      return !source || Buffer.from(source.bytes).toString('utf8') !== file.text
+      return (
+        !source || Buffer.from(source.bytes).toString('utf8').replace(/\r\n?/g, '\n') !== file.text
+      )
     })
     .map((file) => file.path)
 }

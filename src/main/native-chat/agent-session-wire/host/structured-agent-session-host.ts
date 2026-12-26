@@ -30,6 +30,7 @@ import { createStructuredAgentSessionRewindCheckpoints as createCheckpoints } fr
 
 import { moveAccount, type AccountMove } from './structured-agent-session-manual-account-move'
 
+/** Callers use `reads`, `tabs`, `queued` and `mutations` directly; only private collaborators are forwarded. */
 export class StructuredAgentSessionHost {
   moveAccount = (input: AccountMove) => moveAccount(this, this.collaborators(), input)
   private readonly conversationCommands = new CommandController(() => this.mutationContext(), this)
@@ -42,7 +43,7 @@ export class StructuredAgentSessionHost {
     now: () => this.now(),
     observeRows: () => this.checkpoints.wrapObserveCommittedRows(this.deps.observeCommittedRows)
   })
-  private readonly queued = wireQueuedMessages(this.sessions, () => this.mutationContext())
+  readonly queued = wireQueuedMessages(this.sessions, () => this.mutationContext())
   // Journal publication renews idle activity.
   private readonly clientDelivery = new StructuredAgentSessionClientDelivery(
     this.sessions,
@@ -109,6 +110,7 @@ export class StructuredAgentSessionHost {
       startProviderChild: (id, send) => claimAgent(this.attachContext(), id, send.clientMessageId),
       readiness: (id, child) => this.runtimeState.startupAttempts.readiness(id, child),
       stopAgent: (id, ending) => this.lifetime.stopAgent(id, ending),
+      reattachKept: (...args) => this.mutations.reattachKept(...args),
       clientDelivery: this.clientDelivery,
       captureTurnBaseline: this.checkpoints.captureTurnBaseline
     })
@@ -175,11 +177,6 @@ export class StructuredAgentSessionHost {
     now: () => this.now()
   }))
   readonly reads = createStructuredAgentSessionConversationReads(this.contexts.readsContext)
-  sessionAgent = this.reads.sessionAgent
-  attentionReads = this.reads.attentionReads
-  readModelCatalog = this.reads.readModelCatalog
-  childAccountHome = this.reads.childAccountHome
-  agentRunning = this.reads.agentRunning
   releaseOffAccount = (...a: [string, () => boolean]) => this.conversationDelivery.offAccount(...a)
 
   handleAdapterEvent = (e: Parameters<EventRecovery['handle']>[0]) => this.eventRecovery.handle(e)
@@ -198,28 +195,10 @@ export class StructuredAgentSessionHost {
 
   serializeCreateIntent = this.tasks.serializeCreateIntent.bind(this.tasks)
 
-  supportsCreate = this.reads.supportsCreate
-  knownAgentIds = this.reads.knownAgentIds
-
   private recoverStartup = (ids: readonly string[]) => this.startup.recover(ids)
   readonly tabs = createTabs(this, this.sessions, this.clientDelivery, this.recoverStartup)
-  listSessionTabs = this.tabs.listSessionTabs
-  isSessionTabVisible = this.tabs.isSessionTabVisible
-  getPersistedVisibleSessionTabIndex = this.tabs.getPersistedVisibleSessionTabIndex
-  getSessionTabId = this.tabs.getSessionTabId
-  finishHiddenSessionTabs = this.tabs.finishHiddenSessionTabs
-  showSessionTabs = this.tabs.showSessionTabs
-  setSessionTabVisibility = this.tabs.setSessionTabVisibility
-  notifySessionTabHidden = this.tabs.notifySessionTabHidden
-  /** Includes unreadable chat records. */
-  holdsSessions = this.reads.holdsSessions
-  onSessionsHeld = this.reads.onSessionsHeld
-
-  seedSessionTabs = this.tabs.seedSessionTabs
 
   drainStatusWrites = this.clientDelivery.drainStatusWrites
-
-  revealSession = this.reads.revealSession
 
   /** The chat's conversation lane: opens, attaches and creates hold it, so open-or-absent is exact. */
   serialize = this.tasks.serialize.bind(this.tasks)
@@ -243,10 +222,9 @@ export class StructuredAgentSessionHost {
     this.stopDelivery()
     await flushStructuredAgentSessionHost({
       ...this.lifetimeContext(),
+      ...this.collaborators(),
       idleSweep: this.lifetime,
-      tasks: this.tasks,
       restartResume: this.restartResume,
-      serialize: this.serialize,
       trigger: options?.trigger ?? 'quit'
     }).finally(() => this.clientDelivery.closeAll())
   }
@@ -262,33 +240,17 @@ export class StructuredAgentSessionHost {
   send = this.conversationCommands.send
   closeLostSend = this.conversationCommands.closeLostSend
 
-  queuedMessageSend = this.queued.queuedMessageSend
-  queuedMessagesSendAll = this.queued.queuedMessagesSendAll
-  queuedMessageDelete = this.queued.queuedMessageDelete
-  queuedMessageMove = this.queued.queuedMessageMove
-  queuedMessagesResume = this.queued.queuedMessagesResume
-  queuedMessageUpdate = this.queued.queuedMessageUpdate
-  queuedMessageEditHold = this.queued.queuedMessageEditHold
-
   waitForSendSettlement = this.clientDelivery.waitForSendSettlement
 
   readonly mutations = mutationWiring.structuredAgentSessionMutationDelegates(
     this.mutationContext,
     this.attachContext
   )
-  cancel = this.mutations.cancel
-  respondToPrompt = this.mutations.respondToPrompt
-  approveAutoReviewDenial = this.mutations.approveAutoReviewDenial
-  setOption = this.mutations.setOption
-  changeThreadGoal = this.mutations.changeThreadGoal
-  readOptions = this.mutations.readOptions
 
-  rewind = this.mutations.rewind
   checkRewindCheckpoint = this.checkpoints.checkRewindCheckpoint
   deleteSessionCheckpoints = this.checkpoints.deleteSessionCheckpoints
 
   conversationCommand = this.conversationCommands.run
-  readCommands = this.reads.readCommands
 
   handoffStatus = (sessionId: string) => this.background.handoffStatus(sessionId)
 
@@ -305,28 +267,18 @@ export class StructuredAgentSessionHost {
   journalReads = async (id: string) => (await this.conversation(id)).journal.reads
   historyItem = (id: string, itemId: string) => this.background.historyItem(id, itemId)
   conversationOutline = (sessionId: string) => this.background.conversationOutline(sessionId)
-  namingPrompt = this.reads.namingPrompt
-  approvalPrompt = this.reads.approvalPrompt
-  automationRun = this.reads.automationRun
-  queuedSendAnswer = this.reads.queuedSendAnswer
-  sendAnswer = this.reads.sendAnswer
-  mailObservation = this.reads.mailObservation
-  holdMailSources = this.reads.holdMailSources
-  wakeQueuedMessages = this.queued.refresh
 
   private readonly startJournal = structuredAgentStartJournal(() => this.deps, this.conversation)
   captureAgentStartDestination = this.startJournal.captureAgentStartDestination
   appendAgentStart = this.startJournal.appendAgentStart
 
   currentWork = this.clientDelivery.readCurrentWork
-  currentWorkAtRest = this.reads.currentWorkAtRest
   readCurrentRequests: Background['currentRequests'] = (req) => this.background.currentRequests(req)
 
   observeJournalPublications = this.clientDelivery.observeJournalPublications
 
   subscribe: Background['subscribe'] = (i) => this.reads.subscribe(i, this.background)
 
-  settleLateDispatch = this.mutations.settleLateDispatch
   publishWorkChanged: (sessionId: string) => void = this.clientDelivery.publishGenerationEnded
   publishBackgroundTasks = (sessionId: string): void => this.background.publish(sessionId)
   commandDetail: Background['commandDetail'] = (...a) => this.background.commandDetail(...a)
@@ -339,9 +291,6 @@ export class StructuredAgentSessionHost {
 
   subscribeStatus = this.clientDelivery.subscribeStatus
   publishConversationName = this.clientDelivery.publishConversationName
-  regenerateConversationName = this.reads.regenerateConversationName
-  setUserConversationName = this.reads.setUserConversationName
-  skipAsyncQuestions = this.reads.skipAsyncQuestions
 
   subscribeTurnCompletions = this.clientDelivery.subscribeTurnCompletions
   private readonly idleCompaction = usageLimit.startIdleCompaction(this.mutationContext, this)

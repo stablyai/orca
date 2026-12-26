@@ -50,7 +50,7 @@ type Props = {
   hostEnvironmentId?: string
   terminalHost?: NativeChatImageRuntimeContext
   /** The message box draft holding this chip. Set, Annotate puts a marked copy and its notes there;
-   *  outside a chat's message box (an item comment, the browser's annotation strip) it only views. */
+   *  unset (the browser's annotation strip), it only views. */
   notesScopeKey?: string
   /** Absent where the image only shows, as an answer held to send later does. */
   onRemove?: (id: string) => void
