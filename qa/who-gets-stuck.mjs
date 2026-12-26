@@ -1,6 +1,8 @@
 // Which ways lead to a terminal that does not take keys: host added by the real dialog or by the direct call (new profile, used distro), ordinary restarts, an update. Real keys only, nothing sent past the window. No agent involved
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
+import { openIt } from './drafts.mjs'
+import { asPrerelease } from './released.mjs'
 import { hostProject, answers, onlyRealKeys, connection, ready, keys, terminal } from './bridge-drop.mjs'
 const { step, log, js, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, short = (x, n = 1200) => JSON.stringify(x)?.slice(0, n), up = () => q.running().split(',').includes('qarun'), OLDROOT = 'D:\\a\\v322', NEWROOT = q.root
 const envs = () => js(`return (g().runtimeEnvironments??[]).map(e=>e.id)`).catch(String), all = []; let started = 0
@@ -45,6 +47,17 @@ const cases = {
       await start(tag); await sleep(5000); log(`distro running before Start ${up()}`); await q.shot(`stopped-${i}`); const c = await press(`[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/^Start$/.test(b.innerText.trim())).sort((a,b)=>a.getBoundingClientRect().x-b.getBoundingClientRect().x)[0]`), t = Date.now(); log('Start ' + c); if (!/clicked/.test(String(c))) { log(`SETUP: no Start button in stop ${i}`); continue }
       let ran = null, gone = null; while (Date.now() - t < 60000 && (ran === null || gone === null)) { if (ran === null && up()) ran = Date.now() - t; if (!await js(`return /is stopped|Connecting to/.test([...document.querySelectorAll('.xterm')].map(e=>e.closest('[data-pane-id],[data-leaf-id]')?.innerText??e.parentElement?.parentElement?.parentElement?.innerText??'').join(' '))||[...document.querySelectorAll('button')].some(b=>b.offsetParent&&/^Start$/.test(b.innerText.trim()))`)) gone ??= Date.now() - t; await sleep(300) }
       log(`RESULT stopped ${i}: after Start the distro ran at ${ran} ms, the card was gone at ${gone} ms`); await check(`distro stopped, Start pressed ${i}`)
+    }
+  },
+  /** new profile on a used distro, project under \\\\wsl.localhost, then an automatic move; keys in the moved project's terminal right after the reload */
+  async automove(tag, w, n) {
+    await hostProject(tag, w); if (!await answers()) throw new Error('SETUP: the first terminal does not answer'); asPrerelease()
+    for (let i = 1; i <= n; i++) {
+      await close(); q.hold('qarun'); const t = `${tag}m${i}`, d = `${w}m${i}`, P = `\\\\wsl.localhost\\qarun\\home\\u\\${d}\\cw`, L = `/home/u/${d}/cw`; log(q.guest('qarun', 'guest-811.sh', d, 'unused' + d, '', '')); await step('start app', () => q.startApp(t, OFF)); await step('settings', q.basics)
+      await step('add project', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(4000);return g().worktreesByRepo[r.id].map(w=>w.path)`, { p: P })); await step('open it', () => openIt(P)); log('terminal before ' + short(await terminal())); const before = await answers(1); await step('add host by the dialog', byDialog, 300); await sleep(3000); await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); await sleep(3000); q.hold('qarun')
+      await step('start, automatic moves on', () => q.startApp(t, { ORCA_QA_WSL_AUTO_MOVE_STAGE2: 'on' })); const t0 = Date.now(); started = t0; let moved = false; const ids = []; const see = async (n) => { const e = short(await Promise.race([js(`return {ids:(g().runtimeEnvironments??[]).map(e=>e.id),terminals:document.querySelectorAll('.xterm').length,active:g().activeWorktreeId?.replace(/^.*?::/,'')}`).catch(() => 'NO ANSWER'), sleep(3000)])); if (e !== ids.at(-1)?.[1]) ids.push([Date.now() - t0, e, n]) }
+      while (Date.now() - t0 < 420000 && !moved) { moved = await Promise.race([js(`return Object.values(g().worktreesByRepo).flat().some(x=>x.path===A.l)`, { l: L }).catch(() => false), sleep(4000).then(() => false)]) === true; await see('waiting'); await sleep(200) } const at = Date.now() - t0; if (!moved) { log(`RESULT automatic move ${i}: NOT MOVED in ${at} ms, no typing; ${short(ids, 3000)}`); await q.shot(`automove-${i}-not-moved`); continue }
+      if ((await js(`return g().activeWorktreeId?.endsWith(A.l)`, { l: L }).catch(() => null)) !== true) log('open the moved project ' + short(await js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path===A.l);g().setActiveView('terminal');g().setActiveWorktree(w.id);return w.id`, { l: L }))); for (let k = 0; k < 100 && !await js(`return !![...document.querySelectorAll('.xterm')].find(e=>e.offsetParent)`).catch(() => false); k++) { await see('no terminal yet'); await sleep(100) } await see('terminal on screen'); log(`RESULT automatic move ${i}: moved after ${at} ms, terminal on screen ${Date.now() - t0} ms; terminal answered before the move ${before}; window's host ids over time [ms, state] ${short(ids, 3500)}`); await check(`right after automatic move ${i}`); log('after typing ' + short(await envs()))
     }
   },
   /** after Start: when is the host ready, and from which typed line on does the shell get them. Each line makes a file, whose time says when it arrived */
