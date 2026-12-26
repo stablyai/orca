@@ -51,6 +51,31 @@ function decodeDeathEvidence(
 
 const isKey = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 128
 
+// Older hosts discard all context keys if any known key exceeds 128 characters. They ignore extra keys.
+function legacyIdleSuffix(receipts: string): string | undefined {
+  // At most 24 [item number, "e<event id>"] pairs, even with 16-digit IDs.
+  if (
+    receipts.length <= 128 ||
+    receipts.length > 1024 ||
+    !/^\[\[[1-9]\d{0,15},"e?\d{1,16}"\](?:,\[[1-9]\d{0,15},"e?\d{1,16}"\]){0,23}\]$/.test(receipts)
+  ) {
+    return undefined
+  }
+  const start = receipts.indexOf(',[', receipts.length - 128)
+  return `[${receipts.slice(start + 1)}`
+}
+
+function storedBotContextKeys(
+  keys: AgentSessionBotContextKeys
+): AgentSessionBotContextKeys & { idleItemsV2?: string } {
+  const raw = keys.idleItems
+  if (!raw || raw.length <= 128) {
+    return keys
+  }
+  const suffix = legacyIdleSuffix(raw)
+  return suffix ? { ...keys, idleItems: suffix, idleItemsV2: raw } : { ...keys, idleItems: '[]' }
+}
+
 function decodeBotContextKeys(value: unknown): AgentSessionBotContextKeys | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return undefined
@@ -71,6 +96,10 @@ function decodeBotContextKeys(value: unknown): AgentSessionBotContextKeys | unde
       }
       out[k] = v
     }
+  }
+  const full = 'idleItemsV2' in value ? value.idleItemsV2 : undefined
+  if (out.idleItems && typeof full === 'string' && legacyIdleSuffix(full) === out.idleItems) {
+    out.idleItems = full
   }
   return Object.keys(out).length > 0 ? out : undefined
 }
@@ -145,6 +174,9 @@ export function encodeAgentSessionRecord({
 }: AgentSessionRecord): PersistedAgentSessionRecord {
   return {
     ...record,
+    ...(record.botContextKeys
+      ? { botContextKeys: storedBotContextKeys(record.botContextKeys) }
+      : {}),
     lease: { ...record.lease, deathEvidence: encodeDeathEvidence(record.lease.deathEvidence) },
     providerHandleChain: encodePersistedAgentSessionProviderHandleChain(record.providerHandleChain)
   }

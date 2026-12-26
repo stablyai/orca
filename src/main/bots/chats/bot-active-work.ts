@@ -25,12 +25,12 @@ export const NOTHING_LIVE = '[Orca: you have no live work now: no open items or 
 const LIVE_WORKER = new Set(['working', 'unverifiable'])
 const OPEN_PR = new Set(['open', 'draft'])
 
-/** `idle`: In progress items nothing runs for, each with its owning chat and newest event; their note is said apart
+/** `idle`: In progress items nothing runs for, each with its owning chat and working period; their note is said apart
  *  from the section (`botIdleItemsNote`), so another item's change never repeats it. */
 export type BotActiveWorkSection = {
   text: string
   key: string
-  idle?: readonly BotItemInChat[]
+  idle?: readonly IdleCandidate[]
   idleLookItems?: readonly BotIdleItem[]
   /** Needs you items, each said apart to the chat that owns it (`botNeedsYouInChatNote`). */
   needsYou?: readonly BotNeedsYouItem[]
@@ -54,16 +54,28 @@ type ItemRead = Pick<
   | 'links'
   | 'wait'
 > &
-  Partial<Pick<BotItem, 'chat' | 'question'>>
+  Partial<Pick<BotItem, 'uid' | 'chat' | 'question' | 'updatedAt'>>
 
 export type BotItemInChat = { number: number; key: string; chatId: string }
+export type IdleCandidate = BotItemInChat & { uid?: string; statusEvent?: string }
 
 /** A Needs you item, with its row as that chat's note lists it. */
 export type BotNeedsYouItem = BotItemInChat & { line: string }
 
+const IDLE_GRACE_MS = 3 * 60_000
+
 /** In progress with no live worker and no wait linked: nothing will move it on. */
 const nothingRuns = (item: ItemRead): boolean =>
   item.status === 'working' && !botItemHasLiveWake(item)
+
+// A worker's completion wakes the chat without updating the item itself.
+const readyToRemind = (item: ItemRead, now: number): boolean =>
+  nothingRuns(item) &&
+  now - Math.max(item.updatedAt ?? 0, botItemActivityAt(item, now)) >= IDLE_GRACE_MS &&
+  !item.links.some(
+    (link) =>
+      link.kind === 'dispatch' && link.settledAt !== null && now - link.settledAt < IDLE_GRACE_MS
+  )
 
 const title = (text: string | null, agent: BotAgent | undefined): string =>
   quotedFor(agent, sliceAtCodeUnitLimit(cleanBotWorkText(text ?? ''), BOT_ACTIVE_WORK.titleChars))
@@ -95,6 +107,7 @@ export function botActiveWorkSection(
     unread = 0,
     unreadPlanned = 0,
     now = Date.now(),
+    statusEvents,
     staleDays = BOT_ITEM_DEFAULT_STALE_DAYS,
     agent,
     cliCommand = BOT_ORCA_CLI
@@ -102,6 +115,7 @@ export function botActiveWorkSection(
     unread?: number
     unreadPlanned?: number
     now?: number
+    statusEvents?: Readonly<Record<number, string>>
     staleDays?: number | null
     /** The agent of the turn the section is for. */
     agent?: BotAgent
@@ -199,9 +213,17 @@ export function botActiveWorkSection(
     status: item.status,
     ...(staleAge(item) !== null ? { staleDays: staleAge(item)! } : {})
   })
-  const idle: BotItemInChat[] = items.flatMap((item) =>
-    item.chat && nothingRuns(item)
-      ? [{ number: item.number, key: item.lastEventId, chatId: item.chat.id }]
+  const idle: IdleCandidate[] = items.flatMap((item) =>
+    item.chat && readyToRemind(item, now)
+      ? [
+          {
+            uid: item.uid,
+            number: item.number,
+            key: item.lastEventId,
+            statusEvent: statusEvents?.[item.number],
+            chatId: item.chat.id
+          }
+        ]
       : []
   )
   const idleLookItems: BotIdleItem[] = [

@@ -359,6 +359,21 @@ it('round-trips optional evictedIdle death evidence and reads older evidence wit
   expect(isPersistedAgentSessionRecord(withEvidence({ ...base, evictedIdle: false }))).toBe(false)
 })
 
+it('restores a full idle scan while leaving old hosts a readable context and honoring a reset', () => {
+  const idleItems = JSON.stringify(Array.from({ length: 12 }, (_, i) => [101 + i, `e${4000 + i}`]))
+  const keys = { soul: 'soul-hash', idleItems, personTurns: '4' }
+  const stored = encodeAgentSessionRecord({ ...agentSessionRecordFixture(), botContextKeys: keys })
+  expect(stored.botContextKeys?.idleItems).toBe(
+    '[[104,"e4003"],[105,"e4004"],[106,"e4005"],[107,"e4006"],[108,"e4007"],[109,"e4008"],[110,"e4009"],[111,"e4010"],[112,"e4011"]]'
+  )
+  expect(decodePersistedAgentSessionRecord(stored).record.botContextKeys).toEqual(keys)
+  const reset = { ...stored, botContextKeys: { ...stored.botContextKeys, idleItems: '[]' } }
+  expect(decodePersistedAgentSessionRecord(reset).record.botContextKeys).toEqual({
+    ...keys,
+    idleItems: '[]'
+  })
+})
+
 it('round-trips botContextKeys, preserves old rows without it, and drops malformed values', () => {
   const keys = {
     soul: 'soul-hash',
