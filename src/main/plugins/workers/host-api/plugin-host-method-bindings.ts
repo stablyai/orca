@@ -89,6 +89,7 @@ export type PluginHostServices = {
   ): Promise<{ accepted: boolean }>
   dispatchPluginNotification(input: {
     pluginId: string
+    pluginName?: string
     title: string
     body?: string
   }): Promise<{ delivered: boolean }>
@@ -211,8 +212,15 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
     const result = await services.sendTerminalText(params.terminalId, { text, enter })
     return { accepted: result.accepted }
   }),
-  'notifications.show': bind(api['notifications.show'], async (params, { pluginId, services }) =>
-    services.dispatchPluginNotification({ pluginId, title: params.title, body: params.body })
+  'notifications.show': bind(
+    api['notifications.show'],
+    async (params, { pluginId, services, scope }) =>
+      services.dispatchPluginNotification({
+        pluginId,
+        ...(scope.pluginName ? { pluginName: scope.pluginName } : {}),
+        title: params.title,
+        body: params.body
+      })
   ),
   'storage.get': bind(api['storage.get'], async ({ key }, { pluginId, services }) => ({
     value: services.storage.get(pluginId, key) ?? null
