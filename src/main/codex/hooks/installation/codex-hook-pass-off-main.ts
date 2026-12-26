@@ -19,8 +19,7 @@ import { stripCodexManagedHookEffects } from './codex-hook-managed-strip'
  */
 export async function runCodexHookPassEffectsOffMain(
   request: CodexHookPassRequest,
-  configPreparation?: CodexLaunchConfigPreparation,
-  onConfigComplete?: () => void
+  configPreparation?: CodexLaunchConfigPreparation
 ): Promise<CodexHookPassEffects> {
   if (configPreparation?.check) {
     await configPreparation.check()
@@ -45,9 +44,6 @@ export async function runCodexHookPassEffectsOffMain(
   }
   // Settled above, so this only returns the mirror's result or rethrows its error.
   const configComplete = configPreparation?.run() ?? true
-  if (configMirror && configComplete) {
-    onConfigComplete?.()
-  }
   if (result.effectsError) {
     throw result.effectsError
   }

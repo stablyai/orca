@@ -19,13 +19,13 @@ import { getLegacyCodexProfileTomlPath } from '../reconciliation/codex-hook-lega
 
 export type CodexLaunchPreparationInputs = {
   digest: string
-  mirror?: CodexLaunchPreparationInputs
+  mirrorDigest?: string
   files: ObservedFileContent[]
   paths: Map<string, string>
 }
 
 /** What the pass reads: only an install depends on Orca's hook script. */
-export type CodexLaunchPreparationScope = 'install' | 'refresh' | 'mirror'
+type CodexLaunchPreparationScope = 'install' | 'refresh' | 'mirror'
 
 /** Unknown inputs only prevent reuse; preparation retains its existing error/retry behavior. */
 export async function readCodexLaunchPreparationInputs(
@@ -33,52 +33,18 @@ export async function readCodexLaunchPreparationInputs(
   scope: CodexLaunchPreparationScope,
   isStillValid: () => boolean = () => true
 ): Promise<CodexLaunchPreparationInputs | null> {
+  let settings: CodexLaunchPreparationInputs | undefined
   try {
     const systemHome = getSystemCodexHomePath()
     const homes = [...new Set([runtimeHomePath, systemHome])]
     const files: ObservedFileContent[] = []
     const paths = new Map<string, string>()
     const facts: unknown[] = []
-    const resolvedHomes = new Map<string, string>()
-    let systemTomlPath: string | undefined
     const recordPath = (kind: string, input: string, output: string): void => {
       paths.set(`${kind}\0${input}`, output)
       observeResolvedFilePath(kind, input, output)
     }
-    const snapshotTrackedFile = async (
-      home: string,
-      leaf: 'config.toml' | 'hooks.json'
-    ): Promise<boolean> => {
-      if (!isStillValid()) {
-        return false
-      }
-      const filePath = join(home, leaf)
-      const snapshot = await snapshotFile(filePath, facts)
-      files.push(snapshot.observation)
-      if (home === systemHome && leaf === 'config.toml') {
-        systemTomlPath = snapshot.realPath
-      }
-      if (!isStillValid()) {
-        return false
-      }
-      const writePath = snapshot.writePath
-      recordPath(leaf === 'hooks.json' ? 'hooks-write' : 'toml-write', filePath, writePath)
-      facts.push([`${writePath}.bak`, await entryType(`${writePath}.bak`)])
-      const held = getGuardedOperationHeldPath(filePath)
-      if ((await entryType(held)) !== 'absent') {
-        return false
-      }
-      files.push({ digest: null, aliases: [held] })
-      observeFileDigest(held, null)
-      if (leaf === 'hooks.json') {
-        recordPath(
-          'trust-source',
-          filePath,
-          normalizeCodexTrustSourcePath(join(resolvedHomes.get(home)!, 'hooks.json'))
-        )
-      }
-      return true
-    }
+    const resolvedHomes = new Map<string, string>()
     for (const home of homes) {
       if (!isStillValid()) {
         return null
@@ -88,82 +54,95 @@ export async function readCodexLaunchPreparationInputs(
       facts.push([home, resolvedHome])
       recordPath('marketplace-home', home, resolvedHome)
       recordPath('daemon-home', home, resolvedHome)
-      if (!(await snapshotTrackedFile(home, 'config.toml'))) {
-        return null
-      }
     }
-    const systemToml = join(systemHome, 'config.toml')
-    if (systemTomlPath === undefined || !isStillValid()) {
-      return null
-    }
-    recordPath('promotion-write', systemToml, systemTomlPath)
-    const baseline = await snapshotFile(getCodexSettingsBaselinePath(runtimeHomePath), facts)
-    files.push(baseline.observation)
-    const mirrorDigest = digestFileContent(JSON.stringify([...facts, [...paths], files]))
-    if (!isStillValid()) {
-      return null
-    }
-    const mirror: CodexLaunchPreparationInputs = {
-      digest: mirrorDigest,
-      files: [...files],
-      paths: new Map(paths)
-    }
-    if (scope === 'mirror') {
-      return mirror
-    }
-    try {
-      for (const home of homes) {
-        if (!(await snapshotTrackedFile(home, 'hooks.json'))) {
-          return scope === 'refresh' && isStillValid()
-            ? { digest: '', mirror, files: mirror.files, paths: mirror.paths }
-            : null
-        }
-      }
-      let scriptMode: number | null = null
-      let legacyWritePath: string | null = null
-      for (const filePath of [
-        getProvenancePath(runtimeHomePath),
-        getLegacyCodexProfileTomlPath(),
-        ...(scope === 'install' ? [getManagedScriptPath()] : [])
-      ]) {
+    for (const leaf of ['config.toml', 'hooks.json']) {
+      for (const [home, resolvedHome] of resolvedHomes) {
         if (!isStillValid()) {
           return null
         }
+        const filePath = join(home, leaf)
         const snapshot = await snapshotFile(filePath, facts)
         files.push(snapshot.observation)
-        if (filePath === getManagedScriptPath()) {
-          scriptMode = snapshot.mode
+        if (home === systemHome && leaf === 'config.toml') {
+          recordPath('promotion-write', filePath, snapshot.realPath)
         }
-        if (filePath === getLegacyCodexProfileTomlPath()) {
-          legacyWritePath = snapshot.writePath
+        if (!isStillValid()) {
+          return null
+        }
+        const writePath = snapshot.writePath
+        recordPath(leaf === 'hooks.json' ? 'hooks-write' : 'toml-write', filePath, writePath)
+        facts.push([`${writePath}.bak`, await entryType(`${writePath}.bak`)])
+        const held = getGuardedOperationHeldPath(filePath)
+        if ((await entryType(held)) !== 'absent') {
+          return settings ?? null
+        }
+        files.push({ digest: null, aliases: [held] })
+        observeFileDigest(held, null)
+        if (leaf === 'hooks.json') {
+          recordPath(
+            'trust-source',
+            filePath,
+            normalizeCodexTrustSourcePath(join(resolvedHome, 'hooks.json'))
+          )
         }
       }
+      if (leaf === 'config.toml') {
+        const baseline = await snapshotFile(getCodexSettingsBaselinePath(runtimeHomePath), facts)
+        files.push(baseline.observation)
+        if (scope !== 'install') {
+          const digest = digestFileContent(JSON.stringify([...facts, [...paths], files]))
+          if (scope === 'mirror') {
+            return { digest, files, paths }
+          }
+          settings = { digest: '', mirrorDigest: digest, files: [...files], paths: new Map(paths) }
+        }
+      }
+    }
+    let scriptMode: number | null = null
+    let legacyWritePath: string | null = null
+    for (const filePath of [
+      getProvenancePath(runtimeHomePath),
+      getLegacyCodexProfileTomlPath(),
+      ...(scope === 'install' ? [getManagedScriptPath()] : [])
+    ]) {
       if (!isStillValid()) {
         return null
       }
-      // A mode repair is not a fixed point, even if another writer undoes chmod before the final read.
-      if ((scope === 'install' && scriptMode === null) || legacyWritePath === null) {
-        return null
+      const snapshot = await snapshotFile(filePath, facts)
+      files.push(snapshot.observation)
+      if (filePath === getManagedScriptPath()) {
+        scriptMode = snapshot.mode
       }
-      if (scope === 'install' && process.platform !== 'win32' && scriptMode !== 0o755) {
-        return null
+      if (filePath === getLegacyCodexProfileTomlPath()) {
+        legacyWritePath = snapshot.writePath
       }
-      facts.push(['script-mode', process.platform === 'win32' ? null : scriptMode])
-      const legacyPath = getLegacyCodexProfileTomlPath()
-      recordPath('toml-write', legacyPath, legacyWritePath)
-      facts.push([`${legacyWritePath}.bak`, await entryType(`${legacyWritePath}.bak`)])
-      facts.push([...paths], files)
-      if (!isStillValid()) {
-        return null
-      }
-      return { digest: digestFileContent(JSON.stringify(facts)), mirror, files, paths }
-    } catch {
-      return scope === 'refresh' && isStillValid()
-        ? { digest: '', mirror, files: mirror.files, paths: mirror.paths }
-        : null
+    }
+    if (!isStillValid()) {
+      return null
+    }
+    // A mode repair is not a fixed point, even if another writer undoes chmod before the final read.
+    if ((scope === 'install' && scriptMode === null) || legacyWritePath === null) {
+      return null
+    }
+    if (scope === 'install' && process.platform !== 'win32' && scriptMode !== 0o755) {
+      return null
+    }
+    facts.push(['script-mode', process.platform === 'win32' ? null : scriptMode])
+    const legacyPath = getLegacyCodexProfileTomlPath()
+    recordPath('toml-write', legacyPath, legacyWritePath)
+    facts.push([`${legacyWritePath}.bak`, await entryType(`${legacyWritePath}.bak`)])
+    facts.push([...paths], files)
+    if (!isStillValid()) {
+      return null
+    }
+    return {
+      digest: digestFileContent(JSON.stringify(facts)),
+      mirrorDigest: settings?.mirrorDigest,
+      files,
+      paths
     }
   } catch {
-    return null
+    return settings ?? null
   }
 }
 

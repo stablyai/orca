@@ -1,42 +1,31 @@
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { withFileContentObservation } from '../../../filesystem/file-content-observation'
-import {
-  readCodexLaunchPreparationInputs,
-  type CodexLaunchPreparationScope
-} from './codex-launch-preparation-inputs'
-
-type CacheEntry = { digest: string; inputs: string; status: AgentHookInstallStatus }
-const CACHE_CAP = 32
+import type { CodexLaunchConfigPreparation } from './codex-hook-launch-preparation'
+import { readCodexLaunchPreparationInputs } from './codex-launch-preparation-inputs'
 
 export class CodexLaunchPreparationCache {
-  private readonly entries = new Map<string, CacheEntry>()
-  private readonly mirrors = new Map<string, CacheEntry>()
-
+  private readonly entries = new Map<
+    string,
+    { digest: string; inputs: string; status: AgentHookInstallStatus }
+  >()
   clear(): void {
     this.entries.clear()
-    this.mirrors.clear()
   }
   delete(key: string): void {
     this.entries.delete(key)
   }
-  private set(bucket: Map<string, CacheEntry>, key: string, entry: CacheEntry): void {
-    bucket.delete(key)
-    bucket.set(key, entry)
-    if (bucket.size > CACHE_CAP) {
-      bucket.delete(bucket.keys().next().value!)
-    }
-  }
-  async matches(home: string, keys: [string, CodexLaunchPreparationScope][]): Promise<boolean> {
-    for (const [key, scope] of keys) {
-      const bucket = scope === 'mirror' ? this.mirrors : this.entries
-      if (bucket.has(key)) {
-        const inputs = await readCodexLaunchPreparationInputs(home, scope)
-        if (inputs && bucket.get(key)?.inputs === inputs.digest) {
-          return true
-        }
+  async matches(home: string, keys: string[], mirrorKey: string): Promise<boolean> {
+    if (this.entries.has(mirrorKey)) {
+      const mirror = await readCodexLaunchPreparationInputs(home, 'mirror')
+      if (mirror && this.entries.get(mirrorKey)?.inputs === mirror.digest) {
+        return true
       }
     }
-    return false
+    if (!keys.some((key) => this.entries.has(key))) {
+      return false
+    }
+    const inputs = await readCodexLaunchPreparationInputs(home, 'install')
+    return inputs !== null && keys.some((key) => this.entries.get(key)?.inputs === inputs.digest)
   }
   async reuse(
     key: string,
@@ -44,22 +33,27 @@ export class CodexLaunchPreparationCache {
     context: string,
     readContext: () => string | null,
     run: (onComplete?: () => void) => Promise<AgentHookInstallStatus>,
-    scope: CodexLaunchPreparationScope = 'install'
+    refresh?: { config: CodexLaunchConfigPreparation; mirrorKey: string }
   ): Promise<AgentHookInstallStatus> {
-    const bucket = scope === 'mirror' ? this.mirrors : this.entries
+    const scope = refresh ? 'refresh' : context === 'mirror' ? 'mirror' : 'install'
     const before = await readCodexLaunchPreparationInputs(homePath, scope)
     if (readContext() !== context) {
-      bucket.delete(key)
+      this.entries.delete(key)
       return run()
     }
-    const digest = before ? `${context}\0${before.digest}` : null
-    const previous = bucket.get(key)
+    const digest = before?.digest ? `${context}\0${before.digest}` : null
+    const previous = this.entries.get(key)
     if (digest !== null && previous?.digest === digest) {
       return { ...previous.status }
     }
-    bucket.delete(key)
+    this.entries.delete(key)
     if (!before) {
       return run()
+    }
+    const mirror = before.mirrorDigest
+    const current = refresh && mirror && this.entries.get(refresh.mirrorKey)?.inputs === mirror
+    if (current) {
+      refresh.config.settle({ value: true })
     }
     let complete = false
     const result = await withFileContentObservation(
@@ -70,98 +64,37 @@ export class CodexLaunchPreparationCache {
           complete = true
         })
         // This read also validates the last exact publications against the observation scope.
-        const stable =
-          complete &&
-          isStillValid() &&
-          (await readCodexLaunchPreparationInputs(homePath, scope, isStillValid))?.digest ===
-            before.digest &&
-          readContext() === context
-        return { status, stable }
-      }
-    )
-    if (complete && result.matches && result.value.stable && digest !== null) {
-      this.set(bucket, key, {
-        digest,
-        inputs: before.digest,
-        status: { ...result.value.status }
-      })
-    }
-    return result.value.status
-  }
-  async reuseRefresh(
-    key: string,
-    mirrorKey: string,
-    homePath: string,
-    run: (options: {
-      mirrorCurrent: boolean
-      onComplete?: () => void
-      onMirrorComplete?: () => void
-    }) => Promise<AgentHookInstallStatus>
-  ): Promise<AgentHookInstallStatus> {
-    const before = await readCodexLaunchPreparationInputs(homePath, 'refresh')
-    const digest = before?.digest ? `refresh\0${before.digest}` : null
-    const previous = this.entries.get(key)
-    if (digest !== null && previous?.digest === digest) {
-      return { ...previous.status }
-    }
-    this.entries.delete(key)
-    const mirror = before?.mirror
-    if (!before || !mirror) {
-      this.mirrors.delete(mirrorKey)
-      return run({ mirrorCurrent: false })
-    }
-    const mirrorCurrent = this.mirrors.get(mirrorKey)?.inputs === mirror.digest
-    if (!mirrorCurrent) {
-      this.mirrors.delete(mirrorKey)
-    }
-    if (!before.digest && mirrorCurrent) {
-      return run({ mirrorCurrent: true })
-    }
-    let complete = false
-    let mirrorComplete = false
-    const scope = before.digest ? 'refresh' : 'mirror'
-    const result = await withFileContentObservation(
-      before.files,
-      before.paths,
-      async (isStillValid) => {
-        const status = await run({
-          mirrorCurrent,
-          onComplete: before.digest
-            ? () => {
-                complete = true
-              }
-            : undefined,
-          onMirrorComplete: mirrorCurrent
-            ? undefined
-            : () => {
-                mirrorComplete = true
-              }
-        })
+        const copied =
+          refresh && !current && !refresh.config.pendingMirror() && refresh.config.run()
         const after =
-          (complete || mirrorComplete) && isStillValid()
+          (complete || copied) && isStillValid()
             ? await readCodexLaunchPreparationInputs(homePath, scope, isStillValid)
             : null
-        const afterMirrorDigest = scope === 'mirror' ? after?.digest : after?.mirror?.digest
         return {
           status,
-          stable: complete && after?.digest === before.digest,
-          mirrorStable: (complete || mirrorComplete) && afterMirrorDigest === mirror.digest
+          stable: complete && after?.digest === before.digest && readContext() === context,
+          mirrorStable: copied && after?.mirrorDigest === mirror
         }
       }
     )
+    if (result.matches && refresh && mirror && result.value.mirrorStable) {
+      this.entries.delete(refresh.mirrorKey)
+      this.entries.set(refresh.mirrorKey, {
+        digest: `mirror\0${mirror}`,
+        inputs: mirror,
+        status: { ...result.value.status }
+      })
+    }
     if (result.matches && result.value.stable && digest !== null) {
-      this.set(this.entries, key, {
+      this.entries.set(key, {
         digest,
         inputs: before.digest,
         status: { ...result.value.status }
       })
     }
-    if (!mirrorCurrent && result.matches && result.value.mirrorStable) {
-      this.set(this.mirrors, mirrorKey, {
-        digest: `mirror\0${mirror.digest}`,
-        inputs: mirror.digest,
-        status: { ...result.value.status }
-      })
+    // Keep both settings and hook results for 32 homes.
+    while (this.entries.size > 64) {
+      this.entries.delete(this.entries.keys().next().value!)
     }
     return result.value.status
   }

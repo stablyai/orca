@@ -72,12 +72,14 @@ function launchPrepKey(
   return `${lane}\0${normalizeRuntimePathForComparison(runtimeHomePath)}`
 }
 
-const SKIPPED_LAUNCH_HOOKS: AgentHookInstallStatus = {
-  agent: 'codex',
-  state: 'skipped',
-  configPath: '',
-  managedHooksPresent: false,
-  detail: null
+function skippedLaunchHooks(): AgentHookInstallStatus {
+  return {
+    agent: 'codex',
+    state: 'skipped',
+    configPath: '',
+    managedHooksPresent: false,
+    detail: null
+  }
 }
 
 export class CodexHookLaunchPreparation {
@@ -88,12 +90,11 @@ export class CodexHookLaunchPreparation {
   }
   /** A completed preparation that ran the config mirror still matches every file it read. */
   isConfigPreparationCurrent(runtimeHomePath: string): Promise<boolean> {
-    return this.completedLaunchPrep.matches(runtimeHomePath, [
-      [launchPrepKey('mirror', runtimeHomePath), 'mirror'],
-      [launchPrepKey('refresh', runtimeHomePath), 'refresh'],
-      [`${launchPrepKey('install', runtimeHomePath)}\0config`, 'install'],
-      [`${launchPrepKey('codex-launch', runtimeHomePath)}\0config`, 'install']
-    ])
+    const keys = (['install', 'codex-launch'] as const).map(
+      (lane) => `${launchPrepKey(lane, runtimeHomePath)}\0config`
+    )
+    const mirrorKey = launchPrepKey('mirror', runtimeHomePath)
+    return this.completedLaunchPrep.matches(runtimeHomePath, keys, mirrorKey)
   }
   install(
     runtimeHomePath: string,
@@ -211,11 +212,11 @@ export class CodexHookLaunchPreparation {
     isHooksEnabled: () => boolean,
     configPreparation?: CodexLaunchConfigPreparation
   ): Promise<AgentHookInstallStatus> {
-    const home = runtimeHomePath
-    const key = launchPrepKey(launchesCodex ? 'codex-launch' : 'install', home)
-    const run = () =>
+    const homePath = runtimeHomePath
+    const key = launchPrepKey(launchesCodex ? 'codex-launch' : 'install', homePath)
+    const run = (): Promise<AgentHookInstallStatus> =>
       this.prepareLocalInstall(
-        home,
+        homePath,
         launchesCodex,
         isHooksEnabled,
         configPreparation ? `${key}\0config` : key,
@@ -247,14 +248,13 @@ export class CodexHookLaunchPreparation {
             if (effects.kind === 'written' && config.run()) {
               done?.()
             }
-            return { ...SKIPPED_LAUNCH_HOOKS }
-          },
-          'mirror'
+            return skippedLaunchHooks()
+          }
         )
       )
     }
     config?.complete()
-    return { ...SKIPPED_LAUNCH_HOOKS }
+    return skippedLaunchHooks()
   }
 
   async refreshRuntimeUserHooksForLaunchPrep(
@@ -262,57 +262,48 @@ export class CodexHookLaunchPreparation {
     getStatus: (home: string) => AgentHookInstallStatus,
     configPreparation?: CodexLaunchConfigPreparation
   ): Promise<AgentHookInstallStatus> {
-    const key = launchPrepKey('refresh', runtimeHomePath)
-    const mirrorKey = launchPrepKey('mirror', runtimeHomePath)
-    const runPass = (config: CodexLaunchConfigPreparation, onStart?: () => void) =>
-      runExclusivelyForRuntimeAndSystemTrustConfig(runtimeHomePath, async () => {
-        onStart?.()
-        await config.check?.()
-        return this.completedLaunchPrep.reuseRefresh(
-          key,
-          mirrorKey,
-          runtimeHomePath,
-          ({ mirrorCurrent, onComplete, onMirrorComplete }) => {
-            if (mirrorCurrent) {
-              config.settle({ value: true })
-            }
-            return refreshCodexRuntimeUserHooksExclusively(
-              runtimeHomePath,
-              getStatus,
-              onComplete,
-              config,
-              { skipConfigMirror: mirrorCurrent, onConfigComplete: onMirrorComplete }
-            )
-          }
-        )
-      })
-    if (configPreparation?.check) {
-      const status = await runPass(configPreparation)
-      configPreparation.complete()
-      return status
-    }
-    try {
-      const homes = configPreparation?.pendingMirror() ?? {
+    const homePath = runtimeHomePath
+    const key = launchPrepKey('refresh', homePath)
+    const config =
+      configPreparation ??
+      createCodexConfigMirrorOnce({
         runtimeHomePath,
         systemHomePath: getSystemCodexHomePath()
-      }
-      const status = await dedupeInFlightRun(this.launchPrepInFlight, key, async () => {
-        const config = createCodexConfigMirrorOnce(homes)
-        try {
-          // Later starts may have newer settings, so they wait for the next pass.
-          return await runPass(config, () => this.launchPrepInFlight.delete(key))
-        } catch (error) {
-          config.run()
-          return errorStatus('codex', error)
-        }
       })
-      configPreparation?.complete()
+    const run = (): Promise<AgentHookInstallStatus> =>
+      runExclusivelyForRuntimeAndSystemTrustConfig(homePath, async () => {
+        if (config.check) {
+          await config.check()
+        } else {
+          // Starts after the first read may have newer settings.
+          this.launchPrepInFlight.delete(key)
+        }
+        return this.completedLaunchPrep.reuse(
+          key,
+          homePath,
+          'refresh',
+          () => 'refresh',
+          (done) => refreshCodexRuntimeUserHooksExclusively(homePath, getStatus, done, config),
+          { config, mirrorKey: launchPrepKey('mirror', homePath) }
+        )
+      })
+    try {
+      const status = await (config.check
+        ? run()
+        : dedupeInFlightRun(this.launchPrepInFlight, key, async () => {
+            try {
+              return await run()
+            } catch (error) {
+              config.run()
+              return errorStatus('codex', error)
+            }
+          }))
+      config.complete()
       return status
     } catch (error) {
-      // Only the settings copy rejects; every start that shared it reports that failure.
-      configPreparation?.settle({
-        error: error instanceof Error ? error : new Error(String(error))
-      })
+      if (!config.check) {
+        config.settle({ error: error instanceof Error ? error : new Error(String(error)) })
+      }
       throw error
     }
   }
