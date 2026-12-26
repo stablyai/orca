@@ -45,7 +45,7 @@ export function updateBrowserSiteDisplay(
   site: string,
   update: BrowserSiteDisplay
 ): void {
-  store.set(profileId, site, parseSiteDisplay({ ...store.get(profileId, site), ...update }, site))
+  store.update(profileId, site, (current) => parseSiteDisplay({ ...current, ...update }, site))
 }
 
 export function forgetBrowserSiteDisplay(profileId: string): void {
