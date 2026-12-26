@@ -4,8 +4,8 @@ import {
   type WorkspaceCleanupScanArgs
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import { WorkspaceCleanupScanParams } from '../../../../../shared/rpc-contract/workspace-cleanup/workspace-cleanup-scan-params'
-import { scanWorkspaceCleanup } from '../../../../ipc/workspace-cleanup/workspace-cleanup-scan'
-import { hasTargetedWorkspaceCleanupScan } from '../../../../workspaces/cleanup/workspace-cleanup-scan-targets'
+import { scanWorkspaceCleanup } from '../../../../workspaces/cleanup/scan/workspace-cleanup-scan'
+import { hasTargetedWorkspaceCleanupScan } from '../../../../workspaces/cleanup/scan/workspace-cleanup-scan-targets'
 import { readWorkspaceCleanupScanSnapshot } from '../../../../workspaces/cleanup/workspace-cleanup-scan-snapshot'
 import { persistWorkspaceCleanupScanReply } from '../../../../workspaces/cleanup/workspace-cleanup-scan-reply'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
