@@ -3,6 +3,12 @@ import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from
 import { cn } from '@/lib/class-names'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { useTranslate } from '@/i18n/use-translate'
+import { useNativeChatFileOpen } from '../actions/native-chat-link-click-context'
+import {
+  mapTerminalFilePath,
+  terminalLinkWslDistro
+} from '@/components/terminal-pane/host-files/terminal-file-path-mapping'
+import { FileDestinationBody, visibleFilePath } from './FileDestinationBody'
 import { PreviewLink, PreviewLinkBinding, type PreviewAnchor } from './PreviewLink'
 import { useUrlPeekBody } from './use-url-peek-body'
 import { prefetchLinkPeek } from './link-hover-prefetch'
@@ -62,14 +68,32 @@ export function NativeChatLinkPeek({
   const imageFile = useNativeChatImageLinkFile(imageShown ? undefined : href)
   const bareGitHubReference = isBareGitHubReferenceLink(markdownLink)
   const peek = useContext(NativeChatLinkPeekContext)
-  const body = useUrlPeekBody(href, { githubFallback, githubFailedFallback })
+  const opener = useNativeChatFileOpen()
+  const filePath = useMemo(() => {
+    const path = href && opener?.resolvePath(href)
+    return path && opener
+      ? mapTerminalFilePath(
+          path,
+          opener.worktreePath,
+          terminalLinkWslDistro(undefined, opener.runtimeEnvironmentId)
+        )
+      : null
+  }, [href, opener])
+  const urlHref = filePath ? undefined : href
+  const urlBody = useUrlPeekBody(urlHref, {
+    githubFallback,
+    githubFailedFallback
+  })
+  const body =
+    opener && filePath ? <FileDestinationBody opener={opener} filePath={filePath} /> : urlBody
   if (!body && !imageFile) {
     return children
   }
   return (
     <LinkPeekCard
       body={body}
-      prefetch={() => prefetchLinkPeek(peek, href, { imageFile })}
+      filePath={filePath}
+      prefetch={() => prefetchLinkPeek(peek, urlHref, { imageFile })}
       imageFile={imageFile}
       side={side}
       retryKey={retryKey}
@@ -82,6 +106,7 @@ export function NativeChatLinkPeek({
 
 function LinkPeekCard({
   body,
+  filePath,
   prefetch,
   imageFile,
   side,
@@ -90,6 +115,7 @@ function LinkPeekCard({
   children
 }: {
   body: ReactNode
+  filePath: string | null
   /** Starts loading the card before it opens; returns a cancel. */
   prefetch: () => () => void
   imageFile: NativeChatImageLinkFile | null
@@ -284,6 +310,11 @@ function LinkPeekCard({
         }}
       >
         {children}
+        {filePath ? (
+          <span className="sr-only" aria-live="polite" aria-atomic="true">
+            {open ? visibleFilePath(filePath) : null}
+          </span>
+        ) : null}
         {retryKey ? (
           <span className="sr-only" aria-live="polite">
             {failed

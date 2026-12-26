@@ -81,7 +81,7 @@ export function normalizeAbsolutePath(
     }
   }
 
-  const uncMatch = /^(?:\\\\|\/\/)([^\\/]+)[\\/]+([^\\/]+)(?:[\\/]*(.*))?$/.exec(pathValue)
+  const uncMatch = /^(?:\\\\|\/\/)([^\\/]+)[\\/]+([^\\/]+)(?:[\\/](.*))?$/.exec(pathValue)
   if (uncMatch) {
     const server = uncMatch[1]
     const share = uncMatch[2]
