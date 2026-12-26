@@ -22,7 +22,7 @@ import {
   retryWorkspaceGoneError,
   translateRemoteRetryWorkspaceError
 } from './worker-start-selector-refusal'
-import { assertWorkerAccountRemains } from './launch/worker-claude-account'
+import { retriedWorkerAccount } from './launch/worker-claude-account'
 import { isRemoteLaunchRefusal } from './worker-remote-launch-refusal'
 
 type RetryLaunchRuntime = Partial<
@@ -111,12 +111,11 @@ export async function withRetryWorkerLaunchDefaults<
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
   const { model, effort } = prior
   const inheritPreferences = !callerSpecifiedPreferences && sameAgent && Boolean(model || effort)
-  // `--on` runs on another host's accounts, and only Claude takes one.
+  // Why not `--on`: it runs on another host's accounts.
   const account =
-    !params.account && !params.on && sameAgent && agent === 'claude' ? prior.account : undefined
-  if (account) {
-    assertWorkerAccountRemains(runtime, params.retryOf, prior)
-  }
+    params.account || params.on || !agent
+      ? undefined
+      : retriedWorkerAccount(runtime, db, params.retryOf, agent, resolveLauncher(runtime, agent))
   if (
     agent === params.agent &&
     !inheritPreferences &&

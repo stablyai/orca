@@ -137,6 +137,33 @@ describe('withRetryWorkerLaunchDefaults', () => {
       expect((await retry({ on: 'server' })).account).toBeUndefined()
     })
 
+    it('finds the account behind a follow-up that reused the live terminal', async () => {
+      const origin = startChatWorker(pinned, NOTHING_REQUESTED)
+      const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Continue the work' })
+      const followUp = db.workerStarts.createStartingWorkerDispatch({
+        creator: { kind: 'system' },
+        maxDepth: 10,
+        taskId: task.id,
+        followUpOf: origin.id,
+        startOptions: { launch: { requested: { agent: null }, effective: { agent: 'claude' } } }
+      }).dispatch
+      expect(await retryDefaults(followUp, { agent: 'claude' })).toMatchObject({
+        account: 'acct-b'
+      })
+    })
+
+    it('refuses a Claude alias, which cannot carry the account', async () => {
+      const prior = startChatWorker(pinned, NOTHING_REQUESTED)
+      await expect(
+        withRetryWorkerLaunchDefaults(
+          { resolveOrchestrationAgentLauncher: () => 'claude' },
+          db,
+          prior.task_id,
+          { retryOf: prior.id, worktree: 'current', agent: 'my-claude' }
+        )
+      ).rejects.toThrow('Retry with --agent claude')
+    })
+
     it('refuses once that account is removed instead of retrying on another', async () => {
       await expect(retry({}, [])).rejects.toThrow('b@example.com, which was removed from Orca')
     })
