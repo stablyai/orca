@@ -1,6 +1,6 @@
 import {
   DESKTOP_BROWSER_MODULE_PATHS,
-  RENDERER_RECOVERY_WATCHDOG_SUFFIX,
+  RENDERER_RECOVERY_ROOT_SUFFIXES,
   WSL_STARTUP_ROOT_SUFFIXES
 } from './main-chunk-classification-rules'
 
@@ -97,7 +97,7 @@ export function normalizeModulePath(id: string): string {
 
 export function classifyMainLazyChunk(id: string): string {
   const normalized = normalizeModulePath(id)
-  if (normalized.endsWith(RENDERER_RECOVERY_WATCHDOG_SUFFIX)) {
+  if (RENDERER_RECOVERY_ROOT_SUFFIXES.some((suffix) => normalized.endsWith(suffix))) {
     return `${PACKED_LAZY_CHUNK_PREFIX}renderer-recovery`
   }
   if (DESKTOP_BROWSER_MODULE_PATHS.some((path) => normalized.includes(path))) {

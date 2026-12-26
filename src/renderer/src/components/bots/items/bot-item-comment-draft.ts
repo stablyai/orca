@@ -4,16 +4,16 @@ import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import {
   readNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft
-} from '../../native-chat/drafts/native-chat-composer-draft-store'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
-} from '../../native-chat/drafts/native-chat-draft-views'
+} from '@/store/native-chat/drafts/native-chat-draft-views'
 import {
   createBotItemReplyTargetHook,
   putBackBotItemReplyTarget,
   type BotItemReplyTargetStore
-} from '../../../../../shared/bots/bot-item-reply-target'
+} from '../../../../../shared/bots/items/bot-item-reply-target'
 
 export function botItemCommentDraftScope(bot: BotRef, uid: string): string {
   return `bot-item-comment:${botRefKey(bot)}:${uid}`

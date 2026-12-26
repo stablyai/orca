@@ -3,12 +3,14 @@ import type {
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
+  appendClosedTerminalSurfaces,
   appendRetiredTerminalSurfaceProofs,
+  dropClosedSurfacesOfListedTabs,
   dropRetirementProofsForLiveSurfaces,
   retirementProofKey
 } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
 
-/** Carry durable host close proofs through renderer snapshots. Inherit worktreeInstanceId on identity-less host writes
+/** Carry durable host close proofs and closed-tab records through renderer snapshots. Inherit worktreeInstanceId on identity-less host writes
  * so renderer(A) -> host -> renderer(B) cannot launder A's proofs into B. */
 export function preserveTerminalRetirementProofs(
   snapshot: RuntimeMobileSessionTabsSnapshot,
@@ -28,18 +30,33 @@ export function preserveTerminalRetirementProofs(
     snapshot.worktreeInstanceId === undefined && existing.worktreeInstanceId !== undefined
       ? { ...snapshot, worktreeInstanceId: existing.worktreeInstanceId }
       : snapshot
-  if (!existing.retiredTerminalSurfaces?.length) {
+  if (!existing.retiredTerminalSurfaces?.length && !existing.closedTerminalSurfaces?.length) {
     return identified
   }
   return {
     ...identified,
-    retiredTerminalSurfaces: dropRetirementProofsForLiveSurfaces(
-      appendRetiredTerminalSurfaceProofs(
-        existing.retiredTerminalSurfaces,
-        snapshot.retiredTerminalSurfaces ?? []
-      ),
-      snapshot.tabs
-    )
+    ...(existing.retiredTerminalSurfaces?.length
+      ? {
+          retiredTerminalSurfaces: dropRetirementProofsForLiveSurfaces(
+            appendRetiredTerminalSurfaceProofs(
+              existing.retiredTerminalSurfaces,
+              snapshot.retiredTerminalSurfaces ?? []
+            ),
+            snapshot.tabs
+          )
+        }
+      : {}),
+    ...(existing.closedTerminalSurfaces?.length
+      ? {
+          closedTerminalSurfaces: dropClosedSurfacesOfListedTabs(
+            appendClosedTerminalSurfaces(
+              existing.closedTerminalSurfaces,
+              snapshot.closedTerminalSurfaces ?? []
+            ),
+            snapshot.tabs
+          )
+        }
+      : {})
   }
 }
 

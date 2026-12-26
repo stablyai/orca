@@ -279,6 +279,8 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
         await Promise.all([store.change({ attempt: null }).catch(() => {}), signOut()])
       }
     },
+    signInKey: () => store.signInKey(),
+    load: () => store.load(),
     ...phoneAccountDeletion(service, store, freshToken, signOut)
   }
 }

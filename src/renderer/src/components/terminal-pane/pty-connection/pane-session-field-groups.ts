@@ -27,28 +27,12 @@ export type HiddenOutputRestore = HiddenOutputRestoreState &
   HiddenOutputRestoreChunk &
   HiddenOutputFloodRepaint &
   HiddenOutputRestoreSnapshot &
-  HiddenOutputRestoreRequestMembers &
-  Pick<ConnectPanePtySession, 'hiddenOutputRestoreUnhideSeq'>
+  HiddenOutputRestoreRequestMembers
 
 /** What output paths outside the restore need to know about it. */
 export type HiddenRestoreProgress = Pick<
   ConnectPanePtySession,
-  | 'hiddenOutputRestoreInFlight'
-  | 'hiddenOutputRestoreNeeded'
-  | 'hiddenOutputRestorePtyId'
-  | 'hiddenOutputRestoreFreshSnapshotNeeded'
-  | 'markHiddenOutputRestoreNeeded'
->
-
-/** The last restored snapshot, so later chunks are neither repeated nor lost. */
-export type RestoredSnapshotBaseline = Pick<
-  ConnectPanePtySession,
-  | 'restoredSnapshotBaselineSeq'
-  | 'restoredSnapshotBaselinePtyId'
-  | 'restoredSnapshotExpectedStartSeq'
-  | 'restoredSnapshotDeliveryWindowStartSeq'
-  | 'setRestoredSnapshotBaseline'
-  | 'clearRestoredSnapshotBaseline'
+  'hiddenRestore' | 'markHiddenOutputRestoreNeeded'
 >
 
 /** Title, bell and agent-status facts, whichever side parsed them. */
@@ -117,7 +101,7 @@ export type PaneSnapshotReplay = Pick<
   ConnectPanePtySession,
   | 'kittyKeyboardModes'
   | 'applySnapshotKittyKeyboardModes'
-  | 'setRestoredSnapshotBaseline'
+  | 'restoredSnapshot'
   | 'streamPosition'
   | 'recordRendererOrderedSeq'
   | 'isPaneOnAlternateScreen'

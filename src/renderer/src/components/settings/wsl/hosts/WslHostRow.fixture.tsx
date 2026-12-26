@@ -116,3 +116,30 @@ export const moveHostDidNotConnect = defineFixture({
       error: 'The WSL server did not start within 30 seconds.'
     })
 })
+
+/** Orca's own move failed again and again, with a project still to move. */
+export const ownMoveKeepsFailing = defineFixture({
+  width: 640,
+  store: { repos: [legacyRepo('api')] },
+  render: () => {
+    useWslMoveOrchestratorStatus.setState({
+      records: {
+        ubuntu: {
+          distro: 'Ubuntu',
+          state: {
+            kind: 'backoff',
+            nextAttemptAt: 1,
+            reason: 'wsl_move_scope_changed',
+            detail: 'unsaved-text-not-kept',
+            retries: 3
+          },
+          attempts: 0,
+          appVersion: '1.0.0',
+          updatedAt: 0
+        }
+      },
+      choicesLoaded: true
+    })
+    return <WslHostRow {...props} />
+  }
+})

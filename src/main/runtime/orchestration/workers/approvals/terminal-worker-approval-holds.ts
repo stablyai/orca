@@ -7,7 +7,7 @@ import type {
   ClaudePermissionHold,
   ClaudePermissionHoldEnd,
   ClaudePermissionHolds
-} from '../../../../agent-hooks/server/claude-permission-hook-hold'
+} from '../../../../agent-hooks/server/claude/claude-permission-hook-hold'
 import type { AgentHookEventPayload } from '../../../../../shared/agent-hook-listener/listener-event'
 import {
   claudeDialogExpiresAt,
