@@ -13,7 +13,9 @@ export async function googleMetadataIdentityToken(
     headers: { 'Metadata-Flavor': 'Google' },
     signal: AbortSignal.timeout(METADATA_IDENTITY_TIMEOUT_MS)
   })
-  if (!response.ok) throw new Error(`metadata_identity_${response.status}`)
+  if (!response.ok) {
+    throw new Error(`metadata_identity_${response.status}`)
+  }
   const token = (await response.text()).trim()
   if (token.length === 0 || token.length > 16 * 1024) {
     throw new Error('metadata_identity_invalid')
@@ -35,7 +37,9 @@ export function reusedIdentityToken(
       const value = mint()
       token = { value, at }
       value.catch(() => {
-        if (token?.value === value) token = undefined
+        if (token?.value === value) {
+          token = undefined
+        }
       })
     }
     return token.value

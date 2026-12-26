@@ -8,8 +8,8 @@ import type {
 import type { HtmlDocPreviewProps } from './html-doc-preview-props'
 import { BrowserGuestAnnotateOverlays } from '@/components/browser-pane/annotate/browser-guest-annotate-overlays'
 import { attachDocPreviewWebview } from './doc-preview-webview-attach'
-import { setBrowserGuestVisible } from '../host-guest/browser-guest-activity'
-import { isBrowserPageRendererRecoveryPending } from '../host-guest/webview-registry'
+import { setBrowserGuestVisible } from '@/lib/browser/guest/browser-guest-activity'
+import { isBrowserPageRendererRecoveryPending } from '@/lib/browser/guest/webview-registry'
 import {
   buildDocPreviewGrantRequest,
   ensureDocPreviewGrant,
@@ -35,7 +35,7 @@ import { useDocPreviewGuestTools } from './use-doc-preview-guest-tools'
 import { useDocPreviewZoom } from './use-doc-preview-zoom'
 import { useDocPreviewReload } from './use-doc-preview-reload'
 import { BrowserPageFeedbackBadge } from '../assemble-chrome/feedback/browser-page-feedback-badge'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'

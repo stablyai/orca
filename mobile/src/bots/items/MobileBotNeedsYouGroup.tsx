@@ -8,7 +8,7 @@ import { KeyRound, Shield, UserPlus } from 'lucide-react-native'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
 import { accessRequestPerson } from '../../../../src/shared/bots/access/bot-access-request'
 import { needsYouFold } from '../../../../src/shared/bots/needs-you/needs-you-fold'
-import { botNeedsYouCount } from '../../../../src/shared/bots/bot-now'
+import { botNeedsYouCount } from '../../../../src/shared/bots/needs-you/bot-now'
 import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
@@ -27,8 +27,6 @@ import type { PairedServerAskCard } from '../../../../src/shared/rpc-contract/pa
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { pairedServerAskRowText } from '../../session/native-chat/input/prompts/paired-server-ask-prompt'
 import { MobileBotRowAge } from './MobileBotItemRow'
-
-export type { PhoneAskOwner }
 
 type Row = { key: string; approval: boolean; ask?: PhoneAsk; item?: BotItem }
 

@@ -4,7 +4,6 @@ import type {
 } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { PRInfo } from '../../../../shared/github/pull-requests/pull-request-types'
 import { prChecksDone } from '../../../../shared/github/pull-requests/refresh/pr-quiet-refresh'
-export { prChecksDone } from '../../../../shared/github/pull-requests/refresh/pr-quiet-refresh'
 import {
   getPRAutoRefreshCadence,
   reviewRefreshIntervalMs,
@@ -27,7 +26,7 @@ export type PRWatchJobHooks = {
 }
 
 /** A watch overdue by one background interval outranks visible reads, so none starves. */
-export const PR_WATCH_AGING_MS = 120_000
+const PR_WATCH_AGING_MS = 120_000
 const PR_WATCH_PRIORITY = 20
 // An aged watch takes the next budgeted start above visible reads (40), then yields one back
 // (30), so under saturation watches and visible rows alternate and neither starves.
@@ -56,7 +55,7 @@ export function prWatchSettled(pr: PRInfo): boolean {
 
 /** The cadence every CI-line watch read follows, current head and earlier heads alike: a chat asked
  *  for this PR's CI result, so "off" slows the watch to Minimal rather than ending it unanswered. */
-export function prWatchCadence(
+function prWatchCadence(
   cadence: PRAutoRefreshCadence = getPRAutoRefreshCadence()
 ): Exclude<PRAutoRefreshCadence, 'off'> {
   return cadence === 'off' ? 'minimal' : cadence

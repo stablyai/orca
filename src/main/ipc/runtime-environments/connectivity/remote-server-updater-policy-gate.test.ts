@@ -6,7 +6,8 @@ import {
 import { downloadRemoteServerUpdate } from '../../../../shared/remote-runtime/host-updates/remote-server-update-stages'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RUNTIME_PASSTHROUGH_CODES } from '../../../runtime/rpc/runtime-passthrough-codes'
-import { UpdaterRemoteStatus } from '../../../updater/lifecycle/updater-remote-status'
+import { RemoteServerUpdates } from '../../../updater/lifecycle/remote-server-updates'
+import { createUpdaterCollaborators } from '../../../updater/updater-collaborators'
 import { enforceRemoteServerUpdaterPolicy } from './remote-server-updater-policy-gate'
 
 const FIXED_NOW = Date.UTC(2026, 11, 1)
@@ -45,40 +46,14 @@ function hostStatus(overrides: Partial<RuntimeStatus> = {}): RuntimeStatus {
   }
 }
 
-class TestHostUpdater extends UpdaterRemoteStatus {
-  restarted = false
-  constructor(downloadedVersion: string) {
-    super()
-    this.autoUpdaterInitialized = true
-    this.updateInstallMode = 'interactive'
-    this.availableVersion = downloadedVersion
-    this.currentStatus = { state: 'downloaded', version: downloadedVersion }
-  }
-  protected downloadUpdate(): void {}
-  protected quitAndInstall(): void {
-    this.restarted = true
-  }
-  protected override holdUpdateForTeamPolicy(): boolean {
-    return false
-  }
-  protected override isRequiredTeamUpdate(): boolean {
-    return false
-  }
-  protected override recordCompletedUpdateCheck(): void {}
-  protected override async sendCheckFailureStatus(): Promise<void> {}
-  protected override scheduleAutomaticUpdateCheck(): void {}
-  protected override sendStatus(): void {}
-  public runInstall(expectedVersion?: string) {
-    return this.installRemoteServerUpdate(
-      'rt_host',
-      expectedVersion !== undefined ? { expectedVersion } : undefined
-    )
-  }
-  public runCheck(targetTag?: string) {
-    return this.checkForRemoteServerUpdate('rt_host', targetTag ? { targetTag } : undefined)
-  }
-  public setStatus(status: TestHostUpdater['currentStatus']) {
-    this.currentStatus = status
+function hostWithDownload(version: string) {
+  const updater = createUpdaterCollaborators()
+  updater.available.offer(version)
+  updater.status.send({ state: 'downloaded', version })
+  const requestRestart = vi.spyOn(updater.installs, 'request').mockReturnValue({ accepted: true })
+  return {
+    remote: new RemoteServerUpdates({ ...updater, isUpdaterReady: () => true }),
+    requestRestart
   }
 }
 
@@ -130,19 +105,21 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
     }
 
     // Second client replaced the host's download with disallowed 2.2.0 before install arrived.
-    const host = new TestHostUpdater('2.2.0')
-    expect(() => host.runInstall('2.1.0')).toThrow('remote_update_version_mismatch')
-    expect(host.restarted).toBe(false)
+    const host = hostWithDownload('2.2.0')
+    expect(() => host.remote.install('rt_host', { expectedVersion: '2.1.0' })).toThrow(
+      'remote_update_version_mismatch'
+    )
+    expect(host.requestRestart).not.toHaveBeenCalled()
 
     // Matching expectedVersion installs normally.
-    const matchingHost = new TestHostUpdater('2.1.0')
-    expect(matchingHost.runInstall('2.1.0')).toEqual({
+    const matchingHost = hostWithDownload('2.1.0')
+    expect(matchingHost.remote.install('rt_host', { expectedVersion: '2.1.0' })).toEqual({
       accepted: true,
       fromVersion: '2.0.0',
       targetVersion: '2.1.0',
       runtimeId: 'rt_host'
     })
-    expect(matchingHost.restarted).toBe(true)
+    expect(matchingHost.requestRestart).toHaveBeenCalledOnce()
     expect(RUNTIME_PASSTHROUGH_CODES.has('remote_update_version_mismatch')).toBe(true)
   })
 
