@@ -114,6 +114,61 @@ it('blocks segment and fallback uploads when the team disables voice mid-recordi
   )
 })
 
+it('blocks segment and fallback uploads when the provider is removed or changed mid-recording', async () => {
+  const cases: {
+    next: (target: CloudTranscriptionTarget) => CloudTranscriptionTarget
+    error: string
+  }[] = [
+    {
+      next: () => {
+        throw new Error('The OpenAI-compatible speech provider is not set up')
+      },
+      error: 'The OpenAI-compatible speech provider is not set up'
+    },
+    {
+      next: (target) => ({ ...target, streamLocalSegments: false }),
+      error: 'The OpenAI-compatible speech provider changed during recording'
+    },
+    {
+      next: (target) => ({ ...target, apiKey: 'rotated-key' }),
+      error: 'The OpenAI-compatible speech provider changed during recording'
+    }
+  ]
+  for (const { next, error } of cases) {
+    let uploads = 0
+    const previews: string[] = []
+    const { promise: heard, resolve: onFirst } = Promise.withResolvers<void>()
+    await withReceiver(
+      (_samples, response) => {
+        uploads += 1
+        transcribed(response, 'First.')
+      },
+      async (target) => {
+        let current: () => CloudTranscriptionTarget = () => target
+        const session = await createCompatibleTranscriptionSession(
+          async () => current(),
+          undefined,
+          (text) => {
+            previews.push(text)
+            if (text === 'First.') {
+              onFirst()
+            }
+          }
+        )
+        session.feedAudio(speech, RATE)
+        session.feedAudio(pause, RATE)
+        await heard
+        current = () => next(target)
+        session.feedAudio(speech, RATE)
+        session.feedAudio(pause, RATE)
+        await expect(session.finish()).rejects.toThrow(error)
+        expect(uploads).toBe(1)
+        expect(previews).toEqual(['First.', ''])
+      }
+    )
+  }
+})
+
 it('uploads a forced split and tail without losing or resending samples', async () => {
   const audio = new Float32Array(13 * RATE + 3).fill(0.125)
   audio.fill(0.25, 9 * RATE)

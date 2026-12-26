@@ -26,20 +26,37 @@ async function postLocalSegment(
   url: string,
   apiKey: string,
   body: FormData,
-  signal: AbortSignal
+  signal: AbortSignal,
+  beforeSend?: () => Promise<void>
 ): Promise<Response> {
   // Audio for the loopback mode must never follow app proxies or HTTP redirects.
   directAgent ??= import('undici/lib/dispatcher/agent.js').then(({ default: Agent }) => new Agent())
+  const dispatcher = await directAgent
+  await beforeSend?.()
+  signal.throwIfAborted()
+  assertTeamAllowsCloudVoice()
   const init = {
     method: 'POST',
     headers: apiKey ? new Headers({ Authorization: `Bearer ${apiKey}` }) : undefined,
     redirect: 'error' as const,
-    dispatcher: await directAgent,
+    dispatcher,
     body,
     signal
   }
-  assertTeamAllowsCloudVoice()
   return globalThis.fetch(url, init)
+}
+
+function sameAuthorizedTarget(
+  initial: CloudTranscriptionTarget,
+  current: CloudTranscriptionTarget
+): boolean {
+  return (
+    current.streamLocalSegments === true &&
+    isLoopbackTranscriptionEndpoint(current.url) &&
+    current.url === initial.url &&
+    current.model === initial.model &&
+    current.apiKey === initial.apiKey
+  )
 }
 
 export async function createCompatibleTranscriptionSession(
@@ -53,7 +70,7 @@ export async function createCompatibleTranscriptionSession(
   try {
     const target = await readTarget()
     if (target.streamLocalSegments === true && isLoopbackTranscriptionEndpoint(target.url)) {
-      return new LocalSegmentTranscriptionSession(target, language, onPartial)
+      return new LocalSegmentTranscriptionSession(target, language, onPartial, readTarget)
     }
   } catch (error) {
     if (error instanceof Error && error.message === CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR) {
@@ -83,7 +100,8 @@ export class LocalSegmentTranscriptionSession {
   constructor(
     private readonly target: CloudTranscriptionTarget,
     private readonly language: string | undefined,
-    private readonly onPartial: (text: string) => void
+    private readonly onPartial: (text: string) => void,
+    private readonly readTarget: () => Promise<CloudTranscriptionTarget> = async () => target
   ) {
     if (!isLoopbackTranscriptionEndpoint(target.url)) {
       throw new Error('Segment transcription requires a loopback HTTP endpoint')
@@ -206,8 +224,22 @@ export class LocalSegmentTranscriptionSession {
     }
   }
 
+  private async assertAuthorizedTarget(): Promise<void> {
+    assertTeamAllowsCloudVoice()
+    const current = await this.readTarget()
+    if (!sameAuthorizedTarget(this.target, current)) {
+      throw new Error('The OpenAI-compatible speech provider changed during recording')
+    }
+  }
+
   private createDecode(): OpenAiTranscriptionSession {
-    return new OpenAiTranscriptionSession(() => this.target, this.language, [], postLocalSegment)
+    return new OpenAiTranscriptionSession(
+      () => this.target,
+      this.language,
+      [],
+      (url, apiKey, body, signal) =>
+        postLocalSegment(url, apiKey, body, signal, () => this.assertAuthorizedTarget())
+    )
   }
 
   private failSegments(): void {
