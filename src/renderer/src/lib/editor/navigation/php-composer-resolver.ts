@@ -138,6 +138,44 @@ const PHP_USE_STMT_PATTERN = /^[^\S\r\n]*use\s+(?:(?:function|const)\s+)?([^;{}\
 const PHP_REQUIRE_PATTERN =
   /\b(?:require|include)(?:_once)?\s*(?:\(\s*)?(__DIR__\s*\.\s*)?['"]([^'"\n]{1,512})['"]/g
 
+/** Blanks PHP line and block comments while keeping quoted strings so require paths survive. */
+function stripPhpComments(sourceText: string): string {
+  const kept: string[] = []
+  let from = 0
+  let i = 0
+  while (i < sourceText.length) {
+    const ch = sourceText[i]
+    const next = sourceText[i + 1]
+    if (ch === "'" || ch === '"') {
+      i += 1
+      while (i < sourceText.length && sourceText[i] !== ch && sourceText[i] !== '\n') {
+        i += sourceText[i] === '\\' ? 2 : 1
+      }
+      if (sourceText[i] === ch) {
+        i += 1
+      }
+      continue
+    }
+    const lineComment = (ch === '/' && next === '/') || (ch === '#' && next !== '[')
+    const blockComment = ch === '/' && next === '*'
+    if (!lineComment && !blockComment) {
+      i += 1
+      continue
+    }
+    kept.push(sourceText.slice(from, i), ' ')
+    if (blockComment) {
+      const end = sourceText.indexOf('*/', i + 2)
+      i = end === -1 ? sourceText.length : end + 2
+    } else {
+      const end = sourceText.indexOf('\n', i + 2)
+      i = end === -1 ? sourceText.length : end
+    }
+    from = i
+  }
+  kept.push(sourceText.slice(from))
+  return kept.join('')
+}
+
 /** Resolves PHP `use Namespace\Class;`, PHP 7+ group `use App\{Foo, Bar};`, and `require_once` files.
  * `importText` holds the real `use` statements from the syntax tree (raw source when unparsed). */
 export async function findPhpLocalSymbolImport(
@@ -158,7 +196,8 @@ export async function findPhpLocalSymbolImport(
     return candidates.length > 0 ? { candidates, importedName: shortName } : null
   }
 
-  for (const match of importText.matchAll(PHP_GROUP_USE_PATTERN)) {
+  const cleanImportText = stripPhpComments(importText)
+  for (const match of cleanImportText.matchAll(PHP_GROUP_USE_PATTERN)) {
     const prefix = match[1]
     for (const rawItem of match[2].split(',')) {
       const item = rawItem.trim()
@@ -176,7 +215,7 @@ export async function findPhpLocalSymbolImport(
     }
   }
 
-  for (const match of importText.matchAll(PHP_USE_STMT_PATTERN)) {
+  for (const match of cleanImportText.matchAll(PHP_USE_STMT_PATTERN)) {
     for (const rawItem of match[1].split(',')) {
       const item = rawItem.trim().replace(/^\\+/, '')
       const aliasParts = /^([A-Za-z_]\w*(?:\\[A-Za-z_]\w*)+)(?:\s+as\s+([A-Za-z_]\w*))?$/.exec(item)
@@ -201,7 +240,7 @@ export async function findPhpLocalSymbolImport(
     .join('/')
   const requireCandidates: string[] = []
   const seen = new Set<string>()
-  for (const match of sourceText.matchAll(PHP_REQUIRE_PATTERN)) {
+  for (const match of stripPhpComments(sourceText).matchAll(PHP_REQUIRE_PATTERN)) {
     const hasDirPrefix = Boolean(match[1])
     const rawRel = match[2].replace(/\\/g, '/')
     if (!hasDirPrefix && rawRel.startsWith('/')) {
