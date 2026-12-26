@@ -17,6 +17,7 @@ type Answer = {
 }
 
 export type BotChatSearch = BotChatSearchState & {
+  messageSearch?: BotChatSearchResult['messageSearch']
   /** Asks again after a failed search. */
   retry: () => void
 }
@@ -79,6 +80,7 @@ export function createBotChatSearchHook({
             )
           : [],
         more: answer?.result.more ?? 0,
+        messageSearch: answer?.result.messageSearch,
         pending,
         failed: false,
         retry

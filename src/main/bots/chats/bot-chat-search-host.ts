@@ -37,11 +37,13 @@ import {
   type BotChatTreeParts
 } from '../chat-tree/bot-chat-tree-host'
 
+type ContentMatches = readonly string[] | 'disabled' | 'unavailable'
+
 export type BotChatSearchHost = BotChatTreeHost & {
   /** The bot's chats-tree read the search matches against. */
   treeParts: (botId: string) => Promise<BotChatTreeParts>
-  /** Native chats whose conversation text matches, from the session search index; [] when it is off. */
-  contentMatches: (bot: Bot, query: string) => Promise<readonly string[]>
+  /** Native chats whose conversation text matches, or why the index couldn't be searched. */
+  contentMatches: (bot: Bot, query: string) => Promise<ContentMatches>
 }
 
 /** A typing burst searches at each pause; the tree read behind it is the costly part, so one serves this long. */
@@ -180,7 +182,7 @@ export async function searchBotChats(
   }
   const [parts, content] = await Promise.all([
     host.treeParts(bot.id),
-    host.contentMatches(bot, params.query).catch(() => [])
+    host.contentMatches(bot, params.query).catch(() => 'unavailable' as const)
   ])
   const { chats, byId, shown, workers, placedByKey, rootOf } = searchIndexOf(parts, {
     ...viewer,
@@ -188,7 +190,7 @@ export async function searchBotChats(
   })
   const { matches, more } = matchBotChats(keep(chats), workers, params.query, {
     limit: params.limit ?? BOT_CHAT_SEARCH_LIMIT,
-    contentChatIds: new Set(content.map(rootOf))
+    contentChatIds: typeof content === 'string' ? undefined : new Set(content.map(rootOf))
   })
 
   // Matching workers the tree didn't draw (older finished ones) are read here, and only those.
@@ -229,11 +231,12 @@ export async function searchBotChats(
       ]
     }),
     matches,
-    more
+    more,
+    messageSearch: typeof content === 'string' ? content : 'searched'
   }
 }
 
-/** The bot home's native chats whose text matches, searched in the home's folder; none while the index is off. */
+/** The bot home's native chats whose text matches, searched in the home's folder. */
 export async function indexedChatMatches(
   runtime: {
     listFolderWorkspaces: () => readonly Pick<FolderWorkspace, 'id' | 'folderPath'>[]
@@ -241,16 +244,18 @@ export async function indexedChatMatches(
   },
   bot: Bot,
   query: string
-): Promise<string[]> {
+): Promise<ContentMatches> {
   // Off means not even asked: asking starts the index child process.
   if (!sessionSearchPolicy().enabled) {
-    return []
+    return 'disabled'
   }
   const home = runtime.listFolderWorkspaces().find((folder) => folder.id === bot.folderWorkspaceId)
   if (!home) {
-    return []
+    return 'unavailable'
   }
   const workspaceId = folderWorkspaceKey(home.id)
+  // The search can return hits without chat owners if the session host failed to start.
+  let ownersReady = false
   const response = await searchWithStructuredOwners(
     () =>
       searchSessionService(
@@ -263,13 +268,23 @@ export async function indexedChatMatches(
         },
         'ipc'
       ),
-    { ensureHost: () => runtime.ensureStructuredAgentSessionHost(), opensChat: () => true }
+    {
+      ensureHost: async () => {
+        await runtime.ensureStructuredAgentSessionHost()
+        ownersReady = true
+      },
+      opensChat: () => true
+    }
   )
-  return response.kind === 'results'
-    ? response.hits.flatMap((hit) =>
-        hit.structuredSession?.workspaceId === workspaceId ? [hit.structuredSession.sessionId] : []
-      )
-    : []
+  if (response.kind !== 'results') {
+    return response.kind === 'unavailable' && response.reason === 'disabled'
+      ? 'disabled'
+      : 'unavailable'
+  }
+  const matches = response.hits.flatMap((hit) =>
+    hit.structuredSession?.workspaceId === workspaceId ? [hit.structuredSession.sessionId] : []
+  )
+  return ownersReady || matches.length > 0 ? matches : 'unavailable'
 }
 
 const treePartsByRuntime = new WeakMap<

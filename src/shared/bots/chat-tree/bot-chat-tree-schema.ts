@@ -135,5 +135,6 @@ export const BotChatSearchResultSchema: z.ZodType<BotChatSearchResult, unknown> 
   matches: salvagingArray(
     z.looseObject({ chatId: z.string(), workerKeys: z.array(z.string()).nullable() })
   ),
-  more: z.number()
+  more: z.number(),
+  messageSearch: salvagedOptional('messageSearch', z.enum(['searched', 'disabled', 'unavailable']))
 })
