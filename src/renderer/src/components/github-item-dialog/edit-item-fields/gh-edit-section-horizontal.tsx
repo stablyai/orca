@@ -156,32 +156,25 @@ export function GHEditSectionHorizontal({
             ) : null
           }
         >
-          {hasAttachedWorkspace ? (
-            <Button
-              type="button"
-              size="sm"
-              onClick={onOpenOrUseWorkspace}
-              className="gap-2"
-              aria-label={t(
-                'auto.components.GitHubItemDialog.84855fedd0',
-                'Open workspace attached to issue'
-              )}
-            >
-              {t('auto.components.GitHubItemDialog.726db41722', 'Open workspace')}
-              <ArrowRight className="size-4" />
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => onUse(item)}
-              className="gap-2"
-              aria-label={t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
-            >
-              {t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
-              <ArrowRight className="size-4" />
-            </Button>
-          )}
+          <Button
+            type="button"
+            size="sm"
+            onClick={hasAttachedWorkspace ? onOpenOrUseWorkspace : () => onUse(item)}
+            className="gap-2"
+            aria-label={
+              hasAttachedWorkspace
+                ? t(
+                    'auto.components.GitHubItemDialog.84855fedd0',
+                    'Open workspace attached to issue'
+                  )
+                : t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')
+            }
+          >
+            {hasAttachedWorkspace
+              ? t('auto.components.GitHubItemDialog.726db41722', 'Open workspace')
+              : t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
+            <ArrowRight className="size-4" />
+          </Button>
         </TaskStartSplit>
       </div>
     </div>

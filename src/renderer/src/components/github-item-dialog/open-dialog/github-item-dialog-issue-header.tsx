@@ -207,32 +207,27 @@ export function GitHubItemDialogIssueHeader({
                 ) : null
               }
             >
-              {issueAttachedWorkspace ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => handleOpenOrUseIssueWorkspace(workItem)}
-                  className="gap-1.5 whitespace-nowrap"
-                  aria-label={t(
-                    'auto.components.GitHubItemDialog.84855fedd0',
-                    'Open workspace attached to issue'
-                  )}
-                >
-                  {t('auto.components.GitHubItemDialog.726db41722', 'Open workspace')}
-                  <ArrowRight className="size-3.5" />
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => onUse(workItem)}
-                  className="gap-1.5 whitespace-nowrap"
-                  aria-label={t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
-                >
-                  {t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
-                  <ArrowRight className="size-3.5" />
-                </Button>
-              )}
+              <Button
+                type="button"
+                size="sm"
+                onClick={() =>
+                  issueAttachedWorkspace ? handleOpenOrUseIssueWorkspace(workItem) : onUse(workItem)
+                }
+                className="gap-1.5 whitespace-nowrap"
+                aria-label={
+                  issueAttachedWorkspace
+                    ? t(
+                        'auto.components.GitHubItemDialog.84855fedd0',
+                        'Open workspace attached to issue'
+                      )
+                    : t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')
+                }
+              >
+                {issueAttachedWorkspace
+                  ? t('auto.components.GitHubItemDialog.726db41722', 'Open workspace')
+                  : t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
+                <ArrowRight className="size-3.5" />
+              </Button>
             </TaskStartSplit>
           </div>
         </div>

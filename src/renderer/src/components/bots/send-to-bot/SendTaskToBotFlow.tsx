@@ -57,7 +57,6 @@ export function SendTaskToBotFlow({
   const [failure, setFailure] = useState<string | null>(null)
   // A ref, since two submits can land before `busy` renders.
   const sending = useRef(false)
-  const formRef = useRef<HTMLFormElement>(null)
   const filterRef = useRef<HTMLInputElement>(null)
   const bots = useBots()
   const purposes = useBotPurposes()
@@ -87,37 +86,31 @@ export function SendTaskToBotFlow({
   }
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) {
-          closeSendTaskToBot()
-        }
-      }}
-    >
+    <Dialog open onOpenChange={(open) => !open && !busy && closeSendTaskToBot()}>
       <DialogContent className="max-w-md sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('bots.sendTask.title', 'Send to bot in a new chat')}</DialogTitle>
-          <DialogDescription className="flex min-w-0 items-start justify-center gap-2.5 text-left text-sm sm:justify-start">
-            <span
-              role="img"
-              aria-label={workspaceAttachmentProviderLabel(attachment)}
-              className="flex h-5 shrink-0 items-center text-muted-foreground"
-            >
-              <Logo className="size-4" />
-            </span>
-            <span className="flex min-w-0 flex-col">
-              <span className="break-words leading-5 text-foreground" title={request.title}>
-                {request.title}
+          <DialogDescription>
+            <span className="flex min-w-0 items-start justify-center gap-2.5 text-left sm:justify-start">
+              <span
+                role="img"
+                aria-label={workspaceAttachmentProviderLabel(attachment)}
+                className="flex h-5 shrink-0 items-center text-muted-foreground"
+              >
+                <Logo className="size-4" />
               </span>
-              <span className="text-xs leading-4 text-muted-foreground">
-                {workspaceAttachmentLabel(attachment)}
+              <span className="flex min-w-0 flex-col">
+                <span className="break-words leading-5 text-foreground" title={request.title}>
+                  {request.title}
+                </span>
+                <span className="text-xs leading-4 text-muted-foreground">
+                  {workspaceAttachmentLabel(attachment)}
+                </span>
               </span>
             </span>
           </DialogDescription>
         </DialogHeader>
         <form
-          ref={formRef}
           className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault()
@@ -126,7 +119,7 @@ export function SendTaskToBotFlow({
           onKeyDown={(event) => {
             if (isScreenSubmitShortcut(event)) {
               event.preventDefault()
-              formRef.current?.requestSubmit()
+              event.currentTarget.requestSubmit()
             }
           }}
         >

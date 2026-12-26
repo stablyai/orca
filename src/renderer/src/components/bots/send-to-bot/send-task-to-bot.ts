@@ -19,16 +19,10 @@ export async function sendTaskToBot(
   note: string
 ): Promise<string | null> {
   const report = (result: EventProps<'bot_task_sent'>['result']): void =>
-    track('bot_task_sent', {
-      provider: task.provider,
-      surface,
-      result,
-      has_note: note.trim() !== ''
-    })
+    track('bot_task_sent', { provider: task.provider, surface, result, has_note: !!note.trim() })
+  const names = { bot: picked.name }
   const notSent = (): string =>
-    translate('bots.sendTask.notSent', "Couldn't send this to {{bot}}. Try again.", {
-      bot: picked.name
-    })
+    translate('bots.sendTask.notSent', "Couldn't send this to {{bot}}. Try again.", names)
 
   const message = formatBotTaskHandoff(task, note)
   // The pick can be minutes old: the bot may be deleted, paused or out of reach since.
@@ -38,9 +32,7 @@ export async function sendTaskToBot(
     return translate(
       'bots.sendTask.unavailable',
       "{{bot}} can't take this now. Pick another bot.",
-      {
-        bot: picked.name
-      }
+      names
     )
   }
   if (!message) {
