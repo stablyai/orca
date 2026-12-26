@@ -5,6 +5,7 @@
     "supported",
     "claude-code",
     "glm-agent",
+    "nebius-token-factory",
     "codex",
     "cursor-cli",
     "codex-hot-swap",
