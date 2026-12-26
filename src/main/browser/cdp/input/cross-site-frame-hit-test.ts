@@ -22,16 +22,20 @@ const FRAME_OWNER_NODE_NAMES: ReadonlySet<string> = new Set([
   'EMBED'
 ])
 
+export function frameUnresponsiveError(): BrowserError {
+  return new BrowserError(
+    'browser_input_target_unavailable',
+    'The embedded frame under the pointer is not responding, so the input was not sent.'
+  )
+}
+
 /** Input sent into a frame that stopped answering would wait on it and hold the page's queue. */
 export function assertFrameAnswered(
   outcome: Settled<unknown>['outcome'],
   sessionId: string | undefined
 ) {
   if (outcome === 'timeout' && sessionId !== undefined) {
-    throw new BrowserError(
-      'browser_input_target_unavailable',
-      'The embedded frame under the pointer is not responding, so the input was not sent.'
-    )
+    throw frameUnresponsiveError()
   }
 }
 

@@ -8,7 +8,11 @@ import {
 } from './guest-frame-input-sessions'
 import type { PointerRoute } from './cross-site-frame-wheel-flush'
 import { frameOwnerMapping, type FrameMapping } from './cross-site-frame-geometry'
-import { assertFrameAnswered, assertFrameResponsive } from './cross-site-frame-hit-test'
+import {
+  assertFrameAnswered,
+  assertFrameResponsive,
+  frameUnresponsiveError
+} from './cross-site-frame-hit-test'
 import { cutRoute } from './cross-site-frame-pointer-route'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
@@ -71,12 +75,17 @@ export async function remapCapturedRoute(
 export async function isFrameRemoved(
   send: GuestSessionCdpSender,
   lost: PointerRoute,
-  current: PointerRoute
+  current: PointerRoute,
+  wait: ProbeWait
 ): Promise<boolean> {
   const frameId = lost.frameIds.at(-1)
   if (!frameId || current.frameIds.includes(frameId)) {
     return false
   }
-  const owner = await settle(send('DOM.getFrameOwner', { frameId }, lost.sessions.at(-2)))
+  const owner = await settle(send('DOM.getFrameOwner', { frameId }, lost.sessions.at(-2)), wait)
+  if (owner.outcome === 'timeout') {
+    // Unknown: the frame may be gone, and sending its press again would click the page under it.
+    throw frameUnresponsiveError()
+  }
   return owner.outcome === 'failed'
 }

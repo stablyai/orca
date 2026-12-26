@@ -1,6 +1,6 @@
 import type { WebContents } from 'electron'
 import { EventEmitter } from 'node:events'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
 import { commitGuestMouseEvent } from '../debugger/guest-cdp-command'
 import { sendOffscreenPagePointerInput } from './offscreen-frame-pointer-route'
@@ -12,6 +12,7 @@ function desktopTabWithCrossSiteFrame() {
   const mouseEvents: string[] = []
   let attached = false
   let removed = false
+  let answersOwnerCheck = true
   let attachments = 0
   const guestDebugger = Object.assign(new EventEmitter(), {
     isAttached: () => attached,
@@ -50,6 +51,9 @@ function desktopTabWithCrossSiteFrame() {
       case 'DOM.getNodeForLocation':
         return { backendNodeId: Number(params.x) >= 100 && !removed ? 1 : 2 }
       case 'DOM.getFrameOwner':
+        if (!answersOwnerCheck) {
+          return await new Promise(() => {})
+        }
         if (removed) {
           throw new Error('Frame with the given id was not found.')
         }
@@ -75,8 +79,9 @@ function desktopTabWithCrossSiteFrame() {
     setIgnoreMenuShortcuts: () => {},
     debugger: Object.assign(guestDebugger, { sendCommand: send })
   } as unknown as WebContents
-  const removeFrame = (): void => {
+  const removeFrame = (options = { answersOwnerCheck: true }): void => {
     removed = true
+    answersOwnerCheck = options.answersOwnerCheck
   }
   return { guest, send, mouseEvents, removeFrame }
 }
@@ -160,4 +165,26 @@ it('routes a press before its focus guard answers, then sends it at once or not 
   expect(guardsTaken).toBe(2)
   expect(presses()).toHaveLength(1)
   lease.release()
+})
+
+it('sends no press to the page when it cannot tell whether the pressed frame was removed', async () => {
+  vi.useFakeTimers()
+  try {
+    const tab = desktopTabWithCrossSiteFrame()
+    const lease = acquireElectronDebugger(tab.guest)
+    const press = { type: 'mousePressed', x: 110, y: 120, button: 'left', buttons: 1 }
+    const pressed = commitGuestMouseEvent(tab.guest, press, async (deliver) => {
+      tab.removeFrame({ answersOwnerCheck: false })
+      await deliver()
+    })
+    const refused = expect(pressed).rejects.toMatchObject({
+      code: 'browser_input_target_unavailable'
+    })
+    await vi.advanceTimersByTimeAsync(10_000)
+    await refused
+    expect(tab.mouseEvents.filter((event) => event.includes('mousePressed'))).toEqual([])
+    lease.release()
+  } finally {
+    vi.useRealTimers()
+  }
 })

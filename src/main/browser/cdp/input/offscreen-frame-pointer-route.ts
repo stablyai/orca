@@ -287,7 +287,7 @@ export async function prepareOffscreenPagePointerInput(
     // A captured drag reattaches to its own frames rather than whatever is under the pointer now.
     const sendAgain = await prepareRoute(true)
     // A press goes with its removed frame; sending it again would click the page under it.
-    return type === 'mousePressed' && (await isFrameRemoved(currentSend, lost, route))
+    return type === 'mousePressed' && (await isFrameRemoved(currentSend, lost, route, wait))
       ? async () => ({})
       : sendAgain
   }
