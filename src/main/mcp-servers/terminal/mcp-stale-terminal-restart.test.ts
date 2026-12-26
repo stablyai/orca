@@ -503,4 +503,73 @@ describe('stale MCP terminal counting and restart safety', () => {
       cleanup()
     }
   })
+
+  it('excludes shared Claude viewers from stale MCP notices while keeping duplicate protection, pre-stop refusal, ordinary Claude, and shared Codex', async () => {
+    const dir = tempDir('mcp-stale-shared-')
+    const pane = (ptyId: string, leaf: string, id: string, agent?: 'codex', shared?: true) => {
+      const leafId = `66666666-6666-4666-8666-6666666666${leaf}`
+      const transcriptPath = join(dir, `${ptyId}.jsonl`)
+      writeFileSync(transcriptPath, '{}\n')
+      const providerSession = { key: 'session_id' as const, id, transcriptPath }
+      const row = makeRow(`${TAB}:${leafId}`, {
+        agentType: agent ?? 'claude',
+        ...(shared ? { executionHost: 'shared' as const } : {}),
+        providerSession
+      })
+      return { ptyId, leafId, agent, providerSession, rows: [row] }
+    }
+    const soloSpec = pane('pty-shared-solo', '01', 's-shared', undefined, true)
+    const solo = setupRuntime({ panes: [soloSpec] })
+    try {
+      const { mcpStaleTerminals, parts } = solo.runtime
+      expect(await mcpStaleTerminals.count()).toEqual({ count: 0, restartable: 0, busy: 0 })
+      const res = await parts.restarts.restartAgentPaneInPlace('pty-shared-solo', {
+        agent: 'claude',
+        providerSession: soloSpec.providerSession
+      })
+      expect(res).toEqual({ ok: false, reason: 'shared_session' })
+    } finally {
+      solo.cleanup()
+    }
+
+    const mix = setupRuntime({
+      panes: [
+        pane('pty-shared-claude', '02', 's-shared', undefined, true),
+        pane('pty-own-claude', '03', 's-own'),
+        pane('pty-dup-claude', '04', 's-shared'),
+        pane('pty-shared-codex', '05', 's-codex', 'codex', true)
+      ]
+    })
+    try {
+      const { mcpStaleTerminals } = mix.runtime
+      expect(await mcpStaleTerminals.count()).toEqual({ count: 3, restartable: 2, busy: 0 })
+      expect(await mcpStaleTerminals.restartIdle()).toEqual({ restarted: 2, skipped: 1 })
+      expect([...mix.stopped].sort()).toEqual(['pty-own-claude', 'pty-shared-codex'])
+    } finally {
+      mix.cleanup()
+    }
+
+    const race = pane('pty-turns-shared', '06', 's-race')
+    const raceCtx = setupRuntime({ panes: [race] })
+    try {
+      vi.spyOn(terminalMcpLaunch, 'currentTerminalMcpFingerprints').mockImplementationOnce(
+        async (panes) => {
+          raceCtx.rowsByPaneKey.set(`${TAB}:${race.leafId}`, [
+            makeRow(`${TAB}:${race.leafId}`, {
+              executionHost: 'shared',
+              providerSession: race.providerSession
+            })
+          ])
+          return new Map(panes.map((p) => [p, 'new-fingerprint']))
+        }
+      )
+      expect(await raceCtx.runtime.mcpStaleTerminals.count()).toEqual({
+        count: 0,
+        restartable: 0,
+        busy: 0
+      })
+    } finally {
+      raceCtx.cleanup()
+    }
+  })
 })

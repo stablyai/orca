@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest'
+import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
@@ -10,6 +12,8 @@ import {
 } from '../../terminal/output/tail/terminal-line-ring'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { AutomaticPaneMover, UNSENT_INPUT } from './automatic-pane-move'
+import { createClaudeAutomaticTerminalAdapter } from './automatic-terminal-adapters'
+import { ClaudeRunningPaneMoves } from './claude-running-pane-account-move'
 
 function makePty(ptyId: string): RuntimePtyWorktreeRecord {
   return {
@@ -183,4 +187,100 @@ it.each([
     reason: UNSENT_INPUT
   })
   expect(held).toEqual(['t1:l1'])
+})
+
+it('skips shared Claude viewers in host moves while keeping holder counts, ordinary neighbor moves, and adapter cannotFollow', async () => {
+  const managed = [
+    { id: 'acct-a', email: 'a@example.test', managedAuthPath: '/tmp/claude-acct-a' },
+    { id: 'acct-b', email: 'b@example.test', managedAuthPath: '/tmp/claude-acct-b' }
+  ]
+  const accts = (id: string): ClaudeRateLimitAccountsState => ({
+    accounts: managed.map((m) => ({ id: m.id, email: m.email, home: m.managedAuthPath })) as never,
+    activeAccountId: id,
+    activeAccountIdsByRuntime: { host: id, wsl: {} }
+  })
+  const key = (n: string) => `tab-1:11111111-1111-4111-8111-1111111111${n}`
+  const run = (specs: [string, string, string, true?][]) => {
+    const entries = specs.map(([ptyId, leaf, id, shared]) => ({
+      ptyId,
+      paneKey: key(leaf),
+      pty: makePty(ptyId),
+      row: {
+        state: 'done',
+        prompt: '',
+        agentType: 'claude',
+        paneKey: key(leaf),
+        connectionId: null,
+        receivedAt: 1,
+        stateStartedAt: 1,
+        ...(shared && { executionHost: 'shared' as const }),
+        providerSession: {
+          key: 'session_id',
+          id,
+          transcriptPath: `/tmp/claude-acct-a/projects/repo/${id}.jsonl`
+        }
+      } as AgentStatusIpcPayload
+    }))
+    const ptys = new Map(entries.map((e) => [e.ptyId, e.pty]))
+    const restarted: string[] = []
+    let onRestart: (() => void) | undefined
+    const moves = new ClaudeRunningPaneMoves(
+      {
+        ptys,
+        paneKeyOf: (pty) => entries.find((e) => e.ptyId === pty.ptyId)?.paneKey ?? null,
+        statusRowsOf: (k) => entries.filter((e) => e.paneKey === k).map((e) => e.row),
+        savedSessionOf: () => undefined,
+        isAgentTeamsLead: () => false,
+        foregroundName: async () => 'claude',
+        readForeground: async () => true
+      },
+      {
+        refusalBeforeStop: () => null,
+        restart: async (ptyId) => {
+          restarted.push(ptyId)
+          onRestart?.()
+          return { ok: true, ptyId: `${ptyId}-next` }
+        },
+        readUnsentText: async () => false,
+        composerHoldsUnsentText: () => false
+      },
+      {
+        getSettings: () => ({ claudeManagedAccounts: managed }) as never,
+        getAccounts: () => accts('acct-b'),
+        tellWindowPaneHeld: () => {}
+      }
+    )
+    const adapter = createClaudeAutomaticTerminalAdapter({
+      ptysById: ptys,
+      handleByPtyId: new Map(),
+      claudeAgentTeams: { holdsHandle: () => false },
+      getPtyRecordForPaneKey: (k: string) => entries.find((e) => e.paneKey === k)?.pty,
+      claudePaneOf: (r: RuntimePtyWorktreeRecord) => moves.paneOf(r)
+    } as never)
+    return { moves, adapter, restarted, wait: () => new Promise<void>((r) => (onRestart = r)) }
+  }
+  const change = (runningSessions: 'restart' | 'ask') => ({
+    target: { runtime: 'host' as const },
+    before: { state: accts('acct-a'), accountId: 'acct-a' },
+    after: { state: accts('acct-b'), accountId: 'acct-b' },
+    runningSessions
+  })
+
+  const alone = run([['pty-shared', '01', 'shared-job', true]])
+  expect(await alone.moves.move(change('ask'))).toBeUndefined()
+  expect(await alone.moves.move(change('restart'))).toBeUndefined()
+  expect(alone.restarted).toEqual([])
+
+  const mixed = run([
+    ['pty-shared', '01', 'shared-job', true],
+    ['pty-own', '02', 'own-job'],
+    ['pty-dup', '03', 'shared-job']
+  ])
+  const done = mixed.wait()
+  expect(await mixed.moves.move(change('restart'))).toEqual({ restarting: 1, notMoved: 1 })
+  await done
+  expect(mixed.restarted).toEqual(['pty-own'])
+  const [shared, own] = [mixed.adapter.paneForKey!(key('01')), mixed.adapter.paneForKey!(key('02'))]
+  expect([shared?.session?.id, shared?.cannotFollow]).toEqual(['shared-job', true])
+  expect([own?.session?.id, own?.cannotFollow]).toEqual(['own-job', undefined])
 })
