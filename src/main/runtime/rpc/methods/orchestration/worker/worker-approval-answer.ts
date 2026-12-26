@@ -55,6 +55,7 @@ export const ORCHESTRATION_WORKER_APPROVAL_METHODS = [
     name: 'orchestration.approvalAnswer',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ApprovalAnswerParams,
     access: {
       kind: 'writes',

@@ -7,7 +7,7 @@ import type {
 } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { getGitHubPRLookupRateLimitBlock } from '../github/client/lookup/pr-lookup-rate-limit'
 import { getPRForBranchOutcome } from '../github/client/lookup/pr-for-branch-outcome'
-import { getRepoSlug } from '../github/client/fetch/repo-slug-upstream'
+import { getOriginGitHubApiRepository } from '../github/repositories/github-api-repository-remote-probe'
 import {
   mapAzureDevOpsReview,
   mapBitbucketReview,
@@ -44,6 +44,11 @@ type ForgeReviewByNumberInput = ForgeProviderRepositoryContext & {
   number: number
 }
 
+export type ForgeReviewCreationOptions = HostedReviewExecutionOptions & {
+  // Recovery must use the checkout inspected before submission, even if HEAD has moved.
+  currentHeadOid?: string | null
+}
+
 export type ForgeProvider = {
   id: ForgeProviderId
   supportsReviewCreation: boolean
@@ -54,7 +59,7 @@ export type ForgeProvider = {
     repoPath: string,
     input: CreateHostedReviewInput,
     executionHostId: ExecutionHostId,
-    options?: HostedReviewExecutionOptions
+    options?: ForgeReviewCreationOptions
   ): Promise<CreateHostedReviewResult>
 }
 
@@ -144,10 +149,10 @@ const gitHubForgeProvider = {
   supportsReviewCreation: true,
   // Authenticated GHES resolves as GitHub, preventing Gitea fallback (#8312).
   resolveRepository: async (context) =>
-    getRepoSlug(
+    getOriginGitHubApiRepository(
       context.repoPath,
       forgeConnectionId(context),
-      ...hostedReviewExecutionArgs(context)
+      getHostedReviewLocalGitOptions(context)
     ),
   async getReviewForBranch(input) {
     await assertGitHubReviewRateLimitBudget(input)
@@ -279,7 +284,7 @@ const giteaForgeProvider = {
       input.branch,
       input.linkedReviewNumber ?? null,
       forgeConnectionId(input),
-      { ...hostedReviewExecutionArgs(input)[0], creationBaseBranch: input.creationBaseBranch }
+      input
     )
     return pr ? mapGiteaReview(pr) : null
   },

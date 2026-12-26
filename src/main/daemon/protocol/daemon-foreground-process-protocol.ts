@@ -15,6 +15,11 @@ export type ConfirmShellForegroundRequest = Omit<GetForegroundProcessRequest, 't
   type: 'confirmShellForeground'
 }
 
+/** Its own request, not a flag: an older daemon rejects it without inspecting any process. */
+export type ConfirmMouseTrackingStaleRequest = Omit<GetForegroundProcessRequest, 'type'> & {
+  type: 'confirmMouseTrackingStale'
+}
+
 export type InspectProcessRequest = Omit<GetForegroundProcessRequest, 'type'> & {
   type: 'inspectProcess'
   payload: GetForegroundProcessRequest['payload'] & {

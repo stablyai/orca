@@ -29,6 +29,7 @@ import {
 import { readJournalSqlRunOnlyChats } from './journal-sql-run-only-chats'
 import { readJournalSqlAsyncQuestionChats } from '../status/journal-sql-async-question-chats'
 import { readJournalSqlBotPeer } from './journal-sql-bot-peer-reads'
+import { readJournalSqlAttachmentClaims } from './journal-sql-attachment-claim-reads'
 import { journalRowSizeExpression } from '../maintenance/journal-domain-import-discard'
 import { JOURNAL_EPOCH_TABLES } from '../maintenance/journal-domain-maintenance'
 import type {
@@ -194,39 +195,10 @@ function read(
       }
     }
     case 'attachment-claims':
-      return {
-        kind: 'attachment-claims',
-        claims: db
-          .prepare(`SELECT rowid, upload_id, session_id FROM agent_session_attachment_claims
-            WHERE rowid>? ORDER BY rowid LIMIT 128`)
-          .all(operation.after)
-          .map((row) => ({
-            rowid: Number(row.rowid),
-            uploadId: String(row.upload_id),
-            sessionId: String(row.session_id)
-          }))
-      }
     case 'attachment-sessions':
-      return {
-        kind: 'attachment-sessions',
-        sessionIds: db
-          .prepare('SELECT session_id FROM agent_session_attachment_claims WHERE upload_id=?')
-          .all(operation.uploadId)
-          .map((row) => String(row.session_id))
-      }
-    case 'attachment-sweeps': {
-      const rows =
-        operation.after === null
-          ? db
-              .prepare(`SELECT upload_id FROM agent_session_attachment_sweeps
-                ORDER BY upload_id LIMIT 128`)
-              .all()
-          : db
-              .prepare(`SELECT upload_id FROM agent_session_attachment_sweeps
-                WHERE upload_id>? ORDER BY upload_id LIMIT 128`)
-              .all(operation.after)
-      return { kind: 'attachment-sweeps', uploadIds: rows.map((row) => String(row.upload_id)) }
-    }
+    case 'session-attachments':
+    case 'attachment-sweeps':
+      return readJournalSqlAttachmentClaims(db, operation)
     case 'forgotten-chats':
       return { kind: 'forgotten-chats', sessionIds: readForgottenJournalChats(db, operation.after) }
     case 'chat-copy-state':

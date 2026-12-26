@@ -10,10 +10,11 @@ import {
   botChatMailReach,
   botChatTakingMail,
   botChatTakingMailNow
-} from '../../runtime/rpc/methods/bots-chats'
+} from '../../runtime/rpc/methods/bots/chats/chat-reach'
 import { runtimeBotChats } from './bot-chat-session'
 import { handOverBotChatToHome, isBotHandoverSuppressed } from '../runs/bot-side-chat-handover'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
+import { claimTakenOverItemUploads, openItemUploads } from '../items/bot-item-attachment-claims'
 import type { BotItemRecord } from '../items/bot-items-schema'
 import { botHome } from '../../../shared/bots/chats/bot-home-of'
 
@@ -39,6 +40,36 @@ export async function botHomeMailSession(
 ): Promise<string> {
   const home = await runtimeBotChats(runtime).ensure(bot.id, homeOf)
   return botChatTakingMailNow(runtime, bot, home)?.sessionId ?? home
+}
+
+/** The Home Chat session that takes over the `openItems` items of a chat that ended, once it claims
+ *  their files; null when Home could not open, and then the saved Home claims them. */
+export async function botHomeTakingItems(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  homeOf: ReturnType<typeof botHomeOfChat>,
+  chatId: string,
+  /** Every session id `chatId`'s items may be under. */
+  chatIds: readonly string[],
+  openItems: number
+): Promise<string | null> {
+  const warn = (error: unknown) => {
+    console.warn('[bots] could not claim handed-over item files', error)
+    return null
+  }
+  const items = openItems > 0 ? await runtime.botItems.existingStore().catch(warn) : null
+  const uploads = items ? ((await openItemUploads(items, bot.id, chatIds).catch(warn)) ?? []) : []
+  for (let attempt = 0; ; attempt++) {
+    const home = await botHomeMailSession(runtime, bot, homeOf).catch(() => null)
+    const claimant = home ?? botHome(bot, homeOf)
+    if (!claimant || uploads.length === 0) {
+      return home
+    }
+    await claimTakenOverItemUploads(runtime.botItems, claimant, uploads, chatIds).catch(warn)
+    if (attempt === 1 || botMailSessionStillCurrent(runtime, bot.id, chatId, claimant)) {
+      return home
+    }
+  }
 }
 
 /** The destination still takes this mail after a claim; check and insert in the same turn. */

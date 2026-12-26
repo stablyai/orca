@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { TerminalOrphanAdoption } from '../../terminal/adoption/terminal-orphan-adoption'
 import { SshRelayRecovery } from '../../workspaces/ssh-relay-recovery'
 import {
@@ -102,6 +103,10 @@ function createSweep(
       notifyResolution: (candidate, resolution) =>
         window.notifier?.resolveLegacyWorkerTerminalRecovery?.(candidate.paneKey, resolution),
       canRecoverPersistentLocalPtys: () => host.inputs.canRecoverPersistentLocalPtys(),
+      listLocalForExitProof: async () =>
+        await workers.workerExitProof.listHostInventory(LOCAL_EXECUTION_HOST_ID),
+      isLocalExitProven: (processIncarnation) =>
+        workers.workerExitProof.isLocalExitProven(processIncarnation),
       isTerminalProvenAbsent: (candidate) => records.leafPtyAbsence.isProvenAbsent(candidate.ptyId),
       hasRequestedReleases: () =>
         (orchestration
@@ -136,7 +141,7 @@ function createAdoption(
     getSavedSession: (worktreeId) => {
       const hostId = sessions.sessionHostIdOf(worktreeId)
       return (
-        host.store?.getWorkspaceSession?.(hostId) ??
+        host.store?.getWorkspaceSession(hostId) ??
         sessions.getWorkspaceSessionForWorktree(worktreeId)
       )
     },
@@ -164,9 +169,9 @@ function createRollback({ window, host, records, tabs }: WorkerRecoveryDeps) {
   })
 }
 
-function createRestartResume({ window, host, workers }: WorkerRecoveryDeps) {
+function createRestartResume({ window, host, mobileTerminals, workers }: WorkerRecoveryDeps) {
   const resume = new TerminalWorkerRestartResume({
-    ...reopenedWorkerTerminals(host.service),
+    ...reopenedWorkerTerminals(host.service, mobileTerminals),
     resumeWorkOnRestart: () => host.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true,
     reportResting: (paneKey) => workers.terminalWorkerTurnStops.reportRestingPane(paneKey, true),
     reportContinueWithheld: (dispatchId, handle, hold) =>

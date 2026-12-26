@@ -107,7 +107,7 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
     })
     return
   }
-  const firstSkip = result && 'reasons' in result ? result.reasons[0] : undefined
+  const firstSkip = result?.reasons[0]
   // Only profile-store agents stay on a profile, and their provider is not reported.
   if (firstSkip && firstSkip.reason !== 'stays-on-profile') {
     trackAutomaticAccountSwitchAttempt({
@@ -115,6 +115,9 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
       surface: args.surface,
       outcome: 'skipped',
       skip_reason: firstSkip.reason,
+      ...(firstSkip.reason === 'all-cooling-down' && result?.cooldownRoom
+        ? { cooldown_room: result.cooldownRoom }
+        : {}),
       onward: Boolean(firstSkip.cut.onward || (firstSkip.hop !== undefined && firstSkip.hop > 0)),
       hop: clampAutomaticSwitchHop(firstSkip.hop),
       runtime: args.runtime

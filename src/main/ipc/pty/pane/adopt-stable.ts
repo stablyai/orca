@@ -21,11 +21,9 @@ import { resolveStablePaneOwner } from './stable-owner'
 import { completePaneAdoption } from './complete-pane-adoption'
 import {
   assertPaneStillExists,
-  takeReplacedPaneOwner,
   type AbsentPaneBinding,
   type PaneSpawnOperation
 } from './pane-spawn-operation'
-import { releaseStoppedPaneBinding } from './pane-owner-replacement'
 import type { AdoptStablePaneArgs, AdoptStablePaneResult } from '../ipc/spawn-types'
 import type { ReplacedPaneOwner } from './replaced-pane-owner'
 
@@ -146,10 +144,9 @@ export async function adoptStablePane(
   }
   let mustExist = false
   let absentOwner: AbsentPaneBinding | undefined
-  // A dead binding kept for swap rides on the fresh operation until a spawn takes it; until then
-  // this adoption owns it and retires it on failure.
+  // A dead binding kept for swap rides on the fresh operation until a spawn takes it. Untaken,
+  // nothing ran, and it stays: it leads to the terminal's saved text.
   let keptOwner: ReplacedPaneOwner | undefined
-  let freshOperation: PaneSpawnOperation | undefined
   const keepAbsentBinding =
     args.keepAbsentBinding && args.spawnFresh
       ? (dead: ReplacedPaneOwner) => {
@@ -232,7 +229,6 @@ export async function adoptStablePane(
           ...(keptOwner ? { replacedOwner: keptOwner } : {}),
           acquisition: { key, reservation, settle: (outcome) => settle(outcome, operation) }
         }
-        freshOperation = operation
         const result = await args.spawnFresh(operation)
         settle(
           {
@@ -245,10 +241,6 @@ export async function adoptStablePane(
       }
     })
   } catch (error) {
-    const unclaimed = freshOperation ? takeReplacedPaneOwner(freshOperation) : keptOwner
-    if (unclaimed) {
-      await releaseStoppedPaneBinding(store, unclaimed)
-    }
     rejectPaneSpawnReservation(key, reservation, error)
     throw error
   }

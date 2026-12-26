@@ -1,3 +1,21 @@
+import type { RetainedHiddenPtyTail } from './pty-hidden-delivery-tail'
+
+export type HiddenPtyDropLatch = {
+  state: 'unrevealed' | 'awaiting-paint'
+  episode: number
+  /** Every drop of an unrevealed episode sits in its retained tail, so the renderer has not been told yet. */
+  markerWithheld?: true
+  droppedInlineImage?: true
+}
+
+export type HiddenRendererPtyReveal = {
+  droppedWhileHidden: boolean
+  hiddenDropEpisode?: number
+  restoreMarkerWithheld?: true
+  hiddenTail?: RetainedHiddenPtyTail
+  droppedInlineImage?: true
+}
+
 export type HiddenPtyGateCollections = {
   readonly hiddenRendererPtys: Set<string>
   readonly lastHiddenOutputActivityNoticeAt: Map<string, number>
@@ -7,10 +25,7 @@ export type HiddenPtyGateCollections = {
   readonly rendererRetainingTailPtys: Set<string>
   readonly visibleReportUnhideEpisodes: Map<string, number>
   readonly runtimeOwnedHiddenRendererPtys: Set<string>
-  readonly droppedSinceHiddenPtys: Map<
-    string,
-    { state: 'unrevealed' | 'awaiting-paint'; episode: number; markerWithheld?: true }
-  >
+  readonly droppedSinceHiddenPtys: Map<string, HiddenPtyDropLatch>
 }
 
 /** Appends every PTY ID with renderer-owned hidden-gate state matching the predicate. */

@@ -39,6 +39,7 @@ import { createBotSessionMentions } from '../turns/bot-session-mentions'
 import type { BotController } from '../core/bot-controller'
 import type { BotWorkRecord } from '../work/bot-work-record'
 import {
+  assertLinkedSkillsRead,
   botLinkedSkillsFolder,
   linkedSkillListing,
   linkedSkillProjects
@@ -170,17 +171,28 @@ export function botStructuredSessionWiring(
       listed: async (botId, projects, sessionId, forWorker) => {
         const store = deps.store()
         const disabled = disabledOf(botById(botId), store)
-        if (!liveSkills.has(sessionId)) {
+        const list = async () => {
           const linked = await linkedSkillListing(projects, store.getRepos(), disabled)
           return linkedSkillsSection({ projects: linked, forWorker }, linked)
         }
+        if (!liveSkills.has(sessionId)) {
+          return list()
+        }
         // The running agent rereads the folder, so it is brought up to date before the names go.
-        const linked = await linkedSkillProjects(
+        const synced = await linkedSkillProjects(
           { skillProjects: [...projects] },
           store.getRepos(),
           botLinkedSkillsFolder(botId),
           disabled
-        )
+        ).catch((error: unknown) => {
+          console.warn('[bots] linked project skills could not be linked', botId, error)
+          return null
+        })
+        if (!synced) {
+          return list()
+        }
+        const { linked, unread } = synced
+        assertLinkedSkillsRead(unread)
         return linkedSkillsSection({ ...linked, forWorker }, [], true)
       }
     },
@@ -201,16 +213,14 @@ export function botStructuredSessionWiring(
     const store = deps.store()
     const ids = mergeBotEffectiveSkillRepoIds(bot, store)
     const disabled = getBotProjectDisabledSkills(bot, store)
-    return {
-      linked: await linkedSkillProjects(
-        { ...bot, skillProjects: ids },
-        store.getRepos(),
-        botLinkedSkillsFolder(bot.id),
-        disabled
-      ),
-      ids,
+    const { linked, unread } = await linkedSkillProjects(
+      { ...bot, skillProjects: ids },
+      store.getRepos(),
+      botLinkedSkillsFolder(bot.id),
       disabled
-    }
+    )
+    // An unread project counts as not scanned, so a turn lists it once its distro runs.
+    return { linked, ids: ids.filter((id) => !unread.includes(id)), disabled }
   }
   const mentions = createBotSessionMentions({ botById, ...deps })
   const sessionInstructions = createBotSessionInstructionsResolver(turnContext, deps)

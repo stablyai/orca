@@ -1,4 +1,4 @@
-import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import type { AgentMailDeps } from './agent-mail-contract'
 import type { MailPointerRepointScheduler } from './notifications/mail-pointer-repoint-scheduler'
 import {

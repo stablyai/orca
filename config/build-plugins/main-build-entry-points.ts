@@ -112,10 +112,10 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   ),
   // Isolate native @parcel/watcher faults from main (#7547).
   'parcel-watcher-process-entry': resolve(
-    'src/main/ipc/filesystem/watcher-process/parcel-watcher-process-entry.ts'
+    'src/main/filesystem/watcher-process/parcel-watcher-process-entry.ts'
   ),
   'worktree-stat-worker-entry': resolve(
-    'src/main/ipc/worktrees/stat-worker/worktree-stat-worker-entry.ts'
+    'src/main/workspaces/watchers/stat-worker/worktree-stat-worker-entry.ts'
   ),
   // Why: `orca serve` runs it under ELECTRON_RUN_AS_NODE so the CLI never bundles orcad prep.
   [ORCAD_LOCAL_SERVE_SELECTION_ENTRY]: resolve(

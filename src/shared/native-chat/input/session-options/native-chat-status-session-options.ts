@@ -3,6 +3,10 @@ import type {
   AgentSessionOptionCatalog,
   CatalogModel
 } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import {
+  listedModelDescribing,
+  withResolvedModelIds
+} from '../../../agent-session/options/model-catalog/structured-agent-session-listed-model'
 import { optionCatalogAgent } from '../../../agent-session/options/option-catalog-agent'
 import { setBoundedScopeCacheEntry } from '../composer/native-chat-scope-cache'
 import type { SessionOptionValue } from '../native-chat-session-options'
@@ -30,10 +34,29 @@ function modelOffersEffort(
   if (effort === undefined) {
     return false
   }
-  const kind = models
-    .find((item) => item.id === modelId)
-    ?.options.find((option) => option.id === 'effort')?.kind
+  const kind = listedModelDescribing(models, undefined, modelId)?.options.find(
+    (option) => option.id === 'effort'
+  )?.kind
   return kind?.type === 'select' && kind.choices.some((choice) => choice.value === effort)
+}
+
+/** An unlisted id the agent names is the row that runs it, unless the chat already runs that id. */
+function matchReportedModel(
+  catalog: AgentSessionOptionCatalog,
+  reported: string,
+  options: NonNullable<Parameters<typeof matchNativeChatCatalogModelId>[2]>
+): string | null {
+  const matched = matchNativeChatCatalogModelId(
+    { ...catalog, models: withResolvedModelIds(catalog.models) },
+    reported,
+    options
+  )
+  const row = matched ? listedModelDescribing(catalog.models, undefined, matched) : undefined
+  if (!matched || !row || row.id === matched || matched === options.selectedId) {
+    return matched
+  }
+  const selected = catalog.models.find((model) => model.id === options.selectedId)
+  return selected?.resolvedModel === matched ? selected.id : row.id
 }
 
 /** Fresh facts to report, plus known ones that only describe a model the chip switches to. */
@@ -116,7 +139,7 @@ export function takeNativeChatStatusReport(
   const model =
     agent === 'omp'
       ? reportedModel.trim()
-      : matchNativeChatCatalogModelId(matchCatalog, reportedModel, {
+      : matchReportedModel(matchCatalog, reportedModel, {
           ...matchOptions,
           selectedId: sameSession ? selectedModelId : null
         })
@@ -130,7 +153,7 @@ export function takeNativeChatStatusReport(
     (applied.rawModel === rawModel ||
       (agent === 'omp'
         ? reportedModel.trim() === applied.resolvedModel
-        : matchNativeChatCatalogModelId(matchCatalog, reportedModel, {
+        : matchReportedModel(matchCatalog, reportedModel, {
             ...matchOptions,
             selectedId: applied.resolvedModel
           }) === applied.resolvedModel))

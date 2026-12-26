@@ -172,7 +172,7 @@ export function NativeChatSubagentTranscripts({
     const frame = requestAnimationFrame(() => {
       const main = mainRef.current
       const active = document.activeElement
-      // A scrim click leaves focus on the pane root, which owns no control either.
+      // Focus on the pane root, which owns no control, counts as dropped too.
       if (
         !main ||
         (active !== null && active !== document.body && !active.matches('[data-native-chat-root]'))
@@ -205,12 +205,7 @@ export function NativeChatSubagentTranscripts({
         </NativeChatSlackPeopleContext>
       </div>
       {shown && openId !== null ? (
-        <NativeChatSubagentSheet
-          paneKey={paneKey}
-          agentId={openId}
-          titleId={titleId}
-          onClose={() => open(null)}
-        >
+        <NativeChatSubagentSheet paneKey={paneKey} agentId={openId} titleId={titleId}>
           {/* `/btw` forks from the conversation, never from a subagent's rows. */}
           <NativeChatSideChatForkPointContext value={undefined}>
             <NativeChatInSubagentSheet value>
