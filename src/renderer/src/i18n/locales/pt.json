@@ -25073,7 +25073,6 @@
         "prompt": "Prompt",
         "result": "Resultado",
         "close": "Fechar",
-        "needsYou": "Precisa de você",
         "agentNeedsYou": "{{name}} precisa de você",
         "mainNeedsYou": "O agente principal precisa de você",
         "show": "Mostrar",
@@ -25082,7 +25081,9 @@
         },
         "loadingSteps": "Carregando as etapas…",
         "earlierSteps": "As etapas anteriores não são exibidas",
-        "stepsUnread": "Não foi possível ler as etapas"
+        "stepsUnread": "Não foi possível ler as etapas",
+        "readOnly": "Somente leitura",
+        "readOnlyReason": "Não é possível enviar mensagens a um subagente"
       },
       "drop": {
         "title": "Solte para anexar a este chat",
@@ -30954,7 +30955,6 @@
       "moveToHost": "Mover para o host",
       "removeHost": "Remover host…",
       "distroGone": "{{distro}} não está mais instalado, então os projetos movidos para o host dele não abrem. Remova o host para removê-los do Orca, ou instale {{distro}} de novo para movê-los para o novo host.",
-      "distroReplaced": "{{distro}} foi substituído ou restaurado depois que seus projetos foram movidos para ele. Mova-os para o host dele ou remova o host do Orca. Nada na distribuição é apagado.",
       "distroReplacedConnectFailed": "Não foi possível conectar ao host de {{distro}}: {{error}}",
       "distroReplacedUnreachable": "Não foi possível acessar {{distro}}. Inicie-o e escolha \"Mover para o host\" novamente.",
       "notFoundOne": "1 projeto não foi encontrado na nova {{distro}}: {{names}}",

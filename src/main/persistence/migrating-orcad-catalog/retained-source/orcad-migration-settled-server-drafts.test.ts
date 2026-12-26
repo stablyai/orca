@@ -391,3 +391,48 @@ it('keeps an unread edit over Disconnect until the window read it and then disca
   saveInWindow([cleanRow])
   expect(await savedTexts()).toEqual([])
 })
+
+it('ends a later move’s edit the window discards in its first save after showing it', async () => {
+  await launchUnsettled()
+  await retainOrcadMigrationSource(
+    directory,
+    commitMove({ supersedesMigrationId: 'first-move' }),
+    store
+  )
+  await readInWindow()
+  saveInWindow([cleanRow])
+  partitions.setHandoverSettled(
+    ENV,
+    true,
+    { [WORKTREE]: movedWorkspace },
+    store.getWorkspaceSession(HOST),
+    'main'
+  )
+  expect(readTexts().filter((text) => text !== undefined)).toEqual([])
+})
+
+it('keeps two texts of a closed window apart that the main window discarded its own text over', async () => {
+  const setApartAfterReconnect = (text: string): void => {
+    partitions.applyDesktopOverlayPatch(ENV, 'win-2', { draftsSet: { [TAB_KEY]: file(text) } })
+    partitions.onConnectionRetired(ENV)
+    partitions.onPureClientActivated(ENV)
+    partitions.setHandoverSettled(ENV, true, { [WORKTREE]: movedWorkspace }, null, 'main')
+    partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: { [TAB_KEY]: file('own') } })
+    partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
+  }
+  await retainOrcadMigrationSource(directory, commitMove(), store)
+  setApartAfterReconnect('first')
+  setApartAfterReconnect('second')
+  expect(readTexts()).toEqual(['first', 'second'])
+})
+
+it('forgets a kept text of a closed window that a window read after Disconnect and then discarded', async () => {
+  partitions.applyDesktopOverlayPatch(ENV, 'win-2', { draftsSet: { [TAB_KEY]: file('first') } })
+  partitions.onConnectionRetired(ENV)
+  partitions.onPureClientActivated(ENV)
+  partitions.setHandoverSettled(ENV, true, { [WORKTREE]: movedWorkspace }, null, 'main')
+  await readInWindow()
+  expect(readTexts()).toEqual(['first'])
+  partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
+  expect(readTexts()).toEqual([])
+})

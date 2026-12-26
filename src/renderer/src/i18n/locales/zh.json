@@ -22954,7 +22954,6 @@
         "prompt": "提示词",
         "result": "结果",
         "close": "关闭",
-        "needsYou": "需要你",
         "agentNeedsYou": "{{name}} 需要你",
         "mainNeedsYou": "主智能体需要你",
         "show": "查看",
@@ -22965,7 +22964,9 @@
         },
         "loadingSteps": "正在加载步骤…",
         "earlierSteps": "未显示更早的步骤",
-        "stepsUnread": "无法读取其步骤"
+        "stepsUnread": "无法读取其步骤",
+        "readOnly": "只读",
+        "readOnlyReason": "无法向子智能体发送消息"
       },
       "drop": {
         "messageTitle": "拖放以附加到此消息",
@@ -30524,7 +30525,6 @@
       "moveToHost": "移到主机",
       "removeHost": "移除主机…",
       "distroGone": "{{distro}} 已不再安装，因此移到其主机的项目无法打开。移除该主机即可将它们从 Orca 中移除，或重新安装 {{distro}} 以将它们移到新主机。",
-      "distroReplaced": "你的项目移入后，{{distro}} 已被替换或还原。请将项目移到其主机，或从 Orca 中移除该主机。发行版中的内容不会被删除。",
       "distroReplacedConnectFailed": "无法连接到 {{distro}} 主机：{{error}}",
       "distroReplacedUnreachable": "无法连接到 {{distro}}。请启动它，然后再次选择“移到主机”。",
       "notFoundOne": "在新的 {{distro}} 中找不到 1 个项目：{{names}}",
