@@ -37,7 +37,18 @@ export async function installedVersion(
   })
   // A mise shim stays the same file when the CLI it runs moves or is replaced.
   const installed = await fileIdentity(cli.realPath)
-  const stamp = JSON.stringify([installed?.stamp ?? cli.realPath, programStamp])
+  const bundleStamps = cli.dshDesktop
+    ? await Promise.all(
+        cli.dshDesktop.versionStampPaths.map(
+          async (path) => (await fileIdentity(path))?.stamp ?? null
+        )
+      )
+    : null
+  const stamp = JSON.stringify(
+    bundleStamps
+      ? [installed?.stamp ?? cli.realPath, programStamp, bundleStamps]
+      : [installed?.stamp ?? cli.realPath, programStamp]
+  )
   const { parseVersion } = agentCliUpdateDefinition(agent)
   const known = recheck === 'fresh' ? undefined : versions.get(cli.program)
   const unchanged = known?.stamp === stamp
@@ -66,7 +77,7 @@ export function forgetInstalledVersion(cli: OwnAgentCli): void {
 export async function cliRelease(
   agent: AgentCliUpdateAgent,
   cli: OwnAgentCli,
-  recheck: boolean
+  recheck: boolean | 'fresh'
 ): Promise<{ version: string; latest: string; behind: boolean } | null> {
   const version = await installedVersion(agent, cli, recheck)
   // Which release line is latest can depend on the installed major and installation channel.

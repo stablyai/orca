@@ -55,6 +55,7 @@ export { onAgentCliUpdateFinished } from './agent-cli-update-events'
 const installers = new PrioritySemaphore(AGENT_CLI_UPDATES_AT_ONCE)
 
 const checks = new Map<AgentCliUpdateAgent, Promise<AgentCliCheck>>()
+const freshChecks = new Map<AgentCliUpdateAgent, Promise<AgentCliCheck>>()
 type AutoUpdate = {
   cli: OwnAgentCli
   targetVersion: string
@@ -74,14 +75,15 @@ const answering = new Set<{
 async function readAgentCliUpdate(
   agent: AgentCliUpdateAgent,
   settings: AgentCliUpdateSettings,
-  list?: AgentCliModelRequirementList
+  list?: AgentCliModelRequirementList,
+  fresh = false
 ): Promise<AgentCliCheck> {
   const cli = await findOwnAgentCli(agent, settings)
   if (!cli) {
     return null
   }
-  let release = await cliRelease(agent, cli, false)
-  if (release?.behind && agentCliUpdateDefinition(agent).updatesOutsideLauncher) {
+  let release = await cliRelease(agent, cli, fresh ? 'fresh' : false)
+  if (!fresh && release?.behind && agentCliUpdateDefinition(agent).updatesOutsideLauncher) {
     release = await cliRelease(agent, cli, true)
   }
   if (!release) {
@@ -131,8 +133,9 @@ export async function checkAgentCliUpdates(
   if (agents.length === 0) {
     return { updates: [], current: [] }
   }
+  const fresh = options?.refreshModelList === true
   let list: AgentCliModelRequirementList | undefined
-  if (options?.refreshModelList) {
+  if (fresh) {
     const refreshed = await refreshModelRequirementsOnDemand()
     if (stopped()) {
       return { updates: [], current: [] }
@@ -141,6 +144,7 @@ export async function checkAgentCliUpdates(
     if (refreshed.changed) {
       invalidateAgentCliReleaseCache()
       checks.clear()
+      freshChecks.clear()
     }
   }
   const call = { agents, updated: new Set<AgentCliUpdateAgent>() }
@@ -150,7 +154,7 @@ export async function checkAgentCliUpdates(
     const reads = await checkAgentsAfterActiveUpdates(
       agents,
       runs,
-      (agent) => sharedCheck(agent, settings, list),
+      (agent) => sharedCheck(agent, settings, list, fresh),
       call.updated,
       stopped,
       options
@@ -170,25 +174,27 @@ export async function checkAgentCliUpdates(
   }
 }
 
-/** Clients asking at once share one read of each agent. */
+/** Clients asking at once share one read of each agent; explicit refreshes bypass cached reads. */
 function sharedCheck(
   agent: AgentCliUpdateAgent,
   settings: AgentCliUpdateSettings,
-  list?: AgentCliModelRequirementList
+  list?: AgentCliModelRequirementList,
+  fresh = false
 ): Promise<AgentCliCheck> {
-  let check = checks.get(agent)
+  const pool = fresh ? freshChecks : checks
+  let check = pool.get(agent)
   if (!check) {
-    check = checkThroughGate(agent, () => readAgentCliUpdate(agent, settings, list))
+    check = checkThroughGate(agent, () => readAgentCliUpdate(agent, settings, list, fresh))
       .catch((error: unknown) => {
         console.warn(`[agent-cli-update] ${agent} not checked:`, error)
         return null
       })
       .finally(() => {
-        if (checks.get(agent) === check) {
-          checks.delete(agent)
+        if (pool.get(agent) === check) {
+          pool.delete(agent)
         }
       })
-    checks.set(agent, check)
+    pool.set(agent, check)
   }
   return check
 }
@@ -288,6 +294,7 @@ export function runAgentCliUpdate(
     runs.delete(agent)
     // Later checks start their own read, and calls still out read this agent again.
     checks.delete(agent)
+    freshChecks.delete(agent)
     for (const call of answering) {
       if (call.agents.includes(agent)) {
         call.updated.add(agent)

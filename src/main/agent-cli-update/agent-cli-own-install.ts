@@ -30,6 +30,7 @@ import {
   type MiseTool
 } from './agent-cli-mise-tool'
 import { voltaShim } from './agent-cli-volta-package'
+import { resolveDshDesktopInstall, type DshDesktopInstall } from './dsh-desktop-install'
 
 export type AgentCliUpdateSettings = LaunchEnvironmentSettings &
   Partial<
@@ -64,6 +65,8 @@ export type OwnAgentCli = {
   unwritableDirectory?: string
   /** Set when mise, Volta, a Nix configuration or a Linux system package manager owns the installed file. */
   managedPackage?: ManagedPackage
+  /** Set when `dsh` resolves to a DeepSeek Harness Desktop bundle (standard or custom directory). */
+  dshDesktop?: DshDesktopInstall
 }
 
 // A WSL host can't run a Windows-drive copy, so it isn't the user's own install there.
@@ -163,6 +166,7 @@ export async function findOwnAgentCli(
         )) ?? (await systemPackageOf(realPath))))
   const packageManager = await agentCliPackageManager(program, realPath, env)
   const windowsNpmPrefix = windowsNpmPrefixOf(programRealPath, realPath)
+  const dshDesktop = agent === 'dsh' ? await resolveDshDesktopInstall(realPath) : null
   return {
     program,
     realPath,
@@ -172,7 +176,8 @@ export async function findOwnAgentCli(
     command,
     version: { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } },
     ...(unwritableDirectory ? { unwritableDirectory } : {}),
-    ...(managedPackage ? { managedPackage } : {})
+    ...(managedPackage ? { managedPackage } : {}),
+    ...(dshDesktop ? { dshDesktop } : {})
   }
 }
 
