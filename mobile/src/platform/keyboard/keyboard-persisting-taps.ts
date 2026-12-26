@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react'
+import { hostOs } from '../host-os'
 
 export type KeyboardPersistingTaps = 'always' | 'handled'
 
@@ -38,9 +39,9 @@ export function keepTextFocusThroughTaps(
     }
     event.preventDefault()
   }
-  // Touch only: RN Web starts touch presses on touchstart, but mouse presses on the mousedown a canceled pointerdown suppresses.
+  // Android only: touch long press steals focus without mousedown, while WebKit suppresses click if pointerdown is canceled.
   const onPointerDown = (event: PointerEvent) => {
-    if (event.pointerType === 'touch') {
+    if (event.pointerType === 'touch' && hostOs() === 'android') {
       keepFocus(event)
     }
   }
