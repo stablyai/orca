@@ -1,8 +1,9 @@
-// Answers an earlier release saved beside their posts. Only read; answers are ordinary lines now.
+// Answers an earlier release saved beside their posts. None are added; answers are ordinary lines now.
 import type Database from '../../../../sqlite/sync-database'
 import type { BotGroupReplyRange } from '../../../../../shared/bots/groups/bot-group-command-schemas'
 import {
   BotGroupTurnSchema,
+  type BotGroupMessage,
   type BotGroupPostedReply
 } from '../../../../../shared/bots/groups/bot-group-schema'
 
@@ -69,6 +70,27 @@ export class BotGroupReplyStore {
     }
     const workerDispatchIds = workers.map((worker) => String(worker.dispatch_id))
     return { position, reply: { order, turn: { ...visible, workerDispatchIds } } }
+  }
+
+  /** Takes a line out of its place, for it to be stored again as the newest. */
+  releaseBotGroupMessage({
+    id,
+    groupId,
+    threadId = '',
+    turns
+  }: Omit<BotGroupMessage, 'sequence'>): void {
+    // An answer an earlier release placed after this line goes after the one before it.
+    this.db
+      .prepare(`WITH line(sequence) AS (SELECT sequence FROM bot_group_messages WHERE id = ?)
+        UPDATE bot_group_posted_replies SET after_sequence = coalesce((
+          SELECT max(m.sequence) FROM bot_group_messages m, line WHERE m.sequence < line.sequence
+            AND m.group_id = ? AND coalesce(json_extract(m.record, '$.threadId'), '') = ?), after_sequence)
+        WHERE group_id = ? AND thread_id = ? AND after_sequence = (SELECT sequence FROM line)`)
+      .run(id, groupId, threadId, groupId, threadId)
+    this.db.prepare('DELETE FROM bot_group_messages WHERE id = ?').run(id)
+    for (const { operationId } of turns) {
+      this.db.prepare('DELETE FROM bot_group_operations WHERE operation_id = ?').run(operationId)
+    }
   }
 
   latestBotGroupReplyId(groupId: string, threadId: string | undefined): number {

@@ -130,26 +130,6 @@ export class BotGroupMessageStore {
     return stored
   }
 
-  releaseBotGroupMessage({
-    id,
-    groupId,
-    threadId = '',
-    turns
-  }: Omit<BotGroupMessage, 'sequence'>): void {
-    // An answer an earlier release placed after this line goes after the one before it.
-    this.db
-      .prepare(`WITH line(sequence) AS (SELECT sequence FROM bot_group_messages WHERE id = ?)
-        UPDATE bot_group_posted_replies SET after_sequence = coalesce((
-          SELECT max(m.sequence) FROM bot_group_messages m, line WHERE m.sequence < line.sequence
-            AND m.group_id = ? AND coalesce(json_extract(m.record, '$.threadId'), '') = ?), after_sequence)
-        WHERE group_id = ? AND thread_id = ? AND after_sequence = (SELECT sequence FROM line)`)
-      .run(id, groupId, threadId, groupId, threadId)
-    this.db.prepare('DELETE FROM bot_group_messages WHERE id = ?').run(id)
-    for (const { operationId } of turns) {
-      this.db.prepare('DELETE FROM bot_group_operations WHERE operation_id = ?').run(operationId)
-    }
-  }
-
   updateBotGroupMessage({ sequence: _sequence, ...message }: BotGroupMessage): void {
     const turns = message.turns.map(({ workerDispatchIds: _workers, ...turn }) => turn)
     this.db

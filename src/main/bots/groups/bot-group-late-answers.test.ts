@@ -4,22 +4,22 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission,
   AgentJournalTurnItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotGroup, BotGroupMessage } from '../../../shared/bots/groups/bot-group'
-import { createBotGroupJournalIndexer } from '../../../shared/bots/groups/bot-group-journal'
-import { readBotGroupDisplayTurn } from '../../../shared/bots/groups/bot-group-turn-end'
-import { isBotGroupPersonPost } from '../../../shared/bots/groups/bot-group-turn-takeovers'
-import { botGroupPeerLine } from '../../../shared/bots/groups/bot-group-peer-line'
-import { botGroupRoomTimeline } from '../../../shared/bots/groups/bot-group-room-order'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { BotGroup, BotGroupMessage } from '#shared/bots/groups/bot-group'
+import { createBotGroupJournalIndexer } from '#shared/bots/groups/bot-group-journal'
+import { readBotGroupDisplayTurn } from '#shared/bots/groups/bot-group-turn-end'
+import { isBotGroupPersonPost } from '#shared/bots/groups/bot-group-turn-takeovers'
+import { botGroupPeerLine } from '#shared/bots/groups/bot-group-peer-line'
+import { botGroupRoomTimeline } from '#shared/bots/groups/bot-group-room-order'
 import {
   readBotGroupTranscript,
   reduceBotGroupTranscript
-} from '../../../shared/bots/groups/bot-group-transcript'
+} from '#shared/bots/groups/bot-group-transcript'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
@@ -769,8 +769,8 @@ function placedRoom() {
   const { shown, ...tables } = placedReplyRoom
   for (const [table, rows] of Object.entries(tables)) {
     for (const row of rows) {
-      const [columns, places] = [Object.keys(row), Object.keys(row).map(() => '?')]
-      db.prepare(`INSERT INTO ${table}(${columns}) VALUES (${places})`).run(...Object.values(row))
+      const slots = Object.keys(row).map(() => '?')
+      db.prepare(`INSERT INTO ${table} VALUES (${slots.join()})`).run(...Object.values(row))
     }
   }
   const rows = async () => {

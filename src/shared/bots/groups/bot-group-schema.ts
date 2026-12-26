@@ -199,7 +199,6 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
 
 export type BotGroupRemoteAsk = z.infer<typeof BotGroupRemoteAskSchema>
 export type BotGroupTurn = z.infer<typeof BotGroupTurnSchema>
-export type BotGroupReplyOrder = BotGroupPostedReply['order']
 export type BotGroupPostedReply = z.infer<typeof BotGroupPostedReplySchema>
 export type BotGroupMessageImage = z.infer<typeof BotGroupMessageImageSchema>
 export type BotGroupMessage = z.infer<typeof BotGroupMessageSchema>

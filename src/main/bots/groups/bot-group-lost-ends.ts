@@ -3,11 +3,11 @@ import {
   botGroupRoomMembers,
   botGroupWokenOperation,
   type BotGroup
-} from '../../../shared/bots/groups/bot-group'
+} from '#shared/bots/groups/bot-group'
 import {
   botGroupAnsweredOperation,
   ownTurnOpener
-} from '../../../shared/bots/groups/bot-group-turn-operations'
+} from '#shared/bots/groups/bot-group-turn-operations'
 import type { BotGroupReplyIntent } from '../../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'

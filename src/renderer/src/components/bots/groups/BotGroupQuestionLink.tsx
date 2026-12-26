@@ -1,6 +1,6 @@
 import { Reply } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BotGroupRoomRow } from '../../../../../shared/bots/groups/bot-group-room-order'
+import type { BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
 
 /** The first words of the post an answer serves; a click goes there. */
 export function BotGroupQuestionLink({

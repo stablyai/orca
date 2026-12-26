@@ -197,7 +197,7 @@ export class BotGroupStore {
   /** Stores a line as the room's newest, in place of any saved under its id, and takes its turns
    *  over from the lines that held them. */
   repost(message: Omit<BotGroupMessage, 'sequence'>): BotGroupMessage {
-    this.backend.messages.releaseBotGroupMessage(message)
+    this.backend.replies.releaseBotGroupMessage(message)
     return this.append(message)
   }
 

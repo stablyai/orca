@@ -1,9 +1,9 @@
 // Where a member's end stands: under its post while that is the room's newest line, else as a line
 // of its own at the bottom. Its place is that line's number, written with the end itself.
-import type { BotGroupMessage, BotGroupTurn } from '../../../shared/bots/groups/bot-group'
-import type { BotGroupPeerScope } from '../../../shared/bots/groups/bot-group-schema'
-import { isBotGroupPersonPost } from '../../../shared/bots/groups/bot-group-turn-takeovers'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import type { BotGroupMessage, BotGroupTurn } from '#shared/bots/groups/bot-group'
+import type { BotGroupPeerScope } from '#shared/bots/groups/bot-group-schema'
+import { isBotGroupPersonPost } from '#shared/bots/groups/bot-group-turn-takeovers'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { rootOf } from './bot-group-mail-root'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { movedGroupTurnId } from './bot-group-turn-rows'

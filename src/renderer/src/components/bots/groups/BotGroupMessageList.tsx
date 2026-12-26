@@ -23,7 +23,7 @@ import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { useBotGroupMessageRange } from './use-bot-group-message-range'
 import { BotGroupTurn } from './BotGroupTurn'
-import type { BotGroupRoomRow } from '../../../../../shared/bots/groups/bot-group-room-order'
+import type { BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
 import { BotGroupUnaskedLine } from './BotGroupUnaskedLine'
 

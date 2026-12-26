@@ -30,10 +30,7 @@ import {
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
 } from '../../../../../shared/bots/groups/bot-group'
-import {
-  isOwnLine,
-  type BotGroupRoomRow
-} from '../../../../../shared/bots/groups/bot-group-room-order'
+import { isOwnLine, type BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
 import { BotGroupQuestionLink } from './BotGroupQuestionLink'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import type { NativeChatTurnStatus } from '../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
