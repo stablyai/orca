@@ -40,6 +40,7 @@ export async function changePullRequestState(args: {
   }) => Promise<boolean>
   setStatePending: (value: boolean) => void
   applyStatePatch: (state: GitHubWorkItem['state']) => void
+  holdConfirmedProjectState: (state: GitHubWorkItem['state']) => void
   announce: (message: string) => void
   onMutated: () => void
 }): Promise<void> {
@@ -81,6 +82,7 @@ export async function changePullRequestState(args: {
       prRepo: args.prRepo,
       updates: { state: args.nextState }
     })
+    args.holdConfirmedProjectState(args.nextState)
     appStoreActions.recordFeatureInteraction('github-tasks')
     args.announce(
       args.nextState === 'closed'
@@ -127,6 +129,7 @@ export async function mergePullRequest(args: {
   }) => Promise<boolean>
   setMergePending: (value: boolean) => void
   applyStatePatch: (state: GitHubWorkItem['state']) => void
+  holdConfirmedProjectState: (state: GitHubWorkItem['state']) => void
   announce: (message: string) => void
   onMutated: () => void
 }): Promise<void> {
@@ -177,6 +180,7 @@ export async function mergePullRequest(args: {
     // A queued merge leaves the PR open.
     if (!result.queued) {
       args.applyStatePatch('merged')
+      args.holdConfirmedProjectState('merged')
     }
     if (args.mergeTarget.kind === 'environment') {
       notifyWorkItemDetailsMutation(

@@ -17,6 +17,7 @@ import { submitPullRequestReview } from './submit-review'
 import type { GitHubPRReviewEvent } from '../../../../../shared/github/pull-requests/pr-review-submission'
 import type { GitHubPRMergeStatePresentation } from '@/components/github/github-pr-merge-state'
 import { appStoreActions } from '@/store/actions'
+import { assertTaskPageGitHubDialogStateAuthority } from '@/components/task-page/github/mutations/task-page-github-dialog-state-authority'
 
 export type PullRequestStateActions = {
   /** Close/reopen is possible here (not merged, and a repo or project routes the write). */
@@ -109,6 +110,20 @@ export function usePullRequestStateActions({
     ]
   )
 
+  const holdConfirmedProjectState = (state: GitHubWorkItem['state']): void => {
+    if (!projectOrigin) {
+      return
+    }
+    // Why: Tasks refetches on return from a Project, and its search can still list the old state.
+    assertTaskPageGitHubDialogStateAuthority({
+      repoId: item.repoId,
+      itemId: item.id,
+      state,
+      sourceContext,
+      ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
+    })
+  }
+
   return {
     canMutateState,
     canMergeWithRepoContext,
@@ -133,6 +148,7 @@ export function usePullRequestStateActions({
         confirm,
         setStatePending,
         applyStatePatch,
+        holdConfirmedProjectState,
         announce,
         onMutated
       }),
@@ -150,6 +166,7 @@ export function usePullRequestStateActions({
         confirm,
         setMergePending,
         applyStatePatch,
+        holdConfirmedProjectState,
         announce,
         onMutated
       }),

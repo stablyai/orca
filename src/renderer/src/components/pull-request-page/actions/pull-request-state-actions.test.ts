@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { reapplyPendingTaskPageGitHubMutationsToCache } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-pages'
+import { clearLastConfirmedClientValues } from '@/store/github/task-records/task-page-github-confirmed-client-values'
 import { useAppStore } from '@/store/index'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { PullRequestPageProjectOrigin } from '../page-types'
 import { usePullRequestStateActions } from './pull-request-state-actions'
 
 const mockMergePR = vi.hoisted(() =>
@@ -45,7 +48,7 @@ function rowStates(): GitHubWorkItem['state'][] {
   return (useAppStore.getState().workItemsCache[CACHE_KEY]?.data ?? []).map((row) => row.state)
 }
 
-function renderActions(item: GitHubWorkItem) {
+function renderActions(item: GitHubWorkItem, projectOrigin?: PullRequestPageProjectOrigin) {
   const onMutated = vi.fn()
   const { result } = renderHook(() =>
     usePullRequestStateActions({
@@ -54,7 +57,7 @@ function renderActions(item: GitHubWorkItem) {
       verdictReady: true,
       repoPath: '/repo',
       repoId: REPO_ID,
-      projectOrigin: undefined,
+      projectOrigin,
       localState: item.state,
       onStateChange: vi.fn(),
       announce: vi.fn(),
@@ -66,6 +69,7 @@ function renderActions(item: GitHubWorkItem) {
 
 describe('pull request page state writes', () => {
   beforeEach(() => {
+    clearLastConfirmedClientValues()
     Object.defineProperty(window, 'api', {
       configurable: true,
       value: { gh: { mergePR: mockMergePR } }
@@ -110,5 +114,29 @@ describe('pull request page state writes', () => {
     await waitFor(() => expect(onMutated).toHaveBeenCalledTimes(1))
 
     expect(rowStates()).toEqual(['open'])
+  })
+
+  it('keeps a PR closed from a Project closed when the Tasks search still lists it open', async () => {
+    const staleRows = [makePR('upstream'), makePR('fork')]
+    seedRows(staleRows)
+    const { actions, onMutated } = renderActions(makePR('fork'), {
+      owner: 'org',
+      repo: 'fork',
+      number: 42,
+      type: 'pr',
+      projectId: 'project-1',
+      cacheKey: 'project-1',
+      projectItemId: 'item-1'
+    })
+
+    act(() => actions.changeState('closed'))
+    await waitFor(() => expect(onMutated).toHaveBeenCalledTimes(1))
+    seedRows(staleRows)
+    reapplyPendingTaskPageGitHubMutationsToCache({
+      items: staleRows,
+      patchWorkItem: useAppStore.getState().patchWorkItem
+    })
+
+    expect(rowStates()).toEqual(['open', 'closed'])
   })
 })
