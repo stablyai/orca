@@ -144,6 +144,12 @@ describe('Dispatch mail and the terminal that holds its worker', () => {
     })
     db.workerDispatches.markWorkerDispatchReady(dispatch.id)
     const queued = insertDispatchReply(db, dispatch.id, run.id)
+    const report = db.messages.insertMessage({
+      from: TERMINAL_HANDLE,
+      to: `run:${run.id}`,
+      subject: 'progress',
+      runId: run.id
+    })
 
     expect(
       await call(runtime, 'orchestration.workerStop', { dispatch: dispatch.id })
@@ -165,8 +171,16 @@ describe('Dispatch mail and the terminal that holds its worker', () => {
       })
     ).toMatchObject({ ok: false, error: { code: 'dispatch_inactive' } })
     expect(
+      await call(runtime, 'orchestration.reply', {
+        from: coordinator.handle,
+        id: report.id,
+        body: 'more work'
+      })
+    ).toMatchObject({ ok: false, error: { code: 'dispatch_inactive' } })
+    expect(db.inbox.getMessageById(report.id)?.read).toBe(0)
+    expect(
       db.inbox.getAllMessagesForHandle(`run:${run.id}`).map((message) => message.subject)
-    ).toEqual(['Queued mail has not reached the worker'])
+    ).toEqual(['Queued mail has not reached the worker', 'progress'])
     db.close()
   })
 })
