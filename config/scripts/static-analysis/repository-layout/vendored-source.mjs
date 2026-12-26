@@ -2,7 +2,8 @@
 export const VENDORED_SOURCE_PREFIXES = [
   'src/packages/xterm/src/',
   'src/packages/xterm/addons/',
-  'src/packages/xterm/typings/'
+  'src/packages/xterm/typings/',
+  'mobile/packages/a2ui-react-native/'
 ]
 
 export function isVendoredSource(file) {

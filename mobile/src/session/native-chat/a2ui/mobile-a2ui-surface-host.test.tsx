@@ -271,8 +271,10 @@ describe('mobile a2ui surface host', () => {
     const [button] = buttons(tree)
     act(() => button!.props.onPress())
     expect(sendAction).toHaveBeenCalledTimes(1)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: vi.fn()'s call log is untyped; the action line is the string the sender received.
     const line = sendAction.mock.calls[0]![0] as string
     expect(line.includes('\n')).toBe(false)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: JSON.parse returns any; the shape is the v1.0 action envelope the test asserts on.
     const payload = JSON.parse(line) as {
       version: string
       action: {

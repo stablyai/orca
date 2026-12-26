@@ -29,6 +29,7 @@ function rewriteBindings(value: unknown): unknown {
   if (value === null || typeof value !== 'object') {
     return value
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard above narrowed to a non-null object; wire values are plain records.
   const record = value as Record<string, unknown>
   if ('@path' in record) {
     return { path: rewriteBindings(record['@path']) }
@@ -50,6 +51,7 @@ function rewriteBindings(value: unknown): unknown {
 
 /** One v1.0 envelope as the v0.9 wire: a bare createSurface plus the updates its payloads ride on. */
 export function mobileA2uiEnvelopeShim(message: A2uiWireMessage): Envelope[] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wire's index signatures keep property access at unknown; this re-types the four kinds the shim reads.
   const envelope = message as WireEnvelopeKinds
   if (envelope.createSurface !== undefined) {
     const create = envelope.createSurface
@@ -68,6 +70,7 @@ export function mobileA2uiEnvelopeShim(message: A2uiWireMessage): Envelope[] {
         version: 'v0.9',
         updateComponents: {
           surfaceId: create.surfaceId,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rewriteBindings' unknown return is the rewritten record the v0.9 components schema accepts.
           components: rewriteBindings(create.components) as Record<string, unknown>[]
         }
       })
@@ -86,6 +89,7 @@ export function mobileA2uiEnvelopeShim(message: A2uiWireMessage): Envelope[] {
         version: 'v0.9',
         updateComponents: {
           surfaceId: envelope.updateComponents.surfaceId,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rewriteBindings' unknown return is the rewritten record the v0.9 components schema accepts.
           components: rewriteBindings(envelope.updateComponents.components) as Record<
             string,
             unknown

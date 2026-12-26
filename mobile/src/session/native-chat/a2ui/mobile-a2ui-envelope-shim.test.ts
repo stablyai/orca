@@ -140,6 +140,7 @@ describe('mobile a2ui envelope shim', () => {
   })
 
   it('leaves a vendor-native v0.9 envelope untouched', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the v0.9 envelope is the shim's input by design; the wire type is v1.0-shaped.
     const v09 = {
       version: 'v0.9',
       createSurface: { surfaceId: 'order_summary', catalogId: V0_9_CATALOG_ID }
@@ -175,6 +176,7 @@ describe('mobile a2ui envelope shim', () => {
 
     // The control: unshimmed, the v1_0 catalogId misses the vendor catalog's exact-string match.
     const rawEngine = createA2UIEngine({ catalogs: [basicCatalog] })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the control feeds the raw v1.0 wire on purpose; never is the deliberate way past the v0.9 envelope type.
     rawEngine.applyEnvelopes([ORDER_SURFACE as never])
     expect(rawEngine.getErrors().some((error) => error.message.includes('Catalog not found'))).toBe(
       true

@@ -12,7 +12,7 @@
   "vendoredFrom": {
     "commit": "1638d5a53f5e86735effb68691e301d6348eecd4",
     "date": "2026-07-13",
-    "note": "Peers relaxed to the mobile workspace's resolutions (react, react-native, @a2ui/web_core); source otherwise unchanged."
+    "note": "Peers relaxed to the mobile workspace's resolutions (react, react-native, @a2ui/web_core). Three source edits: components/container/Tabs.tsx:8 a type annotation on the tabs prop; components/layout/utils.ts:44-48 the flex weight as an equivalent spread; functions/openUrl.ts:12,21 optional-chained surface dispatch."
   },
   "main": "./src/index.ts",
   "react-native": "./src/index.ts",
