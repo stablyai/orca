@@ -90,7 +90,7 @@ export const LOCALE_VALUE_OVERRIDES = {
     'Refreshing…': '새로고침 중…',
     Issue: '이슈',
     'Privacy & Telemetry': '개인정보 및 텔레메트리',
-    Experimental: '실험적',
+    Experimental: '실험 기능',
     Advanced: '고급',
     'Computer Use': '컴퓨터 사용',
     Shortcuts: '단축키',

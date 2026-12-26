@@ -60,10 +60,12 @@ async function readWorktreeChangedPaths(
       reported.add(entry.path)
       if (entry.area !== 'staged') {
         changed.add(entry.path)
-      } else if (entry.status === 'added' && entry.indexMode === '160000') {
-        // After reset, clean -ffdx would remove the entire repository behind this pointer.
-        addedGitlinks.add(entry.path)
+      } else if (entry.indexMode === '160000') {
+        // Clean can delete a new checkout. Recursive restore can overwrite edits hidden from parent status.
         changed.add(entry.path)
+        if (entry.status === 'added') {
+          addedGitlinks.add(entry.path)
+        }
       } else if (entry.status === 'deleted') {
         stagedDeletes.add(entry.path)
       }
@@ -78,12 +80,15 @@ async function readWorktreeChangedPaths(
       changed.add(ignoredPath)
     }
   }
-  if (addedGitlinks.size > 0) {
+  for (const deleted of stagedDeletes) {
+    // After git rm --cached, a checkout left at the deleted path appears as ? path/ or ! path/.
     // A gitlink replacing tracked files also has deletions that would restore into the checkout.
-    for (const deleted of stagedDeletes) {
-      if (parentGitPaths(deleted).some((parent) => addedGitlinks.has(parent))) {
-        changed.add(deleted)
-      }
+    if (
+      changed.has(`${deleted}/`) ||
+      (addedGitlinks.size > 0 &&
+        parentGitPaths(deleted).some((parent) => addedGitlinks.has(parent)))
+    ) {
+      changed.add(deleted)
     }
   }
   return { changed, reported, stagedDeletes }

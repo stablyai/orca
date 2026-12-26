@@ -8,6 +8,7 @@ import {
   readCodexJournalString
 } from '../journal/codex-structured-journal-translation-values'
 import type { CodexHistoryJournalView } from '../../history/journal-views/codex-history-journal-view'
+import { terminalHistoryStatus } from '../../history/journal-views/codex-history-source-facts'
 
 function turnId(turn: Record<string, unknown>): string {
   const id = readCodexJournalString(turn, 'id')
@@ -114,7 +115,9 @@ export function selectCodexHistoryTurn(
     if (typeof turn.startedAt !== 'number' || !Number.isFinite(turn.startedAt)) {
       throw new Error('undated-turn')
     }
-    return turn.startedAt * 1000 > anchor.importedAt
+    return anchor.unfinishedImport === turnId(turn)
+      ? terminalHistoryStatus(turn.status)
+      : turn.startedAt * 1000 > anchor.importedAt
   }
   return true
 }
@@ -181,7 +184,13 @@ export async function discoverCodexHistory(
       if (!selectCodexHistoryTurn(turn, anchor)) {
         continue
       }
-      if (anchor.known.has(id) && settled && !missingAnswer && !anchor.openTools?.has(id)) {
+      if (
+        anchor.known.has(id) &&
+        settled &&
+        !missingAnswer &&
+        !anchor.openTools?.has(id) &&
+        anchor.unfinishedImport !== id
+      ) {
         if (anchor.spawns?.has(id)) {
           saved.push(id)
         }
