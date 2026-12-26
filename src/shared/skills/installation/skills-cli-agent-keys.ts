@@ -44,6 +44,7 @@ export const SKILLS_CLI_AGENT_KEY_BY_TUI_AGENT = {
   openclaw: 'openclaw',
   copilot: 'github-copilot',
   grok: 'grok',
+  atomcode: 'atomcode',
   devin: 'devin',
   ante: null,
   // Only TRAE CN ships the traecli alias Orca detects.
