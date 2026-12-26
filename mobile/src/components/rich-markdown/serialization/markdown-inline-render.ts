@@ -116,6 +116,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
   let underscoreId = 0
   let lastWasBreak = false
   let lastIndex = 0
+  let rawHtmlUntil = 0
 
   const getCodeSpans = () => (codeSpans ??= createRawMarkdownCodeSpanScanner(text))
   const appendChunk = (chunk: string) => {
@@ -145,6 +146,10 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
     const end = pattern.lastIndex
     const code0 = token.charCodeAt(0)
 
+    // Only a `<br>` still reads inside raw HTML: the writer spells a literal one `&lt;br>`.
+    if (start < rawHtmlUntil && !token.endsWith('>')) {
+      continue
+    }
     if (code0 === 92 /* \ */) {
       flushPlainUpTo(start)
       appendChunk(token)
@@ -166,8 +171,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         pattern.lastIndex = start + 1
         continue
       }
-      flushPlainUpTo(htmlEnd)
-      pattern.lastIndex = lastIndex = htmlEnd
+      rawHtmlUntil = htmlEnd
     } else if (code0 === 96 /* ` */) {
       const spanEnd = getCodeSpans().findSpanEnd(start)
       if (spanEnd === null) {
