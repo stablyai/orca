@@ -178,40 +178,25 @@ export type MediaResolutionStats = {
 export function createMediaMarkdownResolver(
   images: readonly JiraImageAttachment[],
   preferredAttachmentIds: readonly string[] = [],
-  stats?: MediaResolutionStats
+  stats?: MediaResolutionStats,
+  files: readonly AttachmentMeta[] = []
 ): JiraAdfMediaResolver {
   const byId = new Map(images.map((image) => [image.id, image]))
   const byFilename = groupJiraAttachmentsByFilename(images)
-  const resolvedByMediaId = new Map<string, string>()
+  const resolvedByMediaId = new Map<string, string | null>()
 
-  // Prefer document-order attachment IDs from rendered HTML, then remaining images.
-  const queue: JiraImageAttachment[] = []
-  const queued = new Set<string>()
-  for (const id of preferredAttachmentIds) {
-    const image = byId.get(id)
-    if (image && !queued.has(image.id)) {
-      queue.push(image)
-      queued.add(image.id)
-    }
-  }
-  for (const image of images) {
-    if (!queued.has(image.id)) {
-      queue.push(image)
-      queued.add(image.id)
-    }
-  }
+  // Files and unloaded images keep their slot, or every later image would move up by one.
+  const queue = [...new Set([...preferredAttachmentIds, ...byId.keys()])]
 
-  const take = (image: JiraImageAttachment | undefined): string | null => {
-    if (!image) {
-      return null
-    }
-    const index = queue.findIndex((entry) => entry.id === image.id)
+  const take = (id: string): string | null => {
+    const index = queue.indexOf(id)
     // Consumed filename matches must fall through to positional pairing.
     if (index === -1) {
       return null
     }
     queue.splice(index, 1)
-    return `![${escapeMarkdownAlt(image.filename)}](${image.dataUrl})`
+    const image = byId.get(id)
+    return image ? `![${escapeMarkdownAlt(image.filename)}](${image.dataUrl})` : null
   }
 
   return (attrs: JiraAdfMediaAttrs): string | null => {
@@ -222,14 +207,12 @@ export function createMediaMarkdownResolver(
       }
       return image ? `![${escapeMarkdownAlt(image.filename)}](${image.dataUrl})` : null
     }
-    if (attrs.id) {
-      const cached = resolvedByMediaId.get(attrs.id)
-      if (cached) {
-        if (stats && cached.startsWith('![')) {
-          stats.attachmentResolvedCount += 1
-        }
-        return cached
+    const cached = attrs.id ? resolvedByMediaId.get(attrs.id) : undefined
+    if (cached !== undefined) {
+      if (stats && cached) {
+        stats.attachmentResolvedCount += 1
       }
+      return cached
     }
     const alt = attrs.alt?.trim() || 'Image'
     if (attrs.url) {
@@ -251,20 +234,27 @@ export function createMediaMarkdownResolver(
       const matches = byFilename.get(normalizeJiraAttachmentFilename(attrs.alt))
       if (matches && matches.length > 0) {
         const stillQueued = pickFromSameNameGroup(
-          matches.filter((image) => queue.some((entry) => entry.id === image.id)),
+          matches.filter((image) => queue.includes(image.id)),
           attrs.alt
         )
         if (stillQueued) {
-          resolved = take(stillQueued)
+          resolved = take(stillQueued.id)
         }
       }
     }
 
+    // Jira's HTML can omit a file it cannot embed; such a file must not take the next image.
+    const altKey = normalizeJiraAttachmentFilename(attrs.alt ?? '')
+    const sameName = files.filter(
+      (file) => normalizeJiraAttachmentFilename(file.filename) === altKey
+    )
+    const slot =
+      sameName.length > 0 ? sameName.find((file) => queue.includes(file.id))?.id : queue[0]
     // take() checks membership and removes; shifting first would make it fail.
-    if (!resolved && queue.length > 0) {
-      resolved = take(queue[0])
+    if (!resolved && slot) {
+      resolved = take(slot)
     }
-    if (resolved && attrs.id) {
+    if (attrs.id) {
       resolvedByMediaId.set(attrs.id, resolved)
     }
     if (resolved && stats) {
