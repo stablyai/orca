@@ -5,7 +5,7 @@ import {
 import { isWindowsAbsolutePathLike } from '../../shared/file-access/cross-platform-path'
 import {
   readTypedWslHostPath,
-  withoutCopyAsPathQuotes
+  withoutPastedWindowsPathWrapping
 } from '../../shared/file-access/typed-wsl-host-path'
 import { wslDistroWindowsPathAccess } from '../../shared/file-access/windows-path-access'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
@@ -20,7 +20,7 @@ export async function resolveWorktreeBasePathArgument(
   client: HandlerContext['client'],
   setup: { hostId?: ExecutionHostId; setupId?: string }
 ): Promise<string | undefined> {
-  if (typed === undefined || !isWindowsAbsolutePathLike(withoutCopyAsPathQuotes(typed))) {
+  if (typed === undefined || !isWindowsAbsolutePathLike(withoutPastedWindowsPathWrapping(typed))) {
     return typed
   }
   const distro = await selectedWslHostDistro(client.environmentSelector)

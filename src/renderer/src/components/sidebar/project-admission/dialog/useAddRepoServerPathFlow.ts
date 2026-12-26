@@ -24,7 +24,7 @@ import {
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
 import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
-import { withoutCopyAsPathQuotes } from '../../../../../../shared/file-access/typed-wsl-host-path'
+import { withoutPastedWindowsPathWrapping } from '../../../../../../shared/file-access/typed-wsl-host-path'
 import type { AddRepoPathOptions } from '@/store/repos/repo-state'
 import { addRepoBusyLabels } from './add-repo-busy-labels'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -119,7 +119,9 @@ export function useAddRepoServerPathFlow({
         ? toRuntimeExecutionHostId(activeRuntimeEnvironmentId)
         : null
       const access = getWindowsPathAccess(hostId)
-      const typedPath = access ? withoutCopyAsPathQuotes(serverPath.trim()) : serverPath.trim()
+      const typedPath = access
+        ? withoutPastedWindowsPathWrapping(serverPath.trim())
+        : serverPath.trim()
       // A WSL host refuses /mnt/<drive> up front, before a slow drvfs scan; the host re-checks by mount.
       // A path pasted from Explorer is checked and mapped as the folder picker does.
       const driveRefusal = access

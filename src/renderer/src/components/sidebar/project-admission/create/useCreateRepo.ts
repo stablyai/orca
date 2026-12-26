@@ -26,7 +26,7 @@ import {
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
 import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
-import { withoutCopyAsPathQuotes } from '../../../../../../shared/file-access/typed-wsl-host-path'
+import { withoutPastedWindowsPathWrapping } from '../../../../../../shared/file-access/typed-wsl-host-path'
 import type { FolderHandoff } from '../host-selection/use-add-repo-hosted-controller'
 
 export function useCreateRepo(
@@ -107,7 +107,7 @@ export function useCreateRepo(
         : null
       const access = getWindowsPathAccess(ownerHostId)
       const typedParent = access
-        ? withoutCopyAsPathQuotes(createParent.trim())
+        ? withoutPastedWindowsPathWrapping(createParent.trim())
         : createParent.trim()
       // A WSL host checks and maps a path pasted from Explorer as the folder picker does.
       const driveRefusal = access ? wslHostWindowsDriveRefusalForPickedPath(typedParent) : null
