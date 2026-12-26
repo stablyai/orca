@@ -28755,7 +28755,7 @@
       "allCoolingDown": "Alle gespeicherten {{agent}}-Konten sind erschöpft. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
       "allCoolingDownModel": "Alle gespeicherten {{agent}}-Konten haben kein Kontingent mehr für {{model}}. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
       "allCoolingDownUnnamedModel": "Alle gespeicherten {{agent}}-Konten haben kein Kontingent mehr für dieses Modell. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
-      "allPaused": "Das Kontingent von {{agent}} ist erschöpft und deine anderen Konten sind pausiert. Aktiviere eines in den Einstellungen, um zu wechseln.",
+      "allPaused": "Das Kontingent von {{agent}} ist erschöpft und deine anderen Konten sind pausiert. Beziehe eines davon in den Einstellungen wieder ein, um zu wechseln.",
       "notSignedIn": "Das Kontingent von {{agent}} ist erschöpft. Deine anderen Konten müssen erneut angemeldet werden, bevor Orca wechseln kann.",
       "couldNotCheck": "Die anderen {{agent}}-Konten konnten nicht geprüft werden. Dieser Chat bleibt daher beim aktuellen Konto.",
       "historyCannotMove": "Das Kontingent von {{agent}} ist erschöpft, aber dieser Chat kann nicht auf einem anderen Konto fortgesetzt werden. Starte einen neuen Chat, um eines zu nutzen.",
@@ -28768,8 +28768,8 @@
       "title": "Konten automatisch wechseln"
     },
     "pause": {
-      "pause": "Konto vom automatischen Wechsel pausieren",
-      "resume": "Konto für automatischen Wechsel fortsetzen",
+      "pause": "Konto für den automatischen Wechsel pausieren",
+      "resume": "Konto wieder in den automatischen Wechsel einbeziehen",
       "badge": "Pausiert",
       "badgeTooltip": "Für den automatischen Wechsel pausiert"
     },
@@ -28797,7 +28797,7 @@
       "codexSessions": "Nur neue Codex-Sitzungen verwenden das ausgewählte Konto.",
       "details": "Details",
       "done": "Fertig",
-      "include": "In automatischen Wechsel einbeziehen",
+      "include": "In den automatischen Wechsel einbeziehen",
       "keep": "Laufende Sitzungen bleiben beim vorherigen Konto.",
       "loadError": "Konten konnten nicht geladen werden",
       "loading": "Konten werden geladen…",
