@@ -1,5 +1,6 @@
 import React from 'react'
 import { Github, Gitlab, List } from 'lucide-react'
+import { LarkIcon } from '@/components/icons/LarkIcon'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -19,7 +20,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-github-search'
 import {
-  normalizeVisibleTaskProviders,
+  normalizeDesktopTaskProviders,
   restoreAvailableDefaultTaskProvider,
   resolveVisibleTaskProvider
 } from '../../../../../shared/work-items/task-providers'
@@ -90,7 +91,7 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
     getGitHubLandingQuery(s.taskResumeState, s.settings?.defaultTaskViewPreset)
   )
   const preferredVisibleTaskProviders = React.useMemo(
-    () => normalizeVisibleTaskProviders(rawVisibleTaskProviders),
+    () => normalizeDesktopTaskProviders(rawVisibleTaskProviders),
     [rawVisibleTaskProviders]
   )
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
@@ -213,6 +214,14 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
                 onOpen={() => openTaskPage({ taskSource: 'jira' })}
               >
                 <JiraIcon className="size-3.5" />
+              </TaskProviderShortcut>
+            ) : null}
+            {visibleTaskProviders.includes('lark') ? (
+              <TaskProviderShortcut
+                label={t('larkTasks.shortcut', 'Open Lark tasks')}
+                onOpen={() => openTaskPage({ taskSource: 'lark' })}
+              >
+                <LarkIcon className="size-3.5" />
               </TaskProviderShortcut>
             ) : null}
           </span>

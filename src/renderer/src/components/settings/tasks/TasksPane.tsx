@@ -1,18 +1,23 @@
 import { useState } from 'react'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { Github, Gitlab } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
 import {
-  type TaskProvider,
+  type DesktopTaskProvider,
+  DESKTOP_TASK_PROVIDERS,
   TASK_PROVIDERS,
-  normalizeVisibleTaskProviders,
+  normalizeDesktopTaskProviders,
   resolveVisibleTaskProvider
 } from '../../../../../shared/work-items/task-providers'
+import { LarkIcon } from '@/components/icons/LarkIcon'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { Button } from '@/components/ui/button'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { CodeHostSetupSteps } from './TaskSourceCodeHostSetup'
+import { useLarkSession } from '@/components/task-page/lark/use-lark-tasks'
+import { LarkSetupSteps } from './TaskSourceLarkSetup'
 import { JiraSetupSteps } from './TaskSourceJiraSetup'
 import { TaskSourceLinearSetup } from './TaskSourceLinearSetup'
 import { TaskSourceProviderCard } from './TaskSourceProviderCard'
@@ -38,7 +43,7 @@ type TasksPaneProps = {
 }
 
 const PROVIDER_META: Record<
-  TaskProvider,
+  DesktopTaskProvider,
   {
     label: string
     description: string
@@ -81,6 +86,18 @@ const PROVIDER_META: Record<
     },
     Icon: ({ className }) => <LinearIcon className={className} />
   },
+  lark: {
+    get label() {
+      return translate('larkTasks.provider', 'Lark')
+    },
+    get description() {
+      return translate(
+        'larkTasks.setupDescription',
+        'Browse Feishu or Lark task lists with your local lark-cli account.'
+      )
+    },
+    Icon: LarkIcon
+  },
   jira: {
     get label() {
       return translate('auto.components.settings.TasksPane.6b23a34f6d', 'Jira')
@@ -97,20 +114,24 @@ const PROVIDER_META: Record<
 
 export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.JSX.Element {
   const t = useTranslate()
-  const visibleProviders = normalizeVisibleTaskProviders(settings.visibleTaskProviders)
+  const providers: readonly DesktopTaskProvider[] = isWebClientLocation()
+    ? TASK_PROVIDERS
+    : DESKTOP_TASK_PROVIDERS
+  const visibleProviders = normalizeDesktopTaskProviders(settings.visibleTaskProviders)
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const checkJiraConnection = appStoreActions.checkJiraConnection
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
-  const readinessByProvider = useTaskSourceProviderReadiness(visibleProviders)
+  const lark = useLarkSession()
+  const readinessByProvider = useTaskSourceProviderReadiness(visibleProviders, lark.result?.ok)
   useIntegrationProviderStatusRefresh()
 
   // Warn only about started-then-stalled setup; untouched providers are the default.
-  const stalledVisible = getStalledVisibleTaskProviders(TASK_PROVIDERS, readinessByProvider)
+  const stalledVisible = getStalledVisibleTaskProviders(providers, readinessByProvider)
   // Claim sticky expansion through render state before passive effects; rechecks must preserve open install terminals without impure ref writes.
-  const [previousAutoExpanded, setPreviousAutoExpanded] = useState<TaskProvider | null>(null)
+  const [previousAutoExpanded, setPreviousAutoExpanded] = useState<DesktopTaskProvider | null>(null)
   const autoExpandedProvider = resolveStickyAutoExpandedTaskProvider({
-    providers: TASK_PROVIDERS,
+    providers,
     readinessByProvider,
     previousAutoExpanded
   })
@@ -118,7 +139,7 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
     setPreviousAutoExpanded(autoExpandedProvider)
   }
 
-  const toggleProvider = (provider: TaskProvider): void => {
+  const toggleProvider = (provider: DesktopTaskProvider): void => {
     const isVisible = visibleProviders.includes(provider)
     if (isVisible && visibleProviders.length === 1) {
       return
@@ -126,7 +147,7 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
 
     const nextProviders = isVisible
       ? visibleProviders.filter((entry) => entry !== provider)
-      : TASK_PROVIDERS.filter((entry) => entry === provider || visibleProviders.includes(entry))
+      : providers.filter((entry) => entry === provider || visibleProviders.includes(entry))
 
     updateSettings({
       visibleTaskProviders: nextProviders,
@@ -182,7 +203,7 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
         keywords={getTasksPaneSearchKeywords()}
         className="divide-y divide-border"
       >
-        {TASK_PROVIDERS.map((provider) => {
+        {providers.map((provider) => {
           const meta = PROVIDER_META[provider]
           const readiness = readinessByProvider[provider]
           const Icon = meta.Icon
@@ -209,6 +230,15 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
                   canHide={canHide}
                   onToggleVisible={() => toggleProvider('linear')}
                   onOpenIntegrations={() => openIntegrations(LINEAR_INTEGRATION_SECTION_ID)}
+                />
+              ) : provider === 'lark' ? (
+                <LarkSetupSteps
+                  lark={lark}
+                  readiness={readiness}
+                  providerLabel={meta.label}
+                  description={meta.description}
+                  canHide={canHide}
+                  onToggleVisible={() => toggleProvider(provider)}
                 />
               ) : provider === 'jira' ? (
                 <JiraSetupSteps

@@ -54,6 +54,8 @@ function getProviderLabel(provider: TaskSourceContext['provider']): string {
       return 'GitLab'
     case 'linear':
       return 'Linear'
+    case 'lark':
+      return 'Lark'
     case 'jira':
       return 'Jira'
   }
@@ -71,6 +73,8 @@ function getSourceIdentityLabel(sourceContext: TaskSourceContext): string | null
           : (identity.projectId ?? null)
       case 'linear':
         return identity.workspaceName ?? identity.workspaceId ?? null
+      case 'lark':
+        return identity.tasklistGuid
       case 'jira':
         return identity.siteUrl ?? identity.siteId ?? null
     }

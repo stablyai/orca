@@ -12,13 +12,13 @@ import {
   taskProviderIdentityCachePart,
   type TaskProviderIdentity
 } from './task-provider-identity'
-import { isTaskProvider, type TaskProvider } from './task-providers'
+import { isDesktopTaskProvider, type DesktopTaskProvider } from './task-providers'
 import type { GlobalSettings } from '../settings/global-settings-types'
 import type { Repo } from '../repository/repo-types'
 
 export type TaskSourceContext = {
   kind: 'task-source'
-  provider: TaskProvider
+  provider: DesktopTaskProvider
   projectId: string
   hostId: ExecutionHostId
   projectHostSetupId?: string | null
@@ -49,7 +49,10 @@ export function normalizeTaskSourceContext(
     return null
   }
   const provider = normalizeTaskProvider(input.provider)
-  if (!provider) {
+  if (
+    !provider ||
+    (provider === 'lark' && input.hostId && input.hostId !== LOCAL_EXECUTION_HOST_ID)
+  ) {
     return null
   }
   return {
@@ -93,7 +96,7 @@ export function normalizeStoredTaskSourceContext(value: unknown): TaskSourceCont
 }
 
 export function buildTaskSourceContextFromRepo(args: {
-  provider: TaskProvider
+  provider: DesktopTaskProvider
   projectId: string
   repo: Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>
   projectHostSetupId?: string | null
@@ -187,7 +190,7 @@ export function taskSourceCacheScopeHostId(scope: string): ExecutionHostId | nul
     parts.length === TASK_SOURCE_CACHE_SCOPE_FIXED_PARTS ||
     (parts.length === TASK_SOURCE_CACHE_SCOPE_FIXED_PARTS + 1 && parts.at(-1) !== '')
   const [provider, encodedHostId] = parts
-  if (!whole || !isTaskProvider(provider) || !encodedHostId) {
+  if (!whole || !isDesktopTaskProvider(provider) || !encodedHostId) {
     return null
   }
   try {
@@ -221,16 +224,8 @@ export function buildWorkspaceRunContext(args: {
   }
 }
 
-function normalizeTaskProvider(value: unknown): TaskProvider | null {
-  switch (value) {
-    case 'github':
-    case 'gitlab':
-    case 'linear':
-    case 'jira':
-      return value
-    default:
-      return null
-  }
+function normalizeTaskProvider(value: unknown): DesktopTaskProvider | null {
+  return isDesktopTaskProvider(value) ? value : null
 }
 
 function normalizeNonEmptyString(value: unknown): string | null {

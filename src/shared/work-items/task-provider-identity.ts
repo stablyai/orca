@@ -1,5 +1,6 @@
 import { githubRepoIdentityKey } from '../github/repositories/repository-identity-key'
-import type { TaskProvider } from './task-providers'
+import { LARK_GUID } from './lark-links'
+import type { DesktopTaskProvider } from './task-providers'
 import type { ProjectProviderIdentity } from '../project/project-types'
 
 export type GitHubTaskProviderIdentity = ProjectProviderIdentity & {
@@ -29,14 +30,20 @@ export type JiraTaskProviderIdentity = {
   projectKey?: string | null
 }
 
+export type LarkTaskProviderIdentity = {
+  provider: 'lark'
+  tasklistGuid: string
+}
+
 export type TaskProviderIdentity =
+  | LarkTaskProviderIdentity
   | GitHubTaskProviderIdentity
   | GitLabTaskProviderIdentity
   | LinearTaskProviderIdentity
   | JiraTaskProviderIdentity
 
 export function normalizeTaskProviderIdentity(
-  provider: TaskProvider,
+  provider: DesktopTaskProvider,
   identity: unknown
 ): TaskProviderIdentity | null {
   if (!identity || typeof identity !== 'object') {
@@ -72,6 +79,10 @@ export function normalizeTaskProviderIdentity(
         teamId: normalizeNonEmptyString(raw.teamId),
         teamKey: normalizeNonEmptyString(raw.teamKey)
       }
+    case 'lark': {
+      const tasklistGuid = normalizeNonEmptyString(raw.tasklistGuid)
+      return tasklistGuid && LARK_GUID.test(tasklistGuid) ? { provider, tasklistGuid } : null
+    }
     case 'jira':
       return {
         provider,
@@ -82,7 +93,10 @@ export function normalizeTaskProviderIdentity(
   }
 }
 
-export function isStoredTaskProviderIdentity(provider: TaskProvider, identity: unknown): boolean {
+export function isStoredTaskProviderIdentity(
+  provider: DesktopTaskProvider,
+  identity: unknown
+): boolean {
   if (identity === undefined || identity === null) {
     return true
   }
@@ -110,15 +124,18 @@ export function isStoredTaskProviderIdentity(provider: TaskProvider, identity: u
       return ['workspaceId', 'workspaceName', 'teamId', 'teamKey'].every((key) =>
         isNullableOptionalString(raw[key])
       )
+    case 'lark':
+      return normalizeTaskProviderIdentity(provider, identity) !== null
     case 'jira':
       return ['siteId', 'siteUrl', 'projectKey'].every((key) => isNullableOptionalString(raw[key]))
   }
 }
 
-const TASK_PROVIDER_IDENTITY_FIELDS: Record<TaskProvider, readonly string[]> = {
+const TASK_PROVIDER_IDENTITY_FIELDS: Record<DesktopTaskProvider, readonly string[]> = {
   github: ['owner', 'repo', 'host'],
   gitlab: ['projectId', 'namespace', 'project', 'webUrl'],
   linear: ['workspaceId', 'workspaceName', 'teamId', 'teamKey'],
+  lark: ['tasklistGuid'],
   jira: ['siteId', 'siteUrl', 'projectKey']
 }
 
@@ -155,6 +172,8 @@ export function taskProviderIdentityCachePart(
       return identity.projectId ?? [identity.namespace, identity.project].filter(Boolean).join('/')
     case 'linear':
       return [identity.workspaceId, identity.teamId ?? identity.teamKey].filter(Boolean).join('/')
+    case 'lark':
+      return identity.tasklistGuid
     case 'jira':
       return [identity.siteId ?? identity.siteUrl, identity.projectKey].filter(Boolean).join('/')
   }

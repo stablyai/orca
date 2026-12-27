@@ -205,7 +205,11 @@ export function buildRuntimeClientSettingsPatch(
   beforeSettings: Parameters<typeof legacyLaunchTextUpdates>[0] &
     Pick<
       Partial<GlobalSettings>,
-      'workspaceCleanupPolicy' | 'notifications' | 'sourceControlAi' | 'commitMessageAi'
+      | 'workspaceCleanupPolicy'
+      | 'notifications'
+      | 'sourceControlAi'
+      | 'commitMessageAi'
+      | 'visibleTaskProviders'
     >,
   updates: RuntimeClientSettingsUpdate,
   platform: NodeJS.Platform
@@ -220,6 +224,10 @@ export function buildRuntimeClientSettingsPatch(
   } = updates
   return {
     ...otherUpdates,
+    // Paired clients cannot see or toggle desktop-only sources.
+    ...(updates.visibleTaskProviders && beforeSettings.visibleTaskProviders?.includes('lark')
+      ? { visibleTaskProviders: [...updates.visibleTaskProviders, 'lark' as const] }
+      : {}),
     ...(chatNaming !== undefined
       ? { sourceControlAi: applyHostChatNamingUpdate(beforeSettings, chatNaming) }
       : {}),

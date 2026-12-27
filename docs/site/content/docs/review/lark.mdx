@@ -1,0 +1,26 @@
+---
+title: Feishu and Lark tasks
+description: Open a Feishu or Lark task list in Orca, browse its sections as a board, and create or complete tasks.
+---
+
+## Connect a list
+
+1. Install [lark-cli](https://github.com/larksuite/cli) on the computer running Orca Desktop. Sign in with `lark-cli auth login` and check the user session with `lark-cli auth status`.
+2. In **Settings → Integrations → Task Sources**, show **Lark**. If you use multiple CLI profiles, expand Lark, enter a profile name from `lark-cli profile list`, and choose **Apply and check**. Leave it blank to use the active CLI profile.
+3. Open **Tasks**, select **Lark**, and choose an Orca project. Click **Choose task list** to browse, search by name, or paste a Feishu or Lark task list link. For a link, select **Use this task list**.
+
+Orca remembers the last accessible list for each project and account on this computer. To switch lists, click the list name in the toolbar. If access changes, you can retry or choose a different list.
+
+## Work with tasks
+
+**Board** shows one column per section. **List** shows tasks together and works without section access. Both views start with open tasks. Choose **Completed** to see finished work.
+
+Open a task to read the description, check the due date, mark it complete, reopen it, or follow its original link. **New task** creates a task in the selected list. These actions update Feishu or Lark. Moving a workspace on Orca’s workspace board leaves these tasks unchanged.
+
+## Permissions and connections
+
+The CLI uses your user session, including for SSH and folder projects. Credentials stay with the CLI. The desktop app runs the CLI locally. Paired browsers and phones do not run it.
+
+- Browsing lists requires task list read access. The board also needs section read access.
+- Opening details requires task read access. Creating, completing, or reopening tasks requires task write access and permission to edit the target.
+- If you change accounts outside Orca, refresh Tasks before editing.
