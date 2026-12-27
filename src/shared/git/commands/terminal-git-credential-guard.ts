@@ -1,5 +1,5 @@
 import { recognizeAgentLaunchCommand } from '../../agent-launch/startup/agent-command-line-intent'
-import { gitCredentialPromptGuardEnv } from '../../git/commands/git-credential-prompt-env'
+import { gitCredentialPromptGuardEnv } from './git-credential-prompt-env'
 
 export const TERMINAL_GIT_CREDENTIAL_GUARD_POLICY_ENV =
   'ORCA_INTERNAL_TERMINAL_GIT_CREDENTIAL_GUARD_POLICY'
