@@ -1,13 +1,13 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { MessageChannel, type MessagePort } from 'node:worker_threads'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
+import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   DESKTOP_SECRETS_SEAL_METHOD,
   DESKTOP_SECRETS_STATUS_METHOD,
   DESKTOP_SECRETS_UNSEAL_METHOD
-} from '../../shared/backend/desktop-secrets-contract'
-import { _resetSecretStoreForTests, getSecretStore } from '../../shared/secure-storage/secret-store'
+} from '#shared/backend/desktop-secrets-contract'
+import { _resetSecretStoreForTests, getSecretStore } from '#shared/secure-storage/secret-store'
 import { createDesktopSecretsHost, type DesktopSecretsHostDeps } from '../host/desktop-secrets-host'
 import {
   PROTECTED_SECRET_SLOT,

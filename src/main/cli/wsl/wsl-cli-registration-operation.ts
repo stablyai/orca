@@ -1,4 +1,4 @@
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 
 const operationQueues = new Map<string, Promise<void>>()
 

@@ -1,5 +1,5 @@
-import { leadingJsonEnvelope } from '../../shared/json-stream/json-rpc-record-prefix'
-import { jsonProperty } from '../../shared/json-stream/json-value-property'
+import { leadingJsonEnvelope } from '#shared/json-stream/json-rpc-record-prefix'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 
 const ENVELOPE_SCAN_CHARS = 4096
 const ENVELOPE_MAX_FIELDS = 32

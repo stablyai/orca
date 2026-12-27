@@ -1,5 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readJournalStoredItem } from './journal-stored-output-rows'
 
 /** A visible item by its key or a provider alias of it. */

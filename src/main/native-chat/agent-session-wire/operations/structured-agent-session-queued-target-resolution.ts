@@ -10,15 +10,18 @@ import { agentSessionFailureWords } from '../../../../shared/agent-session/failu
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   restoreJournalSqlFailure,
   type JournalWriterSettled
 } from '../../agent-session-journal/journal-sql-failure'
+import { queuedForSavedAgent } from '../../agent-session-journal/queued-messages/queued-message-table'
 import { clearMatchingStagedTargetOnSwitchFailure } from './structured-agent-session-target-selection'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import {
   hostSupportsTargetAgent,
+  sessionProviderSwitchOwedWorkBlock,
   type ProviderSwitchHostContext
 } from './structured-agent-session-provider-switch-commit'
 import { reportBotComposerSwitchRefusal } from '../../../telemetry/bot-outcomes'
@@ -129,9 +132,12 @@ export async function failSwitch(
 }
 
 export async function isIndependentTargetlessTurn(
+  ctx: ProviderSwitchHostContext,
+  sessionId: string,
   session: StructuredAgentSessionHostSession,
   submission: AgentJournalSubmission
 ): Promise<boolean> {
+  const inRoom = isBotGroupMemberSession(sessionId)
   if (
     submission.targetSelection !== undefined ||
     submission.handedOverAt !== undefined ||
@@ -147,9 +153,21 @@ export async function isIndependentTargetlessTurn(
     return false
   }
   if (submission.origin === 'host' && submission.source === undefined) {
-    return body.origin !== undefined && body.origin !== 'restart-continuation'
+    if (body.origin !== undefined || !inRoom) {
+      return body.origin !== undefined && body.origin !== 'restart-continuation'
+    }
+    // The queue sends a card on without its sender, which only the card still names.
+    const card = submission.queuedMessageId
+      ? await session.journal.queuedMessages.get(submission.queuedMessageId)
+      : null
+    return card !== null && queuedForSavedAgent(card)
   }
-  return true
+  // Mail stays with an agent that still owes work, which can wait on that very mail.
+  return !(
+    inRoom &&
+    submission.source?.kind === 'agent' &&
+    (await sessionProviderSwitchOwedWorkBlock(ctx, sessionId, session)) !== null
+  )
 }
 
 export function refusalFor(

@@ -6,6 +6,7 @@ import {
   differentCheckoutAtPathError,
   PARTIAL_WORKTREE_REMOVAL_WARNING
 } from '../../../shared/worktree/removal/removal'
+import { errorMessage } from '#shared/errors/error-message'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import { getPathOps } from './worktree-removal-home-guard'
 import { readCheckoutMarkerState } from './worktree-removal-gitdir-identity'
@@ -25,6 +26,22 @@ export function isWorktreeTrashPath(targetPath: string): boolean {
   return WORKTREE_TRASH_SIBLING_PATTERN.test(pathOps.basename(targetPath))
 }
 
+export function movedCheckoutMessage(message: string): string {
+  return message.startsWith(PARTIAL_WORKTREE_REMOVAL_WARNING)
+    ? message
+    : `${PARTIAL_WORKTREE_REMOVAL_WARNING} ${message}`
+}
+
+export function movedCheckoutError(error: unknown): Error {
+  const message = movedCheckoutMessage(errorMessage(error))
+  if (error instanceof Error && message === error.message) {
+    return error
+  }
+  return Object.assign(new Error(message, { cause: error }), {
+    code: getErrorCode(error)
+  })
+}
+
 export async function removeWorktreeTrashPath(
   trashPath: string,
   signal?: AbortSignal
@@ -35,10 +52,7 @@ export async function removeWorktreeTrashPath(
   try {
     await removeHostTree(trashPath, { signal, identifyBlockingProcesses: true })
   } catch (error) {
-    if (error instanceof Error && !signal?.aborted) {
-      error.message = `${PARTIAL_WORKTREE_REMOVAL_WARNING} ${error.message}`
-    }
-    throw error
+    throw signal?.aborted ? error : movedCheckoutError(error)
   }
 }
 

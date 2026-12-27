@@ -1,8 +1,5 @@
-import { ownRetainedString } from '../../../../../shared/text/own-retained-string'
-import {
-  isHighSurrogate,
-  isLowSurrogate
-} from '../../../../../shared/text/surrogate-safe-text-slice'
+import { ownRetainedString } from '#shared/text/own-retained-string'
+import { isHighSurrogate, isLowSurrogate } from '#shared/text/surrogate-safe-text-slice'
 
 // Splice strings once per run; unchanged/revisited rows reuse cached newline snapshots.
 export type RetainedTerminalRow = {

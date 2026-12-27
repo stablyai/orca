@@ -2,10 +2,14 @@ import { localizeWorktreeRemovalWarning } from '@/runtime/errors/ipc-error'
 import type { WorktreeForceDeleteReason } from '../../../../../../shared/worktree/removal/removal'
 import {
   isStructuredSessionForceDeleteReason,
-  isSubmoduleWorktreeRemovalRefusal
+  isSubmoduleWorktreeRemovalRefusal,
+  isUncheckedWorktreeRemovalRefusal
 } from '../../../../../../shared/worktree/removal/removal'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getSubmoduleRemovalRefusalCopy } from './delete-worktree-toast'
+import {
+  getSubmoduleRemovalRefusalCopy,
+  getUncheckedRemovalRefusalCopy
+} from './delete-worktree-toast'
 import type { Translate } from '../../../../i18n/use-translate'
 
 export function describeWorktreeDeleteError(
@@ -16,6 +20,9 @@ export function describeWorktreeDeleteError(
   // A stored session reason came from proof; submodule text in its path must not replace it.
   if (isStructuredSessionForceDeleteReason(storedReason)) {
     return error
+  }
+  if (isUncheckedWorktreeRemovalRefusal(error)) {
+    return getUncheckedRemovalRefusalCopy(t)
   }
   return isSubmoduleWorktreeRemovalRefusal(error)
     ? getSubmoduleRemovalRefusalCopy(t)

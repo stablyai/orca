@@ -1,15 +1,15 @@
-import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentLaunchModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
-import { executionRuntimePlatform } from '../../../../../../../../shared/agent-launch/startup/agent-launch-runtime'
-import { agentPromptRidesLaunchCommand } from '../../../../../../../../shared/agent-launch/startup/tui-agent-startup'
-import { getRepoSshConnectionId } from '../../../../../../../../shared/execution-host/execution-host'
-import { buildWindowsDispatchBriefPointer } from '../../../../../../../../shared/orchestration/workers/dispatch-brief-pointer'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentLaunchModeReceipt } from '#shared/agent-launch/contracts/agent-launch-intent'
+import { executionRuntimePlatform } from '#shared/agent-launch/startup/agent-launch-runtime'
+import { agentPromptRidesLaunchCommand } from '#shared/agent-launch/startup/tui-agent-startup'
+import { getRepoSshConnectionId } from '#shared/execution-host/execution-host'
+import { buildWindowsDispatchBriefPointer } from '#shared/orchestration/workers/dispatch-brief-pointer'
 import {
   isWslShellName,
   resolveLocalWindowsTerminalRuntimeOptions
-} from '../../../../../../../../shared/shell/launch/local-windows-terminal-runtime'
-import { parseWorkspaceKey } from '../../../../../../../../shared/workspace/identity/workspace-scope'
-import { splitWorktreeIdForFilesystem } from '../../../../../../../../shared/worktree/id'
+} from '#shared/shell/launch/local-windows-terminal-runtime'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { localOrchestrationCliCommand } from '../../../../../../orchestration/workers/launch/orchestration-cli-command'
 import {
@@ -122,9 +122,9 @@ async function isNativeWindowsTerminalLaunchTarget(args: {
   const parsedFolderKey = parseWorkspaceKey(args.resolvedWorktree.id)
   const folderWorkspace =
     parsedFolderKey?.type === 'folder'
-      ? (store.getFolderWorkspace?.(parsedFolderKey.folderWorkspaceId) ?? null)
-      : (store.getFolderWorkspace?.(args.resolvedWorktree.id) ?? null)
-  const repo = store.getRepo?.(args.resolvedWorktree.repoId) ?? null
+      ? (store.getFolderWorkspace(parsedFolderKey.folderWorkspaceId) ?? null)
+      : (store.getFolderWorkspace(args.resolvedWorktree.id) ?? null)
+  const repo = store.getRepo(args.resolvedWorktree.repoId) ?? null
   const worktreePath =
     folderWorkspace?.folderPath ??
     splitWorktreeIdForFilesystem(args.resolvedWorktree.id)?.worktreePath ??

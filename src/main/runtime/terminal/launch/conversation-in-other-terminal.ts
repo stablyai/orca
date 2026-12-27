@@ -1,11 +1,11 @@
 import { refusesPaneResume } from '../../../agent-hooks/server/panes/pane-agent-identity'
-import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import type { TerminalLaunchResult } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import type { TerminalLaunchResult } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type {
   AgentStatusIpcPayload,
   RefusedPaneResume
-} from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { isEquivalentPaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
 export type ConversationInOtherTerminalHost = {
