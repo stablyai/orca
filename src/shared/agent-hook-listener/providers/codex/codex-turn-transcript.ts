@@ -17,6 +17,8 @@ export type CodexRolloutRateLimitsSnapshot = {
   secondary?: CodexRateLimitWindow | null
   planType?: unknown
   reached?: unknown
+  /** When Codex wrote the last report. */
+  reportedAt?: number
 }
 export type CodexTurnEnd = {
   turnId: string
@@ -105,12 +107,15 @@ export function mergeCodexRolloutRateLimits(
   }
   const primary = mergeRateLimitWindow(current?.primary, limits.primary)
   const secondary = mergeRateLimitWindow(current?.secondary, limits.secondary)
+  const reportedAt =
+    typeof recordValue.timestamp === 'string' ? Date.parse(recordValue.timestamp) : Number.NaN
   return {
     ...current,
     ...(primary !== undefined && { primary }),
     ...(secondary !== undefined && { secondary }),
     ...(limits.plan_type != null && { planType: limits.plan_type }),
-    ...('rate_limit_reached_type' in limits && { reached: limits.rate_limit_reached_type })
+    ...('rate_limit_reached_type' in limits && { reached: limits.rate_limit_reached_type }),
+    ...(Number.isFinite(reportedAt) && { reportedAt })
   }
 }
 

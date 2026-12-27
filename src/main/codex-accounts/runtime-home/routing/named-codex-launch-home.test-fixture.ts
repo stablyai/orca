@@ -85,6 +85,7 @@ export async function fixture(shared: boolean) {
       userDataPath: system,
       store: hostStore,
       setClaudeStatusLineListener: () => {},
+      setCodexTerminalUsageListener: () => {},
       registerCleanup: () => {},
       isWslHost: () => wsl,
       clientCodexHomes: { readLaunchHome: () => client, selectLaunchHome: () => client }

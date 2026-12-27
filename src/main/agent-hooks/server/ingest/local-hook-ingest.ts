@@ -4,6 +4,7 @@ import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AgentPresenceChecks } from '../exits/agent-presence-checks'
 import type { LaunchAuthority } from '../panes/launch-authority'
 import type { PaneStatusGate } from '../panes/pane-status-gate'
+import type { CodexTerminalUsageReports } from '../turns/codex-terminal-usage'
 import type { HookTranscriptPolls } from '../turns/hook-transcript-polls'
 import type { HookOwnerChecks } from './hook-owner-checks'
 import type { LocalHookAdmission } from './local-hook-admission'
@@ -24,6 +25,7 @@ export class LocalHookIngest {
       followUp: Pick<LocalHookFollowUp, 'applyLive'>
       presence: Pick<AgentPresenceChecks, 'checkAfterHook'>
       transcriptPolls: Pick<HookTranscriptPolls, 'schedule' | 'rearmIgnoredMuseHook'>
+      codexUsage: Pick<CodexTerminalUsageReports, 'publish'>
     }
   ) {}
 
@@ -69,6 +71,9 @@ export class LocalHookIngest {
       )
       if (enriched) {
         this.parts.presence.checkAfterHook(event, enriched)
+        if (source === 'codex') {
+          this.parts.codexUsage.publish(event.paneKey)
+        }
         this.parts.transcriptPolls.schedule(source, aliasedBody, enriched)
         this.parts.localHooks.notifyFirst(source, aliasedBody, enriched.paneKey)
       }

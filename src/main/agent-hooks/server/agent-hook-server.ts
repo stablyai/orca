@@ -117,6 +117,12 @@ export class AgentHookServer {
     this.parts.subscribers.setClaudeStatusLineListener(...args)
   }
 
+  setCodexTerminalUsageListener(
+    ...args: Args<'subscribers', 'setCodexTerminalUsageListener'>
+  ): void {
+    this.parts.subscribers.setCodexTerminalUsageListener(...args)
+  }
+
   setTransportInterferenceListener(
     ...args: Args<'subscribers', 'setTransportInterferenceListener'>
   ): void {

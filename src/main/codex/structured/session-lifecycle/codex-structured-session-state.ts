@@ -1,3 +1,4 @@
+import type { RunningCodexReport } from '../../../rate-limits/service/running-codex-usage'
 import type { CodexProviderInvocationDeps } from './codex-provider-session-rename'
 import type { CodexAppliedSettings } from '../catalog/codex-structured-applied-settings'
 import type { StructuredAgentSessionChildWorkProducer } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
@@ -109,6 +110,8 @@ export type CodexStructuredSessionEvent =
 export type CodexStructuredSessionAdapterDeps = {
   providerInvocation?: CodexProviderInvocationDeps
   resolveAccountKind?: (home: string) => AgentSessionAccountKind | undefined
+  /** Limits the server reports with its turns, for a chat on this host. */
+  onRateLimits?: (report: RunningCodexReport) => void
   atRestCommands?: StructuredAgentSessionAtRestCommands
   resolveLaunch: (input: StructuredLaunchRequest) => Promise<CodexStructuredLaunch>
   onEvent?: (event: CodexStructuredSessionEvent) => void

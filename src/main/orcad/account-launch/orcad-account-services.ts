@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import type { CodexTerminalUsage } from '../../agent-hooks/server/turns/codex-terminal-usage'
 import type { AgentUsageLimitsPart } from '../../runtime/agent-session/agent-usage-limits-part'
 import { launchAccountFencedError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { RuntimeConstructionDependencies } from '../../runtime/construction/runtime-construction-dependencies'
@@ -61,6 +62,7 @@ export function createOrcadAccountServices(args: {
   setClaudeStatusLineListener: (
     listener: ((event: ClaudeStatusLineRateLimits) => void) | null
   ) => void
+  setCodexTerminalUsageListener: (listener: ((usage: CodexTerminalUsage) => void) | null) => void
   registerCleanup: (cleanup: BackendServiceCleanup) => void
   /** Client-provided account homes override host selection, as for PTYs. */
   clientCodexHomes: {
@@ -75,11 +77,13 @@ export function createOrcadAccountServices(args: {
   const { store, clientCodexHomes } = args
   const services = createProviderAccountServices(store, {
     readingsFilePath: join(args.userDataPath, 'orca-usage-readings.json'),
-    setClaudeStatusLineListener: args.setClaudeStatusLineListener
+    setClaudeStatusLineListener: args.setClaudeStatusLineListener,
+    setCodexTerminalUsageListener: args.setCodexTerminalUsageListener
   })
   args.registerCleanup(() => {
     services.rateLimits.stop()
     args.setClaudeStatusLineListener(null)
+    args.setCodexTerminalUsageListener(null)
   })
   const { codexRuntimeHome } = services
   const prepareCodexHome = createCodexRuntimeHomeLaunchPreparation({

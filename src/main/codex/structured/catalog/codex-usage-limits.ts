@@ -118,6 +118,11 @@ export class CodexUsageLimits {
     return true
   }
 
+  /** Everything reported so far; Codex sends only what changed. */
+  get reported(): CodexRolloutRateLimitsSnapshot {
+    return { ...this.snapshot }
+  }
+
   failure(payload: unknown, failureAt?: number) {
     const info = readCodexErrorInfo(payload)
     if (info?.error !== 'usageLimitExceeded') {

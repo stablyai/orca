@@ -181,6 +181,8 @@ export async function activateBackendRuntime(
     store: profileStore,
     setClaudeStatusLineListener: (listener) =>
       agentHookServer.setClaudeStatusLineListener(listener),
+    setCodexTerminalUsageListener: (listener) =>
+      agentHookServer.setCodexTerminalUsageListener(listener),
     registerCleanup,
     clientCodexHomes: codexAccountHomes
   })

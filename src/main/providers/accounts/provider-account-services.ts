@@ -9,6 +9,9 @@ import { createAgentViewReconciler } from './provider-agent-view-reconcile'
 import type { Store } from '../../persistence/loading-store/store'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { holdsClaudeSlotLogin } from '../../claude-accounts/profiles/routing/claude-reported-login-proof'
+import type { CodexTerminalUsage } from '../../agent-hooks/server/turns/codex-terminal-usage'
+import { holdsCodexSlotLogin } from '../../codex-accounts/credentials/codex-running-login-proof'
+import { codexTerminalUsageReport } from './codex-terminal-usage-report'
 import { UsageReadingsStore } from '../../rate-limits/readings/usage-readings-store'
 import { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
 import { CodexAccountService } from '../../codex-accounts/service'
@@ -50,6 +53,7 @@ export function createProviderAccountServices(
   options: {
     codexAccountLifecycle?: ConstructorParameters<typeof CodexAccountService>[3]
     setClaudeStatusLineListener: (listener: (event: ClaudeStatusLineRateLimits) => void) => void
+    setCodexTerminalUsageListener: (listener: (usage: CodexTerminalUsage) => void) => void
     statusBarVisibility?: ProviderAccountStatusBarVisibilitySource
     readingsFilePath?: string
   }
@@ -240,6 +244,14 @@ export function createProviderAccountServices(
   rateLimits.setClaudeLoginProof((accountId, sessionStartedAt) =>
     holdsClaudeSlotLogin(claudeRuntimeAuth.router, accountId, sessionStartedAt)
   )
+  rateLimits.setCodexLoginProof((login) => holdsCodexSlotLogin(store.getSettings(), login))
+  options.setCodexTerminalUsageListener((usage) => {
+    void codexTerminalUsageReport(store.getSettings(), usage)
+      .then((report) => report && rateLimits.recordRunningCodex(report))
+      .catch((error: unknown) =>
+        console.warn('[rate-limits] Failed to read the account of a Codex terminal:', error)
+      )
+  })
   // Live statusLine usage avoids OAuth endpoint polling and its 429s.
   options.setClaudeStatusLineListener((event) => {
     rateLimits.ingestLiveClaudeRateLimits(event)

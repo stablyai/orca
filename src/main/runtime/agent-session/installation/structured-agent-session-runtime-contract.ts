@@ -25,6 +25,7 @@ import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-se
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionTurnCompletionEvent } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { LinkedSkills } from '../../../native-chat/native-chat-skill-roots'
+import type { RunningCodexReport } from '../../../rate-limits/service/running-codex-usage'
 import type { ClaudeStructuredSessionAdapterDeps } from '../../../claude/structured/claude-structured-session-state'
 import type { StructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import type { SidecarPromptSuggestionRunInput } from '../../../native-chat/prompt-suggestions/prompt-suggestion-sidecar-runner'
@@ -85,6 +86,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** This desktop's current Codex selection is the real System Default, read without side effects. */
   codexSystemDefaultHomeSelected?: () => boolean
   bindClaudeRateLimits?: ClaudeStructuredSessionAdapterDeps['bindAccountRateLimits']
+  recordCodexRateLimits?: (report: RunningCodexReport) => void
   /** Required, and asserted at install time — saved Arguments must never be silently omitted. */
   resolveLaunchArgs: (provider: AgentSessionRecord['provider']) => Promise<string[]> | string[]
   /** Required, and asserted at install time — an absent policy must not degrade to a guess. */

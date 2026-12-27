@@ -18,7 +18,12 @@ import * as sessionState from '../session-lifecycle/codex-structured-session-sta
 import type { CodexStructuredSessionTeardown } from '../session-lifecycle/codex-structured-session-teardown'
 import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
 import type { deliverCodexServerRequest } from '../session-lifecycle/codex-structured-provider-events'
-import { codexAcquisitionNotificationHandler } from './codex-structured-acquisition-notification'
+import {
+  codexAcquisitionNotificationHandler,
+  withCodexUsageReports
+} from './codex-structured-acquisition-notification'
+import { CodexChatUsageReports } from '../session-lifecycle/codex-chat-usage-reports'
+import { readProcessStartTimeMs } from '../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import * as startupOutcome from '../../app-server/codex-startup-outcome'
 import { codexEchoedSend } from '../journal/codex-structured-journal-translation-turns'
 import * as authRetirement from '../launch/codex-auth-retirement'
@@ -90,6 +95,13 @@ export async function acquireCodexStructuredSession(input: {
     onAuthFailure: () =>
       authRetirement.noteCodexAcquisitionAuthFailure(sessions, sessionId, acquisition)
   })
+  const runsHere =
+    acquireInput.launch?.location.executionHostId === 'local' &&
+    acquireInput.launch.location.wslDistro === null
+  const usageReports = new CodexChatUsageReports(
+    runsHere ? deps.onRateLimits : undefined,
+    deps.now ?? Date.now
+  )
   let launchHome: Awaited<ReturnType<typeof accounts.codexAcquireReplayAccount>> | undefined
   let sharedServer = (): boolean => false
   const spawnIdentity = codexSpawnedProcessIdentity(acquireInput, deps, () => sharedServer())
@@ -134,15 +146,19 @@ export async function acquireCodexStructuredSession(input: {
         ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
       },
       {
-        onNotification: codexAcquisitionNotificationHandler({
+        onNotification: withCodexUsageReports(
+          usageReports,
           acquisition,
-          sessionId,
-          dispatchEchoes,
-          primaryThreadId: () => primaryThreadId,
-          notificationRetries,
-          deliver: input.deliver,
-          now: deps.now ?? Date.now
-        }),
+          codexAcquisitionNotificationHandler({
+            acquisition,
+            sessionId,
+            dispatchEchoes,
+            primaryThreadId: () => primaryThreadId,
+            notificationRetries,
+            deliver: input.deliver,
+            now: deps.now ?? Date.now
+          })
+        ),
         onServerRequest: (request) =>
           input.deliver(
             acquisition,
@@ -259,6 +275,16 @@ export async function acquireCodexStructuredSession(input: {
           ? agentSessionAccountHomePath(openInput.accountHome ?? null)
           : launch.codexHome
       account = codexHome ? deps.resolveAccountKind?.(codexHome) : undefined
+      if (codexHome) {
+        usageReports.runsOn({
+          home: codexHome,
+          ...(launch.env ? { env: launch.env } : {}),
+          // A shared server's start is left out of its identity, but dates its login all the same.
+          startedAt: async () =>
+            process.processStartTimeMs ??
+            (deps.readProcessStartTime ?? readProcessStartTimeMs)(process.pid)
+        })
+      }
       return openCodexStructuredSession(
         {
           named,

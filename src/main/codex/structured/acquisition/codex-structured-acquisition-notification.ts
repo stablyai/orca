@@ -2,6 +2,7 @@ import { snapshotCodexViewedImage } from '../items/codex-viewed-image-snapshot'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexAppServerConnectionHandlers } from '../../app-server/codex-app-server-connection-types'
 import { isCodexRelayReplay } from '../../app-server/codex-app-server-relay'
+import type { CodexChatUsageReports } from '../session-lifecycle/codex-chat-usage-reports'
 import type { CodexAcquisitionWindow } from './codex-structured-acquisition-window'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
@@ -71,5 +72,18 @@ export function codexAcquisitionNotificationHandler(input: {
         ),
       Buffer.byteLength(JSON.stringify(params ?? null), 'utf8')
     )
+  }
+}
+
+/** The account's limits go to its usage history as they arrive, apart from the chat's journal. */
+export function withCodexUsageReports(
+  reports: CodexChatUsageReports,
+  acquisition: CodexAcquisitionWindow,
+  handle: NonNullable<CodexAppServerConnectionHandlers['onNotification']>
+): NonNullable<CodexAppServerConnectionHandlers['onNotification']> {
+  return (method, params) => {
+    const relay = acquisition.connection?.relay
+    reports.observe(method, params, isCodexRelayReplay(relay) || relay?.replaying?.() === true)
+    handle(method, params)
   }
 }

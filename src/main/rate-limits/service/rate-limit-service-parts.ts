@@ -13,6 +13,7 @@ import { FailureBackoff } from './failure-backoff'
 import { FetchCycles } from './fetch-cycles'
 import { InactiveClaudeUsage } from './inactive-claude-usage'
 import { InactiveCodexUsage } from './inactive-codex-usage'
+import { RunningCodexUsage } from './running-codex-usage'
 import { LiveClaudeUsage } from './live-claude-usage'
 import { ProviderEnablement } from './provider-enablement'
 import { ProviderUsageGate } from './provider-usage-gate'
@@ -181,6 +182,7 @@ export function createRateLimitServiceParts(host: {
     selectedAccounts: new SelectedAccountRefresh(accountDeps),
     codexReset: new CodexResetCreditUse(accountDeps),
     liveClaude: new LiveClaudeUsage({ ...shared, inactiveClaude }),
+    runningCodex: new RunningCodexUsage(shared),
     runtimeTargetUsage: new RuntimeTargetUsageReader({
       providerUsageAbortSignal: (provider) => gate.signal(provider),
       isProviderUsageEnabled: (provider) => gate.isEnabled(provider),

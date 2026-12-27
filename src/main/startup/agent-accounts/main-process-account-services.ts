@@ -47,6 +47,8 @@ export async function initializeMainProcessAccountServices(
     codexAccountLifecycle: { onHostSystemDefaultSelected: core.codexSessionMigration.requestRun },
     setClaudeStatusLineListener: (listener) =>
       agentHookServer.setClaudeStatusLineListener(listener),
+    setCodexTerminalUsageListener: (listener) =>
+      agentHookServer.setCodexTerminalUsageListener(listener),
     statusBarVisibility: createDesktopStatusBarVisibilitySource(),
     readingsFilePath: join(getCanonicalUserDataPath(), 'orca-usage-readings.json')
   })

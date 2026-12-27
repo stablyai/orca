@@ -11,7 +11,10 @@ import type { StructuredAgentSessionRuntimeDeps } from '../../agent-session/inst
 import type { StructuredChatHost, StructuredChatHostDeps } from './structured-chat-host-contract'
 
 type AgentModelCatalogDeps = StructuredAgentModelCatalogDeps &
-  Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits' | 'createWorkspacePathResolver'>
+  Pick<
+    StructuredAgentSessionRuntimeDeps,
+    'bindClaudeRateLimits' | 'recordCodexRateLimits' | 'createWorkspacePathResolver'
+  >
 
 /** How the chat host and the model catalog both start an agent: its command, arguments, account and folder. */
 export function agentModelCatalogDeps(
@@ -43,6 +46,7 @@ export function agentModelCatalogDeps(
     resolveCodexAccountKind: (home) => resolveStructuredCodexAccountKind(home, getSettings()),
     bindClaudeRateLimits: (home, accountId) =>
       host.accounts.usageRateLimits()?.bindClaudeRateLimits(home, accountId),
+    recordCodexRateLimits: (report) => host.accounts.usageRateLimits()?.recordRunningCodex(report),
     resolveAgentAccountHome: (agent) => structuredAccountHomes.resolve(agent, 'catalog'),
     ...(prepareCodexCatalogProbeHome ? { prepareCodexCatalogProbeHome } : {})
   }

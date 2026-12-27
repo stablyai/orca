@@ -1,3 +1,4 @@
+import { CodexTerminalUsageReports } from '../turns/codex-terminal-usage'
 import { AgentHookAttributionDiagnostics } from '#shared/agent-hook-listener/state/agent-hook-attribution-diagnostics'
 import type { PaneStatusParts } from '../panes/pane-status-parts'
 import { RetainedLaunches } from '../panes/retained-launches'
@@ -122,7 +123,10 @@ export function createStatusIngestParts(rowParts: StatusRowParts, paneParts: Pan
     launchAuthority,
     followUp,
     presence,
-    transcriptPolls
+    transcriptPolls,
+    codexUsage: new CodexTerminalUsageReports(rows.state, (usage) =>
+      subscribers.emitCodexTerminalUsage(usage)
+    )
   })
   const transcriptPrefetch = new HookTranscriptPrefetch()
   const spool = new SpoolHookReplay({

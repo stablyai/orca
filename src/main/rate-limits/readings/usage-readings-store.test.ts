@@ -121,6 +121,7 @@ describe('UsageReadingsStore', () => {
       } as unknown as Store,
       registerCleanup: () => {},
       setClaudeStatusLineListener: () => {},
+      setCodexTerminalUsageListener: () => {},
       isWslHost: () => false,
       clientCodexHomes: { readLaunchHome: () => null, selectLaunchHome: () => null }
     })!

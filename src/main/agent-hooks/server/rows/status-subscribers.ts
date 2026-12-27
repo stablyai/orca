@@ -4,6 +4,7 @@ import type { AgentStatusClearIpcPayload } from '#shared/agent-status/contracts/
 import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
 import type { ClaudeStatusLineRateLimits } from '#shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type { AgentHookLateStage } from '#shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
+import type { CodexTerminalUsage } from '../turns/codex-terminal-usage'
 import { ListenerSet } from './listener-set'
 import type { EnrichedAgentHookEventPayload } from './status-row-types'
 
@@ -43,6 +44,7 @@ export type StatusDropListener = (paneKey: string) => void
 export class StatusSubscribers {
   private agentStatus: ((row: EnrichedAgentHookEventPayload) => void) | null = null
   private claudeStatusLine: ((event: ClaudeStatusLineRateLimits) => void) | null = null
+  private codexTerminalUsage: ((usage: CodexTerminalUsage) => void) | null = null
   private startupPromptClaim: ((body: unknown) => boolean | 'pending') | null = null
   private clearStartupPromptClaims: (() => void) | null = null
   private paneStatusCleared: ((clear: AgentStatusClearIpcPayload) => void) | null = null
@@ -61,6 +63,14 @@ export class StatusSubscribers {
 
   setClaudeStatusLineListener(listener: StatusSubscribers['claudeStatusLine']): void {
     this.claudeStatusLine = listener
+  }
+
+  setCodexTerminalUsageListener(listener: StatusSubscribers['codexTerminalUsage']): void {
+    this.codexTerminalUsage = listener
+  }
+
+  emitCodexTerminalUsage(usage: CodexTerminalUsage): void {
+    this.codexTerminalUsage?.(usage)
   }
 
   setPaneStatusClearListener(listener: StatusSubscribers['paneStatusCleared']): void {
@@ -130,6 +140,7 @@ export class StatusSubscribers {
   releaseSlots(): void {
     this.agentStatus = null
     this.claudeStatusLine = null
+    this.codexTerminalUsage = null
     this.clearStartupPromptClaims?.()
     this.clearStartupPromptClaims = null
     this.startupPromptClaim = null

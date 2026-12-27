@@ -221,6 +221,15 @@ export class RateLimitService {
 
   setLiveUsageAccountResolver(resolver: LiveUsageAccountResolver): void {
     this.parts.liveClaude.resolveAccount = resolver
+    this.parts.runningCodex.resolveAccount = resolver
+  }
+
+  setCodexLoginProof(holdsLogin: Parts['runningCodex']['holdsLogin']): void {
+    this.parts.runningCodex.holdsLogin = holdsLogin
+  }
+
+  recordRunningCodex(...args: Args<Parts['runningCodex'], 'record'>): void {
+    this.parts.runningCodex.record(...args)
   }
 
   setClaudeLoginProof(holdsLogin: Parts['liveClaude']['holdsLogin']): void {
