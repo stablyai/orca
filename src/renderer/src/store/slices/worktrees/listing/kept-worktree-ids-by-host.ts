@@ -10,13 +10,15 @@ import type { AppState, AppStoreSet } from '../../../types'
 
 type KeptWorktrees = Pick<DetectedWorktreeListResult, 'keptWorktreeIds' | 'keptWorktreeIdsByHost'>
 
-/** It may exist, but nothing can be opened, saved or shown there until it is listed again. */
+/** It may exist, but nothing can be opened, saved or shown there until it is listed again. Without `hostId`, on any host. */
 export function isKeptWorktree(
   state: Pick<AppState, 'detectedWorktreesByRepo'>,
-  worktreeId: string
+  worktreeId: string,
+  hostId?: ExecutionHostId
 ): boolean {
   const listing = selectDetectedWorktreesByRepo(state)[getRepoIdFromWorktreeId(worktreeId)]
-  return listing?.keptWorktreeIds?.includes(worktreeId) === true
+  const kept = hostId ? listing?.keptWorktreeIdsByHost?.[hostId] : listing?.keptWorktreeIds
+  return kept?.includes(worktreeId) === true
 }
 
 /** The kept ids of all hosts, after `hostId` now names `ids`. */
