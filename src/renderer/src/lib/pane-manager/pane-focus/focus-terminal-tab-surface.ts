@@ -8,6 +8,7 @@ function cssAttributeString(value: string): string {
 }
 
 let pendingFocusFrameIds: number[] = []
+const MAX_INERT_PANE_FRAMES = 30
 
 type FocusTerminalTabSurfaceOptions = {
   onlyIfFocusUnclaimed?: boolean
@@ -60,7 +61,9 @@ export function focusTerminalTabSurface(
   cancelPendingFocusFrames()
   const firstFrameId = requestAnimationFrame(() => {
     pendingFocusFrameIds = pendingFocusFrameIds.filter((frameId) => frameId !== firstFrameId)
-    const secondFrameId = requestAnimationFrame(() => {
+    let secondFrameId = 0
+    let inertPaneFramesLeft = MAX_INERT_PANE_FRAMES
+    const focusSurface = (): void => {
       pendingFocusFrameIds = pendingFocusFrameIds.filter((frameId) => frameId !== secondFrameId)
       // A queued focus may run after inline rename mounts; do not blur and prematurely commit its input.
       if (
@@ -91,6 +94,13 @@ export function focusTerminalTabSurface(
         (!leafId ? document.querySelector<HTMLElement>(`${scopedSelector}:focus`) : null) ??
         document.querySelector<HTMLElement>(scopedSelector)
       if (scoped) {
+        // A fresh pane is inert until its terminal is ready, and at 120 Hz two frames can be too early.
+        if (inertPaneFramesLeft > 0 && scoped.closest('.terminal-pane-root[inert]')) {
+          inertPaneFramesLeft -= 1
+          secondFrameId = requestAnimationFrame(focusSurface)
+          pendingFocusFrameIds.push(secondFrameId)
+          return
+        }
         focusTerminalHelper(scoped, options)
         return
       }
@@ -118,7 +128,8 @@ export function focusTerminalTabSurface(
       if (fallback) {
         focusTerminalHelper(fallback, options)
       }
-    })
+    }
+    secondFrameId = requestAnimationFrame(focusSurface)
     pendingFocusFrameIds.push(secondFrameId)
   })
   pendingFocusFrameIds.push(firstFrameId)
