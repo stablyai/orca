@@ -1,4 +1,5 @@
 import {
+  BRANCH_SWITCH_REFUSED_CODE,
   type BranchSwitchTarget,
   type BranchSwitchCreation,
   isBranchNameValid
@@ -11,7 +12,10 @@ import {
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { getGitCurrentBranchName } from '../../../../shared/git/refs/git-current-branch'
 
+/** A taken branch name; its wording is what the person who asked reads, so the RPC answer keeps it. */
 export class BranchSwitchCollisionError extends Error {
+  readonly code = BRANCH_SWITCH_REFUSED_CODE
+
   constructor(readonly branch: string) {
     super(`A local branch named ${branch} already exists. Switch to that branch instead.`)
   }
