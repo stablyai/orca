@@ -11,6 +11,8 @@ import {
   splitText
 } from '../src/shard-encoding'
 import { ShardDevices } from '../src/shard-devices'
+import { shardAnswered, shardFailed } from '../src/shard-directory'
+import type { Env } from '../src/env'
 import { ShardState, type ShardChange } from '../src/shard-state'
 import type { DeviceChange } from '../src/shard-storage'
 
@@ -217,4 +219,15 @@ it('keeps a host to the phones it was last offered with', () => {
   devices.forgetOld()
   expect(devices.knows(HOST)).toBe(false)
   expect(saved.slice(before)).toEqual([{ remove: 'c' }, { forget: HOST }])
+})
+
+it('gives hosts back only when their shard has failed for longer than a restart', () => {
+  const env = { SHARD_COUNT: '16' } as Env
+  const other = 'AAAAAAAAAAAAAAAA'
+  expect(shardFailed(env, HOST, 0)).toBe(false)
+  expect(shardFailed(env, HOST, 15_000)).toBe(false)
+  expect(shardFailed(env, other, 15_001)).toBe(false)
+  expect(shardFailed(env, HOST, 15_001)).toBe(true)
+  shardAnswered(env, HOST)
+  expect(shardFailed(env, HOST, 15_002)).toBe(false)
 })
