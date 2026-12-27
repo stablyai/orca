@@ -68,6 +68,24 @@ export function createHostSwitchHandoverHooks(
     publishWorkChanged: (id) => input.clientDelivery.publishGenerationEnded(id),
     now: () => input.deps.now?.() ?? Date.now()
   })
+  const switchTarget = (
+    r: AgentSessionRecord,
+    session: StructuredAgentSessionHostSession,
+    chosen: StructuredAgentSessionTargetSelection | undefined
+  ): StructuredAgentSessionTargetSelection | undefined => {
+    if (chosen && chosen.agent !== r.provider) {
+      return chosen
+    }
+    const status = input.deps.openCodeProfileStatus?.(r)
+    if (status !== 'removed' && (status !== 'unknown' || session.child)) {
+      return undefined
+    }
+    return {
+      agent: r.provider,
+      permissionMode: chosen?.permissionMode ?? r.permissionMode,
+      options: { ...r.options, ...chosen?.options }
+    }
+  }
   const startLookup = (
     ctx: ProviderSwitchHostContext,
     sessionId: string,
@@ -138,23 +156,8 @@ export function createHostSwitchHandoverHooks(
               : explicitMeta
       let followDefault = true
       const dynamic = derived || admittedExternal
-      const resolveTarget = (
-        r: AgentSessionRecord
-      ): StructuredAgentSessionTargetSelection | undefined => {
-        const chosen = dynamic && followDefault ? resolveDynamic(r) : explicitTarget
-        if (chosen && chosen.agent !== r.provider) {
-          return chosen
-        }
-        const status = input.deps.openCodeProfileStatus?.(r)
-        if (status !== 'removed' && (status !== 'unknown' || session.child)) {
-          return undefined
-        }
-        return {
-          agent: r.provider,
-          permissionMode: chosen?.permissionMode ?? r.permissionMode,
-          options: { ...r.options, ...chosen?.options }
-        }
-      }
+      const resolveTarget = (r: AgentSessionRecord) =>
+        switchTarget(r, session, dynamic && followDefault ? resolveDynamic(r) : explicitTarget)
       let target = resolveTarget(record)
       const ctx = getContext()
       if (

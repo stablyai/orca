@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import type {
   ManagedDataAccountProvider,
@@ -64,14 +65,19 @@ export class ManagedDataAccountService {
     if (this.removingOpenCodeId === key) {
       return 'unknown'
     }
+    const path = join(this.root, 'opencode', 'accounts.json')
     try {
-      const path = join(this.root, 'opencode', 'accounts.json')
       if (this.readState(path).accounts.some((account) => account.id.toLowerCase() === key)) {
         return 'present'
       }
-      return lstatSync(`${path}.${key}.rollback`, { throwIfNoEntry: false }) ? 'unknown' : 'removed'
     } catch {
       return 'unknown'
+    }
+    try {
+      this.assertOwned(`${path}.${key}.rollback`)
+      return 'unknown'
+    } catch (error) {
+      return isFileMissing(error) ? 'removed' : 'unknown'
     }
   }
 
