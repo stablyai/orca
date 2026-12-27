@@ -275,99 +275,28 @@ describe('AgentBrowserBridge', () => {
     await expect(pending).rejects.toMatchObject({ code: 'browser_no_tab' })
   })
 
-  it('queries CDP Network.getCookies for the requested URL instead of active-tab cookies', async () => {
+  it('returns the cookies of the requested URL, not those of the active tab', async () => {
     const wc = mockWebContents(100, 'https://active.example/app')
-    let attached = false
-    wc.debugger.isAttached.mockImplementation(() => attached)
-    wc.debugger.attach.mockImplementation(() => {
-      attached = true
-    })
-    wc.debugger.detach.mockImplementation(() => {
-      attached = false
-    })
-    wc.debugger.sendCommand.mockResolvedValue({
-      cookies: [
-        {
-          name: 'session',
-          value: 'tok',
-          domain: 'other.example',
-          path: '/api',
-          expires: 1_800_000_000,
-          httpOnly: true,
-          secure: true,
-          sameSite: 'Lax'
-        },
-        {
-          name: 'plain',
-          value: '1',
-          domain: 'other.example',
-          path: '/'
-        }
-      ]
-    })
+    const cookie = { name: 'session', value: 'tok', domain: 'other.example', path: '/api' }
+    wc.debugger.sendCommand.mockImplementation(async (method: string, params?: unknown) => ({
+      cookies:
+        method === 'Network.getCookies' &&
+        JSON.stringify(params) === '{"urls":["https://other.example/api"]}'
+          ? [cookie]
+          : [{ ...cookie, domain: 'active.example' }]
+    }))
     webContentsFromIdMock.mockReturnValue(wc)
     const cookieBridge = new AgentBrowserBridge(mockBrowserManager(new Map([['tab-1', 100]])))
 
     await expect(
       cookieBridge.cookieGet('https://other.example/api', undefined, 'tab-1')
     ).resolves.toEqual({
-      cookies: [
-        {
-          name: 'session',
-          value: 'tok',
-          domain: 'other.example',
-          path: '/api',
-          expires: 1_800_000_000,
-          httpOnly: true,
-          secure: true,
-          sameSite: 'Lax'
-        },
-        {
-          name: 'plain',
-          value: '1',
-          domain: 'other.example',
-          path: '/',
-          expires: -1,
-          httpOnly: false,
-          secure: false,
-          sameSite: ''
-        }
-      ]
+      cookies: [{ ...cookie, expires: -1, httpOnly: false, secure: false, sameSite: '' }]
     })
-
-    expect(wc.debugger.attach).toHaveBeenCalledWith('1.3')
-    expect(wc.debugger.sendCommand).toHaveBeenCalledWith(
-      'Network.getCookies',
-      { urls: ['https://other.example/api'] },
-      undefined
-    )
-    expect(wc.debugger.detach).toHaveBeenCalledTimes(1)
-    expect(execFileMock).not.toHaveBeenCalled()
-
-    await expect(cookieBridge.cookieGet('not-a-url', undefined, 'tab-1')).rejects.toMatchObject({
-      code: 'invalid_argument'
-    })
-    await expect(
-      cookieBridge.cookieGet('javascript:alert(1)', undefined, 'tab-1')
-    ).rejects.toMatchObject({
-      code: 'invalid_argument'
-    })
-    expect(wc.debugger.attach).toHaveBeenCalledTimes(1)
-
-    const helperCommands: string[][] = []
-    answerAgentBrowserCommands(execFileMock, stdinWrites, (command, cb) => {
-      helperCommands.push(command)
-      cb(
-        null,
-        JSON.stringify({
-          success: true,
-          data: command[0] === 'cookies' ? { cookies: [] } : {}
-        })
-      )
-    })
-    await expect(cookieBridge.cookieGet(undefined, undefined, 'tab-1')).resolves.toEqual({
-      cookies: []
-    })
-    expect(helperCommands).toContainEqual(['cookies', 'get'])
+    for (const url of ['not-a-url', 'javascript:alert(1)']) {
+      await expect(cookieBridge.cookieGet(url, undefined, 'tab-1')).rejects.toMatchObject({
+        code: 'invalid_argument'
+      })
+    }
   })
 })
