@@ -30,7 +30,10 @@ type AbsoluteTabPlacementArgs = {
   state: AppState
   /** The workspace the load is for; a conflict review loads a nested workspace's tab. */
   worktreeId: string | null | undefined
-  tab: Pick<OpenFile, 'worktreeId' | 'filePath' | 'terminalArtifactGrantId' | 'readOnly'>
+  tab: Pick<
+    OpenFile,
+    'worktreeId' | 'filePath' | 'terminalArtifactGrantId' | 'readOnly' | 'hostAuthorizedPath'
+  >
   executionHostId: ExecutionHostId
   readTarget: RuntimeClientTarget
   runtimeEnvironmentId: string | undefined
@@ -46,6 +49,12 @@ export async function placeAbsoluteTab(
   args: AbsoluteTabPlacementArgs
 ): Promise<AbsoluteTabPlacement> {
   const { state, worktreeId, tab, executionHostId, readTarget, runtimeEnvironmentId } = args
+  if (tab.hostAuthorizedPath) {
+    if (executionHostId === LOCAL_EXECUTION_HOST_ID || tab.terminalArtifactGrantId) {
+      return { kind: 'read' }
+    }
+    return grantHere(readTarget, worktreeId, tab.filePath, true)
+  }
   // Floating files stay in their panel even when a project also contains the path.
   const route = isFloatingWorkspaceId(worktreeId)
     ? null
@@ -90,7 +99,8 @@ export async function placeAbsoluteTab(
 async function grantHere(
   readTarget: RuntimeClientTarget,
   worktreeId: string | null | undefined,
-  filePath: string
+  filePath: string,
+  requireAuthorizedRoot?: true
 ): Promise<
   Extract<AbsoluteTabPlacement, { kind: 'grant' }> & { byteLength?: number; binary?: true }
 > {
@@ -98,6 +108,12 @@ async function grantHere(
     readTarget.kind === 'environment'
       ? captureRuntimeEnvironmentRequestRevision(readTarget.environmentId)
       : undefined
-  const granted = await grantRestoredHostFile(readTarget, worktreeId, filePath, pairing)
+  const granted = await grantRestoredHostFile(
+    readTarget,
+    worktreeId,
+    filePath,
+    pairing,
+    requireAuthorizedRoot
+  )
   return { kind: 'grant', ...granted, pairing }
 }

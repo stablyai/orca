@@ -63,6 +63,7 @@ export const ResolveTerminalPath = lazyZodSchema(() =>
       .unknown()
       .transform((v) => v === true)
       .optional(),
+    requireAuthorizedRoot: z.literal(true).optional(),
     nativeChatContext: z
       .object({
         tabId: z.string().min(1),
@@ -82,6 +83,7 @@ const FileOpenTarget = lazyZodSchema(() =>
 
 export const FileOpenTab = lazyZodSchema(() =>
   FileOpenTarget.extend({
+    allowHostPath: z.literal(true).optional(),
     line: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
     column: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional()
   }).refine((params) => params.column === undefined || params.line !== undefined, {

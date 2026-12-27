@@ -107,6 +107,17 @@ function withEditorFile(
     return model
   }
   const workspace = model.workspaces[key]!
+  const readOnlyFile = file.hostAuthorizedPath
+    ? workspace.editorFiles?.find((entry) => entry.readOnly === true && sameEditorFile(entry, file))
+    : undefined
+  if (readOnlyFile) {
+    return withWorkspace(model, key, {
+      ...workspace,
+      editorFiles: workspace.editorFiles?.map((entry) =>
+        entry === readOnlyFile ? { ...entry, hostAuthorizedPath: true } : entry
+      )
+    })
+  }
   const files = (workspace.editorFiles ?? []).filter((entry) => !sameEditorFile(entry, file))
   return withWorkspace(model, key, { ...workspace, editorFiles: [...files, file] })
 }

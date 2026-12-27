@@ -25,6 +25,8 @@ import type { ClosedTerminalPanesByPaneKey } from '../workspace-layout/terminal-
 export type PersistedOpenFile = {
   filePath: string
   relativePath: string
+  /** An absolute CLI tab admitted by the host’s ordinary file access policy. */
+  hostAuthorizedPath?: true
   worktreeId: string
   language: string
   isPreview?: boolean

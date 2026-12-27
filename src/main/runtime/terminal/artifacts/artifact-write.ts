@@ -5,18 +5,25 @@ import type { RuntimeTerminalFileGrants } from './file-grants'
 import { MOBILE_FILE_READ_MAX_BYTES } from '../../files/file-preview-budget'
 import { isMobileBinaryPath } from '../../files/mobile-file-kind'
 import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
-import { openLocalTerminalArtifactGrant } from './local-artifact-read'
+import {
+  assertLocalTerminalArtifactPathStillCanonical,
+  openLocalTerminalArtifactGrant
+} from './local-artifact-read'
 import {
   assertTerminalArtifactContentUnchanged,
   assertTerminalFileGrantFresh,
   readFileHandleBufferBounded,
+  terminalArtifactContentDigest,
   terminalFileStatIdentity
 } from './artifact-integrity'
-import { statLocalTerminalArtifact } from './artifact-stat'
+import { statTerminalArtifactAtDiskPath } from './artifact-stat'
 import { runSerializedLocalFileWrite } from '../../../filesystem/local-file-io/local-disk-write-precondition'
 
 export async function writeTerminalArtifactFile(
-  grants: Pick<RuntimeTerminalFileGrants, 'requireTerminalFileGrant' | 'refreshTerminalFileGrant'>,
+  grants: Pick<
+    RuntimeTerminalFileGrants,
+    'requireTerminalFileGrant' | 'refreshTerminalFileGrant' | 'invalidateTerminalFileGrant'
+  >,
   worktreeSelector: string,
   grantId: string,
   absolutePath: string,
@@ -59,10 +66,8 @@ export async function writeTerminalArtifactFile(
       } finally {
         await handle.close()
       }
-      const tempPath = join(
-        dirname(grant.absolutePath),
-        `.${basename(grant.absolutePath)}.${randomUUID()}.tmp`
-      )
+      const diskPath = await assertLocalTerminalArtifactPathStillCanonical(grant.absolutePath)
+      const tempPath = join(dirname(diskPath), `.${basename(diskPath)}.${randomUUID()}.tmp`)
       try {
         await writeFile(tempPath, content, { encoding: 'utf-8', flag: 'wx' })
         if (typeof originalMode === 'number') {
@@ -78,12 +83,26 @@ export async function writeTerminalArtifactFile(
         } finally {
           await freshHandle.close()
         }
-        await rename(tempPath, grant.absolutePath)
-        const committed = await statLocalTerminalArtifact(grant.absolutePath)
-        grant.statIdentity = terminalFileStatIdentity(committed.stats)
-        grant.contentDigest = committed.contentDigest
-        grant.contentBlocks = committed.contentBlocks
-        grants.refreshTerminalFileGrant(grant)
+        if (
+          (await assertLocalTerminalArtifactPathStillCanonical(grant.absolutePath)) !== diskPath
+        ) {
+          throw new Error('terminal_file_grant_stale')
+        }
+        await rename(tempPath, diskPath)
+        // The disk path is pinned before rename. A failed refresh cannot undo a committed save.
+        try {
+          const committed = await statTerminalArtifactAtDiskPath(diskPath)
+          if (committed.contentDigest !== terminalArtifactContentDigest(Buffer.from(content))) {
+            grants.invalidateTerminalFileGrant(grant)
+          } else {
+            grant.statIdentity = terminalFileStatIdentity(committed.stats)
+            grant.contentDigest = committed.contentDigest
+            grant.contentBlocks = committed.contentBlocks
+            grants.refreshTerminalFileGrant(grant)
+          }
+        } catch {
+          grants.invalidateTerminalFileGrant(grant)
+        }
         return { ok: true }
       } finally {
         await rm(tempPath, { force: true }).catch(() => {})

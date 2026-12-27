@@ -1,10 +1,13 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
+import {
+  partialRuntimeStore,
+  storeFolderWorkspace
+} from '../construction/test-context/runtime-store-partial-fixture'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -18,11 +21,260 @@ import { RuntimeFileReads } from './file-reads'
 import { DOC_PREVIEW_PATH_AUTHORIZATION_ERROR } from '../../../shared/document-preview/doc-preview-file-access'
 import type { ResolvedRuntimeFileWorktree } from './file-target'
 import { RuntimeFileWatches } from './watch/file-watches'
+import type * as WslDrivePath from '../../wsl/filesystem/wsl-unc-drive-fs-path'
+import type * as ArtifactIntegrity from '../terminal/artifacts/artifact-integrity'
+import type * as ArtifactStat from '../terminal/artifacts/artifact-stat'
+import { RuntimeTerminalArtifacts } from '../terminal/artifacts/terminal-artifacts'
+import { RuntimeTerminalPathResolver } from '../terminal/terminal-path-resolver'
+
+const syntheticWsl = vi.hoisted(
+  (): { alias?: string; mappedPath?: string; failCommittedStat?: boolean } => ({})
+)
+
+vi.mock('../../wsl/filesystem/wsl-unc-drive-fs-path', async (importOriginal) => {
+  const actual = await importOriginal<typeof WslDrivePath>()
+  return {
+    ...actual,
+    wslUncDriveFsPath: (path: string) =>
+      path === syntheticWsl.alias ? 'C:\\notes.txt' : actual.wslUncDriveFsPath(path)
+  }
+})
+
+vi.mock('../terminal/artifacts/artifact-integrity', async (importOriginal) => {
+  const actual = await importOriginal<typeof ArtifactIntegrity>()
+  return {
+    ...actual,
+    resolveTerminalArtifactPaths: (path: string) =>
+      path === syntheticWsl.alias
+        ? Promise.resolve({ canonicalPath: path, diskPath: syntheticWsl.mappedPath ?? path })
+        : actual.resolveTerminalArtifactPaths(path)
+  }
+})
+
+vi.mock('../terminal/artifacts/artifact-stat', async (importOriginal) => {
+  const actual = await importOriginal<typeof ArtifactStat>()
+  return {
+    ...actual,
+    statTerminalArtifactAtDiskPath: async (path: string) => {
+      if (syntheticWsl.failCommittedStat) {
+        throw new Error('synthetic post-rename stat failure')
+      }
+      return actual.statTerminalArtifactAtDiskPath(path)
+    }
+  }
+})
 
 let base: string
 
 afterEach(async () => {
+  syntheticWsl.alias = undefined
+  syntheticWsl.mappedPath = undefined
+  syntheticWsl.failCommittedStat = undefined
   await rm(base, { recursive: true, force: true })
+})
+
+it('opens the same-host original in the caller workspace only while the host grants it', async () => {
+  invalidateAuthorizedRootsCache()
+  base = await realpath(await mkdtemp(join(tmpdir(), 'orca-cli-open-')))
+  installFakeAppEnvironment({ getPath: (name) => join(base, name) })
+  const caller = join(base, 'caller')
+  const sibling = join(base, 'sibling')
+  const allowedRoot = join(base, 'allowed')
+  const external = join(allowedRoot, 'external.txt')
+  const outside = join(base, 'outside.txt')
+  const original = join(sibling, 'report.txt')
+  await Promise.all([mkdir(caller), mkdir(sibling), mkdir(allowedRoot)])
+  await Promise.all([
+    writeFile(original, 'sibling original'),
+    writeFile(outside, 'outside roots'),
+    writeFile(external, 'external original')
+  ])
+  const callerWorkspace = storeFolderWorkspace({
+    id: 'caller',
+    folderPath: caller,
+    projectGroupId: 'fixtures'
+  })
+  const siblingWorkspace = storeFolderWorkspace({
+    id: 'sibling',
+    folderPath: sibling,
+    projectGroupId: 'fixtures'
+  })
+  let siblingRegistered = true
+  const store = partialRuntimeStore({
+    getProjects: () => [],
+    getProjectGroups: () => [],
+    getFolderWorkspaces: () =>
+      siblingRegistered ? [callerWorkspace, siblingWorkspace] : [callerWorkspace],
+    getSettings: () => ({ workspaceDir: allowedRoot })
+  })
+  let executionHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
+  const resolveTarget = async () => ({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: file opening only needs the workspace id and path.
+    worktree: { id: 'folder:caller', path: caller } as ResolvedRuntimeFileWorktree,
+    executionHostId
+  })
+  const opened: unknown[][] = []
+  const host = {
+    requireStore: () => store,
+    resolveRuntimeFileTarget: resolveTarget,
+    resolveRuntimeGitTarget: resolveTarget,
+    openFile: (...args: unknown[]) => {
+      opened.push(args)
+    },
+    openDiff: async () => undefined
+  }
+  const artifacts = new RuntimeTerminalArtifacts(host)
+  const resolver = new RuntimeTerminalPathResolver(host, artifacts)
+  const access = new RuntimeFileAccess(host)
+  const resolve = resolver.resolveTerminalPath.bind(resolver)
+
+  await expect(access.openHostFile(resolve, 'folder:caller', original, 'caller')).resolves.toEqual({
+    worktree: 'folder:caller',
+    relativePath: original,
+    absolutePath: original,
+    kind: 'text',
+    opened: true
+  })
+  expect(opened).toEqual([
+    ['folder:caller', original, original, null, 'caller', undefined, { hostAuthorizedPath: true }]
+  ])
+  await expect(
+    access.openHostFile(resolve, 'folder:caller', external, 'caller')
+  ).resolves.toMatchObject({
+    worktree: 'folder:caller',
+    absolutePath: external,
+    opened: true
+  })
+  await expect(access.openHostFile(resolve, 'folder:caller', outside, 'caller')).rejects.toThrow(
+    PATH_OUTSIDE_ALLOWED_DIRECTORIES
+  )
+  executionHostId = 'ssh:another-host'
+  await expect(access.openHostFile(resolve, 'folder:caller', original, 'caller')).rejects.toThrow(
+    'outside an SSH workspace'
+  )
+  executionHostId = LOCAL_EXECUTION_HOST_ID
+
+  const resolved = await resolve(
+    'folder:caller',
+    original,
+    null,
+    'paired',
+    null,
+    false,
+    null,
+    false,
+    true
+  )
+  expect(resolved.openTarget).toMatchObject({ kind: 'absolute-file', authorizedRoot: true })
+  if (resolved.openTarget?.kind !== 'absolute-file') {
+    throw new Error('Expected an absolute file grant')
+  }
+  await expect(
+    artifacts.readTerminalArtifactFile(
+      'folder:caller',
+      resolved.openTarget.grantId,
+      original,
+      'paired'
+    )
+  ).resolves.toMatchObject({ content: 'sibling original' })
+  const restrictedId = resolved.openTarget.grantId
+  await expect(
+    artifacts.writeTerminalArtifactFile(
+      'folder:caller',
+      restrictedId,
+      original,
+      'allowed edit',
+      'paired'
+    )
+  ).resolves.toEqual({ ok: true })
+  syntheticWsl.alias = original
+  const resolveAlias = async () => resolved
+  await expect(
+    access.openHostFile(resolveAlias, 'folder:caller', original, 'caller')
+  ).rejects.toThrow('could not verify the Windows drive')
+  syntheticWsl.mappedPath = outside
+  await expect(
+    access.openHostFile(resolveAlias, 'folder:caller', original, 'caller')
+  ).rejects.toThrow(PATH_OUTSIDE_ALLOWED_DIRECTORIES)
+  syntheticWsl.mappedPath = external
+  await expect(
+    access.openHostFile(resolveAlias, 'folder:caller', original, 'caller')
+  ).resolves.toMatchObject({
+    absolutePath: external
+  })
+  expect(opened.at(-1)).toEqual([
+    'folder:caller',
+    external,
+    external,
+    null,
+    'caller',
+    undefined,
+    { hostAuthorizedPath: true }
+  ])
+  syntheticWsl.alias = undefined
+
+  syntheticWsl.failCommittedStat = true
+  await expect(
+    artifacts.writeTerminalArtifactFile(
+      'folder:caller',
+      restrictedId,
+      original,
+      'allowed edit',
+      'paired'
+    )
+  ).resolves.toEqual({ ok: true })
+  syntheticWsl.failCommittedStat = false
+  await expect(
+    artifacts.readTerminalArtifactFile('folder:caller', restrictedId, original, 'paired')
+  ).rejects.toThrow('terminal_file_grant_expired')
+
+  const retry = await resolve(
+    'folder:caller',
+    original,
+    null,
+    'paired',
+    null,
+    false,
+    null,
+    false,
+    true
+  )
+  if (retry.openTarget?.kind !== 'absolute-file') {
+    throw new Error('Expected a renewed scoped terminal file grant')
+  }
+  const activeRestrictedId = retry.openTarget.grantId
+  // The ordinary grant should remain valid after revocation without testing a stale file identity.
+  const ordinary = await resolve('folder:caller', original, null, 'paired')
+  if (ordinary.openTarget?.kind !== 'absolute-file') {
+    throw new Error('Expected an ordinary terminal file grant')
+  }
+  siblingRegistered = false
+  invalidateAuthorizedRootsCache()
+  await expect(
+    resolve('folder:caller', original, null, 'paired', null, false, null, false, true)
+  ).rejects.toThrow(PATH_OUTSIDE_ALLOWED_DIRECTORIES)
+  await expect(
+    artifacts.readTerminalArtifactFile('folder:caller', activeRestrictedId, original, 'paired')
+  ).rejects.toThrow(PATH_OUTSIDE_ALLOWED_DIRECTORIES)
+  await expect(
+    artifacts.writeTerminalArtifactFile(
+      'folder:caller',
+      activeRestrictedId,
+      original,
+      'denied edit',
+      'paired'
+    )
+  ).rejects.toThrow(PATH_OUTSIDE_ALLOWED_DIRECTORIES)
+  await expect(readFile(original, 'utf8')).resolves.toBe('allowed edit')
+  await expect(
+    artifacts.readTerminalArtifactFile(
+      'folder:caller',
+      ordinary.openTarget.grantId,
+      original,
+      'paired'
+    )
+  ).resolves.toMatchObject({ content: 'allowed edit' })
+  expect(opened).toHaveLength(3)
 })
 
 it.skipIf(process.platform === 'win32')('rejects a FIFO without waiting for a writer', async () => {

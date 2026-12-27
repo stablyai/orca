@@ -35,6 +35,7 @@ import {
   ServerDirectoryBrowse
 } from '../../../../../shared/rpc-contract/filesystem/files-params'
 import { FILE_SEARCH_METHODS } from './files-search-methods'
+import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 
 type FileOpenParams = z.infer<typeof FileOpen>
 
@@ -97,14 +98,36 @@ export const FILE_METHODS = [
       teammate: { class: 'scoped', hostWindow: 'none' }
     },
     params: FileOpenTab,
-    handler: async (params, { runtime }) =>
-      runtime.openMobileFile(
+    handler: async (params, context) => {
+      const { runtime } = context
+      const navigation = params.navigation ?? 'caller'
+      const position =
+        params.line === undefined ? undefined : { line: params.line, column: params.column }
+      if (params.allowHostPath) {
+        const scope = context.callerScope
+        if (
+          !isAgentRpcCaller(context.caller) ||
+          context.plugin ||
+          (scope && scope.kind !== 'owner' && (scope.kind !== 'runtime-paired' || scope.browser))
+        ) {
+          throw new Error('forbidden')
+        }
+        return runtime.openHostFile(
+          (...args) => runtime.resolveTerminalPath(...args),
+          params.worktree,
+          params.relativePath,
+          navigation,
+          position
+        )
+      }
+      return runtime.openMobileFile(
         params.worktree,
         params.relativePath,
-        params.navigation ?? 'caller',
-        params.line === undefined ? undefined : { line: params.line, column: params.column },
+        navigation,
+        position,
         params.allowTaskFolderMembers
       )
+    }
   }),
   defineLayoutWriteMethod({
     name: 'files.openDiff',
@@ -193,7 +216,8 @@ export const FILE_METHODS = [
         params.terminal ?? null,
         params.crossWorkspace === true,
         params.nativeChatContext ?? null,
-        params.existenceOnly === true
+        params.existenceOnly === true,
+        params.requireAuthorizedRoot === true
       )
   }),
   ...FILE_TERMINAL_ARTIFACT_METHODS,

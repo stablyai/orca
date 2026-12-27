@@ -31,11 +31,12 @@ export function isMarkdownPreviewTab(tab: Pick<Tab, 'contentType' | 'entityId'>)
 // Beside a server's id and `local`, which leaves the host to the workspace.
 const THIS_COMPUTER = 'this-computer'
 const THIS_COMPUTER_READ_ONLY = 'this-computer-read-only'
+const HOST_AUTHORIZED_PATH_PREFIX = 'host-authorized-path:'
 
 type PreviewFile = Omit<LayoutEditorView['file'], 'language'> & { worktreeId: string }
 type PreviewHost = Pick<
   PreviewFile,
-  'runtimeEnvironmentId' | 'externalSshTargetId' | 'readOnly'
+  'runtimeEnvironmentId' | 'externalSshTargetId' | 'readOnly' | 'hostAuthorizedPath'
 > & {
   /** Another computer's file is never one of the workspace's, even at a path inside it. */
   outsideWorkspace?: true
@@ -52,23 +53,32 @@ export function markdownPreviewFileId(file: PreviewFile): string {
   const host =
     file.runtimeEnvironmentId?.trim() ||
     (sshTargetId ? toSshExecutionHostId(sshTargetId) : thisComputer)
-  return `${MARKDOWN_PREVIEW_ID_PREFIX}${ownedEditorFileId(file.filePath, file.worktreeId, host)}`
+  const key = file.hostAuthorizedPath ? `${HOST_AUTHORIZED_PATH_PREFIX}${host ?? 'local'}` : host
+  return `${MARKDOWN_PREVIEW_ID_PREFIX}${ownedEditorFileId(file.filePath, file.worktreeId, key)}`
 }
 
 function previewHost(key: string): PreviewHost {
-  if (key === 'local') {
-    return {}
+  const scoped = key.startsWith(HOST_AUTHORIZED_PATH_PREFIX)
+  const authority: PreviewHost = scoped ? { hostAuthorizedPath: true, outsideWorkspace: true } : {}
+  const runtimeKey = scoped ? key.slice(HOST_AUTHORIZED_PATH_PREFIX.length) : key
+  if (runtimeKey === 'local') {
+    return authority
   }
-  if (key === THIS_COMPUTER) {
-    return { runtimeEnvironmentId: null }
+  if (runtimeKey === THIS_COMPUTER) {
+    return { ...authority, runtimeEnvironmentId: null }
   }
-  if (key === THIS_COMPUTER_READ_ONLY) {
-    return { runtimeEnvironmentId: null, readOnly: true, outsideWorkspace: true }
+  if (runtimeKey === THIS_COMPUTER_READ_ONLY) {
+    return { ...authority, runtimeEnvironmentId: null, readOnly: true, outsideWorkspace: true }
   }
-  const host = parseExecutionHostId(key)
+  const host = parseExecutionHostId(runtimeKey)
   return host?.kind === 'ssh'
-    ? { runtimeEnvironmentId: null, externalSshTargetId: host.targetId, outsideWorkspace: true }
-    : { runtimeEnvironmentId: key }
+    ? {
+        ...authority,
+        runtimeEnvironmentId: null,
+        externalSshTargetId: host.targetId,
+        outsideWorkspace: true
+      }
+    : { ...authority, runtimeEnvironmentId: runtimeKey }
 }
 
 const ownerPrefix = (worktreeId: string): string =>

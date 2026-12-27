@@ -132,6 +132,7 @@ function toOpenFile(file: PersistedOpenFile, id: string, worktreeId: string): Op
     id,
     filePath: file.filePath,
     relativePath: file.relativePath,
+    ...(file.hostAuthorizedPath ? { hostAuthorizedPath: true } : {}),
     worktreeId,
     // Why: re-detect language on hydrate — older sessions stored ids from before extensions like .ipynb were supported.
     language: detectLanguage(file.relativePath || file.filePath),

@@ -120,10 +120,11 @@ function restoredView(
   // A paired desktop's id names this server by that desktop's own id for it, which means nothing here.
   const host =
     savedHost.runtimeEnvironmentId && parseExecutionHostId(hostId)?.kind !== 'runtime'
-      ? {}
+      ? { hostAuthorizedPath: savedHost.hostAuthorizedPath }
       : savedHost
   const ownedSourceId = ownedEditorFileId(filePath, worktreeId, host.runtimeEnvironmentId)
   const source = workspace.fileOf(ownedSourceId)
+  const hostAuthorizedPath = savedHost.hostAuthorizedPath ?? source?.hostAuthorizedPath
   return {
     view: {
       mode: 'markdown-preview',
@@ -132,9 +133,13 @@ function restoredView(
     file: {
       ...(worktreeId !== workspace.worktreeId ? { worktreeId } : {}),
       filePath,
-      relativePath: outsideWorkspace ? filePath : relativePathOf(tab, filePath, worktreeId),
+      relativePath:
+        outsideWorkspace || hostAuthorizedPath
+          ? filePath
+          : relativePathOf(tab, filePath, worktreeId),
       language: 'markdown',
-      ...host
+      ...host,
+      ...(hostAuthorizedPath ? { hostAuthorizedPath } : {})
     }
   }
 }

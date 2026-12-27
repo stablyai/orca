@@ -1,3 +1,16 @@
+import { isAbsolute } from 'node:path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import {
+  SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE,
+  TERMINAL_ARTIFACT_IN_PLACE_MAX_BYTES
+} from '#shared/terminal/runtime-terminal-file-path'
+import type { RuntimeTerminalPathResolverSurface } from './lazy-runtime-file-transfer-commands'
+import {
+  isDeviceNamespacePath,
+  isNetworkSharePath
+} from '../../filesystem/access/automatic-load-path-text'
+import { isWindowsReservedDeviceName } from '../../filesystem/windows-entry-name'
+import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
 import type {
   RuntimeFileOpenPosition,
   RuntimeFileOpenResult
@@ -11,7 +24,8 @@ import {
 } from '../../../shared/file-access/path-existence-batch'
 import { readHostFilePathsExistence, readRuntimeFilePathExistence } from './file-path-existence'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
-import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '../../../shared/terminal/runtime-terminal-file-path'
+import { wslUncDriveFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { resolveTerminalArtifactPaths } from '../terminal/artifacts/artifact-integrity'
 import {
   isMobileBinaryPath,
   isMobileMarkdownPath,
@@ -44,7 +58,12 @@ import { assertRuntimeReadWslDistroRunning } from '../integrations/git/runtime-w
 
 type RuntimeFileAccessHost = Pick<
   RuntimeFileCommandHost,
-  'requireStore' | 'resolveRuntimeFileTarget' | 'resolveRuntimeGitTarget' | 'openFile' | 'openDiff'
+  | 'requireStore'
+  | 'resolveRuntimeFileTarget'
+  | 'resolveKnownWorkspaceFileTarget'
+  | 'resolveRuntimeGitTarget'
+  | 'openFile'
+  | 'openDiff'
 >
 
 // Keep existing anchor-relative callers working while accepting member-qualified task paths.
@@ -97,6 +116,119 @@ export class RuntimeFileAccess {
       ...(position ? [position] : [])
     )
     return { worktree: worktree.id, relativePath, kind, opened: true }
+  }
+
+  async openHostFile(
+    resolveTerminalPath: RuntimeTerminalPathResolverSurface['resolveTerminalPath'],
+    worktreeSelector: string,
+    path: string,
+    navigation?: RuntimeNavigationTarget,
+    position?: RuntimeFileOpenPosition
+  ): Promise<RuntimeFileOpenResult> {
+    const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
+    if (runtimeFileRouteForTarget(target).kind === 'ssh') {
+      throw new Error(SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE)
+    }
+    const distro = parseWslPath(target.worktree.path)?.distro.toLowerCase()
+    const validatePath = (candidate: string) => {
+      if (
+        !isAbsolute(candidate) ||
+        (process.platform === 'win32' && !isWindowsAbsolutePathLike(candidate)) ||
+        parseWslPath(candidate)?.distro.toLowerCase() !== distro ||
+        isDeviceNamespacePath(candidate) ||
+        isNetworkSharePath(candidate) ||
+        isWindowsReservedDeviceName(candidate)
+      ) {
+        throw new Error('Use an absolute file path on the selected workspace’s host.')
+      }
+    }
+    validatePath(path)
+    const filePath = await resolveRuntimeAuthorizedPath(path, this.host.requireStore())
+    validatePath(filePath)
+    const resolved = await resolveTerminalPath(
+      worktreeSelector,
+      filePath,
+      null,
+      undefined,
+      null,
+      false,
+      null,
+      false,
+      true
+    )
+    if (!resolved.exists) {
+      throw new Error(`ENOENT: no such file or directory, open '${filePath}'`)
+    }
+    if (resolved.isDirectory) {
+      throw new Error(`EISDIR: illegal operation on a directory, open '${filePath}'`)
+    }
+    const grant = resolved.openTarget
+    if (resolved.worktree !== target.worktree.id || resolved.absolutePath !== filePath || !grant) {
+      throw new Error('The host could not grant the original file. Open it directly on its host.')
+    }
+    if (grant.kind === 'worktree-file') {
+      return this.openMobileFile(worktreeSelector, grant.relativePath, navigation, position)
+    }
+    if (grant.kind !== 'absolute-file' || grant.provider !== 'local') {
+      throw new Error('The host refused the file grant. Open it directly on its host.')
+    }
+    if (
+      (grant.binary ||
+        grant.byteLength === undefined ||
+        grant.byteLength > TERMINAL_ARTIFACT_IN_PLACE_MAX_BYTES) &&
+      (await this.host.resolveKnownWorkspaceFileTarget?.(filePath, target.executionHostId))
+    ) {
+      throw new Error(
+        'This file needs its owning workspace. Run orca file open with --worktree set to that workspace.'
+      )
+    }
+
+    const editorPath = await this.resolveHostEditorPath(filePath)
+    const kind = isMobilePreviewableImagePath(editorPath)
+      ? 'image'
+      : isMobileBinaryPath(editorPath)
+        ? 'binary'
+        : isMobileMarkdownPath(editorPath)
+          ? 'markdown'
+          : 'text'
+    await this.host.openFile(
+      target.worktree.id,
+      editorPath,
+      editorPath,
+      null,
+      navigation,
+      position,
+      {
+        hostAuthorizedPath: true,
+        ...(grant.readOnly === true ? { readOnly: true } : {})
+      }
+    )
+    return {
+      worktree: target.worktree.id,
+      relativePath: editorPath,
+      absolutePath: editorPath,
+      kind,
+      opened: true
+    }
+  }
+
+  private async resolveHostEditorPath(filePath: string): Promise<string> {
+    if (!wslUncDriveFsPath(filePath)) {
+      return filePath
+    }
+    // Desktop IPC would reinterpret this UNC spelling. Use the verified drive path only when
+    // it has its own root authorization, which desktop I/O can continue to check.
+    const { canonicalPath, diskPath } = await resolveTerminalArtifactPaths(filePath)
+    if (
+      canonicalPath !== filePath ||
+      diskPath === filePath ||
+      (await resolveRuntimeAuthorizedPath(diskPath, this.host.requireStore())) !== diskPath
+    ) {
+      throw new Error(
+        'The host could not verify the Windows drive for this WSL path. Open the file on its host.'
+      )
+    }
+    return diskPath
   }
 
   private async assertOpenTargetIsFile(

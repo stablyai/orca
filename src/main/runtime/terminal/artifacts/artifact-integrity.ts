@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
+import {
+  realpathAcrossWslDriveMount,
+  wslUncDriveFsPath
+} from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { wslMountedDrivePath } from '../../../wsl/filesystem/wsl-mounted-drive-path'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import type { FileHandle } from 'node:fs/promises'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import type {
@@ -14,12 +20,38 @@ import {
   MOBILE_FILE_READ_MAX_BYTES
 } from '../../files/file-preview-budget'
 
-export async function canonicalPathForArtifactComparison(path: string): Promise<string> {
-  try {
-    return await realpath(path)
-  } catch {
-    return path
+export async function resolveTerminalArtifactPaths(
+  path: string
+): Promise<{ canonicalPath: string; diskPath: string }> {
+  const drivePath = wslUncDriveFsPath(path)
+  const wslPath = drivePath ? parseWslUncPath(path) : null
+  let diskPath = path
+  if (drivePath && wslPath) {
+    // A distro can use an ordinary Linux directory at /mnt/c.
+    const mountedPath = await wslMountedDrivePath(wslPath.linuxPath, wslPath.distro)
+    if (
+      mountedPath &&
+      mountedPath.charAt(0).toUpperCase() === drivePath.charAt(0).toUpperCase() &&
+      mountedPath.slice(1) === drivePath.slice(1)
+    ) {
+      diskPath = drivePath
+    }
   }
+  try {
+    const canonicalPath = await (diskPath === path
+      ? realpath(path)
+      : realpathAcrossWslDriveMount(path))
+    return { canonicalPath, diskPath }
+  } catch (error) {
+    if (drivePath) {
+      throw error
+    }
+    return { canonicalPath: path, diskPath }
+  }
+}
+
+export async function canonicalPathForArtifactComparison(path: string): Promise<string> {
+  return (await resolveTerminalArtifactPaths(path)).canonicalPath
 }
 
 export async function readFileHandleBufferBounded(

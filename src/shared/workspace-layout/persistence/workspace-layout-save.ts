@@ -17,6 +17,7 @@ import {
   FACT_SESSION_FIELDS,
   VIEW_SESSION_FIELDS
 } from './workspace-layout-beside'
+import { markdownPreviewFileId } from '../editor-tabs/markdown-preview-file-id'
 import { editorFileKey, editorTabFile } from '../editor-tabs/workspace-layout-editor-tab-file'
 import type { LoadedWorkspaceLayout } from './workspace-layout-load-types'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
@@ -67,7 +68,20 @@ function saveWorkspace(
       session.terminalLayoutsByTabId[tab.entityId] = saveTerminalLayout(tab, scope)
     }
     if (place) {
-      entries.push(saveTabBarEntry(tab, { groupId: place.groupId, sortOrder: place.index }, scope))
+      const entry = saveTabBarEntry(tab, { groupId: place.groupId, sortOrder: place.index }, scope)
+      const editorView = workspace.editorViews?.[tab.id]
+      // Why: keep a reused preview's live id, but encode its current authority on disk.
+      if (
+        !keepEmptyGroups &&
+        editorView?.view.mode === 'markdown-preview' &&
+        editorView.file.hostAuthorizedPath
+      ) {
+        entry.entityId = markdownPreviewFileId({
+          ...editorView.file,
+          worktreeId: editorView.file.worktreeId ?? worktreeId
+        })
+      }
+      entries.push(entry)
     }
   }
   if (rows.length > 0 || loaded.layout.legacy.terminalRowOwners[key]) {

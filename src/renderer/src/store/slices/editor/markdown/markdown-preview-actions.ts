@@ -114,11 +114,15 @@ export function createMarkdownPreviewActions(
       set((s) => {
         const existing = s.openFiles.find((openFile) => openFile.id === id)
         // Why: with the source tab closed, a retarget keeps the authority the preview already reads with.
-        const { externalSshTargetId, terminalArtifactGrantId, readOnly } = inheritFileReadAuthority(
-          file,
-          s.openFiles.find((openFile) => openFile.id === sourceFileId) ??
-            s.openFiles.find((openFile) => openFile.id === id)
-        )
+        const { externalSshTargetId, terminalArtifactGrantId, readOnly, hostAuthorizedPath } =
+          inheritFileReadAuthority(
+            {
+              ...file,
+              hostAuthorizedPath: file.hostAuthorizedPath ?? existing?.hostAuthorizedPath
+            },
+            s.openFiles.find((openFile) => openFile.id === sourceFileId) ??
+              s.openFiles.find((openFile) => openFile.id === id)
+          )
         const source = s.openFiles.find((openFile) => openFile.id === sourceFileId)
         const operationProvenance =
           file.externalSshTargetId !== undefined
@@ -134,9 +138,9 @@ export function createMarkdownPreviewActions(
           const nextFilePath = isPathAlias ? existing.filePath : file.filePath
           const nextRelativePath = isPathAlias ? existing.relativePath : file.relativePath
           previewRelativePath = nextRelativePath
-          // Why: a fresh grant means the file was re-resolved; cached bytes may predate it.
+          // Why: bytes from a previous grant or authorization scope need a fresh read.
           const grantChanged =
-            terminalArtifactGrantId !== undefined &&
+            existing.hostAuthorizedPath !== hostAuthorizedPath ||
             existing.terminalArtifactGrantId !== terminalArtifactGrantId
           const needsUpdate =
             existing.operationProvenance !== operationProvenance ||
@@ -146,6 +150,7 @@ export function createMarkdownPreviewActions(
             existing.externalSshTargetId !== externalSshTargetId ||
             existing.terminalArtifactGrantId !== terminalArtifactGrantId ||
             existing.readOnly !== readOnly ||
+            existing.hostAuthorizedPath !== hostAuthorizedPath ||
             existing.markdownPreviewSourceFileId !== sourceFileId ||
             existing.markdownPreviewAnchor !== anchor ||
             existing.mode !== 'markdown-preview'
@@ -164,6 +169,7 @@ export function createMarkdownPreviewActions(
                         externalSshTargetId,
                         terminalArtifactGrantId,
                         readOnly,
+                        hostAuthorizedPath,
                         ...(grantChanged
                           ? { fileContentReloadNonce: (openFile.fileContentReloadNonce ?? 0) + 1 }
                           : {}),
@@ -190,6 +196,7 @@ export function createMarkdownPreviewActions(
           externalSshTargetId,
           terminalArtifactGrantId,
           readOnly,
+          hostAuthorizedPath,
           markdownPreviewSourceFileId: sourceFileId,
           markdownPreviewAnchor: anchor,
           mode: 'markdown-preview'

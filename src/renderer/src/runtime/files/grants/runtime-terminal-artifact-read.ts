@@ -54,12 +54,14 @@ export async function readHostFileOutsideWorkspaces(args: {
   relativePath?: string
   grantId?: string
   expectedEnvironmentPairingRevision?: number
+  requireAuthorizedRoot?: true
   pageOversizedBinary: boolean
 }): Promise<RuntimeReadableFileContent> {
   const pinned = pinTerminalArtifactGrantTarget({
     target: args.target,
     worktreeId: args.worktreeId,
     absolutePath: args.filePath,
+    requireAuthorizedRoot: args.requireAuthorizedRoot,
     expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
   })
   const grantId = args.grantId ?? (await renewRestoredHostFileGrant(pinned))

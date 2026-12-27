@@ -96,12 +96,14 @@ export function readFileForEchoVerification(
     worktreeId: file.worktreeId,
     connectionId: target.connectionId,
     expectedExternalSshTargetId: file.externalSshTargetId,
+    requireAuthorizedRoot: file.hostAuthorizedPath,
     access: target.access
   }
   const key = [
     args.runtimeEnvironmentId ?? '',
     args.connectionId ?? '',
     args.expectedExternalSshTargetId ?? '',
+    args.requireAuthorizedRoot === true ? 'root' : '',
     args.access?.kind ?? '',
     args.filePath
   ].join('::')

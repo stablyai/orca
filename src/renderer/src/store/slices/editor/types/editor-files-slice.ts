@@ -137,7 +137,12 @@ export type EditorFilesSlice = {
       | 'runtimeEnvironmentId'
       | 'externalSshTargetId'
     > &
-      Partial<Pick<OpenFile, 'terminalArtifactGrantId' | 'readOnly' | 'operationProvenance'>>,
+      Partial<
+        Pick<
+          OpenFile,
+          'terminalArtifactGrantId' | 'readOnly' | 'operationProvenance' | 'hostAuthorizedPath'
+        >
+      >,
     options?: {
       anchor?: string | null
       targetGroupId?: string
@@ -179,7 +184,11 @@ export type EditorFilesSlice = {
   /** `undefined` un-records a baseline a failed operation stamped provisionally. */
   setLastKnownDiskSignature: (fileId: string, signature: string | undefined) => void
   /** Host grant for a file outside every workspace; grants lapse, so reads and saves renew them. */
-  setTerminalArtifactGrant: (fileId: string, grantId: string) => void
+  setTerminalArtifactGrant: (
+    fileId: string,
+    grantId: string,
+    hostAuthorizedPath: true | undefined
+  ) => void
   clearSelfMoveEcho: (fileId: string) => void
   /** Atomically migrate path/ID-keyed editor state without close/reopen; stale/colliding moves leave state unchanged. */
   rekeyOpenFilesForPathChange: (args: {

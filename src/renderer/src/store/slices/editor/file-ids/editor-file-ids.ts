@@ -223,6 +223,7 @@ export function resolveMarkdownPreviewTarget(
     | 'terminalArtifactGrantId'
     | 'operationProvenance'
     | 'readOnly'
+    | 'hostAuthorizedPath'
   >,
   runtimeEnvironmentId: string | null | undefined,
   explicitSourceFileId?: string
@@ -272,11 +273,13 @@ export function resolveMarkdownPreviewTarget(
     resolveEditorFileIdForOwner(state, file.filePath, file.worktreeId, runtimeEnvironmentId, [
       'edit'
     ])
+  const liveSource = state.openFiles.find((open) => open.id === sourceFileId)
   return {
     id:
       existingPreview?.id ??
       markdownPreviewFileId({
         ...fileWithSourceAuthority,
+        hostAuthorizedPath: file.hostAuthorizedPath ?? liveSource?.hostAuthorizedPath,
         readOnly: file.readOnly ?? explicitSource?.readOnly,
         runtimeEnvironmentId
       }),

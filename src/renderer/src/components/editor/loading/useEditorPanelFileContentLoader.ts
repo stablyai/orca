@@ -183,11 +183,16 @@ export function useEditorPanelFileContentLoader({
               return
             }
             if (placement.kind === 'grant') {
+              if (!requestCurrent()) {
+                return
+              }
               readGrantId = placement.grantId
               readGrantPairing = placement.pairing
               // Why: a read-only grant stays off the tab, so its save asks the host again and is refused.
               if (!placement.readOnly) {
-                useAppStore.getState().setTerminalArtifactGrant(id, readGrantId)
+                useAppStore
+                  .getState()
+                  .setTerminalArtifactGrant(id, readGrantId, restoredOpenFile.hostAuthorizedPath)
               }
             }
             if (!externalSshOwnerId) {
@@ -225,6 +230,7 @@ export function useEditorPanelFileContentLoader({
           includeLocalLogMetadata: isLiveTailLogTab,
           access,
           terminalArtifactGrantId: readGrantId,
+          requireAuthorizedRoot: restoredOpenFile?.hostAuthorizedPath,
           expectedEnvironmentPairingRevision: readGrantPairing,
           pageOversizedBinary: true,
           // Why: only an editable tab can show a notebook in the notebook view; raw views keep 50 MB.
@@ -232,7 +238,7 @@ export function useEditorPanelFileContentLoader({
           ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
         }
         const readPathKey = `${readScope ?? ''}::${filePath}`
-        const key = `${readPathKey}::${JSON.stringify(acquisition?.provenance)}::${access?.kind ?? ''}${allowPagedPreview ? '' : '::editable'}${options?.wakeWslDistro ? '::wake' : ''}${readArgs.notebookLimit ? '::notebook' : ''}`
+        const key = `${readPathKey}::${JSON.stringify(acquisition?.provenance)}::${access?.kind ?? ''}${readArgs.requireAuthorizedRoot ? '::root' : ''}${allowPagedPreview ? '' : '::editable'}${options?.wakeWslDistro ? '::wake' : ''}${readArgs.notebookLimit ? '::notebook' : ''}`
         const result = await readEditorPanelFileContent(key, options, () =>
           readEditorCsvFileContent(readArgs, allowPagedPreview)
         )
@@ -258,7 +264,7 @@ export function useEditorPanelFileContentLoader({
         // read-only copy stays off the tab, as a read-only grant does, so the next read still says so.
         const renew = servedGrantId && !result.readOnly && tabGrantId && tabGrantId === readGrantId
         if (renew && servedGrantId !== tabGrantId) {
-          state.setTerminalArtifactGrant(id, servedGrantId)
+          state.setTerminalArtifactGrant(id, servedGrantId, restoredOpenFile?.hostAuthorizedPath)
         }
         // Why: a bytes custom editor pages a binary file on the same route, a granted one through the grant that served it.
         const byteSource = result.isBinary

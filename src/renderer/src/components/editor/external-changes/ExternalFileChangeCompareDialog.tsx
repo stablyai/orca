@@ -79,7 +79,8 @@ export function ExternalFileChangeCompareDialog({
       connectionId: getConnectionIdForFile(file.worktreeId, file.filePath) ?? undefined,
       expectedExternalSshTargetId: file.externalSshTargetId,
       access,
-      terminalArtifactGrantId: file.terminalArtifactGrantId
+      terminalArtifactGrantId: file.terminalArtifactGrantId,
+      requireAuthorizedRoot: file.hostAuthorizedPath
     })
       .then((result) => {
         if (cancelled) {
@@ -109,6 +110,7 @@ export function ExternalFileChangeCompareDialog({
     file.runtimeEnvironmentId,
     file.externalSshTargetId,
     file.terminalArtifactGrantId,
+    file.hostAuthorizedPath,
     access
   ])
 

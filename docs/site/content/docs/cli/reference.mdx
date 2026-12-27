@@ -355,13 +355,14 @@ Renames a chat tab, the same as renaming it by hand. `--session` takes the `sess
 ```bash
 orca file open src/App.tsx --worktree active --json
 orca file open src/App.tsx --line 42 --column 7 --worktree active --focus --json
+orca file open /workspaces/shared/report.txt --worktree name:review --json
 orca file diff src/App.tsx --staged --worktree active --json
 orca file open-changed --mode both --worktree active --json
 ```
 
 Paths are relative to the selected worktree; a leading `./` resolves from the current directory locally. `--line` and `--column` are 1-based; a column requires a line. Positions are applied when you select the file, or immediately with `--focus`. Markdown switches to source view for positioning. Older hosts open the file without positioning. `open-changed` reads git status and opens changed files in edit, diff, or both modes. Tabs open without changing what you are looking at; pass `--focus` to be brought to them.
 
-`orca file open` checks where symlinks and Windows junctions lead. Even if the link is in your worktree, the host refuses a target outside its allowed directories. If you trust that file, select it yourself in the desktop app on that host.
+An absolute path can open the original file in the selected workspace, including a file from a sibling workspace on the same host. With `--environment`, pass `--worktree` and use a path on the paired host. The same file access rules apply to symlinks and Windows junctions. If the host refuses a file outside its allowed directories, select the file yourself in the desktop app on that host. If the host says the file needs its owning workspace, pass that workspace to `--worktree`.
 
 ## Built-in browser
 

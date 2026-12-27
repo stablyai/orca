@@ -23,7 +23,8 @@ export async function liveGrantId(
   grant: TerminalArtifactGrantTarget
 ): Promise<string> {
   const original = remote.grantId
-  const current = renewedGrantIds.get(original) ?? original
+  const renewalKey = grant.requireAuthorizedRoot ? `root:${original}` : original
+  const current = renewedGrantIds.get(renewalKey) ?? original
   try {
     await statRemoteRuntimeFile({ ...remote, grantId: current })
     return current
@@ -41,7 +42,7 @@ export async function liveGrantId(
       ...grant,
       expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
     })
-    renewedGrantIds.set(original, renewed)
+    renewedGrantIds.set(renewalKey, renewed)
     return renewed
   } catch (error) {
     throw new HostFileGrantRenewalError(error)

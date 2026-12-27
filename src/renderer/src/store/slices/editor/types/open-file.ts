@@ -38,6 +38,7 @@ export type OpenFile = {
   id: string
   filePath: string
   relativePath: string
+  hostAuthorizedPath?: true
   worktreeId: string
   language: string
   isDirty: boolean

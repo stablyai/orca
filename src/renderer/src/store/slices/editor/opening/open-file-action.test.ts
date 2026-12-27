@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { editorFileReadState } from '@/components/editor/loading/editor-file-read-state'
 import { createEditorTabsStore } from '../editor-slice-test-harness'
 import { mayShareEditorBackingFile } from '../file-ids/editor-file-ids'
 import type { OpenFile } from '../types/open-file'
@@ -32,6 +33,44 @@ function openEdit(
   }
   return result
 }
+
+it('requires a scoped grant when a tab with an ordinary grant is reopened', () => {
+  const store = createEditorTabsStore()
+  const path = '/shared/notes.txt'
+  const id = openEdit(store, path, {
+    terminalArtifactGrantId: 'ordinary',
+    readOnly: true,
+    liveTail: true
+  })
+  const find = () => store.getState().openFiles.find((file) => file.id === id)
+  const requested = find()
+  expect(requested?.terminalArtifactGrantId).toBe('ordinary')
+
+  expect(openEdit(store, path, { hostAuthorizedPath: true })).toBe(id)
+  expect(find()).toMatchObject({ hostAuthorizedPath: true, fileContentReloadNonce: 1 })
+  expect(find()?.terminalArtifactGrantId).toBeUndefined()
+  expect(
+    editorFileReadState({
+      isNewest: true,
+      live: find(),
+      matchesRequest: (file) => file.filePath === path,
+      requested,
+      requiresLive: true,
+      acquisition: null
+    })
+  ).toBe('owner-changed')
+
+  store.getState().setTerminalArtifactGrant(id, 'ordinary-read-finished-late', undefined)
+  expect(find()?.terminalArtifactGrantId).toBeUndefined()
+  store.getState().setTerminalArtifactGrant(id, 'scoped', true)
+  openEdit(store, path, { terminalArtifactGrantId: 'ordinary-reopen' })
+  expect(find()).toMatchObject({
+    hostAuthorizedPath: true,
+    terminalArtifactGrantId: 'scoped',
+    readOnly: true,
+    liveTail: true
+  })
+})
 
 it('folds local Windows slashes, drive case, UNC server case, and WSL aliases while keeping distinct names apart', () => {
   vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })

@@ -18,6 +18,7 @@ export type TerminalArtifactGrantTarget = {
   target: RuntimeClientTarget & { kind: 'environment' }
   worktreeId: string
   absolutePath: string
+  requireAuthorizedRoot?: true
   /** Pinned before the first await so a same-id re-pair cannot retarget a later step. */
   expectedEnvironmentPairingRevision?: number
 }
@@ -88,7 +89,8 @@ export async function acquireTerminalArtifactGrant(
     {
       worktree: toRuntimeWorktreeSelector(args.worktreeId),
       // Why: no crossWorkspace, so a path another workspace holds still renews as the same grant.
-      pathText: args.absolutePath
+      pathText: args.absolutePath,
+      ...(args.requireAuthorizedRoot ? { requireAuthorizedRoot: true } : {})
     },
     {
       timeoutMs: 15_000,
@@ -97,6 +99,9 @@ export async function acquireTerminalArtifactGrant(
   )
   const openTarget = resolved.openTarget
   if (openTarget?.kind === 'absolute-file') {
+    if (args.requireAuthorizedRoot && !openTarget.authorizedRoot) {
+      throw new Error('Update Orca on this host to open files beside their workspaces.')
+    }
     return {
       absolutePath: openTarget.absolutePath,
       grantId: openTarget.grantId,

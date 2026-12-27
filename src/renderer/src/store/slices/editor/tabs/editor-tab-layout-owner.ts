@@ -28,6 +28,7 @@ export function restorableEditorFile(file: OpenFile): LayoutEditorFile {
   return {
     filePath: file.filePath,
     relativePath: file.relativePath,
+    ...(file.hostAuthorizedPath ? { hostAuthorizedPath: true } : {}),
     language: file.language,
     ...(file.runtimeEnvironmentId !== undefined
       ? { runtimeEnvironmentId: file.runtimeEnvironmentId }

@@ -11,6 +11,7 @@ export type RuntimeTerminalPathOpenTarget =
       absolutePath: string
       grantId: string
       readOnly?: true
+      authorizedRoot?: true
       /** The file's size when granted; hosts with in-place files report it. */
       byteLength?: number
       /** Hosts with in-place files mark a file a grant can't serve as text. */

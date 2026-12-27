@@ -84,6 +84,7 @@ async function downloadPairedHostFile(
     target,
     worktreeId,
     absolutePath: remote.absolutePath,
+    requireAuthorizedRoot: source.requireAuthorizedRoot,
     expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
   }
   const grantId = await liveGrantId(remote, grant)

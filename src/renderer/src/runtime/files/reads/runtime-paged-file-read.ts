@@ -194,6 +194,7 @@ export async function readRuntimeFileBytes(
       target,
       worktreeId,
       absolutePath: args.filePath,
+      requireAuthorizedRoot: args.requireAuthorizedRoot,
       expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
     })
     if (!renewed) {

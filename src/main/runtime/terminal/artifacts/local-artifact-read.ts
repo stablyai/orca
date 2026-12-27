@@ -10,7 +10,7 @@ import {
 import {
   assertTerminalArtifactContentUnchanged,
   assertTerminalFileGrantFresh,
-  canonicalPathForArtifactComparison,
+  resolveTerminalArtifactPaths,
   readFileHandleBufferBounded,
   TERMINAL_ARTIFACT_CONTENT_BLOCK_BYTES,
   terminalArtifactContentDigest
@@ -91,11 +91,12 @@ export async function readLocalTerminalArtifactPreviewFromHandle(
 
 export async function assertLocalTerminalArtifactPathStillCanonical(
   filePath: string
-): Promise<void> {
-  const currentPath = await canonicalPathForArtifactComparison(filePath)
-  if (currentPath !== filePath) {
+): Promise<string> {
+  const { canonicalPath, diskPath } = await resolveTerminalArtifactPaths(filePath)
+  if (canonicalPath !== filePath) {
     throw new Error('terminal_file_grant_stale')
   }
+  return diskPath
 }
 
 /** A page of a granted file; any type, since a download only moves its bytes. */
@@ -177,10 +178,10 @@ export async function openLocalTerminalArtifactGrant(
   grant: TerminalFileGrant,
   flags: number
 ): Promise<FileHandle> {
-  await assertLocalTerminalArtifactPathStillCanonical(grant.absolutePath)
+  const diskPath = await assertLocalTerminalArtifactPathStillCanonical(grant.absolutePath)
   try {
     // Why: a path swapped for a FIFO would otherwise block a host threadpool thread.
-    return await open(grant.absolutePath, flags | OPEN_NOFOLLOW | (constants.O_NONBLOCK ?? 0))
+    return await open(diskPath, flags | OPEN_NOFOLLOW | (constants.O_NONBLOCK ?? 0))
   } catch (error) {
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ELOOP') {
       throw new Error('terminal_file_grant_stale')

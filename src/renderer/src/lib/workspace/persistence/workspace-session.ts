@@ -159,6 +159,7 @@ export function buildEditorSessionData(
       arr.push({
         filePath: f.filePath,
         relativePath: f.relativePath,
+        ...(f.hostAuthorizedPath ? { hostAuthorizedPath: true } : {}),
         worktreeId: f.worktreeId,
         language: f.language,
         isPreview: f.isPreview || undefined,

@@ -4,13 +4,20 @@ import type { WorkspaceSessionState } from '../workspace-session/workspace-sessi
 import { loadWorkspaceLayout } from './persistence/workspace-layout-load'
 import { checkWorkspaceLayoutModelRules } from './invariants/workspace-layout-model-rules'
 import { checkWorkspaceLayoutRules } from './invariants/workspace-layout-rules'
+import { restoreSavedMarkdownPreviews } from './persistence/restore-saved-markdown-previews'
 import { saveWorkspaceLayout } from './persistence/workspace-layout-save'
+import { markdownPreviewFileId } from './editor-tabs/markdown-preview-file-id'
 import { editorFileKey } from './editor-tabs/workspace-layout-editor-tab-file'
 import {
   localDesktopSession,
   WORKSPACE_LAYOUT_PROFILES
 } from './persistence/workspace-layout-profile.test-fixture'
-import { leaf } from './persistence/workspace-layout-session.test-fixture'
+import {
+  addWorkspace,
+  emptySession,
+  GIT_KEY,
+  leaf
+} from './persistence/workspace-layout-session.test-fixture'
 
 /** What reaches disk: the profile documents are JSON, so an undefined field is a missing one. */
 const onDisk = (session: WorkspaceSessionState): unknown => JSON.parse(JSON.stringify(session))
@@ -70,6 +77,39 @@ describe('workspace layout Loader and Serializer', () => {
       expect(checkWorkspaceLayoutModelRules([loaded.layout])).toEqual([])
     }
   )
+
+  it('restores a reused markdown preview with restricted access after its source tab closes', () => {
+    const file = {
+      worktreeId: GIT_KEY,
+      filePath: '/shared/report.md',
+      relativePath: '/shared/report.md',
+      language: 'markdown'
+    }
+    const originalId = markdownPreviewFileId(file)
+    const session = addWorkspace(emptySession(), GIT_KEY, [
+      { id: 'group', tabs: [{ id: 'preview', entityId: originalId, kind: 'editor' }] }
+    ])
+    const worktrees = { rootOf: () => undefined, idAt: () => undefined }
+    const initial = restoreSavedMarkdownPreviews(session, LOCAL_EXECUTION_HOST_ID, worktrees)
+    const loaded = loadWorkspaceLayout(LOCAL_EXECUTION_HOST_ID, initial.session, {
+      mintId: mintIds(),
+      mintLeafId: mintLeafIds(),
+      editorViewsOf: (key) => initial.views[key]
+    })
+    const preview = loaded.layout.workspaces[GIT_KEY]!.editorViews!.preview!
+    preview.file.hostAuthorizedPath = true
+
+    const frame = saveWorkspaceLayout(loaded, { keepEmptyGroups: true })
+    expect(frame.unifiedTabs?.[GIT_KEY]?.[0]?.entityId).toBe(originalId)
+
+    const saved = saveWorkspaceLayout(loaded)
+    const restored = restoreSavedMarkdownPreviews(saved, LOCAL_EXECUTION_HOST_ID, worktrees)
+    expect(restored.views[GIT_KEY]?.preview?.file).toMatchObject({
+      filePath: file.filePath,
+      relativePath: file.relativePath,
+      hostAuthorizedPath: true
+    })
+  })
 
   it('keeps one record per tab and per-view state out of the model', () => {
     const { loaded } = roundTrip(LOCAL_EXECUTION_HOST_ID, localDesktopSession())
