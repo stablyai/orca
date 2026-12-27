@@ -464,6 +464,7 @@
       "explanationUpdated": "Orca 會略過與裝置綁定的 Google Cookie。若登入有問題，請清除目前設定檔中的 Google Cookie，再重新登入。其他網站會保持登入狀態。"
     },
     "loadFailure": {
+      "addressNotConfirmed": "Orca 無法確認伺服器是否已開啟此位址。",
       "connectionNotSecure": "連線不安全",
       "cantReachHost": "無法存取 {{value0}}",
       "cantLoadPage": "無法載入此頁面",
@@ -529,6 +530,8 @@
       "details": "詳細資料",
       "noBrowserTitle": "無法在此開啟此分頁",
       "noBrowserBody": "此伺服器沒有瀏覽器。",
+      "connectionLostTitle": "與此頁面的連線已中斷",
+      "connectionLostBody": "伺服器重新連線後，請重試。",
       "download": {
         "started": "正在下載 {{filename}}…",
         "completed": "已下載 {{filename}}",
