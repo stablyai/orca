@@ -14,7 +14,6 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { TruncatedSidebarLabel } from '@/components/ui/truncated-sidebar-label'
 import { RadioGroup, RadioGroupItemSlot } from '@/components/ui/radio-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
@@ -70,8 +69,6 @@ export function SendTaskToBotFlow({
   // With one bot to send to there is nothing to pick.
   const key = pickedKey ?? (ready.length === 1 ? botRefKey(ready[0]) : null)
   const picked = shown.find((bot) => botRefKey(bot) === key && ready.includes(bot)) ?? null
-  const recipient =
-    picked && [picked.name, hostLabels.get(picked.hostId)].filter(Boolean).join(' · ')
 
   const attachment = botTaskAttachment(request.task)
   const Logo = TRACKER_LOGOS[request.task.provider]
@@ -203,15 +200,7 @@ export function SendTaskToBotFlow({
               {failure}
             </p>
           ) : null}
-          <div className="flex items-center justify-end gap-2">
-            {recipient ? (
-              <TruncatedSidebarLabel
-                text={recipient}
-                variant="meta"
-                className="mr-auto min-w-0"
-                tooltipSide="top"
-              />
-            ) : null}
+          <div className="flex justify-end gap-2">
             <Button
               type="button"
               variant="outline"
