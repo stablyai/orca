@@ -1,4 +1,5 @@
 import React from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useTranslate } from '@/i18n/use-translate'
@@ -18,8 +19,16 @@ export function UsageOverflowChip({
   hostLabel?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const quota = useAppStoreKey('usageQuotaWindow')
   const names = hidden
-    .map((p) => formatUsageChipTitle(p, getStatusBarUsageSections(p, 'compact', t)[0], display, t))
+    .map((p) =>
+      formatUsageChipTitle(
+        p,
+        getStatusBarUsageSections(p, 'compact', t, undefined, true, quota)[0],
+        display,
+        t
+      )
+    )
     .join(', ')
   return (
     <span

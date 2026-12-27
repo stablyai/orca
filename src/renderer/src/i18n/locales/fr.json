@@ -7838,6 +7838,9 @@
             "listPrices": "Estimé selon les tarifs catalogue de l’API"
           },
           "UsageOptionsMenu": {
+            "quotaWindow": "Quota du résumé",
+            "automatic": "Auto",
+            "fiveHours": "5 h",
             "title": "Options d’utilisation",
             "machine": "Machine",
             "unreachable": "Injoignable",

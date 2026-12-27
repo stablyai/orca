@@ -1,9 +1,11 @@
 import React from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatBalanceOnlyLabel } from './format-compact-extra-usage'
 import {
+  shortUsageLabel,
   getTopScopedSection,
   getUrgentScopedSection,
   getUsageHeadlineSection,
@@ -16,6 +18,7 @@ import {
 } from './usage-reset-caption'
 import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
 import { getUsageHealthTone } from './usage-health-tone'
 import { UsageBar, UsageValue } from './usage-meter'
@@ -61,7 +64,8 @@ export function UsageRosterRowSummary({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const headline = getUsageHeadlineSection(p, t)
+  const quota = useAppStoreKey('usageQuotaWindow')
+  const headline = getUsageHeadlineSection(p, t, 'primary', quota)
   const showSpend = isSpendWithoutLimit(p.extraUsage)
   if (!headline && (p.prepaidBalance || showSpend)) {
     const scoped = showSpend ? getTopScopedSection(p, t) : null
@@ -99,7 +103,14 @@ export function UsageRosterRowSummary({
       </span>
     )
   }
-  const poolLabel = formatSummaryPoolGroupLabel(p, headline.window)
+  const poolGroupLabel = formatSummaryPoolGroupLabel(p, headline.window)
+  const period = headline.window.windowMinutes
+  const windowLabel =
+    period > 0
+      ? poolGroupLabel
+        ? shortUsageLabel(p, headline, false, t)
+        : formatWindowLabel(period)
+      : poolGroupLabel
   const headlineUrgent = getUsageHealthTone(headline.window.usedPercent) === 'urgent'
   // Show Antigravity's secondary pool whenever either pool is urgent; other providers keep reset when primary is urgent.
   const scoped = headlineUrgent
@@ -109,25 +120,21 @@ export function UsageRosterRowSummary({
     : getUrgentScopedSection(p, t)
   // Why: a window blocked by a spent one frees nothing at its own reset; name the blocker's.
   const blocker = getBlockedUsageWindows(p).get(headline.window)
+  const reason = formatBlockedUsageReason(p, blocker, now, t)
   const resetsAt = validResetAt((blocker ?? headline.window).resetsAt)
-  // Why the period: "now" beside an assumed 0% would read as a reset still to come.
-  const period = headline.window.windowMinutes
   const resetLabel =
-    resetsAt === null
-      ? null
-      : (formatLocalizedResetDuration(resetsAt, now, intlLocale) ??
-        (period > 0 ? formatWindowLabel(period) : null))
+    resetsAt === null ? null : formatLocalizedResetDuration(resetsAt, now, intlLocale)
   return (
-    <span className="ml-auto flex shrink-0 items-center gap-2">
+    <span className="ml-auto flex shrink-0 items-center gap-2" title={reason ?? undefined}>
       {scoped ? (
         <>
           <ScopedUsageFlag
             p={p}
             section={scoped}
             display={display}
-            className={poolLabel ? '@max-[380px]:hidden' : undefined}
+            className={poolGroupLabel ? '@max-[380px]:hidden' : undefined}
           />
-          {poolLabel ? (
+          {windowLabel ? (
             <span
               aria-hidden="true"
               className="text-2xs text-muted-foreground/50 @max-[380px]:hidden"
@@ -145,9 +152,9 @@ export function UsageRosterRowSummary({
           {resetLabel}
         </span>
       ) : null}
-      {poolLabel ? (
-        <span className="max-w-24 truncate text-2xs text-muted-foreground" title={poolLabel}>
-          {poolLabel}
+      {windowLabel ? (
+        <span className="max-w-24 truncate text-2xs text-muted-foreground" title={windowLabel}>
+          {windowLabel}
         </span>
       ) : null}
       <UsageBar
