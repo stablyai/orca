@@ -39,10 +39,6 @@ export type BotWorkLinkStore = Omit<
     worktreeId: string,
     executionHostId: ExecutionHostId
   ) => BotWorkPrMeta | undefined
-  getWorktreeMetaForHost?: (
-    worktreeId: string,
-    executionHostId: ExecutionHostId
-  ) => (LinkStoreWorktreeMeta & BotWorkPrMeta) | undefined
   getWorktreeMeta: (worktreeId: string) => (LinkStoreWorktreeMeta & BotWorkPrMeta) | undefined
   getAllWorktreeMeta: () => Record<string, LinkStoreWorktreeMeta & BotWorkPrMeta>
   getAllWorktreeMetaForHost: (
