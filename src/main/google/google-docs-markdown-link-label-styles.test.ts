@@ -73,17 +73,32 @@ it('styles bold and italic together without writing the inner markers', async ()
 })
 
 it('adds the second style only where bold and italic meet, leaving other styled text as it was', async () => {
-  // A link destination, a URL and a dunder inside bold stay as written.
+  // A link, a URL, a dunder, a glob and arithmetic inside bold stay as written.
   for (const inner of [
     '[docs](https://example.test/_hidden_/)',
+    'see [the *docs*](https://example.test/x)',
     'see <https://example.test/_a_/> or https://example.test/_b_/x*y*z',
-    'call __init__ here'
+    'call __init__ here',
+    'src/*.ts and lib/*.ts',
+    '2*3*4'
   ]) {
     expect(await markdownToDocText(`**${inner}**`)).toMatchObject({
       text: inner,
       spans: [{ start: 0, end: inner.length, bold: true }]
     })
   }
+  expect(await markdownToDocText('*call __init__ here*')).toMatchObject({
+    text: 'call __init__ here',
+    spans: [{ start: 0, end: 18, italic: true }]
+  })
+  // A third star that opens italic of its own still does.
+  expect(await markdownToDocText('***bold***italic**')).toMatchObject({
+    text: '*bolditalic*',
+    spans: [
+      { start: 0, end: 5, bold: true },
+      { start: 5, end: 11, italic: true }
+    ]
+  })
   // Blanks and a glob are not runs.
   for (const text of ['Name: _____.', '*(**src/**/*.ts']) {
     expect(await markdownToDocText(text)).toMatchObject({ text, spans: [] })

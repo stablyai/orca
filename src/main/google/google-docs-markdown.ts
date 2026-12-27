@@ -34,9 +34,15 @@ const LABEL_INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${EMPHASIS}`, 'gs
 const INLINE = new RegExp(`${LABEL_INLINE.source}|${LINK_LABEL}`, 'gsu')
 // Why a copy: a shared pattern would lose its place in the caller's loop.
 const NESTED_INLINE = new RegExp(LABEL_INLINE)
-// A link destination, an autolink or a bare URL.
+const MARK_AT = new RegExp(LABEL_INLINE.source, 'gsuy')
+// Marks inside a run sit at word edges, so `2*3*4` and `src/*.ts, lib/*.ts` keep their stars.
+const OPENS_WORD = /^(?:[\s([{"']|$)/u
+const WORD_START = /^\\?[^\s!#$%&)*+,\-./:;<=>?@\\\]^_{|}~]/u
+const WORD_END = /[^\s#$%&(*+\-/<=>@[\\^_{|~]$/u
+const CLOSES_WORD = /^(?:[\s)\]}"']|[.,;:!?](?:[\s)\]}"']|$)|$)/u
+// A link, an autolink or a bare URL.
 const LITERAL =
-  /\]\((?:<[^<>\n]{0,2000}>|(?:\\.|[^()\\\s]|\([^()\s]*\))*)(?:\s+(?:"[^"\n]{0,500}"|'[^'\n]{0,500}'))?\s*\)|<[a-z][a-z0-9+.-]*:[^\s<>]*>|[a-z][a-z0-9+.-]*:\/\/[^\s<>]*/giu
+  /(?:!?\[(?:\\.|[^[\]\\\n]){0,1000})?\]\((?:<[^<>\n]{0,2000}>|(?:\\.|[^()\\\s]|\([^()\s]*\))*)(?:\s+(?:"[^"\n]{0,500}"|'[^'\n]{0,500}'))?\s*\)|<[a-z][a-z0-9+.-]*:[^\s<>]*>|[a-z][a-z0-9+.-]*:\/\/[^\s<>]*/giu
 
 /** Decodes escapes in styled text, leaving code spans inside it as written. */
 function decodeInlineText(inner: string): string {
@@ -57,7 +63,7 @@ function decodeInlineText(inner: string): string {
   return text + inner.slice(last)
 }
 
-/** Destinations and URLs in styled text: they stay as written, so no mark may pair across or inside one. */
+/** Links and URLs in styled text: they stay as written, so no mark may pair across or inside one. */
 function literalRanges(inner: string): [number, number][] {
   return [...inner.matchAll(LITERAL)].map(({ 0: whole, index }) => [index, index + whole.length])
 }
@@ -78,13 +84,42 @@ function endsInsideCode(
   return last > end
 }
 
+/** Whether a `**` in `line[start, end)` sits inside a code span. */
+function boldInsideCode(
+  line: string,
+  start: number,
+  end: number,
+  codeEnds: Map<number, number>
+): boolean {
+  let last = start
+  for (const { 1: escaped, index } of line.slice(start, end).matchAll(ESCAPE_OR_BACKTICKS)) {
+    const codeEnd = codeEnds.get(start + index)
+    if (escaped === undefined && start + index >= last && codeEnd !== undefined) {
+      if (line.slice(start + index, Math.min(codeEnd, end)).includes('**')) {
+        return true
+      }
+      last = codeEnd
+    }
+  }
+  return false
+}
+
+/** Whether the marker at `index` opens an italic run of its own, as it did before bold could hold italic. */
+function opensItalic(line: string, index: number): boolean {
+  MARK_AT.lastIndex = index
+  const match = MARK_AT.exec(line)
+  return (match?.[5] ?? match?.[6]) !== undefined
+}
+
 /** One line's inline marks: the text without them, and where each style goes. */
 function inline(
   line: string,
   offset: number,
   marks = INLINE,
   // The style this text already sits in, when it is the inside of a bold or italic run.
-  outer?: 'bold' | 'italic'
+  outer?: 'bold' | 'italic',
+  // The text on each side of that run.
+  around = { before: '', after: '' }
 ): { text: string; spans: Span[] } {
   const nested = outer !== undefined
   const codeEnds = codeSpanEnds(line)
@@ -106,19 +141,30 @@ function inline(
     const matchEnd = marks.lastIndex
     // `*italic **bold** text*` was no run before this could hold bold.
     const holdsBold = italic1 !== undefined && /(?<!\\)\*\*/.test(italic1)
+    const inner = bold1 ?? bold2 ?? italic1 ?? italic2 ?? ''
+    const before = match.index === 0 ? around.before : line[match.index - 1]
+    const after = (line.slice(matchEnd, matchEnd + 2) + around.after).slice(0, 2)
+    const atWordEdges =
+      OPENS_WORD.test(before) &&
+      WORD_START.test(inner) &&
+      WORD_END.test(inner) &&
+      CLOSES_WORD.test(after)
     if (
       isEmphasis &&
       (nested || holdsBold || /[\n\v]/.test(whole)) &&
-      endsInsideCode(line, match.index + marker, matchEnd - marker, codeEnds)
+      (endsInsideCode(line, match.index + marker, matchEnd - marker, codeEnds) ||
+        (holdsBold && (!atWordEdges || boldInsideCode(line, match.index, matchEnd, codeEnds))))
     ) {
       marks.lastIndex = match.index + marker
       continue
     }
-    // Why: only the other style is new inside a run; `**call __init__**` and a URL's `_` stay as written.
+    // Why: only the other style is new inside a run; `*call __init__ here*` and a URL's `_` stay as written.
     if (
       isEmphasis &&
       nested &&
       ((marker === 2) === (outer === 'bold') ||
+        bold2 !== undefined ||
+        !atWordEdges ||
         literals.some(
           ([from, to]) =>
             from < matchEnd &&
@@ -175,7 +221,6 @@ function inline(
     }
     // Bold holds italic and italic holds bold (`***both***`, `**bold with *italic* inside**`).
     const isBold = bold1 !== undefined || bold2 !== undefined
-    const inner = bold1 ?? bold2 ?? italic1 ?? italic2 ?? ''
     const within = isBold ? 'bold' : 'italic'
     // Why one level: two styles need no more, and deeper marker runs would rescan the line each time.
     let styled: { text: string; spans: Span[] }
@@ -186,7 +231,10 @@ function inline(
       styled = inline(inner, start, marks)
       marks.lastIndex = last
     } else {
-      styled = inline(inner, start, NESTED_INLINE, within)
+      styled = inline(inner, start, NESTED_INLINE, within, {
+        before: line.slice(Math.max(0, match.index - 1), match.index),
+        after: line.slice(last, last + 2)
+      })
     }
     const next = line[last]
     if (
@@ -194,10 +242,14 @@ function inline(
       isBold &&
       next === whole[0] &&
       line[last + 1] !== next &&
-      !endsInsideCode(line, match.index, last, codeEnds)
+      !endsInsideCode(line, match.index, last, codeEnds) &&
+      !opensItalic(line, last)
     ) {
       // `**bold *both***` ends on its last two stars; `**bold***italic*` ends on its first two.
-      const longer = inline(inner + next, start, NESTED_INLINE, within)
+      const longer = inline(inner + next, start, NESTED_INLINE, within, {
+        before: line.slice(Math.max(0, match.index - 1), match.index),
+        after: line.slice(last + 1, last + 3)
+      })
       if (longer.spans.some((span) => span.end === start + longer.text.length)) {
         styled = longer
         last += 1
