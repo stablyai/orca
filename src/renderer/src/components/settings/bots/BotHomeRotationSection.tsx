@@ -123,6 +123,15 @@ export function BotHomeRotationSection({ bot }: { bot: Bot }): React.JSX.Element
           checked={form.draft.summarizeContext}
           onChange={() => form.change('summarizeContext', !form.draft.summarizeContext)}
         />
+        <SettingsSwitchRow
+          label={t('bots.homeRotation.resume', 'Resume tasks in progress')}
+          description={t(
+            'bots.homeRotation.resumeHelp',
+            'After rotation, the bot checks up to 20 recent tasks in progress. It can start one turn in the new Home Chat to continue eligible work you already authorized. This may use tools and incur model charges.'
+          )}
+          checked={form.draft.resumeInProgress}
+          onChange={() => form.change('resumeInProgress', !form.draft.resumeInProgress)}
+        />
         {form.dirty && !form.valid ? (
           <p role="alert" className="text-xs text-destructive">
             {t(

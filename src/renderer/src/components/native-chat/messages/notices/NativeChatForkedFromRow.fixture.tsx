@@ -77,7 +77,7 @@ export const receipt = defineFixture({
   width: 560,
   render: () => (
     <Surface>
-      <Receipt receipt={{ sequence: 7, contextPercent: 81, openItems: 3 }} />
+      <Receipt receipt={{ sequence: 7, contextPercent: 81, openItems: 3, resumedItems: 2 }} />
     </Surface>
   )
 })
@@ -86,7 +86,7 @@ export const receiptNarrow = defineFixture({
   width: 300,
   render: () => (
     <Surface>
-      <Receipt receipt={{ sequence: 7, contextPercent: 81, openItems: 1 }} />
+      <Receipt receipt={{ sequence: 7, contextPercent: 81, openItems: 1, resumedItems: 1 }} />
       <Receipt receipt={{ sequence: 8, openItems: 0 }} canOpen={false} />
     </Surface>
   )

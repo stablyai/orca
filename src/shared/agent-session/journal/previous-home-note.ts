@@ -28,6 +28,7 @@ export type HomeRotationReceipt = {
   sequence: number
   contextPercent?: number
   openItems?: number
+  resumedItems?: number
 }
 
 function isCount(value: unknown): value is number {
@@ -52,7 +53,10 @@ export function readHomeRotationReceipt(
     return {
       sequence: value.sequence,
       ...(isCount(value.contextPercent) ? { contextPercent: value.contextPercent } : {}),
-      ...(isCount(value.openItems) ? { openItems: value.openItems } : {})
+      ...(isCount(value.openItems) ? { openItems: value.openItems } : {}),
+      ...(isCount(value.resumedItems) && value.resumedItems > 0
+        ? { resumedItems: value.resumedItems }
+        : {})
     }
   } catch {
     return undefined
@@ -63,7 +67,7 @@ export function homeRotationReceiptLabels(
   receipt: HomeRotationReceipt,
   t: CopyTranslate
 ): string[] {
-  const { sequence, contextPercent, openItems } = receipt
+  const { sequence, contextPercent, openItems, resumedItems } = receipt
   const labels = [t('bots.homeRotation.receipt', 'Home rotation #{{number}}', { number: sequence })]
   if (contextPercent !== undefined) {
     labels.push(
@@ -75,6 +79,14 @@ export function homeRotationReceiptLabels(
       t('bots.homeRotation.openItems', '{{count}} open tasks', {
         count: openItems,
         defaultValue_one: '{{count}} open task'
+      })
+    )
+  }
+  if (resumedItems !== undefined && resumedItems > 0) {
+    labels.push(
+      t('bots.homeRotation.resumedItems', 'Picked up {{count}} tasks', {
+        count: resumedItems,
+        defaultValue_one: 'Picked up {{count}} task'
       })
     )
   }

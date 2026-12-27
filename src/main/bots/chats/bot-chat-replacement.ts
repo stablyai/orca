@@ -37,7 +37,8 @@ export async function handOverReplacedBotChatRuns(
   bot: Bot,
   replacedSessionId: string | null,
   nextSessionId: string,
-  homeOf?: BotHomeOf
+  homeOf?: BotHomeOf,
+  onIdleHandover?: (next: string) => void
 ): Promise<void> {
   if (!replacedSessionId || replacedSessionId === nextSessionId) {
     return
@@ -46,9 +47,10 @@ export async function handOverReplacedBotChatRuns(
   await claimReplacedChatItemUploads(runtime.botItems, bot.id, replacedSessionId, nextSessionId)
   const chatTitle =
     readAgentSessionRecordStore()?.getRecord(replacedSessionId)?.conversationName ?? null
-  const carried = isBotHandoverSuppressed(bot.id)
-    ? null
+  const transfer = isBotHandoverSuppressed(bot.id)
+    ? 'skipped'
     : await carryOpenBotRequests(runtime, bot.id, replacedSessionId, nextSessionId)
+  const carried = transfer === 'skipped' ? null : transfer
   const replacedIds = isOrcaSessionId(replacedSessionId)
     ? [...new Set([canonicalOrcaSessionId(replacedSessionId), replacedSessionId])]
     : []
@@ -72,6 +74,7 @@ export async function handOverReplacedBotChatRuns(
     chatTitle,
     reason: 'replaced',
     targetSessionId: nextSessionId,
+    ...(transfer === null && onIdleHandover ? { onIdleHandover } : {}),
     ...(homeOf ? { homeOf } : {}),
     ...(carried ? { readRequests: carried.read } : {})
   })

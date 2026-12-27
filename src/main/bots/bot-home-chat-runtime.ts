@@ -13,6 +13,7 @@ import { closeReplacedBotChat, isBotSessionThreadLinked } from './chats/bot-chat
 export type AutomaticHomeRotation = {
   admit: () => boolean
   rotationCursor: () => AgentJournalCursor | null
+  onIdleHandover?: (next: string) => void
 }
 
 export function botHomeChatDependencies(

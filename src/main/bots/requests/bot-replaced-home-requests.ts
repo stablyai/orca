@@ -227,9 +227,12 @@ export async function carryOpenBotRequests(
   botId: string,
   replacedSessionId: string,
   nextSessionId: string
-): Promise<CarriedBotRequests | null> {
+): Promise<CarriedBotRequests | null | 'skipped'> {
   const db = runtime.getExistingOrchestrationDb()
-  if (!db || !isOrcaSessionId(replacedSessionId) || !isOrcaSessionId(nextSessionId)) {
+  if (!isOrcaSessionId(replacedSessionId) || !isOrcaSessionId(nextSessionId)) {
+    return 'skipped'
+  }
+  if (!db) {
     return null
   }
   const from = [...new Set([canonicalOrcaSessionId(replacedSessionId), replacedSessionId])]
@@ -239,7 +242,7 @@ export async function carryOpenBotRequests(
     moved = moveOpenRequests(db, botId, from, chats.next)
   } catch (error) {
     console.warn('[bots] could not move open requests to the new Home Chat', error)
-    return null
+    return 'skipped'
   }
   if (!moved) {
     return null

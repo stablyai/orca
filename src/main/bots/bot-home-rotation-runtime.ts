@@ -2,6 +2,7 @@ import { sameJournalCursor } from '../native-chat/agent-session-journal/replay/j
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { saveHomeSummary, type HomeSummarySource } from './bot-home-summary'
 import { HomeRotationReads } from './bot-home-rotation-reads'
+import { resumeHomeItems, watchHomePickup } from './bot-home-resume'
 import {
   homeSummaryQueue,
   expireHomeSummary,
@@ -85,6 +86,7 @@ export async function tickBotHomeRotation(runtime: OrcaRuntimeService): Promise<
     }
     const host = await requireStructuredHostUnlessShuttingDown(runtime)
     for (const candidate of candidates) {
+      let pickup: ReturnType<typeof watchHomePickup> | undefined
       try {
         const policy = candidate.homeRotation
         const expected = candidate.chatSessionId
@@ -113,11 +115,17 @@ export async function tickBotHomeRotation(runtime: OrcaRuntimeService): Promise<
           rotationReads.set(candidate, cachedReads)
         }
         const cached = cachedReads
+        let resumeFrom: readonly string[] = []
         const chats = runtimeBotChats(runtime, {
           admit: allowed,
-          rotationCursor: () => rotationCursor
+          rotationCursor: () => rotationCursor,
+          onIdleHandover: (next) => {
+            if (resumeFrom.length) {
+              pickup = watchHomePickup(runtime, [...resumeFrom, next])
+            }
+          }
         })
-        await chats.resetWhen(candidate.id, expected, async () => {
+        const next = await chats.resetWhen(candidate.id, expected, async () => {
           const resolved = resolveLineageRunningSession(
             conversationRecordReader(host.deps.store),
             expected
@@ -144,6 +152,13 @@ export async function tickBotHomeRotation(runtime: OrcaRuntimeService): Promise<
           )
           if (!reason) {
             return false
+          }
+          // An automatic pickup alone must not trigger another rotation, even after a restart.
+          if (policy.setting.resumeInProgress && reason !== 'daily') {
+            const prompt = (await reads.promptItem('last'))?.body
+            if (prompt?.kind === 'message' && prompt.origin === 'home-rotation') {
+              return false
+            }
           }
           if (reason === 'context') {
             rotationCursor = cached.measuredCursor
@@ -200,8 +215,31 @@ export async function tickBotHomeRotation(runtime: OrcaRuntimeService): Promise<
           const items = rotationOpenItems(runtime, candidate, resolved.lineage, save)
           // A requested checkpoint is mandatory. Receipt-only counts are best effort.
           const openItems = await (save ? items : items.catch(() => undefined))
+          if (policy.setting.resumeInProgress && openItems) {
+            resumeFrom = resolved.lineage
+          }
           return allowed() && { sourceSessionId: liveSessionId, contextPercent, openItems }
         })
+        if (next && pickup?.current()) {
+          void resumeHomeItems(
+            runtime,
+            host,
+            candidate,
+            resumeFrom,
+            next,
+            generation,
+            pickup.current
+          )
+            .finally(pickup.stop)
+            .catch((error: unknown) =>
+              console.warn(
+                '[bots] Home pickup skipped:',
+                candidate.id,
+                error instanceof Error ? redactSecretLike(error.message).slice(0, 240) : 'unknown'
+              )
+            )
+          pickup = undefined
+        }
         if (requested) {
           prepareHomeSummary(runtime, candidate, requested, allowed)
         }
@@ -211,6 +249,8 @@ export async function tickBotHomeRotation(runtime: OrcaRuntimeService): Promise<
           candidate.id,
           error instanceof Error ? redactSecretLike(error.message).slice(0, 240) : 'unknown'
         )
+      } finally {
+        pickup?.stop?.()
       }
     }
   } finally {

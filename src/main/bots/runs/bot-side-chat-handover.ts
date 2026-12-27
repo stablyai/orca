@@ -135,6 +135,7 @@ export async function handOverBotChatToHome(
     chatTitle?: string | null
     reason: 'deleted' | 'closed' | 'replaced'
     targetSessionId?: string
+    onIdleHandover?: (next: string) => void
     homeOf?: BotHomeOf
     /** Open incoming requests a replaced Home Chat had read, already moved to its successor. */
     readRequests?: readonly ReadBotRequest[]
@@ -250,6 +251,9 @@ export async function handOverBotChatToHome(
       automationIds: activeAutos.map((a) => a.id),
       questionMessageIds: questions.map((q) => q.id),
       incomingRequestIds: readRequests.map((request) => request.id)
+    }
+    if (isRep && Object.values(work).every((ids) => ids.length === 0)) {
+      input.onIdleHandover?.(target)
     }
     let notified = false
     if (runs.runIds.length || items.length || activeAutos.length) {

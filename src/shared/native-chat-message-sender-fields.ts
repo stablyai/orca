@@ -37,6 +37,10 @@ export function nativeChatMessageSenderFields(
   if (automationRun) {
     return { automationRun }
   }
+  // Like a card answer, the receipt is the visible part of this host-authored prompt.
+  if (body.origin === 'home-rotation') {
+    return { orcaNotice: 'card-answer' }
+  }
   if (body.origin === 'bot-created' || body.origin === 'card-answer') {
     return { orcaNotice: body.origin }
   }

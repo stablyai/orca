@@ -527,7 +527,9 @@
     },
     "homeRotation": {
       "openItems_one": "{{count}} open task",
-      "openItems_other": "{{count}} open tasks"
+      "openItems_other": "{{count}} open tasks",
+      "resumedItems_one": "Picked up {{count}} task",
+      "resumedItems_other": "Picked up {{count}} tasks"
     },
     "import": {
       "folderItems_one": "{{count}} item",

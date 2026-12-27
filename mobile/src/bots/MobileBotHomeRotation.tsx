@@ -107,7 +107,19 @@ export function MobileBotHomeRotation(props: {
           disabled={disabled}
           onChange={(value) => form.change('summarizeContext', value)}
         />
+        <SwitchRow
+          label={t('bots.homeRotation.resume', 'Resume tasks in progress')}
+          value={form.draft.resumeInProgress}
+          disabled={disabled}
+          onChange={(value) => form.change('resumeInProgress', value)}
+        />
       </SettingsSection>
+      <SettingsNote>
+        {t(
+          'bots.homeRotation.resumeHelp',
+          'After rotation, the bot checks up to 20 recent tasks in progress. It can start one turn in the new Home Chat to continue eligible work you already authorized. This may use tools and incur model charges.'
+        )}
+      </SettingsNote>
       <SettingsNote>
         {t(
           'bots.homeRotation.mobileLimits',

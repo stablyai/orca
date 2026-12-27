@@ -15,14 +15,18 @@ const homeRotationFields = () =>
       afterTurns: z.number().int().min(1).max(100_000).nullable(),
       contextTokens: z.number().int().min(1024).max(10_000_000).nullable(),
       saveOpenItems: z.boolean(),
-      summarizeContext: z.boolean()
+      summarizeContext: z.boolean(),
+      resumeInProgress: z.boolean()
     })
     .strict()
 
 export const BotHomeRotationPatch = lazyZodSchema(() => homeRotationFields().partial())
 export const BotHomeRotationSetting = lazyZodSchema(() =>
   homeRotationFields()
-    .extend({ summarizeContext: z.boolean().default(false) })
+    .extend({
+      summarizeContext: z.boolean().default(false),
+      resumeInProgress: z.boolean().default(false)
+    })
     .refine(
       (setting) =>
         !setting.on ||
@@ -40,7 +44,8 @@ export const HOME_ROTATION_OFF: BotHomeRotation = {
   afterTurns: null,
   contextTokens: null,
   saveOpenItems: false,
-  summarizeContext: false
+  summarizeContext: false,
+  resumeInProgress: false
 }
 
 export function patchedHomeRotationSetting(

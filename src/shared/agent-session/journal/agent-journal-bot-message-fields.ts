@@ -45,6 +45,7 @@ export type AgentJournalBotMessageFields = {
     | 'card-answer'
     | 'took-over'
     | 'automation-run'
+    | 'home-rotation'
     | 'restart-continuation'
   /** Beside `automation-run`: the run as delivered. Host-written, never sent to the agent. */
   automationRun?: AutomationRunMessage

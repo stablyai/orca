@@ -36,6 +36,7 @@ export function realTurnCompleted(journal: AgentJournalTurnOpenerRows, turnId: s
     body?.kind === 'message' &&
     body.role === 'user' &&
     body.origin !== 'bot-created' &&
+    body.origin !== 'home-rotation' &&
     body.origin !== 'restart-continuation' &&
     body.command === undefined &&
     body.sentAs === undefined

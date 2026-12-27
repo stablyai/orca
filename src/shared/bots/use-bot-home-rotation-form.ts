@@ -12,6 +12,7 @@ type Draft = {
   contextTokens: string
   saveOpenItems: boolean
   summarizeContext: boolean
+  resumeInProgress: boolean
 }
 
 export function createBotHomeRotationFormHook({
@@ -26,6 +27,7 @@ export function createBotHomeRotationFormHook({
     const setting = current ?? HOME_ROTATION_OFF
     const saved: Draft = {
       ...setting,
+      resumeInProgress: setting.resumeInProgress ?? false,
       dailyAt: setting.dailyAt ?? '',
       afterTurns: setting.afterTurns?.toString() ?? '',
       contextTokens: setting.contextTokens?.toString() ?? ''
@@ -48,7 +50,8 @@ export function createBotHomeRotationFormHook({
           'afterTurns',
           'contextTokens',
           'saveOpenItems',
-          'summarizeContext'
+          'summarizeContext',
+          'resumeInProgress'
         ] as const
       )
         .filter((key) => key in edits && draft[key] !== saved[key])

@@ -29,6 +29,10 @@ export function MobileNativeChatSourceDivider({
   const { sourceSessionId } = look
   const previous = look.kind === 'previous-home'
   const receipt = previous && look.receipt ? homeRotationReceiptLabels(look.receipt, t) : null
+  const receiptText =
+    receipt && receipt.length > 3
+      ? [receipt.slice(0, 2), receipt.slice(2)].map((line) => line.join(' · ')).join('\n')
+      : receipt?.join(' · ')
   const sourceName = previous
     ? t('bots.homeRotation.previous', 'Previous Home Chat')
     : look.sourceName
@@ -41,7 +45,7 @@ export function MobileNativeChatSourceDivider({
       <Text
         style={[dividerStyles.dividerLabel, dividerStyles.besideGlyph, chatMetaType(fontScale)]}
       >
-        {receipt && `${receipt.join(' · ')}\n`}
+        {receiptText && `${receiptText}\n`}
         {!previous && `${copy.forkedFrom} `}
         {openForkSource ? (
           <Text

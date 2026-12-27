@@ -1990,7 +1990,9 @@
     "homeRotation": {
       "openItems_one": "{{count}} open task",
       "openItems_other": "{{count}} open tasks",
-      "previous": "Previous Home Chat"
+      "previous": "Previous Home Chat",
+      "resumedItems_one": "Picked up {{count}} task",
+      "resumedItems_other": "Picked up {{count}} tasks"
     },
     "hover": {
       "itemsNeedYou_one": "{{count}} item it flagged for you",

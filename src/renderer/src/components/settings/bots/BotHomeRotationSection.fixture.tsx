@@ -13,7 +13,8 @@ function form(width: number, on: boolean, page = false) {
         dailyAt: '03:00',
         afterTurns: 100,
         contextTokens: 200000,
-        saveOpenItems: true
+        saveOpenItems: true,
+        resumeInProgress: on
       },
       since: 1
     }

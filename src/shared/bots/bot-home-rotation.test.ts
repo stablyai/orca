@@ -104,11 +104,15 @@ it('preserves deferred daily slots across unrelated edits and rearms only a chan
   )
 })
 
-it('loads old policies with summary disabled without adding defaults to partial edits', () => {
+it('loads old policies without adding defaults to partial edits', () => {
   const legacy = { ...HOME_ROTATION_OFF, on: true, afterTurns: 100 }
-  const { summarizeContext: _absent, ...old } = legacy
+  const { summarizeContext: _absent, resumeInProgress: _noPickup, ...old } = legacy
   const stored = BotHomeRotationSchema.parse({ setting: old, since: 1 })
   expect(stored.setting.summarizeContext).toBe(false)
+  expect(stored.setting.resumeInProgress).toBe(false)
+  const optedIn = patchedHomeRotationSetting(stored.setting, { resumeInProgress: true })
+  const olderEdit = BotHomeRotationPatch.parse({ saveOpenItems: true })
+  expect(patchedHomeRotationSetting(optedIn, olderEdit).resumeInProgress).toBe(true)
   expect(BotHomeRotationPatch.parse({ saveOpenItems: true })).toEqual({ saveOpenItems: true })
   expect(
     patchedHomeRotationSetting({ ...legacy, summarizeContext: true }, { saveOpenItems: true })

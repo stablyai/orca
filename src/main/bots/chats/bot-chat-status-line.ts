@@ -59,28 +59,31 @@ export async function writeInChatThrough(
 
 export type HomeRotation = Omit<HomeRotationReceipt, 'sequence'> & { sourceSessionId: string }
 
+export function previousHomeNote(receipt?: HomeRotationReceipt): AgentJournalPlainStatusItem {
+  return {
+    kind: 'status',
+    presentation: PREVIOUS_HOME_PRESENTATION,
+    text: PREVIOUS_HOME_LABEL,
+    providerFrame: receipt
+      ? {
+          provider: 'orca',
+          kind: HOME_ROTATION_FRAME_KIND,
+          payload: boundPayload(JSON.stringify(receipt), PROVIDER_FRAME_PAYLOAD_LIMITS)
+        }
+      : undefined
+  }
+}
+
 export function writePreviousHomeLink(
   host: ChatStatusLineHost,
   sessionId: string,
-  { sourceSessionId, contextPercent, openItems }: HomeRotation,
+  { sourceSessionId, ...facts }: HomeRotation,
   sequence: number | undefined
 ) {
-  const receipt = sequence && { sequence, contextPercent, openItems }
   return writeInChatThrough(
     host,
     sessionId,
-    {
-      kind: 'status',
-      presentation: PREVIOUS_HOME_PRESENTATION,
-      text: PREVIOUS_HOME_LABEL,
-      providerFrame: receipt
-        ? {
-            provider: 'orca',
-            kind: HOME_ROTATION_FRAME_KIND,
-            payload: boundPayload(JSON.stringify(receipt), PROVIDER_FRAME_PAYLOAD_LIMITS)
-          }
-        : undefined
-    },
+    previousHomeNote(sequence ? { sequence, ...facts } : undefined),
     PREVIOUS_HOME_PREFIX,
     sourceSessionId
   )

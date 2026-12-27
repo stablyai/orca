@@ -640,6 +640,10 @@ Configuration through the owner-authorized host or paired CLI connection, off by
 
 Turn counts apply to the current journal epoch. Context thresholds use known main-thread input (including cache), never total lifetime usage. Unknown, percentage-only or facts outside the newest 128 turn markers do not trigger rotation. `/clear` successors remain eligible. `--save-open-items yes` atomically replaces a bounded index in `memory/home-rotation.md` before replacement, preserving up to 20 open item titles; it performs no model call and is not a transcript summary. Existing memory/history and run/wait handover remain intact. Automatic rotation retains the old tab as history to protect offline phone drafts; close historical tabs yourself when ready. Rotation is not a token budget or a limit on inference.
 
+To let the new Home continue work after an automatic rotation, run `orca bot home-rotation set --bot Reviewer --resume-in-progress yes`. This option defaults to `no` and works independently of the checkpoint and context summary. It leaves the existing rotation triggers unchanged.
+
+After each automatic rotation, Orca checks the previous Home’s 20 most recent items marked `working`. If any qualify, Orca can wake the new Home once to continue them together in one turn. That turn can incur model charges without another message from you. Orca skips planned or paused items, items waiting for your input and work already assigned to an active run. Manual resets do not trigger a wake. Use `--resume-in-progress no` to turn this off while keeping rotation enabled.
+
 ## Agent habits
 
 - Prefer `--json` for automation and agent calls.

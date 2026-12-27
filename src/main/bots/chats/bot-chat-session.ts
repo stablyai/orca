@@ -341,7 +341,7 @@ export function runtimeBotChats(runtime: OrcaRuntimeService, automatic?: Automat
   return botChatSessions({
     ...botHomeChatDependencies(runtime, startBotSession, automatic),
     handOverRuns: (bot, of, replaced, next) =>
-      handOverReplacedBotChatRuns(runtime, bot, replaced, next, of),
+      handOverReplacedBotChatRuns(runtime, bot, replaced, next, of, automatic?.onIdleHandover),
     dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced)
   })
 }

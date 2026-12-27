@@ -39,6 +39,7 @@ export const ORCA_SENDS: ReadonlySet<unknown> = new Set([
   'bot-created',
   'card-answer',
   'took-over',
+  'home-rotation',
   'automation-run'
 ])
 

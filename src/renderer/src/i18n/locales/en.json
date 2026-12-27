@@ -35632,7 +35632,11 @@
       "receipt": "Home rotation #{{number}}",
       "contextUsed": "{{percent}}% context used",
       "openItems_one": "{{count}} open task",
-      "openItems_other": "{{count}} open tasks"
+      "openItems_other": "{{count}} open tasks",
+      "resume": "Resume tasks in progress",
+      "resumeHelp": "After rotation, the bot checks up to 20 recent tasks in progress. It can start one turn in the new Home Chat to continue eligible work you already authorized. This may use tools and incur model charges.",
+      "resumedItems_one": "Picked up {{count}} task",
+      "resumedItems_other": "Picked up {{count}} tasks"
     },
     "homeAgentSwitch": {
       "title": "Switch {{name}} to {{agent}}?",

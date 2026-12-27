@@ -15,6 +15,7 @@ const ORCA_ORIGINS: ReadonlySet<string> = new Set([
   'bot-created',
   'card-answer',
   'took-over',
+  'home-rotation',
   'restart-continuation'
 ])
 

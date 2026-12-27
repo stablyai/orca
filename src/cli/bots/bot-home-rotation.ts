@@ -1,5 +1,9 @@
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getRequiredStringFlag, getOptionalStringFlag } from '../arguments/flags'
+import {
+  getRequiredStringFlag,
+  getOptionalStringFlag,
+  getPresentStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
@@ -56,9 +60,10 @@ export const BOT_HOME_ROTATION_HANDLERS: Record<string, CommandHandler> = {
     }
     for (const [flag, field] of [
       ['save-open-items', 'saveOpenItems'],
-      ['summarize-context', 'summarizeContext']
+      ['summarize-context', 'summarizeContext'],
+      ['resume-in-progress', 'resumeInProgress']
     ] as const) {
-      const value = getOptionalStringFlag(flags, flag)
+      const value = getPresentStringFlag(flags, flag)
       if (value !== undefined) {
         if (value !== 'yes' && value !== 'no') {
           throw new RuntimeClientError('invalid_argument', `--${flag} must be yes or no.`)

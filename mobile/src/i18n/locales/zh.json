@@ -7450,7 +7450,11 @@
       "receipt": "第 {{number}} 次换班",
       "contextUsed": "上下文已用 {{percent}}%",
       "openItems_one": "{{count}} 个未完成任务",
-      "openItems_other": "{{count}} 个未完成任务"
+      "openItems_other": "{{count}} 个未完成任务",
+      "resume": "自动续做进行中的任务",
+      "resumeHelp": "换班后，机器人最多检查最近 20 个进行中的任务，在新主聊天中自动发起一轮对话，续做其中已获授权且可继续的任务。这可能会调用工具并产生模型费用。",
+      "resumedItems_one": "已接手 {{count}} 个任务",
+      "resumedItems_other": "已接手 {{count}} 个任务"
     },
     "link": {
       "updateOrca": "更新 Orca",
