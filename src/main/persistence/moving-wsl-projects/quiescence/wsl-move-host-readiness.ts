@@ -12,7 +12,7 @@ import {
   WslDistroUnverifiableConnectError,
   WslOrcadConnectionSupersededError
 } from '../../../wsl/orcad/wsl-orcad-connection-errors'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslHostAddResult } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslMoveHostReadiness } from '../orchestration/wsl-move-orchestrator-ports'

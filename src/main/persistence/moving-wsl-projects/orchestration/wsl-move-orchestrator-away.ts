@@ -4,7 +4,7 @@
  * stopped or could not tell, and reported at most once a day per distro and `reportSlot`.
  */
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveRefusal } from '#shared/wsl-move/wsl-move-driver-types'
 import type {
   WslMoveHostReadiness,
   WslMoveOrchestratorEvent,

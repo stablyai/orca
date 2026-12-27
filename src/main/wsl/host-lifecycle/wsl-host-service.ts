@@ -90,7 +90,7 @@ export class WslHostService {
     connection: WslOrcadConnection | null,
     status: WslOrcadConnectionStatus
   ): Promise<void> {
-    noteWslHostSetupStatus(distro, status, () => this.isWanted(distro))
+    void noteWslHostSetupStatus(distro, status, () => this.isWanted(distro))
     const key = wslDistroHolderKey(distro)
     const change = {}
     this.connectionChanges.set(key, change)

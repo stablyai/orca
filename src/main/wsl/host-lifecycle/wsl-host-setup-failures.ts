@@ -4,10 +4,10 @@
  */
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import type { WslHostAddResult } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import { writeSecureFileAsync } from '../../../shared/secure-storage/secure-file-async-write'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { readSettledConfirmedRunningWslDistros } from '../discovery/wsl-background-distro-gate'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
@@ -97,7 +97,7 @@ class WslHostSetupFailures {
     this.writing = this.writing.then(async () => {
       try {
         const text = JSON.stringify(Object.fromEntries(this.failedAt))
-        await writeSecureFileAsync(this.path, text, { durable: 'compatible' })
+        await writeFileDurable(durableWriteTempPath(this.path), this.path, text, 0o600)
       } catch (error) {
         console.warn('[wsl-hosts] Could not save which WSL hosts failed to set up:', error)
       }
@@ -146,15 +146,15 @@ async function mayRun(distro: string): Promise<boolean> {
 }
 
 /** `isWanted`: false once the user removes the host, whose failed connects then say nothing. */
-export function noteWslHostSetupStatus(
+export async function noteWslHostSetupStatus(
   distro: string,
   status: WslOrcadConnectionStatus,
   isWanted: () => Promise<boolean>
-): void {
+): Promise<void> {
   if (status.state === 'ready') {
-    void failures?.noteSetUp(distro)
+    await failures?.noteSetUp(distro)
   } else if (status.state === 'failed') {
-    void failures?.noteFailed(distro, async () => (await isWanted()) && (await mayRun(distro)))
+    await failures?.noteFailed(distro, async () => (await isWanted()) && (await mayRun(distro)))
   }
 }
 

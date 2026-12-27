@@ -108,21 +108,18 @@ it.skipIf(noFileModes).each([
 
 const FAILED = { state: 'failed', reason: 'no Node', terminals: 'unverifiable' } as const
 const READY = { state: 'ready', census: null } as const
-const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
 
 it('comes back online for the run and the next launch once a host fails to set up', async () => {
   projects = ['\\\\wsl.localhost\\Ubuntu\\home\\u\\repo']
   running.distros = ['Ubuntu']
   await launch()
   expect(wslBridgeOfflineState()).toBe('on')
-  noteWslHostSetupStatus('Ubuntu', FAILED, async () => true)
-  await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
-  await settle()
+  await noteWslHostSetupStatus('Ubuntu', FAILED, async () => true)
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
 
   await launch()
   expect(wslBridgeOfflineState()).toBe('setup_hold')
-  noteWslHostSetupStatus('ubuntu', READY, async () => true)
-  await settle()
+  await noteWslHostSetupStatus('ubuntu', READY, async () => true)
   expect(wslBridgeOffline()).toBe(false)
 
   await launch()
@@ -137,8 +134,7 @@ it.each([
   projects = roots
   running.distros = distros
   await launch()
-  noteWslHostSetupStatus('Ubuntu', FAILED, isWanted)
-  await settle()
+  await noteWslHostSetupStatus('Ubuntu', FAILED, isWanted)
   expect(wslBridgeOfflineState()).toBe('on')
   await launch()
   expect(wslBridgeOfflineState()).toBe('on')
