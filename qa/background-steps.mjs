@@ -8,12 +8,12 @@ import { use } from './settle.mjs'
 import { cases, verdict } from './mv.mjs'
 import { newTerminal } from './new-tab.mjs'
 const { log, js, sleep, step } = q, D = 'qarun', J = (x, n = 3000) => String(JSON.stringify(x)).slice(0, n), up = () => q.running().split(',').includes(D), iso = (t) => new Date(t).toISOString().slice(11, 23)
-const inside = (s, user = 'u', ms = 60000) => { const r = spawnSync('wsl.exe', ['-d', D, '-u', user, '--cd', '/', '--exec', 'bash', '-s'], { input: s + '\n', encoding: 'utf8', timeout: ms, windowsHide: true }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() }
-const G = (d, ...a) => q.sh('git', ['-c', 'safe.directory=*', '-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', '-C', d, ...a])
-const TRACE = join(q.out, 'trace-steps.jsonl'), ENV = { ORCA_WSL_MOVE_AUTO: '0', ORCA_QA_WSL_BRIDGE_OFFLINE: 'off', QA_PRELOAD: join(q.here, 'trace-wsl.cjs'), QA_TRACE: TRACE }
+export const inside = (s, user = 'u', ms = 60000) => { const r = spawnSync('wsl.exe', ['-d', D, '-u', user, '--cd', '/', '--exec', 'bash', '-s'], { input: s + '\n', encoding: 'utf8', timeout: ms, windowsHide: true }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() }
+export const G = (d, ...a) => q.sh('git', ['-c', 'safe.directory=*', '-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', '-C', d, ...a])
+export const TRACE = join(q.out, 'trace-steps.jsonl'), ENV = { ORCA_WSL_MOVE_AUTO: '0', ORCA_QA_WSL_BRIDGE_OFFLINE: 'off', QA_PRELOAD: join(q.here, 'trace-wsl.cjs'), QA_TRACE: TRACE }
 const trace = (from) => existsSync(TRACE) ? readFileSync(TRACE, 'utf8').split('\n').filter(Boolean).map((x) => { try { return JSON.parse(x) } catch { return null } }).filter((x) => x && x.t >= from && !/^(loaded|stop)$/.test(x.k) && /qarun/i.test(x.a)) : []
 const who = (x) => x.s.split('\n').map((l) => l.trim().replace(/^at (async )?/, '').split(' (')[0]).filter((l) => l && !/^(new Promise|process|Promise|Array|Object\.<|[A-Z]:|file:)/.test(l)).slice(0, 14).join(' < ')
-const start = async (tag) => { await step('start app', () => q.startApp(tag, ENV)) }
+export const start = async (tag) => { await step('start app', () => q.startApp(tag, ENV)) }
 const ARM = TRACE + '.arm', arm = (stack, args) => writeFileSync(ARM, JSON.stringify({ distro: D, stack, args }))
 const stopSeen = (from) => existsSync(TRACE) ? readFileSync(TRACE, 'utf8').split('\n').filter((l) => l.includes('"k":"stop"')).map((l) => { try { return JSON.parse(l) } catch { return null } }).find((x) => x && x.t >= from) : null
 /** after `arm` and the action: waits for the stop between the two calls, watches `ms`; Orca must start nothing after it */
@@ -23,19 +23,19 @@ async function stopIn(t, t0, ms, during) {
   let ran = null, off = false; for (; Date.now() - z < ms; await sleep(300)) { const u = up(); if (!u) off = true; else if (off || Date.now() - z > 5000) ran ??= Date.now() - z }
   const all = trace(t0), late = all.filter((x) => x.t > z), mid = all.filter((x) => x.t >= a && x.t <= z); log(`${t}: every call since the action\n` + all.map((x) => `${iso(x.t)} (${x.t - z} ms after the stop) ${x.k} ${x.a.slice(0, 220).replace(/\n/g, ' ')}\n   ${who(x)}`).join('\n').slice(0, 14000)); for (const x of mid) log(`LIMIT ${t}: started ${x.t - a} ms after the terminate was sent, before it was done: ${who(x)}`)
   verdict(`${t}: Orca starts no wsl.exe after the stop was finished`, !late.length, late.map((x) => [x.t - z, x.k, x.a.slice(28, 120)])); verdict(`${t}: the distro stays stopped`, off ? (ran === null ? true : late.length ? false : null) : null, { ranAfterMs: ran, off, looked: ms }); return { off, ran } }
-const screen = () => js(`const e=[...document.querySelectorAll('.xterm')].find(e=>e.offsetParent);return e?e.innerText.replace(/\\u00a0/g,' ').split('\\n').map(x=>x.trimEnd()).filter(Boolean):null`)
-const enter = async () => { const W = await q.win(); for (const type of ['keyDown', 'keyUp']) await W.send('Input.dispatchKeyEvent', { type, ...(type === 'keyDown' ? { text: '\r', unmodifiedText: '\r' } : {}), key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); W.close() }
+export const screen = () => js(`const e=[...document.querySelectorAll('.xterm')].find(e=>e.offsetParent);return e?e.innerText.replace(/\\u00a0/g,' ').split('\\n').map(x=>x.trimEnd()).filter(Boolean):null`)
+export const enter = async () => { const W = await q.win(); for (const type of ['keyDown', 'keyUp']) await W.send('Input.dispatchKeyEvent', { type, ...(type === 'keyDown' ? { text: '\r', unmodifiedText: '\r' } : {}), key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); W.close() }
 const find = (d, re, o = []) => { let l = []; try { l = readdirSync(d, { withFileTypes: true }) } catch { return o } for (const e of l) { const f = join(d, e.name); if (e.isDirectory()) find(f, re, o); else if (re.test(f)) o.push(f) } return o }
 /** the login PATH read fails, so it is never kept from an earlier one and each user of it asks again */
 const noPath = (on) => log(`login PATH fails ${on}: ` + inside(`grep -q qa-nopath ~/.profile || sed -i '1i if [ -e ~/qa-nopath ]; then echo qa profile fails >&2; exit 3; fi' ~/.profile; ${on ? 'touch' : 'rm -f'} ~/qa-nopath; head -1 ~/.profile; ls ~/qa-nopath 2>&1`))
-const notes = (tag) => [join(q.tmp, `ud-${tag}`), join(q.tmp, `home-${tag}`)].flatMap((d) => find(d, /terminal-history-wsl.*meta\.json$/)).map((f) => [f, readFileSync(f, 'utf8').slice(0, 300)])
+export const notes = (tag) => [join(q.tmp, `ud-${tag}`), join(q.tmp, `home-${tag}`)].flatMap((d) => find(d, /terminal-history-wsl.*meta\.json$/)).map((f) => [f, readFileSync(f, 'utf8').slice(0, 300)])
 /** app with a C: project (terminals in the distro, Git for Windows) and a worktree `side` that has a used WSL terminal */
-async function sideTerminal(tag) {
+export async function sideTerminal(tag) {
   const w = tag[0] + Date.now().toString(36).slice(-4), C = `C:\\bs${w}\\app`, S = `C:\\bs${w}\\side`
   mkdirSync(C, { recursive: true }); writeFileSync(join(C, 'a.txt'), 'base\n'); log(J([G(C, 'init', '-q', '-b', 'main'), G(C, 'add', '-A'), G(C, 'commit', '-qm', 'base'), G(C, 'worktree', 'add', '-b', 'side', S)])); await start(tag); await step('settings', q.basics)
   const l = await js(`await g().updateSettings({worktreeVisibilityDefaults:{external:'show'}});const r=await g().addRepoPath(A.p,'git');await zz(1500);const p=(g().projects||[]).find(p=>p.sourceRepoIds?.includes(r.id));await g().updateProject(p.id,{localWindowsRuntimePreference:{kind:'wsl',distro:A.d,git:'windows-host'}});await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await zz(1500);await g().fetchWorktrees(r.id).catch(()=>{});await zz(4000);return {project:p.id,wt:(g().worktreesByRepo[r.id]||[]).map(w=>[w.id,w.path])}`, { p: C, d: D }), id = (n) => l.wt.find(([, p]) => new RegExp(`[\\\\/]${n}$`).test(p))?.[0]; log('listed ' + J(l)); if (!id('side') || !id('app')) throw new Error('SETUP: not listed')
   await js(`g().setActiveView('terminal');g().setActiveWorktree(A.id);await zz(8000);return 1`, { id: id('side') }); const made = await newTerminal(tag); await sleep(5000); await q.click(q.rect(`[...document.querySelectorAll('.xterm')].find(e=>e.offsetParent)`)); for (const c of ['echo qa one', 'echo qa two', 'pwd']) { await q.type(c); await enter(); await sleep(1500) } log(`terminal ${made}: ${J(await screen())}`); await q.shot(tag + '-terminal'); return { l, id } }
-const remove = (id) => js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.id===A.id);if(!w)return 'NOT LISTED';g().removeWorktree({id:w.id,executionHostId:w.hostId??null},false).then(r=>window.__del=r,e=>window.__del=String(e));return 1`, { id })
+export const remove = (id) => js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.id===A.id);if(!w)return 'NOT LISTED';g().removeWorktree({id:w.id,executionHostId:w.hostId??null},false).then(r=>window.__del=r,e=>window.__del=String(e));return 1`, { id })
 /** a distro without fish: the note goes at once, no second try after 30 s */
 async function nofish() {
   const tag = 'nofish', t = 'no fish'; use(q.root); q.hold(D); await sleep(3000); const has = inside('command -v fish; bash -lc "command -v fish"; echo END'); if (has !== 'END') { verdict(t, null, 'SETUP: fish is there ' + has); return }
