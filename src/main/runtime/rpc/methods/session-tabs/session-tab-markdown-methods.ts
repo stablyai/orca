@@ -10,20 +10,31 @@ export const SESSION_TAB_MARKDOWN_METHODS = [
     name: 'markdown.readTab',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: ReadMarkdownTab,
     handler: async (params, context) => {
       const tabTarget = await resolveSessionTabTarget(params, context)
-      return context.runtime.readMobileMarkdownTab(tabTarget.selector, params.tabId)
+      return context.runtime.parts.commands.mobileMarkdownTabs.read(
+        tabTarget.selector,
+        params.tabId
+      )
     }
   }),
   defineMethod({
     name: 'markdown.saveTab',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: SaveMarkdownTab,
     handler: async (params, context) => {
       const tabTarget = await resolveSessionTabTarget(params, context)
-      return context.runtime.saveMobileMarkdownTab(
+      return context.runtime.parts.commands.mobileMarkdownTabs.save(
         tabTarget.selector,
         params.tabId,
         params.baseVersion,

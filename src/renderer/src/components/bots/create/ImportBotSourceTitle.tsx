@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { BOT_IMPORT_APP_LABELS } from '../../../../../shared/bots/bot-import'
+import { BOT_IMPORT_APP_LABELS } from '../../../../../shared/bots/create/bot-import'
 import type { ImportPick } from './ImportBotDialog'
 
 export function importPickKey(pick: ImportPick): string {

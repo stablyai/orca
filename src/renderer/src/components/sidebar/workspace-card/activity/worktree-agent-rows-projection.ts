@@ -5,7 +5,7 @@ import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboar
 import { applyAgentRowLineage } from '@/lib/agent-status/presentation/agent-row-lineage'
 import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { reuseArrayIfEqual } from './worktree-agent-row-selectors'
+import { reuseArrayIfEqual } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import {
   agentRowFields,
   createWorktreeAgentHostOwnership,

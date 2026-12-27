@@ -23,6 +23,9 @@ export type AgentHookEventPayload = {
   /** Who runs the conversation: a server that outlives the pane (tmux, an OpenCode attach) is
    *  shared; it follows the conversation's binding, and only shared survives a restart. */
   executionHost?: 'pane-owned' | 'shared' | 'unverifiable'
+  /** What the pane held before its client attached to a shared host's conversation: restored when
+   *  that client ends. Follows the binding like executionHost; host-only, never published. */
+  attachedFrom?: Pick<AgentHookEventPayload, 'providerSession' | 'agentPresence'>
   /** Ephemeral Orca launch identity stamped into the PTY env for this process. */
   launchToken?: string
   /** Host-minted live turn revision for guarded interrupt commands; never persisted. */
@@ -63,9 +66,9 @@ export type AgentHookEventPayload = {
   providerSession?: AgentProviderSessionMetadata
   /** In-process status correlation only; never a new locator, persisted field or relay field. */
   statusAdmissionSession?: string
-  /** Explicit same-process session continuation (Claude /clear); stripped before storage or replay. */
+  /** Explicit same-process session continuation (Claude /clear or /resume); stripped before storage or replay. */
   continuesOwnerSession?: true
-  /** Session id replaced by a /clear continuation; stripped before storage or replay. */
+  /** Session id replaced by that continuation; stripped before storage or replay. */
   continuesFromSession?: string
   /** Session identity update with no turn-state transition; refreshes durable resume metadata without a fake status row. */
   providerSessionOnly?: boolean

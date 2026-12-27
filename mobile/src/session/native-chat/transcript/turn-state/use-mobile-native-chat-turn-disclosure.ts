@@ -97,14 +97,22 @@ export function useMobileNativeChatTurnDisclosure({
     turnKeys,
     completedByTurn
   )
-  const summaries = useMobileNativeChatTurnDiffs(
+  const { turnDiffs, drawnDiffs } = useMobileNativeChatTurnDiffs(
     rows,
     enabled,
     showsTurnDiffs,
     turnKeys,
+    partialTurnKey,
+    { liveTurnKey, isWorking, hostWorking: turnJournal?.working }
+  )
+  const quiet = useMobileNativeChatQuietTurns(
+    enabled,
+    rows,
+    turnKeys,
+    completedByTurn,
+    turnDiffs,
     partialTurnKey
   )
-  const quiet = useMobileNativeChatQuietTurns(enabled, rows, turnKeys, completedByTurn, summaries)
   const waiting = useMemo(
     () => mobileNativeChatListedRows(enabled, rows, quiet, stopping, turnJournal),
     [enabled, quiet, rows, stopping, turnJournal]
@@ -166,7 +174,7 @@ export function useMobileNativeChatTurnDisclosure({
       completedByTurn,
       expandedTurnKeys: expandedTurnIds,
       liveReasoningId,
-      turnDiffs: summaries,
+      turnDiffs: drawnDiffs,
       turnBars: { bars, quiet, active, activeTurnKey },
       ...drawn
     })
@@ -215,7 +223,7 @@ export function useMobileNativeChatTurnDisclosure({
       const turnSummary =
         turnStatus?.workedSeconds != null && turnKey ? turnSummaries.get(turnKey) : undefined
       return {
-        turnDiff: summaries.get(message.id),
+        turnDiff: drawnDiffs.get(message.id),
         ...effectProps(index, message.id),
         turnStatus,
         ...(turnSummary ? { turnSummary } : {}),
@@ -265,7 +273,7 @@ export function useMobileNativeChatTurnDisclosure({
       answers,
       drawn,
       effectProps,
-      summaries,
+      drawnDiffs,
       waiting,
       enabled,
       activeTurnKey,
@@ -303,6 +311,12 @@ export function useMobileNativeChatTurnDisclosure({
     waitingRows: waiting.waitingRows,
     liveLine,
     footerGap,
-    onToggleReasoning: toggleReasoning
+    onToggleReasoning: toggleReasoning,
+    foldedPartialTurnKey:
+      partialTurnKey !== undefined &&
+      fold.foldableTurnKeys.has(partialTurnKey) &&
+      !expandedTurnIds.has(partialTurnKey)
+        ? partialTurnKey
+        : undefined
   }
 }

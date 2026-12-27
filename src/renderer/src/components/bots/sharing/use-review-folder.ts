@@ -1,4 +1,4 @@
-import type { FolderReview } from '../bot-folder-attention'
+import type { FolderReview } from '../folders/bot-folder-attention'
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { useAppStateView, type AppStateView } from '@/store/retained-views/app-state-view'
@@ -11,11 +11,11 @@ export function useReviewFolder(onOpen: () => void) {
   const active = useRef<AbortController | null>(null)
   const last = useRef<string | null>(null)
   useEffect(() => () => active.current?.abort(), [])
-  return async (review: FolderReview) => {
+  return async (review: FolderReview, pinned = false) => {
     active.current?.abort()
     const request = new AbortController()
     active.current = request
-    const key = await reviewDecisions(review, view, onOpen, t, request, last.current)
+    const key = await reviewDecisions(review, view, onOpen, t, request, pinned, last.current)
     if (active.current !== request) {
       return
     }
@@ -32,6 +32,7 @@ async function reviewDecisions(
   onOpen: () => void,
   t: Translate,
   request: AbortController,
+  pinned: boolean,
   last: string | null
 ): Promise<string | null | undefined> {
   const { signal } = request
@@ -63,7 +64,9 @@ async function reviewDecisions(
           : next && !opened
             ? t('bots.folders.openFailed', 'Could not open this decision.')
             : next
-              ? t('bots.folders.last', 'Last decision in this folder')
+              ? pinned
+                ? t('bots.pins.last', 'Last pending decision')
+                : t('bots.folders.last', 'Last decision in this folder')
               : t('bots.folders.unavailable', 'No pending decisions available.'),
         {
           action: {

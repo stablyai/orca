@@ -1,10 +1,10 @@
+import { isAndroidUserAgent } from '../../platform/text-input/live-input-composing-range'
+
 // Unreported preedit may settle on timeout and be corrected later; explicitly reported composition must never time out.
 export const TERMINAL_LIVE_HELD_PREEDIT_COMMIT_DELAY_MS = 300
 
 const TERMINAL_DEL_BYTE = '\x7f'
 const LAST_ASCII_CODE_POINT = 0x7f
-const FIRST_HANGUL_SYLLABLE = 0xac00
-const LAST_HANGUL_SYLLABLE = 0xd7a3
 
 export type TerminalLiveMirrorStep = {
   readonly eraseCount: number
@@ -20,6 +20,11 @@ function isTerminalLiveConjoiningJamo(codePoint: number): boolean {
     (codePoint >= 0xd7b0 && codePoint <= 0xd7c6) ||
     (codePoint >= 0xd7cb && codePoint <= 0xd7fb)
   )
+}
+
+function isHangulSyllable(value: string): boolean {
+  const code = value.charCodeAt(0)
+  return code >= 0xac00 && code <= 0xd7a3
 }
 
 function heldTrailingConjoiningJamoLength(
@@ -40,32 +45,36 @@ function heldTrailingConjoiningJamoLength(
 
 // Reported marked-text ranges define preedit, including ASCII; the one script rule is trailing conjoining jamo,
 // which iOS 10-Key rewrites without marked text.
-// Platforms without ranges hold the trailing non-ASCII run, back to its last Hangul syllable: ASCII echoes at once,
-// but ASCII preedit goes undetected.
+// Without ranges, hold trailing non-ASCII text and echo ASCII immediately.
 function heldPreeditLength(
   fieldCodePoints: readonly string[],
   stableLength: number,
   composing: boolean | undefined
 ): number {
+  const pendingLength = fieldCodePoints.length - stableLength
   if (composing !== undefined) {
     return composing
-      ? fieldCodePoints.length - stableLength
+      ? pendingLength
       : heldTrailingConjoiningJamoLength(fieldCodePoints, stableLength)
   }
-  let held = 0
-  while (held < fieldCodePoints.length) {
-    const codePoint = fieldCodePoints[fieldCodePoints.length - 1 - held]?.codePointAt(0) ?? 0
-    if (codePoint <= LAST_ASCII_CODE_POINT) {
-      break
-    }
-    held += 1
-    // The next key can rewrite only the last syllable and the jamo after it (안ㅅ to 않).
-    if (codePoint >= FIRST_HANGUL_SYLLABLE && codePoint <= LAST_HANGUL_SYLLABLE) {
-      break
-    }
+  // Android composes whole words. Release one syllable as the next forms, keeping bulk inserts intact for paste framing.
+  if (
+    pendingLength === 2 &&
+    isHangulSyllable(fieldCodePoints[stableLength]) &&
+    isHangulSyllable(fieldCodePoints[stableLength + 1]) &&
+    isAndroidUserAgent()
+  ) {
+    return 1
   }
-  // Bound holds by stableLength so later keystrokes cannot erase and retype text already delivered by a settle commit.
-  return Math.min(held, fieldCodePoints.length - stableLength)
+  let held = 0
+  while (
+    held < pendingLength &&
+    (fieldCodePoints[fieldCodePoints.length - 1 - held]?.codePointAt(0) ?? 0) >
+      LAST_ASCII_CODE_POINT
+  ) {
+    held += 1
+  }
+  return held
 }
 
 function commonPrefixLength(left: readonly string[], right: readonly string[]): number {

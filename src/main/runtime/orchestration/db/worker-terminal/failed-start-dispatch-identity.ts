@@ -7,7 +7,7 @@ export function recordFailedStartDispatchIdentity(
   db: OrchestrationDb,
   worker: WorkerDispatchRow
 ): void {
-  const resource = db.getWorkerTerminalResourceByOwner(worker.dispatch_id)
+  const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(worker.dispatch_id)
   if (!resource || resource.terminal_handle !== worker.agent_terminal_handle) {
     return
   }

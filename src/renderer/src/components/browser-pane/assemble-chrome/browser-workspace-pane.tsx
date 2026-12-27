@@ -5,8 +5,8 @@ import { useAppStore } from '@/store/index'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
 import type { BrowserWorkspace as BrowserWorkspaceState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { replacePersistentWebview } from '../host-guest/browser-webview-disposal'
-import { webviewRegistry } from '../host-guest/webview-registry'
+import { replacePersistentWebview } from '@/lib/browser/guest/browser-webview-disposal'
+import { webviewRegistry } from '@/lib/browser/guest/webview-registry'
 import { useBrowserAutomationVisiblePageIds } from '../host-guest/retention/browser-automation-visibility'
 import { getBrowserPagesForWorkspace } from './browser-pane-page-selection'
 import { BrowserMobileDriverOverlay } from './feedback/BrowserMobileDriverOverlay'
@@ -30,7 +30,7 @@ import {
   ManagedBrowserProfileHold,
   useManagedBrowserProfileStatus
 } from './profile-routing/managed-browser-profile-hold'
-import { useBrowserPageMountAdmissions } from '../host-guest/retention/browser-page-mount-admission'
+import { useBrowserPageMountAdmissions } from '@/store/slices/browser/pages/browser-page-mount-admission'
 import { takeBackAllFromPhone } from '../../terminal-pane/viewport/take-back-all-from-phone'
 import { appStoreActions } from '@/store/actions'
 

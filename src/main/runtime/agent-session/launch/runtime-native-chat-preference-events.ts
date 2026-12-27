@@ -1,4 +1,4 @@
-import { botQueueFollowUps } from '../../../../shared/bots/bot-follow-up-behavior'
+import { botQueueFollowUps } from '../../../../shared/bots/settings/bot-follow-up-behavior'
 import { nativeChatQueueFollowUps } from '../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import { nativeChatShowsCiResultLines } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'

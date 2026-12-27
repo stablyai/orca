@@ -6,7 +6,7 @@ import { useAppStore } from '@/store/index'
 import type { WorktreeCreationRequest } from './pending-worktree-creation'
 import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
 import {
-  ensureHooksConfirmed,
+  ensureHooksApproved,
   readAndConfirmRuntimeIssueCommand
 } from '../../../runtime/repo-hooks/ensure-hooks-confirmed'
 import { confirmWorkspaceSetupDecision } from './setup/workspace-setup-trust'
@@ -24,12 +24,12 @@ export async function prepareWorktreeCreationHooks(
 
   const trustContext = request.ephemeralVmRecipe ? 'vm' : 'workspace'
   const isCancelled = (): boolean => !useAppStore.getState().pendingWorktreeCreations[creationId]
-  const confirmHook = (kind: 'setup' | 'vmRecipe'): Promise<'run' | 'skip'> =>
-    ensureHooksConfirmed(
+  const confirmVmRecipe = () =>
+    ensureHooksApproved(
       useAppStore.getState,
-      request.repoId,
-      kind,
-      preparation.executionHostId,
+      request.ephemeralVmRecipe?.sourceRepoId ?? request.repoId,
+      'vmRecipe',
+      'local',
       undefined,
       isCancelled,
       undefined,
@@ -71,19 +71,27 @@ export async function prepareWorktreeCreationHooks(
     })
   }
 
+  let ephemeralVmRecipe = request.ephemeralVmRecipe
   if (preparation.confirmVmRecipe) {
-    const decision = await confirmHook('vmRecipe')
+    const approval = await confirmVmRecipe()
     if (isCancelled()) {
       return null
     }
-    if (decision === 'skip') {
+    if (approval.decision === 'skip') {
       useAppStore.getState().removePendingWorktreeCreation(creationId)
       return null
+    }
+    if (ephemeralVmRecipe && approval.approvedContentHash) {
+      ephemeralVmRecipe = {
+        ...ephemeralVmRecipe,
+        approvedRecipeHash: approval.approvedContentHash
+      }
     }
   }
 
   const prepared: WorktreeCreationRequest = {
     ...request,
+    ...(ephemeralVmRecipe ? { ephemeralVmRecipe } : {}),
     hookPreparation: undefined,
     executionHostId: request.executionHostId ?? preparation.executionHostId,
     setupDecision,

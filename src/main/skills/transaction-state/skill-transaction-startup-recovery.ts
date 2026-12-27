@@ -42,7 +42,7 @@ const MAX_TRANSACTION_JOURNAL_BYTES = 4 * 1024 * 1024
 export type SkillTransactionStartupRecoveryReport = {
   scanned: number
   recovered: number
-  /** Journals kept for a stopped WSL distro (E9); recovery runs again once it runs. */
+  /** Journals kept for a stopped WSL distro; recovery runs again once it runs. */
   deferred: number
   orphanedExtractionsRecovered: number
   orphanedLocksReclaimed: number
@@ -194,7 +194,7 @@ async function recoverPendingSkillTransactionsUnobserved(
         throw new Error('skill-transaction-wsl-recovery-unavailable')
       }
       const [distro] = distros.values()
-      // Startup is no user act (E9): a stopped distro keeps its journal until it runs.
+      // Startup is no user act: a stopped distro keeps its journal until it runs.
       if (distro && !(await isWslDistroRunningForBackgroundWork(distro))) {
         deferred.add(distro, 'canonicalPaths', pendingTransaction.canonicalPath)
         report.deferred += 1

@@ -5,10 +5,7 @@
  * repo's worktrees.
  */
 import { win32 } from 'node:path'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
 import type { Project } from '../../../shared/project/project-types'
 import {
@@ -18,9 +15,14 @@ import {
 import type { Repo } from '../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { isForeignLink } from '../../git/worktrees/removal/worktree-prune-guard'
+import {
+  isForeignLink,
+  WorktreeLinksUnreadableError
+} from '../../git/worktrees/removal/worktree-prune-guard'
+import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import { convertedWslAuthoredWorktreePaths } from './wsl-drive-converted-worktree-links'
 import type {
+  WslDriveProjectBlocker,
   WslDriveProjectConversionResult,
   WslDriveProjectPreview,
   WslDriveProjectTarget
@@ -36,6 +38,8 @@ export type WslDriveProjectDeps = {
   runWindowsGit: WindowsGitRunner
   /** The `gitdir` link of each linked worktree under `<commonDir>/worktrees`. */
   readWorktreeLinks: (commonDir: string) => Promise<string[]>
+  /** The same with each worktree's record folder (`entry`). */
+  readWorktreeRecords?: (commonDir: string) => Promise<{ entry: string; link: string }[]>
   /** Whether a drive-letter path's drive was last known mapped to a distro share; never reads it. */
   driveMapsIntoWsl?: (path: string) => boolean
 }
@@ -63,6 +67,9 @@ export async function previewWslDriveProjectWindowsGit(
     (target === 'windows-git' && runtime.runtime.git === 'windows-host')
   ) {
     preview.blockers.push({ kind: 'not-wsl-runtime' })
+    if (target === 'windows') {
+      preview.blockers.push(...(await linksLeftFromWsl(deps, project)))
+    }
     return preview
   } else {
     preview.distro = runtime.runtime.distro
@@ -74,11 +81,11 @@ export async function previewWslDriveProjectWindowsGit(
       (repo) =>
         project.sourceRepoIds.includes(repo.id) &&
         !isFolderRepo(repo) &&
-        (target === 'windows-git' || getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+        (target === 'windows-git' || isRepoOnCatalogHost(repo))
     )
   for (const repo of repos) {
     if (
-      getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
+      !isRepoOnCatalogHost(repo) ||
       !isWindowsDrivePath(repo.path) ||
       deps.driveMapsIntoWsl?.(repo.path) === true
     ) {
@@ -100,11 +107,26 @@ export async function previewWslDriveProjectWindowsGit(
   // From the saved preference, as Repair decides it: a missing distro's runtime names no Git.
   const converted = projectRunsWindowsGit(project)
   for (const repo of repos) {
-    const wslAuthored = converted
-      ? await convertedWslAuthoredWorktreePaths(deps, repo.path)
-      : await wslAuthoredWorktreePaths(deps, repo.path)
-    if (wslAuthored.length > 0) {
-      preview.blockers.push({ kind: 'wsl-authored-worktrees', repoId: repo.id, paths: wslAuthored })
+    try {
+      const wslAuthored = converted
+        ? await convertedWslAuthoredWorktreePaths(deps, repo.path)
+        : await wslAuthoredWorktreePaths(deps, repo.path)
+      if (wslAuthored.length > 0) {
+        preview.blockers.push({
+          kind: 'wsl-authored-worktrees',
+          repoId: repo.id,
+          paths: wslAuthored
+        })
+      }
+    } catch (error) {
+      if (!(error instanceof WorktreeLinksUnreadableError)) {
+        throw error
+      }
+      preview.blockers.push({
+        kind: 'worktree-links-unreadable',
+        repoId: repo.id,
+        path: error.adminPath
+      })
     }
     preview.repos.push(await readRepoLineEndings(deps.runWindowsGit, repo))
   }
@@ -154,16 +176,7 @@ export async function alignWslDriveProjectLineEndings(
   if (!project) {
     throw new Error('wsl_drive_project_missing')
   }
-  const repos = deps
-    .getRepos()
-    .filter(
-      (repo) =>
-        project.sourceRepoIds.includes(repo.id) &&
-        !isFolderRepo(repo) &&
-        getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-        isWindowsDrivePath(repo.path) &&
-        deps.driveMapsIntoWsl?.(repo.path) !== true
-    )
+  const repos = localWindowsDriveRepos(deps, project)
   const previews: WslDriveProjectPreview['repos'] = []
   for (const repo of repos) {
     previews.push(await readRepoLineEndings(deps.runWindowsGit, repo))
@@ -197,7 +210,39 @@ async function alignRepoLineEndings(
 }
 
 function isAlreadyWindows(preview: WslDriveProjectPreview): boolean {
-  return preview.blockers.length === 1 && preview.blockers[0]?.kind === 'not-wsl-runtime'
+  return preview.blockers[0]?.kind === 'not-wsl-runtime'
+}
+
+/** Worktrees WSL Git linked in a project that has left WSL since. Best effort: they block nothing. */
+async function linksLeftFromWsl(
+  deps: WslDriveProjectDeps,
+  project: Project
+): Promise<WslDriveProjectBlocker[]> {
+  const found: WslDriveProjectBlocker[] = []
+  for (const repo of localWindowsDriveRepos(deps, project)) {
+    try {
+      const paths = await convertedWslAuthoredWorktreePaths(deps, repo.path)
+      if (paths.length > 0) {
+        found.push({ kind: 'wsl-authored-worktrees', repoId: repo.id, paths })
+      }
+    } catch (error) {
+      console.warn('[wsl-drive-project] Could not read the worktree links:', repo.id, error)
+    }
+  }
+  return found
+}
+
+function localWindowsDriveRepos(deps: WslDriveProjectDeps, project: Project): Repo[] {
+  return deps
+    .getRepos()
+    .filter(
+      (repo) =>
+        project.sourceRepoIds.includes(repo.id) &&
+        !isFolderRepo(repo) &&
+        isRepoOnCatalogHost(repo) &&
+        isWindowsDrivePath(repo.path) &&
+        deps.driveMapsIntoWsl?.(repo.path) !== true
+    )
 }
 
 function isWindowsDrivePath(path: string): boolean {
@@ -228,7 +273,19 @@ export async function wslAuthoredWorktreePaths(
   repoPath: string
 ): Promise<string[]> {
   const commonDir = (await deps.runWindowsGit(['rev-parse', '--git-common-dir'], repoPath)).trim()
-  const links = await deps.readWorktreeLinks(win32.resolve(repoPath, commonDir))
+  const resolvedCommonDir = win32.resolve(repoPath, commonDir)
+  let links: string[]
+  try {
+    links = await deps.readWorktreeLinks(resolvedCommonDir)
+  } catch (error) {
+    // Only filesystem/IO read failures carry an error code; let programming bugs propagate.
+    if (getErrorCode(error) === undefined) {
+      throw error
+    }
+    throw new WorktreeLinksUnreadableError(win32.join(resolvedCommonDir, 'worktrees'), {
+      cause: error
+    })
+  }
   return links
     .filter((link) => isForeignLink(link, false))
     .map((link) => link.replace(/\/\.git$/, ''))

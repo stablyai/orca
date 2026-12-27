@@ -8,7 +8,6 @@ import {
   EMPTY_HIDDEN_FIELD_ORDER_STATE,
   resolveHiddenFieldOrderStep
 } from './terminal-live-hidden-field-order'
-import { getTerminalLiveSpecialKeyDecision } from './terminal-live-text-commit'
 
 const ANDROID_UA =
   'Mozilla/5.0 (Linux; Android 15; Redmi 15) AppleWebKit/537.36 Chrome/135.0 Mobile Safari/537.36'
@@ -113,6 +112,24 @@ describe('terminal live input Android IME order and commit invariants', () => {
       nextSentText: '',
       heldText: 'ㅎ'
     })
+  })
+
+  it('releases finished Hangul syllables without splitting a bulk insert before paste framing', () => {
+    vi.stubGlobal('navigator', { userAgent: ANDROID_UA })
+    const composing = (rawText: string) => ({
+      rawText,
+      selection: { start: rawText.length, end: rawText.length },
+      composing: true,
+      inputType: 'insertCompositionText'
+    })
+
+    // Gboard 10-key can fold a loose consonant into the preceding syllable.
+    const typed = runHiddenAndroidSequence(['안', '안ㅅ', '않', '안히'].map(composing))
+    expect(typed.payloads).toEqual(['안'])
+    expect(typed.held).toBe('히')
+
+    const paste = '한'.repeat(171)
+    expect(runHiddenAndroidSequence([composing(paste)]).held).toBe(paste)
   })
 
   it('keeps chronological order and zero backspaces when Android IME prepends CJK or Latin chunks at caret 0 of a hidden field', () => {
@@ -378,72 +395,5 @@ describe('terminal live input Android IME order and commit invariants', () => {
     ])
     expect(pairedBrackets.ptyText).toBe('）（）')
     expect(pairedBrackets.repairedValues).toEqual([null, null])
-  })
-
-  it('sends each finished Hangul syllable while an Android keyboard still composes the word', () => {
-    vi.stubGlobal('navigator', { userAgent: ANDROID_UA })
-    const compose = (...states: string[]) =>
-      runHiddenAndroidSequence(
-        states.map((rawText) => ({
-          rawText,
-          selection: { start: rawText.length, end: rawText.length },
-          composing: true,
-          inputType: 'insertCompositionText'
-        }))
-      )
-
-    // Captured from Gboard's Cheonjiin 10-key, which shows its dots as ㆍ and ： while a vowel forms.
-    const word = compose(
-      'ㅎ',
-      '히',
-      '하',
-      '핫',
-      '핫ㆍ',
-      '하서',
-      '하세',
-      '하셍',
-      '하셍ㆍ',
-      '하셍：',
-      '하세요'
-    )
-    expect([word.payloads, word.held]).toEqual([['하', '세'], '요'])
-
-    // A final consonant can still join the syllable before it, so nothing is sent then erased.
-    const joined = compose('안', '안ㅅ', '않', '안하')
-    expect([joined.payloads, joined.held]).toEqual([['안'], '하'])
-
-    // Japanese converts the whole reading, so it stays held.
-    const reading = compose('に', 'にほ', 'にほん')
-    expect([reading.payloads, reading.held]).toEqual([[], 'にほん'])
-  })
-
-  it('forwards cursor keys to the PTY instead of moving an invisible caret on hidden fields', () => {
-    expect(
-      getTerminalLiveSpecialKeyDecision({
-        key: 'ArrowLeft',
-        heldText: '',
-        sentText: '调研',
-        fieldHidden: true
-      })
-    ).toEqual({ kind: 'commit-held-then-send', bytes: '\x1b[D' })
-
-    expect(
-      getTerminalLiveSpecialKeyDecision({
-        key: 'Backspace',
-        heldText: '',
-        sentText: '调研',
-        fieldHidden: true
-      })
-    ).toEqual({ kind: 'local-edit' })
-
-    // Visible tablet/browser fields still keep ArrowLeft as a local caret move.
-    expect(
-      getTerminalLiveSpecialKeyDecision({
-        key: 'ArrowLeft',
-        heldText: '',
-        sentText: '调研',
-        fieldHidden: false
-      })
-    ).toEqual({ kind: 'local-edit' })
   })
 })

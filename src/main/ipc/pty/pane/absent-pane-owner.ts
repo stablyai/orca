@@ -41,7 +41,7 @@ function releaseAbsentPaneProcess(
     'replaced',
     owner.incarnationId ?? null
   )
-  runtime?.onPtyExit(owner.ptyId, UNVERIFIED_PROCESS_EXIT_CODE, owner.incarnationId, {
+  runtime?.parts.exits.onPtyExit(owner.ptyId, UNVERIFIED_PROCESS_EXIT_CODE, owner.incarnationId, {
     hostExitConfirmed: true,
     cause: HOST_LOST_EXIT_CAUSE,
     paneRespawning: true

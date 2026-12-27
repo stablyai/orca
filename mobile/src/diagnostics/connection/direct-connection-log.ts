@@ -7,6 +7,11 @@ import type {
   MobileConnectionDiagnosticPath
 } from './connection-log-types'
 
+// Endpoint verification never takes ownership of the live connection.
+export function verificationProbeLog(sink: ConnectionLogSink): ConnectionLogSink {
+  return (entry) => sink({ ...entry, verificationProbe: true })
+}
+
 export class DirectConnectionLog {
   private sequence = 0
   private readonly path: MobileConnectionDiagnosticPath

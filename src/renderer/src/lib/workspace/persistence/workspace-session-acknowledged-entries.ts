@@ -289,6 +289,18 @@ export class AcknowledgedWorkspaceSessionEntries {
     }
   }
 
+  /** Whether main did not keep what this window last sent for the field (or one key of it). */
+  isUnkept(field: string, hostId?: ExecutionHostId, key?: string): boolean {
+    return [...this.unsettled].some(([host, fields]) => {
+      const keys = fields.get(field)
+      return (
+        (hostId === undefined || host === hostId) &&
+        keys !== undefined &&
+        (key === undefined ? keys.size > 0 : keys.has(key))
+      )
+    })
+  }
+
   /** Seed a host's baseline from what main returned on `session:get` so the first post-hydration save diffs instead of sending whole fields. */
   seed(hostId: ExecutionHostId, session: WorkspaceSessionPatch): void {
     this.byHost.set(hostId, seedAcknowledgedHostBaseline(session))

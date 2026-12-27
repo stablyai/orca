@@ -41,12 +41,17 @@ export function queueBatchLive(
     : undefined
 }
 
-/** A blocker update has the same card revision and does not invalidate card projections. */
+/** A blocker update has the same card revision and does not invalidate card projections; a limit does. */
 export function createQueueBatchCardSource() {
   let source: readonly AgentSessionQueuedMessage[] | null = null
   return (cards: readonly AgentSessionQueuedMessage[] | null) => {
     const revision = cards?.[0]?.batchRevision
-    if (revision && source?.[0]?.batchRevision === revision && source.length === cards?.length) {
+    if (
+      revision &&
+      source?.[0]?.batchRevision === revision &&
+      source[0].limitHeld === cards?.[0]?.limitHeld &&
+      source.length === cards?.length
+    ) {
       return source
     }
     source = revision ? cards : null
@@ -97,7 +102,7 @@ export function queueBatchOffer(
     held ||= card.hold === 'paused'
     command ||= card.command === true
     // Paired mobile (and an empty desktop chat) displays waiting mail as cards.
-    separate ||= Boolean(card.from)
+    separate ||= Boolean(card.from || card.orca)
     otherAgent ||= card.targetsOtherAgent === true
   }
   const reason = sending

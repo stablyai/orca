@@ -7,7 +7,7 @@ import { shallow, useShallow } from '@/store/shallow'
 import {
   selectLiveAgentStatusEntriesForWorktree,
   selectTerminalLayoutsForWorktree
-} from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
+} from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import {
   selectRuntimePaneTitlesForWorktree,
   selectLivePtyIdsForWorktree

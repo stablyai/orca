@@ -184,7 +184,9 @@ function runIteration({ exe, fixtureDir, timeoutMs, lingerMs }) {
       HOME: isolatedHome,
       USERPROFILE: isolatedHome,
       ORCA_E2E_HOME_DIR: isolatedHome,
-      ORCA_E2E_HEADLESS: '1'
+      ORCA_E2E_HEADLESS: '1',
+      // Why: overrides an inherited ORCA_E2E_FOREGROUND or ORCA_E2E_HEADFUL, either of which would show the window.
+      ORCA_BACKGROUND_LAUNCH: '1'
     }
     delete env.CODEX_HOME
     delete env.ORCA_CODEX_HOME

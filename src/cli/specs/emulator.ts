@@ -27,12 +27,13 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
       summary: 'Attach/start helper and make active for the worktree'
     },
     usage:
-      'orca emulator attach [device] [--worktree <selector>] [--focus] [--split [--direction horizontal|vertical] [--terminal <handle>]] [--json]',
+      'orca emulator attach [device] [--gpu <avd|auto|host>] [--worktree <selector>] [--focus] [--split [--direction horizontal|vertical] [--terminal <handle>]] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'worktree',
       'focus',
       'device',
+      'gpu',
       'split',
       'direction',
       'terminal'
@@ -40,6 +41,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     booleanFlags: ['split'],
     positionalArgs: ['device'],
     notes: [
+      '--gpu applies only when this command boots a named Android AVD: `avd` uses the renderer in the AVD config, `host` the host GPU, and `auto` the host GPU on macOS when the config sets no renderer (`hw.gpu.mode` is `auto` or missing), falling back to the AVD config if the emulator exits, and the AVD config otherwise. Omit it to use the setting in Settings > Mobile Emulator, which starts as `auto`. Running devices keep their renderer.',
       '--split opens the emulator tab in its own split beside --terminal, else beside your terminal; a tab that is already open stays where it is.',
       '--direction vertical puts them side by side (the default); --direction horizontal stacks them.'
     ]
@@ -78,9 +80,16 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     path: ['emulator', 'type'],
     summary: 'Type any text (Android without a stream: US ASCII)',
     rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', args: '<text>' },
-    usage: 'orca emulator type <text> [--device <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'text', 'device', 'emulator', 'worktree'],
-    positionalArgs: ['text']
+    usage:
+      'orca emulator type (<text> [--device <id>] | --text-stdin --device <udid|serial>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'text', 'text-stdin', 'device', 'emulator', 'worktree'],
+    positionalArgs: ['text'],
+    notes: [
+      "Use --text-stdin for a password. Orca keeps the text out of process arguments, Orca's own output and logs, and the clipboard. Screenshots, `orca emulator ax` and live viewers still show whatever the field shows.",
+      '--text-stdin needs the exact UDID or serial of a running device, takes US keyboard text only, and on Android needs a live stream. One trailing newline is dropped.',
+      'Success means the keys were sent, not that a field took them. Check with `orca emulator ax`.'
+    ],
+    examples: ['pass show test-app/login | orca emulator type --text-stdin --device <udid> --json']
   },
   {
     path: ['emulator', 'key'],

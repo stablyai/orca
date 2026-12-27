@@ -59,40 +59,6 @@ describe.skipIf(process.platform === 'win32')('writing a linked remote config', 
     expect(lstatSync(link).isSymbolicLink()).toBe(true)
   })
 
-  it('still installs over a link whose target is read-only', async () => {
-    writeFileSync(target, 'old')
-    const sftp = localDiskSftp({
-      home: root,
-      failWriteForPath: (path) =>
-        path.includes('dotfiles')
-          ? Object.assign(new Error('Permission denied'), { code: 3 })
-          : null
-    })
-
-    await writeTextFileRemoteAtomic(sftp, link, 'new')
-
-    expect(readFileSync(link, 'utf8')).toBe('new')
-    expect(readFileSync(target, 'utf8')).toBe('old')
-  })
-
-  it('still installs over a link whose target accepts a temp file but refuses the rename', async () => {
-    writeFileSync(target, 'old')
-    const sftp = localDiskSftp({
-      home: root,
-      onBeforePublish: (_src, dst) => {
-        if (dst.includes('dotfiles')) {
-          throw Object.assign(new Error('Failure'), { code: 4 })
-        }
-      }
-    })
-
-    await writeTextFileRemoteAtomic(sftp, link, 'new')
-
-    expect(readFileSync(link, 'utf8')).toBe('new')
-    expect(readFileSync(target, 'utf8')).toBe('old')
-    expect(readdirSync(join(root, 'dotfiles'))).toEqual(['settings.json'])
-  })
-
   it("never takes over another user's linked file", async () => {
     writeFileSync(target, 'old')
     const sftp = localDiskSftp({

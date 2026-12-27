@@ -25,7 +25,7 @@ export function readWorkspaceAgentModels(
         )
       }
       // A catalog read with an unresolved folder can return the host account's models.
-      const workspacePath = await ctx.runtime.resolveStructuredAgentCatalogWorkspacePath(
+      const workspacePath = await ctx.runtime.modelCatalogWorkspaceFolder.resolve(
         `id:${params.worktreeId}`
       )
       if (!workspacePath || workspacePath !== path) {

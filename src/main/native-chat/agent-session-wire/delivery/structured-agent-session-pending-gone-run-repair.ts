@@ -1,8 +1,8 @@
 // Host-delivery in-memory scheduler for foreground gone-run turns settled during transient outages.
 import * as relays from '../../../provider-relay/app-provider-relays'
 import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
-import type { AgentSessionJournal as Journal } from '../../agent-session-journal/journal-store'
-import { openAgentSessionJournal } from '../../agent-session-journal/journal-store-factory'
+import type { AgentSessionJournal as Journal } from '../../agent-session-journal/store/journal-store'
+import { openAgentSessionJournal } from '../../agent-session-journal/store/journal-store-factory'
 import {
   attachParamsForRecord,
   journalIdentityFor

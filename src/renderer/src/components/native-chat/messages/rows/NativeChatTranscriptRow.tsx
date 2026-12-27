@@ -1,4 +1,4 @@
-import type { BotChatIdentity } from '../../../bots/use-bot-chat-identity'
+import type { BotChatIdentity } from '../../../bots/chats/use-bot-chat-identity'
 import { memo, useCallback, useContext } from 'react'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { cn } from '@/lib/class-names'
@@ -172,6 +172,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
     // keeps the gap whole, and so does a row whose last part ends a block (`endsBlock`). So
     // does a row the "New" line follows, so the line sits the same full gap below any row.
     <div
+      data-native-chat-turn-key={turnKey}
       className={cn(
         'flex flex-col gap-4',
         slot.continuesTurn &&

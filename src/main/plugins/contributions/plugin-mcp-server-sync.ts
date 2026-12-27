@@ -1,11 +1,11 @@
 // Keeps the host's MCP server list in step with the servers approved plugins add.
 import { stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { botToolsPath } from '../../bots/bot-tools-path'
+import { botToolsPath } from '../../bots/tools/bot-tools-path'
 import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
-import { pluginMcpServerTool } from '../../../shared/plugins/contributions/plugin-mcp-server-contribution'
-import type { PluginChangeEvent } from '../../../shared/plugins/events/plugin-change-event'
-import type { PluginActivationState } from '../../../shared/plugins/approval/plugin-consent-state'
+import { pluginMcpServerTool } from '#shared/plugins/contributions/plugin-mcp-server-contribution'
+import type { PluginChangeEvent } from '#shared/plugins/events/plugin-change-event'
+import type { PluginActivationState } from '#shared/plugins/approval/plugin-consent-state'
 import type { PluginMcpServers } from '../../mcp-servers/mcp-plugin-server-sync'
 import {
   isInvalidDiscoveredPlugin,

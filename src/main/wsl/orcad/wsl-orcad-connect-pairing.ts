@@ -24,9 +24,24 @@ export type WslConnectPairingOptions = WslOrcadConnectDeployOptions & {
   requireVerifiedIdentity?: boolean
 }
 
-/** Update/Force, a fresh pairing or a strict check needs its own connect, never a pending one's. */
+/** Update/Force, a set-aside, a fresh pairing or a strict check needs its own connect, never a pending one's. */
 export function joinsPendingConnect(options: WslConnectPairingOptions): boolean {
-  return !options.intent && !options.freshPairing && !options.requireVerifiedIdentity
+  return (
+    !options.intent &&
+    !options.setAsideLeftovers &&
+    !options.freshPairing &&
+    !options.requireVerifiedIdentity
+  )
+}
+
+/** Null when the user's Connect accepts a replaced distro: that one alone pairs strictly or afresh. */
+export async function distroIdToHold(
+  { recordedDistroId }: Pick<WslOrcadConnectionDependencies, 'recordedDistroId'>,
+  options: WslConnectPairingOptions,
+  environmentId: string
+): Promise<string | null> {
+  const accepted = options.requireVerifiedIdentity || options.freshPairing
+  return accepted ? null : ((await recordedDistroId?.(environmentId)) ?? null)
 }
 
 export async function wslConnectPairing(

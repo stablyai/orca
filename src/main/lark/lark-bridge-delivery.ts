@@ -4,14 +4,10 @@ import type {
   ConnectorContextItem
 } from '../../shared/connectors/connector-cloud-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
-import {
-  LARK_WORKING_STATUS_TEXT,
-  buildNoteCard,
-  buildStatusCard,
-  type LarkCard2
-} from './lark-cards'
+import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
+import { buildNoteCard, buildStatusCard, type LarkCard2 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
-import { isLarkTransientError, LarkApiError } from './lark-http-transport'
+import { isLarkQuotaExceededError, isLarkTransientError, LarkApiError } from './lark-http-transport'
 import { larkMentionNote } from './lark-mentions'
 import {
   larkConversationExternalId,
@@ -20,6 +16,7 @@ import {
 } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router'
+import type { LarkBufferedLine } from './lark-router-types'
 import { isLarkPermanentSendFailure } from './lark-send-permission'
 import type { LarkStateStore } from './lark-state-store'
 
@@ -71,6 +68,22 @@ export function resolveLarkDeliveryTarget(
     : { appId, botName, chatId: parsed.containerId, isGroup: false }
 }
 
+export const larkTeammateItems = (
+  { bot, app, event, teammateContext }: LarkRoutedMessage,
+  lines: readonly LarkBufferedLine[] = teammateContext
+): ConnectorContextItem[] =>
+  lines.map((line) => {
+    const mayAsk = canIncludeLocalGroupAttachments(
+      bot,
+      'lark',
+      app.appId,
+      app.ownerOpenId,
+      event.chatId,
+      line.userId
+    )
+    return localConnectorContextItem(line, mayAsk ? 'member' : null)
+  })
+
 export function buildConnectorAsker(
   routed: LarkRoutedMessage,
   options?: { context?: ConnectorContextItem[]; senderName?: string; note?: string }
@@ -86,9 +99,7 @@ export function buildConnectorAsker(
     ...(routed.event.senderType === 'user' ? {} : { app: true as const }),
     text: routed.text,
     place: { kind: routed.isGroup ? 'channel' : 'direct_message', id: routed.event.chatId },
-    context:
-      options?.context ??
-      routed.teammateContext.map((line) => localConnectorContextItem(line, null)),
+    context: options?.context ?? larkTeammateItems(routed),
     ...(note ? { note } : {})
   }
 }
@@ -165,7 +176,7 @@ export async function deliverLarkMessage(
   msgType: 'interactive' | 'file' | 'image' | 'text',
   content: Record<string, unknown>,
   options: LarkSendOptions = {}
-): Promise<{ messageId: string }> {
+): Promise<{ messageId: string; createTime?: string }> {
   const { replyToMessageId, latestMessageId } = target
   if (!replyToMessageId) {
     return client.sendMessage({
@@ -204,7 +215,6 @@ export async function openLarkGroupThread(
   const provisionalExternalId = larkConversationExternalId(routed.app.appId, initialContainerId)
   const buildInitialCard = (externalId: string) =>
     buildStatusCard({
-      statusText: LARK_WORKING_STATUS_TEXT,
       canStop: true,
       stopValue: { action: 'stop', externalId }
     })
@@ -219,7 +229,13 @@ export async function openLarkGroupThread(
     replyInThreadDisabled,
     routed.app.appId,
     routed.event.chatId
-  )
+  ).catch((error: unknown) => {
+    // The message still starts; its saved answer goes out once the quota pause ends.
+    if (!isLarkQuotaExceededError(error)) {
+      throw error
+    }
+    return { messageId: '', threadId: undefined }
+  })
   const threadId = routed.event.threadId ?? res.threadId ?? routed.event.messageId
   const statusMessageId = res.messageId || undefined
   // Patch the initial card immediately when the platform minted a distinct threadId so Stop matches at t=0.
@@ -247,6 +263,27 @@ export async function deliverLarkCard(
   }
   const sent = await deliverLarkMessage(client, target, 'interactive', card, options)
   return sent.messageId || undefined
+}
+
+/** Best effort: the reaction's id, or null when Lark did not add it. */
+export async function addLarkPickupReaction(
+  client: LarkRestClient,
+  appId: string,
+  messageId: string
+): Promise<string | null> {
+  try {
+    return (await client.addReaction(messageId, 'OnIt')).reactionId || null
+  } catch (error) {
+    // The quota pause logs itself once; every message fails until it ends.
+    if (!isLarkQuotaExceededError(error)) {
+      const cause =
+        error instanceof LarkApiError
+          ? { code: error.code, httpStatus: error.httpStatus }
+          : { error }
+      console.warn('[lark-bridge] pickup reaction failed', { appId, messageId, ...cause })
+    }
+    return null
+  }
 }
 
 export function notifyLarkDispatchFailed(
