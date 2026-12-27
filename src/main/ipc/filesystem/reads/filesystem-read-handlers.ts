@@ -34,6 +34,7 @@ import { readPreviewGrantRange } from '../../../media/preview-grant-range-read'
 import { forgetPreviewRevision } from '../../../media/preview-grant-registry'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { explainRefusedReadDir } from './refused-read-dir-error'
+import { authorizePastStoppedDistro } from './stopped-distro-unchecked-path'
 import {
   assertWslUncPathRunning,
   guardWslUncPathAccess
@@ -77,7 +78,12 @@ export function registerFilesystemReadHandlers(
         return await guardWslUncPathAccess(
           args.dirPath,
           async () => {
-            const dirPath = await resolveLocalListRequestPath(args.dirPath, args.access, store)
+            const dirPath = await authorizePastStoppedDistro(
+              args.dirPath,
+              store,
+              () => resolveLocalListRequestPath(args.dirPath, args.access, store),
+              { userAct: args.wakeWslDistro === true }
+            )
             throwSite = 'readdir'
             const entries = await readdir(windowsFsPath(dirPath), { withFileTypes: true })
             const mapped = await classifyFilesystemDirectoryEntries(
@@ -133,7 +139,12 @@ export function registerFilesystemReadHandlers(
             // A tool image's bytes may still be landing in the store; resolving would miss them.
             await getAgentSessionAttachmentStore()?.whenWritten(args.filePath)
           }
-          const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
+          const filePath = await authorizePastStoppedDistro(
+            args.filePath,
+            store,
+            () => resolveLocalFileRequestPath(args.filePath, args.access, store),
+            { userAct: args.wakeWslDistro === true }
+          )
           const media = await readLocalFilePreview(event, args, store, {
             documents: args.rangePreview === true
           })

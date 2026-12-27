@@ -1,18 +1,15 @@
-import { sourceRefsForTarget } from '../../../shared/git/branches/git-branch-cleanup-fetch'
+import { sourceRefsForTarget } from '#shared/git/branches/git-branch-cleanup-fetch'
 import {
   getConfiguredBranchRemoteUpstream,
   getGitConfigValue,
   remoteTrackingRefExists
-} from '../../../shared/git/remotes/git-configured-branch-target'
-import type { GitCommandRunner } from '../../../shared/git/remotes/git-effective-upstream'
-import {
-  isNoUpstreamError,
-  isUnmappedUpstreamError
-} from '../../../shared/git/remotes/git-remote-error'
-import { resolveGitDefaultPushRemote } from '../../../shared/git/remotes/preferred-git-remote'
-import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
-import { isMissingRemoteRefGitError } from '../../../shared/git/refs/git-missing-remote-ref'
-import type { GitPushTarget } from '../../../shared/worktree/types'
+} from '#shared/git/remotes/git-configured-branch-target'
+import type { GitCommandRunner } from '#shared/git/remotes/git-effective-upstream'
+import { isNoUpstreamError, isUnmappedUpstreamError } from '#shared/git/remotes/git-remote-error'
+import { resolveGitDefaultPushRemote } from '#shared/git/remotes/preferred-git-remote'
+import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
+import { isMissingRemoteRefGitError } from '#shared/git/refs/git-missing-remote-ref'
+import type { GitPushTarget } from '#shared/worktree/types'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import {
   gitOptionsForWorktree,

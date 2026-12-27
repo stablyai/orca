@@ -331,7 +331,14 @@
       "savedUnderAnotherPath": "This folder is already a project here as {{path}}, which can't move to the {{distro}} host yet. Remove that project, then add the folder again to move it.",
       "existingTitle": "Add on the {{distro}} host (recommended)",
       "existingWhy": "{{distro}} already runs as a host, so Git, files and terminals run natively in Linux instead of across the Windows file share.",
-      "existingAccept": "Add on host"
+      "existingAccept": "Add on host",
+      "foldersNotAdded_one": "{{count}} WSL folder wasn't added",
+      "foldersNotAdded_other": "{{count}} WSL folders weren't added",
+      "foldersNotAddedWhy": "Add them one at a time. Orca then offers the host for each.",
+      "hostOnlyExistingTitle": "Add this folder on the {{distro}} host",
+      "hostOnlyExistingWhy": "Orca no longer opens WSL folders from Windows.",
+      "hostOnlyTitle": "Run {{distro}} as a host to add this folder",
+      "hostOnlyWhy": "Orca no longer opens WSL folders from Windows. On a host, Git, files and terminals run in Linux."
     },
     "hiddenProjects": {
       "hidden": "{{name}} hidden",
@@ -1090,7 +1097,9 @@
       "waitingTitle": "Unsaved text from {{project}} is waiting for {{host}}",
       "opensWhenBack": "It opens by itself once {{host}} is back.",
       "openHere": "Open here",
-      "openHereFailed": "Some files couldn't be opened here. The text is still kept."
+      "openHereFailed": "Some files couldn't be opened here. The text is still kept.",
+      "keptTitle": "{{workspace}} isn't listed right now",
+      "keptUntilListed": "Your unsaved text in {{files}} is kept and comes back when it is listed again."
     },
     "richMarkdown": {
       "tooLarge": "File is larger than the {{limit}} rich editing limit. Showing source mode instead.",
@@ -4420,7 +4429,7 @@
         "wslDefault": "WSL default"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Failed to wake ephemeral VM workspace"
+        "wakeEphemeralVmFailed": "Couldn't wake the VM"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Failed to register the recipe-created project root on the runtime.",
@@ -4571,6 +4580,7 @@
         "unknownMany": "Couldn't upload these files."
       },
       "dropSkipReason": {
+        "folder": "Folders cannot be uploaded. Attach the files in them instead.",
         "missing": "No longer at its original path.",
         "symlink": "Symbolic links cannot be attached.",
         "permissionDenied": "Permission denied.",
@@ -9745,7 +9755,7 @@
           "checksStatus": "Checks: {{status}}"
         },
         "WorktreeCardPorts": {
-          "3240f320d7": "Live Ports",
+          "3240f320d7": "Live ports",
           "2f854442ff": "Stop Process",
           "c8067a829a": "Copy {{value0}}",
           "33bc7d7495": "Open in Browser",
@@ -16032,6 +16042,7 @@
           "unsavedEditsAfterRestart": "Your unsaved edits in the moved projects will appear after you restart Orca.",
           "launchSessionEnded": "Terminals on this Mac may have lost local network access because the SSH session that started this host’s Orca server ended. Restart Orca’s server to restore it.",
           "behindRolledBack": "Runs an older version of Orca’s server than this app; the last update was rolled back. Use Update server to try again.",
+          "behindStartFailed": "Runs an older version of Orca’s server than this app; the new one failed to start twice. Use Update server to try again.",
           "behindNoTemplate": "Runs a version of Orca’s server this app can’t update; this build has no server for this host.",
           "behindMigrating": "Runs Orca’s server, which updates after its project move finishes.",
           "behindCheckFailed": "Runs Orca’s server; Orca couldn’t check whether it is behind this app.",
@@ -17363,7 +17374,6 @@
             "476b77745b": "Change Base Ref",
             "ed34038d0d": "Refresh branch compare",
             "a9bf7c171a": "Commit Failed",
-            "011f9713fc": "Commit blocked",
             "cc199ccc5f": "More commit and remote actions",
             "4d6e1fd7f3": "More actions",
             "37a81f29ad": "Generating commit message. Click to stop.",
@@ -17517,14 +17527,11 @@
               "9e5ccd00aa": "Push failure context unavailable",
               "054ead86b1": "Fix Push Failure With AI",
               "15b7f210d7": "Choose the agent and edit the full command input before launch.",
-              "011f9713fc": "Push blocked",
               "60bd988f0b": "AI Fix",
               "03d238218c": "Details",
               "a9bf7c171a": "Push Failed",
               "834cb3f23d": "Fix with AI",
-              "783a808870": "Close",
-              "kindLint": "Lint",
-              "kindHook": "Hook"
+              "783a808870": "Close"
             },
             "97e7124eac": "Could not refresh Source Control. Try again.",
             "b8c2e1a904": "{{value0}} → {{value1}}",
@@ -23574,7 +23581,7 @@
       },
       "notices": {
         "automaticSwitchMoved": "Moved to {{account}}",
-        "automaticSwitchOnwardMoved": "{{from}} isn't signed in. Switched to {{to}}",
+        "automaticSwitchOnwardMoved": "{{from}} is signed out. Switched to {{to}}",
         "contextCleared": "Context cleared",
         "compaction": "Context compacted",
         "idleCompaction": "Context compacted while idle",
@@ -23758,6 +23765,7 @@
         "permissionAsk": "Ask for approval",
         "permissionAskDescription": "Asks before edits and commands your settings don't allow",
         "permissionAskSharedDescription": "Asks before edits or commands it isn't already allowed to make",
+        "permissionAskMiniMaxDescription": "Edits project files without asking; asks before other edits and riskier commands",
         "permissionAcceptEdits": "Accept edits",
         "permissionAcceptEditsDescription": "Approves file edits and file commands; asks for the rest",
         "permissionAcceptEditsAntigravityDescription": "Approves file edits; asks for the rest",
@@ -24062,6 +24070,7 @@
         "copied": "Copied",
         "copy": "Copy message"
       },
+      "scrollMessageToTop": "Scroll this message to top",
       "loadingEarlier": "Loading…",
       "loadEarlier": "Load earlier messages",
       "loadEarlierFailed": "Couldn't load earlier messages.",
@@ -24735,7 +24744,8 @@
         "orcaOrchestration": "Run work in separate Orca worker agents and get their results back. Use when the user invokes /orchestration, asks for Orca workers or supervision (monitor, task DAGs, ask/reply, decision gates), or asks to split, parallelize or fan out code changes across agents, worktrees or branches; use Orca workers for those. Also use when the work needs a different agent (such as Codex from Claude) or its own Orca workspace: \"Have Codex (or Claude) review this and report back\" means an Orca worker of that agent. Also use when you are a dispatched worker (a prompt with Task and Dispatch IDs: ask, worker_done). Unless the user asks for Orca workers or a named agent, searches, reads and research in your workspace stay with your own subagents, even in parallel. Use `orca-cli` to hand work off with nothing expected back (\"hand off\", \"handover\", \"give this to another agent\", \"another worktree\"), and for terminal control, shell commands, worktree management, and reading or waiting on terminals."
       },
       "transcript": {
-        "imageFallback": "Image"
+        "imageFallback": "Image",
+        "viewedFile": "Viewed {{name}}"
       },
       "commandMarker": {
         "ran": "Ran {{command}}"
@@ -25386,10 +25396,10 @@
         "signedInNextAccount": "Signed in. Your next message uses {{nextAccount}}.",
         "notSent": "Not sent: {{agent}} isn't signed in.",
         "notSignedIn": "{{agent}} isn't signed in.",
-        "notSignedInOnAccount": "{{agent}} isn't signed in on {{account}}.",
-        "notSignedInNextAccount": "{{agent}} isn't signed in on {{account}}. Your next message uses {{nextAccount}}.",
+        "notSignedInOnAccount": "{{account}} is signed out.",
+        "notSignedInNextAccount": "{{account}} is signed out. Your next message uses {{nextAccount}}.",
         "notSignedInOnHost": "{{agent}} isn't signed in on {{host}}.",
-        "switchedAccountNotSignedIn": "Orca switched this chat to {{account}}, which isn't signed in.",
+        "switchedAccountNotSignedIn": "Orca switched this chat to {{account}}, which is signed out.",
         "opensAntigravitySettings": "Opens Settings → Accounts → Antigravity",
         "signIn": "Sign in",
         "signsInClaudeAccount": "Signs in this Claude account",
@@ -25631,14 +25641,15 @@
         "loading": "Loading attachment…"
       },
       "notes": {
-        "add": "Add",
+        "saveNote": "Save note",
+        "keep": "Keep",
+        "discardAll": "Discard your notes?",
         "addNote": "Add note",
         "annotate": "Annotate",
         "annotateUnavailable": "Notes can’t be drawn on this image.",
         "atTime": "at {{time}}",
         "clear": "Clear",
         "close": "Close",
-        "closeEditor": "Close editor",
         "controls": "Image controls",
         "copied": "Copied as PNG",
         "copy": "Copy image",
@@ -28588,7 +28599,7 @@
       "historyCannotMove": "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one.",
       "staysOnProfile": "This chat stays on {{from}}. New chats use {{to}}.",
       "onwardMoved": "{{from}} isn't signed in. Switched to {{to}}.",
-      "onwardStopped": "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue."
+      "onwardStopped": "{{from}} is signed out, and no other {{agent}} account is ready. Sign in to {{from}} to continue."
     },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",
@@ -29699,7 +29710,8 @@
       "recordsUnreadable": "Orca could not read this repository’s worktree records at {{path}}. Check that the folder is reachable, then choose Repair again.",
       "partial": "Some worktree links were repaired, but these weren’t: {{paths}}. Choose Repair again.",
       "done": "Worktree links repaired.",
-      "failed": "Orca couldn’t repair these worktrees. Nothing was deleted. Check them with git worktree list, then try again."
+      "failed": "Orca couldn’t repair these worktrees. Nothing was deleted. Check them with git worktree list, then try again.",
+      "skipped": "Repair left these alone, because they are inside WSL: {{paths}}"
     },
     "title": "Move projects to the {{distro}} host",
     "loading": "Checking the projects in {{distro}}…",
@@ -30000,7 +30012,9 @@
       "folderDriveNoPathWhy": "Orca no longer opens Windows-drive folders through WSL, and these have no Windows drive path Orca can open. You can remove these folder workspaces from Orca. Your files stay where they are.",
       "wsl1CannotMove": "{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then open this menu again to see how to use this project on its host, or remove it from Orca.",
       "cannotMoveWhy": "Orca no longer opens WSL projects from Windows, and this one can’t move to the {{distro}} host as it is. See why and what you can do, or remove it from Orca. Your files stay where they are.",
-      "triesFailed": "The last tries to move projects to the {{distro}} host didn't work."
+      "triesFailed": "The last tries to move projects to the {{distro}} host didn't work.",
+      "moveToDrive": "Move to your Windows drive…",
+      "workspaceMoveInSettings": "Orca no longer opens folders inside WSL from Windows. To keep using this workspace, move it to your Windows drive in the project’s settings, under “Project runtime”. You can also open the folder in a WSL terminal, or remove it from Orca (its files stay in WSL)."
     },
     "keptEdits": {
       "answerNotSaved": "Orca couldn't save your choice, so this notice stays. Try again.",
@@ -30587,6 +30601,8 @@
     "project": {
       "title": "Run {{name}} on Windows",
       "why": "{{name}} is on a Windows drive but runs in {{distro}}. Orca is ending support for that, so run it on Windows instead (recommended). Agents may need you to sign in again on Windows.",
+      "whyMixed": "Orca already runs Git for {{name}} on Windows, but starts its agents and terminals in {{distro}}. Orca is ending support for this mix. Run them on Windows too (recommended), or clone the project into {{distro}} to keep them there. You may need to sign in to your agents again on Windows.",
+      "ownTerminal": "You can still open a {{distro}} terminal yourself.",
       "cloneOffer": "To keep working in {{distro}}, clone the repository into it instead. Uncommitted work is not copied over.",
       "cloneLater": "To keep working in {{distro}}, add it as a WSL host in Settings and clone the repository there. Uncommitted work is not copied over.",
       "review": "New terminals and agents in {{name}} start on Windows. Its tabs and workspaces stay, but chats started in WSL can’t be resumed on Windows.",
@@ -30597,7 +30613,10 @@
       "lineEndingsFailed": "Orca could not set core.autocrlf in this repo.",
       "otherDistro": "A workspace of {{name}} is inside {{otherDistro}}. Its terminals keep starting in {{otherDistro}} whichever you choose.",
       "wslFolder": "Part of {{name}} is inside {{distro}}, so it can’t switch to Windows as a whole. Clone its Windows-drive repository into {{distro}}, or remove the WSL folder from the project first.",
-      "repairOneWay": "Repair can’t be undone: those workspaces then work only with Git for Windows."
+      "repairOneWay": "Repair can’t be undone: those workspaces then work only with Git for Windows.",
+      "moveFirst": "These workspaces are inside {{distro}}. Move them to Windows in the project’s settings first: {{paths}}",
+      "openSettings": "Open project settings",
+      "movePaused": "These workspaces are inside {{distro}} and have to move to Windows first. Moving workspaces out of WSL is paused for now: {{paths}}"
     }
   },
   "wslHostWindowsDriveFolder": {
@@ -32854,7 +32873,6 @@
       "whoAnswers": "Who replies by default",
       "peerAsked": "{{from}} asked {{to}}",
       "peerTold": "{{from}} told {{to}}",
-      "peerFollowedUp": "{{bot}} followed up",
       "peerReadItems": "{{bot}} read an update to its items",
       "handoffsPaused": "Paused after {{count}} hand-offs. Reply to continue.",
       "peerReplyRead": "{{reader}} read {{peer}}'s reply",
@@ -35663,7 +35681,6 @@
       "saveFailed": "Could not save pins on this device.",
       "removed": "{{name}} unpinned",
       "position": "{{name}}, {{at}} of {{count}}",
-      "also": "Also pinned:",
       "last": "Last pending decision"
     },
     "folders": {
@@ -36796,5 +36813,129 @@
   "resetUndo": {
     "message": "{{setting}} reset to default",
     "undo": "Undo"
+  },
+  "wslDriveWorktreeMove": {
+    "filesAndMore": "{{names}} and {{more}} more",
+    "card": {
+      "text": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them.",
+      "togetherOnly": "All of them have to move together, and these can’t yet:",
+      "move": "Move to Windows…",
+      "checkAgain": "Check again",
+      "distroStopped": "{{distro}} isn’t running, so Orca can’t check the workspaces this project has in it.",
+      "distroUnknown": "Orca can’t tell whether {{distro}} is running, so it didn’t check the workspaces this project has in it.",
+      "recordsUnreadable": "Orca couldn’t read this repository’s worktree records, so it can’t move anything.",
+      "text_one": "One workspace of this project is inside {{distro}}, where Git for Windows can’t use it. Orca can recreate it on your Windows drive and switch this project to Git for Windows. The old folder stays on disk; Orca deletes nothing in it.",
+      "text_other": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them.",
+      "notYet": "It can’t move yet:",
+      "gitTooOld": "This project has workspaces inside its WSL distro. To move them to your Windows drive, Orca needs Git for Windows 2.33 or later, and this computer has {{version}}. Update Git for Windows, then check again.",
+      "onWindowsGit_one": "One workspace of this project is inside {{distro}}, where Git for Windows can’t use it. Orca can recreate it on your Windows drive. The old folder stays on disk; Orca deletes nothing in it.",
+      "onWindowsGit_other": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive. The old folders stay on disk; Orca deletes nothing in them.",
+      "driveBlocked": "Git for Windows can’t take over these workspaces on your Windows drive yet, so nothing can move:",
+      "onDrive": "These workspaces are already on your Windows drive. They switch to Git for Windows with the move: {{paths}}"
+    },
+    "failed": "Orca could not move these workspaces.",
+    "confirm": {
+      "title": "Move {{count}} workspaces to Windows?",
+      "what": "Orca recreates these workspaces in the new folders, switches this project to Git for Windows and then restarts.",
+      "noBranch": "No branch, at {{commit}}",
+      "from": "From: {{path}}",
+      "to": "To: {{path}}",
+      "ignoredFiles": "These ignored files are not copied and exist only in the old folder:",
+      "together": "They move together: if one can’t be recreated, all go back to their old folders and the project stays on WSL Git.",
+      "oldFolders": "The old folders stay in {{distro}}, and Orca deletes nothing in them. The branches are then checked out in the new folders only.",
+      "terminals": "Terminals in these workspaces close, and anything running in them stops. Their tabs reopen in the new folders.",
+      "wslGit": "Git in WSL terminals can’t use the new folders.",
+      "nested": "These checkouts are inside an old folder and stay there: {{paths}}",
+      "closedChats": "{{count}} closed chats stay in the history, but you may not be able to continue them in the new folder: {{names}}",
+      "chatsUnreadable": "Orca couldn’t read all saved chats. Closed chats stay in the history, but you may not be able to continue them in the new folder.",
+      "unsettled": "Git stopped halfway. Orca restarts and then finishes the move or puts all workspaces back.",
+      "move": "Move and restart",
+      "moving": "Moving…",
+      "restarting": "Restarting…",
+      "title_one": "Move one workspace to Windows?",
+      "title_other": "Move {{count}} workspaces to Windows?",
+      "closedChats_one": "One closed chat stays in the history, but you may not be able to continue it in the new folder: {{names}}",
+      "closedChats_other": "{{count}} closed chats stay in the history, but you may not be able to continue them in the new folder: {{names}}",
+      "whatOnWindowsGit": "Orca recreates these workspaces in the new folders and then restarts.",
+      "togetherOnWindowsGit": "They move together: if one can’t be recreated, all go back to their old folders.",
+      "onDrive": "These workspaces stay where they are and switch to Git for Windows: {{paths}}. Git in WSL terminals keeps working only in those on the same drive as the project."
+    },
+    "notice": {
+      "copied": "Path copied",
+      "copyFailed": "Could not copy the path",
+      "moved": "{{count}} workspaces are now on your Windows drive, and this project uses Git for Windows.",
+      "oldFolders": "The old folders are still in {{distro}}. The branches are now checked out in the new folders only.",
+      "ignoredFilesEnv": "Some ignored files exist only in the old folders. Copy the ones you need, such as .env.",
+      "ignoredFiles": "Some ignored files exist only in the old folders. Copy the ones you need.",
+      "onlyThere": "Only in the old folder:",
+      "copyOldPath": "Copy old path",
+      "dismiss": "Dismiss",
+      "moved_one": "One workspace is now on your Windows drive, and this project uses Git for Windows.",
+      "moved_other": "{{count}} workspaces are now on your Windows drive, and this project uses Git for Windows."
+    },
+    "blocker": {
+      "uncommittedChanges": "Has uncommitted changes. Commit or stash them first.",
+      "operationInProgress": "A {{operation}} is in progress. Finish or cancel it first.",
+      "hiddenChanges": "Git is told to ignore changes to {{path}}, so Orca can’t tell whether it changed.",
+      "unsavedCommits": "Its latest commit is on no branch. Create a branch for it first.",
+      "noCommit": "Has no commit yet.",
+      "locked": "Locked with git worktree lock. Unlock it first.",
+      "worktreeInside": "Another workspace is inside its folder: {{path}}.",
+      "folderMissing": "Its folder is gone.",
+      "folderUnreadable": "Orca couldn’t read its folder.",
+      "otherRepo": "Its folder belongs to another repository.",
+      "submodules": "Uses submodules, which Orca can’t move yet. Remove this workspace to go on.",
+      "lfs": "Uses Git LFS, which Orca can’t move yet. Remove this workspace to go on.",
+      "contentFilter": "Uses a Git content filter, which Orca can’t move yet. Remove this workspace to go on.",
+      "sparseCheckout": "Uses sparse checkout, which Orca can’t move yet. Remove this workspace to go on.",
+      "worktreeConfig": "Has its own Git settings, which Orca can’t move yet. Remove this workspace to go on.",
+      "nameNotAllowed": "Windows doesn’t allow this file name: {{path}}.",
+      "namesDifferByCase": "Windows can’t keep both {{first}} and {{second}}: only upper and lower case differ.",
+      "symlinks": "Git for Windows can’t create symbolic links on this computer: {{path}}.",
+      "executableFile": "{{path}} is marked executable. Windows can’t keep that, so Git would show it as changed. To move it anyway, turn off core.fileMode in this repository, then check again.",
+      "pathTooLong": "The new path would be too long for Windows: {{path}}.",
+      "targetNotOnDrive": "New workspaces of this project don’t go to a Windows drive. Change the folder in project settings first.",
+      "noFreeFolder": "Orca found no free folder name for it.",
+      "checkFailed": "Orca couldn’t finish checking it."
+    },
+    "closeChatsFirst": "Close these chats first: {{names}}.",
+    "untitledChat": "Untitled chat",
+    "result": {
+      "changed": "Something changed since the check, so nothing was moved.",
+      "agentOpen": "An agent is running or asleep in one of these workspaces. Close it first.",
+      "pauseFailed": "Orca couldn’t close the terminals, so nothing was moved.",
+      "savedDataConflict": "Orca has different saved data for the old and the new folder of {{path}}, so nothing was moved.",
+      "movePending": "An earlier move finishes when Orca restarts.",
+      "gitTooOld": "This Git for Windows is too old to move workspaces. Update it to 2.33 or later.",
+      "incomplete": "Git recreated {{path}}, but its files differ from the commit.",
+      "gitRefused": "Git couldn’t recreate {{path}}. Git’s message: {{detail}}",
+      "changedOne": "{{path}} changed since the check.",
+      "nothingMoved": "Nothing was moved.",
+      "wentBack": "No workspace was moved; the project stays on WSL Git.",
+      "closeChatsIn": "Close these chats in {{folders}} first: {{names}}.",
+      "agentOpenIn": "An agent is running or asleep in {{folders}}. Close it first.",
+      "noneMoved": "No workspace was moved."
+    },
+    "left": {
+      "branch": "Orca took the move back, but couldn’t give {{branch}} back to {{path}} because a folder was changed meanwhile. The project stays on WSL Git.",
+      "noBranch": "Orca couldn’t take the move of {{path}} back completely because a folder was changed meanwhile. The project stays on WSL Git.",
+      "newFolder": "The new folder is still there: {{path}}. To remove it, first commit or copy what you need from it, then run “git worktree remove” with Git for Windows.",
+      "newFolderGone": "No new folder is left at {{path}}.",
+      "switchBack": "To go on with {{branch}} in the old folder, run “git switch {{branch}}” there once no other folder uses it.",
+      "branchOnWindowsGit": "Orca took the move back, but couldn’t give {{branch}} back to {{path}} because a folder was changed meanwhile.",
+      "noBranchOnWindowsGit": "Orca couldn’t take the move of {{path}} back completely because a folder was changed meanwhile."
+    },
+    "first": {
+      "distroMissing": "Orca can’t find {{distro}}, so it can’t move these workspaces: {{paths}}. Make {{distro}} available again. If it is gone for good, set “Project runtime” above to Windows.",
+      "paused": "Moving workspaces out of WSL is paused for now. Nothing was changed: {{paths}}",
+      "text": "These workspaces are inside {{distro}}, where Git for Windows can’t use them: {{paths}}",
+      "check": "Check if they can move"
+    },
+    "unknown": {
+      "folder": "New workspaces for this project are set to go inside WSL. First choose a folder on a Windows drive under “Worktree location”.",
+      "gitMissing": "Git for Windows is not installed. Install it from git-scm.com, then check again.",
+      "recordsUnreadable": "Orca couldn’t read this repository’s worktree records at {{path}}. Make sure the folder is reachable, then check again.",
+      "failed": "Orca couldn’t check whether this project has workspaces inside WSL."
+    }
   }
 }
