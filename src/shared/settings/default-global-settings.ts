@@ -239,6 +239,7 @@ export function buildDefaultSettings(args: {
     skipDeleteChatConfirm: false,
     skipCodexRateLimitResetConfirm: false,
     skipClaudeRateLimitResetConfirm: false,
+    suppressExpensiveModelSwitchWarning: false,
     defaultTaskViewPreset: 'all',
     defaultTaskSource: 'github',
     visibleTaskProviders: [...TASK_PROVIDERS],

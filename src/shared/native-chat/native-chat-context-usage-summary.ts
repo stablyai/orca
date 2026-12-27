@@ -1,4 +1,5 @@
 import type { AgentSessionCompactionTokens } from '../agent-session/conversation-context/agent-session-compaction'
+import type { AgentSessionLiveSpend } from '../agent-session/conversation-context/agent-session-context-usage'
 import type { StructuredAgentContextUsage } from '../agent-session/conversation-context/structured-agent-session-context-usage'
 
 /** Reduce provider context breakdowns to the rows shown by the composer ring. */
@@ -16,6 +17,8 @@ export type NativeChatContextUsageSummary = {
     percentage: number
     deferred?: true
   }[]
+  sessionSpend?: AgentSessionLiveSpend
+  spendOnly?: true
 }
 
 /** Past this the window is nearly spent, so the ring turns red to say so. */
@@ -64,7 +67,9 @@ export function summarizeContextUsage(
         percentage: rowPercentage(row.tokens, usage.windowTokens),
         ...(row.deferred === true ? { deferred: true as const } : {})
       }))
-      .sort((left, right) => right.tokens - left.tokens)
+      .sort((left, right) => right.tokens - left.tokens),
+    ...(usage.sessionSpend ? { sessionSpend: usage.sessionSpend } : {}),
+    ...(usage.spendOnly ? { spendOnly: true as const } : {})
   }
 }
 

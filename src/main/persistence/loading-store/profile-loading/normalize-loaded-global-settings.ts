@@ -202,6 +202,8 @@ export function normalizeLoadedGlobalSettings(
     mobilePairingCustomAddresses,
     machineName: normalizeMachineName(parsed.settings?.machineName),
     minimizeToTrayOnClose: parsed.settings?.minimizeToTrayOnClose === true,
+    suppressExpensiveModelSwitchWarning:
+      parsed.settings?.suppressExpensiveModelSwitchWarning === true,
     // Default-on values round-trip off-platform; macOS consumers gate the actual effect.
     showMenuBarIcon: parsed.settings?.showMenuBarIcon !== false,
     linuxTilingWindowMode: parsed.settings?.linuxTilingWindowMode === true,

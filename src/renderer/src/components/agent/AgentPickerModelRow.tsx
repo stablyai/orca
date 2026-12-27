@@ -10,6 +10,7 @@ export function AgentPickerModelRow({
   value,
   label,
   detail,
+  costFlag,
   legacy,
   current,
   disabled,
@@ -19,6 +20,8 @@ export function AgentPickerModelRow({
   label: string
   /** Tells apart rows that share a name (one model from two providers). */
   detail?: string
+  /** Flags high-tier or cold-cache switch cost when the current prompt is large. */
+  costFlag?: { label: string; tone: 'warning' | 'muted' } | null
   /** Marks a searched legacy model row with the shared Legacy tag. */
   legacy?: boolean
   current: boolean
@@ -50,6 +53,18 @@ export function AgentPickerModelRow({
           </span>
         ) : null}
       </span>
+      {costFlag ? (
+        <span
+          data-model-cost-flag=""
+          className={
+            costFlag.tone === 'warning'
+              ? 'shrink-0 tabular-nums text-2xs text-chat-warning'
+              : 'shrink-0 tabular-nums text-2xs text-muted-foreground'
+          }
+        >
+          {costFlag.label}
+        </span>
+      ) : null}
       {legacy ? (
         <span
           data-legacy-tag=""

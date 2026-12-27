@@ -43,16 +43,9 @@ import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contr
 import { acpNoModelSelected } from '../../turns/acp-model-command'
 import { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
 import * as cursorSync from '../../options/acp-resume-cursor-sync'
-import {
-  acpDeferredPermissionHooks,
-  deferAcpPermissionMode
-} from '../../options/acp-deferred-permission-mode'
+import * as modes from '../../options/acp-deferred-permission-mode'
 import { createAcpReadingControl } from '../acp-session-lane-slot'
-import {
-  acpKeepsSessionAfterLoss,
-  assertAcpStartingSession,
-  type AcpStructuredChild
-} from '../children/acp-structured-child'
+import * as childState from '../children/acp-structured-child'
 
 type AcpHandshakeInput = {
   acquire: StructuredAgentSessionAcquireInput
@@ -65,7 +58,7 @@ type AcpHandshakeInput = {
   connection: AcpStructuredConnection
   options: AcpStructuredOptions
   prompts: AcpStructuredPrompts
-  child: AcpStructuredChild
+  child: childState.AcpStructuredChild
   abandoned: () => boolean
   lanes: {
     create: (providerSessionId: string, attaching?: boolean) => AcpStructuredLane
@@ -90,7 +83,7 @@ export async function initializeAcpStructuredSession(
   const sessionId = acquire.identity.sessionId
   const now = deps.now ?? Date.now
   const launchedAtMs = now()
-  const assertStarting = () => assertAcpStartingSession(child, input.abandoned)
+  const assertStarting = () => childState.assertAcpStartingSession(child, input.abandoned)
   const agentName = acpAgentName(spec.agent)
   assertStarting()
   const initialized = await connection.initialize()
@@ -171,12 +164,16 @@ export async function initializeAcpStructuredSession(
     return openAcpSessionReportingMcpServers(input, initialized, openCwd, open)
   }
   if (resume && !takeover) {
+    const savedSpend = await acquire.events?.readSessionSpend?.().catch(() => null)
+    assertStarting()
     const reopenIn = (cwd: string) =>
       retryAcpRequest(
         async () => {
           liveLane?.dispose()
           input.lanes.clear()
           const attaching = input.lanes.create(resume.sessionId, true)
+          // Only a fresh launch starts at zero. Older resumed sessions may predate spend tracking.
+          attaching.translator.context?.restoreSpend(savedSpend ?? null)
           liveLane = attaching
           const opened = await startSession(cwd, true, resume.sessionId)
           assertStarting()
@@ -293,14 +290,14 @@ export async function initializeAcpStructuredSession(
     now,
     settle: onSettled,
     sessionLost: input.onSessionLost,
-    keepSessionAfterLoss: (error) => acpKeepsSessionAfterLoss(child, error),
+    keepSessionAfterLoss: (error) => childState.acpKeepsSessionAfterLoss(child, error),
     cancelGraceMs: deps.stopGraceMs,
     onCancelTimeout: input.onCancelTimeout,
     modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
   })
   void settleAcpSteering(child, asked, deps.onEvent)
   if (deferred !== undefined) {
-    deferAcpPermissionMode(child, deferred, acpDeferredPermissionHooks(child, deps))
+    modes.deferAcpPermissionMode(child, deferred, modes.acpDeferredPermissionHooks(child, deps))
   }
   if (takeover && resume) {
     input.poisoned?.clear(resume.sessionId)
