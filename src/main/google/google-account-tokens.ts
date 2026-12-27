@@ -8,6 +8,7 @@ import {
   type HostOAuthRefusal
 } from '../host-oauth/host-oauth-refresh'
 import {
+  READ_ONLY_GMAIL_RECONNECT,
   readGoogleAccount,
   saveGoogleAccount,
   type GoogleAccountRecord
@@ -66,13 +67,7 @@ function refreshedGoogleAccount(
   const grantedScopes = refreshed.scope?.split(' ') ?? record.grantedScopes
   const readOnly = record.choices?.includes('gmail-readonly')
   if (readOnly && hasGmailWriteScope(grantedScopes)) {
-    return {
-      ...record,
-      status: 'reconnect',
-      reason: 'Google returned broader Gmail access. Reconnect to allow only read-only access.',
-      accessToken: null,
-      refreshToken: null
-    }
+    return { ...record, ...READ_ONLY_GMAIL_RECONNECT }
   }
   const next: GoogleAccountRecord = {
     ...record,

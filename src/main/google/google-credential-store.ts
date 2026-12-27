@@ -15,8 +15,10 @@ import {
   GOOGLE_SERVICE_CHOICES,
   GOOGLE_SERVICES,
   googleChoices,
-  grantedGoogleChoices
+  grantedGoogleChoices,
+  hasGmailWriteScope
 } from '#shared/google/google-scopes'
+import { GOOGLE_HOST_COPY } from '#shared/host-copy/google-host-copy'
 import {
   CredentialDecryptionError,
   readStoredCredentialToken,
@@ -33,6 +35,13 @@ const ServiceReadinessSchema = lazyZodSchema(() =>
     enableUrl: z.string().optional()
   })
 )
+
+export const READ_ONLY_GMAIL_RECONNECT = {
+  status: 'reconnect',
+  reason: GOOGLE_HOST_COPY.googleReadOnlyGrantTooBroad,
+  accessToken: null,
+  refreshToken: null
+} as const
 
 export const GoogleAccountRecordSchema = lazyZodSchema(() =>
   z
@@ -69,14 +78,19 @@ export const GoogleAccountRecordSchema = lazyZodSchema(() =>
     .transform(({ gmailReadOnly, ...record }) => {
       const choices = record.choices
       const inferred = grantedGoogleChoices(record.grantedScopes)
-      if (
-        !choices?.includes('gmail') &&
-        !choices?.includes('gmail-readonly') &&
-        (gmailReadOnly || inferred.includes('gmail-readonly'))
-      ) {
-        return { ...record, choices: googleChoices(['gmail-readonly', ...(choices ?? inferred)]) }
+      const readOnly =
+        gmailReadOnly ||
+        choices?.includes('gmail-readonly') ||
+        (!choices?.includes('gmail') && inferred.includes('gmail-readonly'))
+      if (!readOnly) {
+        return record
       }
-      return record
+      // An older host may have renewed the token without checking its Gmail access.
+      return {
+        ...record,
+        choices: googleChoices(['gmail-readonly', ...(choices ?? inferred)]),
+        ...(hasGmailWriteScope(record.grantedScopes) ? READ_ONLY_GMAIL_RECONNECT : {})
+      }
     })
 )
 

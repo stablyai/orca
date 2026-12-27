@@ -12,7 +12,8 @@ vi.mock('node:os', async (actual) => ({
 }))
 
 const { readGoogleAccount, saveGoogleAccount } = await import('./google-credential-store')
-const { refreshGoogleAccount } = await import('./google-account-tokens')
+const { googleAccessToken, GoogleAccountUnavailableError, refreshGoogleAccount } =
+  await import('./google-account-tokens')
 const { GoogleConnect } = await import('./google-connect')
 
 const NOW = 1_800_000_000_000
@@ -46,6 +47,26 @@ afterEach(() => {
 })
 
 describe('a Google account whose access ended', () => {
+  it('never serves a still-fresh token with send access as recovered read-only Gmail', async () => {
+    await saveGoogleAccount({
+      ...OLD_RECORD,
+      choices: [],
+      grantedScopes: [
+        'https://www.googleapis.com/auth/gmail.readonly',
+        'https://www.googleapis.com/auth/gmail.send'
+      ]
+    })
+    await expect(
+      googleAccessToken(EMAIL, { now: () => NOW, http: async () => json(503, {}) })
+    ).rejects.toBeInstanceOf(GoogleAccountUnavailableError)
+    expect(await readGoogleAccount(EMAIL)).toMatchObject({
+      status: 'reconnect',
+      accessToken: null,
+      refreshToken: null,
+      choices: ['gmail-readonly']
+    })
+  })
+
   it('discards a refreshed token with broader Gmail access than the read-only connection', async () => {
     await saveGoogleAccount({
       ...OLD_RECORD,
