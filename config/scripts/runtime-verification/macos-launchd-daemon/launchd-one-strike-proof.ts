@@ -1,5 +1,5 @@
 // A JIT binary that fails once must stay off for that app version, through the real switch, download and breaker.
-import { writeFileSync } from 'node:fs'
+import { readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { hasBunAotDisabledAfterFailureMarker } from '../../../../src/main/bun-runtime/bun-aot-runtime-boot'
@@ -11,6 +11,8 @@ import {
   prestageDaemonJitRuntime,
   startDaemonJitDelivery
 } from '../../../../src/main/bun-runtime/daemon-jit-delivery'
+import { getMacDaemonBundleRoot } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
+import { retireUnusedMacDaemonCopy } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle-retirement'
 import {
   resolveDaemonJitRuntimePath,
   setInstalledBunAotRuntimePath
@@ -30,7 +32,7 @@ import {
   resourcesPath,
   stop
 } from './launchd-proof-app'
-import { check, isAlive } from './macos-process-inspection'
+import { check, isAlive, registeredHelpers } from './macos-process-inspection'
 
 /** What the app does at startup, with a policy cached in this profile only. */
 export async function startApp(version: string): Promise<void> {
@@ -128,4 +130,13 @@ export async function proveOneCrash(crash: 'SIGKILL' | 'SIGSEGV'): Promise<void>
     await startApp(JIT_VERSION)
   }
   quitApp()
+  // macOS registers a helper while it handles its crash, which would leave this copy known to every later check.
+  const root = getMacDaemonBundleRoot(profile.userData)
+  const copies = (): string[] =>
+    readdirSync(root).filter((name) => name.startsWith('terminal-host-'))
+  for (const name of copies()) {
+    await retireUnusedMacDaemonCopy(join(root, name))
+  }
+  check(copies().length === 0, 'the copies of this profile are deleted')
+  check(registeredHelpers().length === 0, `no copy stays registered after ${crash}`)
 }
