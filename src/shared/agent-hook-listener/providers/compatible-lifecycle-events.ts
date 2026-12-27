@@ -55,7 +55,8 @@ export function normalizeCompatibleLifecycleEvent(
   eventName: unknown,
   promptText: string,
   paneKey: string,
-  hookPayload: Record<string, unknown>
+  hookPayload: Record<string, unknown>,
+  newIdentity = false
 ): ParsedAgentStatusPayload | null {
   if (shouldIgnoreCompactContinuationUserPromptSubmit(eventName, promptText)) {
     return null
@@ -75,7 +76,7 @@ export function normalizeCompatibleLifecycleEvent(
   if (!stateName) {
     return null
   }
-  const resetOnNewTurn = isNewTurnEvent(source, eventName)
+  const resetOnNewTurn = newIdentity || isNewTurnEvent(source, eventName)
   const toolFields = extractToolFields(source, eventName, hookPayload)
   if (
     source === 'codebuddy' &&

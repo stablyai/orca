@@ -227,6 +227,8 @@ export function normalizeProviderEvent(input: {
     }
     case 'custom': {
       const agentId = readCustomAgentId(hookPayload)
+      // Why: pane-keyed prompt and tool caches hold the last reporter's turn; another identity starts clean.
+      const newIdentity = state.lastStatusByPaneKey.get(paneKey)?.payload.agentType !== agentId
       const normalized = agentId
         ? normalizeCompatibleLifecycleEvent(
             source,
@@ -234,7 +236,8 @@ export function normalizeProviderEvent(input: {
             eventName,
             promptText,
             paneKey,
-            hookPayload
+            hookPayload,
+            newIdentity
           )
         : null
       payload = normalized && agentId ? { ...normalized, agentType: agentId } : null

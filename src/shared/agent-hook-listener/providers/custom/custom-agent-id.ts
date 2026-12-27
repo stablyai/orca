@@ -11,7 +11,13 @@ export function readCustomAgentId(payload: Record<string, unknown>): string | nu
     return null
   }
   // Why: built-ins carry provider-specific behavior; prototype keys (`constructor`) break agentType map lookups.
-  return isTuiAgent(id) || id === 'dsb' || id === 'unknown' || id in Object.prototype ? null : id
+  return isTuiAgent(id) ||
+    id === 'dsb' ||
+    id === 'unknown' ||
+    id === 'custom' ||
+    id in Object.prototype
+    ? null
+    : id
 }
 
 /** The agentType a source's rows carry; a custom agent's rows carry its declared id, so admission must compare against that. */

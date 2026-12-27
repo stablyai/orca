@@ -89,6 +89,10 @@ export function normalizeHookPayload(
     worktreeId: stampedWorktreeId,
     launchToken: stampedLaunchToken
   } = envelope
+  // Why: a rejected custom id must not reach the pane-scoped launch token and prompt caches below.
+  if (source === 'custom' && agentType === source) {
+    return null
+  }
   if (source === 'claude') {
     state.claudeUnconfirmedRestoredStatusPaneKeys.delete(stampedPaneKey)
   }
