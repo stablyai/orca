@@ -1,20 +1,17 @@
 // Which Gmail and Calendar rules listen where, and the run event each new mail or coming meeting
 // starts. Everything the sender or organizer wrote goes into the event's quoted fields.
-import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
-import {
-  isGoogleTrigger,
-  type AutomationGoogleTrigger
-} from '../../shared/automation-google-triggers'
-import type { Automation } from '../../shared/automations/automation-definition'
-import type { Bot } from '../../shared/bot-types'
-import { mailboxAddresses } from '../../shared/google/email-address-list'
+import type { AutomationRunEvent } from '#shared/automation-event-triggers'
+import { isGoogleTrigger, type AutomationGoogleTrigger } from '#shared/automation-google-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { Bot } from '#shared/bot-types'
+import { mailboxAddresses } from '#shared/google/email-address-list'
 import {
   botGoogleAccess,
   botGoogleDefault,
   botMayUseGoogleAccount,
   googleEmailKey,
   type GoogleDefaultRead
-} from '../../shared/google/google-bot-accounts'
+} from '#shared/google/google-bot-accounts'
 import type { UpcomingEvent } from './google-calendar-changes'
 import type { GoogleDefaultAccount } from './google-credential-store'
 import { senderAddress, type NewMail } from './google-gmail-changes'

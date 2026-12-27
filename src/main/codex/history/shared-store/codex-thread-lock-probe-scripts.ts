@@ -137,6 +137,8 @@ export const POWERSHELL_PROBE = [
   "$sweep = if ($sweepStdin) { @([Console]::In.ReadToEnd() -split '\\r?\\n' | Where-Object { $_ }) } else { @($env:ORCA_CODEX_SWEEP_IDS -split ',' | Where-Object { $_ }) }",
   "$waitForIdle = $env:ORCA_CODEX_HOLD -eq 'wait'",
   "$checkOnly = $env:ORCA_CODEX_HOLD -eq 'check'",
+  // Concurrent restarts share coordination briefly. A check never waits on the writer itself.
+  'if ($checkOnly) { $checkTimer = [Diagnostics.Stopwatch]::StartNew() }',
   'do {',
   '$coordination = @()',
   '$retry = $false',
@@ -146,6 +148,7 @@ export const POWERSHELL_PROBE = [
   '}',
   'if ($retry) {',
   '  foreach ($c in $coordination) { $c.Dispose() }',
+  "  if ($checkOnly -and $checkTimer.ElapsedMilliseconds -ge 5000) { Answer 'unknown' }",
   '  Start-Sleep -Milliseconds 100',
   '  continue',
   '}',

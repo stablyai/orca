@@ -3,8 +3,8 @@ import {
   isCapCut,
   savedPushLines
 } from '../../native-chat/agent-session-journal/output/journal-tool-output-cap'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { nativeChatToolCallScript } from '../../../shared/native-chat/tools/native-chat-tool-call-script'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { nativeChatToolCallScript } from '#shared/native-chat/tools/native-chat-tool-call-script'
 import {
   changeRequestsInOutput,
   nativeChatOpenedPullRequestKey,
@@ -12,7 +12,7 @@ import {
   pullRequestCreateProviders,
   shellCode,
   isPullRequestCreateScript
-} from '../../../shared/native-chat/tools/native-chat-opened-pull-requests'
+} from '#shared/native-chat/tools/native-chat-opened-pull-requests'
 import { gitPushUpdates, isGitPushOutputLine, runsGitPush } from './git-push-update-lines'
 
 type Provider = 'github' | 'gitlab'
