@@ -6,7 +6,7 @@ import {
   type EditorModelUriFactory
 } from '@/lib/editor/monaco/editor-model-uri-core'
 import { getEditorModelOwnerKey } from '@/lib/editor/monaco/editor-model-owner'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import {
   getDefaultMarkdownViewMode,
   getEditorViewLanguage,
