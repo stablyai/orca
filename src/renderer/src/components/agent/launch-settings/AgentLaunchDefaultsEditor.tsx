@@ -29,7 +29,8 @@ export function AgentDefaultArgsInput({
   undoField,
   hideLabel = false,
   onDiscardArgs,
-  containsFocus
+  containsFocus,
+  savesBeforeWindowClose = false
 }: {
   defaultArgs: string
   placeholder?: string
@@ -47,6 +48,8 @@ export function AgentDefaultArgsInput({
   onDraftChange?: (value: string) => void
   /** The caller already labels the field, e.g. with a disclosure row. */
   hideLabel?: boolean
+  /** Set only where `onSaveArgs` stores the value itself, not in a parent draft. */
+  savesBeforeWindowClose?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [draft, setDraft] = useState<string | null>(null)
@@ -96,7 +99,15 @@ export function AgentDefaultArgsInput({
       () => setDraft((current) => (current === draft ? null : current))
     )
   }
-  useSaveLaunchFieldBeforeWindowClose(argsDraft, commitArgs, settled)
+  useSaveLaunchFieldBeforeWindowClose(
+    argsDraft,
+    () => {
+      if (savesBeforeWindowClose) {
+        commitArgs()
+      }
+    },
+    settled
+  )
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
