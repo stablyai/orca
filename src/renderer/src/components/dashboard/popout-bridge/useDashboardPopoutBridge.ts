@@ -1,6 +1,5 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
-import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import {
   liveTabTitleStoreFor,
   readLiveRuntimePaneTitlesRecord
@@ -145,11 +144,12 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
       lastPublishAt = Date.now()
       const state = useAppStore.getState()
       const snapshot = buildDashboardSnapshot(
-        createDraftOverlay(state, {
+        {
+          ...state,
           runtimePaneTitlesByTabId: readLiveRuntimePaneTitlesRecord(state.runtimePaneTitlesByTabId),
           runtimeStatusByEnvironmentId: readRuntimeStatuses(),
           chatNames: getStructuredChatTabNames()
-        }),
+        },
         lastPublishAt,
         { reuse }
       )

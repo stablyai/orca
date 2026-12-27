@@ -339,21 +339,54 @@ describe('host-mirror incremental sync performance contracts', () => {
     const wtA = `${TEST_REPO.id}::/wt-batch-a`
     const wtB = `${TEST_REPO.id}::/wt-batch-b`
     const base = makeState({ activeWorktreeId: wtA })
+    const makeAgentSurface = (parentTabId: string, terminal: string, title: string) => ({
+      ...makeTerminalSurface(parentTabId, terminal, title),
+      launchAgent: 'claude' as const,
+      agentStatus: {
+        state: 'working' as const,
+        prompt: 'p',
+        updatedAt: NOW,
+        stateStartedAt: NOW,
+        agentType: 'claude',
+        paneKey: 'x',
+        stateHistory: []
+      }
+    })
+    const makeFileTab = (id: string) => ({
+      id,
+      type: 'file' as const,
+      title: id,
+      isActive: false,
+      filePath: `/w/${id}.ts`,
+      relativePath: `${id}.ts`,
+      language: 'typescript',
+      isDirty: false,
+      mode: 'edit' as const
+    })
 
-    const snapA1 = makeSnapshot([makeTerminalSurface('host-tab-x', 'term-x', 'Shell X')], {
-      worktree: wtA,
-      snapshotVersion: 1
-    })
-    const snapB = makeSnapshot([makeTerminalSurface('host-tab-y', 'term-y', 'Shell Y')], {
-      worktree: wtB,
-      snapshotVersion: 1
-    })
-    const snapA2 = makeSnapshot([makeTerminalSurface('host-tab-z', 'term-z', 'Shell Z')], {
-      worktree: wtA,
-      snapshotVersion: 2
-    })
+    const snapA1 = makeSnapshot(
+      [makeAgentSurface('host-tab-x', 'term-x', 'Shell X'), makeFileTab('file-x')],
+      {
+        worktree: wtA,
+        snapshotVersion: 1
+      }
+    )
+    const snapB = makeSnapshot(
+      [makeAgentSurface('host-tab-y', 'term-y', 'Shell Y'), makeFileTab('file-y')],
+      {
+        worktree: wtB,
+        snapshotVersion: 1
+      }
+    )
+    const snapA2 = makeSnapshot(
+      [makeAgentSurface('host-tab-z', 'term-z', 'Shell Z'), makeFileTab('file-z')],
+      {
+        worktree: wtA,
+        snapshotVersion: 2
+      }
+    )
 
-    const patch = applyWebSessionTabsSnapshots(base, [snapA1, snapB, snapA2], ENV, NOW)
+    const patch = applyWebSessionTabsSnapshots(base, [snapA1, snapB, snapA2], ENV, NOW, new Set())
     expect(patch).not.toBe(base)
 
     expect(patch.tabsByWorktree?.[wtA]?.map((tab) => tab.id)).toEqual(['web-terminal-host-tab-z'])
@@ -363,7 +396,7 @@ describe('host-mirror incremental sync performance contracts', () => {
         id: 'host-group-1',
         worktreeId: wtA,
         activeTabId: 'web-terminal-host-tab-z',
-        tabOrder: ['web-terminal-host-tab-z'],
+        tabOrder: ['web-terminal-host-tab-z', 'file-z'],
         recentTabIds: ['web-terminal-host-tab-z']
       }
     ])
@@ -372,7 +405,7 @@ describe('host-mirror incremental sync performance contracts', () => {
         id: 'host-group-1',
         worktreeId: wtB,
         activeTabId: 'web-terminal-host-tab-y',
-        tabOrder: ['web-terminal-host-tab-y'],
+        tabOrder: ['web-terminal-host-tab-y', 'file-y'],
         recentTabIds: ['web-terminal-host-tab-y']
       }
     ])
@@ -387,11 +420,18 @@ describe('host-mirror incremental sync performance contracts', () => {
     expect(patch.terminalLayoutsByTabId?.['web-terminal-host-tab-z']?.ptyIdsByLeafId).toEqual({
       [LEAF_ID]: 'remote:web-env-1@@term-z'
     })
+    expect([...(patch.agentStatusByPaneKey?.keys() ?? [])].sort()).toEqual([
+      `web-terminal-host-tab-y:${LEAF_ID}`,
+      `web-terminal-host-tab-z:${LEAF_ID}`
+    ])
+    expect((patch.openFiles ?? []).map((file) => file.worktreeId).sort()).toEqual([wtA, wtB].sort())
 
     // Original base must remain untouched.
     expect(base.tabsByWorktree).toEqual({})
     expect(base.groupsByWorktree).toEqual({})
     expect(base.ptyIdsByTabId).toEqual({})
     expect(base.terminalLayoutsByTabId).toEqual({})
+    expect(base.agentStatusByPaneKey.size).toBe(0)
+    expect(base.openFiles).toEqual([])
   })
 })
