@@ -1668,7 +1668,7 @@ const ORCA_CLI_TAKEOVER_REFERENCE_MARKDOWN = [
   "  ORCA orchestration send --to bot:<name> --type handoff|question --subject '<topic>' --body-file <file>",
   "  ```",
   "  When your owner's message `@`-mentions another bot, choose `question` or `handoff` from their words.",
-  "- **Answer waiting mail**: reply to its message (`ORCA orchestration reply --id <msg> --body-file <file>`); you can reply to the same message id again with a later result. Answer only what it asks; never send acknowledgements or thanks; write plain sentences with normal spacing.",
+  "- **Answer waiting mail**: reply to its message (`ORCA orchestration reply --id <msg> --body-file <file>`). You can reply again to a direct bot question or handoff. A worker's `ORCA orchestration ask` takes one answer. For a later result use `ORCA orchestration send --to dispatch:<dispatchId> --subject '<topic>' --body-file <file>`. Answer only what it asks; never send acknowledgements or thanks; write plain sentences with normal spacing.",
   "- **Mail about an item**: pass `--item <n>` only for the recipient's item it is about; it lands in the chat that owns item `n` (your own included), or the Home Chat once that chat is gone.",
   "- **Status never wakes**:",
   "  - Put where your work stands on your item (`ORCA bot item comment <n> --text '...'`) or task (worker); read another bot's status with `ORCA bot item show <n>`.",

@@ -3,7 +3,8 @@ import { ORCHESTRATION_SEND_COMMAND_SPEC } from './orchestration-send-spec'
 import type { CommandSpec } from '../discovery/command-spec'
 import {
   AGENT_MAIL_QUOTING_RULE,
-  ORCHESTRATION_STATUS_RULE
+  ORCHESTRATION_STATUS_RULE,
+  WORKER_ASK_ANSWER_RULE
 } from '../../shared/orchestration/mailbox/agent-status-rule'
 import { CANCELLED_TASK_RESULT } from '../../shared/orchestration/orchestration-task-cancellation'
 import { ORCHESTRATION_GATE_COMMAND_SPECS } from './orchestration-gate-specs'
@@ -119,6 +120,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, ...REPLY_FLAGS],
     identityFlagRoles: { from: 'caller' },
     notes: [
+      WORKER_ASK_ANSWER_RULE,
       AGENT_MAIL_QUOTING_RULE,
       'A reply to mail from an agent on another server goes back to that server by itself; no flag is needed.'
     ]
