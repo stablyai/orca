@@ -1,7 +1,9 @@
+import { OrchestrationStore } from '../orchestration-store'
 // The two rows naming a session's party, for many sessions in one query: a chat list asks for every
 // chat at once, and a chat is no worker, so one lookup per chat would all miss.
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import { selectColumns, WORKER_TERMINAL_RESOURCE_COLUMNS } from '../row-column-lists'
+import { CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL } from './worker-terminal-resource-selection'
 import { structuredWorkerProcessIncarnation } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
 import type { WorkerTerminalResourceRow } from '../../terminal-authority/release/worker-terminal-ownership'
 
@@ -11,7 +13,7 @@ export type SessionPartyRows = {
   recordedWorker: boolean
 }
 
-// Per session, as the point lookups ask: the newest terminal row for its process, and whether any
+// Per session, as the point lookups ask: the current terminal row for its process, and whether any
 // Dispatch recorded it as a worker (stopping at the first, however long its history).
 const SESSION_PARTY_ROWS_SQL = `
   SELECT json_extract(s.value, '$[0]') AS session_id, ${selectColumns(WORKER_TERMINAL_RESOURCE_COLUMNS, 'r')},
@@ -24,13 +26,13 @@ const SESSION_PARTY_ROWS_SQL = `
   LEFT JOIN worker_terminal_resources r ON r.rowid = (
     SELECT rowid FROM worker_terminal_resources
     WHERE process_incarnation = json_extract(s.value, '$[1]')
-    ORDER BY updated_at DESC LIMIT 1
+    ${CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL}
   )`
 
 /** For each session, what `getWorkerTerminalResourceByProcessIncarnation` and
  *  `hasRecordedStructuredWorkerSession` read for it. */
 export function readSessionPartyRows(
-  this: OrchestrationDbConnection,
+  connection: OrchestrationDbConnection,
   sessionIds: readonly string[]
 ): SessionPartyRows[] {
   const sessions = [...new Set(sessionIds)]
@@ -39,7 +41,7 @@ export function readSessionPartyRows(
   }
   const pairs = sessions.map((id) => [id, structuredWorkerProcessIncarnation(id)])
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session_id and recorded_worker are added to the worker_terminal_resources columns.
-  const rows = this.db.prepare(SESSION_PARTY_ROWS_SQL).all(JSON.stringify(pairs)) as (Record<
+  const rows = connection.db.prepare(SESSION_PARTY_ROWS_SQL).all(JSON.stringify(pairs)) as (Record<
     string,
     unknown
   > & { session_id: string; recorded_worker: number; id: string | null })[]
@@ -51,8 +53,8 @@ export function readSessionPartyRows(
   }))
 }
 
-export type SessionPartyRowsMethods = { readSessionPartyRows: typeof readSessionPartyRows }
-
-export function attachSessionPartyRows(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, { readSessionPartyRows })
+export class SessionPartyStore extends OrchestrationStore {
+  readSessionPartyRows(sessionIds: readonly string[]): SessionPartyRows[] {
+    return readSessionPartyRows(this.orchestration, sessionIds)
+  }
 }

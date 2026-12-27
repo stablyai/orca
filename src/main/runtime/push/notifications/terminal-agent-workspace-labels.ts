@@ -14,9 +14,9 @@ export function readTerminalAgentWorkspaceLabels(
 ): TerminalAgentWorkspaceLabels {
   const scope = parseWorkspaceKey(worktreeId)
   if (scope?.type === 'folder') {
-    const folder = store?.getFolderWorkspaces?.().find((f) => f.id === scope.folderWorkspaceId)
+    const folder = store?.getFolderWorkspaces().find((f) => f.id === scope.folderWorkspaceId)
     const group = folder
-      ? store?.getProjectGroups?.().find((item) => item.id === folder.projectGroupId)
+      ? store?.getProjectGroups().find((item) => item.id === folder.projectGroupId)
       : undefined
     return { repoLabel: group?.name, worktreeLabel: folder?.name || fallback }
   }

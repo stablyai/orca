@@ -28,7 +28,7 @@ export function OnboardingFooter({
 }: OnboardingFooterProps): React.JSX.Element {
   const t = useTranslate()
   return (
-    <footer className="mt-6 flex flex-none items-center justify-between border-t border-border pt-5">
+    <footer className="mt-6 flex flex-none items-center justify-between border-t border-border pt-5 [@media(max-height:620px)]:mt-3 [@media(max-height:620px)]:pt-3">
       {shouldShowSetUpLater ? (
         <button
           className="rounded-md px-3 py-2 text-sm text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:text-muted-foreground"

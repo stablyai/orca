@@ -50,10 +50,3 @@ export type CookieImportWriteStore = Pick<Cookies, 'get' | 'remove'> & {
 export type CookieJarCdpReadStore = {
   readAllCdpCookies(): Promise<CdpCookie[]>
 }
-
-// Exclude cookies.set and bulk clearData: neither preserves this per-cookie rollback contract.
-export type CookieClearSession = {
-  cookies: Pick<Cookies, 'get' | 'remove'>
-  snapshotClearIdentities: CookieClearStore['snapshotClearIdentities']
-  restoreClearIdentities: CookieClearStore['restoreClearIdentities']
-}

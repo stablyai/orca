@@ -1,7 +1,7 @@
 import { scheduleMailRecheck, type MailDatabaseOwner } from './structured-mail-recheck'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { StructuredMailboxPointerHost } from '../structured-pointer/structured-mailbox-pointer-host-contract'
-import { restoredMailNeedsRunningAgent } from '../structured-pointer/restored-mail-admission'
+import { restoredMailHeld } from '../structured-pointer/restored-mail-admission'
 import { StructuredMailAgentCameUp } from './structured-mail-agent-came-up'
 
 /** Bounded exponential backoff for transient start/transport rejections (0 steady-idle wakeups once settled or capped). */
@@ -34,7 +34,10 @@ export class StructuredMailStartRetry {
   constructor(
     private readonly recheck: (mailboxHandle: string) => void,
     delaysMs: readonly number[] = DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS,
-    private readonly host?: Pick<StructuredMailboxPointerHost, 'mailHeld' | 'agentReady'>,
+    private readonly host?: Pick<
+      StructuredMailboxPointerHost,
+      'mailHeld' | 'agentReady' | 'agentStartedFor' | 'takesRestoredMail'
+    >,
     private readonly getDb?: MailDatabaseOwner
   ) {
     this.delays = delaysMs
@@ -176,7 +179,7 @@ export class StructuredMailStartRetry {
     }
     const held = this.stateFor(mailboxHandle, live[0]!.session_id)
     // A running agent seen before this hold was recorded (a race, or a relaunch) releases it once.
-    // This pass still holds, so newer mail waits; the fresh settle probes the oldest released card first.
+    // This pass still holds, so newer mail waits; the fresh settle probes the first released card.
     if (owner && this.agentCameUp.take(owner)) {
       held.released = new Set([...(held.released ?? []), ...live.map((row) => row.operation_id)])
       this.recheck(mailboxHandle)
@@ -190,13 +193,14 @@ export class StructuredMailStartRetry {
     return true
   }
 
-  /** A changed status: a new agent running releases its final holds, or the next one recorded; else that mark ends. */
+  /** A changed status: a new agent running, not one mail started, releases its final holds, or the
+   *  next one recorded; no agent running ends that mark. */
   statusEdge(sessionId: string, changed: boolean, fence: number | null): void {
     if (!changed) {
       return
     }
     const running = this.host?.agentReady?.(sessionId) === true
-    if (!this.agentCameUp.edge(sessionId, running, fence)) {
+    if (!this.agentCameUp.edge(sessionId, running, fence) || this.startedForMail(sessionId)) {
       return
     }
     let released = false
@@ -214,6 +218,18 @@ export class StructuredMailStartRetry {
     }
   }
 
+  /** Mail's own resend can replace the agent, so only that agent accepting it is news, not its start. */
+  private startedForMail(sessionId: string): boolean {
+    const startedFor = this.host?.agentStartedFor?.(sessionId)
+    return (
+      startedFor !== undefined &&
+      this.getDb?.()?.structuredMailSends.holdsStructuredMailSendOperation(
+        sessionId,
+        startedFor
+      ) === true
+    )
+  }
+
   private unindexFinal(mailboxHandle: string, sessionId: string): void {
     const mailboxes = this.finalMailboxes.get(sessionId)
     mailboxes?.delete(mailboxHandle)
@@ -224,7 +240,7 @@ export class StructuredMailStartRetry {
 
   /** Settlement hooks bound to one mailbox pass; returns undefined for restored mailboxes that must not auto-start. */
   forMailbox(mailboxHandle: string, owner: string | null) {
-    if (restoredMailNeedsRunningAgent(mailboxHandle)) {
+    if (restoredMailHeld(this.host, owner, mailboxHandle)) {
       return undefined
     }
     const mailHeld = this.host?.mailHeld

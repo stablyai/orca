@@ -63,11 +63,9 @@ for (const [agent, config] of Object.entries(TUI_AGENT_CONFIG)) {
     getFirstCommandToken(config.launchCmd)
   ]) {
     const normalized = normalizeProcessName(candidate)
-    if (normalized) {
-      // claude-agent-teams wraps real claude; wrapper config must not overwrite its canonical foreground ownership.
-      if (!PROCESS_TO_AGENT.has(normalized)) {
-        PROCESS_TO_AGENT.set(normalized, agent)
-      }
+    // claude-agent-teams wraps real claude; wrapper config must not overwrite its canonical foreground ownership.
+    if (normalized && !PROCESS_TO_AGENT.has(normalized)) {
+      PROCESS_TO_AGENT.set(normalized, agent)
     }
   }
 }

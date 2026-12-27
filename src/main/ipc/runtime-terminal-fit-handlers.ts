@@ -46,7 +46,7 @@ export function createRuntimeTerminalFitHandlers(
     },
 
     async restoreTerminalFit(args: { ptyId: string }) {
-      // Take back input and sizing for desktop (docs/mobile-presence-lock.md).
+      // Take back input and sizing for desktop.
       // Keep one reclaim per PTY through caller timeouts; retries cannot bypass layout serialization.
       let pending = pendingTerminalFitRestores.get(args.ptyId)
       if (!pending) {

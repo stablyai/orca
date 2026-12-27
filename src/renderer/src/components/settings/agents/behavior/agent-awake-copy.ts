@@ -50,42 +50,20 @@ export function getAgentAwakeDescription(
   )
 }
 
-export function getAgentAwakeLidNote(
-  userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent,
-  t: Translate = translate
-): string {
-  if (userAgent.includes('Windows')) {
-    return t(
-      'auto.components.settings.agent-awake-copy.lidNoteWindows',
-      "Lid-close behavior follows this device's power settings."
-    )
-  }
-  if (userAgent.includes('Mac')) {
-    return t(
-      'auto.components.settings.agent-awake-copy.lidNoteMac',
-      'Closing the lid still puts this Mac to sleep.'
-    )
-  }
-  return t(
-    'auto.components.settings.agent-awake-copy.lidNoteDefault',
-    'Orca requests that this device stay awake with the lid closed if power settings allow.'
-  )
-}
-
 export function getAgentAwakeSearchKeywords(
   userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent,
   t?: Translate
 ): string[] {
   const keywords = searchKeywords(
     [
-      { key: 'auto.components.settings.agents.search.66b6b82eb4', fallback: 'awake' },
-      { key: 'auto.components.settings.agents.search.dbc8aca6b0', fallback: 'sleep' },
-      { key: 'auto.components.settings.agents.search.845ad9128a', fallback: 'power' },
-      { key: 'auto.components.settings.agents.search.96ba2373b6', fallback: 'agent' },
-      { key: 'auto.components.settings.agents.search.48f84d10f1', fallback: 'running' },
-      { key: 'auto.components.settings.agents.search.affbf130f6', fallback: 'working' },
-      { key: 'auto.components.settings.agents.search.0d1c334987', fallback: 'lid' },
-      { key: 'auto.components.settings.agents.search.ff8de8a2ad', fallback: 'display' }
+      ['auto.components.settings.agents.search.66b6b82eb4', 'awake'],
+      ['auto.components.settings.agents.search.dbc8aca6b0', 'sleep'],
+      ['auto.components.settings.agents.search.845ad9128a', 'power'],
+      ['auto.components.settings.agents.search.96ba2373b6', 'agent'],
+      ['auto.components.settings.agents.search.48f84d10f1', 'running'],
+      ['auto.components.settings.agents.search.affbf130f6', 'working'],
+      ['auto.components.settings.agents.search.0d1c334987', 'lid'],
+      ['auto.components.settings.agents.search.ff8de8a2ad', 'display']
     ],
     t
   )
@@ -93,10 +71,7 @@ export function getAgentAwakeSearchKeywords(
   return userAgent.includes('Linux')
     ? [
         ...keywords,
-        ...searchKeywords(
-          [{ key: 'auto.components.settings.agents.search.f622b8eb2a', fallback: 'linux' }],
-          t
-        )
+        ...searchKeywords([['auto.components.settings.agents.search.f622b8eb2a', 'linux']], t)
       ]
     : keywords
 }

@@ -1,4 +1,5 @@
-import { Bot, FolderClosed, MessagesSquare } from 'lucide-react'
+import { FolderClosed, MessagesSquare } from 'lucide-react'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { appStoreActions } from '@/store/actions'
@@ -34,7 +35,7 @@ export function useSidebarSectionControls(
       onChange: (checked: boolean) => update({ showProjectsSection: checked })
     },
     bots: {
-      icon: Bot,
+      icon: BotFaceIcon,
       label: t('bots.section.title', 'Bots'),
       badge: undefined,
       description: !botsEnabled

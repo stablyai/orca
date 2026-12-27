@@ -41,6 +41,7 @@ export type ProcessMetadata = {
   creationTimeMs?: number
   commandLine?: string
   cwd?: string
+  terminalWorktreeId?: string
 }
 
 type RememberedListenerMetadata = ProcessMetadata & {
@@ -101,6 +102,7 @@ export function rememberListenerMetadata(ports: readonly RawListeningPort[]): vo
       socketId: port.socketId,
       commandLine: port.commandLine,
       cwd: port.cwd,
+      terminalWorktreeId: port.terminalWorktreeId,
       probedAtScan
     })
   }
@@ -171,7 +173,8 @@ export function recallListenerMetadata(port: RawListeningPort): RawListeningPort
     ...port,
     processName: port.processName ?? remembered.processName,
     commandLine: port.commandLine ?? remembered.commandLine,
-    cwd: port.cwd ?? remembered.cwd
+    cwd: port.cwd ?? remembered.cwd,
+    terminalWorktreeId: port.terminalWorktreeId ?? remembered.terminalWorktreeId
   }
 }
 

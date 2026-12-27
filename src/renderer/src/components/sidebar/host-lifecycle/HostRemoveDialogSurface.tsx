@@ -25,8 +25,10 @@ import {
 import { RemovalUnsavedFilesNotice } from '../workspace-actions/deletion/RemovalUnsavedFilesNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { projectRemovalTargets } from '../workspace-actions/deletion/removal-unsaved-files'
+import { ServerUnsavedTextsNotice } from './ServerUnsavedTextsNotice'
 import { clearHostRename } from './host-rename-remove'
 import type { HostRemovalTarget } from './host-rename-remove'
+import { SshHostAutomationsNotice } from './SshHostAutomationsNotice'
 import { resolveSshHostRemoval } from './ssh-host-remove-resolution'
 import { clearSshHostWorkspaces } from './ssh-host-remove-workspaces'
 import { removeSshHostAndWorkspaces } from './ssh-host-removal'
@@ -46,10 +48,7 @@ export type HostRemoveDialogProps = {
   target: NonNullable<HostRemovalTarget> | { kind: 'wsl'; environmentId: string }
   /** Opened from a menu item there is no dialog trigger to refocus; the caller names one. */
   onCloseAutoFocus?: (event: Event) => void
-  /**
-   * False hides "Also remove these workspaces". Main checks a plain host removal atomically, but workspace cleanup runs
-   * here first and cannot be undone if main then refuses the host; callers that may hold a stale host view opt out.
-   */
+  /** False hides "Also remove these workspaces" for callers with a potentially stale host view. */
   allowWorkspaceCleanup?: boolean
 }
 
@@ -190,7 +189,8 @@ function HostRemoveDialogBody({
                   'auto.components.sidebar.HostRemoveDialog.workspacesFailed',
                   'Could not remove {{count}} of this host’s workspaces. The host was kept so you can retry.',
                   { count: result.failedIds.length }
-                )
+                ),
+                { description: result.cleanupError }
               )
               return
             }
@@ -259,6 +259,8 @@ function HostRemoveDialogBody({
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
 
+      {target.kind === 'ssh' ? <SshHostAutomationsNotice targetIds={[target.targetId]} /> : null}
+
       {target.kind === 'ssh' && hasWorkspaces && allowWorkspaceCleanup ? (
         <div>
           <Button
@@ -310,6 +312,9 @@ function HostRemoveDialogBody({
       ) : null}
 
       <RemovalUnsavedFilesNotice targets={unsavedTargets} enabled={open} />
+      {target.kind === 'wsl' ? (
+        <ServerUnsavedTextsNotice environmentId={target.environmentId} />
+      ) : null}
 
       <DialogFooter className="gap-2 sm:gap-2">
         <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>

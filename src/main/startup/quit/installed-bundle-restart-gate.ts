@@ -1,3 +1,5 @@
+import { createListenerSet } from '../../../shared/collections/listener-set'
+
 export type InstalledBundleRestartGateDeps = {
   isInstalledBundleReplaced: () => Promise<boolean>
   isQuitting: () => boolean
@@ -10,6 +12,7 @@ export type InstalledBundleRestartGateDeps = {
 export type InstalledBundleRestartGate = {
   onRendererExit: () => Promise<void>
   requestRestart: () => Promise<void>
+  isRestarting: () => boolean
   /** Releases the reload hold and wakes held-back renderer recovery. */
   onQuitAborted: () => void
   onReloadHoldReleased: (listener: () => void) => () => void
@@ -29,16 +32,14 @@ export function createInstalledBundleRestartGate(
   let quitting = false
   // Only a confirmed replacement holds back reloads; a slow or negative check must not strand the window.
   let reloadSuppressed = false
-  const releaseListeners = new Set<() => void>()
+  const releaseListeners = createListenerSet()
 
   const releaseReloadHold = (): void => {
     if (!reloadSuppressed) {
       return
     }
     reloadSuppressed = false
-    for (const listener of releaseListeners) {
-      listener()
-    }
+    releaseListeners.notify()
   }
 
   const requestRestart = async (): Promise<void> => {
@@ -88,14 +89,12 @@ export function createInstalledBundleRestartGate(
       }
     },
     requestRestart,
+    isRestarting: () => quitting,
     onQuitAborted: () => {
       quitting = false
       releaseReloadHold()
     },
-    onReloadHoldReleased: (listener) => {
-      releaseListeners.add(listener)
-      return () => releaseListeners.delete(listener)
-    },
+    onReloadHoldReleased: releaseListeners.subscribe,
     isReloadSuppressed: () => reloadSuppressed
   }
 }

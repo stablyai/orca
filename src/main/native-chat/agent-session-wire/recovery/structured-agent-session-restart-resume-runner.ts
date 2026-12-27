@@ -4,6 +4,7 @@ import { isAgentSessionRefusalError } from '../../../../shared/agent-session/fai
 import type { AgentSessionAnyRefusalDetails } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
 import { availableParallelism } from 'node:os'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { StructuredAgentSessionResumeCandidate } from './structured-agent-session-restart-resume-set'
 
 /** Bound CPU-heavy startup; wider launch bursts time out the process-table reads behind provider ownership. */
@@ -140,7 +141,7 @@ async function resumeOne(
       leadFinished
     )
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     const owner = resumeAdmissionOwner(error)
     const details = isAgentSessionRefusalError(error) ? error.refusal.details : undefined
     return {

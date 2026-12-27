@@ -1,0 +1,195 @@
+import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
+import { isRetryAfterActive } from './failure-backoff'
+import type { FetchCycles } from './fetch-cycles'
+import { pruneInactiveUsage } from './inactive-account-readings'
+import type { ProviderUsageGate } from './provider-usage-gate'
+import { applyStalePolicy } from './service-result-policy'
+import {
+  INACTIVE_CODEX_PROBE_STAGGER_MS,
+  INACTIVE_FETCH_DEBOUNCE_MS,
+  type InactiveCodexAccountInfo,
+  type InactiveCodexHome
+} from './service-types'
+import type { UsageReadingHistory } from './usage-reading-history'
+
+/** Usage of the saved Codex accounts that are not selected. */
+export class InactiveCodexUsage {
+  readonly cache = new Map<string, ProviderRateLimits>()
+  readonly fetching = new Set<string>()
+  private accountsResolver: (() => InactiveCodexAccountInfo[]) | null = null
+  private generation = 0
+  private lastFetchAt = 0
+  private inFlight: { generation: number; done: Promise<void> } | null = null
+
+  constructor(
+    private readonly deps: {
+      gate: ProviderUsageGate
+      cycles: FetchCycles
+      history: UsageReadingHistory
+      isStopped: () => boolean
+      push: () => void
+      networkProxySettings: () => ClaudeUsageProxySettings | undefined
+    }
+  ) {}
+
+  setAccountsResolver(resolver: () => InactiveCodexAccountInfo[]): void {
+    this.accountsResolver = resolver
+    this.discardRunningReads()
+  }
+
+  discardRunningReads(): void {
+    this.generation += 1
+    this.prune()
+  }
+
+  async fetch(force = false): Promise<void> {
+    const { gate, isStopped, cycles, push } = this.deps
+    if (!gate.isEnabled('codex')) {
+      return
+    }
+    if (!force && Date.now() - this.lastFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
+      return
+    }
+    this.prune()
+    const active = this.inFlight
+    if (active) {
+      if (!force) {
+        return
+      }
+      const requestedGeneration = this.generation
+      if (active.generation === requestedGeneration) {
+        return active.done
+      }
+      // An account switch discards the old pass, so it cannot satisfy a later manual refresh.
+      await active.done
+      if (!isStopped() && requestedGeneration === this.generation) {
+        return this.fetch(true)
+      }
+      return
+    }
+    const accounts = (this.accountsResolver?.() ?? []).filter(
+      (account) => !isRetryAfterActive(this.cache.get(account.id) ?? null)
+    )
+    if (accounts.length === 0) {
+      return
+    }
+    // Switching can activate a previewed account mid-fetch; ignore its stale preview result.
+    const fetchGeneration = this.generation
+    const controller = cycles.begin()
+    const signal = gate.fetchSignal('codex', controller.signal)
+    const isCancelled = (): boolean => signal.aborted || fetchGeneration !== this.generation
+    const done = Promise.withResolvers<void>()
+    this.inFlight = { generation: fetchGeneration, done: done.promise }
+
+    let staggerNextProbe = false
+    const concurrentReads: Promise<void>[] = []
+    try {
+      for (const account of accounts) {
+        if (isCancelled()) {
+          break
+        }
+        if (staggerNextProbe) {
+          await delayUnlessAborted(INACTIVE_CODEX_PROBE_STAGGER_MS, signal)
+          if (isCancelled()) {
+            break
+          }
+        }
+        if (!this.isCurrent(account.id)) {
+          this.cache.delete(account.id)
+          push()
+          continue
+        }
+        const home = await account.resolveHome()
+        if (isCancelled()) {
+          break
+        }
+        if (home.kind === 'skip' || !this.isCurrent(account.id)) {
+          continue
+        }
+        const read = this.readAccount(account, home, isCancelled, signal)
+        // HTTP-only reads start no app-server, so they run beside the probes instead of delaying them.
+        if (home.backendUsageOnly) {
+          concurrentReads.push(read)
+          continue
+        }
+        staggerNextProbe = true
+        await read
+      }
+    } finally {
+      await Promise.all(concurrentReads)
+      this.inFlight = null
+      done.resolve()
+      cycles.finish(controller)
+    }
+    if (!isCancelled()) {
+      this.lastFetchAt = Date.now()
+    }
+  }
+
+  evict(accountId: string): void {
+    // Clear one account without invalidating sibling fetches/results.
+    this.cache.delete(accountId)
+    this.fetching.delete(accountId)
+    this.deps.push()
+  }
+
+  prune(): void {
+    pruneInactiveUsage(this.accountsResolver?.(), this.cache, this.fetching)
+  }
+
+  private isCurrent(accountId: string): boolean {
+    return (this.accountsResolver?.() ?? []).some((account) => account.id === accountId)
+  }
+
+  private async fetchForHome(
+    account: InactiveCodexAccountInfo,
+    home: Extract<InactiveCodexHome, { kind: 'ready' }>,
+    signal: AbortSignal,
+    backendUsageOnly = false
+  ): Promise<ProviderRateLimits | null> {
+    const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
+    if (signal.aborted) {
+      return null
+    }
+    return fetchCodexRateLimits({
+      codexHomePath: home.managedHomePath,
+      readingAccount: account.readingAccount,
+      ...(backendUsageOnly ? { backendUsageOnly: true } : {}),
+      networkProxySettings: this.deps.networkProxySettings(),
+      signal
+    })
+  }
+
+  private async readAccount(
+    account: InactiveCodexAccountInfo,
+    home: Extract<InactiveCodexHome, { kind: 'ready' }>,
+    isCancelled: () => boolean,
+    signal: AbortSignal
+  ): Promise<void> {
+    const { push, history } = this.deps
+    this.fetching.add(account.id)
+    push()
+    try {
+      // Read the managed home directly; do not materialize credentials in the shared runtime.
+      const fresh = await this.fetchForHome(account, home, signal, home.backendUsageOnly)
+      if (!fresh || isCancelled()) {
+        return
+      }
+      if (!this.isCurrent(account.id)) {
+        this.cache.delete(account.id)
+        return
+      }
+      const cached = this.cache.get(account.id) ?? null
+      const applied = applyStalePolicy(fresh, cached)
+      this.cache.set(account.id, applied)
+      history.record(applied, account.id)
+    } catch {
+      // Isolate per-account failures so sibling previews continue.
+    } finally {
+      this.fetching.delete(account.id)
+      push()
+    }
+  }
+}

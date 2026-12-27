@@ -8,7 +8,7 @@ import type { PluginTerminalThemeRegistration } from '../../../../shared/plugins
 import {
   disambiguatedContentPluginNames,
   disambiguatedPluginContentLabels
-} from '../plugins/presentation/plugin-name-disambiguation'
+} from '@/lib/plugins/plugin-name-disambiguation'
 import { resolveTerminalPalette } from '../../../../shared/terminal-themes/terminal-theme-selection'
 import { TERMINAL_THEME_CATALOG } from '../../../../shared/terminal-themes/terminal-theme-catalog'
 import type { Translate } from '../../i18n/use-translate'

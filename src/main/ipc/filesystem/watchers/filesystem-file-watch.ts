@@ -1,9 +1,9 @@
-import { ipcMain, type WebContents } from 'electron'
+import type { WebContents } from 'electron'
 import { realpath } from 'node:fs/promises'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import type { FileWatchArgs, FileWatchResult } from '../../../../shared/file-watch/file-watch-types'
-import { resolveLocalFileRequestPath } from '../access/local-file-access-resolution'
+import { resolveLocalFileRequestPath } from '../../../filesystem/access/local-file-access-resolution'
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { usesWindowsPaths } from '../../../filesystem/windows-entry-name'
@@ -177,10 +177,7 @@ export function unwatchFile(sender: WebContents, id: unknown): void {
   }
 }
 
-export function registerFileWatchHandlers(
-  store: RuntimeStore,
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
+export function registerFileWatchHandlers(store: RuntimeStore, ipc: IpcHandleRegistrar): void {
   ipc.handle('fs:watchFile', (event, args: FileWatchArgs) => watchFile(event.sender, args, store))
   ipc.handle('fs:unwatchFile', (event, id: unknown) => unwatchFile(event.sender, id))
 }

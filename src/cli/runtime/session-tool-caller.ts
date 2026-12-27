@@ -14,7 +14,9 @@ import {
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { RuntimeClient } from './client'
 import { resolveHermesActiveProfileHome } from '../../shared/hermes/hermes-active-profile-home'
+import { errorMessage } from '../../shared/errors/error-message'
 import { RuntimeClientError } from './connection/types'
+import { isRecord } from '#shared/validation/record'
 
 const SESSION_ID_RE = new RegExp(`^${SHARED_TOOL_PROCESS_SESSION_ID_PATTERN}$`)
 
@@ -163,10 +165,6 @@ function safeJson(text: string): unknown {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
 function readNonEmptyString(value: unknown): string | null {
   if (typeof value !== 'string') {
     return null
@@ -247,7 +245,7 @@ export async function adoptSessionToolCaller(
   const answer = await trade(token).catch((error: unknown) => {
     throw new RuntimeClientError(
       'session_tool_caller_unavailable',
-      `Orca could not confirm which chat ran this command, so it ran nothing: ${error instanceof Error ? error.message : String(error)}`
+      `Orca could not confirm which chat ran this command, so it ran nothing: ${errorMessage(error)}`
     )
   })
   const caller = isRecord(answer) && isRecord(answer.env) ? answer.env : null

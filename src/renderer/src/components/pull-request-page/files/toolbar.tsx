@@ -178,6 +178,7 @@ export function PRFilesDiffToolbar({
         type="single"
         variant="outline"
         size="xs"
+        aria-label={t('auto.components.PullRequestPage.diffOptions', 'Diff options')}
         className="@max-2xl:hidden"
         value={layout}
         onValueChange={(value) => {
@@ -242,6 +243,7 @@ export function PRFilesDiffToolbar({
           <DropdownMenuSeparator />
           <DropdownMenuRadioGroup
             value={layout}
+            aria-label={t('auto.components.PullRequestPage.diffOptions', 'Diff options')}
             onValueChange={(value) => onSideBySideChange(value === 'split')}
           >
             <DropdownMenuRadioItem value="unified">{unifiedLabel}</DropdownMenuRadioItem>

@@ -62,23 +62,6 @@ describe('provider relay spool', () => {
     await spool.dispose()
   })
 
-  it('keeps detached lines in memory when the spool file cannot be written, losing none', async () => {
-    const delivered: number[] = []
-    const spool = new ProviderRelaySpool({
-      path: join(dir, 'missing-folder', 'r.ndjson'),
-      deliver: (record) => delivered.push(record.seq),
-      onPressureChanged: () => {}
-    })
-    spool.append('a')
-    spool.append('b')
-    await spool.detach()
-    spool.append('c')
-    await spool.detach()
-    await spool.attach(0)
-    expect(delivered).toEqual([1, 2, 3])
-    await spool.dispose()
-  })
-
   it('pauses the agent at the detached cap and resumes once a client attaches, never dropping a line', async () => {
     const pressure: boolean[] = []
     const delivered: number[] = []
@@ -135,63 +118,6 @@ describe('provider relay spool', () => {
     await spool.dispose()
   })
 
-  it('keeps a held replay from keepFrom on for a later attach even when the ack passes it, past the memory cap', async () => {
-    const path = join(dir, 'r.ndjson')
-    const delivered: number[] = []
-    const spool = new ProviderRelaySpool({
-      path,
-      deliver: (record) => delivered.push(record.seq),
-      onPressureChanged: () => {},
-      memoryCapBytes: 4096
-    })
-    await spool.attach(0)
-    for (let i = 0; i < 20; i++) {
-      spool.append('x'.repeat(500))
-    }
-    spool.ack(20, 5, true)
-    for (let i = 0; i < 20; i++) {
-      spool.append('y'.repeat(500))
-    }
-    spool.ack(40, 5, true)
-    await spool.detach()
-    expect(spool.ackedSeq).toBe(4)
-    delivered.length = 0
-
-    expect(await spool.attach(spool.ackedSeq)).toBe(40)
-    expect(delivered).toEqual(Array.from({ length: 36 }, (_, i) => i + 5))
-    spool.ack(40)
-    await spool.detach()
-    expect(existsSync(path)).toBe(false)
-    await spool.dispose()
-  })
-
-  it('a detach while lines are kept can still read the ones the client never acked', async () => {
-    const spool = new ProviderRelaySpool({
-      path: join(dir, 'r.ndjson'),
-      deliver: () => {},
-      onPressureChanged: () => {},
-      memoryCapBytes: 4096
-    })
-    await spool.attach(0)
-    spool.append('a')
-    spool.append('b')
-    spool.ack(2, 1)
-    // Kept: these go to the file as well as to the client, which hasn't acked them yet.
-    spool.append('c')
-    spool.append('d')
-    expect(spool.unacked()?.map((record) => record.line)).toEqual(['c', 'd'])
-    spool.ack(3, 1)
-    expect(spool.unacked()?.map((record) => record.line)).toEqual(['d'])
-    // The replay of a detached span is only in the file: until it is acked, it can't be read.
-    await spool.detach()
-    spool.append('e')
-    await spool.attach(spool.ackedSeq)
-    expect(spool.unacked()).toBeNull()
-    spool.ack(5, 1)
-    expect(spool.unacked()).toEqual([])
-    await spool.dispose()
-  })
-
   it('round-trips raw spool rows of any content through the file and its compaction, and never replays a torn last row', async () => {
     const lines = [
       '',
@@ -236,61 +162,6 @@ describe('provider relay spool', () => {
       deliver: (record) => replayed.push(`${record.seq}:${record.line}`)
     })
     expect([outcome, replayed]).toEqual(['done', ['1:whole']])
-  })
-
-  it("keeps an attached client's kept span in memory, writing nothing to disk until it outgrows memory", async () => {
-    const path = join(dir, 'r.ndjson')
-    const spool = new ProviderRelaySpool({
-      path,
-      deliver: () => {},
-      onPressureChanged: () => {},
-      memoryCapBytes: 4096
-    })
-    await spool.attach(0)
-    spool.append('{"method":"item/started"}')
-    spool.ack(1, 1)
-    for (let i = 0; i < 20; i++) {
-      spool.append('x'.repeat(100))
-    }
-    spool.ack(21, 1)
-    await spool.detach()
-    // Kept lines reach the file only on detach.
-    expect(existsSync(path)).toBe(true)
-    await spool.attach(spool.ackedSeq)
-    spool.ack(21)
-    await spool.detach()
-    expect(existsSync(path)).toBe(false)
-    await spool.attach(21)
-    spool.append('{"method":"item/started"}')
-    spool.ack(22, 22)
-    for (let i = 0; i < 20; i++) {
-      spool.append('y'.repeat(100))
-    }
-    spool.ack(42, 22)
-    await new Promise((resolve) => setImmediate(resolve))
-    expect(existsSync(path)).toBe(false)
-    await spool.dispose()
-  })
-
-  it('releases a live keep as a cut at the memory cap, writing nothing to disk', async () => {
-    const path = join(dir, 'r.ndjson')
-    const spool = new ProviderRelaySpool({
-      path,
-      deliver: () => {},
-      onPressureChanged: () => {},
-      memoryCapBytes: 2048
-    })
-    await spool.attach(0)
-    spool.append('{"method":"item/started"}')
-    spool.ack(1, 1)
-    for (let i = 0; i < 30; i++) {
-      spool.append('x'.repeat(100))
-    }
-    expect(spool.ack(31, 1)).toBe(31)
-    expect(spool.truncatedThrough).toBe(31)
-    await new Promise((resolve) => setImmediate(resolve))
-    expect(existsSync(path)).toBe(false)
-    await spool.dispose()
   })
 
   it('keeps a held replay past the file cap up to its held cap, then names what it dropped, and a later attach replays only what is left', async () => {

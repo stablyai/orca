@@ -1,7 +1,7 @@
 import type { ParsedTaskQuery } from '../../../../../../shared/work-items/task-query'
 import type { GitHubAssignableUser } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { StickyHideEntry } from './task-page-github-work-item-registry-types'
+import type { StickyHideEntry } from '@/store/github/task-records/task-page-github-work-item-registry-types'
 
 function includesLogin(users: readonly GitHubAssignableUser[] | undefined, login: string): boolean {
   const target = login.toLowerCase()
@@ -15,7 +15,7 @@ function resolveMeLogin(viewerLogin: string | null): string | null {
 
 /** Soft-hide when any applicable query membership constraint fails. */
 export function shouldSoftHideTaskPageGitHubWorkItem(args: {
-  item: Pick<GitHubWorkItem, 'state' | 'assignees' | 'reviewRequests'>
+  item: Pick<GitHubWorkItem, 'state' | 'assignees' | 'reviewRequests' | 'hasTeamReviewRequests'>
   query: ParsedTaskQuery
   viewerLogin: string | null
   /** Resolve environment/SSH per item; a multi-repo page can mix local and remote sources. */
@@ -33,10 +33,8 @@ export function shouldSoftHideTaskPageGitHubWorkItem(args: {
     if (item.state === 'open' || item.state === 'merged' || item.state === 'draft') {
       return true
     }
-  } else if (query.state === 'merged') {
-    if (item.state !== 'merged') {
-      return true
-    }
+  } else if (query.state === 'merged' && item.state !== 'merged') {
+    return true
   }
 
   // is:draft forces open state, so a separate draft check must hide items that become non-draft.
@@ -44,7 +42,8 @@ export function shouldSoftHideTaskPageGitHubWorkItem(args: {
     return true
   }
 
-  if (query.assignee) {
+  // Why: PR list rows can omit assignees; unknown is not unassigned.
+  if (query.assignee && item.assignees !== undefined) {
     const assignee = query.assignee.trim()
     if (assignee.toLowerCase() === '@me') {
       if (!skipMeQualifiers && viewer && !includesLogin(item.assignees, viewer)) {
@@ -55,7 +54,9 @@ export function shouldSoftHideTaskPageGitHubWorkItem(args: {
     }
   }
 
-  if (query.reviewRequested) {
+  // Why: review-requested:<login> also matches team requests, and team membership is not known
+  // client-side; trust the server search when the item has any team request.
+  if (query.reviewRequested && !item.hasTeamReviewRequests) {
     const requested = query.reviewRequested.trim()
     if (requested.toLowerCase() === '@me') {
       if (!skipMeQualifiers && viewer && !includesLogin(item.reviewRequests, viewer)) {
@@ -71,7 +72,7 @@ export function shouldSoftHideTaskPageGitHubWorkItem(args: {
 }
 
 export function recomputeTaskPageGitHubItemSoftHide(args: {
-  item: Pick<GitHubWorkItem, 'state' | 'assignees' | 'reviewRequests'>
+  item: Pick<GitHubWorkItem, 'state' | 'assignees' | 'reviewRequests' | 'hasTeamReviewRequests'>
   query: ParsedTaskQuery
   viewerLogin: string | null
   skipMeQualifiers: boolean

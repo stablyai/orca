@@ -4,12 +4,12 @@ import {
   PROFILE_STATE_META_PROFILE_ID,
   PROFILE_STATE_DATABASE_SCHEMA_VERSION
 } from './profile-state-database-schema'
-import '../automation-runs/profile-state-automation-runs'
 import {
   PROFILE_STATE_AUTOMATION_RUNS_META_TABLE,
   PROFILE_STATE_AUTOMATION_RUNS_TABLE
 } from '../automation-runs/profile-state-automation-runs-model'
 import { ProfileStateDatabaseOpenError } from './profile-state-database-errors'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export function verifyProfileStateSchema(
   db: Database.Database,
@@ -81,7 +81,7 @@ function verifyProfileStateColumns(
   const columns = new Map<string, { type: string; notNull: boolean; primaryKey: boolean }>()
   for (const row of rows) {
     if (
-      !isRecord(row) ||
+      !isPlainRecord(row) ||
       typeof row.name !== 'string' ||
       typeof row.type !== 'string' ||
       typeof row.notnull !== 'number' ||
@@ -113,7 +113,7 @@ function profileStateTableNames(db: Database.Database): Set<string> {
     db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
       .all()
-      .map((row) => (isRecord(row) && typeof row.name === 'string' ? row.name : undefined))
+      .map((row) => (isPlainRecord(row) && typeof row.name === 'string' ? row.name : undefined))
       .filter((name): name is string => name !== undefined)
   )
 }
@@ -123,7 +123,7 @@ function verifyProfileStateIdentity(db: Database.Database, profileId: string): v
     .prepare('SELECT value FROM profile_state_meta WHERE key = ?')
     .get(PROFILE_STATE_META_PROFILE_ID)
   const storedProfileId =
-    isRecord(storedProfileIdRow) && typeof storedProfileIdRow.value === 'string'
+    isPlainRecord(storedProfileIdRow) && typeof storedProfileIdRow.value === 'string'
       ? storedProfileIdRow.value
       : undefined
   if (storedProfileId === undefined) {
@@ -135,8 +135,4 @@ function verifyProfileStateIdentity(db: Database.Database, profileId: string): v
       'Profile state database belongs to a different profile'
     )
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

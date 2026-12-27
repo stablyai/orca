@@ -1,11 +1,12 @@
-import { Bot, Plus, Users } from 'lucide-react-native'
+import { Plus, Users } from 'lucide-react-native'
+import { MobileBotFaceIcon } from '../../components/icons/MobileBotFaceIcon'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated as ScrollAnimated, View } from 'react-native'
 import type { HostInstance } from 'react-native'
-import { BOT_HERO_FACE } from '../../bots/MobileBotAvatar'
-import { MobileBotFaceStack } from '../../bots/MobileBotFaceStack'
+import { BOT_HERO_FACE } from '../../bots/avatars/MobileBotAvatar'
+import { MobileBotFaceStack } from '../../bots/avatars/MobileBotFaceStack'
 import { MobileBotsListEnd } from '../../bots/MobileBotsSectionHeader'
-import { pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
+import { pairedHostIdOfBotsKey } from '../../bots/core/host-bots-read'
 import { ListGroup } from '../../components/list/ListGroup'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import {
@@ -34,7 +35,7 @@ import type { MobileHomeData } from '../use-mobile-home-data'
 import { filterHomeBotRows, MobileHomeBotsBottomBar } from './MobileHomeBotsBottomBar'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { useHomeBotAskLines } from '../bots/use-home-bot-ask-lines'
-import { homeBotFolders } from '../bots/home-bot-folders'
+import { useHomeBotPins } from '../bots/use-home-bot-pins'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { FeedSkeletonRows } from './FeedSkeletonRows'
@@ -104,7 +105,7 @@ export function MobileHomeBotsTab(props: {
           {
             id: 'new-bot',
             label: t('bots.section.newBot', 'New bot'),
-            icon: Bot,
+            icon: MobileBotFaceIcon,
             closeBeforePress: true,
             onPress: props.onNewBot
           }
@@ -161,7 +162,7 @@ export function MobileHomeBotsTab(props: {
   const activeUnfetchedItemsByBot = useWhileActive(data.needsYou.unfetchedItemsByBot, props.active)
   const askingBotIds = useWhileActive(data.needsYou.askingBotIds, props.active)
   const activeNow = useWhileActive(data.agentList.now, props.active)
-  const folders = useMemo(() => homeBotFolders(folderSource), [folderSource])
+  const { folders, overlay, ...pins } = useHomeBotPins(listedRows, folderSource, barHeight)
   const shown = useMemo(
     () => filterHomeBotRows(listedRows, query, folders),
     [listedRows, query, folders]
@@ -204,7 +205,7 @@ export function MobileHomeBotsTab(props: {
       <>
         {header}
         <MobileStateView
-          icon={Bot}
+          icon={MobileBotFaceIcon}
           title={t('home.bots.unavailable', 'Bots unavailable')}
           message={t('home.bots.checkComputers', 'Check your computer connections in Feed.')}
           action={{ label: t('home.bots.openFeed', 'Open Feed'), onPress: props.onOpenFeed }}
@@ -302,7 +303,11 @@ export function MobileHomeBotsTab(props: {
     <>
       {header}
       {notice.kind === 'empty' ? (
-        <MobileHomeTabEmpty icon={Bot} title={notice.title} message={notice.message} />
+        <MobileHomeTabEmpty
+          icon={MobileBotFaceIcon}
+          title={notice.title}
+          message={notice.message}
+        />
       ) : notice.kind === 'update' && notice.entries.length === 1 && notice.entries[0] ? (
         <HostUpdateNotice
           variant="screen"
@@ -341,6 +346,7 @@ export function MobileHomeBotsTab(props: {
             rows={shown}
             listedRows={listedRows}
             folders={folders}
+            {...pins}
             query={query}
             narrowed={narrowed}
             asks={askLines}
@@ -369,6 +375,7 @@ export function MobileHomeBotsTab(props: {
         />
       ) : null}
       {chrome}
+      {overlay}
     </>
   )
 }

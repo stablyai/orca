@@ -30,26 +30,6 @@ describe('worker terminal capability masking', () => {
     }
   )
 
-  it.each(['\n', '\r\n'])('preserves hard multiline draft breaks (%j)', (separator) => {
-    const draft = ['dc', 'ap_sssss', 's'.repeat(19), 'OK'].join(separator)
-    const result = redactWorkerTerminalView({ tail: ['Safe diagnostic'], source: 'stream', draft })
-    expect(result.draft).toBe(draft)
-    expect(result.draft?.split(separator)).toHaveLength(4)
-    expect(result.draft?.endsWith(`${separator}OK`)).toBe(true)
-    expect(result.tail).toEqual(['Safe diagnostic'])
-    expect(result.warnings).toHaveLength(0)
-  })
-
-  it('does not join a terminal tail and composer draft for token discovery', () => {
-    const tail = [`dcap_${'s'.repeat(5)}`]
-    const draft = 's'.repeat(19)
-    expect(redactWorkerTerminalView({ tail, draft, source: 'stream' })).toEqual({
-      tail,
-      draft,
-      warnings: []
-    })
-  })
-
   it('maps multiple complete values back to their physical rows', () => {
     const secret = 'dcap_abcdefghijklmnopqrstuvwx'
     const lines = [

@@ -69,14 +69,14 @@ function storedRecipient(db: OrchestrationDb, to: string): string | null {
   }
   if (to.startsWith('dispatch:')) {
     const id = to.slice('dispatch:'.length)
-    return db.getFederatedDispatch(id)
+    return db.federatedDispatches.getFederatedDispatch(id)
       ? null
-      : (db.getDispatchContextById(id)?.assignee_orca_session_id ?? null)
+      : (db.dispatches.getDispatchContextById(id)?.assignee_orca_session_id ?? null)
   }
   if (!to.startsWith('run:')) {
     return null
   }
-  const run = db.getRun(to.slice('run:'.length))
+  const run = db.runs.getRun(to.slice('run:'.length))
   if (!run || run.legacy || run.home_database !== 'this_database') {
     return null
   }

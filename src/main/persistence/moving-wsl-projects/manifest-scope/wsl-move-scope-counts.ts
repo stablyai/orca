@@ -1,10 +1,11 @@
 /** What a move carries, counted from its own export, so the preview's summary cannot drift from it. */
 import type { WslMoveScopeCounts } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { WslMoveManifestExport } from './wsl-move-manifest-export'
 
 export function wslMoveScopeCounts(
-  exported: Pick<WslMoveManifestExport, 'manifest' | 'workspaceIds'>
+  exported: Pick<WslMoveManifestExport, 'manifest' | 'workspaceIds' | 'chatCount'>
 ): WslMoveScopeCounts {
   const session = exported.manifest.payload.dormantState?.workspaceSession
   const unified = session?.unifiedTabs ? Object.values(session.unifiedTabs).flat() : null
@@ -19,8 +20,19 @@ export function wslMoveScopeCounts(
     const root = session?.terminalLayoutsByTabId?.[tabId]?.root
     terminals += Math.max(1, collectLayoutLeafIdsInOrder(root).length)
   }
-  const chats = new Set(
-    (unified ?? []).filter((tab) => tab.contentType === 'agent-session').map((tab) => tab.id)
-  ).size
-  return { workspaces: new Set(exported.workspaceIds).size, terminals, chats }
+  return {
+    workspaces: new Set(exported.workspaceIds).size,
+    terminals,
+    chats: exported.chatCount
+  }
+}
+
+/** Counted before the export drops the chat tabs, which stay on this computer. */
+export function wslMoveChatCount(
+  session: Pick<WorkspaceSessionState, 'unifiedTabs'> | undefined
+): number {
+  const chatIds = Object.values(session?.unifiedTabs ?? {}).flatMap((tabs) =>
+    tabs.filter((tab) => tab.contentType === 'agent-session').map((tab) => tab.id)
+  )
+  return new Set(chatIds).size
 }

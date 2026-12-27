@@ -303,6 +303,8 @@ orca agent wait 0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e --timeout 300 --json
 
 Every agent, chat or terminal, has an Orca session ID (`orca_session_id:<id>`), what Copy Orca Session ID copies. `agent list` lists agents in this host's workspaces with their IDs; a terminal agent shows none until it first reports to Orca. A chat keeps its ID across `/clear`; a terminal agent gets a new one. IDs belong to the host that runs the agent: agents on other hosts are not listed, and the output names those hosts with the `--environment` that lists them. A finished terminal agent stays listed as `done` while asleep, even after Orca restarts, unless it was reopened and slept again before doing anything new. An agent put to sleep mid-turn is not listed. After reopening, a terminal agent reappears only once it reports to Orca (for Codex, on its next turn). `agent read` still reads it in all these cases. `agent show` shows a listed sleeping agent's last state and where it wakes when its workspace is reopened.
 
+In `agent list --json` and `agent show --json`, `state` describes the whole session. For example, `state: "working"`, `workingMode: "monitoring"`, and `mainAgentState: "done"` distinguish a finished lead turn with background work from a lead turn that's still running. The host leaves out either detail it doesn't know; missing fields don't imply the lead is done.
+
 `agent read` reads the conversation, not a screen: a chat's history, or a terminal agent's own transcript. The agent need not be running and reading never starts it. A terminal agent can be read while Orca knows where its transcript is (it is open, or asleep in a workspace; on Windows, a sleeping WSL agent only once its tab is reopened). The read can start with a state (`state` in `--json`) for the latest turn its own history records: `working` means that history shows an unfinished turn, so its reply may not be there yet, and `done` means the turn ended with its reply in the read. A terminal agent that exited mid-turn may keep reading `working`; check `orca agent show`. No state means unknown, never done. `agent list` and `agent show` report the last state known to Orca, which may differ. To send an agent Orca mail, use `orca orchestration send` with its terminal handle (a terminal agent) or `orca_session_id:<id>` (a chat), not `orca terminal send`; a sleeping terminal agent can't be messaged, so reopen its workspace first.
 
 `agent send` sends a message to a chat agent on the host it runs on (add `--environment <host>` for a paired host). A busy chat queues it behind its current turn; `--now` steers the running turn instead. It reports the message as accepted, which means the chat took it, not that the agent read or answered it, and prints a request ID. Terminal agents are refused. If the reply is lost, rerun the exact command with `--retry-request <request-id>`: it only replays that send, never sends twice, and is refused once the host no longer keeps its receipt (normally up to about 30 days, on the same host and from the same caller).
@@ -317,8 +319,23 @@ Bot commands run against the host selected by the current runtime. See [Bots qui
 orca bot list --json
 orca bot set --bot <name> --model <provider/model-id> --effort high --json
 orca bot chats --bot <name> --json
-orca bot chats open <chat-id> --bot <name> --json
+orca bot chats close <chat-id>... --bot <name> --json # history stays
+orca bot chats open <chat-id> --bot <name> --json     # opens a closed chat again
 ```
+
+To locate the calling chat in a specific bot's chat list, run this read-only command on the bot's host:
+
+```bash
+orca bot chats --bot "Review" --json
+```
+
+Check `result.bot` for the selected bot's name. In `result.chats`, look for the one row with `self: true`. The CLI passes the session ID from its environment, and the host matches it to the chat's root so the chat stays identifiable across `/clear`.
+
+- `home: true` and `homeOf: "owner"` identify the owner's Home Chat. A teammate's Home Chat has an account object in `homeOf`.
+- A worker started by the bot doesn't become its Home Chat. Current versions leave Orca workers out of this list, so a worker normally has no row with `self: true`. An older host may still list one as a non-home row, so that row alone doesn't tell you whether the caller is a worker or a side chat.
+- No matching row doesn't prove the caller is a worker. An unrelated shell with no session context has none either.
+
+Use this for routing only. A child process can inherit the same session context. Neither the selected bot nor a matching row proves who invoked the CLI. If the lookup fails, the match is missing or ambiguous, or an older host omits `homeOf`, treat the caller's role as unknown. For an owner-only action, require independent authorization or decline the action.
 
 `orca bot set` changes an existing bot's model, reasoning effort, or both. Omit a flag to keep its current value; pass `--model`, `--effort`, or both. On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.
 
@@ -346,17 +363,19 @@ Paths are relative to the selected worktree; a leading `./` resolves from the cu
 
 ## Built-in browser
 
-Browser commands control Orca's embedded browser tab for the selected worktree. They do not control Chrome, Safari, or the Orca desktop UI. A chat agent's untargeted commands use its chat workspace when Orca can resolve it, even if the agent runs outside that folder. If the workspace cannot be resolved, pass `--worktree` or run from the intended workspace folder; commands acting on an existing page can instead use `--page` with an ID from `orca tab list --json`.
+Browser commands control Orca's embedded browser tab for the selected worktree. They do not control Chrome, Safari, or the Orca desktop UI. A chat agent's untargeted commands use its chat workspace when Orca can resolve it, even if the agent runs outside that folder. If the workspace cannot be resolved, pass `--worktree` or run from the intended workspace folder; commands acting on an existing page can instead use `--page` with an ID from `orca browser tab list --json`.
+
+If your Orca version reports `orca browser goto` as an unknown command, update Orca, or leave out `browser`.
 
 Use a snapshot -> act -> snapshot loop:
 
 ```bash
-orca goto --url http://localhost:3000 --worktree active --json
-orca snapshot --worktree active --json
-orca click --element @e3 --worktree active --json
-orca fill --element @e1 --value "user@example.com" --worktree active --json
-orca wait --text "Welcome" --worktree active --json
-orca screenshot --worktree active --json
+orca browser goto --url http://localhost:3000 --worktree active --json
+orca browser snapshot --worktree active --json
+orca browser click --element @e3 --worktree active --json
+orca browser fill --element @e1 --value "user@example.com" --worktree active --json
+orca browser wait --text "Welcome" --worktree active --json
+orca browser screenshot --worktree active --json
 ```
 
 Refs such as `@e3` come from `snapshot`. Re-snapshot after navigation, tab switches, clicks that change the page, and any stale-ref error. For supported page actions, add `--expect-url <absolute-url>` to refuse the action if the page has moved to another URL. The comparison includes the path, query, fragment, and trailing slash. This is a URL precondition, not a lock or proof of page identity; it does not check iframe content. Older hosts that cannot enforce it refuse the flag.
@@ -366,23 +385,23 @@ Refs such as `@e3` come from `snapshot`. Re-snapshot after navigation, tab switc
 Tab and capture commands:
 
 ```bash
-orca tab list --worktree active --json
-orca tab create --url http://localhost:3000 --worktree active --json
-orca tab switch --index 1 --worktree active --json
-orca capture start --worktree active --json
-orca console --limit 50 --worktree active --json
-orca network --limit 50 --worktree active --json
-orca full-screenshot --worktree active --json
-orca pdf --worktree active --json
+orca browser tab list --worktree active --json
+orca browser tab create --url http://localhost:3000 --worktree active --json
+orca browser tab switch --index 1 --worktree active --json
+orca browser capture start --worktree active --json
+orca browser console --limit 50 --worktree active --json
+orca browser network --limit 50 --worktree active --json
+orca browser full-screenshot --worktree active --json
+orca browser pdf --worktree active --json
 ```
 
-Use `orca exec --command "<agent-browser command>" --json` only for browser actions that do not have a typed Orca command yet. Inside double quotes, `\"` is a literal quote, so put a value ending in a backslash in single quotes (for example, `'C:\my files\'`), double a trailing backslash before a closing double quote on desktop (`\\"`), or use a typed command such as `orca fill`.
+Use `orca browser exec --command "<agent-browser command>" --json` only for browser actions that do not have a typed Orca command yet. Inside double quotes, `\"` is a literal quote, so put a value ending in a backslash in single quotes (for example, `'C:\my files\'`), double a trailing backslash before a closing double quote on desktop (`\\"`), or use a typed command such as `orca browser fill`.
 
 Browser device emulation:
 
 ```bash
-orca set device --name "iPhone 12" --worktree active --json
-orca screenshot --worktree active --json
+orca browser set device --name "iPhone 12" --worktree active --json
+orca browser screenshot --worktree active --json
 ```
 
 ## Desktop computer use
@@ -408,14 +427,22 @@ The mobile emulator commands control iOS Simulator devices through Orca's worktr
 orca emulator list --worktree active --json
 orca emulator attach "<device-name-or-udid>" --worktree active --json
 orca emulator tap 0.5 0.7 --worktree active --json
+orca emulator tap --label "Log in" --worktree active --json
+orca emulator wait --label "Welcome" --worktree active --json
 orca emulator type "hello" --worktree active --json
+pass show test-app/login | orca emulator type --text-stdin --device <udid-or-serial> --json
+orca emulator key Backspace --worktree active --json
 orca emulator gesture '[{"type":"begin","x":0.5,"y":0.8},{"type":"move","x":0.5,"y":0.4},{"type":"end","x":0.5,"y":0.2}]' --worktree active --json
 orca emulator button home --worktree active --json
 orca emulator rotate landscape_left --worktree active --json
 orca emulator exec --command "tap 0.5 0.7" --worktree active --json
 orca emulator kill --worktree active --json
 orca emulator shutdown --worktree active --json
+orca emulator tabs --worktree all --json
+orca emulator close-tab --worktree active --json
 ```
+
+`attach --split` opens the emulator tab beside your terminal. `kill` and `shutdown` accept `--close-tab` to close the tab as well. A pinned tab is never closed: the command is refused before it stops anything.
 
 Coordinates are normalized from `0` to `1`. Prefer `tap` for single taps, and use `gesture` for drags or multi-step touch input. Pass `--device <udid-or-name>` or `--emulator <id>` when a script must target a specific simulator instead of the worktree's active emulator.
 

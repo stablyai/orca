@@ -96,7 +96,6 @@ export type WorkspaceSelectionPurpose =
   | 'parent'
   | 'workspace'
   | 'ports'
-  | 'orchestration-caller'
   | { agent: TuiAgent }
 
 export function selectorPurpose(flag: string): WorkspaceSelectionPurpose {
@@ -177,19 +176,13 @@ export function selectEnclosingWorktreeSelectionOnHost(
           selector: choices[index]
         })),
         validSelectorForms: choices,
-        nextSteps:
-          purpose === 'orchestration-caller'
-            ? [
-                'This command needs your own caller identity; selecting a target workspace cannot supply it.',
-                'Run the command in your own live Orca terminal with ORCA_TERMINAL_HANDLE preserved.'
-              ]
-            : [
-                'Inspect a chosen workspace with `orca worktree show --worktree <selector> --json`.',
-                purpose === 'current'
-                  ? 'Use the intended action’s target flag to select that workspace; current has no replacement target flag.'
-                  : `Pass ${flag} <selector> on your original invocation${purpose === 'ports' ? '; native folders require --all for a host-wide scan' : ''}.`,
-                'Pass the exact selector as one argument quoted for your shell.'
-              ]
+        nextSteps: [
+          'Inspect a chosen workspace with `orca worktree show --worktree <selector> --json`.',
+          purpose === 'current'
+            ? 'Use the intended action’s target flag to select that workspace; current has no replacement target flag.'
+            : `Pass ${flag} <selector> on your original invocation${purpose === 'ports' ? '; native folders require --all for a host-wide scan' : ''}.`,
+          'Pass the exact selector as one argument quoted for your shell.'
+        ]
       }
     )
   }
@@ -261,15 +254,6 @@ export function selectWorktreeCreateCwdContext(
     parentWorktree: selections[0],
     ...(owners.length > 1 ? { parentAmbiguous: true as const } : {})
   }
-}
-
-export function selectEnclosingWorktreeOnHost(
-  catalog: readonly CatalogRow[],
-  cwd: string,
-  hostId: ExecutionHostId,
-  purpose: WorkspaceSelectionPurpose = 'worktree'
-): string | undefined {
-  return selectEnclosingWorktreeSelectionOnHost(catalog, cwd, hostId, undefined, purpose)?.selector
 }
 
 export function selectWorktreeIdOnHost(

@@ -16,32 +16,16 @@ import type {
 } from '../../../../../shared/linear/workspace-types'
 import type { LinearIssueAttributeFilter } from '../../../../../shared/linear/issue-attribute-filter'
 import { linearIssueAttributeFilterSignature } from '../../../../../shared/linear/issue-attribute-filter'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 export const CACHE_TTL = 60_000 // 60s — same as GitHub work-items revalidation TTL
 export const TEAM_CACHE_TTL = 10 * 60_000 // Teams change rarely and block visible Linear rows.
-export const MAX_CACHE_ENTRIES = 150
 
 export function isFresh<T>(
   entry: CacheEntry<T> | undefined,
   ttl = CACHE_TTL
 ): entry is CacheEntry<T> {
   return entry !== undefined && Date.now() - entry.fetchedAt < ttl
-}
-
-export function evictStaleEntries<T>(
-  cache: Record<string, CacheEntry<T>>,
-  maxEntries = MAX_CACHE_ENTRIES
-): Record<string, CacheEntry<T>> {
-  const keys = Object.keys(cache)
-  if (keys.length <= maxEntries) {
-    return cache
-  }
-  const sorted = keys.sort((a, b) => (cache[a]?.fetchedAt ?? 0) - (cache[b]?.fetchedAt ?? 0))
-  const pruned: Record<string, CacheEntry<T>> = {}
-  for (const key of sorted.slice(sorted.length - maxEntries)) {
-    pruned[key] = cache[key]
-  }
-  return pruned
 }
 
 export function withoutLinearAccountWorkspaces(
@@ -74,7 +58,7 @@ export function withoutLinearAccountWorkspaces(
 }
 
 export function looksLikeAuthError(error: unknown): boolean {
-  const msg = error instanceof Error ? error.message : String(error)
+  const msg = errorMessage(error)
   return /authenticat|unauthorized|401/i.test(msg)
 }
 
@@ -132,10 +116,6 @@ export function workspaceErrorType(error: unknown): LinearWorkspaceError['type']
     return 'network'
   }
   return 'unknown'
-}
-
-export function workspaceErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 export function getSelectedWorkspaceId(
@@ -237,7 +217,7 @@ export function collectionWithWorkspaceError<T>(
       {
         workspaceId,
         type: workspaceErrorType(error),
-        message: workspaceErrorMessage(error) || 'Linear request failed.'
+        message: errorMessage(error) || 'Linear request failed.'
       }
     ]
   }

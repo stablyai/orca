@@ -33,16 +33,14 @@ export function switchTargetHold(
     | undefined
   let cached:
     | {
-        service: ReturnType<typeof rateLimits>
+        service: NonNullable<ReturnType<typeof rateLimits>>
         revision: number
         observations: ReturnType<RateLimitService['cachedAccountUsage']>
       }
     | undefined
   let authById: Map<string, { lastAuthenticatedAt: number }> | undefined
   let previousRoster: unknown
-  type CM = codec.CooldownMap
   type Grp = string | dE.AccountQuotaDemand | undefined
-  let eff: { raw?: CM; fb?: CM; obs?: unknown; cd?: CM } | undefined
   const observations = (service: ReturnType<typeof rateLimits>) => {
     if (service && provider !== 'antigravity') {
       const revision = service.cachedUsageRevision()
@@ -54,7 +52,7 @@ export function switchTargetHold(
   }
   const hold = (account: string | null | undefined, group: Grp, now: number) => {
     const [service, s] = [rateLimits(), settings()]
-    const [raw, fb] = [s.accountCooldowns?.[provider], s.accountFallbackCooldowns?.[provider]]
+    const raw = s.accountCooldowns?.[provider]
     const dIn = (g?: string) => (provider === 'antigravity' ? { group: g } : { model: g })
     const demand =
       typeof group === 'object' ? group : dE.deriveAccountQuotaDemand({ provider, ...dIn(group) })
@@ -93,10 +91,6 @@ export function switchTargetHold(
     const reading = obs
       ? getObservedAccountUsage(obs, { accountId: selected, runtime: 'host', wslDistro: null })
       : null
-    if (!eff || eff.raw !== raw || eff.fb !== fb || eff.obs !== obs) {
-      const cd = obs ? effectiveProviderCooldowns(s, provider, obs, -Infinity) : raw
-      eff = { raw, fb, obs, cd }
-    }
     const roster = provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts
     if (previousRoster !== roster) {
       authById = new Map<string, { lastAuthenticatedAt: number }>()
@@ -106,7 +100,12 @@ export function switchTargetHold(
       previousRoster = roster
     }
     const auth = selected ? authById?.get(selected) : undefined
-    return evalHold(selected, reading, eff.cd, auth)
+    return evalHold(
+      selected,
+      reading,
+      effectiveProviderCooldowns(s, provider, service, now, cached),
+      auth
+    )
   }
   readers.set(hold, observations)
   return hold

@@ -10,8 +10,8 @@ import {
   pendingApprovalsOf,
   perPluginApprovalCommands
 } from './plugin-approval-rerun'
-import { isQualifiedPluginKey } from '../../shared/plugins/frames/plugin-tab-key'
-import type { PluginHostListEntry } from '../../shared/plugins/plugin-list-entry'
+import { isQualifiedPluginKey } from '#shared/plugins/frames/plugin-tab-key'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 
 export type DevLoadResult = {
   path: string
@@ -63,9 +63,13 @@ export function translatePluginRpcError(
     return error
   }
   const command = approvalRerunCommand(ctx.rawArgs ?? [], fingerprint)
-  const nextSteps = nextStepsOf(data).map((step) =>
-    step.startsWith('To approve, run the same command again') ? `To approve, run: ${command}` : step
-  )
+  // The approve command goes last: the tail of the output is what the user reads next.
+  const nextSteps = [
+    ...nextStepsOf(data).filter(
+      (step) => !step.startsWith('To approve, run the same command again')
+    ),
+    `To approve, run: ${command}`
+  ]
   return new RuntimeClientError(code, message, { ...data, command, nextSteps })
 }
 

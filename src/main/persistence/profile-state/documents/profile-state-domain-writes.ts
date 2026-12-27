@@ -5,10 +5,8 @@ import {
   PROFILE_STATE_DOCUMENT_VERSION,
   PROFILE_STATE_META_REVISION
 } from '../database/profile-state-database-schema'
-import './profile-state-documents'
 import {
   ProfileStateRevisionConflictError,
-  isRecord,
   validateProfileStateDocumentRow
 } from './profile-state-document-validation'
 import {
@@ -43,6 +41,7 @@ import {
   validateProfileStateDomainTransaction,
   type PreparedProfileStateMutation
 } from './profile-state-domain-write-validation'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type ProfileStateDomainReplacement = {
   domain: string
@@ -81,18 +80,6 @@ export type ProfileStateDomainWriteResult = {
 
 export type ProfileStateDomainTransactionResult = ProfileStateDomainWriteResult & {
   changedDomains: readonly string[]
-}
-
-/** BEGIN IMMEDIATE fences stale writers; only this domain changes, and null deletes its row. */
-export function writeProfileStateDomain(
-  db: Database.Database,
-  { expectedRevision, ...mutation }: ProfileStateDomainReplacement
-): ProfileStateDomainWriteResult {
-  const { changed, revision } = writeProfileStateDomains(db, {
-    expectedRevision,
-    replacements: [mutation]
-  })
-  return { changed, revision }
 }
 
 /** All changed rows share one revision; any validation/write/commit failure rolls back the whole set. */
@@ -151,7 +138,7 @@ export function writeProfileStateDomains(
           ? undefined
           : validateProfileStateDocumentRow(existing, {
               // Identical incoming payloads already passed JSON validation.
-              validateJson: !(isRecord(existing) && existing.payload === mutation.payload)
+              validateJson: !(isPlainRecord(existing) && existing.payload === mutation.payload)
             })
       if (existingRow) {
         assertProfileStateDocumentRevision(existingRow.revision, actualRevision, mutation.domain)

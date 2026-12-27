@@ -1,4 +1,4 @@
-import { revealFloatingWorkspacePanel } from '../../../components/floating-terminal/workspace/floating-workspace-panel-reveal'
+import { revealFloatingWorkspacePanel } from '@/store/workspaces/floating/floating-workspace-panel-reveal'
 import { signalWorkspaceActivation } from './workspace-activation-signal'
 import type { WorkspaceActivationOutcome } from './worktree-activation-outcome'
 import type { useAppStore } from '@/store/index'
@@ -8,7 +8,7 @@ export function openFloatingWorkspace(
   state: ReturnType<typeof useAppStore.getState>
 ): WorkspaceActivationOutcome {
   if (revealFloatingWorkspacePanel(state)) {
-    signalWorkspaceActivation()
+    signalWorkspaceActivation(null)
   }
   return { opened: { primaryTabId: null } }
 }
