@@ -1,0 +1,23 @@
+# SCRATCH, never merged: Ctrl+C under a flood on a bare pty, no Orca, by lab/ctrlc/RULE.md
+name: scratch ctrlc raw
+on:
+  push:
+    branches: [nwparker/scratch-bun-ctrlc]
+    paths: ['lab/ctrlc/raw.py']
+permissions: { contents: read }
+jobs:
+  raw:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, ubuntu-24.04] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - name: Press
+        run: |
+          uname -a; mkdir out
+          for n in 1 2 3; do SEED=$n python3 -I lab/ctrlc/raw.py 6000 out/raw-$n.jsonl $([ $n = 3 ] && echo slow || echo fast) & done; wait
+          grep -hE '"ev": "(end|ignored)"' out/*.jsonl
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'raw-${{ matrix.os }}', path: out, retention-days: 30 }
