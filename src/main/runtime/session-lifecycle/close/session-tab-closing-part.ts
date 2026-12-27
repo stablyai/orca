@@ -120,7 +120,7 @@ export class SessionTabClosingPart implements SessionTabClosing {
   private personTabListCloseHost(): PersonTabListCloseHost {
     const { host, catalog, tabs, chats } = this.deps
     return {
-      getBots: () => host.store?.getBots?.() ?? [],
+      getBots: () => host.store?.getBots() ?? [],
       explicitWorktreeId: (selector) => catalog.getExplicitSessionWorktreeIdSelector(selector),
       resolveWorkspace: (selector) => catalog.resolveWorkspaceSelector(selector),
       hydrate: (list) => tabs.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(list),
