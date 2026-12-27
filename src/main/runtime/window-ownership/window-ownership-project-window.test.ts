@@ -235,6 +235,7 @@ describe('WindowOwnershipService project-window invariants', () => {
     windowOwnership.setPorts({ windows: makeHarness([]).windows })
     const relay = new PairedServerRelay({
       runtime,
+      events: runtime.parts.events,
       sidebar: runtime.parts.sidebar,
       workers: runtime.parts.workers,
       userDataPath: tmpdir(),

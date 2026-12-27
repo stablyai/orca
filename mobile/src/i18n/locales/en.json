@@ -7031,7 +7031,10 @@
       "githubFallback": "On a GitHub event",
       "linearFallback": "On a Linear event",
       "webhookFallback": "When its webhook is called",
-      "anyFallback": "On an event"
+      "anyFallback": "On an event",
+      "lark": {
+        "message": "On a Feishu / Lark message"
+      }
     },
     "chatStartFailed": "Couldn’t start the chat",
     "newHomeChat": {
