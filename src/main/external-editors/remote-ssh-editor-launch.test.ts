@@ -111,6 +111,20 @@ describe.skipIf(process.platform === 'win32')('manual SSH host off port 22 in VS
     )
   })
 
+  it('never sends an edited port of 22 to another port from the config', async () => {
+    const edited = { port: 22, portPinned: true } as const
+    const anyHost = 'Host *\n  Port 2222\n'
+    expect(await open(anyHost, edited)).toEqual({ ...REFUSED, port: 22 })
+    expect(
+      await open(`Host dev-box\n  HostName 192.0.2.10\n  Port 22\n  User alice\n${anyHost}`, edited)
+    ).toEqual(OPENED)
+    expect(await open('', edited)).toEqual(
+      expect.objectContaining({
+        spawnArgs: ['--remote', 'ssh-remote+alice@192.0.2.10', '/srv/app']
+      })
+    )
+  })
+
   it('refuses when Orca uses an ssh override the editor does not', async () => {
     vi.stubEnv('ORCA_SYSTEM_SSH_PATH', join(home, 'ssh'))
     expect(await open(`${DEV_BOX}  User alice\n`)).toEqual(REFUSED)
