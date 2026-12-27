@@ -48,22 +48,15 @@ export function observeAntigravityChildDependentEntry(
   }
   // A subagent is the parent of its nested subagents, and its transcript reports them the same way.
   for (const directive of parseParentTranscriptEntry(entry)) {
-    switch (directive.kind) {
-      case 'spawned':
-        openIds.add(directive.id)
-        break
-      case 'child-message':
-      case 'idle':
-      case 'failed':
-        openIds.delete(directive.id)
-        break
-      case 'stop-ids':
-        directive.ids.forEach((id) => openIds.delete(id))
-        break
-      case 'stop-all':
-      case 'server-restart':
-        openIds.clear()
-        break
+    const { kind } = directive
+    if (kind === 'spawned') {
+      openIds.add(directive.id)
+    } else if (kind === 'child-message' || kind === 'idle' || kind === 'failed') {
+      openIds.delete(directive.id)
+    } else if (kind === 'stop-ids') {
+      directive.ids.forEach((id) => openIds.delete(id))
+    } else if (kind === 'stop-all' || kind === 'server-restart') {
+      openIds.clear()
     }
   }
 }
