@@ -83,7 +83,7 @@ export function createLocalWorkerStartDispatch(
           action: 'reused',
           id: resolvedWorktree.id,
           path: resolvedWorktree.path,
-          name: resolvedWorktree.displayName
+          displayName: resolvedWorktree.displayName
         },
         { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
       ]

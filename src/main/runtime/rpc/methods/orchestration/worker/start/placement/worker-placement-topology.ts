@@ -29,6 +29,7 @@ export type WorkerEffect = {
   role?: string
   id?: string
   path?: string
+  displayName?: string
   name?: string
   /** Epoch ms when a created worktree finished creation, for cleanup ownership checks without a terminal row. */
   createdAt?: number

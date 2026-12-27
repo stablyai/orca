@@ -22,6 +22,8 @@ export function workerWorkspace(
       )
     : undefined
   const details = isPlainRecord(effect) ? effect : undefined
+  // Older CLIs interpret name as evidence that the worker created the workspace.
+  const name = details?.displayName ?? details?.name
   const path =
     typeof details?.path === 'string'
       ? details.path
@@ -31,6 +33,6 @@ export function workerWorkspace(
   return {
     workspace,
     worktreePath: path && isRuntimePathAbsolute(path) ? path : undefined,
-    worktreeName: typeof details?.name === 'string' ? details.name : undefined
+    worktreeName: typeof name === 'string' ? name : undefined
   }
 }

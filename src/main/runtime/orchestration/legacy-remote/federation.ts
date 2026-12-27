@@ -162,7 +162,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               action: 'reused',
               id: worktree.id,
               path: worktree.path,
-              name: worktree.displayName
+              displayName: worktree.displayName
             },
             { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
           )
