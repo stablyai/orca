@@ -213,7 +213,7 @@ export interface IEscapeSequenceParser extends IDisposable {
  * called during `EscapeSequenceParser.parse`.
  */
 export interface ISubParser<T, U> extends IDisposable {
-  reset(): void;
+  reset(suppressCleanupErrors?: boolean): void;
   registerHandler(ident: number, handler: T): IDisposable;
   clearHandler(ident: number): void;
   setHandlerFallback(handler: U): void;

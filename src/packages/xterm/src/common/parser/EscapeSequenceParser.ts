@@ -501,9 +501,10 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
    */
   public reset(discardContinuation = false): void {
     this.currentState = this.initialState;
-    this._oscParser.reset();
-    this._dcsParser.reset();
-    this._apcParser.reset();
+    // While discarding a failed write, finish resetting even if an addon's cleanup also throws.
+    this._oscParser.reset(discardContinuation);
+    this._dcsParser.reset(discardContinuation);
+    this._apcParser.reset(discardContinuation);
     this._params.resetZdm();
     this._collect = 0;
     this.precedingJoinState = 0;

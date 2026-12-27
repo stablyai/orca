@@ -70,6 +70,11 @@ class BrowserWriteTimer {
   }
 }
 
+// Orca: notification failures still owe the caller a parser-completion callback.
+export class WriteNotificationError {
+  constructor(public readonly error: unknown) {}
+}
+
 export class WriteBuffer extends Disposable {
   private _writeBuffer: (string | Uint8Array)[] = [];
   private _callbacks: ((() => void) | undefined)[] = [];
@@ -169,8 +174,17 @@ export class WriteBuffer extends Disposable {
     } catch (error) {
       // A failing handler may already have applied part of this chunk. Never replay it.
       if (!parsed) {
-        this._bufferOffset++;
+        const callback = this._callbacks[this._bufferOffset++];
         this._pendingData -= data.length;
+        if (error instanceof WriteNotificationError) {
+          this._blockSyncDrain = sync;
+          try {
+            callback?.();
+          } catch {
+            // Preserve the first error if both the notification and the callback fail.
+          }
+          error = error.error;
+        }
       }
       if (!this._isAwaitingAsyncHandler) {
         if (this._bufferOffset < this._writeBuffer.length) {

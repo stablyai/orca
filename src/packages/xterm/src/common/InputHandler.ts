@@ -26,6 +26,7 @@ import { ApcHandler } from './parser/ApcParser';
 import { parseColor } from './input/XParseColor';
 import { Emitter } from './Event';
 import { XTERM_VERSION } from './Version';
+import { WriteNotificationError } from './input/WriteBuffer';
 import { hasKittyPlaceholder } from './KittyPlaceholder';
 
 /**
@@ -512,8 +513,8 @@ export class InputHandler extends Disposable implements IInputHandler {
       } else {
         this._utf8Decoder.clear();
       }
-      this._parser.reset(true);
       failure = { error };
+      this._parser.reset(true);
     }
 
     // Orca: a paused handler still owns the decoded chunk until its final continuation.
@@ -526,7 +527,7 @@ export class InputHandler extends Disposable implements IInputHandler {
       try {
         this._onCursorMove.fire();
       } catch (error) {
-        failure ??= { error };
+        failure ??= { error: new WriteNotificationError(error) };
       }
     }
 
@@ -543,7 +544,7 @@ export class InputHandler extends Disposable implements IInputHandler {
         }
       }
     } catch (error) {
-      failure ??= { error };
+      failure ??= { error: new WriteNotificationError(error) };
     }
     if (failure) {
       throw failure.error;

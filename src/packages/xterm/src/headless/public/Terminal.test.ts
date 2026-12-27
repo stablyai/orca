@@ -274,6 +274,17 @@ describe('Headless API Tests', function (): void {
       lineEquals(0, 'ab');
     });
 
+    it('keeps the completion barrier when the cursor listener throws after parsing', async () => {
+      const listener = term.onCursorMove(() => {
+        listener.dispose();
+        throw new Error('cursor');
+      });
+      term.input('x');
+      throws(() => term.write('a', () => term.write('b')), /cursor/);
+      await writeSync('c');
+      lineEquals(0, 'abc');
+    });
+
     it('discards an incomplete UTF-8 character from a failed write', async () => {
       const handler = term.parser.registerCsiHandler({ final: 'm' }, () => { throw new Error('handler'); });
       term.input('x');
