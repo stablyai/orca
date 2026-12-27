@@ -44,14 +44,14 @@ jobs:
       - name: Prepare the runner
         run: |
           set -euo pipefail
-          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb xdotool "$HOME"/pkg/*.deb > "$HOME/out/apt.log" 2>&1
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox "$HOME"/pkg/*.deb > "$HOME/out/apt.log" 2>&1
           dpkg -L orca-ide | grep -E 'orca-ide$|apparmor' | tee "$HOME/out/pkg.txt"
           echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           mkdir -p "$HOME/lab/run"; chmod 700 "$HOME/lab/run"; ssh-keygen -q -t ed25519 -N '' -f "$HOME/lab/key"
           docker network create --subnet 172.30.0.0/24 lab; docker build -q -t uihost lab/ui
           cd lab/ui; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
-          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &)
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
       - name: Drive the app
         run: |
           set -euo pipefail
