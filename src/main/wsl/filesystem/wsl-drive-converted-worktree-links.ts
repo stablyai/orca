@@ -5,10 +5,7 @@
  * absolute, so WSL Git loses them. A record whose folder is gone from a present drive is inert and
  * not listed. Drive files only, never a share.
  */
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '#shared/execution-host/execution-host'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
 import { projectRunsWindowsGit } from '../../../shared/execution-host/project-runtime-preference'
 import type { Project } from '../../../shared/project/project-types'
 import type {
@@ -79,9 +76,12 @@ export async function repairWslDriveProjectWorktreesForRuntime(
     return await repairWorktreesForRuntime(
       {
         ...deps,
-        // Another host's `C:\` path would name a folder of this computer.
+        // Another host's `C:\` path would name a folder of this computer; Git on a drive mapped into
+        // a distro would start that distro.
         getRepos: () =>
-          deps.getRepos().filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+          deps
+            .getRepos()
+            .filter((repo) => isRepoOnCatalogHost(repo) && !deps.driveMapsIntoWsl?.(repo.path))
       },
       request
     )
@@ -105,8 +105,7 @@ async function repairWorktreesForRuntime(
   if (
     !project.sourceRepoIds.includes(request.repoId) ||
     !repo ||
-    !/^[A-Za-z]:[\\/]/.test(repo.path) ||
-    deps.driveMapsIntoWsl?.(repo.path) === true
+    !/^[A-Za-z]:[\\/]/.test(repo.path)
   ) {
     return { outcome: 'failed', detail: 'repo-not-in-project' }
   }

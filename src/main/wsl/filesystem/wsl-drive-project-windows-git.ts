@@ -5,10 +5,7 @@
  * repo's worktrees.
  */
 import { win32 } from 'node:path'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
 import type { Project } from '../../../shared/project/project-types'
 import {
@@ -84,11 +81,11 @@ export async function previewWslDriveProjectWindowsGit(
       (repo) =>
         project.sourceRepoIds.includes(repo.id) &&
         !isFolderRepo(repo) &&
-        (target === 'windows-git' || getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+        (target === 'windows-git' || isRepoOnCatalogHost(repo))
     )
   for (const repo of repos) {
     if (
-      getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
+      !isRepoOnCatalogHost(repo) ||
       !isWindowsDrivePath(repo.path) ||
       deps.driveMapsIntoWsl?.(repo.path) === true
     ) {
@@ -242,7 +239,7 @@ function localWindowsDriveRepos(deps: WslDriveProjectDeps, project: Project): Re
       (repo) =>
         project.sourceRepoIds.includes(repo.id) &&
         !isFolderRepo(repo) &&
-        getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+        isRepoOnCatalogHost(repo) &&
         isWindowsDrivePath(repo.path) &&
         deps.driveMapsIntoWsl?.(repo.path) !== true
     )
