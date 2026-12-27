@@ -4,12 +4,20 @@ import {
   editMobileNativeChatDraft,
   readMobileNativeChatDraftEditGeneration,
   readMobileNativeChatDraftText,
+  returnMobileNativeChatInFlightSend,
   setMobileNativeChatDraftText
 } from './mobile-native-chat-draft-store'
 import {
   answerInMobileNativeChatBox,
   readMobileNativeChatDraft
 } from './mobile-native-chat-draft-table'
+
+import {
+  mobileNativeChatDraftDestination,
+  readMobileNativeChatDraftInputs,
+  updateMobileNativeChatDraftInputs
+} from './mobile-native-chat-draft-inputs'
+import { beginMobileNativeChatInFlightSend } from '../delivery/mobile-native-chat-in-flight-sends'
 
 const chat = 'host\0workspace\0tab'
 
@@ -45,4 +53,41 @@ it('never mixes an answer with the words the chat holds', () => {
   closeSecond()
   answerInMobileNativeChatBox(chat, 'first')
   expect(readMobileNativeChatDraftText(chat)).toBe('to the question, spoken')
+})
+
+it('takes the outgoing photo before delivery and restores only that photo after a lost reply', () => {
+  const scope = 'host\0workspace\0photo-send'
+  const destination = mobileNativeChatDraftDestination(scope)
+  const sent = { id: 'sent', path: '/tmp/sent.png', previewUri: 'file:///sent.png' }
+  const next = { id: 'next', path: '/tmp/next.png', previewUri: 'file:///next.png' }
+  const imagePaths = () => readMobileNativeChatDraftInputs(scope).images.map((image) => image.path)
+  editMobileNativeChatDraft(scope, 'describe this')
+  updateMobileNativeChatDraftInputs(destination, (draft) => ({ ...draft, images: [sent] }))
+  const editGeneration = readMobileNativeChatDraftEditGeneration(scope)
+  clearMobileNativeChatDraftForSend(destination, editGeneration, 'describe this')
+  const id = beginMobileNativeChatInFlightSend(
+    {
+      draftKey: scope,
+      draftDestination: destination,
+      draftEditGeneration: editGeneration,
+      pendingKey: null,
+      normalizedText: 'describe this',
+      boundary: {},
+      sentAt: 0
+    },
+    'structured',
+    'describe this',
+    { clientMessageId: 'photo-send', intent: { carried: { images: [sent], files: [] } } }
+  )!
+  expect(readMobileNativeChatDraftText(scope)).toBe('')
+  expect(imagePaths()).toEqual([])
+
+  editMobileNativeChatDraft(scope, 'new draft')
+  updateMobileNativeChatDraftInputs(destination, (draft) => ({ ...draft, images: [next] }))
+  expect(returnMobileNativeChatInFlightSend(id)).toBe(true)
+  expect(readMobileNativeChatDraftText(scope)).toContain('new draft')
+  expect(readMobileNativeChatDraftText(scope)).toContain('describe this')
+  expect(imagePaths()).toEqual(['/tmp/next.png', '/tmp/sent.png'])
+  expect(returnMobileNativeChatInFlightSend(id)).toBe(false)
+  expect(imagePaths()).toEqual(['/tmp/next.png', '/tmp/sent.png'])
 })

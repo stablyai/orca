@@ -97,8 +97,7 @@ export type MobileNativeChatImageAttachments = {
   readonly isAttaching: boolean
   readonly attachImage: (source: MobileImageSource | MobilePastedImages) => Promise<void>
   readonly removeAttachment: (id: string) => void
-  /** Ride any pending images along with `text`, then submit; clears the sent
-   *  chips (and only those) once the send is accepted. */
+  /** Submit text with the current draft images. */
   readonly sendNativeChat: (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>
 }
 
@@ -192,7 +191,11 @@ export function useMobileNativeChatImageAttachments({
               ...intent,
               carried: { images: pendingImages, files: sentFiles },
               onHandBack: () =>
-                returnMobileNativeChatDraftAttachments(destination, pendingImages, sentFiles)
+                returnMobileNativeChatDraftAttachments(
+                  destination,
+                  structuredNativeChat ? [] : pendingImages,
+                  sentFiles
+                )
             }
           : intent
         if (structuredNativeChat && hasAttachments) {
@@ -211,7 +214,6 @@ export function useMobileNativeChatImageAttachments({
             sendIntent
           )
           if (outcome !== 'rejected' && destination?.active) {
-            removeMobileNativeChatDraftImages(destination, sentImageIds)
             onFilesSent?.(
               storedFiles.map((file) => file.id),
               destination
@@ -330,7 +332,8 @@ export function useMobileNativeChatImageAttachments({
       onSendError,
       readSeededLaunchDraft,
       scopeKey,
-      sleep
+      sleep,
+      structuredNativeChat
     ]
   )
 

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
 import {
   readMobileNativeChatDraftInputs,
+  removeMobileNativeChatDraftImages,
   updateMobileNativeChatDraftInputs
 } from '../drafts/mobile-native-chat-draft-inputs'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
@@ -92,8 +93,24 @@ export function beginMobileNativeChatInFlightSend(
       ...(targetSelection ? { targetSelection } : {})
     }
   })
-  saveMobileNativeChatDraft(scope, 'immediate')
+  saveAfterTakingStructuredImages(destination, kind, extra.intent)
   return id
+}
+
+function saveAfterTakingStructuredImages(
+  destination: MobileNativeChatSendOrigin['draftDestination'],
+  kind: MobileNativeChatInFlightSend['kind'],
+  intent: MobileNativeChatSendIntent | undefined
+): void {
+  const images = intent?.carried?.images
+  if (kind === 'structured' && !intent?.queued && images?.length) {
+    removeMobileNativeChatDraftImages(
+      destination,
+      images.map((image) => image.id)
+    )
+  } else {
+    saveMobileNativeChatDraft(destination.scope, 'immediate')
+  }
 }
 
 /** The outcome is known (sent, refused, or handed back): the saved copy goes. */

@@ -11,6 +11,7 @@ import type {
 import type { MobileNativeChatSendOrigin } from '../../transcript/sending/mobile-native-chat-pending-echo'
 import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import { returnMobileNativeChatDraftAttachments } from '../drafts/mobile-native-chat-draft-inputs'
 import {
   readMobileNativeChatPickedSkills,
   restoreMobileNativeChatPickedSkills
@@ -100,6 +101,12 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               command: intent?.goal === true || isSlashCommandDraft(text),
               intent
             })
+            const returnImages = () => {
+              const carriedImages = intent?.carried?.images
+              if (!queued && inFlightId && carriedImages?.length) {
+                returnMobileNativeChatDraftAttachments(origin.draftDestination, carriedImages, [])
+              }
+            }
             const created: { clientMessageId?: string } = {}
             const outcome = await sendStructured(text, images, deadline, attachments, skills, {
               ...intent,
@@ -115,6 +122,7 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               }
               restoreRejectedDraft(origin, text)
               restoreMobileNativeChatPickedSkills(origin.draftDestination, skills)
+              returnImages()
             }
             if (outcome === 'unknown' && created.clientMessageId) {
               // Uncertain input stays an ordinary bubble until the journal records its id, else it returns to the composer.
@@ -128,18 +136,19 @@ export function useMobileStructuredNativeChatSendBridge(args: {
             }
             if (outcome === 'unknown') {
               // A host command whose reply was lost minted no journal id; its text returns now, as a terminal chat's does.
-              settleMobileNativeChatInFlightSend(inFlightId)
               if (queued) {
                 intent?.onHandBack?.()
               } else {
                 restoreRejectedDraft(origin, text, { preserveConversationCommands: true })
+                returnImages()
               }
+              settleMobileNativeChatInFlightSend(inFlightId)
               return outcome
             }
-            settleMobileNativeChatInFlightSend(inFlightId, outcome === 'rejected' ? 'kept' : 'sent')
             if (outcome === 'rejected') {
               handBack()
             }
+            settleMobileNativeChatInFlightSend(inFlightId, outcome === 'rejected' ? 'kept' : 'sent')
             return outcome
           }
       ),
