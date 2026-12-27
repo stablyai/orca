@@ -1,8 +1,8 @@
 // The exact command behind one listed Worker Dock command row, for desktop chat readers only.
 // One bounded read per dialog opening; anything not proven current answers `{ command: null }`.
 
-import { BackgroundCommandParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { BackgroundCommandParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { defineMethod } from '../../../core'
 import { installedStructuredSessionHost } from '../creation/structured-agent-session-gate'
 

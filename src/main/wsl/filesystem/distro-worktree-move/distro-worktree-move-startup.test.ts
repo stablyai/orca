@@ -38,6 +38,7 @@ import {
   encodeLogBatch,
   encodeLogHeader
 } from '../../../daemon/history/storage/terminal-history-log'
+import { updateTerminalHistoryProbedCwd } from '../../../daemon/history/storage/terminal-history-metadata'
 import { wslDriveUncConversionStores } from '../wsl-drive-unc-conversion-stores'
 import { finishDistroWorktreeMoves } from './distro-worktree-move-startup'
 import {
@@ -82,6 +83,7 @@ vi.mock('#shared/file-write/windows-retry-file-operations', async (importOrigina
 const isMoved = vi.mocked(branchMove.isBranchMoved)
 const putBack = vi.mocked(branchMove.putBranchBack)
 
+const DEV_SHARE = '\\\\wsl.localhost\\Ubuntu\\home\\dev'
 const OLD_SHARE = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\feat'
 const TARGET = 'C:\\orca\\app\\feat'
 const oldId = `r::${OLD_SHARE}`
@@ -237,9 +239,7 @@ it('lets saved state follow the branch, hides the old folder and frees the proje
     expect.objectContaining({ targetPath: TARGET, migrationId: 'm1' })
   )
   const { workspaceSession, worktreeMeta: meta, repos } = saved()
-  expect(workspaceSession.tabsByWorktree[newId]).toMatchObject([
-    { startupCwd: '/mnt/c/orca/app/feat/src' }
-  ])
+  expect(workspaceSession.tabsByWorktree[newId]).toMatchObject([{ startupCwd: `${TARGET}\\src` }])
   // Not in the journal's list: only Orca knew of the worktree inside.
   expect(Object.keys(meta).toSorted()).toEqual([newId, innerId].toSorted())
   expect(workspaceSession.openFilesByWorktree?.[innerId]?.[0]?.filePath).toBe(
@@ -322,6 +322,87 @@ it('shows the new folder also after a crash right behind the commit', async () =
   await nextStart((_id, ids) => ran.push(ids.get(oldId)))
   expect(ran).toEqual([newId, newId, newId, newId])
   expect(saved().repos[0]?.forgottenWorktreePaths).toEqual([OLD_SHARE, '/home/dev/feat'])
+})
+
+// The choice is only in the journal: a start that stopped before the write goes on with it.
+it.each([
+  ['writes', '', undefined, true],
+  ['tells it could not write', 'write', true, true],
+  ['tells it could not read', 'read', true, false]
+])('%s the line endings the user chose, also after a stop', async (_name, fails, notSet, tried) => {
+  const writes: unknown[] = []
+  const git = vi.fn(async (args: string[], cwd: string) => {
+    if (fails === 'read') {
+      throw new Error('timed out')
+    }
+    if (args.includes('--get') && args.includes('--local')) {
+      throw Object.assign(new Error('unset'), { code: 1 })
+    }
+    if (args.includes('--get')) {
+      return 'true\n'
+    }
+    // Only once saved state is on Git for Windows.
+    writes.push([cwd, args.join(' '), gitOfProject()])
+    if (fails === 'write') {
+      throw new Error('config is locked')
+    }
+    return ''
+  })
+  const start = () =>
+    finishDistroWorktreeMoves({
+      userDataPath,
+      profileUserDataPath: userDataPath,
+      profileId: 'p1',
+      git,
+      stores: []
+    })
+  writeDistroWorktreeMove(userDataPath, { ...move, lineEndings: 'asked' })
+  profile.failAfterCommit = true
+  await start()
+  expect(writes).toEqual([])
+  profile.failAfterCommit = false
+  await start()
+  await start()
+  expect(writes).toEqual(
+    tried ? [['C:\\app', 'config --local core.autocrlf true', 'windows-host']] : []
+  )
+  expect(
+    listDistroWorktreeMoveNotices(userDataPath, { profileId: 'p1', projectId: 'p' })
+  ).toMatchObject([{ kind: 'moved', ...(notSet && { lineEndingsNotSet: true }) }])
+  expect(journal()?.lineEndings).toBe(notSet && 'failed')
+})
+
+it('sets the line endings of the other repos when one fails, and names that one', async () => {
+  profile.saved = {
+    ...before(),
+    projects: [{ ...project, sourceRepoIds: ['r', 'r2'] }],
+    repos: [repo('r', 'C:\\app'), repo('r2', 'C:\\lib')]
+  }
+  const written: string[] = []
+  const git = async (args: string[], cwd: string) => {
+    if (cwd === 'C:\\app') {
+      throw new Error('timed out')
+    }
+    if (args.includes('--get') && args.includes('--local')) {
+      throw Object.assign(new Error('unset'), { code: 1 })
+    }
+    if (!args.includes('--get')) {
+      written.push(cwd)
+    }
+    return 'true\n'
+  }
+  writeDistroWorktreeMove(userDataPath, { ...move, lineEndings: 'asked' })
+  await finishDistroWorktreeMoves({
+    userDataPath,
+    profileUserDataPath: userDataPath,
+    profileId: 'p1',
+    git,
+    stores: []
+  })
+  expect(written).toEqual(['C:\\lib'])
+  expect(
+    listDistroWorktreeMoveNotices(userDataPath, { profileId: 'p1', projectId: 'p' })
+  ).toMatchObject([{ lineEndingsNotSet: true, lineEndingsNotSetIn: ['C:\\app'] }])
 })
 
 it('tells what a finished move left behind until it is dismissed, also after the next store', async () => {
@@ -526,6 +607,59 @@ it('starts the terminals of a moved worktree in its new folder', async () => {
   expect(await folderOf('slept')).toBe(OLD_SHARE)
 })
 
+it('finds the new folder of a terminal last used in another worktree of the same move', async () => {
+  const fix = (n: number) => ({
+    ...move.worktrees[0]!,
+    entry: `C:\\app\\.git\\worktrees\\fix${n}`,
+    oldPath: `/home/dev/fix${n}`,
+    targetPath: `C:\\orca\\app\\fix${n}`,
+    targetInDistro: `/mnt/c/orca/app/fix${n}`
+  })
+  saveSession(`${oldId}@@in-fix`, `${DEV_SHARE}\\fix1\\src`)
+  saveSession(`${oldId}@@in-kept`, `${DEV_SHARE}\\fix1\\kept`)
+  const both = { ...move, worktrees: [...move.worktrees, fix(1)], stayed: ['/home/dev/fix1/kept'] }
+  writeDistroWorktreeMove(userDataPath, both)
+  await nextStartWithSessions()
+  expect(await restoredFolder(`${newId}@@in-fix`)).toBe('C:\\orca\\app\\fix1\\src')
+  expect(await restoredFolder(`${newId}@@in-kept`)).toBe(`${DEV_SHARE}\\fix1\\kept`)
+})
+
+// meta.json isn't read above its size limit, and the terminal's text with it.
+it.each(['forgotten folders inside', 'worktrees in the move'])(
+  'keeps the text of a terminal with very many %s',
+  async (many) => {
+    const names = Array.from({ length: 2000 }, (_, n) => `a-rather-long-worktree-name-${n}`)
+    const isInside = many === 'forgotten folders inside'
+    const others = isInside
+      ? []
+      : names.map((name) => ({
+          ...move.worktrees[0]!,
+          oldPath: `/home/dev/${name}`,
+          targetPath: `C:\\orca\\app\\${name}`,
+          targetInDistro: `/mnt/c/orca/app/${name}`
+        }))
+    writeDistroWorktreeMove(userDataPath, {
+      ...move,
+      worktrees: [...move.worktrees, ...others],
+      stayed: isInside ? names.map((name) => `/home/dev/feat/${name}`) : []
+    })
+    saveSession(`${oldId}@@pane`, `${OLD_SHARE}\\src`)
+    const last = isInside ? `${OLD_SHARE}\\${names[1999]}` : `${DEV_SHARE}\\${names[1999]}`
+    saveSession(`${oldId}@@elsewhere`, last)
+    await nextStartWithSessions()
+    expect(await restoredFolder(`${newId}@@elsewhere`)).toBe(
+      isInside ? last : `C:\\orca\\app\\${names[1999]}`
+    )
+    expect(await restoredFolder(`${newId}@@pane`)).toBe(`${TARGET}\\src`)
+    // Any later write of its meta spells it with indents.
+    await updateTerminalHistoryProbedCwd(
+      join(daemonHistoryDir(), getHistorySessionDirName(`${newId}@@pane`)),
+      '/home/dev/feat/lib'
+    )
+    expect(await restoredFolder(`${newId}@@pane`)).toBeDefined()
+  }
+)
+
 it('leaves no saved terminal text behind when Windows locks its folder', async () => {
   const pathOf = (sessionId: string) =>
     join(daemonHistoryDir(), getHistorySessionDirName(sessionId))
@@ -611,8 +745,8 @@ it('takes folders inside along when Git made them again, with all that is saved 
     tabs.map(({ startupCwd }) => [owner, startupCwd])
   )
   expect(startsIn).toEqual([
-    [`r::${target}`, '/mnt/c/orca/app/feat/src'],
-    [`source::${inNew('src')}`, '/mnt/c/orca/app/feat/src/deep'],
+    [`r::${target}`, inNew('src')],
+    [`source::${inNew('src')}`, inNew('src\\deep')],
     ['folder:goes', inNew('src\\deep')],
     [owners[2], '/home/dev/feat/build/deep'],
     ['folder:stays', '/home/dev/feat/build/deep']

@@ -6,7 +6,7 @@ import { automationScheduleCalendar } from '#shared/automations/scheduling/autom
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getTimezoneFlags } from './automation-timezone-flag'
 
-const TIME_WITHOUT_OFFSET = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?))?$/
+const TIME_WITHOUT_OFFSET = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?))?$/
 
 /** A time without a UTC offset is on --timezone's clock, else on this computer's. */
 function parseDeadline(raw: string, timezone: string | undefined): number {
@@ -14,7 +14,7 @@ function parseDeadline(raw: string, timezone: string | undefined): number {
   if (!date) {
     return Date.parse(raw)
   }
-  const wall = Date.parse(`${date}T${time}Z`)
+  const wall = Date.parse(`${date}T${time.replace(/^\d:/, '0$&')}Z`)
   return Number.isNaN(wall) ? wall : automationScheduleCalendar(timezone).instantOf(wall)
 }
 
