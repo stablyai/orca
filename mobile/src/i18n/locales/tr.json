@@ -633,7 +633,7 @@
       "compactionTokensAfter": "şimdi {{after}} token",
       "idleCompaction": "Bağlam boştayken sıkıştırıldı",
       "automaticSwitchMoved": "{{account}} hesabına geçildi",
-      "automaticSwitchOnwardMoved": "{{from}} oturumu açık değil. {{to}} hesabına geçildi",
+      "automaticSwitchOnwardMoved": "{{from}} oturumu kapalı. {{to}} hesabına geçildi",
       "permissionNextMessage": "{{mode}} sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
       "permissionOwnNextMessage": "{{agent}} ayarları sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
       "codexModelRerouted": "Codex model değiştirdi: {{from}} → {{to}}.",
