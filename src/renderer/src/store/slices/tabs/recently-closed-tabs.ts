@@ -40,8 +40,14 @@ type ClosedTabReopenState = Pick<
 
 /** Whether this window's own list still holds a tab to reopen; a paired server may hold others. */
 export function hasClosedTabToReopen(state: ClosedTabReopenState, worktreeId: string): boolean {
+  const kinds = state.recentlyClosedTabKindsByWorktree[worktreeId] ?? []
+  // A reopen uses up one chat per 'chat' entry, so older chats beyond those are out of reach.
+  const reachableChats = (state.recentlyClosedChatTabsByWorktree[worktreeId] ?? []).slice(
+    0,
+    kinds.filter((kind) => kind === 'chat').length
+  )
   // Kind entries can outlive their snapshots, so each needs one behind it.
-  return (state.recentlyClosedTabKindsByWorktree[worktreeId] ?? []).some((kind) => {
+  return kinds.some((kind) => {
     switch (kind) {
       case 'terminal':
         return Boolean(state.recentlyClosedTerminalTabsByWorktree[worktreeId]?.length)
@@ -50,11 +56,7 @@ export function hasClosedTabToReopen(state: ClosedTabReopenState, worktreeId: st
       case 'editor':
         return Boolean(state.recentlyClosedEditorTabsByWorktree[worktreeId]?.length)
       case 'chat':
-        return Boolean(
-          state.recentlyClosedChatTabsByWorktree[worktreeId]?.some(
-            (chat) => !isChatOpen(state, worktreeId, chat.sessionId)
-          )
-        )
+        return reachableChats.some((chat) => !isChatOpen(state, worktreeId, chat.sessionId))
     }
   })
 }

@@ -14,7 +14,7 @@ import {
   requestReopenClosedTab,
   workspaceLeftForWelcome
 } from '@/components/terminal/tab-lifecycle/reopen-closed-workspace-tab'
-import { useHasClosedTabToReopen } from '@/components/terminal/tab-lifecycle/use-has-closed-tab-to-reopen'
+import { useCanReopenClosedTab } from '@/components/terminal/tab-lifecycle/use-can-reopen-closed-tab'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
@@ -258,7 +258,7 @@ export default function Landing(): React.JSX.Element {
     ['worktreeNavHistory', 'worktreeNavHistoryIndex'],
     workspaceLeftForWelcome
   )
-  const canReopenTab = useHasClosedTabToReopen(leftWorktreeId)
+  const canReopenTab = useCanReopenClosedTab(leftWorktreeId)
   const shortcuts = useMemo<LandingShortcutItem[]>(() => {
     return [
       ...(canReopenTab
