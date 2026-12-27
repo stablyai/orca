@@ -220,6 +220,29 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
     expect(cellAt(restored, 2, 0).getChars()).toBe('')
   })
 
+  it.each(['full', 'frame-only'])(
+    'clears a stale link before %s alternate screen replay',
+    async (kind) => {
+      const source = new HeadlessEmulator({ cols: 20, rows: 5 })
+      const { terminal: pane } = createTerminal()
+      try {
+        source.writeSync('\x1b[?1049h\x1b[2;1H\x1b7\x1b[3;1H\x1b[31m')
+        const { frameRestoreAnsi, rehydrateSequences, snapshotAnsi } = source.getSnapshot()
+        const frame = kind === 'full' ? rehydrateSequences + snapshotAnsi : frameRestoreAnsi
+        await write(pane, '\x1b[?1049h\x1b]8;;https://example.test/\x1b\\old')
+        await write(pane, `${frame ?? ''}L\x1b8S`)
+        const live = cellAt(pane, 2, 0)
+        const saved = cellAt(pane, 1, 0)
+        expect([live.getChars(), saved.getChars()]).toEqual(['L', 'S'])
+        expect(live.isUnderline()).toBeFalsy()
+        expect(saved.isUnderline()).toBeFalsy()
+      } finally {
+        pane.dispose()
+        source.dispose()
+      }
+    }
+  )
+
   it('restores the saved underline without bringing back a closed link', async () => {
     const link = '\x1b]8;;https://example.test/\x1b\\'
     const restored = await replayWithSavedCursor(
