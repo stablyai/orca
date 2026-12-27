@@ -173,6 +173,7 @@ it.each([
   ['label:"spam" invoice', undefined],
   ['in:(spam OR trash)', undefined],
   ['in:(inbox OR spam)', undefined],
+  ['in:("spam")', undefined],
   ['invoice -(from:(ada@example.com) OR in:spam)', true],
   ['subject:(in:spam)', true],
   ['subject:"offer in:spam"', true],

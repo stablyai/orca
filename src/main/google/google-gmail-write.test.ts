@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { GoogleToolError, type GoogleApi } from './google-api-client'
-import { modifyGmail, saveGmailDraft, trashGmailDraft } from './google-gmail-write'
+import { modifyGmail, saveGmailDraft, sendGmailDraft, trashGmailDraft } from './google-gmail-write'
 
 function readOrThrow<T>(value: T | null): T {
   if (value === null) {
@@ -81,17 +81,14 @@ it('refuses a label named in both --add and --remove before creating it', async 
   expect(writes).toEqual([])
 })
 
-it.each(['Spam', 'Trash'])(
-  'points --remove %s at the label that takes mail out of it',
-  async (label) => {
-    const { api, writes } = fakeGmail([])
+it('points --remove Spam at the label that takes mail out of Spam', async () => {
+  const { api, writes } = fakeGmail([])
 
-    await expect(
-      modifyGmail(api, { refs: ['gmail:thread:1234567890abcdef'], add: [], remove: [label] })
-    ).rejects.toThrow('use --add Inbox instead')
-    expect(writes).toEqual([])
-  }
-)
+  await expect(
+    modifyGmail(api, { refs: ['gmail:thread:1234567890abcdef'], add: [], remove: ['Spam'] })
+  ).rejects.toThrow('use --add Inbox instead')
+  expect(writes).toEqual([])
+})
 
 it.each([
   [['SPAM'], true],
@@ -128,26 +125,33 @@ it.each([
 
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
 
-it.each([
-  ['a message', 'gmail:msg:1234567890abcdef', [], ['SPAM', 'TRASH']],
-  ['a thread that is all in Trash', 'gmail:thread:1234567890abcdef', ['TRASH'], ['SPAM', 'TRASH']],
-  // A draft thrown away from the thread must not come back with it.
-  ['a thread with one message in Trash', 'gmail:thread:1234567890abcdef', ['SPAM'], ['SPAM']]
-])('takes %s out of Spam and Trash with --add Inbox', async (_what, ref, labelIds, removed) => {
+it.each(['gmail:msg:1234567890abcdef', 'gmail:thread:1234567890abcdef'])(
+  'takes %s out of Spam, and leaves Trash alone, with --add Inbox',
+  async (ref) => {
+    const { api, writes } = fakeGmail([])
+    await modifyGmail(api, { refs: [ref], add: ['Inbox'], remove: [] })
+    expect(writes.map((write) => write.json)).toEqual([
+      expect.objectContaining({ addLabelIds: ['INBOX'], removeLabelIds: ['SPAM'] })
+    ])
+  }
+)
+
+it('does not send a draft that is in Trash', async () => {
   const { api, writes } = fakeGmail([])
-  api.get = async (_service, _url, read) =>
-    readOrThrow(
-      read({
-        id: '1234567890abcdef',
-        messages: [
-          { id: 'm1', threadId: 't1', labelIds },
-          { id: 'd1', threadId: 't1', labelIds: ['DRAFT', 'TRASH'] }
-        ]
-      })
+  const payload = { headers: [{ name: 'To', value: 'ada@example.net' }] }
+  const message = { id: 'm1', threadId: 't1', labelIds: ['DRAFT', 'TRASH'], payload }
+  api.find = async (_service, _url, read) => readOrThrow(read({ id: 'r-1', message }))
+  await expect(sendGmailDraft(api, 'gmail:draft:r-1')).rejects.toThrow('in Trash')
+  expect(writes).toEqual([])
+})
+
+it('says a draft it cannot find may be in another account', async () => {
+  const { api } = fakeGmail([])
+  for (const act of [sendGmailDraft, trashGmailDraft]) {
+    await expect(act(api, 'gmail:draft:r-9')).rejects.toThrow(
+      /^reader@example\.com has no such draft: .*another account/
     )
-  await modifyGmail(api, { refs: [ref], add: ['Inbox'], remove: [] })
-  expect(writes).toHaveLength(1)
-  expect(writes[0]?.json).toMatchObject({ addLabelIds: ['INBOX'], removeLabelIds: removed })
+  }
 })
 
 it("moves a draft's current message to Trash, and nothing that is not a draft", async () => {
@@ -167,7 +171,7 @@ it("moves a draft's current message to Trash, and nothing that is not a draft", 
     to: ['ada@example.net'],
     subject: 'Plan'
   })
-  await expect(trashGmailDraft(api, '1234567890abcdef')).rejects.toThrow('That draft is gone')
+  await expect(trashGmailDraft(api, '1234567890abcdef')).rejects.toThrow('has no such draft')
   await expect(trashGmailDraft(api, 'gmail:msg:m2')).rejects.toThrow("isn't a draft id")
   expect(writes.map((write) => write.url)).toEqual([`${GMAIL}/messages/m2/trash`])
 })

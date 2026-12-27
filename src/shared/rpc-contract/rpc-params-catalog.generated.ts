@@ -678,9 +678,8 @@ import {
   CalendarSuggestTimeParams,
   CalendarUpdateParams,
   GmailDraftParams,
-  GmailModifyParams,
-  GmailSendParams,
-  GmailTrashDraftParams
+  GmailDraftRefParams,
+  GmailModifyParams
 } from './google-write-params'
 import {
   AgentCliAutoPlanParams,
@@ -2153,8 +2152,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'google.gmail.modify': GmailModifyParams,
   'google.gmail.read': GmailReadParams,
   'google.gmail.search': GmailSearchParams,
-  'google.gmail.send': GmailSendParams,
-  'google.gmail.trashDraft': GmailTrashDraftParams,
+  'google.gmail.send': GmailDraftRefParams,
+  'google.gmail.trashDraft': GmailDraftRefParams,
   'google.readDownload': GoogleDownloadPartParams,
   'google.sheets.append': SheetsAppendParams,
   'google.sheets.create': SheetsCreateParams,

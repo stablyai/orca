@@ -26,11 +26,7 @@ export const GmailDraftParams = lazyZodSchema(() =>
   })
 )
 
-export const GmailSendParams = lazyZodSchema(() =>
-  z.object({ ...GoogleCallParams, ref: GoogleRef })
-)
-
-export const GmailTrashDraftParams = lazyZodSchema(() =>
+export const GmailDraftRefParams = lazyZodSchema(() =>
   z.object({ ...GoogleCallParams, ref: GoogleRef })
 )
 

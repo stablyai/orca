@@ -49,7 +49,7 @@ const AttachmentSchema = lazyZodSchema(() =>
   z.object({ data: z.string(), size: z.number().optional() })
 )
 
-const QUOTED_PLACE = /\b(in|is|label):"([^"\s]*)"/gi
+const QUOTED_PLACE = /\b((?:in|is|label):[({]?)"([^"\s]*)"/gi
 const QUOTED = /"[^"]*"/g
 // An excluded group, or one that belongs to another operator, as in subject:(…); one group may sit inside.
 const OTHER_GROUP = /(?:-|\b(?!(?:in|is|label):)\w+:)[({](?:[^(){}]|[({][^(){}]*[)}])*[)}]/gi
@@ -59,7 +59,7 @@ const SPAM_OR_TRASH =
 /** Gmail leaves Spam and Trash out of a search that doesn't name them. */
 const looksInSpamOrTrash = (query: string): boolean =>
   SPAM_OR_TRASH.test(
-    query.replace(QUOTED_PLACE, '$1:$2').replace(QUOTED, ' ').replace(OTHER_GROUP, ' ')
+    query.replace(QUOTED_PLACE, '$1$2').replace(QUOTED, ' ').replace(OTHER_GROUP, ' ')
   )
 
 export async function searchGmail(

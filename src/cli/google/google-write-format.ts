@@ -81,7 +81,11 @@ export function formatGmailModify(
     ...(view.removed.length > 0 ? [`took off ${view.removed.join(', ')}`] : [])
   ]
   const created = view.created.length > 0 ? ` (new label: ${view.created.join(', ')})` : ''
-  return `Labels on ${count} for ${view.account}: ${changes.join('; ')}${created}.`
+  // Gmail's answer doesn't say which mail is in Trash.
+  const trash = view.added.some((name) => name.toLowerCase() === 'inbox')
+    ? ' Mail that is in Trash stays there; the person can move it back in Gmail.'
+    : ''
+  return `Labels on ${count} for ${view.account}: ${changes.join('; ')}${created}.${trash}`
 }
 
 const ANSWERED = { accepted: 'Accepted', declined: 'Declined', tentative: 'Answered maybe to' }

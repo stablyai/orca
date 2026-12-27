@@ -21,9 +21,8 @@ import {
   CalendarSuggestTimeParams,
   CalendarUpdateParams,
   GmailDraftParams,
-  GmailModifyParams,
-  GmailSendParams,
-  GmailTrashDraftParams
+  GmailDraftRefParams,
+  GmailModifyParams
 } from '../../../../../shared/rpc-contract/google-write-params'
 import { defineMethod } from '../../core'
 import { attributedGoogleText, googleApiForCaller } from '../../google-caller-api'
@@ -46,7 +45,7 @@ export const GOOGLE_WRITE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
-    params: GmailSendParams,
+    params: GmailDraftRefParams,
     handler: async (params, context) =>
       sendGmailDraft(await googleApiForCaller(params, context), params.ref)
   }),
@@ -55,7 +54,7 @@ export const GOOGLE_WRITE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
-    params: GmailTrashDraftParams,
+    params: GmailDraftRefParams,
     handler: async (params, context) =>
       trashGmailDraft(await googleApiForCaller(params, context), params.ref)
   }),
