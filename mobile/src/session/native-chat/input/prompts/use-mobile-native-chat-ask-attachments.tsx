@@ -75,11 +75,10 @@ export function useMobileNativeChatAskAttachments(
   question: number,
   questionCount: number
 ) {
-  // Kept with its prompt, so a pick that ends late leaves nothing on the next one.
-  const scope = attachTo?.scope ?? NO_SCOPE
-  const [notice, setNotice] = useState<{ scope: string; text: string } | null>(null)
-  const showNotice = (text: string): void => setNotice({ scope, text })
   const key = draftKey(attachTo, question)
+  // Kept with its question, so a pick that ends late leaves nothing on the next one.
+  const [notice, setNotice] = useState<{ key: string; text: string } | null>(null)
+  const showNotice = (text: string): void => setNotice({ key, text })
   // Photos alone go in one comment; adding them past its limit says so.
   const max = attachTo?.photosOnly
     ? AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
@@ -169,7 +168,7 @@ export function useMobileNativeChatAskAttachments(
     holdsSend: holds(held),
     holdsSendNow: () => holds(readSteps()),
     clear,
-    notice: notice?.scope === scope ? notice.text : null,
+    notice: notice?.key === key ? notice.text : null,
     button: (disabled: boolean) =>
       attachTo.client && (
         <MobileNativeChatAskAttachButton
