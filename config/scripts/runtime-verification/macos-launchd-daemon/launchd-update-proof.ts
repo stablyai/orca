@@ -26,6 +26,7 @@ import {
 import { startApp } from './launchd-one-strike-proof'
 import {
   check,
+  codeIdentity,
   commandLine,
   isAlive,
   launchdService,
@@ -78,6 +79,12 @@ async function moveShells(count: number, moves: number, from: 'own' | 'published
   await startApp(JIT_VERSION)
   let { session } = await launch()
   check(runtimeOf(session.pid) === 'bun-jit', `${count} shells start on Bun`)
+  const isPublished = codeIdentity(session.pid).requirement?.includes('6CX3WHS9HZ') === true
+  check(isPublished === (from === 'published'), `the first daemon is the ${from} build`)
+  check(
+    runFiles().length === (from === 'published' ? 0 : 1),
+    `the ${from} daemon has ${runFiles().length} run files`
+  )
   const shells: { id: string; pid: string; beat: string }[] = []
   for (let i = 0; i < count; i++) {
     const id = `shell-${i}`
@@ -167,6 +174,19 @@ async function moveShells(count: number, moves: number, from: 'own' | 'published
   if (problems.length > 0) {
     console.log(run('/bin/sh', ['-c', `tail -n 150 "${profile.userData}"/logs/*`]))
   }
+  if (moves === 0) {
+    const { pid } = session
+    process.kill(pid, 'SIGKILL')
+    session.release()
+    await delay(2000)
+    await startApp(profile.version)
+    const next = await launch()
+    check(
+      markers() === '' && runtimeOf(next.session.pid) === 'bun-jit',
+      `a killed published daemon leaves no marker (${markers()}) and Bun stays on`
+    )
+    ;({ session } = next)
+  }
   if (from === 'own' && count === 1) {
     const { pid } = session
     process.kill(pid, 'SIGKILL')
@@ -200,5 +220,6 @@ export async function moveBunToBun(): Promise<void> {
       await tryMoves(count, 1, 'published')
     }
   }
+  await tryMoves(1, 0, 'published')
   check(failed.length === 0, `every shell survives every move ${failed.join(' | ')}`)
 }
