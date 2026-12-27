@@ -20,6 +20,7 @@ import {
 } from './session.test-fixture'
 
 import { UNVERIFIED_FOLLOW_UP_LINE } from '#shared/orchestration/mailbox/sender-verification'
+import { ORCHESTRATION_WORKER_START_TASK_SPEC_MAX_BYTES } from '#shared/orchestration/workers/orchestration-worker-start-prompt-budget'
 
 const hostRef = vi.hoisted((): { current: object | null } => ({ current: null }))
 const senderProof = vi.hoisted(() => ({ unverified: false }))
@@ -264,6 +265,16 @@ describe('follow-up custody for retained worker chats', () => {
     visible.add(SESSION_Y)
     const receipt = resultOf(await send())
     expect(h.db.tasks.getTask(String(receipt.taskId))?.spec.split('\n')[0]).toBe(first)
+  })
+
+  it('starts a follow-up from an unknown sender whose message is at the Task size limit', async () => {
+    senderProof.unverified = true
+    visible.add(SESSION_Y)
+    const body = 'a'.repeat(ORCHESTRATION_WORKER_START_TASK_SPEC_MAX_BYTES)
+    const receipt = resultOf(await send(body))
+    expect(h.db.tasks.getTask(String(receipt.taskId))?.spec).toBe(
+      `${UNVERIFIED_FOLLOW_UP_LINE}\n\n${body}`
+    )
   })
 
   it('records the settings an open chat runs on now, not the ones its worker started with', async () => {
