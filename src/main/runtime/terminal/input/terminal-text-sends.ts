@@ -120,9 +120,18 @@ export class TerminalTextSends {
     payload: string
   ): RuntimeTerminalWriteOptions {
     const { records, ptyHost, views } = this.deps
+    const { inputSource = 'programmatic', afterWrite } = options
     return createTerminalWriteGuards(
       views,
-      options,
+      inputSource === 'programmatic'
+        ? {
+            ...options,
+            afterWrite: (ptyId) => {
+              records.terminalRunFacts.noteProgramInput(ptyId)
+              return afterWrite?.(ptyId)
+            }
+          }
+        : options,
       (ptyId) => ptyHost.ptyController?.prepareInput?.(ptyId),
       (ptyId) => records.ptyGenerations.of(ptyId),
       payload
