@@ -30,6 +30,20 @@ const initializeResponse = {
   available_output_styles: ['default']
 }
 
+// A spec lists its own models in `<launch log>.models.json`; model and level picks then stick.
+const modelsFile = `${launchLog}.models.json`
+const models = fs.existsSync(modelsFile) ? JSON.parse(fs.readFileSync(modelsFile, 'utf8')) : null
+const applied = { model: models?.[0].value, effort: 'low' }
+
+function pickerResponse(request) {
+  if (request?.subtype === 'set_model') {
+    applied.model = request.model
+  } else if (request?.subtype === 'apply_flag_settings') {
+    applied.effort = request.settings?.effortLevel ?? applied.effort
+  }
+  return { list_models: { models }, get_settings: { effective: {}, applied } }[request?.subtype]
+}
+
 // A prompt containing "slow" runs until it is interrupted; one containing "plugin-ui" first gets the
 // frames a plugin's `$.ui.status` and `$.ui.toast` calls produce in stream-json mode; one containing
 // "stream-load" streams continuous text deltas and periodic tool steps until interrupted.
@@ -352,7 +366,10 @@ process.stdin.on('data', (chunk) => {
       response: {
         subtype: 'success',
         request_id: frame.request_id,
-        response: subtype === 'initialize' ? initializeResponse : {}
+        response:
+          subtype === 'initialize'
+            ? initializeResponse
+            : ((models && pickerResponse(frame.request)) ?? {})
       }
     })
     if (subtype === 'initialize' && !initSent) {
