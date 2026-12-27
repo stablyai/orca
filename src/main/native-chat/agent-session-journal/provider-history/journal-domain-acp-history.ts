@@ -5,8 +5,9 @@ import {
 import { providerTimelineKeyPart } from '../../agent-session-timeline/provider-timeline-identity'
 import {
   acpHistoryHasOutput,
-  acpPromptDigest,
-  type AcpNativeTurn
+  acpPromptWords,
+  type AcpNativeTurn,
+  type AcpPromptWords
 } from '../../../acp/history/acp-history-turn-content'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { journalCanonicalItemId, journalVisibleItem } from '../history/journal-sql-item-reads'
@@ -36,6 +37,8 @@ export type JournalAcpHistory = {
   /** The chat's own lifecycle rows in the provider session's turn namespace. */
   turns: { itemId: string; userItemId: string | null }[]
   natives: (AcpNativeTurn & { ordinal: number })[]
+  /** What was sent while a turn ran (populated on the first page). */
+  followups: { turnItemId: string; words: AcpPromptWords }[]
   /** The latest visible turn or context-clear marker in the epoch (populated on the first page). */
   latestTurnItemId: string | null
   /** Whether any row was adopted from the provider session. */
@@ -92,6 +95,28 @@ function* turnPage(
   }
 }
 
+function sentWords({ db, prefix }: JournalSqlScope, itemId: string): AcpPromptWords | null {
+  const body = journalVisibleItem(db, prefix, itemId)?.body
+  return body?.kind === 'message' && !body.command ? acpPromptWords(body.blocks) : null
+}
+
+/** What Orca sent into a turn that already ran; the prompt that opened it isn't one. */
+function readFollowups(scope: JournalSqlScope): JournalAcpHistory['followups'] {
+  return scope.db
+    .prepare(`SELECT sent.item_id,sent.turn_item_id
+      FROM journal_items sent INDEXED BY journal_items_user_message
+      JOIN journal_items turn ON turn.session_id=sent.session_id AND turn.epoch=sent.epoch
+        AND turn.item_id=sent.turn_item_id AND turn.opener_item_id IS NOT sent.item_id
+      WHERE sent.session_id=? AND sent.epoch=? AND sent.hidden=0 AND sent.kind='message'
+        AND sent.message_role='user' AND sent.item_id>='orca:' AND sent.item_id<'orca;'
+      ORDER BY sent.ordinal`)
+    .all(...scope.prefix)
+    .flatMap((row) => {
+      const words = sentWords(scope, String(row.item_id))
+      return words ? [{ turnItemId: String(row.turn_item_id), words }] : []
+    })
+}
+
 /** Turn facts only; no saved output leaves the reader. */
 export function readJournalDomainAcpHistory(
   scope: JournalSqlScope,
@@ -103,9 +128,11 @@ export function readJournalDomainAcpHistory(
   const natives: JournalAcpHistory['natives'] = []
   let scanned = 0
   let last: JournalAcpTurnCursor | null = null
+  // Leaves out status rows: Orca's own notes on a turn (stopped, failed, cut off) are no answer.
   const scoped =
     db.prepare(`SELECT item_id,kind FROM journal_items INDEXED BY journal_items_stop_turn
-    WHERE session_id=? AND epoch=? AND hidden=0 AND turn_item_id=? AND kind IN ${KINDS}`)
+    WHERE session_id=? AND epoch=? AND hidden=0 AND turn_item_id=?
+    AND kind IN ('message','tool-call','diff','approval','question')`)
   for (const row of turnPage(scope, namespace, read.after)) {
     scanned++
     last = [
@@ -132,13 +159,11 @@ export function readJournalDomainAcpHistory(
     ) {
       continue
     }
-    const user = journalVisibleItem(db, prefix, userItemId)?.body
     let output = false
     for (const item of scoped.iterate(...prefix, itemId)) {
       output =
-        item.kind === 'message'
-          ? acpHistoryHasOutput(journalVisibleItem(db, prefix, String(item.item_id))!.body)
-          : item.kind !== 'turn'
+        item.kind !== 'message' ||
+        acpHistoryHasOutput(journalVisibleItem(db, prefix, String(item.item_id))!.body)
       if (output) {
         break
       }
@@ -148,7 +173,7 @@ export function readJournalDomainAcpHistory(
       sequence: Number(row.sequence),
       ordinal: Number(row.ordinal),
       output,
-      text: user?.kind === 'message' && !user.command ? acpPromptDigest(user.blocks) : null
+      words: sentWords(scope, userItemId)
     })
   }
   const adoptedPrefix = agentJournalItemKey({
@@ -184,6 +209,7 @@ export function readJournalDomainAcpHistory(
   return {
     turns,
     natives,
+    followups: read.after ? [] : readFollowups(scope),
     latestTurnItemId: latestTurn ? String(latestTurn.item_id) : null,
     adopted,
     next: scanned === TURNS_PAGE ? last : null

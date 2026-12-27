@@ -7,8 +7,8 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pairing'
 import { addEnvironmentFromPairingCode } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { handleManagedSharedControlRefusal } from '../../../ipc/runtime-environments/pairing/runtime-environment-managed-pairing-refusal'
-import { getRuntimeEnvironmentStatusSnapshot } from '../../../ipc/runtime-environments/connections/runtime-environment-request-connections'
+import { handleManagedSharedControlRefusal } from '../../environments/pairing/runtime-environment-managed-pairing-refusal'
+import { getRuntimeEnvironmentStatusSnapshot } from '../../environments/connections/runtime-environment-request-connections'
 import {
   RELAY_TEST_INVITE as INVITE,
   startHostOverRelay

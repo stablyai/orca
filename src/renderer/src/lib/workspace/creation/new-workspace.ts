@@ -50,25 +50,24 @@ export function renderIssueCommandTemplate(
   return rendered
 }
 
-export function getAttachmentLabel(pathValue: string): string {
-  const segments = pathValue.split(/[/\\]/)
-  return segments.at(-1) || pathValue
-}
-
 export function getWorkspaceSeedName(args: {
   explicitName: string
   prompt: string
   linkedIssueNumber: number | null
   linkedPR: number | null
+  linkedGitLabMR?: number | null
   /** Use repo-unique marine names when other sources yield none; literal workspace seeds collide. */
   fallbackName?: string
 }): string {
-  const { explicitName, prompt, linkedIssueNumber, linkedPR, fallbackName } = args
+  const { explicitName, prompt, linkedIssueNumber, linkedPR, linkedGitLabMR, fallbackName } = args
   if (explicitName.trim()) {
     return explicitName.trim()
   }
   if (linkedPR !== null) {
     return `pr-${linkedPR}`
+  }
+  if (linkedGitLabMR != null) {
+    return `mr-${linkedGitLabMR}`
   }
   if (linkedIssueNumber !== null) {
     return `issue-${linkedIssueNumber}`

@@ -9,7 +9,7 @@
 2 src/main/github/repositories/github-repo-routing.ts
 1 src/main/ipc/source-control/github-work-item-args.ts
 1 src/main/ipc/source-control/gitlab-repo-access.ts
-2 src/main/ipc/workspace-cleanup/workspace-cleanup-candidate.ts
+2 src/main/workspaces/cleanup/scan/workspace-cleanup-candidate.ts
 1 src/main/workspaces/catalog/authoritative-local-worktree-metadata-pruning.ts
 1 src/main/ipc/worktrees/listing/register-host-catalog-handlers.ts
 1 src/main/workspaces/execution-host/local-worktree-runtime-options.ts

@@ -12,7 +12,7 @@ import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { getRepoName } from '../../git/repositories/repository-name'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
-import { ensureDirectory } from '../../filesystem/ensure-directory'
+import { ensureDirectory, withoutStrayTrailingSpace } from '../../filesystem/ensure-directory'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { runtimePathsEqual } from '../workspaces/catalog/runtime-worktree-path-identity'
@@ -26,7 +26,8 @@ import type { RepoCreateFailure } from '../../../shared/repository/creation/repo
 import { errorMessage } from '../../../shared/errors/error-message'
 import { getDefaultCreateProjectParent } from './default-create-project-parent'
 import { admitProjectFolder } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
-import { withoutWin32Namespace } from './win32-namespaced-project-path'
+import { withoutWin32Namespace } from '../../filesystem/win32-namespaced-project-path'
+import { hasGitMarker } from '../files/server-browse/browse-git-repo-marker'
 
 type RuntimeRepositoryRegistrationDependencies = {
   getStore: () => RuntimeStore | null
@@ -104,11 +105,10 @@ export class RuntimeRepositoryRegistrationController {
     }
     // This controller validated/read the path locally; runtime: is the paired-client address, not another machine.
     const { detectRepoLocalMetadata } = await import('../../repository-icons/repo-icon-autodetect')
-    const detected = await detectRepoLocalMetadata({
-      repoPath,
-      kind,
-      executionHostId: LOCAL_EXECUTION_HOST_ID
-    })
+    const [detected, keep] = await Promise.all([
+      detectRepoLocalMetadata({ repoPath, kind, executionHostId: LOCAL_EXECUTION_HOST_ID }),
+      kind === 'folder' ? hasGitMarker(repoPath, { followSymlink: true }) : false
+    ])
     // A concurrent add of the same folder can finish while the awaits above are pending.
     const raceWinner = findAtPath() ?? sameHostRepos().find(isMainCheckout)
     if (raceWinner) {
@@ -121,6 +121,7 @@ export class RuntimeRepositoryRegistrationController {
       badgeColor: DEFAULT_REPO_BADGE_COLOR,
       ...(executionHostId != null ? { executionHostId } : {}),
       ...detected,
+      ...(keep ? { keepFolderKind: true as const } : {}),
       addedAt: Date.now(),
       kind,
       ...(kind === 'git' ? { externalWorktreeVisibilityLegacy: false } : {})
@@ -176,7 +177,9 @@ export class RuntimeRepositoryRegistrationController {
     const { repoCreateFailure } =
       await import('../../../shared/repository/creation/repo-create-failure-copy')
     const trimmedName = name.trim()
-    let trimmedParentPath = withoutWin32Namespace(parentPath.trim())
+    let trimmedParentPath = await withoutStrayTrailingSpace(
+      withoutWin32Namespace(parentPath.trimStart())
+    )
     const repoKind: 'git' | 'folder' = kind === 'folder' ? 'folder' : 'git'
     if (!trimmedName) {
       return repoCreateFailure('nameEmpty')

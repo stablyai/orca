@@ -2,6 +2,7 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { z } from 'zod'
 import { ConnectorErrorResponse } from '../../shared/connectors/connector-cloud-contract'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
+import { chromiumNetError } from '../network/chromium-net-error'
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000
 
@@ -32,6 +33,8 @@ export type ConnectorFailure = {
   reason?: string
   /** The connector-token route still refused this sign-in after the shared session refresh. */
   sessionRefused?: true
+  /** Why a fetch got no answer: its net::ERR, TLS, DNS or socket code, or the name of a timeout or abort. */
+  cause?: string
 }
 /** An answer that is not the contract reads like no answer at all. */
 export const UNREADABLE_ANSWER: ConnectorFailure = {
@@ -112,6 +115,28 @@ function failure(
 /** The longest Retry-After honoured; past it a timer could overflow and fire at once, in a loop. */
 export const CONNECTOR_MAX_RETRY_AFTER_MS = 10 * 60_000
 
+// Chromium names the reason in the message, Node under `cause`; a timeout or abort only has its name. Any other error is no failed fetch.
+function fetchFailureCode(error: unknown): string | null {
+  const netError = chromiumNetError(error)
+  if (netError) {
+    return netError
+  }
+  const cause = error instanceof Error ? error.cause : null
+  const code = cause && typeof cause === 'object' && 'code' in cause ? cause.code : undefined
+  if (typeof code === 'string') {
+    return code
+  }
+  return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+    ? error.name
+    : null
+}
+
+/** No answer, with the reason when `error` is a failed fetch. */
+export function unreachedAnswer(error: unknown): ConnectorFailure {
+  const cause = fetchFailureCode(error)
+  return cause === null ? UNREADABLE_ANSWER : { ...UNREADABLE_ANSWER, cause }
+}
+
 function readRetryAfterMs(response: Response): number | null {
   const seconds = Number(response.headers.get('retry-after'))
   return Number.isFinite(seconds) && seconds > 0
@@ -147,8 +172,8 @@ export async function requestConnector<TSchema extends z.ZodType>(
       signal: request.signal ? AbortSignal.any([timeout, request.signal]) : timeout,
       body: request.body === undefined ? undefined : JSON.stringify(request.body)
     })
-  } catch {
-    return failure(null)
+  } catch (error) {
+    return unreachedAnswer(error)
   }
   if (!response.ok) {
     const error = ConnectorRefusal.safeParse(await readJson(response))

@@ -10,7 +10,7 @@ import {
   readAuthorizedDocPreviewFileChunk
 } from '../../../shared/document-preview/doc-preview-file-access'
 import { renameLocalPathSerializedByDestination } from '../../filesystem/destination-serialized-local-rename'
-import type { resolveAuthorizedPath as ResolveAuthorizedPath } from '../../ipc/filesystem/access/filesystem-auth'
+import type { resolveAuthorizedPath as ResolveAuthorizedPath } from '../../filesystem/access/filesystem-auth'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   createLocalDir,
@@ -219,7 +219,7 @@ export function createLocalFilesystemProvider(
         { getLocalGitOptionsForRegisteredWorktree }
       ] = await Promise.all([
         import('../../ripgrep/bundled-ripgrep-wsl-distro-gate'),
-        import('../../ipc/filesystem/search/markdown-documents'),
+        import('../../filesystem/search/markdown-documents'),
         import('../../workspaces/execution-host/local-worktree-runtime-options')
       ])
       await assertBundledRipgrepRootDistroRunning(rootPath, store)

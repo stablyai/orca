@@ -135,6 +135,20 @@ async function runMove(
   if (unkeptText) {
     return unkeptText
   }
+  const { host, scope } = prepared
+  running.workspaceKeys = scope.workspaceKeys
+  const distroBeforeWait = await refuseOtherDistro(deps, distro)
+  if (distroBeforeWait) {
+    return distroBeforeWait
+  }
+  const starting = (await deps.settleTerminalStarts?.(scope.workspaceIds, distro)) ?? []
+  if (starting.length > 0) {
+    return refusal('wsl_move_terminals_blocked', {
+      detail: 'terminals-starting',
+      blockers: [{ kind: 'unverifiable', ids: starting, actions: ['wait'] }]
+    })
+  }
+  // The wait can take 20 s.
   const otherDistro = await refuseOtherDistro(deps, distro)
   if (otherDistro) {
     return otherDistro
@@ -142,7 +156,6 @@ async function runMove(
   if (signal.aborted || deps.mayPause?.() === false) {
     return refusal('wsl_move_cancelled')
   }
-  const { host, scope } = prepared
   deps.progress({ distro, step: 'pausing-terminals', migrationId })
   // Before the pause: sleeping the active workspace clears the focus the rewrite moves to the host.
   const focusBeforePause = deps.sessionFocus()

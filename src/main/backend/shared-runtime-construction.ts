@@ -25,7 +25,7 @@ import type {
   RuntimeDesktopHostPorts,
   RuntimePairedEnvironmentsHostPort,
   RuntimePtyHostPort
-} from './runtime-desktop-host-ports'
+} from '../host/runtime-desktop-host-ports'
 
 export type SharedRuntimeConstructionOptions = {
   store: RuntimeStore
@@ -144,16 +144,16 @@ export function bindSharedRuntimeAgentHooks(
   agentHookServer.setClaudePermissionHolds(runtime.terminalWorkerApprovals)
   // Both desktop main and headless orcad record live resume state for their own panes so crashes preserve agent resume.
   const recordResume = (enriched: Parameters<typeof toAgentStatusIpcPayload>[0]): void =>
-    runtime.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
+    runtime.parts.resume.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
   const unsubscribeEnriched = agentHookServer.subscribeEnrichedStatus(recordResume)
   const unsubscribeClear = agentHookServer.subscribePaneStatusClear((clear) =>
-    runtime.forgetHookStatusResume(clear)
+    runtime.parts.resume.forgetHookStatusResume(clear)
   )
   const unsubscribeDrop = agentHookServer.subscribeStatusDrop((paneKey) =>
-    runtime.forgetHookStatusResume({ paneKey })
+    runtime.parts.resume.forgetHookStatusResume({ paneKey })
   )
   observedStatusCapture?.attach(runtime, recordResume, (clear) =>
-    runtime.forgetHookStatusResume(clear)
+    runtime.parts.resume.forgetHookStatusResume(clear)
   )
   const stopAgentTurnActivity = installAgentTurnWorktreeActivity(agentHookServer)
   const stopWorktreeChangeCheck = installWindowlessWorktreeChangeCheck({

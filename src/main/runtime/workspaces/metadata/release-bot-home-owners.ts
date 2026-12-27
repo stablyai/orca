@@ -1,5 +1,4 @@
 // Updates durable `botOwner` stamps on workspaces when their owning bot is deleted.
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey,
@@ -46,25 +45,18 @@ export function releaseBotHomeOwners(input: ReleaseBotHomeOwnersInput): Workspac
     (targetInstall === undefined || owner.installationId === targetInstall)
 
   const touched: WorkspaceKey[] = []
-  for (const folder of store.getFolderWorkspaces?.() ?? []) {
+  for (const folder of store.getFolderWorkspaces()) {
     if (!matches(folder.botOwner)) {
       continue
     }
     const next = releasedOwner(folder.botOwner)
     if (next !== folder.botOwner) {
-      store.updateFolderWorkspace?.(folder.id, { botOwner: next })
+      store.updateFolderWorkspace(folder.id, { botOwner: next })
       touched.push(folderWorkspaceKey(folder.id))
     }
   }
 
-  const entries = store.listAllWorktreeMetaEntries
-    ? store.listAllWorktreeMetaEntries()
-    : Object.entries(store.getAllWorktreeMeta?.() ?? {}).map(([worktreeId, meta]) => ({
-        worktreeId,
-        hostId: meta.hostId ?? LOCAL_EXECUTION_HOST_ID,
-        meta
-      }))
-  for (const { worktreeId, hostId, meta } of entries) {
+  for (const { worktreeId, hostId, meta } of store.listAllWorktreeMetaEntries()) {
     if (!matches(meta?.botOwner)) {
       continue
     }
