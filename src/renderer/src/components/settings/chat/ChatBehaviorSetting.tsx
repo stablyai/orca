@@ -1,4 +1,5 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
@@ -60,6 +61,7 @@ export function ChatBehaviorSetting({
   const automaticSwitchingOn =
     hostScope.target.kind === 'local' && settings.automaticAccountSwitching === true
   const entries = getChatBehaviorEntriesByKey()
+  const showSystemFilePreviews = !isPairedWebClientWindow()
   const rows = [
     ...(settings.nativeChatPermissionMode !== undefined
       ? [getChatPermissionSearchEntry(typedPermissions)]
@@ -75,7 +77,7 @@ export function ChatBehaviorSetting({
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
     entries.linkPreviews,
-    entries.systemFilePreviews,
+    ...(showSystemFilePreviews ? [entries.systemFilePreviews] : []),
     entries.bareGitHubReferences,
     entries.composerSpellcheck,
     entries.composerMarkdown,
@@ -303,22 +305,26 @@ export function ChatBehaviorSetting({
           onChange={() => updateSettings({ nativeChatLinkPreviews: !linkPreviewsEnabled })}
         />
       </SearchableSetting>
-      <SearchableSetting
-        {...entries.systemFilePreviews}
-        id={entries.systemFilePreviews.targetSectionId}
-        forceVisible={forceVisible}
-        className="max-w-none"
-      >
-        <SettingsSwitchRow
-          label={entries.systemFilePreviews.title}
-          description={entries.systemFilePreviews.description}
-          checked={settings.nativeChatSystemFilePreviews === true}
-          ariaLabel={entries.systemFilePreviews.title}
-          onChange={() =>
-            updateSettings({ nativeChatSystemFilePreviews: !settings.nativeChatSystemFilePreviews })
-          }
-        />
-      </SearchableSetting>
+      {showSystemFilePreviews ? (
+        <SearchableSetting
+          {...entries.systemFilePreviews}
+          id={entries.systemFilePreviews.targetSectionId}
+          forceVisible={forceVisible}
+          className="max-w-none"
+        >
+          <SettingsSwitchRow
+            label={entries.systemFilePreviews.title}
+            description={entries.systemFilePreviews.description}
+            checked={settings.nativeChatSystemFilePreviews === true}
+            ariaLabel={entries.systemFilePreviews.title}
+            onChange={() =>
+              updateSettings({
+                nativeChatSystemFilePreviews: !settings.nativeChatSystemFilePreviews
+              })
+            }
+          />
+        </SearchableSetting>
+      ) : null}
       <SearchableSetting
         {...entries.bareGitHubReferences}
         id={entries.bareGitHubReferences.targetSectionId}
