@@ -74,11 +74,15 @@ it.each<
 ])('answers a failed worktree create when %s', async (_case, reported, expected) => {
   const runtime = {
     showRepo: async () => ({ id: 'repo', path: '/home/dev/app', kind: 'git' }),
-    createManagedWorktree: async (args: RuntimeManagedWorktreeCreateArgs) => {
-      for (const report of reported) {
-        args[report]?.('repo::/home/dev/x')
+    parts: {
+      workspaceCreation: {
+        createManagedWorktree: async (args: RuntimeManagedWorktreeCreateArgs) => {
+          for (const report of reported) {
+            args[report]?.('repo::/home/dev/x')
+          }
+          throw new Error(badBase.message)
+        }
       }
-      throw new Error(badBase.message)
     }
   }
   const context = contextOf(runtime)
