@@ -28,6 +28,7 @@ import { botLinkUnreachableLine } from '../links/bot-link-copy'
 import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
 import { readBotItemNumberTarget } from '../items/bot-item-number-open'
 import { botSessionStart } from '../core/bot-sheet-operations'
+import { buildBotSideChatStartOptions } from './bot-side-chat-open'
 import { triggerError } from '../../platform/haptics/haptics'
 import { readAgentSessionErrorRefusal } from '../../../../src/shared/agent-session/failures/agent-session-write-failure'
 import { mobileAgentSessionRefusalText } from '../../session/native-chat/agent-session/mobile-agent-session-refusal-text'
@@ -164,12 +165,18 @@ export function useOpenBotHome({ standalone = false } = {}): (
       }
       if (newSideChat) {
         void botSessionStart
-          .request(scoped, { botId: bot.id }, { failWhenDisconnected: true })
+          .request(scoped, { botId: bot.id }, buildBotSideChatStartOptions(source))
           .then((reply) => {
-            const { sessionId } = botSessionStart.interpret(reply)
-            if (current?.() !== false) {
-              openHome(chatPaneKey(sessionId))
+            if (current?.() === false) {
+              return
             }
+            if (source && reply._meta?.runtimeId !== source.runtimeId) {
+              triggerError()
+              Alert.alert(botLinkUnreachableLine(translate, [], getUiIntlLocale()))
+              return
+            }
+            const { sessionId } = botSessionStart.interpret(reply)
+            openHome(chatPaneKey(sessionId))
           })
           .catch((error: unknown) => {
             if (current?.() === false) {

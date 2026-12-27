@@ -9,7 +9,7 @@ import {
   useSyncExternalStore
 } from 'react'
 import { Alert } from 'react-native'
-import { useRouter } from 'expo-router'
+import { useNavigationContainerRef, useRouter } from 'expo-router'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import { hostPickerOptions } from '../../host-catalog/selection/use-connected-host-picker'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -35,6 +35,7 @@ import {
 } from '../../../../src/shared/bots/links/bot-link-resolution'
 import { withBotLinkDestination, type BotLinkTarget } from './bot-link-target'
 import { useOpenBotHome } from '../chats/use-open-bot-home'
+import { createMobileBotLinkOpenGuard } from '../chats/bot-side-chat-open'
 import { liveBotMatch, type BotLinkComputerAnswer } from './bot-link-host-reads'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import {
@@ -64,13 +65,25 @@ type BotLinkOpen = {
 export function BotLinkRouter() {
   const link = useSyncExternalStore(subscribeToPendingBotLink, readPendingBotLink)
   const openBotHome = useOpenBotHome()
+  const container = useNavigationContainerRef()
   const router = useRouter()
   const t = useMobileTranslation()
+  const navigationGeneration = useRef(0)
+  // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- addListener returns its own unsubscribe, which is this effect's cleanup.
+  useEffect(
+    () =>
+      container.addListener('state', () => {
+        navigationGeneration.current += 1
+      }),
+    [container]
+  )
   const open = useCallback(
     ({ computer, bot, botItem, newSideChat, hostBots, runtimeId }: BotLinkOpen) => {
-      // A newer link supersedes this open from the moment it is published, not once it opens something.
-      const generation = botLinkPublishGeneration()
-      const current = (): boolean => botLinkPublishGeneration() === generation
+      // A newer link or intervening navigation supersedes this open before its async work settles.
+      const current = createMobileBotLinkOpenGuard(
+        botLinkPublishGeneration,
+        () => navigationGeneration.current
+      )
       const source = runtimeId ? { sourceId: computer.installationId, runtimeId } : undefined
       openBotHome(computer, bot, {
         current,

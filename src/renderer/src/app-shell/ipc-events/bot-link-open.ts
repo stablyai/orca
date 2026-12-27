@@ -51,6 +51,7 @@ import {
   cancelPendingBotThreadOpen,
   runBotThreadOpen
 } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import {
   withBotThreadOpenNavigation,
   type BotThreadNavigate
@@ -130,6 +131,7 @@ export function openBotLinkHome(
       (outcome) => logBotDeepLinkOutcome('home', outcome, { botId }),
       (error: unknown) => logBotDeepLinkOutcome('home', 'failed', { botId }, error)
     )
+  cancelPendingChatOpen()
   if (!conversation) {
     cancelPendingBotThreadOpen()
     return run()

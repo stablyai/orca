@@ -64,7 +64,7 @@ async function admitServerBotHome(
   if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
     return 'opened'
   }
-  let outcome = admitHome(bot)
+  let outcome = intent.navigate(() => admitHome(bot))
   if ('refused' in outcome && outcome.refused.reason === 'workspace-missing') {
     // The home must be in the catalog before it can open; a failed read leaves it refused.
     try {
@@ -77,7 +77,7 @@ async function admitServerBotHome(
     if (intent.moved()) {
       return 'stale'
     }
-    outcome = admitHome(bot)
+    outcome = intent.navigate(() => admitHome(bot))
   }
   return 'opened' in outcome ? 'opened' : outcome.refused.failureNotified ? 'notified' : 'refused'
 }

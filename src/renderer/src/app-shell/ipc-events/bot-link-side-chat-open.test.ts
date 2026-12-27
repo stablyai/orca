@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BotSchema, type Bot } from '../../../../shared/bot-types'
+import { BotSchema, type Bot } from '#shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 const mocks = vi.hoisted(() => ({
   callRuntimeRpc: vi.fn(),
@@ -347,6 +347,44 @@ describe('desktop new-side-chat bot deep link', () => {
     openBotLink({ kind: 'new-side-chat', botId: bot.id })
     await waitOutcome({ outcome: 'cancelled', botId: bot.id, sessionId: 'side-chat-refused' })
     expect(mocks.toastError).not.toHaveBeenCalled()
+    expect(mocks.listeners.size).toBe(0)
+  })
+
+  it('cancels pending side-chat open when a newer bare bot link arrives before catalog refresh settles', async () => {
+    const bot = makeBot('bot-side-superseded')
+    publishBots([bot], { threadReplies: true, webhooks: false }, LOCAL_EXECUTION_HOST_ID)
+    let resolveStart: ((value: { sessionId: string }) => void) | undefined
+    let resolveList: ((value: { bots: Bot[] }) => void) | undefined
+    mocks.callRuntimeRpc.mockImplementation((_target: unknown, method: string) => {
+      if (method === 'bots.session.start') {
+        return new Promise<{ sessionId: string }>((resolve) => {
+          resolveStart = resolve
+        })
+      }
+      return new Promise<{ bots: Bot[] }>((resolve) => {
+        resolveList = resolve
+      })
+    })
+
+    openBotLink({ kind: 'new-side-chat', botId: bot.id })
+    await vi.waitFor(() => expect(resolveStart).toBeDefined())
+
+    // Newer bare bot link is uncached and waits in refreshBots(); it must retire the side-chat intent immediately.
+    openBotLink({ kind: 'home', botId: 'bot-missing-home' })
+    await vi.waitFor(() => expect(resolveList).toBeDefined())
+
+    resolveStart?.({ sessionId: 'side-chat-superseded' })
+    await waitOutcome({ outcome: 'cancelled', botId: bot.id, sessionId: 'side-chat-superseded' })
+    expect(mocks.openBotChatTab).not.toHaveBeenCalled()
+
+    resolveList?.({ bots: [] })
+    await vi.waitFor(() => {
+      expect(mocks.recordBreadcrumb).toHaveBeenCalledWith('bot_deep_link_outcome', {
+        kind: 'home',
+        outcome: 'missing',
+        botId: 'bot-missing-home'
+      })
+    })
     expect(mocks.listeners.size).toBe(0)
   })
 })

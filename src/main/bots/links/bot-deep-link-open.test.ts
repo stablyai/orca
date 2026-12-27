@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatBotDeepLink, parseBotDeepLink } from '../../../shared/bot-deep-link'
+import { formatBotDeepLink, parseBotDeepLink } from '#shared/bot-deep-link'
 import type { ExternalConversationLinkStore } from '../../external-conversations/external-conversation-links'
 import { openBotDeepLink } from './bot-deep-link-open'
 
