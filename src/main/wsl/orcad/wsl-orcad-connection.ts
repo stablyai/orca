@@ -98,7 +98,15 @@ export class WslOrcadConnectionManager {
     if (options.status || (!this.active.has(key) && !options.requireRunning)) {
       this.dependencies.onChange?.(name, this.get(name), status.pending)
     }
+    const startedAt = this.generation(key)
     const operation = this.connect(name, key, options, status).catch((failure: unknown) => {
+      // Closing it can make any step throw: that is the user's (or quit's) end, not a failure.
+      if (this.generation(key) !== startedAt && !isQuietConnectFailure(failure)) {
+        if (!options.status) {
+          this.dependencies.onChange?.(name, this.get(name), { state: 'closed' })
+        }
+        throw new WslOrcadConnectionSupersededError(name)
+      }
       const error = options.setAsideLeftovers ? toSetAsideRefusal(failure, name) : failure
       // Liveness owns reconnect status; superseded and no-boot-refused connects publish nothing.
       if (!options.status && !isQuietConnectFailure(error)) {
