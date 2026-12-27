@@ -55,10 +55,11 @@ const KEY_BLOCK_END = /-----END [A-Z0-9 ]+-----/
 
 export const BOT_TEXT_LEFT_OUT = '[line left out: it looked like it held a secret]'
 
+// An acronym splits only before a capital and two lowercase letters, so APIs and PINs stay whole.
 function wordsOf(line: string): string {
   return line
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/([A-Z])(?=[A-Z][a-z]{2})/g, '$1 ')
     .replace(/[_-]/g, ' ')
 }
 
