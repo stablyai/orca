@@ -41,6 +41,8 @@ export function warnOfTextsOnlyInWindow(
   const named = warned
   const hasNew = files.some(({ id }) => !named?.fileIds.has(id))
   if (named && !hasNew && (named.isClosed || named.fileIds.size === files.length)) {
+    // One that left the warning counts as new when it goes missing again.
+    named.fileIds = new Set(files.map(({ id }) => id))
     return
   }
   const warning = { fileIds: new Set(files.map(({ id }) => id)), isClosed: false }

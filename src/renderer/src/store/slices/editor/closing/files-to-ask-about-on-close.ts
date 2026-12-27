@@ -26,7 +26,7 @@ export function filesToAskAboutOnClose(state: AppState): OpenFile[] {
 }
 
 /** Another host's workspace can have the same id, and its files can be saved. */
-export function isKeptOnlyHere(state: AppState, worktreeId: string): boolean {
+function isKeptOnlyHere(state: AppState, worktreeId: string): boolean {
   const repoId = getRepoIdFromWorktreeId(worktreeId)
   const listing = selectDetectedWorktreesByRepo(state)[repoId]
   const listed = [...(listing?.worktrees ?? []), ...(selectWorktreesByRepo(state)[repoId] ?? [])]
