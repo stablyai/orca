@@ -18,7 +18,7 @@ import { useThemedStyles } from '../theme/themed-styles'
 const NOTICE_TOAST_MS = 3_000
 
 // Kept outside the frozen list so hiding the sidebar cancels pending notice timers immediately.
-function HostNoticeToast({
+export function HostNoticeToast({
   controller,
   bottomBarHeight
 }: {

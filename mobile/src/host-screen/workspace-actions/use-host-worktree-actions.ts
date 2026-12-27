@@ -41,6 +41,7 @@ export function useHostWorktreeActions(args: {
   forgetHostClient: ReturnType<typeof useForgetHostClient>
   hostCapabilities: readonly string[]
   hostId: string | undefined
+  onRowTaken?: (row: Worktree, taken: boolean) => void
   pathname: string
   router: ReturnType<typeof useRouter>
   state: HostScreenState
@@ -53,6 +54,7 @@ export function useHostWorktreeActions(args: {
     forgetHostClient,
     hostCapabilities,
     hostId,
+    onRowTaken,
     pathname,
     router,
     state
@@ -140,10 +142,9 @@ export function useHostWorktreeActions(args: {
         return
       }
       const { worktreeId } = item
-      const worktree = worktrees.find((w) => w.worktreeId === worktreeId)
-      const currentlyPinned = worktree
-        ? isWorktreePinned(worktree, pinnedIds)
-        : pinnedIds.has(worktreeId)
+      // The pressed row stands in until the list is read.
+      const worktree = worktrees.find((w) => w.worktreeId === worktreeId) ?? item
+      const currentlyPinned = isWorktreePinned(worktree, pinnedIds)
       const newPinned = !currentlyPinned
 
       setWorktrees((prev) =>
@@ -213,7 +214,13 @@ export function useHostWorktreeActions(args: {
     [mutateWorkspaceName, hostCapabilities, fetchWorktrees]
   )
 
-  const worktreeDelete = useHostWorktreeDelete({ client, clientForRow, fetchWorktrees, state })
+  const worktreeDelete = useHostWorktreeDelete({
+    client,
+    clientForRow,
+    fetchWorktrees,
+    onRowTaken,
+    state
+  })
   const rowWrites = useHostWorktreeRowWrites({ clientForRow, state })
 
   const handleRemoveHost = useCallback(async () => {

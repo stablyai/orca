@@ -41,7 +41,9 @@ export function useSimpleWorkspaceList(props: {
   computerTitle: (row: Worktree) => string | null
   /** Project headings already name each row's project, except a child from another one. */
   groupByRepo: boolean
-  onOpen: (row: Worktree) => void
+  onOpen: (row: Worktree, computerId?: string) => void
+  onOpenMenu: (row: Worktree, computerId?: string) => void
+  onDelete: (row: Worktree, computerId?: string) => void
   onToggleCollapsed: (key: string) => void
   onToggleLineage: (item: WorkspaceListItem) => void
   /** Bot rows keep their own drawing. */
@@ -108,7 +110,7 @@ export function useSimpleWorkspaceList(props: {
     [renderFooter, sectionPhaseOf, reduced]
   )
 
-  const { computerTitle, onOpen, renderBotItem, groupByRepo } = props
+  const { computerTitle, onOpen, onOpenMenu, onDelete, renderBotItem, groupByRepo } = props
   const { toggle: toggleLineage } = lineage
   const rowPhaseOf = useCombinedFoldPhase(lineage.phaseOf, inactive.phaseOf)
   const phaseFor = useCombinedFoldPhase(sectionPhaseOf, rowPhaseOf)
@@ -132,7 +134,10 @@ export function useSimpleWorkspaceList(props: {
             hideProject={groupByRepo && !view.showProjectName}
             childrenNeedingYou={childrenNeedingYou.get(attentionKeyOf(row)) ?? 0}
             lastChild={isLastLineageChild(info.section.data, info.index)}
+            computerId={computerOf(row)}
             onPress={onOpen}
+            onLongPress={onOpenMenu}
+            onDelete={onDelete}
             onToggleLineage={searching ? undefined : toggleLineage}
           />
         </FoldRow>
@@ -144,7 +149,10 @@ export function useSimpleWorkspaceList(props: {
       groupByRepo,
       childrenNeedingYou,
       attentionKeyOf,
+      computerOf,
       onOpen,
+      onOpenMenu,
+      onDelete,
       searching,
       toggleLineage,
       phaseFor,

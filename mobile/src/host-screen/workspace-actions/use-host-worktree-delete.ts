@@ -111,9 +111,10 @@ export function useHostWorktreeDelete(args: {
   client: RpcClient | null
   clientForRow: (item: Worktree) => RpcClient | null
   fetchWorktrees: () => Promise<void>
+  onRowTaken?: (row: Worktree, taken: boolean) => void
   state: HostScreenState
 }) {
-  const { client, clientForRow, fetchWorktrees, state } = args
+  const { client, clientForRow, fetchWorktrees, onRowTaken, state } = args
   const { reportDeleteFailure, reportWorktreeKept, ...deleteFailure } =
     useWorktreeDeleteFailure(client)
   const reportUnreachable = useUnreachableReport(reportDeleteFailure)
@@ -145,8 +146,10 @@ export function useHostWorktreeDelete(args: {
     const removeFromList = (list: Worktree[]) => removeWorktreeRow(list, item)
     setWorktrees(removeFromList)
     setLastKnownWorktrees(removeFromList)
+    onRowTaken?.(item, true)
   }, [])
   const restoreRow = useCallback((item: Worktree, clients: RowClients) => {
+    onRowTaken?.(item, false)
     // After a host switch the list is another desktop's; the old desktop's row must not join it.
     if (clients.desktopClient !== clientRef.current) {
       return

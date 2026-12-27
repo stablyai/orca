@@ -6,6 +6,7 @@ import {
   type StyleProp,
   type ViewStyle
 } from 'react-native'
+import { closeSwipedRow } from '../../components/list/SwipeRowActions'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../../src/shared/repository/appearance/repo-badge-color'
 import { getWorktreeCardDetails } from '../../../../src/shared/worktree/row-display/card-properties'
 import { useRepoLookById } from '../../host-screen/catalog/host-repo-looks'
@@ -41,7 +42,9 @@ export function MobileHomeWorkspaceList(props: {
   /** The paired computer a row came from: two computers may list the same workspace id. */
   computerOf: (row: Worktree) => string | undefined
   tabTitle: MobileHomeTabTitleState
-  onOpen: (row: Worktree, paneKey?: string) => void
+  onOpen: (row: Worktree, computerId?: string, paneKey?: string) => void
+  onOpenMenu: (row: Worktree, computerId?: string) => void
+  onDelete: (row: Worktree, computerId?: string) => void
   onToggleCollapsed: (key: string) => void
   onToggleLineage: (item: WorkspaceListItem) => void
   empty: ReactElement | null
@@ -65,8 +68,11 @@ export function MobileHomeWorkspaceList(props: {
       }),
     [view.worktreeCardProperties, view.compactWorktreeCards, view.newCardStyle]
   )
-  const openRow = useCallback((row: Worktree) => onOpen(row), [onOpen])
   const { computerOf } = props
+  const openBotRow = useCallback(
+    (row: Worktree, paneKey?: string) => onOpen(row, computerOf(row), paneKey),
+    [onOpen, computerOf]
+  )
   // Bot rows keep the desktop card's drawing.
   const renderBotItem = useCallback(
     ({ item: { row, view: rowView } }: { item: WorkspaceListItem }) => (
@@ -83,8 +89,8 @@ export function MobileHomeWorkspaceList(props: {
         hideRepo={groupByRepo && !rowView.showProjectName}
         cardDetails={cardDetails}
         agentActivityDisplayMode={view.agentActivityDisplayMode}
-        onPress={openRow}
-        onAgentPress={onOpen}
+        onPress={openBotRow}
+        onAgentPress={openBotRow}
         statusLive
         onToggleLineage={searching ? ignoreToggle : onToggleLineage}
       />
@@ -95,8 +101,7 @@ export function MobileHomeWorkspaceList(props: {
       groupByRepo,
       cardDetails,
       view.agentActivityDisplayMode,
-      openRow,
-      onOpen,
+      openBotRow,
       searching,
       onToggleLineage
     ]
@@ -109,7 +114,9 @@ export function MobileHomeWorkspaceList(props: {
     computerOf,
     computerTitle: props.computerTitle,
     groupByRepo,
-    onOpen: openRow,
+    onOpen,
+    onOpenMenu: props.onOpenMenu,
+    onDelete: props.onDelete,
     onToggleCollapsed,
     onToggleLineage,
     renderBotItem
@@ -129,6 +136,7 @@ export function MobileHomeWorkspaceList(props: {
         `${props.computerOf(row) ?? ''}\u0000${rowView.sectionListKey ?? getWorktreeRowIdentity(row)}`
       }
       stickySectionHeadersEnabled={false}
+      onScrollBeginDrag={closeSwipedRow}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
       renderSectionHeader={simpleList.renderSectionHeader}

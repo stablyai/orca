@@ -37,6 +37,7 @@ import { useHostBots } from '../bots/use-host-bots'
 import { useQueryClient } from '@tanstack/react-query'
 import { refreshBotListing } from '../bots/host-bot-listing-query'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 
 export type HostScreenProps = {
   embedded?: boolean
@@ -45,13 +46,16 @@ export type HostScreenProps = {
   // True while a mounted embedded sidebar is collapsed off-screen.
   hidden?: boolean
   onHideSidebar?: () => void
+  /** A delete took this row from the list, or gave it back; for a list drawn elsewhere. Never changes. */
+  onRowTaken?: (row: Worktree, taken: boolean) => void
 }
 
 export function useHostScreenController({
   embedded = false,
   hostId: hostIdProp,
   hidden = false,
-  onHideSidebar
+  onHideSidebar,
+  onRowTaken
 }: HostScreenProps = {}) {
   const t = useMobileTranslation()
   const params = useLocalSearchParams<{ hostId: string; notice?: string }>()
@@ -162,6 +166,7 @@ export function useHostScreenController({
     forgetHostClient,
     hostCapabilities,
     hostId,
+    onRowTaken,
     pathname,
     router,
     state

@@ -31,6 +31,7 @@ let connected: boolean
 let connectedAt: number
 let fake: FakeRpcClient
 let rows: Worktree[]
+let taken: boolean[]
 let deletes: ReturnType<typeof useHostWorktreeDelete>
 let renderer: ReactTestRenderer | undefined
 
@@ -38,6 +39,7 @@ beforeEach(() => {
   connected = true
   connectedAt = 1
   rows = [row]
+  taken = []
   fake = createFakeRpcClient()
   const client: RpcClient = {
     ...fake,
@@ -65,6 +67,7 @@ beforeEach(() => {
       client,
       clientForRow: () => client,
       fetchWorktrees: async () => {},
+      onRowTaken: (_row, isTaken) => taken.push(isTaken),
       state
     })
     return null
@@ -162,4 +165,20 @@ it('does not delete when the connection was replaced during Delete Anyway', asyn
   expect(sent()).toEqual(['repo.hooks', 'worktree.rm', 'repo.hooks'])
   expect(rows).toEqual([row])
   expect(deletes.deleteFailure?.message).toBe(UNREACHABLE)
+})
+
+// Home hides the row by this alone, so a failure that says nothing would look like a finished delete.
+it('gives a taken row back when the computer refuses the delete', async () => {
+  await pressDelete()
+  await reply(0, { archiveTrust: null })
+  expect(taken.at(-1)).toBe(true)
+  await settle(() =>
+    fake.requests[1].resolve({
+      id: '1',
+      ok: false,
+      error: { code: 'worktree_busy', message: 'Git is busy' }
+    })
+  )
+  expect(taken.at(-1)).toBe(false)
+  expect(deletes.deleteFailure?.message).toBe('Git is busy')
 })
