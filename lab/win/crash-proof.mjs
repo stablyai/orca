@@ -1,0 +1,234 @@
+// LAB ONLY. The built crash fix on Windows; see lab/crash/rule.txt.
+import * as fs from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { join } from 'node:path'
+import * as L from './lib.mjs'
+import { marker, daemonLines } from './common.mjs'
+const { say, check, need, sleep, j, alive, Orca, newProfile, until, kill, setSwitch, APP } = L
+const { SETUP_A, SETUP_B, SETUP_NEW } = process.env
+const dir = (o) => join(o.ud, 'daemon')
+const files = (o) => fs.readdirSync(dir(o)).filter((f) => /^bun-daemon-run-.*\.json$/.test(f))
+const runs = (o) => files(o).map((f) => JSON.parse(fs.readFileSync(join(dir(o), f), 'utf8')))
+const put = (setup, version, args) => {
+  const r = L.install(setup, args)
+  need(r.exit === 0 && r.version === version, j(r))
+  return r
+}
+const live = async (o, control) => {
+  await o.open()
+  const ts = []
+  for (const s of ['powershell.exe', 'cmd.exe', 'powershell.exe']) {
+    ts.push(await o.create(s))
+  }
+  const d = o.daemon()
+  need(d.kind === 'bun', `void: daemon ${j(d)}; ${j(daemonLines(o))}`)
+  if (!control) {
+    const r = await until(
+      'sign-in id in the run file',
+      () => runs(o)[0]?.windowsLogonId && runs(o),
+      15000
+    )
+    need(r.length === 1 && r[0].pid === d.pid, j(r))
+    d.logon = r[0].windowsLogonId
+  }
+  need(!marker(o).length, j(marker(o)))
+  return { d, ts }
+}
+const end = async (pid) => {
+  kill(pid)
+  await until('the daemon ends', () => !alive(pid), 15000, 50)
+}
+const other = (o, pid) =>
+  until(
+    'another daemon',
+    () => {
+      const d = o.daemon()
+      return d.pid !== pid && d
+    },
+    60000,
+    500
+  )
+/** Asked to stop as the app asks, so a fresh one must start. */
+const endInOrder = async (o) => {
+  const r = await o.page.evaluate(() => window.api.pty.management.restart())
+  if (r.adoptedNonce) {
+    return o.page.evaluate((n) => window.api.pty.management.restart(n), r.adoptedNonce)
+  }
+  return r
+}
+const counted = async (o, old, control) => {
+  const fresh = await o.create()
+  const d = await other(o, old)
+  if (control) {
+    need(d.kind === 'bun' && !marker(o).length, `control ${j(d)} ${j(marker(o))}`)
+    return { next: d.kind }
+  }
+  const m = marker(o)
+  need(d.kind === 'node', `next daemon ${j(d)}`)
+  need(
+    m.length === 1 &&
+      m[0][0].endsWith('windows-daemon-v4.marker') &&
+      m[0][1] === 'jit_daemon_crashed',
+    j(m)
+  )
+  await o.quit()
+  await end(d.pid)
+  await o.open()
+  await o.create()
+  const later = o.daemon()
+  need(
+    later.kind === 'node' && later.pid !== d.pid && !files(o).length,
+    `later ${j(later)} ${files(o)}`
+  )
+  return { next: d.kind, later: later.kind, marker: m, prompt: fresh.promptMs }
+}
+const notCounted = async (o) => {
+  await o.create()
+  const d = o.daemon()
+  const r = runs(o)
+  need(d.kind === 'bun', `next daemon ${j(d)} ${j(daemonLines(o))}`)
+  need(!marker(o).length, j(marker(o)))
+  need(r.length === 1 && r[0].pid === d.pid, `run files ${j(r)} daemon ${d.pid}`)
+  return { next: d.kind, pid: d.pid }
+}
+const rewrite = (o, change) => {
+  const [f] = files(o)
+  need(f, 'no run file after the kill')
+  fs.writeFileSync(join(dir(o), f), JSON.stringify({ ...runs(o)[0], ...change }))
+}
+const cases = {
+  async kill(o) {
+    const { d } = await live(o)
+    await end(d.pid)
+    return counted(o, d.pid)
+  },
+  async closed(o) {
+    const { d } = await live(o)
+    await o.quit()
+    need(alive(d.pid), 'it ended with the app')
+    await end(d.pid)
+    await o.open()
+    return counted(o, d.pid)
+  },
+  async adopted(o) {
+    const { d } = await live(o)
+    await o.quit()
+    await o.open()
+    need(o.daemon().pid === d.pid, 'not adopted')
+    await end(d.pid)
+    return counted(o, d.pid)
+  },
+  async restart(o) {
+    const { d } = await live(o)
+    const r = await endInOrder(o)
+    need(r.success, j(r))
+    await other(o, d.pid)
+    return notCounted(o)
+  },
+  async reopen(o) {
+    const { d } = await live(o)
+    await o.quit()
+    await o.open()
+    need(o.daemon().pid === d.pid, 'another daemon')
+    return notCounted(o)
+  },
+  async idle(o) {
+    const { d, ts } = await live(o)
+    const all = (await o.rpc('terminal.list', {})).terminals
+    for (const t of all) {
+      await o.rpc('terminal.close', { terminal: t.handle }).catch(() => {})
+    }
+    await o.quit()
+    const t = Date.now()
+    await until('it stops by itself', () => !alive(d.pid), 300000, 1000)
+    need(!files(o).length, `left ${files(o)}`)
+    await o.open()
+    return { idleMs: Date.now() - t, closed: ts.length, ...(await notCounted(o)) }
+  },
+  async switch(o) {
+    const { d } = await live(o)
+    setSwitch(o.ud, 'node', 1_000_001)
+    await o.quit()
+    await o.open()
+    need((await endInOrder(o)).success, 'no restart')
+    need((await other(o, d.pid)).kind === 'node', 'off has no effect')
+    const off = o.daemon()
+    setSwitch(o.ud, 'bun', 1_000_002)
+    await o.quit()
+    await o.open()
+    need((await endInOrder(o)).success, 'no restart')
+    await other(o, off.pid)
+    return notCounted(o)
+  },
+  async signout(o) {
+    const { d } = await live(o)
+    await o.quit()
+    await end(d.pid)
+    need(d.logon.startsWith('S-1-5-5-'), d.logon)
+    rewrite(o, { windowsLogonId: 'S-1-5-5-0-1' })
+    await o.open()
+    return { logon: d.logon, ...(await notCounted(o)) }
+  },
+  async reboot(o) {
+    const { d } = await live(o)
+    await o.quit()
+    await end(d.pid)
+    rewrite(o, { bootId: 'boot-count:1' })
+    await o.open()
+    return notCounted(o)
+  },
+  async update(o) {
+    const { d, ts } = await live(o)
+    await o.quit()
+    put(SETUP_B, '1.4.326', ['--updated', '/S'])
+    need(alive(d.pid), 'the update ended the daemon')
+    await o.open()
+    for (const t of ts) {
+      await o.find(t)
+    }
+    const now = o.daemon()
+    const r = await notCounted(o)
+    return { ...r, version: now.version, same: now.pid === d.pid }
+  }
+}
+setInterval(() => {}, 1000)
+const watch = await L.watcher('crash')
+const names = process.argv.slice(2)
+for (const name of names) {
+  const control = name === 'control'
+  for (let round = 1; round <= (control ? 1 : 3); round++) {
+    if (control) {
+      put(SETUP_NEW, '1.4.324')
+    } else if (L.appVersion() !== '1.4.325') {
+      if (fs.existsSync(join(APP, 'Uninstall Orca.exe'))) {
+        spawnSync(join(APP, 'Uninstall Orca.exe'), ['/S', `_?=${APP}`], { timeout: 240000 })
+      }
+      put(SETUP_A, '1.4.325')
+    }
+    const o = new Orca(newProfile('bun'))
+    await check(`${name} ${round}`, async () => {
+      if (!control) {
+        return cases[name](o)
+      }
+      const { d } = await live(o, true)
+      await end(d.pid)
+      return counted(o, d.pid, true)
+    })
+    say('log', j(daemonLines(o), 900))
+    o.destroy()
+    await sleep(1500)
+  }
+}
+const shown = watch
+  .events()
+  .filter(
+    (e) =>
+      e.visible &&
+      e.w > 0 &&
+      e.h > 0 &&
+      /orca|whoami|ConsoleWindowClass|CASCADIA/i.test(`${e.class} ${e.chain}`)
+  )
+await check('no visible window', () => need(!shown.length, j(shown)))
+watch.end()
+say('TOTAL', j(L.tally))
+process.exit(L.tally.bad ? 1 : 0)

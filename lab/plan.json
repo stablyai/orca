@@ -1,0 +1,10 @@
+{
+  "builds": true,
+  "reuse": 0,
+  "linux": [
+    "control kill segv oom closed adopted",
+    "hung term restart reopen idle switch",
+    "update scopes signout reboot sleep"
+  ],
+  "win": ["control kill closed adopted restart", "reopen idle switch", "signout reboot update"]
+}

@@ -1,0 +1,187 @@
+# SCRATCH, never merged: packaged builds of the daemon crash fix, killed and stopped in every way of lab/crash/rule.txt
+name: scratch daemon crash proof
+on:
+  push:
+    branches: [nwparker/scratch-daemon-crash-proof]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: scratch-daemon-crash-proof-${{ github.sha }}
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs:
+      {
+        builds: '${{ steps.m.outputs.builds }}',
+        reuse: '${{ steps.m.outputs.reuse }}',
+        linux: '${{ steps.m.outputs.linux }}',
+        win: '${{ steps.m.outputs.win }}'
+      }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: for k in builds reuse linux win; do echo "$k=$(jq -c .$k lab/plan.json)" >> "$GITHUB_OUTPUT"; done
+  linux-app:
+    needs: plan
+    if: needs.plan.outputs.builds == 'true'
+    strategy: { fail-fast: false, matrix: { version: [1.4.325, 1.4.326] } }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env: { NODE_OPTIONS: --max-old-space-size=4096, TARGET: linux-x64-glibc }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - run: npm pkg set version=${{ matrix.version }}; sudo apt-get update -qq && sudo apt-get install -y -qq python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm
+      - uses: pnpm/setup@v2
+        with: { install: false }
+      - uses: actions/setup-node@v6
+        with: { node-version-file: package.json, package-manager-cache: false }
+      - run: |
+          npm install -g node-gyp@11.5.0
+          echo "npm_config_node_gyp=$(npm root -g)/node-gyp/bin/node-gyp.js" >> "$GITHUB_ENV"
+          (cd native && rustup toolchain install && rustup target add x86_64-unknown-linux-musl)
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/native-build/build-orca-sidecar.mjs
+      - run: if [ -f .github/scripts/install-desktop-dependencies.sh ]; then bash .github/scripts/install-desktop-dependencies.sh; else pnpm install --frozen-lockfile; fi
+      - uses: ./.github/actions/install-mobile-dependencies
+      - uses: ./.github/actions/build-bun-aot-runtime-asset
+      - uses: ./.github/actions/prepare-wayland-clipboard
+        with: { save-cache: 'false' }
+      - run: pnpm build:release
+        env: { ORCA_RELEASE_JAVASCRIPT_BUILD_IDENTITY: dev }
+      - env: { ORCA_ORCAD_STANDALONE_BUN: '0' }
+        run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot="$TARGET"
+          pnpm build:orcad-template --targets "$TARGET"
+      - env:
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: .build/bun-aot-runtime/orca-runtime-linux-x64
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: '1'
+        run: |
+          v=config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs
+          sed -i "s/const expectedTargets = .*/const expectedTargets = ['linux-x64-glibc']/" $v; grep -n "const expectedTargets = \['linux" $v
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+          pnpm exec electron-builder --config config/electron-builder.config.cjs --linux deb --x64 --publish never
+          ls -l dist; grep -c 'bun-daemon-run-' dist/linux-unpacked/resources/runtime/bun-aot/orca-runtime
+      - uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'linux-${{ matrix.version }}',
+            path: 'dist/*.deb',
+            compression-level: 0,
+            if-no-files-found: error,
+            retention-days: 7
+          }
+  win-app:
+    needs: plan
+    if: needs.plan.outputs.builds == 'true'
+    strategy: { fail-fast: false, matrix: { version: [1.4.325, 1.4.326] } }
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env: { NODE_OPTIONS: --max-old-space-size=4096 }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/prepare-windows-package-rust
+      - uses: ./.github/actions/install-node-dependencies
+        with: { native-runtime: node, persist-native-cache: 'false' }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - shell: bash
+        run: node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.version='${{ matrix.version }}';fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')"
+      - uses: ./.github/actions/build-bun-aot-runtime-asset
+      - shell: bash
+        run: |
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+          node config/scripts/cli-build/build-cli.mjs
+          pnpm run prepare:cli-output
+          node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs
+          pnpm run build:web-from-renderer
+      - uses: ./.github/actions/install-mobile-dependencies
+      - run: node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
+      - shell: bash
+        env:
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ELECTRON_BUILDER_COMPRESSION_LEVEL: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: .build/bun-aot-runtime/orca-runtime-win32-x64.exe
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: '1'
+        run: pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
+      - uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'win-${{ matrix.version }}',
+            path: dist/orca-windows-setup.exe,
+            compression-level: 0,
+            if-no-files-found: error,
+            retention-days: 7
+          }
+  linux:
+    needs: [plan, linux-app]
+    if: always() && needs.plan.outputs.linux != '[]' && needs.linux-app.result != 'failure'
+    strategy: { fail-fast: false, matrix: { cases: '${{ fromJSON(needs.plan.outputs.linux) }}' } }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env: { GH_TOKEN: '${{ github.token }}', REUSE: '${{ needs.plan.outputs.reuse }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - name: Prepare
+        run: |
+          set -euo pipefail
+          run=$REUSE; [ "$run" = 0 ] && run=$GITHUB_RUN_ID
+          for v in 1.4.325 1.4.326; do gh run download "$run" -R "$GITHUB_REPOSITORY" -n linux-$v -D ~/pkg/$v; done
+          gh release download v1.4.324 -R stablyai/orca -p '*amd64.deb' -D ~/pkg/1.4.324; ls -l ~/pkg/*
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox ~/pkg/1.4.325/*.deb > /tmp/apt.log 2>&1
+          for v in 1.4.324 1.4.325 1.4.326; do sudo mkdir -p /opt/v/$v; sudo dpkg-deb -x ~/pkg/$v/*.deb /opt/v/$v; sudo chown root:root /opt/v/$v/opt/Orca/chrome-sandbox; sudo chmod 4755 /opt/v/$v/opt/Orca/chrome-sandbox; done
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo loginctl enable-linger runner; sleep 3; systemctl --user is-system-running || true
+          cd lab/crash; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+      - name: Prove
+        env:
+          { CASES: '${{ matrix.cases }}', DISPLAY: ':99', PW_TEST_SCREENSHOT_NO_FONTS_READY: '1' }
+        run: |
+          export XDG_RUNTIME_DIR=/run/user/$(id -u) LAB_XDG=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
+          red=0; for c in $CASES; do for i in 1 2 3; do
+            A=/opt/v/1.4.325/opt/Orca/orca-ide; unset CONTROL SWITCH; k=$c
+            if [ $c = control ]; then [ $i = 1 ] || continue; A=/opt/v/1.4.324/opt/Orca/orca-ide; export CONTROL=1 SWITCH=linux-daemon-v3; k=kill; fi
+            export LABHOME=$HOME/p/$c-$i OUT=$HOME/out/$c-$i; mkdir -p $LABHOME $OUT; echo "=== $c $i"
+            CASE=$k ARM=bun APP_A=$A APP_B=/opt/v/1.4.326/opt/Orca/orca-ide APPBIN=$A timeout 900 node lab/crash/proof.mjs || red=1
+          done; done; exit $red
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'crash-linux-${{ strategy.job-index }}', path: ~/out, retention-days: 14 }
+  win:
+    needs: [plan, win-app]
+    if: always() && needs.plan.outputs.win != '[]' && needs.win-app.result != 'failure'
+    strategy: { fail-fast: false, matrix: { cases: '${{ fromJSON(needs.plan.outputs.win) }}' } }
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env: { GH_TOKEN: '${{ github.token }}', REUSE: '${{ needs.plan.outputs.reuse }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, package-manager-cache: false }
+      - shell: bash
+        run: |
+          set -euo pipefail
+          run=$REUSE; [ "$run" = 0 ] && run=$GITHUB_RUN_ID
+          mkdir -p /c/wd3/new /c/wd3/tool
+          for v in 1.4.325 1.4.326; do gh run download "$run" -R "$GITHUB_REPOSITORY" -n win-$v -D /c/wd3/$v; done
+          gh release download v1.4.324 -R stablyai/orca -p orca-windows-setup.exe -D /c/wd3/new
+          echo "1d3471e78a89ebb2cb3aa6a0990fdc835322b3edb01a1ecf2ee6d1340eece095 */c/wd3/new/orca-windows-setup.exe" | sha256sum -c
+          cp lab/win/* /c/wd3/tool/; cd /c/wd3/tool && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.66.1
+          echo '127.0.0.1 raw.githubusercontent.com' >> /c/Windows/System32/drivers/etc/hosts
+      - shell: bash
+        working-directory: C:\wd3\tool
+        env:
+          {
+            SETUP_A: 'C:\wd3\1.4.325\orca-windows-setup.exe',
+            SETUP_B: 'C:\wd3\1.4.326\orca-windows-setup.exe',
+            SETUP_NEW: 'C:\wd3\new\orca-windows-setup.exe'
+          }
+        run: node crash-proof.mjs ${{ matrix.cases }}
