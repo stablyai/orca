@@ -19,6 +19,7 @@ export type SessionRow = {
   cwd: string | null
   branch: string | null
   updated_at: string | null
+  subagent_source?: 'codex' | 'orca' | null
   message_count: number
   resume_command: string
   content_hash: string | null
@@ -97,7 +98,9 @@ function collapseDuplicates(scored: Candidate[]): Candidate[] {
   const groups = new Map<string, Candidate[]>()
   for (const entry of scored) {
     const { content_hash: hash, content_hash_count: count, id } = entry.session
-    const key = isCollapsibleContentHash(hash, count) ? `hash:${hash}` : `session:${id}`
+    const key = isCollapsibleContentHash(hash, count)
+      ? `hash:${entry.session.subagent_source ?? 'main'}:${hash}`
+      : `session:${id}`
     const group = groups.get(key)
     if (group) {
       group.push(entry)

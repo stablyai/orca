@@ -7,6 +7,7 @@ import { nativeChatToolRunViewedImages } from '../../../../../../src/shared/nati
 import { selectActiveToolCall } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-activity'
 import * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
 import { withoutSubagentGroupTwins } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import { isNativeChatThought } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-narration'
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 import { MobileNativeChatReasoningRow } from '../message-content/MobileNativeChatReasoningRow'
 import { useMobileNativeChatRunAsides } from '../use-mobile-native-chat-run-asides'
@@ -108,7 +109,7 @@ function MobileNativeChatMessageImpl({
   )
   const foldedIntoRequest = foldedIntoRequestProp ?? foldedFromStore
   const isUser = message.role === 'user' && !agentFrom
-  const isReasoning = message.role === 'reasoning'
+  const isReasoning = isNativeChatThought(message)
   const { prose, tools: blocksOfTools } = splitNativeChatBlocks(message.blocks)
   const { asks, unansweredAsks, work: ownTools } = nativeChatAskRunBlocks(blocksOfTools)
   const { openActions: openSheet } = useContext(MobileNativeChatRowOverlaysContext)

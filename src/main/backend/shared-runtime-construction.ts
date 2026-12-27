@@ -159,7 +159,7 @@ export function bindSharedRuntimeAgentHooks(
   const stopWorktreeChangeCheck = installWindowlessWorktreeChangeCheck({
     getRepos: () => runtime.listRepos(),
     repoScans: runtime.repoScans,
-    announce: (repoId) => runtime.workspaceChanges.notifyWorktreesChanged(repoId)
+    announce: (repoId) => runtime.parts.events.workspaceChanges.notifyWorktreesChanged(repoId)
   })
   return () => {
     stopAgentTurnActivity()
