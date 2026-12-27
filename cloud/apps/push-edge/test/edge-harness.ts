@@ -85,6 +85,7 @@ export class EdgeHarness {
   // Overlapping sends to one phone, which must never happen while a shard is up.
   overlaps = 0
   tokensServed = 0
+  googleDown = false
   providerMs = 5
   reply: (phone: string, seq: number, authorization: string) => Reply = () => ({ status: 200 })
   covered = false
@@ -133,7 +134,7 @@ export class EdgeHarness {
         response.end(
           JSON.stringify({
             apns: { token, issuedAt: Date.now() },
-            fcm: { token, expiresAt: Date.now() + 3_600_000 }
+            fcm: this.googleDown ? null : { token, expiresAt: Date.now() + 3_600_000 }
           })
         )
       } else if (request.url === '/internal/counters') {
