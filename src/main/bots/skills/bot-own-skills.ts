@@ -31,7 +31,7 @@ import {
   type CoalescedLinkRequest
 } from './bot-own-skills-scoped-sync'
 import { resolveBotHomeForSkills } from './bot-own-skills-suspend'
-import { type ScannedSkill, scanSkillsFolder } from './bot-skill-projects'
+import { readCapped, type ScannedSkill, scanSkillsFolder } from './bot-skill-projects'
 
 export type LinkBotOwnSkillsOptions = {
   agent?: string
@@ -101,6 +101,19 @@ async function ownSkillEntries(
  *  links: Pi loads a folder's .agents/skills only once the user trusts it, which a chat can't ask. */
 export async function botOwnSkillFolders(home: string): Promise<string[]> {
   return (await ownSkillEntries(home, await realpath(home))).map((skill) => skill.folder)
+}
+
+export type BotOwnSkillText = Pick<ScannedSkill, 'name' | 'description'> & { body: string }
+
+/** What each of skills/'s own skills says, for a run without tools; an unreadable one is left out. */
+export async function botOwnSkillTexts(home: string): Promise<BotOwnSkillText[]> {
+  const skills = await ownSkillEntries(home, await realpath(home))
+  const texts = skills.map(async ({ name, description, skillFile }) => {
+    const text = await readCapped(skillFile)
+    const body = text?.replace(/^\uFEFF?---\s*\n[\s\S]*?\n---\s*(?:\n|$)/, '').trim()
+    return body === undefined ? [] : [{ name, description, body }]
+  })
+  return (await Promise.all(texts)).flat()
 }
 
 /** The bot's skills as Settings and Share both read them: skills/, then every skill each agent's

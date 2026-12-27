@@ -1,6 +1,7 @@
 // Which reply a bot's Tidy-up asks for: the whole new MEMORY.md, or, for a bot in the ops pilot, ops
 // on numbered lines after the status move. Both are applied through the memory record.
 import { applyBotMemoryChange } from '../../../shared/bot-memory-lines'
+import type { BotOwnSkillText } from '../skills/bot-own-skills'
 import { memorySnapshot } from './bot-memory-ops'
 import { type TidyUpChat, type TidyUpMemoryFile, tidyUpPrompt } from './bot-memory-tidy-up'
 import { applyTidyUpDraft, applyTidyUpOps } from './bot-memory-tidy-up-apply'
@@ -16,6 +17,7 @@ const CHATS_SECTION_MARKER =
 export function tidyUpFormat(input: {
   memory: string
   files: readonly TidyUpMemoryFile[]
+  skills: readonly BotOwnSkillText[]
   chats: readonly TidyUpChat[]
   today: string
   pilot: boolean
@@ -28,10 +30,10 @@ export function tidyUpFormat(input: {
     run: { botId: string; folder: string; reply: string; signal?: AbortSignal }
   ) => ReturnType<typeof applyTidyUpDraft>
 } {
-  const { memory, files, chats, today } = input
+  const { memory, files, skills, chats, today } = input
   if (!input.pilot) {
     return {
-      prompt: tidyUpPrompt({ memory, files, chats, today }),
+      prompt: tidyUpPrompt({ memory, files, skills, chats, today }),
       apply: (deps, run) => applyTidyUpDraft(deps, { ...run, memory, today })
     }
   }

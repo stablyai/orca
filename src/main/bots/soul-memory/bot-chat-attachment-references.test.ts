@@ -155,8 +155,14 @@ describe('a Tidy-up prompt from chats naming a swept upload', () => {
         }
       }
       const format = (input: readonly TidyUpChat[]) =>
-        tidyUpFormat({ memory: '# Memory\n', files: [], chats: input, today: '2026-12-03', pilot })
-          .prompt
+        tidyUpFormat({
+          memory: '# Memory\n',
+          files: [],
+          skills: [],
+          chats: input,
+          today: '2026-12-03',
+          pilot
+        }).prompt
 
       expect(() => claim(format(chats))).toThrow('no longer stored')
 
