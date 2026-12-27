@@ -1,4 +1,12 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import { cn } from '../../../../lib/class-names'
 import { getRuntimeEnvironmentRegistration } from '../../../../runtime/rpc/environment-revisions/runtime-environment-revision'
 import { resolveImageAbsolutePath } from '../../../editor/markdown/link-routing/markdown-preview-links'
@@ -266,6 +274,7 @@ export function NativeChatImageAttachments({
   runtimeContext,
   stagedScope,
   enablePreview: enablePreviewProp,
+  renderUnavailable,
   className
 }: {
   blocks: NativeChatBlock[]
@@ -273,6 +282,8 @@ export function NativeChatImageAttachments({
   stagedScope?: string | null
   /** Callers without an image owner get label-only chips. */
   enablePreview?: boolean
+  /** Drawn in place of an image that has no preview. */
+  renderUnavailable?: (sentPath: string | undefined) => ReactNode
   className?: string
 }): React.JSX.Element | null {
   const enablePreview = enablePreviewProp ?? runtimeContext !== undefined
@@ -295,6 +306,11 @@ export function NativeChatImageAttachments({
   const { swapVersion } = readable
   const moved = useMovedChatImageFiles(readable.images, enablePreview && !stagedScope)
   const { images } = moved
+  // Same order as `images`, whose paths may be a saved copy's or a moved project's.
+  const sentPathAt = (index: number): string | undefined => {
+    const sent = readable.images[index]
+    return sent?.originalPath ?? sent?.path
+  }
   const storedContextOf = useStoredImageContexts(images, runtimeContext, stagedScope)
   const contextOf = (block: ImageRef | undefined): RuntimeFileOperationArgs | null | undefined =>
     block ? moved.contextOf(block, storedContextOf(block)) : storedContextOf(block)
@@ -385,6 +401,7 @@ export function NativeChatImageAttachments({
           remoteLoaded={eligible}
           onRemoteImageLoaded={markRemoteLoaded}
           swapVersion={swapVersion}
+          unavailable={renderUnavailable?.(sentPathAt(index))}
           onOpen={() => {
             if (!(group.current && gallery?.tryOpen(group.current, image))) {
               setViewing(index)

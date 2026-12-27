@@ -3866,6 +3866,20 @@
           "localBaseRefNotUpdatedDirty": "Nicht committete Änderungen in {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Rein lokale Commits auf {{value0}}.",
           "localBaseRefNotUpdatedError": "Git-Fehler.",
+          "staleBaseTitle": "{{value0}} konnte nicht abgerufen werden",
+          "staleBaseTimedOutTitle": "Zeitüberschreitung beim Abrufen von {{value0}}",
+          "staleBaseMissingTitle": "{{value0}} existiert nicht mehr",
+          "staleBaseImpact": "Dieser Arbeitsbereich ist möglicherweise veraltet.",
+          "staleBaseCheckNetwork": "Prüfe deine Netzwerkverbindung.",
+          "staleBaseCheckCredentials": "Prüfe deine Git-Anmeldedaten für {{value0}}.",
+          "staleBaseCheckNetworkAndCredentials": "Prüfe dein Netzwerk und deine Git-Anmeldedaten.",
+          "staleBaseChooseAnother": "Wähle nächstes Mal einen anderen Basis-Branch.",
+          "staleBaseTryAgain": "Erneut versuchen",
+          "staleBaseFetching": "Wird abgerufen…",
+          "staleBaseUpdated": "Auf den neuesten Stand von {{value0}} gebracht",
+          "staleBaseFetched": "{{value0}} abgerufen",
+          "staleBaseNotMoved": "Dieser Arbeitsbereich wurde nicht geändert.",
+          "staleBaseRebase": "Zum Aktualisieren führe in der Quellcodeverwaltung einen Rebase von {{value0}} aus.",
           "localBaseRefShallowHistoryTitle": "Lokaler Branch {{value0}} nicht aktualisiert: flacher Klon",
           "localBaseRefShallowHistoryNamed": "„{{value0}}“ wurde aus {{value1}} erstellt und ist nicht betroffen. Orca konnte den lokalen Branch {{value2}} nicht zusätzlich aktualisieren, da dieser Klon nur den jüngsten Verlauf enthält. Git kann daher nicht bestätigen, dass der lokale Branch {{value2}} lediglich zurückliegt. Um dies für alle neuen Arbeitsbereiche zu beheben, einmalig Folgendes ausführen:",
           "localBaseRefShallowHistory": "Der Arbeitsbereich wurde aus {{value0}} erstellt und ist nicht betroffen. Orca konnte den lokalen Branch {{value1}} nicht zusätzlich aktualisieren, da dieser Klon nur den jüngsten Verlauf enthält. Git kann daher nicht bestätigen, dass der lokale Branch {{value1}} lediglich zurückliegt. Um dies für alle neuen Arbeitsbereiche zu beheben, einmalig Folgendes ausführen:",
@@ -4378,7 +4392,7 @@
         "wslDefault": "WSL-Standard"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Arbeitsbereich mit temporärer VM konnte nicht aufgeweckt werden"
+        "wakeEphemeralVmFailed": "VM konnte nicht aufgeweckt werden"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Das vom Rezept erstellte Projektstammverzeichnis konnte nicht in der Laufzeitumgebung registriert werden.",
@@ -17316,7 +17330,6 @@
             "476b77745b": "Basisreferenz ändern",
             "ed34038d0d": "Branch-Vergleich aktualisieren",
             "a9bf7c171a": "Commit fehlgeschlagen",
-            "011f9713fc": "Commit blockiert",
             "cc199ccc5f": "Weitere Commit- und Remote-Aktionen",
             "4d6e1fd7f3": "Weitere Aktionen",
             "37a81f29ad": "Commit-Nachricht wird generiert. Zum Stoppen klicken.",
@@ -17466,7 +17479,6 @@
               "9e5ccd00aa": "Kontext des Push-Fehlers nicht verfügbar",
               "054ead86b1": "Push-Fehler mit KI beheben",
               "15b7f210d7": "Vor dem Start den Agenten auswählen und die vollständige Befehlseingabe bearbeiten.",
-              "011f9713fc": "Push blockiert",
               "60bd988f0b": "Mit KI beheben",
               "03d238218c": "Details",
               "a9bf7c171a": "Push fehlgeschlagen",
@@ -23687,6 +23699,7 @@
         "permissionAsk": "Genehmigung anfordern",
         "permissionAskDescription": "Fragt vor Änderungen und Befehlen, die in den Einstellungen nicht erlaubt sind",
         "permissionAskSharedDescription": "Fragt vor Änderungen oder Befehlen, die nicht bereits erlaubt sind",
+        "permissionAskMiniMaxDescription": "Ändert Projektdateien ohne Rückfrage; fragt vor anderen Änderungen und riskanteren Befehlen",
         "permissionAcceptEdits": "Änderungen akzeptieren",
         "permissionAcceptEditsDescription": "Genehmigt Dateiänderungen und Dateibefehle; fragt bei allem anderen nach",
         "permissionAcceptEditsAntigravityDescription": "Genehmigt Dateiänderungen; fragt bei allem anderen nach",
@@ -25043,6 +25056,9 @@
           "other": "Ereignis",
           "lark": {
             "message": "Nachricht"
+          },
+          "telegram": {
+            "message": "Nachricht"
           }
         },
         "afterThirtyDays": "Nach 30 Tagen",
@@ -25066,7 +25082,8 @@
         "updatedAutomation": "Automatisierung aktualisiert",
         "waiting": "Wartet",
         "waitsFor": "Wartet auf",
-        "lark": "Feishu / Lark"
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "Wird auch in deine DM mit {{bot}} gepostet",
@@ -25495,7 +25512,9 @@
         "replyingToYouName": "Antwort auf <name>deine Nachricht</name>"
       },
       "notes": {
-        "add": "Hinzufügen",
+        "saveNote": "Notiz speichern",
+        "keep": "Behalten",
+        "discardAll": "Notizen verwerfen?",
         "addNote": "Notiz hinzufügen",
         "annotate": "Kommentieren",
         "annotateUnavailable": "Auf diesem Bild können keine Notizen gezeichnet werden.",
@@ -25504,7 +25523,6 @@
         "captureFailed": "Dieses Bild konnte nicht erfasst werden. Setze die Markierung erneut.",
         "clear": "Leeren",
         "close": "Schließen",
-        "closeEditor": "Editor schließen",
         "copied": "Als PNG kopiert",
         "copy": "Bild kopieren",
         "discard": "Verwerfen",
@@ -30935,12 +30953,17 @@
         "larkGroup_one": "einer Feishu / Lark-Gruppe",
         "larkApp_one": "einer Feishu / Lark-App",
         "larkGroup_other": "{{count}} Feishu / Lark-Gruppen",
-        "larkApp_other": "{{count}} Feishu / Lark-Apps"
+        "larkApp_other": "{{count}} Feishu / Lark-Apps",
+        "telegramGroup_one": "einer Telegram-Gruppe",
+        "telegramBot_one": "einem Telegram-Bot",
+        "telegramGroup_other": "{{count}} Telegram-Gruppen",
+        "telegramBot_other": "{{count}} Telegram-Bots"
       },
       "newDraft": "Richte eine Automatisierung ein, die ausgeführt wird, wenn ",
       "addDraft": "Ändere die Automatisierung „{{name}}“ so, dass sie auch ausgeführt wird, wenn ",
       "editDraft": "Ändere die Automatisierung „{{name}}“: ",
       "nextRun": "Läuft bei Ereignissen",
+      "telegramTopic": "in einem Thema in {{group}}",
       "except": "außer von {{people}}",
       "project": "im Projekt {{projects}}"
     },
@@ -33417,7 +33440,8 @@
         "webhookCall": "Wenn der Webhook aufgerufen wird",
         "gmailNewEmail": "Bei einer neuen E-Mail",
         "calendarStartingSoon": "Bevor ein Meeting beginnt",
-        "larkMessage": "Bei einer Feishu / Lark-Nachricht"
+        "larkMessage": "Bei einer Feishu / Lark-Nachricht",
+        "telegramMessage": "Bei einer Telegram-Nachricht"
       },
       "google": {
         "minutesBefore": "{{count}} Min. vorher",
