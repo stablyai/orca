@@ -55,6 +55,23 @@ it.each([
   }
 )
 
+it('refuses a chat address preview URL that no live grant issued', () => {
+  let guard!: RequestGuard
+  const session = {
+    webRequest: {
+      onBeforeRequest: (listener: RequestGuard) => {
+        guard = listener
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a non-proxied request reaches only webRequest.
+  installElectronProxyRequestGuard(session as unknown as Electron.Session)
+
+  const responses: Electron.CallbackResponse[] = []
+  guard({ url: 'orca-chat-preview://resource/forged' }, (response) => responses.push(response))
+  expect(responses).toEqual([{ cancel: true }])
+})
+
 it('lets the app page through while policy is pending and after it fails', async () => {
   vi.useFakeTimers()
   let guard!: RequestGuard
@@ -92,23 +109,6 @@ it('lets the app page through while policy is pending and after it fails', async
 
   guard({ url: 'file:///app/index.html' }, (response) => fileResponses.push(response))
   expect(fileResponses).toEqual([{}, {}])
-})
-
-it('refuses a chat address preview URL that no live grant issued', () => {
-  let guard!: RequestGuard
-  const session = {
-    webRequest: {
-      onBeforeRequest: (listener: RequestGuard) => {
-        guard = listener
-      }
-    }
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a non-proxied request reaches only webRequest.
-  installElectronProxyRequestGuard(session as unknown as Electron.Session)
-
-  const responses: Electron.CallbackResponse[] = []
-  guard({ url: 'orca-chat-preview://resource/forged' }, (response) => responses.push(response))
-  expect(responses).toEqual([{ cancel: true }])
 })
 
 it('a stalled system lookup settles as system policy', async () => {

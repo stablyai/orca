@@ -6,8 +6,7 @@ import type { JiraAttachmentImageReader } from '../jira/attachments/image-protoc
 import { installChatAddressPreviewProtocolHandler } from '../media/chat-address-preview-protocol'
 import { registerChatAddressPreviewHandlers } from '../media/chat-address-preview'
 
-/** Default-session preview schemes and the chat address preview IPC that issues grants for its own;
- *  DOC_PREVIEW_SCHEME registers lazily on first preview grant/attach. */
+/** Default-session preview schemes; DOC_PREVIEW_SCHEME registers lazily on first preview grant/attach. */
 export function installPreviewProtocolHandlers(readJiraImage?: JiraAttachmentImageReader): void {
   protocol.handle(MEDIA_PREVIEW_SCHEME, async (request) => {
     const { handleMediaPreviewRequest } = await import('../media/media-preview-protocol')
