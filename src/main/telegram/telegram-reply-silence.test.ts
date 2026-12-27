@@ -223,7 +223,8 @@ it('rings once, quoting the last silent post, when a turn ends with no words', a
   expect(posts()).toEqual([
     ['Looking', 'silent'],
     ['Here is the answer', 'silent'],
-    [NOTICE, 'rings', quoting(expect.any(Number))]
+    // The fake server numbers a chat's messages from 1000.
+    [NOTICE, 'rings', quoting(1001)]
   ])
 })
 
@@ -272,7 +273,7 @@ it('points at a long silent post whose last part Telegram refused', async () => 
   expect(posts()).toEqual([
     [expect.stringContaining('AAA'), 'silent'],
     [expect.stringContaining('BBB'), 'silent'],
-    [NOTICE, 'rings', quoting(expect.any(Number))]
+    [NOTICE, 'rings', quoting(1000)]
   ])
 })
 
@@ -495,27 +496,48 @@ it('rings for a post stored after its request was settled, since no turn end can
   expect(posts()).toEqual([['Here is the answer', 'rings']])
 })
 
-it('rings when one turn answers two requests under the other id, even with the second on a later page', async () => {
+it('rings when the request a post was silent for is on a later page than its answer', async () => {
   const { run, posts } = await telegramChat()
   await run(async ({ asks, interim, drain, journal }) => {
-    asks(9)
-    asks(10)
-    await interim('Here is the answer', { provenRequest: requestOf(10) })
+    const requests = Array.from({ length: 51 }, (_, index) => 100 + index)
+    requests.forEach((message) => asks(message))
+    await interim('Here is the answer', { provenRequest: requestOf(150) })
     await drain()
     await journal.fillOutcomes(
-      [9, 10].map((message) => ({
+      requests.map((message) => ({
         account: telegramReplyAccount(BOT_ID),
         deliveryId: requestOf(message),
         outcome: 'unattributed' as const,
-        answerDeliveryId: requestOf(9),
-        turnItemId: 'turn-9'
+        answerDeliveryId: requestOf(100),
+        turnItemId: 'turn-100'
       }))
     )
-    const readOwed = journal.readOwed.bind(journal)
-    journal.readOwed = (account, after) => readOwed(account, after, 1)
     await drain()
+    expect(posts().slice(1)).toEqual([[NOTICE, 'rings', quoting(1000)]])
   })
-  expect(posts().slice(1)).toEqual([[NOTICE, 'rings', quoting(expect.any(Number))]])
+  expect(posts()).toHaveLength(2)
+})
+
+it('hands nothing on when a card rings while the next request is looked up', async () => {
+  const { run, posts } = await telegramChat()
+  await run(async ({ asks, interim, turnEnds, drain, journal, stateStore }) => {
+    asks(9)
+    await interim('Here is the answer', { provenRequest: requestOf(9) })
+    await drain()
+    asks(10)
+    await turnEnds(9)
+    const read = journal.read.bind(journal)
+    const cardBelow = 1001
+    journal.read = async (...query) => {
+      const rows = await read(...query)
+      await stateStore.clearSilentPosts(BOT_ID, KEY.externalId, cardBelow)
+      return rows
+    }
+    await drain()
+    journal.read = read
+    await turnEnds(10, 'NO_REPLY')
+  })
+  expect(posts()).toEqual([['Here is the answer', 'silent']])
 })
 
 it('rings for a post whose notice could not be remembered, or whose request was answered before a restart', async () => {

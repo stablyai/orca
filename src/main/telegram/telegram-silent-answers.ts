@@ -55,15 +55,24 @@ export async function silentAnswerNotice(
   const handedOnKey = answerKeyOf(first, HANDED_ON)
   const silentPost = (key: string) =>
     p.stateStore.getAnswerProgress(p.telegramBotId, key)?.silentMessageId ?? 0
-  // A turn that answers several requests may end under another id than the post was silent for.
-  const requests = [answerDeliveryId, ...group.map((row) => row.deliveryId)]
-  const own = Math.max(...requests.map((id) => silentPost(answerKeyOf(first, id))))
+  // Unread, no other request is known to be open, so the notice rings.
+  const rows = await p.journal.read(first.sessionId).catch(() => [])
+  // One answer may cover several requests, more than a page holds, and the post be under any.
+  const requests = [...group, ...rows]
+    .filter(
+      (row) =>
+        answerKeyOf(row, row.fill?.answerDeliveryId ?? '') === answerKeyOf(first, answerDeliveryId)
+    )
+    .map((row) => row.deliveryId)
+  const own = Math.max(
+    ...[answerDeliveryId, ...requests].map((id) => silentPost(answerKeyOf(first, id)))
+  )
   const messageId = Math.max(own, silentPost(handedOnKey))
   // Without a post of its own, an unanswered request says so: that line rings too.
   if (messageId === 0 || (outcome === 'no_answer' && own === 0)) {
     return null
   }
-  if (LEFT_TO_ANOTHER_TURN.has(outcome) && (await hasAnotherOpenRequest(p, group))) {
+  if (LEFT_TO_ANOTHER_TURN.has(outcome) && hasAnotherOpenRequest(p, group, rows)) {
     // On disk before this request's row goes: nothing else names the post to the next one.
     const handedOn = await p.stateStore
       .saveAnswerProgress(
@@ -117,14 +126,14 @@ function isSettled(p: Outbox, row: JournalConnectorReplyRow): boolean {
   )
 }
 
-/** A cut request may wait hours for its usage limit, so it doesn't count. When unsure, none: ring. */
-async function hasAnotherOpenRequest(
+/** A cut request may wait hours for its usage limit, so it doesn't count. */
+function hasAnotherOpenRequest(
   p: Outbox,
-  group: readonly JournalConnectorReplyRow[]
-): Promise<boolean> {
-  const { account, conversation, sessionId, fill } = group[0]!
+  group: readonly JournalConnectorReplyRow[],
+  rows: readonly JournalConnectorReplyRow[]
+): boolean {
+  const { account, conversation, fill } = group[0]!
   const ending = new Set(group.map((row) => row.deliveryId))
-  const rows = await p.journal.read(sessionId).catch(() => [])
   return rows.some(
     (row) =>
       row.account === account &&
