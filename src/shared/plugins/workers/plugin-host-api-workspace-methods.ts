@@ -236,6 +236,22 @@ export function isPluginWorkspaceRelativePath(path: string): boolean {
   )
 }
 
+/**
+ * Whether `repo` is a workspace-root-relative path a plugin may name. The path must already be
+ * normalised: readers strip it as a prefix from a workspace-relative file path, so `pkg/sub/` and
+ * `pkg/sub` must not both pass as the same repository.
+ */
+export function isWorkspaceRelativeRepo(repo: string): boolean {
+  if (repo === '' || repo === '.') {
+    return true
+  }
+  return (
+    !/^[A-Za-z]:\//.test(repo) &&
+    !repo.includes('\\') &&
+    repo.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..')
+  )
+}
+
 const editorOpenParams = lazyZodSchema(() =>
   z.strictObject({
     workspaceId,
