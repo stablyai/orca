@@ -87,14 +87,18 @@ const limitedQueueScenario = (width) => {
         await text(queued.at(-1).text).waitFor()
         await settle()
       }
-      const sendNow = async (row, id) => {
+      const refusal = async (press) => {
+        // One notice at a time: let the last one clear, so this press shows its own.
+        await text(REFUSED).waitFor({ state: 'hidden' })
         limited.seen.length = 0
-        await inRows('More actions').nth(row).click()
-        await text('Send now').click()
-        await text(REFUSED).waitFor()
+        await press()
+        log('Refusal', await text(REFUSED).innerText())
         await settle()
+      }
+      const sendNow = async (row, id) => {
+        await inRows('More actions').nth(row).click()
+        await refusal(() => text('Send now').click())
         expect(`Send now in the menu of ${id}`, limited.seen, [{ method: 'Send now', ids: [id] }])
-        log('Refusal', REFUSED)
       }
       const measure = async (name, target = button(name)) => {
         const { x, y, width: w, height } = await target.first().boundingBox()
@@ -145,11 +149,8 @@ const limitedQueueScenario = (width) => {
       )
 
       await show(mine)
-      limited.seen.length = 0
-      await button('Send all').click()
-      await settle()
+      await refusal(() => button('Send all').click())
       expect('Send all sent', limited.seen, [{ method: 'Send all', ids: ['one', 'two', 'three'] }])
-      await text(REFUSED).waitFor()
 
       await show(many)
       await text('Queued 20').scrollIntoViewIfNeeded()
