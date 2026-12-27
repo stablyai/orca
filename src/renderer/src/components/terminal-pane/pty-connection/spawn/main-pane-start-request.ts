@@ -96,7 +96,11 @@ export function startPaneThroughMain(
           requested?.release()
           return
         }
-        if (waitsForMainPaneStart(session, attach, retry)) {
+        const failed = (reason?: string): void => {
+          armHeldPaneStartRetry(session, reason)
+          retry(reason)
+        }
+        if (waitsForMainPaneStart(session, attach, failed)) {
           return
         }
         if (result?.exited && handlers.exited) {
