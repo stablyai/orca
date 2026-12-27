@@ -1,4 +1,6 @@
+import { OPENCODE_MODEL_CONFIG_REFUSAL } from '#shared/agent-launch/choices/opencode-model-refusals'
 import { THREAD_HOME_REQUEST } from '../../../shared/folder-workspaces/thread-home'
+import { OrchestrationError } from '../orchestration/orchestration-error'
 import { ensureThreadHome, isThreadHomeAllocation } from './thread-home'
 import type {
   RuntimeProjectGroupDependencies,
@@ -239,7 +241,12 @@ export class RuntimeProjectGroupController {
       console.warn('[hooks] group workspace startup failed:', error)
       return {
         folderWorkspace: workspace,
-        warning: 'Setup or the agent could not start. Open the workspace and try again.'
+        warning:
+          error instanceof OrchestrationError &&
+          error.code === 'capability_unsupported' &&
+          error.message === OPENCODE_MODEL_CONFIG_REFUSAL
+            ? OPENCODE_MODEL_CONFIG_REFUSAL
+            : 'Setup or the agent could not start. Open the workspace and try again.'
       }
     }
   }
