@@ -143,8 +143,11 @@ async function writeAgentDraftPasteChunks(
   let bracketedPasteOpen = false
   let wroteChunk = false
   const chunks = iterateAgentDraftPasteContentChunks(terminalContent)
-  const closeOpenBracketedPaste = async (chunk: string): Promise<void> => {
-    if (!bracketedPasteOpen || chunk === BRACKETED_PASTE_END) {
+  const closeOpenBracketedPaste = async (
+    chunk: string,
+    refusedBeforeWrite = false
+  ): Promise<void> => {
+    if (!bracketedPasteOpen || (!refusedBeforeWrite && chunk === BRACKETED_PASTE_END)) {
       return
     }
     if (ownershipGuarded) {
@@ -159,6 +162,8 @@ async function writeAgentDraftPasteChunks(
   }
   for (const chunk of chunks) {
     if (wroteChunk && beforeEachWrite && !(await allowFirstWrite(beforeEachWrite))) {
+      // A transient refusal must not strand an already-open frame, but this fresh guard still owns the closer.
+      await closeOpenBracketedPaste(chunk, true)
       return false
     }
     if (ownershipGuarded && isOwnershipHandoffBlocked(ptyId)) {

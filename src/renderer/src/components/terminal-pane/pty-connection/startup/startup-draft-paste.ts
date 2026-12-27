@@ -60,9 +60,10 @@ function createStartupDraftWriteGate(args: {
   ownership?: AgentPtyOwnership
   getPtyId: () => string | null
   isSettled: () => boolean
+  claimPrompt: () => boolean
   settle: () => void
 }): StartupDraftWriteGate {
-  const { ptyId, ownershipAgent, ownership, getPtyId, isSettled, settle } = args
+  const { ptyId, ownershipAgent, ownership, getPtyId, isSettled, claimPrompt, settle } = args
   const writeReady = (): boolean => getPtyId() === ptyId
   const holdsOwnership = async (): Promise<boolean> => {
     if (!ownershipAgent || (ownership && isOwnershipHandoffBlocked(ptyId))) {
@@ -86,6 +87,10 @@ function createStartupDraftWriteGate(args: {
           return false
         }
         if (isSettled() || !writeReady()) {
+          return false
+        }
+        // Claim in the same synchronous turn as the final prompt comparison, or a typed merge could be lost.
+        if (!claimPrompt()) {
           return false
         }
         settle()
@@ -179,6 +184,14 @@ export function bindStartupDraftPaste(session: StartupDraftPasteSession): void {
     }
     startupDraftPasteInFlight = true
     const prompt = session.startupDraftPrompt ?? ''
+    let promptChangedBeforeClaim = false
+    const claimPrompt = (): boolean => {
+      if (prompt !== (session.startupDraftPrompt ?? '')) {
+        promptChangedBeforeClaim = true
+        return false
+      }
+      return true
+    }
     const ownership = verifiedAgent
       ? (verifiedOwnership ??= createAgentPtyOwnership(ptyId, verifiedAgent))
       : undefined
@@ -188,6 +201,7 @@ export function bindStartupDraftPaste(session: StartupDraftPasteSession): void {
       ...(ownership ? { ownership } : {}),
       getPtyId: getStartupDraftPtyId,
       isSettled: () => startupDraftPasteSettled,
+      claimPrompt,
       settle: settleStartupDraftPaste
     })
     // Share the transport queue with focus replies so ConPTY cannot race CSI I into the draft as a literal prefix.
@@ -217,7 +231,7 @@ export function bindStartupDraftPaste(session: StartupDraftPasteSession): void {
           return
         }
         if (ownershipAgent && writeReady()) {
-          if (startupDraftHardTimer === null) {
+          if (startupDraftHardTimer === null && !promptChangedBeforeClaim) {
             return
           }
           startupDraftRetryTimer = setTimeout(() => {
@@ -226,7 +240,7 @@ export function bindStartupDraftPaste(session: StartupDraftPasteSession): void {
               return
             }
             if (writeReady()) {
-              requestStartupDraftPaste()
+              requestStartupDraftPaste(requireOwnership)
             } else {
               settleStartupDraftPaste()
             }

@@ -293,7 +293,7 @@ describe('Step Code draft paste foreground verification', () => {
     })
 
     await vi.runAllTimersAsync()
-    await expect(pending).resolves.toBe(true)
+    await expect(pending).resolves.toBe(false)
     expect(mocks.sendRuntimePtyInputVerified.mock.calls.map((call) => call[1])).toEqual([
       '\x1b[200~echo run-me\x1b[201~'
     ])
@@ -314,7 +314,7 @@ describe('Step Code draft paste foreground verification', () => {
     })
 
     await vi.runAllTimersAsync()
-    await expect(pending).resolves.toBe(true)
+    await expect(pending).resolves.toBe(false)
     expect(writtenBytes()).toEqual(['\x1b[200~echo run-me\x1b[201~'])
   })
 
@@ -431,6 +431,29 @@ describe('Step Code draft paste foreground verification', () => {
     expect(writtenBytes()).toEqual([])
   })
 
+  it('reports a follow-up unconfirmed when Step is replaced after its paste but before Enter', async () => {
+    vi.useFakeTimers()
+    mocks.evaluateDraftHook.mockResolvedValue({
+      allowed: true,
+      text: 'echo run-me',
+      enter: true
+    })
+    mocks.inspectRuntimeTerminalProcess
+      .mockResolvedValueOnce(stepInspection('step-a'))
+      .mockResolvedValueOnce(stepInspection('step-a'))
+      .mockResolvedValue(stepInspection('step-b'))
+
+    const pending = sendFollowupPromptWhenAgentReady({
+      ptyId: 'pty-local-1',
+      agent: 'step',
+      prompt: 'hello verified step'
+    })
+
+    await vi.runAllTimersAsync()
+    await expect(pending).resolves.toBe(false)
+    expect(writtenBytes()).toEqual(['\x1b[200~echo run-me\x1b[201~'])
+  })
+
   it('fails closed before writing Step paste during a held or detached handoff', async () => {
     mocks.evaluateDraftHook.mockResolvedValue({
       allowed: true,
@@ -492,7 +515,7 @@ describe('Step Code draft paste foreground verification', () => {
         forcePaste: true
       })
       await vi.runAllTimersAsync()
-      await expect(pending).resolves.toBe(true)
+      await expect(pending).resolves.toBe(false)
       expect(writtenBytes()).toEqual(['\x1b[200~echo run-me\x1b[201~'])
     } finally {
       clearOwnershipReleaseHoldForPty(ptyId)
@@ -504,7 +527,8 @@ describe('Step Code draft paste foreground verification', () => {
     mocks.evaluateDraftHook.mockResolvedValue({ allowed: true, text, enter: false })
     mocks.inspectRuntimeTerminalProcess
       .mockResolvedValueOnce(stepInspection('step-a'))
-      .mockResolvedValueOnce(stepInspection('step-b'))
+      // Every later fresh proof still sees the replacement, including the closer's guard.
+      .mockResolvedValue(stepInspection('step-b'))
 
     await expect(
       pasteDraftToAgentPtyWhenReady({
@@ -515,5 +539,28 @@ describe('Step Code draft paste foreground verification', () => {
       })
     ).resolves.toBe(false)
     expect(writtenBytes()).toEqual(['\x1b[200~'])
+  })
+
+  it('closes an open bracketed paste when transient Step proof loss recovers', async () => {
+    const text = 'x'.repeat(70 * 1024)
+    mocks.evaluateDraftHook.mockResolvedValue({ allowed: true, text, enter: false })
+    mocks.inspectRuntimeTerminalProcess
+      .mockResolvedValueOnce(stepInspection('step-a'))
+      .mockResolvedValueOnce({
+        foregroundProcess: 'step',
+        verifiedForegroundAgent: null,
+        hasChildProcesses: true
+      })
+      .mockResolvedValue(stepInspection('step-a'))
+
+    await expect(
+      pasteDraftToAgentPtyWhenReady({
+        ptyId: 'pty-chunk-transient',
+        content: text,
+        agent: 'step',
+        forcePaste: true
+      })
+    ).resolves.toBe(false)
+    expect(writtenBytes()).toEqual(['\x1b[200~', '\x1b[201~'])
   })
 })

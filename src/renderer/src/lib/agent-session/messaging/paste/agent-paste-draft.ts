@@ -209,6 +209,7 @@ async function sendBracketedPasteToAgent(args: {
     }
     return (await ownership.holds(ptyId)) && !isOwnershipHandoffBlocked(ptyId)
   }
+  const requestedVerifiedSubmit = args.submit && ownership !== undefined
   try {
     // Keep paste, Enter and retry under one PTY lock or another paste could submit a half-written prompt.
     return await runTerminalPtyInputTransaction(ptyId, async () => {
@@ -256,11 +257,11 @@ async function sendBracketedPasteToAgent(args: {
       // Before the check below: an agent that exits during this wait must not leave Enter to its shell.
       const submitInput = await pendingSubmitInput
       if (confirmSubmit && !(await confirmSubmit())) {
-        return pasted
+        return requestedVerifiedSubmit ? false : pasted
       }
       // Enter lands after the paste delay, so Step ownership must be fresh again before submitting.
       if (!(await agentOwnsPty()) || (ownership && isOwnershipHandoffBlocked(ptyId))) {
-        return pasted
+        return requestedVerifiedSubmit ? false : pasted
       }
       const submitted = await write(submitInput)
 
