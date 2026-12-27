@@ -4392,7 +4392,7 @@
         "wslDefault": "WSL-Standard"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Arbeitsbereich mit temporärer VM konnte nicht aufgeweckt werden"
+        "wakeEphemeralVmFailed": "VM konnte nicht aufgeweckt werden"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Das vom Rezept erstellte Projektstammverzeichnis konnte nicht in der Laufzeitumgebung registriert werden.",
@@ -25512,7 +25512,9 @@
         "replyingToYouName": "Antwort auf <name>deine Nachricht</name>"
       },
       "notes": {
-        "add": "Hinzufügen",
+        "saveNote": "Notiz speichern",
+        "keep": "Behalten",
+        "discardAll": "Notizen verwerfen?",
         "addNote": "Notiz hinzufügen",
         "annotate": "Kommentieren",
         "annotateUnavailable": "Auf diesem Bild können keine Notizen gezeichnet werden.",
@@ -25521,7 +25523,6 @@
         "captureFailed": "Dieses Bild konnte nicht erfasst werden. Setze die Markierung erneut.",
         "clear": "Leeren",
         "close": "Schließen",
-        "closeEditor": "Editor schließen",
         "copied": "Als PNG kopiert",
         "copy": "Bild kopieren",
         "discard": "Verwerfen",

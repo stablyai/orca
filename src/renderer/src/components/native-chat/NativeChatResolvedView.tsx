@@ -132,6 +132,7 @@ export function NativeChatResolvedView({
   )
   const delivery = useNativeChatPendingDelivery({
     paneKey,
+    terminalTabId,
     agent,
     session,
     composerRef,
@@ -379,7 +380,8 @@ export function NativeChatResolvedView({
               onOptimisticSendCanceled={delivery.cancel}
               optimisticSendOutcome={{
                 reject: delivery.reject,
-                holdUnconfirmed: delivery.holdUnconfirmed
+                holdUnconfirmed: delivery.holdUnconfirmed,
+                returnToComposer: delivery.returnToComposer
               }}
               onSlashCommand={onSlashCommand}
               onSubmitted={revealLatest}

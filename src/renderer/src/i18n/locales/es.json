@@ -3329,7 +3329,7 @@
         "wslDefault": "WSL predeterminado"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Error al activar el espacio de trabajo VM efímera"
+        "wakeEphemeralVmFailed": "No se pudo activar la VM"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Error al registrar la raíz del proyecto creada por la receta en el entorno de ejecución",
@@ -24670,7 +24670,9 @@
         "replyingToYouName": "Respondiendo a <name>tu mensaje</name>"
       },
       "notes": {
-        "add": "Añadir",
+        "saveNote": "Guardar nota",
+        "keep": "Conservar",
+        "discardAll": "¿Descartar tus notas?",
         "addNote": "Añadir nota",
         "annotate": "Anotar",
         "annotateUnavailable": "No se pueden dibujar notas en esta imagen.",
@@ -24679,7 +24681,6 @@
         "captureFailed": "No se pudo capturar este fotograma. Vuelve a marcar para reintentarlo.",
         "clear": "Borrar",
         "close": "Cerrar",
-        "closeEditor": "Cerrar editor",
         "copied": "Copiado como PNG",
         "copy": "Copiar imagen",
         "discard": "Descartar",

@@ -3279,7 +3279,7 @@
         "wslDefault": "WSL"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "唤醒临时虚拟机工作区失败"
+        "wakeEphemeralVmFailed": "无法唤醒虚拟机"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "在运行时上注册环境模板创建的项目根目录失败",
@@ -24319,7 +24319,9 @@
       "htmlViewPreview": "预览",
       "htmlViewPreviewWaiting": "此代码块完成后即可预览",
       "notes": {
-        "add": "添加",
+        "saveNote": "保存备注",
+        "keep": "保留",
+        "discardAll": "丢弃备注？",
         "addNote": "添加备注",
         "annotate": "标注",
         "annotateUnavailable": "无法在这张图片上绘制备注。",
@@ -24328,7 +24330,6 @@
         "captureFailed": "无法截取此帧。请重新标记以重试。",
         "clear": "清除",
         "close": "关闭",
-        "closeEditor": "关闭编辑器",
         "copied": "已复制为 PNG",
         "copy": "复制图片",
         "discard": "丢弃",

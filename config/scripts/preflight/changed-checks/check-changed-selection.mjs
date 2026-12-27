@@ -272,7 +272,7 @@ export const VERIFY_CHECKS = [
     name: 'localization extraction',
     args: [
       'config/scripts/localization/source-extraction/verify-localization-extraction.mjs',
-      '--translation-calls-only'
+      '--changed-only'
     ],
     matches: (files, { readVersions }) => {
       const evidence = translationEvidence(readVersions)
