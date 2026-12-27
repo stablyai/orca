@@ -56,24 +56,31 @@ export type MobileNativeChatSendProps = Pick<Props, 'onSend' | 'sendFollowUp'>
 
 const FOLDED_MODE_ROW = { display: 'none' } as const
 
-/** The mode row reads a staged agent's models as it mounts. Once opened for that pick, folding hides the row, so
- *  opening it again reads nothing; a new agent, model, chat or connection drops it until the next open. */
-function useShowsModeRow(
+/** The mode row reads a staged agent's models as it mounts, so once opened for that agent, folding hides the row and
+ *  opening it again reads no list. Hidden, it keeps the last shown model: one picked elsewhere is read when it shows. */
+function useModeRow(
   collapsed: boolean,
-  surfaceId: string,
   sessionOptions: Props['sessionOptions']
-): boolean {
-  const staged = sessionOptions?.harnessSwitchContext?.connected
-    ? sessionOptions.harnessSwitch?.pendingSwitch
-    : null
-  const stagedRow = staged ? `${surfaceId}\n${staged.agent}\n${staged.model ?? ''}` : null
-  const [openedRow, setOpenedRow] = useState<string | null>(null)
-  const shows = !collapsed || (stagedRow !== null && stagedRow === openedRow)
-  const nextRow = shows ? stagedRow : null
-  if (openedRow !== nextRow) {
-    setOpenedRow(nextRow)
+): { shows: boolean; options: Props['sessionOptions'] } {
+  const harnessSwitch = sessionOptions?.harnessSwitch
+  const context = sessionOptions?.harnessSwitchContext
+  const staged = context?.connected ? harnessSwitch?.pendingSwitch : null
+  // As the picker keys its reads, so chats of one workspace share them.
+  const row = staged ? `${context?.hostId}\n${context?.worktreeId}\n${staged.agent}` : null
+  const [opened, setOpened] = useState<{ row: string; model?: string } | null>(null)
+  const hidden = collapsed && row !== null && row === opened?.row
+  const next = hidden ? opened : collapsed || row === null ? null : { row, model: staged?.model }
+  if (next?.row !== opened?.row || next?.model !== opened?.model) {
+    setOpened(next)
   }
-  return shows
+  if (!hidden || !staged || !harnessSwitch) {
+    return { shows: !collapsed, options: sessionOptions }
+  }
+  const pendingSwitch = { ...staged, model: opened?.model }
+  return {
+    shows: true,
+    options: { ...sessionOptions, harnessSwitch: { ...harnessSwitch, pendingSwitch } }
+  }
 }
 
 export function MobileNativeChatComposer({
@@ -282,7 +289,7 @@ export function MobileNativeChatComposer({
   // Idle and empty, the composer is one pill; focus, a draft, an attachment, or an open picker keeps it whole.
   const collapsed = composerIdle && !focused && !dictationFailed && pickerState[0] == null
   const collapse = useMobileNativeChatComposerCollapse(collapsed)
-  const showsModeRow = useShowsModeRow(collapsed, sendSurfaceId, sessionOptions)
+  const modeRow = useModeRow(collapsed, sessionOptions)
   const fieldPlaceholder =
     goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything')
   const followUp = goal.sendFollowUp(sendFollowUp)
@@ -382,10 +389,11 @@ export function MobileNativeChatComposer({
                   plan={modes.plan}
                   onGoal={modes.onGoal}
                 />
-                {showsModeRow ? (
+                {modeRow.shows ? (
                   <MobileNativeChatComposerModeRow
                     fade={collapsed ? FOLDED_MODE_ROW : collapse.fade}
-                    {...{ roomReplies, sessionOptions, focused, fieldRef }}
+                    {...{ roomReplies, focused, fieldRef }}
+                    sessionOptions={modeRow.options}
                     title={tuiAgentDisplayName(agent ?? '') ?? undefined}
                     context={modes.context}
                     sendInFlight={sending || isAttaching}
