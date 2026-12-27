@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   AiVaultGroup,
   AiVaultSession
@@ -11,6 +12,7 @@ import {
   isAiVaultSessionEmpty,
   type AiVaultSessionFilterState
 } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+import { matchesAiVaultClaudeAccountFilter } from '#shared/ai-vault/session-display/ai-vault-session-claude-account'
 // Keep renderer imports stable while mobile reuses the shared core; Metro cannot import renderer code.
 
 /** What the list renders: a null label is a group of rows with no header of its own. */
@@ -47,6 +49,7 @@ export function useAiVaultPanelSessions(
     projectLabelByKey,
     sessionKind,
     hideEmptySessions,
+    claudeAccount,
     alwaysHideEmptySessions = false,
     searchHits,
     titleFallback = null,
@@ -63,6 +66,7 @@ export function useAiVaultPanelSessions(
 ) {
   // Only the picker's hit filter reads hits; other lists don't recompute on a new hit map.
   const hitEvidence = alwaysHideEmptySessions && mode === 'search-hits' ? searchHits : undefined
+  const isolatedAccountIds = useIsolatedClaudeAccountIds()
   const matchingSessions = useMemo(() => {
     const titleMatches = (rows: readonly AiVaultSession[]) =>
       filterAiVaultSessions(roomRows.place(rows), {
@@ -74,12 +78,18 @@ export function useAiVaultPanelSessions(
         activeProjectKey,
         sessionProjectById,
         projectLabelByKey,
-        hideEmptySessions: alwaysHideEmptySessions || hideEmptySessions
+        hideEmptySessions: alwaysHideEmptySessions || hideEmptySessions,
+        claudeAccount,
+        isolatedClaudeAccountIds: isolatedAccountIds
       })
     if (mode !== 'search-hits') {
       return roomRows.fold(titleMatches(sessions))
     }
-    const placed = roomRows.place(sessions)
+    const placed = roomRows
+      .place(sessions)
+      .filter((session) =>
+        matchesAiVaultClaudeAccountFilter(session, claudeAccount, isolatedAccountIds)
+      )
     const listedHits = hitEvidence
       ? placed.filter(
           (session) =>
@@ -109,6 +119,8 @@ export function useAiVaultPanelSessions(
     sessionProjectById,
     projectLabelByKey,
     hideEmptySessions,
+    claudeAccount,
+    isolatedAccountIds,
     alwaysHideEmptySessions,
     hitEvidence,
     titleFallback,
@@ -140,6 +152,20 @@ export function useAiVaultPanelSessions(
     [mode, filteredSessions, group, projectLabelByKey, sessionProjectById]
   )
   return { filteredSessions, counts, groups }
+}
+
+/** Saved accounts whose history is separate: a search hit in one of their folders is theirs. */
+function useIsolatedClaudeAccountIds(): ReadonlySet<string> {
+  const accounts = useAppStoreKey('settings', (settings) => settings?.claudeManagedAccounts)
+  return useMemo(
+    () =>
+      new Set(
+        (accounts ?? [])
+          .filter((account) => account.historyIsolated === true)
+          .map((account) => account.id)
+      ),
+    [accounts]
+  )
 }
 
 // A hit and its history row share host, agent and session id; a redacted hit has no path.

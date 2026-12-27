@@ -1,4 +1,5 @@
-import { GROUP_HEADER_ROW_HEIGHT, HOST_STICKY_PINNED_HEIGHT } from '../viewport/virtual-rows'
+import { GROUP_HEADER_ROW_HEIGHT } from '../rows/group-header-detail-lines'
+import { HOST_STICKY_PINNED_HEIGHT } from '../viewport/virtual-rows'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 import {
   requestVirtualizedScrollAnchorRecord,

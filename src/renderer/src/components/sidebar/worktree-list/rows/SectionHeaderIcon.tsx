@@ -9,17 +9,20 @@ import type { SidebarHeaderVisual } from './header-visuals'
 export function SectionHeaderIcon({
   repo,
   showsRepoColor,
-  visual
+  visual,
+  className
 }: {
   repo: Repo | undefined
   showsRepoColor: boolean
   visual: SidebarHeaderVisual
+  className?: string
 }): React.JSX.Element {
   return (
     <div
       className={cn(
         'flex size-4 shrink-0 items-center justify-center rounded-[4px]',
-        showsRepoColor ? 'text-muted-foreground' : visual.tone
+        showsRepoColor ? 'text-muted-foreground' : visual.tone,
+        className
       )}
     >
       {repo && showsRepoColor ? (

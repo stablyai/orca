@@ -10,7 +10,7 @@ import {
   hostTestAttachParams
 } from '../host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
-import { launchedUnderOtherAccount } from '../recovery/structured-agent-session-outgrown-child'
+import { launchedUnderOtherAccount } from '../recovery/structured-agent-session-child-launch-account'
 
 it.each([true, false])('opens a kept child with only its proved home (known=%s)', async (known) => {
   const first = { variable: 'CODEX_HOME', path: '/profiles/a' }

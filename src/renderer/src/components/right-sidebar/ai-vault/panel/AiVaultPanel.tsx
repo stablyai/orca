@@ -10,10 +10,8 @@ import {
   deriveAiVaultScopeSessionPaths,
   deriveAiVaultWorkspaceScopePaths
 } from '../../../../../../shared/ai-vault/scanning/ai-vault-scope-paths'
-import {
-  countAiVaultViewAdjustments,
-  DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS
-} from '../scope/ai-vault-view-defaults'
+import { DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS } from '../scope/ai-vault-view-defaults'
+import { useAiVaultViewAdjustments } from '../scope/use-ai-vault-view-adjustments'
 import {
   buildAiVaultProjectContext,
   createAiVaultSessionProjectResolver
@@ -228,16 +226,18 @@ export default function AiVaultPanel({
   })
   // The Session History picker always hides empty sessions, so the sidebar's empty-session setting does not apply.
   const alwaysHideEmptySessions = resumeHere !== undefined
-  const viewAdjustmentCount = countAiVaultViewAdjustments({
-    agents,
-    group,
-    sessionKind,
-    hideEmptySessions: alwaysHideEmptySessions
-      ? DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS
-      : hideEmptySessions,
-    sessionLimit
-  })
-
+  const { claudeAccount, viewAdjustmentCount, resetView } = useAiVaultViewAdjustments(
+    {
+      agents,
+      group,
+      sessionKind,
+      hideEmptySessions: alwaysHideEmptySessions
+        ? DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS
+        : hideEmptySessions,
+      sessionLimit
+    },
+    resetViewOptions
+  )
   const { filteredSessions, counts, groups } = useAiVaultPanelSessions(sessions, listMode, group, {
     query,
     agents,
@@ -248,6 +248,7 @@ export default function AiVaultPanel({
     sessionProjectById,
     projectLabelByKey,
     hideEmptySessions,
+    claudeAccount,
     sessionKind,
     alwaysHideEmptySessions,
     searchHits,
@@ -321,7 +322,7 @@ export default function AiVaultPanel({
         onGroupChange={setGroup}
         onHideEmptySessionsChange={alwaysHideEmptySessions ? undefined : setHideEmptySessions}
         onSessionLimitChange={setSessionLimit}
-        onReset={resetViewOptions}
+        onReset={resetView}
         onRefresh={() => (searching ? search.retry() : void refresh({ force: true }))}
       />
 

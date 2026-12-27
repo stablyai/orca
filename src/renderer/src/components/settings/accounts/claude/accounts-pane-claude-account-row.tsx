@@ -13,6 +13,7 @@ import { claudeAccountRowCopy } from './claude-account-row-copy'
 import { ClaudeAccountRowActions } from './claude-account-row-actions'
 import { accountResetAction } from '../account-reset-action'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
+import { ClaudeHistoryIsolationButton } from './claude-history-isolation-button'
 import { AccountCard, AccountCardTag } from '../account-card'
 import { AccountCardUsage, AccountUsageDetails } from '../account-card-usage'
 import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
@@ -230,7 +231,9 @@ export function renderClaudeAccountRow(
             }
           }}
           t={t}
-        />
+        >
+          <ClaudeHistoryIsolationButton account={account} model={model} t={t} />
+        </ClaudeAccountRowActions>
       }
     />
   )

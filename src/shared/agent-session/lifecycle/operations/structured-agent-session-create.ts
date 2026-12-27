@@ -1,3 +1,4 @@
+import type { ClaudeAccountBinding } from '../../../agent-accounts/claude/claude-account-binding'
 import type { StructuredAgentId } from '../provider-handles/agent-session-provider-handle'
 import type { AgentJournalMessageItem } from '../../journal/agent-session-journal-types'
 import type { AgentSessionMutationEnvelope } from '../../agent-session-wire'
@@ -31,6 +32,9 @@ export type StructuredAgentSessionCreateParams = {
   firstMessage?: StructuredAgentSessionFirstMessage
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
+  /** Claude: the executing host's saved account for this chat alone. Sent only to this computer's
+   *  own host, whose account ids it names. */
+  claudeAccount?: ClaudeAccountBinding
   /** Sent only to a host advertising `AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY`. */
   tabPlacement?: { groupId?: string; afterTabId?: string }
 }

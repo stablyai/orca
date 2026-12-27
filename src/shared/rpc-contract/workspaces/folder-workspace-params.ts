@@ -13,6 +13,7 @@ import {
 import { sleepingAgentLaunchConfigSchema } from '../../workspace-session/workspace-session-sleeping-agents'
 import { AgentArgs, LaunchPreferences } from '../terminal/agent-session-params'
 import { LaunchSourceParam } from '../agent-launch/launch-source-param'
+import { ClaudeAccountBindingUpdate } from '../projects/claude-account-binding-update'
 
 export const FolderWorkspaceHookCreateShape = {
   runHooks: lazyZodSchema(() => z.boolean().optional()),
@@ -92,6 +93,7 @@ export const FolderWorkspaceUpdate = lazyZodSchema(() =>
     updates: z
       .object({
         name: OptionalString,
+        claudeAccount: ClaudeAccountBindingUpdate,
         folderPath: OptionalString,
         linkedTask: FolderWorkspaceLinkedTask.optional(),
         linkedItems: WorkspaceAttachmentsSchema.optional(),

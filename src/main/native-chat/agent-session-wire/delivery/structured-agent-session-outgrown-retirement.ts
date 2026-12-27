@@ -1,5 +1,7 @@
 // Replace a chat's agent the chat outgrew: before a send's handover, or after an account switch.
 
+import { sessionClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-session-account'
+import { installedClaudeLaunchBinding } from '../../../claude-accounts/selection/claude-workspace-account-binding'
 import { provenAccountId } from '../../../runtime/agent-session/records/agent-session-account-move'
 import { trackIdleAccountReplacement } from '../../../telemetry/automatic-account-switch-telemetry'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -10,7 +12,10 @@ import type {
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
 import {
-  launchedUnderOtherAccount,
+  launchedOffPickedAccount,
+  launchedUnderOtherAccount
+} from '../recovery/structured-agent-session-child-launch-account'
+import {
   retireOutgrownStructuredAgentSessionChild,
   structuredAgentSessionChildOwesWork,
   type OutgrownAccountSwitchOutcome
@@ -90,6 +95,17 @@ export function liveAccountPolicy(
   if (provider !== 'claude' && provider !== 'codex') {
     return
   }
+  // An account the person chose for the chat or its project outranks staying after a switch.
+  if (
+    typeof record.claudeAccountRepick === 'number' ||
+    (provider === 'claude' &&
+      installedClaudeLaunchBinding(
+        record.location.workspaceId,
+        sessionClaudeAccountBinding(record)
+      ))
+  ) {
+    return
+  }
   const account =
     record.launchedAccount?.fence === child.fence ? provenAccountId(record) : undefined
   const model =
@@ -117,23 +133,57 @@ function childAccountReads(deps: AccountReadsDeps, sessionId: string) {
   }
 }
 
-export function structuredAgentSessionChildOnOtherAccount(
+export function structuredAgentSessionAccountMismatchReads(
   deps: AccountReadsDeps,
-  sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>,
-  sessionId: string,
-  next: AgentJournalSubmission
-): Promise<boolean> {
-  const { launchAccountHome, launchAccountKey, launchAuthRetired } = childAccountReads(
-    deps,
-    sessionId
-  )
-  return launchedUnderOtherAccount(
-    sessions.get(sessionId)?.child ?? null,
-    launchAccountHome,
-    launchAccountKey,
-    launchAuthRetired,
-    liveAccountPolicy(deps, sessionId, sessions.get(sessionId)?.child ?? null, next)?.keepChild
-  )
+  sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
+) {
+  const owesAccountPick = (sessionId: string): boolean =>
+    typeof deps.store.getRecord(sessionId)?.claudeAccountRepick === 'number'
+  return {
+    owesAccountPick,
+    childOnOtherAccount: (sessionId: string, next: AgentJournalSubmission): Promise<boolean> => {
+      const { launchAccountHome, launchAccountKey, launchAuthRetired } = childAccountReads(
+        deps,
+        sessionId
+      )
+      const child = sessions.get(sessionId)?.child ?? null
+      return (owesAccountPick(sessionId) ? launchedOffPickedAccount : launchedUnderOtherAccount)(
+        child,
+        launchAccountHome,
+        launchAccountKey,
+        launchAuthRetired,
+        liveAccountPolicy(deps, sessionId, child, next)?.keepChild
+      )
+    }
+  }
+}
+
+/** The chat's own account pick, read once per pass from its record: settling clears only that
+ *  pick, so one made while the pass ran still replaces the agent. */
+function durableAccountRepick(
+  deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'logger'>,
+  sessionId: string
+): RetirementDeps['accountRepick'] {
+  const read = () => deps.store.getRecord(sessionId)?.claudeAccountRepick
+  const mark = read()
+  return {
+    pending: () => typeof mark === 'number',
+    latest: () => read() === mark,
+    settle: () => {
+      if (typeof mark !== 'number') {
+        return
+      }
+      deps.store
+        .updateRecord(sessionId, { kind: 'claude-account-repick-settled', pick: mark })
+        .catch((error: unknown) =>
+          deps.logger.warn('settling an account pick failed', {
+            scope: 'outgrown-child',
+            sessionId,
+            error
+          })
+        )
+    }
+  }
 }
 
 export function createStructuredAgentSessionOutgrownRetirement(input: {
@@ -198,6 +248,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         deps.store.requireWritableRecord(sessionId)
         return input.stopOutgrownAgent(sessionId, onlyIf, onEvicted)
       },
+      ...(committed ? {} : { accountRepick: durableAccountRepick(deps, sessionId) }),
       runLaunchFence: session?.child
         ? agentSessionRunLaunchFence(deps.store.getRecord(sessionId), session.child.fence)
         : undefined,

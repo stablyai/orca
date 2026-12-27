@@ -1,3 +1,4 @@
+import type { ClaudeHistoryIsolationResult } from '#shared/agent-accounts/claude/claude-history-isolation-result'
 import type {
   ClaudeAccountSelectionChange,
   ClaudeHostRunningSessionsMove,
@@ -75,6 +76,11 @@ export type ClaudeAccountsApi = {
     accountId: string
     displayName: string | null
   }) => Promise<ClaudeRateLimitAccountsState>
+  /** Desktop only: keeps a host account's conversations in its own folder. */
+  setHistoryIsolated?: (args: {
+    accountId: string
+    isolated: boolean
+  }) => Promise<ClaudeHistoryIsolationResult>
   select: (args: {
     accountId: string | null
     runtime?: 'host' | 'wsl'

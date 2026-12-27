@@ -54,7 +54,10 @@ export const isClaudeLaunchWord = (word: string): boolean =>
 /** A word claudeResumeFolderPrefix puts before `claude`: the tokenizer expands no `~` or `$VAR`,
  *  so a user's own relative folder is left to the shell. */
 function isClaudeResumeFolderWord(word: string): boolean {
-  return word === SYSTEM_DEFAULT_WORD || word.startsWith(`${CLAUDE_CONFIG_DIR_ENV}=/`)
+  return (
+    word === SYSTEM_DEFAULT_WORD ||
+    new RegExp(`^${CLAUDE_CONFIG_DIR_ENV}=(?:/|[A-Za-z]:[\\\\/])`).test(word)
+  )
 }
 
 /** `command`'s `claude` behind the claudeResumeFolderPrefix words right before it: those words,

@@ -17,6 +17,7 @@ import {
   type StructuredLaunchState
 } from './structured-agent-session-launch-state-store'
 import { readStructuredAgentLaunchRecord } from './structured-agent-session-launch-persistence'
+import { setLaunchClaudeAccount } from './structured-launch-claude-account'
 
 import {
   initialStructuredLaunchSelection,
@@ -48,6 +49,7 @@ export function restorePersistedStructuredLaunchState(
       ...(record.firstMessage ? { firstMessage: record.firstMessage } : {}),
       ...(record.optionsMode ? { optionsMode: record.optionsMode } : {}),
       ...(record.options ? { options: record.options } : {}),
+      ...(record.claudeAccount ? { claudeAccount: record.claudeAccount } : {}),
       ...(record.explicitLaunchOptions
         ? { explicitLaunchOptions: record.explicitLaunchOptions }
         : {}),
@@ -84,6 +86,13 @@ export function restorePersistedStructuredLaunchState(
   callers.outcome = record.lifecycle === 'failed' ? 'failed' : 'unknown'
   callers.failedAt = record.failedAt
   structuredLaunchSelectionController(state)
+  // A prepared create's account too: retrying it rebuilds the create from the pending account.
+  const claudeAccount = state.intent.createPrepared
+    ? record.claudeAccount
+    : record.pendingClaudeAccount
+  if (claudeAccount) {
+    setLaunchClaudeAccount(sessionId, claudeAccount)
+  }
   setStructuredLaunchState(state)
   if (
     record.firstMessage &&

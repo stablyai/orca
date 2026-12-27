@@ -1,3 +1,4 @@
+import type { ClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
@@ -134,6 +135,7 @@ export class RepoUpdatePersistenceOperations {
       externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
       hiddenAt?: Repo['hiddenAt'] | null
       ghAccount?: GhAccountBinding | null
+      claudeAccount?: ClaudeAccountBinding | null
       browserProfileId?: string | null
     } & ExternalWorktreeImportBase
   ): Repo | null {
@@ -219,13 +221,11 @@ export class RepoUpdatePersistenceOperations {
       delete repo.issueSourcePreference
       delete sanitizedUpdates.issueSourcePreference
     }
-    if ('browserProfileId' in sanitizedUpdates && sanitizedUpdates.browserProfileId == null) {
-      delete repo.browserProfileId
-      delete sanitizedUpdates.browserProfileId
-    }
-    if ('ghAccount' in sanitizedUpdates && sanitizedUpdates.ghAccount == null) {
-      delete repo.ghAccount
-      delete sanitizedUpdates.ghAccount
+    for (const field of ['browserProfileId', 'ghAccount', 'claudeAccount'] as const) {
+      if (field in sanitizedUpdates && sanitizedUpdates[field] == null) {
+        delete repo[field]
+        delete sanitizedUpdates[field]
+      }
     }
     if ('worktreeBasePath' in sanitizedUpdates && sanitizedUpdates.worktreeBasePath === undefined) {
       delete repo.worktreeBasePath

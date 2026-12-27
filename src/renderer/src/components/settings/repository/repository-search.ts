@@ -16,6 +16,7 @@ import {
 import { getRepositoryFormatterSearchEntry } from './RepositoryFormatterSection'
 import { getRepositoryAgentTrustSearchEntry } from './RepositoryAgentTrustSection'
 import { getRepositoryBrowserProfileSearchEntry } from './RepositoryBrowserProfileSection'
+import { getRepositoryClaudeAccountSearchEntry } from './claude-account/RepositoryClaudeAccountSection'
 import { getRepositoryWorkspaceCleanupSearchEntries } from './workspace-cleanup/repository-workspace-cleanup-search'
 
 type RepositoryPaneSearchOptions = {
@@ -158,6 +159,7 @@ function getRepositorySearchParts(
   return {
     agentTrust: getRepositoryAgentTrustSearchEntry(),
     browserProfile: getRepositoryBrowserProfileSearchEntry(t),
+    claudeAccount: getRepositoryClaudeAccountSearchEntry(repo, t),
     jira,
     displayName,
     icon,
@@ -190,7 +192,7 @@ export function getRepositoryPaneSearchEntries(
     }
   }
   add('worktrees', getRepositoryFormatterSearchEntry(t))
-  add('agents', parts.agentTrust, parts.browserProfile)
+  add('agents', parts.agentTrust, parts.browserProfile, parts.claudeAccount)
   add('general', parts.jira, parts.displayName, parts.icon)
   add('source-control', parts.github, parts.fork)
   add('hosts', parts.projectRuntime)
@@ -220,15 +222,8 @@ export function getRepositoryPaneSearchMetadata(
     parts.displayName,
     parts.icon
   ]
-  if (parts.github) {
-    identity.push(parts.github)
-  }
-  if (parts.fork) {
-    identity.push(parts.fork)
-  }
-  if (parts.projectRuntime) {
-    identity.push(parts.projectRuntime)
-  }
+  const optional = [parts.github, parts.claudeAccount, parts.fork, parts.projectRuntime]
+  identity.push(...optional.filter((entry) => entry !== undefined))
   if (worktrees) {
     identity.push(...worktrees.identity)
   }

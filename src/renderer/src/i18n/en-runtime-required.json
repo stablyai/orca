@@ -17,6 +17,8 @@
       "allCoolingDownUnnamedModel": "All saved {{agent}} accounts are out of this model's usage. This chat will continue once one resets."
     },
     "claude": {
+      "historyNotShared": "This account's conversations could not be shared, so it keeps its separate history. This happens when its folder and System default's are on different drives, or when a file is in use.",
+      "historySharedBeforeFailure": "Sharing didn't finish, so this account is back on separate history. Some of its conversations had already joined your shared history and stay there. Try again to share the rest.",
       "switchSessions": {
         "body_one": "{{count}} Claude session is still running on {{previous}}. Restarting continues the conversation on {{next}}. Busy sessions stop their current work and restart now.",
         "body_other": "{{count}} Claude sessions are still running on {{previous}}. Restarting continues each conversation on {{next}}. Busy sessions stop their current work and restart now.",
@@ -2685,6 +2687,7 @@
         "chooseClaudeAccount": "Choose or add one in Claude Accounts settings.",
         "chooseClaudeAccountThenRunCommand": "Choose or add one in Claude Accounts settings, then run /{{command}} again.",
         "chooseClaudeAccountThenSend": "Choose or add one in Claude Accounts settings, then send your message again.",
+        "claudeAccountBindingUnavailable": "The Claude account for this chat isn't available. Sign in to it again, or pick another account in the chat's account menu or the project's settings.",
         "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
         "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
         "claudeBackgroundSessionOwned": "Claude is already running this conversation in a background session; to continue here, find it with `claude agents` and stop it, which interrupts its work.",

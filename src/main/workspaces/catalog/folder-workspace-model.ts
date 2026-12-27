@@ -40,6 +40,7 @@ export function mergeFolderWorkspace(repo: Repo, worktreeId: string, meta: Workt
     id: worktreeId,
     ...(meta.instanceId !== undefined ? { instanceId: meta.instanceId } : {}),
     repoId: repo.id,
+    ...(meta.claudeAccount ? { claudeAccount: meta.claudeAccount } : {}),
     ...(meta.projectId !== undefined ? { projectId: meta.projectId } : {}),
     ...(meta.hostId !== undefined ? { hostId: meta.hostId } : {}),
     ...(meta.projectHostSetupId !== undefined

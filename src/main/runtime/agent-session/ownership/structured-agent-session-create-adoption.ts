@@ -1,3 +1,4 @@
+import type { ClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
 import {
   agentSessionRefusalError,
   isAgentSessionRefusalError
@@ -40,6 +41,8 @@ export type StructuredAgentSessionCreateIntentInput = {
   forkFrom?: { sessionId: string; throughItemId: string }
   resumeFrom?: StructuredAgentSessionResumeSource
   structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
+  /** Claude: the saved account this new chat runs on in place of its project's. */
+  claudeAccount?: ClaudeAccountBinding
 }
 
 export function resolveCommittedStructuredAgentSessionAdoptionIntent(input: {
@@ -51,6 +54,7 @@ export function resolveCommittedStructuredAgentSessionAdoptionIntent(input: {
   resumeFrom?: { providerSessionId: string }
   location: AgentSessionExecutionLocation
   options?: Readonly<Record<string, string>>
+  claudeAccount?: ClaudeAccountBinding
 }): AgentSessionAttachParams | null {
   const history = structuredAgentRuntimeMetadata(input.agent)?.sessionHistory
   const replay =
@@ -80,6 +84,8 @@ export function resolveCommittedStructuredAgentSessionAdoptionIntent(input: {
     provider: input.agent,
     agent: input.agent,
     accountHome: replay.record.accountHome,
+    // Part of the fingerprint the first attempt recorded.
+    ...(input.claudeAccount ? { claudeAccount: input.claudeAccount } : {}),
     ...(input.forkFrom
       ? {
           options: {

@@ -9,6 +9,7 @@ import { getWorkspaceAttachments } from '../workspace-attachments/workspace-atta
 import { isSmartTier } from '../sidebar-list/sorting/sort-stamps'
 import { normalizeOrcadRetainedMarker } from '../remote-runtime/orcad-lifecycle/orcad-retained-marker'
 import type { OrchestrationWorkspaceProvenance, WorkspaceBotOwner } from '../worktree/types'
+import { normalizeClaudeAccountBinding } from '../agent-accounts/claude/claude-account-binding'
 
 function normalizeWorkspaceBotOwner(value: unknown): WorkspaceBotOwner | undefined {
   if (
@@ -122,6 +123,9 @@ export function normalizeFolderWorkspaces(
       id: raw.id,
       projectGroupId: raw.projectGroupId,
       ...(projectId ? { projectId } : {}),
+      ...(normalizeClaudeAccountBinding(raw.claudeAccount)
+        ? { claudeAccount: normalizeClaudeAccountBinding(raw.claudeAccount)! }
+        : {}),
       ...(Array.isArray(raw.taskFolderMembers) ? { taskFolderMembers: raw.taskFolderMembers } : {}),
       ...(Array.isArray(raw.taskFolderExtraRoots)
         ? { taskFolderExtraRoots: raw.taskFolderExtraRoots }

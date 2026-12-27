@@ -1,3 +1,4 @@
+import { applyClaudeAccount, type ClaudeAccountCommand } from './agent-session-claude-account'
 import {
   applyAccountMove,
   reconcileAccountMove,
@@ -116,6 +117,7 @@ export type AgentSessionRecordCommand =
   | { kind: 'cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'clear-cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'skip-async-questions'; itemId: string }
+  | ClaudeAccountCommand
   | { kind: 'last-turn'; lastTurn?: AgentSessionLastTurn }
   | { kind: 'rewind'; fence: number; rewind: AgentSessionRewindRecord }
   | { kind: 'sleep'; now: number; fence: number }
@@ -238,6 +240,10 @@ export function applyAgentSessionRecordCommand(
       break
     case 'skip-async-questions':
       next = { ...record, asyncQuestionsSkippedThrough: command.itemId }
+      break
+    case 'claude-account':
+    case 'claude-account-repick-settled':
+      next = applyClaudeAccount(record, command)
       break
     case 'last-turn': {
       const { lastTurn: previous, ...rest } = record

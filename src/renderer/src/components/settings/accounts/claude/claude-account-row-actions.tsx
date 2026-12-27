@@ -15,7 +15,8 @@ export function ClaudeAccountRowActions({
   signIn,
   signInLink,
   menu,
-  t
+  t,
+  children
 }: {
   identity: string
   signIn: AccountRowSignIn
@@ -23,6 +24,8 @@ export function ClaudeAccountRowActions({
   signInLink?: { disabled: boolean; onCopyLink: () => void }
   menu: AccountRowMenuItems
   t: Translate
+  /** Shown between the sign-in button and the menu. */
+  children?: React.ReactNode
 }): React.JSX.Element {
   const signInLabel = t('accounts.claude.signInAgain', 'Sign in again')
   const signInButton = (
@@ -58,6 +61,7 @@ export function ClaudeAccountRowActions({
           signInButton
         )
       ) : null}
+      {children}
       <AccountRowMoreMenu
         {...menu}
         t={t}

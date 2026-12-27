@@ -172,10 +172,11 @@ async function moveTree(
   }
 }
 
-async function drain(
+/** Moves what waits in `pending` into `destination`; conflicts stay and are reported. */
+export async function drainMergePending(
   pending: string,
   destination: string,
-  args: MergedDirectoryLinkArgs
+  args: Omit<MergedDirectoryLinkArgs, 'source' | 'destination' | 'platform'>
 ): Promise<void> {
   const result: MoveResult = { retained: 0, failed: [] }
   await moveTree(pending, destination, result, args)
@@ -210,7 +211,7 @@ export async function mergeDirectoryIntoLink(
       throw crossFilesystem()
     }
     try {
-      await drain(pending, destination, args)
+      await drainMergePending(pending, destination, args)
     } catch (error) {
       // Preserve unreadable leftovers without preventing link publication.
       args.onWarning(error)
@@ -230,7 +231,7 @@ export async function mergeDirectoryIntoLink(
     if (await lstatIfPresent(pending)) {
       // Earlier conflicts wait there (sharing was turned off and on): merge straight in, then set
       // the new conflicts beside the old ones so the folder can still become a link.
-      await drain(source, destination, args)
+      await drainMergePending(source, destination, args)
       if (await lstatIfPresent(source)) {
         await moveTree(source, pending, { retained: 0, failed: [] }, {})
       }
@@ -260,7 +261,7 @@ export async function mergeDirectoryIntoLink(
     throw new DirectoryLinkError('link-failed', String(error))
   }
   if (current) {
-    await drain(pending, destination, args)
+    await drainMergePending(pending, destination, args)
   }
   return 'linked'
 }

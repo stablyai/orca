@@ -69,11 +69,12 @@ export function createFolderWorkspaceMutationActions(
       const ownerHostId = executionHostId ?? getRuntimeTargetHostId(target)
       // Shared-agent unread marks stay local; the owner's host refuses writes and owns its own marks.
       if (isSharedBotHost(ownerHostId) && isLocalSharedUnreadUpdate(updates)) {
+        const { claudeAccount: _hostOwned, ...unread } = updates
         set((s) => ({
           folderWorkspaces: selectFolderWorkspaces(s).map((workspace) =>
             workspace.id === folderWorkspaceId &&
             getFolderWorkspaceHostId(workspace, s.projectGroups) === ownerHostId
-              ? { ...workspace, ...updates }
+              ? { ...workspace, ...unread }
               : workspace
           )
         }))

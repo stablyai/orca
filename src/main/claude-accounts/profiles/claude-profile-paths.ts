@@ -109,6 +109,15 @@ function readOwnershipMarker(file: string): string | null {
   return comparableOwnershipRecord(version, accountId, runtime, distro)
 }
 
+/** A project-bound terminal's pointer to its account's home, written once that account's setup
+ *  succeeds. Any other content makes the `claude` shell function refuse rather than run on another
+ *  account or on history that is not set up yet. */
+export function claudeBoundPointerPath(profilesDir: string, accountId: string): string {
+  return join(profilesDir, 'bound', accountId)
+}
+
+export const CLAUDE_BOUND_POINTER_REFUSED = 'unavailable'
+
 // Setup writes this marker only after completing successfully.
 export function claudeProfileMarkerPath(profile: ClaudeProfileDescriptor): string {
   const path = profile.target.runtime === 'wsl' ? hostPath.posix : hostPath

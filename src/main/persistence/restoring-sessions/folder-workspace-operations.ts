@@ -148,8 +148,7 @@ export class FolderWorkspacePersistenceOperations {
         | 'externalConversations'
         | 'botOwner'
       >
-    > &
-      WorkspaceAttachmentMutation &
+    > & { claudeAccount?: FolderWorkspace['claudeAccount'] | null } & WorkspaceAttachmentMutation &
       DiffCommentBaseMutation
   ): FolderWorkspace | null {
     const workspace = this.getFolderWorkspace(id)
@@ -250,6 +249,9 @@ export class FolderWorkspacePersistenceOperations {
     }
     if (updates.diffComments !== undefined || updates.deliveredDiffCommentSnapshots !== undefined) {
       workspace.diffComments = applyDiffCommentWrite(workspace.diffComments, updates)
+    }
+    if (updates.claudeAccount !== undefined) {
+      workspace.claudeAccount = updates.claudeAccount ?? undefined
     }
     if ('botOwner' in updates) {
       workspace.botOwner = updates.botOwner

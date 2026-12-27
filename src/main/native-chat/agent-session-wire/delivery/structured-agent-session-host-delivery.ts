@@ -36,7 +36,7 @@ import {
   createStructuredAgentSessionOutgrownRetirement,
   retainedStructuredAgentSessionWork,
   liveAccountPolicy,
-  structuredAgentSessionChildOnOtherAccount as otherAccount
+  structuredAgentSessionAccountMismatchReads
 } from './structured-agent-session-outgrown-retirement'
 import { createPendingOffAccountRetirements } from './structured-agent-session-pending-off-account'
 import { closeWhatTheUserClosed } from '../structured-agent-session-user-closed-sends'
@@ -153,7 +153,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       return input.stopAgent(id, { cause: 'evict', evictedBy, onEvicted })
     },
     retireOutgrownChild,
-    childOnOtherAccount: (id, next) => otherAccount(deps, sessions, id, next),
+    ...structuredAgentSessionAccountMismatchReads(deps, sessions),
     switchForSubmission: switchHooks.switchForSubmission,
     clearProviderHandoff,
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),

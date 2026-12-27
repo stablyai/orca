@@ -20,6 +20,7 @@ import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '../../agent-session/requests/
 import { MutationEnvelope } from './structured-agent-session-mutation-envelope'
 import { SOURCE_FIELDS, ResumeWriterAdmission } from './structured-agent-session-resume-params'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { ClaudeAccountBindingParams } from './structured-agent-session-claude-account-binding-params'
 
 export const ProviderHandle = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
@@ -154,7 +155,10 @@ export const CreateIntentParams = lazyZodSchema(() =>
         .strict()
         .optional(),
       options: AgentSessionOptions.optional(),
-      optionsMode: z.literal('replace-model-selection').optional()
+      optionsMode: z.literal('replace-model-selection').optional(),
+      /** Claude on the executing host: a saved account of that host's for this chat alone. Only a
+       *  window on the same computer sends it, since account ids never name another host's. */
+      claudeAccount: ClaudeAccountBindingParams.optional()
     })
     .strict()
 )

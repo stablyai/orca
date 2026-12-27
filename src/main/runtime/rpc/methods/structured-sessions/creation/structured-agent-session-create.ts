@@ -1,3 +1,4 @@
+import { chatOrigin, type ChatOrigin } from './structured-agent-session-chat-origin'
 import { computeAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { NewChatTabPerson } from '../../../../../bots/team-share/teammate-rules'
 import { withCreateTabPerson, type ChatAuthor } from './structured-agent-session-create-tab-person'
@@ -22,10 +23,7 @@ import { attachFingerprintFields } from '../../../../../native-chat/agent-sessio
 import type { AgentSessionAttachParams } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredAgentSessionCaller } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import type {
-  StructuredAgentSessionResumeSource,
-  StructuredAgentSessionFirstMessage
-} from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import type { StructuredAgentSessionFirstMessage } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import '../../../../../native-chat/agent-session-wire/options/structured-agent-session-options-read'
 import { structuredAgentSessionOptionOverridesRefusal } from '../../../../../native-chat/agent-session-wire/options/structured-agent-session-option-intent'
 import type { StructuredAgentSessionCreateOptions } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-create'
@@ -55,29 +53,29 @@ export { structuredAgentSessionCreateIntentFingerprint } from './structured-agen
 import { structuredAgentSessionCreateIntentFingerprint } from './structured-agent-session-create-intent'
 
 /** Run throwing pre-commit work inside resolveUncommittedStructuredCreate so clients receive a no-effects refusal. */
-export async function prepareStructuredAgentSessionCreateForWorktree(args: {
-  runtime: OrcaRuntimeService
-  seedSource?: 'chat' | 'configured'
-  /** Installs the host lazily; called at the same point the RPC handler always installed it. */
-  ensureHost: () => Promise<StructuredAgentSessionHost>
-  envelope: AgentSessionMutationEnvelope
-  worktree: string
-  agent: StructuredAgentId
-  caller: StructuredAgentSessionCaller
-  forkFrom?: { sessionId: string; throughItemId: string }
-  resumeFrom?: StructuredAgentSessionResumeSource
-  structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
-  /** Explicit picks override seed keys at rest; acquired in-process launches replace the seed. */
-  optionsMode?: 'replace-model-selection'
-  options?: Readonly<Record<string, string>>
-  /** Use the caller-reserved tab id at publication; absent, derive the legacy id. Keep it outside launch fingerprints. */
-  tabId?: string
-  firstMessage?: StructuredAgentSessionFirstMessage
-  atRest?: boolean
-  userConversationName?: string
-  beforeFirstMessage?: () => void | Promise<void>
-  beforeDelivery?: () => boolean
-}): Promise<PreparedStructuredAgentSessionCreate> {
+export async function prepareStructuredAgentSessionCreateForWorktree(
+  args: ChatOrigin & {
+    runtime: OrcaRuntimeService
+    seedSource?: 'chat' | 'configured'
+    /** Installs the host lazily; called at the same point the RPC handler always installed it. */
+    ensureHost: () => Promise<StructuredAgentSessionHost>
+    envelope: AgentSessionMutationEnvelope
+    worktree: string
+    agent: StructuredAgentId
+    caller: StructuredAgentSessionCaller
+    structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
+    /** Explicit picks override seed keys at rest; acquired in-process launches replace the seed. */
+    optionsMode?: 'replace-model-selection'
+    options?: Readonly<Record<string, string>>
+    /** Use the caller-reserved tab id at publication; absent, derive the legacy id. Keep it outside launch fingerprints. */
+    tabId?: string
+    firstMessage?: StructuredAgentSessionFirstMessage
+    atRest?: boolean
+    userConversationName?: string
+    beforeFirstMessage?: () => void | Promise<void>
+    beforeDelivery?: () => boolean
+  }
+): Promise<PreparedStructuredAgentSessionCreate> {
   const fork = args.forkFrom
   if (fork && (args.resumeFrom || args.options || args.optionsMode || args.atRest !== true)) {
     throw agentSessionRefusalError('agent_session_operation_invalid', {
@@ -102,8 +100,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     agent: args.agent,
     callerKey: args.caller.callerKey,
     structuredAgentCliSourceEvidence,
-    ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
-    ...(args.forkFrom ? { forkFrom: args.forkFrom } : {})
+    ...chatOrigin(args)
   })
   const attachFingerprint = computeAgentSessionPayloadFingerprint({
     method: 'agentSession.attach',

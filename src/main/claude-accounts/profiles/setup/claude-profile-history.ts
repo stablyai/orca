@@ -1,5 +1,10 @@
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { mergeDirectoryIntoLink } from '../../../filesystem/merged-directory-link'
+import {
+  drainMergePending,
+  MERGE_PENDING_SUFFIX,
+  mergeDirectoryIntoLink
+} from '../../../filesystem/merged-directory-link'
 import { resolveClaudeDefaultHome } from '../claude-profile-paths'
 import {
   createClaudeProfileReport,
@@ -25,19 +30,41 @@ export const CLAUDE_PROFILE_HISTORY_DIRS = [
 ] as const
 
 /** Link the default home's `name` folder in place of the profile's, moving its entries there. */
-export function mergeClaudeProfileDirectory(
+export async function mergeClaudeProfileDirectory(
   profile: string,
   home: string,
   name: string,
   platform: NodeJS.Platform,
   report: ClaudeProfileReport
 ): Promise<ClaudeProfileSurfaceOutcome> {
-  return mergeDirectoryIntoLink({
+  const destination = join(home, name)
+  const onWarning = (error: unknown) => warnClaudeProfile(report, name, error)
+  const outcome = await mergeDirectoryIntoLink({
     source: join(profile, name),
-    destination: join(home, name),
+    destination,
     platform,
-    onWarning: (error) => warnClaudeProfile(report, name, error)
+    onWarning
   })
+  if (outcome !== 'user-owned') {
+    for (const folder of await versionedSetAsideFolders(profile, name)) {
+      await drainMergePending(folder, destination, { onWarning }).catch(onWarning)
+    }
+  }
+  return outcome
+}
+
+/** Repeated sharing sets a second conflicting version aside as `<name>.<time><suffix>`, oldest first. */
+async function versionedSetAsideFolders(profile: string, name: string): Promise<string[]> {
+  return (await readdir(profile, { withFileTypes: true }))
+    .filter(
+      (entry) =>
+        entry.isDirectory() &&
+        entry.name.startsWith(`${name}.`) &&
+        entry.name.endsWith(MERGE_PENDING_SUFFIX) &&
+        /^\d+$/.test(entry.name.slice(name.length + 1, -MERGE_PENDING_SUFFIX.length))
+    )
+    .map((entry) => join(profile, entry.name))
+    .sort()
 }
 
 /** Call after profile ownership checks and creation on the execution host. */

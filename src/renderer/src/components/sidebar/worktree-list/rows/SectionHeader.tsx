@@ -12,7 +12,6 @@ import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspa
 import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/presentation/workspace-board-status-label'
 import {
   getStickyHeaderRowProps,
-  GROUP_HEADER_ROW_HEIGHT,
   HOST_STICKY_PINNED_HEIGHT,
   type StickyPushRange
 } from '../viewport/virtual-rows'
@@ -21,11 +20,9 @@ import { resolveProjectGroupHeaderColor } from './project-header-color'
 import { SectionHeaderActions } from './SectionHeaderActions'
 import { sectionHeaderDragModel } from './section-header-drag-model'
 import { SectionHeaderIcon } from './SectionHeaderIcon'
-import {
-  getProjectGroupHeaderPaddingLeft,
-  PINNED_SECTION_HEADER_PADDING_LEFT,
-  WORKTREE_SECTION_HEADER_PADDING_LEFT
-} from './indentation'
+import { groupHeaderHeight } from './group-header-detail-lines'
+import * as GroupClaudeAccount from './ProjectGroupClaudeAccount'
+import * as Indentation from './indentation'
 import { FolderPathStatusIndicator } from './FolderPathStatusIndicator'
 import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
 import { FolderGroupWslBridgeOfflineIndicator } from './FolderGroupWslBridgeOfflineIndicator'
@@ -80,8 +77,8 @@ export function renderWorktreeSectionHeaderRow(
   const isPinnedHeader = row.key === PINNED_GROUP_KEY
   // Why: Pinned drops its glyph, so it gets its own inset and a muted, lighter title.
   const sectionPaddingLeft = isPinnedHeader
-    ? PINNED_SECTION_HEADER_PADDING_LEFT
-    : WORKTREE_SECTION_HEADER_PADDING_LEFT
+    ? Indentation.PINNED_SECTION_HEADER_PADDING_LEFT
+    : Indentation.WORKTREE_SECTION_HEADER_PADDING_LEFT
   const headerTitleTone = isPinnedHeader ? 'font-medium text-muted-foreground' : 'font-semibold'
   const headerVisual = getSidebarHeaderVisual(row.icon, ctx.workspaceStatuses, t)
   const label = translateWorkspaceStatusHeaderLabel(
@@ -139,7 +136,7 @@ export function renderWorktreeSectionHeaderRow(
         vItem,
         isActiveStickyHeader,
         args.stickyPush,
-        (args.hasStickyHost ? HOST_STICKY_PINNED_HEIGHT : 0) + GROUP_HEADER_ROW_HEIGHT
+        (args.hasStickyHost ? HOST_STICKY_PINNED_HEIGHT : 0) + groupHeaderHeight(row)
       )}
     >
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
@@ -163,7 +160,7 @@ export function renderWorktreeSectionHeaderRow(
             data-workspace-status={headerWorkspaceStatus ?? undefined}
             data-workspace-pin-drop-target={isPinnedHeader ? '' : undefined}
             className={cn(
-              'group relative flex h-7 w-full items-center gap-1.5 pr-2 text-left transition-all',
+              'group relative flex min-h-7 w-full items-center gap-1.5 pr-2 text-left transition-all',
               drag.isDraggable && 'select-none',
               canToggle && !drag.isDraggable && 'cursor-pointer',
               ctx.highlightedRevealRowKey === row.key &&
@@ -181,7 +178,7 @@ export function renderWorktreeSectionHeaderRow(
               // Why: non-project headers like "All" are flat-list labels; don't reserve project hierarchy indent.
               paddingLeft:
                 isRepoHeader || isProjectGroupHeader
-                  ? getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
+                  ? Indentation.getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
                   : sectionPaddingLeft
             }}
             onDragOver={
@@ -236,6 +233,10 @@ export function renderWorktreeSectionHeaderRow(
                   repo={iconRepo}
                   showsRepoColor={Boolean(repoHeaderColor)}
                   visual={headerVisual}
+                  // Why: beside the name, not centered on the name plus its usage line.
+                  className={
+                    GroupClaudeAccount.groupHeaderDetailLines(row) > 0 ? 'self-start' : undefined
+                  }
                 />
               )}
 
@@ -246,6 +247,7 @@ export function renderWorktreeSectionHeaderRow(
                   </div>
                   {isPinnedHeader ? collapseAffordance : null}
                   {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
+                  <GroupClaudeAccount.GroupClaudeAccountName row={row} />
                   <RepoForkIndicator upstream={getRepoForkParent(row.repo)} />
                   <FolderPathStatusIndicator status={projectGroupPathStatus} />
                   <FolderGroupWslBridgeOfflineIndicator
@@ -258,6 +260,7 @@ export function renderWorktreeSectionHeaderRow(
                     <RepoScanUnavailableIndicator repo={row.repo!} headerHostId={row.hostId} />
                   ) : null}
                 </div>
+                <GroupClaudeAccount.GroupClaudeAccountLine row={row} />
               </div>
             </div>
 

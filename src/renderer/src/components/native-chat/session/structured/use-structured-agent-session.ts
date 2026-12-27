@@ -235,7 +235,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     readCurrent: transportEnabled && readCurrent,
     rewind,
     conversationCommands: options.conversationCommands,
-    accountUsage: options.accountUsage,
+    ...options.account,
     compactInstructions: options.compactInstructions,
     ...structuredConversationCommandRunner({
       agentName: structuredAgentLabel(agent),

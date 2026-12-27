@@ -136,6 +136,8 @@ export type ClaudeManagedAccount = {
   organizationName?: string | null
   /** Who Claude says this login is. Main process only: never part of a summary or window settings. */
   claudeUser?: { id: string; organizationUuid: string }
+  /** Its conversations stay in its own folder instead of joining System default's history. */
+  historyIsolated?: true
   createdAt: number
   updatedAt: number
   lastAuthenticatedAt: number
