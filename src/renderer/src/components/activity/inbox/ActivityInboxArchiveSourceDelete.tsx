@@ -48,7 +48,7 @@ function SourceRow({
   if (confirming) {
     return (
       <div className="flex items-center gap-1.5 rounded-md bg-destructive/15 py-1 pr-1 pl-2 text-[13px] text-destructive">
-        <span className="min-w-0 flex-1 truncate">
+        <span className="min-w-0 flex-1 break-words">
           {t('activityInbox.archiveDeleteSourceConfirm', 'Delete {{total}} from {{source}}?', {
             total: count,
             source: name
