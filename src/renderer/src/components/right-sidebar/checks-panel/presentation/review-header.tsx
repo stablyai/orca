@@ -1,5 +1,5 @@
 import React from 'react'
-import { Ellipsis, GitMerge, Link, RefreshCw } from 'lucide-react'
+import { Ellipsis, GitMerge, Link, MonitorUp, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -30,6 +30,8 @@ type ChecksPanelReviewHeaderProps = {
   modifierHintDestination: ChecksPanelHostedReviewModifierDestination
   onRefresh: () => void
   onOpenReview: (event: React.MouseEvent<HTMLButtonElement>) => void
+  /** Orca's own PR page; absent when it can't show this review. */
+  onOpenInOrca?: () => void
   onUnlinkReview: () => void
   onLinkAnotherReview: () => void
 }
@@ -42,6 +44,7 @@ export function ChecksPanelReviewHeader({
   modifierHintDestination,
   onRefresh,
   onOpenReview,
+  onOpenInOrca,
   onUnlinkReview,
   onLinkAnotherReview
 }: ChecksPanelReviewHeaderProps): React.JSX.Element {
@@ -97,7 +100,7 @@ export function ChecksPanelReviewHeader({
       >
         <RefreshCw className={cn('size-3.5', isRefreshing && 'animate-spin')} />
       </button>
-      {(canUnlinkReview || canLinkAnotherReview) && (
+      {(onOpenInOrca || canUnlinkReview || canLinkAnotherReview) && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -112,6 +115,12 @@ export function ChecksPanelReviewHeader({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
+            {onOpenInOrca && (
+              <DropdownMenuItem onSelect={onOpenInOrca}>
+                <MonitorUp className="size-3.5" />
+                {t('auto.components.sidebar.WorktreeCardMeta.2c67730e07', 'Open in Orca')}
+              </DropdownMenuItem>
+            )}
             <HostedReviewUnlinkMenuItem
               reviewLabel={reviewShortLabel}
               reviewIdentifier={reviewNumberLabel}

@@ -132,6 +132,7 @@ export function ChecksPanelActiveContent({
     handleFixChecksWithAI,
     handleLinkAnotherReview,
     handleOpenPR,
+    handleOpenReviewInOrca,
     handleOpenStackPR,
     handleUnlinkReview,
     isFixingChecksWithAI
@@ -183,6 +184,7 @@ export function ChecksPanelActiveContent({
           modifierHintDestination={hostedReviewModifierHintDestination}
           onRefresh={() => void handleRefresh()}
           onOpenReview={handleOpenPR}
+          onOpenInOrca={handleOpenReviewInOrca}
           onUnlinkReview={handleUnlinkReview}
           onLinkAnotherReview={handleLinkAnotherReview}
         />
