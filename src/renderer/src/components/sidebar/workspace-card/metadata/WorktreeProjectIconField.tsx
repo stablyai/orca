@@ -2,9 +2,9 @@ import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { RepoMarkTile, useRepoMarkAppearance } from '@/components/repo/RepoMark'
 import { RepositoryIconImageInput } from '@/components/settings/repository/identity/RepositoryIconImageInput'
-import { repoIconChoiceKey } from '../../../../../../shared/repository/appearance/repo-icon'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { repoIconChoiceKey } from '#shared/repository/appearance/repo-icon'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 
 export function WorktreeProjectIconField({
   repo,

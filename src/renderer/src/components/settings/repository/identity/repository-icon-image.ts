@@ -2,12 +2,9 @@ import {
   assertClipboardImageByteLengthWithinLimit,
   assertClipboardImageDimensionsWithinLimit,
   clipboardImageSizeWithinEdge
-} from '../../../../../../shared/clipboard/clipboard-image'
-import { readRasterImageDimensions } from '../../../../../../shared/file-preview/raster-image-dimensions'
-import {
-  MAX_REPO_ICON_UPLOAD_BYTES,
-  type RepoIcon
-} from '../../../../../../shared/repository/appearance/repo-icon'
+} from '#shared/clipboard/clipboard-image'
+import { readRasterImageDimensions } from '#shared/file-preview/raster-image-dimensions'
+import { MAX_REPO_ICON_UPLOAD_BYTES, type RepoIcon } from '#shared/repository/appearance/repo-icon'
 import { blobToBase64, encodeImagePng } from '@/lib/clipboard/images/image-blob-png'
 
 export const REPOSITORY_ICON_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']

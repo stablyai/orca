@@ -3,7 +3,7 @@ import { ImageUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
-import type { RepoIcon } from '../../../../../../shared/repository/appearance/repo-icon'
+import type { RepoIcon } from '#shared/repository/appearance/repo-icon'
 import { REPOSITORY_ICON_IMAGE_TYPES, repositoryIconFromImage } from './repository-icon-image'
 
 export function RepositoryIconImageInput({
