@@ -5,6 +5,8 @@ const COUNTER_NAMES = [
   'challenge_rejected',
   'session_issued',
   'session_rejected',
+  'session_edge',
+  'edge_unavailable',
   'device_registered',
   'device_rejected',
   'device_deleted',

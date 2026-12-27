@@ -1,0 +1,47 @@
+import {
+  EdgeReceiptQuerySchema,
+  type EdgeProviderTokens
+} from '@orca-cloud/push-contract/edge-link-messages'
+import { Hono } from 'hono'
+import type { ApnsCredentials } from '../config.js'
+import type { DurablePushStore } from '../delivery/durable-push-store.js'
+import { ApnsAuthenticationToken } from '../providers/apns/apns-authentication-token.js'
+import type { PushEdgeLink } from './push-edge-link.js'
+
+type PushEdgeRoutes = {
+  link: PushEdgeLink
+  apns: ApnsCredentials | undefined
+  fcmToken: () => Promise<{ token: string; expiresAt: number }>
+  store: DurablePushStore
+  now: () => number
+}
+
+// Called only by the push edge. The provider keys stay here: the edge gets an Apple token good for
+// an hour, and a Google token that can only send messages.
+export function pushEdgeRoutes({ link, apns, fcmToken, store, now }: PushEdgeRoutes): Hono {
+  const routes = new Hono()
+  routes.use('*', async (context, next) => {
+    if (!(await link.authorizes(context.req.header('authorization')))) {
+      return context.json({ error: 'not_found' }, 404)
+    }
+    await next()
+  })
+  routes.post('/provider-tokens', async (context) => {
+    const issuedAt = now()
+    // Always newly signed. The edge asks about twice an hour and shares one token among its shards.
+    const token = apns && new ApnsAuthenticationToken(apns, () => issuedAt).value()
+    return context.json({
+      apns: token ? { token, issuedAt } : null,
+      fcm: await fcmToken()
+    } satisfies EdgeProviderTokens)
+  })
+  routes.post('/receipts/covers', async (context) => {
+    const query = EdgeReceiptQuerySchema.safeParse(await context.req.json().catch(() => null))
+    if (!query.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
+    const { receiptId, recipient, silent } = query.data
+    return context.json({ covered: await store.covers(receiptId, recipient, !silent) })
+  })
+  return routes
+}

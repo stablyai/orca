@@ -1,0 +1,48 @@
+import { z } from 'zod'
+import { ApnsEnvironmentSchema, PushPlatformSchema } from './device-registration-messages.js'
+import { EpochMsSchema, OpaqueIdSchema, PushHostFingerprintSchema } from './wire-scalars.js'
+
+// Private calls between the push gateway and the push edge, authorized by a shared bearer.
+export const EdgeDeviceSchema = z
+  .object({
+    registrationId: OpaqueIdSchema,
+    platform: PushPlatformSchema,
+    token: z.string().min(1).max(4096),
+    apnsEnvironment: ApnsEnvironmentSchema.optional(),
+    // The provider has already refused this token, so the host must be told.
+    dead: z.boolean(),
+    // The gateway row's updated_at: an older copy never replaces a newer one.
+    version: EpochMsSchema
+  })
+  .strict()
+
+export const EdgeHostOfferSchema = z
+  .object({
+    hostFingerprint: PushHostFingerprintSchema,
+    devices: z.array(EdgeDeviceSchema).max(64)
+  })
+  .strict()
+export const EdgeHostAnswerSchema = z.object({ accepted: z.boolean() })
+
+export const EdgeDeviceDeleteSchema = z
+  .object({ hostFingerprint: PushHostFingerprintSchema, registrationId: OpaqueIdSchema })
+  .strict()
+
+export const EdgeReceiptQuerySchema = z
+  .object({
+    receiptId: z.uuid(),
+    recipient: z.string().regex(/^[0-9a-f]{64}$/),
+    silent: z.boolean()
+  })
+  .strict()
+export const EdgeReceiptAnswerSchema = z.object({ covered: z.boolean() })
+
+export const EdgeProviderTokensSchema = z.object({
+  apns: z.object({ token: z.string().min(1), issuedAt: EpochMsSchema }).nullable(),
+  fcm: z.object({ token: z.string().min(1), expiresAt: EpochMsSchema })
+})
+
+export type EdgeDevice = z.infer<typeof EdgeDeviceSchema>
+export type EdgeHostOffer = z.infer<typeof EdgeHostOfferSchema>
+export type EdgeReceiptQuery = z.infer<typeof EdgeReceiptQuerySchema>
+export type EdgeProviderTokens = z.infer<typeof EdgeProviderTokensSchema>
