@@ -180,8 +180,8 @@ export const longRowsNarrow = defineFixture({
 export const otherTyped = defineFixture({
   width: 340,
   interact: async (frame) => {
-    const field = frame.querySelector<HTMLTextAreaElement>('textarea')
-    field?.focus()
+    frame.querySelector<HTMLElement>('[contenteditable="true"]')?.focus()
+    document.execCommand('selectAll')
     document.execCommand('insertText', false, 'Merge after the docs PR lands')
     await new Promise((resolve) => setTimeout(resolve, 200))
   },

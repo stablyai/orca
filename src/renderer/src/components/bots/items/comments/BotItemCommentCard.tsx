@@ -36,6 +36,7 @@ import {
   botItemQuestionLine,
   botItemQuestionShape
 } from '../../../../../../shared/bots/items/bot-item-ask'
+import { botItemPlainWords } from '#shared/bots/items/bot-item-answer-mentions'
 import { botItemAnswerWords } from '../../../../../../shared/bots/items/bot-item-answer-lines'
 import { BotItemQuestionLines } from '../questions/BotItemQuestionLines'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
@@ -206,7 +207,11 @@ export function BotItemCommentCard({
         <button
           type="button"
           aria-expanded={false}
-          title={total === 1 ? `${shape.decisions[0]!.question}: ${lineWords[0]}` : undefined}
+          title={
+            total === 1
+              ? `${shape.decisions[0]!.question}: ${botItemPlainWords(lineWords[0] ?? '')}`
+              : undefined
+          }
           className="-mx-1 flex w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-1 rounded-sm px-1 text-left text-[13px] leading-[19px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
           ref={summary}
           onClick={() => {
@@ -269,6 +274,7 @@ export function BotItemCommentCard({
         )}
         {shape.decisions.length > 0 ? (
           <BotItemQuestionLines
+            bot={bot}
             shape={shape}
             askId={event.id}
             heldScope={

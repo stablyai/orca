@@ -3,13 +3,13 @@ import { promptLeafString } from '@/store/native-chat/drafts/native-chat-prompt-
 import {
   agentReferenceNote,
   agentReferenceToken,
+  framedAgentLabel,
   isAgentReferenceKind,
   isPublicOrchestrationAddress,
   mayHoldAgentReferences,
-  printableAgentLabel,
   type OrchestrationAgentReference
 } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import {
   projectNativeChatPastedText,
   projectNativeChatPastedTextParts
@@ -21,10 +21,6 @@ type SelectedReference = {
   safeLabels: Set<string>
   label: string
   affected: boolean
-}
-
-function framedLabel(label: string): string {
-  return printableAgentLabel(label).replace(/[\\"[\]]/g, '\\$&') || 'Agent'
 }
 
 /** Agent mentions inserted as pills; plain quoted text mentioning "(Orca agent" is not one. */
@@ -74,13 +70,13 @@ export function serializeNativeChatAgentReferences(
             reference,
             labels: new Set(),
             safeLabels: new Set(),
-            label: framedLabel(label),
+            label: framedAgentLabel(label),
             affected: false
           }
           selected.set(key, target)
         }
         target.labels.add(label)
-        target.safeLabels.add(framedLabel(label))
+        target.safeLabels.add(framedAgentLabel(label))
         occurrences.push(target)
       } else {
         occurrences.push(literal)

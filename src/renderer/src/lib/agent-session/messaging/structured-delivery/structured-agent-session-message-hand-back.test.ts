@@ -53,4 +53,22 @@ describe('returnMessageToComposer file chip restoration', () => {
       { type: FILE_REFERENCE_NODE, attrs: { token: '@/tmp/inline.pdf', path: '/tmp/inline.pdf' } }
     ])
   })
+  it("brings an item answer's mention back as a chip, not as its note", () => {
+    const address = 'orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595'
+    const text = `ask @Docs first\n\n[Orca chat "Docs": ${address} — read it with orca agent read ${address}, and message it with orca orchestration send --to ${address} --subject '<topic>' --body '<message>']`
+    returnMessageToComposer(
+      'bot-item:hand-back-mention',
+      'held-1',
+      [{ type: 'text', text }],
+      undefined,
+      undefined,
+      [],
+      undefined,
+      undefined,
+      'local'
+    )
+    expect(readNativeChatComposerDraft('bot-item:hand-back-mention').text).toBe(
+      `ask @Docs (Orca agent ${address}) first`
+    )
+  })
 })

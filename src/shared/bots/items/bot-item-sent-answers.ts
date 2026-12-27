@@ -1,5 +1,6 @@
 // What a device's sends on their way answer: shown on their ask's lines until the host's read has them.
 import { botItemAnswersText, botItemWordsBesideAnswers } from './bot-item-answer-lines'
+import { botItemWordsAndNotes } from './bot-item-answer-mentions'
 import { botItemCommentFiles } from './bot-item-comment-files'
 import { botItemPendingCommentText, type BotItemPendingComment } from './bot-item-pending-comments'
 
@@ -34,12 +35,12 @@ export function botItemPendingAnswersOnly(entry: BotItemPendingComment): boolean
   if (failed || !intent || paths.length > 0 || (skills?.length ?? 0) > 0) {
     return false
   }
-  const text = botItemPendingCommentText(entry).trim()
+  const text = botItemWordsAndNotes(botItemPendingCommentText(entry).trim()).words
   const words = intent.shape.decisions.length > 1 ? null : intent.answers[0]?.trim()
   return (
     text !== '' &&
     botItemCommentFiles(text).files.length === 0 &&
-    text === (words === null ? botItemAnswersText(intent.shape, intent.answers) : words)
+    text === botItemWordsAndNotes(words ?? botItemAnswersText(intent.shape, intent.answers)).words
   )
 }
 
