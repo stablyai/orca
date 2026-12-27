@@ -1,8 +1,17 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
-import type { AcpCompactionReply, AcpDialect, AcpRequestPresentation } from './acp-dialect'
+import type {
+  AcpCompactionReply,
+  AcpDialect,
+  AcpDialectNotification,
+  AcpRequestPresentation
+} from './acp-dialect'
 
 const TOOL_TITLE = /^([a-z][a-z0-9_]*)(?::\s+([\s\S]+)|$)/u
 // oxlint-disable-next-line no-control-regex -- Python str.strip() consumes U+001C-U+001F and keeps U+FEFF.
@@ -104,7 +113,60 @@ function requestEndsWithPrompt(method: string, params: unknown): boolean {
   return toolCallId !== undefined && !toolCallId.startsWith('model-confirm-')
 }
 
+const subagentUpdate = lazyZodSchema(() =>
+  z.object({
+    sessionId: z.string().min(1),
+    update: z.object({
+      sessionId: z.string().regex(/\S/u),
+      title: z.string().nullish(),
+      description: z.string().nullish(),
+      state: z.object({
+        state: z.enum(['running', 'idle', 'unknown']),
+        stopReason: z.string().nullish()
+      }),
+      _meta: z.object({ hermes: z.object({ status: z.string().optional() }).optional() }).nullish()
+    })
+  })
+)
+
+// Hermes reports failure in its metadata and leaves timed-out workers in an unknown state.
+function subagentState(update: z.infer<typeof subagentUpdate>['update']): NativeChatSubagentState {
+  const { state, stopReason } = update.state
+  if (state === 'running') {
+    return 'working'
+  }
+  if (state === 'unknown') {
+    return 'unverifiable'
+  }
+  if (update._meta?.hermes?.status === 'failed') {
+    return 'failed'
+  }
+  return stopReason === 'end_turn' ? 'completed' : stopReason === 'cancelled' ? 'stopped' : 'idle'
+}
+
+function hermesNotification(method: string, params: unknown): AcpDialectNotification | undefined {
+  if (
+    method !== 'session/update' ||
+    !isPlainRecord(params) ||
+    !isPlainRecord(params.update) ||
+    params.update.sessionUpdate !== 'subagent_update'
+  ) {
+    return acpReplyNoticeFailure(method, params, NO_PROVIDER, { notSignedIn: true })
+  }
+  const frame = subagentUpdate.safeParse(params).data
+  if (!frame || frame.sessionId === frame.update.sessionId) {
+    return undefined
+  }
+  const { update } = frame
+  const label = update.description?.trim() || update.title?.trim()
+  return {
+    disposition: 'map',
+    subagents: [{ id: update.sessionId, state: subagentState(update), ...(label ? { label } : {}) }]
+  }
+}
+
 export const HERMES_ACP_DIALECT: AcpDialect = {
+  clientCapabilities: { subagents: {} },
   steerCommand: {
     receipt(text) {
       // Match Python's 80-code-point preview, including astral characters and line breaks.
@@ -119,9 +181,7 @@ export const HERMES_ACP_DIALECT: AcpDialect = {
   normalizeToolUpdate,
   // Titles are `<tool>: <preview>`; the preview is the call's input, not its name.
   toolName: (update) => (update.title ? TOOL_TITLE.exec(update.title)?.[1] : undefined),
-  // A signed-out prompt replies with this sentence, then fails with a generic admitted_turn_failed.
-  notification: (method, params) =>
-    acpReplyNoticeFailure(method, params, NO_PROVIDER, { notSignedIn: true }),
+  notification: hermesNotification,
   compactCommand: '/compress',
   // Orca's /compact runs /compress, and /reset would empty the session under the chat's transcript.
   withheldCommands: ['compress', 'reset'],

@@ -17,7 +17,10 @@ export type AcpSessionRuntimeOptions = {
   concurrentPrompts?: boolean
   clientInfo?: InitializeRequest['clientInfo']
   /** Opt-in because advertising forms changes agent behaviour; requests use the generic handlers. */
-  clientCapabilities?: Pick<ClientCapabilities, 'elicitation' | 'plan' | '_meta'>
+  clientCapabilities?: Pick<ClientCapabilities, 'elicitation' | 'plan' | '_meta'> & {
+    /** Draft ACP subagent notifications (not yet in the generated schema). */
+    subagents?: Record<string, never>
+  }
   /** A namespaced steering RPC, for agents that advertise it without the ACP extension prefix. */
   steerMethod?: `${string}/session/steer`
   peer?: AcpPeerOptions
