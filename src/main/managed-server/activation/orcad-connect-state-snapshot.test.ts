@@ -69,4 +69,13 @@ describe.skipIf(process.platform === 'win32')('the SSH connect state snapshot', 
       transactionAbsent: false
     })
   })
+
+  // A shell variable drops NULs, which would turn this damaged record back into valid JSON.
+  it('never reads a zero-padded record as valid', async () => {
+    const remoteDir = join(home, '.orca-remote')
+    mkdirSync(remoteDir, { recursive: true })
+    const record = Buffer.from(JSON.stringify(emptyOrcadActivationRecord()))
+    writeFileSync(join(remoteDir, 'orcad-active.json'), Buffer.concat([record, Buffer.alloc(64)]))
+    expect((await snapshot())?.activation.state).toBe('unreadable')
+  })
 })

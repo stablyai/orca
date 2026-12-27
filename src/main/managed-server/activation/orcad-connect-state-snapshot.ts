@@ -13,10 +13,13 @@ import {
 import { orcadActivationPath, readOrcadActivationRecord } from './orcad-activation-record-store'
 import {
   orcadActivationFenceLockDir,
-  orcadActivationTransactionPath,
-  parseOrcadActivationTransaction
+  orcadActivationTransactionPath
 } from './orcad-activation-transaction'
 import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
+import {
+  isSshExecTimeout,
+  isUnconfirmedSshCommandTermination
+} from '../../ssh/remote-exec/remote-exec-command'
 import { probeInstallLockExistsCommand } from '../install/remote-install-lock-commands'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
@@ -48,14 +51,13 @@ type StateFileSection =
   | { state: 'present'; raw: string }
   | { state: 'unreadable' }
 
-/** PRESENT only when the whole file was read; a failed or oversized read is UNREADABLE. */
+/** Exact bytes, so a damaged file fails its parser; a read cut short fails the whole command. */
 export function readOrcadStateFileSectionCommand(path: string, sectionEnd: string): string {
-  // `$(cat)` drops trailing newlines, so raws are not byte-exact; every consumer parses JSON.
   const file = quotePosixShell(path)
   return (
     `if [ ! -e ${file} ] && [ ! -L ${file} ]; then printf '%s' ABSENT; ` +
-    `elif [ -f ${file} ] && size=$(wc -c < ${file}) && [ "$size" -le ${RECORD_MAX_BYTES} ] && body=$(cat ${file}); ` +
-    `then printf 'PRESENT\\n%s' "$body"; else printf '%s' UNREADABLE; fi; ` +
+    `elif [ -f ${file} ] && size=$(wc -c < ${file}) && [ "$size" -le ${RECORD_MAX_BYTES} ]; ` +
+    `then printf 'PRESENT\\n'; cat ${file} || exit 65; else printf '%s' UNREADABLE; fi; ` +
     `printf '\\n%s\\n' ${sectionEnd}`
   )
 }
@@ -64,8 +66,7 @@ export function parseOrcadStateFileSection(text: string): StateFileSection | nul
   if (text === 'ABSENT') {
     return { state: 'absent' }
   }
-  // `$(cat)` drops NULs too, so an empty body may be a zero-filled file: the full read must judge it.
-  if (text === 'UNREADABLE' || text === 'PRESENT\n') {
+  if (text === 'UNREADABLE') {
     return { state: 'unreadable' }
   }
   return text.startsWith('PRESENT\n') ? { state: 'present', raw: text.slice(8) } : null
@@ -88,10 +89,7 @@ export function orcadConnectStateFromSections(
       activation.state === 'unreadable'
         ? { state: 'unreadable', reason: 'the connect snapshot could not read it' }
         : parseOrcadActivationRecord(activation.state === 'present' ? activation.raw : null),
-    transactionAbsent:
-      transaction.state !== 'unreadable' &&
-      parseOrcadActivationTransaction(transaction.state === 'present' ? transaction.raw : null)
-        .state === 'absent',
+    transactionAbsent: transaction.state === 'absent',
     fenceOpen: fence === 'OPEN'
   }
 }
@@ -136,9 +134,16 @@ export function createOrcadConnectStateReader<S extends OrcadConnectStateSnapsho
       target: OrcadConnectStateTarget
     ): Promise<OrcadActivationRecord> => {
       if (!isWindowsRemoteHost(target.host)) {
-        // A failed snapshot only costs the per-file reads; an aborted signal stops those too.
-        const output = await execOrcadRemote(target, read.command(target)).catch(() => null)
-        snapshot = output === null ? null : read.parse(output)
+        try {
+          snapshot = read.parse(await execOrcadRemote(target, read.command(target)))
+        } catch (error) {
+          // A host that stopped answering would only make the per-file reads time out too.
+          if (isSshExecTimeout(error) || isUnconfirmedSshCommandTermination(error)) {
+            throw error
+          }
+          target.signal?.throwIfAborted()
+          snapshot = null
+        }
       }
       const activation = snapshot?.activation
       if (activation?.state === 'ok') {
