@@ -54,7 +54,10 @@ export function settlingConnectFailure(distro: string): RemoteRuntimeClientError
  * distro's state is known, retries. Each retry is another no-boot call.
  */
 export function notConnectedYetFailure(distro: string): RemoteRuntimeClientError {
-  return notReachableYet(distro, wslHostNotConnectedMessage(distro))
+  return noteWslHostFailure(
+    notReachableYet(distro, wslHostNotConnectedMessage(distro)),
+    'not_connected'
+  )
 }
 
 function notReachableYet(distro: string, reason: string): RemoteRuntimeClientError {
