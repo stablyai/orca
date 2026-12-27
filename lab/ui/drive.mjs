@@ -451,13 +451,9 @@ await step('the environment of a new terminal', async (n) => {
 })
 if (MODE.endsWith('-helpers')) {
   const SID = '11111111-2222-4333-8444-555555555555'
-  const slot = hx('h1', `readlink /proc/${hostState('h1').serverPid}/exe`).replace(
-    /\/(orcad|runtime\/.*|node)$/,
-    ''
-  )
   const orcadDir = hx(
     'h1',
-    `d=$(ls -d ~/.orca-remote/orcad-*/ | while read s; do case "${slot}" in "\${s%/}"*) echo "$s"; esac; done); echo "$d"`
+    `tr '\\0' ' ' < /proc/${hostState('h1').serverPid}/cmdline | grep -oE '/[^ ]*/orcad-0[^/ ]*/' | head -1`
   )
   await step('the helper scripts on the host', async (n) => {
     n.slot = orcadDir.replace(/.*orcad-/, 'orcad-')
@@ -559,7 +555,7 @@ if (MODE.endsWith('-helpers')) {
       .waitFor({ timeout: 30000 })
     n.ms = Date.now() - t
     n.watcher = hostState('h1')
-      .procs.filter((x) => /watcher/.test(x.cmd))
+      .procs.filter((x) => /watch/.test(x.cmd))
       .map((x) => `${x.exe.split('/').at(-1)} ${x.cmd.slice(-70)}`)
     must(n.watcher.length > 0, 'no watcher process')
   })

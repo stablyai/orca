@@ -390,6 +390,7 @@ export async function shot(name) {
       .catch(() => '')) ?? ''
   )
 }
+let seenPiles = ''
 export async function step(name, f, { fatal = false } = {}) {
   if (only && !only.test(name) && !fatal) {
     return
@@ -406,6 +407,27 @@ export async function step(name, f, { fatal = false } = {}) {
       .slice(0, 1500)
   }
   r.ms = Date.now() - t
+  const piles = spawnSync(
+    'docker',
+    [
+      'exec',
+      'h1',
+      'bash',
+      '-c',
+      "find /home /root /tmp -name '*.pile' -printf '%TT %s %p\\n' 2>/dev/null"
+    ],
+    { encoding: 'utf8' }
+  ).stdout
+  if (piles && piles !== seenPiles) {
+    seenPiles = piles
+    r.piles = piles.trim().split('\n')
+    fs.mkdirSync(`${OUT}/piles`, { recursive: true })
+    for (const l of r.piles) {
+      const f = l.split(' ').at(-1)
+      spawnSync('docker', ['cp', `h1:${f}`, `${OUT}/piles/`])
+    }
+    log('CACHE FILES', r.piles)
+  }
   results.push(r)
   log(r.ok ? 'PASS' : 'FAIL', name, `${r.ms} ms`, r.notes, r.error ?? '')
   await shot(
