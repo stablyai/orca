@@ -7,7 +7,11 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { ORCA_BROWSER_PARTITION } from '../../../../../shared/browser/browser-session-partition'
 import { getOrcaProfileBrowserDefaultPartition } from '../../../../../shared/orca-profiles/orca-profiles'
-import { resolveNewBrowserTabProfile } from '@/store/slices/browser/profiles/browser-new-tab-profile'
+import { isDefaultBrowserProfileUnverified } from '@/store/slices/browser/hosts/browser-host-state'
+import {
+  getRepoBrowserProfileId,
+  resolveNewBrowserTabProfile
+} from '@/store/slices/browser/profiles/browser-new-tab-profile'
 
 function createPartitionResolver(
   state: AppState,
@@ -38,10 +42,17 @@ export function resolveBrowserLinkSession(
   state: AppState,
   worktreeId: string,
   hostId: ExecutionHostId
-): { sessionProfileId: string | null; sessionPartition: string | null } {
+): {
+  sessionProfileId: string | null
+  sessionPartition: string | null
+  unverifiedProfile: boolean
+} {
   const profile = resolveNewBrowserTabProfile(state, worktreeId, hostId)
   return {
     sessionProfileId: profile.sessionProfileId,
+    unverifiedProfile:
+      isDefaultBrowserProfileUnverified(hostId) &&
+      getRepoBrowserProfileId(state, worktreeId, hostId) === undefined,
     sessionPartition: createPartitionResolver(state, hostId)(
       profile.sessionProfileId,
       profile.sessionPartition

@@ -104,6 +104,8 @@ export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']
   mcpServersChanged: 'drop',
   codexHistorySizeChanged: 'drop',
   browserProfilesChanged: 'drop',
+  browserDefaultProfileSet: 'drop',
+  browserProfileDeleted: 'drop',
   workspaceCleanupRunFinished: 'drop',
   peerMailReturned: 'drop',
   sidebarInputsChanged: 'drop',

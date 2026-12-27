@@ -32,8 +32,12 @@ import {
   readRuntimeStatuses,
   subscribeAppStoreWithStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
-import { setDefaultBrowserProfileSynced } from '@/store/slices/browser/hosts/browser-host-state'
+import {
+  isDefaultBrowserProfileUnverified,
+  markDefaultBrowserProfileUnverified
+} from '@/store/slices/browser/hosts/browser-host-state'
 import { invalidateRemoteWorktreeLineage } from '@/store/slices/worktrees/metadata/worktree-lineage-readiness'
 import {
   adoptFromEndpoint,
@@ -144,13 +148,19 @@ export function registerRuntimeClientIpcBridge(
       noteOrchestrationSessionWorkersChanged(environmentId, event.sessionId)
       return
     }
-    if (event.type === 'browserProfilesChanged') {
+    if (event.type === 'browserProfileDeleted') {
+      void appStoreActions.dropDeletedBrowserSessionProfile(
+        toRuntimeExecutionHostId(environmentId),
+        event.profileId
+      )
+      return
+    }
+    if (event.type === 'browserProfilesChanged' || event.type === 'browserDefaultProfileSet') {
       const hostId = toRuntimeExecutionHostId(environmentId)
-      // An explicit reset to Default must not migrate this desktop's old choice back to the host.
-      if (event.defaultProfileSet) {
-        setDefaultBrowserProfileSynced(hostId, true)
+      if (event.type === 'browserDefaultProfileSet' || event.defaultProfileSet === true) {
+        markDefaultBrowserProfileUnverified(hostId)
       }
-      void useAppStore.getState().fetchBrowserSessionProfiles(hostId)
+      void appStoreActions.fetchBrowserSessionProfiles(hostId)
       return
     }
     if (event.type === 'sshStateChanged') {
@@ -276,7 +286,20 @@ export function registerRuntimeClientIpcBridge(
               sync: () => runtimeClientEventsSync.sync([environmentId])
             })
           },
-          { hostsBrowserPages: hostsBrowserPagesFor(environmentId), ...stream }
+          {
+            hostsBrowserPages: hostsBrowserPagesFor(environmentId),
+            ...stream,
+            onReady: () => {
+              if (!isCurrent()) {
+                return
+              }
+              stream.onReady()
+              const hostId = toRuntimeExecutionHostId(environmentId)
+              if (isDefaultBrowserProfileUnverified(hostId)) {
+                void appStoreActions.fetchBrowserSessionProfiles(hostId)
+              }
+            }
+          }
         )
       )
     },

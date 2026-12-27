@@ -81,6 +81,7 @@ export function workspaceBrowserLinkDestination(
     profileHostId: sessionHostId,
     sessionProfileId: defaultOnly ? null : session.sessionProfileId,
     sessionPartition: defaultOnly ? null : session.sessionPartition,
+    unverifiedProfile: !defaultOnly && session.unverifiedProfile,
     resource: { kind: 'website', url: request.url }
   }
 }

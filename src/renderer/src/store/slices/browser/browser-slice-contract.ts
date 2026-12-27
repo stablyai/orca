@@ -285,6 +285,7 @@ export type BrowserSlice = {
     hostId?: ExecutionHostId
   ) => Promise<BrowserSessionProfile | null>
   deleteBrowserSessionProfile: (profileId: string) => Promise<boolean>
+  dropDeletedBrowserSessionProfile: (hostId: ExecutionHostId, profileId: string) => Promise<void>
   /** A repo's or workspace's own local profile, at once; a placeholder until main first creates it. */
   ensureManagedBrowserSessionProfile: (
     owner: ManagedBrowserProfileOwner,

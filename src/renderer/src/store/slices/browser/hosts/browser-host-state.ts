@@ -192,6 +192,8 @@ export function getDefaultBrowserProfileForHost(
 const SYNCED_HOSTS_KEY = 'orca.browserDefaultProfileSyncedHosts'
 let defaultProfileWrites: Promise<void> = Promise.resolve()
 let syncedDefaultProfileHosts: Set<ExecutionHostId> | null = null
+// Only track a notified change until Settings agrees. Sibling windows can then change it again.
+const pendingDefaults = new Map<ExecutionHostId, string | null | undefined>()
 const defaultProfileEpochByHost = new Map<ExecutionHostId, number>()
 const saveSyncedHosts = (hosts: Set<ExecutionHostId>): void => {
   try {
@@ -213,12 +215,38 @@ function syncedHosts(): Set<ExecutionHostId> {
 }
 export const hasSyncedDefaultBrowserProfile = (id: ExecutionHostId): boolean =>
   syncedHosts().has(id)
+export const isDefaultBrowserProfileUnverified = (id: ExecutionHostId): boolean =>
+  pendingDefaults.has(id)
+export const isAwaitingDefaultBrowserProfileListing = (id: ExecutionHostId): boolean =>
+  pendingDefaults.has(id) && pendingDefaults.get(id) === undefined
 export const setDefaultBrowserProfileSynced = (id: ExecutionHostId, synced: boolean): void => {
+  if (!synced) {
+    pendingDefaults.delete(id)
+  }
   const hosts = syncedHosts()
   if (synced ? !hosts.has(id) && Boolean(hosts.add(id)) : hosts.delete(id)) {
     saveSyncedHosts(hosts)
   }
 }
+export const markDefaultBrowserProfileUnverified = (id: ExecutionHostId): void => {
+  setDefaultBrowserProfileSynced(id, true)
+  pendingDefaults.set(id, undefined)
+}
+
+export function forgetDeletedBrowserProfile(
+  getState: () => Pick<AppState, 'settings' | 'updateSettings'>,
+  hostId: ExecutionHostId,
+  profileId: string
+): Promise<void> {
+  if (pendingDefaults.get(hostId) === profileId) {
+    pendingDefaults.set(hostId, null)
+  }
+  // Check inside the queue because an earlier listing may still be saving this profile.
+  return updateDefaultBrowserProfileForHost(getState, hostId, (id) =>
+    id === profileId ? null : id
+  )
+}
+
 export const getDefaultBrowserProfileEpoch = (id: ExecutionHostId): number =>
   defaultProfileEpochByHost.get(id) ?? 0
 export const bumpDefaultBrowserProfileEpoch = (id: ExecutionHostId): number => {
@@ -232,7 +260,12 @@ export const forgetRemovedDefaultBrowserProfileHosts = (removed: ReadonlySet<str
   }
   const hosts = syncedHosts()
   const prev = hosts.size
-  hosts.forEach((id) => isRemovedRuntimeHostId(id, removed) && hosts.delete(id))
+  hosts.forEach((id) => {
+    if (isRemovedRuntimeHostId(id, removed)) {
+      hosts.delete(id)
+      pendingDefaults.delete(id)
+    }
+  })
   if (hosts.size !== prev) {
     saveSyncedHosts(hosts)
   }
@@ -245,25 +278,31 @@ export const forgetRemovedDefaultBrowserProfileHosts = (removed: ReadonlySet<str
 export function updateDefaultBrowserProfileForHost(
   getState: () => Pick<AppState, 'settings' | 'updateSettings'>,
   hostId: ExecutionHostId,
-  next: (current: string | null) => string | null
+  next: string | null | ((current: string | null) => string | null)
 ): Promise<void> {
+  if (typeof next !== 'function' && pendingDefaults.has(hostId)) {
+    pendingDefaults.set(hostId, next)
+  }
   // Why: each write replaces the whole map, so it reads the map only after the previous write lands.
-  defaultProfileWrites = defaultProfileWrites.then(() => {
+  defaultProfileWrites = defaultProfileWrites.then(async () => {
     const state = getState()
     if (!state.settings) {
       return
     }
     const { [hostId]: current = null, ...otherHosts } =
       state.settings.browserDefaultProfileIdByHostId ?? {}
-    const profileId = next(current)
-    if (profileId === current) {
-      return
+    const profileId = typeof next === 'function' ? next(current) : next
+    if (profileId !== current) {
+      await state.updateSettings({
+        browserDefaultProfileIdByHostId: profileId
+          ? { ...otherHosts, [hostId]: profileId }
+          : otherHosts
+      })
     }
-    return state.updateSettings({
-      browserDefaultProfileIdByHostId: profileId
-        ? { ...otherHosts, [hostId]: profileId }
-        : otherHosts
-    })
+    const pending = pendingDefaults.get(hostId)
+    if (pending !== undefined && pending === getDefaultBrowserProfileForHost(getState(), hostId)) {
+      pendingDefaults.delete(hostId)
+    }
   })
   return defaultProfileWrites
 }

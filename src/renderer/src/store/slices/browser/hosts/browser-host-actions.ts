@@ -121,7 +121,7 @@ export function createBrowserHostActions(
       }
       bumpDefaultBrowserProfileEpoch(hostId)
       setDefaultBrowserProfileSynced(hostId, outcome === 'persisted')
-      await updateDefaultBrowserProfileForHost(get, hostId, () => normalized)
+      await updateDefaultBrowserProfileForHost(get, hostId, normalized)
     }
   }
 }

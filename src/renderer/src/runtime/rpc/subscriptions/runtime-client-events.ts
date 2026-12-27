@@ -176,6 +176,8 @@ function isRuntimeClientEvent(
     message.type === 'sshStateChanged' ||
     message.type === 'automationsChanged' ||
     message.type === 'browserProfilesChanged' ||
+    message.type === 'browserDefaultProfileSet' ||
+    (message.type === 'browserProfileDeleted' && typeof message.profileId === 'string') ||
     message.type === 'linearLinkedIssueUpdated' ||
     message.type === 'activateWorktree' ||
     message.type === 'worktreeTerminalSleepState' ||
