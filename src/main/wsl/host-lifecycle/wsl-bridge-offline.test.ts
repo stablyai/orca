@@ -32,6 +32,9 @@ const {
 
 const { onWslBridgeBackOnline } = await import('./wsl-bridge-back-online')
 const { runAsWslUserAct } = await import('../discovery/wsl-user-act-scope')
+const { loadWslMappedDriveStartup } = await import('../filesystem/wsl-mapped-drive-startup')
+const { loadNoWslMoves, MOVED_REPO, MOVED_REPO_PATH, seedRecordedWslMove } =
+  await import('../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding')
 
 const REPO = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app'
 const WORKTREE = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\workspaces\\app-feature'
@@ -109,6 +112,38 @@ describe('the offline end state for leftover bridge projects', () => {
       )
       expect(access).not.toHaveBeenCalled()
       expect(probe).not.toHaveBeenCalled()
+    })
+
+    it('leaves a moved project to its old chats, and covers it again once the move is undone', async () => {
+      const move = await seedRecordedWslMove()
+      const clock = vi.spyOn(performance, 'now')
+      try {
+        await (
+          await loadWslMappedDriveStartup(move.userDataPath)
+        )({
+          getRepos: () =>
+            [MOVED_REPO, { id: 'r1', path: REPO, displayName: 'app' }].map((repo) => ({
+              id: repo.id,
+              path: repo.path,
+              displayName: repo.displayName,
+              badgeColor: 'gray',
+              addedAt: 0
+            })),
+          getFolderWorkspaces: () => [],
+          getAllWorktreeMeta: () => ({}),
+          getWorkspaceSession: () => ({})
+        })
+        // Chats of the moved project stay here: their checkpoints run Git in its old folder.
+        expect(() => gitIn(MOVED_REPO_PATH)).not.toThrow()
+        expect(() => gitIn(REPO)).toThrow(WslBridgeOfflineError)
+
+        loadNoWslMoves()()
+        clock.mockReturnValue(performance.now() + 60_000)
+        expect(() => gitIn(MOVED_REPO_PATH)).toThrow(WslBridgeOfflineError)
+      } finally {
+        clock.mockRestore()
+        move.cleanup()
+      }
     })
 
     it('lets a session the daemon still runs reattach, so its processes are not orphaned', async () => {

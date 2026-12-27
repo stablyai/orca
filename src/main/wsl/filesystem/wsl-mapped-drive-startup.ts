@@ -4,7 +4,6 @@ import type { MainWslBridgeOfflineLaunch } from '../host-lifecycle/wsl-bridge-of
 import type { WslHostsSetting } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import {
   setWslBridgeOfflineProjectRoots,
-  wslBridgeOfflineProjectRoots,
   type WslBridgeOfflineCatalog,
   wslBridgeOfflineDistroOfPath
 } from '../host-lifecycle/wsl-bridge-offline'
@@ -101,7 +100,8 @@ export async function loadWslMappedDriveStartup(
       )
     }
     // The same saved rows bound the bridge's offline state, in main and in a backend core alike.
-    setWslBridgeOfflineProjectRoots(() => wslBridgeOfflineProjectRoots(store))
+    // Not a moved project's kept row: its old chats stay here and still use Git and files there.
+    setWslBridgeOfflineProjectRoots(() => wslBridgeHoldProjectRoots(store))
     setFolderUpgradeBridgeOfflineCheck((path) => wslBridgeOfflineDistroOfPath(path) !== null)
     const { projects, others } = wslMappedDriveLaunchPaths(store)
     await classifyProjectDriveLetters(projects, others)
