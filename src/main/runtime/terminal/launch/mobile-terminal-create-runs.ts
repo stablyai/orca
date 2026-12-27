@@ -1,4 +1,5 @@
 import { resolveTerminalStartupCwd } from '#shared/shell/launch/terminal-startup-cwd'
+import { floatingCreateCwd } from '../../../workspaces/paths/floating-workspace-directory'
 import { assertMobileTerminalShellSupported } from './mobile-terminal-shell-refusal'
 import { anchorTabOfCreate, mainPlacedAfter } from './mobile-terminal-create-anchor'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
@@ -70,7 +71,10 @@ export class MobileTerminalCreateRuns {
     const worktreeId = workspace.id
     // The tab list it joins: a teammate's own workspace in their agent's Home, else the one it runs in.
     const list = opts.tabList ?? worktreeId
-    const cwd = resolveTerminalStartupCwd(workspace.path, opts.cwd)
+    const cwd = resolveTerminalStartupCwd(
+      workspace.path,
+      floatingCreateCwd(this.host.getStore(), workspace, opts.cwd)
+    )
     assertMobileTerminalShellSupported(this.host.getStore(), workspace, opts.shellOverride, cwd)
     this.host.hydrateTabList(list)
     // Older mobile clients optimistically append; match until they advertise grouped placement.
