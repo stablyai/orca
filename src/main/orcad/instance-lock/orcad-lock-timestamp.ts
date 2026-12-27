@@ -1,6 +1,6 @@
 import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
-import { readNodeFileHandleWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
+import { readNodeFileHandleWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import { MAX_ORCAD_LOCK_BYTES } from './orcad-instance-lock-reclaim'
 import { parseOrcadInstanceLockRecord, type OrcadLockRecord } from './orcad-instance-lock-record'
 

@@ -1,11 +1,11 @@
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { namedSubagents } from '../../../../shared/native-chat/transcript/subagents/native-chat-subagent-items'
-import { isTerminalSubagentState } from '../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
-import { isSettledBackgroundTaskState } from '../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { namedSubagents } from '#shared/native-chat/transcript/subagents/native-chat-subagent-items'
+import { isTerminalSubagentState } from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import { isSettledBackgroundTaskState } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
 
 /** Visit only journal links; provider tool arguments and payloads are ordinary frozen content. */
 export function mapBodyLinks(
