@@ -19,7 +19,6 @@ import type {
   ConnectorCloudFeature,
   ConnectorConversation
 } from '../../shared/connectors/connector-cloud-contract'
-import { CONNECTOR_CLOUD_TEAMS_FEATURE } from '#shared/connector-cloud-features'
 import { InviteWake } from './connector-invite-wake'
 import { connectorBotListFacts, type ConnectorBotListFacts } from './connector-bot-list-facts'
 
@@ -34,7 +33,6 @@ export class ConnectorCloud {
   // Calls that need the cloud to know this machine's bots before any has a connector.
   private readonly holds = { required: 0, provisional: 0 }
   private setupOnly = false
-  private lastTeamsOff = false
   private connectionWanted: boolean | null = null
   // The signed-in account's outbox: one owner per process, replaced only when another account signs in.
   private events: ConnectorTurnEvents | null = null
@@ -334,13 +332,6 @@ export class ConnectorCloud {
   /** What the cloud's last hello answer listed; null until one arrives or while no client runs. */
   readonly cloudFeatures = (): ReadonlySet<string> | null => this.client?.cloudFeatures ?? null
 
-  /** Whether the cloud's last answer left Teams out; it outlives the client, so also once signed out. */
-  readonly teamsOff = (): boolean => {
-    const features = this.cloudFeatures()
-    this.lastTeamsOff = features ? !features.has(CONNECTOR_CLOUD_TEAMS_FEATURE) : this.lastTeamsOff
-    return this.lastTeamsOff
-  }
-
   /** Whether this host currently holds an active connector hello. */
   readonly hasActiveHello = (): boolean => this.client?.hasActiveHello() === true
 
@@ -396,7 +387,6 @@ export class ConnectorCloud {
 
   private stopClient(): void {
     const neededSignIn = this.needsSignIn()
-    this.teamsOff()
     this.client?.stop()
     this.client = null
     this.clientStop = null

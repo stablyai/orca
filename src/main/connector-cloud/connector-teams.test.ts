@@ -237,7 +237,7 @@ describe('Teams on this computer', () => {
     expect(bot.members).toEqual([])
   })
 
-  it('takes a saved company off this computer, and frees the account, once Teams is off again', async () => {
+  it('blocks another account while a company is saved, and hands it nothing once disconnected with Teams off', async () => {
     fake.features = ['slack.teams']
     const person = { id: guid(7), name: 'Priya', source: 'teams', workspaceId: ACME }
     const link = { ...company(ACME, 'installed', 5), ownerUserId: 'ada' }
@@ -245,19 +245,22 @@ describe('Teams on this computer', () => {
     const blocker = botAccountSwitchBlocker({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the blocker only lists.
       bots: () => ({ list: () => [bot] }) as never,
-      profileId: () => 'p1',
-      teamsOff: () => cloud.teamsOff()
+      profileId: () => 'p1'
     })
-    expect(blocker.refusal('sam', 'ada')).toContain('Scout')
     expect(await readState()).toEqual({ ok: false, error: 'teams_off' })
-    expect(blocker.refusal('sam', 'ada')).toBeNull()
-    cloud.signOutStarted()
-    expect(blocker.refusal('sam', 'ada')).toBeNull()
-    cloud.signOutFinished()
+    expect(blocker.refusal('sam', 'ada')).toContain('Scout')
 
     const disconnected = await call('bots.teams.disconnect', { botId: 'scout', companyId: ACME })
     expect(disconnected).toEqual({ ok: true, value: undefined })
-    expect(bot).toMatchObject({ teamsCompanies: [], members: [] })
+    expect(blocker.refusal('sam', 'ada')).toBeNull()
+    fake.features = ['teams']
+    fake.signedIn.add('sam')
+    fake.hellos.length = 0
+    account = 'sam'
+    cloud.accountChanged()
+    await vi.waitFor(() => expect(fake.hellos.length).toBeGreaterThan(1))
+    expect(JSON.stringify(fake.hellos)).not.toContain(ACME)
+    expect(JSON.stringify([fake.hellos, bot])).not.toContain(guid(7))
     expect(teamsRequests()).toBe(0)
   })
 
