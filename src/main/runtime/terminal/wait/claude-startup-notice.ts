@@ -76,7 +76,7 @@ export async function waitPastClaudeStartupNotices(
       return ready
     }
     const screen = await Promise.resolve()
-      .then(() => runtime.readTerminal(handle, { screen: true }))
+      .then(() => runtime.parts.queries.readTerminal(handle, { screen: true }))
       .catch(() => null)
     // Only a rendered screen shows what is up now; a stream tail still holds closed dialogs' rows.
     if (!screen || screen.source !== 'screen' || showsClaudeComposer(screen.tail)) {

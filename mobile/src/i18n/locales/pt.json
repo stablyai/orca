@@ -10289,7 +10289,9 @@
         "pushesOnHost": "{{name}} faz push de código a partir de {{host}} com o login git de lá."
       },
       "connection": {
+        "removeLastNote": "As pessoas não podem mais pedir nada a ele no GitHub, e a lista de pessoas do GitHub dele é limpa. Só o proprietário pode trazer o GitHub de volta.",
         "removeNote": "As pessoas não podem mais pedir nada a ele no GitHub, e a lista de pessoas do GitHub dele é limpa. O app Orca continua instalado.",
+        "removeOrgNote": "As pessoas em {{org}} não podem mais pedir nada a ele no GitHub, e a lista de pessoas do GitHub dele lá é limpa. O app Orca continua instalado lá.",
         "removeConfirm": "Remover",
         "finishSetup": "Concluir configuração",
         "refresh": "Atualizar",

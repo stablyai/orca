@@ -214,13 +214,13 @@ async function plainTerminalHandles(
         return []
       }
       try {
-        return [runtime.resolveTerminalPane(chat.paneKey, worktreeId).handle]
+        return [runtime.parts.queries.resolveTerminalPane(chat.paneKey, worktreeId).handle]
       } catch {
         return []
       }
     })
   )
-  const listed = await runtime
+  const listed = await runtime.parts.queries
     .listTerminals(`id:${worktreeId}`, undefined, { alternateScreenGridPreviews: false })
     .catch(() => null)
   return (listed?.terminals ?? [])

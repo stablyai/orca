@@ -291,7 +291,7 @@ async function watch(
 /** Ten minutes on, the start fails once with what its screen shows; the terminal stays for a look. */
 async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
   const { runtime, db, dispatchId, terminalHandle } = start
-  const screen = await readWorkerStartScreen(runtime, terminalHandle)
+  const screen = await readWorkerStartScreen(runtime.parts.queries, terminalHandle)
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (worker?.state !== 'starting' || worker.stage !== WORKER_AWAITING_AGENT_STAGE) {
     return

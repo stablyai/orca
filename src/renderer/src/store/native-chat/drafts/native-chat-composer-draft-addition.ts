@@ -82,6 +82,21 @@ export function placeNativeChatComposerDraftAddition(
   return fills.length === 0 ? addition : { ...addition, images, fills }
 }
 
+export function hasReturnedDraftPrefix(
+  draft: NativeChatComposerDraft,
+  addition: NativeChatComposerDraftAddition
+): boolean {
+  if (!addition.text || !draft.text.startsWith(`${addition.text}\n\n`)) {
+    return false
+  }
+  if (!addition.document) {
+    return true
+  }
+  const blocks = addition.document.content ?? []
+  const held = draft.document?.content ?? promptTextContent(draft.text).content ?? []
+  return JSON.stringify(held.slice(0, blocks.length)) === JSON.stringify(blocks)
+}
+
 /** Deduplicate returned text and image identities so replay after a crash applies the addition once. */
 export function withNativeChatComposerDraftAddition(
   draft: NativeChatComposerDraft,

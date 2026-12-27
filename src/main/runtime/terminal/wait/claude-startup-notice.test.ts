@@ -45,15 +45,17 @@ it('keeps waiting while the pane shows only the launch line, then starts at the 
   // Claude draws its prompt only after the first readiness wait has already settled.
   let waits = 0
   const runtime = {
-    readTerminal: vi.fn(async () => ({
-      handle: 'term-claude',
-      status: 'running' as const,
-      nextCursor: '0',
-      source: 'screen' as const,
-      tail: waits > 1 ? PROMPT : ['$ claude --model opus'],
-      truncated: false
-    })),
     parts: {
+      queries: {
+        readTerminal: vi.fn(async () => ({
+          handle: 'term-claude',
+          status: 'running' as const,
+          nextCursor: '0',
+          source: 'screen' as const,
+          tail: waits > 1 ? PROMPT : ['$ claude --model opus'],
+          truncated: false
+        }))
+      },
       input: {
         waitForTerminal: vi.fn(),
         sendTerminal: vi.fn(async () => ({

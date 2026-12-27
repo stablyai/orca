@@ -7,14 +7,14 @@ import { isTailscaleEndpoint } from '../../../src/shared/remote-runtime/remote-r
 import type { HostProfile } from '../host-catalog/host-profile'
 
 export type DirectPairing = {
-  installationId: string
+  installationId: string | null
   runtimeId?: string
   staleRuntimeIds?: ReadonlySet<string>
 }
 
 const MAX_STALE_RUNTIME_IDS_PER_HOST = 16
 export const STALE_RUNTIME_TTL_MS = 2 * 60_000
-const pairingByHost = new Map<string, { installationId: string; runtimeId?: string }>()
+const pairingByHost = new Map<string, DirectPairing>()
 const refusedHosts = new Set<string>()
 const offLanHosts = new Set<string>()
 const relayRoutedHosts = new Set<string>()
@@ -127,7 +127,7 @@ export function recordHostInstallation(
   explicitHosts.add(hostId)
   const skippedNextStale = skipNextStaleOnHost.delete(hostId)
   const endpointChanged = Boolean(options?.endpointReplacement) || skippedNextStale
-  if (!installationId) {
+  if (!installationId && !runtimeId) {
     const hadStale = clearHostStale(hostId)
     if (pairingByHost.delete(hostId) || hadStale) {
       changed()
@@ -141,7 +141,12 @@ export function recordHostInstallation(
     }
     return
   }
-  if (endpointChanged || known?.installationId !== installationId || relayRoutedHosts.has(hostId)) {
+  if (
+    !installationId ||
+    endpointChanged ||
+    known?.installationId !== installationId ||
+    relayRoutedHosts.has(hostId)
+  ) {
     clearHostStale(hostId)
   } else if (known.runtimeId !== undefined && runtimeId !== undefined) {
     const now = Date.now()
@@ -269,7 +274,7 @@ export function directPairingInstallationIds(viaHostId: string | null): string[]
   return [
     ...new Set(
       [...acceptedPairings()].flatMap(([hostId, { installationId }]) =>
-        viaOffLan && !offLanHosts.has(hostId) ? [] : [installationId]
+        !installationId || (viaOffLan && !offLanHosts.has(hostId)) ? [] : [installationId]
       )
     )
   ]

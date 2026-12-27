@@ -163,7 +163,7 @@ async function describeTerminalChat(
     name: null,
     options: null,
     stop: async () => {
-      const pane = runtime.resolveTerminalPane(paneKey, worktreeId)
+      const pane = runtime.parts.queries.resolveTerminalPane(paneKey, worktreeId)
       await runtime.parts.tabClose.closeTerminal(pane.handle)
     }
   }

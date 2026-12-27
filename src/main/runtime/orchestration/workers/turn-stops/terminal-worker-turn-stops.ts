@@ -31,6 +31,7 @@ import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
 import { terminalRequestError } from './terminal-request-error'
 import { archiveWorkerTurnAtFence } from './worker-turn-fence-archive'
 import type { TerminalWorkerTurnStopsDeps } from './terminal-worker-turn-stops-deps'
+import * as limits from '../../../terminal/recovery/claude-terminal-limit'
 export { resolveTerminalWorkerDispatch }
 export type { TerminalWorkerTurnStopsDeps }
 
@@ -75,6 +76,10 @@ export class TerminalWorkerTurnStops {
   }
 
   observe(change: AgentPaneChange): void {
+    const limit = limits.observedClaudeLimit(change)
+    if (limit) {
+      void this.reportRest(change.paneKey, limit, false)
+    }
     this.news.observe(change)
     this.backgroundWaits.observe(change)
     // A turn starting is the worker's own news: once per edge, not per hook post.
@@ -174,8 +179,9 @@ export class TerminalWorkerTurnStops {
     if (!incarnation) {
       return
     }
+    const stamp = limits.workerStopStamp(stop.row)
     const pendingSwitch =
-      source !== 'live' ? null : this.deps.awaitLimitSwitch?.(stop.paneKey, stop.row.stateStartedAt)
+      source !== 'live' ? null : this.deps.awaitLimitSwitch?.(stop.paneKey, stamp)
     const switchOutcome = pendingSwitch ? await pendingSwitch : null
     if (
       switchOutcome?.outcome === 'superseded' ||
@@ -246,8 +252,8 @@ export class TerminalWorkerTurnStops {
         // An approval seen on a prompt already reported is news of its own.
         fence:
           reportedFence ??
-          `${incarnation}:${stop.row.stateStartedAt}${approval ? `:approval:${approval.approvalId}` : ''}`,
-        legacyStopKey: `${stop.paneKey}:${stop.row.stateStartedAt}`,
+          `${incarnation}:${stamp}${approval ? `:approval:${approval.approvalId}` : ''}`,
+        legacyStopKey: `${stop.paneKey}:${stamp}`,
         rest: {
           from: resolved.handle,
           turnStartedAt: stop.row.turnStartedAt,
@@ -300,11 +306,10 @@ export class TerminalWorkerTurnStops {
   private stillStopped(stop: PreparedStop, moved: boolean) {
     const current = this.deps.readHookRow(stop.paneKey)
     // The new process can have a different idle row or no row, but a newer turn supersedes this stop.
+    const stamp = limits.workerStopStamp(stop.row)
     const stopped = moved
-      ? current?.state !== 'working' && (current?.turnStartedAt ?? 0) <= stop.row.stateStartedAt
-      : current !== null &&
-        current.state !== 'working' &&
-        current.stateStartedAt === stop.row.stateStartedAt
+      ? current?.state !== 'working' && (current?.turnStartedAt ?? 0) <= stamp
+      : current !== null && current.state !== 'working' && limits.workerStopStamp(current) === stamp
     const resolved = stopped ? this.resolve(stop.paneKey) : null
     return resolved && workerTurnStopDispatchId(resolved.target) === stop.dispatchId
       ? resolved

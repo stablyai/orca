@@ -99,8 +99,8 @@ function localCalls(runtime: OrcaRuntimeService): JobTerminalCalls {
       exitOf(await runtime.parts.input.waitForTerminal(handle, { condition: 'exit', timeoutMs })),
     tail: (handle, lines) =>
       tailOrPreview(
-        async () => tailOf(await runtime.readTerminal(handle, { limit: lines })),
-        () => runtime.showTerminal(handle),
+        async () => tailOf(await runtime.parts.queries.readTerminal(handle, { limit: lines })),
+        () => runtime.parts.queries.showTerminal(handle),
         lines
       ),
     incarnation: async () => readHostIncarnation()
