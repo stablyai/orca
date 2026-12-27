@@ -71,7 +71,7 @@ const cardKey = (ref: ComposioSetupCardRef) =>
   `${ref.card}:${ref.app?.slug ?? ''}:${ref.hookId ?? ''}:${ref.trigger?.slug ?? ''}:${ref.reason ?? ''}`
 
 export class ComposioSetup {
-  /** Each bot's last card, so asking again doesn't stack a second copy under the live one. */
+  /** Each chat's last card, so asking again doesn't stack a second copy under the live one. */
   private readonly lastCard = new Map<string, string>()
 
   constructor(
@@ -88,7 +88,7 @@ export class ComposioSetup {
     from: ComposioSetupStartedFrom,
     app?: ComposioSetupApp
   ): Promise<void> {
-    this.lastCard.delete(botId)
+    this.lastCard.delete(this.chat.chatOf(botId) ?? botId)
     await this.chat.tellBot(botId, composioSetupStartLine(from, app))
   }
 
@@ -158,7 +158,7 @@ export class ComposioSetup {
       return
     }
     // The app's next card, as the bot would ask for it, then what it shows.
-    this.lastCard.delete(botId)
+    this.lastCard.delete(this.chat.chatOf(botId) ?? botId)
     const next = await this.card(botId, app, { index: 2, total: 2 })
     await this.chat.tellBot(
       botId,
@@ -176,7 +176,7 @@ export class ComposioSetup {
 
   /** Someone pressed the last card, so asking again may show a new one. */
   cardPressed(botId: string): void {
-    this.lastCard.delete(botId)
+    this.lastCard.delete(this.chat.chatOf(botId) ?? botId)
   }
 
   /** A Connect a card started ended: the connected line and Ready card, and the bot hears unless the
@@ -247,7 +247,7 @@ export class ComposioSetup {
   signInExpired(botId: string, app: ComposioSetupApp): void {
     const sessionId = this.chat.chatOf(botId)
     this.chat.write(sessionId, `${app.name} sign-in expired · reconnect to keep using it`)
-    this.lastCard.delete(botId)
+    this.lastCard.delete(this.chat.chatOf(botId) ?? botId)
     this.writeCard(sessionId, { botId, card: 'connect', app, reason: 'expired' })
   }
 
@@ -262,13 +262,13 @@ export class ComposioSetup {
     )
   }
 
-  /** Writes a card unless it is the last one the bot got in that chat; true when written. */
+  /** Writes a card unless it is the last one in that chat; true when written. */
   private writeCard(sessionId: string | undefined, ref: ComposioSetupCardRef): boolean {
-    const key = `${sessionId ?? ''}:${cardKey(ref)}`
-    if (this.lastCard.get(ref.botId) === key) {
+    const chat = sessionId ?? ref.botId
+    if (this.lastCard.get(chat) === cardKey(ref)) {
       return false
     }
-    this.lastCard.set(ref.botId, key)
+    this.lastCard.set(chat, cardKey(ref))
     this.chat.write(sessionId, ref)
     return true
   }

@@ -147,7 +147,8 @@ function ReadyCard({ scope }: { scope: MobileComposioScope }): React.JSX.Element
   const gone =
     view.status !== null &&
     (view.status.key !== 'ok' || !view.status.added || (signIns.length > 0 && !connection))
-  if (gone) {
+  const pending = view.connections?.pending.some((entry) => entry.app === app.slug)
+  if (gone && !pending) {
     return (
       <MobileNativeChatStatusCard
         icon={Unplug}
@@ -200,7 +201,7 @@ function ReadyCard({ scope }: { scope: MobileComposioScope }): React.JSX.Element
   return (
     <View style={{ gap: spacing.xs }}>
       {line}
-      {connection ? <MobileComposioConnectCard scope={scope} again /> : null}
+      {connection || pending ? <MobileComposioConnectCard scope={scope} again /> : null}
     </View>
   )
 }

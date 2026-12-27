@@ -256,9 +256,7 @@ function ReadyCard({
   const gone =
     view.status !== null &&
     (view.status.key !== 'ok' || !view.status.added || (signIns.length > 0 && !connection))
-  const pending = gone
-    ? undefined
-    : view.connections?.pending.find((entry) => entry.app === app.slug)
+  const pending = view.connections?.pending.find((entry) => entry.app === app.slug)
   return (
     <NativeChatCardFrame
       avatar={
@@ -284,7 +282,7 @@ function ReadyCard({
             })}
       </div>
       <p className="mt-0.5 text-xs text-muted-foreground">
-        {gone
+        {gone && !pending
           ? t('bots.composio.card.goneDetail', 'Set it up again from the bot’s Tools.')
           : connection?.label && !pending
             ? t(
@@ -307,7 +305,7 @@ function ReadyCard({
         >
           {t('bots.composio.card.browse', 'Browse more apps')}
         </Button>
-        {connection && !gone ? (
+        {pending || (connection && !gone) ? (
           <ComposioBrowserPicker
             bot={bot}
             app={app.slug}
