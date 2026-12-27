@@ -13,7 +13,9 @@ import {
 const RENDERER_ROOT = 'src/renderer/src'
 const CLI_ROOT = 'src/cli'
 /** The domains whose CLI calls take their reply from the map; add one once its calls do. */
-const CLI_DOMAINS = new Set(['browser', 'computer'])
+const CLI_DOMAINS = new Set(['browser', 'computer', 'folderWorkspace', 'jira', 'worktree'])
+/** Not in the map: its row type requires fields that hosts before v1.4.96 omit. */
+const UNMAPPED_METHODS = new Set(['worktree.ps'])
 const RESULT_MAPS = 'src/shared/rpc-contract/*-rpc-results.ts'
 const RENDERER_CALL = /^callRuntimeRpc(?:Response)?$/
 
@@ -94,8 +96,8 @@ export function countHandTypedReplies(text, file, domains) {
         method &&
         !takesReplyFromMap(node.typeArguments[0], method) &&
         !namesCalledMethod(node.typeArguments[0], method) &&
-        [...method.getText(source).matchAll(/['"`](\w+)\./g)].some(([, domain]) =>
-          domains.has(domain)
+        [...method.getText(source).matchAll(/['"`]((\w+)\.[\w.]*)/g)].some(
+          ([, name, domain]) => domains.has(domain) && !UNMAPPED_METHODS.has(name)
         )
       ) {
         count += 1

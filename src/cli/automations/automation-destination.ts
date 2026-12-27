@@ -11,7 +11,6 @@ import {
   AutomationOwnerConflictError
 } from '../../shared/automations/ownership/automation-owner-conflict'
 import type { AutomationDestination } from '../../shared/automations/ownership/automation-owner-precondition'
-import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { SshTargetSummary } from '../../shared/remote-runtime/ssh/ssh-types'
 import type { Repo } from '../../shared/repository/repo-types'
 import { getRepoRoutingConnectionId } from '../../shared/execution-host/execution-host'
@@ -24,6 +23,7 @@ import {
   assertAutomationFieldsSupported,
   readAutomationHostCapabilities
 } from './automation-host-support'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** Empty selectors mean the execution host cannot change. */
 export type AutomationDestinationTarget = { repo?: string; workspace?: string }
@@ -49,7 +49,7 @@ async function resolveTargetRepo(
     }
   }
   const worktree = (
-    await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+    await client.call<RpcResultByMethod['worktree.show']>('worktree.show', {
       worktree: target.workspace
     })
   ).result.worktree
