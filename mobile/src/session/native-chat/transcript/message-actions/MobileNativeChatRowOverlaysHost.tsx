@@ -33,6 +33,7 @@ import { recomputeOn } from '../../../../hooks/recompute-on'
 import { sayMobileNativeChatRewind } from '../../history/mobile-native-chat-rewind-copy'
 import { useMobileNativeChatRewindDialog } from './use-mobile-native-chat-rewind-dialog'
 import { MobileNativeChatRewindDialog } from './MobileNativeChatRewindDialog'
+import { MobileChatCodeWrapsContext } from '../viewport/mobile-native-chat-disclosure-store'
 
 export function MobileNativeChatRowOverlaysHost({
   conversation,
@@ -134,7 +135,7 @@ export function MobileNativeChatRowOverlaysHost({
     <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
       <MarkdownLinkHandlerContext.Provider value={openLink}>
         <MobileNativeChatRewindContext.Provider value={rewind}>
-          {children}
+          <MobileChatCodeWrapsContext value>{children}</MobileChatCodeWrapsContext>
           {opened}
         </MobileNativeChatRewindContext.Provider>
       </MarkdownLinkHandlerContext.Provider>

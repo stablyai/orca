@@ -52,7 +52,7 @@ export const unlabeledNarrow = defineFixture({
   render: () => unlabeled(longPath),
   interact: revealActions
 })
-export const unlabeledWrapped = defineFixture({
+export const unlabeledUnwrapped = defineFixture({
   width: 320,
   render: () => unlabeled(longPath),
   interact: (frame) => {

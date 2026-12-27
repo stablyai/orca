@@ -56,6 +56,7 @@ import {
   useMobileBotGroupDictation
 } from './use-mobile-bot-group-dictation'
 import { useThemedStyles } from '../theme/themed-styles'
+import { MobileChatCodeWrapsContext } from '../session/native-chat/transcript/viewport/mobile-native-chat-disclosure-store'
 
 /** The group's picture before its name, a chat avatar's 24pt slot. */
 const NAV_FACES = 24
@@ -286,7 +287,9 @@ export function MobileBotGroupRoom({
           }
         </MobileBotGroupTranscript>
         {group ? (
-          <MobileBotGroupApprovalDock {...{ group, bots, sessions: prompts, composer }} />
+          <MobileChatCodeWrapsContext value>
+            <MobileBotGroupApprovalDock {...{ group, bots, sessions: prompts, composer }} />
+          </MobileChatCodeWrapsContext>
         ) : null}
         <MobileNativeChatInputLockStatus
           lockReason="disconnected"
