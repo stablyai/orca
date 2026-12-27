@@ -30664,6 +30664,9 @@
       "checkAgain": "Yeniden denetle"
     },
     "offline": {
+      "addOnHost": "{{distro}} ana makinesine ekle…",
+      "workspaceAddOnHost": "Bu klasörü {{distro}} ana makinesine de ekleyebilirsiniz. Sekmeleri ve sohbetleri bu girdide kalır.",
+      "workspaceWsl1": "{{distro}}, Orca ana makinesi çalıştıramayan WSL 1'i kullanıyor. {{command}} ile dönüştürdüğünüzde bu klasörü ana makinesine ekleyebilirsiniz. Sekmeleri ve sohbetleri bu girdide kalır.",
       "title": "Çevrimdışı: {{distro}} içinde Windows'tan açıldı",
       "driveTitle": "Çevrimdışı: {{distro}} üzerinden açıldı",
       "why": "Orca artık WSL projelerini Windows'tan açmıyor. Kullanmaya devam etmek için bu projeyi {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın. Dosyalarınız olduğu yerde kalır.",

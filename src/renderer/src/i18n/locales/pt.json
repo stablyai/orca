@@ -31338,6 +31338,9 @@
       "checkAgain": "Verificar novamente"
     },
     "offline": {
+      "addOnHost": "Adicionar no host {{distro}}…",
+      "workspaceAddOnHost": "Você também pode adicionar esta pasta no host {{distro}}. As abas e os chats continuam nesta entrada.",
+      "workspaceWsl1": "{{distro}} usa o WSL 1, que não consegue executar um host do Orca. Converta com {{command}} para poder adicionar esta pasta no host. As abas e os chats continuam nesta entrada.",
       "title": "Offline: aberto pelo Windows em {{distro}}",
       "driveTitle": "Offline: aberto pelo {{distro}}",
       "why": "O Orca não abre mais projetos do WSL pelo Windows. Mova este projeto para o host {{distro}} para continuar usando, ou remova-o do Orca. Seus arquivos continuam onde estão.",

@@ -30716,6 +30716,9 @@
       "checkAgain": "再次检查"
     },
     "offline": {
+      "addOnHost": "添加到 {{distro}} 主机…",
+      "workspaceAddOnHost": "你也可以在 {{distro}} 主机上添加此文件夹。其标签页和聊天会保留在此条目中。",
+      "workspaceWsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。用 {{command}} 转换后，即可在其主机上添加此文件夹。其标签页和聊天会保留在此条目中。",
       "title": "离线：在 {{distro}} 中从 Windows 打开",
       "driveTitle": "离线：通过 {{distro}} 打开",
       "why": "Orca 不再从 Windows 打开 WSL 项目。要继续使用，请将此项目移到 {{distro}} 主机，或将其从 Orca 中移除。你的文件会保留在原处。",

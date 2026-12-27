@@ -9,7 +9,7 @@ import { moveWslBridgeDistro } from './wsl-bridge-move-distro'
 import { wslMoveSeeWhyNotLabel } from './wsl-move-scope-refusal-copy'
 
 export type WslBridgeOfflineAction = {
-  id: 'copy' | 'check' | 'restart' | 'move' | 'drive'
+  id: 'copy' | 'check' | 'restart' | 'move' | 'drive' | 'add'
   label: string
   run: () => void | Promise<unknown>
 }

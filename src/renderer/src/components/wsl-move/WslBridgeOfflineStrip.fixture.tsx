@@ -101,4 +101,10 @@ export const driveProjectWorkspaceMoveNarrow = strip({
   runsWslGit: true,
   width: 320
 })
+export const driveProjectWorkspaceWsl1 = strip({
+  path: 'C:\\src\\app',
+  worktreePath: PATH,
+  runsWslGit: true,
+  wsl1: true
+})
 export const menuOpen = strip({ open: true })

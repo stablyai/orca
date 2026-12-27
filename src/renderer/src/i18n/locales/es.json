@@ -31405,6 +31405,9 @@
       "checkAgain": "Volver a comprobar"
     },
     "offline": {
+      "addOnHost": "Añadir en el host {{distro}}…",
+      "workspaceAddOnHost": "También puedes añadir esta carpeta en el host {{distro}}. Sus pestañas y chats se quedan en esta entrada.",
+      "workspaceWsl1": "{{distro}} usa WSL 1, que no puede ejecutar un host de Orca. Conviértelo con {{command}} y podrás añadir esta carpeta en su host. Sus pestañas y chats se quedan en esta entrada.",
       "title": "Sin conexión: abierto desde Windows en {{distro}}",
       "driveTitle": "Sin conexión: abierto a través de {{distro}}",
       "why": "Orca ya no abre proyectos de WSL desde Windows. Mueve este proyecto al host {{distro}} para seguir usándolo, o quítalo de Orca. Tus archivos se quedan donde están.",
