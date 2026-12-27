@@ -66,7 +66,7 @@ function getWorktreeVisibilityMenuLabel(
 
 export function RepoHeaderProjectActionsMenuContent({
   repo,
-  projectKey = `repo:${repo.id}`,
+  projectKey,
   iconRepo = repo,
   hostRepos,
   label,
@@ -115,7 +115,7 @@ export function RepoHeaderProjectActionsMenuContent({
         <Shapes className="size-3.5" />
         {t('auto.components.sidebar.WorktreeList.e82d3589a1', 'Change Project Icon')}
       </DropdownMenuItem>
-      <ProjectStatusMenu projectKey={projectKey} />
+      <ProjectStatusMenu projectKey={projectKey ?? `repo:${repo.id}`} />
       {isGitRepoKind(repo) ? (
         <DropdownMenuItem onSelect={() => actions.onOpenWorktreeVisibility(repo)}>
           <Eye className="size-3.5" />

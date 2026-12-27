@@ -52,9 +52,8 @@ export function SidebarWorktreeStatus({
       }
     } catch {
       toast.error(t('auto.store.slices.worktrees.a17f4d2e93', 'Could not update this workspace.'))
-    } finally {
-      setSaving(false)
     }
+    setSaving(false)
   }
 
   return (
