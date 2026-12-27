@@ -1,5 +1,5 @@
 import { dropReaderlessRunQuestions } from '../../../../orchestration/db/questions/readerless-run-questions'
-import { runMailboxHasNoReader } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
+import { runHasNoQuestionReader } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { deletedCoordinatorChat } from './deleted-coordinator-chat'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -185,8 +185,7 @@ export const ORCHESTRATION_ASK_METHODS = [
         const noReader =
           !workingDispatch &&
           to === `run:${run.id}` &&
-          !runtime.hasMessageWaiterFor(to, 'question') &&
-          runMailboxHasNoReader(db, run)
+          runHasNoQuestionReader(db, run, runtime.hasMessageWaiterFor(to, 'question'))
         const created = noReader
           ? null
           : db.questions.createQuestion({
@@ -198,11 +197,12 @@ export const ORCHESTRATION_ASK_METHODS = [
               to
             })
         // Even a refused ask may be the first to discover that earlier questions lost their reader.
-        dropReaderlessRunQuestions(db, run.id, deletedCoordinatorChat(run))
+        const reconciled = dropReaderlessRunQuestions(db, run.id, deletedCoordinatorChat(run))
         if (!created) {
           throw new OrchestrationError(
             'recipient_unreachable',
-            `No coordinator can read your question in Run ${run.id}. No question was sent. If another agent sent you more work, ask it with orca orchestration reply --id <message_id> --body '<question>' using that message's ID.`
+            `No coordinator can read your question in Run ${run.id}. No question was sent. If another agent sent you more work, ask it with orca orchestration reply --id <message_id> --body '<question>' using that message's ID.`,
+            reconciled ? undefined : { effectsApplied: false }
           )
         }
         question = created.question

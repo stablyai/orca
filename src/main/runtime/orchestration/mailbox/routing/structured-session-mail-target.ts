@@ -95,9 +95,14 @@ function isReleasedStructuredWorker(
 }
 
 /** A released worker may still coordinate through its chat. Only a known absence rules out delivery. */
-export function runMailboxHasNoReader(db: OrchestrationDb, run: RunRow): boolean {
+export function runHasNoQuestionReader(
+  db: OrchestrationDb,
+  run: RunRow,
+  hasWaiter: boolean
+): boolean {
   const handle = run.coordinator_handle
   if (
+    hasWaiter ||
     run.home_database === 'remote' ||
     (handle ? !isReleasedStructuredWorker(handle, db) : run.coordinator_pane_key !== null)
   ) {

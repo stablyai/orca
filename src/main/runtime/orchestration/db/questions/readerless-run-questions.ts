@@ -14,17 +14,18 @@ function readerless(run: RunRow, retiredChat?: string): boolean {
 }
 
 /** Worker asks in a Run no one reads are dropped as a take, left unread so a later coordinator can
- *  still answer them; the question reconciler tells their workers. */
+ *  still answer them; the question reconciler tells their workers. Returns whether any
+ *  questions were passed to the reconciler. */
 export function dropReaderlessRunQuestions(
   db: OrchestrationDb,
   runId: string,
   retiredChat?: string
-): void {
+): boolean {
   const run = db.runs.getRun(runId)
   if (!run || !readerless(run, retiredChat)) {
-    return
+    return false
   }
-  noteRunQuestionTakers(db, runId)
+  const notified = noteRunQuestionTakers(db, runId)
   const ids = db.db
     .prepare(
       `SELECT q.message_id FROM question_threads q JOIN messages m ON m.id = q.message_id
@@ -39,4 +40,5 @@ export function dropReaderlessRunQuestions(
   if (ids.length > 0) {
     stampQuestionTakes(db, ids, { kind: 'dropped', why: 'no-reader' })
   }
+  return notified || ids.length > 0
 }
