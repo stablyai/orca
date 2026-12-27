@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Check } from 'lucide-react-native'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -16,6 +16,8 @@ export type OrcaHookTrustPrompt = {
   previouslyApproved: boolean
   /** Same-id repos on several hosts: approvals stay per version and Always trust can't cover them. */
   versionOnly: boolean
+  /** It differs from the version this delete was approved with. */
+  changed?: boolean
   /** A folder owner's archive runs in the folder every workspace shares; null when the host can't name it. */
   sharedFolder?: string | null
   /** The workspace exists but its create skipped this branch's setup, which differs from what was approved. */
@@ -34,6 +36,8 @@ type Props = {
   onAlwaysTrust: () => void
   onDontRun: () => void
   onClose: () => void
+  /** True as soon as a close starts, before its animation. */
+  onDismissChange?: (dismissing: boolean) => void
 }
 
 // Prompt before untrusted repo-owned orca.yaml setup or archive runs; caller retains async persistence and the action.
@@ -47,7 +51,8 @@ export function OrcaHookTrustDrawer({
   onRunOnce,
   onAlwaysTrust,
   onDontRun,
-  onClose
+  onClose,
+  onDismissChange
 }: Props) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -56,7 +61,14 @@ export function OrcaHookTrustDrawer({
   // Repo-wide trust is ignored for a repo id on several hosts, so only per-version approval is offered.
   const repoWideTrust = allowAlwaysTrust && prompt?.versionOnly !== true
   return (
-    <BottomDrawer visible={visible && prompt != null} onClose={onClose} zIndex={zIndex}>
+    <BottomDrawer
+      visible={visible && prompt != null}
+      onClose={onClose}
+      onDismissChange={onDismissChange}
+      zIndex={zIndex}
+      // A changed script is read from its top, not from where the last one was scrolled to.
+      scrollResetKey={prompt?.contentHash}
+    >
       {prompt && copy ? (
         <View>
           <View style={styles.trustHeader}>
@@ -79,7 +91,7 @@ export function OrcaHookTrustDrawer({
             </Text>
           ) : null}
 
-          <View style={styles.trustActionGroup}>
+          <View style={[styles.trustActionGroup, busy && styles.trustActionsBusy]}>
             {repoWideTrust ? (
               <>
                 <Pressable
@@ -147,7 +159,7 @@ function hookTrustCopy(
   prompt: OrcaHookTrustPrompt
 ): { title: string; description: string; scriptLabel: string } {
   const repoName = { repoName: prompt.repoName }
-  const changed = prompt.versionOnly && prompt.previouslyApproved
+  const changed = prompt.changed || (prompt.versionOnly && prompt.previouslyApproved)
   if (prompt.review === 'created-branch') {
     return {
       title: t(
@@ -216,6 +228,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   trustHeader: {
     paddingHorizontal: spacing.xs,
     marginBottom: spacing.md
+  },
+  trustActionsBusy: {
+    opacity: feedback.disabledOpacity
   },
   trustScriptBox: {
     backgroundColor: colors.sheetGroup,
