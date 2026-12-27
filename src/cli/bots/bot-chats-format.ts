@@ -1,10 +1,11 @@
 // `orca bot chats` as text: each chat's id first (all `--chat` takes), then its title, when it was
 // last active, and its last exchange, as `orca worktree ps` shows an agent's.
+import { BOT_HOME_NAME } from '#shared/bots/chats/bot-home-of'
 import {
   BOT_CHAT_ID_PREFIX,
   type BotChatCloseOutcome,
   type BotChatRow
-} from '../../shared/bots/bot-chat-row'
+} from '../../shared/bots/chats/bot-chat-row'
 import { botAddressArgument } from '../../shared/bot-roster'
 import { quotePosixDoubleQuotedUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
 import { ago, oneLine } from '../workspaces/worktree-ps-format'
@@ -19,7 +20,7 @@ function formatChat(chat: BotChatRow, address: string, now: number): string {
   const name = chat.closed
     ? `earlier chat, closed (takes no mail)${title ? `  ${JSON.stringify(title)}` : ''}`
     : ownerHome
-      ? 'Home Chat'
+      ? `Home Chat${title && title !== BOT_HOME_NAME ? `  ${JSON.stringify(title)}` : ''}`
       : title
         ? JSON.stringify(title)
         : '(untitled)'
@@ -38,7 +39,11 @@ function formatChat(chat: BotChatRow, address: string, now: number): string {
   ].join('\n')
 }
 
-export function formatBotChats(result: BotChatsResult, now = Date.now()): string {
+export function formatBotChats(
+  result: BotChatsResult,
+  serverFlag?: string,
+  now = Date.now()
+): string {
   if (result.chats.length === 0) {
     return `${result.bot} has no chat that takes mail.`
   }
@@ -47,6 +52,7 @@ export function formatBotChats(result: BotChatsResult, now = Date.now()): string
     ...result.chats.map((chat) => formatChat(chat, address, now)),
     [
       "Titles only help match your owner's words; if more than one chat fits, ask them which.",
+      `Read a transcript: orca agent read <id>${serverFlag ? ` ${serverFlag}` : ''}; pass what follows chat:, an Orca ID, not a provider session ID.`,
       `Ask one: orca orchestration send --to ${address} --chat <id> --type question|handoff --subject '<text>'`
     ].join('\n')
   ].join('\n\n')

@@ -251,12 +251,18 @@ export function CreateFromPicker({
               <CommandList id={listId} className="max-h-72">
                 {refusedWslDistro ? (
                   <div className="flex items-center justify-between gap-2 border-b border-border px-2 py-1.5 text-xs text-muted-foreground">
-                    <span className="min-w-0 truncate">
-                      {t(
-                        'repoBaseRefPicker.wslDistroStopped',
-                        "WSL distro '{{distro}}' is not running.",
-                        { distro: refusedWslDistro }
-                      )}
+                    <span className="min-w-0 break-words">
+                      {refusedWslDistro.state === 'stopped'
+                        ? t(
+                            'repoBaseRefPicker.wslDistroStopped',
+                            "WSL distro '{{distro}}' is not running.",
+                            { distro: refusedWslDistro.distro }
+                          )
+                        : t(
+                            'auto.components.sidebar.RepoScanUnavailableIndicator.wslUnverifiableTitle',
+                            "Couldn't confirm WSL distro {{value0}} is running",
+                            { value0: refusedWslDistro.distro }
+                          )}
                     </span>
                     <Button
                       type="button"
@@ -266,7 +272,9 @@ export function CreateFromPicker({
                       onClick={retryStartingWslDistro}
                     >
                       <RotateCw className="size-3" />
-                      {t('repoBaseRefPicker.startAndRetry', 'Start and retry')}
+                      {refusedWslDistro.state === 'stopped'
+                        ? t('repoBaseRefPicker.startAndRetry', 'Start and retry')
+                        : t('common.retry', 'Retry')}
                     </Button>
                   </div>
                 ) : null}

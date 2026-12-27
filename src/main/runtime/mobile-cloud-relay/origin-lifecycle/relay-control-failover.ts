@@ -1,7 +1,8 @@
 import type { RelayControlClient } from '../control-channel/relay-control-client'
 import type { RelayHostHelloAckMessage } from '../control-channel/relay-control-protocol'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
-// Client two-path failover (docs: client-two-path, option A). Inert unless the director answered
+// Client two-path failover. Inert unless the director answered
 // alternateCellUrls: only then does a primary-path control arm the stall detector that calls start().
 
 // A path outage (an anycast event) stalls every host on it at once; 0-3s spreads their resumes.
@@ -129,7 +130,7 @@ export class RelayControlFailover {
         this.host.promote(opened, dialUrl, stalled)
         return dialUrl
       } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error)
+        const reason = errorMessage(error)
         console.warn(`[relay] control failover attempt failed to=${dialUrl} error=${reason}`)
       }
     }

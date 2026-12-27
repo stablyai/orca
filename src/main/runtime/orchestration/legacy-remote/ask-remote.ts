@@ -31,7 +31,7 @@ export async function askRemoteRunHome(args: {
     dispatchId: args.dispatchId,
     from: args.from,
     workerState: args.workerState,
-    processCurrent: db.isRemoteAttachmentProcessCurrent({
+    processCurrent: db.remoteAuthority.isRemoteAttachmentProcessCurrent({
       dispatchId: args.dispatchId,
       paneKey: args.paneKey,
       processIncarnation: args.processIncarnation()
@@ -44,7 +44,7 @@ export async function askRemoteRunHome(args: {
       .filter(Boolean) ?? []
   const resume = args.params.resume
   if (resume) {
-    const existing = db.getRemoteQuestion(resume)
+    const existing = db.remoteQuestions.getRemoteQuestion(resume)
     if (!existing || existing.dispatch_id !== args.dispatchId) {
       throw new OrchestrationError(
         'question_not_found',
@@ -54,7 +54,7 @@ export async function askRemoteRunHome(args: {
   }
   const questionId =
     resume ??
-    db.enqueueFederationRelay({
+    db.relayQueue.enqueueFederationRelay({
       dispatchId: args.dispatchId,
       direction: 'to_home',
       kind: 'question',
@@ -80,7 +80,7 @@ export async function askRemoteRunHome(args: {
   return waitForQuestionAnswer({
     runtime: args.runtime,
     questionId,
-    readQuestion: () => db.getRemoteQuestion(questionId),
+    readQuestion: () => db.remoteQuestions.getRemoteQuestion(questionId),
     closedMessage: `Question ${questionId} closed because its remote Dispatch is inactive.`,
     timeoutMs,
     signal: args.signal,

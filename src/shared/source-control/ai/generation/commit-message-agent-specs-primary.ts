@@ -48,6 +48,7 @@ export function buildPrimaryCommitMessageAgentSpecs({
         legacyToolPolicy,
         omitSessionPersistence,
         toolFree,
+        systemPrompt,
         userArgs
       }) => [
         '-p',
@@ -56,6 +57,7 @@ export function buildPrimaryCommitMessageAgentSpecs({
         'text',
         '--model',
         model,
+        ...(systemPrompt ? ['--system-prompt-file', '{system-prompt-file}'] : []),
         ...claudeTextGenerationToolArgs({ strictMcp, legacyToolPolicy, toolFree }),
         ...(thinkingLevel ? ['--effort', thinkingLevel] : []),
         ...claudeBackgroundArgs(strictMcp, userArgs)

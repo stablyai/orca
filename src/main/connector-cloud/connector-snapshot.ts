@@ -23,7 +23,10 @@ export const wirePrompt = (prompt: ConnectorPrompt): ConnectorPrompt => {
     : {
         ...prompt,
         promptId,
-        options: prompt.options.map((option) => ({ ...option, id: connectorWireId(option.id) }))
+        options: prompt.options.map(({ own: _own, ...option }) => ({
+          ...option,
+          id: connectorWireId(option.id)
+        }))
       }
 }
 
@@ -145,7 +148,7 @@ const CLOSING_FENCE_ROOM = '\n```'
  *  block closes only on a fence of its own character, at least as long, with nothing after it. */
 function openFence(text: string): string {
   let open: string | null = null
-  for (const line of text.split('\n')) {
+  for (const line of text.split(/\r?\n/)) {
     const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
     if (!fence) {
       continue

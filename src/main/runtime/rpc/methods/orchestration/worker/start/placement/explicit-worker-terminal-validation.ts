@@ -194,14 +194,16 @@ export async function assertExplicitWorkerTerminalUsable(args: {
 export async function explicitWorkerWorkspace(
   runtime: Pick<OrcaRuntimeService, 'showTerminal' | 'ensureStructuredAgentSessionHost'>,
   db: OrchestrationDb,
-  terminal: OrchestrationParty | '' | undefined
+  terminal: OrchestrationParty | '' | undefined,
+  origin: string | undefined
 ): Promise<string> {
   if (!terminal) {
     return 'current'
   }
   const chat = chatAssigneeOf(terminal)
   const workspaceId = chat
-    ? (await admitChatAssignee(runtime, chat, db)).location.workspaceId
+    ? (await admitChatAssignee(runtime, chat, db, { terminal: terminal.address, origin })).location
+        .workspaceId
     : (
         await refuseUnmatchedWorkerSelector({ flag: '--terminal', value: terminal.address }, () =>
           runtime.showTerminal(terminal.address)
@@ -215,6 +217,7 @@ export async function assertExplicitWorkerUsable(args: {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   terminal: OrchestrationParty
+  origin: string | undefined
   from: string
   coordinator: OrchestrationCallerIdentity | null
   resolvedWorktreeId: string | undefined
@@ -230,6 +233,8 @@ async function assertExplicitWorkerChatUsable(args: {
   runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>
   db: OrchestrationDb
   chat: OrcaSessionId
+  terminal: OrchestrationParty
+  origin: string | undefined
   coordinator: OrchestrationCallerIdentity | null
   resolvedWorktreeId: string | undefined
 }): Promise<void> {
@@ -238,7 +243,10 @@ async function assertExplicitWorkerChatUsable(args: {
     coordinatorSessionId: args.coordinator?.orcaSessionId,
     remedy: 'Pass --terminal for a different agent, or omit it so worker-start creates one.'
   })
-  const session = await admitChatAssignee(args.runtime, args.chat, args.db)
+  const session = await admitChatAssignee(args.runtime, args.chat, args.db, {
+    terminal: args.terminal.address,
+    origin: args.origin
+  })
   if (session.location.workspaceId !== args.resolvedWorktreeId) {
     const chatAddress = formatOrcaSessionAddress(args.chat)
     throw buildExplicitWorktreeMismatchError({

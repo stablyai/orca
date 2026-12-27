@@ -1,0 +1,138 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
+import { WSL_MOVE_TEXT_NOT_KEPT_DETAIL } from '#shared/wsl-move/wsl-move-driver-types'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
+import type { WslMovePresence } from './wsl-move-orchestrator-ports'
+import { wslMoveKeepsFailing } from './wsl-move-orchestrator-failing'
+import { blocker, fakePorts, ready, type Fake } from './wsl-move-orchestrator.test-support'
+
+const MIN = 60_000
+
+describe('a move whose preview keeps failing', () => {
+  let ports: Fake
+  let orchestrator: WslMoveOrchestrator
+
+  const reports = () =>
+    vi
+      .mocked(ports.track)
+      .mock.calls.filter(([, , , event]) => event?.kind === 'backoff-over-a-day')
+
+  beforeEach(() => {
+    ports = fakePorts({ presence: () => 'away' })
+    orchestrator = new WslMoveOrchestrator(ports)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+  afterEach(async () => {
+    await orchestrator.whenIdle()
+    orchestrator.dispose()
+    vi.restoreAllMocks()
+  })
+
+  it('is reported once after a day, and again after it recovers', async () => {
+    const failFor = async (hours: number) => {
+      for (let step = 0; step < hours * 12; step++) {
+        await ports.advance(5 * MIN)
+      }
+    }
+    vi.mocked(ports.preview).mockRejectedValue(new Error('broken'))
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await failFor(23)
+    expect(reports()).toHaveLength(0)
+    await failFor(72)
+    expect(reports()).toHaveLength(1)
+    vi.mocked(ports.preview).mockResolvedValueOnce({
+      outcome: 'refused',
+      code: 'wsl_move_nothing_new'
+    })
+    await failFor(7)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await failFor(30)
+    expect(reports()).toHaveLength(2)
+  })
+
+  it('is reported with its reason, not when its notice is dismissed first', async () => {
+    const kept: WslMoveOrchestratorRecord = {
+      distro: 'Ubuntu',
+      state: { kind: 'backoff', nextAttemptAt: 60 * MIN, reason: 'broken', retries: 20 },
+      attempts: 0,
+      appVersion: '1.0.0',
+      updatedAt: 0,
+      answer: null,
+      notice: { kind: 'moved', migrationId: 'earlier' }
+    }
+    orchestrator.dispose()
+    ports.load = () => ({
+      kind: 'readable',
+      records: new Map([[wslMoveJournalKey(kept.distro), kept]]),
+      unknownKeys: new Set()
+    })
+    orchestrator = new WslMoveOrchestrator(ports)
+    const causes = () => reports().map(([, , cause]) => cause)
+
+    await orchestrator.userAction('Ubuntu', 'notice-seen')
+    expect(orchestrator.list()[0]?.notice).toBeUndefined()
+    expect(causes()).toEqual([])
+    vi.mocked(ports.preview).mockRejectedValue(new Error('broken'))
+    ports.clock.now = 60 * MIN
+    await orchestrator.trigger('Ubuntu', 'timer')
+    expect(causes()).toEqual([expect.objectContaining({ outcome: 'reset', detail: 'broken' })])
+  })
+
+  // Without it an offline project stays unusable: this backoff never parks.
+  it.each<[string, WslHostFailureReason, boolean]>([
+    ['counts as failing for good, across restarts of the backoff', 'node_download', true],
+    ['never does while the distro is stopped', 'distro_stopped', false]
+  ])('%s', async (_name, reason, failsForGood) => {
+    vi.mocked(ports.prepareHost).mockResolvedValue({ failed: reason, setupError: 'broken' })
+    vi.mocked(ports.isHostReady).mockReturnValue(false)
+    const keepsFailing = () => orchestrator.list().some(wslMoveKeepsFailing)
+    for (const wait of [0, 5 * MIN, 30 * MIN]) {
+      await ports.advance(wait)
+      await orchestrator.trigger('Ubuntu', 'project-opened')
+    }
+    expect(keepsFailing()).toBe(false)
+    await ports.advance(120 * MIN)
+    await orchestrator.trigger('Ubuntu', 'project-opened')
+    expect(keepsFailing()).toBe(failsForGood)
+  })
+
+  it('never does for unsaved text, also when the user is back as it could move', async () => {
+    vi.mocked(ports.preview).mockResolvedValue({
+      outcome: 'refused',
+      code: 'wsl_move_scope_changed',
+      detail: WSL_MOVE_TEXT_NOT_KEPT_DETAIL
+    })
+    await orchestrator.trigger('Ubuntu', 'connect')
+    for (let hour = 0; hour < 9; hour++) {
+      await ports.advance(60 * MIN)
+    }
+    const waiting = orchestrator.list()[0]?.state
+    expect(waiting?.kind === 'backoff' && waiting.retries).toBeGreaterThanOrEqual(4)
+    let presence: WslMovePresence = 'away'
+    ports.presence = () => presence
+    vi.mocked(ports.preview).mockImplementation(async () => {
+      presence = 'active'
+      return ready('Ubuntu')
+    })
+    await ports.advance(6 * 60 * MIN)
+    expect(presence).toBe('active')
+    expect(orchestrator.list()[0]?.state.kind).toBe('backoff')
+    expect(orchestrator.list().some(wslMoveKeepsFailing)).toBe(false)
+  })
+
+  it('starts counting again once the host answered', async () => {
+    const lost = { failed: 'node_download' as const, setupError: 'broken' }
+    vi.mocked(ports.isHostReady).mockReturnValue(false)
+    vi.mocked(ports.preview).mockResolvedValue(ready('Ubuntu', [blocker]))
+    for (let week = 0; week < 5; week++) {
+      vi.mocked(ports.prepareHost).mockResolvedValueOnce(lost)
+      await orchestrator.trigger('Ubuntu', 'project-opened')
+      expect(orchestrator.list()[0]?.state.kind).toBe('backoff')
+      expect(orchestrator.list().some(wslMoveKeepsFailing)).toBe(false)
+      await ports.advance(7 * 24 * 60 * MIN)
+      expect(orchestrator.list()[0]?.state.kind).toBe('deferred')
+    }
+  })
+})

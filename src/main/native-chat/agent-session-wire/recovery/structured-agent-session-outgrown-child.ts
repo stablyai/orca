@@ -6,8 +6,9 @@ import type {
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { USER_MESSAGE_SOURCE } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import type { JournalWorkAnswer } from '../../agent-session-journal/journal-work-read'
+import { isAgentChildWorkKind } from '#shared/agent-status/child-work/agent-status-child-work-liveness'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
+import type { JournalWorkAnswer } from '../../agent-session-journal/current-work/journal-work-read'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import { unchangedStructuredAgentSessionChild } from '../termination/structured-agent-session-unchanged-child'
 import {
@@ -35,7 +36,11 @@ export function structuredAgentSessionChildOwesWakeUp(
   childWork: readonly AgentChildWorkView[] | undefined
 ): boolean {
   return (childWork ?? []).some(
-    (work) => work.settledAt !== undefined && (ended === undefined || work.settledAt > ended)
+    (work) =>
+      work.settledAt !== undefined &&
+      (ended === undefined || work.settledAt > ended) &&
+      // The lead gets no notice of a stopped command, only of a stopped agent.
+      (work.outcome !== 'cancelled' || isAgentChildWorkKind(work.kind))
   )
 }
 
@@ -142,6 +147,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
     launchAccountKey?: () => string | null
     keepChild?: boolean
+    accountReplaced?: (override?: 'spent') => void
     launchAuthRetired?: () => boolean
     launchAuthSwitched?: () => boolean
     launchToolsChanged?: () => Promise<boolean>
@@ -152,7 +158,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     requiresModelTransitionRestart?: (next: AgentJournalSubmission) => boolean
     permissionRequiresAcquisition?: (mode: AgentChatPermissionChoice) => boolean
     /** `onlyIf` is decided at the instant the child would be marked closing. */
-    stopAgent: (sessionId: string, onlyIf?: () => boolean) => Promise<void>
+    stopAgent: (sessionId: string, onlyIf?: () => boolean, onEvicted?: () => void) => Promise<void>
     logger: StructuredAgentSessionLogger
     /** An account switch, with no send to hand over: only the account the child launched under
      *  outgrows it. `committed` is false once the selection it was told of is pending or replaced;
@@ -205,7 +211,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
     await stopOutgrown(
       sessionId,
       deps,
-      () => unchanged() && !owes(work) && accountSwitch.committed()
+      () => unchanged() && !owes(work) && accountSwitch.committed(),
+      deps.accountReplaced
     )
     return session.child === child && accountSwitch.committed() ? 'deferred' : 'retired'
   }
@@ -276,7 +283,14 @@ export async function retireOutgrownStructuredAgentSessionChild(
   // Says why, so an agent replaced instead of changed live can be traced.
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
   // A wake-up or provider write after the work read is new work the stop must not cut.
-  await stopOutgrown(sessionId, deps, () => unchanged() && !owes())
+  await stopOutgrown(
+    sessionId,
+    deps,
+    () => unchanged() && !owes(),
+    reason === 'account' || switchedSpentAccount
+      ? () => deps.accountReplaced?.(reason === 'usage-limit' ? 'spent' : undefined)
+      : undefined
+  )
   return session.child === child ? 'deferred' : 'retired'
 }
 
@@ -286,9 +300,10 @@ function stopOutgrown(
     Parameters<typeof retireOutgrownStructuredAgentSessionChild>[2],
     'stopAgent' | 'logger'
   >,
-  onlyIf?: () => boolean
+  onlyIf?: () => boolean,
+  onEvicted?: () => void
 ): Promise<void> {
-  return deps.stopAgent(sessionId, onlyIf).catch((error: unknown) =>
+  return deps.stopAgent(sessionId, onlyIf, onEvicted).catch((error: unknown) =>
     deps.logger.warn('replacing an outgrown agent failed', {
       scope: 'outgrown-child',
       sessionId,

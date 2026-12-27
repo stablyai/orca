@@ -4,19 +4,19 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/BotConnectorRow'
-import { ConnectorPageBrowserPicker } from '@/components/bots/ConnectorPageBrowserPicker'
-import { AddBotToolDialog } from '@/components/bots/AddBotToolDialog'
-import { BotToolFinishSignIn } from '@/components/bots/BotToolFinishSignIn'
-import { BotToolKeyEntry, useBotToolKeyFix } from '@/components/bots/BotToolKeyEntry'
-import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/bot-tool-labels'
-import { botToolErrorMessage, removeBotTool } from '@/components/bots/bot-tools-client'
-import { useBotToolSignInAction } from '@/components/bots/bot-tool-sign-in-action'
-import { useBotTools } from '@/components/bots/bot-tool-checks'
-import { retryBotToolCheck } from '@/components/bots/bot-tools-revision'
+import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/connectors/BotConnectorRow'
+import { ConnectorPageBrowserPicker } from '@/components/bots/connectors/ConnectorPageBrowserPicker'
+import { AddBotToolDialog } from '@/components/bots/tools/AddBotToolDialog'
+import { BotToolFinishSignIn } from '@/components/bots/tools/BotToolFinishSignIn'
+import { BotToolKeyEntry, useBotToolKeyFix } from '@/components/bots/tools/BotToolKeyEntry'
+import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/tools/bot-tool-labels'
+import { botToolErrorMessage, removeBotTool } from '@/components/bots/tools/bot-tools-client'
+import { useBotToolSignInAction } from '@/components/bots/tools/bot-tool-sign-in-action'
+import { useBotTools } from '@/components/bots/tools/bot-tool-checks'
+import { retryBotToolCheck } from '@/lib/bots/settings/bot-tools-revision'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
-import { toolsLine } from '@/components/bots/bot-settings-row-states'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { toolsLine } from '@/components/bots/settings-view/bot-settings-row-states'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   botToolProblemOwnWords,
@@ -238,7 +238,7 @@ function InheritedToolsRow(props: {
           {props.tools.map((tool) => (
             <li
               key={`${tool.plugin ? 'plugin' : 'server'}:${tool.name}`}
-              className="flex h-7 items-center gap-2 text-sm"
+              className="flex min-h-7 items-center gap-2 text-sm"
             >
               {tool.plugin ? (
                 <span className="flex size-5 shrink-0 items-center justify-center rounded bg-muted">
@@ -290,7 +290,7 @@ function hostMcpLine(t: Translate, line: string | null, tools: BotTools): string
 export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const { view } = useBotTools(bot)
+  const { view, refreshing } = useBotTools(bot)
   // Held here, not in the tool's row: a rename or removal elsewhere drops the row mid-edit.
   const [editor, setEditor] = useState<{ name?: string; open: boolean }>({ open: false })
   const tools = view.status === 'ready' ? view.tools : null
@@ -308,9 +308,11 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
       <SettingsSubsectionHeader
         title={title}
         description={
-          tools?.hostMcpServers
-            ? hostMcpLine(t, toolsLine(tools, botAgentLabel(bot.agent), intlLocale), tools)
-            : toolsLine(tools, botAgentLabel(bot.agent), intlLocale)
+          refreshing && tools?.own.length === 0 && tools.inherited.length === 0
+            ? t('common.loading', 'Loading…')
+            : tools?.hostMcpServers && !refreshing
+              ? hostMcpLine(t, toolsLine(tools, botAgentLabel(bot.agent), intlLocale), tools)
+              : toolsLine(tools, botAgentLabel(bot.agent), intlLocale)
         }
       />
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-xs">
@@ -325,6 +327,7 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
             <BotHostMcpServersRow
               bot={bot}
               enabled={tools.hostMcpServers}
+              refreshing={refreshing}
               workspaceKey={tools.hostMcpWorkspaceKey ?? null}
             />
           ) : null}

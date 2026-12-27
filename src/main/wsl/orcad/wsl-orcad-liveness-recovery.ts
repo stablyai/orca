@@ -1,4 +1,4 @@
-/** C4 recovery uses bounded relaunch backoff, then census before publishing terminal verdicts. Recovery is never a user action, so it needs a confirmed-running distro and never boots one (E9). */
+/** Recovery uses bounded relaunch backoff, then census before publishing terminal verdicts. Recovery is never a user action, so it needs a confirmed-running distro and never boots one. */
 import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
 import { orcadLaunchBlockedCause } from '../../managed-server/activation/orcad-launch-blocked'
 import { wslConnectFailureStatus } from './wsl-orcad-connection-errors'
@@ -86,7 +86,7 @@ export async function recoverWslOrcad(
       return null
     }
     // Held from the running read through the census and arm: the census dials the listener after
-    // the reconnect's own fence ended, and a stop heard since the read must refuse it (E9).
+    // the reconnect's own fence ended, and a stop heard since the read must refuse it.
     const fence = openWslConnectStopFence(context.distro)
     holdBackgroundStopFence(context.distro, fence)
     // A dial `wsl --terminate` killed returns before its stop note: past one, prove the distro runs.

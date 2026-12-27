@@ -7,7 +7,7 @@ import {
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 
-const CHOICES: readonly NativeChatSendShortcut[] = ['enter', 'mod-enter']
+const CHOICES: readonly NativeChatSendShortcut[] = ['enter', 'mod-enter', 'shift-enter']
 
 export function NativeChatSendShortcutSetting({
   settings,

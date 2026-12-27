@@ -13,7 +13,8 @@ export type BrowserIdentityModeSnapshot =
     }
   | {
       state: 'corrupt' | 'future' | 'unreadable'
-      appliedMode: typeof DEFAULT_BROWSER_USER_AGENT_MODE
+      /** The default mode; on older hosts that was 'clean'. */
+      appliedMode: BrowserUserAgentMode
       configuredMode: null
       explicitSelection: null
       restartRequired: false

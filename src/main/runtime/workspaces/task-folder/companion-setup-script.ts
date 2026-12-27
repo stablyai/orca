@@ -264,7 +264,9 @@ function chainPosixSteps(
 function posixStepBody(script: string, body = script): string[] {
   const shebang = parseSetupScriptShebang(script)
   const options = shebang?.shellOptions ?? []
-  const commands: string[] = []
+  const commands = shebang?.envAssignments.length
+    ? [`export ${shebang.envAssignments.join(' ')}`]
+    : []
   if (shebang?.interpreter === 'bash' && options.length) {
     commands.push(`set ${options.join(' ')}`)
   } else {

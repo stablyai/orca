@@ -7,7 +7,7 @@ import type { RuntimeWorktreePsSummaryLookup } from './runtime-worktree-summary-
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ptyRecordHostId } from './runtime-worktree-ps-activity'
 
-/** A dropped relay loses contact with every host PTY at once; count unverifiable terminals so rows do not falsely report none (ssh-execution-boundary.md). */
+/** A dropped relay loses contact with every host PTY at once; count unverifiable terminals so rows do not falsely report none (docs/agents-md-refs/ssh-execution-boundary.md). */
 export function applyRuntimeWorktreePsUnverifiableTerminals(args: {
   countedPtyIds: ReadonlySet<string>
   leaves: Iterable<RuntimeLeafRecord>

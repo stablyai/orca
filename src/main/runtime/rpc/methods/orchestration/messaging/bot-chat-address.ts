@@ -5,20 +5,20 @@ import { quotePosixDoubleQuotedUnlessPlain } from '../../../../../../shared/shel
 import {
   terminalWorkerStartCommand,
   terminalWorkerTargetOfRef
-} from '../../../../../../shared/bots/bot-item-terminal-ref'
+} from '../../../../../../shared/bots/items/bot-item-terminal-ref'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
   parseOrcaSessionAddress,
   type OrcaSessionAddress
 } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
-import { botNotFound, isBotRequestPurpose } from '../../../../../bots/bot-request-policy'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
+import { botNotFound, isBotRequestPurpose } from '../../../../../bots/requests/bot-request-policy'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { Bot } from '../../../../../../shared/bot-types'
-import { resolveItem } from '../../bots-items-write-support'
-import { botChatMailReach, botChatTakingMail } from '../../bots-chats'
+import { resolveItem } from '../../bots/items/write-support'
+import { botChatMailReach, botChatTakingMail } from '../../bots/chats/chat-reach'
 import { mayReachBot, refuse } from './bot-recipient'
 import { sendToBot } from './bot-request-send'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'

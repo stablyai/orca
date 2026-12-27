@@ -4,7 +4,11 @@ import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrchestrationWorkerReadResult } from '../../../../../../shared/orchestration/workers/orchestration-worker-output'
-import { exposeDispatchContext } from './observation/dispatch-context-exposure'
+import { workerAbandonWarning } from './worker-abandon-warning'
+import {
+  exposeDispatchContext,
+  readDispatchSuccessor
+} from './observation/dispatch-context-exposure'
 import { contextOnlyAbandonWarning } from '../../../../orchestration/workers/lifecycle/context-only-dispatch-release'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
@@ -13,6 +17,7 @@ import {
   exposeWorker,
   inspectWorkerTerminal,
   projectFleetWorker,
+  readShownWorkerStatuses,
   showContextOnlyWorker
 } from './observation/worker-observation'
 import { resolvePinnedFederatedServer } from '../../../../orchestration/legacy-remote-home/pinned-federated-server'
@@ -43,18 +48,19 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     name: 'orchestration.workerShow',
     access: { kind: 'reads', targets: { dispatch: 'dispatch' } },
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerDispatchParams,
     handler: async (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
-      const dispatch = db.getDispatchContextById(params.dispatch)
-      let worker = db.getWorkerDispatch(params.dispatch)
+      const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
+      let worker = db.workerDispatches.getWorkerDispatch(params.dispatch)
       if (!dispatch) {
         throw new OrchestrationError(
           'dispatch_not_found',
           `Worker Dispatch ${params.dispatch} was not found.`
         )
       }
-      const federated = db.getFederatedDispatch(params.dispatch)
+      const federated = db.federatedDispatches.getFederatedDispatch(params.dispatch)
       if (federated) {
         return showFederatedWorker({
           runtime,
@@ -74,21 +80,26 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         worker.runtime_epoch &&
         worker.runtime_epoch !== runtime.getRuntimeId()
       ) {
-        worker = db.markWorkerStopUnknown(
+        worker = db.workerStops.markWorkerStopUnknown(
           params.dispatch,
           'The runtime restarted before worker-stop reached a terminal receipt.'
         )
       }
+      const successor = await readDispatchSuccessor(db, params.dispatch)
       const observation = await inspectWorkerTerminal(runtime, db, params.dispatch)
-      const resource = db.getWorkerTerminalResourceByOwner(params.dispatch)
+      const statuses = await readShownWorkerStatuses(runtime, db, params.dispatch)
+      // Both rows after the waits, so their states match.
+      const shownDispatch = db.dispatches.getDispatchContextById(params.dispatch) ?? dispatch
+      worker = db.workerDispatches.getWorkerDispatch(params.dispatch) ?? worker
+      const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(params.dispatch)
       return {
-        dispatch: exposeDispatchContext(dispatch),
+        dispatch: { ...exposeDispatchContext(shownDispatch), ...successor },
         worker: exposeWorker(worker),
-        ...projectWorkerShowCustody(runtime, db, params.dispatch, resource),
+        ...projectWorkerShowCustody(runtime, db, params.dispatch, resource, statuses),
         terminal: observation.exact ? observation.terminal : null,
         observation: exposeObservation(observation),
         autoReleaseAt: liveWorkerTerminalAutoReleaseAt(resource),
-        coordinatedFrom: db.getPeerRun(dispatch.run_id)?.home_label ?? null
+        coordinatedFrom: db.peerRuns.getPeerRun(dispatch.run_id)?.home_label ?? null
       }
     }
   }),
@@ -96,11 +107,12 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     name: 'orchestration.workerRead',
     access: { kind: 'reads', targets: { dispatch: 'dispatch' } },
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerReadParams,
     handler: async (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
-      const dispatch = db.getDispatchContextById(params.dispatch)
-      const worker = db.getWorkerDispatch(params.dispatch)
+      const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
+      const worker = db.workerDispatches.getWorkerDispatch(params.dispatch)
       // A start that never ran in a terminal has only its failure, on any host.
       if (worker?.state === 'failed' && !failedWorkerStartHasOutput(db, worker, dispatch)) {
         throw new OrchestrationError(
@@ -108,7 +120,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
           `Worker Dispatch ${params.dispatch} never started: ${worker.last_error ?? 'its start failed'}`
         )
       }
-      const federated = db.getFederatedDispatch(params.dispatch)
+      const federated = db.federatedDispatches.getFederatedDispatch(params.dispatch)
       if (federated) {
         const server = await resolvePinnedFederatedServer(runtime, federated)
         return readFederatedWorkerOutput({
@@ -130,13 +142,18 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       }
       // Two verdicts: status.liveness is the output source's, the projection is the agent's.
       const output = await readLocalWorkerOutput(runtime, params, dispatch, worker)
-      return { ...output, projection: projectFleetWorker(runtime, db, params.dispatch) }
+      const statuses = await readShownWorkerStatuses(runtime, db, params.dispatch)
+      return {
+        ...output,
+        projection: projectFleetWorker(runtime, db, params.dispatch, { statuses })
+      }
     }
   }),
   defineOrchestrationMethod({
     name: 'orchestration.workerAbandon',
     access: { kind: 'writes', targets: { dispatch: 'dispatch' } },
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerDispatchParams,
     handler: (params, { runtime, orchestrationCaller, orchestrationCompatibilityEvidence }) => {
       const db = runtime.getOrchestrationDb()
@@ -153,7 +170,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
           : null
       if (
         caller &&
-        db.isDispatchMessageSender({
+        db.dispatchLookup.isDispatchMessageSender({
           dispatchId: params.dispatch,
           handle: caller.handle,
           paneKey: caller.paneKey
@@ -165,7 +182,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
           { effectsApplied: false, dispatchId: params.dispatch }
         )
       }
-      const abandoned = db.abandonWorkerDispatch(
+      const abandoned = db.workerAbandonment.abandonWorkerDispatch(
         params.dispatch,
         runtime.getRuntimeId(),
         // Why: only a session caller is verified; terminal env could name anyone.
@@ -193,12 +210,19 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         // Only the worker's own Dispatch settles the worker; a side task's parked mail stays.
         releaseStructuredWorkerSession(
           sessionIdFromStructuredWorkerIncarnation(
-            db.getDispatchContextById(params.dispatch)?.process_incarnation
+            db.dispatches.getDispatchContextById(params.dispatch)?.process_incarnation
           ),
           runtime
         )
         runtime.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
       }
+      // A later worker may have taken over this terminal: never name it for closing then.
+      const agentMayRun =
+        abandoned.disposition === 'abandoned' ||
+        (abandoned.disposition === 'already_abandoned' &&
+          worker.agent_terminal_handle !== null &&
+          db.dispatchLookup.getLatestDispatchForTerminal(worker.agent_terminal_handle)?.id ===
+            params.dispatch)
       return {
         dispatchId: params.dispatch,
         state: worker.state,
@@ -206,10 +230,17 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         // Kept for --json readers: this attempt was no longer current, as main reported it.
         stale: abandoned.superseded || abandoned.disposition === 'already_settled',
         processAction: 'none',
-        warning:
-          abandoned.disposition === 'abandoned'
-            ? 'Possibly-live resources were retained; no process was stopped or deleted.'
-            : `The worker was already ${worker.state}; its terminal was left open and no process changed.`,
+        agentTerminalHandle: agentMayRun ? (worker.agent_terminal_handle ?? undefined) : undefined,
+        warning: agentMayRun
+          ? workerAbandonWarning({
+              dispatchId: params.dispatch,
+              agentHandle: worker.agent_terminal_handle,
+              environment:
+                orchestrationCaller?.kind === 'peer'
+                  ? '<its server>'
+                  : db.federatedDispatches.getFederatedDispatch(params.dispatch)?.environment_id
+            })
+          : `The worker was already ${worker.state}; its terminal was left open and no process changed.`,
         residualResources: JSON.parse(worker.residual_resources) as unknown[]
       }
     }
@@ -220,8 +251,8 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
 async function readLocalWorkerOutput(
   runtime: OrcaRuntimeService,
   params: z.infer<typeof WorkerReadParams>,
-  dispatch: NonNullable<ReturnType<OrchestrationDb['getDispatchContextById']>>,
-  worker: ReturnType<OrchestrationDb['getWorkerDispatch']>
+  dispatch: NonNullable<ReturnType<OrchestrationDb['dispatches']['getDispatchContextById']>>,
+  worker: ReturnType<OrchestrationDb['workerDispatches']['getWorkerDispatch']>
 ): Promise<OrchestrationWorkerReadResult> {
   const db = runtime.getOrchestrationDb()
   const terminalHandle = worker?.agent_terminal_handle ?? dispatch.assignee_handle
@@ -234,7 +265,7 @@ async function readLocalWorkerOutput(
   const { dispatch: dispatchId, source, cursor, limit } = params
   const workerState = worker?.state ?? 'unsupervised'
   const readCommon = { dispatchId, workerState, source, cursor, limit }
-  const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
+  const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
   if (resource && ['releasing', 'unknown', 'released'].includes(resource.release_state)) {
     return readReleasingOrReleasedWorkerOutput({ runtime, db, resource, ...readCommon })
   }

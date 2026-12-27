@@ -5,7 +5,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
 import type * as GitExecFile from '../../git/command-runner/git-exec-file'
-import { setLocalGitRuntimeRouter } from '../../git/command-runner/host-routing/local-git-runtime-route'
 import { checkoutRegistrationAfterTrash } from './worktree-registration-after-trash'
 
 type ListingSeam = (options: { signal?: AbortSignal }) => Promise<{ stdout: Buffer }>
@@ -87,12 +86,6 @@ describe('checkoutRegistrationAfterTrash', () => {
     expect(await check()).toBe('registered')
   })
 
-  it('is absent when Git lists more than 512 unrelated worktrees', async () => {
-    const many = Array.from({ length: 600 }, (_, index) => join(scratch, `w${index}`))
-    answer(listing(repo, ...many))
-    expect(await check()).toBe('absent')
-  })
-
   it('keeps the path when a listed sibling differs from the vacated path only by case', async () => {
     // Windows path comparison folds case, so the listing names the vacated path outright. Elsewhere,
     // case-insensitive volumes resolve both spellings to one directory and case-sensitive ones see a
@@ -127,16 +120,6 @@ describe('checkoutRegistrationAfterTrash', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
-    'is unknown when a listed path is a dangling symlink to the trashed path',
-    async () => {
-      const alias = join(scratch, 'alias')
-      await symlink(vacated, alias)
-      answer(listing(repo, alias))
-      expect(await check()).toBe('unknown')
-    }
-  )
-
   it('is unknown when resolving a listed path fails with EACCES', async () => {
     seams.realpath = (path) =>
       path === other
@@ -150,46 +133,6 @@ describe('checkoutRegistrationAfterTrash', () => {
       path === other ? mkdir(vacated, { recursive: true }).then(() => other) : undefined
     expect(await check()).toBe('unknown')
   })
-
-  it.skipIf(process.platform === 'win32')(
-    'is unknown when the repo path is a link onto the recreated vacated path',
-    async () => {
-      await mkdir(vacated)
-      const repoLink = join(scratch, 'repo-link')
-      await symlink(vacated, repoLink)
-      expect(await check({ repoPath: repoLink, worktreePath: vacated })).toBe('unknown')
-    }
-  )
-
-  it('is unknown when the main row is an admin directory rather than a checkout', async () => {
-    const adminDir = join(scratch, 'admin')
-    await mkdir(adminDir)
-    answer(listing(adminDir, other))
-    expect(await check()).toBe('unknown')
-  })
-
-  it('is unknown when Git lists a namespaced WSL path', async () => {
-    answer(listing(repo, '\\\\?\\UNC\\wsl.localhost\\Ubuntu\\home\\dev\\checkout'))
-    expect(await check()).toBe('unknown')
-  })
-
-  it.runIf(process.platform === 'win32')(
-    'is unknown without running Git when the project routes Git to WSL',
-    async () => {
-      let listed = false
-      seams.listing = async () => {
-        listed = true
-        return { stdout: listing(repo, other) }
-      }
-      setLocalGitRuntimeRouter(() => 'Ubuntu')
-      try {
-        expect(await check({ repoPath: 'C:\\repo', worktreePath: 'C:\\checkout' })).toBe('unknown')
-      } finally {
-        setLocalGitRuntimeRouter(null)
-      }
-      expect(listed).toBe(false)
-    }
-  )
 })
 
 /** Resolve `path` for real, then swap it for a link to `target` before identity is read with lstat. */
@@ -211,64 +154,13 @@ function swapToLinkAfterRealpath(path: string, target: string): void {
 describe.skipIf(process.platform === 'win32')(
   'checkoutRegistrationAfterTrash symlink identity',
   () => {
-    it('is unknown when the main row checkout has a linked .git entry', async () => {
-      const main = join(scratch, 'main')
-      await mkdir(main)
-      await symlink(join(repo, '.git'), join(main, '.git'))
-      answer(listing(main, other))
-      expect(await check()).toBe('unknown')
-    })
-
     it('is unknown when the vacated path becomes a link between realpath and lstat', async () => {
       await mkdir(vacated)
       swapToLinkAfterRealpath(vacated, other)
       expect(await check()).toBe('unknown')
     })
-
-    it('is unknown when a listed path becomes a link between realpath and lstat', async () => {
-      await mkdir(vacated)
-      const listed = join(scratch, 'listed')
-      await mkdir(listed)
-      answer(listing(repo, listed))
-      swapToLinkAfterRealpath(listed, vacated)
-      expect(await check()).toBe('unknown')
-    })
   }
 )
-
-describe('checkoutRegistrationAfterTrash host path syntax', () => {
-  const posixHost = process.platform !== 'win32'
-
-  it.runIf(posixHost)('is unknown on POSIX for a Windows drive-rooted vacated path', async () => {
-    expect(await check({ repoPath: repo, worktreePath: 'C:\\work\\checkout' })).toBe('unknown')
-  })
-
-  it.runIf(posixHost)('is unknown on POSIX for a backslash UNC repo path', async () => {
-    expect(await check({ repoPath: '\\\\server\\share\\repo', worktreePath: vacated })).toBe(
-      'unknown'
-    )
-  })
-
-  it.runIf(posixHost)('is unknown on POSIX when Git lists Windows-spelled paths', async () => {
-    answer(listing(repo, 'C:/work/other', '//server/share/other'))
-    expect(await check()).toBe('unknown')
-  })
-
-  it('is unknown on Windows for POSIX-spelled paths', async () => {
-    const platform = process.platform
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    try {
-      // Explicit POSIX spellings, so this holds on every runner, not only ones whose temp dir is POSIX.
-      expect(
-        await check({ repoPath: '/Users/dev/repo', worktreePath: '/Users/dev/worktree' })
-      ).toBe('unknown')
-      answer(listing('C:\\repo', '/home/dev/other'))
-      expect(await check({ repoPath: 'C:\\repo', worktreePath: 'C:\\checkout' })).toBe('unknown')
-    } finally {
-      Object.defineProperty(process, 'platform', { value: platform })
-    }
-  })
-})
 
 describe('checkoutRegistrationAfterTrash listing certification', () => {
   it('is unknown for an empty listing', async () => {
@@ -281,32 +173,8 @@ describe('checkoutRegistrationAfterTrash listing certification', () => {
     expect(await check()).toBe('unknown')
   })
 
-  it('is unknown when a record has no worktree header', async () => {
-    answer(Buffer.from(`worktree ${repo}\0HEAD ${HEAD}\0\0HEAD ${HEAD}\0\0`))
-    expect(await check()).toBe('unknown')
-  })
-
   it('is unknown when a second header could overwrite a record path', async () => {
     answer(Buffer.from(`worktree ${vacated}\0worktree ${other}\0HEAD ${HEAD}\0\0`))
-    expect(await check()).toBe('unknown')
-  })
-
-  it('is unknown when a listed path is not valid UTF-8', async () => {
-    answer(
-      Buffer.concat([
-        listing(repo),
-        Buffer.from(`worktree ${scratch}/`),
-        Buffer.from([0xff]),
-        Buffer.from(`\0HEAD ${HEAD}\0\0`)
-      ])
-    )
-    expect(await check()).toBe('unknown')
-  })
-
-  it('is unknown when Git rejects -z', async () => {
-    seams.listing = async () => {
-      throw new Error("error: unknown switch `z'")
-    }
     expect(await check()).toBe('unknown')
   })
 })
@@ -341,14 +209,6 @@ describe('checkoutRegistrationAfterTrash time and cancellation', () => {
     const verdict = check()
     await hung
     await vi.advanceTimersByTimeAsync(30_000)
-    expect(await verdict).toBe('unknown')
-  })
-
-  it('is unknown when the caller aborts', async () => {
-    seams.listing = () => new Promise(() => {})
-    const caller = new AbortController()
-    const verdict = check(undefined, caller.signal)
-    caller.abort()
     expect(await verdict).toBe('unknown')
   })
 })

@@ -22,6 +22,8 @@ export type SettingsFileMistake = { line: number; repeatedKey?: string }
 
 export type SettingsFileStatus = {
   path: string
+  /** `path` with the host's actual home directory collapsed to `~`. */
+  displayPath?: string
   /** `missing` is normal: nothing differs from the defaults yet. */
   state: 'ok' | 'missing' | 'unreadable'
   /** The system's reason the file could not be read. */

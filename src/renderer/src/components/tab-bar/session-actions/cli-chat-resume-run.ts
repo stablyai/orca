@@ -6,6 +6,7 @@ import {
   withoutJoiningLaunchHolder,
   type LaunchHeld
 } from './cli-chat-resume-close-admission'
+import { siblingPaneHasUnsettledWorkerDispatch } from '@/lib/agent-session/resume/history/cli-chat-resume-worker-guard'
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 
@@ -18,6 +19,7 @@ import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/sessi
 import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
 import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { cliChatResumeTabColor, nameChatAfterCliConversation } from './cli-chat-resume-identity'
 import {
   isCliChatResumePaneSettling,
   isCliChatResumeSourceCurrent,
@@ -30,25 +32,21 @@ import {
   reportCliChatResumeFailureInChat,
   reportCliChatResumeTerminalChanged
 } from './cli-chat-resume-feedback'
-import { adoptingAgentOnHost } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-resume-in-chat-launch'
+import { adoptingAgentOnHost } from '@/lib/agent-session/resume/history/ai-vault-session-resume-in-chat-launch'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 const pending = new Map<string, { controller: AbortController; source: CliChatResumeSource }>()
-const listeners = new Set<() => void>()
-const changed = () => listeners.forEach((listener) => listener())
+const listeners = createListenerSet()
 const keyFor = (source: CliChatResumeSource) =>
   [
     source.executionHostId,
     CLI_CONVERSATION_ADOPTING_AGENTS[source.agent],
     source.providerSessionId
   ].join('\0')
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
 
 export function useCliChatResumePending(source: CliChatResumeSource | null): boolean {
   return useSyncExternalStore(
-    subscribe,
+    listeners.subscribe,
     () => !!source && (pending.has(keyFor(source)) || isCliChatResumePaneSettling(source)),
     () => false
   )
@@ -63,19 +61,21 @@ export async function runCliChatResume(
     return
   }
   const surfaceAddress = captureStructuredLaunchSurfaceAddress(source.workspaceId)
-  const settled = await settleCliChatResumeSource(source, changed)
+  const settled = await settleCliChatResumeSource(source, listeners.notify)
   if (!settled) {
-    changed()
+    listeners.notify()
     return
   }
   source = settled
   key = keyFor(source)
   const target = structuredAgentSessionTargetForHost(source.executionHostId)
   if (pending.has(key) || source.hostUpdateRequired || !target) {
-    changed()
+    listeners.notify()
     return
   }
   const controller = new AbortController()
+  // Set once continuing is admitted as a close of the whole tab, sibling panes included.
+  let closesTab = false
   let closing = false
   let closed = false
   // The chat that replaces a closing terminal opens first; closing it before the terminal goes cancels.
@@ -101,20 +101,23 @@ export async function runCliChatResume(
     if (closing) {
       return true
     }
+    if (closesTab && siblingPaneHasUnsettledWorkerDispatch(useAppStore.getState(), source)) {
+      return false
+    }
     return !chatClosed() && isCliChatResumeSourceCurrent(source)
   }
   if (!isCurrent()) {
-    changed()
+    listeners.notify()
     return
   }
   const release = () => {
     if (pending.get(key)?.controller === controller) {
       pending.delete(key)
-      changed()
+      listeners.notify()
     }
   }
   pending.set(key, { controller, source })
-  changed()
+  listeners.notify()
   const stopSource = useAppStore.subscribe(() => {
     if (!isCurrent()) {
       controller.abort()
@@ -167,6 +170,7 @@ export async function runCliChatResume(
       return
     }
     const closes = close === 'close' || close === 'ask'
+    closesTab = closes
     const verdict = adoptAgentSessionLaunchVerdict({
       route: 'structured-native-chat',
       requestId: createNonSecureContextUuid(),
@@ -233,6 +237,7 @@ export async function runCliChatResume(
     if (!launch) {
       return
     }
+    const tabColor = cliChatResumeTabColor(source)
     if (chatTabId) {
       if (!isCurrent()) {
         return
@@ -273,6 +278,13 @@ export async function runCliChatResume(
     }
     // A chat that ended before its tab opened has no terminal to close; its failure is said here.
     const result = await waitForPromiseWithSignal(launch.settlement, controller.signal)
+    if (result.kind === 'structured') {
+      if (chatTabId && tabColor && !chatClosed()) {
+        useAppStore.getState().setTabColor(chatTabId, tabColor, { recordInteraction: false })
+      }
+      await nameChatAfterCliConversation(source, target, result.sessionId)
+      return
+    }
     if (result.kind !== 'failed' || chatClosed()) {
       return
     }

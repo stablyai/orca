@@ -10,7 +10,7 @@ import { mapIssueWorkItem } from '../map/work-item'
 import { restIssueActor } from '../map/issue-actor'
 import type { MainWorkItem } from '../map/work-item-field-coercion'
 import { buildWorkItemListRequest, type WorkItemRestGate } from './work-item-list-request'
-import { buildSearchQueryString } from './work-item-search-query'
+import { buildWorkItemSearch } from './work-item-search-query'
 import { searchWorkItemPage, usesGraphqlWorkItemSearch } from './work-item-search-page'
 
 type Actor = { __typename?: string; login: string; avatarUrl?: string }
@@ -54,8 +54,14 @@ export async function listIssueWorkItemPage(args: {
     : args.options
   if (preferGraphql) {
     try {
+      const { search, advanced } = buildWorkItemSearch(args.ownerRepo, {
+        ...args.query,
+        scope: 'issue'
+      })
       const nodes = await searchWorkItemPage<IssueNode>({
-        search: buildSearchQueryString(args.ownerRepo, { ...args.query, scope: 'issue' }),
+        search,
+        repository: args.ownerRepo,
+        searchType: advanced ? 'ISSUE_ADVANCED' : 'ISSUE',
         nodeSelection: ISSUE_NODE_SELECTION,
         limit: args.limit,
         page: args.page,
@@ -112,7 +118,11 @@ export async function listIssueWorkItemPage(args: {
       }
       return items
     } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') {
+      if (
+        error instanceof Error &&
+        // REST search reports a hidden repository only as a bare 422, so keep this clearer error.
+        (error.name === 'AbortError' || error.message.includes('Could not resolve to a Repository'))
+      ) {
         throw error
       }
       // REST retains exact search semantics when GraphQL is unavailable for this credential.

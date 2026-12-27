@@ -2,8 +2,8 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
 import { resolveWorktreeIncludePaths } from '../../../git/worktrees/content-paths/worktree-include-file'
-import { formatWorktreeIncludeCopyWarning } from '../../../ipc/worktrees/linked-paths/worktree-include-copy-budget'
-import { createWorktreeCopiedPaths } from '../../../ipc/worktrees/linked-paths/worktree-symlinks'
+import { formatWorktreeIncludeCopyWarning } from '../../../workspaces/linked-paths/worktree-include-copy-budget'
+import { createWorktreeCopiedPaths } from '../../../workspaces/linked-paths/worktree-symlinks'
 
 export async function readWorktreeIncludeFromOrcaYaml(
   repoPath: string
@@ -18,7 +18,7 @@ export async function readWorktreeIncludeFromOrcaYaml(
 
 function isPathInsideRoot(rootDir: string, candidatePath: string): boolean {
   const rel = path.relative(rootDir, candidatePath)
-  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
 }
 
 /** Copy untracked files listed in `worktree.include` into a newly created worktree.

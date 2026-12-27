@@ -37,15 +37,16 @@ export function useSourceControlCreatePrIntentFlows(
     setGitBranchCompareResult,
     setGitStatus,
     setHostedReviewCreationState,
-    setIsExecutingBulk,
+    bulkOperation,
     setUpstreamStatus,
     updateCommitDraft,
     updateWorktreeGitIdentity,
     worktreePath
   } = foundation
-  const { generateCommitMessageForCreatePrIntent, handleCommit, isGenerating, runRemoteAction } =
-    commitFlows
-  const { handlePullRequestCreated, prBase, prBody, prGenerating } = reviewFlows
+  const { generateCommitMessageForCreatePrIntent, handleCommit, runRemoteAction } = commitFlows
+  const { isGenerating } = commitFlows.commitMessageGeneration
+  const { handlePullRequestCreated } = reviewFlows
+  const { base: prBase, body: prBody, generating: prGenerating } = reviewFlows.reviewForm
 
   const createPrIntentReview = useSourceControlCreatePrIntentReview({
     activeRepo,
@@ -100,14 +101,10 @@ export function useSourceControlCreatePrIntentFlows(
     refreshGitStatusForCreatePrIntent: createPrIntentProbes.refreshGitStatusForCreatePrIntent,
     remoteStatus,
     runRemoteAction,
-    setIsExecutingBulk,
+    bulkOperation,
     updateCommitDraft,
     worktreePath
   })
 
   return { ...createPrIntentReview, ...createPrIntentProbes, ...createPrIntentRun }
 }
-
-export type SourceControlCreatePrIntentFlows = ReturnType<
-  typeof useSourceControlCreatePrIntentFlows
->

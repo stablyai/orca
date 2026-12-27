@@ -9,6 +9,10 @@ export const FILE_COMMAND_SPECS: CommandSpec[] = [
     path: ['file', 'open'],
     summary:
       'Open a file as a tab in its worktree without changing your view; --focus brings you to it',
+    rootHelp: {
+      section: 'Files',
+      summary: 'Open a file as a tab, view stays put (--focus brings you to it)'
+    },
     usage:
       'orca file open <path> [--line <n> [--column <n>]] [--worktree <selector>] [--focus] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'path', 'line', 'column', 'worktree', 'focus'],
@@ -30,6 +34,10 @@ export const FILE_COMMAND_SPECS: CommandSpec[] = [
     path: ['file', 'diff'],
     summary:
       'Open a file diff as a tab in its worktree without changing your view; --focus brings you to it',
+    rootHelp: {
+      section: 'Files',
+      summary: 'Open a file diff as a tab, view stays put (--focus brings you to it)'
+    },
     usage: 'orca file diff <path> [--staged] [--worktree <selector>] [--focus] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'path', 'staged', 'worktree', 'focus'],
     positionalArgs: ['path'],
@@ -47,6 +55,10 @@ export const FILE_COMMAND_SPECS: CommandSpec[] = [
     path: ['file', 'open-changed'],
     summary:
       'Open all git-changed files as tabs without changing your view; --focus brings you to them',
+    rootHelp: {
+      section: 'Files',
+      summary: 'Open changed files as tabs, view stays put (--focus brings you there)'
+    },
     usage:
       'orca file open-changed [--mode edit|diff|both] [--worktree <selector>] [--focus] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'mode', 'worktree', 'focus'],

@@ -104,17 +104,49 @@ export async function includeCommitsSinceListing<T extends { head: string }>(
 export async function preserveDetachedHeadAfterWorktreeRemoval(
   repoPath: string,
   worktreePath: string,
-  { head, ownCommit = head }: DetachedHead,
+  detached: DetachedHead,
   options: RemoveWorktreeOptions
 ): Promise<RemoveWorktreeResult> {
+  return saveDetachedHead(repoPath, worktreePath, detached, options, ['--all'])
+}
+
+/** While Git still lists the checkout, its own HEAD must not count as a holder. Throws so the caller keeps the checkout. */
+export async function preserveDetachedHeadBeforeWorktreeRemoval(
+  repoPath: string,
+  worktreePath: string,
+  detached: DetachedHead,
+  options: RemoveWorktreeOptions
+): Promise<void> {
+  const { unsavedDetachedHead } = await saveDetachedHead(
+    repoPath,
+    worktreePath,
+    detached,
+    options,
+    ['--single-worktree', '--all']
+  )
+  if (unsavedDetachedHead) {
+    throw new Error(
+      `Orca couldn't keep its commits on a branch. Save them with: git branch <name> ${unsavedDetachedHead}`
+    )
+  }
+}
+
+async function saveDetachedHead(
+  repoPath: string,
+  worktreePath: string,
+  { head, ownCommit = head }: DetachedHead,
+  options: RemoveWorktreeOptions,
+  holderRefArgs: readonly string[]
+): Promise<RemoveWorktreeResult> {
   const execOptions = gitExecOptions(repoPath, options)
-  if (await isHeadHeldByDurableRef(ownCommit, execOptions)) {
+  if (await isHeadHeldByDurableRef(ownCommit, execOptions, holderRefArgs)) {
     return { branchDeleted: false, branchDeleteOutcome: 'detached' }
   }
   const folder = sanitizeBranchSlug(getRuntimePathBasename(worktreePath)).slice(0, 40)
   const baseName = `detached-${folder.replace(/-+$/, '') || 'workspace'}-${head.slice(0, 7)}`
   const branchName = await resolveUniqueBranchName(
-    [(args) => gitExecFileAsync(args, execOptions)],
+    (args) => gitExecFileAsync(args, execOptions),
+    [],
     baseName,
     (leaf) => leaf,
     ''
@@ -128,7 +160,7 @@ export async function preserveDetachedHeadAfterWorktreeRemoval(
   } catch (error) {
     return unsavedDetachedHeadResult(head, error)
   }
-  console.warn(`[git] Preserved detached HEAD ${head} of a removed worktree on "${branchName}"`)
+  console.warn(`[git] Preserved detached HEAD ${head} on "${branchName}"`)
   return {
     branchDeleted: false,
     branchDeleteOutcome: 'detached',
@@ -136,9 +168,9 @@ export async function preserveDetachedHeadAfterWorktreeRemoval(
   }
 }
 
-// The checkout is already gone, so report the recovery instead of failing the delete.
+// After a removal the checkout is gone, so report the recovery instead of failing the delete.
 function unsavedDetachedHeadResult(head: string, reason: unknown): RemoveWorktreeResult {
-  console.warn(`[git] Failed to preserve detached HEAD ${head} of a removed worktree`, reason)
+  console.warn(`[git] Failed to preserve detached HEAD ${head}`, reason)
   return {
     branchDeleted: false,
     branchDeleteOutcome: 'detached',
@@ -149,7 +181,8 @@ function unsavedDetachedHeadResult(head: string, reason: unknown): RemoveWorktre
 
 async function isHeadHeldByDurableRef(
   head: string,
-  execOptions: ReturnType<typeof gitExecOptions>
+  execOptions: ReturnType<typeof gitExecOptions>,
+  holderRefArgs: readonly string[]
 ): Promise<boolean> {
   try {
     // Cheap check first: a walk over every ref costs seconds in repos with ~100k refs.
@@ -168,7 +201,7 @@ async function isHeadHeldByDurableRef(
     if (!beyondDefault.stdout.trim()) {
       return true
     }
-    // Every ref and other worktrees' HEADs count, except checkpoint refs: checkpoint commits
+    // Every ref in `holderRefArgs` counts, except checkpoint refs: checkpoint commits
     // are children of HEAD, and their refs are swept with the deleted workspace's chats.
     const { stdout } = await gitExecFileAsync(
       [
@@ -177,7 +210,7 @@ async function isHeadHeldByDurableRef(
         head,
         '--not',
         `--exclude=${CHECKPOINT_REFS_PREFIX}/*`,
-        '--all'
+        ...holderRefArgs
       ],
       execOptions
     )

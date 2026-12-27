@@ -10,6 +10,7 @@ import {
   AGENT_SESSION_EXPIRED_ATTACHMENTS_MAX,
   type AgentSessionExpiredAttachment
 } from '../../../shared/agent-session/failures/agent-session-expired-attachments'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   isAgentSessionAttachmentPartFile,
   agentSessionAttachmentReferenceNames,
@@ -149,7 +150,7 @@ export function claimAgentSessionAttachmentsInTransaction(
     db.exec(`RELEASE ${CLAIM_SAVEPOINT}`)
     console.warn('[agent-session-attachments] claim skipped:', {
       sessionId: claim.sessionId,
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     })
   }
   return { referenced: uploadIds, inserted }

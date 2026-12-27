@@ -62,16 +62,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import { buildSettingsNavigationMetadata } from './build-settings-navigation-metadata'
 
-export { buildSettingsNavigationMetadata }
-
 const NO_SETTINGS_NAV_SECTIONS: SettingsNavSection[] = []
 
 /** `pickedHost`: Settings' own host picker, which can show MCP servers on a host the default isn't.
- *  `optInOnlyExperimentRows`: the Settings page's per-visit rows; elsewhere the live settings decide. */
+ *  `optInOnlyExperimentRows`, `sidebarAppearanceRow`: the Settings page's per-visit rows; elsewhere the live settings decide. */
 export function useSettingsNavigationMetadata(
   pickedHost?: RuntimeClientTarget,
   enabled = true,
-  optInOnlyExperimentRows?: OptInOnlyExperimentVisibility
+  optInOnlyExperimentRows?: OptInOnlyExperimentVisibility,
+  sidebarAppearanceRow?: boolean
 ): SettingsNavSection[] {
   const t = useTranslate()
   // The locale subscription must also invalidate the memo or labels retain the previous language.
@@ -94,6 +93,8 @@ export function useSettingsNavigationMetadata(
   const showWorkspaceCardLayout = !useAppStore(selectDrawsNewWorktreeCards)
   const showPluginIconTheme = usePluginIconThemeStore((state) => state.entries.length > 0)
   const worktreeCardStyleInSettings = isWorktreeCardStyleInSettings(settings)
+  const sidebarAppearanceInSettings =
+    sidebarAppearanceRow ?? settings?.leftSidebarAppearanceMode === 'tinted'
   const floatingWorkspaceInSettings = isFloatingWorkspaceInSettings(settings)
   const groupingSettings = getProjectGroupingSettings(settings)
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
@@ -210,6 +211,7 @@ export function useSettingsNavigationMetadata(
               showWorkspaceCardLayout,
               showPluginIconTheme,
               worktreeCardStyleInSettings,
+              sidebarAppearanceInSettings,
               floatingWorkspaceInSettings,
               floatingWorkspaceShortcutsActive,
               workspaceBoardAvailable,
@@ -254,6 +256,7 @@ export function useSettingsNavigationMetadata(
       showWorkspaceCardLayout,
       showPluginIconTheme,
       worktreeCardStyleInSettings,
+      sidebarAppearanceInSettings,
       floatingWorkspaceInSettings,
       floatingWorkspaceShortcutsActive,
       workspaceBoardAvailable,
