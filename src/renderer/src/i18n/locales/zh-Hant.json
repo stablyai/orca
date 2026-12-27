@@ -1885,8 +1885,8 @@
     "followSymlinkedDirectories": "跟隨符號連結目錄",
     "followSymlinkedDirectoriesDescription": "在「快速開啟」中包含連結資料夾，並在檔案總管中展開本機連結。",
     "accounts": {
-      "codexRemoveHome": "Orca 會刪除此帳戶在 {{host}} 上的 Codex 資料夾，包括其中的登入資訊和 MCP 登入。此操作無法復原。如果目前選取的是此帳戶，下次啟動 Codex 時會改用「系統預設」。",
-      "claudeRemoveProfile": "Orca 會刪除 {{host}} 上此帳戶專屬的 Claude 資料夾，以及其中儲存的登入資訊。「系統預設」的登入資訊，以及與它共用的聊天記錄都會保留。如果目前選取的是此帳戶，下次啟動 Claude 時會改用「系統預設」。",
+      "codexRemoveHome": "Orca 會刪除此帳戶在 {{host}} 上的 Codex 資料夾，包括其中的登入資訊和 MCP 登入。此操作無法復原。如果目前選取的是此帳戶，下次啟動 Codex 時會改用「Codex CLI 登入」。",
+      "claudeRemoveProfile": "Orca 會刪除 {{host}} 上此帳戶專屬的 Claude 資料夾，以及其中儲存的登入資訊。「Claude CLI 登入」以及與它共用的聊天記錄都會保留。如果目前選取的是此帳戶，下次啟動 Claude 時會改用「Claude CLI 登入」。",
       "search": {
         "region": "地區",
         "group": "群組"
@@ -4472,7 +4472,6 @@
       "codex": {
         "session": {
           "restart": {
-            "4bd4a3a9c7": "系統預設",
             "9f0b1c2d3e": "Codex 帳戶"
           }
         }
@@ -10704,11 +10703,10 @@
           "973741a871": "讓現有的 Gemini CLI 工作階段保持可用。Gemini 憑證不會讓你登入 Antigravity。",
           "0c64dc2a64": "Gemini CLI（舊版）",
           "3d245ef7d9": "Codex 報告此登入已過時",
-          "b4c9450319": "在你於此新增帳戶前，{{value0}} 會使用預設的 Codex 登入資訊。",
-          "f2a265f8c7": "系統預設",
+          "b4c9450319": "在你於此新增帳戶前，{{value0}} 會使用 Codex CLI 登入。",
           "94d351af4a": "AI 帳戶",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "在你於此新增帳戶前，{{value0}} 會使用預設的 Claude 登入資訊。",
+          "3fe7862418": "在你於此新增帳戶前，{{value0}} 會使用 Claude CLI 登入。",
           "fcc4093fc1": "使用 {{value0}} 上的 Codex 登入資訊。",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude 帳戶更新失敗。",
@@ -10757,8 +10755,8 @@
           "remoteServerFallback": "遠端伺服器",
           "loadAccountsFailed": "無法載入供應商帳戶。",
           "accountScopeRemoteServerUnnamed": "遠端伺服器",
-          "remoteEmptyClaudeAccounts": "{{value0}} 使用預設的 Claude 登入資訊。請在該伺服器上新增帳戶。",
-          "remoteEmptyCodexAccounts": "{{value0}} 使用預設的 Codex 登入資訊。請在該伺服器上新增帳戶。",
+          "remoteEmptyClaudeAccounts": "{{value0}} 使用 Claude CLI 登入。請在該伺服器上新增帳戶。",
+          "remoteEmptyCodexAccounts": "{{value0}} 使用 Codex CLI 登入。請在該伺服器上新增帳戶。",
           "codexSystemDefaultCustomProvider": "自訂供應商 — 不追蹤用量。",
           "codexSystemDefaultNeedsSignIn": "未找到 {{value0}} 的 Codex 登入資訊。",
           "codexConfigSyncMissingSource": "由於缺少 {{value0}}，Codex 仍在使用上次同步的設定。請恢復該檔案以恢復同步。",
@@ -19544,7 +19542,6 @@
               "usage": {
                 "tracking": {
                   "b94ec70eda": "未設定追蹤",
-                  "cc39a87288": "已連線·系統預設",
                   "00087eecb2": "已連線 · {{value0}}"
                 }
               }
@@ -22669,7 +22666,7 @@
           },
           "accounts": {
             "signInHostOnly": "只有在執行 Orca 的電腦上的桌面應用程式中，才能新增或重新登入帳戶。",
-            "claudeWslDefaultUnavailable": "將 WSL 帳戶切換回系統預設的功能僅可在桌面應用程式中使用。"
+            "claudeWslDefaultUnavailable": "將 WSL 帳戶切換回「Claude CLI 登入」的功能僅可在桌面應用程式中使用。"
           },
           "copilotAccounts": {
             "hostOnly": "Copilot CLI 登入詳細資訊僅可在執行 Orca 的電腦上讀取。"
@@ -23402,7 +23399,7 @@
         "pluginInputRequired": "{{agent}} 已停止，因為「{{plugin}}」外掛正在終端機窗格中等待輸入。請在聊天工作階段中停用此外掛，或在 {{agent}} 終端機中執行任務。",
         "claudeBackgroundSessionOwned": "Claude 已在背景工作階段中處理這段對話；若要在這裡繼續，請使用 `claude agents` 找到該工作階段並將其停止，這會中斷它正在進行的工作。",
         "mcpServerFailed": "{{server}} MCP 伺服器連線失敗。請重新連線或將其移除。",
-        "codexSystemHomeMissing": "此聊天嘗試啟動時，找不到 Codex 的「系統預設」資料夾。請在執行此聊天的電腦上，開啟與此聊天使用相同 HOME 的終端機，並使用此聊天所用且受支援的 Codex 執行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。待 Codex 建立 ~/.codex 後，停止該指令，再重試此聊天。",
+        "codexSystemHomeMissing": "此聊天嘗試啟動時，找不到 「Codex CLI 登入」的資料夾。請在執行此聊天的電腦上，開啟與此聊天使用相同 HOME 的終端機，並使用此聊天所用且受支援的 Codex 執行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。待 Codex 建立 ~/.codex 後，停止該指令，再重試此聊天。",
         "autoPermissionUnavailable": "{{agent}} 在此電腦或帳戶上不提供「替我核准」。請選擇其他權限，然後重新傳送你的訊息。",
         "conversationOpenElsewhere": "另一個 Codex 視窗、終端機或聊天已開啟此對話。請先在該處關閉，然後再試一次。",
         "conversationHeldByOrcaServer": "Orca 自己的 Codex 伺服器仍佔用此對話。請關閉其他 Codex 聊天，等待約兩分鐘後再試一次。",
@@ -28302,10 +28299,10 @@
       "draftsUnavailable": "Orca 載入已儲存的聊天草稿後，才能移動此窗格。"
     },
     "claudeOldTerminalBanner": {
-      "title": "此終端機是在 Orca 的 Claude 帳戶更新之前開啟的，因此這裡的 claude 使用系統預設的登入資訊。",
+      "title": "此終端機是在 Orca 的 Claude 帳戶更新之前開啟的，因此這裡的 claude 使用「Claude CLI 登入」。",
       "dialogTitle": "為何這裡的 claude 不使用所選帳戶",
       "dialogDescription": "Orca 現在將每個 Claude 帳戶儲存在各自的資料夾中，新終端機中的 claude 會使用你選擇的帳戶。",
-      "dialogCause": "在此更新之前開啟的終端機不會如此，因此這裡的 claude 使用系統預設的登入資訊登入。請開啟新終端機以使用所選帳戶。"
+      "dialogCause": "在此更新之前開啟的終端機不會如此，因此這裡的 claude 使用「Claude CLI 登入」。請開啟新終端機以使用所選帳戶。"
     },
     "claudeDiffPanelNotice": {
       "title": "終端機較寬時，Claude Code 可在聊天旁開啟自己的差異面板。此面板屬於 Claude，並非 Orca。",
@@ -28670,11 +28667,10 @@
     "claude": {
       "added": "已新增帳戶。選擇它即可將其用於你下次啟動的 Claude。",
       "nextLaunch": "{{value0}} → {{value1}}。你下次啟動的 Claude 終端機將使用它。正在執行的 Claude 終端機會保留其帳戶。",
-      "systemDefault": "系統預設",
       "unnamedAccount": "Claude 帳戶",
       "systemDefaultMissingSignIn": "未找到 {{value0}} 的 Claude 登入資訊。",
       "systemDefaultExpiredSignIn": "{{value0}} 的 Claude 登入需要重新登入。",
-      "systemDefaultIsSaved": "系統預設已登入為 {{value0}}，它同時也是一個已儲存的帳戶。較早版本的 Orca 可能已將那個登入資訊複製到那裡。如果它不是你自己的登入資訊，請選擇系統預設並執行 claude /login。",
+      "systemDefaultIsSaved": "「Claude CLI 登入」目前登入的是 {{value0}}，它同時也是一個已儲存的帳戶。較早版本的 Orca 可能已將那個登入資訊複製到那裡。如果它不是你自己的登入資訊，請選擇「Claude CLI 登入」並執行 claude /login。",
       "systemDefaultIsSavedDismiss": "關閉",
       "signInRequired": "請重新登入以使用此帳戶",
       "usageSignInLabel": "重新登入",
@@ -28770,7 +28766,8 @@
       "remove": "移除",
       "removeTitle": "移除受管理的帳戶？",
       "removeDescription": "請先停止使用此設定檔的代理程式。移除將刪除其儲存的憑證和對話資料。系統登入不受影響。",
-      "cancel": "取消"
+      "cancel": "取消",
+      "system": "系統預設"
     },
     "hostSignIn": {
       "pasteCodeHelp": "登入後，頁面會顯示一組代碼。請在此貼上。",
@@ -28793,7 +28790,7 @@
     },
     "remoteCodexAddFailed": "無法在 {{value0}} 上新增 Codex 帳戶。",
     "selection": {
-      "claudeRemoteWslDefaultUnavailable": "目前還無法從這裡將此主機的 WSL 帳戶切回系統預設。",
+      "claudeRemoteWslDefaultUnavailable": "目前還無法從這裡將此主機的 WSL 帳戶切回「Claude CLI 登入」。",
       "claudeSwitchesHostOnly": "僅切換主機。WSL 會保留目前的 Claude 帳戶。",
       "claudeWslLanesNotReset": "目前還無法從這裡將 WSL 的 Claude 帳戶切回系統預設。",
       "codexSystemDefaultIncludingWsl": "使用 {{value0}} 上的 Codex 登入資訊（包含 WSL）。",
@@ -28822,14 +28819,12 @@
     "automaticSwitch": {
       "saveFailed": "無法儲存自動切換帳戶設定",
       "title": "自動切換帳戶",
-      "codexSystemDefaultNote": "自動切換只會切換至儲存在 Orca 中的帳戶。",
       "offForOne": "已對 {{value0}} 關閉",
       "offForTwo": "已對 {{value0}} 和 {{value1}} 關閉",
       "offForMany": "已對 {{value0}} 個供應商關閉"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} 用量已用完。你只儲存了一個 {{agent}} 帳戶，因此沒有可切換的其他帳戶。",
-      "noOtherCodexAccount": "{{agent}} 用量已用完，且沒有其他已儲存的 {{agent}} 帳戶可切換。自動切換只會切換至儲存在 Orca 中的帳戶，不會切換至「系統預設」。",
+      "noOtherAccount": "{{agent}} 用量已用完。Orca 找不到其他已儲存的 {{agent}} 帳戶可切換。",
       "allCoolingDown": "所有已儲存的 {{agent}} 帳戶用量皆已用完。任一帳戶重設後，此對話會繼續。",
       "allCoolingDownModel": "所有已儲存的 {{agent}} 帳戶都已達到 {{model}} 的用量上限。任一帳戶的用量重設後，此聊天就會繼續。",
       "allCoolingDownUnnamedModel": "所有已儲存的 {{agent}} 帳戶都已達到此模型的用量上限。任一帳戶的用量重設後，此聊天就會繼續。",
@@ -28922,7 +28917,10 @@
     },
     "cliLogin": {
       "add": "加入 Orca",
-      "addHint": "再登入一次，自動切換即可使用此帳戶。"
+      "addHint": "再登入一次，自動切換即可使用此帳戶。",
+      "name": "{{agent}} CLI 登入",
+      "foundHere": "在你的系統上找到的 {{agent}} CLI 帳戶。自動切換只會使用儲存在 Orca 中的帳戶。",
+      "foundOnHost": "在 {{host}} 上找到的 {{agent}} CLI 帳戶。自動切換只會使用儲存在 Orca 中的帳戶。"
     }
   },
   "fileSearch": {

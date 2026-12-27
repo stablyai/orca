@@ -1872,8 +1872,8 @@
     "followSymlinkedDirectories": "Follow symlinked directories",
     "followSymlinkedDirectoriesDescription": "Include linked folders in Quick Open and expand local links in File Explorer.",
     "accounts": {
-      "codexRemoveHome": "Orca deletes this account's Codex folder on {{host}}, including its sign-in and MCP logins. This cannot be undone. If it is selected, the next Codex you start uses System default.",
-      "claudeRemoveProfile": "Orca deletes this account's own Claude folder and the sign-in saved in it on {{host}}. Your System default login and chat history shared with it stay. If it is selected, the next Claude you start uses System default.",
+      "codexRemoveHome": "Orca deletes this account's Codex folder on {{host}}, including its sign-in and MCP logins. This cannot be undone. If it is selected, the next Codex you start uses the Codex CLI login.",
+      "claudeRemoveProfile": "Orca deletes this account's own Claude folder and the sign-in saved in it on {{host}}. Your Claude CLI login and chat history shared with it stay. If it is selected, the next Claude you start uses the Claude CLI login.",
       "search": {
         "region": "region",
         "group": "group"
@@ -4487,7 +4487,6 @@
       "codex": {
         "session": {
           "restart": {
-            "4bd4a3a9c7": "System default",
             "9f0b1c2d3e": "Codex account"
           }
         }
@@ -10719,11 +10718,10 @@
           "973741a871": "Keep existing Gemini CLI sessions available. Gemini credentials do not sign you into Antigravity.",
           "0c64dc2a64": "Gemini CLI (legacy)",
           "3d245ef7d9": "Codex reported this sign-in is out of date",
-          "b4c9450319": "{{value0}} uses its default Codex login until you add an account here.",
-          "f2a265f8c7": "System default",
+          "b4c9450319": "{{value0}} uses the Codex CLI login until you add an account here.",
           "94d351af4a": "AI Accounts",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} uses its default Claude login until you add an account here.",
+          "3fe7862418": "{{value0}} uses the Claude CLI login until you add an account here.",
           "fcc4093fc1": "Use the Codex login on {{value0}}.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude account update failed.",
@@ -10772,8 +10770,8 @@
           "remoteServerFallback": "the remote server",
           "loadAccountsFailed": "Could not load provider accounts.",
           "accountScopeRemoteServerUnnamed": "Remote server",
-          "remoteEmptyClaudeAccounts": "{{value0}} uses its default Claude login. Add accounts on that server.",
-          "remoteEmptyCodexAccounts": "{{value0}} uses its default Codex login. Add accounts on that server.",
+          "remoteEmptyClaudeAccounts": "{{value0}} uses the Claude CLI login. Add accounts on that server.",
+          "remoteEmptyCodexAccounts": "{{value0}} uses the Codex CLI login. Add accounts on that server.",
           "codexSystemDefaultCustomProvider": "Custom provider — no usage tracked.",
           "codexSystemDefaultNeedsSignIn": "No Codex sign-in was found for {{value0}}.",
           "codexConfigSyncMissingSource": "Codex is still using the settings it last synced because {{value0}} is missing. Restore that file to resume syncing.",
@@ -19563,7 +19561,6 @@
               "usage": {
                 "tracking": {
                   "b94ec70eda": "Tracking not set up",
-                  "cc39a87288": "Connected · System default",
                   "00087eecb2": "Connected · {{value0}}"
                 }
               }
@@ -22706,7 +22703,7 @@
           },
           "accounts": {
             "signInHostOnly": "Adding or re-signing an account is only available in the desktop app on the computer running Orca.",
-            "claudeWslDefaultUnavailable": "Switching a WSL lane back to the system default is only available in the desktop app."
+            "claudeWslDefaultUnavailable": "Switching a WSL lane back to the Claude CLI login is only available in the desktop app."
           },
           "copilotAccounts": {
             "hostOnly": "Copilot CLI sign-in details are only readable on the computer running Orca."
@@ -23323,7 +23320,7 @@
         "historyInOtherAccount": "This chat's history is in another Claude account. Switch back to that account to continue it.",
         "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
         "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
-        "codexSystemHomeMissing": "Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
+        "codexSystemHomeMissing": "The Codex CLI login’s folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
         "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
         "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
         "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
@@ -28340,10 +28337,10 @@
       "draftsUnavailable": "This pane can only move once Orca has loaded saved chat drafts."
     },
     "claudeOldTerminalBanner": {
-      "title": "This terminal was opened before Orca's Claude account update, so claude here uses System default's login.",
+      "title": "This terminal was opened before Orca's Claude account update, so claude here uses the Claude CLI login.",
       "dialogTitle": "Why claude here doesn't use the selected account",
       "dialogDescription": "Orca now keeps each Claude account in its own folder, and claude in a new terminal follows the account you select.",
-      "dialogCause": "Terminals opened before this update don't, so claude here signs in with System default's login. Open a new terminal to use the selected account."
+      "dialogCause": "Terminals opened before this update don't, so claude here signs in with the Claude CLI login. Open a new terminal to use the selected account."
     },
     "claudeDiffPanelNotice": {
       "title": "Claude Code can open its own diff panel beside the chat in wide terminals. That panel is Claude's, not Orca's.",
@@ -28577,8 +28574,7 @@
       "googleCode": "Enter the code from Google"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",
-      "noOtherCodexAccount": "{{agent}} is out of usage, and there's no other saved {{agent}} account to switch to. Automatic switching only moves to accounts saved in Orca, not System default.",
+      "noOtherAccount": "{{agent}} is out of usage. Orca couldn't find another saved {{agent}} account to switch to.",
       "allCoolingDown": "All saved {{agent}} accounts are out of usage. This chat will continue once one resets.",
       "allCoolingDownModel": "All saved {{agent}} accounts are out of {{model}} usage. This chat will continue once one resets.",
       "allCoolingDownUnnamedModel": "All saved {{agent}} accounts are out of this model's usage. This chat will continue once one resets.",
@@ -28756,11 +28752,10 @@
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",
       "nextLaunch": "{{value0}} → {{value1}}. The next Claude terminal you start uses it. Running Claude terminals keep their account.",
-      "systemDefault": "System default",
       "unnamedAccount": "Claude account",
       "systemDefaultMissingSignIn": "No Claude sign-in was found for {{value0}}.",
       "systemDefaultExpiredSignIn": "The Claude login for {{value0}} needs a fresh sign-in.",
-      "systemDefaultIsSaved": "System default is signed in as {{value0}}, which is also a saved account. An earlier Orca version may have copied that login there. If it is not your own login, select System default and run claude /login.",
+      "systemDefaultIsSaved": "The Claude CLI login is signed in as {{value0}}, which is also a saved account. An earlier Orca version may have copied that login there. If it is not your own login, select Claude CLI login and run claude /login.",
       "systemDefaultIsSavedDismiss": "Dismiss",
       "signInRequired": "Sign in again to use this account",
       "usageSignInLabel": "Sign in again",
@@ -28856,7 +28851,8 @@
       "remove": "Remove",
       "removeTitle": "Remove managed account?",
       "removeDescription": "Stop agents using this profile first. Removal deletes its saved credentials and conversation data. Your system login stays unchanged.",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "system": "System default"
     },
     "hostSignIn": {
       "pasteCodeHelp": "After you sign in, the page shows a code. Paste it here.",
@@ -28879,7 +28875,7 @@
     },
     "remoteCodexAddFailed": "Could not add a Codex account on {{value0}}.",
     "selection": {
-      "claudeRemoteWslDefaultUnavailable": "Switching this host's WSL lane back to the system default isn't available from here yet.",
+      "claudeRemoteWslDefaultUnavailable": "Switching this host's WSL lane back to the Claude CLI login isn't available from here yet.",
       "claudeSwitchesHostOnly": "Switches the host only. WSL keeps its current Claude account.",
       "claudeWslLanesNotReset": "WSL Claude accounts can't be reset from here yet.",
       "codexSystemDefaultIncludingWsl": "Use the Codex login on {{value0}}, including WSL.",
@@ -28908,7 +28904,6 @@
     "automaticSwitch": {
       "saveFailed": "Could not save automatic account switching",
       "title": "Switch accounts automatically",
-      "codexSystemDefaultNote": "Automatic switching only moves to accounts saved in Orca.",
       "offForOne": "Off for {{value0}}",
       "offForTwo": "Off for {{value0}} and {{value1}}",
       "offForMany": "Off for {{value0}} providers"
@@ -28960,7 +28955,10 @@
     },
     "cliLogin": {
       "add": "Add to Orca",
-      "addHint": "Sign in once more so automatic switching can use this account."
+      "addHint": "Sign in once more so automatic switching can use this account.",
+      "name": "{{agent}} CLI login",
+      "foundHere": "The {{agent}} CLI account found on your system. Automatic switching only uses accounts saved in Orca.",
+      "foundOnHost": "The {{agent}} CLI account found on {{host}}. Automatic switching only uses accounts saved in Orca."
     }
   },
   "fileSearch": {

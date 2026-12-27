@@ -1886,8 +1886,8 @@
     "followSymlinkedDirectories": "Symbolischen Verzeichnislinks folgen",
     "followSymlinkedDirectoriesDescription": "Verknüpfte Ordner beim Schnellöffnen einbeziehen und lokale Verknüpfungen im Datei-Explorer aufklappen.",
     "accounts": {
-      "codexRemoveHome": "Orca löscht den Codex-Ordner dieses Kontos auf {{host}}, einschließlich seiner Anmeldung und MCP-Logins. Dies kann nicht rückgängig gemacht werden. Ist es ausgewählt, verwendet der nächste gestartete Codex den Systemstandard.",
-      "claudeRemoveProfile": "Orca löscht den eigenen Claude-Ordner dieses Kontos und die darin gespeicherte Anmeldung auf {{host}}. Deine Systemstandard-Anmeldung und der damit geteilte Chatverlauf bleiben erhalten. Ist es ausgewählt, verwendet der nächste gestartete Claude den Systemstandard.",
+      "codexRemoveHome": "Orca löscht den Codex-Ordner dieses Kontos auf {{host}}, einschließlich seiner Anmeldung und MCP-Logins. Dies kann nicht rückgängig gemacht werden. Ist es ausgewählt, verwendet der nächste gestartete Codex die Codex-CLI-Anmeldung.",
+      "claudeRemoveProfile": "Orca löscht den eigenen Claude-Ordner dieses Kontos und die darin gespeicherte Anmeldung auf {{host}}. Deine Claude-CLI-Anmeldung und der damit geteilte Chatverlauf bleiben erhalten. Ist es ausgewählt, verwendet der nächste gestartete Claude die Claude-CLI-Anmeldung.",
       "search": {
         "region": "Region",
         "group": "Gruppe"
@@ -4473,7 +4473,6 @@
       "codex": {
         "session": {
           "restart": {
-            "4bd4a3a9c7": "Systemstandard",
             "9f0b1c2d3e": "Codex-Konto"
           }
         }
@@ -10705,11 +10704,10 @@
           "973741a871": "Vorhandene Gemini CLI-Sitzungen weiterhin verfügbar halten. Gemini-Anmeldedaten ermöglichen keine Anmeldung bei Antigravity.",
           "0c64dc2a64": "Gemini CLI (veraltet)",
           "3d245ef7d9": "Codex meldet, dass diese Anmeldung nicht mehr aktuell ist",
-          "b4c9450319": "Für {{value0}} gilt die standardmäßige Codex-Anmeldung, bis du hier ein Konto hinzufügst.",
-          "f2a265f8c7": "Systemstandard",
+          "b4c9450319": "Für {{value0}} gilt die Codex-CLI-Anmeldung, bis du hier ein Konto hinzufügst.",
           "94d351af4a": "KI-Konten",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "Für {{value0}} gilt die standardmäßige Claude-Anmeldung, bis du hier ein Konto hinzufügst.",
+          "3fe7862418": "Für {{value0}} gilt die Claude-CLI-Anmeldung, bis du hier ein Konto hinzufügst.",
           "fcc4093fc1": "Die Codex-Anmeldung für {{value0}} verwenden.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude-Konto konnte nicht aktualisiert werden.",
@@ -10758,8 +10756,8 @@
           "remoteServerFallback": "den entfernten Server",
           "loadAccountsFailed": "Anbieterkonten konnten nicht geladen werden.",
           "accountScopeRemoteServerUnnamed": "Remote-Server",
-          "remoteEmptyClaudeAccounts": "Für {{value0}} gilt die standardmäßige Claude-Anmeldung. Füge Konten auf diesem Server hinzu.",
-          "remoteEmptyCodexAccounts": "Für {{value0}} gilt die standardmäßige Codex-Anmeldung. Füge Konten auf diesem Server hinzu.",
+          "remoteEmptyClaudeAccounts": "Für {{value0}} gilt die Claude-CLI-Anmeldung. Füge Konten auf diesem Server hinzu.",
+          "remoteEmptyCodexAccounts": "Für {{value0}} gilt die Codex-CLI-Anmeldung. Füge Konten auf diesem Server hinzu.",
           "codexSystemDefaultCustomProvider": "Benutzerdefinierter Anbieter — keine Nutzung erfasst.",
           "codexSystemDefaultNeedsSignIn": "Keine Codex-Anmeldung für {{value0}} gefunden.",
           "codexConfigSyncMissingSource": "Codex verwendet weiterhin die zuletzt synchronisierten Einstellungen, da {{value0}} fehlt. Diese Datei wiederherstellen, um die Synchronisierung fortzusetzen.",
@@ -19545,7 +19543,6 @@
               "usage": {
                 "tracking": {
                   "b94ec70eda": "Nutzungserfassung nicht eingerichtet",
-                  "cc39a87288": "Verbunden · Systemstandard",
                   "00087eecb2": "Verbunden · {{value0}}"
                 }
               }
@@ -22670,7 +22667,7 @@
           },
           "accounts": {
             "signInHostOnly": "Das Hinzufügen eines Kontos oder die erneute Anmeldung ist nur in der Desktop-App auf dem Computer möglich, auf dem Orca läuft.",
-            "claudeWslDefaultUnavailable": "Das Zurücksetzen einer WSL-Umgebung auf den Systemstandard ist nur in der Desktop-App möglich."
+            "claudeWslDefaultUnavailable": "Das Zurücksetzen einer WSL-Umgebung auf die Claude-CLI-Anmeldung ist nur in der Desktop-App möglich."
           },
           "copilotAccounts": {
             "hostOnly": "Anmeldedaten der Copilot-CLI können nur auf dem Computer gelesen werden, auf dem Orca läuft."
@@ -23403,7 +23400,7 @@
         "modelNotSelected": "Für {{agent}} ist kein Modell ausgewählt. Prüfe die Modellauswahl und die Anmeldung bei {{agent}} und sende erneut.",
         "claudeBackgroundSessionOwned": "Claude führt diese Unterhaltung bereits in einer Hintergrundsitzung; um hier fortzufahren, suche die Sitzung mit `claude agents` und beende sie, wodurch ihre Arbeit unterbrochen wird.",
         "mcpServerFailed": "Der MCP-Server {{server}} konnte nicht verbunden werden. Verbinde ihn erneut oder entferne ihn.",
-        "codexSystemHomeMissing": "Der System-Standardordner von Codex fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
+        "codexSystemHomeMissing": "Der Ordner der Codex-CLI-Anmeldung fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
         "autoPermissionUnavailable": "{{agent}} bietet „Genehmigen lassen“ auf diesem Computer oder in diesem Konto nicht an. Wähle eine andere Berechtigung und sende deine Nachricht dann erneut.",
         "conversationOpenElsewhere": "Ein anderes Codex-Fenster, ein Terminal oder ein Chat hält diese Unterhaltung geöffnet. Schließe sie dort und versuche es erneut.",
         "conversationHeldByOrcaServer": "Orcas eigener Codex-Server hält diese Unterhaltung noch geöffnet. Schließe deine anderen Codex-Chats, warte etwa zwei Minuten und versuche es dann erneut.",
@@ -28295,10 +28292,10 @@
       "draftsUnavailable": "Dieser Bereich kann erst verschoben werden, wenn Orca die gespeicherten Chat-Entwürfe geladen hat."
     },
     "claudeOldTerminalBanner": {
-      "title": "Dieses Terminal wurde vor Orcas Update für Claude-Konten geöffnet. Daher verwendet claude hier die Anmeldung von „Systemstandard“.",
+      "title": "Dieses Terminal wurde vor Orcas Update für Claude-Konten geöffnet. Daher verwendet claude hier die Claude-CLI-Anmeldung.",
       "dialogTitle": "Warum claude hier nicht das ausgewählte Konto verwendet",
       "dialogDescription": "Orca speichert jedes Claude-Konto jetzt in einem eigenen Ordner. In einem neuen Terminal verwendet claude das ausgewählte Konto.",
-      "dialogCause": "Bei Terminals, die vor diesem Update geöffnet wurden, gilt das nicht. Daher meldet sich claude hier mit den Anmeldedaten von „Systemstandard“ an. Ein neues Terminal öffnen, um das ausgewählte Konto zu verwenden."
+      "dialogCause": "Bei Terminals, die vor diesem Update geöffnet wurden, gilt das nicht. Daher verwendet claude hier die Claude-CLI-Anmeldung. Ein neues Terminal öffnen, um das ausgewählte Konto zu verwenden."
     },
     "claudeDiffPanelNotice": {
       "title": "Claude Code kann in breiten Terminals ein eigenes Diff-Panel neben dem Chat öffnen. Dieses Panel gehört zu Claude, nicht zu Orca.",
@@ -28671,11 +28668,10 @@
     "claude": {
       "added": "Konto hinzugefügt. Das Konto auswählen, um es beim nächsten Start von Claude zu verwenden.",
       "nextLaunch": "{{value0}} → {{value1}}. Das nächste Claude-Terminal, das du startest, verwendet dieses Konto. Laufende Claude-Terminals behalten ihr Konto.",
-      "systemDefault": "Systemstandard",
       "unnamedAccount": "Claude-Konto",
       "systemDefaultMissingSignIn": "Keine Claude-Anmeldung für {{value0}} gefunden.",
       "systemDefaultExpiredSignIn": "Die Claude-Anmeldung für {{value0}} erfordert eine erneute Anmeldung.",
-      "systemDefaultIsSaved": "Der Systemstandard ist als {{value0}} angemeldet; dieses Konto ist auch gespeichert. Eine frühere Orca-Version hat diese Anmeldung möglicherweise dorthin kopiert. Falls dies nicht die eigene Anmeldung ist, „Systemstandard“ auswählen und claude /login ausführen.",
+      "systemDefaultIsSaved": "Die Claude-CLI-Anmeldung ist als {{value0}} angemeldet; dieses Konto ist auch gespeichert. Eine frühere Orca-Version hat diese Anmeldung möglicherweise dorthin kopiert. Falls dies nicht die eigene Anmeldung ist, „Claude-CLI-Anmeldung“ auswählen und claude /login ausführen.",
       "systemDefaultIsSavedDismiss": "Ausblenden",
       "signInRequired": "Erneute Anmeldung erforderlich, um dieses Konto zu verwenden",
       "usageSignInLabel": "Erneut anmelden",
@@ -28771,7 +28767,8 @@
       "remove": "Entfernen",
       "removeTitle": "Verwaltetes Konto entfernen?",
       "removeDescription": "Zuerst die Agenten stoppen, die dieses Profil verwenden. Beim Entfernen werden die gespeicherten Anmeldedaten und Gesprächsdaten gelöscht. Die Systemanmeldung bleibt unverändert.",
-      "cancel": "Abbrechen"
+      "cancel": "Abbrechen",
+      "system": "Systemstandard"
     },
     "hostSignIn": {
       "pasteCodeHelp": "Nach der Anmeldung wird auf der Seite ein Code angezeigt. Diesen hier einfügen.",
@@ -28794,7 +28791,7 @@
     },
     "remoteCodexAddFailed": "Für {{value0}} konnte kein Codex-Konto hinzugefügt werden.",
     "selection": {
-      "claudeRemoteWslDefaultUnavailable": "Die WSL-Umgebung dieses Hosts lässt sich von hier aus noch nicht auf den Systemstandard zurücksetzen.",
+      "claudeRemoteWslDefaultUnavailable": "Die WSL-Umgebung dieses Hosts lässt sich von hier aus noch nicht auf die Claude-CLI-Anmeldung zurücksetzen.",
       "claudeSwitchesHostOnly": "Wechselt das Konto nur auf dem Host. WSL behält sein aktuelles Claude-Konto.",
       "claudeWslLanesNotReset": "WSL-Claude-Konten lassen sich von hier aus noch nicht zurücksetzen.",
       "codexSystemDefaultIncludingWsl": "Die Codex-Anmeldung für {{value0}} verwenden, einschließlich WSL.",
@@ -28821,8 +28818,7 @@
       "drag": "Ziehen, um die Priorität festzulegen"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "Das Kontingent von {{agent}} ist erschöpft. Du hast nur ein {{agent}}-Konto gespeichert, daher gibt es keines zum Wechseln.",
-      "noOtherCodexAccount": "Das Kontingent von {{agent}} ist erschöpft und es gibt kein anderes gespeichertes {{agent}}-Konto zum Wechseln. Der automatische Wechsel nutzt nur in Orca gespeicherte Konten als Ziel, nicht „Systemstandard“.",
+      "noOtherAccount": "Das Kontingent von {{agent}} ist erschöpft. Orca konnte kein anderes gespeichertes {{agent}}-Konto zum Wechseln finden.",
       "allCoolingDown": "Alle gespeicherten {{agent}}-Konten sind erschöpft. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
       "allCoolingDownModel": "Alle gespeicherten {{agent}}-Konten haben kein Kontingent mehr für {{model}}. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
       "allCoolingDownUnnamedModel": "Alle gespeicherten {{agent}}-Konten haben kein Kontingent mehr für dieses Modell. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
@@ -28837,7 +28833,6 @@
     "automaticSwitch": {
       "saveFailed": "Automatischer Kontowechsel konnte nicht gespeichert werden",
       "title": "Konten automatisch wechseln",
-      "codexSystemDefaultNote": "Der automatische Wechsel nutzt nur in Orca gespeicherte Konten als Ziel.",
       "offForOne": "Aus für {{value0}}",
       "offForTwo": "Aus für {{value0}} und {{value1}}",
       "offForMany": "Aus für {{value0}} Anbieter"
@@ -28923,7 +28918,10 @@
     },
     "cliLogin": {
       "add": "Zu Orca hinzufügen",
-      "addHint": "Melde dich noch einmal an, damit der automatische Wechsel dieses Konto nutzen kann."
+      "addHint": "Melde dich noch einmal an, damit der automatische Wechsel dieses Konto nutzen kann.",
+      "name": "{{agent}}-CLI-Anmeldung",
+      "foundHere": "Das auf deinem System gefundene {{agent}}-CLI-Konto. Der automatische Wechsel nutzt nur in Orca gespeicherte Konten.",
+      "foundOnHost": "Das auf {{host}} gefundene {{agent}}-CLI-Konto. Der automatische Wechsel nutzt nur in Orca gespeicherte Konten."
     }
   },
   "fileSearch": {

@@ -7,7 +7,7 @@ import {
   codexAccountProblem,
   readCodexAccountSignIn
 } from './codex-sign-in-again'
-import { systemDefaultLabel } from '../system-default-label'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import {
   codexSystemDefaultSignIn,
   renderCodexSystemDefaultButton
@@ -73,7 +73,7 @@ function CodexAccounts({
     visibleCodexAccounts,
     wslCapabilitiesLoading
   } = model
-  const systemLabel = systemDefaultLabel(t)
+  const systemLabel = cliLoginLabel('codex', t)
   const accountInUse = visibleCodexAccounts.find(({ id }) => id === summary.accountId)
   const signInAgain =
     accountInUse && readCodexAccountSignIn(accountInUse, model).needsSignIn ? (
@@ -170,12 +170,12 @@ function CodexAccounts({
                   {isRemoteAccountScope
                     ? t(
                         'auto.components.settings.AccountsPane.remoteEmptyCodexAccounts',
-                        '{{value0}} uses its default Codex login. Add accounts on that server.',
+                        '{{value0}} uses the Codex CLI login. Add accounts on that server.',
                         { value0: accountRuntimeSentenceLabel }
                       )
                     : t(
                         'auto.components.settings.AccountsPane.b4c9450319',
-                        '{{value0}} uses its default Codex login until you add an account here.',
+                        '{{value0}} uses the Codex CLI login until you add an account here.',
                         { value0: accountRuntimeSentenceLabel }
                       )}
                 </AccountCardPlaceholder>

@@ -1,4 +1,5 @@
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { isLegacyAgentSessionAccountHome } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
@@ -24,7 +25,9 @@ export function sessionAccountBinding(session: SessionAccountSource): SessionAcc
   }
   const home = session.accountHome
   const defaultValue = () =>
-    translate('auto.components.status.bar.StatusBar.c676918adc', 'System default')
+    session.agent === 'claude' || session.agent === 'codex'
+      ? cliLoginLabel(session.agent, translate)
+      : translate('auto.components.status.bar.StatusBar.c676918adc', 'System default')
   if (home === null) {
     return { value: defaultValue() }
   }
