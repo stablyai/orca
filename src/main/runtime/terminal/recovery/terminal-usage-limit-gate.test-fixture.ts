@@ -1,3 +1,4 @@
+import { toAgentStatusIpcPayload } from '../../../agent-hooks/server/rows/status-ipc-payload'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -182,7 +183,11 @@ export async function createClaudeHookGate(
     now: () => clock
   })
   detector.subscribe((c, row) => trigger.observe(c, row && recoveryRow(row)))
-  server.subscribeEnrichedStatus((row) => trigger.observeClaudeStop(row))
+  server.subscribeEnrichedStatus((event) => {
+    if (trigger.hasPendingClaude) {
+      trigger.observeClaudeStop(event.hookEventName, recoveryRow(toAgentStatusIpcPayload(event))!)
+    }
+  })
   const promptSeq = new Map<string, number>()
   const post = async (k: string, payload: Record<string, unknown>, opts?: HookOptions) => {
     clock += 20
