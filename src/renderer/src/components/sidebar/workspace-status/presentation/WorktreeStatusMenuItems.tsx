@@ -13,6 +13,7 @@ import { translateWorkspaceBoardStatusLabel } from './workspace-board-status-lab
 import type { WorkspaceStatusDefinition } from '../../../../../../shared/worktree/types'
 
 type WorktreeStatusChoicesProps = {
+  disabled?: boolean
   contextWorkspaceStatus: string
   onAssignWorkspaceStatus: (status: string) => void
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
@@ -28,6 +29,7 @@ export function WorktreeStatusChoices(props: WorktreeStatusChoicesProps) {
           <DropdownMenuRadioItem
             key={status.id}
             value={status.id}
+            disabled={props.disabled}
             onSelect={() => props.onAssignWorkspaceStatus(status.id)}
           >
             <meta.icon className={cn('size-3.5', meta.tone)} />

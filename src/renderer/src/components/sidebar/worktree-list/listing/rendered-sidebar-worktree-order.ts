@@ -131,7 +131,7 @@ export function computeRenderedSidebarRows(
   }
   const projectStatusFilter =
     !projectWindowScope || projectWindowScope.kind === 'project'
-      ? createProjectStatusFilter(repoMap, projectGrouping, (worktree) =>
+      ? createProjectStatusFilter(repoMap, projectGrouping, state.groupBy, (worktree) =>
           selectWorkspaceStatusesForHost(state, worktree)
         )
       : undefined

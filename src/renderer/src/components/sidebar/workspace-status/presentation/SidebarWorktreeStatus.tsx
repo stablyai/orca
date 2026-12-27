@@ -91,6 +91,7 @@ export function SidebarWorktreeStatus({
         </Tooltip>
         <DropdownMenuContent className="w-44" align="start">
           <WorktreeStatusChoices
+            disabled={disabled || saving}
             workspaceStatuses={workspaceStatuses}
             contextWorkspaceStatus={id}
             onAssignWorkspaceStatus={(next) => void assign(next)}

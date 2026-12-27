@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { createListenerSet } from '#shared/collections/listener-set'
+import type { AppState } from '@/store/types'
+import { selectAllKnownWorkspaceStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 
 const KEY = 'orca.sidebar.hiddenStatusesByProject'
 type Preferences = ReadonlyMap<string, ReadonlySet<string>>
@@ -106,7 +108,24 @@ export function setProjectStatusVisibility(
   })
 }
 
-export function forgetRemovedStatuses(removed: ReadonlySet<string>): boolean {
+type StatusCatalogs = Pick<AppState, 'workspaceStatuses' | 'hostWorkspaceStatuses'>
+
+export function forgetRemovedStatuses(previous: StatusCatalogs, current: StatusCatalogs): boolean {
+  const removed = new Set(previous.workspaceStatuses.map((status) => status.id))
+  for (const [host, statuses] of Object.entries(previous.hostWorkspaceStatuses)) {
+    // A retired peer or missing catalog says nothing about which columns it deleted.
+    if (current.hostWorkspaceStatuses[host]?.length) {
+      for (const status of statuses) {
+        removed.add(status.id)
+      }
+    }
+  }
+  for (const status of selectAllKnownWorkspaceStatuses(current)) {
+    removed.delete(status.id)
+  }
+  if (!removed.size) {
+    return true
+  }
   return save((next) => {
     for (const [key, ids] of next) {
       const kept = new Set([...ids].filter((id) => !removed.has(id)))

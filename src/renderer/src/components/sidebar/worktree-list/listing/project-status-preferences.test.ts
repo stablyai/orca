@@ -31,31 +31,60 @@ it('reads another window’s changes between shortcut calculations without a sub
   expect(readProjectStatusPreferences().size).toBe(0)
 })
 
-it('preserves another window’s changes when toggling, deleting a status and resetting one project', () => {
-  let stored: string | null = null
-  vi.stubGlobal('localStorage', {
-    getItem: () => stored,
+function stubPreferences(initial: string | null) {
+  const storage = {
+    value: initial,
+    getItem: () => storage.value,
     setItem: (_key: string, value: string) => {
-      stored = value
+      storage.value = value
     },
     removeItem: () => {
-      stored = null
+      storage.value = null
     }
-  })
+  }
+  vi.stubGlobal('localStorage', storage)
+  return storage
+}
+
+it('preserves another window’s changes when toggling, deleting a status and resetting one project', () => {
+  const storage = stubPreferences(null)
   setProjectStatusVisibility('project:a', { id: 'todo', visible: false })
-  stored = '{"project:a":["todo","qa"],"project:b":["qa","completed"]}'
+  storage.value = '{"project:a":["todo","qa"],"project:b":["qa","completed"]}'
   setProjectStatusVisibility('project:a', { id: 'todo', visible: true })
-  expect(parseProjectStatusPreferences(stored)).toEqual(
+  expect(readProjectStatusPreferences()).toEqual(
     new Map([
       ['project:a', new Set(['qa'])],
       ['project:b', new Set(['qa', 'completed'])]
     ])
   )
-  forgetRemovedStatuses(new Set(['qa']))
-  expect(parseProjectStatusPreferences(stored)).toEqual(
-    new Map([['project:b', new Set(['completed'])]])
+  const todo = { id: 'todo', label: 'Todo' }
+  forgetRemovedStatuses(
+    { workspaceStatuses: [todo, { id: 'qa', label: 'QA' }], hostWorkspaceStatuses: {} },
+    { workspaceStatuses: [todo], hostWorkspaceStatuses: {} }
   )
+  expect(readProjectStatusPreferences()).toEqual(new Map([['project:b', new Set(['completed'])]]))
   setProjectStatusVisibility('project:a', { id: 'qa', visible: false })
   setProjectStatusVisibility('project:b')
-  expect(parseProjectStatusPreferences(stored)).toEqual(new Map([['project:a', new Set(['qa'])]]))
+  expect(readProjectStatusPreferences()).toEqual(new Map([['project:a', new Set(['qa'])]]))
+})
+
+it('keeps hidden statuses across a host cache reset but forgets confirmed column removals', () => {
+  stubPreferences('{"repo:a":["qa","shared"],"repo:b":["qa"]}')
+  const qa = { id: 'qa', label: 'QA' }
+  const shared = { id: 'shared', label: 'Shared' }
+  const workspaceStatuses = [shared]
+  const paired = { workspaceStatuses, hostWorkspaceStatuses: { peer: [qa, shared] } }
+  forgetRemovedStatuses(paired, { workspaceStatuses, hostWorkspaceStatuses: {} })
+  forgetRemovedStatuses(paired, { workspaceStatuses, hostWorkspaceStatuses: { peer: [] } })
+  expect(readProjectStatusPreferences()).toEqual(
+    new Map([
+      ['repo:a', new Set(['qa', 'shared'])],
+      ['repo:b', new Set(['qa'])]
+    ])
+  )
+  forgetRemovedStatuses(paired, {
+    workspaceStatuses,
+    hostWorkspaceStatuses: { peer: [{ id: 'todo', label: 'Todo' }] }
+  })
+  expect(readProjectStatusPreferences()).toEqual(new Map([['repo:a', new Set(['shared'])]]))
 })
