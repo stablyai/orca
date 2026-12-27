@@ -73,14 +73,38 @@ export function useMobileSessionStoredChatTab(
         setActiveSessionTabId(storedChatTabId)
       }
     }
-    const held = peekStoredChatTranscript(storedChat)
-    if (held === undefined) {
-      void readStoredChatTranscript(storedChat).then(open)
-    } else {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const attempt = (): void => {
+      if (!current || !storedChat) {
+        return
+      }
+      const held = peekStoredChatTranscript(storedChat)
+      if (held === undefined) {
+        void readStoredChatTranscript(storedChat).then((value) => {
+          if (!current) {
+            return
+          }
+          if (value) {
+            open(value)
+            return
+          }
+          // Still unread: the store was not available. A finished miss is null and is not retried.
+          if (peekStoredChatTranscript(storedChat) === undefined) {
+            timer = setTimeout(attempt, 50)
+            return
+          }
+          open(null)
+        })
+        return
+      }
       open(held)
     }
+    attempt()
     return () => {
       current = false
+      if (timer !== undefined) {
+        clearTimeout(timer)
+      }
     }
   }, [
     activeSessionTabIdRef,

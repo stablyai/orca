@@ -128,6 +128,12 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     } else if (last) {
       all.push(...keptComputerEntries(last, offline ? 'offline' : 'pending', host.installationId))
       Object.entries(last.groupsByKey).forEach(([key, groups]) => groupsOf.set(key, groups))
+    } else if (read) {
+      // A relaunch with no link still has the list the phone stored. It is not a live read.
+      const restored = foldComputerRead(host.id, undefined, read)
+      const mode = offline ? 'offline' : 'pending'
+      all.push(...restored.entries.map((entry) => ({ ...entry, mode })))
+      Object.entries(restored.groupsByKey).forEach(([key, groups]) => groupsOf.set(key, groups))
     }
     // No answer of its own to show (none yet, a failed first read, an empty kept copy): Runs on still
     // lists the computer, Offline while it is down and Checking… while it may answer.

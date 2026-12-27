@@ -1,5 +1,7 @@
+import * as z from 'zod'
 import type { BotChangeKind } from '../../../../src/shared/bots/core/bot-change-scope'
 import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group-schema'
+import { isRecord } from '../../../../src/shared/validation/record'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import {
   readBotComputerAnswers,
@@ -37,6 +39,53 @@ export type HomeComputerBots = {
   epoch: string
   readAt: number
 }
+
+function isStoredComputerAnswer(value: unknown): value is BotComputerAnswer {
+  if (
+    !isRecord(value) ||
+    typeof value.key !== 'string' ||
+    typeof value.pairedHostId !== 'string' ||
+    typeof value.executionHost !== 'string'
+  ) {
+    return false
+  }
+  return isRecord(value.answer) && typeof value.answer.kind === 'string'
+}
+
+/** Live counts must not paint from disk. A row that fails the stored shape is dropped. */
+function storedHomeComputerBots(value: HomeComputerBots): HomeComputerBots {
+  return {
+    answers: value.answers.flatMap((entry) => {
+      if (entry.answer.kind !== 'bots') {
+        return [entry]
+      }
+      const { needsYouChangeInMs: _when, ...answer } = entry.answer
+      return [{ ...entry, answer: { ...answer, needsYou: {}, waits: {} } }]
+    }),
+    groupsByKey: value.groupsByKey,
+    accessRequests: {},
+    epoch: value.epoch,
+    readAt: value.readAt
+  }
+}
+
+const storedHomeBotsSchema = z
+  .object({
+    answers: z.array(z.unknown()),
+    groupsByKey: z.record(z.string(), z.array(z.custom<BotGroup>(isRecord))).optional(),
+    epoch: z.string(),
+    readAt: z.number()
+  })
+  .transform(
+    (value): HomeComputerBots =>
+      storedHomeComputerBots({
+        answers: value.answers.filter(isStoredComputerAnswer),
+        groupsByKey: value.groupsByKey ?? {},
+        accessRequests: {},
+        epoch: value.epoch,
+        readAt: value.readAt
+      })
+  )
 
 export const homeBotsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HomeComputerBots>({
   family: 'bots.home',
@@ -102,6 +151,11 @@ export const homeBotsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HomeComp
       event.type !== 'botsChanged' ||
       !event.kinds ||
       event.kinds.some((kind) => !LINE_ONLY_KINDS.has(kind))
+  },
+  persist: {
+    version: 1,
+    dataSchema: storedHomeBotsSchema,
+    strip: storedHomeComputerBots
   }
 })
 

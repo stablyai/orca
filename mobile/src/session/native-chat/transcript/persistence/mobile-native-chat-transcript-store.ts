@@ -150,17 +150,19 @@ export function primeStoredChatTranscripts(identities: readonly string[]): Promi
   return read.then(() => undefined)
 }
 
-/** The stored copy when this document already holds the answer; undefined while unread. */
+/** The stored copy when this document already holds the answer; undefined while unread.
+ *  A store that is not available yet is unread, not a miss: a miss is only a finished read. */
 export function peekStoredChatTranscript(
   identity: string
 ): StoredChatTranscript | null | undefined {
   if (!storeAvailable()) {
-    return null
+    return undefined
   }
   return settled.has(identity) ? (settled.get(identity) ?? null) : undefined
 }
 
-/** The stored copy, reading the store once per identity. */
+/** The stored copy, reading the store once per identity.
+ *  Unavailable resolves null without remembering it, so the next call still reads. */
 export function readStoredChatTranscript(identity: string): Promise<StoredChatTranscript | null> {
   if (!storeAvailable()) {
     return Promise.resolve(null)
