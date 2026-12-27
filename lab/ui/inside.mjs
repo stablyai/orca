@@ -1,4 +1,4 @@
-/* oxlint-disable no-console, no-await-in-loop -- lab only: reads live objects of the app and the server when a terminal freezes */
+/* oxlint-disable no-console, no-await-in-loop, eslint/curly -- lab only: reads live objects of the app and the server when a terminal freezes */
 import { execFileSync } from 'node:child_process'
 const WALK = String.raw`function (wanted) {
   const out = {}
@@ -33,34 +33,90 @@ const WALK = String.raw`function (wanted) {
   }
   return JSON.stringify(out)
 }`
-export async function look(send, wanted) {
-  const proto = await send('Runtime.evaluate', { expression: 'Object.prototype' })
-  const all = await send('Runtime.queryObjects', { prototypeObjectId: proto.result.objectId })
+async function all(send, proto) {
+  const o = await send('Runtime.evaluate', { expression: proto })
+  return (await send('Runtime.queryObjects', { prototypeObjectId: o.result.objectId })).objects
+    .objectId
+}
+const call = (send, objectId, fn, ...args) =>
+  send('Runtime.callFunctionOn', { objectId, functionDeclaration: fn, arguments: args })
+export async function look(send, wanted, objectId) {
   const r = await send('Runtime.callFunctionOn', {
-    objectId: all.objects.objectId,
+    objectId,
     functionDeclaration: WALK,
     arguments: [{ value: wanted }],
     returnByValue: true
   })
-  await send('Runtime.releaseObject', { objectId: all.objects.objectId })
   if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400))
   return JSON.parse(r.result.value)
 }
+// Maps only: listing every object crashes a renderer that just printed a million lines.
+const STREAMS = `function () { const r = []; for (const m of this) { let n = 0; for (const v of m.values()) { if (n++ > 60) break; if (v && typeof v === 'object' && Object.hasOwn(v, 'pendingAckBytes') && Object.hasOwn(v, 'expectedSeq') && !r.includes(v)) r.push(v) } } return r }`
+async function sessionOf(send, fn) {
+  const queue = [fn]
+  const seen = new Set()
+  for (let steps = 0; queue.length && steps < 400; steps++) {
+    const f = queue.shift()
+    const props = await send('Runtime.getProperties', { objectId: f, ownProperties: true })
+    const scopes = props.internalProperties?.find((x) => x.name === '[[Scopes]]')?.value.objectId
+    if (!scopes) continue
+    for (const s of (await send('Runtime.getProperties', { objectId: scopes, ownProperties: true }))
+      .result) {
+      if (!s.value?.objectId || !/^(Closure|Block|Local|With)/.test(s.value.description ?? ''))
+        continue
+      for (const v of (
+        await send('Runtime.getProperties', { objectId: s.value.objectId, ownProperties: true })
+      ).result) {
+        const o = v.value
+        if (!o?.objectId || (o.type !== 'object' && o.type !== 'function')) continue
+        const kind = await send('Runtime.callFunctionOn', {
+          objectId: o.objectId,
+          functionDeclaration: `function () { try { if (typeof this === 'function') return 'f:' + this.toString().slice(0, 200); return Object.hasOwn(this, 'hiddenRestore') && Object.hasOwn(this, 'reattachDeferral') ? 'session' : typeof this.onReplayData === 'function' ? 'callbacks' : '' } catch { return '' } }`,
+          returnByValue: true
+        })
+        const k = kind.result.value
+        if (k === 'session') return o.objectId
+        if (k === 'callbacks')
+          queue.unshift(
+            (await call(send, o.objectId, 'function () { return this.onReplayData }')).result
+              .objectId
+          )
+        else if (k.startsWith('f:') && !seen.has(k) && steps < 60) {
+          seen.add(k)
+          queue.push(o.objectId)
+        }
+      }
+    }
+  }
+  return null
+}
 export async function inApp(page) {
   const c = await page.context().newCDPSession(page)
+  const send = (m, a) => c.send(m, a)
   try {
-    return await look(
-      (m, a) => c.send(m, a),
-      [
-        ['stream', ['pendingAckBytes', 'expectedSeq'], 1],
-        ['session', ['hiddenRestore', 'restoredSnapshot', 'reattachDeferral'], 3]
-      ]
-    )
+    const streams = (await call(send, await all(send, 'Map.prototype'), STREAMS)).result.objectId
+    const out = await look(send, [['stream', ['pendingAckBytes'], 1]], streams)
+    out.session = []
+    for (let i = 0; i < (out.stream?.length ?? 0); i++) {
+      const f = await call(send, streams, 'function (i) { return this[i].callbacks.onData }', {
+        value: i
+      })
+      const id = await sessionOf(send, f.result.objectId)
+      if (!id) {
+        out.session.push('not found')
+        continue
+      }
+      const one = await call(send, id, 'function () { return [this] }')
+      const r = await look(send, [['session', ['hiddenRestore'], 2]], one.result.objectId)
+      out.session.push({ terminal: out.stream[i].terminal, ...r.session?.[0] })
+    }
+    return out
   } finally {
-    await c.detach()
+    await c.detach().catch(() => {})
   }
 }
 const REMOTE = `
+const all = ${all.toString()}
 const look = ${look.toString().replaceAll('WALK', 'WALK_')}
 const WALK_ = ${JSON.stringify(WALK)}
 const { execSync } = require('node:child_process')
@@ -79,7 +135,7 @@ const { execSync } = require('node:child_process')
     ['stream', ['ackPendingOutput', 'ackInFlightBytes'], 2],
     ['connection', ['ackTotalInFlightBytes', 'streams'], 1],
     ['model', ['writeChain', 'outputSequence', 'emulator'], 1]
-  ])))
+  ], await all(send, 'Object.prototype'))))
   process.exit(0)
 })().catch((e) => { console.log(JSON.stringify({ error: String(e) })); process.exit(0) })
 `

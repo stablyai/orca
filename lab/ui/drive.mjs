@@ -324,6 +324,12 @@ if (FLOOD) {
   const stalls = []
   await step('flood: 120 times a million lines', async (n) => {
     n.ms = []
+    const healthy = {
+      app: await inApp(p()).catch((e) => e.message),
+      server: bunMode ? '' : inServer('h1')
+    }
+    fs.writeFileSync(`${OUT}/healthy.json`, JSON.stringify(healthy, null, 1))
+    log('inside', JSON.stringify(healthy).slice(0, 300))
     for (let i = 0; i < 120; i++) {
       const t = Date.now()
       try {
@@ -344,7 +350,7 @@ if (FLOOD) {
           ),
           sockets: hx('h1', 'ss -tnpm', { ok: false, user: 'root' })
             .split('\n')
-            .filter((l) => !/^State/.test(l))
+            .filter((l) => !l.startsWith('State'))
             .map((l) => l.replace(/\s+/g, ' ').slice(0, 260))
         })
         const s = { at: i, first: await look() }
