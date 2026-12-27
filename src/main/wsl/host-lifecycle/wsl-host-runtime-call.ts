@@ -87,9 +87,12 @@ export async function ensureWslHostForRuntimeCall(
   }
   const readAt = performance.now()
   let reachability = await connector.reachability(record.distro, environmentId)
-  // A user's call: a list cached since a stop cannot see a start from a Windows shell.
+  // A user's call: a list cached since a stop cannot see a start from a Windows shell, and a failed
+  // one says nothing.
   const recheck = deps.recheckStoppedDistros ?? recheckStoppedWslDistros
-  if (reachability === 'stopped' && port.wake && (await recheck(wasRunningReadCached(readAt)))) {
+  const outdated =
+    reachability === 'unavailable' || (reachability === 'stopped' && wasRunningReadCached(readAt))
+  if (port.wake && (await recheck(outdated))) {
     reachability = await connector.reachability(record.distro, environmentId)
   }
   if (reachability === 'available') {
