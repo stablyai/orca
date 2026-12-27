@@ -190,17 +190,16 @@ export function reduceStructuredAgentSession(
     if (head && head.sequence > requested.sequence) {
       return state
     }
-    // A handoff can move a send without changing its item revision while this page is in flight.
-    const stale = page.liveCursor && !admitsAgentSessionBatch(state, page.liveCursor)
-    const [earlier, later] = stale ? [page, state] : [state, page]
-    const items = mergeItems(earlier.items, later.items, page.removedItemIds)
+    const order =
+      page.liveCursor && !admitsAgentSessionBatch(state, page.liveCursor) ? 'stale' : 'current'
+    const items = mergeItems(state.items, page.items, page.removedItemIds, order)
     return withCurrentRequestsRetention({
       ...state,
       items,
       retainedOwnItemLimit: Math.max(state.retainedOwnItemLimit, ownItemCount(items)),
       retainedItemCap: Math.max(state.retainedItemCap, items.length),
       subagentRoster: foldStructuredAgentSubagentRosterPage(state.subagentRoster, page),
-      submissions: mergeSubmissions(earlier.submissions, later.submissions, items),
+      submissions: mergeSubmissions(state.submissions, page.submissions, items, order),
       hasOlder: agentSessionHasOlderTranscript(items, page.hasOlder),
       ...hostClockField(page.hostNow, receivedAt, state.hostClock)
     })
