@@ -1,18 +1,22 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { SshConnection } from '../connection/ssh-connection'
 import { SharedLoginPortForwardProvider } from './system-ssh-port-forward-provider'
 
-// A host that refuses every new login, with a master that already logged in.
+// A jump host that refuses every new login, with a master that already logged in.
 const FAKE_SSH = `#!/bin/sh
 echo "$*" >> "$0.log"
 case " $* " in
   *" -G "*) echo 'controlpath /tmp/user%master' ;;
   *" -O check "*) echo "Master running (pid=${process.pid})" >&2 ;;
   *" -O "*) ;;
-  *) echo 'dev@host: Permission denied (keyboard-interactive).' >&2; exit 255 ;;
+  *)
+    echo 'dev@jump: Permission denied (keyboard-interactive).' >&2
+    echo 'Connection closed by UNKNOWN port 65535' >&2
+    exit 255 ;;
 esac
 `
 
@@ -59,5 +63,20 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
       `-F /dev/null -S /tmp/user%%master -O forward ${spec} -- orca-control-master-forward`,
       `-F /dev/null -S /tmp/user%%master -O cancel ${spec} -- orca-control-master-cancel`
     ])
+  })
+
+  it('never cancels a forward the master may hold for the user on a busy port', async () => {
+    const holder = createServer()
+    await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve))
+    try {
+      const address = holder.address()
+      const localPort = typeof address === 'object' && address ? address.port : 0
+      await expect(
+        new SharedLoginPortForwardProvider().start(connection(), { ...request, localPort })
+      ).rejects.toMatchObject({ cause: 'EADDRINUSE' })
+      expect(masterRequests().filter((line) => line.includes('-O cancel'))).toEqual([])
+    } finally {
+      holder.close()
+    }
   })
 })

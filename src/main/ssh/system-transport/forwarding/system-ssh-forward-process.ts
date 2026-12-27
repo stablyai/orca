@@ -74,22 +74,21 @@ export function buildSystemSshPortForwardArgs(
   return args
 }
 
-/** `cancelMuxedForward` is for callers whose own forward a master may still hold on this port. */
+/** Only managed tunnels may cancel a master's persisted forward; generic fixed-port callers never do. */
 export function startSystemSshPortForwardProcess(
   target: SshTarget,
   localPort: number,
   remoteHost: string,
   remotePort: number,
   options?: SystemSshBuildArgsOptions,
-  signal?: AbortSignal,
-  cancelMuxedForward?: () => Promise<boolean>
+  signal?: AbortSignal
 ): Promise<SystemSshPortForwardProcess> {
   signal?.throwIfAborted()
   const orphanArgs =
     localPort === 0
       ? undefined
       : buildSystemSshPortForwardArgs(target, localPort, remoteHost, remotePort, options)
-  return reserveLocalForwardPort(localPort, orphanArgs, cancelMuxedForward).then((boundPort) => {
+  return reserveLocalForwardPort(localPort, orphanArgs).then((boundPort) => {
     signal?.throwIfAborted()
     const process = spawnSystemSshPortForward(target, boundPort, remoteHost, remotePort, options)
     stopOnOwnListenFailure(process, boundPort)

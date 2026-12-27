@@ -1,5 +1,4 @@
 import { StringDecoder } from 'node:string_decoder'
-import { isAuthError } from '../connection/reconnect/ssh-reconnect-error-classification'
 import type { SshConnection } from '../connection/ssh-connection'
 import type { SystemSshBuildArgsOptions } from '../system-transport/system-ssh-args'
 import {
@@ -10,7 +9,6 @@ import {
   findLiveControlMaster,
   startMuxedLocalForward
 } from '../system-transport/forwarding/system-ssh-muxed-forward'
-import { cancelMuxedLocalForward } from '../system-transport/forwarding/system-ssh-muxed-forward-cancel'
 import type {
   ForwardChannelOpenFailure,
   PortForwardStartOptions,
@@ -57,17 +55,14 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
     conn: SshConnection,
     options: PortForwardStartOptions,
     buildArgsOptions: SystemSshBuildArgsOptions,
-    graceMs?: number,
-    cancelMuxedForward?: () => Promise<boolean>
+    graceMs?: number
   ): Promise<StartedPortForward> {
     const forward = await startSystemSshPortForwardProcess(
       conn.getTarget(),
       options.localPort,
       options.remoteHost,
       options.remotePort,
-      buildArgsOptions,
-      undefined,
-      cancelMuxedForward
+      buildArgsOptions
     )
 
     await forward.waitForStartup(graceMs)
@@ -119,10 +114,10 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
     conn: SshConnection,
     options: PortForwardStartOptions
   ): Promise<StartedPortForward> {
-    const { localPort, remoteHost, remotePort } = options
-    const target = conn.getTarget()
-    const commandOptions = conn.getSystemSshBuildArgsOptions()
-    const master = await findLiveControlMaster(target, commandOptions)
+    const master = await findLiveControlMaster(
+      conn.getTarget(),
+      conn.getSystemSshBuildArgsOptions()
+    )
     if (!master) {
       return super.start(conn, options)
     }
@@ -131,14 +126,12 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
         conn,
         options,
         silentSystemSshForwardBuildArgsOptions(conn),
-        LOGIN_REFUSAL_GRACE_MS,
-        () => cancelMuxedLocalForward(target, localPort, remoteHost, remotePort, commandOptions)
+        LOGIN_REFUSAL_GRACE_MS
       )
-    } catch (error) {
-      if (!(error instanceof Error) || !isAuthError(error)) {
-        throw error
-      }
+    } catch {
+      // ssh words a refusal differently for each hop; the live login decides, and a busy port fails there too.
     }
+    const { localPort, remoteHost, remotePort } = options
     const muxed = await startMuxedLocalForward(master, localPort, remoteHost, remotePort)
     return muxed
       ? {
