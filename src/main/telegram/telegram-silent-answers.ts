@@ -53,7 +53,9 @@ export async function silentAnswerNotice(
   const handedOnKey = answerKeyOf(first, HANDED_ON)
   const silentPost = (key: string) =>
     p.stateStore.getAnswerProgress(p.telegramBotId, key)?.silentMessageId ?? 0
-  const own = silentPost(answerKeyOf(first, answerDeliveryId))
+  // A turn that answers several requests may end under another id than the post was silent for.
+  const requests = [answerDeliveryId, ...group.map((row) => row.deliveryId)]
+  const own = Math.max(...requests.map((id) => silentPost(answerKeyOf(first, id))))
   const messageId = Math.max(own, silentPost(handedOnKey))
   // Without a post of its own, an unanswered request says so: that line rings too.
   if (messageId === 0 || (outcome === 'no_answer' && own === 0)) {
@@ -93,20 +95,32 @@ export async function silentRequestOf(
     return undefined
   }
   const keys = [{ account: post.account, deliveryId: silentFor }]
-  const [request] = await p.journal.read(undefined, { keys }).catch(() => [])
+  // A state file that can't be read couldn't remember the post for that end either.
+  const [request] = await p.stateStore
+    .load()
+    .then(() => p.journal.read(undefined, { keys }))
+    .catch(() => [])
   return request && !isSettled(p, request) ? silentFor : undefined
 }
 
 /** Its end was handled already; only its row is still to go. */
-const isSettled = (p: Outbox, row: JournalConnectorReplyRow): boolean =>
-  row.fill !== undefined && p.progress.get(answerKeyOf(row, row.fill.answerDeliveryId)).posted
+function isSettled(p: Outbox, row: JournalConnectorReplyRow): boolean {
+  if (!row.fill) {
+    return false
+  }
+  const key = answerKeyOf(row, row.fill.answerDeliveryId)
+  return (
+    p.progress.get(key).posted ||
+    p.stateStore.getAnswerProgress(p.telegramBotId, key)?.posted === true
+  )
+}
 
 /** A cut request may wait hours for its usage limit, so it doesn't count. When unsure, none: ring. */
 async function hasAnotherOpenRequest(
   p: Outbox,
   group: readonly JournalConnectorReplyRow[]
 ): Promise<boolean> {
-  const { account, conversation, sessionId } = group[0]!
+  const { account, conversation, sessionId, fill } = group[0]!
   const ending = new Set(group.map((row) => row.deliveryId))
   const rows = await p.journal.read(sessionId).catch(() => [])
   return rows.some(
@@ -114,6 +128,7 @@ async function hasAnotherOpenRequest(
       row.account === account &&
       row.conversation.externalId === conversation.externalId &&
       !ending.has(row.deliveryId) &&
+      row.fill?.answerDeliveryId !== fill!.answerDeliveryId &&
       !isLocalDirectDeliveryId(row.deliveryId) &&
       !isSettled(p, row) &&
       (!row.cut || row.claimMessageId !== undefined)

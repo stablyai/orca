@@ -494,3 +494,55 @@ it('rings for a post stored after its request was settled, since no turn end can
   })
   expect(posts()).toEqual([['Here is the answer', 'rings']])
 })
+
+it('rings when one turn answers two requests under the other id, even with the second on a later page', async () => {
+  const { run, posts } = await telegramChat()
+  await run(async ({ asks, interim, drain, journal }) => {
+    asks(9)
+    asks(10)
+    await interim('Here is the answer', { provenRequest: requestOf(10) })
+    await drain()
+    await journal.fillOutcomes(
+      [9, 10].map((message) => ({
+        account: telegramReplyAccount(BOT_ID),
+        deliveryId: requestOf(message),
+        outcome: 'unattributed' as const,
+        answerDeliveryId: requestOf(9),
+        turnItemId: 'turn-9'
+      }))
+    )
+    const readOwed = journal.readOwed.bind(journal)
+    journal.readOwed = (account, after) => readOwed(account, after, 1)
+    await drain()
+  })
+  expect(posts().slice(1)).toEqual([[NOTICE, 'rings', quoting(expect.any(Number))]])
+})
+
+it('rings for a post whose notice could not be remembered, or whose request was answered before a restart', async () => {
+  const unreadable = await telegramChat()
+  await unreadable.run(async ({ asks, interim, stateStore }) => {
+    asks(9)
+    stateStore.load = async () => {
+      throw new Error('unreadable')
+    }
+    await interim('Here is the answer', { provenRequest: requestOf(9) })
+  })
+  expect(unreadable.posts()).toEqual([['Here is the answer', 'rings']])
+
+  const restarted = await telegramChat()
+  restarted.fake.injectNextError(TOKEN, 'sendMessage', SERVER_ERROR)
+  await restarted.run(async ({ asks, interim, turnEnds, journal }) => {
+    asks(9)
+    await interim('Here is the answer', { provenRequest: requestOf(9) })
+    await turnEnds(9, 'Done')
+    journal.sent = async () => {
+      throw new Error('crashed')
+    }
+  })
+  await restarted.run(async () => {})
+  expect(restarted.posts()).toEqual([
+    ['Here is the answer', 'silent'],
+    ['Done', 'rings'],
+    ['Here is the answer', 'rings']
+  ])
+})
