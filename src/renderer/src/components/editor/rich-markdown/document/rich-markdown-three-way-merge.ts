@@ -205,7 +205,7 @@ function mergeStringEdits(
 function trimmedCharEdits(
   base: string,
   target: string,
-  timeoutMs: number
+  timeLeft: () => number
 ): BaseEdit<string>[] | null {
   if (base === target) {
     return []
@@ -216,14 +216,14 @@ function trimmedCharEdits(
   if (midBase.length === 0 || midTarget.length === 0) {
     return [{ start: prefix, end: base.length - suffix, replacement: midTarget }]
   }
-  const changes = diffChars(midBase, midTarget, { timeout: timeoutMs })
+  const changes = diffChars(midBase, midTarget, { timeout: timeLeft() })
   return changes ? changesToStringEdits(changes, prefix) : null
 }
 
 function trimmedWordEdits(
   base: string,
   target: string,
-  timeoutMs: number
+  timeLeft: () => number
 ): BaseEdit<string>[] | null {
   if (base === target) {
     return []
@@ -244,7 +244,7 @@ function trimmedWordEdits(
   if (midBase.length === 0 || midTarget.length === 0) {
     return [{ start: prefix, end: base.length - suffix, replacement: midTarget }]
   }
-  const changes = diffWordsWithSpace(midBase, midTarget, { timeout: timeoutMs })
+  const changes = diffWordsWithSpace(midBase, midTarget, { timeout: timeLeft() })
   return changes ? changesToStringEdits(changes, prefix) : null
 }
 
@@ -252,7 +252,7 @@ function mergeChars3Way(
   base: string,
   ours: string,
   theirs: string,
-  timeoutMs: number
+  timeLeft: () => number
 ): string | null {
   if (ours === base) {
     return theirs
@@ -260,8 +260,8 @@ function mergeChars3Way(
   if (theirs === base || ours === theirs) {
     return ours
   }
-  const oursEdits = trimmedCharEdits(base, ours, timeoutMs)
-  const theirsEdits = trimmedCharEdits(base, theirs, timeoutMs)
+  const oursEdits = trimmedCharEdits(base, ours, timeLeft)
+  const theirsEdits = trimmedCharEdits(base, theirs, timeLeft)
   if (!oursEdits || !theirsEdits) {
     return null
   }
@@ -272,7 +272,7 @@ function mergeWords3WayDirect(
   base: string,
   ours: string,
   theirs: string,
-  timeoutMs: number
+  timeLeft: () => number
 ): string | null {
   if (ours === base) {
     return theirs
@@ -280,13 +280,13 @@ function mergeWords3WayDirect(
   if (theirs === base || ours === theirs) {
     return ours
   }
-  const oursEdits = trimmedWordEdits(base, ours, timeoutMs)
-  const theirsEdits = trimmedWordEdits(base, theirs, timeoutMs)
+  const oursEdits = trimmedWordEdits(base, ours, timeLeft)
+  const theirsEdits = trimmedWordEdits(base, theirs, timeLeft)
   if (!oursEdits || !theirsEdits) {
     return null
   }
   return mergeStringEdits(base, oursEdits, theirsEdits, (b, o, t) =>
-    mergeChars3Way(b, o, t, timeoutMs)
+    mergeChars3Way(b, o, t, timeLeft)
   )
 }
 
@@ -294,7 +294,7 @@ export function mergeWords3Way(
   base: string,
   ours: string,
   theirs: string,
-  timeoutMs: number
+  timeLeft: () => number
 ): string | null {
   if (ours === base) {
     return theirs
@@ -303,7 +303,7 @@ export function mergeWords3Way(
     return ours
   }
   if (Math.max(base.length, ours.length) > LARGE_HUNK_WINDOW_THRESHOLD) {
-    const theirsEdits = trimmedWordEdits(base, theirs, timeoutMs)
+    const theirsEdits = trimmedWordEdits(base, theirs, timeLeft)
     if (!theirsEdits) {
       return null
     }
@@ -312,11 +312,11 @@ export function mergeWords3Way(
       ours,
       theirsEdits,
       applyStringEdits,
-      (b, o, t) => mergeWords3WayDirect(b, o, t, timeoutMs)
+      (b, o, t) => mergeWords3WayDirect(b, o, t, timeLeft)
     )
     if (anchored !== null) {
       return anchored
     }
   }
-  return mergeWords3WayDirect(base, ours, theirs, timeoutMs)
+  return mergeWords3WayDirect(base, ours, theirs, timeLeft)
 }

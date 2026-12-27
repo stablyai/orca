@@ -1,5 +1,5 @@
 import { settlePtyStarts } from '../pty/spawn/pty-starts-in-progress'
-import { wslMoveJournalKey } from '../../../shared/wsl-move/wsl-move-cutover'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 
 const START_WAIT_MS = 20_000
 /** A start that never ends must not hold Orca's own moves for ever. */

@@ -8,6 +8,7 @@ import {
 import { isSnapshotCaptureCommand } from './testing/orcad-snapshot-capture-command'
 import { ORCAD_LAUNCH_SPAWNED_MARKER } from '../install/orcad-remote-pid-marker'
 import { sshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
+import { ORCAD_ACTIVE_PROBE_SECTION_END } from './orcad-active-readiness'
 
 export const OLD = '0.1.0+aa01'
 export const NEW = '0.2.0+bb01'
@@ -34,6 +35,12 @@ export class FakeOrcadHost {
   wakeOwner: string | null = null
   readonly alive = new Set<string>()
   readonly pidFiles = new Set<string>()
+  /** Versions that run but never publish readiness. */
+  readonly hung = new Set<string>()
+  /** Process age the host reports; null when it cannot tell. */
+  processAge: number | null = null
+  runtimeFallback: string | null = null
+  failedStarts: string | null = null
   data = 'profiles-v1'
   readonly snapshots = new Map<string, string>()
   readonly commands: string[] = []
@@ -112,6 +119,10 @@ export class FakeOrcadHost {
         this.journal = contents
       } else if (path.endsWith('orcad-active.json')) {
         this.record = contents
+      } else if (path.endsWith('orcad-runtime-fallback.json')) {
+        this.runtimeFallback = contents
+      } else if (path.endsWith('orcad-failed-starts.json')) {
+        this.failedStarts = contents
       }
     })
   }
@@ -128,7 +139,11 @@ export class FakeOrcadHost {
 
   exec(command: string): string {
     this.commands.push(command)
-    return this.execInner(command)
+    // A folded probe answers section by section, each followed by its marker line, as a shell does.
+    return command
+      .split(`\nprintf '\\n%s\\n' ${ORCAD_ACTIVE_PROBE_SECTION_END}\n`)
+      .map((section) => this.execInner(section))
+      .join(`\n\n${ORCAD_ACTIVE_PROBE_SECTION_END}\n`)
   }
 
   private execInner(command: string): string {
@@ -172,8 +187,18 @@ export class FakeOrcadHost {
       return this.runManagedStopCommand(command, version)
     }
     if (command.includes('__ORCAD_RECORD_PRESENT__')) {
-      const value = command.includes('transaction.json') ? this.journal : this.record
+      const value = command.includes('transaction.json')
+        ? this.journal
+        : command.includes('orcad-runtime-fallback.json')
+          ? this.runtimeFallback
+          : command.includes('orcad-failed-starts.json')
+            ? this.failedStarts
+            : this.record
       return value === null ? '__ORCAD_RECORD_ABSENT__\n' : `__ORCAD_RECORD_PRESENT__\n${value}`
+    }
+    if (command.startsWith('rm -f') && command.includes('orcad-failed-starts.json')) {
+      this.failedStarts = null
+      return ''
     }
     if (command.includes('echo LOCKED || echo OPEN')) {
       return this.fence ? 'LOCKED' : 'OPEN'
@@ -197,7 +222,17 @@ export class FakeOrcadHost {
       }
       return this.pidFiles.has(version) ? 'DEAD' : 'UNKNOWN'
     }
+    if (command.includes('orcad_started "$pid"); echo') && version) {
+      return this.alive.has(version) ? `9999\n4242\n${this.processAge ?? ''}\n` : ''
+    }
+    if (command.includes('kill -KILL') && command.includes('orcad_started') && version) {
+      return this.mutate(() => (this.alive.delete(version) ? 'KILLED' : 'ALREADY_EXITED'))
+    }
     if (command.includes('kill -TERM') && version) {
+      // A hung server has no readiness to be stopped by, and ignores SIGTERM.
+      if (this.hung.has(version)) {
+        return command.includes('orcad_started') ? 'SIGNALED\nSTILL_RUNNING' : 'UNKNOWN'
+      }
       if (!this.pidFiles.has(version)) {
         return 'NO_PID'
       }
@@ -217,7 +252,7 @@ export class FakeOrcadHost {
       })
     }
     if (isReadinessRead(command) && version) {
-      return this.alive.has(version) ? readyLine(version) : ''
+      return this.alive.has(version) && !this.hung.has(version) ? readyLine(version) : ''
     }
     if (command.includes('echo PRESENT') && snapshot) {
       return this.snapshots.has(snapshot) ? 'PRESENT' : 'ABSENT'

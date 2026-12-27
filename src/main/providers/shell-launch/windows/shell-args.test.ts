@@ -1,5 +1,10 @@
+import { spawnSync } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { resolveWindowsShellLaunchArgs } from './shell-args'
+import { buildWslPaneCdCommand } from './wsl-pane-cd-command'
 
 vi.mock('../../local-pty/local-pty-shell-ready-wrapper-generation', () => ({
   ensureShellReadyWrappersAt: () => true
@@ -38,3 +43,27 @@ describe('resolveWindowsShellLaunchArgs', () => {
     }
   )
 })
+
+// Needs the kernel's own mount table.
+it.runIf(process.platform === 'linux')(
+  "opens a WSL pane at home when the distro's own folder sits where the drive folder should be",
+  () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'wsl-pane-cd-')))
+    try {
+      for (const folder of ['bin', 'home', 'q/project']) {
+        mkdirSync(join(root, folder), { recursive: true })
+      }
+      writeFileSync(join(root, 'bin/wslpath'), `#!/bin/sh\necho '${root}/q/'\n`)
+      chmodSync(join(root, 'bin/wslpath'), 0o755)
+      const { stdout, stderr } = spawnSync(
+        'sh',
+        ['-c', `${buildWslPaneCdCommand('Q:\\project')} && pwd`],
+        { env: { PATH: `${root}/bin:/usr/bin:/bin`, HOME: `${root}/home` }, encoding: 'utf8' }
+      )
+      expect(stdout.trim()).toBe(`${root}/home`)
+      expect(stderr).toContain(`did not open ${root}/q/project`)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)
