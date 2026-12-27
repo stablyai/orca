@@ -38,6 +38,7 @@ const COLOCATED_TEST_STEMS = new Map([
 const SOURCE_ROOTS = ['src/', 'mobile/', 'tests/', 'config/']
 const TEST_FILE = /\.(?:test|spec|e2e|bench)\.[cm]?[jt]sx?$/
 const LOCALES = 'src/renderer/src/i18n/'
+const CLONE_RESULT_CACHE = 'config/scripts/static-analysis/clone-result-cache/'
 
 const MAIN_BLOCKING_GRAPH_INPUTS = [
   'src/main/',
@@ -164,7 +165,8 @@ export const VERIFY_CHECKS = [
       'src/shared/',
       LOCALES,
       'config/scripts/verify-localization-catalog',
-      'config/scripts/localization/catalog-validation/verify-localization-catalog'
+      'config/scripts/localization/catalog-validation/verify-localization-catalog',
+      CLONE_RESULT_CACHE
     ]
   },
   {
@@ -181,6 +183,8 @@ export const VERIFY_CHECKS = [
       'config/localization-coverage-allowlist.json',
       LOCALES,
       'config/scripts/localization/source-extraction/audit-localization-coverage',
+      'config/scripts/localization/source-extraction/cached-localization-candidates',
+      CLONE_RESULT_CACHE,
       'config/scripts/localization/source-extraction/localization-visible-object-keys',
       'config/scripts/localization/source-extraction/localization-ast-queries',
       'config/scripts/localization/source-extraction/localization-coded-copy-rules'
@@ -204,6 +208,8 @@ export const VERIFY_CHECKS = [
       'src/main/startup/',
       'src/shared/worktree/',
       'config/scripts/localization/source-extraction/audit-localization-coverage',
+      'config/scripts/localization/source-extraction/cached-localization-candidates',
+      CLONE_RESULT_CACHE,
       'config/scripts/localization/source-extraction/localization-visible-object-keys',
       'config/scripts/localization/source-extraction/localization-ast-queries',
       'config/scripts/localization/source-extraction/localization-coded-copy-rules',
@@ -254,6 +260,8 @@ export const VERIFY_CHECKS = [
       'config/mobile-localization-coverage-allowlist.json',
       'config/scripts/audit-localization-coverage',
       'config/scripts/localization/source-extraction/audit-localization-coverage',
+      'config/scripts/localization/source-extraction/cached-localization-candidates',
+      CLONE_RESULT_CACHE,
       'config/scripts/localization/source-extraction/localization-visible-object-keys',
       'config/scripts/localization/source-extraction/localization-ast-queries',
       'config/scripts/localization/source-extraction/localization-coded-copy-rules'
@@ -338,7 +346,8 @@ export const VERIFY_CHECKS = [
     oxlintRoot: 'src/renderer',
     // Each file is judged alone, against class names these define.
     wholeTreeInputs: /\.css$|(?:^|\/)components\.json$|^config\/|package\.json$|^pnpm-/,
-    inputs: ['src/renderer/', 'config/oxlint-dead-classes.json']
+    inputs: ['src/renderer/', 'config/oxlint-dead-classes.json', 'components.json'],
+    matches: (files) => files.some((file) => /^src\/.*\.css$/.test(file))
   }
 ]
 

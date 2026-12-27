@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { analysisSignature } from '../../static-analysis/clone-result-cache/analysis-signature.mjs'
 import { changeStamp } from '../../static-analysis/clone-result-cache/change-stamp.mjs'
 import { openCloneResultCache } from '../../static-analysis/clone-result-cache/clone-result-cache.mjs'
+import { KO_KEY_OVERRIDES } from '../../locale-catalog/locale-ko-key-overrides.mjs'
 import { LOCALIZATION_SURFACES } from './localization-surfaces.mjs'
 import {
   collectLocalizationReferences,
@@ -15,15 +16,13 @@ import {
 import { main as verifyRuntimeCatalog } from './generate-runtime-required-english-catalog.mjs'
 import { main as verifyProtectedCopyKeys } from './protected-copy-keys.mjs'
 
-const KOREAN_OVERRIDES = 'config/scripts/locale-catalog/locale-ko-key-overrides.json'
-
 async function catalogFiles(root) {
   const { localesDir, runtimeRequiredPath } = LOCALIZATION_SURFACES.desktop
   const catalogs = (await fs.readdir(path.join(root, localesDir)))
     .filter((name) => name.endsWith('.json'))
     .sort()
     .map((name) => path.join(localesDir, name))
-  return [...catalogs, runtimeRequiredPath, KOREAN_OVERRIDES]
+  return [...catalogs, runtimeRequiredPath]
 }
 
 async function catalogStamps(root) {
@@ -34,9 +33,11 @@ async function catalogStamps(root) {
 /** Everything the two catalog checks read: each call's key and fallback, and the catalogs' bytes. */
 async function catalogInputsKey(root, references) {
   const inputs = createHash('sha256').update(
-    JSON.stringify(
+    JSON.stringify([
+      // As loaded: the checks use these, not what the file says by now.
+      KO_KEY_OVERRIDES,
       [...new Set(references.map(({ key, fallback }) => JSON.stringify([key, fallback])))].sort()
-    )
+    ])
   )
   for (const file of await catalogFiles(root)) {
     inputs.update(`\0${file}\0`).update(await fs.readFile(path.join(root, file)))
