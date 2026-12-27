@@ -3428,6 +3428,7 @@
         "tooLarge": "テキストが大きすぎてコピーできません。"
       },
       "dropSkipReason": {
+        "folder": "フォルダーはアップロードできません。代わりにフォルダー内のファイルを添付してください。",
         "missing": "元のパスにもう存在しません。",
         "symlink": "シンボリックリンクは添付できません。",
         "permissionDenied": "アクセスが拒否されました。",
@@ -15017,6 +15018,7 @@
           "reassurance": "{{host}} 上で動作し、あなた自身の SSH 接続を通じて利用します。コードやファイルは今の場所から動きません。{{host}} に移るのは、Orca のプロジェクト、タブ、ターミナルの一覧だけです。",
           "launchSessionEnded": "このホストの Orca サーバーを起動した SSH セッションが終了したため、この Mac のターミナルがローカルネットワークにアクセスできなくなっている可能性があります。Orca サーバーを再起動すると復元されます。",
           "behindRolledBack": "このアプリより古い Orca サーバーを実行しています。前回の更新はロールバックされました。[サーバーを更新] で再試行してください。",
+          "behindStartFailed": "このアプリより古い Orca サーバーを実行しています。新しいサーバーは 2 回起動に失敗しました。[サーバーを更新] で再試行してください。",
           "behindNoTemplate": "このアプリでは更新できない Orca サーバーを実行しています。このビルドにはこのホスト用のサーバーが含まれていません。",
           "behindMigrating": "Orca サーバーを実行しています。プロジェクトの移動が完了した後に更新されます。",
           "behindCheckFailed": "Orca サーバーを実行しています。Orca はこのアプリより古いかどうかを確認できませんでした。",
@@ -15555,7 +15557,8 @@
           "hashCopied": "コンテンツハッシュをコピーしました",
           "hashCopyFailed": "ハッシュをコピーできませんでした。",
           "readme": "{{value0}} で README を読む",
-          "installs": "インストール数"
+          "installs": "インストール数",
+          "webPage": "orca.dev で見る"
         },
         "PluginListEmptyStates": {
           "noFilterMatches": "これらのフィルターに一致するプラグインはありません",
@@ -23583,7 +23586,8 @@
         "orcaOrchestration": "作業を個別の Orca ワーカー Agent に任せて結果を受け取ります（監視、タスク DAG、質問と回答、判断ゲート、Agent・ワークツリー・ブランチをまたぐ並列変更）。結果を待たない引き継ぎには `orca-cli` を使います。"
       },
       "transcript": {
-        "imageFallback": "画像"
+        "imageFallback": "画像",
+        "viewedFile": "{{name}} を表示しました"
       },
       "commandMarker": {
         "ran": "{{command}} を実行しました"
@@ -24422,13 +24426,10 @@
         "saveNote": "メモを保存",
         "keep": "残す",
         "discardAll": "メモを破棄しますか？",
-        "addNote": "メモを追加",
         "annotate": "注釈",
         "annotateUnavailable": "この画像にはメモを描けません。",
         "atTime": "{{time}} 時点",
-        "copyToRecover": "「メモをコピー」を選択し、安全な場所に貼り付けてから、「破棄」を選択して閉じてください。",
         "captureFailed": "このフレームをキャプチャできませんでした。もう一度ピン留めしてやり直してください。",
-        "clear": "クリア",
         "close": "閉じる",
         "copied": "PNG としてコピーしました",
         "copy": "画像をコピー",
@@ -24437,8 +24438,6 @@
         "done": "完了",
         "download": "ダウンロード",
         "editNote": "メモ {{number}} を編集: {{text}}",
-        "emptyBox": "ドラッグで範囲を囲む",
-        "emptyPin": "クリックで位置をピン留め",
         "fit": "全体表示",
         "frameLimit": "1 件のメッセージに含められる動画フレームは 8 つまでです。先に閉じてこれらのメモを追加するか、すでにメモがある時点にこのメモを追加してください。",
         "hide": "メモを隠す",
@@ -24449,12 +24448,9 @@
         "markUnadded": "メモ {{number}}（未追加）",
         "mediaLabel": "メディア。クリックで位置をピン留め、ドラッグで範囲を囲みます。Enter で中央にピンを置きます。",
         "newNote": "新しいメモ",
-        "notAdded": "メモ {{number}} はまだ追加されていません。",
-        "notSaved": "メモ {{number}} の変更は保存されていません。",
         "noteNumber": "メモ {{number}}",
         "placeholder": "メモを入力",
         "play": "再生",
-        "remove": "削除",
         "removeNote": "メモ {{number}} を削除",
         "removed_other": "{{count}} 件削除済み",
         "save": "保存",
@@ -24482,9 +24478,7 @@
         "backToChat": "チャットに戻る",
         "saveAndReturn": "保存してチャットに戻る",
         "unsavedChanges": "未保存の変更",
-        "draftOnly": "メモは下書きに追加されます。送信はされません。",
         "savedToDraft": "動画のメモを下書きに保存しました",
-        "closeAdds": "閉じるとメッセージに追加されます",
         "closeAndAdd": "閉じてメモをメッセージに追加",
         "openInEditor": "エディターで開く",
         "pause": "一時停止",
@@ -27211,7 +27205,13 @@
       "savedUnderAnotherPath": "このフォルダーは {{path}} としてすでにプロジェクトになっており、まだ {{distro}} ホストに移動できません。そのプロジェクトを削除してから、フォルダーをもう一度追加すると移動できます。",
       "existingTitle": "{{distro}} ホストに追加（推奨）",
       "existingWhy": "{{distro}} はすでにホストとして実行中のため、Git、ファイル、ターミナルが Windows のファイル共有を経由せず、Linux 上でネイティブに動作します。",
-      "existingAccept": "ホストに追加"
+      "existingAccept": "ホストに追加",
+      "foldersNotAdded_other": "{{count}} 個の WSL フォルダーを追加できませんでした",
+      "foldersNotAddedWhy": "1 つずつ追加してください。Orca がそれぞれのホストを提示します。",
+      "hostOnlyExistingTitle": "このフォルダーを {{distro}} ホストに追加",
+      "hostOnlyExistingWhy": "Orca は Windows から WSL フォルダーを開かなくなりました。",
+      "hostOnlyTitle": "このフォルダーを追加するには {{distro}} をホストとして実行してください",
+      "hostOnlyWhy": "Orca は Windows から WSL フォルダーを開かなくなりました。ホストでは、Git、ファイル、ターミナルが Linux 内で実行されます。"
     },
     "hiddenProjects": {
       "hidden": "{{name}} を非表示にしました",
@@ -27326,7 +27326,11 @@
       "openHere": "ここで開く",
       "openHereFailed": "一部のファイルをここで開けませんでした。テキストは保持されています。",
       "keptTitle": "{{workspace}} は現在一覧に表示されていません",
-      "keptUntilListed": "{{files}} の未保存のテキストは保持されており、再び一覧に表示されると元に戻ります。"
+      "keptUntilListed": "{{files}} の未保存のテキストは保持されており、再び一覧に表示されると元に戻ります。",
+      "onlyInWindow": "このウィンドウを閉じる前に、{{files}} の未保存のテキストをコピーしてください",
+      "copyText": "テキストをコピー",
+      "copied": "コピーしました",
+      "copyFailed": "テキストをコピーできませんでした"
     },
     "richMarkdown": {
       "tooLarge": "ファイルがリッチ編集の上限（{{limit}}）を超えています。代わりにソースモードを表示します。",
@@ -30025,6 +30029,7 @@
       "worktreeFolder": "このプロジェクトの新しいワークスペースは WSL 内に作成するよう設定されています。先にこのプロジェクトの設定で、Windows ドライブ上のフォルダーを選択してください。",
       "worktreeLinksUnreadable": "Orca は {{path}} にあるこのリポジトリのワークツリー記録を読み取れなかったため、切り替えませんでした。フォルダーにアクセスできることを確認してから、もう一度お試しください。"
     },
+    "wslWorktreesOnWindows": "WSL の Git がリンクしたため、Git for Windows はこれらのワークスペースを読み取れません: {{paths}}。「修復」を選んで Windows のパスを参照させてください。WSL の Git も引き続き使う場合、プロジェクトと同じドライブにあるものでは動作しますが、別のドライブにあるものでは動作しません。その後、WSL の Git 独自のワークツリー クリーンアップで削除される場合があります。",
     "legacyDescription": "このプロジェクトの Git は Windows 上で実行されます（ワークスペースコマンドは {{distro}} 内で実行）。すべてに同じ Git を選択してください。ターミナルと Agent は引き続き {{distro}} 内で動作します。",
     "useWslGit": "WSL Git を使用"
   },
@@ -30043,6 +30048,8 @@
     "project": {
       "title": "{{name}} を Windows で実行",
       "why": "{{name}} は Windows ドライブ上にありますが、{{distro}} で実行されています。Orca はこのサポートを終了するため、Windows で実行してください (推奨)。Agentは Windows で再度サインインが必要になる場合があります。",
+      "whyMixed": "Orca は {{name}} の Git をすでに Windows で実行していますが、Agent とターミナルは {{distro}} で起動しています。Orca はこの混在構成のサポートを終了します。これらも Windows で実行する（推奨）か、プロジェクトを {{distro}} にクローンしてそこに置いてください。Windows で Agent に再度サインインが必要になる場合があります。",
+      "ownTerminal": "{{distro}} のターミナルは引き続き自分で開けます。",
       "cloneOffer": "{{distro}} で作業を続けるには、代わりにリポジトリをそこにクローンしてください。コミットしていない変更はコピーされません。",
       "cloneLater": "{{distro}} で作業を続けるには、設定で WSL ホストとして追加し、そこにリポジトリをクローンしてください。コミットしていない変更はコピーされません。",
       "review": "{{name}} の新規ターミナルと Agent は Windows で起動します。タブとワークスペースはそのままですが、WSL で始めたチャットは Windows で再開できません。",
@@ -30053,7 +30060,10 @@
       "lineEndingsFailed": "このリポジトリに core.autocrlf を設定できませんでした。",
       "otherDistro": "{{name}} のワークスペースの 1 つは {{otherDistro}} 内にあります。どちらを選んでも、そのターミナルは引き続き {{otherDistro}} で起動します。",
       "wslFolder": "{{name}} の一部が {{distro}} 内にあるため、プロジェクト全体を Windows に切り替えられません。Windows ドライブのリポジトリを {{distro}} にクローンするか、先に WSL フォルダーをプロジェクトから削除してください。",
-      "repairOneWay": "修復は元に戻せません。修復後、これらのワークスペースは Git for Windows でのみ動作します。"
+      "repairOneWay": "修復は元に戻せません。修復後、これらのワークスペースは Git for Windows でのみ動作します。",
+      "moveFirst": "これらのワークスペースは {{distro}} 内にあります。先にプロジェクト設定で Windows に移動してください: {{paths}}",
+      "openSettings": "プロジェクト設定を開く",
+      "movePaused": "これらのワークスペースは {{distro}} 内にあり、先に Windows に移動する必要があります。WSL からのワークスペースの移動は現在一時停止しています: {{paths}}"
     }
   },
   "wslHostWindowsDriveFolder": {
@@ -30519,7 +30529,12 @@
       "recordsUnreadable": "Orca は {{path}} にあるこのリポジトリのワークツリー記録を読み取れませんでした。フォルダーにアクセスできることを確認してから、もう一度「修復」を選択してください。",
       "partial": "一部のワークツリーのリンクは修復しましたが、次のリンクは修復できていません: {{paths}}。もう一度「修復」を選択してください。",
       "done": "ワークツリーのリンクを修復しました。",
-      "failed": "Orca はこれらのワークツリーを修復できませんでした。何も削除されていません。git worktree list で確認してから、もう一度お試しください。"
+      "failed": "Orca はこれらのワークツリーを修復できませんでした。何も削除されていません。git worktree list で確認してから、もう一度お試しください。",
+      "skipped": "WSL 内にあるため、修復ではこれらの変更を行いませんでした: {{paths}}",
+      "skippedOnWindows": "修復ではこれらの変更を行いませんでした。WSL 内にあるか、WSL が別のパスとして扱っていたドライブ上にあります: {{paths}}",
+      "doneExceptSome": "一部のワークツリーリンクを修復しました",
+      "notRepairedUnreadable": "次の項目を修復できませんでした: {{list}}。Orca がアクセスできないフォルダーは、ドライブを接続するか権限を確認してから、もう一度「修復」を選んでください。",
+      "notRepaired": "次の項目を修復できませんでした: {{list}}。"
     },
     "title": "プロジェクトを {{distro}} ホストへ移動",
     "loading": "{{distro}} 内のプロジェクトを確認しています…",
@@ -30817,7 +30832,9 @@
       "folderDriveNoPathWhy": "Orca は Windows ドライブ上のフォルダーを WSL 経由で開かなくなりました。これらには Orca が開ける Windows ドライブのパスがありません。これらのフォルダーワークスペースは Orca から削除できます。ファイルはそのまま残ります。",
       "wsl1CannotMove": "{{distro}} は WSL 1 を使用しているため、Orca ホストを実行できません。{{command}} で変換してからこのメニューをもう一度開いて、ホストでこのプロジェクトを使う方法を確認するか、Orca から削除してください。",
       "cannotMoveWhy": "Orca は WSL プロジェクトを Windows から開かなくなりました。このプロジェクトは現在の状態では {{distro}} ホストに移動できません。理由と対処方法を確認するか、Orca から削除してください。ファイルはそのまま残ります。",
-      "triesFailed": "直近の {{distro}} ホストへのプロジェクトの移動はうまくいきませんでした。"
+      "triesFailed": "直近の {{distro}} ホストへのプロジェクトの移動はうまくいきませんでした。",
+      "moveToDrive": "Windows ドライブに移動…",
+      "workspaceMoveInSettings": "Orca は Windows から WSL 内のフォルダーを開かなくなりました。このワークスペースを引き続き使うには、プロジェクト設定の「プロジェクトのランタイム」で Windows ドライブに移動してください。WSL ターミナルでフォルダーを開くことも、Orca から削除することもできます（ファイルは WSL 内に残ります）。"
     },
     "typingLock": {
       "title": "プロジェクトの移動を完了しています…",
@@ -36768,5 +36785,124 @@
   "resetUndo": {
     "message": "「{{setting}}」を既定値に戻しました",
     "undo": "元に戻す"
+  },
+  "wslDriveWorktreeMove": {
+    "filesAndMore": "{{names}} ほか {{more}} 件",
+    "card": {
+      "text": "このプロジェクトの {{count}} 個のワークスペースは {{distro}} 内にあり、Git for Windows では使用できません。Orca はそれらを Windows ドライブ上に再作成し、このプロジェクトを Git for Windows に切り替えられます。古いフォルダーはディスク上に残り、Orca はその中の何も削除しません。",
+      "togetherOnly": "すべてをまとめて移動する必要があり、次の項目はまだ移動できません:",
+      "move": "Windows に移動…",
+      "checkAgain": "再確認",
+      "distroStopped": "{{distro}} が実行されていないため、Orca はこのプロジェクトのワークスペースを確認できません。",
+      "distroUnknown": "{{distro}} が実行されているか判別できないため、Orca はこのプロジェクトのワークスペースを確認しませんでした。",
+      "recordsUnreadable": "Orca はこのリポジトリのワークツリー レコードを読み取れなかったため、何も移動できません。",
+      "text_other": "このプロジェクトの {{count}} 個のワークスペースは {{distro}} 内にあり、Git for Windows では使用できません。Orca はそれらを Windows ドライブ上に再作成し、このプロジェクトを Git for Windows に切り替えられます。古いフォルダーはディスク上に残り、Orca はその中の何も削除しません。",
+      "notYet": "まだ移動できません:",
+      "gitTooOld": "このプロジェクトには WSL ディストリビューション内にワークスペースがあります。Windows ドライブに移動するには、Orca は Git for Windows 2.33 以降が必要ですが、このコンピューターには {{version}} があります。Git for Windows を更新してから、再確認してください。",
+      "onWindowsGit_other": "このプロジェクトの {{count}} 個のワークスペースは {{distro}} 内にあり、Git for Windows では使用できません。Orca はそれらを Windows ドライブ上に再作成できます。古いフォルダーはディスク上に残り、Orca はその中の何も削除しません。",
+      "driveBlocked": "Git for Windows はまだ Windows ドライブ上のこれらのワークスペースを引き継げないため、何も移動できません:",
+      "onDrive": "これらのワークスペースはすでに Windows ドライブ上にあります。移動に合わせて Git for Windows に切り替わります: {{paths}}"
+    },
+    "failed": "Orca はこれらのワークスペースを移動できませんでした。",
+    "confirm": {
+      "title": "{{count}} 個のワークスペースを Windows に移動しますか？",
+      "what": "Orca はこれらのワークスペースを新しいフォルダーに再作成し、このプロジェクトを Git for Windows に切り替えてから再起動します。",
+      "noBranch": "ブランチなし、{{commit}} 時点",
+      "from": "移動元: {{path}}",
+      "to": "移動先: {{path}}",
+      "ignoredFiles": "これらの無視されたファイルはコピーされず、古いフォルダーにのみ存在します:",
+      "together": "まとめて移動します。1 つでも再作成できない場合、すべて古いフォルダーに戻り、プロジェクトは WSL の Git のままになります。",
+      "oldFolders": "古いフォルダーは {{distro}} に残り、Orca はその中の何も削除しません。ブランチはその後、新しいフォルダーでのみチェックアウトされます。",
+      "terminals": "これらのワークスペースのターミナルは閉じられ、実行中のものは停止します。タブは新しいフォルダーで再度開きます。",
+      "wslGit": "WSL ターミナルの Git は新しいフォルダーを使用できません。",
+      "nested": "これらのチェックアウトは古いフォルダー内にあり、そのまま残ります: {{paths}}",
+      "closedChats": "{{count}} 個の閉じたチャットは履歴に残りますが、新しいフォルダーでは続けられない場合があります: {{names}}",
+      "chatsUnreadable": "Orca は保存されたすべてのチャットを読み取れませんでした。閉じたチャットは履歴に残りますが、新しいフォルダーでは続けられない場合があります。",
+      "unsettled": "Git が途中で停止しました。Orca は再起動してから移動を完了するか、すべてのワークスペースを元に戻します。",
+      "move": "移動して再起動",
+      "moving": "移動中…",
+      "restarting": "再起動中…",
+      "title_other": "{{count}} 個のワークスペースを Windows に移動しますか？",
+      "closedChats_other": "{{count}} 個の閉じたチャットは履歴に残りますが、新しいフォルダーでは続けられない場合があります: {{names}}",
+      "whatOnWindowsGit": "Orca はこれらのワークスペースを新しいフォルダーに再作成してから再起動します。",
+      "togetherOnWindowsGit": "まとめて移動します。1 つでも再作成できない場合、すべて古いフォルダーに戻ります。",
+      "onDrive": "これらのワークスペースはそのままの場所に残り、Git for Windows に切り替わります: {{paths}}。WSL ターミナルの Git は、プロジェクトと同じドライブにあるものだけで引き続き動作します。"
+    },
+    "notice": {
+      "copied": "パスをコピーしました",
+      "copyFailed": "パスをコピーできませんでした",
+      "moved": "{{count}} 個のワークスペースが Windows ドライブに移動され、このプロジェクトは Git for Windows を使用します。",
+      "oldFolders": "古いフォルダーはまだ {{distro}} 内にあります。ブランチは新しいフォルダーでのみチェックアウトされます。",
+      "ignoredFilesEnv": "一部の無視されたファイルは古いフォルダーにのみ存在します。.env など必要なものをコピーしてください。",
+      "ignoredFiles": "一部の無視されたファイルは古いフォルダーにのみ存在します。必要なものをコピーしてください。",
+      "onlyThere": "古いフォルダーにのみ存在:",
+      "copyOldPath": "古いパスをコピー",
+      "dismiss": "閉じる",
+      "moved_other": "{{count}} 個のワークスペースが Windows ドライブに移動され、このプロジェクトは Git for Windows を使用します。"
+    },
+    "blocker": {
+      "uncommittedChanges": "未コミットの変更があります。先にコミットするかスタッシュしてください。",
+      "operationInProgress": "{{operation}} が進行中です。先に完了するかキャンセルしてください。",
+      "hiddenChanges": "{{path}} への変更を無視するよう Git に指示されているため、Orca は変更されたか判別できません。",
+      "unsavedCommits": "最新のコミットはどのブランチにもありません。先にブランチを作成してください。",
+      "noCommit": "まだコミットがありません。",
+      "locked": "git worktree lock でロックされています。先にロックを解除してください。",
+      "worktreeInside": "別のワークスペースがそのフォルダー内にあります: {{path}}。",
+      "folderMissing": "フォルダーが見つかりません。",
+      "folderUnreadable": "Orca はそのフォルダーを読み取れませんでした。",
+      "otherRepo": "そのフォルダーは別のリポジトリに属しています。",
+      "submodules": "Orca がまだ移動できないサブモジュールを使用しています。続行するにはこのワークスペースを削除してください。",
+      "lfs": "Orca がまだ移動できない Git LFS を使用しています。続行するにはこのワークスペースを削除してください。",
+      "contentFilter": "Orca がまだ移動できない Git コンテンツフィルターを使用しています。続行するにはこのワークスペースを削除してください。",
+      "sparseCheckout": "Orca がまだ移動できないスパースチェックアウトを使用しています。続行するにはこのワークスペースを削除してください。",
+      "worktreeConfig": "Orca がまだ移動できない独自の Git 設定があります。続行するにはこのワークスペースを削除してください。",
+      "nameNotAllowed": "Windows ではこのファイル名を使用できません: {{path}}。",
+      "namesDifferByCase": "Windows は {{first}} と {{second}} の両方を保持できません。大文字と小文字だけが異なります。",
+      "symlinks": "Git for Windows はこのコンピューターでシンボリックリンクを作成できません: {{path}}。",
+      "executableFile": "{{path}} は実行可能としてマークされています。Windows ではそれを保持できないため、Git は変更されたと表示します。それでも移動するには、このリポジトリで core.fileMode を無効にしてから再確認してください。",
+      "pathTooLong": "新しいパスは Windows には長すぎます: {{path}}。",
+      "targetNotOnDrive": "このプロジェクトの新しいワークスペースは Windows ドライブには作成されません。先にプロジェクト設定でフォルダーを変更してください。",
+      "noFreeFolder": "Orca は利用可能なフォルダー名を見つけられませんでした。",
+      "checkFailed": "Orca は確認を完了できませんでした。"
+    },
+    "closeChatsFirst": "先にこれらのチャットを閉じてください: {{names}}。",
+    "untitledChat": "無題のチャット",
+    "result": {
+      "changed": "確認以降に何かが変更されたため、何も移動されませんでした。",
+      "agentOpen": "これらのワークスペースの 1 つで Agent が実行中かスリープ中です。先に閉じてください。",
+      "pauseFailed": "Orca はターミナルを閉じられなかったため、何も移動されませんでした。",
+      "savedDataConflict": "Orca には {{path}} の古いフォルダーと新しいフォルダーで異なる保存データがあるため、何も移動されませんでした。",
+      "movePending": "以前の移動は Orca の再起動時に完了します。",
+      "gitTooOld": "この Git for Windows はワークスペースを移動するには古すぎます。2.33 以降に更新してください。",
+      "incomplete": "Git は {{path}} を再作成しましたが、ファイルがコミットと異なります。",
+      "gitRefused": "Git は {{path}} を再作成できませんでした。Git のメッセージ: {{detail}}",
+      "changedOne": "{{path}} は確認以降に変更されました。",
+      "nothingMoved": "何も移動されませんでした。",
+      "wentBack": "ワークスペースは移動されませんでした。プロジェクトは WSL の Git のままです。",
+      "closeChatsIn": "先に {{folders}} のこれらのチャットを閉じてください: {{names}}。",
+      "agentOpenIn": "{{folders}} で Agent が実行中かスリープ中です。先に閉じてください。",
+      "noneMoved": "ワークスペースは移動されませんでした。"
+    },
+    "left": {
+      "branch": "Orca は移動を取り消しましたが、その間にフォルダーが変更されたため、{{branch}} を {{path}} に戻せませんでした。プロジェクトは WSL の Git のままです。",
+      "noBranch": "Orca はその間にフォルダーが変更されたため、{{path}} の移動を完全には取り消せませんでした。プロジェクトは WSL の Git のままです。",
+      "newFolder": "新しいフォルダーはまだあります: {{path}}。削除するには、先に必要なものをコミットするかコピーしてから、Git for Windows で「git worktree remove」を実行してください。",
+      "newFolderGone": "{{path}} に新しいフォルダーは残っていません。",
+      "switchBack": "古いフォルダーで {{branch}} を引き続き使うには、他のフォルダーが使っていない状態でそこで「git switch {{branch}}」を実行してください。",
+      "branchOnWindowsGit": "Orca は移動を取り消しましたが、その間にフォルダーが変更されたため、{{branch}} を {{path}} に戻せませんでした。",
+      "noBranchOnWindowsGit": "Orca はその間にフォルダーが変更されたため、{{path}} の移動を完全には取り消せませんでした。"
+    },
+    "first": {
+      "distroMissing": "Orca は {{distro}} を見つけられないため、これらのワークスペースを移動できません: {{paths}}。{{distro}} を再び利用可能にしてください。完全になくなった場合は、上の「プロジェクトのランタイム」を Windows に設定してください。",
+      "paused": "WSL からのワークスペースの移動は現在一時停止しています。何も変更されていません: {{paths}}",
+      "text": "これらのワークスペースは {{distro}} 内にあり、Git for Windows では使用できません: {{paths}}",
+      "check": "移動できるか確認"
+    },
+    "unknown": {
+      "folder": "このプロジェクトの新しいワークスペースは WSL 内に作成される設定です。先に「ワークツリーの場所」で Windows ドライブのフォルダーを選択してください。",
+      "gitMissing": "Git for Windows がインストールされていません。git-scm.com からインストールしてから、再確認してください。",
+      "recordsUnreadable": "Orca は {{path}} にあるこのリポジトリのワークツリー レコードを読み取れませんでした。フォルダーにアクセスできることを確認してから、再確認してください。",
+      "failed": "Orca はこのプロジェクトに WSL 内のワークスペースがあるか確認できませんでした。"
+    }
   }
 }

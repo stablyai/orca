@@ -194,7 +194,11 @@
         "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
         "wsl1": "{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}",
         "notRegistered": "{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.",
-        "sshManaged": "{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet."
+        "sshManaged": "{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.",
+        "nodeDownload": "Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, or set a Node.js download mirror.",
+        "nodeDownloadMirrorTried": "Orca couldn’t download Node.js for the {{distro}} host, including from your Node.js download mirror. Check your network or proxy, and the mirror setting.",
+        "diskFull": "{{distro}} doesn’t have enough free disk space for Orca’s server. Free up space in {{distro}}, then try again.",
+        "nodeDownloadNoMirror": "Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, then try again."
       },
       "statusDetails": {
         "runningListUnavailable": "Windows didn’t report whether the distro is running.",
@@ -212,6 +216,8 @@
         "installLockWaitGivesUp_one": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca stops waiting in about {{count}} minute.",
         "installLockWaitGivesUp_other": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca stops waiting in about {{count}} minutes.",
         "installLockWaitHolderGone": "The other Orca install in this distro stopped. Orca takes over in a few seconds.",
+        "downloadingNode": "Downloading Node.js, which the Orca server needs. This can take several minutes on a slow connection.",
+        "downloadingNodeSized": "Downloading Node.js ({{mb}} MB), which the Orca server needs. This can take several minutes on a slow connection.",
         "setAsideServerRunning": "An Orca server is still running in {{distro}} (process {{pid}}). Close Orca anywhere else it’s connected to {{distro}}. If the server keeps running, stop it with `kill {{pid}}` in {{distro}}. That also ends its open terminals and agents. Then try again.",
         "setAsidePortHere": "A program in {{distro}} is using port {{port}}. Close it, then try again.",
         "setAsidePortOtherDistro": "A program in another WSL distro is using port {{port}}. Close it, then try again.",
@@ -1099,7 +1105,11 @@
       "openHere": "Open here",
       "openHereFailed": "Some files couldn't be opened here. The text is still kept.",
       "keptTitle": "{{workspace}} isn't listed right now",
-      "keptUntilListed": "Your unsaved text in {{files}} is kept and comes back when it is listed again."
+      "keptUntilListed": "Your unsaved text in {{files}} is kept and comes back when it is listed again.",
+      "onlyInWindow": "Copy your unsaved text in {{files}} before you close this window",
+      "copyText": "Copy text",
+      "copied": "Copied",
+      "copyFailed": "Couldn't copy the text"
     },
     "richMarkdown": {
       "tooLarge": "File is larger than the {{limit}} rich editing limit. Showing source mode instead.",
@@ -16042,6 +16052,7 @@
           "unsavedEditsAfterRestart": "Your unsaved edits in the moved projects will appear after you restart Orca.",
           "launchSessionEnded": "Terminals on this Mac may have lost local network access because the SSH session that started this host’s Orca server ended. Restart Orca’s server to restore it.",
           "behindRolledBack": "Runs an older version of Orca’s server than this app; the last update was rolled back. Use Update server to try again.",
+          "behindStartFailed": "Runs an older version of Orca’s server than this app; the new one failed to start twice. Use Update server to try again.",
           "behindNoTemplate": "Runs a version of Orca’s server this app can’t update; this build has no server for this host.",
           "behindMigrating": "Runs Orca’s server, which updates after its project move finishes.",
           "behindCheckFailed": "Runs Orca’s server; Orca couldn’t check whether it is behind this app.",
@@ -16675,7 +16686,8 @@
           "hashCopied": "Content hash copied",
           "hashCopyFailed": "Couldn't copy the hash.",
           "readme": "Read the README on {{value0}}",
-          "installs": "Installs"
+          "installs": "Installs",
+          "webPage": "View on orca.dev"
         },
         "PluginListEmptyStates": {
           "noFilterMatches": "No plugins match these filters",
@@ -25643,11 +25655,9 @@
         "saveNote": "Save note",
         "keep": "Keep",
         "discardAll": "Discard your notes?",
-        "addNote": "Add note",
         "annotate": "Annotate",
         "annotateUnavailable": "Notes can’t be drawn on this image.",
         "atTime": "at {{time}}",
-        "clear": "Clear",
         "close": "Close",
         "controls": "Image controls",
         "copied": "Copied as PNG",
@@ -25657,8 +25667,6 @@
         "done": "Done",
         "download": "Download",
         "editNote": "Edit note {{number}}: {{text}}",
-        "emptyBox": "Drag to box an area",
-        "emptyPin": "Click to pin a spot",
         "fit": "Fit",
         "frameLimit": "Up to 8 video frames per message. Close to add these notes first, or add this note at a time that already has notes.",
         "hide": "Hide notes",
@@ -25669,11 +25677,8 @@
         "markUnadded": "Note {{number}}, not added yet",
         "mediaLabel": "Media. Click to pin a spot or drag to box an area; Enter pins the center.",
         "newNote": "New note",
-        "notAdded": "Note {{number}} isn’t added yet.",
-        "notSaved": "Your change to note {{number}} isn’t saved.",
         "noteNumber": "Note {{number}}",
         "placeholder": "Add a note",
-        "remove": "Remove",
         "removeNote": "Remove note {{number}}",
         "removed": "{{count}} removed",
         "removed_one": "{{count}} removed",
@@ -25702,10 +25707,7 @@
         "backToChat": "Back to chat",
         "saveAndReturn": "Save & return to chat",
         "unsavedChanges": "Unsaved changes",
-        "draftOnly": "Notes go to your draft. Nothing is sent.",
         "savedToDraft": "Video notes saved to draft",
-        "closeAdds": "Added to your message when you close",
-        "copyToRecover": "Copy notes, paste them somewhere safe, then Discard to close.",
         "closeAndAdd": "Close and add notes to message",
         "captureFailed": "Couldn’t capture this frame. Pin again to retry.",
         "openInEditor": "Open in editor",
@@ -29710,7 +29712,12 @@
       "partial": "Some worktree links were repaired, but these weren’t: {{paths}}. Choose Repair again.",
       "done": "Worktree links repaired.",
       "failed": "Orca couldn’t repair these worktrees. Nothing was deleted. Check them with git worktree list, then try again.",
-      "skipped": "Repair left these alone, because they are inside WSL: {{paths}}"
+      "skipped": "Repair left these alone, because they are inside WSL: {{paths}}",
+      "skippedOnWindows": "Repair left these alone. They are inside WSL, or on a drive WSL had under another path: {{paths}}",
+      "doneExceptSome": "Some worktree links were repaired",
+      "notRepairedUnreadable": "These couldn’t be repaired: {{list}}. For a folder Orca can’t access, connect its drive or check its permissions, then choose Repair again.",
+      "notRepaired": "These couldn’t be repaired: {{list}}.",
+      "otherHost": "Repair works only for projects on this computer. This project is linked to another host."
     },
     "title": "Move projects to the {{distro}} host",
     "loading": "Checking the projects in {{distro}}…",
@@ -30583,7 +30590,8 @@
       "wslWorktrees": "WSL Git created these workspaces, and Git for Windows cannot read them: {{paths}}. Choose Repair to point them at Windows paths (git in WSL terminals then can’t use them, as with workspaces Git for Windows creates), remove them, or keep this project on WSL Git.",
       "worktreeFolder": "New workspaces for this project are set to go inside WSL. Choose a folder on a Windows drive in this project’s settings first.",
       "worktreeLinksUnreadable": "Orca could not read this repository’s worktree records at {{path}}, so it did not convert. Check that the folder is reachable, then try again."
-    }
+    },
+    "wslWorktreesOnWindows": "Git for Windows can’t read these workspaces, which WSL Git linked: {{paths}}. Choose Repair to point them at Windows paths. If you still use Git in WSL, it keeps working in those on the same drive as the project, but not in those on another drive. Its own worktree cleanup may prune them afterwards."
   },
   "wslDriveRuntimeAsk": {
     "saveFailed": "Couldn't save your choice. Try again.",
@@ -31767,6 +31775,7 @@
         "retry": "Retry",
         "chooseAnother": "Choose another computer",
         "title": "Setting up {{distro}} as a host",
+        "subtitleDownloading": "Your Windows files and other distros aren’t touched.",
         "subtitle": "About a minute the first time. Your Windows files and other distros aren’t touched.",
         "cancel": "Cancel",
         "failedGeneric": "Orca’s server didn’t start in the distro. Details say what stopped it.",

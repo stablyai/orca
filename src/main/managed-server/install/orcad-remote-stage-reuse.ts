@@ -36,6 +36,8 @@ export type InstallOrcadBundleOptions = {
   target: NodeRuntimeTarget
   /** Lazily acquire verified runtime bytes only if the host needs them. */
   nodeRuntimeArchive: () => Promise<string>
+  /** The host's own download fallback returned, whether or not it worked. */
+  onHostNodeDownloadEnd?: () => void
   /** Offline archive location named when downloads fail. */
   nodeRuntimeOfflineArchivePath?: string
   /** Per-source connect budget for the host's own download fallback. */

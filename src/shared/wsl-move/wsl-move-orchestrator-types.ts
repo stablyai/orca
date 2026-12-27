@@ -71,6 +71,8 @@ export type WslMoveOrchestratorState =
       retries?: number
       error?: string
       detail?: string
+      /** The host could not be set up; the wait ends once it is up. */
+      hostSetup?: true
     }
   | {
       kind: 'parked'
