@@ -58,7 +58,7 @@ export async function writeRemoteFileStaged(
     async (capabilities) => {
       // An older host keeps today's refusal: it can't take more than one request's worth.
       if (!capabilities.includes(STAGED_FILE_SAVE_RUNTIME_CAPABILITY)) {
-        throw tooLargeForHost()
+        return { missingCapability: tooLargeForHost() }
       }
       return { params: { ...params, totalBytes: bytes.length } }
     },

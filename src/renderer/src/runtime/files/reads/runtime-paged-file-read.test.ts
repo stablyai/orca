@@ -18,6 +18,7 @@ import {
 import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import { createCompatibleRuntimeStatusResponse } from '../../rpc/testing/runtime-compatibility-test-fixture'
 import {
+  clearRecentRuntimeCompatibilityFailure,
   markRuntimeEnvironmentCompatible,
   observedRuntimeEnvironmentRuntimeId
 } from '../../rpc/compatibility/runtime-compatibility-cache'
@@ -291,7 +292,14 @@ describe('remote saves larger than one RPC request', () => {
       'env-1',
       createCompatibleRuntimeStatusResponse('runtime-1').result
     )
-    const host = { runtimeId: 'runtime-2', pairingRevision: 1 }
+    const host: {
+      runtimeId: string
+      publishedRuntimeId: string
+      pairingRevision: number
+      capabilities?: ReturnType<
+        typeof createCompatibleRuntimeStatusResponse
+      >['result']['capabilities']
+    } = { runtimeId: 'runtime-2', publishedRuntimeId: 'runtime-1', pairingRevision: 1 }
     let statusCalls = 0
     const refusedPins: string[] = []
     const delivered: string[] = []
@@ -306,16 +314,23 @@ describe('remote saves larger than one RPC request', () => {
       }
       if (request.method === 'status.get') {
         statusCalls += 1
-        return Promise.resolve(createCompatibleRuntimeStatusResponse(host.runtimeId))
+        const response = createCompatibleRuntimeStatusResponse(host.runtimeId)
+        const result = host.capabilities
+          ? { ...response.result, capabilities: host.capabilities }
+          : response.result
+        // Main publishes a new runtime to the window before answering status.get.
+        if (host.publishedRuntimeId !== host.runtimeId) {
+          clearRecentRuntimeCompatibilityFailure('env-1', result)
+          advanceRuntimeEnvironmentConnectionGeneration('env-1')
+          host.publishedRuntimeId = host.runtimeId
+        }
+        return Promise.resolve({ ...response, result })
       }
       if (
         request.expectedEnvironmentRuntimeId !== undefined &&
         request.expectedEnvironmentRuntimeId !== host.runtimeId
       ) {
         refusedPins.push(`${request.method}@${request.expectedEnvironmentRuntimeId}`)
-        if (request.method === 'files.saveBegin') {
-          advanceRuntimeEnvironmentConnectionGeneration('env-1')
-        }
         return Promise.resolve(
           fail('runtime_environment_changed', 'Runtime environment identity changed')
         )
@@ -339,7 +354,7 @@ describe('remote saves larger than one RPC request', () => {
       expectedSignature: getDiskBaselineSignature('before')
     }
 
-    // Stale kept runtime-1: refused before sending, re-probed once, written once to runtime-2.
+    // Stale kept runtime-1: refused before sending, status.get publishes runtime-2 before answering, writes once.
     await expect(
       writeRuntimeFile(ctx, '/remote/repo/note.txt', 'after', undefined, precondition)
     ).resolves.toEqual({ ok: true })
@@ -357,7 +372,7 @@ describe('remote saves larger than one RPC request', () => {
       'files.writeIfUnchanged@runtime-2'
     ])
 
-    // Large staged save after another restart: refused on runtime-2, re-probed, lands once on runtime-3.
+    // Large staged save after another restart: status.get publishes runtime-3 before answering, lands once.
     host.runtimeId = 'runtime-3'
     const big = 'line of large text\n'.repeat(45_000)
     await expect(
@@ -371,6 +386,34 @@ describe('remote saves larger than one RPC request', () => {
     expect(delivered.filter((entry) => entry.startsWith('files.saveCommit@'))).toEqual([
       'files.saveCommit@runtime-3'
     ])
+
+    // Kept status without staged saves on an upgraded host that now has them: re-probes once and saves.
+    const allCaps = createCompatibleRuntimeStatusResponse('runtime-3').result.capabilities ?? []
+    const withoutStaged = allCaps.filter((cap) => cap !== 'files.write.staged.v1')
+    markRuntimeEnvironmentCompatible('env-1', {
+      ...createCompatibleRuntimeStatusResponse('runtime-3').result,
+      capabilities: withoutStaged
+    })
+    await expect(
+      writeRuntimeFile(ctx, '/remote/repo/big.txt', big, undefined, precondition)
+    ).resolves.toEqual({ ok: true })
+    expect(statusCalls).toBe(3)
+    expect(delivered.filter((entry) => entry.startsWith('files.saveCommit@'))).toEqual([
+      'files.saveCommit@runtime-3',
+      'files.saveCommit@runtime-3'
+    ])
+
+    // Fresh "no": host genuinely lacks staged saves -> probes once and still refuses without looping.
+    host.capabilities = withoutStaged
+    markRuntimeEnvironmentCompatible('env-1', {
+      ...createCompatibleRuntimeStatusResponse('runtime-3').result,
+      capabilities: withoutStaged
+    })
+    await expect(
+      writeRuntimeFile(ctx, '/remote/repo/big.txt', big, undefined, precondition)
+    ).rejects.toThrow('too large to save')
+    expect(statusCalls).toBe(4)
+    host.capabilities = undefined
 
     // Re-pair refusal drops the kept status and never retries.
     host.pairingRevision = 2
@@ -396,6 +439,6 @@ describe('remote saves larger than one RPC request', () => {
       )
     ).rejects.toThrow('pairing changed')
     expect(observedRuntimeEnvironmentRuntimeId('env-1')).toBeUndefined()
-    expect(statusCalls).toBe(2)
+    expect(statusCalls).toBe(4)
   })
 })
