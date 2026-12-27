@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { TelegramBotRuntimeState, TelegramSentAnswerProgress } from './telegram-state-codec'
 
 const REMEMBERED_ANSWERS = 500
