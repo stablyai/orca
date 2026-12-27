@@ -7,6 +7,7 @@ import { removeTree } from '../../../../shared/file-write/windows-transient-lock
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { readGitBlobAtOidPath } from '../diffs/git-blob-read'
+import { getBranchCompare } from './branch-compare'
 import { getBranchDiff } from './branch-diff'
 import { getCommitDiff } from './commit-diff'
 
@@ -86,5 +87,23 @@ describe('a compared commit Git cannot read', () => {
     expect(
       await getBranchDiff(repo, { headOid: head, mergeBase: parent, filePath: 'dir' })
     ).toMatchObject({ kind: 'text', originalContent: '', modifiedContent: '' })
+  })
+
+  it('fails branch compare when merge-base hits an unreadable commit', async () => {
+    const headBranch = await git(['branch', '--show-current'])
+    await git(['checkout', '--orphan', 'unrelated'])
+    await git(['rm', '-rf', '.'])
+    await writeFile(join(repo, 'orphan.txt'), 'alone\n')
+    await git(['add', 'orphan.txt'])
+    await git(['commit', '-qm', 'orphan'])
+    await git(['checkout', headBranch])
+    expect((await getBranchCompare(repo, 'unrelated')).summary.status).toBe('no-merge-base')
+
+    await git(['branch', 'base', parent])
+    await rm(join(repo, '.git', 'objects', parent.slice(0, 2), parent.slice(2)))
+
+    const unreadableMergeBase = await getBranchCompare(repo, 'base')
+    expect(unreadableMergeBase.summary.status).toBe('error')
+    expect(unreadableMergeBase.summary.errorMessage).toContain('Not a valid commit name')
   })
 })
