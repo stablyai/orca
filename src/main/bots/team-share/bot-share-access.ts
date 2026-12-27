@@ -158,6 +158,7 @@ function botShareConnectorFields(bot: Bot): Pick<Bot, 'members' | 'google' | 'go
   })
   const teamsLink = (link: BotTeamsLink) => ({
     companyId: link.companyId,
+    ...(link.domain !== undefined ? { domain: link.domain } : {}),
     state: link.state,
     since: link.since
   })

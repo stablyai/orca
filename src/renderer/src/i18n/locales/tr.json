@@ -23835,6 +23835,7 @@
         "uploadTooLarge": "{{name}} çok büyük (en fazla {{limit}})",
         "uploadMissing": "{{name}} bulunamıyor",
         "uploadUnreadable": "{{name}} okunamıyor",
+        "uploadWslOffline": "{{name}} eklenemiyor: Orca artık {{distro}} içindeki projesini Windows'tan açmıyor. Önce dosyayı bir Windows klasörüne kopyalayın.",
         "uploadOldHost": "{{host}} dosya alamıyor. O ana bilgisayardaki Orca'yı güncelleyin.",
         "uploadMoreNotAttached": "{{count}} dosya daha eklenemedi",
         "searchBotChats": "Sohbetlerde ara"
@@ -24400,6 +24401,7 @@
         "unresolved": "{{value0}} bu çalışma alanında çözümlenemedi",
         "folderUnavailable": "Bu bilgisayar {{value0}} klasörünü açamıyor",
         "orcaBrowserFailed": "{{value0}} Orca Tarayıcısında açılamadı",
+        "movedProjectFile": "{{file}} burada açılamıyor: {{project}}, {{distro}} konumuna taşındı. Dosyayı oradaki projeden açın.",
         "movedProjectUnavailable": "{{project}}, {{distro}} konumuna taşındı ancak Orca onu orada bulamıyor."
       },
       "contextUsage": {
@@ -30721,6 +30723,7 @@
       "pausedWhy": "Orca artık WSL projelerini Windows’tan açmıyor ve WSL ana bilgisayarlarına taşıma şu an duraklatıldı. Bu projeyi Orca’dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
       "drivePausedWhy": "Orca artık Windows sürücüsündeki projeleri WSL üzerinden açmıyor ve bunları sürücü yolundan açmak şu an duraklatıldı. Bu projeyi Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
       "wayBack": "WSL projelerini şimdilik Windows’tan açmak için Ayarlar’da WSL ana bilgisayarlarını kapatın, ardından Orca’yı yeniden başlatın.",
+      "wayBackDisconnects": "Bu, WSL ana bilgisayarlarınızın ve projelerinin bağlantısını da keser. Her yeniden başlatmadan sonra, projelerini kullanmak için ana bilgisayara kendiniz bağlanın.",
       "restart": "Orca’yı yeniden başlat",
       "openSettings": "WSL ana bilgisayarı ayarlarını aç",
       "driveNoPathWhy": "Orca artık Windows sürücüsündeki projeleri WSL üzerinden açmıyor ve bu projenin Orca'nın açabileceği bir Windows sürücü yolu yok. Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
@@ -34432,7 +34435,9 @@
         "description": "{{repos}} · @{{login}} olarak oturum açıldı",
         "unlinked": "GitHub hesabınızı bağlamak için GitHub ile oturum açın.",
         "notInstalled": "@{{login}} olarak oturum açtınız. Orca uygulamasını çalışmasına izin verdiğiniz repository'lere kurun.",
+        "removeLastNote": "Kullanıcılar artık GitHub üzerinden bota istekte bulunamaz. Botun GitHub kullanıcı listesi temizlenir. GitHub’ı yalnızca sahibi geri ekleyebilir.",
         "removeNote": "Kullanıcılar artık GitHub üzerinden bota istekte bulunamaz. Botun GitHub kullanıcı listesi temizlenir. Orca uygulaması kurulu kalır.",
+        "removeOrgNote": "{{org}} kuruluşundaki kişiler artık GitHub üzerinden bota istekte bulunamaz. Botun oradaki GitHub kullanıcı listesi temizlenir. Orca uygulaması orada kurulu kalır.",
         "removeConfirm": "Kaldır",
         "finishSetup": "Kurulumu tamamla",
         "orgDescription": "{{repos}} · @{{login}} olarak oturum açıldı",
@@ -35054,6 +35059,7 @@
         "installedBy": "yükleyen: {{name}}",
         "yourDefaultHere": "Buradaki varsayılanınız: {{name}}",
         "removeSharedNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramaz ve buradaki Discord kişileri ile rolleri temizlenir. Hesabınız {{server}} sunucusunda bağlı kalır; başka bir bilgisayar kullanmıyorsa Ayarlar › Discord bölümünden bağlantıyı kesin.",
+        "removeTeammateNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramaz ve buradaki Discord kişileri ile rolleri temizlenir.",
         "removeLastNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramaz ve buradaki Discord kişileri ile rolleri temizlenir. Orca, {{server}} sunucusunun hesabınızla bağlantısını keser ve başka bir Orca hesabı hâlâ kullanıyorsa Discord'da kalır.",
         "removeConfirm": "Kaldır",
         "disconnectRetryHint": "{{error}} {{server}} sunucusunun bağlantısını Ayarlar › Discord bölümünden yeniden kesmeyi deneyebilirsiniz.",
@@ -36237,6 +36243,7 @@
     "warning": "Yalnızca ajanlar ve terminaller için. Kaynak denetimi, worktree'ler ve branch'ler Windows girişinde kalır. Windows'ta yapılan düzenlemeler yenilemede görünür. Büyük klasörlerde arama ve hızlı açma yavaş olabilir veya zaman aşımına uğrayabilir. Ajanların orada kendilerinin çalıştırdığı Git, yanlış satır sonu değişiklikleri bildirebilir ve yavaş olabilir."
   },
   "wslDriveUnc": {
+    "opensThroughWsl": "Orca şimdilik bu projeyi yeniden WSL üzerinden açıyor.",
     "chatsBusy": "Bu projedeki bazı sohbetler çalışıyor. Bitmelerini bekleyin veya durdurun, ardından yeniden deneyin.",
     "label": "Konum",
     "description": "Orca bu projeyi WSL üzerinden açıyor. Bunun yerine {{drivePath}} konumundan açın. Böylece Git bu konumda çok daha hızlı olan Windows üzerinde çalışır; terminaller ve ajanlar {{distro}} içinde kalır.",
