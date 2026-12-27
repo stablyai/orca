@@ -61,10 +61,13 @@ async function copyTexts(
   listedAgain: Set<string>,
   unremembered: Set<string>
 ): Promise<void> {
-  const keptIds = Object.values(selectDetectedWorktreesByRepo(useAppStore.getState())).flatMap(
+  const listings = Object.values(selectDetectedWorktreesByRepo(useAppStore.getState()))
+  // Of every host: the warning also needs the pending edits of paired workspaces.
+  const keptIds = listings.flatMap((listing) => listing.keptWorktreeIds ?? [])
+  const localKeptIds = listings.flatMap(
     (listing) => listing.keptWorktreeIdsByHost?.[LOCAL_EXECUTION_HOST_ID] ?? []
   )
-  noteListedAgain(copied, listedAgain, keptIds)
+  noteListedAgain(copied, listedAgain, localKeptIds)
   if (!useAppStore.getState().workspaceSessionReady || keptIds.length === 0) {
     if (keptIds.length === 0) {
       warnOfTextsOnlyInWindow(() => false)
@@ -72,7 +75,7 @@ async function copyTexts(
     }
     return
   }
-  await forgetDiscardedCopies(copied, listedAgain, keptIds)
+  await forgetDiscardedCopies(copied, listedAgain, localKeptIds)
   flushPurgedWorkspaceEdits(
     useAppStore.getState(),
     keptIds.map((id) => ({ id }))
@@ -89,7 +92,7 @@ async function copyTexts(
       path: useAppStore.getState().openFiles.find(({ id }) => id === openFileId)?.filePath
     })
   }
-  const uncopied = unsavedTextsOfWorkspaces(state, new Set(keptIds)).filter(
+  const uncopied = unsavedTextsOfWorkspaces(state, new Set(localKeptIds)).filter(
     (draft) => copied.get(fileKey(draft))?.text !== textKey(draft)
   )
   for (const draft of uncopied) {

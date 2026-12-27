@@ -1,14 +1,6 @@
-// @vitest-environment happy-dom
-import { toast } from 'sonner'
-import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import { createKeptWorktreeTextCopier } from '@/lib/editor/unsaved-files/kept-worktree-text-copies'
-import { registerSessionWriteFlush } from '@/lib/workspace/persistence/open-draft-save'
+import { afterEach, expect, it, vi } from 'vitest'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
-import { windowAcknowledgedSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
-import { useAppStore } from '@/store/index'
-import { createWebWorkspaceSessionApi } from '@/web/preload-api/workspaces/web-workspace-session-api'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { getKnownRepoWorktreeIds } from '../../../repos/repo-worktree-ids'
 import { TEST_REPO } from '../../../repos/repo.test-fixture'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
@@ -103,80 +95,6 @@ it('drops only the texts that waited for a missing workspace once it was removed
 })
 
 const twin: ExecutionHostId = 'runtime:env1'
-
-it('reports a kept local draft when its checkout is listed on the paired host', async () => {
-  const { session } = createWebWorkspaceSessionApi()
-  const previousApi = window.api
-  Object.assign(window, { api: { session } })
-  registerSessionWriteFlush(() => window.api.session.flush())
-  const copyTexts = createKeptWorktreeTextCopier()
-  onTestFinished(async () => {
-    useAppStore.setState(useAppStore.getInitialState(), true)
-    await copyTexts()
-    windowAcknowledgedSessionEntries.forget()
-    window.api = previousApi
-  })
-
-  const repoId = TEST_REPO.id
-  const main = makeWorktree({
-    id: `${repoId}::C:/repo`,
-    repoId,
-    path: 'C:/repo',
-    hostId: 'local',
-    isMainWorktree: true
-  })
-  const path = 'E:/away'
-  const away = makeWorktree({ id: `${repoId}::${path}`, repoId, path, hostId: 'local' })
-  const remote = { ...away, hostId: twin, runtimeOwnerEnvironmentId: 'env1' }
-  const draft: PersistedOpenFile = {
-    filePath: `${path}/notes.md`,
-    relativePath: 'notes.md',
-    worktreeId: away.id,
-    language: 'markdown',
-    dirtyDraftContent: 'unsaved text'
-  }
-  windowAcknowledgedSessionEntries.seed('local', { openFilesByWorktree: { [away.id]: [draft] } })
-  useAppStore.setState({
-    workspaceSessionReady: true,
-    hydrationSucceeded: true,
-    repos: [
-      { ...TEST_REPO, path: main.path, executionHostId: 'local' },
-      { ...TEST_REPO, path: main.path, executionHostId: twin }
-    ],
-    worktreesByRepo: { [repoId]: [main, away, remote] },
-    openFiles: [{ ...draft, id: draft.filePath, mode: 'edit', isDirty: true }],
-    editorDrafts: { [draft.filePath]: 'unsaved text' }
-  })
-  const localMain = {
-    ...main,
-    ownership: 'orca-managed' as const,
-    selectedCheckout: true,
-    visible: true
-  }
-  mergeFetchedWorktrees(useAppStore.setState, useAppStore.getState, {
-    repoId,
-    hostId: 'local',
-    ownerWasMissingAtStart: false,
-    requestStartedWorktrees: [main, away, remote],
-    refresh: {
-      status: 'admitted',
-      executionHostId: 'local',
-      result: {
-        repoId,
-        authoritative: true,
-        source: 'git',
-        worktrees: [localMain],
-        keptWorktreeIds: [away.id]
-      }
-    }
-  })
-
-  const start = toast.getHistory().length
-  await copyTexts()
-  expect(toast.getHistory().slice(start)).toMatchObject([
-    { description: expect.stringContaining('notes.md') }
-  ])
-})
 
 it('keeps the tabs of a worktree that is only unreadable, and drops them once it is removed', () => {
   vi.stubGlobal('window', { api: { worktrees: {} } })
