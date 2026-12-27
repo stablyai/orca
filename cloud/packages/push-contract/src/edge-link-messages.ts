@@ -19,7 +19,9 @@ export const EdgeDeviceSchema = z
 export const EdgeHostOfferSchema = z
   .object({
     hostFingerprint: PushHostFingerprintSchema,
-    devices: z.array(EdgeDeviceSchema).max(64)
+    // All of the host's phones, as the gateway's database had them at `readAt`.
+    devices: z.array(EdgeDeviceSchema).max(64),
+    readAt: EpochMsSchema
   })
   .strict()
 export const EdgeHostAnswerSchema = z.object({ accepted: z.boolean() })
@@ -37,6 +39,10 @@ export const EdgeReceiptQuerySchema = z
   .strict()
 export const EdgeReceiptAnswerSchema = z.object({ covered: z.boolean() })
 
+// Names a provider that has just refused the token it was given.
+export const EdgeProviderTokensRequestSchema = z
+  .object({ rejected: z.enum(['apns', 'fcm']).optional() })
+  .strict()
 export const EdgeProviderTokensSchema = z.object({
   apns: z.object({ token: z.string().min(1), issuedAt: EpochMsSchema }).nullable(),
   fcm: z.object({ token: z.string().min(1), expiresAt: EpochMsSchema })
@@ -45,4 +51,5 @@ export const EdgeProviderTokensSchema = z.object({
 export type EdgeDevice = z.infer<typeof EdgeDeviceSchema>
 export type EdgeHostOffer = z.infer<typeof EdgeHostOfferSchema>
 export type EdgeReceiptQuery = z.infer<typeof EdgeReceiptQuerySchema>
+export type EdgeProviderTokensRequest = z.infer<typeof EdgeProviderTokensRequestSchema>
 export type EdgeProviderTokens = z.infer<typeof EdgeProviderTokensSchema>

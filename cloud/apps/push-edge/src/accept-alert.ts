@@ -1,8 +1,7 @@
-import { createHash } from 'node:crypto'
 import { mintEdgeReceiptId } from '@orca-cloud/push-contract/edge-host-slot'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
 import type { PushNotification, PushSendResult } from '@orca-cloud/push-contract/send-messages'
-import type { ShardChange, ShardState } from './shard-state'
+import { dismissalKey, shortHash, type ShardChange, type ShardState } from './shard-state'
 
 export type AcceptInput = {
   host: string
@@ -15,10 +14,6 @@ export type AcceptInput = {
   isSending: (id: string) => boolean
 }
 
-function hash(value: unknown): string {
-  return createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 32)
-}
-
 // Decides one alert for one phone and applies it to memory, with the same answers as the gateway's
 // push-queue-accept.ts. The caller must commit `record`ed changes before it answers or sends.
 export function acceptAlert(
@@ -28,13 +23,12 @@ export function acceptAlert(
 ): PushSendResult {
   const { host, registrationId, notification, hint, now } = input
   const kind = notification.kind ?? 'alert'
-  const key = hash([host, kind, notification.notificationEpoch, notification.notificationSeq])
+  const key = shortHash([host, kind, notification.notificationEpoch, notification.notificationSeq])
   const { sound: _sound, kind: _kind, ...content } = notification
-  const print = hash({ kind, ...content })
+  const print = shortHash({ kind, ...content })
   const saved = state.events.get(key)
   const refused = { registrationId, status: 'error' } as const
-  // An event old enough to be only a hash expired long ago.
-  if (saved ? saved.print !== print : state.seen.has(key)) {
+  if (saved && saved.print !== print) {
     return refused
   }
   const expiresAt =
@@ -47,9 +41,10 @@ export function acceptAlert(
     if (state.recentEvents(host, kind, now) >= PUSH_LIMITS.hostEventsPerWindow) {
       return { registrationId, status: 'rate_limited' }
     }
-    record({ t: 'event', event: { key, host, kind, print, at: now, expiresAt, recipients: {} } })
+    record({ t: 'event', event: { key, host, kind, print, at: now, expiresAt, recipients: [] } })
   }
-  const received = saved?.recipients[registrationId]
+  const place = saved?.recipients.indexOf(registrationId) ?? -1
+  const received = place === -1 ? undefined : saved?.recipients[place + 1]
   if (received !== undefined) {
     return {
       registrationId,
@@ -74,7 +69,8 @@ export function acceptAlert(
       id,
       host,
       registrationId,
-      notification: receipt ? { ...notification, receipt } : notification,
+      notification,
+      ...(receipt && { receipt }),
       at: now,
       order: input.order,
       dueAt: now,
@@ -94,7 +90,10 @@ function dismissQueued(
   if (!notificationId) {
     return
   }
-  record({ t: 'dismissal', dismissal: { host, epoch, id: notificationId, seq, at: now } })
+  record({
+    t: 'dismissal',
+    dismissal: { key: dismissalKey(host, epoch, notificationId), seq, at: now }
+  })
   for (const queued of state.queuedFor(registrationId)) {
     if (
       queued.host === host &&

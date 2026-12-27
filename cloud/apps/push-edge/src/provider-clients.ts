@@ -3,17 +3,31 @@ import { ApnsClient } from '../../push/src/providers/apns/apns-client'
 import { createFcmFetchTransport, FcmClient } from '../../push/src/providers/fcm/fcm-client'
 import { providerRetryAfter } from '../../push/src/providers/provider-retry-delay'
 import type { Env } from './env'
+import type { ProviderCall, ProviderReply } from './provider-request'
 
-const PROVIDER_TIMEOUT_MS = 10_000
 const TOKEN_CACHE_MS = 60_000
+// Longer than the callee's own limits; only for a callee that is gone.
+const CALL_TIMEOUT_MS = 12_000
 
-// The gateway's own clients and message bodies, sending with fetch and the shared tokens.
-export function createProviderClients(env: Env): { apns: ApnsClient; fcm: FcmClient } {
+async function orTimeout<T>(call: Promise<T>): Promise<T> {
+  const answer = await Promise.race([call, scheduler.wait(CALL_TIMEOUT_MS)])
+  if (answer === undefined) {
+    throw new Error('call_timeout')
+  }
+  return answer as T
+}
+
+// The gateway's own clients and message bodies, with the shared tokens.
+export function createProviderClients(
+  env: Env,
+  post: (call: ProviderCall) => Promise<ProviderReply>
+): { apns: ApnsClient; fcm: FcmClient } {
   let cached: { tokens: EdgeProviderTokens; until: number } | null = null
   const tokens = async (rejected?: string): Promise<EdgeProviderTokens> => {
     if (!cached || rejected !== undefined || Date.now() >= cached.until) {
       const keeper = env.PROVIDER_TOKENS.get(env.PROVIDER_TOKENS.idFromName('shared'))
-      cached = { tokens: await keeper.get(rejected), until: Date.now() + TOKEN_CACHE_MS }
+      const fresh = await orTimeout(keeper.get(rejected))
+      cached = { tokens: fresh, until: Date.now() + TOKEN_CACHE_MS }
     }
     return cached.tokens
   }
@@ -27,41 +41,50 @@ export function createProviderClients(env: Env): { apns: ApnsClient; fcm: FcmCli
       return token
     },
     transport: async ({ host, path, headers, body }) => {
-      const response = await fetch(`${env.APNS_ORIGIN ?? `https://${host}`}${path}`, {
-        method: 'POST',
-        headers: { ...headers, 'content-type': 'application/json' },
-        body,
-        redirect: 'manual',
-        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS)
-      })
-      const text = await response.text()
-      if (response.status === 403 && /ProviderToken/.test(text)) {
+      const reply = await orTimeout(
+        post({
+          url: `${env.APNS_ORIGIN ?? `https://${host}`}${path}`,
+          headers: { ...headers, 'content-type': 'application/json' },
+          body
+        })
+      )
+      if (reply.status === 403 && /ProviderToken/.test(reply.body)) {
         await tokens(headers.authorization?.slice('bearer '.length))
         // Thrown, so the alert is retried with the new token instead of dropped.
         throw new Error('apns_provider_token')
       }
-      const retryAfterMs = providerRetryAfter(response.headers.get('retry-after') ?? undefined)
+      const retryAfterMs = providerRetryAfter(reply.retryAfter ?? undefined)
       return {
-        status: response.status,
-        body: text,
+        status: reply.status,
+        body: reply.body,
         ...(retryAfterMs !== undefined && { retryAfterMs })
       }
     }
   })
-  // workerd refuses redirect: 'error'. Unfollowed, a redirect is an ordinary failed status.
-  const sendFcm = createFcmFetchTransport((input, init) =>
-    fetch(input as string, { ...(init as RequestInit), redirect: 'manual' })
-  )
+  const sendFcm = createFcmFetchTransport(async (input, init) => {
+    const { status, body, retryAfter } = await orTimeout(
+      post({
+        url: String(input).replace(
+          'https://fcm.googleapis.com',
+          env.FCM_ORIGIN ?? 'https://fcm.googleapis.com'
+        ),
+        headers: init?.headers as Record<string, string>,
+        body: String(init?.body)
+      })
+    )
+    return new Response(body, { status, headers: retryAfter ? { 'retry-after': retryAfter } : {} })
+  })
   const fcm = new FcmClient({
     projectId: env.FCM_PROJECT_ID,
-    accessToken: async (options) =>
-      (await tokens(options?.forceRefresh ? cached?.tokens.fcm.token : undefined)).fcm.token,
-    transport: (request) =>
-      sendFcm(
-        env.FCM_ORIGIN
-          ? { ...request, url: request.url.replace('https://fcm.googleapis.com', env.FCM_ORIGIN) }
-          : request
-      )
+    accessToken: async () => (await tokens()).fcm.token,
+    transport: async (request) => {
+      const response = await sendFcm(request)
+      if (response.status === 401) {
+        await tokens(request.accessToken)
+        throw new Error('fcm_access_token')
+      }
+      return response
+    }
   })
   return { apns, fcm }
 }

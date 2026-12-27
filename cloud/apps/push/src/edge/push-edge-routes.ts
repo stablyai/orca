@@ -1,4 +1,5 @@
 import {
+  EdgeProviderTokensRequestSchema,
   EdgeReceiptQuerySchema,
   type EdgeProviderTokens
 } from '@orca-cloud/push-contract/edge-link-messages'
@@ -6,12 +7,13 @@ import { Hono } from 'hono'
 import type { ApnsCredentials } from '../config.js'
 import type { DurablePushStore } from '../delivery/durable-push-store.js'
 import { ApnsAuthenticationToken } from '../providers/apns/apns-authentication-token.js'
+import type { FcmTokenGrant } from '../providers/fcm/fcm-access-token.js'
 import type { PushEdgeLink } from './push-edge-link.js'
 
 type PushEdgeRoutes = {
   link: PushEdgeLink
   apns: ApnsCredentials | undefined
-  fcmToken: () => Promise<{ token: string; expiresAt: number }>
+  fcmToken: FcmTokenGrant
   store: DurablePushStore
   now: () => number
 }
@@ -27,12 +29,18 @@ export function pushEdgeRoutes({ link, apns, fcmToken, store, now }: PushEdgeRou
     await next()
   })
   routes.post('/provider-tokens', async (context) => {
+    const request = EdgeProviderTokensRequestSchema.safeParse(
+      await context.req.json().catch(() => null)
+    )
+    if (!request.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     const issuedAt = now()
     // Always newly signed. The edge asks about twice an hour and shares one token among its shards.
     const token = apns && new ApnsAuthenticationToken(apns, () => issuedAt).value()
     return context.json({
       apns: token ? { token, issuedAt } : null,
-      fcm: await fcmToken()
+      fcm: await fcmToken({ forceRefresh: request.data.rejected === 'fcm' })
     } satisfies EdgeProviderTokens)
   })
   routes.post('/receipts/covers', async (context) => {

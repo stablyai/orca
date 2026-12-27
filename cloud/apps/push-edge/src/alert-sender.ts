@@ -15,22 +15,28 @@ import type { QueuedAlert } from './shard-state'
 
 const RECEIPT_TIMEOUT_MS = 2000
 
+const slow = async (ms: number): Promise<false> => {
+  await scheduler.wait(ms)
+  return false
+}
+
 export class AlertSender {
   private readonly providers: ReturnType<typeof createProviderClients>
 
   constructor(
     private readonly env: Env,
-    private readonly devices: ShardDevices
+    private readonly devices: ShardDevices,
+    post: Parameters<typeof createProviderClients>[1]
   ) {
-    this.providers = createProviderClients(env)
+    this.providers = createProviderClients(env, post)
   }
 
   async send(alert: QueuedAlert): Promise<SendResult> {
-    const device = this.devices.get(alert.registrationId)
+    let device = this.devices.get(alert.registrationId)
     if (!device || device.dead) {
       return { status: 'dead', reason: 'registration_unavailable' }
     }
-    const { receipt } = alert.notification
+    const { receipt } = alert
     const silent = alert.notification.sound === false
     // Another host already alerted this phone for the same event, and says so by its receipt.
     if (
@@ -43,6 +49,11 @@ export class AlertSender {
       }))
     ) {
       return { status: 'covered' }
+    }
+    // The phone may have been unpaired, or registered a new token, during that question.
+    device = this.devices.get(alert.registrationId)
+    if (!device || device.dead) {
+      return { status: 'dead', reason: 'registration_unavailable' }
     }
     const delivery = buildPushDelivery({ ...alert, hostFingerprint: alert.host })
     const outcome =
@@ -82,7 +93,10 @@ export class AlertSender {
     try {
       const slot = edgeReceiptSlot(query.receiptId)
       if (slot !== null) {
-        return await shardForSlot(this.env, slot).covers(query)
+        return await Promise.race([
+          shardForSlot(this.env, slot).covers(query),
+          slow(RECEIPT_TIMEOUT_MS)
+        ])
       }
       const { internalBearer } = await deriveEdgeLinkKeys(this.env.EDGE_LINK_SECRET)
       const response = await fetch(`${this.env.GATEWAY_ORIGIN}/internal/receipts/covers`, {

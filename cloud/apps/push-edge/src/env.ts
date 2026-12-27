@@ -1,9 +1,11 @@
 import type { PushShard } from './push-shard'
+import type { ProviderRelay } from './provider-request'
 import type { ProviderTokens } from './provider-tokens'
 
 export type Env = {
   SHARD: DurableObjectNamespace<PushShard>
   PROVIDER_TOKENS: DurableObjectNamespace<ProviderTokens>
+  PROVIDER_RELAY: DurableObjectNamespace<ProviderRelay>
   METRICS?: AnalyticsEngineDataset
   // Secret shared with the push gateway (push-contract/edge-session-token.ts).
   EDGE_LINK_SECRET: string

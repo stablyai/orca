@@ -130,27 +130,72 @@ it(
       hostFingerprint: host.fingerprint,
       registrationId: gone
     })
-    await edge.internal('hosts/offer', { hostFingerprint: host.fingerprint, devices: [device] })
+    await edge.internal('hosts/offer', {
+      hostFingerprint: host.fingerprint,
+      devices: [device],
+      readAt: Date.now()
+    })
     expect(await host.send([gone], 4)).toMatchObject([{ status: 'error' }])
   }
 )
 
 it(
-  'replaces a provider token Apple refuses, and still delivers',
+  'replaces a token Apple or Google refuses, and still delivers',
   { timeout: 120_000 },
   async () => {
     edge = await new EdgeHarness().start()
-    edge.reply = (_phone, _seq, authorization) =>
-      authorization.endsWith('token-1')
+    const [ios, android] = [phone(), phone()]
+    edge.reply = (target, _seq, authorization) => {
+      if (!authorization.endsWith('token-1')) {
+        return { status: 200 }
+      }
+      return target === ios
         ? { status: 403, body: '{"reason":"ExpiredProviderToken"}' }
-        : { status: 200 }
-    const target = phone()
-    const host = await edge.host([target])
-    await host.send([target], 1)
-    await until(() => edge.deliveries.length === 1, 100_000)
-    expect(edge.tokensServed).toBe(2)
+        : { status: 401, body: '{"error":{"status":"UNAUTHENTICATED"}}' }
+    }
+    await (await edge.host([ios])).send([ios], 1)
+    await (await edge.host([android], 'android')).send([android], 1)
+    await until(() => edge.deliveries.length === 2, 110_000)
+    expect(edge.tokensServed).toBeLessThanOrEqual(3)
   }
 )
+
+it('keeps other phones quick while a provider hangs for some', { timeout: 90_000 }, async () => {
+  // One shard, so that every phone here shares it.
+  edge = await new EdgeHarness().start({ SHARD_COUNT: '1' })
+  const stuck = Array.from({ length: 20 }, phone)
+  const quick = Array.from({ length: 20 }, phone)
+  edge.reply = (target) => ({ status: 200, ms: stuck.includes(target) ? 8000 : 20 })
+  const [slow, other] = [await edge.host(stuck), await edge.host(quick)]
+  await slow.send(stuck, 1)
+  await sleep(500)
+  const started = Date.now()
+  await other.send(quick, 1)
+  await until(() => edge.deliveries.length === 20, 6000)
+  expect(Date.now() - started).toBeLessThan(3000)
+  await until(() => edge.deliveries.length === 40)
+})
+
+it('serves other hosts while one sends all it can', { timeout: 120_000 }, async () => {
+  edge = await new EdgeHarness().start({ SHARD_COUNT: '1' })
+  edge.reply = () => ({ status: 503 })
+  const phones = Array.from({ length: 20 }, phone)
+  const flooder = await edge.host(phones)
+  const target = phone()
+  const other = await edge.host([target])
+  let sent = 0
+  // More at once and wrangler's own local proxy drops connections.
+  const flood = Array.from({ length: 40 }, async () => {
+    while (sent < 280) {
+      const answer = await flooder.post(phones, ++sent, { worktreeId: 'w'.repeat(400) })
+      expect(answer.status).toBe(200)
+    }
+  })
+  for (let seq = 1; seq <= 10; seq++) {
+    expect(await other.send([target], seq)).toMatchObject([{ status: 'queued' }])
+  }
+  await Promise.all(flood)
+})
 
 it(
   'honours a receipt from another host, on this edge or the gateway',
@@ -205,3 +250,19 @@ it(
     expect(await host.send([target], 2)).toMatchObject([{ status: 'queued' }])
   }
 )
+
+it('signs a host out when its shard was never offered it', { timeout: 90_000 }, async () => {
+  edge = await new EdgeHarness().start({ EDGE_PERCENT: '0' })
+  // Refused at the offer, so only its session exists.
+  const host = await edge.host([])
+  await edge.kill()
+  await edge.run({ EDGE_PERCENT: '100' })
+  expect((await host.post([phone()], 1)).status).toBe(401)
+  const offer = { hostFingerprint: host.fingerprint, devices: [], readAt: Date.now() }
+  await edge.internal('hosts/offer', offer)
+  // No phones, but known: signing in again would not help.
+  expect(await host.send([phone()], 1)).toMatchObject([{ status: 'error' }])
+  await edge.kill()
+  await edge.run()
+  expect(await host.send([phone()], 1)).toMatchObject([{ status: 'error' }])
+})

@@ -1,7 +1,8 @@
 import { DurableObject } from 'cloudflare:workers'
 import {
   EdgeProviderTokensSchema,
-  type EdgeProviderTokens
+  type EdgeProviderTokens,
+  type EdgeProviderTokensRequest
 } from '@orca-cloud/push-contract/edge-link-messages'
 import { deriveEdgeLinkKeys } from '@orca-cloud/push-contract/edge-session-token'
 import type { Env } from './env'
@@ -54,10 +55,13 @@ export class ProviderTokens extends DurableObject<Env> {
 
   private async refresh(rejected?: string): Promise<void> {
     try {
+      const provider = rejected === this.tokens?.fcm.token ? 'fcm' : 'apns'
+      const request: EdgeProviderTokensRequest = rejected ? { rejected: provider } : {}
       const { internalBearer } = await deriveEdgeLinkKeys(this.env.EDGE_LINK_SECRET)
       const response = await fetch(`${this.env.GATEWAY_ORIGIN}/internal/provider-tokens`, {
         method: 'POST',
-        headers: { authorization: `Bearer ${internalBearer}` },
+        headers: { authorization: `Bearer ${internalBearer}`, 'content-type': 'application/json' },
+        body: JSON.stringify(request),
         signal: AbortSignal.timeout(8000)
       })
       if (!response.ok) {

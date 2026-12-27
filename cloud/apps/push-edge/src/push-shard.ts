@@ -12,6 +12,8 @@ import { AlertSender } from './alert-sender'
 import type { Env } from './env'
 import { reportCounters, type ShardCounters } from './metrics'
 import { PhoneLanes } from './phone-lanes'
+import { ProviderCalls } from './provider-request'
+import { SHARD_LOCATION } from './shard-directory'
 import { ShardCommits } from './shard-commits'
 import { ShardDevices } from './shard-devices'
 import { ShardState, type ShardChange } from './shard-state'
@@ -19,6 +21,8 @@ import { ShardStorage } from './shard-storage'
 
 const SNAPSHOT_MS = 60_000
 const WATCHDOG_MS = 30_000
+// Far more than 5 minutes of a busy shard's alerts, and well within its memory.
+const MAX_QUEUED = 100_000
 
 export type SendInput = {
   host: string
@@ -26,7 +30,10 @@ export type SendInput = {
   notification: PushNotification
   hints: (string | undefined)[]
 }
-export type SendAnswer = { results: PushSendResult[] } | { limited: true }
+export type SendAnswer =
+  | { results: PushSendResult[] }
+  // `unknown`: this shard was never offered the host.
+  | { refused: 'unknown' | 'limited' | 'busy' }
 
 // Accepts and delivers every alert for its share of the hosts. All state is in memory; storage is
 // written before anything is answered or sent, and read only when the object starts.
@@ -60,7 +67,11 @@ export class PushShard extends DurableObject<Env> {
     this.devices = new ShardDevices(this.storage.load(this.state), (change) =>
       this.commits.addDevice(change)
     )
-    const sender = new AlertSender(env, this.devices)
+    const calls = new ProviderCalls((index, call) => {
+      const relay = env.PROVIDER_RELAY.idFromName(`${ctx.id.name}/${index}`)
+      return env.PROVIDER_RELAY.get(relay, { locationHint: SHARD_LOCATION }).call(call)
+    })
+    const sender = new AlertSender(env, this.devices, calls.post)
     this.lanes = new PhoneLanes({
       state: this.state,
       record: this.record,
@@ -85,8 +96,15 @@ export class PushShard extends DurableObject<Env> {
 
   async send({ host, registrationIds, notification, hints }: SendInput): Promise<SendAnswer> {
     this.resume()
+    if (!this.devices.knows(host)) {
+      return { refused: 'unknown' }
+    }
     if (!this.hosts.allow(host)) {
-      return { limited: true }
+      return { refused: 'limited' }
+    }
+    if (this.state.queue.size >= MAX_QUEUED) {
+      this.count('send_busy')
+      return { refused: 'busy' }
     }
     const results = registrationIds.map((registrationId, index): PushSendResult => {
       const device = this.devices.owned(host, registrationId)
@@ -112,20 +130,18 @@ export class PushShard extends DurableObject<Env> {
     })
     // Also covers a repeat of an alert that is still being saved for the first request.
     await this.commits.saved()
-    for (const { registrationId, status } of results) {
+    for (const { status } of results) {
       this.count(`send_${status}`)
-      if (status === 'queued') {
-        this.lanes.start(registrationId)
-      }
     }
+    this.lanes.start(
+      results.filter(({ status }) => status === 'queued').map((result) => result.registrationId)
+    )
     return { results }
   }
 
   async adoptHost(offer: EdgeHostOffer): Promise<void> {
     this.resume()
-    for (const device of offer.devices) {
-      this.devices.put(offer.hostFingerprint, device)
-    }
+    this.devices.adopt(offer)
     this.count('host_adopted')
     await this.commits.saved()
   }
@@ -176,6 +192,7 @@ export class PushShard extends DurableObject<Env> {
     this.lanes.startAll()
     if (Date.now() - this.reportedAt >= SNAPSHOT_MS) {
       this.reportedAt = Date.now()
+      this.devices.forgetOld()
       const counters = this.counters
       this.counters = {}
       reportCounters(this.env, this.ctx.id.name ?? 'unnamed', {

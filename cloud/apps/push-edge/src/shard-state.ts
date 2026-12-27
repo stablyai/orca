@@ -1,10 +1,12 @@
+import { createHash } from 'node:crypto'
 import type { PushNotification } from '@orca-cloud/push-contract/send-messages'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
-import { SeenEvents } from './seen-events'
 
-export const DISMISSAL_RETENTION_MS = 60 * 60_000
-export const SEEN_RETENTION_MS = 24 * 60 * 60_000
+// Hosts repeat a send once, seconds later, and no alert outlives 5 minutes. So events are needed only
+// for the 15-minute quota, and a dismissal only as long as an alert it overtook.
+export const DISMISSAL_RETENTION_MS = 10 * 60_000
 
+// Kept small: a busy shard holds tens of thousands.
 export type EventRecord = {
   key: string
   host: string
@@ -12,15 +14,16 @@ export type EventRecord = {
   print: string
   at: number
   expiresAt: number
-  // Registration -> receipt id, or '' when none was asked for.
-  recipients: Record<string, string>
+  // Pairs: a registration, then its receipt id, or '' when none was asked for.
+  recipients: string[]
 }
 
 export type QueuedAlert = {
   id: string
   host: string
   registrationId: string
-  notification: PushNotification & { receipt?: string }
+  notification: PushNotification
+  receipt?: string
   at: number
   // Breaks ties between alerts accepted in the same millisecond.
   order: number
@@ -29,7 +32,7 @@ export type QueuedAlert = {
   attempts: number
 }
 
-export type Dismissal = { host: string; epoch: string; id: string; seq: number; at: number }
+export type Dismissal = { key: string; seq: number; at: number }
 export type Receipt = {
   id: string
   registrationId: string
@@ -54,13 +57,15 @@ export type ShardSnapshot = {
   receipts: Receipt[]
 }
 
-const dismissalKey = (host: string, epoch: string, id: string): string => `${host}\0${epoch}\0${id}`
+export const shortHash = (value: unknown): string =>
+  createHash('sha256').update(JSON.stringify(value)).digest('base64url').slice(0, 16)
+export const dismissalKey = (host: string, epoch: string, id: string): string =>
+  shortHash([host, epoch, id])
 const quotaKey = (host: string, kind: string): string => `${host}\0${kind}`
 
 export class ShardState {
   readonly events = new Map<string, EventRecord>()
   readonly queue = new Map<string, QueuedAlert>()
-  readonly seen = new SeenEvents()
   private readonly byPhone = new Map<string, Map<string, QueuedAlert>>()
   private readonly dismissals = new Map<string, Dismissal>()
   private readonly receipts = new Map<string, Receipt>()
@@ -81,10 +86,7 @@ export class ShardState {
         return
       }
       case 'recipient': {
-        const event = this.events.get(change.key)
-        if (event) {
-          event.recipients[change.registrationId] = change.receiptId
-        }
+        this.events.get(change.key)?.recipients.push(change.registrationId, change.receiptId)
         return
       }
       case 'queue': {
@@ -121,9 +123,8 @@ export class ShardState {
       }
       case 'dismissal': {
         const { dismissal } = change
-        const key = dismissalKey(dismissal.host, dismissal.epoch, dismissal.id)
-        const seq = Math.max(dismissal.seq, this.dismissals.get(key)?.seq ?? 0)
-        this.dismissals.set(key, { ...dismissal, seq })
+        const seq = Math.max(dismissal.seq, this.dismissals.get(dismissal.key)?.seq ?? 0)
+        this.dismissals.set(dismissal.key, { ...dismissal, seq })
       }
     }
   }
@@ -180,12 +181,11 @@ export class ShardState {
     return receipt && receipt.expiresAt > now ? receipt : undefined
   }
 
-  // Runs right before a snapshot, which then saves what it moved and forgets what it dropped.
+  // Runs right before a snapshot, which then no longer has what it dropped.
   forgetOld(now: number): void {
     for (const event of this.events.values()) {
       if (event.at <= now - PUSH_LIMITS.eventQuotaWindowMs) {
         this.events.delete(event.key)
-        this.seen.add(event.key, event.at)
         this.recentEvents(event.host, event.kind, now)
       }
     }

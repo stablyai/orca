@@ -113,32 +113,33 @@ describe('push gateway with an edge', () => {
     expect([expired.status, await expired.json()]).toEqual([401, { error: 'session_expired' }])
   })
 
-  it('passes phone changes to the edge, and fails the request when it cannot', async () => {
+  it('passes phone changes to the edge, and signs the host out when it cannot', async () => {
     const token = await harness.signIn(host)
     const registrationId = await harness.registerAndroid(token)
     expect(calls.at(-1)).toMatchObject({
       path: '/internal/devices/put',
       body: { device: { registrationId, dead: false } }
     })
+    const path = `/v1/devices/${registrationId}`
+    const remove = async (bearer: string) =>
+      (await harness.authorized(path, { method: 'DELETE' }, bearer)).status
 
     answers['/internal/devices/delete'] = down
-    const path = `/v1/devices/${registrationId}`
-    expect((await harness.authorized(path, { method: 'DELETE' }, token)).status).toBe(500)
+    expect(await remove(token)).toBe(401)
     expect(await harness.server.devices.findById(registrationId)).not.toBeNull()
-    answers['/internal/devices/delete'] = () => Response.json({ ok: true })
-    expect((await harness.authorized(path, { method: 'DELETE' }, token)).status).toBe(204)
-    expect(calls.at(-1)).toMatchObject({
-      path: '/internal/devices/delete',
-      body: { registrationId }
-    })
+    // Signing in again leaves the edge, and the same request then works without it.
+    const stored = await harness.signIn(host)
+    expect(stored.startsWith('edge')).toBe(false)
+    expect(await remove(stored)).toBe(204)
+    expect(calls.at(-1)).toMatchObject({ path: '/internal/devices/delete' })
 
+    harness.advanceClock(10_001)
+    const again = await harness.signIn(host)
+    expect(again.startsWith('edge')).toBe(true)
     answers['/internal/devices/put'] = down
-    const refused = await harness.post(
-      '/v1/devices',
-      { v: 1, deviceId: 'device-2', platform: 'android', token: `${FCM_TOKEN}2` },
-      token
-    )
-    expect(refused.status).toBe(500)
+    const second = { v: 1, deviceId: 'device-2', platform: 'android', token: `${FCM_TOKEN}2` }
+    expect((await harness.post('/v1/devices', second, again)).status).toBe(401)
+    expect((await harness.post('/v1/devices', second, await harness.signIn(host))).status).toBe(200)
   })
 
   it('asks the edge about a receipt the edge issued, and sends when it cannot answer', async () => {
@@ -182,6 +183,8 @@ describe('push gateway with an edge', () => {
     const query = { receiptId: crypto.randomUUID(), recipient: 'a'.repeat(64), silent: false }
     expect(await (await internal('receipts/covers', query)).json()).toEqual({ covered: false })
     expect((await internal('receipts/covers', {})).status).toBe(400)
+    await internal('provider-tokens', { rejected: 'fcm' })
+    expect(harness.fcmTokenRequests).toEqual([{ forceRefresh: false }, { forceRefresh: true }])
   })
 })
 

@@ -78,7 +78,7 @@ async function listen(
 }
 
 export type Delivery = { phone: string; seq: number; at: number; kind: string; endedAt: number }
-type Reply = { status: number; body?: string }
+type Reply = { status: number; body?: string; ms?: number }
 
 export class EdgeHarness {
   readonly deliveries: Delivery[] = []
@@ -107,9 +107,9 @@ export class EdgeHarness {
       const at = Date.now()
       this.overlaps += this.open.get(phone) ? 1 : 0
       this.open.set(phone, (this.open.get(phone) ?? 0) + 1)
+      const reply = this.reply(phone, seq, String(request.headers.authorization))
       setTimeout(() => {
         this.open.set(phone, this.open.get(phone)! - 1)
-        const reply = this.reply(phone, seq, String(request.headers.authorization))
         if (reply.status === 200) {
           this.deliveries.push({
             phone,
@@ -120,7 +120,7 @@ export class EdgeHarness {
           })
         }
         response.writeHead(reply.status).end(reply.body ?? '{}')
-      }, this.providerMs)
+      }, reply.ms ?? this.providerMs)
     })
     const { internalBearer } = await deriveEdgeLinkKeys(SECRET)
     const gateway = await listen((request, _body, response) => {
@@ -224,7 +224,11 @@ export class EdgeHarness {
       dead: false,
       version: 1
     }))
-    const response = await this.internal('hosts/offer', { hostFingerprint, devices })
+    const response = await this.internal('hosts/offer', {
+      hostFingerprint,
+      devices,
+      readAt: Date.now()
+    })
     const { accepted } = JSON.parse(response.body) as { accepted: boolean }
     const { session } = await deriveEdgeLinkKeys(SECRET)
     const token = await mintEdgeSessionToken(session, hostFingerprint, Date.now() + 3_600_000)

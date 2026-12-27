@@ -43,25 +43,32 @@ export class PhoneLanes {
   }
 
   // Call from an event, after the alerts to send are durable.
-  start(registrationId: string): void {
+  start(registrationIds: Iterable<string>): void {
+    for (const registrationId of registrationIds) {
+      const lane = this.lanes.get(registrationId)
+      if (lane && this.now() - lane.activeAt <= LANE_STALLED_MS) {
+        lane.wake?.()
+      } else {
+        this.startOne(registrationId)
+      }
+    }
+  }
+
+  startAll(): void {
+    this.start(this.options.state.phonesWaiting())
+  }
+
+  private startOne(registrationId: string): void {
     const lane = this.lanes.get(registrationId)
     if (!lane) {
       const started: Lane = { turn: 1, activeAt: this.now(), sending: null, wake: null }
       this.lanes.set(registrationId, started)
       this.options.hold(this.run(registrationId, started))
-    } else if (this.now() - lane.activeAt > LANE_STALLED_MS) {
+    } else {
       this.options.count('stalled')
       lane.turn++
       lane.activeAt = this.now()
       this.options.hold(this.run(registrationId, lane))
-    } else {
-      lane.wake?.()
-    }
-  }
-
-  startAll(): void {
-    for (const registrationId of this.options.state.phonesWaiting()) {
-      this.start(registrationId)
     }
   }
 

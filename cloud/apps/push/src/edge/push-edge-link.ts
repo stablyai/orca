@@ -2,6 +2,7 @@ import {
   EdgeHostAnswerSchema,
   EdgeReceiptAnswerSchema,
   type EdgeDevice,
+  type EdgeHostOffer,
   type EdgeReceiptQuery
 } from '@orca-cloud/push-contract/edge-link-messages'
 import {
@@ -54,7 +55,8 @@ export class PushEdgeLink {
       return null
     }
     try {
-      const offer = { hostFingerprint, devices: await readDevices() }
+      const readAt = this.now
+      const offer: EdgeHostOffer = { hostFingerprint, devices: await readDevices(), readAt }
       const answer = EdgeHostAnswerSchema.parse(
         await this.post('/internal/hosts/offer', offer, OFFER_TIMEOUT_MS)
       )
@@ -67,8 +69,7 @@ export class PushEdgeLink {
       const sessionToken = await mintEdgeSessionToken(session, hostFingerprint, expiresAt)
       return { sessionToken, expiresAt, hostFingerprint }
     } catch {
-      this.pausedUntil = this.now + OFFER_PAUSE_MS
-      this.options.onUnavailable?.()
+      this.failed()
       return null
     }
   }
@@ -83,13 +84,14 @@ export class PushEdgeLink {
     return !session.ok && session.reason === 'unknown_session' ? null : session
   }
 
-  async putDevice(hostFingerprint: string, device: EdgeDevice): Promise<void> {
-    await this.post('/internal/devices/put', { hostFingerprint, device }, DEVICE_TIMEOUT_MS)
+  // Both answer false when the edge could not be told. Its session must then end: the host signs in
+  // again and stays with this gateway until the edge is back.
+  async putDevice(hostFingerprint: string, device: EdgeDevice): Promise<boolean> {
+    return await this.tell('/internal/devices/put', { hostFingerprint, device })
   }
 
-  async deleteDevice(hostFingerprint: string, registrationId: string): Promise<void> {
-    const body = { hostFingerprint, registrationId }
-    await this.post('/internal/devices/delete', body, DEVICE_TIMEOUT_MS)
+  async deleteDevice(hostFingerprint: string, registrationId: string): Promise<boolean> {
+    return await this.tell('/internal/devices/delete', { hostFingerprint, registrationId })
   }
 
   async covers(query: EdgeReceiptQuery): Promise<boolean> {
@@ -102,6 +104,21 @@ export class PushEdgeLink {
     const expected = Buffer.from(`Bearer ${(await this.keys).internalBearer}`)
     const given = Buffer.from(header ?? '')
     return given.length === expected.length && timingSafeEqual(given, expected)
+  }
+
+  private async tell(path: string, body: unknown): Promise<boolean> {
+    try {
+      await this.post(path, body, DEVICE_TIMEOUT_MS)
+      return true
+    } catch {
+      this.failed()
+      return false
+    }
+  }
+
+  private failed(): void {
+    this.pausedUntil = this.now + OFFER_PAUSE_MS
+    this.options.onUnavailable?.()
   }
 
   private async post(path: string, body: unknown, timeoutMs: number): Promise<unknown> {

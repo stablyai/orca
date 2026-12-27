@@ -31,7 +31,8 @@ import type { PushConfig } from './config.js'
 import { PushDeviceRegistryStore } from './devices/device-registry-store.js'
 import {
   createFcmAccessTokenProvider,
-  createFcmTokenGrant
+  createFcmTokenGrant,
+  type FcmTokenGrant
 } from './providers/fcm/fcm-access-token.js'
 import {
   createFcmFetchTransport,
@@ -58,7 +59,7 @@ export type PushServerOptions = {
   apnsTransport?: ApnsTransport
   fcmTransport?: FcmTransport
   fcmAccessToken?: () => Promise<string>
-  fcmTokenGrant?: () => Promise<{ token: string; expiresAt: number }>
+  fcmTokenGrant?: FcmTokenGrant
   edgeFetch?: typeof fetch
 }
 
@@ -269,8 +270,9 @@ export function createPushServer(
     if (context.get('onEdge')) {
       const host = context.get('hostFingerprint')
       for (const device of await devices.exportForEdge(host, registered.registrationId)) {
-        // A failure answers 500, and the desktop registers again.
-        await edge?.putDevice(host, device)
+        if (!(await edge?.putDevice(host, device))) {
+          return context.json({ error: 'session_expired' }, 401)
+        }
       }
     }
     observability.record('device_registered')
@@ -278,14 +280,14 @@ export function createPushServer(
   })
 
   app.delete('/v1/devices/:registrationId', async (context) => {
-    if (context.get('onEdge')) {
-      // First, so a failure cannot leave a phone the host unpaired still getting its alerts.
-      await edge?.deleteDevice(context.get('hostFingerprint'), context.req.param('registrationId'))
+    const hostFingerprint = context.get('hostFingerprint')
+    const registrationId = context.req.param('registrationId')
+    // Told of every delete, and first: a host that has left the edge can still have alerts queued there.
+    const told = edge?.deleteDevice(hostFingerprint, registrationId)
+    if (context.get('onEdge') && !(await told)) {
+      return context.json({ error: 'session_expired' }, 401)
     }
-    const deleted = await devices.deleteOwned(
-      context.get('hostFingerprint'),
-      context.req.param('registrationId')
-    )
+    const deleted = await devices.deleteOwned(hostFingerprint, registrationId)
     if (!deleted) return context.json({ error: 'not_found' }, 404)
     observability.record('device_deleted')
     return context.body(null, 204)

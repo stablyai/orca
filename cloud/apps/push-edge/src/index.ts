@@ -16,8 +16,16 @@ import { edgeReceiptSlot } from '@orca-cloud/push-contract/edge-host-slot'
 import { PushHostFingerprintSchema } from '@orca-cloud/push-contract/wire-scalars'
 import { z } from 'zod'
 import type { Env } from './env'
-import { shardAt, shardCount, shardForHost, shardForSlot } from './shard-directory'
+import {
+  shardAnswered,
+  shardAt,
+  shardCount,
+  shardFailed,
+  shardForHost,
+  shardForSlot
+} from './shard-directory'
 
+export { ProviderRelay } from './provider-request'
 export { ProviderTokens } from './provider-tokens'
 export { PushShard } from './push-shard'
 
@@ -88,15 +96,26 @@ async function send(request: Request, env: Env): Promise<Response> {
     request.headers.get('x-orca-push-receipts') ?? undefined,
     registrationIds.length
   )
+  const host = session.hostFingerprint
   try {
-    const host = session.hostFingerprint
     const answer = await shardForHost(env, host).send({
       host,
       registrationIds,
       notification,
       hints
     })
-    return 'limited' in answer ? refuse('rate_limited', 429) : Response.json(answer)
+    shardAnswered(env, host)
+    if ('results' in answer) {
+      return Response.json(answer)
+    }
+    switch (answer.refused) {
+      case 'unknown':
+        return refuse('session_expired', 401)
+      case 'limited':
+        return refuse('rate_limited', 429)
+      case 'busy':
+        return refuse('busy', 503, { 'retry-after': '1' })
+    }
   } catch (error) {
     // The shard restarted or is overloaded. Hosts retry a 503 once, and a saved alert is not queued twice.
     console.warn(
@@ -105,7 +124,11 @@ async function send(request: Request, env: Env): Promise<Response> {
         error: error instanceof Error ? error.message.slice(0, 80) : 'unknown'
       })
     )
-    return refuse('busy', 503, { 'retry-after': '1' })
+    // A shard that stays down gives its hosts back: they sign in again, the offer fails, and the
+    // gateway keeps them.
+    return shardFailed(env, host)
+      ? refuse('session_expired', 401)
+      : refuse('busy', 503, { 'retry-after': '1' })
   }
 }
 

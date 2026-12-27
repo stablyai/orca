@@ -2,7 +2,17 @@ import { expect, it } from 'vitest'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
 import type { PushNotification } from '@orca-cloud/push-contract/send-messages'
 import { acceptAlert } from '../src/accept-alert'
+import {
+  CHANGES_PER_ROW,
+  decodeChanges,
+  decodeSnapshot,
+  encodeChanges,
+  encodeSnapshot,
+  splitText
+} from '../src/shard-encoding'
+import { ShardDevices } from '../src/shard-devices'
 import { ShardState, type ShardChange } from '../src/shard-state'
+import type { DeviceChange } from '../src/shard-storage'
 
 const HOST = 'Ab3_-xYz01234567'
 const notification = (seq: number, more: Partial<PushNotification> = {}): PushNotification => ({
@@ -79,39 +89,52 @@ it('limits a host to its quota per kind over any 15 minutes, before and after a 
   expect(accept(301).status).toBe('queued')
 })
 
-it('never queues an old event again, for a day', () => {
+it('forgets an event with its quota, long after a host would repeat it', () => {
   const { accept, clock, state } = shard()
   accept(1)
-  clock.now += PUSH_LIMITS.eventQuotaWindowMs
+  accept(2, { kind: 'dismiss' })
+  clock.now += PUSH_LIMITS.eventQuotaWindowMs - 1
   state.forgetOld(clock.now)
-  expect(state.events.size).toBe(0)
-  expect(accept(1).status).toBe('error')
-  const [row] = state.seen.takeChanged()
-  const restarted = shard()
-  restarted.clock.now = clock.now
-  restarted.state.seen.load(row!.hour, row!.body)
-  expect(restarted.accept(1).status).toBe('error')
-  expect(restarted.accept(2).status).toBe('queued')
-  state.seen.forgetBefore(clock.now + 25 * 3_600_000)
-  expect(accept(1).status).toBe('queued')
+  expect(accept(1, { title: 'Changed' }).status).toBe('error')
+  clock.now += 1
+  state.forgetOld(clock.now)
+  expect(state.snapshot()).toMatchObject({ events: [], dismissals: [] })
 })
 
-it('remembers every one of many old events', () => {
+it('stores a notification once however many phones it is for', () => {
   const { state } = shard()
-  const key = (index: number) =>
-    ((BigInt(index) * 0x9e3779b97f4a7c15n) % 2n ** 64n)
-      .toString(16)
-      .padStart(16, '0')
-      .padEnd(32, '0')
-  for (let index = 0; index < 50_000; index++) {
-    state.seen.add(key(index), 0)
+  const changes: ShardChange[] = []
+  const body = 'x'.repeat(180)
+  const shared = notification(1, { body })
+  for (const registrationId of ['a', 'b', 'c']) {
+    const input = { host: HOST, registrationId, notification: shared, hint: 'request' }
+    acceptAlert(state, { ...input, now: 0, order: 1, isSending: () => false }, (change) => {
+      state.apply(change)
+      changes.push(change)
+    })
   }
-  expect(
-    Array.from({ length: 50_000 }, (_, index) => state.seen.has(key(index))).every(Boolean)
-  ).toBe(true)
-  expect(
-    Array.from({ length: 1000 }, (_, index) => state.seen.has(key(index + 50_000))).some(Boolean)
-  ).toBe(false)
+  const [row] = encodeChanges(changes)
+  expect(row!.split(body)).toHaveLength(2)
+  expect(decodeChanges(row!)).toEqual(changes)
+  const stored = encodeSnapshot(state.snapshot())
+  expect(stored.split(body)).toHaveLength(2)
+  expect(decodeSnapshot(stored)).toEqual(state.snapshot())
+})
+
+it('splits a large commit over rows, and long text between characters', () => {
+  const change: ShardChange = { t: 'done', id: 'x' }
+  const rows = encodeChanges(Array.from({ length: CHANGES_PER_ROW * 2 + 1 }, () => change))
+  expect(rows.map((row) => decodeChanges(row).length)).toEqual([
+    CHANGES_PER_ROW,
+    CHANGES_PER_ROW,
+    1
+  ])
+  const text = 'ab\u{1F600}'.repeat(50)
+  for (const size of [3, 4, 5, 7]) {
+    const parts = splitText(text, size)
+    expect(parts.every((part) => part.isWellFormed() && part.length <= size)).toBe(true)
+    expect(parts.join('')).toBe(text)
+  }
 })
 
 it('a dismissal removes a queued alert, follows one being sent, and stops a late one', () => {
@@ -158,4 +181,40 @@ it('rebuilds the same queue from a snapshot', () => {
   expect(queued(copy)).toEqual(queued())
   expect(copy.isDismissed(HOST, notification(1, { notificationId: 'x' }))).toBe(true)
   expect(copy.recentEvents(HOST, 'alert', clock.now)).toBe(2)
+})
+
+it('keeps a host to the phones it was last offered with', () => {
+  const clock = { now: 1_800_000_000_000 }
+  const saved: DeviceChange[] = []
+  const devices = new ShardDevices(
+    { devices: [], hosts: [] },
+    (change) => saved.push(change),
+    () => clock.now
+  )
+  const phone = (registrationId: string, version: number) =>
+    ({ registrationId, platform: 'android', token: registrationId, dead: false, version }) as const
+  const offer = (...phones: ReturnType<typeof phone>[]) =>
+    devices.adopt({ hostFingerprint: HOST, devices: phones, readAt: clock.now })
+  devices.put(HOST, phone('early', 1))
+  expect(devices.knows(HOST)).toBe(false)
+  expect(devices.size).toBe(0)
+
+  offer(phone('a', 1), phone('b', 1))
+  // Registered while the next offer was on its way.
+  devices.put(HOST, phone('c', clock.now))
+  offer(phone('a', 1))
+  expect(['a', 'b', 'c'].map((id) => devices.owned(HOST, id) !== undefined)).toEqual([
+    true,
+    false,
+    true
+  ])
+  devices.remove(HOST, 'a')
+  offer(phone('a', 1))
+  expect(devices.owned(HOST, 'a')).toBeUndefined()
+
+  const before = saved.length
+  clock.now += 4 * 24 * 3_600_000
+  devices.forgetOld()
+  expect(devices.knows(HOST)).toBe(false)
+  expect(saved.slice(before)).toEqual([{ remove: 'c' }, { forget: HOST }])
 })

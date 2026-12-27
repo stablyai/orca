@@ -21,10 +21,13 @@
   "durable_objects": {
     "bindings": [
       { "name": "SHARD", "class_name": "PushShard" },
-      { "name": "PROVIDER_TOKENS", "class_name": "ProviderTokens" }
+      { "name": "PROVIDER_TOKENS", "class_name": "ProviderTokens" },
+      { "name": "PROVIDER_RELAY", "class_name": "ProviderRelay" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PushShard", "ProviderTokens"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["PushShard", "ProviderTokens", "ProviderRelay"] }
+  ],
   "vars": {
     "GATEWAY_ORIGIN": "http://127.0.0.1:8080",
     "FCM_PROJECT_ID": "local-project",
