@@ -20,16 +20,17 @@ import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileHomeData } from '../use-mobile-home-data'
 
-type HiddenRows = ReadonlySet<string>
+/** Each until its computer accepted the delete; only a list read after that may show it again. */
+type HiddenRows = ReadonlyMap<string, number>
 /** By computer, the rows its deletes have taken. */
 type TakenRows = Readonly<Record<string, HiddenRows>>
 
 type Queue = { asked: RowPress | null; open: readonly string[] }
 
-const NO_ROWS: HiddenRows = new Set()
 // Loaded once Workspaces shows: the computer page's code would otherwise run before Home can show.
-const loadRowSheets = () => import('../../host-screen/host-screen-view')
-const RowSheets = lazy(() => loadRowSheets().then((view) => ({ default: view.HostRowSheets })))
+const RowSheets = lazy(() =>
+  import('../../host-screen/host-screen-view').then((view) => ({ default: view.HostRowSheets }))
+)
 
 /** A computer's list without the rows its deletes have taken. */
 export function withoutTakenRows(info: HostWorktreeInfo, hidden: HiddenRows): HostWorktreeInfo {
@@ -46,9 +47,9 @@ export function withoutTakenRows(info: HostWorktreeInfo, hidden: HiddenRows): Ho
 }
 
 /** A computer with none hidden leaves no entry, so its list passes through untouched. */
-function withHidden(taken: TakenRows, hostId: string, rows: readonly string[]): TakenRows {
+function withHidden(taken: TakenRows, hostId: string, rows: [string, number][]): TakenRows {
   const { [hostId]: _replaced, ...others } = taken
-  return rows.length > 0 ? { ...others, [hostId]: new Set(rows) } : others
+  return rows.length > 0 ? { ...others, [hostId]: new Map(rows) } : others
 }
 
 /** A row its computer no longer lists needs no hiding, nor does any row of an unpaired one. */
@@ -60,8 +61,12 @@ function stillTaken(taken: TakenRows, { sortedHosts, worktreeInfo }: MobileHomeD
     if (paired && !info?.rows) {
       continue
     }
-    const listed = new Set(paired && info ? listedWorkspaces(info).map(getWorktreeRowIdentity) : [])
-    const kept = [...hidden].filter((row) => listed.has(row))
+    const readAt = new Map<string, number>()
+    for (const row of paired && info ? listedWorkspaces(info) : []) {
+      const list = info?.wslWorkspaces?.find(({ hostId }) => hostId === row.hostId) ?? info
+      readAt.set(getWorktreeRowIdentity(row), list?.readAt ?? 0)
+    }
+    const kept = [...hidden].filter(([row, until]) => (readAt.get(row) ?? NaN) <= until)
     if (kept.length < hidden.size) {
       left = withHidden(left, hostId, kept)
     }
@@ -116,14 +121,13 @@ export function useHomeWorkspaceSheets(
   bottomInset: number
 ) {
   const showing = data.homeFocused && listShown
-  const listed = showing && Object.values(data.worktreeInfo).some(({ rows }) => rows?.length)
   useEffect(() => {
-    if (listed) {
+    if (showing) {
       // A failed load is tried again by the first press.
-      const task = runAfterInteractions(() => void loadRowSheets().catch(() => {}))
-      return () => task.cancel()
+      const load = () => void import('../../host-screen/host-screen-view').catch(() => {})
+      return runAfterInteractions(load).cancel
     }
-  }, [listed])
+  }, [showing])
   const [presses, setPresses] = useState<readonly RowPress[]>([])
   // `asked`: the latest press, until its sheet or page opens; moving on drops it, so nothing opens late.
   // `open`: computers with something to show, first shown first, as iOS can't present two sheets at once.
@@ -155,30 +159,14 @@ export function useHomeWorkspaceSheets(
         : { asked: now.asked, open: isOpen ? [...others, hostId] : others }
     })
   }, [])
-  const setRowTaken = useCallback((hostId: string, row: Worktree, isTaken: boolean) => {
+  const onRowTaken = useCallback((hostId: string, row: Worktree, isTaken: boolean | 'deleted') => {
     const key = getWorktreeRowIdentity(row)
+    const until = isTaken === 'deleted' ? Date.now() : Infinity
     setTaken((all) => {
-      const hidden = all[hostId] ?? NO_ROWS
-      if (hidden.has(key) === isTaken) {
-        return all
-      }
-      const others = [...hidden].filter((other) => other !== key)
-      return withHidden(all, hostId, isTaken ? [...others, key] : others)
+      const others = [...(all[hostId] ?? [])].filter(([other]) => other !== key)
+      return withHidden(all, hostId, isTaken ? [...others, [key, until]] : others)
     })
   }, [])
-  const { refetchWrittenAgents } = data
-  const onRowTaken = useCallback(
-    (hostId: string, row: Worktree, isTaken: boolean | 'deleted') => {
-      if (isTaken !== 'deleted') {
-        setRowTaken(hostId, row, isTaken)
-        return
-      }
-      // From here the computer's list decides: it leaves out a deleted row, and lists one whose delete failed.
-      const server = row.hostId?.startsWith('runtime:') ? row.hostId : undefined
-      void refetchWrittenAgents(hostId, server).then(() => setRowTaken(hostId, row, false))
-    },
-    [refetchWrittenAgents, setRowTaken]
-  )
   const paired = presses.filter(({ hostId }) => data.sortedHosts.some(({ id }) => id === hostId))
   const front = [asked?.hostId, ...open].find((id) => paired.some(({ hostId }) => hostId === id))
   const sheets: ReactElement[] = paired.map((press) => (

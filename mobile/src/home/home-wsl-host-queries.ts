@@ -58,6 +58,7 @@ export const homeWslHostsQuery = defineHostQuery<
 export const homeWslHostRowsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HomeWslHostRows>({
   family: 'relayHosts.homeWslHostRows',
   fetch: async (client, target) => {
+    const readAt = Date.now()
     const rows = await homeWslRowSnapshots.readOne(client, target.exec)
     // The desktop answers this without reading the server; Home shows the server unavailable, not failed.
     if (rows === null && homeWslRowSnapshots.isTooLarge(client, target.exec)) {
@@ -67,7 +68,7 @@ export const homeWslHostRowsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, H
     if (rows === null) {
       throw new Error('The WSL host’s rows could not be read.')
     }
-    return rows
+    return { ...rows, readAt }
   },
   // Fresh until its notice: one heard while Home was blurred marks it stale, so focus reads only then.
   staleTime: Infinity,

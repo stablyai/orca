@@ -34,6 +34,7 @@ export type HomeWorktreeCounts = {
   totalWorktrees: number
   activeCount: number
   agents: readonly HomeAgentEntry[]
+  readAt?: number
   /** Unread rows' ids, for the rows Home draws over a hidden home (a group room). */
   unreadWorktreeIds?: readonly string[]
   /** Bot homes, which Bots lists instead of the workspace list. Never stored. */
@@ -56,6 +57,7 @@ export const homeWorktreeCountsQuery = defineHostQuery<
   family: HOME_WORKTREE_COUNTS_FAMILY,
   fetch: async (client, _target, _input, previous, { hostId }) => {
     // Bot homes are listed as bots, not worktrees; a host too old to name them keeps today's count.
+    const readAt = Date.now()
     const bots = readHostBots(client, hostBotsKey(hostId))
     const catalog = await readWorktreeCatalogSnapshot(client, previous?.catalog)
     const botByHomeId = botsByHomeWorktreeId(await bots)
@@ -93,6 +95,7 @@ export const homeWorktreeCountsQuery = defineHostQuery<
       totalWorktrees,
       activeCount,
       agents,
+      readAt,
       unreadWorktreeIds,
       botHomeWorktreeIds,
       catalog,

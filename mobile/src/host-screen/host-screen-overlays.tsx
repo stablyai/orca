@@ -42,7 +42,6 @@ export function HostScreenOverlays({
   confirmOnly = false
 }: {
   controller: HostScreenController
-  /** What the list's search bar covers, for the notice above it. */
   bottomBarHeight: number
   /** Named by a list that mixes computers. */
   computer?: string

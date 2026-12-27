@@ -109,6 +109,7 @@ type Added = {
   wslWorkspaces?: {
     hostId: MobileRelayHost['hostId']
     installationId?: string
+    readAt?: number
     rows: readonly Worktree[]
   }[]
   agents: HomeAgentEntry[]
@@ -198,6 +199,7 @@ export function withWslHostAgents(
     }
     const hostRows = snapshot === HOME_ROWS_TOO_LARGE ? snapshot : snapshot.worktrees
     const runtimeId = snapshot === HOME_ROWS_TOO_LARGE ? undefined : snapshot.runtimeId
+    const readAt = snapshot === HOME_ROWS_TOO_LARGE ? undefined : snapshot.readAt
     const ownAgents = info.agents
     const desktopLive = direct
       ? liveHostAgents(info, direct.hostStates[desktopHostId]) !== undefined
@@ -256,6 +258,7 @@ export function withWslHostAgents(
       sum.wslWorkspaces.push({
         hostId: host.hostId,
         ...(host.installationId ? { installationId: host.installationId } : {}),
+        readAt,
         rows: listed
       })
     }

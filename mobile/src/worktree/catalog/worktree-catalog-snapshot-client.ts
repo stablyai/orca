@@ -111,7 +111,7 @@ const desktopCatalogRequest: WorktreeCatalogRequest = async (client, snapshot) =
   }
 }
 
-export type WorktreeCatalogRows = { worktrees: Worktree[]; runtimeId?: string }
+export type WorktreeCatalogRows = { worktrees: Worktree[]; runtimeId?: string; readAt?: number }
 
 type CatalogRead = { client: RpcClient; hostId: string; rows: Promise<WorktreeCatalogRows | null> }
 

@@ -56,7 +56,6 @@ const lists = (hostId: string, rows: Worktree[]): HostWorktreeInfo => ({
 
 let infos: Record<string, HostWorktreeInfo>
 let listShown: boolean
-let finishRead: () => void
 let home: ReturnType<typeof useHomeWorkspaceSheets>
 let renderer: ReactTestRenderer | undefined
 
@@ -64,17 +63,13 @@ const Home = () => {
   const data = mountFixture<MobileHomeData>({
     homeFocused: true,
     sortedHosts: [{ id: 'a' }, { id: 'b' }],
-    worktreeInfo: infos,
-    refetchWrittenAgents: () =>
-      new Promise<void>((resolve) => {
-        finishRead = resolve
-      })
+    worktreeInfo: infos
   })
   home = useHomeWorkspaceSheets(data, listShown, 0)
   return createElement(Fragment, null, ...home.sheets)
 }
 const listed = (hostId: string) =>
-  withoutTakenRows(infos[hostId], home.taken[hostId] ?? new Set()).rows
+  withoutTakenRows(infos[hostId], home.taken[hostId] ?? new Map()).rows
 const redraw = () => act(async () => renderer?.update(createElement(Home)))
 // The sheets load with the first press.
 const swipeOnB = () =>
@@ -83,8 +78,13 @@ const swipeOnB = () =>
     await import('../../host-screen/host-screen-view')
     await new Promise((resolve) => setImmediate(resolve))
   })
-const deleteOnB = (isTaken: boolean | 'deleted') =>
-  act(() => page.mounted.get('b')?.onRowTaken('b', row, isTaken))
+const deleteOnB = (isTaken: boolean | 'deleted', deleted = row) =>
+  act(() => page.mounted.get('b')?.onRowTaken('b', deleted, isTaken))
+/** B's list lands: read `began` ms after now, so a negative one was out before. */
+const listOnB = (rows: Worktree[], began: number, more?: Partial<HostWorktreeInfo>) => {
+  infos = { ...infos, b: { ...lists('b', rows), readAt: Date.now() + began, ...more } }
+  act(() => renderer?.update(createElement(Home)))
+}
 
 beforeEach(() => {
   listShown = true
@@ -123,11 +123,60 @@ it('shows the row again when its delete fails', async () => {
 it('shows a row again when its accepted delete fails before the next list', async () => {
   await swipeOnB()
   deleteOnB(true)
-  deleteOnB('deleted')
-  // The list on screen is from before the delete, so it can't bring the row back yet.
+  // A script may run for minutes; no list shows the row meanwhile.
+  listOnB([row], 0)
   expect(listed('b')).toEqual([])
-  await act(async () => finishRead())
+  deleteOnB('deleted')
+  listOnB([row], -1000)
+  expect(listed('b')).toEqual([])
+  listOnB([row], 1000)
   expect(listed('b')).toEqual([row])
+  expect(home.taken).toEqual({})
+})
+
+it('keeps quick deletes hidden until a list read after them, though an earlier read was replaced', async () => {
+  const other = { ...row, worktreeId: 'repo-1::/w/other' }
+  await swipeOnB()
+  listOnB([row, other], -1000)
+  deleteOnB(true)
+  deleteOnB(true, other)
+  deleteOnB('deleted')
+  // The read for the first delete was replaced, so nothing new landed.
+  await redraw()
+  deleteOnB('deleted', other)
+  await redraw()
+  expect(listed('b')).toEqual([])
+  // The first is gone; the second failed.
+  listOnB([other], 1000)
+  expect(listed('b')).toEqual([other])
+})
+
+it('keeps a deleted row hidden through a failed read, and lets the next good one decide', async () => {
+  await swipeOnB()
+  deleteOnB(true)
+  deleteOnB('deleted')
+  // A failed read keeps the last list and when it was read.
+  listOnB([row], -1000, { catalogUnavailable: true, staleCounts: true })
+  expect(listed('b')).toEqual([])
+  listOnB([row], 1000)
+  expect(listed('b')).toEqual([row])
+})
+
+it('frees a WSL row by its own list, not by the computer’s', async () => {
+  const wslRow = { ...row, hostId: 'runtime:wsl' as const }
+  const wsl = (began: number) => ({
+    wslWorkspaces: [{ hostId: wslRow.hostId, readAt: Date.now() + began, rows: [wslRow] }]
+  })
+  const wslListed = () =>
+    withoutTakenRows(infos.b, home.taken.b ?? new Map()).wslWorkspaces?.[0]?.rows
+  await swipeOnB()
+  listOnB([], -1000, wsl(-1000))
+  deleteOnB(true, wslRow)
+  deleteOnB('deleted', wslRow)
+  listOnB([], 1000, wsl(-1000))
+  expect(wslListed()).toEqual([])
+  listOnB([], 1000, wsl(1000))
+  expect(wslListed()).toEqual([wslRow])
 })
 
 it('stops hiding a row once its computer no longer lists it', async () => {

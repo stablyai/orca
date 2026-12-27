@@ -113,7 +113,6 @@ export function useHostWorktreeDelete(args: {
   client: RpcClient | null
   clientForRow: (item: Worktree) => RpcClient | null
   fetchWorktrees: () => Promise<void>
-  /** 'deleted': the computer accepted the delete, which can still fail while it removes the files. */
   onRowTaken?: (row: Worktree, taken: boolean | 'deleted') => void
   state: HostScreenState
 }) {
