@@ -23015,6 +23015,7 @@
         "copied": "Copiado",
         "copy": "Copiar mensaje"
       },
+      "scrollMessageToTop": "Desplazar este mensaje hacia arriba",
       "loadingEarlier": "Cargando…",
       "loadEarlier": "Cargar mensajes anteriores",
       "loadEarlierFailed": "No se pudieron cargar los mensajes anteriores.",
@@ -24670,7 +24671,9 @@
         "replyingToYouName": "Respondiendo a <name>tu mensaje</name>"
       },
       "notes": {
-        "add": "Añadir",
+        "saveNote": "Guardar nota",
+        "keep": "Conservar",
+        "discardAll": "¿Descartar tus notas?",
         "addNote": "Añadir nota",
         "annotate": "Anotar",
         "annotateUnavailable": "No se pueden dibujar notas en esta imagen.",
@@ -24679,7 +24682,6 @@
         "captureFailed": "No se pudo capturar este fotograma. Vuelve a marcar para reintentarlo.",
         "clear": "Borrar",
         "close": "Cerrar",
-        "closeEditor": "Cerrar editor",
         "copied": "Copiado como PNG",
         "copy": "Copiar imagen",
         "discard": "Descartar",

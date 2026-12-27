@@ -22745,6 +22745,7 @@
         "copied": "コピーしました",
         "copy": "メッセージをコピー"
       },
+      "scrollMessageToTop": "このメッセージを一番上までスクロール",
       "loadingEarlier": "読み込み中…",
       "loadEarlier": "以前のメッセージを読み込む",
       "loadEarlierFailed": "以前のメッセージを読み込めませんでした。",
@@ -24380,7 +24381,9 @@
         "replyingToYouName": "<name>自分のメッセージ</name>に返信中"
       },
       "notes": {
-        "add": "追加",
+        "saveNote": "メモを保存",
+        "keep": "残す",
+        "discardAll": "メモを破棄しますか？",
         "addNote": "メモを追加",
         "annotate": "注釈",
         "annotateUnavailable": "この画像にはメモを描けません。",
@@ -24389,7 +24392,6 @@
         "captureFailed": "このフレームをキャプチャできませんでした。もう一度ピン留めしてやり直してください。",
         "clear": "クリア",
         "close": "閉じる",
-        "closeEditor": "エディターを閉じる",
         "copied": "PNG としてコピーしました",
         "copy": "画像をコピー",
         "discard": "破棄",
