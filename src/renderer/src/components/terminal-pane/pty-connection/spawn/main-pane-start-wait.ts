@@ -20,7 +20,7 @@ import {
   type SavedScreenSession
 } from './refused-pane-saved-screen'
 
-type PaneStartWait = { connects: Set<() => void>; failed: Set<() => void> }
+type PaneStartWait = { connects: Set<() => void>; failed: Set<(reason?: string) => void> }
 
 const waiting = new WeakMap<object, PaneStartWait>()
 // A pane's stopped-distro card, cleared when main's start of it ends.
@@ -37,7 +37,7 @@ type MainPaneStartWaitSession = SavedScreenSession &
 export function waitsForMainPaneStart(
   session: MainPaneStartWaitSession,
   connect: () => void,
-  onFailed?: () => void
+  onFailed?: (reason?: string) => void
 ): boolean {
   const start = useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]
   if (!start || !gated(start.status)) {
@@ -49,7 +49,7 @@ export function waitsForMainPaneStart(
     if (onFailed) {
       joined.failed.add(onFailed)
       if (start.status === 'failed') {
-        onFailed()
+        onFailed(start.reason)
       }
     }
     return true
@@ -65,7 +65,7 @@ export function waitsForMainPaneStart(
     if (shown.status === 'failed' && !session.disposed) {
       showPaneStartFailure(session, shown.reason)
       for (const failed of wait.failed) {
-        failed()
+        failed(shown.reason)
       }
     }
   }
@@ -201,10 +201,7 @@ export function clearOfflineStartFailure(
 /** Clear a previously shown main pane-start failure card (e.g. when a late start attaches). */
 export function clearPaneStartFailure(session: PaneSessionBase, reason: string): void {
   if (!session.disposed) {
-    session.deps.onPtyErrorClearedRef?.current?.(
-      session.pane.id,
-      `The terminal could not start: ${reason}`
-    )
+    session.deps.onPtyErrorClearedRef?.current?.(session.pane.id, startFailureMessage(reason))
   }
 }
 

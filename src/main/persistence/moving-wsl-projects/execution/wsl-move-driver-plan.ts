@@ -255,7 +255,11 @@ export async function prepareWslMove(
       expectedMappedDrives &&
       wslMoveStartDriveRefusal(catalog, request, drives, [], expectedMappedDrives)
     return (
-      changed || refusal(planned.code, planned.refused?.length ? { refused: planned.refused } : {})
+      changed ||
+      refusal(planned.code, {
+        ...(planned.refused?.length ? { refused: planned.refused } : {}),
+        ...(planned.heldByHost?.length ? { heldByHost: planned.heldByHost } : {})
+      })
     )
   }
   // A delta goes to the host its chain already moved into; another host would split the projects.
