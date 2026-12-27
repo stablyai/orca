@@ -1,0 +1,27 @@
+# SCRATCH, never merged: one machine of the main run of scratch-ctrlc.yml
+name: scratch ctrlc press
+on:
+  workflow_call:
+    inputs: { job: { type: string, required: true }, seconds: { type: string, required: true } }
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  press:
+    runs-on: ${{ startsWith(inputs.job, 'mac') && 'macos-15' || 'ubuntu-24.04' }}
+    timeout-minutes: 355
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          {
+            name: "ctrlc-${{ startsWith(inputs.job, 'mac') && 'macos-15' || 'ubuntu-24.04' }}",
+            path: '${{ runner.temp }}'
+          }
+      - name: Press
+        env: { JOB_N: '${{ inputs.job }}', SECONDS_EACH: '${{ inputs.seconds }}' }
+        run: |
+          set -euo pipefail
+          zstd -dc "$RUNNER_TEMP/lab.tar.zst" | tar -C "$HOME" -xf -; rm "$RUNNER_TEMP/lab.tar.zst"; cat ~/lab/COMMIT; uname -a
+          cd ~/lab && node stress.mjs "$SECONDS_EACH" "press-$JOB_N.jsonl" NN,NB,BN,BB
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'press-${{ inputs.job }}', path: ~/lab/press-*.jsonl, retention-days: 30 }

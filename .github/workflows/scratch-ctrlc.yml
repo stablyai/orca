@@ -17,7 +17,6 @@ jobs:
         run: echo "run=$(jq -c . lab/ctrlc/run.json)" >> "$GITHUB_OUTPUT"
   build:
     needs: plan
-    if: ${{ fromJSON(needs.plan.outputs.run).build == '' }}
     strategy:
       {
         fail-fast: false,
@@ -58,8 +57,8 @@ jobs:
           node config/scripts/desktop-build/build-daemon-jit-runtime.mjs --out-dir "$L/daemon"
           bash lab/ctrlc/slots.sh "$T" "$L"; git rev-parse HEAD > "$L/COMMIT"; rm -rf "$L/tpl" "$L/rel" "$L/nodepack" "$L/x" "$L/y"; du -sh "$L"
           tar -C "$HOME" -cf - lab | zstd -3 -T0 -q -o "$RUNNER_TEMP/lab.tar.zst"
-      - name: Try each pairing for two blocks
-        run: cd ~/lab && JOB_N=try node stress.mjs 150 try.jsonl NN,NB,BN,BB; jq -c 'select(.ev!="block")|del(.first,.second,.last)' try.jsonl | tail -20; jq -c 'select(.ev=="block")|[.arm,.hops,.shellOwned,.queued,(.ms|length)]' try.jsonl; jq -se '[.[]|select(.ev=="failed-block")]|length==0' try.jsonl
+      - name: Try each pairing, with and without the log
+        run: D=$PWD; cd ~/lab && JOB_N=try node stress.mjs 900 try.jsonl NN,NB,BN,BB,NN-,NB-,BN-,BB- && python3 -I "$D/lab/ctrlc/gate.py" try.jsonl
       - uses: actions/upload-artifact@v7
         with:
           {
@@ -71,33 +70,22 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: 'try-${{ matrix.os }}', path: ~/lab/try.jsonl, retention-days: 30 }
-  press:
+  # At most four Mac jobs at once: the fourth starts when the loop without Orca is done.
+  wait:
     needs: [plan, build]
-    if: ${{ !cancelled() && fromJSON(needs.plan.outputs.run).build != '' }}
-    strategy:
-      fail-fast: false
-      max-parallel: ${{ fromJSON(needs.plan.outputs.run).parallel }}
-      matrix: { job: '${{ fromJSON(needs.plan.outputs.run).jobs }}' }
-    name: press (${{ matrix.job }})
-    runs-on: ${{ startsWith(matrix.job, 'mac') && 'macos-15' || 'ubuntu-24.04' }}
-    timeout-minutes: 350
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: ctrlc-${{ startsWith(matrix.job, 'mac') && 'macos-15' || 'ubuntu-24.04' }}
-          path: ${{ runner.temp }}
-          run-id: ${{ fromJSON(needs.plan.outputs.run).build }}
-          github-token: ${{ github.token }}
-      - name: Press
-        env:
-          {
-            JOB_N: '${{ matrix.job }}',
-            SECONDS_EACH: '${{ fromJSON(needs.plan.outputs.run).seconds }}'
-          }
-        run: |
-          set -euo pipefail
-          zstd -dc "$RUNNER_TEMP/lab.tar.zst" | tar -C "$HOME" -xf -; rm "$RUNNER_TEMP/lab.tar.zst"; cat ~/lab/COMMIT; uname -a
-          cd ~/lab && node stress.mjs "$SECONDS_EACH" "press-$JOB_N.jsonl" NN,NB,BN,BB
-      - if: always()
-        uses: actions/upload-artifact@v7
-        with: { name: 'press-${{ matrix.job }}', path: ~/lab/press-*.jsonl, retention-days: 30 }
+      - env:
+          { GH_TOKEN: '${{ github.token }}', RUN: '${{ fromJSON(needs.plan.outputs.run).after }}' }
+        run: for i in $(seq 50); do [ "$(gh run view "$RUN" -R "$GITHUB_REPOSITORY" --json status -q .status)" = completed ] && exit 0; sleep 120; done; exit 1
+  first:
+    needs: [plan, build]
+    strategy: { fail-fast: false, matrix: { job: '${{ fromJSON(needs.plan.outputs.run).first }}' } }
+    uses: ./.github/workflows/scratch-ctrlc-press.yml
+    with: { job: '${{ matrix.job }}', seconds: '${{ fromJSON(needs.plan.outputs.run).seconds }}' }
+  last:
+    needs: [plan, wait]
+    strategy: { fail-fast: false, matrix: { job: '${{ fromJSON(needs.plan.outputs.run).last }}' } }
+    uses: ./.github/workflows/scratch-ctrlc-press.yml
+    with: { job: '${{ matrix.job }}', seconds: '${{ fromJSON(needs.plan.outputs.run).seconds }}' }
