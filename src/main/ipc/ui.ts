@@ -82,11 +82,13 @@ export function registerUIHandlers(
     const ui = withCommittedStoreTrustedOrcaHooks(store, rawUI)
     const previousUI = lastBroadcastUI
     lastBroadcastUI = ui
-    // No window reads the phone's folder copy, and each send makes a window rebuild its repo state.
+    // A folder-only change must not rebuild every window's repo state. The main window
+    // still adopts it into the sidebar's local folder layout.
     if (
       previousUI.botSidebarFolders !== ui.botSidebarFolders &&
       persistedUIValuesEqual({ ...previousUI, botSidebarFolders: ui.botSidebarFolders }, ui)
     ) {
+      sendToMainWindow('ui:botSidebarFolders', ui.botSidebarFolders)
       return
     }
     sendToMainWindow('ui:stateChanged', ui)

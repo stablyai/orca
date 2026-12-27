@@ -1,3 +1,4 @@
+import { normalizeBotFolderMirror } from '../../../../../shared/bots/folders/bot-folder-mirror'
 import { normalizeJiraQuickFilterState } from '../../../../../shared/jira/jira-quick-filters'
 import { JiraQuickFilterStateParam } from '../../../../../shared/rpc-contract/jira/jira-quick-filter-params'
 import {
@@ -264,9 +265,15 @@ export const CLIENT_UI_METHODS = [
       if (params.trustedOrcaHooks !== undefined && (context.plugin || !isPersonCaller(context))) {
         throw new InvalidArgumentError('Only a person can change orca.yaml hook trust.')
       }
+      const ownPhone = isHostOwnPhone(context)
       const ownPhoneFilter =
-        isHostOwnPhone(context) && params.hideWorkspacesFromOtherDevices !== undefined
+        ownPhone && params.hideWorkspacesFromOtherDevices !== undefined
           ? { hideWorkspacesFromOtherDevices: params.hideWorkspacesFromOtherDevices }
+          : {}
+      // The host's own phone files bots into this computer's folders. Every other caller keeps its own.
+      const ownPhoneFolders =
+        ownPhone && params.botSidebarFolders !== undefined
+          ? { botSidebarFolders: normalizeBotFolderMirror(params.botSidebarFolders) }
           : {}
       // Why: the wire schema keeps workspaceHostScope a plain string for older clients; drop unknown scopes.
       const { workspaceHostScope, ...uiUpdates } = omitPairingLocalUiFields(params)
@@ -274,7 +281,8 @@ export const CLIENT_UI_METHODS = [
       const updates = {
         ...uiUpdates,
         ...(isWorkspaceHostScope(workspaceHostScope) ? { workspaceHostScope } : {}),
-        ...ownPhoneFilter
+        ...ownPhoneFilter,
+        ...ownPhoneFolders
       } as Partial<PersistedUIState>
       const persisted =
         updates.trustedOrcaHooks !== undefined

@@ -1,4 +1,4 @@
-import { Plus, Users } from 'lucide-react-native'
+import { Folder, Plus, Users } from 'lucide-react-native'
 import { MobileBotFaceIcon } from '../../components/icons/MobileBotFaceIcon'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated as ScrollAnimated, View } from 'react-native'
@@ -26,6 +26,7 @@ import type { HomeBotRow, HomeBotsUnavailable } from '../bots/home-bot-rows'
 import { homeBotsNotice } from '../bots/home-bots-notice'
 import { HomeBotsReadFailure } from '../bots/HomeBotsReadFailure'
 import { MobileHomeBotsList } from '../bots/MobileHomeBotsList'
+import { useHomeNewFolder } from '../bots/use-home-new-folder'
 import { useHomeNewGroup } from '../bots/use-home-new-group'
 import {
   MobileSharedAgentRequestRows,
@@ -91,6 +92,14 @@ export function MobileHomeBotsTab(props: {
     router: data.router,
     active: props.active
   })
+  const newFolder = useHomeNewFolder({
+    hosts: data.sortedHosts,
+    bots: data.bots,
+    hostStates: data.hostStates,
+    rows: data.bots.rows,
+    clientOf,
+    active: props.active
+  })
   const hostIds = useMemo(() => data.hostCatalog.map((host) => host.id), [data.hostCatalog])
   const requests = useSharedAgentRequests(hostIds)
   const listed = requests.length > 0
@@ -121,6 +130,17 @@ export function MobileHomeBotsTab(props: {
             onPress: newGroup.start
           }
         ]
+      : []),
+    ...(newFolder.available
+      ? [
+          {
+            id: 'new-folder',
+            label: t('bots.folders.new', 'New folder'),
+            icon: Folder,
+            closeBeforePress: true,
+            onPress: newFolder.start
+          }
+        ]
       : [])
   ]
   // Home has no manual order, so Reorder… stays on the computer's page.
@@ -134,7 +154,11 @@ export function MobileHomeBotsTab(props: {
             ref={newRef}
             icon={Plus}
             accessibilityLabel={
-              newActions.length === 1 ? newActions[0].label : t('home.bots.new', 'New bot or group')
+              newActions.length === 1
+                ? newActions[0].label
+                : newActions.some((action) => action.id === 'new-folder')
+                  ? t('home.bots.newWithFolder', 'New bot, group, or folder')
+                  : t('home.bots.new', 'New bot or group')
             }
             active={menuOpen}
             // With one choice, + opens it straight away instead of a one-row menu.
@@ -153,6 +177,7 @@ export function MobileHomeBotsTab(props: {
         onClose={() => setMenuOpen(false)}
       />
       {newGroup.sheets}
+      {newFolder.sheets}
     </>
   )
   const { rows } = data.bots

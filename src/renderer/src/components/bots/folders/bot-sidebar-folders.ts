@@ -1,10 +1,17 @@
 import { translate } from '@/i18n/i18n'
 import {
+  botFolderMirrorOf,
+  normalizeBotFolderMirror,
+  type BotFolderMirror
+} from '#shared/bots/folders/bot-folder-mirror'
+import {
   sanitizeRepoIcon,
   type RepoIcon
 } from '../../../../../shared/repository/appearance/repo-icon'
 import { movingKeys } from './bot-folder-drop-plan'
 import { normalizeRepoBadgeColor } from '../../../../../shared/repository/appearance/repo-badge-color'
+
+export { folderNameKey } from '#shared/bots/folders/bot-folder-name-key'
 
 export type FolderIcon = string | Exclude<RepoIcon, { type: 'lucide' }>
 
@@ -30,10 +37,6 @@ export type BotFolder = {
 // loose stores the manual order starting at the first ungrouped entry. Older writers retain unknown row keys.
 export type FolderLayout = { folders: BotFolder[]; loose: string[] }
 export type FolderPlacement = { folder: string | null; relativeTo?: string; after?: boolean }
-
-export function folderNameKey(name: string): string {
-  return name.trim().normalize('NFKC').toLowerCase()
-}
 
 export function readFolderLayout(raw: string | null): FolderLayout {
   if (!raw) {
@@ -283,4 +286,59 @@ export function arrangeFolders<T extends { id: string }>(
     }
   }
   return { rows, visible, all, byKey, rootIds }
+}
+
+function mirrorIcon(icon: BotFolderMirror['folders'][number]['icon']): FolderIcon {
+  if (icon?.type === 'lucide') {
+    return icon.name
+  }
+  return icon ?? 'Layers'
+}
+
+function keepsAppearance(current: BotFolder, incoming: BotFolderMirror['folders'][number]): boolean {
+  const mirrored = botFolderMirrorOf({ folders: [current] }).folders[0]
+  return (
+    JSON.stringify(mirrored?.icon ?? null) === JSON.stringify(incoming.icon ?? null) &&
+    mirrored?.color === incoming.color
+  )
+}
+
+function appearanceFrom(
+  current: BotFolder | undefined,
+  incoming: BotFolderMirror['folders'][number]
+): Pick<BotFolder, 'icon' | 'color'> {
+  if (current && keepsAppearance(current, incoming)) {
+    return { icon: current.icon, ...(current.color ? { color: current.color } : {}) }
+  }
+  const color = incoming.color
+  return { icon: mirrorIcon(incoming.icon), ...(color ? { color } : {}) }
+}
+
+/** Writes a phone's folder mirror into this device's layout. Folders the mirror never
+ *  listed stay, so a phone that has not seen them cannot drop them. */
+export function adoptBotFolderMirror(layout: FolderLayout, raw: unknown): FolderLayout {
+  const incoming = normalizeBotFolderMirror(raw)
+  const prior = new Map(layout.folders.map((folder) => [folder.id, folder]))
+  const claimed = new Set(incoming.folders.flatMap((folder) => folder.keys))
+  const seen = new Set<string>()
+  const folders: BotFolder[] = incoming.folders.map((folder) => {
+    seen.add(folder.id)
+    const current = prior.get(folder.id)
+    return {
+      id: folder.id,
+      name: folder.name,
+      folded: folder.folded,
+      keys: folder.keys.slice(),
+      ...appearanceFrom(current, folder)
+    }
+  })
+  for (const folder of layout.folders) {
+    if (seen.has(folder.id)) {
+      continue
+    }
+    folders.push({ ...folder, keys: folder.keys.filter((key) => !claimed.has(key)) })
+  }
+  const loose = layout.loose.filter((key) => isFolderKey(key) || !claimed.has(key))
+  const next = withFolderSlots(folders, loose)
+  return JSON.stringify(next) === JSON.stringify(layout) ? layout : next
 }

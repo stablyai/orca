@@ -161,6 +161,9 @@ export async function registerBackendDesktopStateIpcHandlers(
       prev.botSidebarFolders !== ui.botSidebarFolders &&
       persistedUIValuesEqual({ ...prev, botSidebarFolders: ui.botSidebarFolders }, ui)
     ) {
+      if (hasLiveDesktopRenderer()) {
+        void hostSend(null, 'ui:botSidebarFolders', [ui.botSidebarFolders])
+      }
       return
     }
     if (hasLiveDesktopRenderer()) {
