@@ -62,28 +62,36 @@ function openText(item: OrderedItem, text: string, column: number, containerColu
 }
 
 /** Splitting all remaining source for every list is quadratic in large files. A list always stops
- *  at an unindented, non-item line that interrupts a paragraph or follows a blank line, so cut there. */
+ *  at an unindented, non-item line that interrupts a paragraph or follows a blank line, so cut there.
+ *  An unindented quote stops it too, unless an item follows directly: the quote would absorb that item. */
 function boundOrderedListSource(src: string): string {
   let lineStart = src.indexOf('\n') + 1
   // Per item: a blank line anywhere in the item ends lazy continuation.
   let sawBlankLine = false
+  let quoteStart = 0
   while (lineStart > 0 && lineStart < src.length) {
     const lineEnd = src.indexOf('\n', lineStart)
     const line = src.slice(lineStart, lineEnd === -1 ? undefined : lineEnd)
     if (matchOrderedListItem(line)) {
       sawBlankLine = false
+      quoteStart = 0
     } else if (line.trim() === '') {
+      if (quoteStart > 0) {
+        break
+      }
       sawBlankLine = true
     } else if (!/^\s/.test(line) && (sawBlankLine || interruptsLazyContinuation(line))) {
       // Exclude the newline too: a trailing empty line would join the list's raw source.
-      return src.slice(0, lineStart - 1)
+      return src.slice(0, (quoteStart || lineStart) - 1)
+    } else if (line.startsWith('>')) {
+      quoteStart ||= lineStart
     }
     if (lineEnd === -1) {
       break
     }
     lineStart = lineEnd + 1
   }
-  return src
+  return quoteStart > 0 ? src.slice(0, quoteStart - 1) : src
 }
 
 /** Give each line to the item whose content column it reaches. Items inside an open bullet stay
