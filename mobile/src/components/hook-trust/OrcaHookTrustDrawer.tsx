@@ -54,6 +54,8 @@ export function OrcaHookTrustDrawer({
   const t = useMobileTranslation()
   const copy = prompt ? hookTrustCopy(t, prompt) : null
   // Repo-wide trust is ignored for a repo id on several hosts, so only per-version approval is offered.
+  const versionTrust =
+    allowAlwaysTrust && prompt?.kind === 'setup' && prompt.versionOnly && allowRunOnce
   const repoWideTrust = allowAlwaysTrust && prompt?.versionOnly !== true
   return (
     <BottomDrawer visible={visible && prompt != null} onClose={onClose} zIndex={zIndex}>
@@ -80,7 +82,7 @@ export function OrcaHookTrustDrawer({
           ) : null}
 
           <View style={styles.trustActionGroup}>
-            {repoWideTrust ? (
+            {repoWideTrust || versionTrust ? (
               <>
                 <Pressable
                   style={({ pressed }) => [
@@ -92,7 +94,9 @@ export function OrcaHookTrustDrawer({
                 >
                   <Check size={16} color={colors.textPrimary} />
                   <Text style={[styles.trustActionText, styles.trustPrimaryActionText]}>
-                    {t('components.setupHookTrustDrawer.alwaysTrust', 'Always trust')}
+                    {versionTrust
+                      ? t('components.setupHookTrustDrawer.trustVersion', 'Trust this version')
+                      : t('components.setupHookTrustDrawer.alwaysTrust', 'Always trust')}
                   </Text>
                 </Pressable>
                 <View style={styles.trustActionSeparator} />
@@ -112,12 +116,17 @@ export function OrcaHookTrustDrawer({
                   <Text
                     style={[
                       styles.trustActionText,
-                      !repoWideTrust && styles.trustPrimaryActionText
+                      !repoWideTrust && !versionTrust && styles.trustPrimaryActionText
                     ]}
                   >
-                    {!repoWideTrust
-                      ? t('components.setupHookTrustDrawer.runHooks', 'Run hooks')
-                      : t('components.setupHookTrustDrawer.runOnce', 'Run once')}
+                    {!allowRunOnce && prompt?.versionOnly
+                      ? t(
+                          'components.setupHookTrustDrawer.trustAutomationVersion',
+                          'Trust this version for this automation'
+                        )
+                      : !repoWideTrust && !versionTrust
+                        ? t('components.setupHookTrustDrawer.runHooks', 'Run hooks')
+                        : t('components.setupHookTrustDrawer.runOnce', 'Run once')}
                   </Text>
                 </Pressable>
                 <View style={styles.trustActionSeparator} />

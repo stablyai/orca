@@ -159,7 +159,10 @@ export function taskMountAdapters(
             return actions.persistTaskResumeState({ githubItemsPreset: 'issues' })
           }
           if (name === 'trust') {
-            return actions.persistSetupHookTrust({ repoId: 'repo-1', contentHash: 'hash-1' }, true)
+            return actions.persistSetupHookTrust(
+              { repoId: 'repo-1', contentHash: 'hash-1', versionOnly: false },
+              true
+            )
           }
           throw new Error(`Unknown preferences action: ${name}`)
         },
