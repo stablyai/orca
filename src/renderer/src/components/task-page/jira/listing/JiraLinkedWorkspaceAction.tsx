@@ -64,9 +64,8 @@ export function JiraLinkedWorkspaceAction({
       menu={
         hasReachableBot ? (
           <>
-            <SendToBotMenuItem target={jiraSendTarget(issue, 'list')} />
-            <DropdownMenuSeparator />
             {items}
+            <SendToBotMenuItem target={jiraSendTarget(issue, 'list')} />
           </>
         ) : null
       }

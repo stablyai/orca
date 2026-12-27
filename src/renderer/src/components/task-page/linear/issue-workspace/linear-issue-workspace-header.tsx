@@ -115,9 +115,6 @@ export function LinearIssueWorkspaceHeader({
           menu={
             attachedWorkspace || hasReachableBot ? (
               <>
-                {hasReachableBot ? (
-                  <SendToBotMenuItem target={linearSendTarget(issue, 'detail')} />
-                ) : null}
                 {attachedWorkspace ? (
                   <DropdownMenuItem onSelect={onUseIssue}>
                     <Plus className="size-4" />
@@ -126,6 +123,9 @@ export function LinearIssueWorkspaceHeader({
                       'Start new workspace'
                     )}
                   </DropdownMenuItem>
+                ) : null}
+                {hasReachableBot ? (
+                  <SendToBotMenuItem target={linearSendTarget(issue, 'detail')} />
                 ) : null}
               </>
             ) : null
