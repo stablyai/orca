@@ -8,7 +8,7 @@ const line: Record<string, (i: number) => string> = {
   marks: (i) => `${i} caf e\u0301 ${E}]8;;https://example.org/${i % 50}\x07docs${E}]8;;\x07 done\r\n`
 }
 let text = ''
-for (let i = 0; i < (mode === 'mem' ? 6000 : 440000); i++) text += line[kind](i)
+for (let i = 0; i < (mode === 'mem' ? 6000 : 220000); i++) text += line[kind](i)
 const chunks: string[] = []
 for (let i = 0; i < text.length; i += 1000) chunks.push(text.slice(i, i + 1000))
 const all: any[] = []
@@ -31,10 +31,13 @@ void (async () => {
   } else {
     const t = make()
     t.open(document.body.appendChild(document.createElement('div')))
-    for (let i = 0; i < 5; i++) await pass(t)
-    const c0 = P.cpuUsage()
-    for (let i = 0; i < 6; i++) await pass(t)
-    const c = P.cpuUsage(c0)
-    report({ ms: (c.user + c.system) / 1000 / ((6 * text.length) / 1e6), ok: t.buffer.active.length === 5040 })
+    const s = (window as any).require('net').connect(+P.env.BENCH_PORT, '127.0.0.1')
+    s.on('data', async () => {
+      const c0 = P.cpuUsage(), t0 = performance.now()
+      await pass(t)
+      const c = P.cpuUsage(c0), wall = performance.now() - t0
+      s.write(JSON.stringify({ ms: (c.user + c.system) / 1000 / (text.length / 1e6), wall: wall / (text.length / 1e6), ok: t.buffer.active.length === 5040 }) + '\n')
+    })
+    s.on('close', () => report({ closed: true }))
   }
 })().catch((e) => report({ err: String(e?.stack ?? e) }))

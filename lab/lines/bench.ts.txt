@@ -1,3 +1,4 @@
+import { connect } from 'node:net'
 import { Session } from './src/main/daemon/sessions/session'
 const [mode, kind] = process.argv.slice(-2)
 const E = '\x1b'
@@ -6,7 +7,7 @@ const line: Record<string, (i: number) => string> = {
   logs: (i) => `${E}[3${(i % 6) + 1}m${i % 9 ? 'PASS' : 'WARN'}${E}[0m src/main/task-${i % 200}.ts ${E}[36m${(i % 200) * 7}${E}[0m ms\r\n`,
   marks: (i) => `${i} caf e\u0301 ${E}]8;;https://example.org/${i % 50}\x07docs${E}]8;;\x07 done\r\n`
 }
-const rows = mode === 'mem' ? 6000 : 440000
+const rows = mode === 'mem' ? 6000 : 220000
 let text = ''
 for (let i = 0; i < rows; i++) text += line[kind](i)
 const chunks: string[] = []
@@ -40,11 +41,18 @@ void (async () => {
   } else {
     const feed = make()
     const pass = async () => { let k = 0; for (const c of chunks) { feed(c); if (++k % 64 === 0) await new Promise((r) => setImmediate(r)) } }
-    for (let i = 0; i < 5; i++) await pass()
-    const c0 = process.cpuUsage()
-    for (let i = 0; i < 6; i++) await pass()
-    const c = process.cpuUsage(c0)
-    console.log(JSON.stringify({ ms: (c.user + c.system) / 1000 / ((6 * text.length) / 1e6), ok: seen > 10 * text.length }))
+    // The runner lets the builds take turns, one pass at a time.
+    await new Promise<void>((done) => {
+      const s = connect(+process.env.BENCH_PORT!, '127.0.0.1')
+      s.on('data', async () => {
+        const c0 = process.cpuUsage(), t0 = performance.now()
+        await pass()
+        const c = process.cpuUsage(c0), wall = performance.now() - t0
+        s.write(JSON.stringify({ ms: (c.user + c.system) / 1000 / (text.length / 1e6), wall: wall / (text.length / 1e6), ok: seen >= text.length }) + '\n')
+      })
+      s.on('close', () => done())
+      s.on('error', () => done())
+    })
   }
   process.exit(0)
 })()

@@ -15,9 +15,9 @@ jobs:
   build:
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 4
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2025]
+        runner: [macos-15-intel, macos-15, windows-2025, ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     defaults: { run: { shell: bash } }
@@ -47,6 +47,7 @@ jobs:
       - name: The fix's programs run (no numbers kept)
         run: cd ~/w; P=$(command -v python3 || command -v python); $P run.py 1 1 fix.json fix; rm fix.json
       - name: Noise between identical builds
-        if: matrix.runner == 'macos-15'
         run: |
-          cd ~/w; P=$(command -v python3 || command -v python); date; $P run.py 12 1 noise.json base,same; date; $P -I pilot.py noise.json
+          cd ~/w; P=$(command -v python3 || command -v python); date; $P run.py 10 0 noise.json base,same; date; $P -I pilot.py noise.json
+      - uses: actions/upload-artifact@v7
+        with: { name: 'noise-${{ matrix.runner }}', path: ~/w/noise.json, retention-days: 14 }
