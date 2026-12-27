@@ -245,9 +245,12 @@ export function createFilePathLinkProvider(
           const providedLinks = settledLinks.flatMap((result) =>
             result.status === 'fulfilled' && result.value !== null ? [result.value] : []
           )
-          const links = preferLongestNonOverlappingLinks(providedLinks)
-            .filter(({ logicalLine }) => latestFingerprints.has(logicalLine.fingerprint))
-            .map(({ link }) => link)
+          // Why filter first: a stale reading must not displace a current one it overlaps.
+          const links = preferLongestNonOverlappingLinks(
+            providedLinks.filter(({ logicalLine }) =>
+              latestFingerprints.has(logicalLine.fingerprint)
+            )
+          ).map(({ link }) => link)
           if (providedLinks.length > 0 && links.length === 0) {
             return
           }

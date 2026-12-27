@@ -2,8 +2,10 @@ import { readTerminalPathExistence } from './terminal-path-exists-cache'
 import type { TerminalPathExistsCache } from './terminal-path-exists-cache'
 import {
   findTerminalFileLinksAtBufferPosition,
-  findSoftWrappedTerminalHttpLinkAtBufferPosition
-} from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
+  findSoftWrappedTerminalHttpLinkAtBufferPosition,
+  type TerminalFileLinkAtBufferPosition
+} from '#shared/terminal/links/terminal-link-buffer-hit-testing'
+import { rangeForParsedFileLink } from '#shared/terminal/links/wrapped-terminal-link-ranges'
 import { terminalLogicalLinkHasOscLink } from '../../../../../../shared/terminal/links/terminal-osc-link-cells'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import { getTerminalFileContext } from '../../host-files/terminal-file-path-mapping'
@@ -91,10 +93,12 @@ export function openFilePathLinkAtBufferPosition(
       target && deps.pathExistsCache
         ? readTerminalPathExistence(deps.pathExistsCache, target.cacheKey)
         : undefined
-    // Why: a guess the host may not be asked about (an external share) can never be confirmed.
+    // Why: a guess or a join of table rows on an external share can never be confirmed.
     if (
       !target ||
-      (guess && cachedExists !== true && !mayCheckFileLinkTargetUnprompted(target, host))
+      ((guess || joinsTableRows(parsed)) &&
+        cachedExists !== true &&
+        !mayCheckFileLinkTargetUnprompted(target, host))
     ) {
       continue
     }
@@ -186,6 +190,17 @@ export function openFilePathLinkAtBufferPosition(
     }
   })
   return true
+}
+
+function joinsTableRows({
+  logicalLine,
+  startIndex,
+  endIndex
+}: TerminalFileLinkAtBufferPosition): boolean {
+  const range = logicalLine.rowScopedLinks
+    ? rangeForParsedFileLink(logicalLine, startIndex, endIndex)
+    : null
+  return range !== null && range.start.y !== range.end.y
 }
 
 function fileHostFingerprint(context: TerminalFileContext): string {
