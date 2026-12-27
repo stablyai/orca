@@ -272,7 +272,7 @@ async function createPairedApprovalRig() {
   ): Promise<{ approvalId: string; answered: Promise<PromptDecision> }> => {
     currentScreen = DIALOG_SCREEN
     const decided = Promise.withResolvers<PromptDecision>()
-    const admitted = remoteRuntime.terminalWorkerApprovals.admit({
+    const admitted = remoteRuntime.parts.workers.terminalWorkerApprovals.admit({
       event: {
         paneKey: WORKER_PANE,
         connectionId: null,
@@ -327,14 +327,14 @@ async function createPairedApprovalRig() {
       })
     })
     expect(admitted).toBe(true)
-    const approval = await remoteRuntime.terminalWorkerApprovals.takeOpenApproval(
+    const approval = await remoteRuntime.parts.workers.terminalWorkerApprovals.takeOpenApproval(
       WORKER_PANE,
       remoteDispatch.id
     )
     if (!approval) {
       throw new Error(`Expected open approval for ${toolUseId}`)
     }
-    remoteRuntime.terminalWorkerApprovals.markReported(approval.approvalId)
+    remoteRuntime.parts.workers.terminalWorkerApprovals.markReported(approval.approvalId)
     const sent = sendWorkerReport(
       remoteDb,
       { kind: 'local', dispatch: remoteDispatch },

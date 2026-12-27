@@ -98,7 +98,7 @@ async function launchedWorker(agent: 'antigravity' | 'grok', agentArgs: string) 
         stateStartedAt: 1
       })
       const worker = database.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)!
-      captureWorkerResumeSession(runtime, database, worker, 0)
+      captureWorkerResumeSession(runtime.parts.workers, database, worker, 0)
       const saved = readWorkerResumeSession(
         database.workerTerminals.getWorkerTerminalResource(worker.id)
       )
