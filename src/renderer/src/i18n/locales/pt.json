@@ -31398,6 +31398,7 @@
       "pausedWhy": "O Orca não abre mais projetos do WSL pelo Windows, e as movimentações para hosts do WSL estão pausadas no momento. Você pode remover este projeto do Orca. Seus arquivos continuam onde estão.",
       "drivePausedWhy": "O Orca não abre mais projetos de unidades do Windows pelo WSL, e abri-los no caminho da unidade está pausado no momento. Você pode remover este projeto do Orca. Seus arquivos continuam onde estão.",
       "wayBack": "Para abrir projetos do WSL pelo Windows por enquanto, desative os hosts do WSL nas Configurações e depois reinicie o Orca.",
+      "wayBackDisconnects": "Isso também desconecta seus hosts do WSL e os projetos deles. Depois de cada reinicialização, conecte um host manualmente para usar os projetos dele.",
       "restart": "Reiniciar o Orca",
       "openSettings": "Abrir configurações de hosts do WSL",
       "driveNoPathWhy": "O Orca não abre mais projetos de unidades do Windows pelo WSL, e este não tem um caminho de unidade do Windows que o Orca possa abrir. Você pode removê-lo do Orca. Seus arquivos continuam onde estão.",
@@ -36453,6 +36454,7 @@
     "warning": "Somente para agentes e terminais. Controle de código-fonte, worktrees e branches ficam na entrada do Windows. Edições feitas pelo Windows aparecem ao atualizar. A busca e a abertura rápida podem ficar lentas ou expirar em pastas grandes. O Git que os agentes executam lá por conta própria pode relatar falsas alterações de fim de linha e ficar lento."
   },
   "wslDriveUnc": {
+    "opensThroughWsl": "Por enquanto, o Orca volta a abrir este projeto pelo WSL.",
     "chatsBusy": "Alguns chats deste projeto estão trabalhando. Deixe-os terminar ou pare-os e tente novamente.",
     "label": "Localização",
     "description": "Orca abre este projeto através da WSL. Em vez disso, abra-o em {{drivePath}}: o Git é executado no Windows, que é muito mais rápido aqui, e os terminais e agentes permanecem na {{distro}}.",
