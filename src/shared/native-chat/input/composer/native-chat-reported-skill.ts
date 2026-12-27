@@ -95,11 +95,6 @@ export function skillDirectoryName(skill: Pick<DiscoveredSkill, 'directoryPath'>
   return skill.directoryPath.split(/[\\/]/).findLast(Boolean) ?? ''
 }
 
-export function directorySkillId(skill: DiscoveredSkill): string {
-  // Compact mobile replies can omit directoryPath but always carry the path to SKILL.md.
-  return skillDirectoryName(skill) || skill.skillFilePath.split(/[\\/]/).at(-2) || skill.name
-}
-
 export const MCP_SKILL_NOTICES = {
   connecting: 'Connecting… its skills appear once it’s ready.',
   needsSignIn: 'Needs sign-in. Sign in from /mcp to use its skills.',

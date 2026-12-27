@@ -62,18 +62,15 @@ export function classifyPickerCommands(
   skills: readonly DiscoveredSkill[],
   options: {
     reportMayListSkills: boolean
-    skillIdFromDirectory?: boolean
     isSendCommand: (name: string) => boolean
   }
 ): readonly Commands.SlashCommandSuggestion[] {
   const skillDescriptions = options.reportMayListSkills
     ? new Set(
-        skills.map((skill) => {
-          const name = options.skillIdFromDirectory
-            ? reportedSkills.directorySkillId(skill)
-            : skill.name
-          return `${name}\0${normalizedDescription(skill.description)}`
-        })
+        skills.map(
+          (skill) =>
+            `${skill.invocationName ?? skill.name}\0${normalizedDescription(skill.description)}`
+        )
       )
     : null
   return commands.map((command) => {
