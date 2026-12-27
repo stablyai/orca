@@ -14,9 +14,11 @@ import { useNow } from '../../../../hooks/use-now'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobilePendingControl } from '../../../../components/controls/use-mobile-pending-control'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useNativeChatFontScale } from '../../preferences/native-chat-text-settings'
+import { chatMetaType } from '../../transcript/messages/mobile-native-chat-message-styles'
 import { queuedMessageStylesSheet } from '../queued-messages/mobile-native-chat-queued-message-styles'
 import type { MobileStructuredThreadGoal } from './use-mobile-structured-thread-goal'
 
@@ -45,6 +47,8 @@ export function MobileNativeChatThreadGoalStrip({
 }): React.JSX.Element | null {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const type = chatMetaType(useNativeChatFontScale())
+  const text = [styles.text, type]
   const queuedMessageStyles = useThemedStyles(queuedMessageStylesSheet)
   const t = useMobileTranslation()
   const [expanded, setExpanded] = useState(false)
@@ -90,11 +94,11 @@ export function MobileNativeChatThreadGoalStrip({
       {expanded ? (
         <>
           <View style={styles.openLine}>
-            <View style={styles.openIcon}>
-              <Goal size={14} color={colors.textMuted} strokeWidth={2} />
+            <View style={{ paddingTop: spacing.sm + (type.lineHeight - ICON) / 2 }}>
+              <Goal size={ICON} color={colors.textMuted} strokeWidth={2} />
             </View>
             <ScrollView style={styles.objectiveScroll} nestedScrollEnabled>
-              <Text style={[styles.text, styles.openText]}>
+              <Text style={[text, styles.openText]}>
                 <Text style={styles.status}>{status}</Text> {goal.objective}
                 <Text style={styles.elapsed}>{` · ${elapsed}${checks ? ` · ${checks}` : ''}`}</Text>
                 {goal.lastCheck
@@ -131,7 +135,7 @@ export function MobileNativeChatThreadGoalStrip({
                   }
                   hitSlop={6}
                   style={styles.action}
-                  labelStyle={styles.actionLabel}
+                  labelStyle={[styles.actionLabel, type]}
                   spinnerColor={colors.textPrimary}
                   pending={pending === 'status'}
                   disabled={changes === 'agent' ? threadGoal.clearLocked : locked}
@@ -147,7 +151,7 @@ export function MobileNativeChatThreadGoalStrip({
                 icon={<Trash2 size={13} color={colors.statusRed} strokeWidth={2} />}
                 hitSlop={6}
                 style={styles.action}
-                labelStyle={[styles.actionLabel, styles.destructive]}
+                labelStyle={[styles.actionLabel, type, styles.destructive]}
                 spinnerColor={colors.statusRed}
                 pending={pending === 'clear'}
                 disabled={threadGoal.clearLocked}
@@ -165,13 +169,11 @@ export function MobileNativeChatThreadGoalStrip({
           style={({ pressed }) => [styles.line, pressed && styles.pressed]}
           onPress={toggle}
         >
-          <Goal size={14} color={colors.textMuted} strokeWidth={2} />
-          <Text style={[styles.text, styles.lineText]} numberOfLines={1} ellipsizeMode="tail">
+          <Goal size={ICON} color={colors.textMuted} strokeWidth={2} />
+          <Text style={[text, styles.lineText]} numberOfLines={1} ellipsizeMode="tail">
             <Text style={styles.status}>{status}</Text> {goal.objective}
           </Text>
-          <Text style={[styles.text, styles.elapsed]}>
-            {checks ? `${elapsed} · ${checks}` : elapsed}
-          </Text>
+          <Text style={[text, styles.elapsed]}>{checks ? `${elapsed} · ${checks}` : elapsed}</Text>
           {chevron}
         </Pressable>
       )}
@@ -179,8 +181,7 @@ export function MobileNativeChatThreadGoalStrip({
   )
 }
 
-// Line height of the strip's meta text; the icon aligns with its first line.
-const LINE_HEIGHT = 17
+const ICON = 14
 const LINE_MIN_HEIGHT = 34
 const CHEVRON_SIZE = 32
 
@@ -200,17 +201,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingLeft: spacing.md,
     paddingRight: spacing.xs
   },
-  openIcon: {
-    paddingTop: (LINE_MIN_HEIGHT - 14) / 2
-  },
   objectiveScroll: {
     flex: 1,
     maxHeight: 160
   },
   text: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    lineHeight: LINE_HEIGHT
+    color: colors.textMuted
   },
   lineText: {
     flex: 1,
@@ -243,7 +239,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
-    paddingLeft: spacing.md + 14 + spacing.sm,
+    paddingLeft: spacing.md + ICON + spacing.sm,
     paddingTop: 2,
     paddingBottom: spacing.sm
   },
@@ -258,7 +254,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   actionLabel: {
     color: colors.textPrimary,
-    fontSize: typography.metaSize,
     fontWeight: '500'
   },
   destructive: {

@@ -1,6 +1,17 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
-import { ActivityIndicator, Animated, Easing, Platform, Pressable, Text, View } from 'react-native'
+import {
+  ActivityIndicator,
+  Animated,
+  Easing,
+  Platform,
+  Pressable,
+  Text,
+  View,
+  type TextProps
+} from 'react-native'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { useNativeChatFontScale } from '../../preferences/native-chat-text-settings'
+import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import type { stylesSheet } from '../../mobile-native-chat-view-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { OlderPagePhase } from '../ingestion/use-mobile-older-page-loader'
@@ -25,6 +36,10 @@ function FadeIn({ delay, children }: { delay: number; children: ReactNode }): Re
   return <Animated.View style={{ opacity }}>{children}</Animated.View>
 }
 
+function HeaderText({ style, ...props }: TextProps): ReactElement {
+  return <Text {...props} style={[style, chatMetaType(useNativeChatFontScale())]} />
+}
+
 function LoadingEarlierSpinner({ label }: { label: string }): ReactElement {
   const colors = useMobileColors()
   return <ActivityIndicator size="small" color={colors.textMuted} accessibilityLabel={label} />
@@ -42,9 +57,9 @@ export function mobileNativeChatListHeader(
     return (
       <View style={styles.loadEarlier}>
         <FadeIn delay={0}>
-          <Text style={styles.loadEarlierFailedText}>
+          <HeaderText style={styles.loadEarlierFailedText}>
             {t('chat.listHeader.earlierUnavailable', "Earlier messages can't be loaded.")}
-          </Text>
+          </HeaderText>
         </FadeIn>
       </View>
     )
@@ -57,17 +72,17 @@ export function mobileNativeChatListHeader(
       <View style={styles.loadEarlier}>
         <FadeIn delay={0}>
           <View style={styles.loadEarlierFailed}>
-            <Text style={styles.loadEarlierFailedText} numberOfLines={1}>
+            <HeaderText style={styles.loadEarlierFailedText} numberOfLines={1}>
               {t('chat.listHeader.loadEarlierFailed', "Couldn't load earlier messages")}
-            </Text>
+            </HeaderText>
             <Pressable
               accessibilityRole="button"
               onPress={loadEarlier}
               style={({ pressed }) => [styles.retryPill, pressed && styles.retryPillPressed]}
             >
-              <Text style={styles.retryPillLabel}>
+              <HeaderText style={styles.retryPillLabel}>
                 {t('chat.listHeader.tryAgain', 'Try Again')}
-              </Text>
+              </HeaderText>
             </Pressable>
           </View>
         </FadeIn>
