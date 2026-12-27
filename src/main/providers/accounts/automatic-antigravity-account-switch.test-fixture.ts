@@ -133,7 +133,7 @@ export async function createAgyHarness(
         await backend.write(contents, expected, beforeWrite)
       }
     },
-    () => NOW,
+    options.now ?? (() => NOW),
     undefined,
     () => true
   )

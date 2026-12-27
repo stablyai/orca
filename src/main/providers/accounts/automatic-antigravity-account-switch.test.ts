@@ -177,7 +177,11 @@ async function runModelRefusalFallback(
     now: () => now,
     onVaultRead: () => void (vaultReads += 1),
     onFlushState: () => {
-      if (scenario === 'reset-during-prepare' && h.vault().selectedAccountId === 'b') {
+      if (
+        scenario === 'reset-during-prepare' &&
+        !prepareFired &&
+        h.vault().selectedAccountId === 'b'
+      ) {
         prepareFired = true
         now = cutReset + 100
       }
@@ -296,9 +300,17 @@ async function runModelRefusalFallback(
       { fence, turnScope: { kind: 'turn', turnItemId } }
     )
 
-    const tick = (step = 100) => {
+    // Wait for a full sweep rather than returning early while a background rerun is still running.
+    const listVisible = vi.spyOn(store, 'listVisibleSessionIds')
+    const tick = async (step = 100) => {
       now += step
-      return host.usageLimitContinue.tick()
+      await eventually(async () => {
+        const before = listVisible.mock.calls.length
+        const pass = host.usageLimitContinue.tick()
+        const started = listVisible.mock.calls.length > before
+        await pass
+        expect(started).toBe(true)
+      })
     }
     // First sweep moves from limited account A to B.
     await tick(0)
@@ -310,7 +322,7 @@ async function runModelRefusalFallback(
     if (scenario === 'fallback-to-c') {
       await eventually(async () => {
         if (h.vault().selectedAccountId !== 'c') {
-          await tick()
+          await tick(0)
         }
         expect(h.vault().selectedAccountId).toBe('c')
       })
@@ -362,6 +374,7 @@ async function runModelRefusalFallback(
       await tick()
       await tick()
       expect(h.vault().selectedAccountId).toBe('b')
+      expect(h.vault().pendingAutomaticSelection).toBeUndefined()
       expect(await h.tokenContents()).toBe(DESTINATION)
       expect(delivered).toEqual([])
       expect(scenario === 'unconfirmed-refusal' ? vaultReads : prepareFired).toBe(
