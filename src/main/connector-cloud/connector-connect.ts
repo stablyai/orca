@@ -112,11 +112,12 @@ export async function redeemConnectorFallback(
     return { ok: false, error: EXPIRED }
   }
   const redeemed = await client.redeemConnect(source, result)
-  // A newer trip may have begun meanwhile: its return stays.
-  if (redeemed.ok && fallbacks.get(source) === fallback) {
+  // Cancelled or replaced meanwhile: a newer trip keeps its return, and its login is not overwritten.
+  const current = fallbacks.get(source) === fallback
+  if (redeemed.ok && current) {
     fallbacks.delete(source)
   }
-  return await keptLogin(redeemed, fallback.loginKey, keepLogin)
+  return await keptLogin(redeemed, fallback.loginKey, current ? keepLogin : undefined)
 }
 
 function base64Url(buffer: Buffer): string {
@@ -231,7 +232,9 @@ export async function connectConnector(
         return start({ port, nonce })
       }
     })
-    return await keptLogin(await client.redeemConnect(source, result), loginKey, options.keepLogin)
+    const redeemed = await client.redeemConnect(source, result)
+    const keepLogin = controller.signal.aborted ? undefined : options.keepLogin
+    return await keptLogin(redeemed, loginKey, keepLogin)
   } catch (error) {
     if (controller.signal.reason === CONNECT_ACCOUNT_CHANGED) {
       return { ok: false, error: CONNECT_ACCOUNT_CHANGED }

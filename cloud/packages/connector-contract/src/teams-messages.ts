@@ -57,7 +57,8 @@ export const ConnectorBotTeamsCompanySchema = z.object({
   companyId: z.string().regex(TEAMS_ID_PATTERN),
   state: z.enum(CONNECTOR_BOT_TEAMS_STATES).catch('unknown'),
   // Where whoever acts next does it: the admin's page (consent, review, upload), or Teams (published).
-  actionUrl: z.string().url().optional(),
+  // An unreadable one is dropped alone: a redeem it came with has already spent its code.
+  actionUrl: z.string().url().optional().catch(undefined),
   // When it got to this state.
   since: EpochMsSchema
 })

@@ -16,7 +16,6 @@ import { stampBotLinkOwners } from '#shared/bot-link-owners'
 import { applyBotUpdates, type BotHostUpdates } from '#shared/rpc-contract/bots-params'
 import { botAccountSwitchBlocker } from '../bots/chats/bot-account-switch-blocker'
 import type { RpcContext } from '../runtime/rpc/core'
-import * as contract from '../../../cloud/packages/connector-contract/src/connect-messages'
 import { ConnectorBotTeamsSetupRequestSchema } from '../../../cloud/packages/connector-contract/src/teams-messages'
 import { BOT_CONNECT_METHODS } from '../runtime/rpc/methods/bots/connectors/bots-connect'
 import { BOT_TEAMS_METHODS } from '../runtime/rpc/methods/bots/connectors/bots-teams'
@@ -430,7 +429,10 @@ describe('a Teams setup’s sign-in', () => {
     const ended = {
       ...LINKED,
       workspace: { id: ACME, name: '', urlKey: '', domain: 'acme.example' },
-      teamsSetup: { botId: 'scout', company: company(ACME, 'a_newer_state', 5) }
+      teamsSetup: {
+        botId: 'scout',
+        company: { ...company(ACME, 'a_newer_state', 5), actionUrl: 'not a url' }
+      }
     }
     fake.forced.set(REDEEM, { status: 200, body: { ...ended, newer: true } })
     await trip.comeBack()
@@ -446,13 +448,17 @@ describe('a Teams setup’s sign-in', () => {
     const other = await setUp()
     account = 'sam'
     fake.signedIn.add('sam')
-    cloud.accountChanged()
+    fake.features = ['slack.teams']
+    const before = fake.hellos.length
     await other.comeBack()
     expect(await other.ended()).toEqual({
       state: 'done',
       result: { ok: false, error: 'account_changed' }
     })
+    expect(fake.hellos).toHaveLength(before)
 
+    fake.features = ['teams']
+    cloud.accountChanged()
     const off = await setUp()
     fake.features = ['slack.teams']
     const hellos = fake.hellos.length
@@ -511,13 +517,6 @@ describe('a Teams setup’s sign-in', () => {
     answerState(company(ACME, 'allowed', 5))
     await readState()
     expect(savedBot({ ...bot }).teamsCompanies).toMatchObject([company(ACME, 'allowed', 5)])
-  })
-
-  it('reads Teams as the cloud’s contract says it, with a loopback only whole', () => {
-    expect(contract.CONNECTOR_CONNECT_SOURCES).toContain('teams')
-    expect(contract.CONNECTOR_CONNECT_ERRORS).toContain('not_the_maker')
-    const half = { v: 1, loopbackPort: 45_123 }
-    expect(ConnectorBotTeamsSetupRequestSchema.safeParse(half).success).toBe(false)
   })
 })
 

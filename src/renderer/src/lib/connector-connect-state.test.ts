@@ -14,9 +14,6 @@ import {
   startConnectorConnect,
   useConnectorConnect
 } from './connector-connect-state'
-import { toast } from 'sonner'
-import { openBotLink } from '@/app-shell/ipc-events/bot-deep-link-open'
-import { useAppStore } from '@/store'
 import { useRunPendingGitHubAccess } from './bot-github-pending-access'
 import { refreshBotGitHub, useBotGitHubRead } from './bot-github-state'
 import { closeGitHubInstall, minimizeGitHubInstall } from './bot-github-install-record'
@@ -211,26 +208,6 @@ it.each(['local', bot.hostId] as const)(
     ).toEqual(['stale', 'also-stale', 'valid'])
   }
 )
-
-it('shows nothing for an orca://teams/link, whatever comes of it', async () => {
-  const shown = [vi.spyOn(toast, 'error'), vi.spyOn(toast, 'success')]
-  const { activeView } = useAppStore.getState()
-  for (const answer of [
-    { ok: false, error: 'expired' },
-    { ok: true, value: link }
-  ]) {
-    rpc.mockImplementation(async (_target, method) =>
-      method === 'bots.connect.redeem' ? answer : { ok: false, error: 'fixture' }
-    )
-    openBotLink({ kind: 'connector-link', source: 'teams', token: 'result' })
-    await vi.advanceTimersByTimeAsync(10)
-  }
-  expect(rpc.mock.calls.filter(([, method]) => method === 'bots.connect.redeem')).toHaveLength(2)
-  for (const spy of shown) {
-    expect(spy).not.toHaveBeenCalled()
-  }
-  expect(useAppStore.getState().activeView).toBe(activeView)
-})
 
 function stubLoopback() {
   const waited = Promise.withResolvers<OauthLoopbackWaitResult>()

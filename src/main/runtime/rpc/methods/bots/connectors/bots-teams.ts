@@ -58,10 +58,13 @@ export const teamsRedeem = (
   context: RpcContext,
   startedByOther = () => false
 ): Pick<BotsCloudClient, 'redeemConnect'> => ({
-  redeemConnect: (source, result) =>
-    withTeams(context, async (client) =>
-      startedByOther() ? CHANGED : client.redeemConnect(source, result)
-    )
+  // Checked before connecting too, so nothing is said to the cloud for an account that didn't begin it.
+  redeemConnect: async (source, result) =>
+    startedByOther()
+      ? CHANGED
+      : withTeams(context, async (client) =>
+          startedByOther() ? CHANGED : client.redeemConnect(source, result)
+        )
 })
 
 const notSaved = (accountChanged: () => boolean) => ({
