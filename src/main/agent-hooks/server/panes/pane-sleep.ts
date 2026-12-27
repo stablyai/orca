@@ -31,7 +31,7 @@ export class PaneSleep {
       terminals: Pick<TerminalPaneHost, 'lifecycle'>
       exits: Pick<AgentExits, 'forget'>
       rowTiming: Pick<StatusRowTiming, 'stamp'>
-      programStatus: Pick<PaneProgramStatus, 'endForSleep'>
+      programStatus: Pick<PaneProgramStatus, 'endForSleep' | 'heldStops'>
       removal: Pick<StatusRowRemoval, 'drop'>
       commits: Pick<StatusRowCommits, 'commit'>
       persistence: Pick<StatusPersistence, 'schedule'>
@@ -88,6 +88,7 @@ export class PaneSleep {
   /** The physical stop changes presence, never the accepted completion or its clocks. */
   settle(paneKey: string, ptyId: string, incarnationId?: string): boolean {
     const resolved = this.parts.aliases.resolve(paneKey)
+    this.parts.programStatus.heldStops.land(resolved)
     const reported = this.parts.rows.get(resolved)
     const live = reported ?? this.parts.tmuxStatus.selectedStatus(resolved)
     if (

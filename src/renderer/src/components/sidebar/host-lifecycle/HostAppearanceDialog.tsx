@@ -6,8 +6,8 @@ import {
   getHostSidebarAppearance,
   type HostSidebarDisplayMode,
   type HostSidebarIconName
-} from '../../../../../shared/execution-host/appearance/host-sidebar-appearance'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/appearance/host-sidebar-appearance'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,

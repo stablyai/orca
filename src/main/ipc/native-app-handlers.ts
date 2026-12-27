@@ -42,11 +42,7 @@ const NATIVE_APP_IPC_CHANNELS = [
   'app:getFeatureWallAssetBaseUrl',
   'app:getLocalHostname',
   'app:getIdentity',
-  'wsl:isAvailable',
-  'wsl:listDistros',
   'wsl:resolveMappedDrivePath',
-  'pwsh:isAvailable',
-  'gitBash:isAvailable',
   'app:getKeyboardInputSourceId',
   'app:getKeyboardLayoutSnapshot',
   'app:setWindowMaterialSuppressed',
@@ -143,13 +139,6 @@ export function registerNativeAppHandlers(
     }
   })
 
-  // Async probes avoid blocking PTY traffic and IPC for up to 5s per capability read.
-  ipcMain.handle('wsl:isAvailable', async (): Promise<boolean> =>
-    (await import('../wsl/discovery/wsl-availability')).isWslAvailableAsync()
-  )
-  ipcMain.handle('wsl:listDistros', async (): Promise<string[]> =>
-    (await import('../wsl/discovery/distro-catalog')).listWslDistrosAsync()
-  )
   ipcMain.handle(
     'wsl:resolveMappedDrivePath',
     async (_event, mappedPath: unknown): Promise<string | null> =>
@@ -159,14 +148,6 @@ export function registerNativeAppHandlers(
         undefined,
         { userAct: true }
       )
-  )
-  ipcMain.handle('pwsh:isAvailable', async (): Promise<boolean> =>
-    (
-      await import('../providers/shell-launch/windows/powershell-launch-async')
-    ).isWindowsPwshInstalledAsync()
-  )
-  ipcMain.handle('gitBash:isAvailable', async (): Promise<boolean> =>
-    (await import('../pty/shell-startup/git-bash')).refreshGitBashAvailabilityAsync()
   )
 
   // The selected IME identity must win over its US-shaped backing keyboard layout.

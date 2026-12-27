@@ -26,7 +26,6 @@ import { CommitMessageComposer } from './commit-message-composer'
 import { CommitNotices } from './commit-notices'
 import { getCommitMessageTextareaRows } from './commit-message-rows'
 import type { PrimaryAction } from '@/lib/source-control/actions/source-control-primary-action-types'
-import { getSourceControlRecoveryFailureKindLabel } from '../sync/push-recovery'
 
 // Omit Pull's icon because a down arrow reads as download/save; hoist the map to avoid render allocations.
 const PRIMARY_ICONS: Partial<
@@ -61,6 +60,7 @@ export function CommitArea({
   divergedTwinsNotice,
   createPrIntentNotice,
   isCommitting,
+  isStaging = false,
   isFixingCommitFailureWithAI,
   isFixingPushFailureWithAI,
   isCreatingPr = false,
@@ -101,9 +101,11 @@ export function CommitArea({
       ? isCreatingPr
       : primaryAction.kind === 'commit'
         ? isCommitting
-        : isRemoteOperationActive &&
-          primaryHostsRemoteOperation &&
-          !primaryAction.isWaitingForRemoteOperation
+        : primaryAction.kind === 'stage'
+          ? isStaging
+          : isRemoteOperationActive &&
+            primaryHostsRemoteOperation &&
+            !primaryAction.isWaitingForRemoteOperation
   // Spin the chevron for operations absent from the primary; otherwise no-op Fetch has no immediate feedback.
   const showChevronSpinner =
     (isCommitting || isCreatingPr || isRemoteOperationActive) &&
@@ -112,11 +114,6 @@ export function CommitArea({
   const commitFailureSummary = useMemo(
     () => (commitError ? summarizeCommitFailure(commitError) : null),
     [commitError]
-  )
-  const commitFailureKindLabel = useMemo(
-    () =>
-      commitFailureSummary ? getSourceControlRecoveryFailureKindLabel(commitFailureSummary) : null,
-    [commitFailureSummary]
   )
   const hasCommitFailureDetails = useMemo(
     () =>
@@ -271,7 +268,6 @@ export function CommitArea({
         launchPlatform={launchPlatform}
         commitError={commitError}
         commitFailureSummary={commitFailureSummary}
-        commitFailureKindLabel={commitFailureKindLabel}
         hasCommitFailureDetails={hasCommitFailureDetails}
         commitFailureRecoveryPrompt={commitFailureRecoveryPrompt}
         pushRecovery={pushRecovery}

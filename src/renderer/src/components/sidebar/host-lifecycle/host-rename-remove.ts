@@ -9,7 +9,7 @@ import {
 } from '../../../../../shared/execution-host/host-setting-overrides'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { HostSettingOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
-import type { HostSidebarAppearance } from '../../../../../shared/execution-host/appearance/host-sidebar-appearance'
+import type { HostSidebarAppearance } from '#shared/execution-host/appearance/host-sidebar-appearance'
 
 type OverridesSlice = Pick<GlobalSettings, 'hostSettingOverrides'>
 type OverridesMap = Partial<Record<ExecutionHostId, HostSettingOverrides>>

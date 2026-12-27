@@ -1,6 +1,6 @@
 import React from 'react'
 import { Cloud, Laptop, Monitor, Server, type LucideIcon } from 'lucide-react'
-import type { HostSidebarIconName } from '../../../../../shared/execution-host/appearance/host-sidebar-appearance'
+import type { HostSidebarIconName } from '#shared/execution-host/appearance/host-sidebar-appearance'
 
 const ICONS: Record<HostSidebarIconName, LucideIcon> = {
   server: Server,

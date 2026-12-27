@@ -1,12 +1,12 @@
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { WorktreeSortOrderUpdate } from '../../../../../shared/worktree/metadata/sort-order-update'
 
-type WorktreeRename = {
+export type WorktreeRename = {
   oldWorktreeId: string
   newWorktreeId: string
 }
 
-type WorktreeChangeOwner = {
+export type WorktreeChangeOwner = {
   forceLocalOwner?: boolean
   executionHostId?: ExecutionHostId
   sortOrderOnly?: boolean
@@ -26,7 +26,7 @@ type WorktreeChangeEvent = {
   sortOrderFence?: string
 }
 
-type WorktreeChangeRefreshHandler = (
+export type WorktreeChangeRefreshHandler = (
   repoId: string,
   renamed?: WorktreeRename,
   options?: WorktreeChangeOwner

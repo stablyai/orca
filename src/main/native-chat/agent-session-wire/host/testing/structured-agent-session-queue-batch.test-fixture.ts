@@ -44,5 +44,5 @@ export function batchRequest(
     expectedRuntimeFence
   }
   const params = QueuedMessagesSendAllParams.parse({ envelope, batch })
-  return () => current.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, params)
+  return () => current.host.queued.queuedMessagesSendAll(QUEUED_RIG_CALLER, params)
 }
