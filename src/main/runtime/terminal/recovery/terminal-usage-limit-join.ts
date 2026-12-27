@@ -279,9 +279,10 @@ export async function continueLimitedTerminal(
       adapter.provider,
       hop,
       outcome.outcome === 'moved' && outcome.continued,
-      outcome.outcome === 'unmoved' ? outcome.reason : undefined,
+      outcome.reason,
       deps.now() - turnEndedAt
     )
   }
-  return outcome
+  const { reason: _telemetry, ...result } = outcome
+  return result
 }

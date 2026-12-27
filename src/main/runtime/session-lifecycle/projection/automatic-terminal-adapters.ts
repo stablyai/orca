@@ -70,7 +70,7 @@ export type AutomaticTerminalRuntime = {
   getAgentStatusRowsForPane(paneKey: string): readonly AgentStatusIpcPayload[]
   getAgentStatusRowsForSessionId?(sessionId: string): readonly AgentStatusIpcPayload[]
   agyTerminalOf(pty: RuntimePtyWorktreeRecord): PaneRecord | null
-  agyInFront(ptyId: string, move?: 'initial' | 'retry'): Promise<boolean | 'unchecked' | 'team'>
+  agyInFront(ptyId: string, move?: 'initial' | 'retry'): ReturnType<typeof readAgentPaneForeground>
   forgetAgyInvocation(ptyId: string): void
   readonly persistedPaneAccounts?: paneAccounts.PersistedPaneAccountOps
 }
@@ -118,13 +118,23 @@ export function createClaudeAutomaticTerminalAdapter(
   }
   const isTeam = (ptyId: string) =>
     rt.handleByPtyId.has(ptyId) && rt.claudeAgentTeams.holdsHandle(rt.handleByPtyId.get(ptyId)!)
-  const toClaudePane = (pane: PaneRecord, paneKey: string): AutomaticSwitchTerminalPane => ({
-    agent: 'claude',
-    pty: pane.pty,
-    paneKey,
-    session: pane.session,
-    ...(!pane.session || pane.cannotFollow || isTeam(pane.pty.ptyId) ? { cannotFollow: true } : {})
-  })
+  const toClaudePane = (pane: PaneRecord, paneKey: string): AutomaticSwitchTerminalPane => {
+    const { pty, session } = pane
+    const cannotFollowReason = !session
+      ? 'missing_session'
+      : pane.cannotFollow
+        ? 'shared_session'
+        : isTeam(pty.ptyId)
+          ? 'team_lead'
+          : undefined
+    return {
+      agent: 'claude',
+      pty,
+      paneKey,
+      session,
+      ...(cannotFollowReason && { cannotFollow: true, cannotFollowReason })
+    }
+  }
   return {
     agents: ['claude'],
     resumes: true,
@@ -158,8 +168,11 @@ export function createClaudeAutomaticTerminalAdapter(
     paneStillMoves: async (pane, move) => {
       const pty = rt.ptysById.get(pane.pty.ptyId)
       const cur = pty?.connected ? rt.claudePaneOf(pty) : null
-      if (!cur || !pane.session || cur.session?.id !== pane.session.id || isTeam(pane.pty.ptyId)) {
+      if (!cur || !pane.session || cur.session?.id !== pane.session.id) {
         return false
+      }
+      if (isTeam(pane.pty.ptyId)) {
+        return move ? 'team_lead' : false
       }
       return paneMoveForeground(
         await readAgentPaneForeground(rt.ptyController(), pane.pty.ptyId, 'claude', move),
@@ -251,7 +264,7 @@ export function createAntigravityAutomaticTerminalAdapter(
         return false
       }
       const running = await rt.agyInFront(pane.pty.ptyId, move)
-      if (running === false) {
+      if (running === false || running === 'tmux') {
         rt.forgetAgyInvocation(pane.pty.ptyId)
         rt.persistedPaneAccounts?.forget(pane.pty.ptyId)
         explicitlyNotedPtyIds.delete(pane.pty.ptyId)
