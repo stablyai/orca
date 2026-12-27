@@ -168,6 +168,8 @@ export type ClaudeSession = ClaudeHeldSendState & {
   fastModeAtStart: boolean
   /** Read-only look-around sessions never toggle background compaction. */
   readOnly?: boolean
+  /** Set on a run that saves no transcript, so its tokens still count. */
+  recordUsage?: (message: Record<string, unknown>) => void
   /** Last `precomputeCompactionEnabled` value applied to this process, when known. */
   backgroundCompactionApplied?: boolean
   /** True when user/project/policy Claude settings explicitly disabled precompute compaction. */

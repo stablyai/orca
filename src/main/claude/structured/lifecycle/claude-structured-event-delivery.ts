@@ -73,6 +73,7 @@ export function emitClaudeStructuredSessionEvent({
     session?.schedules.clear()
     session?.backgroundTasks.clear()
   } else if (event.type === 'message') {
+    session?.recordUsage?.(event.message)
     session?.childWork.observe(event.message, session.translator?.childToolOwner)
     session?.schedules.observe(event.message)
     session?.backgroundTasks.observe(event.message, event.startsTurn === true)

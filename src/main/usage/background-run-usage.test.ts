@@ -1,0 +1,208 @@
+import { rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { afterAll, expect, it, vi } from 'vitest'
+import type { ClaudeStreamJsonConnectionHandlers } from '../claude/claude-stream-json-connection'
+import type { CodexAppServerConnectionHandlers } from '../codex/app-server/codex-app-server-connection-types'
+import { ClaudeStructuredSessionAdapter } from '../claude/structured/claude-structured-session-adapter'
+import { CLAUDE_STRUCTURED_BASE_OPTIONS } from '../claude/structured/launch/claude-structured-launch-resolution'
+import { CodexStructuredSessionAdapter } from '../codex/structured/session-lifecycle/codex-structured-session-adapter'
+import { scanClaudeUsageFiles } from '../claude-usage/scanner'
+import { scanCodexUsageFiles } from '../codex-usage/scanner'
+
+// The scans read the home folder, some of it at import: it must never be the real one.
+const root = await vi.hoisted(async () => {
+  const { mkdtempSync, realpathSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const path = await import('node:path')
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'orca-background-usage-')))
+  for (const name of ['HOME', 'USERPROFILE', 'ORCA_USER_DATA_PATH', 'CODEX_HOME']) {
+    vi.stubEnv(name, dir)
+  }
+  vi.stubEnv('CLAUDE_CONFIG_DIR', '')
+  return dir
+})
+afterAll(async () => {
+  await rm(root, { recursive: true, force: true })
+  vi.unstubAllEnvs()
+})
+
+const folder = join(root, 'release-notes')
+const worktrees = [
+  { repoId: 'r', worktreeId: 'r::release-notes', path: folder, displayName: 'Release notes' }
+]
+const acquire = (agent: 'claude' | 'codex', sessionId: string) => ({
+  identity: { sessionId, workspaceId: 'w', hostId: 'local', agent, providerHandle: null },
+  fence: 1,
+  spawnToken: 'spawn',
+  events: { appendItem: () => {}, appendTombstone: () => {}, publish: () => {} }
+})
+
+async function openClaude(session_id: string, readOnly?: 'look-around' | 'reply-only') {
+  let handlers: ClaudeStreamJsonConnectionHandlers = {}
+  const adapter = new ClaudeStructuredSessionAdapter({
+    resolveLaunch: async () => ({
+      pathToClaudeCodeExecutable: '/invented/claude',
+      options: { ...CLAUDE_STRUCTURED_BASE_OPTIONS, sessionId: session_id },
+      cwd: folder,
+      claudeConfigDir: root,
+      providerSessionId: session_id,
+      resumeLeafUuid: null,
+      resumesTranscript: false,
+      cliFlag: async () => 'supported',
+      continuesChain: false,
+      ...(readOnly ? { readOnly } : {})
+    }),
+    openConnection: async (_launch, opened) => {
+      handlers = opened ?? {}
+      return {
+        pid: 4243,
+        spawned: Promise.resolve(),
+        closed: false,
+        exitVerdict: { root: 'live', tree: 'live' },
+        send: async () => {},
+        close: async () => true,
+        interrupt: async () => undefined,
+        cancelAsyncMessage: async () => false,
+        setModel: async () => {},
+        setPermissionMode: async () => {},
+        applyFlagSettings: async () => {},
+        stopTask: async () => {},
+        backgroundTask: async () => false,
+        supportedModels: async () => [],
+        mcpServerStatus: async () => [],
+        initializationResult: async () => ({
+          commands: [],
+          output_style: 'default',
+          available_output_styles: ['default'],
+          models: [],
+          account: {}
+        }),
+        getSettings: async () => ({}),
+        getContextUsage: () => Promise.reject(new Error('not needed')),
+        renameSession: async () => {}
+      }
+    }
+  })
+  await adapter.acquire(acquire('claude', session_id))
+  return (id: string, inputTokens: number, outputTokens: number) => {
+    const frame = { session_id, parent_tool_use_id: null }
+    const usage = { input_tokens: inputTokens, cache_read_input_tokens: 1_000, output_tokens: 1 }
+    const message = { id, role: 'assistant', model: 'claude-sonnet-4-6', usage }
+    // One reply arrives once per content block, then its final count.
+    for (const text of ['Private words', 'More private words']) {
+      handlers.onMessage?.({
+        ...frame,
+        type: 'assistant',
+        uuid: `${id}-${text.length}`,
+        message: { ...message, content: [{ type: 'text', text }] }
+      })
+    }
+    handlers.onMessage?.({
+      ...frame,
+      type: 'stream_event',
+      uuid: `${id}-end`,
+      event: { type: 'message_delta', usage: { ...usage, output_tokens: outputTokens } }
+    })
+  }
+}
+
+async function openCodex(threadId: string, ephemeral?: true) {
+  let handlers: CodexAppServerConnectionHandlers = {}
+  const adapter = new CodexStructuredSessionAdapter({
+    resolveLaunch: async () => ({
+      command: 'codex',
+      args: ['app-server'],
+      cwd: folder,
+      codexHome: root,
+      resumeThreadId: null,
+      ...(ephemeral ? { ephemeral } : {})
+    }),
+    openConnection: async (_launch, opened) => {
+      handlers = opened ?? {}
+      await handlers.onSpawned?.(42_000)
+      return {
+        pid: 42_000,
+        closed: false,
+        request: async (method: string) =>
+          method === 'thread/start'
+            ? { thread: { id: threadId, turns: [] }, model: 'gpt-5-codex', cwd: folder }
+            : method.endsWith('/list')
+              ? { data: [] }
+              : {},
+        notify: () => {},
+        respond: () => true,
+        respondWithError: () => {},
+        close: async () => true
+      }
+    },
+    readProcessStartTime: async () => 1,
+    sharedServers: () => false
+  })
+  const { acquisitionGeneration } = await adapter.acquire(acquire('codex', threadId))
+  const { signal } = new AbortController()
+  await adapter.open({ sessionId: threadId, fence: 1, acquisitionGeneration, signal })
+  const counts = (inputTokens: number, outputTokens: number) => ({
+    inputTokens,
+    cachedInputTokens: 0,
+    cacheWriteInputTokens: 0,
+    outputTokens,
+    reasoningOutputTokens: 0,
+    totalTokens: inputTokens + outputTokens
+  })
+  return (total: [number, number], last: [number, number]) =>
+    handlers.onNotification?.('thread/tokenUsage/updated', {
+      threadId,
+      turnId: 'turn-1',
+      tokenUsage: { total: counts(...total), last: counts(...last), modelContextWindow: 1 }
+    })
+}
+
+it('counts a Claude run that saves no transcript once, and leaves a saved chat to its own', async () => {
+  const reply = await openClaude('00000000-0000-4000-8000-0000000000a1', 'look-around')
+  reply('msg_1', 100, 40)
+  reply('msg_2', 200, 60)
+  const savedChat = await openClaude('00000000-0000-4000-8000-0000000000a2')
+  savedChat('msg_3', 9_000, 9_000)
+
+  let scan = await scanClaudeUsageFiles(worktrees)
+  await vi.waitFor(async () => {
+    scan = await scanClaudeUsageFiles(worktrees)
+    expect(scan.dailyAggregates).toMatchObject([
+      {
+        model: 'claude-sonnet-4-6',
+        worktreeId: 'r::release-notes',
+        inputTokens: 300,
+        outputTokens: 100,
+        cacheReadTokens: 2_000
+      }
+    ])
+  })
+  // A restart rescans the same files.
+  const again = await scanClaudeUsageFiles(worktrees, scan.processedFiles)
+  expect(again.dailyAggregates).toEqual(scan.dailyAggregates)
+})
+
+it('counts a Codex run that saves no rollout once, and leaves a saved chat to its own', async () => {
+  const report = await openCodex('thread-background', true)
+  report([100, 40], [100, 40])
+  report([100, 40], [100, 40])
+  report([300, 100], [200, 60])
+  const savedChat = await openCodex('thread-saved')
+  savedChat([9_000, 9_000], [9_000, 9_000])
+
+  let scan = await scanCodexUsageFiles(worktrees, [])
+  await vi.waitFor(async () => {
+    scan = await scanCodexUsageFiles(worktrees, [])
+    expect(scan.dailyAggregates).toMatchObject([
+      {
+        model: 'gpt-5-codex',
+        worktreeId: 'r::release-notes',
+        inputTokens: 300,
+        outputTokens: 100,
+        totalTokens: 400
+      }
+    ])
+  })
+  const again = await scanCodexUsageFiles(worktrees, scan.processedFiles)
+  expect(again.dailyAggregates).toEqual(scan.dailyAggregates)
+})

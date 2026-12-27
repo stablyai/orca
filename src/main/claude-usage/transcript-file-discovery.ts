@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { access, constants, readdir, realpath } from 'node:fs/promises'
 import { isDescendantOrEqualExact } from '../filesystem/local-file-io/filesystem-path-containment'
+import { backgroundRunUsageDir } from '../usage/background-run-usage'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 const CLAUDE_PROJECTS_DIR = join(homedir(), '.claude', 'projects')
@@ -84,7 +85,11 @@ async function listLinkedProjectFiles(
 
 /** Resolved by the host process: a scan worker has no account router of its own. */
 export function claudeProfileTranscriptDirs(): string[] {
-  return [...claudeProfileHistoryDirs('projects'), ...claudeProfileHistoryDirs('transcripts')]
+  return [
+    ...claudeProfileHistoryDirs('projects'),
+    ...claudeProfileHistoryDirs('transcripts'),
+    backgroundRunUsageDir('claude')
+  ]
 }
 
 export async function listClaudeTranscriptFiles(

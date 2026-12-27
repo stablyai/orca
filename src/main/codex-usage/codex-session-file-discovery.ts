@@ -15,6 +15,7 @@ import { HISTORY_DIRECTORIES } from '../codex/history/shared-store/codex-account
 import { listGuestCodexAccountHomes } from '../codex-accounts/managed-homes/guest-codex-account-homes'
 import { getLegacyCopiedCodexSessionBridgeScanPreference } from '../codex/history/bridges/codex-session-bridge'
 import { normalizeFsPath } from '../usage/worktree-attribution/usage-path-comparison'
+import { backgroundRunUsageDir } from '../usage/background-run-usage'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 const YIELD_EVERY_DISCOVERY_ENTRIES = 100
@@ -79,7 +80,8 @@ export function getCodexSessionDirectories(): string[] {
     ),
     ...getCodexAccountHomeRolloutRoots(),
     // Homes a paired desktop's chosen Codex accounts run in on this host.
-    ...listGuestCodexAccountHomes().flatMap(ownedCodexRolloutRoots)
+    ...listGuestCodexAccountHomes().flatMap(ownedCodexRolloutRoots),
+    backgroundRunUsageDir('codex')
   ].filter((dirPath, index, allDirPaths) => allDirPaths.indexOf(dirPath) === index)
 }
 
