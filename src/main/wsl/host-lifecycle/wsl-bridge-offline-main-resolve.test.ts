@@ -33,7 +33,7 @@ import type {
   WslMoveBlockerKind,
   WslMoveRefusal
 } from '#shared/wsl-move/wsl-move-driver-types'
-import { notingLeftBehind } from '../../ipc/wsl/wsl-move-left-behind-hold'
+import { notingGivenBack, notingLeftBehind } from '../../ipc/wsl/wsl-move-left-behind-hold'
 import { holdOnlineForStoppedMoves } from '../../ipc/wsl/wsl-move-stopped-hold-online'
 import {
   fakePorts,
@@ -41,10 +41,17 @@ import {
 } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator.test-support'
 import { WslMoveOrchestrator } from '../../persistence/moving-wsl-projects/wsl-move-orchestrator'
 import { createWslMoveOrchestratorStore } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
+import {
+  rememberWslMappedDriveAbsent,
+  rememberWslMappedDriveFailure,
+  rememberWslMappedDriveRead
+} from '../filesystem/wsl-mapped-drive-last-known'
+import { lastKnownWslMappedDrives } from '../filesystem/wsl-mapped-drive-last-known-read'
 import { WslDistroVersion1Error } from '../discovery/wsl-distro-unsupported'
 import { WslOrcadConnectionSupersededError } from '../orcad/wsl-orcad-connection-errors'
 import type * as RegistryId from '../discovery/wsl-distro-registry-id'
 import type * as DistroGate from '../discovery/wsl-background-distro-gate'
+import type * as FailuresFile from './wsl-host-setup-failures-file'
 import {
   noteWslMoveAutoMoveAtLaunch,
   resetWslMoveAutoMoveForTests
@@ -71,6 +78,25 @@ vi.mock('../discovery/wsl-distro-registry-id', async (importOriginal) => ({
   readWslDistroRegistrations: async () =>
     wsl.registered?.map((distro) => ({ id: distro, distro, version: 2 })) ?? null
 }))
+const saves = vi.hoisted(() => ({ last: Promise.resolve() }))
+vi.mock('./wsl-host-setup-failures-file', async (importOriginal) => {
+  const file = await importOriginal<typeof FailuresFile>()
+  return {
+    ...file,
+    writeWslHostSetupFailures: (...args: Parameters<typeof file.writeWslHostSetupFailures>) =>
+      (saves.last = file.writeWslHostSetupFailures(...args))
+  }
+})
+
+/** A real launch is a new process, so no save of the last one is still to come. */
+async function lastLaunchSaved(): Promise<void> {
+  let seen: Promise<void> | null = null
+  while (seen !== saves.last) {
+    seen = saves.last
+    await seen
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
@@ -102,6 +128,7 @@ async function launch(
   percent = 100,
   roots: () => readonly WslBridgeOfflineRoot[] = () => projects
 ): Promise<void> {
+  await lastLaunchSaved()
   const hostSetupFailed = loadWslHostSetupFailures(userData, roots)
   noteWslMoveAutoMoveAtLaunch(100, true)
   noteWslBridgeOfflineAtLaunch({ percent })
@@ -221,6 +248,8 @@ const moveIn = (state: WslMoveOrchestratorState) =>
   new Map([['ubuntu', { distro: 'Ubuntu', state, attempts: 0, appVersion: '1', updatedAt: NOW }]])
 
 const NOTHING_NEW: WslMoveRefusal = { outcome: 'refused', code: 'wsl_move_nothing_new' }
+const moved = (migrationId: string) =>
+  ({ outcome: 'moved', migrationId, phase: 'retained', reloadRequired: true }) as const
 const leaving = (reason: string): WslMoveRefusal => ({
   ...NOTHING_NEW,
   refused: [{ kind: 'repo', id: 'r', reason }]
@@ -261,11 +290,7 @@ it("ends every hold once the user's own moves or a removal leave no project", as
   const userMoves = (id: string, supersedesMigrationId?: string) => {
     const extra = supersedesMigrationId ? { supersedesMigrationId } : {}
     seedWslMoveCutover(userData, wslMoveCutoverFixture(id, 'retained', extra, { repoIds: [id] }))
-    notingLeftBehind(
-      'Ubuntu',
-      { outcome: 'moved', migrationId: id, phase: 'retained', reloadRequired: true },
-      false
-    )
+    notingLeftBehind('Ubuntu', moved(id), false)
   }
   loadWslMoveFence(userData)
   await launch(100, roots)
@@ -290,6 +315,68 @@ it("ends every hold once the user's own moves or a removal leave no project", as
   expect(savedFailures()).toBe('{}')
   await launch(100, roots)
   expect(wslBridgeOfflineState()).toBe('on')
+})
+
+// The app may close before the move that takes them again starts.
+it('stays online for projects given back for a new host, until the next check', async () => {
+  const stateWith = async (roots: string[], registered: string[]) => {
+    projects = roots
+    wsl.registered = registered
+    await launch()
+    return wslBridgeOfflineState()
+  }
+  const given = { distroGuid: 'g', left: [] }
+  const giveBack = () =>
+    notingGivenBack('Ubuntu', { ...given, kind: 'released', remaining: null, automations: [] })
+  expect(await stateWith([REPO], ['Ubuntu'])).toBe('on')
+  notingGivenBack('Ubuntu', { ...given, kind: 'held' })
+  expect(wslBridgeHoldReasons()).toEqual([])
+  giveBack()
+  await vi.waitFor(() => expect(savedFailures()).toContain('left_given_back'))
+  expect(await stateWith([REPO], ['Debian'])).toBe('on')
+  expect(await stateWith([], ['Ubuntu'])).toBe('on')
+  expect(await stateWith([REPO], ['Ubuntu'])).toBe('setup_hold')
+
+  notingLeftBehind('Ubuntu', ready('Ubuntu'))
+  await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
+  expect(await stateWith([REPO], ['Ubuntu'])).toBe('on')
+
+  // What an earlier move left isn't ended with it.
+  notingLeftBehind('Ubuntu', leaving('saved-state-blocked'))
+  giveBack()
+  await vi.waitFor(() => expect(savedFailures()).toContain('left_given_back'))
+  notingLeftBehind('Ubuntu', ready('Ubuntu'))
+  await vi.waitFor(() => expect(savedFailures()).not.toContain('left_given_back'))
+  expect(await stateWith([REPO], ['Ubuntu'])).toBe('setup_hold')
+})
+
+// Offline from the next launch, a mapped drive's project would show offline once Windows answers.
+it('stays online while Windows has not said where a project drive leads', async () => {
+  lastKnownWslMappedDrives.clear()
+  projects = ['W:\\home\\u\\repo']
+  await launch()
+  await noteWslMoveStopped('Ubuntu', 'stuck')
+  notingLeftBehind('Ubuntu', moved('a'), false)
+  await noteWslMoveOpenWork('Ubuntu', 'stuck')
+  await noteWslMoveOpenWork('Ubuntu', null)
+  expect(savedFailures()).toContain('move:ubuntu')
+
+  const stateWith = async (answer: () => unknown) => {
+    lastKnownWslMappedDrives.clear()
+    answer()
+    await launch()
+    return wslBridgeOfflineState()
+  }
+  expect(await stateWith(() => null)).toBe('setup_hold')
+  expect(await stateWith(() => rememberWslMappedDriveFailure('W', 1))).toBe('setup_hold')
+  expect(await stateWith(() => rememberWslMappedDriveAbsent('W', 1))).toBe('on')
+  expect(await stateWith(() => rememberWslMappedDriveRead('W', '\\\\nas\\work', 1))).toBe('on')
+  const share = (distro: string) => `\\\\wsl.localhost\\${distro}`
+  expect(await stateWith(() => rememberWslMappedDriveRead('W', share('Debian'), 1))).toBe('on')
+  expect(await stateWith(() => rememberWslMappedDriveRead('W', share('Ubuntu'), 1))).toBe(
+    'setup_hold'
+  )
+  lastKnownWslMappedDrives.clear()
 })
 
 // Brought back once with "Use on this computer again": the host keeps its copy, so no move takes it.
