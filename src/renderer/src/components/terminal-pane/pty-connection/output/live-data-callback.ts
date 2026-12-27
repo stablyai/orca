@@ -61,6 +61,33 @@ type LiveDataCallbackSession = PaneSessionBase &
     | 'requestHiddenOutputRestoreIfNeeded'
   >
 
+function newerImageShowsAll(meta: PtyDataMeta): boolean {
+  return meta.seq !== undefined && meta.seq <= (meta.coveredThroughSeq ?? 0)
+}
+
+/** What a held chunk adds to the image that arrived after it, or null when nothing needs cutting. */
+function cutToOutputAfterNewerImage(
+  session: LiveDataCallbackSession,
+  data: string,
+  meta: PtyDataMeta | undefined
+): { data: string; meta: PtyDataMeta } | null {
+  if (meta?.coveredThroughSeq === undefined) {
+    return null
+  }
+  const held = { data, ...meta }
+  const newer = session.getChunkDataAfterSnapshot(held, undefined)
+  if (newer === null || newer === data) {
+    return null
+  }
+  session.answerSnapshotCoveredQueries(held, meta.coveredThroughSeq)
+  session.restoredSnapshot.advanceTo(meta.coveredThroughSeq)
+  // The rest continues the image exactly, so it is a whole delivery and not a cut one.
+  return {
+    data: newer,
+    meta: { seq: meta.seq, rawLength: newer.length, background: meta.background }
+  }
+}
+
 export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
   session.dataCallback = (
     data: string,
@@ -119,9 +146,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     session.resetHiddenOutputRestoreIfPtyChanged()
     session.observeLiveMode2031Chunk(data)
     // A gap before a chunk the newer image covers is healed by that image.
-    const imageCoversChunk =
-      typeof meta?.seq === 'number' && meta.seq <= (meta.coveredThroughSeq ?? 0)
-    if (meta?.droppedOutput === true && !imageCoversChunk) {
+    if (meta?.droppedOutput === true && !newerImageShowsAll(meta)) {
       // Why gated (rc.7.perf loop): a visible pane's cap-drop during its own restore is self-caused backpressure; defer to one post-flood repaint instead of re-arming per sentinel.
       if (meta?.background !== true && session.isForegroundRestoreBackpressureContext()) {
         session.noteHiddenOutputRestoreFloodBackpressure()
@@ -161,21 +186,14 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     if (!foreground) {
       session.syncHiddenRendererPtyDelivery()
     }
-    if (meta?.coveredThroughSeq !== undefined) {
-      const held = { data, ...meta }
-      const newer = session.getChunkDataAfterSnapshot(held, undefined)
-      if (newer !== null && newer !== data) {
-        session.answerSnapshotCoveredQueries(held, meta.coveredThroughSeq)
-        session.restoredSnapshot.advanceTo(meta.coveredThroughSeq)
-        if (!newer) {
-          return
-        }
-        // The rest continues the image exactly, so it is a whole delivery and not a cut one.
-        data = newer
-        meta = { seq: meta.seq, rawLength: newer.length, background: meta.background }
-        arrivedData = data
-        arrivedMeta = meta
+    const uncovered = cutToOutputAfterNewerImage(session, data, meta)
+    if (uncovered) {
+      if (!uncovered.data) {
+        return
       }
+      ;({ data, meta } = uncovered)
+      arrivedData = data
+      arrivedMeta = meta
     }
     // Post-restore reconciliation: drop chunks the snapshot covers, force a fresh restore for unmappable seq gaps; runs after byte observers, before any xterm write.
     const reconciliation = session.reconcileChunkAgainstRestoredSnapshot(data, meta)
