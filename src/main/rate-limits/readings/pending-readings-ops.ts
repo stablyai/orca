@@ -61,6 +61,9 @@ export class PendingReadingsOps {
       return
     }
     this.deleteSeqByAccount.set(accountKey, this.seq++)
+    if (this.recordCounts.delete(accountKey)) {
+      this.records = this.records.filter((r) => r.accountKey !== accountKey)
+    }
   }
 
   hasDeletes(): boolean {

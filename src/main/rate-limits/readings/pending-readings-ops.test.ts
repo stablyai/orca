@@ -41,4 +41,13 @@ describe('PendingReadingsOps', () => {
     ops.addRecord('c', () => log.push('c-after-overflow'))
     expect(drained(ops, log)).toEqual({ deletedAccounts: null, log: ['c-after-overflow'] })
   })
+
+  it('frees the recordCounts slot when an account is deleted so later live accounts are not dropped', () => {
+    const ops = new PendingReadingsOps(2, 1)
+    const log: string[] = []
+    ops.addRecord('a', () => log.push('a-1'))
+    ops.addDelete('a')
+    ops.addRecord('b', () => log.push('b-1'))
+    expect(drained(ops, log)).toEqual({ deletedAccounts: ['a'], log: ['b-1'] })
+  })
 })
