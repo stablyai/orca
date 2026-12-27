@@ -11,12 +11,14 @@ import {
   wireClaudeModels
 } from '../structured/launch/claude-structured-catalog-listing'
 import { readClaudeSettingsApplied } from '../structured/launch/claude-structured-session-options'
+import { personalClaudeLogin, type ClaudeListingProgram } from './claude-published-models'
 import { asPlainRecord } from '#shared/validation/plain-record'
 
 export function readClaudeCatalogObservation(
   replies: ReadonlyMap<string, unknown>,
   env: Readonly<Record<string, string>>,
-  account: AgentSessionAccountKind
+  account: AgentSessionAccountKind,
+  program?: ClaudeListingProgram
 ): AgentModelCatalogSuccess {
   const listing = replies.get('orca-model-discovery')
   const models = listedModels(listing)
@@ -36,6 +38,9 @@ export function readClaudeCatalogObservation(
   const accountKnown =
     asPlainRecord(asPlainRecord(replies.get('orca-signin-discovery'))?.account) !== null &&
     asPlainRecord(asPlainRecord(settings)?.effective) !== null
+  const personalLogin = program
+    ? personalClaudeLogin(listing, replies.get('orca-signin-discovery'), settings, env, program)
+    : undefined
   return {
     models: wireClaudeModels(models),
     origin: 'probe',
@@ -44,6 +49,7 @@ export function readClaudeCatalogObservation(
     ...(usesKeychain ? { canPersistVerification: false } : {}),
     ...(fastModeSupport ? { fastModeSupport } : {}),
     ...(configured ? { configured } : {}),
+    ...(personalLogin ? { observedLogin: personalLogin } : {}),
     ...(claudeCatalogSignedOut(replies.get('orca-signin-discovery'), settings, env)
       ? { unavailable: { reason: 'notSignedIn', account } }
       : {})

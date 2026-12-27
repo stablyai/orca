@@ -21,6 +21,13 @@ import {
   isClaudeApiErrorResult,
   isFirstPartySignInApiError
 } from './claude-auth-error-classification'
+import {
+  boundPayload,
+  PROVIDER_FRAME_PAYLOAD_LIMITS
+} from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
+import { trackAddedModelFirstUse } from '../../../telemetry/added-model-first-use'
+import { savedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
 import { claudeGatewayModelUnavailableFrame } from './claude-gateway-model-unavailable'
 
 /** Claude refreshes a rejected login before its second attempt, and on a dead login it gives up
@@ -50,6 +57,9 @@ export function claudeAuthRetryStatus(
 
 type ClaudeFailureRow = AgentSessionFailureRowWords & { kind: 'status'; tone: 'error' }
 
+// Orca's own copy updates itself, so a refusal never tells the person to update or names a version.
+const NAMES_A_CLI_VERSION = /\d+\.\d+\.\d+|claude code|\b(?:update|upgrade|install)/i
+
 /** Associates the assistant's typed error with its duplicate result, never with error text. */
 export class ClaudeAssistantFailures {
   private readonly shown = new BoundedMap<string, string | null>({ maxEntries: 128 })
@@ -74,6 +84,17 @@ export class ClaudeAssistantFailures {
     private readonly model?: () => string | undefined,
     private readonly externalAuth?: () => boolean
   ) {}
+
+  /** Once per added model: how its first settled turn went. */
+  noteModelOutcome(outcome: AgentJournalTurnOutcome | undefined, text: string | null): void {
+    if (outcome === 'success' || outcome === 'failure') {
+      const version = /claude code\b.*\d+\.\d+\.\d+/i.test(text ?? '')
+      trackAddedModelFirstUse(
+        this.model?.(),
+        outcome === 'success' ? 'worked' : version ? 'version' : 'failed'
+      )
+    }
+  }
 
   private isExternalAuth(): boolean {
     return this.externalAuth?.() === true || this.initExternalAuth
@@ -212,11 +233,19 @@ export class ClaudeAssistantFailures {
     if ((message.parent_tool_use_id ?? null) === null) {
       const providerFrame = claudeGatewayModelUnavailableFrame(message)
       if (message.error === 'model_not_found' || providerFrame) {
+        const model = this.model?.()
         const row = this.failureRow(
           'modelUnavailable',
-          providerDiagnostic(this.model?.() ?? 'this model', 'log')
+          providerDiagnostic(model ? savedModelLabel('claude', model) : 'this model', 'log')
         )
-        return providerFrame ? { ...row, providerFrame } : row
+        trackAddedModelFirstUse(model, 'plan')
+        const said = claudeAssistantText(message).trim()
+        if (providerFrame || !said || NAMES_A_CLI_VERSION.test(said)) {
+          return providerFrame ? { ...row, providerFrame } : row
+        }
+        // Claude's own words, shown behind Details.
+        const payload = boundPayload(said, PROVIDER_FRAME_PAYLOAD_LIMITS)
+        return { ...row, providerFrame: { provider: 'claude', kind: 'message:assistant', payload } }
       }
     }
     if (message.error !== 'authentication_failed') {

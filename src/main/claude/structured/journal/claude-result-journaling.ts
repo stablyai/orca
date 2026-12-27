@@ -6,6 +6,7 @@ import type { ProviderDiagnostic } from '../../../../shared/agent-session/failur
 import type { AgentJournalTurnOutcome } from '../../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { writeClaudeTerminalFailure } from './claude-terminal-failure'
 import { endClaudeStreams } from './claude-open-stream-endings'
+import { claudeResultErrorText } from './claude-auth-error-classification'
 import { claudeResultEndedStepEarly, claudeResultOutcome } from '../turns/claude-result-outcome'
 import { writeClaudeStopReadings, type ClaudeStopCheck } from '../../claude-stop-readings'
 import { journalClaudeGoal } from '../../claude-goal-journaling'
@@ -161,6 +162,7 @@ export function journalClaudeResult(
   }
   let contextFull: ReturnType<typeof claudeResultFailure> = null
   if (endsReply) {
+    assistantFailures.noteModelOutcome(claudeResultOutcome(message), claudeResultErrorText(message))
     const reclassifiedAuth = assistantFailures.reclassifyFromResult(message, ending.id)
     if (reclassifiedAuth) {
       sink.appendItem(reclassifiedAuth.identity, reclassifiedAuth.row, {

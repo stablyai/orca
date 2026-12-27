@@ -217,10 +217,18 @@ function HarnessSwitcherBody({
     }
   }, [activeAgent, displayedAgent, displayedOwnerKey, onActiveCliUpdated, target])
   const paneCliUpdateView = useNativeChatCliUpdate(target, displayedAgent, onDisplayedCliUpdated)
+  const displayedCatalog = displayedEntry?.catalog
+  // Version floors on Orca's list say nothing about a company, gateway or Orca-installed Claude.
+  const hintsHold =
+    displayedAgent !== 'claude' ||
+    (displayedCatalog?.origin !== 'unknown' && displayedCatalog?.versionFloorsHold === true)
   const displayedCliUpdate = useMemo(() => {
+    if (!hintsHold) {
+      return undefined
+    }
     const resolved = sessionOptionsCliUpdateFromView(paneCliUpdateView)
     return displayedAgent === activeAgent ? (resolved ?? cliUpdate) : resolved
-  }, [paneCliUpdateView, displayedAgent, activeAgent, cliUpdate])
+  }, [hintsHold, paneCliUpdateView, displayedAgent, activeAgent, cliUpdate])
   const listedModelIds = useMemo(() => {
     const ids = new Set<string>()
     if (displayedEntry && displayedEntry.catalog.origin !== 'unknown') {

@@ -19,6 +19,7 @@ export {
 import { withSeenRows, type SeenAgentModelRows } from './agent-model-catalog-seen-rows'
 import * as modelCatalogOwnership from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { fillUnknownModelEfforts } from '../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
+import type { PersonalClaudeLogin } from '../../claude/model-catalog/claude-published-models'
 import type { AgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
 import type {
   AgentSessionFastModeSupport,
@@ -44,6 +45,8 @@ export type AgentModelCatalogSuccess = {
   /** The CLI listed fallback models before its providers were available. Retry after backoff. */
   offlineFallback?: true
   configured?: { model?: string; effort?: string; serviceTier?: string }
+  /** Named unlike the listing's field, so a list copied to another scope leaves it behind. */
+  observedLogin?: PersonalClaudeLogin
   /** Launch-injected rows require independent account-catalog membership. */
   launchOnlyModelId?: string
   relisted?: AgentModelCatalogRelisting
@@ -62,6 +65,7 @@ export type AgentModelCatalogListing = {
   /** Discovery left out no model a chat in its folder can offer, so a chat's repeats add none. */
   listsEveryModel?: true
   complete?: boolean
+  personalLogin?: PersonalClaudeLogin
 }
 
 // Keep wire types independent of the store's Node-only persistence.
@@ -256,6 +260,7 @@ function buildEntryWithSuccess(
         origin: success.origin,
         at,
         complete: success.complete === true,
+        ...(success.observedLogin ? { personalLogin: success.observedLogin } : {}),
         ...(success.fastModeSupport ? { fastModeSupport: success.fastModeSupport } : {})
       },
       null,

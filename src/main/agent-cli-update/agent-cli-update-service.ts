@@ -91,7 +91,7 @@ async function readAgentCliUpdate(
     return null
   }
   const { version, latest, behind } = release
-  return buildAgentCliCheck(
+  const check = await buildAgentCliCheck(
     agent,
     cli,
     version,
@@ -111,6 +111,9 @@ async function readAgentCliUpdate(
     },
     list
   )
+  // The install may have been replaced while its release was looked up; its models are not another's.
+  const named = check.update?.models || check.channelLag
+  return named && (await findOwnAgentCli(agent, settings))?.realPath !== cli.realPath ? null : check
 }
 
 /** Enabled agents among `requested` whose own CLI is behind its latest release, and those read at it. */

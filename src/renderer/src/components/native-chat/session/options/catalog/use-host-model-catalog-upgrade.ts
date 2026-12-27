@@ -75,7 +75,12 @@ export function useHostModelCatalogUpgrade(args: {
   updateOptionState: (
     update: (current: StructuredAgentSessionOptionState) => StructuredAgentSessionOptionState
   ) => void
-}): { unavailable: AgentSessionUnavailable | null; demandModelCatalog: () => void } {
+}): {
+  unavailable: AgentSessionUnavailable | null
+  /** Version floors on Orca's list hold for the CLI and login this chat's models came from. */
+  versionFloorsHold: boolean
+  demandModelCatalog: () => void
+} {
   const {
     activeOptionRecordRef,
     agent,
@@ -140,6 +145,7 @@ export function useHostModelCatalogUpgrade(args: {
     !(verdict.unavailable?.reason === 'notSignedIn' && verdict.catalogVersion !== catalogVersion)
       ? verdict.unavailable
       : null
+  const [versionFloorsHold, setVersionFloorsHold] = useState(false)
   const [rereads, setRereads] = useState(0)
   const recheck = useCallback(() => setRereads((count) => count + 1), [])
   // Rechecking a refused Command spawns a login shell, so focus and turn edges leave it to picker opens.
@@ -192,6 +198,9 @@ export function useHostModelCatalogUpgrade(args: {
       if (stale) {
         return
       }
+      setVersionFloorsHold(
+        catalog !== null && catalog.origin !== 'unknown' && catalog.versionFloorsHold === true
+      )
       const next = readAgentSessionUnavailable(catalog?.unavailable)
       setVerdict((current) => {
         const shown =
@@ -291,5 +300,5 @@ export function useHostModelCatalogUpgrade(args: {
     waitKey,
     worktree
   ])
-  return { unavailable, demandModelCatalog: recheck }
+  return { unavailable, versionFloorsHold, demandModelCatalog: recheck }
 }

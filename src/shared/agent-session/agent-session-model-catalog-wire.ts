@@ -38,5 +38,8 @@ export type AgentSessionModelCatalogResult = {
       /** The models are this workspace's: its own config adds or removes some, so the answer serves
        *  no other workspace. Absent from an older host. */
       modelsDifferByWorkspace?: true
+      /** The person's own CLI listed these under a personal login straight at the maker, so a
+       *  picker may name the version a missing model needs. Absent is unknown. */
+      versionFloorsHold?: true
     }
 )

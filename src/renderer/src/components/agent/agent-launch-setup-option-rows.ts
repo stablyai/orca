@@ -271,7 +271,9 @@ export function agentLaunchSetupModelRows(
   currentModel: string | undefined,
   query: string,
   legacyExpanded: boolean,
-  modelInArguments: boolean
+  modelInArguments: boolean,
+  /** One list without a More models group. */
+  flat = false
 ) {
   type Row = { id: string; label: string; description?: string; legacy?: boolean; unlisted?: true }
   const sections = modelPickerSections({
@@ -280,8 +282,12 @@ export function agentLaunchSetupModelRows(
     query,
     expanded: legacyExpanded
   })
-  const rows: Row[] = [...sections.rows]
-  const shownLegacy: Row[] = sections.legacy?.rows ?? []
+  // Claude's list keeps the host's order, so a new model sits above the one it follows.
+  const inHostOrder = flat && agent === 'claude' && !query.trim()
+  const rows: Row[] = inHostOrder
+    ? models.filter((model) => !model.hidden || model.id === currentModel)
+    : [...sections.rows]
+  const shownLegacy: Row[] = inHostOrder ? [] : (sections.legacy?.rows ?? [])
   // Why one keyed list: when the catalog later lists an unlisted current model, its row keeps
   // its identity, so the highlight stays on it instead of jumping to the first model.
   if (currentModel && !models.some((model) => model.id === currentModel)) {

@@ -135,6 +135,8 @@ function parseListing(
   if (models.some((model) => model === null)) {
     return null
   }
+  const login = asPlainRecord(row.personalLogin)
+  const cliVersion = text(login?.cliVersion)
   const support = asPlainRecord(row.fastModeSupport)
   const supported = support?.supported
   const supportReason = text(support?.reason)
@@ -154,7 +156,18 @@ function parseListing(
     at: row.at,
     ...(typeof row.listedAt === 'number' ? { listedAt: row.listedAt } : {}),
     ...(row.listsEveryModel === true ? { listsEveryModel: true } : {}),
-    ...(typeof row.complete === 'boolean' ? { complete: row.complete } : {})
+    ...(typeof row.complete === 'boolean' ? { complete: row.complete } : {}),
+    ...(login
+      ? {
+          personalLogin: {
+            ...(cliVersion ? { cliVersion } : {}),
+            ...(login.ownProgram === true ? { ownProgram: true as const } : {}),
+            ...(Array.isArray(login.disabled)
+              ? { disabled: login.disabled.filter((id): id is string => typeof id === 'string') }
+              : {})
+          }
+        }
+      : {})
   }
 }
 

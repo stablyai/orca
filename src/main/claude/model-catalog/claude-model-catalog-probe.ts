@@ -1,3 +1,4 @@
+import { installedManagedAgentCommand } from '../../managed-agent-cli/managed-agent-cli-registry'
 import { claudeModelCatalogInputStamp } from './claude-model-catalog-inputs'
 import { withOrcaClaudeChatEntrypoint } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
@@ -184,6 +185,10 @@ export function createClaudeModelCatalogProbe(
       sources
     )
     assertStructuredAgentResolutionCurrent(operation)
+    // A Command that starts Claude through another program may set what Orca can't see.
+    const program = prefixArgs.length
+      ? undefined
+      : { own: command !== installedManagedAgentCommand('claude') }
     // A command line that may name files relative to the chat's folder runs there, reading only
     // user settings so the project's settings never narrow the account's list.
     const listIn = catalogListingDirectory(
@@ -275,7 +280,7 @@ export function createClaudeModelCatalogProbe(
                     settled.size > previous &&
                     listedModels(replies.get('orca-model-discovery')).length > 0
                   ) {
-                    const observation = readClaudeCatalogObservation(replies, env, account)
+                    const observation = readClaudeCatalogObservation(replies, env, account, program)
                     publish?.(observation, observation.accountKnown)
                   }
                 },
@@ -301,7 +306,7 @@ export function createClaudeModelCatalogProbe(
           holdListingWithoutOwnLogin(deferred.launch)
           throw deferred.error
         }
-        return readClaudeCatalogObservation(replies, env, account)
+        return readClaudeCatalogObservation(replies, env, account, program)
       }
     }
   }
