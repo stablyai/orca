@@ -32,8 +32,7 @@ function cloneSourcePath(url: string): { path: string; windows: boolean } {
   if (/^[A-Za-z]:[\\/]/.test(url) || url.startsWith('\\\\')) {
     return { path: url.replace(/\.git[\\/]*$/, ''), windows: true }
   }
-  // Git strips all trailing slashes before one `.git`.
-  const source = url.replace(/\/+$/, '').replace(/\.git$/, '')
+  const source = url.replace(/\.git\/*$/, '')
   const scpPath = !source.includes('://')
     ? source.match(/^(?:[^@/:]+@)?(?:\[[^\]]+\]|[^:/\s]+):(.+)$/)?.[1]
     : undefined
