@@ -17,13 +17,21 @@ const open = (name, d, cwds = ['C:\\qacd\\proj']) => {
 }
 for (const f of ['proj', 'real', 'other', "sp ace\\it's"]) { mkdirSync(`C:\\qacd\\${f}`, { recursive: true }); writeFileSync(`C:\\qacd\\${f}\\who`, `drive ${f}`) }
 log(spawnSync('cmd.exe', ['/c', 'mklink /J C:\\qacd\\link C:\\qacd\\real'], { encoding: 'utf8' }).stdout)
-const all = Object.keys(cmds), D = 'qarun', M = 'qastop'
+const all = Object.keys(cmds).filter((c) => c.startsWith('C:')), D = 'qarun', M = 'qastop'
 log(wsl(['-d', D, '--exec', 'sh', '-c', 'uname -r; grep /mnt/c /proc/self/mountinfo; ls -l /bin/sh; wslpath -u "C:\\\\"']).out)
 open('plain', D, all); open('plain again', D, all)
 root(D, 'mount -t tmpfs none /mnt/c/qacd && mkdir /mnt/c/qacd/proj && echo unrelated > /mnt/c/qacd/proj/who'); open('tmpfs over a parent', D); root(D, 'umount /mnt/c/qacd')
 root(D, 'mkdir -p /srv/x && echo unrelated > /srv/x/who && mount --bind /srv/x /mnt/c/qacd/proj'); open('Linux folder bound over it', D); root(D, 'umount /mnt/c/qacd/proj')
 root(D, 'mount --bind /mnt/c/qacd/other /mnt/c/qacd/proj'); open('another drive folder bound over it', D); root(D, 'umount /mnt/c/qacd/proj')
 root(D, 'mount -t tmpfs none /mnt/c && mkdir -p /mnt/c/qacd/proj && echo unrelated > /mnt/c/qacd/proj/who'); open('tmpfs over the whole drive', D); root(D, 'umount /mnt/c'); open('plain after', D)
+// A real SMB share of this throwaway runner, mounted by the distro itself at /mnt/z; Windows has no Z:.
+const ps = (c) => { const r = spawnSync('pwsh', ['-NoProfile', '-Command', c], { encoding: 'utf8' }); log(`  windows: exit ${r.status} ${(r.stdout + r.stderr).trim()}`) }
+for (const f of ['proj', 'deep\\proj']) { mkdirSync(`C:\\qashare\\${f}`, { recursive: true }); writeFileSync(`C:\\qashare\\${f}\\who`, `share ${f}`) }
+const pw = `Qa-${crypto.randomUUID()}`
+ps(`New-LocalUser qashare -Password (ConvertTo-SecureString '${pw}' -AsPlainText -Force) | Out-Null; icacls C:\\qashare /grant 'qashare:(OI)(CI)F' | Out-Null; New-SmbShare -Name qashare -Path C:\\qashare -FullAccess qashare | Out-Null; New-NetFirewallRule -DisplayName qashare -Direction Inbound -Protocol TCP -LocalPort 445 -Action Allow | Out-Null`)
+const cifs = (at) => `ip=$(ip route show default | cut -d" " -f3); modprobe cifs; mkdir -p ${at} && mount -i -t cifs //$ip/qashare ${at} -o ip=$ip,unc="\\\\\\\\$ip\\\\qashare",username=qashare,password=${pw},vers=3.0,uid=1000; grep cifs /proc/self/mountinfo`
+root(D, cifs('/mnt/z')); open('cifs at /mnt/z', D, ['Z:\\proj', 'Z:\\deep\\proj'])
+root(D, 'umount /mnt/z'); root(D, cifs('/mnt/z/deep')); open('cifs over a parent inside /mnt/z', D, ['Z:\\deep\\proj']); root(D, 'umount /mnt/z/deep')
 root(D, 'umount -l /mnt/c && mkdir -p /mnt/c/qacd/proj && echo unrelated > /mnt/c/qacd/proj/who; wslpath -u "C:\\\\"'); open('drive not mounted, own folder', D)
 root(M, 'printf "\\n[automount]\\nroot = /\\n" >> /etc/wsl.conf'); stop(M)
 root(M, 'mkdir -p /mnt/c/qacd/proj && echo unrelated > /mnt/c/qacd/proj/who; grep C: /proc/self/mountinfo'); open('drives at /c, own /mnt/c', M, all)
