@@ -1,11 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { useHostUpdateToast } from '../../host-update-notice/HostUpdateNotice'
 import {
-  BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY,
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
   BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY
 } from '../../../../src/shared/bot-runtime-capabilities'
-import type { BotConnectionChange } from '../../../../src/shared/rpc-contract/bots-connector-setup-params'
 import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../../src/shared/worktree/removal/removal'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -14,12 +12,7 @@ import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import {
-  botAvatarUpload,
-  botConnectionSet,
-  botDelete,
-  botUpdate
-} from '../core/bot-sheet-operations'
+import { botAvatarUpload, botDelete, botUpdate } from '../core/bot-sheet-operations'
 import { MobileBotSettingsOffline } from './MobileBotSettingsOffline'
 import { phoneAccessHost } from '../access/bot-access-request-copy'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
@@ -111,15 +104,20 @@ export function MobileBotSettingsTab(props: {
 
   const errorMessage = (error: unknown) => botSaveErrorMessage(error, props.hostName)
 
-  const sending = async (
-    send: (client: RpcClient) => Promise<{ bot: typeof bot }>
-  ): Promise<boolean> => {
+  const save = async (updates: BotUpdateParams['updates']): Promise<boolean> => {
     if (!props.client) {
       return false
     }
     setSaving(true)
     try {
-      applyBot((await send(props.client)).bot)
+      const reply = botUpdate.interpret(
+        await botUpdate.request(
+          props.client,
+          { botId: bot.id, updates },
+          { failWhenDisconnected: true }
+        )
+      )
+      applyBot(reply.bot)
       return true
     } catch (error) {
       props.showToast(errorMessage(error), 1800)
@@ -128,23 +126,10 @@ export function MobileBotSettingsTab(props: {
       setSaving(false)
     }
   }
-  const teammatesConnect = useRouteCapability(BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY)
-  const now = { failWhenDisconnected: true }
-  const save = (updates: BotUpdateParams['updates']): Promise<boolean> =>
-    sending(async (client) =>
-      botUpdate.interpret(await botUpdate.request(client, { botId: bot.id, updates }, now))
-    )
-  const setConnection = (change: BotConnectionChange): Promise<boolean> =>
-    sending(async (client) =>
-      botConnectionSet.interpret(
-        await botConnectionSet.request(client, { botId: bot.id, ...change }, now)
-      )
-    )
   const connectors = useMobileBotConnectorSettings(props, offlineBanner, {
     accessBot,
     locked,
     save,
-    setConnection: teammatesConnect ? setConnection : null,
     setSaving,
     initialPage: typeof props.initialPage === 'object' ? props.initialPage : undefined
   })

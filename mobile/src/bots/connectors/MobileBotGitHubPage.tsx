@@ -29,7 +29,7 @@ import { openConnectorLink, GITHUB_LINK_HOSTS } from './connector-link'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../core/host-bots-operations'
-import type { SetConnection } from './connector-pages'
+import { useTeammateConnection } from './use-teammate-connection'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { gitHubSetDefaultBot, gitHubUnlink } from './bot-connector-account-operations'
 import { slackCall } from './bot-slack-operations'
@@ -57,7 +57,6 @@ export function MobileBotGitHubPage(props: {
   banner: ReactNode
   showToast: (message: string, durationMs?: number) => void
   save: (updates: BotUpdateParams['updates']) => Promise<boolean>
-  setConnection: SetConnection
   removeMember: (member: BotMember) => void
   onBack: () => void
   /** `signIn`: the setup opens on GitHub's sign-in with the account picker. */
@@ -67,6 +66,7 @@ export function MobileBotGitHubPage(props: {
   const { bot, installation, github, hostName } = props
   // Signing in, linking and the default bot are the owner's.
   const teammate = Boolean(bot.shareViewer)
+  const setConnection = useTeammateConnection(props)
   const [menuOpen, setMenuOpen] = useState(false)
   const menuAnchor = useRef(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -174,23 +174,19 @@ export function MobileBotGitHubPage(props: {
           setBusy(true)
           // The last org takes GitHub off the bot, as the desktop does.
           const partial = installation && left.length > 0
-          const removing =
-            installation && teammate && props.setConnection
-              ? props.setConnection({
-                  source: 'github',
-                  id: installation.installationId,
-                  on: false
-                })
-              : saveRemovingMembers(
-                  props.save,
-                  bot.members.filter(
-                    (member) =>
-                      botMemberSource(member) === 'github' &&
-                      (!partial || member.workspaceId === installation.installationId)
-                  ),
-                  partial ? { github: { removedInstallationIds: removed } } : { github: null }
-                )
-          void removing.then((saved) => {
+          void (
+            (installation &&
+              setConnection?.({ source: 'github', id: installation.installationId, on: false })) ||
+            saveRemovingMembers(
+              props.save,
+              bot.members.filter(
+                (member) =>
+                  botMemberSource(member) === 'github' &&
+                  (!partial || member.workspaceId === installation.installationId)
+              ),
+              partial ? { github: { removedInstallationIds: removed } } : { github: null }
+            )
+          ).then((saved) => {
             setBusy(false)
             if (saved) {
               props.onBack()
@@ -336,7 +332,7 @@ export function MobileBotGitHubPage(props: {
         </SettingsNote>
       ) : null}
       {people.section}
-      {bot.github && (!teammate || (installation && props.setConnection)) ? (
+      {bot.github && (!teammate || (installation && setConnection)) ? (
         <SettingsSection>
           <ListRow
             title={t('bots.connector.removeFrom', 'Remove from {{place}}…', { place })}

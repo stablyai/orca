@@ -33,7 +33,8 @@ import type { PhoneBot } from '../core/host-bots-operations'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import { ToolRow } from '../tools/MobileBotToolsPage'
-import type { ConnectorPage, SetConnection } from './connector-pages'
+import type { ConnectorPage } from './connector-pages'
+import type { useTeammateConnection } from './use-teammate-connection'
 import { slackRowFace } from './mobile-slack-copy'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 import type { PhoneLinearView } from './use-phone-connector-account'
@@ -96,7 +97,7 @@ export type ConnectorRowsInput = {
   setPage: (page: ConnectorPage) => void
   /** Settings' save, which Add back uses; null while it can't save. */
   save: ((updates: BotUpdateParams['updates']) => unknown) | null
-  setConnection: SetConnection
+  setConnection: ReturnType<typeof useTeammateConnection>
   t: Translate
   colors: MobilePalette
 }
