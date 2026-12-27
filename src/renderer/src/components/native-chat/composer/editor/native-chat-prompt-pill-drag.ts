@@ -39,7 +39,7 @@ function dragSource(view: EditorView, root: HTMLElement, event: DragEvent): Sour
   }
   const thumbnail = element.closest<HTMLElement>(IMAGE)
   const id = thumbnail?.dataset.composerImage
-  if (thumbnail && id) {
+  if (thumbnail?.draggable && id) {
     // Leave the image's native drag data intact for export outside this composer.
     const pill = thumbnail.dataset.imageNumber
       ? imagePill(view.state, id, thumbnail.ariaBusy === 'true')
@@ -112,7 +112,7 @@ function rowTarget(row: Element, event: DragEvent, id: string): Destination | nu
   const images = Array.from(row.querySelectorAll<HTMLElement>(IMAGE))
   const order = images.map((image) => image.dataset.composerImage!)
   const from = order.indexOf(id)
-  if (from === -1 || images.length < 2) {
+  if (!images[from]?.draggable || images.length < 2) {
     return null
   }
   const rects = images.map((image) => image.getBoundingClientRect())
@@ -128,7 +128,9 @@ function rowTarget(row: Element, event: DragEvent, id: string): Destination | nu
   while (rects[to]?.top === first.top && dropAfter(rects[to], event.clientX, rtl, to > from)) {
     to++
   }
-  if (to === from || to === from + 1) {
+  // Count unresolved slots in the move, but don't offer a swap with a potential file reference.
+  const crossed = to > from ? images.slice(from + 1, to) : images.slice(to, from)
+  if (!crossed.some((image) => image.draggable)) {
     return null
   }
   const atEnd = rects[to]?.top !== first.top

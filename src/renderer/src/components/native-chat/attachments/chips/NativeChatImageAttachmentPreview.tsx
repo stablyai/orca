@@ -157,7 +157,7 @@ function NativeChatUnavailableImageChip({
     ? t('components.native-chat.composer.pastedImageNotKeptLabel', 'Not kept')
     : t('components.native-chat.composer.imageAttachAgainLabel', 'Attach again')
   return (
-    <div className="relative h-14 max-w-40 shrink-0">
+    <div data-composer-image={id} className="relative h-14 max-w-40 shrink-0">
       <div
         role="img"
         aria-label={numberedLabel(number, explanation, t)}
@@ -308,7 +308,7 @@ function NativeChatImageThumbnail({
       >
         <button
           type="button"
-          data-composer-image={draggable ? attachment.id : undefined}
+          data-composer-image={canReorder ? attachment.id : undefined}
           data-image-number={number}
           draggable={draggable}
           aria-label={numberedLabel(
@@ -346,7 +346,7 @@ function NativeChatImageThumbnail({
           onClick={() =>
             canRetryUpload ? retryNativeChatStagedUpload(attachment.path) : setIsOpen(true)
           }
-          className={`relative flex size-full items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-composer-image:cursor-grab data-dragging:opacity-40 data-drag-pair:ring-1 data-drag-pair:ring-theme-accent${uploadFailed ? ' border-destructive/70' : ' border-border'}`}
+          className={`relative flex size-full items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&[draggable=true]]:cursor-grab data-dragging:opacity-40 data-drag-pair:ring-1 data-drag-pair:ring-theme-accent${uploadFailed ? ' border-destructive/70' : ' border-border'}`}
         >
           {isFile ? (
             <span className="flex w-full min-w-0 items-center gap-2 px-2 text-xs">
