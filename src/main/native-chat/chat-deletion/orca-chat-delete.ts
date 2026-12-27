@@ -40,13 +40,13 @@ import { holdClosedStructuredAgentSessionSends } from '../agent-session-wire/del
 import { withdrawUnsettledQueuedMessages } from '../agent-session-wire/delivery/structured-agent-session-queued-stop'
 import { queuedByPersonInOrca } from '../agent-session-journal/queued-messages/queued-message-table'
 
-type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
+export type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 
 // A send that reopens the chat between its stop and the commit is stopped again, this many times.
 const STOP_ATTEMPTS = 3
 
 /** The chat a session belongs to: every record its /clear lineage shares, keyed by its first. */
-function chatLineage(
+export function chatLineage(
   host: ChatHost,
   sessionId: string
 ): { root: string; records: AgentSessionRecord[] } | null {
@@ -90,11 +90,11 @@ function conversationsHeldOnlyBy(
 }
 
 /** A worker chat an orchestration still waits on settles through its record. */
-const ownsOpenDispatch = (host: ChatHost, records: readonly AgentSessionRecord[]): boolean =>
+export const ownsOpenDispatch = (host: ChatHost, records: readonly AgentSessionRecord[]): boolean =>
   records.some((record) => host.deps.hasOpenDispatch?.(record) === true)
 
 /** Holds every session's conversation lane, in a fixed order so two deletes never deadlock. */
-function inLanes<T>(
+export function inLanes<T>(
   host: ChatHost,
   sessionIds: readonly string[],
   work: () => Promise<T>

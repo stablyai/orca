@@ -20,6 +20,7 @@ import { defaultAgentChatLabel } from '../../../shared/agent-session/conversatio
 import type { AiVaultListResult } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { ownedRowLastTurnPreview } from './owned-history-row-content'
 import { sessionIdFromFileName } from '../parsing/session-scanner-accumulator'
+import { createOwnedRowWorkspaceFolder, ownedLaunchDirectory } from './owned-history-row-cwd'
 import { mergeCodexPaginatedSessionRows } from '../listing/codex-paginated-session-rows'
 import { isCursorAcpSessionRow } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
 import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
@@ -74,6 +75,7 @@ export function projectStructuredAiVaultSessions(
           hiddenRowCount: (result.hiddenRowCount ?? 0) + result.sessions.length - listed.length
         }
   }
+  const workspaceFolder = createOwnedRowWorkspaceFolder()
   const rows = listed.flatMap(
     (session): HistoryRowWithOwner<(typeof result.sessions)[number]>[] => {
       const local = session.executionHostId === LOCAL_EXECUTION_HOST_ID
@@ -94,6 +96,7 @@ export function projectStructuredAiVaultSessions(
       const row = {
         ...session,
         ...ownedRow(session.agent, ownership),
+        ...workspaceFolder(session, ownership, ownedLaunchDirectory(ownership.sessionId)),
         ...(ownership.role === 'head' && isCursorAcpSessionRow(session)
           ? ownedRowLastTurnPreview(session, ownership.sessionId)
           : null)
