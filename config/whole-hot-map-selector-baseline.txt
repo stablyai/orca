@@ -409,8 +409,8 @@
 1 src/renderer/src/components/terminal-pane/pty-connection/attach/main-pane-attach-miss.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/emulation/native-windows-pane-policy.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/geometry/pane-windows-pty-model.ts:wildcard
-1 src/renderer/src/components/terminal-pane/pty-connection/notifications/agent-task-complete-notify.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/notifications/agent-task-complete-settings.ts:wildcard
+1 src/renderer/src/components/terminal-pane/pty-connection/notifications/terminal-bell-completion-arbitration.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/output/hidden-graphics-delivery.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/predictive-echo/remote-echo-settings-sync.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-wait.ts:wildcard

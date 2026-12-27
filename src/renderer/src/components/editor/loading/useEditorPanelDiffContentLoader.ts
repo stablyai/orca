@@ -194,7 +194,7 @@ export function useEditorPanelDiffContentLoader({
                           filePath: taskFolderMember?.relativePath ?? file.relativePath,
                           staged: effectiveDiffSource === 'staged',
                           compareAgainstHead,
-                          ...(effectiveDiffSource === 'staged' && file.branchOldPath
+                          ...(!compareAgainstHead && file.branchOldPath
                             ? { oldPath: file.branchOldPath }
                             : {})
                         },

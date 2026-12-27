@@ -47,8 +47,9 @@ list and no `--prune`:
 
 ## Compared with the base
 
-[`main-folder-cycle`](process-boundaries/check-main-folder-cycle-ratchet.mjs) has no list: it fails when a change raises
-the number of `src/main` folder pairs that import each other, types included.
+[`folder-cycle`](process-boundaries/check-folder-cycle-ratchet.mjs) has no list: it fails when a change raises the number
+of folder pairs that import each other, types included, in `src/main`, `src/shared` or the renderer (`lib/editor`,
+`store/plugins` and so on).
 
 [`runtime-shortcut-name`](ratchets/runtime-lifecycle/check-runtime-shortcut-name-ratchet.mjs) fails when a change raises
 the number of names in the runtime's `*_API` lists: call `runtime.parts.<part>.<name>` instead.

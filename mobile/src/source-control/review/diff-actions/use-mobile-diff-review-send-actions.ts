@@ -11,7 +11,7 @@ import { clearSentMobileDiffComments } from '../review-notes/mobile-diff-comment
 import {
   reviewTerminalAwaitsAnswer,
   reviewTerminalListRead,
-  reviewTerminalSendRun
+  sendReviewTerminalText
 } from '../terminal-delivery/mobile-review-terminal-operations'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import { launchAgentWithPrompt } from '../agent-launch/pr-ai-triage-launch'
@@ -134,13 +134,9 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
         if (!(await healMobileNativeChatStaleInput({ client, terminal, deviceToken: null }))) {
           throw new Error(sendFailed)
         }
-        const response = await reviewTerminalSendRun.request(client, {
-          terminal,
-          text: formatDiffComments(comments),
-          enter: true
-        })
-        const accepted = interpretOrThrowRefusalMessage(
-          () => reviewTerminalSendRun.interpret(response),
+        const accepted = await sendReviewTerminalText(
+          client,
+          { terminal, text: formatDiffComments(comments) },
           sendFailed
         )
         if (!accepted) {

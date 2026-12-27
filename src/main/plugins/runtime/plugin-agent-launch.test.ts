@@ -35,10 +35,6 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
       }
       return { id: workspaceId, path: '/fixture-worktree', connectionId: null }
     },
-    createTerminal: async (selector: string) => {
-      terminals.push(selector)
-      return { handle: terminalId }
-    },
     answerLayoutWrite: async <T>(run: () => Promise<T>): Promise<T & { frameSeq: number }> => ({
       ...(await run()),
       frameSeq: 1
@@ -47,6 +43,12 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
     teammateChatList: () => undefined,
     bots: { list: () => [] },
     parts: {
+      launches: {
+        createTerminal: async (selector: string) => {
+          terminals.push(selector)
+          return { handle: terminalId }
+        }
+      },
       startupPrompts: {
         deliverStartupFollowup: async (
           _handle: string,

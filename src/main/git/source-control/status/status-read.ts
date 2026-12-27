@@ -241,7 +241,8 @@ async function runGetStatus(
               branchName,
               goneUpstreamName,
               porcelainStampedConfig,
-              sharedProbeOptions
+              sharedProbeOptions,
+              options.bypassEffectiveUpstreamNegativeCache === true
             ).then((status) => status ?? (didHitLimit ? undefined : probeEffectiveUpstream()))
           : probeEffectiveUpstream()
       ).catch(() => undefined)

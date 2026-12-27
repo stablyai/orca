@@ -10,7 +10,6 @@ import type { MetadataListState } from '@/lib/work-items/metadata/useMetadataLis
 import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
 import { getLinearPriorityLabel } from '@/components/task-page/task-page-localized-options'
 import { useTranslate } from '@/i18n/use-translate'
-import { translateUnassignedLabel } from '@/i18n/unassigned-label'
 import {
   LINEAR_EDIT_MENU_ITEM_CLASS,
   LINEAR_EDIT_MENU_ITEM_WITH_ICON_CLASS,
@@ -112,7 +111,7 @@ export function LinearAssigneeMenu({
           onClick={() => onSelect('__unassign__')}
           className={cn(LINEAR_EDIT_MENU_ITEM_CLASS, assigneeId === undefined && 'bg-accent/50')}
         >
-          {translateUnassignedLabel()}
+          {t('common.unassigned', 'Unassigned')}
         </button>
         {members.error ? (
           <div className="px-2 py-3 text-center text-[12px] text-destructive">{members.error}</div>

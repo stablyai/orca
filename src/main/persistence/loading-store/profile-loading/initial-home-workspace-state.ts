@@ -1,6 +1,6 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import { createInitialFolderWorkspaceState } from '../../../../shared/folder-workspaces/initial-folder-workspace-state'
+import { createInitialFolderWorkspaceState } from '#shared/orca-profiles/initial-folder-workspace-state'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { getRepoMainWorktreeId } from '../../../../shared/worktree/id'
 import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project/host-setup/project-host-setup-lookup'
