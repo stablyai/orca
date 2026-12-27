@@ -1,7 +1,7 @@
 import {
   agentSessionFailureFact,
   type SubmissionRejectionFact
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionStartFailureCause } from '../startup/structured-agent-session-failure-text'
 import type { StructuredAgentSessionChildEndCause } from './structured-agent-session-stop-cause'
 import type {

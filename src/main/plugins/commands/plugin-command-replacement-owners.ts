@@ -1,5 +1,5 @@
-import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
-import type { PluginLockfile } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
+import type { PluginLockfile } from '#shared/plugins/installation/plugin-install-lockfile'
 
 const LIVE = new Set(['running', 'idle', 'restarting'])
 // Conflicts already logged, so a list refresh does not repeat them.

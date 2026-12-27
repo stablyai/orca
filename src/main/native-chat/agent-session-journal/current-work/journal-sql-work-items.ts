@@ -1,4 +1,4 @@
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { isHistoricalProviderTimelineItem } from '../../agent-session-timeline/provider-timeline-history'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 

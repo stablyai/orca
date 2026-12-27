@@ -14,7 +14,7 @@ import { isTerminalChildState } from './antigravity-child-state'
 import type { AntigravityChildRoster } from './antigravity-child-roster'
 import type { DirectiveApplyContext, SwarmSyncState } from './antigravity-child-directive-handler'
 import { readSwarmMembersFile, type SwarmMemberSnapshot } from './antigravity-swarm-members'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export { readAntigravitySubagentKilled }
 export { createSubagentKillWatch, SubagentKillWatch } from './antigravity-subagent-kill-watch'

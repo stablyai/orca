@@ -2,12 +2,12 @@ import type {
   CodexAppServerConnection,
   CodexThreadSpawnSource
 } from '../../app-server/codex-app-server-connection-types'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalProducerLinkage
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { CodexHistoryHelper } from '../../history/journal-views/codex-history-helper-import'
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import { codexTurnLifecycleIdentity } from '../journal/codex-structured-journal-translation-turns'
