@@ -317,7 +317,13 @@
       "savedUnderAnotherPath": "此資料夾已作為專案 {{path}} 存在，暫時無法移到 {{distro}} 主機。請移除該專案，然後重新新增此資料夾以移動它。",
       "existingTitle": "新增到 {{distro}} 主機（建議）",
       "existingWhy": "{{distro}} 已作為主機執行，因此 Git、檔案和終端機將在 Linux 中原生執行，而不是透過 Windows 檔案共用。",
-      "existingAccept": "新增到主機"
+      "existingAccept": "新增到主機",
+      "foldersNotAdded_other": "未新增 {{count}} 個 WSL 資料夾",
+      "foldersNotAddedWhy": "請逐一新增它們。Orca 接著會為每個資料夾提供主機。",
+      "hostOnlyExistingTitle": "在 {{distro}} 主機上新增此資料夾",
+      "hostOnlyExistingWhy": "Orca 不再從 Windows 開啟 WSL 資料夾。",
+      "hostOnlyTitle": "將 {{distro}} 作為主機執行以新增此資料夾",
+      "hostOnlyWhy": "Orca 不再從 Windows 開啟 WSL 資料夾。在主機上，Git、檔案與終端機會在 Linux 中執行。"
     },
     "hiddenProjects": {
       "hidden": "已隱藏 {{name}}",
@@ -4563,6 +4569,7 @@
         "unknownMany": "無法上傳這些檔案。"
       },
       "dropSkipReason": {
+        "folder": "無法上傳資料夾。請改為附加其中的檔案。",
         "missing": "該檔案已不在原始路徑。",
         "symlink": "無法附加符號連結。",
         "permissionDenied": "沒有存取權限。",
@@ -24727,7 +24734,8 @@
         "orcaOrchestration": "把工作交給獨立的 Orca 工作者代理程式並取回結果：監督、任務 DAG、提問與回覆、決策關卡，以及跨代理程式、工作樹或分支的平行變更。不需回覆的交接請使用 `orca-cli`。"
       },
       "transcript": {
-        "imageFallback": "圖片"
+        "imageFallback": "圖片",
+        "viewedFile": "已檢視 {{name}}"
       },
       "commandMarker": {
         "ran": "已執行 {{command}}"
@@ -30145,6 +30153,7 @@
       "worktreeFolder": "此專案的新工作區設定為建立在 WSL 內。請先在此專案的設定中選擇 Windows 磁碟機上的資料夾。",
       "worktreeLinksUnreadable": "Orca 無法讀取此存放庫位於 {{path}} 的工作樹記錄，因此未進行轉換。請確認可以存取該資料夾，然後再試一次。"
     },
+    "wslWorktreesOnWindows": "Git for Windows 無法讀取這些由 WSL Git 連結的工作區：{{paths}}。請選擇「修復」讓它們指向 Windows 路徑。如果你仍使用 WSL 中的 Git，與專案位於相同磁碟機的工作區仍可繼續使用，但位於其他磁碟機的工作區則不行。之後 WSL Git 自身的工作樹清理可能會將它們移除。",
     "legacyDescription": "Orca 目前在 Windows 上為此專案執行 Git，但工作區指令仍在 {{distro}} 中執行。請為整個專案統一選擇一種 Git；終端機與代理程式仍留在 {{distro}} 中。",
     "useWslGit": "使用 WSL Git"
   },
@@ -30163,6 +30172,8 @@
     "project": {
       "title": "在 Windows 上執行 {{name}}",
       "why": "{{name}} 位於 Windows 磁碟機上，卻在 {{distro}} 中執行。Orca 將停止支援這種方式，請改為在 Windows 上執行（建議）。代理程式可能需要你在 Windows 上重新登入。",
+      "whyMixed": "Orca 已在 Windows 上為 {{name}} 執行 Git，但在 {{distro}} 中啟動其代理程式與終端機。Orca 將停止支援這種混合方式。請也改在 Windows 上執行（建議），或將專案複製到 {{distro}} 中以便留在那裡。你可能需要在 Windows 上重新登入代理程式。",
+      "ownTerminal": "你仍可自行開啟 {{distro}} 終端機。",
       "cloneOffer": "若要繼續在 {{distro}} 中工作，請改為將存放庫複製到其中。尚未提交的變更不會被複製。",
       "cloneLater": "若要繼續在 {{distro}} 中工作，請在設定中將其新增為 WSL 主機，然後把存放庫複製到那裡。尚未提交的變更不會被複製。",
       "review": "{{name}} 中新的終端機和代理程式將在 Windows 上啟動。分頁和工作區保持不變，但在 WSL 中開始的聊天無法在 Windows 上繼續。",
@@ -30173,7 +30184,10 @@
       "lineEndingsFailed": "Orca 無法在此存放庫中設定 core.autocrlf。",
       "otherDistro": "{{name}} 的一個工作區位於 {{otherDistro}} 中。無論你選擇哪一項，它的終端機仍會在 {{otherDistro}} 中啟動。",
       "wslFolder": "{{name}} 的一部分位於 {{distro}} 中，因此無法整體切換到 Windows。請將其 Windows 磁碟機上的存放庫複製到 {{distro}}，或先從專案中移除該 WSL 資料夾。",
-      "repairOneWay": "修復無法復原：之後這些工作區只能搭配 Git for Windows 使用。"
+      "repairOneWay": "修復無法復原：之後這些工作區只能搭配 Git for Windows 使用。",
+      "moveFirst": "這些工作區位於 {{distro}} 中。請先在專案設定中將它們移至 Windows：{{paths}}",
+      "openSettings": "開啟專案設定",
+      "movePaused": "這些工作區位於 {{distro}} 中，必須先移至 Windows。目前暫停將工作區移出 WSL：{{paths}}"
     }
   },
   "wslRuntimeRetired": {
@@ -30480,7 +30494,12 @@
       "recordsUnreadable": "Orca 無法讀取此存放庫位於 {{path}} 的工作樹記錄。請確認可以存取該資料夾，然後再次選擇「修復」。",
       "partial": "部分工作樹連結已修復，但以下連結尚未修復：{{paths}}。請再次選取「修復」。",
       "done": "已修復工作樹連結。",
-      "failed": "Orca 無法修復這些工作樹。未刪除任何內容。請使用 git worktree list 檢查後再試一次。"
+      "failed": "Orca 無法修復這些工作樹。未刪除任何內容。請使用 git worktree list 檢查後再試一次。",
+      "skipped": "修復未處理這些項目，因為它們位於 WSL 內：{{paths}}",
+      "skippedOnWindows": "修復未處理這些項目。它們位於 WSL 內，或位於 WSL 以另一個路徑掛載的磁碟機上：{{paths}}",
+      "doneExceptSome": "部分工作樹連結已修復",
+      "notRepairedUnreadable": "以下項目無法修復：{{list}}。若 Orca 無法存取某個資料夾，請連接其磁碟機或檢查其權限，然後再次選擇「修復」。",
+      "notRepaired": "以下項目無法修復：{{list}}。"
     },
     "title": "將專案移至 {{distro}} 主機",
     "loading": "正在檢查 {{distro}} 中的專案…",
@@ -30781,7 +30800,9 @@
       "folderDriveNoPathWhy": "Orca 不再透過 WSL 開啟 Windows 磁碟機上的資料夾，而這些資料夾沒有 Orca 可以開啟的 Windows 磁碟機路徑。你可以從 Orca 中移除這些資料夾工作區。你的檔案會保留在原處。",
       "wsl1CannotMove": "{{distro}} 使用 WSL 1，無法執行 Orca 主機。請先用 {{command}} 轉換，然後再次開啟此選單，查看如何在其主機上使用此專案，或將其從 Orca 中移除。",
       "cannotMoveWhy": "Orca 不再從 Windows 開啟 WSL 專案，而此專案目前無法移到 {{distro}} 主機。請查看原因和可行的做法，或將其從 Orca 中移除。你的檔案會保留在原處。",
-      "triesFailed": "最近幾次將專案移到 {{distro}} 主機的嘗試均未成功。"
+      "triesFailed": "最近幾次將專案移到 {{distro}} 主機的嘗試均未成功。",
+      "moveToDrive": "移至你的 Windows 磁碟機…",
+      "workspaceMoveInSettings": "Orca 不再從 Windows 開啟 WSL 內的資料夾。若要繼續使用此工作區，請在專案設定的「專案執行環境」中，將它移至你的 Windows 磁碟機。你也可以在 WSL 終端機中開啟該資料夾，或將它從 Orca 中移除（其檔案會留在 WSL）。"
     },
     "typingLock": {
       "title": "正在完成專案移動…",
@@ -36791,5 +36812,124 @@
   "resetUndo": {
     "message": "{{setting}} 已重設為預設值",
     "undo": "復原"
+  },
+  "wslDriveWorktreeMove": {
+    "filesAndMore": "{{names}} 以及另外 {{more}} 個",
+    "card": {
+      "text": "此專案有 {{count}} 個工作區位於 {{distro}} 中，Git for Windows 無法在那裡使用它們。Orca 可以在你的 Windows 磁碟機上重新建立它們，並將此專案切換到 Git for Windows。舊資料夾會留在磁碟上；Orca 不會刪除其中的任何內容。",
+      "togetherOnly": "它們必須一起移動，而下列工作區尚無法移動：",
+      "move": "移至 Windows…",
+      "checkAgain": "重新檢查",
+      "distroStopped": "{{distro}} 未執行，因此 Orca 無法檢查此專案在其內的工作區。",
+      "distroUnknown": "Orca 無法判斷 {{distro}} 是否正在執行，因此未檢查此專案在其內的工作區。",
+      "recordsUnreadable": "Orca 無法讀取此存放庫的工作樹記錄，因此無法移動任何項目。",
+      "text_other": "此專案有 {{count}} 個工作區位於 {{distro}} 中，Git for Windows 無法在那裡使用它們。Orca 可以在你的 Windows 磁碟機上重新建立它們，並將此專案切換到 Git for Windows。舊資料夾會留在磁碟上；Orca 不會刪除其中的任何內容。",
+      "notYet": "尚無法移動：",
+      "gitTooOld": "此專案在 WSL 發行版中有工作區。若要將它們移到你的 Windows 磁碟機，Orca 需要 Git for Windows 2.33 或更新版本，而這台電腦目前為 {{version}}。請更新 Git for Windows，然後重新檢查。",
+      "onWindowsGit_other": "此專案有 {{count}} 個工作區位於 {{distro}} 中，Git for Windows 無法在那裡使用它們。Orca 可以在你的 Windows 磁碟機上重新建立它們。舊資料夾會留在磁碟上；Orca 不會刪除其中的任何內容。",
+      "driveBlocked": "Git for Windows 尚無法接管你 Windows 磁碟機上的這些工作區，因此無法移動任何項目：",
+      "onDrive": "這些工作區已經位於你的 Windows 磁碟機上。移動時會切換到 Git for Windows：{{paths}}"
+    },
+    "failed": "Orca 無法移動這些工作區。",
+    "confirm": {
+      "title": "要將 {{count}} 個工作區移至 Windows 嗎？",
+      "what": "Orca 會在新資料夾中重新建立這些工作區、將此專案切換到 Git for Windows，然後重新啟動。",
+      "noBranch": "沒有分支，位於 {{commit}}",
+      "from": "從：{{path}}",
+      "to": "到：{{path}}",
+      "ignoredFiles": "這些被忽略的檔案不會被複製，只存在於舊資料夾中：",
+      "together": "它們會一起移動：如果其中一個無法重新建立，全部都會回到原本的資料夾，且專案會留在 WSL Git。",
+      "oldFolders": "舊資料夾會留在 {{distro}} 中，Orca 不會刪除其中的任何內容。接著只會在新資料夾中檢出這些分支。",
+      "terminals": "這些工作區中的終端機會關閉，其中正在執行的任何項目都會停止。它們的分頁會在新資料夾中重新開啟。",
+      "wslGit": "WSL 終端機中的 Git 無法使用新資料夾。",
+      "nested": "這些檢出位於舊資料夾內，並會留在那裡：{{paths}}",
+      "closedChats": "{{count}} 個已關閉的聊天會保留在歷史記錄中，但你可能無法在新資料夾中繼續它們：{{names}}",
+      "chatsUnreadable": "Orca 無法讀取所有已儲存的聊天。已關閉的聊天會保留在歷史記錄中，但你可能無法在新資料夾中繼續它們。",
+      "unsettled": "Git 在中途停止。Orca 會重新啟動，接著完成移動或將所有工作區放回原位。",
+      "move": "移動並重新啟動",
+      "moving": "正在移動…",
+      "restarting": "正在重新啟動…",
+      "title_other": "要將 {{count}} 個工作區移至 Windows 嗎？",
+      "closedChats_other": "{{count}} 個已關閉的聊天會保留在歷史記錄中，但你可能無法在新資料夾中繼續它們：{{names}}",
+      "whatOnWindowsGit": "Orca 會在新資料夾中重新建立這些工作區，然後重新啟動。",
+      "togetherOnWindowsGit": "它們會一起移動：如果其中一個無法重新建立，全部都會回到原本的資料夾。",
+      "onDrive": "這些工作區會留在原位並切換到 Git for Windows：{{paths}}。WSL 終端機中的 Git 只會在與專案位於相同磁碟機的工作區中繼續運作。"
+    },
+    "notice": {
+      "copied": "已複製路徑",
+      "copyFailed": "無法複製路徑",
+      "moved": "{{count}} 個工作區現在位於你的 Windows 磁碟機上，且此專案使用 Git for Windows。",
+      "oldFolders": "舊資料夾仍在 {{distro}} 中。現在只會在新資料夾中檢出這些分支。",
+      "ignoredFilesEnv": "部分被忽略的檔案只存在於舊資料夾中。請複製你需要的檔案，例如 .env。",
+      "ignoredFiles": "部分被忽略的檔案只存在於舊資料夾中。請複製你需要的檔案。",
+      "onlyThere": "僅存在於舊資料夾：",
+      "copyOldPath": "複製舊路徑",
+      "dismiss": "關閉",
+      "moved_other": "{{count}} 個工作區現在位於你的 Windows 磁碟機上，且此專案使用 Git for Windows。"
+    },
+    "blocker": {
+      "uncommittedChanges": "尚有未提交的變更。請先提交或儲藏。",
+      "operationInProgress": "正在進行 {{operation}}。請先完成或取消。",
+      "hiddenChanges": "Git 已設定為忽略對 {{path}} 的變更，因此 Orca 無法判斷它是否已變更。",
+      "unsavedCommits": "其最新提交不在任何分支上。請先為它建立分支。",
+      "noCommit": "尚無提交。",
+      "locked": "已使用 git worktree lock 鎖定。請先解除鎖定。",
+      "worktreeInside": "另一個工作區位於其資料夾內：{{path}}。",
+      "folderMissing": "其資料夾已不存在。",
+      "folderUnreadable": "Orca 無法讀取其資料夾。",
+      "otherRepo": "其資料夾屬於另一個存放庫。",
+      "submodules": "使用子模組，Orca 目前無法移動。請移除此工作區以繼續。",
+      "lfs": "使用 Git LFS，Orca 目前無法移動。請移除此工作區以繼續。",
+      "contentFilter": "使用 Git 內容篩選器，Orca 目前無法移動。請移除此工作區以繼續。",
+      "sparseCheckout": "使用稀疏檢出，Orca 目前無法移動。請移除此工作區以繼續。",
+      "worktreeConfig": "擁有自己的 Git 設定，Orca 目前無法移動。請移除此工作區以繼續。",
+      "nameNotAllowed": "Windows 不允許此檔案名稱：{{path}}。",
+      "namesDifferByCase": "Windows 無法同時保留 {{first}} 和 {{second}}：兩者只有大小寫不同。",
+      "symlinks": "Git for Windows 無法在這台電腦上建立符號連結：{{path}}。",
+      "executableFile": "{{path}} 被標記為可執行檔。Windows 無法保留此屬性，因此 Git 會將其顯示為已變更。若仍要移動，請關閉此存放庫的 core.fileMode，然後重新檢查。",
+      "pathTooLong": "新路徑對 Windows 來說太長：{{path}}。",
+      "targetNotOnDrive": "此專案的新工作區不會建立於 Windows 磁碟機上。請先在專案設定中變更資料夾。",
+      "noFreeFolder": "Orca 找不到可用的資料夾名稱。",
+      "checkFailed": "Orca 無法完成檢查。"
+    },
+    "closeChatsFirst": "請先關閉這些聊天：{{names}}。",
+    "untitledChat": "未命名聊天",
+    "result": {
+      "changed": "檢查後有項目變更，因此未移動任何內容。",
+      "agentOpen": "這些工作區中有一個代理程式正在執行或休眠。請先關閉它。",
+      "pauseFailed": "Orca 無法關閉終端機，因此未移動任何內容。",
+      "savedDataConflict": "Orca 為 {{path}} 的新舊資料夾儲存了不同的資料，因此未移動任何內容。",
+      "movePending": "先前的移動會在 Orca 重新啟動時完成。",
+      "gitTooOld": "此 Git for Windows 版本太舊，無法移動工作區。請更新至 2.33 或更新版本。",
+      "incomplete": "Git 已重新建立 {{path}}，但其檔案與提交不同。",
+      "gitRefused": "Git 無法重新建立 {{path}}。Git 訊息：{{detail}}",
+      "changedOne": "{{path}} 在檢查後已變更。",
+      "nothingMoved": "未移動任何內容。",
+      "wentBack": "未移動任何工作區；專案會留在 WSL Git。",
+      "closeChatsIn": "請先關閉 {{folders}} 中的這些聊天：{{names}}。",
+      "agentOpenIn": "{{folders}} 中有代理程式正在執行或休眠。請先關閉它。",
+      "noneMoved": "未移動任何工作區。"
+    },
+    "left": {
+      "branch": "Orca 已撤銷移動，但因為有資料夾在此期間被變更，無法將 {{branch}} 還原到 {{path}}。專案會留在 WSL Git。",
+      "noBranch": "因為有資料夾在此期間被變更，Orca 無法完整撤銷 {{path}} 的移動。專案會留在 WSL Git。",
+      "newFolder": "新資料夾仍在：{{path}}。若要移除它，請先在其中提交或複製你需要的內容，然後使用 Git for Windows 執行「git worktree remove」。",
+      "newFolderGone": "{{path}} 已沒有留存的新資料夾。",
+      "switchBack": "若要在舊資料夾中繼續使用 {{branch}}，請在沒有其他資料夾使用它時，於該處執行「git switch {{branch}}」。",
+      "branchOnWindowsGit": "Orca 已撤銷移動，但因為有資料夾在此期間被變更，無法將 {{branch}} 還原到 {{path}}。",
+      "noBranchOnWindowsGit": "因為有資料夾在此期間被變更，Orca 無法完整撤銷 {{path}} 的移動。"
+    },
+    "first": {
+      "distroMissing": "Orca 找不到 {{distro}}，因此無法移動這些工作區：{{paths}}。請讓 {{distro}} 再次可用。如果它已永久移除，請在上方將「專案執行環境」設為 Windows。",
+      "paused": "目前暫停將工作區移出 WSL。未變更任何內容：{{paths}}",
+      "text": "這些工作區位於 {{distro}} 中，Git for Windows 無法在那裡使用它們：{{paths}}",
+      "check": "檢查是否可以移動"
+    },
+    "unknown": {
+      "folder": "此專案的新工作區設定為建立在 WSL 內。請先在「工作樹位置」下選擇 Windows 磁碟機上的資料夾。",
+      "gitMissing": "尚未安裝 Git for Windows。請從 git-scm.com 安裝，然後重新檢查。",
+      "recordsUnreadable": "Orca 無法讀取此存放庫位於 {{path}} 的工作樹記錄。請確認可以存取該資料夾，然後重新檢查。",
+      "failed": "Orca 無法檢查此專案是否有位於 WSL 內的工作區。"
+    }
   }
 }
