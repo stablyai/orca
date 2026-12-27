@@ -20,9 +20,11 @@ export async function runWslListProbe(
   probe: WslProbe,
   startAllowanceMs?: number
 ): Promise<ProcessResult> {
+  const askedAt = performance.now()
   const result = await (runList ? runList(probe, startAllowanceMs) : runProcess(probe))
-  // It can still exit 0 after its deadline, with a list too old to trust.
-  if (result.timedOut) {
+  const maxAgeMs = startAllowanceMs === undefined ? Infinity : startAllowanceMs + probe.timeoutMs
+  // Exit 0 can come after the deadline, or before a blocked thread's timer notices it: too old to trust.
+  if (result.timedOut || performance.now() - askedAt > maxAgeMs) {
     throw new Error('wsl.exe timed out')
   }
   return result
