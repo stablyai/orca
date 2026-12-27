@@ -54,7 +54,11 @@ export function useNativeChatQuietTurnLeave({
       // Always a new Map, even if the key is still fading from an earlier settlement: the new
       // identity restarts the leave timer below. This can't loop, since a turn is only watched
       // while it isn't quiet, so each write needs a real not-quiet to quiet transition.
-      setLeaving((turns) => new Map(turns).set(last.key, last.line))
+      setLeaving((turns) => {
+        const next = new Map(turns)
+        // Reduced motion may have just turned on: a new Map alone redraws without the turn.
+        return reduceMotion ? next : next.set(last.key, last.line)
+      })
     }
     // Why: never watch a turn that is already quiet. The chat can still read working over a turn
     // that just settled quiet; re-arming on it would mark it leaving again on every rebuild, and

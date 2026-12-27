@@ -222,6 +222,8 @@ export function nativeChatBotChatFolds(
   let last: NativeChatMessageSlot | undefined
   let lastAt = 0
   let crossed = false
+  // Mail a request card shows only stood here for its bar, unless a card then moves up to it.
+  let covered: { at: number; slot: NativeChatMessageSlot } | undefined
   let run: { at: number; slot: NativeChatMessageSlot }[] | undefined
   const settleRun = (): void => {
     if (!run) {
@@ -249,6 +251,16 @@ export function nativeChatBotChatFolds(
     const bar = message?.leaving === 'bar'
     if (message?.leaving === 'row' || (bar && !message?.drawsMessage)) {
       crossed = true
+      // Its card moves up to the last row that stays, which then folds with nothing.
+      if (timedAnchors.has(message.message.id)) {
+        if (covered) {
+          result[covered.at] = covered.slot
+        } else if (run?.at(-1)?.at === lastAt) {
+          run.pop()
+        }
+        settleRun()
+        last = covered = undefined
+      }
       return
     }
     if (update && message && last && (crossed || bar)) {
@@ -259,6 +271,7 @@ export function nativeChatBotChatFolds(
     }
     last = update ? message : undefined
     lastAt = at
+    covered = undefined
     crossed = bar
   }
   const flush = (): void => {
@@ -288,9 +301,12 @@ export function nativeChatBotChatFolds(
     }
     flush()
     if (!unfoldBotUpdates && fadesToUpdate(slot, workers, timedAnchors, resolvedAskMessageIds)) {
-      // Mail a request card shows only stood here for its bar.
-      const covered = isHiddenBotRequestMail(slot.message, foldedRequestMail)
-      draw(covered ? { ...slot, leaving: 'row' } : slot, true)
+      if (isHiddenBotRequestMail(slot.message, foldedRequestMail)) {
+        covered = { at: result.length, slot }
+        draw({ ...slot, leaving: 'row' }, true)
+      } else {
+        draw(slot, true)
+      }
     } else {
       draw(slot, false)
     }
