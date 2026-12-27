@@ -17,6 +17,7 @@ import {
 } from './worktree-include-copy-budget'
 import { getSafeRelativePath } from '../../git/worktrees/content-paths/worktree-symlink-detection'
 import { copyPath } from '../../../shared/copy-path'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 import { realpathAcrossWslDriveMount } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { resolveContainedTargetParent } from './worktree-target-containment'
 
@@ -363,7 +364,7 @@ export async function removeWorktreeLinkedPaths(
         await unlink(target)
       }
     } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+      if (!isFileMissing(error)) {
         console.error(`[worktree-symlinks] Failed to remove "${safePath.rel}" (${target}):`, error)
       }
     }

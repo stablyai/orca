@@ -1,6 +1,7 @@
 import { constants as fsConstants } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { hasErrorCode } from '../../../../shared/errors/errno-code'
 import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
 import { resolveWorktreeIncludePaths } from '../../../git/worktrees/content-paths/worktree-include-file'
 import { formatWorktreeIncludeCopyWarning } from '../../../workspaces/linked-paths/worktree-include-copy-budget'
@@ -105,7 +106,7 @@ export async function copyWorktreeIncludedFiles(
       await fs.copyFile(realSrc, dstCandidate, fsConstants.COPYFILE_EXCL)
       copied.push(normalized)
     } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
+      if (!hasErrorCode(error, 'EEXIST')) {
         throw error
       }
     }

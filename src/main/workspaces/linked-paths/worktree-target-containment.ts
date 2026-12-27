@@ -1,14 +1,11 @@
 import { lstat, mkdir, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { hasErrorCode, isFileMissing } from '../../../shared/errors/errno-code'
 import { isDescendantOrEqualAsync } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   realpathAcrossWslDriveMount,
   windowsFsPath
 } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
-
-function isErrorCode(error: unknown, code: string): boolean {
-  return error instanceof Error && 'code' in error && error.code === code
-}
 
 async function isCanonicalDirectoryContained(
   candidatePath: string,
@@ -56,7 +53,7 @@ export async function resolveContainedTargetParent(
     try {
       entryStat = await lstat(windowsFsPath(current))
     } catch (error) {
-      if (isErrorCode(error, 'ENOENT')) {
+      if (isFileMissing(error)) {
         missingStartIndex = index
         break
       }
@@ -90,7 +87,7 @@ export async function resolveContainedTargetParent(
     try {
       await mkdir(windowsFsPath(next))
     } catch (error) {
-      if (!isErrorCode(error, 'EEXIST')) {
+      if (!hasErrorCode(error, 'EEXIST')) {
         return null
       }
     }
