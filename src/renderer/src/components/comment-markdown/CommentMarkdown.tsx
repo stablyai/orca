@@ -55,7 +55,7 @@ import {
   type GitHubRepoReference,
   type IssueReferenceTarget
 } from '../../../../shared/github/markdown/github-reference-links'
-import type { ProjectSlug } from '#shared/new-workspace/gitlab-links'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 
 type MarkdownPlugins = NonNullable<MarkdownOptions['rehypePlugins']>
 type RemarkPlugins = NonNullable<MarkdownOptions['remarkPlugins']>
@@ -133,7 +133,7 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   variant?: 'compact' | 'document'
   githubRepo?: GitHubRepoReference | null
   /** Bare `#N` resolves here when no `githubRepo` is set. */
-  gitlabProject?: ProjectSlug | null
+  gitlabProject?: GitLabProjectRef | null
   linkQualifiedGitHubReferences?: boolean
   onLinkClick?: CommentMarkdownLinkClickHandler
   allowFileUriLinks?: boolean

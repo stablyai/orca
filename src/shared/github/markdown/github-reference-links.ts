@@ -1,4 +1,5 @@
-import { buildGitLabIssueUrl, type ProjectSlug } from '../../new-workspace/gitlab-links'
+import { buildGitLabIssueUrl } from '../../gitlab/gitlab-issue-url'
+import type { GitLabProjectRef } from '../../gitlab/gitlab-types'
 import { githubHostFromIdentityKey } from '../repositories/repository-identity-key'
 
 export type GitHubRepoReference = {
@@ -9,7 +10,7 @@ export type GitHubRepoReference = {
 }
 
 /** Where a bare `#123` resolves. GitHub repos are two segments; GitLab project paths nest. */
-export type IssueReferenceTarget = GitHubRepoReference | ProjectSlug
+export type IssueReferenceTarget = GitHubRepoReference | GitLabProjectRef
 
 type MarkdownNode = {
   type: string
@@ -195,7 +196,7 @@ function isAttachmentNumber(value: string, index: number): boolean {
 }
 
 function createGitLabReferenceLink(
-  project: ProjectSlug,
+  project: GitLabProjectRef,
   label: string,
   qualified: boolean,
   number: string
