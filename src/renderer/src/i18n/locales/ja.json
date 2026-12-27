@@ -63,7 +63,7 @@
     },
     "sidebarProjectDividers": {
       "title": "プロジェクト間に線を表示",
-      "description": "サイドバーのプロジェクトを細い線で区切ります。",
+      "description": "プロジェクト別にグループ化しているとき、サイドバーのプロジェクトを細い線で区切ります。",
       "divider": "区切り線",
       "separator": "セパレーター"
     },

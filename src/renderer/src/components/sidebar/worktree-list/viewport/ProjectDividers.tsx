@@ -3,32 +3,10 @@ import type { VirtualItem } from '@tanstack/react-virtual'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { WorktreeGroupBy } from '#shared/sidebar-list/row-types'
 import type { RenderRow } from '../listing/render-row'
+import { getProjectDividerRowIndexes } from './project-divider-rows'
 import { getVirtualRowTransform } from './virtual-rows'
 
 const NO_DIVIDERS: ReadonlySet<number> = new Set()
-
-/** Rows that start a project, or a project group, after an earlier one in the same section. */
-function getProjectDividerRowIndexes(rows: readonly RenderRow[]): ReadonlySet<number> {
-  const indexes = new Set<number>()
-  let previous: { depth: number; label?: string } | null = null
-  rows.forEach((row, index) => {
-    if (row.type === 'host-header' || (row.type === 'header' && row.icon.kind !== 'project')) {
-      previous = null
-      return
-    }
-    if (row.type !== 'header' && row.type !== 'project-window-marker') {
-      return
-    }
-    const depth = row.projectGroupDepth ?? 0
-    // A project open in other windows on some hosts lists those markers under its own header.
-    const continuesProject = row.type === 'project-window-marker' && row.label === previous?.label
-    if (previous && depth <= previous.depth && !continuesProject) {
-      indexes.add(index)
-    }
-    previous = { depth, label: row.label }
-  })
-  return indexes
-}
 
 /** Drawn over the row boundary, outside the rows, so measured heights and sticky headers stay as they are. */
 export function ProjectDividers({

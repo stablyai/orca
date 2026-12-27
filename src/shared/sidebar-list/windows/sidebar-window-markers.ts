@@ -154,6 +154,7 @@ function applyRepoModeMarkers(
             ctx.buildProjectMarkerRow(entry, {
               repo: hostRepo,
               label: row.label,
+              projectKey: row.key,
               projectGroupDepth: row.projectGroupDepth,
               hostContextLabel:
                 headerHosts.length > 1 ? args.hostLabelById?.get(entry.claim.hostId) : undefined

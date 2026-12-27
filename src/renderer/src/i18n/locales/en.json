@@ -1207,7 +1207,7 @@
     },
     "sidebarProjectDividers": {
       "title": "Show lines between projects",
-      "description": "Separate projects in the sidebar with a thin line.",
+      "description": "Separate projects in the sidebar with a thin line when grouped by project.",
       "divider": "divider",
       "separator": "separator"
     },

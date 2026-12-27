@@ -153,6 +153,8 @@ export type ProjectWindowMarkerRow = {
   repoId: string
   repo: Repo | undefined
   label: string
+  /** Key of the project header this marker stands in for; repo ids differ per host and labels can repeat. */
+  projectKey?: string
   projectGroupDepth?: number
   hostContextLabel?: string
   /** Visible member workspaces owned by this project window (post-filter, for aggregate status). */

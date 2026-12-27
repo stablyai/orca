@@ -1193,7 +1193,7 @@
     },
     "sidebarProjectDividers": {
       "title": "Linien zwischen Projekten anzeigen",
-      "description": "Projekte in der Seitenleiste durch eine dünne Linie trennen.",
+      "description": "Projekte in der Seitenleiste durch eine dünne Linie trennen, wenn nach Projekt gruppiert wird.",
       "divider": "Trennlinie",
       "separator": "Trenner"
     },

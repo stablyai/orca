@@ -4611,7 +4611,7 @@
     },
     "sidebarProjectDividers": {
       "title": "Mostrar Linhas Entre Projetos",
-      "description": "Separa os projetos na barra lateral com uma linha fina.",
+      "description": "Separa os projetos na barra lateral com uma linha fina ao agrupar por projeto.",
       "divider": "divisor",
       "separator": "separador"
     }

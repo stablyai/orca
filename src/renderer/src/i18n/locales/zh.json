@@ -91,7 +91,7 @@
     },
     "sidebarProjectDividers": {
       "title": "在项目之间显示分隔线",
-      "description": "用细线分隔侧边栏中的项目",
+      "description": "按项目分组时，用细线分隔侧边栏中的项目",
       "divider": "分隔线",
       "separator": "分隔符"
     },

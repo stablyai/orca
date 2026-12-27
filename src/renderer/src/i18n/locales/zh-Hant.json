@@ -1193,7 +1193,7 @@
     },
     "sidebarProjectDividers": {
       "title": "在專案之間顯示分隔線",
-      "description": "以細線分隔側邊欄中的專案。",
+      "description": "依專案分組時，以細線分隔側邊欄中的專案。",
       "divider": "分隔線",
       "separator": "分隔符號"
     },

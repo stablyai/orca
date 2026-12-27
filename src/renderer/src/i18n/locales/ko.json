@@ -2445,7 +2445,7 @@
     },
     "sidebarProjectDividers": {
       "title": "프로젝트 사이에 선 표시",
-      "description": "사이드바의 프로젝트를 가는 선으로 구분합니다.",
+      "description": "프로젝트별로 그룹화할 때 사이드바의 프로젝트를 가는 선으로 구분합니다.",
       "divider": "구분선",
       "separator": "구분 기호"
     }

@@ -3535,7 +3535,7 @@
     },
     "sidebarProjectDividers": {
       "title": "Projeler Arasında Çizgi Göster",
-      "description": "Kenar çubuğundaki projeleri ince bir çizgiyle ayırır.",
+      "description": "Projeye göre gruplandığında kenar çubuğundaki projeleri ince bir çizgiyle ayırır.",
       "divider": "ayırıcı çizgi",
       "separator": "ayırıcı"
     }

@@ -106,7 +106,7 @@ export const getSidebarProjectDividersEntry = createLocalizedCatalog((): Setting
   title: translate('settings.sidebarProjectDividers.title', 'Show lines between projects'),
   description: translate(
     'settings.sidebarProjectDividers.description',
-    'Separate projects in the sidebar with a thin line.'
+    'Separate projects in the sidebar with a thin line when grouped by project.'
   ),
   keywords: searchKeywords([
     ['dashboard.sidebar.projects', 'Projects'],
