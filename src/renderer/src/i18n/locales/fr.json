@@ -15905,6 +15905,7 @@
           "reassurance": "S’exécute sur {{host}}, accessible via votre propre connexion SSH. Votre code et vos fichiers restent où ils sont. Seule la liste des projets, onglets et terminaux d’Orca passe sur {{host}}.",
           "launchSessionEnded": "Les terminaux de ce Mac ont peut-être perdu l’accès au réseau local, car la session SSH qui a démarré le serveur Orca de cet hôte s’est terminée. Redémarrez le serveur Orca pour le rétablir.",
           "behindRolledBack": "Exécute une version du serveur Orca plus ancienne que cette app ; la dernière mise à jour a été annulée. Utilisez Mettre à jour le serveur pour réessayer.",
+          "behindStartFailed": "Exécute une version du serveur Orca plus ancienne que cette app ; la nouvelle n’a pas pu démarrer à deux reprises. Utilisez Mettre à jour le serveur pour réessayer.",
           "behindNoTemplate": "Exécute une version du serveur Orca que cette app ne peut pas mettre à jour ; cette version d’Orca n’inclut pas de serveur pour cet hôte.",
           "behindMigrating": "Exécute le serveur Orca, qui se mettra à jour une fois le déplacement de ses projets terminé.",
           "behindCheckFailed": "Exécute le serveur Orca ; Orca n’a pas pu vérifier s’il est en retard sur cette app.",
@@ -28045,7 +28046,9 @@
       "waitingTitle": "Du texte non enregistré de {{project}} attend {{host}}",
       "opensWhenBack": "Il s’ouvrira automatiquement dès que {{host}} sera de nouveau disponible.",
       "openHere": "Ouvrir ici",
-      "openHereFailed": "Certains fichiers n’ont pas pu être ouverts ici. Le texte est conservé."
+      "openHereFailed": "Certains fichiers n’ont pas pu être ouverts ici. Le texte est conservé.",
+      "keptTitle": "{{workspace}} n’est pas listé pour le moment",
+      "keptUntilListed": "Votre texte non enregistré dans {{files}} est conservé et reviendra lorsqu’il sera de nouveau listé."
     },
     "richMarkdown": {
       "tooLarge": "Le fichier est plus volumineux que la limite de modification enrichie {{limit}}. Afficher le mode source à la place.",

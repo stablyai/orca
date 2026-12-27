@@ -17,6 +17,7 @@ export type ForegroundTerminalOutputTarget = {
     }
   }
   rows?: number
+  cols?: number
   _core?: {
     refresh?(start: number, end: number, sync?: boolean): void
   }
@@ -39,6 +40,8 @@ const pendingViewportSettleRefreshByTerminal = new WeakMap<
 >()
 
 type ViewportSnapshot = {
+  rows: number | undefined
+  cols: number | undefined
   type: string | null
   cursorY: number | null
   baseY: number | null
@@ -82,11 +85,32 @@ function refreshVisibleRows(
 function captureViewportSnapshot(terminal: ForegroundTerminalOutputTarget): ViewportSnapshot {
   const active = terminal.buffer?.active
   return {
+    rows: terminal.rows,
+    cols: terminal.cols,
     type: typeof active?.type === 'string' ? active.type : null,
     cursorY: typeof active?.cursorY === 'number' ? active.cursorY : null,
     baseY: typeof active?.baseY === 'number' ? active.baseY : null,
     viewportY: typeof active?.viewportY === 'number' ? active.viewportY : null
   }
+}
+
+function staysInScrollback(before: ViewportSnapshot, after: ViewportSnapshot): boolean {
+  const { rows, cols, viewportY, baseY } = before
+  if (!rows || !cols || viewportY === null || baseY === null) {
+    return false
+  }
+  // At row zero, trimming scrollback can replace visible lines without moving viewportY.
+  return (
+    before.type === 'normal' &&
+    after.type === 'normal' &&
+    rows === after.rows &&
+    cols === after.cols &&
+    viewportY > 0 &&
+    viewportY === after.viewportY &&
+    viewportY + rows <= baseY &&
+    after.baseY !== null &&
+    after.baseY >= baseY
+  )
 }
 
 function viewportChangedDuringWrite(
@@ -167,9 +191,18 @@ function settleForegroundRender(
   options: ForegroundTerminalWriteOptions
 ): void {
   const afterWriteViewport = captureViewportSnapshot(terminal)
+  const synchronous = options.shouldRefreshViewportSynchronously?.() ?? true
+  if (
+    !synchronous &&
+    !options.followupViewportRefresh &&
+    !options.shouldReleaseRenderPause &&
+    staysInScrollback(beforeWriteViewport, afterWriteViewport)
+  ) {
+    return
+  }
   refreshVisibleRows(
     terminal,
-    options.shouldRefreshViewportSynchronously?.() ?? true,
+    synchronous,
     options.shouldReleaseRenderPause,
     repairRowSpan(terminal, beforeWriteViewport, afterWriteViewport)
   )
