@@ -50,6 +50,7 @@ export type AgentCatalogRowProps = {
   defaultArgs: string
   defaultEnv: Record<string, string>
   isDetected: boolean
+  chatOnly?: boolean
   isEnabled: boolean
   cmdOverride: string | undefined
   argsOverride: string
@@ -91,6 +92,7 @@ export function AgentCatalogRow({
   defaultArgs,
   defaultEnv,
   isDetected,
+  chatOnly,
   isEnabled,
   cmdOverride,
   argsOverride,
@@ -122,13 +124,29 @@ export function AgentCatalogRow({
   const chatCommand =
     opensAs?.value === 'chat' ? acpChatCommandIgnoringTerminal(agentId) : undefined
   const command = chatCommand ?? [cmdOverride || defaultCmd, launchArgs].filter(Boolean).join(' ')
-  const chatCommandNote = chatCommand
-    ? t(
-        'settings.agents.chatCommandTerminalOnly',
-        'Command only affects {{agent}} in the CLI. Chats start {{agent}} with {{command}}.',
-        { agent: label, command: chatCommand }
-      )
-    : undefined
+  const dshSetup = agentId === 'dsh' && !isDetected
+  const dimmed = !isDetected && !opensAs?.cliMissing
+  let commandNote =
+    chatCommand && !dshSetup
+      ? t(
+          'settings.agents.chatCommandTerminalOnly',
+          'Command only affects {{agent}} in the CLI. Chats start {{agent}} with {{command}}.',
+          { agent: label, command: chatCommand }
+        )
+      : undefined
+  if (dshSetup && cmdOpen) {
+    const cli = t(
+      'settings.agents.dshCliSetup',
+      'CLI also needs dsh-tui or dst here. Command only affects CLI. Refresh after setup.'
+    )
+    const chat = chatOnly
+      ? ''
+      : t(
+          'settings.agents.dshChatSetup',
+          'Chat needs dsh on the selected host (local, WSL or remote). A Windows shortcut alone may not register dsh. In Desktop, choose Manage dsh Command… → Install or Repair. After moving the app, choose Install from its new location.'
+        )
+    commandNote = chat ? `${chat} ${cli}` : cli
+  }
   const commandInput = (
     <AgentCommandOverrideInput
       key={cmdOverride ?? defaultCmd}
@@ -137,21 +155,21 @@ export function AgentCatalogRow({
       onSaveOverride={onSaveOverride}
       undoField={`${agentId}:command`}
       disabled={isDetected && chatCommand !== undefined}
-      note={chatCommandNote}
+      note={commandNote}
     />
   )
   return (
     <div
       ref={rowRef}
       data-agent-opens-as={opensAs ? '' : undefined}
-      className={cn(
-        '@container/agent-row py-3',
-        !isDetected && !opensAs?.cliMissing && 'opacity-70'
-      )}
+      className={cn('@container/agent-row py-3', dimmed && !dshSetup && 'opacity-70')}
     >
       {/* Clicking the row's empty space expands it; its controls and the name button handle their own clicks. */}
       <div
-        className="-mx-2 flex cursor-pointer flex-wrap items-center gap-3 rounded-md px-2 py-1 transition-colors hover:bg-accent"
+        className={cn(
+          '-mx-2 flex cursor-pointer flex-wrap items-center gap-3 rounded-md px-2 py-1 transition-colors hover:bg-accent',
+          dimmed && dshSetup && 'opacity-70'
+        )}
         onClick={(event) => {
           const target = event.target
           // React bubbles clicks from the portaled menu here too; only the row's own empty space toggles.
@@ -324,7 +342,8 @@ export function AgentCatalogRow({
             />
           )}
           {!isDetected && launchChoiceEditor?.(permissionRef)}
-          {!isDetected && (
+          {dshSetup && commandInput}
+          {!isDetected && !dshSetup && (
             <div>
               {commandInput}
               <p className="mt-2 text-2xs text-muted-foreground">

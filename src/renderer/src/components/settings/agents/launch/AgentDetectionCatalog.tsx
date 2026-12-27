@@ -78,8 +78,8 @@ export function AgentDetectionCatalog({
         <div className="flex items-center justify-between gap-3 rounded-md border border-dashed border-border/50 px-3 py-3 text-sm text-muted-foreground">
           <span>
             {t(
-              'auto.components.settings.AgentsPane.noAgentsDetected',
-              'No agents detected. If one is installed, the probe may have timed out.'
+              'settings.agents.setupHelp',
+              'No agents detected yet. Expand an agent below for setup help, then refresh.'
             )}
           </span>
           <RefreshButton isRefreshing={isRefreshing} onRefresh={onRefresh} />
