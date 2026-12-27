@@ -186,6 +186,7 @@ it('names a quota-stopped workflow run until it is resumed or the chat succeeds'
       says({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } }, true)
     const launch = (id: string, resumeFromRunId?: string) => {
       const tool = `toolu_${id}`
+      const runId = resumeFromRunId ?? `wf_${id}`
       const task = { type: 'system', task_id: id, tool_use_id: tool }
       says({
         type: 'assistant',
@@ -215,7 +216,7 @@ it('names a quota-stopped workflow run until it is resumed or the chat succeeds'
             {
               type: 'tool_result',
               tool_use_id: tool,
-              content: `Workflow launched in background. Task ID: ${id}\nRun ID: wf_${id}\nTo resume after editing the script, with the same args if this run had any: Workflow({scriptPath: "/w/${id}.js", resumeFromRunId: "wf_${id}"}) — agent() calls return cached results.`
+              content: `Workflow launched in background. Task ID: ${id}\nRun ID: ${runId}\nTo resume after editing the script, with the same args if this run had any: Workflow({scriptPath: "/w/${id}.js", resumeFromRunId: "${runId}"}) — agent() calls return cached results.`
             }
           ]
         }
@@ -260,7 +261,7 @@ it('names a quota-stopped workflow run until it is resumed or the chat succeeds'
 
     ask('resume the audit')
     limited(launch('two', 'wf_one'))
-    expect(await continuedRuns()).toEqual(['wf_two'])
+    expect(await continuedRuns()).toEqual(['wf_one'])
 
     ask('leave the audit')
     says({ type: 'result', subtype: 'success', is_error: false, result: 'fine' })

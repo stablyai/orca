@@ -100,21 +100,23 @@ export function readJournalDomainUsageLimitedWorkflows(
   if (!pending.length) {
     return []
   }
-  const resumed = new Set(
+  // A resume keeps its run ID, so it answers only the rows before it.
+  const lastResumes = new Map(
     scope.db
-      .prepare(`SELECT json_extract(payload_json,'$.body.input.resumeFromRunId') AS run_id
+      .prepare(`SELECT json_extract(payload_json,'$.body.input.resumeFromRunId') AS run_id, MAX(ordinal) AS ordinal
     FROM journal_items INDEXED BY journal_items_kind
     WHERE session_id=? AND epoch=? AND hidden=0 AND kind='tool-call' AND ordinal>?
       AND json_extract(payload_json,'$.body.name')='Workflow'
       AND json_extract(payload_json,'$.body.state')='completed'
-      AND json_extract(payload_json,'$.body.input.resumeFromRunId') IS NOT NULL`)
+      AND json_extract(payload_json,'$.body.input.resumeFromRunId') IS NOT NULL
+    GROUP BY run_id`)
       .all(...scope.prefix, pending[0].ordinal)
-      .map((row) => row.run_id)
+      .map((row) => [String(row.run_id), Number(row.ordinal)])
   )
   const readLaunch = scope.db.prepare(`SELECT payload_json FROM journal_items
     INDEXED BY journal_items_stop_turn WHERE session_id=? AND epoch=? AND hidden=0 AND turn_item_id=?
     AND kind='tool-call' AND json_extract(payload_json,'$.body.callId')=? LIMIT 1`)
-  return pending.flatMap(({ run, agents, turn }) => {
+  return pending.flatMap(({ run, agents, turn, ordinal }) => {
     const launch =
       turn && run.parentToolUseId
         ? readLaunch.get(...scope.prefix, turn, run.parentToolUseId)
@@ -126,7 +128,7 @@ export function readJournalDomainUsageLimitedWorkflows(
         ? RESUME_CALL.exec(call.output?.head ?? '')
         : null
     // Without its run ID, Claude could only start the paid work over.
-    return resume && !resumed.has(resume[1])
+    return resume && (lastResumes.get(resume[1]) ?? -1) < ordinal
       ? [{ label: run.label, agents, resume: resume[2] }]
       : []
   })
