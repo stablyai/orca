@@ -3,6 +3,7 @@ import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import type { GitExecOptions } from '../../git/command-runner/git-exec-options'
 import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
+import { errorMessage } from '#shared/errors/error-message'
 import { gitFetchFailureReason, isExecKilledError } from '#shared/git/remotes/git-remote-error'
 import type { StaleWorktreeBase } from '#shared/worktree/base-refs/stale-worktree-base'
 import type { RemoteFetchResult, RemoteTrackingBase } from './runtime-remote-fetch-controller'
@@ -15,7 +16,7 @@ const NETWORK_FAILURE_PATTERN =
   /Could not resolve (?:host|proxy)|Network is unreachable|No route to host|Failed to connect|Couldn't connect to server|Connection (?:timed out|refused|reset)|Operation timed out/i
 
 export function classifyRemoteFetchFailure(error: unknown): RemoteFetchFailure {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   const reason = gitFetchFailureReason(message)
   const timedOut =
     error instanceof GitCommandTimeoutError ||
