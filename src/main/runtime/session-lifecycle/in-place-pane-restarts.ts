@@ -85,10 +85,8 @@ export class InPlacePaneRestarts {
       if (manual && !retainManualResume(resumeRecord, pty, attempt.paneKey, session)) {
         return attempt.refuse('resume_conflict')
       }
-      const allowMissingScreen = Boolean(session.pinDestination && process.platform !== 'win32')
-      const history = await this.restartHistory(ptyId, Boolean(manual || allowMissingScreen))
-      const withoutScreen = allowMissingScreen && history.busy
-      if (history.busy && !withoutScreen) {
+      const history = await this.restartHistory(ptyId, session)
+      if (history.busy) {
         return attempt.refuse(manual ? 'history_unavailable' : 'busy')
       }
       const isCurrent = await Promise.resolve()
@@ -144,7 +142,7 @@ export class InPlacePaneRestarts {
           pty.worktreeId,
           wasActive,
           undefined,
-          attempt.createOptions(command, history.busy ? undefined : history.historySeed, followup)
+          attempt.createOptions(command, history.historySeed, followup)
         )
         const { status, ptyId: newPtyId } = created.tab
         if (newPtyId && attempt.isRunning(newPtyId) && status === 'ready') {
@@ -157,7 +155,7 @@ export class InPlacePaneRestarts {
             ok: true,
             ptyId: newPtyId,
             ...(stop.keptOldAccount && { keptOldAccount: true }),
-            ...(withoutScreen && { withoutScreen: true }),
+            ...(history.withoutScreen && { withoutScreen: true }),
             ...(followup && { followupAccepted: followup.accepted.promise })
           }
         }
@@ -194,18 +192,30 @@ export class InPlacePaneRestarts {
     }
   }
 
-  /** Manual moves and non-Windows pressed restarts turn a thrown history read into busy. */
-  private restartHistory(
+  /** Manual moves and non-Windows pressed restarts turn a thrown history read into busy; the latter go on without a saved screen. */
+  private async restartHistory(
     ptyId: string,
-    catchErrors: boolean
-  ): ReturnType<PaneRestartsDeps['screens']['captureAgentRestartHistorySeed']> {
+    session: PaneRestartSession
+  ): Promise<
+    | { busy: true }
+    | {
+        busy: false
+        historySeed?: Parameters<PaneRestartAttempt['createOptions']>[1]
+        withoutScreen: boolean
+      }
+  > {
+    const allowMissingScreen = Boolean(session.pinDestination && process.platform !== 'win32')
     const { screens } = this.deps
-    if (!catchErrors) {
-      return screens.captureAgentRestartHistorySeed(ptyId)
+    const captured =
+      session.manualMove || allowMissingScreen
+        ? await Promise.resolve()
+            .then(() => screens.captureAgentRestartHistorySeed(ptyId))
+            .catch(() => ({ busy: true as const }))
+        : await screens.captureAgentRestartHistorySeed(ptyId)
+    if (captured.busy) {
+      return allowMissingScreen ? { busy: false, withoutScreen: true } : { busy: true }
     }
-    return Promise.resolve()
-      .then(() => screens.captureAgentRestartHistorySeed(ptyId))
-      .catch(() => ({ busy: true as const }))
+    return { busy: false, historySeed: captured.historySeed, withoutScreen: false }
   }
 }
 
