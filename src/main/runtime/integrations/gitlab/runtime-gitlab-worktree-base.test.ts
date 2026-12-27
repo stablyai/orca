@@ -4,6 +4,10 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
 import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
+import {
+  gitlabMergeRequestHeadLocalRef,
+  reviewHeadRemoteRefComponent
+} from '#shared/worktree/hosted-review/review-head-tracking-ref'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { resolveRuntimeGitLabWorktreeBase } from './runtime-gitlab-worktree-base'
 
@@ -22,17 +26,17 @@ async function git(cwd: string, ...argv: string[]): Promise<string> {
 async function createDeletedSourceBranchFixture(): Promise<{ repo: Repo; mrHeadSha: string }> {
   const rootDir = await mkdtemp(join(tmpdir(), 'orca-gitlab-mr-base-'))
   tempDirs.push(rootDir)
-  const remoteDir = join(rootDir, 'origin.git')
+  const remoteDir = join(rootDir, 'origin')
   const workDir = join(rootDir, 'work')
-  await git(rootDir, 'init', '--quiet', '--bare', remoteDir)
-  await git(rootDir, 'clone', '--quiet', remoteDir, workDir)
-  await git(workDir, 'checkout', '--quiet', '-b', 'main')
-  await git(workDir, 'commit', '--quiet', '--allow-empty', '-m', 'init')
-  await git(workDir, 'checkout', '--quiet', '-b', 'TASK-123')
-  await git(workDir, 'commit', '--quiet', '--allow-empty', '-m', 'mr tip')
-  await git(workDir, 'push', '--quiet', 'origin', 'main', 'TASK-123')
-  const mrHeadSha = await git(workDir, 'rev-parse', 'HEAD')
+  await git(rootDir, 'init', '--quiet', remoteDir)
+  await git(remoteDir, 'symbolic-ref', 'HEAD', 'refs/heads/main')
+  await git(remoteDir, 'commit', '--quiet', '--allow-empty', '-m', 'init')
+  await git(remoteDir, 'switch', '--quiet', '-c', 'TASK-123')
+  await git(remoteDir, 'commit', '--quiet', '--allow-empty', '-m', 'mr tip')
+  const mrHeadSha = await git(remoteDir, 'rev-parse', 'HEAD')
   await git(remoteDir, 'update-ref', 'refs/merge-requests/42/head', mrHeadSha)
+  await git(remoteDir, 'switch', '--quiet', 'main')
+  await git(rootDir, 'clone', '--quiet', remoteDir, workDir)
   await git(remoteDir, 'update-ref', '-d', 'refs/heads/TASK-123')
   const repo = { id: 'repo-1', path: workDir, displayName: 'repo-1', badgeColor: '', addedAt: 0 }
   return { repo, mrHeadSha }
@@ -65,5 +69,45 @@ describe('resolveRuntimeGitLabWorktreeBase', () => {
       branchNameOverride: 'TASK-123',
       pushTarget: { remoteName: 'origin', branchName: 'TASK-123' }
     })
+  })
+
+  it('starts from the saved fork MR commit when Git cannot resolve the proxy', async ({
+    onTestFinished
+  }) => {
+    for (const name of ['NO_PROXY', 'no_proxy']) {
+      const previous = process.env[name]
+      delete process.env[name]
+      if (previous !== undefined) {
+        onTestFinished(() => {
+          process.env[name] = previous
+        })
+      }
+    }
+    const { repo, mrHeadSha } = await createDeletedSourceBranchFixture()
+    const remoteUrl = 'https://gitlab.example.invalid/acme/project.git'
+    const savedHead = gitlabMergeRequestHeadLocalRef(
+      reviewHeadRemoteRefComponent('origin', remoteUrl),
+      42
+    )
+    await git(repo.path, 'update-ref', savedHead, mrHeadSha)
+    await git(repo.path, 'remote', 'set-url', 'origin', remoteUrl)
+    // An empty DNS label between two dots makes resolution fail without a live proxy.
+    await git(repo.path, 'config', 'remote.origin.proxy', 'http://proxy..invalid:9')
+    await expect(git(repo.path, 'ls-remote', 'origin')).rejects.toThrow(
+      'Could not resolve proxy: proxy..invalid'
+    )
+
+    const result = await resolveRuntimeGitLabWorktreeBase(
+      {
+        repoSelector: `id:${repo.id}`,
+        mrIid: 42,
+        sourceBranch: 'TASK-123',
+        targetBranch: 'main',
+        isCrossRepository: true
+      },
+      { store: {}, resolveRepo: async () => repo }
+    )
+
+    expect(result).toMatchObject({ baseBranch: mrHeadSha })
   })
 })
