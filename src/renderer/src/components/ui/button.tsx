@@ -161,6 +161,8 @@ const buttonVariants = cva(
       },
       size: {
         default: 'h-9 px-4 py-2 has-[>svg]:px-3',
+        'menu-row':
+          "h-7 justify-start gap-2 px-2 text-[13px] font-normal has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
         // `xs` at 11px with tighter horizontal padding for equal-width paired buttons in narrow sidebars.
         'xs-tight': "h-6 gap-1 rounded-md px-1 text-2xs [&_svg:not([class*='size-'])]:size-3",

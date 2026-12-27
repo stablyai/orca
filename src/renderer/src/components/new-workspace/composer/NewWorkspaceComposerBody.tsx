@@ -39,15 +39,7 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { getFolderWorkspacePrimaryActionLabel } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { useComposerQuickAgent } from './use-composer-quick-agent'
 
-/** The create form, in its dialog or, with the Unified sidebar on, as the start page. */
-export function NewWorkspaceComposerBody({
-  modalData,
-  onClose,
-  isSubmissionCancelled,
-  renderPage,
-  taskBox,
-  onDraftChange
-}: {
+type ComposerBodyProps = {
   modalData: ComposerModalData
   onClose: (outcome: ComposerSubmitOutcome) => void
   isSubmissionCancelled: () => boolean
@@ -56,47 +48,27 @@ export function NewWorkspaceComposerBody({
   /** The start page's task box, given by the page so the dialog never loads it. */
   taskBox?: StartPageTaskSource
   onDraftChange?: (draft: StartPageDraft) => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const composer = useComposerState({
-    initialName: modalData.prefilledName ?? '',
-    // Quick create ignores legacy prompt-prefill payloads; the start page's box takes its own.
-    initialPrompt: '',
-    initialNote: modalData.recovery?.note ?? modalData.resumed?.choices?.note,
-    initialLinkedWorkItem: modalData.linkedWorkItem ?? null,
-    initialGitHubWorkItem: modalData.initialGitHubWorkItem ?? null,
-    initialTaskSourceContext: modalData.taskSourceContext ?? null,
-    initialWorkspaceTarget: modalData.initialWorkspaceTarget ?? null,
-    initialRepoId: modalData.initialRepoId,
-    initialEphemeralVmRecipeId: modalData.initialEphemeralVmRecipeId,
-    initialProjectGroupId: modalData.initialProjectGroupId,
-    initialWorkspaceStatus: modalData.initialWorkspaceStatus,
-    initialParentWorktreeId: modalData.initialParentWorktreeId,
-    ...(modalData.initialBaseBranch ? { initialBaseBranch: modalData.initialBaseBranch } : {}),
-    initialBaseBranchStartPoint: modalData.initialBaseBranchStartPoint,
-    initialChoices: modalData.resumed?.choices,
-    keepsSetupChoice: taskBox !== undefined,
-    persistDraft: false,
-    onCreated: onClose,
-    isSubmissionCancelled,
-    ...(modalData.telemetrySource ? { telemetrySource: modalData.telemetrySource } : {}),
-    enableIssueAutomation: modalData.enableIssueAutomation === true
-  })
+}
+
+function useComposerLaunch(
+  {
+    modalData,
+    renderPage,
+    taskBox,
+    onDraftChange,
+    onClose,
+    isSubmissionCancelled
+  }: ComposerBodyProps,
+  composer: ReturnType<typeof useComposerState>
+) {
   const {
     cardProps,
     composerRef,
-    nameInputRef,
     submitQuick,
     createDisabled: formDisabled,
     parentBranchPrefill,
-    selectAddedProjectRepo,
-    selectAddedProjectGroup,
     prompt
   } = composer
-  // Layer agent settings over the composer so edits retain the typed workspace/repo selection.
-  const [agentSettingsOpen, setAgentSettingsOpen] = useState(false)
-  const agentSettingsMounted = useLatchedOpen(agentSettingsOpen)
-  const agentSettingsInvoker = useRef<HTMLButtonElement | null>(null)
   const [openedInProject] = useState(() =>
     Boolean(
       modalData.initialRepoId ||
@@ -111,20 +83,15 @@ export function NewWorkspaceComposerBody({
     startsWorkspace: asksForNewWorkspace(modalData),
     resumed: modalData.resumed?.projectless
   })
+  const agent = useComposerQuickAgent(cardProps, modalData, noProject.agentRows)
   const {
-    observation,
-    launchWorkspace,
-    agentPreferences,
     quickAgent,
     quickAgentPick,
     readAgentPick,
-    chipAgentIds,
     pickerDraft,
     readPickerInputs,
-    launchSelection,
-    handleQuickAgentChange,
-    agentSurfaceRows
-  } = useComposerQuickAgent(cardProps, modalData, noProject.agentRows)
+    launchSelection
+  } = agent
   const { resumed } = modalData
   const typed = hasComposerModalUnsavedDraft(
     cardProps,
@@ -199,12 +166,62 @@ export function NewWorkspaceComposerBody({
     isSubmissionCancelled,
     snapshot
   ])
-  const { createBlocked, handleCreate, pendingEmojiShortcodes } = useCreateAfterEmojiShortcodes(
+  const submission = useCreateAfterEmojiShortcodes(
     cardProps,
     createDisabled,
     startsThread ? page.start : createNow,
     modalData.prefilledNameShortcodes
   )
+  return { noProject, agent, typed, page, submission }
+}
+
+/** The create form, in its dialog or, with the Unified sidebar on, as the start page. */
+export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.Element {
+  const { modalData, onClose, isSubmissionCancelled, renderPage, taskBox } = props
+  const t = useTranslate()
+  const composer = useComposerState({
+    initialName: modalData.prefilledName ?? '',
+    // Quick create ignores legacy prompt-prefill payloads; the start page's box takes its own.
+    initialPrompt: '',
+    initialNote: modalData.recovery?.note ?? modalData.resumed?.choices?.note,
+    initialLinkedWorkItem: modalData.linkedWorkItem ?? null,
+    initialGitHubWorkItem: modalData.initialGitHubWorkItem ?? null,
+    initialTaskSourceContext: modalData.taskSourceContext ?? null,
+    initialWorkspaceTarget: modalData.initialWorkspaceTarget ?? null,
+    initialRepoId: modalData.initialRepoId,
+    initialEphemeralVmRecipeId: modalData.initialEphemeralVmRecipeId,
+    initialProjectGroupId: modalData.initialProjectGroupId,
+    initialWorkspaceStatus: modalData.initialWorkspaceStatus,
+    initialParentWorktreeId: modalData.initialParentWorktreeId,
+    ...(modalData.initialBaseBranch ? { initialBaseBranch: modalData.initialBaseBranch } : {}),
+    initialBaseBranchStartPoint: modalData.initialBaseBranchStartPoint,
+    initialChoices: modalData.resumed?.choices,
+    keepsSetupChoice: taskBox !== undefined,
+    persistDraft: false,
+    onCreated: onClose,
+    isSubmissionCancelled,
+    ...(modalData.telemetrySource ? { telemetrySource: modalData.telemetrySource } : {}),
+    enableIssueAutomation: modalData.enableIssueAutomation === true
+  })
+  const { cardProps, composerRef, nameInputRef, selectAddedProjectRepo, selectAddedProjectGroup } =
+    composer
+  // Layer agent settings over the composer so edits retain the typed workspace/repo selection.
+  const [agentSettingsOpen, setAgentSettingsOpen] = useState(false)
+  const agentSettingsMounted = useLatchedOpen(agentSettingsOpen)
+  const agentSettingsInvoker = useRef<HTMLButtonElement | null>(null)
+  const { noProject, agent, typed, page, submission } = useComposerLaunch(props, composer)
+  const { startsThread } = page
+  const { createBlocked, handleCreate, pendingEmojiShortcodes } = submission
+  const {
+    observation,
+    launchWorkspace,
+    agentPreferences,
+    quickAgent,
+    chipAgentIds,
+    pickerDraft,
+    handleQuickAgentChange,
+    agentSurfaceRows
+  } = agent
   const addProject = useComposerHostedAddProject({
     nameInputRef,
     selectAddedProjectRepo: (repoId) => {

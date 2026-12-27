@@ -46,12 +46,12 @@ export function SmartWorkspaceSourceTabs({
         <TabsList
           ref={tabsListRef}
           variant="line"
-          size="sm"
+          size={labelled ? 'filter' : 'sm'}
           aria-label={t(
             'auto.components.task.project.source.combobox.chooseSource',
             'Choose task source'
           )}
-          className={cn('justify-start', labelled && 'gap-0.5')}
+          className="justify-start"
           onFocusCapture={(event) => {
             const previous = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null
             const list = event.currentTarget
@@ -68,7 +68,7 @@ export function SmartWorkspaceSourceTabs({
                 value={id}
                 tabIndex={-1}
                 data-smart-name-mode={id}
-                className="flex-none px-1.5 font-normal after:hidden"
+                className="flex-none"
               >
                 {id === 'smart' ? t('startPage.allSources', 'All') : label}
               </TabsTrigger>

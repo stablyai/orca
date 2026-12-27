@@ -248,11 +248,8 @@ export function renderSmartWorkspaceNameInput(
           jiraSource.intent ? jiraStatusId : unresolvedLinearUrlIntent ? linearStatusId : undefined
         }
         adornment={showEmojiPickerButton ? 'trailing' : 'none'}
-        className={cn(
-          'h-9 bg-background pl-8 text-sm',
-          inPanel &&
-            'border-transparent bg-transparent text-[13px] shadow-none focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent'
-        )}
+        inset="leadingIcon"
+        variant={inPanel ? 'panelSearch' : 'search'}
       />
       {controller.startPage && value === '' ? (
         // A focused input cuts its own placeholder mid-letter, and the page opens focused here.

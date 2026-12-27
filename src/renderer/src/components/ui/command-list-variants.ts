@@ -8,6 +8,8 @@ export const commandGroupVariants = cva(
       variant: {
         default:
           'p-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium',
+        search:
+          'p-1.5 [&:not(:first-child)]:pt-0 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-1.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-medium',
         menu: 'p-0 [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-[5px] [&_[cmdk-group-heading]]:pb-[3px] [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-semibold'
       }
     },
@@ -22,12 +24,15 @@ export const commandItemVariants = cva('', {
   variants: {
     selection: {
       default: '',
+      subtle:
+        'data-[selected=true]:bg-foreground/6 data-[selected=true]:text-popover-foreground dark:data-[selected=true]:bg-foreground/8',
       palette: 'jump-palette-item',
       menu: 'data-[selected=true]:bg-black/8 data-[selected=true]:text-popover-foreground dark:data-[selected=true]:bg-white/14'
     },
     density: {
       default: '',
       workspace: 'px-3 py-2 text-xs',
+      search: 'h-8 gap-2.5 rounded-md px-2 py-0 text-[13px] leading-4',
       flush: 'p-0',
       menu: 'rounded-md px-2.5 py-[5px] text-[13px] leading-4',
       // Title + subtitle rows in a field-anchored picker: 40px with the check column 6px in from a p-1 list.
@@ -57,6 +62,7 @@ export const commandListVariants = cva(
     variants: {
       variant: {
         default: '',
+        search: 'can-hover:[&:not(:hover)]:[scrollbar-color:transparent_transparent]',
         palette:
           'px-2.5 pb-2.5 pt-2 scroll-pb-2.5 scroll-pt-2 [scrollbar-gutter:stable] [&_[cmdk-list-sizer]]:flow-root',
         // For a list without a search field: it takes focus itself and its highlighted row shows that.

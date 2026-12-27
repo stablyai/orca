@@ -46,6 +46,17 @@ const SetProjectLocationDialog = lazyWithRetry(
   { reloadKey: 'set-project-location-dialog' }
 )
 
+function allowsRunTargetPicker({
+  projectLocked,
+  startPage
+}: NewWorkspaceComposerCardProps): boolean {
+  return (
+    projectLocked !== true &&
+    startPage?.noProject?.selected !== true &&
+    startPage?.showsHost !== false
+  )
+}
+
 export default function NewWorkspaceComposerCard(
   props: NewWorkspaceComposerCardProps
 ): React.JSX.Element {
@@ -121,15 +132,9 @@ export default function NewWorkspaceComposerCard(
   const selectedProject = projectOptions.find((candidate) => candidate.id === selectedProjectId)
   const selectedProjectName = selectedProject?.displayName ?? selectedRepoName
   const defaultCloneUrl = resolveProjectCloneUrlPrefill(projects, repos, selectedProjectId)
-  const readyProjectHostSetupOptions = projectHostSetupOptions.filter(
-    (option) => option.kind === 'ready'
-  )
-  const needsSetupProjectHostSetupOptions = projectHostSetupOptions.filter(
-    (option) => option.kind === 'needs-setup'
-  )
   // Warm when a usable Set location row appears so reading the picker overlaps the chunk load.
-  const hasSetLocationOption = needsSetupProjectHostSetupOptions.some(
-    (option) => option.canSetLocation
+  const hasSetLocationOption = projectHostSetupOptions.some(
+    (option) => option.kind === 'needs-setup' && option.canSetLocation
   )
   React.useEffect(() => {
     if (hasSetLocationOption) {
@@ -137,9 +142,10 @@ export default function NewWorkspaceComposerCard(
     }
   }, [hasSetLocationOption])
   const shouldShowRunTargetPicker =
-    readyProjectHostSetupOptions.length > 0 ||
     ephemeralVmRecipes.length > 0 ||
-    needsSetupProjectHostSetupOptions.length > 0
+    projectHostSetupOptions.some(
+      (option) => option.kind === 'ready' || option.kind === 'needs-setup'
+    )
   const sshStatusLabel = selectedRepoSshStatus
     ? getSshStatusLabel(selectedRepoSshStatus)
     : t('auto.components.NewWorkspaceComposerCard.notConnected', 'Not connected')
@@ -251,12 +257,7 @@ export default function NewWorkspaceComposerCard(
       onAddProjectEntryRequest={handleAddProjectEntryRequest}
       handleOpenRemoteHostDialog={handleRemoteHostModeChange}
       focusNameInput={focusNameInput}
-      shouldShowRunTargetPicker={
-        shouldShowRunTargetPicker &&
-        props.projectLocked !== true &&
-        startPage?.noProject?.selected !== true &&
-        startPage?.showsHost !== false
-      }
+      shouldShowRunTargetPicker={shouldShowRunTargetPicker && allowsRunTargetPicker(props)}
       handleProjectHostSetupChange={(setupId) => {
         onProjectHostSetupChange?.(setupId)
         if (startPage) {

@@ -29,6 +29,10 @@ const LAST_USED_KEYS = [
   'lastVisitedAtByWorktreeId'
 ] as const
 
+function prefersNewWorkspace(): boolean {
+  return unifiedSidebarView(useAppStore.getState().settings)?.newChatsStartIn === 'new'
+}
+
 /** The one that is open, else the one the user opened last; what agents did in others does not count. */
 function lastUsedWorkspace(
   {
@@ -146,9 +150,7 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
   let placeId = places[projectKey]
   // Decided once for each project, so a workspace added meanwhile does not move what is being written.
   if (placeId === undefined && workspaces.length > 0) {
-    const startsNew =
-      startsWorkspace ||
-      unifiedSidebarView(useAppStore.getState().settings)?.newChatsStartIn === 'new'
+    const startsNew = startsWorkspace || prefersNewWorkspace()
     placeId = startsNew ? null : (lastUsed?.id ?? null)
     setPlaces({ ...places, [projectKey]: placeId })
   }

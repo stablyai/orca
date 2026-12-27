@@ -24,7 +24,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { branchDisplayName } from '@/components/sidebar/workspace-card/identity/worktree-branch-display'
 import { matchDestination } from '@/components/sidebar/threads/ThreadDestinationPicker'
 import { useUnifiedThreads } from '@/components/sidebar/threads/unified/unified-threads-store'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { focusStartPageField, nameInputOf } from './start-page-focus'
@@ -170,6 +170,44 @@ function PlaceIcon({ row, isGit }: { row: Worktree | null; isGit: boolean }): Re
   return isGit ? <GitBranch className={className} /> : <Folder className={className} />
 }
 
+function useWorkspaceDetails(
+  t: Translate,
+  main: Worktree | null,
+  lastUsed: Worktree | null,
+  isGit: boolean
+) {
+  const openThreads = useUnifiedThreads((state) => state.threads)
+  const threadCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const { worktree } of openThreads) {
+      const key = getWorktreeHostIdentity(worktree)
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+    }
+    return counts
+  }, [openThreads])
+  const countOf = (row: Worktree): string | undefined => {
+    const count = threadCounts.get(getWorktreeHostIdentity(row))
+    return count
+      ? t('startPage.threadCount', '{{count}} threads', {
+          count,
+          defaultValue_one: '{{count}} thread'
+        })
+      : undefined
+  }
+  const detailOf = (row: Worktree): string =>
+    [
+      row === lastUsed ? t('startPage.lastUsed', 'Last used') : undefined,
+      row === main
+        ? isGit && row.branch
+          ? t('startPage.onBranch', 'On {{branch}}', { branch: branchDisplayName(row.branch) })
+          : t('startPage.inFolderHint', 'Work directly in the project folder')
+        : countOf(row)
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  return { countOf, detailOf }
+}
+
 function PlacementMenu({
   value,
   lastUsed,
@@ -209,35 +247,7 @@ function PlacementMenu({
       row !== null && row !== main && rows.indexOf(row) === index
   )
   const others = workspaces.filter((row) => row !== main && !near.includes(row))
-  const openThreads = useUnifiedThreads((state) => state.threads)
-  const threadCounts = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const { worktree } of openThreads) {
-      const key = getWorktreeHostIdentity(worktree)
-      counts.set(key, (counts.get(key) ?? 0) + 1)
-    }
-    return counts
-  }, [openThreads])
-  const countOf = (row: Worktree): string | undefined => {
-    const count = threadCounts.get(getWorktreeHostIdentity(row))
-    return count
-      ? t('startPage.threadCount', '{{count}} threads', {
-          count,
-          defaultValue_one: '{{count}} thread'
-        })
-      : undefined
-  }
-  const detailOf = (row: Worktree): string =>
-    [
-      row === lastUsed ? t('startPage.lastUsed', 'Last used') : undefined,
-      row === main
-        ? isGit && row.branch
-          ? t('startPage.onBranch', 'On {{branch}}', { branch: branchDisplayName(row.branch) })
-          : t('startPage.inFolderHint', 'Work directly in the project folder')
-        : countOf(row)
-    ]
-      .filter(Boolean)
-      .join(' · ')
+  const { countOf, detailOf } = useWorkspaceDetails(t, main, lastUsed, isGit)
   const place = (row: Worktree, style: 'detailed' | 'plain'): React.JSX.Element => (
     <PlaceItem
       key={row.id}
@@ -302,9 +312,9 @@ function PlacementMenu({
         <Button
           type="button"
           variant="ghost"
-          size="xs"
+          size="menu-row"
           tabIndex={-1}
-          className="m-1 mb-0 h-7 justify-start gap-2 px-2 text-[13px] font-normal"
+          className="m-1 mb-0"
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => showOthers(false)}
         >
@@ -313,7 +323,7 @@ function PlacementMenu({
         </Button>
       ) : null}
       <CommandInput
-        variant="menu"
+        variant={!listsOthers && search === '' && !composing ? 'visuallyHidden' : 'menu'}
         value={search}
         placeholder={
           isGit
@@ -321,12 +331,6 @@ function PlacementMenu({
             : t('startPage.whereSearchFolder', 'Workspace, #1234 or new name')
         }
         // Always there and focused, so typing in any language finds it; seen once it is used.
-        wrapperClassName={cn(
-          !listsOthers &&
-            search === '' &&
-            !composing &&
-            'pointer-events-none absolute size-px overflow-hidden border-0 p-0 opacity-0'
-        )}
         onValueChange={(next) => {
           onSearch(next)
           requestAnimationFrame(() => list.current?.scrollTo({ top: 0 }))

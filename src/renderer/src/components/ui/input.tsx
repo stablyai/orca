@@ -8,6 +8,8 @@ const inputVariants = cva('', {
   variants: {
     variant: {
       default: '',
+      search: 'bg-background text-sm',
+      panelSearch: 'border-transparent bg-transparent text-[13px] shadow-none dark:bg-transparent',
       name: 'h-9.5 font-medium not-focus:text-ellipsis',
       identity:
         'h-8 border-0 bg-transparent px-0 text-xl font-semibold shadow-none md:text-xl dark:bg-transparent',
@@ -62,7 +64,10 @@ const inputVariants = cva('', {
       quiet: 'focus-visible:border-border focus-visible:ring-0'
     }
   },
-  compoundVariants: [{ density: 'compact', surface: 'default', className: 'bg-input/50' }],
+  compoundVariants: [
+    { variant: 'panelSearch', className: 'focus-visible:border-transparent focus-visible:ring-0' },
+    { density: 'compact', surface: 'default', className: 'bg-input/50' }
+  ],
   defaultVariants: {
     variant: 'default',
     surface: 'default',

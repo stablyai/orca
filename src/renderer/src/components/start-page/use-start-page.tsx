@@ -36,21 +36,7 @@ export type StartPageTaskSource = {
   render: StartPageComposerProps['task']['render']
 }
 
-/** What the create form needs to be the start page; inert while it is today's dialog. */
-export function useStartPage({
-  modalData,
-  composer: { cardProps, prompt, snapshotSource, readFilled },
-  taskBox,
-  noProject,
-  agent,
-  readAgentPick,
-  choice,
-  readPickerInputs,
-  changed,
-  onDraftChange,
-  onClose,
-  isCancelled
-}: {
+type StartPageArgs = {
   modalData: ComposerModalData
   composer: Pick<UseComposerStateResult, 'cardProps' | 'prompt' | 'snapshotSource' | 'readFilled'>
   taskBox: StartPageTaskSource | undefined
@@ -64,8 +50,19 @@ export function useStartPage({
   onDraftChange: ((draft: StartPageDraft) => void) | undefined
   onClose: StartPagePlacementArgs['onClose']
   isCancelled: () => boolean
-}) {
-  const t = useTranslate()
+}
+
+function useStartPageInputs({
+  modalData,
+  composer: { cardProps, prompt },
+  taskBox,
+  noProject,
+  agent,
+  choice,
+  readPickerInputs,
+  onClose,
+  isCancelled
+}: StartPageArgs) {
   const {
     box,
     draft: task,
@@ -122,7 +119,9 @@ export function useStartPage({
       workspace: browsing?.workspace ?? null
     })
   }
+  const completesText = useRef(false)
   const browseSources = (query: string, typed: boolean): void => {
+    completesText.current = typed && task.text.trim() !== ''
     setBrowsing({ typed, name: cardProps.name, workspace: placement.workspace })
     placement.choose(null)
     setSourceRequest((count) => count + 1)
@@ -151,7 +150,6 @@ export function useStartPage({
   const linkedNumber = /^(?:[#!]\d+|[A-Z][A-Z\d]*-\d+)(?=\s|$)/.exec(
     smartNameSelection?.label ?? ''
   )?.[0]
-  const completesText = useRef(false)
   useEffect(() => {
     if (completesText.current && smartNameSelection) {
       completesText.current = false
@@ -170,6 +168,54 @@ export function useStartPage({
   })
   const projectless = noProject.selected
   const takesImages = contacts.picked ? contacts.takesImages : chat.takesImages
+  return {
+    box,
+    task,
+    hasTask,
+    command,
+    setCommand,
+    promptImages,
+    setPromptImages,
+    sourceRequest,
+    setSourceRequest,
+    nameOpen,
+    setNameOpen,
+    browsing,
+    terminalCommand,
+    placement,
+    smartNameSelection,
+    contacts,
+    startsThread,
+    browseSources,
+    cancelBrowsing,
+    sourceWorktreeId,
+    chat,
+    projectless,
+    takesImages
+  }
+}
+
+function usePageDraft(
+  {
+    modalData,
+    composer: { cardProps, snapshotSource, readFilled },
+    taskBox,
+    agent,
+    readAgentPick,
+    changed,
+    onDraftChange
+  }: StartPageArgs,
+  {
+    task,
+    hasTask,
+    command,
+    placement,
+    contacts,
+    startsThread,
+    projectless
+  }: ReturnType<typeof useStartPageInputs>,
+  t: ReturnType<typeof useTranslate>
+) {
   const project = cardProps.projectOptions.find(({ id }) => id === cardProps.selectedProjectId)
   const projectGroupId = project?.kind === 'project-group' ? project.projectGroupId : null
   const reopened = isReopenedCreate(modalData)
@@ -218,6 +264,53 @@ export function useStartPage({
     readFilled
   })
 
+  return projectGroupId
+}
+
+function showsHost(cardProps: StartPageArgs['composer']['cardProps']): boolean {
+  return (
+    (cardProps.projectHostSetupOptions?.length ?? 0) > 1 ||
+    Boolean(cardProps.ephemeralVmRecipes?.length) ||
+    (cardProps.selectedRepoExecutionHostId ?? LOCAL_EXECUTION_HOST_ID) !== LOCAL_EXECUTION_HOST_ID
+  )
+}
+
+/** What the create form needs to be the start page; inert while it is today's dialog. */
+export function useStartPage(args: StartPageArgs) {
+  const t = useTranslate()
+  const inputs = useStartPageInputs(args)
+  const projectGroupId = usePageDraft(args, inputs, t)
+  const {
+    composer: { cardProps, prompt },
+    taskBox,
+    agent,
+    noProject
+  } = args
+  const {
+    box,
+    task,
+    hasTask,
+    command,
+    setCommand,
+    promptImages,
+    setPromptImages,
+    sourceRequest,
+    setSourceRequest,
+    nameOpen,
+    setNameOpen,
+    browsing,
+    terminalCommand,
+    placement,
+    smartNameSelection,
+    contacts,
+    startsThread,
+    browseSources,
+    cancelBrowsing,
+    sourceWorktreeId,
+    chat,
+    projectless,
+    takesImages
+  } = inputs
   const composerProps: StartPageComposerProps | undefined = taskBox
     ? {
         startsThread,
@@ -241,19 +334,12 @@ export function useStartPage({
         // A project group's create has no way to pass a terminal its command.
         command: startsThread || !projectGroupId ? { value: command, onChange: setCommand } : null,
         showsName: !startsThread && (nameOpen || sourceRequest > 0),
-        showsHost:
-          (cardProps.projectHostSetupOptions?.length ?? 0) > 1 ||
-          Boolean(cardProps.ephemeralVmRecipes?.length) ||
-          (cardProps.selectedRepoExecutionHostId ?? LOCAL_EXECUTION_HOST_ID) !==
-            LOCAL_EXECUTION_HOST_ID,
+        showsHost: showsHost(cardProps),
         source:
           !projectless && !contacts.picked && cardProps.selectedProjectId
             ? {
                 linked: smartNameSelection !== null,
-                browse: (typed) => {
-                  completesText.current = typed && task.text.trim() !== ''
-                  browseSources('', typed)
-                },
+                browse: (typed) => browseSources('', typed),
                 cancel: browsing && !smartNameSelection ? cancelBrowsing : null
               }
             : null,
@@ -290,10 +376,7 @@ export function useStartPage({
                 setSourceRequest(0)
                 cardProps.onNameValueChange(name)
               }}
-              onBrowseSources={(query) => {
-                completesText.current = false
-                browseSources(query, false)
-              }}
+              onBrowseSources={(query) => browseSources(query, false)}
               onOpenOptions={() => {
                 placement.choose(null)
                 if (!cardProps.advancedOpen) {

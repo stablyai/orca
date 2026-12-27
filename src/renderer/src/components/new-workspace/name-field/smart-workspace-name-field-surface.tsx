@@ -56,14 +56,13 @@ function SmartWorkspaceSourcePopover({
       side="bottom"
       sideOffset={4}
       avoidCollisions={false}
+      tone={header ? 'search' : 'default'}
       scrollable={!header}
       data-workspace-source-panel={header ? '' : undefined}
       className={cn(
         'flex w-[var(--radix-popover-trigger-width)] flex-col',
         // Hidden with its search field, the panel could not take focus while the list loads.
-        header
-          ? 'rounded-xl border-border shadow-floating backdrop-blur-none'
-          : 'empty:invisible has-[>[role=status]:empty]:invisible'
+        !header && 'empty:invisible has-[>[role=status]:empty]:invisible'
       )}
       // Why: results must not cover the create-workspace dialog's submit footer; the start page's do, so they are solid.
       style={{ maxHeight, backgroundColor: controller.startPage ? 'var(--popover)' : undefined }}

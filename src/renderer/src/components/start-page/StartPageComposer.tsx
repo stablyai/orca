@@ -47,6 +47,41 @@ function createActionLabel(
     : t('startPage.openAgent', 'Open {{agent}}', { agent: getAgentLabel(agent) })
 }
 
+function workspaceOptions(props: NewWorkspaceComposerCardProps, startsThread: boolean) {
+  const { smartNameSelection } = props
+  const choosesBase = shouldShowComposerBaseRefPicker({
+    selectedRepoIsGit: props.selectedRepoIsGit,
+    branchesEnabled: props.branchesEnabled ?? true,
+    // The Branch list closes here, so its mode says nothing about the start.
+    smartNameMode: 'smart',
+    smartNameSelectionKind: smartNameSelection?.kind ?? null
+  })
+  // A new branch from a picked one starts there; choosing another start drops the pick.
+  const basePicker = (chip: boolean): ReactNode =>
+    props.onBaseBranchChange &&
+    (choosesBase || (!chip && props.canReuseSelectedBranch && !props.reuseSelectedBranch)) ? (
+      <ComposerBaseRefPicker
+        repoId={props.repoId}
+        baseBranch={props.baseBranch}
+        onBaseBranchChange={props.onBaseBranchChange}
+        resetHint={null}
+        readOnly={props.selectedRepoRequiresConnection}
+        chip={chip}
+      />
+    ) : null
+  const panelOpen = !startsThread && props.advancedOpen
+  const panelBase = panelOpen ? basePicker(false) : null
+  // Nothing chosen in the closed panel is sent unseen.
+  const hasHiddenOptions = Boolean(
+    props.note.trim() ||
+    props.parentWorktreeId ||
+    props.sparseSelectedPresetId ||
+    props.setupDecision ||
+    (!props.canReuseSelectedBranch && props.branchNameOverride?.trim())
+  )
+  return { panelOpen, panelBase, basePicker, hasHiddenOptions }
+}
+
 /** "What should we work on?": the create form as one prompt box with its choices under it. */
 export function StartPageComposer({
   nameRow,
@@ -153,12 +188,11 @@ export function StartPageComposer({
     nameInputOf(nameRow.current)?.focus()
   })
   const canBrowse = source !== null && !source.linked && !props.selectedRepoRequiresConnection
+  const isGit = props.selectedRepoIsGit
   const sourceButton = useMemo(
     () =>
-      canBrowse ? (
-        <StartPageSourceButton isGit={props.selectedRepoIsGit} onClick={() => browse(false)} />
-      ) : null,
-    [browse, canBrowse, props.selectedRepoIsGit]
+      canBrowse ? <StartPageSourceButton isGit={isGit} onClick={() => browse(false)} /> : null,
+    [browse, canBrowse, isGit]
   )
   const describedBy = disabledReason ? disabledReasonId : undefined
   const primary = (
@@ -185,35 +219,9 @@ export function StartPageComposer({
       </TooltipContent>
     </Tooltip>
   )
-  const choosesBase = shouldShowComposerBaseRefPicker({
-    selectedRepoIsGit: props.selectedRepoIsGit,
-    branchesEnabled: props.branchesEnabled ?? true,
-    // The Branch list closes here, so its mode says nothing about the start.
-    smartNameMode: 'smart',
-    smartNameSelectionKind: smartNameSelection?.kind ?? null
-  })
-  // A new branch from a picked one starts there; choosing another start drops the pick.
-  const basePicker = (chip: boolean): ReactNode =>
-    props.onBaseBranchChange &&
-    (choosesBase || (!chip && props.canReuseSelectedBranch && !props.reuseSelectedBranch)) ? (
-      <ComposerBaseRefPicker
-        repoId={props.repoId}
-        baseBranch={props.baseBranch}
-        onBaseBranchChange={props.onBaseBranchChange}
-        resetHint={null}
-        readOnly={props.selectedRepoRequiresConnection}
-        chip={chip}
-      />
-    ) : null
-  const panelOpen = !startsThread && props.advancedOpen
-  const panelBase = panelOpen ? basePicker(false) : null
-  // Nothing chosen in the closed panel is sent unseen.
-  const hasHiddenOptions = Boolean(
-    props.note.trim() ||
-    props.parentWorktreeId ||
-    props.sparseSelectedPresetId ||
-    props.setupDecision ||
-    (!props.canReuseSelectedBranch && props.branchNameOverride?.trim())
+  const { panelOpen, panelBase, basePicker, hasHiddenOptions } = workspaceOptions(
+    props,
+    startsThread
   )
   return (
     <div className="flex min-w-0 flex-col gap-2">

@@ -39,6 +39,38 @@ export type StartPageContact = StartPageContactPick & {
 
 const contactKey = ({ kind, ...ref }: StartPageContactPick): string => `${kind}:${botRefKey(ref)}`
 
+async function startContactChat(
+  source: StartPageContact['source'],
+  text: string,
+  images: readonly NativeChatComposerDraftImage[],
+  onClose: (outcome: ComposerSubmitOutcome) => void,
+  isCancelled: () => boolean,
+  setStarting: (starting: boolean) => void
+): Promise<void> {
+  const onSaid = (): void => onClose('created')
+  try {
+    const chats = await import('@/components/bots/chats/start-chat-with-message')
+    await ('bot' in source
+      ? chats.startBotChatWithMessage(
+          source.bot,
+          { text, attachments: imageSendAttachments(images) },
+          onSaid
+        )
+      : chats.startBotGroupChatWithMessage(
+          source.group,
+          promptWithImagePaths(text, images),
+          onSaid
+        ))
+  } catch (error) {
+    if (!isCancelled()) {
+      const { botErrorMessage } = await import('@/components/bots/core/bot-presentation')
+      toast.error(botErrorMessage(error))
+    }
+  } finally {
+    setStarting(false)
+  }
+}
+
 export function useStartPageContacts({
   enabled,
   resumed,
@@ -64,7 +96,7 @@ export function useStartPageContacts({
         members: botGroupMemberBots(group, bots)
       }))
     ]
-    const placed = new Map(all.map((entry) => [entry.owner as Bot | BotGroup, entry]))
+    const placed = new Map(all.map((entry) => [entry.owner, entry]))
     return sortBotsBySidebarOrder([...placed.keys()]).flatMap((owner) => {
       const entry = placed.get(owner)
       if (!entry) {
@@ -99,29 +131,7 @@ export function useStartPageContacts({
         return
       }
       setStarting(true)
-      const { source } = contact
-      const onSaid = (): void => onClose('created')
-      try {
-        const chats = await import('@/components/bots/chats/start-chat-with-message')
-        await ('bot' in source
-          ? chats.startBotChatWithMessage(
-              source.bot,
-              { text, attachments: imageSendAttachments(images) },
-              onSaid
-            )
-          : chats.startBotGroupChatWithMessage(
-              source.group,
-              promptWithImagePaths(text, images),
-              onSaid
-            ))
-      } catch (error) {
-        if (!isCancelled()) {
-          const { botErrorMessage } = await import('@/components/bots/core/bot-presentation')
-          toast.error(botErrorMessage(error))
-        }
-      } finally {
-        setStarting(false)
-      }
+      return startContactChat(contact.source, text, images, onClose, isCancelled, setStarting)
     },
     [contact, starting, onClose, isCancelled]
   )

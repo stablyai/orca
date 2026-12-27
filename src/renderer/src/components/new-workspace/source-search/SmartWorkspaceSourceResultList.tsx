@@ -10,11 +10,6 @@ import { RowIcon, RowLabel, RowMeta } from './smart-workspace-source-row-content
 import type { RowEntry } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { WorkItemSourceSearch } from './use-work-item-source-search'
 
-const ROW_CLASS =
-  'h-8 gap-2.5 px-2 py-0 data-[selected=true]:bg-foreground/6 dark:data-[selected=true]:bg-foreground/8'
-const ROW_GROUP_CLASS =
-  'p-1.5 [&:not(:first-child)]:pt-0 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-1.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-medium'
-
 /** The rows already come source by source, so this never changes the order the arrow keys follow. */
 function groupBySource(rows: readonly RowEntry[]): { kind: RowEntry['kind']; rows: RowEntry[] }[] {
   const groups = new Map<RowEntry['kind'], RowEntry[]>()
@@ -129,7 +124,8 @@ export function SmartWorkspaceSourceResultList({
       ) : null}
       <CommandList
         ref={listRef}
-        className="@container/sources !max-h-none min-h-0 flex-1 can-hover:[&:not(:hover)]:[scrollbar-color:transparent_transparent]"
+        variant="search"
+        className="@container/sources !max-h-none min-h-0 flex-1"
         data-focus-behavior={focusBehavior}
       >
         {beforeResults}
@@ -139,12 +135,12 @@ export function SmartWorkspaceSourceResultList({
             onMouseDown={(event) => event.preventDefault()}
           >
             <CommandItem
-              selection="menu"
+              selection="subtle"
               key={typedTextActionRow.value}
               value={typedTextActionRow.value}
               onSelect={() => onSelect(typedTextActionRow)}
-              density="menu"
-              className={ROW_CLASS}
+              density="search"
+
               emphasis={
                 typedTextActionRow.kind === 'use-name' ||
                 typedTextActionRow.kind === 'create-branch'
@@ -259,17 +255,16 @@ export function SmartWorkspaceSourceResultList({
             <CommandGroup
               key={kind}
               heading={groups.length > 1 ? sourceGroupHeading(kind, t) : undefined}
-              className={ROW_GROUP_CLASS}
+              variant="search"
             >
               {rows.map((row) => (
                 <CommandItem
-                  selection="menu"
+                  selection="subtle"
                   key={row.value}
                   value={row.value}
                   disabled={isLinked?.(row) || isRowDisabled?.(row)}
                   onSelect={() => onSelect(row)}
-                  density="menu"
-                  className={ROW_CLASS}
+                  density="search"
                 >
                   <RowIcon row={row} />
                   <RowLabel

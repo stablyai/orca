@@ -159,7 +159,7 @@ function withoutTrailingEllipsis(value: string | undefined): string | undefined 
 
 export function CommandInput({
   className,
-  variant,
+  variant: inputVariant,
   wrapperClassName,
   iconClassName,
   leading,
@@ -168,13 +168,14 @@ export function CommandInput({
   ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input> & {
-  variant?: VariantProps<typeof commandInputVariants>['variant'] | 'switcher'
+  variant?: VariantProps<typeof commandInputVariants>['variant'] | 'switcher' | 'visuallyHidden'
   wrapperClassName?: string
   iconClassName?: string
   leading?: React.ReactNode
   trailing?: React.ReactNode
   truncatePlaceholder?: boolean
 }) {
+  const variant = inputVariant === 'visuallyHidden' ? 'menu' : inputVariant
   const imeProps = useImeTextFieldProps<HTMLInputElement>(props)
   const placeholderHint = truncatePlaceholder ? props.placeholder : props['aria-placeholder']
   // Why: cmdk always points aria-labelledby at its own label, which is empty unless Command gets `label`.
@@ -213,6 +214,8 @@ export function CommandInput({
         variant === 'switcher'
           ? 'flex h-[38px] shrink-0 items-center gap-2 border-b border-border bg-transparent px-[11px] py-0'
           : commandInputVariants({ variant }),
+        inputVariant === 'visuallyHidden' &&
+          'pointer-events-none absolute size-px overflow-hidden border-0 p-0 opacity-0',
         wrapperClassName
       )}
       data-cmdk-input-wrapper=""
