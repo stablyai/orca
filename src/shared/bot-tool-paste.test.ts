@@ -140,6 +140,9 @@ describe('parseMcpServersPaste', () => {
     expect(() =>
       paste('claude mcp add --transport http gh https://x.dev/mcp -H "X-Note: it\'s $TOKEN"')
     ).toThrow(/\$VARIABLES/)
+    expect(() =>
+      paste('claude mcp add --transport http gh https://x.dev/mcp -H "X-Pid: $$"')
+    ).toThrow(/\$VARIABLES/)
   })
 
   it('handles --env=FOO=bar, escaped dollar signs, and leading ! values in mcp-json', () => {
@@ -194,7 +197,11 @@ describe('parseBotToolPaste', () => {
     for (const line of [
       'npx -y acme-mcp --api-key $ACME_API_KEY',
       'npx -y acme-mcp --root "$HOME/notes"',
-      'ACME_API_KEY=$ACME_API_KEY npx -y acme-mcp'
+      'ACME_API_KEY=$ACME_API_KEY npx -y acme-mcp',
+      'npx -y acme-mcp --api-key $1',
+      'npx -y acme-mcp --token $@',
+      'npx -y acme-mcp --pid $$',
+      'npx -y acme-mcp --status $?'
     ]) {
       expect(() => parseBotToolPaste(line, 'darwin'), line).toThrow(/Shell expressions/)
     }
@@ -210,6 +217,10 @@ describe('parseBotToolPaste', () => {
     expect(parseBotToolPaste('npx -y acme-mcp --price 5$', 'darwin')).toMatchObject({
       command: 'npx',
       args: ['-y', 'acme-mcp', '--price', '5$']
+    })
+    expect(parseBotToolPaste("npx -y acme-mcp --match '$1'", 'darwin')).toMatchObject({
+      command: 'npx',
+      args: ['-y', 'acme-mcp', '--match', '$1']
     })
   })
 
