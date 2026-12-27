@@ -365,7 +365,7 @@
     "windowMarker": {
       "inAnotherWindow": "In einem anderen Fenster",
       "inOtherWindows": "In anderen Fenstern",
-      "aggregateNeedsYou": "{{count}} wartet auf dich",
+      "aggregateNeedsYou": "Braucht dich: {{count}}",
       "aggregateFailed": "{{count}} fehlgeschlagen",
       "aggregateWorking": "{{count}} in Arbeit",
       "aggregateDone": "{{count}} erledigt"
@@ -11193,7 +11193,7 @@
           "agentDashboard": {
             "title": "Agenten-Dashboard",
             "description": "Agenten über Worktrees hinweg auf einem Board oder in einem separaten Fenster verfolgen.",
-            "copy": "Fügt der linken Seitenleiste einen Eintrag „Agenten-Dashboard“ hinzu. Ermöglicht die Überwachung von Agenten, die Aufmerksamkeit benötigen, arbeiten oder fertig sind, optional auch von inaktiven Agenten.",
+            "copy": "Fügt der linken Seitenleiste einen Eintrag „Agenten-Dashboard“ hinzu. Ermöglicht die Überwachung von Agenten, die dich brauchen, arbeiten oder fertig sind, optional auch von inaktiven Agenten.",
             "toggleLabel": "Agenten-Dashboard umschalten",
             "modeLabel": "Öffnen als",
             "modeCopy": "Das Dashboard als Board im Fenster neben der Seitenleiste oder in einem separaten Fenster anzeigen.",
@@ -25262,7 +25262,7 @@
         "workerCount_one": "{{count}} Worker",
         "workerCount_other": "{{count}} Worker",
         "failedCount": "{{count}} fehlgeschlagen",
-        "needsYouCount": "{{count}} mit Rückfrage",
+        "needsYouCount": "Braucht dich: {{count}}",
         "newQuestions_one": "{{count}} neue Worker-Frage wartet auf dich",
         "newQuestions_other": "{{count}} neue Worker-Fragen warten auf dich",
         "waitingOnYouName": "{{name}} · Wartet auf dich",
@@ -27277,7 +27277,7 @@
       "description": "Das Dashboard konnte nicht vollständig dargestellt werden. Erneut versuchen, um es neu aufzubauen, oder erneut öffnen."
     },
     "bucket": {
-      "attention": "Aktion erforderlich",
+      "attention": "Braucht dich",
       "working": "In Arbeit",
       "idle": "Inaktiv",
       "empty": "Keine",
@@ -32305,7 +32305,7 @@
       "hideSleepingWorkersAria": "Worker-Arbeitsbereiche eines Bots ausblenden, in denen nichts läuft",
       "hideShared": "Geteilte Agenten ausblenden",
       "hideSleepingBots": "Ruhende Bots ausblenden",
-      "hideSleepingBotsAria": "Bots ausblenden, bei denen nichts läuft, auf dich wartet oder ungelesen ist",
+      "hideSleepingBotsAria": "Bots ausblenden, bei denen nichts läuft, die dich nicht brauchen und die keine ungelesenen Einträge haben",
       "noneMatch": "Keine Bots entsprechen diesen Filtern.",
       "hidePoppedOut": "Ausgelagerte Bots ausblenden"
     },
@@ -33025,7 +33025,7 @@
       "delete": "Chat löschen",
       "open": "Öffnen",
       "actions": "Chat-Aktionen",
-      "needsYouCount": "{{count}} mit Rückfrage",
+      "needsYouCount": "Braucht dich: {{count}}",
       "older": "{{count}} ältere anzeigen",
       "moreMatches_one": "{{count}} weiterer Treffer. Gib einen längeren Teil des Namens ein, um die Suche einzugrenzen.",
       "moreMatches_other": "{{count}} weitere Treffer. Gib einen längeren Teil des Namens ein, um die Suche einzugrenzen.",
@@ -33125,7 +33125,7 @@
       "emptySkip": "Überspringen",
       "expand": "Bots ausklappen",
       "collapse": "Bots einklappen",
-      "summary": "{{action}}, Bots insgesamt: {{total}}, Hilfe nötig: {{attention}}, ungelesen: {{unread}}, in Arbeit: {{working}}",
+      "summary": "{{action}}, Bots insgesamt: {{total}}, Braucht dich: {{attention}}, ungelesen: {{unread}}, in Arbeit: {{working}}",
       "new": "Neuer Bot oder neue Gruppe",
       "expandAll": "Alle Bots ausklappen",
       "collapseAll": "Alle Bots einklappen",
