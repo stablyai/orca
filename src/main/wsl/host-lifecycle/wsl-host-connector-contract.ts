@@ -24,7 +24,7 @@ export type WslHostConnector = {
    */
   startForAdd(distro: string): Promise<void>
   /** Runs in the distro, so it boots a stopped one: only after the user chose to. */
-  readOrcadPublicKey(distro: string): Promise<string | null>
+  readOrcadPublicKey(distro: string, noBoot?: boolean): Promise<string | null>
   /** User-initiated; may boot the distro. An intent retries or forces a skipped update. */
   connect(distro: string, options?: WslOrcadConnectIntent): Promise<WslOrcadConnection>
   /** Explicit retry must clear pairing-repair failures and spent caps. */

@@ -62,6 +62,8 @@ export type DiffContent = GitDiffResult & {
   encodingKey?: string
   /** Set when the diff read failed; the cache must not keep it. */
   loadError?: string
+  /** The failure was the offline WSL bridge; `loadError` is translated, so it can't tell. */
+  refusedOffline?: true
   /** Superseded by an external change; still rendered until the lazy reload lands. */
   isStale?: boolean
 }

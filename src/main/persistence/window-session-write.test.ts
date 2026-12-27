@@ -19,6 +19,7 @@ import { closeTestStores, createStore, testState, writeDataFile } from './persis
 import { registerSessionHandlers } from '../ipc/session'
 import { createRendererShutdownCheckpointService } from '../core-desktop/renderer-shutdown-checkpoint-service'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { RemoteServerLayoutManager } from '../runtime/workspace-layout/remote-server-layout-client'
 import type { Store } from './loading-store/store'
 import { windowSessionWrite, withoutTeammateWorkspaces } from './window-session-write'
 import { getDefaultPersistedState } from '../../shared/orca-profiles/constants'
@@ -279,9 +280,12 @@ const ownSave = () => sessionOf([OWN])
 const viewSave = () => sessionOf([OWN, VIEWED])
 
 const NAMES_VIEW = /person(?::|%3A)|teammate-view(?::|%3A)/i
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: with the layout owner off, a save reads only the reconnect facts, which agree with the window here.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: with the layout owner off, a save reads only the server layouts, none here, and the reconnect facts, which agree with the window here.
 const SESSION_RUNTIME = {
-  parts: { resume: { shutdownReconnectFactsFor: (session: unknown) => session } }
+  parts: {
+    layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
+    resume: { shutdownReconnectFactsFor: (session: unknown) => session }
+  }
 } as unknown as OrcaRuntimeService
 const PAIRED_HOST: ExecutionHostId = 'runtime:env-1'
 

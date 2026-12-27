@@ -1,4 +1,4 @@
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import {
   isWslLinkedWorktreeGitRoutingCandidate,
   prepareWslLinkedWorktreeGitRouting,
@@ -17,6 +17,7 @@ export function pendingWslDriveCheckoutGitRouting(
     wslDistro?: string
     signal?: AbortSignal
     admissionTier?: GitAdmissionTier
+    observeQueueWait?: (ms: number) => void
   }
 ): Promise<void> | null {
   // Every Git entry point settles routing first: an offline bridge project refuses before any wsl.exe probe.

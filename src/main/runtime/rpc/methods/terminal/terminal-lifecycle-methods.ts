@@ -34,7 +34,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalWait,
     handler: async (params, { runtime, signal }) => ({
-      wait: await runtime.waitForTerminal(params.terminal, {
+      wait: await runtime.parts.input.waitForTerminal(params.terminal, {
         condition: params.for,
         timeoutMs: params.timeoutMs,
         signal

@@ -40,7 +40,15 @@ export {
 function callbackExternalId(botId: string, msg: TelegramMessage, store?: TelegramStateStore) {
   const { id: chatId } = msg.chat
   if (isPrivateTelegramChatId(chatId)) {
-    return telegramConversationExternalId({ telegramBotId: botId, chatId, kind: 'dm' })
+    const threadId =
+      msg.is_topic_message && msg.message_thread_id !== undefined && msg.message_thread_id !== 1
+        ? msg.message_thread_id
+        : undefined
+    return telegramConversationExternalId(
+      threadId !== undefined
+        ? { telegramBotId: botId, chatId, kind: 'topic', threadId }
+        : { telegramBotId: botId, chatId, kind: 'dm' }
+    )
   }
   const chain = store?.findThreadByReply(botId, chatId, msg.message_id)?.conversationId ?? null
   if (!chain && msg.message_thread_id !== undefined) {
