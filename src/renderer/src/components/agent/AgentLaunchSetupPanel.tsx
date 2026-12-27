@@ -169,7 +169,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
         key={model.id}
         value={model.id}
         label={model.label}
-        detail={modelRows.details.get(model.id) ?? piModelProviderDetail(entry, model)}
+        detail={piModelProviderDetail(entry, model) ?? modelRows.details.get(model.id)}
         legacy={Boolean(modelQuery.trim() && model.legacy)}
         current={current}
         disabled={modelPicksDisabled}

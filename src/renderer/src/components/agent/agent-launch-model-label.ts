@@ -1,5 +1,6 @@
+import { isPiModelOptionId } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
-import { getAgentSessionOptionLaunchCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
+import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
 
 /** A model's name as the agent's catalog lists it, else its id. */
 export function launchModelLabel(agent: string, model: string | undefined): string | undefined {
@@ -9,37 +10,53 @@ export function launchModelLabel(agent: string, model: string | undefined): stri
   )
 }
 
-// Search keeps the catalog between keystrokes, but a filtered result can lose its sibling route.
-const sharedPiIds = new WeakMap<readonly { id: string }[], ReadonlySet<string>>()
+type NamedModel = { id: string; label: string }
 
-/** Pi names the same model differently across providers. Only the first slash separates its route. */
+// Cache the full catalog between keystrokes, even when search hides the other provider.
+const ambiguousPiModels = new WeakMap<readonly NamedModel[], ReadonlySet<string>>()
+const piNameKey = (label: string) => `name:${label.trim().replace(/\s+/gu, ' ')}`
+const piModelKey = (id: string) => `id:${id.slice(id.indexOf('/') + 1)}`
+
+function ambiguousPiKeys(models: readonly NamedModel[]): ReadonlySet<string> {
+  const first = new Map<string, string>()
+  const shared = new Set<string>()
+  for (const { id, label } of models) {
+    if (!isPiModelOptionId(id)) {
+      continue
+    }
+    // Pi can give the same model two names, or give different models the same name.
+    for (const key of [piNameKey(label), piModelKey(id)]) {
+      const other = first.get(key)
+      if (other && other !== id) {
+        shared.add(key)
+      } else {
+        first.set(key, id)
+      }
+    }
+  }
+  return shared
+}
+
 export function piModelProviderDetail(
   entry: AgentPickerEntry,
-  model: { id: string; label: string }
+  model: NamedModel
 ): string | undefined {
-  if (entry.agent !== 'pi' || entry.catalog.origin === 'unknown' || model.label === model.id) {
+  if (
+    entry.agent !== 'pi' ||
+    entry.catalog.origin === 'unknown' ||
+    model.label.trim() === model.id ||
+    !isPiModelOptionId(model.id)
+  ) {
     return undefined
   }
   const { models } = entry.catalog
-  let shared = sharedPiIds.get(models)
+  let shared = ambiguousPiModels.get(models)
   if (!shared) {
-    const firstRoute = new Map<string, string>()
-    const duplicates = new Set<string>()
-    for (const { id } of models) {
-      const slash = id.indexOf('/')
-      if (slash <= 0 || slash === id.length - 1) {
-        continue
-      }
-      const name = id.slice(slash + 1)
-      const previous = firstRoute.get(name)
-      if (previous && previous !== id) {
-        duplicates.add(name)
-      }
-      firstRoute.set(name, id)
-    }
-    shared = duplicates
-    sharedPiIds.set(models, shared)
+    shared = ambiguousPiKeys(models)
+    ambiguousPiModels.set(models, shared)
   }
-  const slash = model.id.indexOf('/')
-  return slash > 0 && shared.has(model.id.slice(slash + 1)) ? model.id.slice(0, slash) : undefined
+  if (shared.has(piNameKey(model.label))) {
+    return model.id
+  }
+  return shared.has(piModelKey(model.id)) ? model.id.slice(0, model.id.indexOf('/')) : undefined
 }
