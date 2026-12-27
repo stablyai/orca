@@ -1,0 +1,33 @@
+THIRD JUDGED RUN. Written before its builds exist and not changed afterwards.
+The rule is lab/paired-rule.txt as committed in 1e1329b481f, word for word, every point included. This file only says
+how it is measured now. The two earlier runs stay "rule missed".
+
+Builds: one main commit (lab/sides.json), with and without #85932 and #85934 as they are after merging that commit.
+Renderer: DOM, as in both earlier runs. WebGL is not judged: known there is only that none of 3,419 presented frames was
+blank, on the Node server and software rendering (run 52101730578).
+
+What the user sees: while the app repaints it hides the terminal's own rows behind a copy of the last frame. "Seen" means
+that copy while it is up, else the rows. All of these read "seen" now:
+  1, 2, 3a  the two looks at the final screen (0.6 s after the end marker and 5 s later), and the end marker itself.
+            Before, they read the hidden rows. The copy is up for at most 1 s, so the second look could not be misled for
+            longer than that; the first look could. Now neither can. Looks where the two layers disagree are reported.
+  3b        blank frames: animation frames where "seen" holds no text. Checked against presented frames in 12 sessions.
+  3c        backward jumps: the last line of "seen" that is only a number is lower than in the frame before. Pass or fail
+            with the rule's own limit (no higher than without the PRs, no margin). Pixels cannot confirm this counter.
+            Two equal builds would miss such a point about every second time on each server. The point stays as it is.
+The counters of the earlier runs, which read the hidden rows, run beside them on the same frames and are reported.
+
+Extra information, never a pass point:
+  screens unchanged for over 1 s, by "seen": agreed with the presented frames in 8 of 8 floods (run 52105331297)
+  pauses under 1 s: unvalidated, no evidence for or against
+
+Typing median (4a) on both Bun servers: judged on extra jobs, because sessions of one build differed too much.
+  One session = a fresh start of the app, a new terminal, 60 keys, their median. 24 sessions a block, 4 blocks a job in the
+  order of the rule, 2 jobs a server: 96 sessions per arm and server. A block's value is the mean of its 24 medians and
+  takes the place of the rule's "session"; ratio, noise and the 10% limits are the rule's own.
+  Why 24: single medians varied by 23% (Bun + Bun daemon) and 10% (Bun) in run 52085704120. Then a block varies by about
+  4.7%, and a noise above 10% is unlikely (roughly 1 in 12).
+  The typing medians of the flood sessions are reported beside it. Node keeps the rule's own sessions, which had 0.5% noise.
+  A key pressed while the rows were hidden, a key that was not drawn, or a missing session voids the job.
+4b, 4c and 4d use the flood sessions, as before.
+A void job is run again in full and reported.
