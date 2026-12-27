@@ -54,7 +54,7 @@ export function firstStructuredAgentSessionPrompt(
         prompt += sliceAtCodeUnitLimit(
           namingMessageText(
             splitBotMentions(stripSentImagePromptMarkers(text, imageCount))
-              .map((part) => (typeof part === 'string' ? part : part.name))
+              .map((part) => (typeof part === 'string' ? part : `@${part.name}`))
               .join('')
           ),
           STRUCTURED_CHAT_NAME_PROMPT_LIMIT - prompt.length

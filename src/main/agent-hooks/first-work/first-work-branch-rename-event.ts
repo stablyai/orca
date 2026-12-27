@@ -5,7 +5,6 @@ export type FirstWorkBranchRenameEvent = {
   tabId: string | undefined
   state: string
   prompt: string | undefined
-  readFullPrompt?: () => Promise<string>
   assistantMessage: string | undefined
   isReplay: boolean | undefined
   agentType: string | undefined

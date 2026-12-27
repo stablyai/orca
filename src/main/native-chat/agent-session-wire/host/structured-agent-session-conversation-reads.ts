@@ -98,7 +98,6 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       const { deps, sessions } = context()
       return hostStructuredAgentSessionCurrentWork({ store: deps.store, sessions }, sessionId)
     },
-    latestPrompt: async (sessionId: string) => (await journalOf(sessionId)).reads.latestPrompt(),
     namingPrompt: async (sessionId: string, hostStartedAt?: number) =>
       (await journalOf(sessionId)).reads.namingPrompt(hostStartedAt),
     approvalPrompt: async (sessionId: string, itemId: string) =>

@@ -3,27 +3,21 @@ import {
   nativeChatTextAttachmentParts
 } from '../../../native-chat/attachments/native-chat-text-attachment-references'
 
-// Naming CLIs can expand @ references even with tools disabled. Keep relative file names as text.
+// Naming CLIs can expand @ paths even with tools disabled.
 export function namingMessageText(text: string): string {
-  if (!text.includes('@')) {
-    return text.trim()
-  }
-  const parts = nativeChatTextAttachmentParts(
-    text,
-    true,
-    (path) => isAbsoluteChatPath(path) || /^(?:file:|~\/)/i.test(path)
-  )
   let result = ''
-  for (const part of parts) {
-    if (part.path === undefined) {
+  for (const part of nativeChatTextAttachmentParts(text, true, () => true)) {
+    if (!part.path || !/[\\/]/.test(part.path)) {
       result += part.text
-      continue
-    }
-    const quote = part.text[1]
-    // A bounded status preview can end inside a quoted path containing spaces.
-    if ((quote === '"' || quote === "'") && !part.text.endsWith(quote)) {
-      break
+    } else if (!isAbsoluteChatPath(part.path) && !/^(?:file:|~\/)/i.test(part.path)) {
+      result += part.path
+    } else {
+      // A status preview can end inside a quoted path containing spaces.
+      const quote = part.text[1]
+      if ((quote === '"' || quote === "'") && !part.text.endsWith(quote)) {
+        break
+      }
     }
   }
-  return result.replaceAll('@', '').trim()
+  return result.trim()
 }
