@@ -13,6 +13,7 @@ import {
 } from '../../bots/team-share/teammate-view-caller'
 import { collectMemorySnapshot } from '../../memory/collector'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
+import { checkOpenCodeTerminals } from '../../pty/opencode-terminal-profile'
 import { RuntimeAccountController } from '../agent-session/environment/runtime-account-controller'
 import { recoverStructuredSessionQuestions } from '../agent-session/lifecycle/structured-session-question-recovery'
 import {
@@ -50,23 +51,14 @@ export class RuntimeHostPart implements RuntimeHost {
   readonly accounts = new RuntimeAccountController(
     (change) => this.deps.usageLimits().onClaudeAccountSelected(change),
     async (accountId) => {
-      const provider = this.getLocalProvider()
-      if (!provider) {
-        throw new Error('Could not check running terminals. Try again.')
-      }
-      const processes = await provider.listProcesses({ includeUnrouted: true })
-      const terminal = processes.find((process) => process.openCodeProfileId === accountId)
-      if (terminal) {
+      await checkOpenCodeTerminals(this.getLocalProvider(), accountId, (id) => {
         const { leaves, windowTabs } = this.deps.records()
-        const leaf = Array.from(leaves.values()).find((entry) => entry.ptyId === terminal.id)
-        const title =
+        const leaf = Array.from(leaves.values()).find((entry) => entry.ptyId === id)
+        return (
           leaf &&
           (leaf.paneTitle || windowTabs.get(leaf.tabId)?.title || leaf.title || leaf.lastOscTitle)
-        const handle = terminal.terminalHandle || terminal.id
-        throw new Error(
-          `Close terminal ${title ? `“${title}” (${handle})` : handle} before removing this OpenCode account.`
         )
-      }
+      })
       await stopOpenCodeChats(accountId)
     }
   )

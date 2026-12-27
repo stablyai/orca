@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ManagedDataAccountProvider } from '#shared/agent-accounts/managed-account-types'
 import { writeSecureFile } from '#shared/secure-storage/secure-file'
+import { checkOpenCodeTerminals } from '../pty/opencode-terminal-profile'
 import { ManagedDataAccountService } from './service'
 
 vi.mock('node:fs', async (importOriginal) => ({
@@ -61,6 +62,19 @@ function interruptedRemoval(
 async function finishStartup(service: ManagedDataAccountService) {
   await service.select('devin', null)
 }
+
+it('keeps a saved login while a terminal uses it', async () => {
+  const { id, metadataPath, before, credentialsPath } = interruptedRemoval('opencode')
+  writeFileSync(metadataPath, JSON.stringify(before))
+  const provider = {
+    listProcesses: async () => [{ id: 'term', cwd: '', title: '', openCodeProfileId: id }]
+  }
+  const service = new ManagedDataAccountService(storage)
+  await expect(
+    service.remove('opencode', id, (key) => checkOpenCodeTerminals(provider, key, () => 'Build'))
+  ).rejects.toThrow('Build')
+  expect(existsSync(credentialsPath)).toBe(true)
+})
 
 describe('interrupted managed account removal recovery', () => {
   it('preserves registered profiles, their markers and quarantines, and unmarked directories', async () => {
