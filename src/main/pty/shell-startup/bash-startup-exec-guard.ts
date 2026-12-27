@@ -149,12 +149,13 @@ __orca_exec_guard() {
   return 0
 }
 # The guard costs a trap call per startup command, so arm it only when a startup file bash reads holds
-# an exec it acts on (a builtin read, no fork). An exec in a deeper file, such as one ~/.bashrc
-# sources, is missed when none of these files holds one.
+# an exec it acts on (a builtin read for short files, no fork). An exec in a deeper file, such as
+# one ~/.bashrc sources, is missed when none of these files holds one.
 __orca_startup_file_mentions_exec() {
   local __orca_text=""
   [[ -f "$1" && -r "$1" ]] || return 1
-  IFS= read -r -d '' __orca_text <"$1"
+  # The builtin is slow on long files in bash 3.2 and Git Bash, so past 4 KB a fork is cheaper.
+  IFS= read -r -d '' -n 4096 __orca_text <"$1" && { __orca_text="$(<"$1")"; } 2>/dev/null
   [[ "$__orca_text" == *exec[[:space:]]* ]] || return 1
 ${marksReady ? `  [[ ${marksReady} ]] && return 0\n` : ''}  # Same line, not a comment: Git Bash's stock /etc/profile holds an unrelated exec and an unrelated zsh.
   local __orca_exec_line=$'(^|\\n)[ \\t]*([^# \\t\\n][^\\n]*[ \\t;&|({])?exec[ \\t][^\\n]*(zsh|SHELL)'
