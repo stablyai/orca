@@ -295,6 +295,10 @@ async function isRecoverablePartialRemovalFailure(
   ) {
     return false
   }
+  // Git exits 128 before deleting anything, so no check vouches for the files that are still there.
+  if (!args.force && 'code' in args.error && args.error.code === 128) {
+    return false
+  }
 
   let worktrees: GitWorktreeInfo[]
   try {
