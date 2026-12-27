@@ -28,7 +28,7 @@ const WRAPPED_OPENER = String.raw`(?:(?<=(?:^|(?!\*)[\s\p{P}\p{S}])\*{1,3})|(?![
 const WRAPPED_CLOSER = String.raw`(?<!\s)(?!(?<=[\p{P}\p{S}])\*{1,3}[^\s\p{P}\p{S}])`
 const WRAPPED_BOLD = String.raw`${WRAPPED_OPENER}(?:(?!\\?(?:\s\*\*\S|(?!\\)[\p{P}\p{S}]\*\*[^\s\p{P}\p{S}]))(?:\\.|[^\\]))+?${WRAPPED_CLOSER}`
 const WRAPPED_ITALIC = String.raw`(?<!(?<!\\)\*\*)${WRAPPED_OPENER}(?:\\.|[^*\\\s])(?:\\.|[^*\\])*?${WRAPPED_CLOSER}(?!\*\*)`
-const EMPHASIS = String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*(?!\s)((?:${SAME_LINE_BOLD}|${WRAPPED_BOLD})(?!${GLOB_DOUBLE_STAR_PATTERN})(?=\*\*(?!\*)))\*\*|(?<![\p{L}\p{M}\p{N}_])__(?!\s)((?:\\.|(?!__(?!_))[^\\])+?)(?<!\s)__(?!_*[\p{L}\p{M}\p{N}])(?!_)|(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:${SAME_LINE_ITALIC}|${WRAPPED_ITALIC})(?!${GLOB_DOUBLE_STAR_PATTERN}))\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)(?<!\s)_(?!_*[\p{L}\p{M}\p{N}])`
+const EMPHASIS = String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*(?!\s)((?:${SAME_LINE_BOLD}|${WRAPPED_BOLD})(?!${GLOB_DOUBLE_STAR_PATTERN})(?=\*\*))\*\*|(?<![\p{L}\p{M}\p{N}_])__(?!\s)((?:\\.|(?!__(?!_))[^\\])+?)(?<!\s)__(?!_*[\p{L}\p{M}\p{N}])(?!_)|(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:${SAME_LINE_ITALIC}|${WRAPPED_ITALIC})(?!${GLOB_DOUBLE_STAR_PATTERN}))\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)(?<!\s)_(?!_*[\p{L}\p{M}\p{N}])`
 const LABEL_INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${EMPHASIS}`, 'gsu')
 const INLINE = new RegExp(`${LABEL_INLINE.source}|${LINK_LABEL}`, 'gsu')
 // Why a copy: a shared pattern would lose its place in the caller's loop.
@@ -51,6 +51,12 @@ function decodeInlineText(inner: string): string {
     last = end
   }
   return text + inner.slice(last)
+}
+
+/** Whether bold text holds a `*` that still needs its closer. */
+function hasOpenItalic(inner: string): boolean {
+  const stars = inner.replace(/\\.|`+[^`]*`+|\*\*/gs, '').match(/\*/g)
+  return (stars?.length ?? 0) % 2 === 1
 }
 
 /** Whether a code span that opens in `line[start, end)` is still open at `end`. */
@@ -92,7 +98,7 @@ function inline(
     const marker = (bold1 ?? bold2) === undefined ? 1 : 2
     if (
       (bold1 ?? bold2 ?? italic1 ?? italic2) !== undefined &&
-      /[\n\v]/.test(whole) &&
+      (nested || /[\n\v]/.test(whole)) &&
       endsInsideCode(line, match.index + marker, marks.lastIndex - marker, codeEnds)
     ) {
       marks.lastIndex = match.index + marker
@@ -115,6 +121,11 @@ function inline(
     }
     text += line.slice(last, match.index)
     last = codeEnd ?? link?.end ?? match.index + whole.length
+    // `**bold *both***` ends on its last two stars; `**bold***italic*` ends on its first two.
+    const closesItalic = bold1 !== undefined && line[last] === '*' && hasOpenItalic(bold1)
+    if (closesItalic) {
+      last += 1
+    }
     // Resume after a code span or link so nothing inside it is read as a mark.
     marks.lastIndex = last
     if (escaped !== undefined) {
@@ -144,7 +155,7 @@ function inline(
     }
     // Bold holds italic and italic holds bold (`***both***`, `**bold with *italic* inside**`).
     const isBold = bold1 !== undefined || bold2 !== undefined
-    const inner = bold1 ?? bold2 ?? italic1 ?? italic2 ?? ''
+    const inner = (bold1 ?? bold2 ?? italic1 ?? italic2 ?? '') + (closesItalic ? '*' : '')
     // Why one level: two styles need no more, and deeper marker runs would rescan the line each time.
     const styled = nested
       ? { text: decodeInlineText(inner), spans: [] }

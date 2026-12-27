@@ -57,4 +57,17 @@ it('styles bold and italic together without writing the inner markers', async ()
       { start: 21, end: 25, italic: true }
     ]
   })
+  // Bold that ends where italic starts stays two separate styles.
+  expect(await markdownToDocText('**bold***italic*')).toMatchObject({
+    text: 'bolditalic',
+    spans: [
+      { start: 0, end: 4, bold: true },
+      { start: 4, end: 10, italic: true }
+    ]
+  })
+  // A star in a code span never closes italic inside bold.
+  expect(await markdownToDocText('**a *b `*` c* d**')).toMatchObject({
+    text: 'a *b `*` c* d',
+    spans: [{ start: 0, end: 13, bold: true }]
+  })
 })
