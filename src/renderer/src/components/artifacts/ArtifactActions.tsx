@@ -1,4 +1,4 @@
-import { ExternalLink, Loader2, MoreHorizontal, Trash2 } from 'lucide-react'
+import { ExternalLink, FolderOpen, Loader2, MoreHorizontal, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
@@ -7,11 +7,13 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { openArtifactInBrowser } from './artifact-link-actions'
+import { getRevealInFileManagerLabel } from '@/lib/files/os-open/reveal-in-file-manager'
+import { openArtifactInBrowser, revealArtifactSource } from './artifact-link-actions'
 
 type ArtifactActionsProps = {
   /** This artifact is being deleted: the menu button shows a spinner. */
@@ -19,6 +21,7 @@ type ArtifactActionsProps = {
   /** A delete is running (this one or a batch), so Delete is disabled until it settles. */
   deleteDisabled: boolean
   item: ArtifactListItem
+  localSourcePath: string | undefined
   onDelete: (item: ArtifactListItem) => void
 }
 
@@ -26,6 +29,7 @@ export function ArtifactActions({
   deleting,
   deleteDisabled,
   item,
+  localSourcePath,
   onDelete
 }: ArtifactActionsProps): React.JSX.Element {
   const t = useTranslate()
@@ -78,6 +82,15 @@ export function ArtifactActions({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
+          {localSourcePath ? (
+            <>
+              <DropdownMenuItem onSelect={() => revealArtifactSource(localSourcePath)}>
+                <FolderOpen className="size-3.5" />
+                {getRevealInFileManagerLabel(t)}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          ) : null}
           <DropdownMenuItem
             variant="destructive"
             disabled={deleteDisabled}

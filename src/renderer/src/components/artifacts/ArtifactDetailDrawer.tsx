@@ -8,6 +8,7 @@ import { ArtifactPreview } from './ArtifactPreview'
 
 export function ArtifactDetailDrawer({
   item,
+  localSourcePath,
   deleting,
   deleteDisabled,
   onClose,
@@ -15,6 +16,7 @@ export function ArtifactDetailDrawer({
   onDelete
 }: {
   item: ArtifactListItem | null
+  localSourcePath: string | undefined
   deleting: boolean
   deleteDisabled: boolean
   onClose: () => void
@@ -46,6 +48,7 @@ export function ArtifactDetailDrawer({
               deleting={deleting}
               deleteDisabled={deleteDisabled}
               item={item}
+              localSourcePath={localSourcePath}
               title={
                 <SheetTitle className="truncate text-base font-semibold">
                   {artifactName(item)}

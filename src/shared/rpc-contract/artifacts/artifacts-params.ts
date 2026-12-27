@@ -23,6 +23,8 @@ export const ListOptions = lazyZodSchema(() =>
   })
 )
 
+export const LocalSourcesParams = lazyZodSchema(() => z.object(CloudOptions))
+
 export const SourceRequest = lazyZodSchema(() =>
   z.object({
     sourceKey: z.string().min(1).max(32_768),

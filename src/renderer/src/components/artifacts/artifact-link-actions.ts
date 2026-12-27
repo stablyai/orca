@@ -1,6 +1,8 @@
 import { translate } from '@/i18n/i18n'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { revealInFileManager } from '@/lib/files/os-open/reveal-in-file-manager'
 
 export async function copyArtifactLink(
   shareUrl: string,
@@ -21,4 +23,8 @@ export async function copyArtifactLink(
 
 export function openArtifactInBrowser(shareUrl: string): void {
   openAppHttpLink(shareUrl)
+}
+
+export function revealArtifactSource(localSourcePath: string): void {
+  void revealInFileManager(localSourcePath, LOCAL_EXECUTION_HOST_ID)
 }

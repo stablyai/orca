@@ -4,6 +4,7 @@ import type {
   ArtifactListItem,
   ArtifactListOptions,
   ArtifactListPage,
+  ArtifactLocalSources,
   ArtifactPublishedLink,
   ArtifactPublishResult,
   ArtifactWriteRequest
@@ -37,6 +38,12 @@ export class RuntimeArtifactController {
 
   list(options: ArtifactListOptions): Promise<ArtifactCloudOperation<ArtifactListPage>> {
     return this.requireService().list(options)
+  }
+
+  listLocalSources(
+    options: ArtifactCloudOptions
+  ): Promise<ArtifactCloudOperation<ArtifactLocalSources>> {
+    return this.requireService().listLocalSources(options)
   }
 
   getPublishedLink(

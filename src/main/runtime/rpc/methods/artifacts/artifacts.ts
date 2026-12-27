@@ -2,6 +2,7 @@ import { defineMethod } from '../../core'
 import {
   ArtifactsDeleteParams,
   ListOptions,
+  LocalSourcesParams,
   MobileArtifactListParams,
   SourceRequest,
   WriteRequest
@@ -59,6 +60,14 @@ export const ARTIFACT_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ListOptions,
     handler: (params, { runtime }) => runtime.parts.commands.artifacts.list(params)
+  }),
+  defineMethod({
+    name: 'artifacts.listLocalSources',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: LocalSourcesParams,
+    handler: (params, { runtime }) => runtime.parts.commands.artifacts.listLocalSources(params)
   }),
   defineMethod({
     name: 'artifacts.getPublishedLink',

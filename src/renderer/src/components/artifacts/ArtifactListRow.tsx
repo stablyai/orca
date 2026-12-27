@@ -4,6 +4,7 @@ import {
   ExternalLink,
   File,
   FileText,
+  FolderOpen,
   Image as ImageIcon,
   Loader2,
   MoreHorizontal,
@@ -39,7 +40,12 @@ import {
   formatArtifactExpiryCompact,
   formatArtifactUpdatedCompact
 } from './artifact-display-labels'
-import { copyArtifactLink, openArtifactInBrowser } from './artifact-link-actions'
+import {
+  copyArtifactLink,
+  openArtifactInBrowser,
+  revealArtifactSource
+} from './artifact-link-actions'
+import { getRevealInFileManagerLabel } from '@/lib/files/os-open/reveal-in-file-manager'
 import {
   ARTIFACTS_TABLE_GRID_CLASS,
   ARTIFACTS_TABLE_WIDE_ONLY_CLASS
@@ -63,6 +69,7 @@ type ArtifactRowAction = {
 // Why: the row dropdown and the row context menu must offer the same actions; one source keeps them from drifting.
 function artifactRowActions(
   item: ArtifactListItem,
+  localSourcePath: string | undefined,
   deleteDisabled: boolean,
   deleteArtifact: (item: ArtifactListItem) => void,
   t: Translate = translate
@@ -80,6 +87,16 @@ function artifactRowActions(
       icon: ExternalLink,
       onSelect: () => openArtifactInBrowser(item.shareUrl)
     },
+    ...(localSourcePath
+      ? [
+          {
+            key: 'reveal',
+            label: getRevealInFileManagerLabel(t),
+            icon: FolderOpen,
+            onSelect: () => revealArtifactSource(localSourcePath)
+          }
+        ]
+      : []),
     {
       key: 'delete',
       label: t('auto.components.artifacts.ArtifactsPage.deleteArtifact', 'Delete artifact'),
@@ -93,6 +110,7 @@ function artifactRowActions(
 
 export function ArtifactListRow({
   item,
+  localSourcePath,
   deleting,
   deleteDisabled,
   isSelected,
@@ -104,6 +122,8 @@ export function ArtifactListRow({
   deleteArtifact
 }: {
   item: ArtifactListItem
+  /** The published file on this computer; absent when it was published from elsewhere. */
+  localSourcePath: string | undefined
   /** This row is being deleted: its actions button shows a spinner until the row is removed. */
   deleting: boolean
   deleteDisabled: boolean
@@ -128,7 +148,7 @@ export function ArtifactListRow({
   const updatedLabel = formatArtifactUpdatedCompact(item.artifact.updatedAt, t, intlLocale)
   const expiryLabel = formatArtifactExpiryCompact(item.artifact.expiresAt, t, intlLocale)
   const sizeLabel = formatBytesOneDecimal(item.artifact.byteSize)
-  const rowActions = artifactRowActions(item, deleteDisabled, deleteArtifact, t)
+  const rowActions = artifactRowActions(item, localSourcePath, deleteDisabled, deleteArtifact, t)
   // Why: the checkbox shows on hover, focus-within or while selecting; it joins the tab order only
   // while shown from the keyboard, so Shift+Tab from the focused name reaches it and Tab skips it otherwise.
   const [focusWithin, setFocusWithin] = useState(false)

@@ -37,6 +37,7 @@ export const open = defineFixture({
     <div style={{ height: 520 }}>
       <ArtifactDetailDrawer
         item={ITEM}
+        localSourcePath="/sample/reports/dashboard.html"
         deleting={false}
         deleteDisabled={false}
         onClose={() => {}}

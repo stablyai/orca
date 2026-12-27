@@ -44,6 +44,8 @@ const ARTIFACTS: readonly ArtifactListItem[] = [
   artifact('a6', 'Test agenda outline', 'text/markdown', 1_024, 40 * DAY_MS, -DAY_MS)
 ]
 
+const LOCAL_SOURCES = { a2: '/sample/site/example-pricing-page.html' }
+
 const NO_SLUGS: ReadonlySet<string> = new Set()
 /** The rows a running fixture delete is working through. */
 const BUSY_SLUGS: ReadonlySet<string> = new Set(['a2', 'a3', 'a4'])
@@ -57,6 +59,7 @@ function Scene({ deleteBusy = false }: { deleteBusy?: boolean }): React.JSX.Elem
         <RailPageHeader title="Artifacts" count={ARTIFACTS.length} />
         <ArtifactCollection
           artifacts={ARTIFACTS}
+          localSources={LOCAL_SOURCES}
           deleteBusy={deleteBusy}
           deletingSlugs={deleteBusy ? BUSY_SLUGS : NO_SLUGS}
           filterButtonRef={filterButtonRef}
@@ -199,6 +202,16 @@ export const rowMenuDeleteBusy = defineFixture({
   render: () => <Scene deleteBusy />,
   interact: async (frame) => {
     pointerDown(frame.querySelector('[aria-label="Artifact actions"]'))
+    await settle()
+  }
+})
+
+/** Published from a file on this computer, so the row menu can reveal it. */
+export const rowMenuLocalSource = defineFixture({
+  width: 960,
+  render: () => <Scene />,
+  interact: async (frame) => {
+    pointerDown(frame.querySelectorAll('[aria-label="Artifact actions"]')[1])
     await settle()
   }
 })

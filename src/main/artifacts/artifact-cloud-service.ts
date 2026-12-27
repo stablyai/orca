@@ -5,6 +5,7 @@ import type {
   ArtifactListOptions,
   ArtifactListPage,
   ArtifactListItem,
+  ArtifactLocalSources,
   ArtifactPublishedLink,
   ArtifactPublishResult,
   ArtifactWriteRequest
@@ -23,6 +24,7 @@ import {
 } from './artifact-cloud-config'
 import {
   getArtifactShareRecord,
+  listArtifactLocalSources,
   refreshArtifactShareRecordExpiration,
   removeArtifactShareRecords
 } from './artifact-share-record-store'
@@ -83,6 +85,14 @@ export class ArtifactCloudService {
         rateLimitReplay: auth.rateLimitReplay
       })
     })
+  }
+
+  listLocalSources(
+    options: ArtifactCloudOptions
+  ): Promise<ArtifactCloudOperation<ArtifactLocalSources>> {
+    return this.withAuth(options, (_token, _apiUrl, auth) =>
+      listArtifactLocalSources(auth.profileId, this.userDataPath, auth.scope)
+    )
   }
 
   getPublishedLink(
