@@ -194,8 +194,16 @@ export function botGroupContext(
   {
     neverReached,
     briefHistory,
-    forHandoff
-  }: { neverReached?: ReadonlySet<string>; briefHistory?: boolean; forHandoff?: boolean } = {}
+    naming
+  }: {
+    neverReached?: ReadonlySet<string>
+    briefHistory?: boolean
+    naming?: {
+      operationId: string
+      author: BotGroupMessage['author']
+      excerpt: (limit: number, unread: boolean) => string
+    }
+  } = {}
 ): string {
   const local = 'sessionId' in member ? member : null
   const remoteKey = 'remoteKey' in member ? member.remoteKey : null
@@ -219,6 +227,7 @@ export function botGroupContext(
         )
       : remoteMemberAsked(message, remoteKey)
   )
+  const mention = briefHistory && naming ? { author: naming.author, text: '' } : undefined
   const lines = messages.slice(Math.max(seen, 0)).flatMap((message, index) => [
     ...((seen !== -1 && index === 0) || !(message.text || message.images?.length)
       ? []
@@ -233,32 +242,52 @@ export function botGroupContext(
         ]),
     ...message.turns.flatMap((turn) => {
       const text = completed.get(turn.operationId)
-      return text && turn.botId !== local?.botId
-        ? [{ author: { kind: 'bot' as const, id: turn.botId, name: turn.botName }, text }]
-        : []
+      if (!text || turn.botId === local?.botId) {
+        return []
+      }
+      return mention && naming?.operationId === turn.operationId
+        ? [mention]
+        : [{ author: { kind: 'bot' as const, id: turn.botId, name: turn.botName }, text }]
     }),
     ...remoteAnswerLines(message, remoteKey)
   ])
   const latest = lines.at(-1)
-  // A hand-off gets its own excerpt around the name, which may be far from the end.
-  if (briefHistory && latest && !forHandoff) {
+  // Keep the mention in its original place. An already read or off-page request is repeated
+  // on its own, without any peer answer from that turn.
+  const unreadMention = !!mention && lines.includes(mention)
+  if (mention && naming) {
+    const limit = botGroupContextLimit(true)
+    let reserve = 0
+    if (latest && latest !== mention) {
+      const half = Math.floor(limit / 2)
+      reserve =
+        latest.text.length >= half ? half : Math.min(half, JSON.stringify(latest).length + 1)
+    }
+    mention.text = naming.excerpt(limit - reserve, unreadMention)
+  }
+  if (briefHistory && latest && latest !== mention) {
     const excerpt = briefHistoryExcerpt(
       latest,
-      'remoteKey' in member ? member.maskLocalReferences : undefined
+      'remoteKey' in member ? member.maskLocalReferences : undefined,
+      mention ? JSON.stringify(mention).length + 1 : 0
     )
     if (excerpt) {
       lines[lines.length - 1] = excerpt
     }
   }
-  return fitBotGroupContext(lines, 0, briefHistory)
+  if (mention && !unreadMention) {
+    lines.push(mention)
+  }
+  return fitBotGroupContext(lines, 0, briefHistory, mention)
 }
 
 /** Keep the end of a report that would otherwise displace the whole unread history. */
 function briefHistoryExcerpt(
   latest: { author: BotGroupMessage['author']; text: string; images?: readonly unknown[] },
-  mask?: (text: string) => string
+  mask?: (text: string) => string,
+  reserved = 0
 ) {
-  const limit = botGroupContextLimit(true)
+  const limit = botGroupContextLimit(true) - reserved
   const fits = (line: { text: string }) =>
     line.text.length <= limit && JSON.stringify([line]).length <= limit
   if (fits(latest)) {
@@ -294,7 +323,8 @@ export function botGroupContextLimit(briefHistory?: boolean): number {
 export function fitBotGroupContext(
   lines: readonly unknown[],
   kept = 0,
-  briefHistory = false
+  briefHistory = false,
+  mention?: object
 ): string {
   const limit = botGroupContextLimit(briefHistory)
   // A brief catch-up only needs the last few lines. Skip encoding the full backlog.
@@ -308,14 +338,25 @@ export function fitBotGroupContext(
   }
   const tail: string[] = []
   // Count the opening bracket, then each line and its comma or closing bracket.
-  let length = 1
+  // Charge the required line once, even if an intervening post or the line count cuts us off.
+  let pending = mention && JSON.stringify(mention)
+  let length = 1 + (pending ? pending.length + 1 : 0)
   for (let index = lines.length - 1; index >= start; index--) {
+    if (pending && lines[index] === mention) {
+      tail.push(pending)
+      pending = undefined
+      continue
+    }
     const encoded = JSON.stringify(lines[index]) ?? 'null'
     length += encoded.length + 1
     if (
-      (length > limit || (briefHistory && tail.length >= BRIEF_HISTORY_LINES)) &&
+      (length > limit ||
+        (briefHistory && tail.length + (pending ? 1 : 0) >= BRIEF_HISTORY_LINES)) &&
       index < lines.length - kept
     ) {
+      if (pending) {
+        tail.push(pending)
+      }
       if (briefHistory) {
         tail.push(OMITTED_HISTORY)
       }

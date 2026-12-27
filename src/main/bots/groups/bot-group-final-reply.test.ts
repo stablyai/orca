@@ -7,7 +7,8 @@ import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { clearHostQuitPending, markHostQuitPending } from '../../host/host-shutdown-state'
 import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
-import { handOffGroupMentions } from './bot-group-mention-handoffs'
+import { handOffGroupMentions, noteGroupTurnMailed } from './bot-group-mention-handoffs'
+import { saveGroupPeerAnswer } from './bot-group-peer-answer'
 import { runtimeBotGroups } from './bot-group-runtime'
 import { groupTurnSnapshot as snapshot } from '../chats/bot-journal-submission.test-fixture'
 
@@ -143,6 +144,51 @@ it('keeps the unread question alongside a mention in an oversized reply', async 
     }
   ])
   expect(store.message(post.id)?.turns[0].reply).toBe(text)
+  clearHostQuitPending()
+  await vi.waitFor(() => expect(store.pending()).toEqual([]))
+})
+
+it('honors mail and corrections that arrive while a handoff reads a newer report', async () => {
+  const { groups, groupId, store, append } = room()
+  store.put({ ...store.get(groupId), briefHistory: true })
+  const post = append('original')
+  const text = `${'progress '.repeat(840)} @Eve @Bob verify the build`
+  const speaker = { ...post.turns[0], reply: text, answer: 'Build 42 passed' }
+  const reporter = {
+    ...TURN,
+    botId: 'bot-2',
+    botName: 'Eve',
+    sessionId: 'bot-group-member-eve',
+    operationId: 'report'
+  }
+  store.update({ ...post, turns: [speaker] })
+  store.append({
+    id: 'newer',
+    groupId,
+    author: { kind: 'owner' },
+    text: 'log '.repeat(800),
+    createdAt: 1,
+    turns: [reporter]
+  })
+  journal.mockImplementationOnce(async () => {
+    noteGroupTurnMailed(groups, { operationId: 'original' }, 'bot-2')
+    saveGroupPeerAnswer(groups, { operationId: 'original', askerBotId: null }, 'Approval revoked')
+    return { snapshot: snapshot('report', 'success', say(`${'log '.repeat(1500)}Failed on retry`)) }
+  })
+  markHostQuitPending()
+  onTestFinished(clearHostQuitPending)
+  await handOffGroupMentions(groups, post, speaker, { full: text, text }, () => true)
+  expect(store.message(post.id)?.turns[0].handedOff).toEqual(['bot-1'])
+  const context = store.pendingContext(store.pending()[0].turn.operationId)
+  expect(context?.length).toBeLessThanOrEqual(4_000)
+  expect(JSON.parse(context ?? '[]')).toMatchObject([
+    { omitted: 'Earlier room messages' },
+    {
+      author: { name: 'Scout' },
+      text: expect.stringContaining('@Bob verify the build\n\nBuild 42 passed\n\nApproval revoked')
+    },
+    { author: { name: 'Eve' }, truncated: 'start', text: expect.stringMatching(/Failed on retry$/) }
+  ])
   clearHostQuitPending()
   await vi.waitFor(() => expect(store.pending()).toEqual([]))
 })
