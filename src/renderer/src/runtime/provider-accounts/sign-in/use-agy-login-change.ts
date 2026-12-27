@@ -14,7 +14,8 @@ import { useOnLaterChange } from './use-on-later-change'
 // A login with no name can't be told from the next one by name, so the host's count of changes to
 // agy's stored login stands in for it.
 function loginKey(state: AntigravityAccountState | null, revision: string | null): string | null {
-  if (!state) {
+  // An unread login after a sign-in attempt can still be the same account.
+  if (!state || state.currentAccount?.unread) {
     return null
   }
   const current = state.currentAccount
