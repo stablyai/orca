@@ -1,4 +1,5 @@
-import { stripInlineMarkdown } from './markdown/markdown-plain-inline'
+import { lastMarkdownInlineBlockStart, INDENTED_CODE } from './markdown/markdown-code-span-scanner'
+import { inlineMarkdownSpanEnd, stripInlineMarkdown } from './markdown/markdown-plain-inline'
 
 const MARKER_DRESSING = /^[`*_]*/
 const MAX_GLUED_OPEN = 8
@@ -133,14 +134,47 @@ function insideInlineCode(line: string, limit: number, streamingLine: boolean): 
 function closesEarlierEmphasis(line: string, tokenStart: number, tail: string): boolean {
   const prefix = line.slice(0, tokenStart)
   return (
-    /[*_]/.test(tail) &&
-    /[*_]/.test(prefix) &&
+    /[*_~]/.test(tail) &&
+    /[*_~]/.test(prefix) &&
     !stripInlineMarkdown(line).startsWith(stripInlineMarkdown(prefix))
   )
 }
 
+/** A marker can close a span opened before the last line of this paragraph. */
+export function wrappedMarkerEnd(
+  message: string,
+  cut: number,
+  end: number,
+  marker: string
+): number {
+  if (!end || !message.includes('\n')) {
+    return cut
+  }
+  const lastBlockStart = lastMarkdownInlineBlockStart(message.slice(0, end))
+  const block = message.slice(lastBlockStart, end)
+  if (lastBlockStart >= cut || !block.includes('\n')) {
+    return cut
+  }
+  const first = block.replace(/^(?: {0,3}(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]))+/, '')
+  if (INDENTED_CODE.test(first)) {
+    return cut
+  }
+  const close = lastBlockStart + inlineMarkdownSpanEnd(block, cut - lastBlockStart)
+  if (
+    close <= cut ||
+    message.lastIndexOf(marker, close - 1) < Math.max(cut, message.lastIndexOf('\n', close - 1))
+  ) {
+    return cut
+  }
+  return close
+}
+
 /** Reject glued trailing markers that close an earlier delimiter or leave unbalanced dressing. */
-function isBalancedInlineMarker(token: string, marker: string, streamingLine: boolean): boolean {
+export function isBalancedInlineMarker(
+  token: string,
+  marker: string,
+  streamingLine: boolean
+): boolean {
   const open = MARKER_DRESSING.exec(token)![0]
   if (open.length > MAX_GLUED_OPEN) {
     return false

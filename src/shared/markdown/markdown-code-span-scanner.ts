@@ -1,3 +1,4 @@
+import { BLANK_LINE, createHtmlBlockTracker } from './markdown-html-block'
 import {
   createMarkdownBacktickRunLookup,
   type MarkdownCodeSpanScanner
@@ -9,7 +10,7 @@ import {
   forEachMarkdownLine
 } from './markdown-fence-scanner'
 
-export const BLANK_LINE = /^[ \t\r]*$/
+export { BLANK_LINE } from './markdown-html-block'
 const BLOCKQUOTE_PREFIX = /^(?: {0,3}>[ \t]?)+/
 export const INDENTED_CODE = /^(?: {4}| {0,3}\t)/
 const LEADING_WHITESPACE = /^[ \t]*/
@@ -113,8 +114,71 @@ export function createMarkdownCodeSpanScanner(content: string): MarkdownCodeSpan
   const escaped: boolean[] = []
   const runsByLength = new Map<number, number[]>()
 
-  const fence = createMarkdownFenceTracker()
-  let blockId = 0
+  scanInlineBlocks(content, (runStart, runLength, lineStart, lastBlockStart) => {
+    const runsOfLength = runsByLength.get(runLength)
+    if (runsOfLength) {
+      runsOfLength.push(starts.length)
+    } else {
+      runsByLength.set(runLength, [starts.length])
+    }
+    starts.push(runStart)
+    lengths.push(runLength)
+    blocks.push(lastBlockStart)
+    escaped.push(isEscapedAt(content, runStart, lineStart))
+  })
+  return createMarkdownBacktickRunLookup(starts, lengths, runsByLength, blocks, escaped)
+}
+
+// Inline content cannot span a list fence, quoted code, or a raw HTML block.
+function inlineBlockReader(indexRuns: boolean) {
+  let fence = createMarkdownFenceTracker()
+  if (indexRuns) {
+    return (line: string) => {
+      const inside = fence.insideFence
+      return fence.consume(line) || inside || BLANK_LINE.test(line)
+        ? null
+        : splitBlockquotePrefix(line)
+    }
+  }
+  const inHtml = createHtmlBlockTracker(false)
+  let depth = 0
+  let listFence = false
+  return (line: string, inList: boolean) => {
+    const quote = splitBlockquotePrefix(line)
+    if (fence.insideFence) {
+      if (quote.depth >= depth) {
+        if (quote.depth === depth) {
+          fence.consume(listFence ? quote.rest.trimStart() : quote.rest)
+        }
+        return null
+      }
+      fence = createMarkdownFenceTracker()
+    }
+    const { rest } = quote
+    const item = /^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+/.exec(rest)
+    const inner = item ? splitBlockquotePrefix(rest.slice(item[0].length)) : quote
+    listFence = Boolean(item) || inList
+    depth = item ? quote.depth + inner.depth : quote.depth
+    const text = inList ? inner.rest.trimStart() : inner.rest
+    const boundary =
+      inHtml(text, text.trimStart().startsWith('<') && PARAGRAPH_OR_TABLE_BREAK.test(text)) ||
+      BLANK_LINE.test(text) ||
+      HEADING_OR_BREAK_LINE.test(text) ||
+      fence.consume(text)
+    return boundary ? null : quote
+  }
+}
+
+export function lastMarkdownInlineBlockStart(content: string): number {
+  return scanInlineBlocks(content)
+}
+
+function scanInlineBlocks(
+  content: string,
+  visitRun?: (start: number, length: number, lineStart: number, blockStart: number) => void
+): number {
+  const readLine = inlineBlockReader(Boolean(visitRun))
+  let lastBlockStart = 0
   let previousWasBoundary = true
   let previousQuoteDepth = 0
   let insideTable = false
@@ -125,12 +189,11 @@ export function createMarkdownCodeSpanScanner(content: string): MarkdownCodeSpan
 
   forEachMarkdownLine(content, (lineStart, lineEnd, nextLineStart) => {
     const line = content.slice(lineStart, lineEnd)
-    const wasInsideFence = fence.insideFence
-    const isBoundary = fence.consume(line) || wasInsideFence || BLANK_LINE.test(line)
+    const quote = readLine(line, leafBlockSinceBlank)
+    const isBoundary = quote === null
     if (isBoundary) {
       insideTable = false
     }
-    const quote = isBoundary ? null : splitBlockquotePrefix(line)
     const quoteDepth = quote ? quote.depth : previousQuoteDepth
     const isDelimiterRow = quote !== null && TABLE_DELIMITER_ROW.test(quote.rest)
     const delimiter =
@@ -172,42 +235,29 @@ export function createMarkdownCodeSpanScanner(content: string): MarkdownCodeSpan
     const startsLeafBlock =
       quote !== null && (endsWithLine || quote.depth > previousQuoteDepth || opensLeafBlock)
     if (isBoundary || previousWasBoundary || startsLeafBlock) {
-      blockId += 1
+      lastBlockStart = lineStart
     }
     previousWasBoundary = isBoundary || endsWithLine
     previousQuoteDepth = quoteDepth
-    if (isBoundary) {
+    if (isBoundary || (!visitRun && !insideTableCells)) {
       return
     }
 
     let index = lineStart
     while (index < lineEnd) {
       if (insideTableCells && content[index] === '|' && !isEscapedAt(content, index, lineStart)) {
-        blockId += 1
+        lastBlockStart = index + 1
       }
-      if (content[index] !== '`') {
+      if (!visitRun || content[index] !== '`') {
         index += 1
         continue
       }
       const runStart = index
-      while (index < lineEnd && content[index] === '`') {
-        index += 1
-      }
-      const runLength = index - runStart
-      const runsOfLength = runsByLength.get(runLength)
-      if (runsOfLength) {
-        runsOfLength.push(starts.length)
-      } else {
-        runsByLength.set(runLength, [starts.length])
-      }
-      starts.push(runStart)
-      lengths.push(runLength)
-      blocks.push(blockId)
-      escaped.push(isEscapedAt(content, runStart, lineStart))
+      index = skipMarkdownBacktickRun(content, index)
+      visitRun(runStart, index - runStart, lineStart, lastBlockStart)
     }
   })
-
-  return createMarkdownBacktickRunLookup(starts, lengths, runsByLength, blocks, escaped)
+  return lastBlockStart
 }
 
 export function skipMarkdownBacktickRun(content: string, index: number): number {

@@ -1,4 +1,8 @@
-import { trailingInlineMarkerCut } from './bot-quiet-inline-marker'
+import {
+  isBalancedInlineMarker,
+  trailingInlineMarkerCut,
+  wrappedMarkerEnd
+} from './bot-quiet-inline-marker'
 import {
   HEADING_OR_BREAK_LINE,
   PARAGRAPH_OR_TABLE_BREAK,
@@ -33,6 +37,7 @@ export function isQuietBotResult(message: string): boolean {
   return ONLY_MARKER_LINES.test(message)
 }
 
+const MARKER_WITH_CLOSER = new RegExp(`(?:^|\\s)([\`*_]*${BOT_QUIET_MARKER}\\S*[\`*_~])`, 'g')
 const INLINE_MARKER_START = new RegExp(`^${BOT_QUIET_MARKER}${MARKER_TAIL}[ \\t]+`, 'u')
 const LEADING_MARKER_LINES = new RegExp(
   `^(?:[ \\t]*[\`*_]*${BOT_QUIET_MARKER}${MARKER_TAIL}[ \\t]*\\r?\\n(?:[ \\t]*\\r?\\n)*)+`,
@@ -246,10 +251,24 @@ function withoutTrailingMarker(message: string, streaming: boolean): string {
       matchesMarker,
       isCodeLine: () => lastCodeEnd(message, start, start + line.length) === start + line.length
     })
-    if (cut !== -1) {
-      return message.slice(0, start + cut)
+    if (cut === -1 && !skippedMarker) {
+      return message
     }
-    return skippedMarker ? message.slice(0, start + line.length) : message
+    const keep = start + (cut === -1 ? line.length : cut)
+    const continuation = message.slice(keep, limit).split(/\r?\n[ \t]*\r?\n/, 1)[0]
+    let lastCloser = 0
+    for (const match of continuation.matchAll(MARKER_WITH_CLOSER)) {
+      const at = keep + match.index + match[0].length
+      if (!isBalancedInlineMarker(match[1]!, BOT_QUIET_MARKER, streamLastLine && at >= limit)) {
+        lastCloser = at
+      }
+    }
+    const close = wrappedMarkerEnd(message, keep, lastCloser, BOT_QUIET_MARKER)
+    if (close > keep) {
+      const markerEnd = findMarkdownLineEnd(message, close)
+      return markerEnd >= limit ? message : message.slice(0, markerEnd).trimEnd()
+    }
+    return message.slice(0, keep)
   }
   return markerStart < limit ? '' : message
 }
