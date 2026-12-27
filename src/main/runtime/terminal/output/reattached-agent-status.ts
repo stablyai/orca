@@ -69,7 +69,8 @@ export class ReattachedAgentStatus {
       }
       // A done report outlives a menu or draft opened since, so mail still asks the composer.
       const composerDecides = turn === 'done' && mailReadsComposerAtRest(agent)
-      if (proven || composerDecides) {
+      // Without a readable screen the composer still owes a paint, so the repaint request must stay.
+      if (proven || (composerDecides && this.screens.readCaughtUpRuled(ptyId))) {
         pty.commandPaint?.vouchRetainedPaint()
       }
       if (turn) {

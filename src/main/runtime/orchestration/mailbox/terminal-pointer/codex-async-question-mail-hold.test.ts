@@ -118,6 +118,13 @@ const CODEX_HEADER = '  >_ OpenAI Codex (v0.160.0)\r\n     ~/scratch\r\n\r\n'
 const CODEX_FOOTER = '\r\n\r\n  GPT-6.1-Sol medium · ~/scratch\r\n  ? for shortcuts\x1b[5;'
 const CODEX_EMPTY_COMPOSER = `${CODEX_HEADER}\r\n› \x1b[2mAsk Codex to do anything\x1b[22m${CODEX_FOOTER}3H`
 const CODEX_DRAFT = `${CODEX_HEADER}\r\n› do not deploy unless${CODEX_FOOTER}23H`
+const CODEX_ULTRA_DRAFT = CODEX_DRAFT.replace('›', '»')
+const CODEX_ULTRA_EMPTY_COMPOSER = CODEX_EMPTY_COMPOSER.replace('›', '»')
+const CODEX_OLD_EMPTY_COMPOSER = CODEX_EMPTY_COMPOSER.replace(
+  'Ask Codex to do anything',
+  'Explain this codebase'
+)
+const CODEX_DRAFT_UNDER_SENT_PLACEHOLDER = `${CODEX_HEADER}› Explain this codebase\r\n\r\n› do not deploy unless${CODEX_FOOTER.replace('5;', '6;')}23H`
 const CODEX_PLAN_MENU = `${CODEX_HEADER}  Implement this plan?
 
 › 1. Yes, implement this plan          Switch to Default and start coding.
@@ -135,31 +142,46 @@ const CODEX_APPROVAL = `${CODEX_HEADER}  Would you like to run the following com
 
   Press enter to confirm or esc to cancel`.replaceAll(/\r?\n/g, '\r\n')
 
+async function codexRestoredAsDone(screen: string | null, repainted?: string) {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-codex-restored-done-mail-')
+  const size = { cols: 120, rows: 40 }
+  const savedRow = { ...codexRow(false, Date.now() - 60_000), state: 'done' as const }
+  const { runtime, write, requestRepaint } = await createRuntime(db, {
+    foregroundProcess: 'codex',
+    size,
+    getAgentStatusSnapshotForPane: (paneKey) => (paneKey === PANE_KEY ? [savedRow] : [])
+  })
+  vi.spyOn(agentHookServer, 'readRestoredAgentStatus').mockResolvedValue({ state: 'done' })
+  if (repainted) {
+    requestRepaint.mockImplementation(async () => {
+      runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b[H\x1b[2J${repainted}`, 1)
+      return true
+    })
+  }
+  await runtime.listTerminals()
+  const run = createBoundRun(db, 'Codex restored as done')
+  const message = insertDirectRunMessage(db, run.id, 'Worker finished')
+  if (screen) {
+    runtime.parts.screens.seedHeadlessTerminal(PTY_ID, screen, size)
+    runtime.parts.screens.seedTerminalRestoreTail(PTY_ID, { text: screen })
+  }
+  runtime.startReattachedOutputClock(PTY_ID)
+  runtime.restoreReattachedAgentStatus(PTY_ID)
+  return { db, runtime, write, message }
+}
+
 it.each([
   { shown: 'plan menu', screen: CODEX_PLAN_MENU },
   { shown: 'command approval', screen: CODEX_APPROVAL },
-  { shown: 'unsent draft', screen: CODEX_DRAFT }
+  { shown: 'unsent draft', screen: CODEX_DRAFT },
+  { shown: 'unsent draft at Ultra effort', screen: CODEX_ULTRA_DRAFT },
+  { shown: 'draft under a sent stock prompt', screen: CODEX_DRAFT_UNDER_SENT_PLACEHOLDER }
 ])(
   'types no mail into the $shown of a Codex restored as done, and delivers at its empty composer',
   async ({ screen }) => {
-    vi.useFakeTimers()
-    const db = createDatabase('orca-codex-restored-done-mail-')
-    const size = { cols: 120, rows: 40 }
-    const savedRow = { ...codexRow(false, Date.now() - 60_000), state: 'done' as const }
-    const { runtime, write } = await createRuntime(db, {
-      foregroundProcess: 'codex',
-      size,
-      getAgentStatusSnapshotForPane: (paneKey) => (paneKey === PANE_KEY ? [savedRow] : [])
-    })
-    vi.spyOn(agentHookServer, 'readRestoredAgentStatus').mockResolvedValue({ state: 'done' })
+    const { db, runtime, write, message } = await codexRestoredAsDone(screen)
     try {
-      await runtime.listTerminals()
-      const run = createBoundRun(db, 'Codex restored as done')
-      const message = insertDirectRunMessage(db, run.id, 'Worker finished')
-      runtime.parts.screens.seedHeadlessTerminal(PTY_ID, screen, size)
-      runtime.parts.screens.seedTerminalRestoreTail(PTY_ID, { text: screen })
-      runtime.startReattachedOutputClock(PTY_ID)
-      runtime.restoreReattachedAgentStatus(PTY_ID)
       await vi.advanceTimersByTimeAsync(15 * 60_000)
       expect(write).not.toHaveBeenCalled()
       expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
@@ -173,3 +195,18 @@ it.each([
     }
   }
 )
+
+it.each([
+  { shown: 'its empty composer at Ultra effort', screen: CODEX_ULTRA_EMPTY_COMPOSER },
+  { shown: 'an empty composer with an older placeholder', screen: CODEX_OLD_EMPTY_COMPOSER },
+  { shown: 'no screen until it repaints', screen: null, repainted: CODEX_EMPTY_COMPOSER }
+])('delivers to a Codex restored as done that shows $shown', async ({ screen, repainted }) => {
+  const { db, write, message } = await codexRestoredAsDone(screen, repainted)
+  try {
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(1)
+    expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+  } finally {
+    db.close()
+  }
+})

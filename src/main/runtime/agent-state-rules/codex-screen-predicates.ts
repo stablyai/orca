@@ -1,11 +1,17 @@
+import { CODEX_STOCK_PLACEHOLDERS } from '#shared/terminal/input/terminal-composer-stock-placeholder'
 import { isUnblockedAfter } from './blocked-text-layer'
 
 // 0.150–0.157 box model: loading; 0.158 shows bare loading below the title.
 const CODEX_HEADER_LOADING_RE = /(?:model|directory):\s+loading|^\s*loading\s*$/m
 // 0.158 has no box boundary before chat.
 const CODEX_HEADER_LINES = 6
-// Whole-line matching excludes placeholders quoted in chat/pagers.
-const CODEX_EMPTY_COMPOSER_RE = /^\u203A ask codex to do anything\s*$/
+// Ultra effort draws the prompt as ».
+const CODEX_COMPOSER_PROMPT_RE = /^[\u203A\u00BB] /
+// Sent prompts, menu choices and shell mode start like the composer, so only the lowest such row is live.
+const CODEX_PROMPT_ROW_RE = /^(?:\s*[\u203A\u00BB]|!(?:\s|$))/
+const LOWERCASE_PLACEHOLDERS = new Set(
+  Array.from(CODEX_STOCK_PLACEHOLDERS, (placeholder) => placeholder.toLowerCase())
+)
 // Reasoning summaries replace working; remapped interrupt keys retain this suffix.
 const CODEX_BUSY_STATUS_MARKER = 'to interrupt)'
 // Only the tip separates status from composer in the 120x40 corpus.
@@ -46,12 +52,21 @@ export function isCodexComposerReadyScreen(screen: string): boolean {
 
 export function findCodexReadyComposerRow(screen: string): number | null {
   const lines = screen.split('\n')
-  const composer = lines.findLastIndex((line) => CODEX_EMPTY_COMPOSER_RE.test(line))
-  if (composer === -1 || hasBusyStatusRowAbove(lines, composer)) {
+  const composer = lines.findLastIndex((line) => CODEX_PROMPT_ROW_RE.test(line))
+  if (
+    composer === -1 ||
+    !isEmptyComposerRow(lines[composer]) ||
+    hasBusyStatusRowAbove(lines, composer)
+  ) {
     return null
   }
   const header = findCodexHeader(screen)
   return header !== null && CODEX_HEADER_LOADING_RE.test(header.text) ? null : composer
+}
+
+// Whole-row matching excludes placeholders quoted in chat/pagers.
+function isEmptyComposerRow(row: string): boolean {
+  return CODEX_COMPOSER_PROMPT_RE.test(row) && LOWERCASE_PLACEHOLDERS.has(row.slice(2).trimEnd())
 }
 
 // Earlier answers can quote the busy marker; inspect only the adjacent status row.
