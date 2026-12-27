@@ -348,8 +348,11 @@ export type AttributedProviderUsage = {
 /** The `login` of each reading the caller keeps while automatic usage is off; null when unknown. */
 export type HeldTargetUsageLogins = Partial<Record<RuntimeTargetUsageProvider, string | null>>
 
-/** Providers a runtime-target read covers; Copilot has no Orca-selected account, so it is always the System default. */
-export type TargetUsageReadProvider = RuntimeTargetUsageProvider | 'copilot'
+/** Providers with no Orca-selected account, so a target's reading is always its System default. */
+export type SystemDefaultUsageProvider = 'copilot' | 'grok'
+
+/** Providers a runtime-target read covers. */
+export type TargetUsageReadProvider = RuntimeTargetUsageProvider | SystemDefaultUsageProvider
 
 /** One runtime target's selected-account usage; a provider is absent when its account is unknown. */
 export type RuntimeTargetUsageRead = Partial<
