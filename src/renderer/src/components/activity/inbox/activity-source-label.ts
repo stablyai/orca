@@ -1,10 +1,12 @@
 // Names a source key from the store, so renaming a project, group or workspace renames its filter row.
+import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { getActivityThreadWorkspaceTitle } from '@/lib/workspace/activity/activity-thread-display'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { Bot } from '../../../../../shared/bot-types'
-import { getWorktreePathBasenameFromId } from '../../../../../shared/worktree/id'
-import { activityBotSourceKey } from './activity-source-keys'
+import type { Bot } from '#shared/bot-types'
+import { getWorktreePathBasenameFromId } from '#shared/worktree/id'
+import { activityBotSourceKey, type ActivitySourceKeys } from './activity-source-keys'
+import { activitySourceTree, type ActivitySourceNode } from './activity-source-filter'
 
 function withGroup(state: AppState, groupId: string | null | undefined, name: string): string {
   const group = groupId
@@ -41,4 +43,21 @@ export function activitySourceLabel(
     default:
       return null
   }
+}
+
+/** The source tree, named from the store as it is now; a hook's memo says when to rebuild it. */
+export function namedActivitySourceTree(
+  rows: readonly ActivitySourceKeys[],
+  hiddenRows: readonly ActivitySourceKeys[],
+  hidden: ReadonlySet<string>,
+  bots: readonly Bot[],
+  unknownLabel: string
+): ActivitySourceNode[] {
+  const state = useAppStore.getState()
+  return activitySourceTree(
+    rows,
+    hiddenRows,
+    hidden,
+    (key) => activitySourceLabel(state, bots, key) ?? unknownLabel
+  )
 }

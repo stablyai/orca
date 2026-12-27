@@ -13,22 +13,18 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import type { ActivitySourceNode } from './activity-source-filter'
 import { ActivityInboxFilterIcon } from './ActivityInboxFilterIcon'
+import type { ActivitySourceFilter } from './use-activity-source-filter'
 import { ActivityInboxSourceFace } from './ActivityInboxSourceFace'
 
 const keepOpen = (event: Event): void => event.preventDefault()
 
 /** The Show menu: projects and their sessions, each ticked while its rows are listed. */
 export function ActivityInboxSourceMenu({
-  tree,
-  hidden,
-  onShownChange,
-  onShowAll
+  filter
 }: {
-  tree: readonly ActivitySourceNode[]
-  hidden: ReadonlySet<string>
-  onShownChange: (key: string, shown: boolean) => void
-  onShowAll: () => void
+  filter: Pick<ActivitySourceFilter, 'tree' | 'hidden' | 'setShown' | 'showAll'>
 }): React.JSX.Element {
+  const { tree, hidden, setShown, showAll } = filter
   const t = useTranslate()
   const hiding = hidden.size > 0
   const label = hiding
@@ -46,7 +42,7 @@ export function ActivityInboxSourceMenu({
       checked={!parentHidden && !hidden.has(source.key)}
       disabled={parentHidden}
       onSelect={keepOpen}
-      onCheckedChange={(next) => onShownChange(source.key, next === true)}
+      onCheckedChange={(next) => setShown(source.key, next === true)}
     >
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
         <ActivityInboxSourceFace source={source} />
@@ -84,10 +80,7 @@ export function ActivityInboxSourceMenu({
           {label}
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent
-        align="start"
-        className="max-h-(--radix-dropdown-menu-content-available-height) w-72 overflow-y-auto scrollbar-sleek"
-      >
+      <DropdownMenuContent align="start" className="w-72">
         <DropdownMenuLabel>{t('activityInbox.sources.show', 'Show')}</DropdownMenuLabel>
         {tree.length === 0 ? (
           <p className="px-2 py-1.5 text-xs text-muted-foreground">
@@ -105,7 +98,7 @@ export function ActivityInboxSourceMenu({
         {hiding ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={onShowAll}>
+            <DropdownMenuItem onSelect={showAll}>
               {t('activityInbox.sources.showAll', 'Show all')}
             </DropdownMenuItem>
           </>

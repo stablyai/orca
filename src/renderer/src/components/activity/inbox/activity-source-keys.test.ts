@@ -4,6 +4,7 @@ import { activitySourceKeys } from './activity-source-keys'
 
 // Hidden sources are saved by these keys, so their text must not change between releases.
 describe('activitySourceKeys', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the folder and repo paths read only `repos`.
   const state = { repos: [{ id: 'r1' }] } as unknown as AppState
 
   it('keys a worktree under its repo, and a folder workspace as its own project', () => {

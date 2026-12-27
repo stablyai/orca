@@ -42,7 +42,7 @@ import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
 import { ActivityInboxSourceChips } from './ActivityInboxSourceChips'
 import { ActivityInboxSourceMenu } from './ActivityInboxSourceMenu'
-import { activityEntryOrigin } from './activity-source-filter'
+import { useActivityMarkReadRows } from './use-activity-mark-read-rows'
 import { useActivitySourceFilter } from './use-activity-source-filter'
 import { filterActivityInboxEntries } from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
@@ -50,8 +50,7 @@ import { useActivityInboxActions } from './use-activity-inbox-actions'
 import {
   advanceBotItemCursors,
   buildBotItemEntries,
-  pruneBotItemMarks,
-  type ItemEntry
+  pruneBotItemMarks
 } from './activity-inbox-bot-item-reads'
 import { holdActivityInboxOpen } from './activity-inbox-open'
 import { isActivityInboxEntryNews } from './activity-inbox-entry-state'
@@ -217,11 +216,7 @@ export default function ActivityInbox({
     [orderedEntries, unreadsOnly, openedKey, statusFilter, searchQuery]
   )
   const sourceFilter = useActivitySourceFilter(filteredEntries, bots, agentEntryCache)
-  const applySources = sourceFilter.apply
-  const shownEntries = useMemo(
-    () => applySources(filteredEntries, activityEntryOrigin),
-    [applySources, filteredEntries]
-  )
+  const shownEntries = sourceFilter.shown
 
   // Crossing back to natural flow remounts the open reply and rereads it from the host.
   const windowed = shownEntries.length >= VIRTUALIZED_LIST_MIN_ROWS
@@ -239,25 +234,11 @@ export default function ActivityInbox({
   }, [selection, pickableEntries])
   const pickedKeys = useActivityInboxPickedKeys(selection)
 
-  // Mark all read leaves hidden sources alone.
-  const sourceAgentEntries = useMemo(
-    () => applySources(agentEntries, activityEntryOrigin),
-    [applySources, agentEntries]
-  )
-  const agentThreads = useMemo(
-    () => sourceAgentEntries.map((entry) => entry.thread),
-    [sourceAgentEntries]
-  )
-  // To-dos are left alone: an agent blocked on you stays unread until you open it or answer it.
-  const markAllReadThreads = useMemo(
-    () => [
-      ...sourceAgentEntries.filter((entry) => !entry.todo).map((entry) => entry.thread),
-      ...applySources(hiddenUnread, (thread) => ({
-        worktreeId: thread.worktree.id,
-        hostId: thread.worktree.hostId
-      }))
-    ],
-    [sourceAgentEntries, hiddenUnread, applySources]
+  const { agentThreads, markAllReadThreads, unreadItemRows } = useActivityMarkReadRows(
+    agentEntries,
+    hiddenUnread,
+    entries,
+    sourceFilter.apply
   )
   const threadActions = useActivityThreadActionBindings({
     visibleThreads: agentThreads,
@@ -265,14 +246,6 @@ export default function ActivityInbox({
     acknowledgeAgents: storeData.acknowledgeAgents,
     unacknowledgeAgents: storeData.unacknowledgeAgents
   })
-  const unreadItemRows = useMemo(
-    () =>
-      applySources(entries, activityEntryOrigin).filter(
-        (entry): entry is ItemEntry =>
-          entry.kind === 'item' && !entry.gone && !entry.todo && !entry.read
-      ),
-    [entries, applySources]
-  )
   // To-dos (access requests, an older host's items) are left alone by Mark all read, so they never keep it enabled.
   const hasUnread = threadActions.hasUnreadThreads || unreadItemRows.length > 0
 
@@ -413,14 +386,7 @@ export default function ActivityInbox({
           onUnreadsOnlyChange={setUnreadsOnly}
           statusFilter={statusFilter}
           onStatusFilterChange={setStatusFilter}
-          sourceFilter={
-            <ActivityInboxSourceMenu
-              tree={sourceFilter.tree}
-              hidden={sourceFilter.hidden}
-              onShownChange={sourceFilter.setShown}
-              onShowAll={sourceFilter.showAll}
-            />
-          }
+          sourceFilter={<ActivityInboxSourceMenu filter={sourceFilter} />}
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
           onPickAll={actions.pickAll}
@@ -428,12 +394,7 @@ export default function ActivityInbox({
           onBulk={bulk}
         />
       ) : null}
-      <ActivityInboxSourceChips
-        chips={sourceFilter.chips}
-        total={sourceFilter.chipTotal}
-        selected={sourceFilter.selected}
-        onSelect={sourceFilter.setSelected}
-      />
+      <ActivityInboxSourceChips filter={sourceFilter} />
       <div
         ref={attachScrollElement}
         data-activity-inbox-scroll={readFilter}

@@ -1,12 +1,9 @@
 // Which project and session a workspace's rows belong to, as stable keys that survive renames.
 import type { AppState } from '@/store/types'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
-import type { Bot } from '../../../../../shared/bot-types'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { botOfWorkspace } from './activity-inbox-bot-workspace'
 
 /** Where a row comes from. `bot` left out means "look it up by the workspace". */

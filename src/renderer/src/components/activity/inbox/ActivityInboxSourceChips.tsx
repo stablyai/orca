@@ -1,7 +1,7 @@
 import React from 'react'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate } from '@/i18n/use-translate'
-import type { ActivitySourceNode } from './activity-source-filter'
+import type { ActivitySourceFilter } from './use-activity-source-filter'
 import { ActivityInboxSourceFace } from './ActivityInboxSourceFace'
 
 // Source keys carry a prefix, so this never names a source.
@@ -36,16 +36,11 @@ function ChipCount({ count }: { count: number }): React.JSX.Element {
 
 /** All, then one chip per project with rows, in one strip that scrolls sideways; none for a single project. */
 export function ActivityInboxSourceChips({
-  chips,
-  total,
-  selected,
-  onSelect
+  filter
 }: {
-  chips: readonly ActivitySourceNode[]
-  total: number
-  selected: string | null
-  onSelect: (key: string | null) => void
+  filter: Pick<ActivitySourceFilter, 'chips' | 'chipTotal' | 'selected' | 'setSelected'>
 }): React.JSX.Element | null {
+  const { chips, chipTotal: total, selected, setSelected: onSelect } = filter
   const t = useTranslate()
   if (chips.length < 2) {
     return null
