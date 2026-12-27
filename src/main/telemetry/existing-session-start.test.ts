@@ -125,6 +125,13 @@ it('counts a moved chat as kept on its new account when another one is picked be
   expect(capture.mock.calls).toMatchObject([
     ['existing_session_started', { wanted: 'own', ran_on: 'own' }]
   ])
+  capture.mockClear()
+  // The account it was moved to is gone: it asks there, and is never counted on its old one.
+  const gone = chatStart({ ...record, pendingAccountMove: { accountId: 'gone', launchFence: 1 } })
+  startRefused(gone, Object.assign(new Error('refused'), { reason: 'removed' }))
+  expect(capture.mock.calls).toMatchObject([
+    ['existing_session_started', { wanted: 'own', ran_on: 'not_started', reason: 'removed' }]
+  ])
 })
 it('measures the new terminal hook, sampling selected starts but keeping mismatches', () => {
   settings.activeClaudeManagedAccountIdsByRuntime!.hostPick = { id: 'b', by: 'automatic' }
