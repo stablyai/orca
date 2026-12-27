@@ -23002,7 +23002,6 @@
         "copied": "Copiado",
         "copy": "Copiar mensaje"
       },
-      "scrollMessageToTop": "Desplazar este mensaje hacia arriba",
       "loadingEarlier": "Cargando…",
       "loadEarlier": "Cargar mensajes anteriores",
       "loadEarlierFailed": "No se pudieron cargar los mensajes anteriores.",
@@ -36506,6 +36505,7 @@
     "loading": "Cargando…",
     "choose": "Elegir…",
     "automaticHelp": "Actualizar las CLI compatibles entre sesiones",
+    "automaticOnceChosen": "Vuelve a seleccionar «{{mode}}» en Ajustes para actualizar automáticamente: {{clis}}",
     "veto": "Actualización automática no disponible en {{host}}",
     "saved": "Guardado",
     "unchanged": "Sin cambios",

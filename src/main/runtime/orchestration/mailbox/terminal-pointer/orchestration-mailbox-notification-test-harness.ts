@@ -148,6 +148,8 @@ export async function createRuntime(
     foregroundProcess?: string | (() => Promise<string | null>)
     /** The owner's fresh process-table name, which Command Code's mail needs. */
     confirmForegroundProcess?: () => Promise<string | null>
+    /** A host that observes its panes' foregrounds: what it sees in front of every pane. */
+    foregroundObservation?: { foregroundKind: 'shell' | 'non-shell'; processName: string | null }
     size?: { cols: number; rows: number }
     /** A restart of that runtime's host: its saved session, no running terminal, no window. */
     restartOf?: MailboxRuntime
@@ -169,6 +171,7 @@ export async function createRuntime(
   const requestRepaint = vi.fn(async (_ptyId: string) => true)
   const size = options.size
   const foregroundProcess = options.foregroundProcess
+  const observation = options.foregroundObservation
   runtime.parts.crew.setOrchestrationDb(db)
   runtime.setPtyController({
     write,
@@ -180,6 +183,27 @@ export async function createRuntime(
         : async () => foregroundProcess ?? null,
     ...(options.confirmForegroundProcess
       ? { confirmForegroundProcess: options.confirmForegroundProcess }
+      : {}),
+    ...(observation
+      ? {
+          supportsForegroundObservation: () => true,
+          confirmShellForeground: async () => observation.foregroundKind === 'shell',
+          inspectProcess: async (ptyId: string) => ({
+            foregroundProcess: observation.processName,
+            hasChildProcesses: observation.foregroundKind !== 'shell',
+            foregroundObservation: {
+              ptyId,
+              ptyIncarnationId:
+                runtime.parts.records.ptysById.get(ptyId)?.incarnationId ?? 'mailbox-incarnation',
+              authorityGeneration: 'test',
+              observationEpoch: 1,
+              capturedAgeMs: 0,
+              verdict: 'observed' as const,
+              source: 'pty-master' as const,
+              ...observation
+            }
+          })
+        }
       : {}),
     ...(size ? { getSize: () => size } : {}),
     requestRepaint

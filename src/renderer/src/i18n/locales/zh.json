@@ -22649,7 +22649,6 @@
         "copied": "已复制",
         "copy": "复制消息"
       },
-      "scrollMessageToTop": "将此消息滚动到顶部",
       "loadingEarlier": "正在加载…",
       "loadEarlier": "加载更早的消息",
       "loadEarlierFailed": "无法加载更早的消息",
@@ -35950,6 +35949,7 @@
     "loading": "加载中…",
     "choose": "选择…",
     "automaticHelp": "在会话之间更新支持的 CLI",
+    "automaticOnceChosen": "在设置中重新选择“{{mode}}”即可自动更新：{{clis}}",
     "veto": "{{host}} 无法使用自动更新",
     "saved": "已保存",
     "unchanged": "未更改",
