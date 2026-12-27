@@ -2577,6 +2577,7 @@
         "permissionFullAccess": "Полный доступ",
         "permissionAskDescription": "Спрашивает перед правками и командами, которые не разрешены настройками",
         "permissionAskSharedDescription": "Спрашивает перед правками и командами, на которые ещё нет разрешения",
+        "permissionAskMiniMaxDescription": "Правит файлы проекта без запроса; спрашивает перед другими правками и более рискованными командами",
         "permissionAcceptEditsAntigravityDescription": "Разрешает правки файлов; для остального спрашивает",
         "permissionAcceptEditsDescription": "Разрешает правки и команды для работы с файлами; для остального спрашивает",
         "permissionAutoDescription": "Проверяет запросы разрешений за вас",
@@ -9801,6 +9802,9 @@
       "anyFallback": "При событии",
       "lark": {
         "message": "При сообщении в Feishu / Lark"
+      },
+      "telegram": {
+        "message": "При сообщении в Telegram"
       }
     },
     "chatStartFailed": "Не удалось начать чат",

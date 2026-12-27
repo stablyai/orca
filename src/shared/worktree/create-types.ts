@@ -1,3 +1,4 @@
+import type { StaleWorktreeBase } from './base-refs/stale-worktree-base'
 import type { WorktreeCatalogVersion } from './catalog/catalog-version'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { ArchiveHookOverride, ArchiveHookSkipped } from './removal/archive-hook-removal-gate'
@@ -212,6 +213,8 @@ export type CreateWorktreeResult = {
   /** Setup and default-tab commands were skipped because the created branch's differ from the approved ones. */
   setupTrustMismatch?: SetupTrustMismatch
   warning?: string
+  /** Its message is also in `warning`; older hosts send only that. */
+  staleBase?: StaleWorktreeBase
   baseFallback?: WorktreeCreateBaseFallback
   initialBaseStatus?: WorktreeBaseStatusEvent
   localBaseRefRefresh?: LocalBaseRefRefreshResult
