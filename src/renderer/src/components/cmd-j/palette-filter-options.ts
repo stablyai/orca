@@ -11,9 +11,9 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import { getDistinctProjectGroups } from '../../../../shared/project/groups/project-groups'
-import { folderWorkspaceRepoId } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { getDistinctProjectGroups } from '#shared/project/groups/project-groups'
+import { folderWorkspaceRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { withoutHiddenRepos } from '../../../../shared/project/catalog/hidden-projects'
 import { indexProjectHostSetupsByProjectId } from '../../../../shared/project/catalog/project-compatibility-host-merge'
