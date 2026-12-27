@@ -29,7 +29,7 @@ export function ProviderRowName({
   summary?: string | null
 }): React.JSX.Element {
   return (
-    <span className="col-start-1 row-start-1 flex min-h-10 min-w-0 items-center gap-2 pr-[var(--provider-actions,0px)] @min-[596px]/providers:pr-28">
+    <span className="col-start-1 row-start-1 flex min-h-10 min-w-0 items-center gap-2 pr-[var(--provider-actions,0px)] @min-[596px]/providers:pr-[calc(var(--provider-actions,6rem)+1rem)]">
       <span className="min-w-0 font-semibold text-settings-heading [overflow-wrap:anywhere] @min-[596px]/providers:shrink-0">
         {title}
       </span>

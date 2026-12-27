@@ -105,7 +105,7 @@ export function AccountProvider({
       </span>
     ) : null
   const header = (
-    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @min-[596px]/providers:grid-cols-[minmax(0,1fr)_12rem_1.75rem]">
+    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @min-[596px]/providers:grid-cols-[minmax(0,1fr)_minmax(12rem,max-content)_1.75rem]">
       <ProviderRowName title={title} matches={matchCount} summary={open ? null : summary} />
       {usage && (
         <span className="col-span-2 row-start-2 flex min-w-0 justify-end font-normal text-muted-foreground @max-[340px]/providers:justify-start @min-[596px]/providers:col-span-1 @min-[596px]/providers:col-start-2 @min-[596px]/providers:row-start-1">
