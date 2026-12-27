@@ -6,100 +6,7 @@ import { translate } from '@/i18n/i18n'
 import { gitHubSlugApiForTarget } from '../../../runtime/repository-github/github-slug-owner-api'
 import { runtimeTargetForProjectRowOwner } from './github-project-row-owner'
 import { projectViewCacheKeyTarget } from '../cache/cache-identity'
-import { applyRowPatch, parseSlugAndNumber } from './project-cache'
-
-function rollbackPreservingIssueType(
-  set: AppStoreSet,
-  get: AppStoreGet,
-  cacheKey: string,
-  rowId: string,
-  previousRow: GitHubProjectRow
-): void {
-  const current = get().projectViewCache[cacheKey]?.data?.rows.find((r) => r.id === rowId)
-  if (!current) {
-    return
-  }
-  applyRowPatch(set, cacheKey, rowId, {
-    ...previousRow,
-    content: { ...previousRow.content, issueType: current.content.issueType }
-  })
-}
-
-type PendingIssueType = {
-  tail: Promise<unknown>
-  confirmed: GitHubProjectRow['content']['issueType']
-  revision: number
-  inFlight: number
-}
-
-const pendingIssueTypesByStore = new WeakMap<AppStoreGet, Map<string, PendingIssueType>>()
-
-function runSerializedIssueTypePatch(
-  set: AppStoreSet,
-  get: AppStoreGet,
-  cacheKey: string,
-  rowId: string,
-  row: GitHubProjectRow,
-  issueType: GitHubProjectRow['content']['issueType'],
-  execute: () => Promise<GitHubProjectMutationResult>
-): Promise<GitHubProjectMutationResult> {
-  let byRow = pendingIssueTypesByStore.get(get)
-  if (!byRow) {
-    byRow = new Map()
-    pendingIssueTypesByStore.set(get, byRow)
-  }
-  const pendingKey = `${cacheKey}\u0000${rowId}`
-  const pending: PendingIssueType = byRow.get(pendingKey) ?? {
-    tail: Promise.resolve(),
-    confirmed: row.content.issueType,
-    revision: 0,
-    inFlight: 0
-  }
-  const revision = ++pending.revision
-  const prevTail = pending.tail
-  pending.inFlight += 1
-  byRow.set(pendingKey, pending)
-  const optimistic: GitHubProjectRow = { ...row, content: { ...row.content, issueType } }
-  applyRowPatch(set, cacheKey, rowId, optimistic)
-
-  const rollback = (): void => {
-    const current = get().projectViewCache[cacheKey]?.data?.rows.find((r) => r.id === rowId)
-    if (
-      !current ||
-      pending.revision !== revision ||
-      current.content.issueType !== optimistic.content.issueType
-    ) {
-      return
-    }
-    applyRowPatch(set, cacheKey, rowId, {
-      ...current,
-      content: { ...current.content, issueType: pending.confirmed }
-    })
-  }
-
-  const run = (async (): Promise<GitHubProjectMutationResult> => {
-    await prevTail
-    try {
-      const res = await execute()
-      if (res.ok) {
-        pending.confirmed = issueType
-      } else {
-        rollback()
-      }
-      return res
-    } catch (error) {
-      rollback()
-      throw error
-    } finally {
-      pending.inFlight -= 1
-      if (pending.inFlight === 0 && byRow.get(pendingKey) === pending) {
-        byRow.delete(pendingKey)
-      }
-    }
-  })()
-  pending.tail = run.catch(() => {})
-  return run
-}
+import { applyRowPatch, parseSlugAndNumber, rollbackRowIfPresent } from './project-cache'
 
 export const createProjectRowActions = (
   set: AppStoreSet,
@@ -250,13 +157,13 @@ export const createProjectRowActions = (
         envelope = issueRes.ok && !savedIssueBody ? envelope : issueRes
       }
       if (!envelope.ok) {
-        rollbackPreservingIssueType(set, get, cacheKey, rowId, previousRow)
+        rollbackRowIfPresent(set, get, cacheKey, rowId, previousRow)
       }
       settle(envelope.ok)
       return envelope
     } catch (error) {
       settle(false)
-      rollbackPreservingIssueType(set, get, cacheKey, rowId, previousRow)
+      rollbackRowIfPresent(set, get, cacheKey, rowId, previousRow)
       throw error
     }
   },
@@ -306,6 +213,12 @@ export const createProjectRowActions = (
         }
       }
     }
+    const previousRow = row
+    const optimistic: GitHubProjectRow = {
+      ...previousRow,
+      content: { ...previousRow.content, issueType }
+    }
+    applyRowPatch(set, cacheKey, rowId, optimistic)
     // Why: slug-only Project rows belong to the host that loaded the view, which may differ from the now-focused host.
     const target = runtimeTargetForProjectRowOwner(
       get(),
@@ -321,8 +234,29 @@ export const createProjectRowActions = (
       number,
       issueTypeId: issueType?.id ?? null
     }
-    return runSerializedIssueTypePatch(set, get, cacheKey, rowId, row, issueType, () =>
-      gitHubSlugApiForTarget(target).updateIssueTypeBySlug({ ...args, wakeWslDistro: true })
-    )
+    const restoreIssueType = (): void => {
+      const current = get().projectViewCache[cacheKey]?.data?.rows.find((r) => r.id === rowId)
+      // A newer edit or refetch owns the value once it differs from ours.
+      if (current?.content.issueType !== issueType) {
+        return
+      }
+      applyRowPatch(set, cacheKey, rowId, {
+        ...current,
+        content: { ...current.content, issueType: previousRow.content.issueType }
+      })
+    }
+    try {
+      const res = await gitHubSlugApiForTarget(target).updateIssueTypeBySlug({
+        ...args,
+        wakeWslDistro: true
+      })
+      if (!res.ok) {
+        restoreIssueType()
+      }
+      return res
+    } catch (error) {
+      restoreIssueType()
+      throw error
+    }
   }
 })
