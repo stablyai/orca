@@ -24,9 +24,9 @@
     },
     "recoverableError": {
       "rootTitle": "Orca tuvo un error de renderizado.",
-      "rootDescription": "El shell de la aplicación no pudo terminar de renderizarse. Vuelva a intentar volver a montarlo o reinicie Orca si el error persiste.",
+      "rootDescription": "La interfaz de la aplicación no pudo terminar de mostrarse. Vuelve a intentar cargarla, o reinicia Orca si el error persiste.",
       "webTitle": "Orca web tuvo un error de renderizado.",
-      "webDescription": "Vuelva a cargar el cliente web o vuelva a conectarse al servidor Orca vinculado."
+      "webDescription": "Vuelve a cargar el cliente web o vuelve a conectarte al servidor de Orca vinculado."
     }
   },
   "githubChecks": {
@@ -394,7 +394,7 @@
         "rowDescription": "Se aplica a páginas nuevas. El tráfico siempre pasa por el servidor remoto."
       },
       "sshWorkspaceRouting": {
-        "optionHost": "Anfitrión SSH",
+        "optionHost": "Host SSH",
         "optionHostTooltip": "Enruta el tráfico y el DNS a través del host SSH.",
         "optionDevice": "Este dispositivo",
         "optionDeviceTooltip": "Usa la red de este dispositivo (pausa el control de agentes SSH).",
@@ -2690,7 +2690,7 @@
         "loopbackPairingBlocked": "Este enlace de acceso apunta de nuevo a este dispositivo.",
         "remotePairingUnreachable": "No se puede acceder a Orca en {{endpoint}}.",
         "remotePairingInvalidDetails": "Este enlace de acceso contiene datos de conexión no válidos.",
-        "remotePairingSaveFailed": "Orca verificó al anfitrión, pero no pudo guardarlo. Compruebe el almacenamiento del navegador e inténtelo de nuevo.",
+        "remotePairingSaveFailed": "Orca verificó el host, pero no pudo guardarlo. Comprueba el almacenamiento del navegador y vuelve a intentarlo.",
         "remotePairingRepairUnavailable": "No se puede reparar el emparejamiento desde el navegador. Vuelve a emparejar este navegador con el servidor."
       },
       "web": {
@@ -2783,10 +2783,10 @@
             "hostCollisionUpdateNamedServer": "Este espacio de trabajo existe en varios hosts con la misma ruta. Para eliminarlo de forma segura, actualiza Orca en {{server}}.",
             "hostCollisionUpdateServer": "Este espacio de trabajo existe en varios hosts con la misma ruta. Para eliminarlo de forma segura, actualiza Orca en el servidor emparejado.",
             "hostCollision": "Error: este espacio de trabajo existe en varios hosts en la misma ruta",
-            "hostUnresolved": "Orca no sabe qué anfitrión es el propietario de este espacio de trabajo. Actualiza los proyectos y revísalos de nuevo.",
-            "gitStatusUnavailable": "Orca no ha podido comprobar el estado Git de este espacio de trabajo. Inténtalo de nuevo o elimínalo de la barra lateral específica del anfitrión o de la lista de proyectos.",
-            "gitStatusUnavailableOlderPeer": "Orca no pudo hacer coincidir este error de estado de git con un anfitrión. Actualice el compañero conectado anterior o elimine el espacio de trabajo de su barra lateral o lista de proyectos específicos del anfitrión.",
-            "forceNeedsApproval": "Revise y confirme este espacio de trabajo antes de forzar su eliminación.",
+            "hostUnresolved": "Orca no sabe a qué host pertenece este espacio de trabajo. Actualiza los proyectos y vuelve a revisarlo.",
+            "gitStatusUnavailable": "Orca no pudo comprobar el estado de Git de este espacio de trabajo. Inténtalo de nuevo, o elimínalo desde la barra lateral o la lista de proyectos de su host.",
+            "gitStatusUnavailableOlderPeer": "Orca no pudo asociar este error de estado de Git con un host. Actualiza el equipo conectado que tiene una versión anterior, o elimina el espacio de trabajo desde la barra lateral o la lista de proyectos de su host.",
+            "forceNeedsApproval": "Revisa y confirma este espacio de trabajo antes de forzar su eliminación.",
             "agentStartedSinceConfirmation": "Hay un agente en ejecución en este espacio de trabajo. Vuelve a intentar eliminarlo para revisar cómo detener al agente."
           }
         },
@@ -2823,7 +2823,7 @@
           "createdWithoutParentNestingDetail": "El espacio de trabajo padre ya no estaba disponible. Puedes establecerlo desde el menú del espacio de trabajo.",
           "c6cf133786": "Este espacio de trabajo ya no está disponible.",
           "a17f4d2e93": "No se ha podido actualizar este espacio de trabajo.",
-          "preservedBranchCleanupHostAmbiguous": "Hay varias limpiezas de sucursales preservadas pendientes para «{{value0}}»; especifique el anfitrión.",
+          "preservedBranchCleanupHostAmbiguous": "Hay varias limpiezas de ramas conservadas pendientes para «{{value0}}»; especifica el host.",
           "metadata": {
             "worktree": {
               "meta": {
@@ -2952,7 +2952,7 @@
         },
         "runtime": {
           "status": {
-            "runtimeHostDisconnectedDescription": "Compruebe que Orca se está ejecutando en este servidor y que su conexión de red está funcionando, a continuación, inténtelo de nuevo.",
+            "runtimeHostDisconnectedDescription": "Comprueba que Orca se esté ejecutando en este servidor y que tu conexión de red funcione, y vuelve a intentarlo.",
             "runtimeHostUnreachableNamed": "No se puede alcanzar {{hostName}}",
             "runtimeHostUnreachable": "No se puede contactar con el servidor de Orca",
             "tryAgain": "Probar de nuevo"
@@ -3382,18 +3382,18 @@
         "cookie": {
           "import": {
             "toast": {
-              "undecryptableAppBound": "Orca no puede descifrar {{value0}} de las cookies de este navegador porque utilizan cifrado vinculado a la aplicación. Puede importar cookies de un archivo utilizando \"De archivo...\".",
-              "undecryptableAppBoundMixed": "Orca no puede descifrar {{value0}} de las cookies de este navegador porque usan cifrado vinculado a la aplicación; {{value1}} más no se pudo descifrar por otra razón. Puede importar cookies de un archivo utilizando \"De archivo...\".",
-              "undecryptableKeyring_one": "No se ha podido descifrar {{value0}} cookie porque el llavero del sistema no estaba disponible. Desbloquee su llavero de inicio de sesión (o instale un proveedor del Servicio Secreto como gnome-keyring) e importe de nuevo.",
-              "undecryptableKeyring_other": "No se han podido descifrar las {{value0}} cookies porque el llavero del sistema no estaba disponible. Desbloquee su llavero de inicio de sesión (o instale un proveedor del Servicio Secreto como gnome-keyring) e importe de nuevo.",
-              "undecryptableKeyring_many": "No se han podido descifrar las {{value0}} cookies porque el llavero del sistema no estaba disponible. Desbloquee su llavero de inicio de sesión (o instale un proveedor del Servicio Secreto como gnome-keyring) e importe de nuevo.",
-              "undecryptableKeyringMixed_one": "No se ha podido descifrar {{value0}} cookie porque el llavero del sistema no estaba disponible; otras {{value1}} no se pudieron descifrar por otro motivo. Desbloquee su llavero de inicio de sesión (o instale un proveedor del Servicio Secreto como gnome-keyring) e importe de nuevo.",
-              "undecryptableKeyringMixed_other": "No se han podido descifrar {{value0}} cookies porque el llavero del sistema no estaba disponible; otras {{value1}} no se pudieron descifrar por otro motivo. Desbloquee su llavero de inicio de sesión (o instale un proveedor del Servicio Secreto como gnome-keyring) e importe de nuevo.",
-              "undecryptableKeyringMixed_many": "No se han podido descifrar {{value0}} cookies porque el llavero del sistema no estaba disponible; otras {{value1}} no se pudieron descifrar por otro motivo. Desbloquee su llavero de inicio de sesión (o instale un proveedor del Servicio Secreto como gnome-keyring) e importe de nuevo.",
-              "undecryptableUnknown_one": "No se ha podido descifrar {{value0}} cookie y se ha omitido. Cierre el navegador de origen por completo y vuelva a intentar la importación.",
-              "undecryptableUnknown_other": "No se han podido descifrar las {{value0}} cookies y se han omitido. Cierre el navegador de origen por completo y vuelva a intentar la importación.",
-              "undecryptableUnknown_many": "No se han podido descifrar las {{value0}} cookies y se han omitido. Cierre el navegador de origen por completo y vuelva a intentar la importación.",
-              "unrecognizedWarning": "La importación de cookies finalizó con una advertencia que esta versión de Orca no reconoce. Actualice Orca para ver los detalles, luego revise este perfil antes de confiar en sus cookies.",
+              "undecryptableAppBound": "Orca no puede descifrar {{value0}} de las cookies de este navegador porque utilizan cifrado vinculado a la aplicación. Puedes importar cookies de un archivo con «Archivo de cookies…».",
+              "undecryptableAppBoundMixed": "Orca no puede descifrar {{value0}} de las cookies de este navegador porque usan cifrado vinculado a la aplicación. No fue posible descifrar {{value1}} más por otro motivo. Puedes importar cookies de un archivo con «Archivo de cookies…».",
+              "undecryptableKeyring_one": "No se ha podido descifrar {{value0}} cookie porque el llavero del sistema no estaba disponible. Desbloquea tu llavero de inicio de sesión (o instala un proveedor de Secret Service como gnome-keyring) y vuelve a importar.",
+              "undecryptableKeyring_other": "No se han podido descifrar {{value0}} cookies porque el llavero del sistema no estaba disponible. Desbloquea tu llavero de inicio de sesión (o instala un proveedor de Secret Service como gnome-keyring) y vuelve a importar.",
+              "undecryptableKeyring_many": "No se han podido descifrar {{value0}} cookies porque el llavero del sistema no estaba disponible. Desbloquea tu llavero de inicio de sesión (o instala un proveedor de Secret Service como gnome-keyring) y vuelve a importar.",
+              "undecryptableKeyringMixed_one": "No se ha podido descifrar {{value0}} cookie porque el llavero del sistema no estaba disponible. No fue posible descifrar {{value1}} más por otro motivo. Desbloquea tu llavero de inicio de sesión (o instala un proveedor de Secret Service como gnome-keyring) y vuelve a importar.",
+              "undecryptableKeyringMixed_other": "No se han podido descifrar {{value0}} cookies porque el llavero del sistema no estaba disponible. No fue posible descifrar {{value1}} más por otro motivo. Desbloquea tu llavero de inicio de sesión (o instala un proveedor de Secret Service como gnome-keyring) y vuelve a importar.",
+              "undecryptableKeyringMixed_many": "No se han podido descifrar {{value0}} cookies porque el llavero del sistema no estaba disponible. No fue posible descifrar {{value1}} más por otro motivo. Desbloquea tu llavero de inicio de sesión (o instala un proveedor de Secret Service como gnome-keyring) y vuelve a importar.",
+              "undecryptableUnknown_one": "No se ha podido descifrar {{value0}} cookie y se ha omitido. Cierra el navegador de origen por completo y vuelve a intentar la importación.",
+              "undecryptableUnknown_other": "No se han podido descifrar {{value0}} cookies y se han omitido. Cierra el navegador de origen por completo y vuelve a intentar la importación.",
+              "undecryptableUnknown_many": "No se han podido descifrar {{value0}} cookies y se han omitido. Cierra el navegador de origen por completo y vuelve a intentar la importación.",
+              "unrecognizedWarning": "La importación de cookies finalizó con una advertencia que esta versión de Orca no reconoce. Actualiza Orca para ver los detalles, luego revisa este perfil antes de confiar en sus cookies.",
               "undecryptableUnrecognizedReason_one": "No se pudo descifrar {{value0}} cookie y se omitió por una razón que esta versión de Orca no reconoce. Actualiza Orca para ver los detalles y vuelve a intentar la importación.",
               "undecryptableUnrecognizedReason_other": "No se pudieron descifrar {{value0}} cookies y se omitieron por una razón que esta versión de Orca no reconoce. Actualiza Orca para ver los detalles y vuelve a intentar la importación.",
               "undecryptableUnrecognizedReason_many": "No se pudieron descifrar {{value0}} cookies y se omitieron por una razón que esta versión de Orca no reconoce. Actualiza Orca para ver los detalles y vuelve a intentar la importación.",
@@ -3411,7 +3411,7 @@
               "googleCookiesSkippedRemoteWorkspace": "Las cookies de Google no se han importado. Abre una pestaña del navegador en el espacio de trabajo {{value0}} con este perfil y, a continuación, inicia sesión en Google.",
               "secretToolMissing": "Orca no pudo leer {{count}} de las cookies cifradas de {{browser}} porque secret-tool no está instalado. Instala libsecret-tools (o el equivalente de tu distribución) y vuelve a importar.",
               "cookieKeyLocked": "Orca no pudo leer {{count}} de las cookies cifradas de {{browser}} porque el acceso al llavero del sistema estaba bloqueado o se denegó. Desbloquea tu llavero de inicio de sesión, permite el acceso si se te solicita y vuelve a importar.",
-              "cookieKeyUnavailable": "Orca no pudo leer {{count}} de las cookies cifradas de {{browser}} porque no se pudo leer la clave de cifrado de cookies. Vuelve a intentar la importación, importa las cookies con “Desde archivo…” o inicia sesión directamente en Orca.",
+              "cookieKeyUnavailable": "Orca no pudo leer {{count}} de las cookies cifradas de {{browser}} porque no se pudo leer la clave de cifrado de cookies. Vuelve a intentar la importación, importa las cookies con «Archivo de cookies…» o inicia sesión directamente en Orca.",
               "otherUndecryptableCookies_one": "{{count}} cookie más no se pudo descifrar por otro motivo.",
               "otherUndecryptableCookies_other": "Otras {{count}} cookies no se pudieron descifrar por otro motivo.",
               "otherUndecryptableCookies_many": "Otras {{count}} cookies no se pudieron descifrar por otro motivo."
@@ -3458,7 +3458,7 @@
         "generic": "Vuelve a soltar los archivos."
       },
       "activateAiVaultStructuredSession": {
-        "gone": "Este chat ya no está en este anfitrión, por lo que no se puede volver a abrir aquí.",
+        "gone": "Este chat ya no está en este host, por lo que no se puede volver a abrir aquí.",
         "hostCannotOpen": "Este chat no se puede volver a abrir hasta que se actualice Orca.",
         "notLocatedNamed": "Orca no encuentra dónde se está ejecutando {{agent}}, así que no puede abrirlo.",
         "notLocated": "Orca no encuentra dónde se está ejecutando este agente, así que no puede abrirlo.",
@@ -5895,30 +5895,30 @@
             "15dd899676": "Añadir a {{value0}}…"
           },
           "TerminalErrorToast": {
-            "title": "Problema del terminal",
-            "errorTitle": "Error del terminal",
+            "title": "Problema de la terminal",
+            "errorTitle": "Error de la terminal",
             "e4aa243f8c": "Reiniciar servicio",
             "a7e2fd2699": "abre un issue",
             "5c8ce20be6": "Si esto persiste, por favor",
-            "cc6d997c65": "Reinicia el servicio del terminal desde aquí para borrar el estado obsoleto.",
+            "cc6d997c65": "Reinicia el servicio de la terminal desde aquí para borrar el estado obsoleto.",
             "remoteTerminalClosed": "La terminal remota se cerró.",
             "ptyAllocationLimit": "Tu sistema no puede asignar más dispositivos pty. Cierra algunas terminales que no estés usando, en Orca o en otro programa, y vuelve a intentarlo.",
             "terminalProcessLimit": "Tu sistema no puede iniciar otro proceso de terminal. Cierra las terminales que no uses o sal de los procesos que no necesites y vuelve a intentarlo.",
             "hostTerminalCap": "El host ya está ejecutando tantas terminales como permite Orca. Cierra una terminal que ya no necesites y vuelve a intentarlo.",
             "retry": "Reintentar",
             "retrying": "Reintentando…",
-            "wslStartRetryHint": "WSL tardó demasiado en responder. Cuando WSL esté listo, Reintentar vuelve a iniciar este terminal y ejecuta cualquier comando que siga pendiente.",
+            "wslStartRetryHint": "WSL tardó demasiado en responder. Cuando WSL esté listo, «Reintentar» vuelve a iniciar esta terminal y ejecuta cualquier comando que siga pendiente.",
             "retryUnavailable": "Reintentar no pudo volver a conectarse todavía. Vuelve a intentarlo en breve.",
-            "ownerUnaskedDaemon": "Es posible que un servicio de terminal anterior siga ejecutando esta terminal, así que Orca no inició una segunda copia. Salga de Orca y vuelva a abrirlo para intentar reconectarla.",
-            "retryStillHeld": "Sigue retenida. Salga de Orca y vuelva a abrirlo.",
+            "ownerUnaskedDaemon": "Es posible que un servicio de terminal anterior siga ejecutando esta terminal, así que Orca no inició una segunda copia. Sal de Orca y vuelve a abrirlo para intentar reconectarla.",
+            "retryStillHeld": "Sigue retenida. Sal de Orca y vuelve a abrirlo.",
             "retryRunningElsewhere": "Esta sesión de agente ya se está ejecutando en otra pestaña.",
             "openNewTerminal": "Abrir terminal nueva",
             "ownerUnknown": "Orca no pudo verificar el propietario de esta terminal.",
-            "42b283ecfc": "Orca no pudo volver a conectar de manera segura esta terminal porque el host no pudo verificar su sesión guardada. Orca dejó la sesión guardada sin cambios. Haga clic en Reintentar para intentar volver a conectarse ahora. Si aún no puede volver a conectarse, abra una nueva terminal.",
-            "e16012e31e": "El demonio de terminal propietario de esta sesión salió, por lo que no se pudo recuperar la sesión y su desplazamiento hacia atrás. Abra una nueva terminal para continuar.",
-            "sessionUnavailable": "Orca no pudo volver a conectarse a la sesión de terminal de este panel en el host. Abra una nueva terminal para continuar.",
-            "sourceRestoring": "Reconectando este terminal: se está restableciendo su salida. La sesión aún está en marcha.",
-            "ownerHostMismatch": "La sesión guardada de este terminal pertenece a otra conexión de host, así que Orca no puede reconectarlo aquí. Abre un terminal nuevo para continuar.",
+            "42b283ecfc": "Orca no pudo volver a conectar de manera segura esta terminal porque el host no pudo verificar su sesión guardada. Orca dejó la sesión guardada sin cambios. Haz clic en «Reintentar» para volver a conectar la terminal ahora. Si sigue sin poder conectarse, abre una nueva terminal.",
+            "e16012e31e": "El servicio de la terminal que gestionaba esta sesión se cerró, por lo que no se pudieron recuperar la sesión ni su historial de salida. Abre una nueva terminal para continuar.",
+            "sessionUnavailable": "Orca no pudo volver a conectarse a la sesión de terminal de este panel en el host. Abre una nueva terminal para continuar.",
+            "sourceRestoring": "Reconectando esta terminal: se está restableciendo su salida. La sesión aún está en marcha.",
+            "ownerHostMismatch": "La sesión guardada de esta terminal pertenece a otra conexión de host, así que Orca no puede reconectarla aquí. Abre una nueva terminal para continuar.",
             "copyErrorDetails": "Copiar detalles del error",
             "wslBridgeDistroMissing": "Los archivos de este proyecto están en esa distribución. Si la quitaste, vuelve a instalarla o impórtala, o quita el proyecto de Orca.",
             "connectHost": "Conectar"
@@ -6084,11 +6084,11 @@
           "TerminalRemoteRuntimeReconnectBanner": {
             "pairingRefusedTitle": "Este host ya no acepta este equipo",
             "pairingRefusedBody": "Orca no pudo volver a emparejarse con él por SSH. No se detuvo nada en el host. Vuelve a conectar para intentarlo de nuevo.",
-            "disconnectedTitle": "Tiempo de ejecución remoto desconectado",
-            "disconnectedBody": "Se detuvieron los reintentos automáticos. Vuelva a conectarse para reanudar esta sesión de terminal.",
+            "disconnectedTitle": "Entorno de ejecución remoto desconectado",
+            "disconnectedBody": "Se detuvieron los reintentos automáticos. Vuelve a conectarte para reanudar esta sesión de terminal.",
             "reconnectButton": "Reconectar",
             "signInTitle": "Esperando el inicio de sesión SSH",
-            "signInBody": "Este terminal continuará por sí solo cuando inicie sesión en el host.",
+            "signInBody": "Este terminal continuará por sí solo cuando inicies sesión en el host.",
             "signInButton": "Iniciar sesión",
             "serverRestartingTitle": "{{server}} se está reiniciando",
             "serverRestartingBody": "Orca se reconectará cuando el servidor vuelva, y los terminales se reanudarán entonces.",
@@ -6143,7 +6143,7 @@
             "openFailed": "No se pudo abrir '{{value0}}'."
           },
           "TerminalQuickCommandsSubmenu": {
-            "3ccc7981bb": "Anfitrión no disponible",
+            "3ccc7981bb": "Host no disponible",
             "54f29b7c0d": "Cargando host…"
           },
           "AgentLaunchPaneNotice": {
@@ -6174,7 +6174,7 @@
             "fitHere": "Ajustar aquí"
           },
           "legacyRelayBridge": {
-            "unreachable": "Este terminal sigue ejecutándose en el host con una versión anterior de Orca. Reconectando…"
+            "unreachable": "Esta terminal sigue ejecutándose en el host con una versión anterior de Orca. Reconectando…"
           },
           "linkOpenHints": {
             "fileMac": "⌘+clic para abrir, o ⇧⌘+clic para la aplicación predeterminada",
@@ -6437,7 +6437,7 @@
             "7ab2964bea": "Finalización de agente sin leer"
           },
           "TabBarQuickCommandHostLoadStatus": {
-            "82e294f3ca": "Anfitrión no disponible",
+            "82e294f3ca": "Host no disponible",
             "7c129b08ff": "Cargando host…"
           },
           "nativeChatCliFork": {
@@ -7791,7 +7791,7 @@
           "5845cfe543": "Elija un árbol de trabajo o carpeta",
           "0e5b43a9e3": "Espacio de trabajo",
           "0c10a406fb": "WSL·",
-          "e5b0d15e64": "sistema operativo anfitrión",
+          "e5b0d15e64": "Sistema operativo del host",
           "cb47652227": "Entorno de ejecución",
           "a4dfd33095": "Un espacio de trabajo",
           "c779621aa0": "Habilidades globales",
@@ -8795,7 +8795,7 @@
           "workspaceSection": "Espacio de trabajo",
           "primaryDeleteDisabled": "El worktree principal no se puede eliminar. Quita el proyecto en su lugar.",
           "deleteWorktree": "Eliminar worktree",
-          "sleepWithDescendantsDescription": "Cierre los paneles activos en este espacio de trabajo y en todos los descendientes anidados para liberar memoria y CPU.",
+          "sleepWithDescendantsDescription": "Cierra los paneles activos en este espacio de trabajo y en todos los descendientes anidados para liberar memoria y CPU.",
           "sleepThisWorkspace": "Este espacio de trabajo",
           "sleepDescendantsOption": "Con descendientes ({{value0}})",
           "deleteWithDescendants": "Eliminar con Descendientes…",
@@ -8841,7 +8841,7 @@
           "sidebarRowMissing": "El destino ya no existe",
           "failedUnnestWorkspace": "Error al expandir el espacio de trabajo",
           "groupRenameFailed": "No se pudo cambiar el nombre del grupo",
-          "groupRenameFailedDesc": "Orca no pudo confirmar el nuevo nombre con el anfitrión del grupo. Vuelva a verificar el grupo después de volver a conectarse.",
+          "groupRenameFailedDesc": "Orca no pudo confirmar el nuevo nombre con el host del grupo. Vuelve a comprobar el grupo después de volver a conectarte.",
           "hostRepairRequired": "Hay que volver a emparejar",
           "showChildWorkspaces_one": "Mostrar {{count}} espacio de trabajo secundario",
           "hideChildWorkspaces_one": "Ocultar {{count}} espacio de trabajo secundario",
@@ -8894,17 +8894,17 @@
           "localOnly": "Solo local",
           "remoteSsh": "Remote SSH",
           "remoteRuntimeUnsupported": "Abrir esta ruta en una aplicación local no está disponible.",
-          "remoteRuntimeUnsupportedDetail": "Cambie a un espacio de trabajo local o SSH y vuelva a intentarlo.",
+          "remoteRuntimeUnsupportedDetail": "Cambia a un espacio de trabajo local o SSH y vuelve a intentarlo.",
           "sshTargetNotFound": "El host SSH ya no está disponible.",
-          "sshTargetNotFoundDetail": "Actualice los espacios de trabajo o vuelva a conectar el host y vuelva a intentarlo.",
+          "sshTargetNotFoundDetail": "Actualiza los espacios de trabajo o vuelve a conectar el host e inténtalo de nuevo.",
           "sshTargetInvalid": "La configuración del host SSH está incompleta.",
-          "sshTargetInvalidDetail": "Edite o vuelva a conectar el host SSH y vuelva a intentarlo.",
+          "sshTargetInvalidDetail": "Edita o vuelve a conectar el host SSH e inténtalo de nuevo.",
           "sshAliasRequired": "Este editor necesita un alias de configuración SSH para este host.",
           "sshAliasRequiredDetail": "Añade un alias Host para {{host}}:{{port}} a tu configuración SSH local, vuelve a conectar el espacio de trabajo e inténtalo de nuevo.",
           "remoteEditorUnsupported": "Esta aplicación no puede abrir espacios de trabajo SSH.",
           "remoteEditorUnsupportedDetail": "Elige VS Code, Cursor o Zed, o usa la aplicación localmente.",
           "remotePathInvalid": "La ruta no es válida para el host SSH.",
-          "remotePathInvalidDetail": "Actualice el espacio de trabajo antes de volver a intentarlo.",
+          "remotePathInvalidDetail": "Actualiza el espacio de trabajo antes de volver a intentarlo.",
           "pathLaunchFailed": "No se pudo abrir la ruta en el editor.",
           "pathLaunchFailedDetail": "Comprueba el comando del editor configurado en esta máquina.",
           "wsl": "WSL",
@@ -9043,7 +9043,7 @@
                 "unverified": "La versión antigua del entorno de ejecución del host no pudo confirmar el cierre de las terminales. El espacio de trabajo se mantuvo abierto; actualiza el host y vuelve a intentarlo."
               },
               "twin": {
-                "unattributed": "Orca no pudo determinar qué host ejecuta las terminales de este espacio de trabajo, por lo que el espacio de trabajo se mantuvo abierto. Vuelva a conectar sus hosts e inténtelo de nuevo."
+                "unattributed": "Orca no pudo determinar qué host ejecuta las terminales de este espacio de trabajo, por lo que el espacio de trabajo se mantuvo abierto. Vuelve a conectar sus hosts e inténtalo de nuevo."
               },
               "host": {
                 "unverified": "El host no pudo confirmar el cierre de las terminales. El espacio de trabajo se mantuvo abierto; comprueba la conexión y vuelve a intentarlo."
@@ -9339,17 +9339,17 @@
           "sshAlreadyExists": "Ese host SSH ya está en Orca.",
           "sshConfigPickerLoadFailed": "No se pudo leer ~/.ssh/config.",
           "sshConfigPickerResolveFailed": "No se pudo resolver ese host de configuración SSH.",
-          "sshConfigPickerRestartRequired": "Reinicie Orca para terminar de aplicar la actualización del selector de configuración SSH.",
+          "sshConfigPickerRestartRequired": "Reinicia Orca para terminar de aplicar la actualización del selector de configuración SSH.",
           "sshConfigPickerFilled": "Llenado desde {{value0}}. Revisar y guardar.",
-          "sshConfigPickerTitle": "Elija entre ~/.ssh/config",
-          "sshConfigPickerImportDescription": "Elija un host para completar el formulario o agregue todos los hosts nuevos a la lista de hosts de Orca.",
+          "sshConfigPickerTitle": "Elegir en ~/.ssh/config",
+          "sshConfigPickerImportDescription": "Elige un host para completar el formulario, o agrega todos los hosts nuevos a la lista de hosts de Orca.",
           "sshConfigPickerFilter": "Filtrar hosts…",
           "sshConfigPickerHostsLabel": "Hosts de configuración SSH",
           "sshConfigPickerLoading": "Leyendo ~/.ssh/config…",
           "sshConfigPickerEmpty": "No hay hosts en ~/.ssh/config",
           "sshConfigPickerNoMatch": "No hay hosts coincidentes",
-          "sshConfigPickerEmptyHint": "Agregue una entrada de Host allí o regrese y escriba los detalles manualmente.",
-          "sshConfigPickerNoMatchHint": "Pruebe con otro filtro o regrese y escriba manualmente.",
+          "sshConfigPickerEmptyHint": "Agrega allí una entrada Host, o vuelve atrás y escribe los detalles manualmente.",
+          "sshConfigPickerNoMatchHint": "Prueba con otro filtro, o vuelve atrás y escribe los detalles manualmente.",
           "sshConfigPickerMoreResults": "Mostrando las primeras {{value0}} coincidencias. Limita tu filtro para encontrar más.",
           "sshConfigPickerInOrca": "en Orca",
           "sshConfigPickerPreviouslyRemoved": "Eliminado de Orca",
@@ -9359,7 +9359,7 @@
           "sshConfigPickerAddAll": "Añadir todos ({{value0}})",
           "sshConfigPickerNoNewHosts": "No hay nuevos hosts para agregar",
           "sshConfigPickerAddAllEmpty": "Agregar todo a Orca",
-          "identityFileFromConfigHint": "Dejado vacío a propósito: Orca usa todas las claves ~/.ssh/config resuelve para {{value0}}. Escriba una ruta para usar solo esa clave.",
+          "identityFileFromConfigHint": "Se dejó vacío a propósito: Orca usa todas las claves que ~/.ssh/config indica para {{value0}}. Escribe una ruta para usar solo esa clave.",
           "sshConfigPickerRetry": "Probar de nuevo",
           "sshConfigPickerResolving": "Lectura…",
           "pairingHelpShareComputer": "Créalo en Ajustes → Servidores remotos de Orca → Compartir este equipo en el otro equipo.",
@@ -9417,9 +9417,9 @@
           "connectedTooltip": "Proyecto en host SSH",
           "connectedName": "Proyecto en host SSH {{value0}}",
           "connectingName": "Conexión al host SSH {{value0}}",
-          "authFailedName": "Vuelva a conectar el host SSH {{value0}}: falló la autenticación",
-          "retryName": "Vuelva a intentar la conexión SSH a {{value0}}",
-          "connectName": "Conéctese al host SSH {{value0}}",
+          "authFailedName": "Volver a conectar el host SSH {{value0}}: falló la autenticación",
+          "retryName": "Reintentar la conexión SSH a {{value0}}",
+          "connectName": "Conectarse al host SSH {{value0}}",
           "authFailedTooltip": "{{value0}} · autenticación fallida",
           "failedTooltip": "{{value0}} · conexión fallida"
         },
@@ -10241,7 +10241,7 @@
           "connectionTestDescription": "Introduce un servicio de otro dispositivo local para probar el acceso desde las herramientas del terminal.",
           "connectionTestLastVerified": "Última verificación",
           "connectionTestNotYetVerified": "No se guardó ninguna prueba exitosa.",
-          "connectionTestHost": "Anfitrión",
+          "connectionTestHost": "Host",
           "connectionTestPort": "Puerto",
           "connectionTestRunning": "Pruebas...",
           "appStatus": "Aplicación: ",
@@ -11060,7 +11060,7 @@
           "serverRuntimeUnavailable": "Orca no disponible",
           "serverRuntimeUnavailableDescription": "El transporte SSH está conectado, pero el tiempo de ejecución de Orca no respondió. Es posible que el host todavía esté ejecutándose.",
           "serverReconnecting": "Reconectando",
-          "accessRevoked": "{{value0}} ya no acepta esta computadora. Vuelva a vincularlo con un nuevo enlace de acceso.",
+          "accessRevoked": "{{value0}} ya no acepta este equipo. Vuelve a emparejarlo con un nuevo enlace de acceso.",
           "managedAccessRevoked": "{{value0}} ya no acepta este equipo y Orca no pudo volver a emparejarse con él por SSH. Conéctate para intentarlo de nuevo.",
           "connectAccessRevoked": "{{value0}} ya no acepta este equipo. Conéctate para intentarlo de nuevo.",
           "repair": "Volver a emparejar…",
@@ -12632,7 +12632,7 @@
             "terminal": "Terminal",
             "agent": "agente",
             "close": "cerrar",
-            "windowsHost": "anfitrión de ventanas",
+            "windowsHost": "host de Windows, anfitrión de Windows",
             "distro": "distribución",
             "execution": "ejecución",
             "externalKeyword": "externo",
@@ -13165,7 +13165,7 @@
             "origin": "origen",
             "defaultBranch": "rama predeterminada",
             "execution": "ejecución",
-            "windowsHost": "anfitrión de ventanas",
+            "windowsHost": "host de Windows, anfitrión de Windows",
             "distro": "distribución",
             "agentRuntime": "tiempo de ejecución del agente",
             "skillRuntime": "tiempo de ejecución de habilidades",
@@ -14669,9 +14669,9 @@
           "sshTunnelHelp": "Mantén el túnel activo mientras usas esta conexión.",
           "cancel": "Cancelar",
           "saveFailed": "No se pudo guardar el host",
-          "saveFailedHelp": "El anfitrión fue verificado, pero Orca no pudo salvarlo. Verifique el nombre y el almacenamiento de la configuración local y vuelva a intentarlo.",
-          "differentServer": "Este enlace es para un servidor diferente.",
-          "differentServerHelp": "Este enlace de emparejamiento es para un servidor diferente. Cree el enlace en el servidor que está volviendo a emparejar.",
+          "saveFailedHelp": "El host se verificó, pero Orca no pudo guardarlo. Comprueba el nombre y el almacenamiento de la configuración local, y vuelve a intentarlo.",
+          "differentServer": "Este enlace es para otro servidor",
+          "differentServerHelp": "Este enlace de emparejamiento es para otro servidor. Crea el enlace en el servidor que estás volviendo a emparejar.",
           "loopbackRecoveryTunnel": "En el otro equipo, abre «Compartir este equipo» y crea un enlace para «Otro dispositivo» con su dirección de Tailscale o LAN. Si accedes mediante un túnel SSH, activa la opción de abajo.",
           "sshTunnelReach": "Accedo a esta dirección mediante un túnel SSH",
           "addServerWithTunnel": "Añadir por túnel",
@@ -15230,8 +15230,8 @@
           "refusedBlockedReason": "Orca aún no está configurado en este host. {{reason}}",
           "refusedLeaveBehind": "Algunos elementos guardados de este host no se pueden mover a su servidor de Orca: {{items}}. «Mover de todos modos» conecta el host y los conserva en este equipo.",
           "refusedLeaveBehindUnnamed": "Algunos elementos guardados de este host no se pueden mover a su servidor de Orca. «Mover de todos modos» conecta el host y los conserva en este equipo.",
-          "runtimeNoexec": "Este host no permite ejecutar programas desde ~/.orca-remote, por lo que Orca no puede iniciar su servidor allí. Esto normalmente significa que la carpeta de inicio está montada con noexec. Pídale al administrador del host que permita la ejecución de programas allí y luego conéctese nuevamente.",
-          "setupContactLost": "Orca perdió contacto con este host mientras configuraba su servidor. No se detuvo nada en el host. Conéctese nuevamente para continuar.",
+          "runtimeNoexec": "Este host no permite ejecutar programas desde ~/.orca-remote, por lo que Orca no puede iniciar su servidor allí. Esto normalmente significa que la carpeta de inicio está montada con noexec. Pídele al administrador del host que permita la ejecución de programas allí y luego vuelve a conectarte.",
+          "setupContactLost": "Orca perdió contacto con este host mientras configuraba su servidor. No se detuvo nada en el host. Vuelve a conectarte para continuar.",
           "automationsLeftDisabled_one": "El servidor de Orca de este host asumió {{count}} automatización, pero no pudo volver a activarla. Actívala en Automatizaciones.",
           "automationsLeftDisabled_other": "El servidor de Orca de este host asumió {{count}} automatizaciones, pero no pudo volver a activarlas. Actívalas en Automatizaciones.",
           "automationsLeftDisabled_many": "El servidor de Orca de este host asumió {{count}} automatizaciones, pero no pudo volver a activarlas. Actívalas en Automatizaciones.",
@@ -18305,7 +18305,7 @@
           "public-title": "Windows marca esta red como pública",
           "missing-title": "Permitir conexiones del teléfono a través del Firewall de Windows",
           "public-description": "Cambia esta red Wi-Fi de confianza a Privada antes de permitir conexiones de Orca Mobile.",
-          "missing-description": "Windows puede bloquear el servidor de emparejamiento. Agregue una regla para esta aplicación Orca y el puerto TCP {{port}} en redes privadas.",
+          "missing-description": "Windows puede bloquear el servidor de emparejamiento. Agrega una regla para esta aplicación de Orca y el puerto TCP {{port}} en redes privadas.",
           "open-settings": "Abrir ajustes de red",
           "waiting": "Waiting for Windows…",
           "allow": "Allow phone connections",
@@ -22178,7 +22178,7 @@
         "manualRequired": "Este servidor debe actualizarse manualmente a través de su administrador de servicios.",
         "notAvailable": "El servidor ya no informa de una actualización disponible. Compruébalo de nuevo.",
         "notDownloaded": "La actualización del servidor no ha terminado de descargarse.",
-        "legacyServer": "Actualice este servidor manualmente una vez para habilitar las actualizaciones remotas.",
+        "legacyServer": "Actualiza este servidor manualmente una vez para habilitar las actualizaciones remotas.",
         "updaterTimeout": "Se agotó el tiempo de espera para el actualizador del servidor.",
         "requestedVersionUnavailable": "El actualizador del servidor no ofreció la versión Orca solicitada.",
         "updateUnavailable": "El servidor no informó una actualización disponible.",
@@ -26678,7 +26678,7 @@
       "showIdleCopy": "Incluye agentes que han permanecido inactivos durante 30 minutos sin informar que finalizaron. Ocultos de forma predeterminada."
     },
     "host": {
-      "ssh": "Anfitrión SSH",
+      "ssh": "Host SSH",
       "sshNamed": "Host SSH · {{host}}",
       "remoteNamed": "Host remoto de Orca · {{host}}",
       "remote": "Host remoto de Orca"
@@ -31335,7 +31335,7 @@
       "refusal": "Los proyectos de {{distro}} abiertos desde Windows están sin conexión. Muévelos al host {{distro}} o quítalos de Orca. Si {{distro}} usa WSL 1, conviértelo primero: {{command}}",
       "driveRefusal": "Los proyectos de unidades de Windows abiertos a través de {{distro}} están sin conexión. Ábrelos en su ruta de unidad de Windows, o quítalos de Orca.",
       "driveProjectRefusal": "Este espacio de trabajo está dentro de {{distro}}, que Orca ya no abre desde Windows. Quítalo de Orca (sus archivos se quedan en {{distro}}) o ábrelo desde una terminal de WSL.",
-      "hostRefusal": "Orca en el equipo anfitrión no puede abrir este espacio de trabajo mientras {{distro}} esté sin conexión allí. Quítalo de Orca en ese equipo.",
+      "hostRefusal": "Orca en el equipo host no puede abrir este espacio de trabajo mientras {{distro}} esté sin conexión allí. Quítalo de Orca en ese equipo.",
       "workspaceTitle": "Sin conexión: en {{distro}}",
       "workspaceWhy": "Orca ya no abre carpetas dentro de WSL desde Windows. Quítalo de Orca (sus archivos se quedan en WSL) o ábrelo desde una terminal de WSL.",
       "folderRestartWhy": "Los hosts de WSL están desactivados. Reinicia Orca para volver a abrir estos espacios de trabajo de carpeta desde Windows, o quítalos de Orca. Tus archivos se quedan donde están.",
@@ -33144,7 +33144,7 @@
       "colorSlate": "Pizarra",
       "colorGraphite": "Grafito",
       "colorInk": "Tinta",
-      "computer": "Ordenador",
+      "computer": "Host",
       "computerAccountHint": "Dónde se ejecuta el bot, con la sesión de Orca iniciada como {{account}}.",
       "useChatDefaults": "Usar los valores predeterminados del chat",
       "chatDefault": "Del chat",
