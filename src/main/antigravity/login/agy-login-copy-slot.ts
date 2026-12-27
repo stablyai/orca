@@ -35,6 +35,9 @@ export async function resolveAgyCopySlot(input: {
   env: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
   signal?: AbortSignal
+  /** Answers `unreadable` rather than a token file agy may not be using: its keyring holds a login,
+   *  or can't be read without secret-tool. */
+  requireConfirmedFileLogin?: boolean
 }): Promise<{ slot: AntigravityActiveSlot; needsFlag: boolean }> {
   const { userHome, keyringBypassed, env } = input
   const platform = input.platform ?? process.platform
@@ -63,13 +66,13 @@ export async function resolveAgyCopySlot(input: {
       ? 'unavailable'
       : await readAntigravityLinuxCredential({ slot: 'legacy', signal: input.signal }).then(
           (cred) => (cred === null ? 'unavailable' : 'present'),
-          (error: unknown) => (isLinuxSecretToolMissingError(error) ? 'unavailable' : 'unreadable')
+          (error: unknown) => (isLinuxSecretToolMissingError(error) ? 'unconfirmed' : 'unreadable')
         )
   if (keyringState === 'unreadable') {
     return { slot: 'unreadable', needsFlag: false }
   }
   if (keyringState === 'present') {
-    return { slot: 'legacy', needsFlag: false }
+    return { slot: input.requireConfirmedFileLogin ? 'unreadable' : 'legacy', needsFlag: false }
   }
   if (unifiedPresence === 'unreadable') {
     return { slot: 'unreadable', needsFlag: false }
@@ -83,6 +86,9 @@ export async function resolveAgyCopySlot(input: {
     !(await hasCrossProcessAntigravityCredentialSwitch(unifiedPath))
   ) {
     return { slot: 'legacy', needsFlag: false }
+  }
+  if (keyringState === 'unconfirmed' && input.requireConfirmedFileLogin) {
+    return { slot: 'unreadable', needsFlag: false }
   }
   return { slot: 'unified', needsFlag: true }
 }
