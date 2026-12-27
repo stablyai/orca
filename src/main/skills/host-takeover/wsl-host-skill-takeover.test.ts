@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -82,7 +82,7 @@ const install = (stateDirectory: string, wslDistro?: string) =>
     wslDistro
   })
 
-function hostAnswers(installRunning: boolean): void {
+function hostAnswers(installRunning: boolean, state?: 'missing'): void {
   host.answer = async (method) => {
     if (method === 'skills.cancelInstall') {
       return { cancelled: installRunning }
@@ -91,7 +91,11 @@ function hostAnswers(installRunning: boolean): void {
       return discoverSkills({ homeDir: root, includeCwd: false, refresh: true })
     }
     const installs = await listManagedSkillInstalls(linux)
-    return installs.map((entry) => ({ ...entry, destination: { scope: 'global' } }))
+    return installs.map((entry) => ({
+      ...entry,
+      ...(state ? { state } : {}),
+      destination: { scope: 'global' }
+    }))
   }
 }
 
@@ -169,5 +173,30 @@ describe.skipIf(process.platform === 'win32')(
       expect(await removeOnWindows()).toBe('skill-removal-kept-for-wsl-host-host-owns')
       expect(existsSync(folder)).toBe(true)
     })
+
+    it('keeps the folder when the host could not read it, until it is really gone', async () => {
+      await install(windows, 'Ubuntu')
+      await install(linux)
+      hostAnswers(false, 'missing')
+
+      expect(await removeOnWindows()).toBe('skill-removal-kept-for-wsl-host-unknown')
+      expect(existsSync(folder)).toBe(true)
+      await rm(folder, { recursive: true })
+      expect(await removeOnWindows()).toBe('removed')
+    })
+
+    it.skipIf(process.getuid?.() === 0)(
+      'refuses a Windows Remove while the receipt cannot be read',
+      async () => {
+        await install(windows, 'Ubuntu')
+        await install(linux)
+        const [name] = await readdir(join(windows, 'receipts'))
+        await chmod(join(windows, 'receipts', name), 0o000)
+
+        await expect(
+          assertWindowsOwnsWslSkill(windows, {}, 'Ubuntu', 'test-skill')
+        ).rejects.toThrow('skill-removal-kept-for-wsl-host-unknown')
+      }
+    )
   }
 )
