@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { makeVisiblePendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation.test-fixture'
 import { useAppStore } from '@/store'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import type { AppState } from '@/store/types'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
@@ -183,6 +184,34 @@ describe('workspace chat split ownership', () => {
     expect(chat?.owner).toBe(owner('server'))
     expect(chat?.owner).not.toBe(owner('other'))
     expect(workspaceChatSplitOwner(row, undefined)).toBe('ssh:box')
+  })
+
+  it('keeps a paired chat selected by SSH shortcut only when its owner is unambiguous', () => {
+    const row = makeWorktree({
+      id: 'repo::/workspace',
+      repoId: 'repo',
+      hostId: 'ssh:box',
+      runtimeOwnerEnvironmentId: 'server'
+    })
+    const pane = { ...split.panes[1]!, worktreeId: row.id, owner: 'runtime:server' as const }
+    const panes = [split.panes[0]!, pane]
+    const state: AppState = {
+      ...makeState(panes),
+      activeWorktreeId: row.id,
+      activeWorkspaceExecutionHostId: 'ssh:box',
+      worktreesByRepo: { repo: [row] }
+    }
+    const select = createWorkspaceChatSplitSelector({ ...split, panes })
+    expect(select(state)?.[1]?.isFocusedGroup).toBe(true)
+    expect(selectedWorkspaceChat(state, row.id)).toEqual(pane)
+    const twin = { ...row, runtimeOwnerEnvironmentId: 'other' }
+    const ambiguous = { ...state, worktreesByRepo: { repo: [row, twin] } }
+    expect(select(ambiguous)).toBeNull()
+    expect(selectedWorkspaceChat(ambiguous, row.id)).toBeNull()
+    expect(select({ ...ambiguous, activeWorkspaceExecutionHostId: pane.owner })).toHaveLength(2)
+    expect(
+      selectedWorkspaceChat({ ...state, activeWorkspaceExecutionHostId: 'runtime:other' }, row.id)
+    ).toBeNull()
   })
 
   it('keeps a remote chat on its recorded host while the other pane is local', () => {

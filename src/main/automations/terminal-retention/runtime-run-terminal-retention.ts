@@ -60,7 +60,7 @@ export function createRuntimeRunTerminalRetention(
         return false
       }
       // Preserve user-created splits in the same tab.
-      await runtime.closeTerminal(handle)
+      await runtime.parts.tabClose.closeTerminal(handle)
       return true
     },
     // Shared workspaces must close run panes rather than accumulate sleeping tabs.
@@ -78,7 +78,9 @@ export function createRuntimeRunTerminalRetention(
       }
       try {
         const worktree = `id:${run.workspaceId}`
-        const sleep = await runtime.sleepTerminalsForWorktree(worktree, { soleLivePtyId: ptyId })
+        const sleep = await runtime.parts.stops.sleepTerminalsForWorktree(worktree, {
+          soleLivePtyId: ptyId
+        })
         // A retry may find no live PTYs if an earlier sleep stopped the process before failing.
         const slept =
           sleep.livePtyIds.length === 0 ||
@@ -86,7 +88,7 @@ export function createRuntimeRunTerminalRetention(
           // Another live terminal keeps the workspace awake: only the run's own terminal sleeps.
           (sleep.stoppedPtyIds.length === 0 &&
             sleep.livePtyIds.includes(ptyId) &&
-            (await runtime.sleepTerminalBesideOthers(
+            (await runtime.parts.stops.sleepTerminalBesideOthers(
               worktree,
               ptyId,
               () => terminalClientUse(run) === 'unused' && !runPaneHoldsLiveWork(run)

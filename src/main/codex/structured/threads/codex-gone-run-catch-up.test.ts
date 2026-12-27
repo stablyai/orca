@@ -4,10 +4,10 @@ import * as files from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { ForeignSqliteReaderClient } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-client'
 import type { ForeignSqliteReaderRequest } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-protocol'
 import * as foreignReads from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
@@ -160,6 +160,19 @@ it('matches the saved turn end and epoch', () => {
   expect(findMatchedUsageLimitEnd(rollout, 'different')).toBeNull()
   const newerStart = row({ type: 'task_started' }, failedAt + 1)
   expect(findMatchedUsageLimitEnd(`${rollout}\n${newerStart}`, 'root')).toBeNull()
+})
+
+it('recovers a usage-limit record at the cutoff only when the preceding byte is a newline', async () => {
+  const { input, journal, itemId } = await runningRoot(hint)
+  const tail = `${end('root')}\n{}`.padEnd(262_144)
+
+  writeRollout(hint, `{}\n ${tail}`)
+  await catchUpCodexGoneRun(input)
+  expect(await journal.reads.terminalUsageLimitStatus(itemId)).toBeNull()
+
+  writeRollout(hint, `{}\n${tail}`)
+  await catchUpCodexGoneRun(input)
+  expect(await journal.reads.terminalUsageLimitStatus(itemId)).toEqual({ observedAt: failedAt })
 })
 
 it('never settles the saved turn with an end that names no turn', async () => {

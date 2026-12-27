@@ -11,10 +11,7 @@ import type { ExecutionHostId } from '../../../shared/execution-host/execution-h
 
 /** Registrations of this project ID across every host. */
 export function countRepoOwners(store: Store, repoId: string): number {
-  return (
-    store.getRepoRegistrations?.(repoId).length ??
-    store.getRepos().filter((candidate) => candidate.id === repoId).length
-  )
+  return store.getRepoRegistrations(repoId).length
 }
 
 export function hasConflictingStoredWorktreeOwner(
@@ -67,20 +64,18 @@ export function findExactRepoOwner(
   repoId: string,
   executionHostId?: ExecutionHostId
 ): Repo | undefined {
-  const indexed = store.getRepoRegistrations?.(repoId)
-  if (indexed !== undefined) {
-    if (indexed.length === 0) {
-      return undefined
-    }
-    if (indexed.length === 1 && typeof store.getRepo === 'function') {
-      const candidate = store.getRepo(repoId)
-      const owner = candidate ? resolveRepoOwnershipEvidence(candidate) : null
-      return candidate &&
-        owner?.status === 'owned' &&
-        (executionHostId === undefined || owner.hostId === executionHostId)
-        ? candidate
-        : undefined
-    }
+  const indexed = store.getRepoRegistrations(repoId)
+  if (indexed.length === 0) {
+    return undefined
+  }
+  if (indexed.length === 1) {
+    const candidate = store.getRepo(repoId)
+    const owner = candidate ? resolveRepoOwnershipEvidence(candidate) : null
+    return candidate &&
+      owner?.status === 'owned' &&
+      (executionHostId === undefined || owner.hostId === executionHostId)
+      ? candidate
+      : undefined
   }
   let matched: Repo | undefined
   let matchCount = 0

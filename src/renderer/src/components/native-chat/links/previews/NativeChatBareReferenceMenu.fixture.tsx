@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { answerWebLinkPreviews } from '@/component-fixtures/fixture-web-link-previews'
 import { FIXTURE_REPO, seedWorkspaces } from '@/components/sidebar/worktree-card-slot-fixture-seeds'
 import { Toaster } from '@/components/ui/sonner'
 import { cn } from '@/lib/class-names'
@@ -45,16 +46,13 @@ const fixture = (number: number, isFork = false) =>
         rememberRepoSlug(key, SLUG)
       }
       if (isFork) {
-        window.api.linkPreview.get = async ({ url }) => ({
-          kind: 'page',
-          preview: {
-            url,
-            title: 'Cart total is wrong after a refund',
-            description: 'Issue in upstream-org/checkout',
-            siteName: 'GitHub',
-            imageDataUrl: HERO_IMAGE,
-            faviconDataUrl: null
-          }
+        answerWebLinkPreviews({
+          url: 'https://github.com/upstream-org/checkout',
+          title: 'Cart total is wrong after a refund',
+          description: 'Issue in upstream-org/checkout',
+          siteName: 'GitHub',
+          imageDataUrl: HERO_IMAGE,
+          faviconDataUrl: null
         })
       }
       window.api.gh.workItemByOwnerRepo = async (args) => {

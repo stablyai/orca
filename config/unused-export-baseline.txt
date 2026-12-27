@@ -22,13 +22,11 @@ antigravity-profile-login.ts disconnectedAntigravityAccount
 app-memory-buckets.ts bucketElectronMetrics
 ast-editor-queries.ts findDocumentHighlightsInText
 automatic-switch-onward.ts automaticSwitchStopMarker
-backend-media-preview-reader.ts BackendRuntimeMediaPreviewParams
 backend-window-graph-ipc-channels.ts BackendWindowGraphIpcInvokeChannel
 backend-window-host-contract.ts SerializableOwnershipReleaseResponse
 bind-first-pane.test-fixture.ts movePaneFirst
 bot-activity-schema.ts botActivityView
 bot-chat-dispatches.ts botDispatches
-bot-group-peer-requests.ts wokenTurnOperation
 bot-group-store-db.ts UnreadBotGroupRoomMailRow
 bot-item-sent-answers.ts botItemPendingAnswersOnly
 bot-items-page-host.ts useBotItemsPageOpen
@@ -36,7 +34,6 @@ bot-memory-editor-save.ts heldBotMemorySaves
 bot-memory-salvage-store.ts salvageNextProposal
 bot-memory-salvage.ts parseSalvageAnswer
 bot-memory-salvage.ts salvageSupersededBy
-bot-outfit-art.ts outfitFiles
 bot-picture-ops.ts subscribeBotPictureEvents
 bot-pr-watch-triggers.ts buildBotPrWatchTriggers
 bot-pr-watch-triggers.ts parseBotPrWatchTriggerId
@@ -64,7 +61,6 @@ cohort-classifier.ts _setStoreForTests
 connector-bot-lark-contract.ts larkPermissionsImportJson
 connector-bot-telegram-contract.ts TELEGRAM_BOT_USERNAME_PATTERN
 connector-share-contract.ts ConnectorShareDeviceRequest
-connector-slack-card.ts SLACK_CARD_SERIES_CHART_KINDS
 connector-slack-mirror-contract.ts SLACK_MIRROR_ERRORS
 connector-webhook-contract.ts WEBHOOK_RUN_CAPS
 connector-webhook-contract.ts WebhookCallStartConflict
@@ -130,7 +126,6 @@ opencode-inline-config.ts openCodeDisabledBackgroundCompactionConfig
 operation-mutations.ts operationMutation
 orca-runtime-layout-owner-start-fixture.ts OTHER_WORKTREE_ID
 orcad-command-startup.ts setOrcadBeforeStartHook
-orcad-machine-home.ts orcadMachineIdentity
 orcad-migration-destination-fake.ts storeBackedOrcadMigrationDestination
 orcad-release-archive.ts cleanupStaleOrcadStagingDirs
 orcad-source-dormant-state.ts emptyDormantPayload
@@ -142,7 +137,6 @@ parked-terminal-tab-candidates.ts indexUniqueTerminalTabsById
 pilot-mount-adapters.ts pilotMountAdapters
 popup-identity-electron-probe.ts createPopupIdentityProbeRoot
 popup-identity-electron-probe.ts launchPopupIdentityProbe
-posix-hook-curl-config.ts PosixFormHookPostOptions
 primary-state-writes.ts MAX_DURABLE_MUTATION_BATCH_APPLY_MS
 primary-state-writes.ts MAX_DURABLE_MUTATION_BATCH_SIZE
 process-query-protocol.ts STATUS_ERROR
@@ -152,8 +146,6 @@ project-config-resolution.ts resolveProjectConfig
 project-worktree-companion-members.ts assertCompanionMembersCleanForRemoval
 project-worktree-companion-members.ts assertStoredWorktreeCompanionsClean
 project-worktree-companion-members.ts cleanupStoredWorktreeCompanions
-provider-context-full.ts providerContextFullFailure
-quick-open-filter.ts RgArgsOptions
 react-commit-cascade-telemetry.ts recordReactCommit
 react-commit-cascade-write-probe.ts StoreSetArgs
 recording-scenario.ts RpcRequestSender

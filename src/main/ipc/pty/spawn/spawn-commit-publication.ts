@@ -90,7 +90,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     result,
     requested: { cols: args.cols, rows: args.rows },
     cachedBeforeAttach: state.provisionalPtySize?.cachedBeforeAttach,
-    reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
+    screens: runtime?.parts.screens
   })
   const start = result.isReattach
     ? null
@@ -204,7 +204,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     !args.connectionId &&
     state.codexSelectionTarget.runtime !== 'wsl'
   ) {
-    runtime?.reconcileHydratedTerminalLimit?.(input.paneKey)
+    runtime?.parts.usageLimits.reconcileHydratedTerminalLimit(input.paneKey)
   }
   return { kind: 'committed', result: input.response }
 }

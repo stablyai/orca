@@ -4,6 +4,7 @@ import {
   isTabOwnedByThisWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
+import { isExecutionHostForWorktree } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import type { AppState } from '@/store/types'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import {
@@ -27,6 +28,7 @@ import {
 } from '#shared/workspace/identity/shared-folder-workspace-id'
 import {
   getWorktreeExecutionHostId,
+  parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
@@ -80,6 +82,19 @@ export function workspaceChatSplitOwner(
   return runtime ? toRuntimeExecutionHostId(runtime) : getWorktreeExecutionHostId(worktree, repo)
 }
 
+function matchesActiveHost(state: SplitState, worktreeId: string, owner: ExecutionHostId): boolean {
+  const activeHost = state.activeWorkspaceExecutionHostId
+  if (!activeHost || activeHost === owner) {
+    return true
+  }
+  // Sidebar shortcuts carry the SSH row's host. A shared SSH target alone cannot identify a server.
+  return (
+    parseExecutionHostId(activeHost)?.kind === 'ssh' &&
+    parseExecutionHostId(owner)?.kind === 'runtime' &&
+    isExecutionHostForWorktree(state, worktreeId, owner, activeHost)
+  )
+}
+
 function canSplitChat(state: SplitState, worktreeId: string, owner: ExecutionHostId): boolean {
   return (
     !shareIdOfSharedHostId(owner) &&
@@ -105,6 +120,8 @@ export function selectedWorkspaceChat(
   }
   const owner = structuredAgentSessionOwnerForTab(state, tab)
   return owner &&
+    (getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId) !== worktreeId ||
+      matchesActiveHost(state, worktreeId, owner)) &&
     canSplitChat(state, worktreeId, owner) &&
     isTabOwnedByThisWindow(worktreeId, tab.id, owner, ownership)
     ? { worktreeId, tabId: tab.id, groupId: tab.groupId, owner }
@@ -128,8 +145,7 @@ export function createWorkspaceChatSplitSelector(
       state.activeView !== 'terminal' ||
       state.activePendingCreationId ||
       !activePane ||
-      (state.activeWorkspaceExecutionHostId &&
-        state.activeWorkspaceExecutionHostId !== activePane.owner)
+      !matchesActiveHost(state, activePane.worktreeId, activePane.owner)
     ) {
       return null
     }

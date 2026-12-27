@@ -29,6 +29,8 @@ export type RuntimeTerminalWriteOptions = {
   requireWriteSettlement?: true
   /** Hold an Enter until a fresh launch's composer is up, refusing the send if it never comes (#34580). */
   waitForLaunchComposer?: true
+  /** A cancelled request stops only the waits before typing: its client can ask for the result later. */
+  finishOnceTyping?: true
 }
 
 export class RuntimeTerminalWriter {
