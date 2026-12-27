@@ -8,6 +8,7 @@ const MAX_DESTINATION_LENGTH = 2048
 const ESCAPABLE_PUNCTUATION = /^[!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~]$/
 const MARKDOWN_ESCAPE = /\\([!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~])/g
 const NON_ESCAPE_BACKSLASH = /\\(?![!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~])/
+const PARENTHESIZED_WINDOWS_FOLDER = /^\([^()<>/\\\s]+\)(?=[/\\])/
 // Same relative roots chat reads as Windows paths (`windows-path-text.ts`): `.\`, `..\`, `~\`, `%VAR%\`, `$VAR\`.
 const WINDOWS_RELATIVE_ROOT = /^(?:\.{1,2}|~|%\w+(?:\([Xx]86\))?%|\$(?:env:)?[A-Za-z_]\w*)\\/
 
@@ -53,20 +54,36 @@ function readDestination(text: string, openingIndex: number): MarkdownDestinatio
     start += 1
   }
   let depth = 0
+  let fallbackEnd: number | undefined
   for (let cursor = start; cursor < limit; cursor += 1) {
     const char = text[cursor]
     if (char === '\\' && ESCAPABLE_PUNCTUATION.test(text[cursor + 1] ?? '')) {
+      if (
+        !angle &&
+        depth === 0 &&
+        text[cursor + 1] === '(' &&
+        isWindowsAbsolutePathLike(text.slice(start, start + 3))
+      ) {
+        const folder = PARENTHESIZED_WINDOWS_FOLDER.exec(text.slice(cursor + 1, limit))
+        if (folder) {
+          cursor += folder[0].length
+          // Keep the Markdown closing point if the Windows path has no valid ending.
+          fallbackEnd ??= cursor
+          continue
+        }
+      }
       cursor += 1
       continue
     }
     if (char === '\n' || char === '\r' || char === '<') {
-      return null
+      break
     }
     if (angle ? char === '>' : depth === 0 && (char === ')' || /\s/.test(char))) {
       const closingIndex = findClosingIndex(text, angle ? cursor + 1 : cursor, limit)
-      return closingIndex !== null && cursor > start
-        ? { start, end: cursor, closingIndex, angle }
-        : null
+      if (closingIndex !== null && cursor > start) {
+        return { start, end: cursor, closingIndex, angle }
+      }
+      break
     }
     if (!angle) {
       if (char === '(') {
@@ -77,7 +94,9 @@ function readDestination(text: string, openingIndex: number): MarkdownDestinatio
       }
     }
   }
-  return null
+  return fallbackEnd === undefined
+    ? null
+    : { start, end: fallbackEnd, closingIndex: fallbackEnd, angle }
 }
 
 // Why: Windows destinations use backslash as a separator (`C:\me\.config`, `src\.config`), not an escape.

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { classifyTerminalOscLinkTarget } from './terminal-osc-link-target'
 import {
   extractTerminalFileLinks,
   isPathInsideWorktree,
   toWorktreeRelativePath
-} from './terminal-links'
-import { readingsAt } from './terminal-file-link-readings.test-support'
+} from '#shared/terminal/links/terminal-links'
+import { classifyTerminalOscLinkTarget } from '#shared/terminal/links/terminal-osc-link-target'
+import { readingsAt } from '#shared/terminal/links/terminal-file-link-readings.test-support'
 
 describe('terminal path helpers', () => {
   it('links a spaced Markdown file destination after an image label and keeps later offsets', () => {
@@ -39,6 +39,20 @@ describe('terminal path helpers', () => {
     expect(readingsAt(String.raw`[a](src\#x.md:12)`, 6)).toEqual([
       { pathText: 'src#x.md', line: 12, column: null },
       { pathText: String.raw`src\#x.md`, line: 12, column: null }
+    ])
+  })
+
+  it('keeps a Windows route group and filename in one Markdown file link', () => {
+    const text = String.raw`[page](C:\repo\app\(auth)\page.tsx)`
+    expect(extractTerminalFileLinks(text, true)).toEqual([
+      {
+        pathText: String.raw`C:\repo\app\(auth)\page.tsx`,
+        displayText: String.raw`C:\repo\app\(auth)\page.tsx`,
+        line: null,
+        column: null,
+        startIndex: 7,
+        endIndex: 34
+      }
     ])
   })
 
