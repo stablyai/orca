@@ -61,7 +61,26 @@ export function getInitialTaskRepoSelection(
     return new Set([preselectedRepoId])
   }
   if (Array.isArray(persistedSelection)) {
-    return normalizeTaskRepoSelection(eligibleRepos, new Set(persistedSelection))
+    const selection = normalizeTaskRepoSelection(eligibleRepos, new Set(persistedSelection))
+    for (const selectedId of selection) {
+      const current = eligibleRepos.find((repo) => repo.id === selectedId)
+      if (!current || !isRepoHidden(current)) {
+        continue
+      }
+      let preferred = current
+      const projectKey = getTaskRepoProjectKey(current)
+      for (const repo of eligibleRepos) {
+        if (
+          getTaskRepoProjectKey(repo) === projectKey &&
+          compareDefaultTaskRepoCandidate(repo, preferred) < 0
+        ) {
+          preferred = repo
+        }
+      }
+      selection.delete(selectedId)
+      selection.add(preferred.id)
+    }
+    return selection
   }
   return getDefaultTaskRepoSelection(eligibleRepos)
 }
@@ -102,22 +121,6 @@ export function normalizeTaskRepoSelection(
     const projectKey = getTaskRepoProjectKey(repo)
     const current = selectedByProject.get(projectKey)
     if (!current || compareDefaultTaskRepoCandidate(repo, current) < 0) {
-      selectedByProject.set(projectKey, repo)
-    }
-  }
-  const hiddenSelectedProjects = new Set(
-    [...selectedByProject]
-      .filter(([, repo]) => isRepoHidden(repo))
-      .map(([projectKey]) => projectKey)
-  )
-  for (const repo of repos) {
-    const projectKey = getTaskRepoProjectKey(repo)
-    const current = selectedByProject.get(projectKey)
-    if (
-      current &&
-      hiddenSelectedProjects.has(projectKey) &&
-      compareDefaultTaskRepoCandidate(repo, current) < 0
-    ) {
       selectedByProject.set(projectKey, repo)
     }
   }
