@@ -16,7 +16,8 @@ import { createNonSecureContextUuid } from '../../../../../shared/identifiers/no
 import {
   enqueueDiffCommentPersist,
   mutateDiffComments,
-  normalizeDiffComment
+  normalizeDiffComment,
+  reconcileDiffCommentQueueFloor
 } from './diff-comment-persistence'
 import { enqueueDeliveredDiffCommentCleanup } from './diff-comment-delivery-cleanup'
 import { selectWorktreeDiffCommentsOrEmpty } from './worktree-diff-comments-selector'
@@ -66,7 +67,7 @@ function markDeliveredDiffCommentsSent(
 ): void {
   const sentAt = Date.now()
   const isDelivered = createDeliveredDiffCommentMatcher(snapshots)
-  const mutation = mutateDiffComments(set, owner, (existing) => {
+  const markSent = (existing: DiffComment[]): DiffComment[] | null => {
     let changed = false
     const next = existing.map((note) => {
       // Only the delivered revision: a note edited since keeps its new text sendable.
@@ -77,8 +78,14 @@ function markDeliveredDiffCommentsSent(
       return { ...note, sentAt }
     })
     return changed ? next : null
-  })
-  if (mutation && persist) {
+  }
+  if (!persist) {
+    // The local receipt must survive rollback of an unrelated edit queued behind it.
+    reconcileDiffCommentQueueFloor(set, owner, markSent)
+    return
+  }
+  const mutation = mutateDiffComments(set, owner, markSent)
+  if (mutation) {
     enqueueDiffCommentPersist(set, owner.worktreeId, get, mutation).catch((err: unknown) => {
       console.error('Failed to persist diff comments:', err)
     })

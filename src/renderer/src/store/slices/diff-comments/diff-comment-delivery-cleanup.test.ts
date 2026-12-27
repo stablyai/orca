@@ -59,6 +59,27 @@ describe('removing delivered review notes', () => {
     expect(shown(store)[0].sentAt).toBeUndefined()
   })
 
+  it('rolls back a rejected edit without losing the local receipt when both writes fail', async () => {
+    const delivered = note('a')
+    const original = note('b')
+    const store = createStore([delivered, original])
+    store.setState({ settings: { ...getDefaultSettings('/work'), keepSentReviewNotes: true } })
+    const release = Promise.withResolvers<void>()
+    host.gate = async () => {
+      await release.promise
+      throw new Error('Host unreachable')
+    }
+    const receipt = store.getState().clearDeliveredDiffComments(OWNER, [delivered])
+    const edit = store.getState().updateDiffComment(OWNER, 'b', 'Rejected edit')
+    expect(shown(store)[1].body).toBe('Rejected edit')
+    release.resolve()
+    expect(await receipt).toBe(false)
+    expect(await edit).toBe(false)
+    expect(shown(store)[0].sentAt).toEqual(expect.any(Number))
+    expect(shown(store)[1]).toEqual(original)
+    expect(host.notes).toEqual([delivered, original])
+  })
+
   it('leaves a note edited after delivery sendable when removal fails', async () => {
     const a = note('a')
     const store = createStore([a])
