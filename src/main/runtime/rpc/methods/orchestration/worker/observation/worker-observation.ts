@@ -1,5 +1,8 @@
 import { parseWorkerTerminalHostScope } from '../../../../../../../shared/orchestration/workers/worker-terminal-host-scope'
-import type { RuntimeTerminalInteractiveWait } from '../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type {
+  RuntimeTerminalInteractiveWait,
+  RuntimeTerminalShow
+} from '../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { FleetAgentStatusEvidence } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type { WorkerObservationRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
@@ -25,7 +28,7 @@ export async function inspectWorkerTerminal(
   db: OrchestrationDb,
   dispatchId: string
 ): Promise<{
-  terminal: Awaited<ReturnType<WorkerObservationRuntime['showTerminal']>> | null
+  terminal: RuntimeTerminalShow | null
   exact: boolean
   status: 'unattached' | 'missing' | 'identity_changed' | 'live' | 'exited' | 'unverifiable'
   /** Set with `unverifiable`; names what we lost contact with. */
@@ -49,7 +52,7 @@ export async function inspectWorkerTerminal(
     return session
   }
   let effectiveHandle = terminalHandle
-  let terminal = await runtime.showTerminal(effectiveHandle).catch(() => null)
+  let terminal = await runtime.parts.queries.showTerminal(effectiveHandle).catch(() => null)
   if (!terminal) {
     // Remint by exact incarnation after durable-handle loss so show/release reach the live process; workerList never performs this inspection.
     const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
@@ -60,7 +63,7 @@ export async function inspectWorkerTerminal(
         )
       : null
     if (reminted) {
-      const remintedTerminal = await runtime.showTerminal(reminted).catch(() => null)
+      const remintedTerminal = await runtime.parts.queries.showTerminal(reminted).catch(() => null)
       if (remintedTerminal) {
         effectiveHandle = reminted
         terminal = remintedTerminal

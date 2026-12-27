@@ -31,6 +31,7 @@ import {
   readBotGroupDisplayTurn,
   type BotGroupTurn as Turn
 } from '../../../../../shared/bots/groups/bot-group'
+import { queuedMessageCardNeedsAttention } from '#shared/agent-session/view/structured-agent-session-queued-cards'
 import {
   editedQuestion,
   isOwnLine,
@@ -88,12 +89,20 @@ export const BotGroupTurn = memo(function BotGroupTurn({
 }: BotGroupTurnProps & { session?: BotGroupSession }) {
   const readTurn = session?.groupTurnItems
   const display = useMemo(() => readBotGroupDisplayTurn(savedTurn, readTurn), [savedTurn, readTurn])
+  const { operationId } = display.turn
+  const queued = session?.queuedMessages.holds(operationId)
   return (
     <BotGroupTurnContent
       {...props}
       {...display}
       submissions={session?.submissions ?? noItems}
-      queued={session?.queuedMessages.holds(display.turn.operationId)}
+      queued={queued}
+      sendsAgain={
+        queued &&
+        !session?.queuedMessages.cards.some(
+          (card) => card.messageId === operationId && queuedMessageCardNeedsAttention(card)
+        )
+      }
       roster={session?.subagentRoster}
       actionablePromptIds={session?.hostWork?.actionablePromptIds}
     />
@@ -112,6 +121,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   workingElsewhere,
   submissions,
   queued,
+  sendsAgain,
   roster,
   actionablePromptIds,
   onStop,
@@ -126,6 +136,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   ReturnType<typeof readBotGroupDisplayTurn> & {
     submissions: BotGroupSession['submissions']
     queued?: boolean
+    /** Orca sends the queued message by itself, so an attempt it refused is not the outcome. */
+    sendsAgain?: boolean
     roster?: BotGroupSession['subagentRoster']
     actionablePromptIds: NativeChatTranscriptRowContext['actionablePromptIds']
   }): React.JSX.Element | null {
@@ -162,14 +174,15 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   const canonical = items.find((item) => item.body.kind === 'turn')
   const lifecycle = canonical?.body.kind === 'turn' ? canonical.body : null
   const settledLifecycle = lifecycle && lifecycle.state !== 'running' ? lifecycle : null
-  const submission = submissions.find(
+  // Each new attempt of a queued message comes after the refused one.
+  const submission = submissions.findLast(
     (item) => item.clientMessageId === turn.operationId || item.queuedMessageId === turn.operationId
   )
   const finished = botGroupTurnHasSavedEnd(turn)
   const working = !finished && !turn.revoked && lifecycle?.state === 'running'
   const rejection =
     (turn.error === undefined ? null : botCodedText(turn.error, turn.failure, t)) ??
-    (submission?.dispatchState === 'rejected' ? submission.reason : null)
+    (submission?.dispatchState === 'rejected' && !sendsAgain ? submission.reason : null)
   const savedStatus = !settledLifecycle && !rejection ? botGroupSavedTurnStatus(turn) : null
   const savedEnded = savedStatus !== null && 'ended' in savedStatus
   const status = useMemo<NativeChatTurnStatus>(
