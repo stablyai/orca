@@ -29,6 +29,7 @@ import { readStructuredWorkerOutput } from '../structured-workers/orchestration-
 import { releaseStructuredWorkerSession } from '../structured-workers/orchestration-structured-worker-session'
 import { sessionIdFromStructuredWorkerIncarnation } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { readExactWorkerOutput } from './output/worker-output'
+import { readWorkerToolCalls, unavailableToolCalls } from './observation/worker-tool-outcomes'
 import { projectWorkerShowCustody } from './observation/worker-show-custody'
 import {
   liveWorkerTerminalAutoReleaseAt,
@@ -62,16 +63,20 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       }
       const federated = db.federatedDispatches.getFederatedDispatch(params.dispatch)
       if (federated) {
-        return showFederatedWorker({
+        const remote = await showFederatedWorker({
           runtime,
           db,
           dispatchId: params.dispatch,
           dispatch,
           federated
         })
+        return { ...remote, ...unavailableToolCalls('This worker runs on a paired server.') }
       }
       if (!worker) {
-        return showContextOnlyWorker(runtime, db, dispatch)
+        return {
+          ...(await showContextOnlyWorker(runtime, db, dispatch)),
+          ...unavailableToolCalls('This dispatch has no supervised worker.')
+        }
       }
       if (worker.state === 'starting') {
         worker = settleRestartCutStart(db, params.dispatch, runtime) ?? worker
@@ -88,6 +93,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       const successor = await readDispatchSuccessor(db, params.dispatch)
       const observation = await inspectWorkerTerminal(runtime, db, params.dispatch)
       const statuses = await readShownWorkerStatuses(runtime, db, params.dispatch)
+      const tools = await readWorkerToolCalls(runtime, db, dispatch, worker)
       // Both rows after the waits, so their states match.
       const shownDispatch = db.dispatches.getDispatchContextById(params.dispatch) ?? dispatch
       worker = db.workerDispatches.getWorkerDispatch(params.dispatch) ?? worker
@@ -95,6 +101,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       return {
         dispatch: { ...exposeDispatchContext(shownDispatch), ...successor },
         worker: exposeWorker(worker),
+        ...tools,
         ...projectWorkerShowCustody(runtime, db, params.dispatch, resource, statuses),
         terminal: observation.exact ? observation.terminal : null,
         observation: exposeObservation(observation),

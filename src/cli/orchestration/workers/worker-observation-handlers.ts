@@ -31,6 +31,12 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
       const lines = [
         `${value.dispatch?.id ?? 'unknown'} task=${value.dispatch?.taskId ?? 'unknown'} [${value.worker.state}] stage=${value.worker.stage}`
       ]
+      if (value.toolCallSummary) {
+        lines.push(formatFieldPairs(value.toolCallSummary))
+        for (const call of value.toolCalls ?? []) {
+          lines.push(formatFieldPairs(call))
+        }
+      }
       const settings = workerSettings(value.worker.startOptions)
       if (settings) {
         lines.push(formatFieldPairs({ settings }))

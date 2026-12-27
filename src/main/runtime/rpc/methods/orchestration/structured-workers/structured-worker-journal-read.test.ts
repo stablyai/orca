@@ -11,6 +11,7 @@ import {
   decodeWorkerOutputCursor,
   encodeWorkerOutputCursor
 } from '../../../../orchestration/workers/transcripts/worker-output-cursor'
+import { readStructuredToolCalls } from '../worker/observation/worker-tool-outcomes'
 import { readStructuredWorkerJournal } from './orchestration-structured-worker-lifecycle'
 
 const SESSION_ID = 'session-tail-1'
@@ -56,6 +57,7 @@ function installJournalHost(state: { items: AgentJournalRenderItem[]; hasOlder?:
           )
       }
     },
+    journalReads: async () => ({ canonicalItemIds: async () => [] }),
     history: async () => ({
       ok: true,
       page: { items: state.items, hasOlder: state.hasOlder ?? false }
@@ -65,6 +67,77 @@ function installJournalHost(state: { items: AgentJournalRenderItem[]; hasOlder?:
 
 afterEach(() => {
   setStructuredAgentSessionHost(null)
+})
+
+it('keeps a later human turn and an unverified end out of the dispatch retry evidence', async () => {
+  const task = { id: DISPATCH_ID, run_id: 'run', task_id: 'task' }
+  const write = {
+    kind: 'tool-call',
+    name: 'Write',
+    callId: 'same',
+    input: { path: 'private' }
+  } as const
+  const scope = { kind: 'turn', turnItemId: 'i2' } as const
+  const user = { kind: 'message', role: 'user' } as const
+  installJournalHost({
+    items: [
+      {
+        ...journalMessage(1),
+        body: {
+          ...user,
+          blocks: [],
+          from: {
+            kind: 'agent',
+            senders: [],
+            orchestration: {
+              message: 'task',
+              dispatchId: DISPATCH_ID,
+              taskId: 'task',
+              runId: 'run'
+            }
+          }
+        }
+      },
+      {
+        ...journalMessage(2),
+        body: { kind: 'turn', turnId: 'a', state: 'interrupted', userItemId: 'i1' }
+      },
+      {
+        ...journalMessage(3),
+        turnScope: scope,
+        body: { ...write, state: 'failed', endedAs: 'interrupted' }
+      },
+      {
+        ...journalMessage(4),
+        turnScope: scope,
+        body: { ...write, state: 'failed', endedAs: 'unverifiable' }
+      },
+      // A human can also steer the dispatch's own turn before opening a new one.
+      { ...journalMessage(5), turnScope: scope, body: { ...user, blocks: [] } },
+      { ...journalMessage(6), turnScope: scope, body: { ...write, state: 'running' } },
+      { ...journalMessage(7), body: { ...user, blocks: [] } },
+      {
+        ...journalMessage(8),
+        body: { kind: 'turn', turnId: 'b', state: 'running', userItemId: 'i7' }
+      },
+      {
+        ...journalMessage(9),
+        turnScope: { kind: 'turn', turnItemId: 'i8' },
+        body: { ...write, state: 'running' }
+      }
+    ]
+  })
+  const result = await readStructuredToolCalls(SESSION_ID, task, false)
+  expect(result.toolCallSummary).toMatchObject({
+    coverage: 'partial',
+    completed: 0,
+    failed: 0,
+    running: 0,
+    interrupted: 1
+  })
+  expect('toolCalls' in result && result.toolCalls).toEqual([
+    { tool_name: 'Write', status: 'interrupted' }
+  ])
 })
 
 describe('structured worker journal tailing and cursor continuation', () => {
