@@ -77,6 +77,6 @@ export async function readCodexHistoryJournalView(
         : view
     },
     signal,
-    helperCards ? { keepOrder: true } : undefined
+    helperCards || workingHelpers !== undefined ? { keepOrder: true } : undefined
   )
 }
