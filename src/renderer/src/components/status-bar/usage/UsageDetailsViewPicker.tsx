@@ -62,7 +62,12 @@ export function useUsageDetailsChartState(
   }, [open])
 
   useEffect(() => {
-    if (!open || !readingsHostId || unreachable) {
+    if (unreachable) {
+      // Forget a failed read, so the machine's return waits instead of claiming there is nothing.
+      setResult((shown) => (shown?.snapshot ? shown : null))
+      return
+    }
+    if (!open || !readingsHostId) {
       return
     }
     let cancelled = false

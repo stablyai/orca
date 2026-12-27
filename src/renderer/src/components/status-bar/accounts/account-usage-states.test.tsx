@@ -19,9 +19,6 @@ import { ClaudeSwitcherMenu } from './ClaudeSwitcherMenu'
 import { CodexSwitcherMenu } from './CodexSwitcherMenu'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: async () => ({}) }))
-vi.mock('@/runtime/provider-accounts/usage/runtime-claude-reset-grant-client', () => ({
-  hostSupportsClaudeResetGrant: async () => true
-}))
 vi.mock('@/runtime/provider-accounts/usage/runtime-codex-reset-credit-client', () => ({
   hostSupportsCodexResetCredit: async () => true,
   hasUnansweredHostCodexReset: () => false
