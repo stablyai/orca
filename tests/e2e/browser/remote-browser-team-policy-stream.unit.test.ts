@@ -133,7 +133,15 @@ function createHost(options: { advertiseScreencast?: boolean; tabShowError?: Err
   const runtime = {
     getRuntimeId: () => 'runtime-fixture',
     getStartedAt: () => 1,
-    parts: { commands: { recordFeatureInteraction: () => {} } },
+    parts: {
+      commands: { recordFeatureInteraction: () => {} },
+      layout: {
+        answerLayoutWrite: async (request: () => Promise<object>) => ({
+          ...(await request()),
+          frameSeq: 0
+        })
+      }
+    },
     registerSubscriptionCleanup: () => {},
     machineNameReady: async () => {},
     getStatus: () => ({
@@ -158,10 +166,6 @@ function createHost(options: { advertiseScreencast?: boolean; tabShowError?: Err
       return { browserPageId }
     },
     browserTabClose: async () => ({ closed: true }),
-    answerLayoutWrite: async (request: () => Promise<object>) => ({
-      ...(await request()),
-      frameSeq: 0
-    }),
     browserScreencast: async (
       params: { page: string },
       context: { emit: (event: unknown) => void; signal?: AbortSignal }
