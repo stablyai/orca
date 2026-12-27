@@ -12,6 +12,7 @@ import {
   DialogTitle
 } from '../ui/dialog'
 import { DialogCancel, DialogError } from '../ui/dialog-parts'
+import { useReplacedDialogCancelRef } from '../ui/use-replaced-dialog-cancel-ref'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { runKillAllTerminalSurfaces } from './kill-all-terminal-surfaces'
@@ -265,6 +266,7 @@ export function DaemonActionDialog({ api }: { api: DaemonActionsApi }): React.JS
   const t = useTranslate()
   const { pending, setPending, isBusy, error, runConfirmed } = api
   const copy = pending ? getCopy(pending, t) : null
+  const cancelRef = useReplacedDialogCancelRef(pending)
   return (
     <Dialog
       open={pending !== null}
@@ -289,7 +291,7 @@ export function DaemonActionDialog({ api }: { api: DaemonActionsApi }): React.JS
             </DialogHeader>
             {error ? <DialogError>{error}</DialogError> : null}
             <DialogFooter>
-              <DialogCancel>
+              <DialogCancel ref={cancelRef}>
                 {t('auto.components.shared.useDaemonActions.01af244097', 'Cancel')}
               </DialogCancel>
               <Button

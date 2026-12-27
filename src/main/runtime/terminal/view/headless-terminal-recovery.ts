@@ -1,4 +1,4 @@
-import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
+import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
 
 export type HeadlessTerminalRecoveryHost = {
   preferProviderSnapshot(ptyId: string): void

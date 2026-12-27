@@ -1,6 +1,6 @@
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentStringFlag } from '../arguments/flags'
-import { printResult } from '../output/command-result-output'
+import { printBrowserResult } from './browser-result-output'
 import { resolveRepoPathArgument } from '../projects/repo-path-arguments'
 import { withClientHostedPagesNote } from './browser-format'
 
@@ -11,7 +11,7 @@ export const BROWSER_EXTENSION_HANDLERS: Record<string, CommandHandler> = {
       'browser.extensionList',
       profileId !== undefined ? { profileId } : {}
     )
-    printResult(result, json, (value) =>
+    printBrowserResult(result, json, (value) =>
       withClientHostedPagesNote(
         !value.active
           ? 'Browser extensions are turned off in Settings › Browser › Extensions.'
@@ -38,7 +38,7 @@ export const BROWSER_EXTENSION_HANDLERS: Record<string, CommandHandler> = {
           }
         : {})
     })
-    printResult(result, json, (value) =>
+    printBrowserResult(result, json, (value) =>
       withClientHostedPagesNote(
         `Reloaded extension ${value.extensionId} across all profiles where it is enabled.`,
         value
