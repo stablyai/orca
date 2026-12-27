@@ -1,0 +1,262 @@
+diff --git a/src/main/shell-environment/login-shell-environment.test.ts b/src/main/shell-environment/login-shell-environment.test.ts
+index 748a1b88f7b763b1e43ea088ded6f99d987f3d4a..07d2f1b9910e88e29f7197bfe007eaa23e553332 100644
+--- a/src/main/shell-environment/login-shell-environment.test.ts
++++ b/src/main/shell-environment/login-shell-environment.test.ts
+@@ -1,5 +1,7 @@
+ import type * as FsPromises from 'node:fs/promises'
+-import { stat } from 'node:fs/promises'
++import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
++import { tmpdir } from 'node:os'
++import { join } from 'node:path'
+ import { afterEach, expect, it, vi } from 'vitest'
+ import { captureLoginShellEnvironment } from './login-shell-environment'
+ 
+@@ -42,3 +44,74 @@ it('drops only a missing drive-letter SSL_CERT_FILE from a Windows capture', asy
+     expect(await capture({ SSL_CERT_FILE: kept })).toEqual({ KEPT: 'yes', SSL_CERT_FILE: kept })
+   }
+ })
++
++it.runIf(process.platform !== 'win32')(
++  'answers while a profile program holds the pipe, and ends that program only at the time limit',
++  async () => {
++    const home = await mkdtemp(join(tmpdir(), 'orca-login-shell-'))
++    const started = performance.now()
++    let pid = 0
++    const alive = (): boolean => {
++      try {
++        return pid > 0 && process.kill(pid, 0)
++      } catch {
++        return false
++      }
++    }
++    try {
++      // It writes after the capture, which would end it if the pipe were closed.
++      await writeFile(
++        join(home, '.bash_profile'),
++        '(sleep 0.5; echo late; echo ok > "$HOME/wrote"; exec sleep 6) &\n' +
++          'echo $! > "$HOME/pid"\nexport FROM_PROFILE=yes\n'
++      )
++      const result = await captureLoginShellEnvironment({
++        shellOverride: '/bin/bash',
++        env: { HOME: home, PATH: '/usr/bin:/bin' },
++        timeoutMs: 3_000
++      })
++      const answeredAfter = performance.now() - started
++      pid = Number(await readFile(join(home, 'pid'), 'utf8'))
++      expect(result.status).toBe('captured')
++      expect(result.env.FROM_PROFILE).toBe('yes')
++      expect(answeredAfter).toBeLessThan(3_000)
++
++      await vi.waitFor(async () => {
++        expect(await readFile(join(home, 'wrote'), 'utf8')).toBe('ok\n')
++      })
++      expect(alive()).toBe(true)
++      await vi.waitFor(() => expect(alive()).toBe(false), { timeout: 4_000 })
++      expect(performance.now() - started).toBeLessThan(5_500)
++    } finally {
++      if (alive()) {
++        process.kill(pid, 'SIGKILL')
++      }
++      await rm(home, { recursive: true, force: true })
++    }
++  },
++  10_000
++)
++
++it.runIf(process.platform !== 'win32')(
++  'rejects output that ends before the end marker instead of using part of the variables',
++  async () => {
++    const home = await mkdtemp(join(tmpdir(), 'orca-login-shell-'))
++    try {
++      const shell = join(home, 'cut-shell')
++      await writeFile(
++        shell,
++        "#!/bin/sh\nprintf '\\0__ORCA_LOGIN_SHELL_ENV_START__\\0A=1\\0B=2'\n",
++        {
++          mode: 0o755
++        }
++      )
++      const env = { HOME: home, PATH: '/usr/bin:/bin' }
++      expect(await captureLoginShellEnvironment({ shellOverride: shell, env })).toEqual({
++        status: 'fallback',
++        env
++      })
++    } finally {
++      await rm(home, { recursive: true, force: true })
++    }
++  }
++)
+diff --git a/src/main/shell-environment/login-shell-environment.ts b/src/main/shell-environment/login-shell-environment.ts
+index 7fd09480f7b9bba6dd50a50266f26f219fa213c6..6059f2bc4d142210d9c23c96a33589fe3b5f01af 100644
+--- a/src/main/shell-environment/login-shell-environment.ts
++++ b/src/main/shell-environment/login-shell-environment.ts
+@@ -152,17 +152,32 @@ function spawnShellAndReadEnvironment(
+     return Promise.resolve(null)
+   }
+   return new Promise((resolve, reject) => {
+-    const chunks: Buffer[] = []
++    let output = Buffer.alloc(0)
++    let settled = false
+     const hadProbeMarker = env[PROBE_MARKER_ENV_VAR] !== undefined
+     const childEnv = hadProbeMarker ? env : { ...env, [PROBE_MARKER_ENV_VAR]: '1' }
+     const child = spawnShellProbe(shell, args, childEnv, shellProbeDetached())
+     const lifetime = bindShellProbeLifetime(child)
++    const settle = (value: NodeJS.ProcessEnv | null): void => {
++      settled = true
++      if (value && !hadProbeMarker) {
++        delete value[PROBE_MARKER_ENV_VAR]
++      }
++      resolve(value)
++    }
+     const finish = (value: NodeJS.ProcessEnv | null): void => {
+       clearTimeout(timer)
+       lifetime.release()
+-      resolve(value)
++      if (!settled) {
++        settle(value)
++      }
+     }
+     const timer = setTimeout(() => {
++      if (settled) {
++        lifetime.kill()
++        lifetime.release()
++        return
++      }
+       if (windowsDiscovery && !child.pid) {
+         reject(new Error('Shell launch expired'))
+       } else {
+@@ -172,7 +187,20 @@ function spawnShellAndReadEnvironment(
+       finish(null)
+     }, timeoutMs)
+     child.stdout?.on('error', () => finish(null))
+-    child.stdout?.on('data', (chunk: Buffer) => chunks.push(chunk))
++    child.stdout?.on('data', (chunk: Buffer) => {
++      // Read on once settled: closing the pipe would end programs that write to it.
++      if (settled) {
++        return
++      }
++      output = Buffer.concat([output, chunk])
++      const parsed = process.platform === 'win32' ? null : parsePosixEnvironment(output)
++      if (parsed) {
++        // Programs the rc started can hold the pipe; the time limit still ends those left by then.
++        settle(parsed)
++        timer.unref()
++        lifetime.unref()
++      }
++    })
+     child.on('error', (error) => {
+       if (windowsDiscovery?.abandoned(error)) {
+         reject(error)
+@@ -180,15 +208,11 @@ function spawnShellAndReadEnvironment(
+       finish(null)
+     })
+     child.on('close', () => {
+-      const output = Buffer.concat(chunks)
+-      const parsed =
++      finish(
+         process.platform === 'win32'
+           ? parsePowerShellEnvironment(output)
+           : parsePosixEnvironment(output)
+-      if (parsed && !hadProbeMarker) {
+-        delete parsed[PROBE_MARKER_ENV_VAR]
+-      }
+-      finish(parsed)
++      )
+     })
+   })
+ }
+diff --git a/src/main/shell-environment/shell-probe-lifetime.ts b/src/main/shell-environment/shell-probe-lifetime.ts
+index 5b8540935e7e6c4d82d08a0163f557e47f3bbe37..0601646aaf47ccd733f62adb524934c8721a12be 100644
+--- a/src/main/shell-environment/shell-probe-lifetime.ts
++++ b/src/main/shell-environment/shell-probe-lifetime.ts
+@@ -28,17 +28,35 @@ export function spawnShellProbe(
+   return child
+ }
+ 
++/** With no program on its pipes, a shell's 'close' follows its exit well within this. */
++const CLOSE_AFTER_EXIT_MS = 50
++
+ export type ShellProbeLifetime = {
+   /** SIGKILL the probe and everything its rc started, even once the shell itself has exited. */
+   kill: () => void
+   /** The probe is settled: stop guarding it at owner exit, so daemons its rc started live on. */
+   release: () => void
++  /** Once the shell has exited, neither it nor its pipes keep this process running. */
++  unref: () => void
++}
++
++function groupExists(pid: number | undefined): boolean {
++  if (!pid) {
++    return false
++  }
++  try {
++    process.kill(-pid, 0)
++    return true
++  } catch (error) {
++    return error instanceof Error && 'code' in error && error.code === 'EPERM'
++  }
+ }
+ 
+ // No signal listeners: one would replace Electron's graceful signal quit, and every owner turns INT/TERM into an exit.
+ export function bindShellProbeLifetime(
+   child: ChildProcess | WorkerThreadChildProcess
+ ): ShellProbeLifetime {
++  let groupGone = false
+   const kill = (): void => {
+     if ('discardOutput' in child || process.platform === 'win32') {
+       // Windows probes stay attached, and a tree kill would spawn taskkill from an exit hook.
+@@ -49,6 +67,10 @@ export function bindShellProbeLifetime(
+       }
+       return
+     }
++    // Nothing outlived the shell: its pid may be another program's by now.
++    if (groupGone) {
++      return
++    }
+     // The probe's own group holds its rc's jobs (job control starts after the rc) and outlives the shell.
+     void signalProcessTree(child, 'SIGKILL')
+   }
+@@ -59,11 +81,41 @@ export function bindShellProbeLifetime(
+         child.discardOutput()
+         kill()
+       },
+-      release: () => {}
++      release: () => {},
++      unref: () => {}
+     }
+   }
++  let unrefTimer: ReturnType<typeof setTimeout> | undefined
++  // An owner that ends before 'close' kills the group, and with it programs that hold no pipe.
++  const unrefUnlessClosed = (): void => {
++    unrefTimer = setTimeout(() => {
++      for (const handle of [child, child.stdin, child.stdout, child.stderr]) {
++        if (handle && 'unref' in handle && typeof handle.unref === 'function') {
++          handle.unref()
++        }
++      }
++    }, CLOSE_AFTER_EXIT_MS)
++  }
++  if (process.platform !== 'win32') {
++    child.once('exit', () => {
++      groupGone = !groupExists(child.pid)
++    })
++  }
+   process.once('exit', kill)
+-  return { kill, release: () => process.off('exit', kill) }
++  return {
++    kill,
++    release: () => {
++      clearTimeout(unrefTimer)
++      process.off('exit', kill)
++    },
++    unref: () => {
++      if (child.exitCode !== null || child.signalCode !== null) {
++        unrefUnlessClosed()
++      } else {
++        child.once('exit', unrefUnlessClosed)
++      }
++    }
++  }
+ }
+ 
+ /** Shell PATH order first, then Orca's own entries the shell lacks, so nothing reachable before goes missing. */
