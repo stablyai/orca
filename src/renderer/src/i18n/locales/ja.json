@@ -26300,6 +26300,7 @@
       "explanationUpdated": "Orca はデバイスに紐づく Google Cookie を除外します。ログインに問題がある場合は、現在のプロファイルの Google Cookie を消去してログインし直してください。他のサイトのログイン状態は維持されます。"
     },
     "loadFailure": {
+      "addressNotConfirmed": "サーバーがこのアドレスを開いたことを確認できませんでした。",
       "connectionNotSecure": "接続は安全ではありません",
       "cantReachHost": "{{value0}} に接続できません",
       "cantLoadPage": "このページを読み込めません",
@@ -26365,6 +26366,8 @@
       "details": "詳細",
       "noBrowserTitle": "このタブはここでは開けません",
       "noBrowserBody": "このサーバーにはブラウザがありません。",
+      "connectionLostTitle": "このページへの接続が切れました",
+      "connectionLostBody": "サーバーに再接続されたら、再試行してください。",
       "download": {
         "started": "{{filename}}をダウンロード中…",
         "completed": "{{filename}}をダウンロードしました",
@@ -27068,7 +27071,11 @@
         "distroListUnavailable": "インストール済みの WSL ディストリビューションの一覧を Windows から取得できませんでした。しばらくしてからもう一度お試しください。",
         "wsl1": "{{distro}} は Orca がサポートを終了した WSL 1 を使用しています。Windows のターミナルで次のコマンドを実行し、WSL 2 に変換してください: {{command}}",
         "notRegistered": "{{distro}} はインストール済みの WSL ディストリビューションではありません。Windows のターミナルで {{command}} を実行してインストール済みのものを確認するか、再インストールしてからやり直してください。",
-        "sshManaged": "{{distro}} ではすでに「{{server}}」の Orca サーバーが実行されており、このコンピュータは SSH 経由で接続しています。先にそのサーバーを削除してください。WSL ホストへの移行はまだサポートされていません。"
+        "sshManaged": "{{distro}} ではすでに「{{server}}」の Orca サーバーが実行されており、このコンピュータは SSH 経由で接続しています。先にそのサーバーを削除してください。WSL ホストへの移行はまだサポートされていません。",
+        "nodeDownload": "Orca は {{distro}} ホスト用の Node.js をダウンロードできませんでした。ネットワークまたはプロキシを確認するか、Node.js のダウンロードミラーを設定してください。",
+        "nodeDownloadMirrorTried": "Orca は {{distro}} ホスト用の Node.js をダウンロードできませんでした。Node.js のダウンロードミラーからもダウンロードできませんでした。ネットワークまたはプロキシ、ミラーの設定を確認してください。",
+        "diskFull": "{{distro}} には Orca のサーバー用の空きディスク容量が足りません。{{distro}} の空き容量を増やしてから、もう一度お試しください。",
+        "nodeDownloadNoMirror": "Orca は {{distro}} ホスト用の Node.js をダウンロードできませんでした。ネットワークまたはプロキシを確認してから、もう一度お試しください。"
       },
       "statusDetails": {
         "runningListUnavailable": "Windows からディストリビューションの実行状態が報告されませんでした。",
@@ -27086,6 +27093,8 @@
         "restartGaveUp_one": "{{count}} 回試行しましたが、{{distro}} の Orca サーバーを再起動できませんでした",
         "installLockWait_one": "このディストリビューションで別の Orca インストールが完了するのを待機しています。完了しない場合、約 {{count}} 分後に Orca が処理を引き継ぎます。",
         "installLockWaitGivesUp_one": "このディストリビューションで別の Orca インストールが完了するのを待機しています。完了しない場合、約 {{count}} 分後に待機を終了します。",
+        "downloadingNode": "Orca のサーバーに必要な Node.js をダウンロード中です。接続が遅い場合は数分かかることがあります。",
+        "downloadingNodeSized": "Orca のサーバーに必要な Node.js（{{mb}} MB）をダウンロード中です。接続が遅い場合は数分かかることがあります。",
         "setAsideServerRunning": "{{distro}} で Orca サーバーがまだ実行中です（プロセス {{pid}}）。{{distro}} に接続しているほかの Orca をすべて閉じてください。サーバーが実行され続ける場合は、{{distro}} で `kill {{pid}}` を実行して停止してください。開いているターミナルと Agent も終了します。その後、もう一度お試しください。",
         "setAsidePortHere": "{{distro}} のプログラムがポート {{port}} を使用しています。閉じてから、もう一度お試しください。",
         "setAsidePortOtherDistro": "別の WSL ディストリビューションのプログラムがポート {{port}} を使用しています。閉じてから、もう一度お試しください。",
@@ -30534,7 +30543,8 @@
       "skippedOnWindows": "修復ではこれらの変更を行いませんでした。WSL 内にあるか、WSL が別のパスとして扱っていたドライブ上にあります: {{paths}}",
       "doneExceptSome": "一部のワークツリーリンクを修復しました",
       "notRepairedUnreadable": "次の項目を修復できませんでした: {{list}}。Orca がアクセスできないフォルダーは、ドライブを接続するか権限を確認してから、もう一度「修復」を選んでください。",
-      "notRepaired": "次の項目を修復できませんでした: {{list}}。"
+      "notRepaired": "次の項目を修復できませんでした: {{list}}。",
+      "otherHost": "修復はこのコンピュータ上のプロジェクトでのみ使用できます。このプロジェクトは別のホストにリンクされています。"
     },
     "title": "プロジェクトを {{distro}} ホストへ移動",
     "loading": "{{distro}} 内のプロジェクトを確認しています…",
@@ -32722,6 +32732,7 @@
         "retry": "再試行",
         "chooseAnother": "別のコンピュータを選択",
         "title": "{{distro}} をホストとしてセットアップ中",
+        "subtitleDownloading": "Windows のファイルや他のディストリビューションには影響しません。",
         "subtitle": "初回は 1 分ほどかかります。Windows のファイルや他のディストリビューションには影響しません。",
         "cancel": "キャンセル",
         "failedGeneric": "ディストリビューションで Orca のサーバーが起動しませんでした。停止した原因は詳細に表示されます。",

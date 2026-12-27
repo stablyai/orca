@@ -26782,6 +26782,7 @@
       "runningElsewhere": "{{count}} ejecutándose en otros espacios de trabajo"
     },
     "loadFailure": {
+      "addressNotConfirmed": "Orca no pudo confirmar que el servidor abriera esta dirección.",
       "connectionNotSecure": "La conexión no es segura",
       "cantReachHost": "No se puede acceder a {{value0}}",
       "cantLoadPage": "No se puede cargar esta página",
@@ -26847,6 +26848,8 @@
       "details": "Detalles",
       "noBrowserTitle": "No se puede abrir esta pestaña aquí",
       "noBrowserBody": "Este servidor no tiene navegador.",
+      "connectionLostTitle": "Se perdió la conexión con esta página",
+      "connectionLostBody": "Reinténtalo cuando el servidor vuelva a estar conectado.",
       "download": {
         "started": "Descargando {{filename}}…",
         "completed": "{{filename}} descargado",
@@ -28361,7 +28364,11 @@
         "distroListUnavailable": "Windows no le dio a Orca la lista de distribuciones WSL instaladas. Vuelve a intentarlo en un momento.",
         "wsl1": "{{distro}} usa WSL 1, que Orca ya no admite. Conviértela a WSL 2 en una terminal de Windows con: {{command}}",
         "notRegistered": "{{distro}} no es una distro WSL instalada. Ejecuta {{command}} en una terminal de Windows para ver las instaladas, o reinstálala e inténtalo de nuevo.",
-        "sshManaged": "{{distro}} ya ejecuta el servidor Orca de «{{server}}», al que este equipo accede por SSH. Elimina primero ese servidor; aún no se admite moverlo a un host WSL."
+        "sshManaged": "{{distro}} ya ejecuta el servidor Orca de «{{server}}», al que este equipo accede por SSH. Elimina primero ese servidor; aún no se admite moverlo a un host WSL.",
+        "nodeDownload": "Orca no pudo descargar Node.js para el host {{distro}}. Comprueba tu red o proxy, o configura un mirror de descarga de Node.js.",
+        "nodeDownloadMirrorTried": "Orca no pudo descargar Node.js para el host {{distro}}, ni siquiera desde tu mirror de descarga de Node.js. Comprueba tu red o proxy y el ajuste del mirror.",
+        "diskFull": "{{distro}} no tiene suficiente espacio libre en disco para el servidor de Orca. Libera espacio en {{distro}} y vuelve a intentarlo.",
+        "nodeDownloadNoMirror": "Orca no pudo descargar Node.js para el host {{distro}}. Comprueba tu red o proxy y vuelve a intentarlo."
       },
       "statusDetails": {
         "runningListUnavailable": "Windows no indicó si la distro está en ejecución.",
@@ -28382,6 +28389,8 @@
         "installLockWaitGivesUp_other": "Esperando a que termine otra instalación de Orca en esta distribución. Si no termina, Orca dejará de esperar en aproximadamente {{count}} minutos.",
         "installLockWaitGivesUp_many": "Esperando a que termine otra instalación de Orca en esta distribución. Si no termina, Orca dejará de esperar en aproximadamente {{count}} minutos.",
         "installLockWaitHolderGone": "La otra instalación de Orca en esta distribución se detuvo. Orca la retomará en unos segundos.",
+        "downloadingNode": "Descargando Node.js, que el servidor de Orca necesita. Esto puede tardar varios minutos en una conexión lenta.",
+        "downloadingNodeSized": "Descargando Node.js ({{mb}} MB), que el servidor de Orca necesita. Esto puede tardar varios minutos en una conexión lenta.",
         "setAsideServerRunning": "Un servidor de Orca sigue en ejecución en {{distro}} (proceso {{pid}}). Cierra Orca en cualquier otro lugar donde esté conectado a {{distro}}. Si el servidor sigue en ejecución, detenlo con `kill {{pid}}` en {{distro}}. Eso también cierra sus terminales y agentes abiertos. Después, inténtalo de nuevo.",
         "setAsidePortHere": "Un programa en {{distro}} está usando el puerto {{port}}. Ciérralo e inténtalo de nuevo.",
         "setAsidePortOtherDistro": "Un programa en otra distribución de WSL está usando el puerto {{port}}. Ciérralo e inténtalo de nuevo.",
@@ -33299,6 +33308,7 @@
         "retry": "Reintentar",
         "chooseAnother": "Elegir otro equipo",
         "title": "Configurando {{distro}} como host",
+        "subtitleDownloading": "Tus archivos de Windows y las otras distribuciones no se tocan.",
         "subtitle": "La primera vez tarda alrededor de un minuto. Tus archivos de Windows y otras distribuciones no se tocan.",
         "cancel": "Cancelar",
         "failedGeneric": "El servidor de Orca no se inició en la distribución. Los detalles indican qué lo detuvo.",
