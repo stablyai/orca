@@ -34,5 +34,7 @@ export type AcpChildSessionObserverFactory = (input: {
   now: () => number
   /** Seed initial cursors at attach start, deferring polling/emission until `start()`. */
   deferred?: boolean
+  /** True when attaching to an existing provider session (including kept-agent restores). */
+  reopening?: boolean
   isParentTurnOpen?: () => boolean
 }) => AcpChildSessionObserver | null
