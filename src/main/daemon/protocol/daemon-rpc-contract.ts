@@ -1,6 +1,8 @@
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { HostedProviderRequest } from './daemon-provider-process-protocol'
 import type { ProviderRelayRequest } from './daemon-provider-relay-protocol'
+import type { DaemonConnectionErrorCode } from './daemon-connection-error'
+import type { ProviderRelayErrorCode } from './provider-relay-error'
 import type { ToolRelayFrontRequest } from './daemon-tool-relay-front-protocol'
 import type { TerminalStartFailure } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type {
@@ -15,6 +17,7 @@ import type { SessionInfo } from './daemon-session-info'
 import type {
   CancelProcessInspectionRequest,
   ConfirmForegroundProcessRequest,
+  ConfirmMouseTrackingStaleRequest,
   ConfirmShellForegroundRequest,
   GetForegroundProcessRequest,
   InspectProcessRequest
@@ -282,6 +285,7 @@ export type DaemonRequest =
   | CancelProcessInspectionRequest
   | ConfirmForegroundProcessRequest
   | ConfirmShellForegroundRequest
+  | ConfirmMouseTrackingStaleRequest
   | TerminalBufferActionRequest
   | SessionNoticeRequest
   | ShutdownRequest
@@ -309,6 +313,9 @@ export type RpcResponseError = {
   ok: false
   error: string
   terminalStartFailure?: TerminalStartFailure
+  // Older daemons send neither code, only `error`.
+  relayErrorCode?: ProviderRelayErrorCode
+  connectionErrorCode?: DaemonConnectionErrorCode
 }
 
 export type RpcResponse<T = unknown> = RpcResponseOk<T> | RpcResponseError

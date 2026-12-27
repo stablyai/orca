@@ -71,10 +71,7 @@ export async function activateInstalledOrcad(
   const notActivated = (
     code: string,
     reason: string,
-    extra: Pick<
-      Outcome,
-      'startCheckFailed' | 'forceable' | 'liveTerminals' | 'firstBlockingChatTitle'
-    > = {}
+    extra: Omit<Outcome, 'outcome' | 'fullVersion' | 'code' | 'reason'> = {}
   ): Outcome => ({ outcome: 'installed-not-activated', fullVersion, code, reason, ...extra })
   const deferred = (defer: Extract<OrcadUpdatePlan, { action: 'defer' }>): Outcome =>
     notActivated(defer.code, defer.reason, {
@@ -305,7 +302,10 @@ export async function activateInstalledOrcad(
       `${reason} Candidate stderr is at ` +
       `${joinRemotePath(options.host, remoteDir, ORCAD_LOG_FILENAME)}. ${restored}`
     return notActivated(code, await withOrcadLogTail(options, remoteDir, located), {
-      startCheckFailed: true
+      startCheckFailed: true,
+      ...(launchError instanceof OrcadLaunchBlockedError && !incumbent
+        ? { launchBlocked: launchError }
+        : {})
     })
   }
 

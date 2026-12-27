@@ -115,7 +115,8 @@ export function filterManagedSwitchCuts(
   handled: ReadonlySet<string>,
   cutIdOf: (cut: AutomaticAccountSwitchCut) => string,
   cutResetAt: (cut: AutomaticAccountSwitchCut['cut'], now: number) => number,
-  isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
+  isCurrent: (cut: AutomaticAccountSwitchCut) => boolean,
+  hasRoom?: (cut: AutomaticAccountSwitchCut) => boolean
 ): { onward: boolean; pending: AutomaticAccountSwitchCut[] } {
   const eligible = cuts.filter((c) => {
     if (
@@ -131,6 +132,7 @@ export function filterManagedSwitchCuts(
       ? c.onward.accountId === id && isOnwardSwitchCutEligible(handled, cutId, id, accountCount)
       : cutResetAt(c.cut, now) > now &&
           switchCutMatchesSelection(c, id) &&
+          !hasRoom?.(c) &&
           !readHandledSwitchRoot(handled, cutId).present
   })
   const onward = eligible.some((c) => c.onward !== undefined)
@@ -260,27 +262,29 @@ export type ManagedRollbackDeps = {
 
 export function createManagedRollbackRecorder(
   provider: OrderedAccountProvider,
-  resolveCooldown: () => {
-    explicit: Record<string, number>
-    guessed: Record<string, number>
-    resetAt: number
-  },
-  handledIds: readonly string[],
-  onward: boolean,
   deps: ManagedRollbackDeps,
   current: () => boolean,
-  superseded: Error
+  superseded: Error,
+  renewed: readonly string[] | undefined,
+  resolveCooldown: () => Record<'explicit' | 'guessed', Record<string, number>> & {
+    resetAt: number
+  } = () => ({ explicit: {}, guessed: {}, resetAt: Infinity }),
+  handledIds: readonly string[] = [],
+  onward = false
 ) {
   let undo: (() => void) | undefined
   return {
-    beforeCommit: (stillIdle) => {
+    beforeCommit: (stillIdle: () => boolean) => {
       const at = deps.now()
       const cd = resolveCooldown()
       if (!stillIdle() || !current() || (!onward && cd.resetAt <= at)) {
         throw superseded
       }
+      if (!handledIds.length && !renewed?.length) {
+        return
+      }
       const before = deps.settings()
-      const rec = nextManagedSwitchState(before, provider, cd, handledIds, at)
+      const rec = nextManagedSwitchState(before, provider, cd, handledIds, at, renewed)
       deps.saveState(rec)
       undo = () => {
         const patch = restoreAutomaticSwitchStatePatch(deps.settings(), before, rec, provider)
@@ -290,7 +294,11 @@ export function createManagedRollbackRecorder(
       }
     },
     rollback: () => undo?.(),
-    watchTimeout: (selectP, expectedId, sameHost) =>
+    watchTimeout: (
+      selectP: Parameters<typeof onTimedOutSelect>[0],
+      expectedId: string,
+      sameHost: () => boolean
+    ) =>
       onTimedOutSelect(selectP, expectedId, (ok) => {
         if (!ok && sameHost()) {
           undo?.()

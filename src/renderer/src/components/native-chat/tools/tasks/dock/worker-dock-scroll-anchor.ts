@@ -91,7 +91,8 @@ function workerDockTreeKeyTarget(event: {
     ...row.querySelectorAll<HTMLElement>(
       '[data-worker-dock-open], [data-worker-dock-workflow] button:not(:disabled)'
     )
-  ]
+    // A collapsing tree stays mounted, but nothing in it can take focus.
+  ].filter((stop) => !stop.closest('[inert]'))
   const at = event.target instanceof HTMLElement ? stops.indexOf(event.target) : -1
   return at === -1 ? null : (stops[at + step] ?? null)
 }

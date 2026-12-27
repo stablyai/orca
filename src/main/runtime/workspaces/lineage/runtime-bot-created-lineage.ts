@@ -76,7 +76,7 @@ export async function resolveBotOwnerForActorWorkspace(
   const folderKey =
     scope?.type === 'folder' ? folderWorkspaceKey(scope.folderWorkspaceId) : undefined
   if (folderKey) {
-    const directBot = (store?.getBots?.() ?? []).find(
+    const directBot = (store?.getBots() ?? []).find(
       (bot) => folderWorkspaceKey(bot.folderWorkspaceId) === folderKey
     )
     const member = directBot

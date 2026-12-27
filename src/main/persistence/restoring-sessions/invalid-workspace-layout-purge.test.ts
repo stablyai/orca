@@ -28,7 +28,7 @@ import { registerHostCatalogHandlers } from '../../ipc/worktrees/listing/registe
 import {
   removeDeletedCheckoutMetadataAndTransientState,
   removeWorktreeMetadataAndTransientState
-} from '../../ipc/worktrees/removal/worktree-removal-ownership'
+} from '../../workspaces/removal/execution/worktree-removal-ownership'
 import { WindowOwnershipService } from '../../runtime/window-ownership/window-ownership'
 import {
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
@@ -138,6 +138,11 @@ describe('dropWorkspacesTheListingInvalidates', () => {
       catalogVersion: { epoch: '1', sequence: 2 },
       worktrees: [makeDetectedWorktree('repo-a', '/wt/a1')]
     }
+    dropWorkspacesTheListingInvalidates(store, {
+      ...authoritative,
+      keptWorktreeIds: ['repo-a::/wt/a2']
+    })
+    expect(removed).toEqual([])
     dropWorkspacesTheListingInvalidates(store, authoritative)
     expect(removed).toEqual([{ id: 'repo-a::/wt/a2', hostId: LOCAL_EXECUTION_HOST_ID }])
 

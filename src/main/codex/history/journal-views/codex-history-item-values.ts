@@ -19,6 +19,7 @@ import {
   toolCallArguments,
   mcpToolOutput
 } from '../../structured/items/codex-item-result-readers'
+import { codexDelegatedPrompt } from '../../structured/items/codex-delegated-prompt'
 import { codexMessageBlocks } from '../../structured/items/codex-structured-item-translation'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import {
@@ -35,18 +36,10 @@ import {
 import {
   HISTORY_ASSOCIATION,
   HISTORY_ITEM_TIMINGS,
+  copyKnown,
   historyToolOutputText,
   CODEX_OUTPUT_PREFIX
 } from './codex-history-source-facts'
-
-function copyKnown(
-  source: Record<string, unknown>,
-  keys: readonly string[]
-): Record<string, unknown> {
-  return Object.fromEntries(
-    keys.filter((key) => source[key] != null).map((key) => [key, source[key]])
-  )
-}
 
 /** Canonical spellings use the same semantic readers as the live pure projection. */
 export function historySourceItem(item: CodexThreadItem): CodexThreadItem | null {
@@ -79,6 +72,12 @@ export function historySourceItem(item: CodexThreadItem): CodexThreadItem | null
       }
       break
     }
+    case 'functionCallOutput':
+      if (codexDelegatedPrompt(item) === null) {
+        return null
+      }
+      payload = copyKnown(item, ['name', 'namespace', 'output'])
+      break
     case 'plan': {
       const text = readTextContent(item, 'text')
       payload = text === null ? {} : { text }

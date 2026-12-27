@@ -16,7 +16,7 @@ import {
   setSshTargetRegistryStore,
   setSshTargetMutations
 } from '../../ssh/targets/ssh-target-registry'
-import { setCurrentRuntime, setPersistedStore } from './ssh-ipc-context'
+import { setCurrentRuntime, setPersistedStore } from '../../ssh/application/ssh-application-context'
 import { registerSshTargetCrudHandlers } from './ssh-target-crud-handlers'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { SshOperation } from '../../ssh/application/ssh-application-requests'
@@ -77,9 +77,10 @@ it.each(['failed child', 'refused project', 're-added project'])(
     if (refused) {
       await withProjectWorktreeCreate(repo, () => removal.remove())
     } else {
-      vi.spyOn(runtime, 'removeWorktreeMetadataAndHistory').mockRejectedValueOnce(
-        new Error('unavailable')
-      )
+      vi.spyOn(
+        runtime.parts.workspaceRemoval,
+        'removeWorktreeMetadataAndHistory'
+      ).mockRejectedValueOnce(new Error('unavailable'))
       await expect(removal.remove()).rejects.toThrow()
     }
     await closeTestStores()

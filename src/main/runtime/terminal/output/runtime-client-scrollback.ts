@@ -20,7 +20,7 @@ export class RuntimeClientScrollback {
     request: HostTerminalScrollbackReadRequest
   ): Promise<SessionReadTerminalScrollbackResult> {
     const store = this.host.getStore()
-    const sessions = store?.parts?.sessions
+    const sessions = store?.parts.sessions
     const readSnapshot = sessions?.readTerminalScrollbackSnapshotAsync
     const statSnapshotSize = sessions?.statTerminalScrollbackSnapshotSize
     if (!store || !readSnapshot || !statSnapshotSize) {

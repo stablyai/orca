@@ -9,7 +9,7 @@ import type {
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import { drawsServerWorkspaceFrames } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { trackDraftChanges } from './ended-editor-drafts'
-import { knowsStoredText, noteTextsHadAtDisconnect } from './stored-texts-known-here'
+import { hadTextOf, noteTextsHadAtDisconnect } from './stored-texts-known-here'
 import {
   diffBrowserOverlayEntries,
   diffDraftOverlayEntries,
@@ -109,7 +109,7 @@ export function createPureClientDesktopOverlaySync(
         state,
         environmentId,
         sentDrafts,
-        (tabKey) => !initializedSent && knowsStoredText(environmentId, tabKey),
+        (tabKey) => !initializedSent && hadTextOf(environmentId, tabKey),
         endedDrafts,
         startedDrafts
       )
@@ -303,7 +303,7 @@ export function createPureClientDesktopOverlaySync(
         void flush(flushBeforeDispose)
       }
       if (initializedSent) {
-        noteTextsHadAtDisconnect(environmentId, sentDrafts.keys())
+        noteTextsHadAtDisconnect(environmentId, sentDrafts)
       }
       clearTimer()
       pendingState = null
