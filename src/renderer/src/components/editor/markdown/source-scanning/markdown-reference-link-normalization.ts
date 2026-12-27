@@ -9,6 +9,7 @@ import {
 } from '../../../../../../shared/markdown/markdown-code-span-scanner'
 import { createInlineHtmlEndFinder } from './markdown-inline-html-scanner'
 import { encodeMarkdownSourceLinkDestination } from './markdown-link-destination'
+import { createMarkdownOpenParagraphReader } from './markdown-open-paragraph'
 import { isWhitespaceCode } from '../../../../../../shared/text/whitespace-code'
 
 type ReferenceLinkDefinition = {
@@ -20,6 +21,9 @@ type ReferenceLinkDefinition = {
 // Unrolled label loop: an alternation overflows the regex stack on multi-megabyte lines.
 const REFERENCE_DEFINITION_PATTERN =
   /^ {0,3}\[((?!\])[^[\]\\]*(?:\\.[^[\]\\]*)*)\]:[ \t]*(<[^>\n]+>|[^\s]+)(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/
+
+// A line marked can drop below a kept definition: its title, or a quoted definition.
+const DROPPABLE_NEXT_LINE = /^[ \t>]*["'(]|^[ \t]*>[ \t>]*\[/
 
 // Unrolled loops and the lookahead keep long whitespace runs and data URIs from backtracking.
 const DESTINATION_TEXT = String.raw`[^\s()<>\\]*(?:\\\S[^\s()<>\\]*)*`
@@ -76,31 +80,51 @@ function parseReferenceDefinition(line: string): ReferenceLinkDefinition | null 
   }
 }
 
-function splitReferenceDefinitions(content: string): {
+function splitReferenceDefinitions(
+  content: string,
+  inlinedLabels?: ReadonlySet<string>
+): {
   definitions: Map<string, ReferenceLinkDefinition>
   markdown: string
 } {
   const definitions = new Map<string, ReferenceLinkDefinition>()
   const fence = createMarkdownFenceTracker()
   let markdown = ''
+  let unsureDefinitions = ''
+  const paragraph = inlinedLabels ? createMarkdownOpenParagraphReader(content) : null
 
-  forEachReferenceDefinitionLine(content, (line, newline) => {
+  forEachReferenceDefinitionLine(content, (line, newline, lineStart) => {
     const isFenceLine = fence.consume(line)
     const definition = isFenceLine || fence.insideFence ? null : parseReferenceDefinition(line)
-    if (definition) {
+    // A definition cannot interrupt a paragraph, so an unused one there is text to keep.
+    const isText =
+      definition && !inlinedLabels?.has(definition.label) && paragraph?.readsAsText(line)
+    if (definition && !isText) {
       definitions.set(definition.label, definition)
       return
     }
 
-    markdown += line + newline
+    if (isText) {
+      if (paragraph?.isPlainText()) {
+        markdown += line + newline
+      } else {
+        unsureDefinitions += line + newline
+      }
+      return
+    }
+
+    // If marked reads the kept line as a definition after all, it must not take this line with it.
+    markdown += (DROPPABLE_NEXT_LINE.test(line) ? '' : unsureDefinitions) + line + newline
+    unsureDefinitions = ''
+    paragraph?.read(line, lineStart)
   })
 
-  return { definitions, markdown }
+  return { definitions, markdown: markdown + unsureDefinitions }
 }
 
 function forEachReferenceDefinitionLine(
   content: string,
-  visit: (line: string, newline: string) => void
+  visit: (line: string, newline: string, lineStart: number) => void
 ): void {
   let lineStart = 0
   for (let index = 0; index <= content.length; index += 1) {
@@ -111,7 +135,7 @@ function forEachReferenceDefinitionLine(
     const hasLineEnding = index < content.length
     const hasCrLf = codeUnit === 13 && content.charCodeAt(index + 1) === 10
     const newline = hasLineEnding ? (hasCrLf ? '\r\n' : content[index]) : ''
-    visit(content.slice(lineStart, index), newline)
+    visit(content.slice(lineStart, index), newline, lineStart)
     if (hasCrLf) {
       index += 1
     }
@@ -152,7 +176,8 @@ function findLinkTargetEnd(markdown: string, index: number): number | null {
 
 function replaceReferenceLinks(
   markdown: string,
-  definitions: Map<string, ReferenceLinkDefinition>
+  definitions: Map<string, ReferenceLinkDefinition>,
+  inlinedLabels?: Set<string>
 ): string {
   let result = ''
   let index = 0
@@ -203,14 +228,17 @@ function replaceReferenceLinks(
         const label = normalizeReferenceLabel(rawLabel || text)
         const definition = definitions.get(label)
         if (definition) {
+          inlinedLabels?.add(label)
           result += formatInlineReferenceLink(text, definition)
           index = closingLabelIndex + 1
           continue
         }
       }
     } else {
-      const definition = definitions.get(normalizeReferenceLabel(text))
+      const label = normalizeReferenceLabel(text)
+      const definition = definitions.get(label)
       if (definition) {
+        inlinedLabels?.add(label)
         result += formatInlineReferenceLink(text, definition)
         index = closingTextIndex + 1
         continue
@@ -235,5 +263,15 @@ export function normalizeMarkdownReferenceLinks(content: string): string {
   }
 
   // Inline shortcut references before Tiptap drops definitions, preserving links such as Linear issue mentions.
-  return replaceReferenceLinks(markdown, definitions)
+  const inlinedLabels = new Set<string>()
+  const inlined = replaceReferenceLinks(markdown, definitions, inlinedLabels)
+  if (inlinedLabels.size === definitions.size) {
+    return inlined
+  }
+  const kept = splitReferenceDefinitions(content, inlinedLabels).markdown
+  if (kept === markdown) {
+    return inlined
+  }
+  const usedDefinitions = new Map([...definitions].filter(([label]) => inlinedLabels.has(label)))
+  return replaceReferenceLinks(kept, usedDefinitions)
 }

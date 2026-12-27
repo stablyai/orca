@@ -17,6 +17,8 @@ export function useNativeChatSendLifecycle(
     sendBlocked?: boolean
     /** Settles the echo of a send the card retired; it keeps the user's text visible. */
     onPendingSendRetired?: (pendingId: string) => void
+    /** Settles the echo of a send its composer or terminal left behind; it returns the user's text to the draft. */
+    onPendingSendAbandoned?: (pendingId: string) => void
   }
 ): NativeChatSendLifecycle {
   const pendingSendHandlesRef = useRef(
@@ -64,8 +66,20 @@ export function useNativeChatSendLifecycle(
     }, handle.settleAfterMs)
   }, [])
 
+  const onPendingSendAbandoned = cardOwnership?.onPendingSendAbandoned ?? onPendingSendCanceled
   // Cancel delayed Enter/image writes during commit before a swapped PTY can close or be reused.
-  useLayoutEffect(() => cancelPendingSends, [cancelPendingSends, targetPtyId, terminalTabId])
+  useLayoutEffect(
+    () => () => {
+      for (const handle of pendingSendHandlesRef.current.keys()) {
+        // Returning a message the agent already has would invite a second send; its own acknowledgment settles it.
+        if (handle.enterSent?.()) {
+          pendingSendHandlesRef.current.delete(handle)
+        }
+      }
+      settlePendingSends(onPendingSendAbandoned)
+    },
+    [settlePendingSends, onPendingSendAbandoned, targetPtyId, terminalTabId]
+  )
 
   // An exited agent retires delayed writes too, or the shell would run them.
   const writesRetired =

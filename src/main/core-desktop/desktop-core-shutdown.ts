@@ -42,6 +42,8 @@ export type DesktopCoreShutdownNative = {
   retireBrowserClientHosts(): NamedQuitTeardown[]
   /** Dev-parent death leaves its temporary profile ownerless, so the daemon is shut down instead. */
   isDevParentShutdown(): boolean
+  /** `orca open` must be able to read it once the runtime metadata is gone. */
+  installOnQuitRecorded: Promise<void>
 }
 
 function stopPluginsAndSessions(
@@ -250,6 +252,7 @@ export function beginDesktopCoreShutdown(
     ? core.runtimeRpc
         .stop()
         .then(() => awaitRuntimeFileWatcherUnsubscribes())
+        .then(() => native.installOnQuitRecorded)
         .then(() => {
           if (ownedRuntimeId) {
             // Match the runtime writer's canonical metadata path, not late app.getPath.

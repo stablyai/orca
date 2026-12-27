@@ -94,7 +94,7 @@ export async function attachMainWindowServices(
   // Repo IPC mutations must invalidate paired-client catalogs too (#11994).
   setRepoRemoteClientNotifier(runtime)
   setWorktreeCatalogRemoteClientNotifier({
-    workspaceChanges: runtime.workspaceChanges,
+    workspaceChanges: runtime.parts.events.workspaceChanges,
     projects: runtime.parts.projects
   })
   registerWorktreeHandlers(mainWindow, store, runtime, {

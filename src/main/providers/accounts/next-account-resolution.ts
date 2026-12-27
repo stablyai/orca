@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import * as order from '../../../shared/agent-accounts/next-account-in-order'
 import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import {
+  defaultProviderAccountOrder,
   normalizeProviderAccountOrder,
   type OrderedAccountProvider
 } from '../../../shared/agent-accounts/provider-account-order'
@@ -144,7 +145,10 @@ export async function resolveNextHostAccount(input: {
   const { provider, settings, observations, cooldowns, launchEnv, activeAccount, now } = input
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
-  const ordered = normalizeProviderAccountOrder(roster, settings.providerAccountOrder?.[provider])
+  const ordered = normalizeProviderAccountOrder(
+    defaultProviderAccountOrder(roster),
+    settings.providerAccountOrder?.[provider]
+  )
   const candidates = order.accountsAfterInOrder(ordered, activeAccount.id)
   if (!candidates.length) {
     return { reason: 'no-other-account' }
@@ -212,7 +216,7 @@ export async function resolveNextHostAccount(input: {
         return undefined
       }
     }
-    const guesses = settings.accountFallbackCooldowns?.[provider]
+    const guesses = input.recordsRenewed ? undefined : settings.accountFallbackCooldowns?.[provider]
     const raw = cooldowns === effCd ? {} : (cooldowns ?? {})
     const renewed = Object.keys(raw).filter((key) => {
       if (raw[key] <= now || effCd?.[key] !== undefined || guesses?.[key] === raw[key]) {
