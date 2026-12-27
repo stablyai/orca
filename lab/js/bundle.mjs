@@ -18,7 +18,7 @@ await build({
   platform: 'node',
   target: ORCAD_SERVER_BUILD_TARGET,
   format: 'cjs',
-  outfile: join(out, 'node.js'),
+  outfile: join(out, 'node', 'node.js'),
   external: ORCAD_EXTERNAL_MODULES,
   plugins: ORCAD_BUNDLE_PLUGINS,
   define: {
@@ -38,8 +38,8 @@ execFileSync(
     'build',
     'config/scripts/orcad-distribution/server-bundle/orcad-bun-entry.ts',
     '--target=bun',
-    '--outfile',
-    join(out, 'bun.js'),
+    '--outdir',
+    join(out, 'bun'),
     ...Object.entries(defines).flatMap(([k, v]) => ['--define', `${k}=${v}`]),
     ...BUN_AOT_TYPED_SOURCE_ARGS,
     ...[...ORCAD_EXTERNAL_MODULES, 'cpu-features'].flatMap((m) => ['--external', m])

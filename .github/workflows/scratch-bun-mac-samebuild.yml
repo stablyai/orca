@@ -22,8 +22,8 @@ jobs:
         run: |
           set -euo pipefail
           R=$RUNNER_TEMP
-          for c in 86f7d1b138c 6491b68164d; do git cat-file -e $c; git checkout -q $c -- src; mkdir "$R/$c"; node lab/js/bundle.mjs "$R/$c"; wc -c "$R/$c"/*.js; done
-          for k in node bun; do echo "== $k"; diff -U3 "$R/86f7d1b138c/$k.js" "$R/6491b68164d/$k.js" | tee "$R/$k.diff" || true; echo "== end $k"; done
+          for c in 86f7d1b138c 6491b68164d; do git cat-file -e $c; git checkout -q $c -- src; mkdir "$R/$c"; node lab/js/bundle.mjs "$R/$c"; (cd "$R/$c"; find . -type f | xargs wc -c | sort -k2); done
+          for k in node bun; do echo "== $k"; diff -rNU3 "$R/86f7d1b138c/$k" "$R/6491b68164d/$k" | tee "$R/$k.diff" || true; echo "== end $k"; done
       - name: Control, one word of text added in the measured commit
         run: |
           set -euo pipefail
