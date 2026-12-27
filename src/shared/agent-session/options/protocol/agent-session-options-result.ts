@@ -69,6 +69,8 @@ export type AgentSessionOptionsResult = {
     fastMode?: boolean
     /** Next-turn service tier id where the model lists `serviceTiers`; `default` is standard. */
     serviceTier?: string
+    /** Saved input when the current model runs a different tier. Only for message capture. */
+    savedServiceTier?: string
     /** Present only on hosts offering native Build/Plan; display alone is not accepted intent. */
     interactionMode?: 'default' | 'plan'
     /** The permission mode a start runs now; absent from a host or agent with no picker. */

@@ -284,6 +284,10 @@ export function structuredAgentSessionMessageSelection(
       selection[id] = String(value)
     }
   }
+  // Codex compares the original inputs for steering, even when the model runs Standard.
+  if (view.savedServiceTier && view.acceptedInputSources?.serviceTier === 'saved') {
+    selection.serviceTier = view.savedServiceTier
+  }
   return selection
 }
 
