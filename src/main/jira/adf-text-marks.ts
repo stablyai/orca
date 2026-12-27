@@ -218,9 +218,7 @@ export function adfInlineNodes(
     raised = isSuperscript(node) && (wasRaised || adfString(node.text).trim() !== '')
     if (typeof node.text === 'string') {
       // Markdown has no superscript, and 10^6 must not read as 106.
-      if (raised && !wasRaised) {
-        result.push({ type: 'text', value: '^' })
-      }
+      const text = raised && !wasRaised ? node.text.replace(/\S/, '^$&') : node.text
       const marks = adfChildren(node.marks).map(adfRecord)
       const types = new Set(marks.map((mark) => mark.type))
       const link = marks.find((mark) => mark.type === 'link')
@@ -241,10 +239,10 @@ export function adfInlineNodes(
         wrappers.push({ type: 'link', url, children: [] })
       }
       const content: PhrasingContent[] = types.has('code')
-        ? [{ type: 'inlineCode', value: node.text }]
+        ? [{ type: 'inlineCode', value: text }]
         : url
-          ? [{ type: 'text', value: node.text }]
-          : proseNodes(node.text)
+          ? [{ type: 'text', value: text }]
+          : proseNodes(text)
       appendWrapped(result, wrappers, content)
     } else if (node.type === 'hardBreak') {
       result.push(inTable ? { type: 'html', value: '<br>' } : { type: 'break' })
