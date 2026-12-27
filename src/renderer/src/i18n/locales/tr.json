@@ -1848,6 +1848,7 @@
       "defaultSurfaceSetAllChat": "Tümünü Sohbet yap",
       "defaultSurfaceSetAllTerminal": "Tümünü Terminal yap",
       "modelListFallback": "Yerleşik liste. Orca bu ana makineden model listesi alamadı.",
+      "modelAliasRuns": "{{alias}} · şu anda {{model}}",
       "chatUnavailableOnWindows": "{{value0}} Chat henüz Windows'ta kullanılamıyor, bu nedenle {{value0}} bu ana makinede bir terminalde açılır. macOS veya Linux ana makinesindeki sohbetler çalışmaya devam eder.",
       "undetectedCommandHint": "{{agent}} PATH içinde değilse bu ana makinedeki yürütülebilir dosyanın tam yolunu girin.",
       "chatCommandTerminalOnly": "Komut yalnızca CLI'daki {{agent}} için geçerlidir. Sohbetler {{agent}} aracını {{command}} ile başlatır.",

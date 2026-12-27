@@ -1376,6 +1376,7 @@
       "defaultSurfaceSetAllChat": "Tout mettre en Chat",
       "defaultSurfaceSetAllTerminal": "Tout mettre en Terminal",
       "modelListFallback": "Liste intégrée. Orca n’a pas pu obtenir de liste de modèles depuis cet hôte.",
+      "modelAliasRuns": "{{alias}} · actuellement {{model}}",
       "chatUnavailableOnWindows": "{{value0}} Chat n’est pas encore disponible sous Windows : {{value0}} s’ouvre donc dans un terminal sur cet hôte. Les chats sur un hôte macOS ou Linux fonctionnent toujours.",
       "undetectedCommandHint": "Si {{agent}} n’est pas dans PATH, saisissez le chemin complet de son exécutable sur cet hôte.",
       "chatCommandTerminalOnly": "Commande ne concerne {{agent}} que dans la CLI. Les chats lancent {{agent}} avec {{command}}.",

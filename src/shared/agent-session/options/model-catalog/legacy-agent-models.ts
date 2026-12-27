@@ -191,19 +191,22 @@ function isListedModelArray(models: readonly PickerModelInput[]): models is read
 /**
  * Shared model-picker partition: hides covered aliases unless current or searched, folds legacy
  * models while browsing, and orders legacy models last with `legacy: true` when searching.
+ * A menu with no search folds covered aliases too, or nothing in it could reach them.
  */
 export function modelPickerSections<T extends PickerModelInput>({
   agent,
   models,
   current,
   query,
-  expanded = false
+  expanded = false,
+  searchable = true
 }: {
   agent?: string
   models: readonly T[]
   current?: string | readonly (string | undefined)[]
   query?: string
   expanded?: boolean
+  searchable?: boolean
 }): ModelPickerSections<T> {
   const classes =
     agent !== undefined
@@ -227,11 +230,13 @@ export function modelPickerSections<T extends PickerModelInput>({
   let legacyCount = 0
   for (const model of models) {
     const id = pickerModelId(model)
-    const isHidden = classes ? classes.hidden.has(id) : Boolean(model.hidden)
-    if (isHidden && !searching && !isCurrent(id)) {
+    const isHidden =
+      (classes ? classes.hidden.has(id) : Boolean(model.hidden)) && !searching && !isCurrent(id)
+    if (isHidden && searchable) {
       continue
     }
-    const isLegacy = classes ? classes.legacy.has(id) : Boolean(model.legacy || model.isLegacy)
+    const isLegacy =
+      isHidden || (classes ? classes.legacy.has(id) : Boolean(model.legacy || model.isLegacy))
     if (isLegacy) {
       legacyCount += 1
       if (keepLegacyRows) {

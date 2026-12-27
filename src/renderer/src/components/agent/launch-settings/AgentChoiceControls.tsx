@@ -34,7 +34,10 @@ import {
   sayNativeChatSessionOptionTranslated,
   translatedSessionChoiceLabel
 } from '@/components/native-chat/session/options/controls/native-chat-session-option-labels-text'
-import { modelPickerSections } from '../../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
+import {
+  claudeVersionedFamily,
+  modelPickerSections
+} from '../../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
 
 const AGENT_DEFAULT_VALUE = '__agent_default__'
 
@@ -134,7 +137,8 @@ export function AgentChoiceFields({
     agent,
     models: inventory,
     current: selected?.model,
-    expanded: true
+    expanded: true,
+    searchable: false
   })
   const listedModels = [...modelSections.rows, ...(modelSections.legacy?.rows ?? [])]
   const unlistedModel =
@@ -167,6 +171,19 @@ export function AgentChoiceFields({
     // A listed model with no reasoning levels gets no effort menu.
     return effortKind ? [{ ...row, option: { ...row.option, kind: effortKind } }] : []
   })
+  // `opus` follows new releases and `claude-opus-5-6` does not, so an alias names what it runs today.
+  const modelLabel = ({ id, label, resolvedModel }: (typeof inventory)[number]): string => {
+    const runs =
+      resolvedModel && claudeVersionedFamily(resolvedModel) === id
+        ? inventory.find((row) => row.id === resolvedModel)
+        : undefined
+    return runs
+      ? t('settings.agents.modelAliasRuns', '{{alias}} · currently {{model}}', {
+          alias: label,
+          model: runs.label
+        })
+      : label
+  }
   const defaultLabel = t('settings.sourceControl.actionModel.effortDefault', 'Default')
   return (
     <div className={layout === 'contents' ? 'contents' : 'grid min-w-0 grid-cols-1 gap-2'}>
@@ -184,10 +201,10 @@ export function AgentChoiceFields({
                 defaultLabels?.model ??
                 t('settings.sourceControl.actionModel.agentDefault', 'Agent default')
             },
-            ...listedModels.map(({ id, label, legacy }) => ({
-              value: id,
-              label,
-              ...(legacy ? { legacy } : {})
+            ...listedModels.map((row) => ({
+              value: row.id,
+              label: modelLabel(row),
+              ...(row.legacy ? { legacy: true } : {})
             })),
             ...(unlistedModel
               ? [{ value: unlistedModel, label: savedModelLabel(agent, unlistedModel) }]

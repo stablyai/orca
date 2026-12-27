@@ -1952,6 +1952,7 @@
       "defaultSurfaceSetAllChat": "Перевести все в чат",
       "defaultSurfaceSetAllTerminal": "Перевести все в терминал",
       "modelListFallback": "Встроенный список. Orca не удалось получить список моделей с этого хоста.",
+      "modelAliasRuns": "{{alias}} · сейчас {{model}}",
       "chatUnavailableOnWindows": "{{value0}} Chat пока недоступен в Windows, поэтому {{value0}} открывается в терминале на этом хосте. Чаты на хосте macOS или Linux по-прежнему работают.",
       "undetectedCommandHint": "Если {{agent}} отсутствует в PATH, введите полный путь к исполняемому файлу на этом сервере.",
       "chatCommandTerminalOnly": "Команда влияет только на {{agent}} в CLI. Чаты запускают {{agent}} командой {{command}}.",
