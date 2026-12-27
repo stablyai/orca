@@ -1,5 +1,6 @@
-// Perf contract: opening a remote bot item (`bots.items.owner.show`) must start immediately in its
-// own 2-slot interactive lane without waiting behind unrelated foreground calls or starving
+// Perf contract (PR #87534): opening a remote bot item (`bots.items.owner.show`) must start
+// immediately in its own interactive lane (standard per-lane concurrency bound of 8) without
+// waiting behind unrelated foreground calls, other in-flight item reads, or starving
 // terminal-attach RPCs.
 import { describe, expect, it, vi } from 'vitest'
 import { RuntimeRpcCallQueueOverloadError, RuntimeRpcCallQueuePool } from './runtime-rpc-call-queue'
@@ -66,11 +67,11 @@ describe('RuntimeRpcCallQueuePool bot-item-show lane', () => {
     }
   )
 
-  it('keeps foreground and terminal-attach calls unblocked while bots.items.owner.show saturates its 2-slot lane', async () => {
+  it('keeps foreground and terminal-attach calls unblocked while bots.items.owner.show saturates all 8 slots', async () => {
     const pool = new RuntimeRpcCallQueuePool()
-    // Enqueue 8 slow owner.show calls: 2 run in the dedicated lane and 6 wait behind them,
+    // Enqueue 10 slow owner.show calls: 8 fill the dedicated lane and 2 wait behind them,
     // without taking any of the 8 default foreground slots or terminal-attach slots.
-    const showGates = Array.from({ length: 8 }, deferred)
+    const showGates = Array.from({ length: 10 }, deferred)
     let startedShows = 0
     const showCalls = showGates.map((gate) =>
       pool.enqueue('env-1', 'bots.items.owner.show', () => {
@@ -96,66 +97,84 @@ describe('RuntimeRpcCallQueuePool bot-item-show lane', () => {
     await Promise.all([...showCalls, foregroundCall, attachCall])
 
     expect(observed).toEqual({
-      startedShows: 2,
+      startedShows: 8,
       foregroundStarted: true,
       attachStarted: true
     })
   })
 
-  it('caps bots.items.owner.show at 2 active calls, drains FIFO, withdraws aborted waiters, and cleans up on drain', async () => {
+  it('opens an 8th bots.items.owner.show immediately behind 7 in-flight item reads, queues a 9th FIFO, withdraws aborted waiters, and cleans up on drain', async () => {
     const pool = new RuntimeRpcCallQueuePool(8, 2, 2, 2, 100)
     const started: string[] = []
-    const firstGate = deferred()
-    const secondGate = deferred()
-    const fourthGate = deferred()
-    const fifthGate = deferred()
+    const readGates = Array.from({ length: 7 }, deferred)
+    const openGate = deferred()
+    const tenthGate = deferred()
+    const eleventhGate = deferred()
 
     const firstController = new AbortController()
     const firstAddSpy = vi.spyOn(firstController.signal, 'addEventListener')
     const firstRemoveSpy = vi.spyOn(firstController.signal, 'removeEventListener')
-    const thirdController = new AbortController()
+    const ninthController = new AbortController()
 
-    const first = pool.enqueue(
-      'env-1',
-      'bots.items.owner.show',
-      async () => {
-        started.push('first')
-        await firstGate.promise
-      },
-      25,
-      firstController.signal
-    )
-    const second = pool.enqueue(
-      'env-1',
-      'bots.items.owner.show',
-      async () => {
-        started.push('second')
-        await secondGate.promise
-      },
-      25
-    )
-    const third = pool.enqueue(
-      'env-1',
-      'bots.items.owner.show',
-      async () => {
-        started.push('third')
-      },
-      25,
-      thirdController.signal
-    )
-    const fourth = pool.enqueue(
-      'env-1',
-      'bots.items.owner.show',
-      async () => {
-        started.push('fourth')
-        await fourthGate.promise
-      },
-      25
+    // 7 item reads already in flight (e.g. chat Needs-you rows) occupy 7 of the 8 lane slots.
+    const readCalls = readGates.map((gate, index) =>
+      pool.enqueue(
+        'env-1',
+        'bots.items.owner.show',
+        async () => {
+          started.push(`read-${index + 1}`)
+          await gate.promise
+        },
+        10,
+        index === 0 ? firstController.signal : undefined
+      )
     )
 
-    expect(started).toEqual(['first', 'second'])
+    expect(started).toEqual(['read-1', 'read-2', 'read-3', 'read-4', 'read-5', 'read-6', 'read-7'])
     expect(firstAddSpy).toHaveBeenCalledTimes(1)
     expect(firstRemoveSpy).toHaveBeenCalledTimes(1)
+
+    // An 8th owner.show (user opening an item) must start immediately with 0 wait.
+    const eighthOpen = pool.enqueue(
+      'env-1',
+      'bots.items.owner.show',
+      async () => {
+        started.push('open-8')
+        await openGate.promise
+      },
+      10
+    )
+    expect(started).toEqual([
+      'read-1',
+      'read-2',
+      'read-3',
+      'read-4',
+      'read-5',
+      'read-6',
+      'read-7',
+      'open-8'
+    ])
+
+    // 9th and 10th queue FIFO behind the 8 active slots and fill maxQueuedPerSelector = 2.
+    const ninth = pool.enqueue(
+      'env-1',
+      'bots.items.owner.show',
+      async () => {
+        started.push('wait-9')
+      },
+      10,
+      ninthController.signal
+    )
+    const tenth = pool.enqueue(
+      'env-1',
+      'bots.items.owner.show',
+      async () => {
+        started.push('wait-10')
+        await tenthGate.promise
+      },
+      10
+    )
+    expect(started).toHaveLength(8)
 
     await expect(
       pool.enqueue('env-1', 'bots.items.owner.show', async () => {
@@ -164,45 +183,47 @@ describe('RuntimeRpcCallQueuePool bot-item-show lane', () => {
     ).rejects.toBeInstanceOf(RuntimeRpcCallQueueOverloadError)
 
     const cancelReason = new Error('left item')
-    thirdController.abort(cancelReason)
-    await expect(third).rejects.toBe(cancelReason)
+    ninthController.abort(cancelReason)
+    await expect(ninth).rejects.toBe(cancelReason)
 
-    const fifth = pool.enqueue(
+    const eleventh = pool.enqueue(
       'env-1',
       'bots.items.owner.show',
       async () => {
-        started.push('fifth')
-        await fifthGate.promise
+        started.push('wait-11')
+        await eleventhGate.promise
       },
-      25
+      10
     )
-    expect(started).toEqual(['first', 'second'])
+    expect(started).toHaveLength(8)
 
-    firstGate.resolve()
-    await first
-    expect(started).toEqual(['first', 'second', 'fourth'])
+    readGates[0].resolve()
+    await readCalls[0]
+    expect(started.slice(8)).toEqual(['wait-10'])
 
-    secondGate.resolve()
-    await second
-    expect(started).toEqual(['first', 'second', 'fourth', 'fifth'])
+    readGates[1].resolve()
+    await readCalls[1]
+    expect(started.slice(8)).toEqual(['wait-10', 'wait-11'])
 
-    fourthGate.resolve()
-    fifthGate.resolve()
-    await Promise.all([fourth, fifth])
+    for (const gate of [...readGates.slice(2), openGate, tenthGate, eleventhGate]) {
+      gate.resolve()
+    }
+    await Promise.all([...readCalls.slice(2), eighthOpen, tenth, eleventh])
 
-    // Full retained-byte budget and both slots are available again after the bucket drains.
+    // Full retained-byte budget (100) and all 8 slots are available again after the bucket drains.
     let resumedAfterDrain = 0
-    const afterDrain = [0, 1].map(() =>
+    const afterDrainBytes = [13, 13, 13, 13, 12, 12, 12, 12]
+    const afterDrain = afterDrainBytes.map((bytes) =>
       pool.enqueue(
         'env-1',
         'bots.items.owner.show',
         async () => {
           resumedAfterDrain += 1
         },
-        50
+        bytes
       )
     )
-    expect(resumedAfterDrain).toBe(2)
+    expect(resumedAfterDrain).toBe(8)
     await Promise.all(afterDrain)
   })
 })

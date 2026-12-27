@@ -13,7 +13,6 @@ import { REMOTE_RUNTIME_MAX_PREPARED_RPC_BYTES } from '../remote-runtime-memory-
 
 const DEFAULT_REMOTE_RUNTIME_CALL_CONCURRENCY = 8
 const DEFAULT_REMOTE_RUNTIME_BACKGROUND_CALL_CONCURRENCY = 2
-const REMOTE_RUNTIME_BOT_ITEM_SHOW_CONCURRENCY = 2
 const REMOTE_RUNTIME_BULK_READ_CONCURRENCY = 2
 export const REMOTE_RUNTIME_BULK_WRITE_CONCURRENCY = 4
 const RUNTIME_RPC_MAX_QUEUED_CALLS_PER_SELECTOR = 256
@@ -96,7 +95,6 @@ export class RuntimeRpcCallQueuePool {
     const bulkRead = isBulkReadRuntimeMethod(method)
     // Chunked uploads are bulk traffic: cap in-flight writes and keep foreground RPC slots free.
     const bulkWrite = method === 'agentSessionAttachment.uploadAppend'
-    const botItemShow = isBotItemShowRuntimeMethod(method)
     const timedPR = isTimedPRRead(method, params)
     const timedKey = `${selector}\u0000timed-pr`
     const queueKey = isLongWaitRuntimeMethod(method)
@@ -105,7 +103,7 @@ export class RuntimeRpcCallQueuePool {
         ? `${selector}\u0000stream-control`
         : isTerminalAttachRuntimeMethod(method)
           ? `${selector}\u0000terminal-attach`
-          : botItemShow
+          : isBotItemShowRuntimeMethod(method)
             ? `${selector}\u0000bot-item-show`
             : bulkRead
               ? `${selector}\u0000bulk-read`
@@ -147,13 +145,11 @@ export class RuntimeRpcCallQueuePool {
       queueKey,
       timedPR
         ? Math.min(this.concurrency, 2)
-        : botItemShow
-          ? Math.min(this.concurrency, REMOTE_RUNTIME_BOT_ITEM_SHOW_CONCURRENCY)
-          : bulkRead
-            ? Math.min(this.concurrency, REMOTE_RUNTIME_BULK_READ_CONCURRENCY)
-            : bulkWrite
-              ? Math.min(this.concurrency, REMOTE_RUNTIME_BULK_WRITE_CONCURRENCY)
-              : this.concurrency
+        : bulkRead
+          ? Math.min(this.concurrency, REMOTE_RUNTIME_BULK_READ_CONCURRENCY)
+          : bulkWrite
+            ? Math.min(this.concurrency, REMOTE_RUNTIME_BULK_WRITE_CONCURRENCY)
+            : this.concurrency
     )
     return new Promise<T>((resolve, reject) => {
       const call: QueuedRuntimeCall<T> = {
