@@ -11,6 +11,7 @@ import type { TelegramBotApiClient } from './telegram-bot-api'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { handleTelegramRead } from './telegram-action-read-download'
 import {
+  isGroupMember,
   telegramChatOf,
   telegramHearingNote,
   telegramTriggerRef
@@ -138,21 +139,25 @@ async function listGroups(
   host: TelegramActionHost,
   links: readonly Link[],
   only?: number
-): Promise<{ groups: Dest[]; left: number[]; unanswered: boolean }> {
-  const left: number[] = []
+): Promise<{ groups: Dest[]; left: string[]; unanswered: boolean }> {
+  const left: string[] = []
   let unanswered = false
   const found = links.flatMap(({ botId, client, tag }) =>
     host.stateStore
       .listGroupChats(botId)
       .filter((chatId) => only === undefined || chatId === only)
       .map(async (chatId): Promise<Dest[]> => {
-        const chat = await telegramChatOf(client, chatId)
-        if (chat === null) {
-          left.push(chatId)
+        // Telegram still names a group that removed the bot, so its membership is asked as well.
+        const [chat, inGroup] = await Promise.all([
+          telegramChatOf(client, chatId),
+          isGroupMember(client, chatId, botId).catch(() => undefined)
+        ])
+        const name = inlineUntrusted(chat?.title ?? '', 64) || String(chatId)
+        if (chat === null || inGroup === false) {
+          left.push(name)
           return []
         }
         unanswered ||= chat === undefined
-        const name = inlineUntrusted(chat?.title ?? '', 64) || String(chatId)
         const label = `${name} (Telegram group${tag ? ` · ${tag}` : ''})`
         return [{ botId, client, chatId, kind: 'group', name, label, seen: true, lastSeenAt: 0 }]
       })
@@ -328,9 +333,6 @@ export const telegramChatActions: LocalChatActions = {
       named || (byId && chatId < 0) ? asked : [],
       byId ? chatId : undefined
     )
-    if (byId && left.length > 0 && groups.length === 0) {
-      return fail('no_permission', telegramGroupLeft('that Telegram group'))
-    }
     // A group whose name Telegram didn't give may be the one meant, or share the name.
     if (named && unanswered) {
       return fail(
@@ -339,6 +341,10 @@ export const telegramChatActions: LocalChatActions = {
       )
     }
     const resolved = resolveTarget([...people, ...groups], ref)
+    const gone = left.find((name) => byId || name.toLowerCase() === wanted.toLowerCase())
+    if ('ok' in resolved && resolved.refusal === 'refused' && gone) {
+      return fail('no_permission', telegramGroupLeft(gone))
+    }
     return 'ok' in resolved
       ? resolved
       : sendTelegramActionPost(host.stateStore, resolved.entry, resolved.dest, args, context)

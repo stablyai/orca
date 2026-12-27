@@ -294,11 +294,14 @@ describe('orca telegram actions via connector.act', () => {
       result: { ok: false, message: expect.stringContaining('no longer in') }
     }
 
-    // Telegram knows no such group for this bot any more.
+    // Telegram still names a group that removed the bot, or knows none.
     expect(await act('post', ref, { text: 'hi' })).toMatchObject(left)
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER])
+    expect(await act('post', 'Launch', { text: 'hi' })).toMatchObject(left)
+    expect(await act('find', 'launch')).toMatchObject({ result: { result: { matches: [] } } })
     expect(sendCalls()).toEqual([])
 
-    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [])
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER, Number(SCOUT)])
     expect(await act('find', 'launch')).toMatchObject({
       ok: true,
       result: { result: { matches: [{ ref, label: 'Launch (Telegram group)' }] } }
