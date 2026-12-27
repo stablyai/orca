@@ -6,6 +6,7 @@ import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui
 import { wholeAgentEnvironmentUpdates } from '../../../../../../shared/agent-launch/choices/agent-launch-permission-updates'
 import { useRef } from 'react'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import {
   agentLaunchSettingsMutationUpdates,
   projectAgentLaunchSettings,
@@ -154,12 +155,29 @@ function LocalAgentLaunchSettings({
     enqueue(async () => {
       const before = permissions()
       if (mutation.type === 'launch-choices') {
+        const refresh = () =>
+          appStoreActions.fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
         try {
           await callRuntimeRpc(LOCAL_DETECTION_TARGET, 'settings.mutateAgentLaunch', mutation)
-          await useAppStore.getState().fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
         } catch (error) {
+          if (mutation.expectedModel !== undefined) {
+            await refresh().catch(failed(mutation.agent))
+            if (
+              (current().agentLaunchChoices?.[mutation.agent]?.model ?? null) !==
+              mutation.expectedModel
+            ) {
+              toast.error(
+                t(
+                  'settings.agents.modelChanged',
+                  'The model changed. Choose the reasoning effort again.'
+                )
+              )
+              throw error
+            }
+          }
           failed(mutation.agent)(error)
         }
+        await refresh().catch(failed(mutation.agent))
         return
       }
       const after = await write(

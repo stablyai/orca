@@ -1725,6 +1725,7 @@
       "updateHost": "Ajan başlatma ayarlarını düzenlemek için bu sunucuyu güncelleyin.",
       "readFailed": "Ajan ayarları okunamadı. Ana makine bağlantısını kontrol edip tekrar deneyin.",
       "saveFailed": "Ajan ayarları kaydedilemedi. Ana makine bağlantısını kontrol edip tekrar deneyin.",
+      "modelChanged": "Model değişti. Akıl yürütme düzeyini yeniden seçin.",
       "hostDefaults": "Seçili ana makinedeki yeni ajanlar için varsayılanlar.",
       "defaultOpensAs": "{{value0}} açılış biçimi",
       "defaultOpensAsChat": "Sohbet",

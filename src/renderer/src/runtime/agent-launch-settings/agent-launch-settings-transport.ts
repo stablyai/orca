@@ -51,7 +51,8 @@ function launchSettingsOwnerKey(owner: AgentLaunchSettingsOwner): string {
   return JSON.stringify([owner.environmentId, owner.pairingRevision, owner.runtimeId])
 }
 
-async function fetchHostAgentLaunchSettings(
+/** Bypass reads started before a rejected write when checking for a model change. */
+export async function fetchHostAgentLaunchSettings(
   owner: AgentLaunchSettingsOwner,
   signal: AbortSignal
 ): Promise<AgentLaunchSettings | null> {

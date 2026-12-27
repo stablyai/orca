@@ -98,7 +98,8 @@ export function AgentLaunchChoiceEditor({
       keys: AGENT_LAUNCH_CHOICE_KEYS,
       patch
     })
-    setDraft(raw)
+    // Don't pin unedited arguments if a rejected choice refreshes the host settings.
+    setDraft(raw === userArgs ? null : raw)
     const mutation = {
       type: 'launch-choices' as const,
       agent,

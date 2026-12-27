@@ -1760,6 +1760,7 @@
       "updateHost": "Update this server to edit its agent launch settings.",
       "readFailed": "Couldn’t read agent settings. Check the host connection and try again.",
       "saveFailed": "Couldn’t save agent settings. Check the host connection and try again.",
+      "modelChanged": "The model changed. Choose the reasoning effort again.",
       "hostDefaults": "Defaults for new agents on the selected host.",
       "defaultOpensAs": "Open {{value0}} as",
       "defaultOpensAsChat": "Chat",

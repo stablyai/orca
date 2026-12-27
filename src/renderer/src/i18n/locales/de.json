@@ -1763,6 +1763,7 @@
       "updateHost": "Diesen Server aktualisieren, um seine Einstellungen zum Agentenstart zu bearbeiten.",
       "readFailed": "Die Agenteneinstellungen konnten nicht gelesen werden. Die Verbindung zum Host prüfen und erneut versuchen.",
       "saveFailed": "Die Agenteneinstellungen konnten nicht gespeichert werden. Die Verbindung zum Host prüfen und erneut versuchen.",
+      "modelChanged": "Das Modell wurde geändert. Wähle die Denktiefe erneut aus.",
       "hostDefaults": "Standardwerte für neue Agenten auf dem ausgewählten Host.",
       "defaultOpensAs": "{{value0}} öffnen als",
       "defaultOpensAsChat": "Chat",
