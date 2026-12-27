@@ -62,6 +62,7 @@ export async function readHistoryRows(
  * keeps every row the history lacks.
  */
 export function dropRepeatedScrollback(terminal: Terminal, historyRows: string[]): void {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: our own xterm has these fields; a missing one skips the work.
   const normal = (terminal as TerminalWithInternalBuffers)._core?._bufferService?.buffers?.normal
   // Saved history carries no images.
   if (
