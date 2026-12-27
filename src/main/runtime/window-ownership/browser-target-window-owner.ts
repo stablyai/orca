@@ -1,21 +1,21 @@
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { personWorkspacePartition } from '../../../shared/workspace-session/teammate-homes-session-partition'
-import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/window-ownership/window-claims'
+import { personWorkspacePartition } from '#shared/workspace-session/teammate-homes-session-partition'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/worktree/host-qualified-identity'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 import type { BrowserOwnerWindowTarget } from '../browser/commands/browser-command-contracts'
 import type { WorkspaceLayouts } from '../workspace-layout/workspace-layouts-contract'
 import type { WindowOwnershipService } from './window-ownership'

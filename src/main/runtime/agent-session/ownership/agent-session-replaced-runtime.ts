@@ -2,7 +2,7 @@
 // Attribute only runtimes this host replaced; terminal claims and unknown owners provide no such evidence.
 
 import { providerRelayKeptFromLastRun } from '../../../provider-relay/app-provider-relays'
-import type { AgentSessionOrcaStopCause } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
+import type { AgentSessionOrcaStopCause } from '#shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import {
   listUncachedAgentSessionConversations,
   type AgentSessionStoreState
