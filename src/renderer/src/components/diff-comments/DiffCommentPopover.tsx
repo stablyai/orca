@@ -25,6 +25,10 @@ type Props = {
   placeholder?: string
   submitLabel?: string
   submittingLabel?: string
+  /** Text a box that comes back after its view left starts with. */
+  initialBody?: string
+  /** Every change, so the owner of the box can keep the text when the view leaves. */
+  onBodyChange?: (body: string) => void
   onCancel: () => void
   onSubmit: (body: string) => Promise<void>
 }
@@ -44,6 +48,8 @@ export function DiffCommentPopover({
   placeholder: placeholderOverride,
   submitLabel: submitLabelOverride,
   submittingLabel: submittingLabelOverride,
+  initialBody = '',
+  onBodyChange,
   onCancel,
   onSubmit
 }: Props): React.JSX.Element {
@@ -57,7 +63,7 @@ export function DiffCommentPopover({
   const submittingLabel =
     submittingLabelOverride ??
     t('auto.components.diff.comments.DiffCommentCard.bb0a55f856', 'Saving…')
-  const [body, setBody] = useState('')
+  const [body, setBody] = useState(initialBody)
   // Why: mirror the draft into a ref so the mousedown listener reads it fresh without re-registering each keystroke.
   const bodyRef = useRef(body)
   bodyRef.current = body
@@ -114,8 +120,11 @@ export function DiffCommentPopover({
     return () => observer.disconnect()
   }, [measureResolvedTop])
 
+  // Why: a box that comes back with text must not pull the focus from where the user is typing now.
   const focusTextareaRef = useCallback((textarea: HTMLTextAreaElement | null): void => {
-    textarea?.focus()
+    if (textarea && !textarea.value) {
+      textarea.focus()
+    }
   }, [])
 
   // Why: consume the add-review-note chord on the popover subtree, not window, so a repeat chord doesn't remount the draft.
@@ -209,6 +218,7 @@ export function DiffCommentPopover({
           readOnly={submitting}
           onChange={(e) => {
             setBody(e.target.value)
+            onBodyChange?.(e.target.value)
             autoResize(e.currentTarget)
           }}
           onKeyDown={(e) => {
