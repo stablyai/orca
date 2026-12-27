@@ -25,13 +25,13 @@ jobs:
         with:
           name: clean-${{ runner.arch }}
           path: ${{ runner.temp }}
-          run-id: CLEAN_RUN
+          run-id: 52037772350
           github-token: ${{ github.token }}
       - name: Measure
         env:
           JOB_N: ${{ matrix.os }}-${{ matrix.n }}
-          COMMIT: PRODUCT_COMMIT
-          PACKAGE_SHA256: ${{ matrix.os == 'macos-15' && 'SHA_ARM64' || 'SHA_X64' }}
+          COMMIT: 86f7d1b138c23889531077153d6471a49dcaa366
+          PACKAGE_SHA256: ${{ matrix.os == 'macos-15' && '5b225db62f1b4258988e37702a999987f3acd3c6c43c8ea1190e4d0cbd3b346c' || '4985d3ac14dc15e83f1fa4af7a2afb1ac921bdd1191a789ec4276d499d166d53' }}
         run: |
           set -euo pipefail
           zstd -dc "$RUNNER_TEMP/clean.tar.zst" | tar -C "$HOME" -xf -; rm "$RUNNER_TEMP/clean.tar.zst"
