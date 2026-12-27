@@ -1,5 +1,6 @@
 import { useLayoutEffect } from 'react'
 import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import { createKeyboardDoubleTapReader } from '@/hooks/app-commands/keyboard-double-tap-reader'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store'
@@ -16,7 +17,7 @@ export function closeHoveredToast(repeat = false): boolean {
   if (!repeat && toast.getAttribute('data-dismissible') !== 'false') {
     toast
       .querySelector<HTMLButtonElement>(
-        'button[data-close-button]:enabled:not([data-disabled="true"])'
+        'button:is([data-close-button], [data-toast-dismiss]):enabled:not([data-disabled="true"])'
       )
       ?.click()
   }
@@ -26,13 +27,24 @@ export function closeHoveredToast(repeat = false): boolean {
 export function useHoveredToastCloseShortcut(): void {
   useLayoutEffect(() => {
     const platform = getShortcutPlatform()
+    const gestures = createKeyboardDoubleTapReader()
     const handleClose = (event: KeyboardEvent): void => {
+      const gesture = gestures.readKeyDown(event)
       if (
+        !(
+          event.target instanceof Element && event.target.closest('[data-shortcut-recorder-active]')
+        ) &&
         !event.defaultPrevented &&
         !event.isComposing &&
-        keybindingMatchesAction('tab.close', event, platform, useAppStore.getState().keybindings, {
-          context: 'app'
-        }) &&
+        keybindingMatchesAction(
+          'tab.close',
+          gesture ? { doubleTapModifier: gesture.modifier } : event,
+          platform,
+          useAppStore.getState().keybindings,
+          {
+            context: 'app'
+          }
+        ) &&
         closeHoveredToast(event.repeat)
       ) {
         event.preventDefault()
@@ -40,6 +52,12 @@ export function useHoveredToastCloseShortcut(): void {
       }
     }
     addAppKeyListener('keydown', handleClose, { first: true })
-    return () => removeAppKeyListener('keydown', handleClose)
+    addAppKeyListener('keyup', gestures.readKeyUp)
+    window.addEventListener('blur', gestures.reset)
+    return () => {
+      removeAppKeyListener('keydown', handleClose)
+      removeAppKeyListener('keyup', gestures.readKeyUp)
+      window.removeEventListener('blur', gestures.reset)
+    }
   }, [])
 }
