@@ -36939,7 +36939,7 @@
       "switchBack": "기존 폴더에서 {{branch}} 작업을 계속하려면 다른 폴더에서 사용하지 않게 된 뒤 그곳에서 “git switch {{branch}}”를 실행하세요.",
       "branchOnWindowsGit": "Orca가 이동을 되돌렸지만 그 사이 폴더가 변경되어 {{branch}}을(를) {{path}}에 되돌려 놓지 못했습니다.",
       "noBranchOnWindowsGit": "Orca가 그 사이 폴더가 변경되어 {{path}}의 이동을 완전히 되돌리지 못했습니다.",
-      "keptNewFolder": "Orca가 {{path}}의 이동을 되돌렸지만 새 폴더 안의 파일이 추가, 변경되었거나 사용 중이어서 새 폴더를 유지했습니다."
+      "keptNewFolder": "Orca가 {{path}}의 이동을 되돌렸지만 새 폴더 안의 파일이 추가되거나 변경되었거나 사용 중이어서 새 폴더를 유지했습니다."
     },
     "first": {
       "distroMissing": "Orca가 {{distro}}을(를) 찾을 수 없어 이 워크스페이스를 이동할 수 없습니다: {{paths}}. {{distro}}을(를) 다시 사용할 수 있게 하세요. 완전히 사라졌다면 위의 ‘프로젝트 런타임’을 Windows로 설정하세요.",
