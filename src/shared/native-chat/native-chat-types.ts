@@ -263,6 +263,8 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   goalCheckAnswer?: true
   /** Client projection: the original Claude invocation behind a shortened skill name. */
   skillInvocation?: { name: string; args: string }
+  /** The journal turn a structured row belongs to; absent when it has none or the host states none. */
+  turnItemId?: string
   /** The journal revision a structured row was saved at: a save bumps it, live text keeps it. */
   journalRevision?: number
   /** Stable dedup/list identity across re-reads and appends. */
