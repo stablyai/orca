@@ -3,7 +3,7 @@ import { Button } from '../../../ui/button'
 import { RuntimePairingCustomAddressField } from './RuntimePairingCustomAddressField'
 import { RuntimePairingIntentPicker } from './RuntimePairingIntentPicker'
 import { RuntimePairingInterfacePicker } from './RuntimePairingInterfacePicker'
-import { parseServerShareAddress } from '../../../../../../shared/network/server-share-address'
+import { parseServerShareAddress } from '#shared/remote-runtime/pairing/server-share-address'
 import { GeneratedUrlRow, UnavailableUrlRow } from './RuntimePairingGeneratedUrlRows'
 import {
   runtimePairingReachForIntent,

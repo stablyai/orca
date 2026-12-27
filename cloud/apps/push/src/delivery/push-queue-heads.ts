@@ -1,5 +1,8 @@
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
-import type { CloudDatabase as PushDatabase } from '@orca-cloud/cloud-database/cloud-database'
+import type {
+  CloudDatabase as PushDatabase,
+  SqlRow
+} from '@orca-cloud/cloud-database/cloud-database'
 
 // accept() caps expires_at at due_at + TTL, so older due_at is expired: scans skip an unpruned backlog.
 export const DELIVERY_TTL_MS = PUSH_LIMITS.notificationTtlSeconds * 1000
@@ -71,13 +74,23 @@ export async function placeForNewRow(
   tx: PushDatabase,
   registrationId: string,
   now: number
-): Promise<'alone' | 'behind' | 'undecided'> {
-  const [queue] = await tx.query(
-    `SELECT EXISTS (SELECT 1 FROM push_delivery_batches WHERE registration_id = ? AND state = 'pending') AS occupied,
+): Promise<QueuePlace> {
+  const [queue] = await tx.query(`SELECT ${PLACE_COLUMNS}`, placeParams(registrationId, now))
+  return placeFrom(queue)
+}
+
+export type QueuePlace = 'alone' | 'behind' | 'undecided'
+
+// The same answer as columns, for a caller that has more to read in the same round trip.
+export const PLACE_COLUMNS = `EXISTS (SELECT 1 FROM push_delivery_batches WHERE registration_id = ? AND state = 'pending') AS occupied,
     EXISTS (SELECT 1 FROM push_delivery_batches WHERE registration_id = ? AND runnable_at IS NOT NULL AND (lease_until > ? OR (due_at < ? AND expires_at > ?))) AS settled,
-    EXISTS (SELECT 1 FROM push_delivery_batches WHERE registration_id = ? AND runnable_at IS NOT NULL AND state <> 'pending') AS stale`,
-    [registrationId, registrationId, now, now, now, registrationId]
-  )
+    EXISTS (SELECT 1 FROM push_delivery_batches WHERE registration_id = ? AND runnable_at IS NOT NULL AND state <> 'pending') AS stale`
+
+export function placeParams(registrationId: string, now: number): unknown[] {
+  return [registrationId, registrationId, now, now, now, registrationId]
+}
+
+export function placeFrom(queue: SqlRow | undefined): QueuePlace {
   if (Number(queue?.stale)) {
     return 'undecided'
   }

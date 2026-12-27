@@ -12,7 +12,7 @@ import {
 import {
   AGENT_STATUS_MAX_FIELD_LENGTH,
   normalizeOptionalField,
-  normalizePromptField
+  normalizeStatusPromptField
 } from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
 import { stripQuietBotMarker } from '../../../../shared/bot-quiet-result'
 import {
@@ -201,7 +201,9 @@ export function readJournalSqlRequestStatus(
   )
   return {
     hasRequest: true,
-    latestPrompt: normalizePromptField(prompt ? latestStructuredAgentSessionPrompt([prompt]) : ''),
+    latestPrompt: normalizeStatusPromptField(
+      prompt ? latestStructuredAgentSessionPrompt([prompt]) : ''
+    ),
     ...(botSession
       ? { botLatestRequest: structuredAgentSessionBotRequest(newestUsers(firstPrompt)) }
       : {}),
