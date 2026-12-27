@@ -1120,6 +1120,8 @@
       "notifyNeedsPermissionDescription": "봇이나 워커가 내 승인을 필요로 할 때.",
       "notifyTaskComplete": "작업 완료",
       "notifyTaskCompleteDescription": "스레드, 자동화, 워커가 끝날 때.",
+      "telegramPickupReaction": "Telegram 수신 반응",
+      "telegramPickupReactionDetail": "봇이 메시지 처리를 시작할 때 👀 반응을 남깁니다.",
       "notifyCouldNotFinish": "완료하지 못함",
       "notifyCouldNotFinishDescription": "자동화 실행이나 워커가 실패할 때.",
       "notifications": "알림",

@@ -71,7 +71,8 @@ export const BotNotificationsSchema = lazyZodSchema(() =>
   z.object({
     needsPermission: z.boolean(),
     taskComplete: z.boolean(),
-    couldNotFinish: z.boolean()
+    couldNotFinish: z.boolean(),
+    telegramPickupReaction: z.boolean().optional()
   })
 )
 

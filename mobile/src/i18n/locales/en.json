@@ -6934,6 +6934,8 @@
       "taskComplete": "Task complete",
       "taskCompleteDetail": "A thread, automation or worker finishes.",
       "couldNotFinish": "Couldn’t finish",
+      "telegramPickupReaction": "Telegram pickup reaction",
+      "telegramPickupReactionDetail": "React with 👀 when the bot starts handling a message.",
       "couldNotFinishDetail": "An automation run or worker fails.",
       "nameTaken": "Another bot already has that name.",
       "deleteFailed": "Something went wrong. Try again.",

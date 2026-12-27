@@ -1984,6 +1984,8 @@
       "notifyNeedsPermissionDescription": "Quand le bot ou un worker a besoin de votre accord.",
       "notifyTaskComplete": "Tâche terminée",
       "notifyTaskCompleteDescription": "Quand un fil, une automatisation ou un worker se termine.",
+      "telegramPickupReaction": "Réaction de réception Telegram",
+      "telegramPickupReactionDetail": "Réagir avec 👀 quand le bot commence à traiter un message.",
       "notifyCouldNotFinish": "Échec de la tâche",
       "notifyCouldNotFinishDescription": "L'exécution d'une automatisation ou un worker échoue.",
       "notifications": "Notifications",

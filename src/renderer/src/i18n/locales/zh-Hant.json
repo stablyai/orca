@@ -2120,6 +2120,8 @@
       "notifyNeedsPermissionDescription": "當 bot 或工作者需要你核准時。",
       "notifyTaskComplete": "任務完成",
       "notifyTaskCompleteDescription": "當討論串、自動化或工作者完成時。",
+      "telegramPickupReaction": "Telegram 接收回應",
+      "telegramPickupReactionDetail": "機器人開始處理訊息時，以 👀 回應。",
       "notifyCouldNotFinish": "無法完成",
       "notifyCouldNotFinishDescription": "自動化執行或工作者失敗時。",
       "notifications": "通知",

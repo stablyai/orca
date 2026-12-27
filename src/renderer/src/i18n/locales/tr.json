@@ -2517,6 +2517,8 @@
       "notifyNeedsPermissionDescription": "Bot veya bir çalışan onayınıza ihtiyaç duyduğunda bildirim gönderir.",
       "notifyTaskComplete": "Görev tamamlandı",
       "notifyTaskCompleteDescription": "Bir konuşma dizisi, otomasyon veya çalışan tamamlandığında bildirim gönderir.",
+      "telegramPickupReaction": "Telegram alındı tepkisi",
+      "telegramPickupReactionDetail": "Bot bir mesajı işlemeye başladığında 👀 tepkisi ver.",
       "notifyCouldNotFinish": "Tamamlanamadı",
       "notifyCouldNotFinishDescription": "Bir otomasyon çalıştırması veya çalışan başarısız olduğunda bildirim gönderir.",
       "notifications": "Bildirimler",

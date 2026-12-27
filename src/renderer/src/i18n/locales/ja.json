@@ -1365,6 +1365,8 @@
       "notifyNeedsPermissionDescription": "ボットまたはワーカーがあなたの承認を必要とするとき。",
       "notifyTaskComplete": "タスク完了",
       "notifyTaskCompleteDescription": "スレッド、オートメーション、ワーカーが完了したとき。",
+      "telegramPickupReaction": "Telegram の受信リアクション",
+      "telegramPickupReactionDetail": "ボットがメッセージの処理を始めると 👀 で反応します。",
       "notifyCouldNotFinish": "完了できませんでした",
       "notifyCouldNotFinishDescription": "オートメーションの実行またはワーカーが失敗したとき。",
       "notifications": "通知",

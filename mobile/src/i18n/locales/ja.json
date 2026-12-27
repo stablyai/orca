@@ -7666,6 +7666,8 @@
       "taskComplete": "タスク完了",
       "taskCompleteDetail": "スレッド、オートメーション、ワーカーのいずれかが完了したとき。",
       "couldNotFinish": "完了できませんでした",
+      "telegramPickupReaction": "Telegram の受信リアクション",
+      "telegramPickupReactionDetail": "ボットがメッセージの処理を始めると 👀 で反応します。",
       "couldNotFinishDetail": "オートメーションの実行またはワーカーが失敗したとき。",
       "deleteUnsavedDrafts": "フォルダー内に未保存の編集内容があります。{{host}} で保存するか、編集中のファイルを閉じてから、もう一度削除してください。",
       "editIdentity": "{{name}} の名前と画像を編集",

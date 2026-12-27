@@ -8169,6 +8169,8 @@
       "taskComplete": "작업 완료",
       "taskCompleteDetail": "스레드, 자동화, 워커가 끝날 때.",
       "couldNotFinish": "완료하지 못함",
+      "telegramPickupReaction": "Telegram 수신 반응",
+      "telegramPickupReactionDetail": "봇이 메시지 처리를 시작할 때 👀 반응을 남깁니다.",
       "couldNotFinishDetail": "자동화 실행이나 워커가 실패할 때.",
       "deleteUnsavedDrafts": "봇 폴더에 저장하지 않은 편집 내용이 있습니다. {{host}}에서 저장하거나 닫은 다음 다시 삭제하세요.",
       "editIdentity": "{{name}}의 이름과 사진 편집",

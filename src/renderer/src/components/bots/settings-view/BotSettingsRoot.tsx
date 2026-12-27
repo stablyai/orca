@@ -232,6 +232,7 @@ function NotificationsGroup({ bot, update }: { bot: Bot; update: Update }): Reac
     (notificationsMutedByWorktree) => notificationsMutedByWorktree?.[workspaceId] === true
   )
   const toggleWorktreeNotificationsMuted = appStoreActions.toggleWorktreeNotificationsMuted
+  const pickupLabel = t('settings.bots.telegramPickupReaction', 'Telegram pickup reaction')
   const muteLabel = t('settings.bots.muteNotifications', 'Mute notifications')
   return (
     <SettingsInsetGroup title={t('settings.bots.notifications', 'Notifications')}>
@@ -250,6 +251,25 @@ function NotificationsGroup({ bot, update }: { bot: Bot; update: Update }): Reac
           />
         }
       />
+      {(bot.telegramBots?.length ?? 0) > 0 && (
+        <SettingsInsetRow
+          title={pickupLabel}
+          detail={t(
+            'settings.bots.telegramPickupReactionDetail',
+            'React with 👀 when the bot starts handling a message.'
+          )}
+          wrapDetail
+          end={
+            <BotSettingsSwitch
+              checked={bot.notifications.telegramPickupReaction !== false}
+              aria-label={pickupLabel}
+              onCheckedChange={(on) =>
+                void update({ notifications: { ...bot.notifications, telegramPickupReaction: on } })
+              }
+            />
+          }
+        />
+      )}
       {useBotNotificationToggles(bot).map((toggle) => (
         <SettingsInsetRow
           key={toggle.key}

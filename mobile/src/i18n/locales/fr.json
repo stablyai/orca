@@ -7848,6 +7848,8 @@
       "taskComplete": "Tâche terminée",
       "taskCompleteDetail": "Un fil, une automatisation ou un worker se termine.",
       "couldNotFinish": "Échec de la tâche",
+      "telegramPickupReaction": "Réaction de réception Telegram",
+      "telegramPickupReactionDetail": "Réagir avec 👀 quand le bot commence à traiter un message.",
       "couldNotFinishDetail": "L’exécution d’une automatisation ou un worker échoue.",
       "deleteUnsavedDrafts": "Son dossier contient des modifications non enregistrées dans l’éditeur. Enregistrez-les ou fermez les fichiers sur {{host}}, puis réessayez la suppression.",
       "editIdentity": "Modifier le nom et l’image de {{name}}",

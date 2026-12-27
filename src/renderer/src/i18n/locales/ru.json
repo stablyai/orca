@@ -2213,6 +2213,8 @@
       "notifyNeedsPermissionDescription": "Когда боту или исполнителю нужно ваше одобрение.",
       "notifyTaskComplete": "Задача выполнена",
       "notifyTaskCompleteDescription": "Когда обсуждение, автоматизация или исполнитель завершает работу.",
+      "telegramPickupReaction": "Реакция на получение в Telegram",
+      "telegramPickupReactionDetail": "Ставить 👀, когда бот начинает обрабатывать сообщение.",
       "notifyCouldNotFinish": "Не удалось завершить",
       "notifyCouldNotFinishDescription": "Запуск автоматизации или исполнитель завершается ошибкой.",
       "notifications": "Уведомления",

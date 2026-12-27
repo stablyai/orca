@@ -8031,6 +8031,8 @@
       "needsPermission": "İzin gerekiyor",
       "taskComplete": "Görev tamamlandı",
       "couldNotFinish": "Tamamlanamadı",
+      "telegramPickupReaction": "Telegram alındı tepkisi",
+      "telegramPickupReactionDetail": "Bot bir mesajı işlemeye başladığında 👀 tepkisi ver.",
       "couldNotFinishDetail": "Bir otomasyon çalıştırması veya çalışan başarısız olduğunda bildirim gönderir.",
       "whoCanAskName": "{{name}} botuna kimler istekte bulunabilir?",
       "you": "Siz",

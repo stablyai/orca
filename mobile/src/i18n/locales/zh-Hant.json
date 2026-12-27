@@ -7621,6 +7621,8 @@
       "taskComplete": "任務完成",
       "taskCompleteDetail": "討論串、自動化或工作者完成時。",
       "couldNotFinish": "無法完成",
+      "telegramPickupReaction": "Telegram 接收回應",
+      "telegramPickupReactionDetail": "機器人開始處理訊息時，以 👀 回應。",
       "couldNotFinishDetail": "自動化執行或工作者失敗時。",
       "deleteUnsavedDrafts": "它的資料夾中有未儲存的編輯器變更。請在 {{host}} 上儲存變更或關閉編輯器，然後再刪除。",
       "editIdentity": "編輯 {{name}} 的名稱和圖片",

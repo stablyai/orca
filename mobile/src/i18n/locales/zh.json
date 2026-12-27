@@ -7546,6 +7546,8 @@
       "taskComplete": "任务完成",
       "taskCompleteDetail": "话题、自动化或工作者完成时",
       "couldNotFinish": "无法完成",
+      "telegramPickupReaction": "Telegram 接收回应",
+      "telegramPickupReactionDetail": "机器人开始处理消息时，用 👀 回应。",
       "couldNotFinishDetail": "当自动化运行或工作者失败时",
       "deleteUnsavedDrafts": "它的文件夹中有未保存的编辑器更改。请先在 {{host}} 上保存或关闭这些更改，然后再删除",
       "editIdentity": "编辑 {{name}} 的名称和头像",

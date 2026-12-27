@@ -142,10 +142,12 @@ export class TelegramBridge {
     if (seam.receipts.known(key, deliveryId)) {
       return
     }
-    const ack = client
-      .setMessageReaction({ chatId: target.chatId, messageId: msgId, emoji: '👀' })
-      .then(() => ({ chatId: target.chatId, messageId: msgId }))
-    this.ackReactions.track(telegramBotId, deliveryId, ack)
+    if (routed.bot.notifications.telegramPickupReaction !== false) {
+      const ack = client
+        .setMessageReaction({ chatId: target.chatId, messageId: msgId, emoji: '👀' })
+        .then(() => ({ chatId: target.chatId, messageId: msgId }))
+      this.ackReactions.track(telegramBotId, deliveryId, ack)
+    }
     const existing = this.turnUi.activeSlot(externalId)
     const openSlot = () =>
       this.turnUi.open({

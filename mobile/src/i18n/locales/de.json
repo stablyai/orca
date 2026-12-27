@@ -7674,6 +7674,8 @@
       "taskComplete": "Aufgabe abgeschlossen",
       "taskCompleteDetail": "Ein Thread, eine Automatisierung oder ein Worker ist fertig.",
       "couldNotFinish": "Fehlgeschlagen",
+      "telegramPickupReaction": "Telegram-Empfangsreaktion",
+      "telegramPickupReactionDetail": "Mit 👀 reagieren, wenn der Bot eine Nachricht bearbeitet.",
       "couldNotFinishDetail": "Die Ausführung einer Automatisierung oder eines Workers schlägt fehl.",
       "deleteUnsavedDrafts": "In seinem Ordner gibt es ungespeicherte Änderungen im Editor. Speichere oder schließe die betroffenen Dateien auf {{host}} und versuche dann erneut zu löschen.",
       "editIdentity": "Namen und Bild von {{name}} bearbeiten",

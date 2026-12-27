@@ -2246,6 +2246,8 @@
       "notifyNeedsPermissionDescription": "When the bot or a worker needs your approval.",
       "notifyTaskComplete": "Task complete",
       "notifyTaskCompleteDescription": "When a thread, automation or worker finishes.",
+      "telegramPickupReaction": "Telegram pickup reaction",
+      "telegramPickupReactionDetail": "React with 👀 when the bot starts handling a message.",
       "notifyCouldNotFinish": "Couldn’t finish",
       "notifyCouldNotFinishDescription": "An automation run or worker fails.",
       "notifications": "Notifications",

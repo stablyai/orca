@@ -144,7 +144,7 @@ export function MobileBotSettingsRoot(props: {
     <SwitchRow
       label={label}
       detail={detail}
-      value={bot.notifications[key]}
+      value={bot.notifications[key] ?? true}
       disabled={props.locked}
       onChange={(on) => props.setNotification(key, on)}
     />
@@ -224,6 +224,15 @@ export function MobileBotSettingsRoot(props: {
         {/* Its own group after Access, as on the desktop. */}
         {sharing.length > 0 ? <Section>{sharing}</Section> : null}
         <Section title={t('bots.settings.notifications', 'Notifications')}>
+          {(bot.telegramBots?.length ?? 0) > 0 &&
+            notification(
+              'telegramPickupReaction',
+              t('bots.settings.telegramPickupReaction', 'Telegram pickup reaction'),
+              t(
+                'bots.settings.telegramPickupReactionDetail',
+                'React with 👀 when the bot starts handling a message.'
+              )
+            )}
           {notification(
             'needsPermission',
             t('bots.settings.needsPermission', 'Needs permission'),
