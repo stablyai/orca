@@ -57,7 +57,7 @@ function evaluateOptions(
     hostAccess: (extensionId) =>
       runtime.extensions
         .get(extensionId)
-        ?.hostAccess.access(info.url, info.initiator, info.tabId, info.type) ?? 'denied'
+        ?.hostAccess.access(info.url, info.initiator, info.tabId, info.type, true) ?? 'denied'
   }
 }
 
@@ -160,7 +160,7 @@ function discardUnauthorizedActions(
   ])) {
     const entry = runtime.extensions.get(extensionId)
     const hasHostAccess =
-      entry?.hostAccess.access(info.url, info.initiator, info.tabId, info.type) === 'allowed'
+      entry?.hostAccess.access(info.url, info.initiator, info.tabId, info.type, true) === 'allowed'
     allowed.set(extensionId, hasHostAccess)
     if (
       !entry ||
