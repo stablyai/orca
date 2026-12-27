@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MobileSessionGroups } from '../mobile-session-groups'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import { pendingSelectionTabId } from './pending-session-selection'
@@ -13,20 +13,27 @@ type ItemReturn = {
 }
 type ItemChat = { id: string; sessionId: string }
 
-/** Back from an item's chat reopens the item. Moving to any other tab ends every step. */
+const outlivesDock = ({ item }: { item: ItemReturn | null }): boolean => !item || item.only
+
+/** Back from an item's chat reopens the item; from a chat opened in another chat, it shows that one.
+ *  Moving to any other tab ends every step. */
 export function useItemChatReturn(
   scope: Pick<MobileSessionGroups, 'tabState' | 'selection' | 'tabSwitching'>,
   /** The chat whose file covers it; Back closes that file first. */
   fileChat: MobileSessionTab | null
 ) {
-  const { activeSessionTabId, activeSessionTabIdRef, tabSwitchSeqRef } = scope.tabState
+  const { sessionTabs, activeSessionTabId, activeSessionTabIdRef, tabSwitchSeqRef } = scope.tabState
   const { activeSessionTab, pendingSelectionRef } = scope.selection
   const [steps, setSteps] = useState<
-    readonly (ItemReturn & { fromTabId: string | null; chat: ItemChat })[]
+    readonly { item: ItemReturn | null; fromTabId: string | null; chat: ItemChat }[]
   >([])
   // The tab switches counted when the newest step's chat last showed, and whether it has gone.
   const seen = useRef({ switches: 0, away: false })
   const step = steps.at(-1)
+  const from = useMemo(
+    () => (step ? sessionTabs.find((tab) => tab.id === step.fromTabId) : undefined),
+    [sessionTabs, step]
+  )
   const shown = fileChat ?? activeSessionTab
   const onChat = shown
     ? shown.type === 'agent-session' && shown.sessionId === step?.chat.sessionId
@@ -34,7 +41,9 @@ export function useItemChatReturn(
       step?.chat.id === activeSessionTabId &&
       step?.chat.id === pendingSelectionTabId(pendingSelectionRef.current)
   const moved = tabSwitchSeqRef.current !== seen.current.switches
-  const canReturnToItem = step !== undefined && onChat && !(moved && seen.current.away)
+  // With no item to reopen, only an earlier tab still there gives Back something to do.
+  const leads = step !== undefined && (step.item !== null || from !== undefined)
+  const canReturnToItem = leads && onChat && !(moved && seen.current.away)
   if (step && moved && !canReturnToItem) {
     setSteps([])
   }
@@ -52,26 +61,35 @@ export function useItemChatReturn(
       return
     }
     setSteps(steps.slice(0, -1))
-    const from = scope.tabState.sessionTabs.find((tab) => tab.id === step.fromTabId)
+    // Drops any chat still opening, so it can't land behind what Back shows.
+    tabSwitchSeqRef.current += 1
     if (from && from.id !== activeSessionTabId) {
       // Refused, the chat being left stays; under Items that settles once the session shows again.
       scope.tabSwitching.switchSessionTab(from, { fallbackTabId: step.chat.id })
     }
-    step.reopen()
+    step.item?.reopen()
   }
+  /** Called as `chat` is about to show; one still opening, or refused, leaves no step. `item` is
+   *  null for a chat opened from another chat. */
+  const rememberItemChat = useCallback(
+    (chat: ItemChat, item: ItemReturn | null) => {
+      const fromTabId = activeSessionTabIdRef.current
+      if (!item && chat.id === fromTabId) {
+        return
+      }
+      seen.current = { switches: tabSwitchSeqRef.current, away: false }
+      setSteps((held) => [...held, { item, fromTabId, chat }].slice(-MAX_STEPS))
+    },
+    [activeSessionTabIdRef, tabSwitchSeqRef]
+  )
   return {
     canReturnToItem,
     /** Only a chat on screen may hold native Back: a blank one that froze would have no way out. */
     holdsBack: canReturnToItem && shown !== null,
     returnToItem,
-    /** Called as `chat` is about to show; one still opening, or refused, leaves no step. */
-    rememberItemChat: (chat: ItemChat, item: ItemReturn) => {
-      const fromTabId = activeSessionTabIdRef.current
-      seen.current = { switches: tabSwitchSeqRef.current, away: false }
-      setSteps((held) => [...held, { ...item, fromTabId, chat }].slice(-MAX_STEPS))
-    },
-    /** Items now shows beside its chats, so only a full-page item is still behind one. */
+    rememberItemChat,
+    /** Items now shows beside its chats, so of the items only a full-page one is still behind one. */
     endDockedItemChats: () =>
-      setSteps((held) => (held.every(({ only }) => only) ? held : held.filter(({ only }) => only)))
+      setSteps((held) => (held.every(outlivesDock) ? held : held.filter(outlivesDock)))
   }
 }
