@@ -34,11 +34,6 @@ export function pooledProviderRelayChat(chatKey: string): PooledProviderRelayCha
   return pooled.get(chatKey)
 }
 
-/** Quit waits only when a chat here can be handed off (scanned once, at quit). */
-export function pooledProviderRelayChatsPresent(): boolean {
-  return quitWork.size > 0 || [...pooled.values()].some((chat) => chat.keepable())
-}
-
 /** Runs once quit begins, before chats are evicted. */
 export const onProviderRelayQuit = quitListeners.subscribe
 

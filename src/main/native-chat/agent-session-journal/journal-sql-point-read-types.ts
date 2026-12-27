@@ -111,7 +111,7 @@ export type JournalSqlPointRead = {
     | { kind: 'status-indicators'; input: JournalStatusIndicatorRead }
     | { kind: 'status-state'; currentFence?: number | null }
     | { kind: 'terminal-usage-limit-status'; turnItemId: string }
-    | { kind: 'usage-limit-cut' }
+    | { kind: 'usage-limit-cut'; switchingFrom?: string }
     | { kind: 'usage-limit-sweep-cut' }
     | { kind: 'usage-limit-cut-bounded'; maxRows: number }
     | { kind: 'orca-stop-cut' }

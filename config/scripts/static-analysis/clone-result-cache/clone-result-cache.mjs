@@ -12,7 +12,7 @@ const MAX_FILES = 4
 const MAX_BYTES = 64 * 1024 * 1024
 
 /** The clone's shared cache directory, or null when it must not be used. */
-function sharedDirectory(root, name, disableVariable) {
+export function sharedCacheDirectory(root, name, disableVariable) {
   if (process.env.CI || process.env[disableVariable] === '0') {
     return null
   }
@@ -83,7 +83,7 @@ export function openCloneResultCache(root, { name, disableVariable, signature, m
   let loadedStamp = null
   let entries = new Map()
   try {
-    const directory = sharedDirectory(root, name, disableVariable)
+    const directory = sharedCacheDirectory(root, name, disableVariable)
     if (directory) {
       file = path.join(directory, `${signature()}.json`)
       loadedStamp = fileStamp(file)

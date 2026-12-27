@@ -116,8 +116,9 @@ export async function sendToReusableSession(
       const handle = runOwnHandle(runtime, previous)
       const liveWorktreeId = handle ? runtime.getTerminalWorktreeIdForHandle(handle) : null
       const liveHostId = handle
-        ? runtime.getPtyExecutionHostMetadata(runtime.getTerminalPtyIdForHandle(handle))
-            .executionHostId
+        ? runtime.parts.launches.getPtyExecutionHostMetadata(
+            runtime.getTerminalPtyIdForHandle(handle)
+          ).executionHostId
         : undefined
       return handle && liveWorktreeId === worktreeId && liveHostId === physicalHostId
         ? { handle, previous }
