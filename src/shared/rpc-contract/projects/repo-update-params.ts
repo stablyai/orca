@@ -111,3 +111,17 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
     })
   })
 }
+
+/** JSON drops undefined, so a host would read a cleared worktree location ("Use global") or base
+ * branch ("Use primary") as no change; send null for either. */
+export function repoUpdateForRuntimeRpc(updates: object): Record<string, unknown> {
+  return {
+    ...updates,
+    ...('worktreeBasePath' in updates && updates.worktreeBasePath === undefined
+      ? { worktreeBasePath: null }
+      : {}),
+    ...('worktreeBaseRef' in updates && updates.worktreeBaseRef === undefined
+      ? { worktreeBaseRef: null }
+      : {})
+  }
+}

@@ -174,6 +174,7 @@ async function gitExecFileAsyncUnlocked(
           admissionTier: options.admissionTier,
           spawnOnWorkerThread: options.spawnOnWorkerThread,
           ...(options.canStart && { canStart: options.canStart }),
+          ...(options.canDispatch && { canDispatch: options.canDispatch }),
           onChildTerminated: reportTerminated,
           onWorkerLost: () => {
             workerLost = true
@@ -274,7 +275,7 @@ async function gitExecFileAsyncUnlocked(
 export function gitExecFileAsync(args: string[], callerOptions: GitExecOptions) {
   const options = routeLocalGitOptions(callerOptions)
   try {
-    // Before the fetch-head lock reads the git dir over 9P, which could boot the distro (E9).
+    // Before the fetch-head lock reads the git dir over 9P, which could boot the distro.
     assertWslBridgePathOnline(options.cwd)
   } catch (error) {
     return Promise.reject(error)
@@ -289,7 +290,7 @@ export function gitExecFileAsync(args: string[], callerOptions: GitExecOptions) 
       command.needsLock
         ? runWithGitFetchHeadLock(
             command.cwd,
-            options.signal,
+            options.admissionSignal ?? options.signal,
             () => gitExecFileAsyncUnlocked(args, options, terminationState),
             command.gitDir,
             process.platform === 'win32' ? () => terminationState.current : undefined

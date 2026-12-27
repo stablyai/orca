@@ -1,20 +1,28 @@
 // Sends a turn's final answer: a card, text when Lark refuses the card, or a preview plus reply.md.
+import { botLarkServiceName } from '../../shared/bot-types'
 import { larkActionUuid } from './lark-action-refs'
+import { withoutInlineCode } from './lark-answer-markdown'
 import {
   deliverLarkCard,
   deliverLarkMessage,
   isLarkCardContentRefusal,
+  isLarkTextRefusal,
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
-import { prepareAnswerDelivery, type LarkCard2 } from './lark-cards'
+import { fillLarkWords, larkCardText } from './lark-card-words'
+import { buildNoteCard, prepareAnswerDelivery, type LarkCard2 } from './lark-cards'
 import type { LarkMentionText } from './lark-mentions'
 import type { LarkRestClient } from './lark-rest-client'
 
-/** Delivers a final answer card (or >24KB summary + reply.md); throws on failure so the outbox retries. */
+/**
+ * Delivers a final answer card (or >24KB summary + reply.md); throws on failure so the outbox retries.
+ * Words Lark refuses go once more without inline code, then a line says so. A refused id is unused, so
+ * all forms share `options.uuid`: for the hour Lark remembers it, a retry or restart shows only one.
+ */
 export async function deliverLarkAnswer(
   client: LarkRestClient,
   target: LarkDeliveryTarget,
-  answer: LarkMentionText & { footerText?: string },
+  answer: LarkMentionText & { tookMs?: number; botName?: string },
   options: {
     replyInThreadDisabled: Set<string>
     uuid?: string
@@ -22,47 +30,65 @@ export async function deliverLarkAnswer(
     statusCardMessageId?: string
   }
 ): Promise<string | undefined> {
-  const delivery = await prepareAnswerDelivery(answer)
-  const sendCard = async (card: LarkCard2, opts = options) => {
-    try {
-      return await deliverLarkCard(client, target, card, opts)
-    } catch (error) {
-      if (!isLarkCardContentRefusal(error)) {
-        throw error
-      }
-      console.warn('[lark-bridge] card refused; sending the reply as text', {
-        appId: target.appId,
-        error
-      })
-      const text = delivery.mode === 'card' ? answer.message : 'Full response attached as reply.md.'
-      // Its own id: Lark wants a new one for new content, and a retry must not post twice.
-      const uuid = larkActionUuid(opts.uuid, 'text')
-      const sent = await deliverLarkMessage(client, target, 'text', { text }, { ...opts, uuid })
-      return sent.messageId || undefined
-    }
-  }
-  if (delivery.mode === 'card') {
-    return sendCard(delivery.card)
-  }
-  const uploaded = await client.uploadFile({
-    fileName: delivery.fileName,
-    fileType: 'stream',
-    bytes: delivery.fileBytes
-  })
-  if (!uploaded.fileKey) {
-    throw new Error('Lark file upload returned no file key')
-  }
+  const textOptions = { ...options, handlesTextRefusal: true }
   const partOptions = (part: 'card' | 'file') => ({
     ...options,
     uuid: options.uuid ? `${options.uuid}:${part}` : undefined
   })
-  const cardMessageId = await sendCard(delivery.summaryCard, partOptions('card'))
-  await deliverLarkMessage(
-    client,
-    target,
-    'file',
-    { file_key: uploaded.fileKey },
-    partOptions('file')
-  )
-  return cardMessageId
+  const sendWords = async (words: typeof answer) => {
+    const delivery = await prepareAnswerDelivery(words)
+    const sendCard = async (card: LarkCard2, opts = textOptions) => {
+      try {
+        return await deliverLarkCard(client, target, card, opts)
+      } catch (error) {
+        if (!isLarkCardContentRefusal(error)) {
+          throw error
+        }
+        console.warn('[lark-bridge] card refused; sending the reply as text', {
+          appId: target.appId,
+          error
+        })
+        const text =
+          delivery.mode === 'card' ? words.message : 'Full response attached as reply.md.'
+        // Its own id: Lark wants a new one for new content, and a retry must not post twice.
+        const uuid = larkActionUuid(opts.uuid, 'text')
+        const sent = await deliverLarkMessage(client, target, 'text', { text }, { ...opts, uuid })
+        return sent.messageId || undefined
+      }
+    }
+    if (delivery.mode === 'card') {
+      return { messageId: await sendCard(delivery.card) }
+    }
+    const { fileKey } = await client.uploadFile({
+      fileName: delivery.fileName,
+      fileType: 'stream',
+      bytes: delivery.fileBytes
+    })
+    if (!fileKey) {
+      throw new Error('Lark file upload returned no file key')
+    }
+    const cardOptions = { ...textOptions, ...partOptions('card') }
+    return { messageId: await sendCard(delivery.summaryCard, cardOptions), fileKey }
+  }
+  const orRefused = (error: unknown): null => {
+    if (!isLarkTextRefusal(error)) {
+      throw error
+    }
+    return null
+  }
+  let sent = await sendWords(answer).catch(orRefused)
+  const quoted = sent ? null : await withoutInlineCode(answer)
+  if (quoted) {
+    sent = await sendWords({ ...answer, ...quoted }).catch(orRefused)
+  }
+  if (!sent) {
+    const app = botLarkServiceName(client)
+    const line = larkCardText((words) => fillLarkWords(words.refusedAnswer, { app }))
+    const lineOptions = { ...textOptions, updateStatusCard: undefined }
+    await deliverLarkCard(client, target, buildNoteCard(line), lineOptions)
+  } else if (sent.fileKey) {
+    const content = { file_key: sent.fileKey }
+    await deliverLarkMessage(client, target, 'file', content, partOptions('file'))
+  }
+  return sent?.messageId
 }

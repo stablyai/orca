@@ -68,7 +68,9 @@ type AgentLaunchSettings = Partial<
   >
 >
 
-function launchKeys(settings: AgentLaunchSettings): Map<string, string> {
+function launchKeys(
+  settings: AgentLaunchSettings & { agentDefaultArgs?: Partial<Record<string, string>> }
+): Map<string, string> {
   const commands = new Map<string, string | undefined>(
     Object.entries(settings.agentCmdOverrides ?? {})
   )

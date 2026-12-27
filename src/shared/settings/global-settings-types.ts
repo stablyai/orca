@@ -320,15 +320,15 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalScopeHistoryByWorktree: boolean
   /** Kill switch for hidden terminal view parking: unmount long-hidden panes while a pane-less watcher keeps PTY side effects alive. */
   terminalHiddenViewParking?: boolean
-  /** Kill switch for SSH terminal parking (C1): SSH panes park like local ones; reveal restores from main's headless model, falling back to relay replay. */
+  /** Kill switch for SSH terminal parking: SSH panes park like local ones; reveal restores from main's headless model, falling back to relay replay. */
   terminalSshViewParking?: boolean
-  /** Kill switch for the hidden-worktree retention budget (C1): force-parks the least-recently-hidden un-parkable worktrees beyond a count budget or TTL. */
+  /** Kill switch for the hidden-worktree retention budget: force-parks the least-recently-hidden un-parkable worktrees beyond a count budget or TTL. */
   terminalHiddenWorktreeRetentionBudget?: boolean
   /** Kill switch for main-process PTY side-effect authority; on (default) = title/bell/agent facts via pty:sideEffect channel, not renderer byte parsing. */
   terminalMainSideEffectAuthority?: boolean
-  /** Kill switch for main's hidden-delivery gate (Phase 4): drops PTY bytes to hidden views after model ingestion; requires terminalMainSideEffectAuthority. */
+  /** Kill switch for main's hidden-delivery gate: drops PTY bytes to hidden views after model ingestion; requires terminalMainSideEffectAuthority. */
   terminalHiddenDeliveryGate?: boolean
-  /** Kill switch for main's model query responder (Phase 5); active only when both Phase-4 gates are also on. */
+  /** Kill switch for main's model query responder; active only when terminalMainSideEffectAuthority and terminalHiddenDeliveryGate are also on. */
   terminalModelQueryAuthority?: boolean
   /** Kill switch for hidden-output tail replay on reveal; active only when terminalHiddenDeliveryGate is also on. */
   terminalHiddenOutputTailReplay?: boolean
@@ -412,8 +412,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   confirmClosePinnedTab: boolean
   /** Why: preview tabs reuse one slot per group, so browsing replaces the open file; off makes every open its own tab. Defaults on. */
   editorPreviewTabsEnabled: boolean
-  /** macOS Option: auto uses keyboard layout (US → Meta, others compose); false composes; true sends Meta on both keys; left/right select one.
-   * See docs/terminal-option-key-layout-aware-default.md. */
+  /** macOS Option: auto uses keyboard layout (US → Meta, others compose); false composes; true sends Meta on both keys; left/right select one. */
   terminalMacOptionAsAlt: 'auto' | 'true' | 'false' | 'left' | 'right'
   /** First upgrade resets ambiguous old true defaults to auto, restoring non-US input; guarded so later choices persist. */
   terminalMacOptionAsAltMigrated: boolean
@@ -426,7 +425,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   mobileEmulatorDefaultDeviceUdid?: string | null
   /** Explicit Android SDK root for when auto-discovery (ANDROID_HOME / default path) fails; null (default) auto-discovers. */
   androidSdkPath?: string | null
-  /** Phone-fit PTY restore delay after the last mobile subscriber: null holds indefinitely; finite values clamp to 5s–60min. See docs/mobile-fit-hold.md. */
+  /** Phone-fit PTY restore delay after the last mobile subscriber: null holds indefinitely; finite values clamp to 5s–60min. */
   mobileAutoRestoreFitMs: number | null
   /** New QR pairing: absent/automatic allows Relay + local; local-only restricts to same network. */
   mobilePairingConnectionMode?: 'automatic' | 'local-only'

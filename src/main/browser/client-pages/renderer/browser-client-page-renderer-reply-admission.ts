@@ -62,6 +62,10 @@ export function rendererReplyMatchesRequest(
   )
 }
 
+export function rendererReplyFailure(reply: RendererReply, code: string): Error {
+  return new Error(reply.type === 'failed' ? reply.errorCode : code)
+}
+
 export function clearPendingEntry<
   T extends {
     request: { requestId: string }

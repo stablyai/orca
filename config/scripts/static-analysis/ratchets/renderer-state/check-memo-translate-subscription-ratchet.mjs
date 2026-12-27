@@ -1,19 +1,16 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { readTrackedSources, runEntryRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  readTrackedSources,
+  runStrictCheck,
+  stripComments
+} from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 // memo() blocks the parent re-render a language switch relies on, so a memoized component in a
 // translating file must subscribe itself or its labels stay in the previous language.
 
-const BASELINE_PATH = 'config/memo-translate-subscription-baseline.txt'
 const SCAN_ROOT = 'src/renderer/src'
-const HEADER = [
-  '# Memoized components (<file>#<component>) in files that call translate() but that do not',
-  '# subscribe to UI language changes. Each entry needs a note saying why it renders no',
-  '# translated text. Prune after a fix: pnpm check:memo-translate-subscription-ratchet --prune'
-]
 
-const COMMENT = /\/\*[\s\S]*?\*\/|(?<![:'"`\\])\/\/.*$/gm
 const TRANSLATE_CALL = /\btranslate\(/
 const SUBSCRIPTION_CALL = /\b(?:useUiLanguageRevision|useTranslation|useTranslate|useIntlLocale)\(/
 const MEMO_CALL = /\b(?:React\.)?memo\(\s*(?:function\s+([\w$]+)|([\w$]+)\s*[,)])/g
@@ -38,7 +35,7 @@ export function isScannedPath(rel) {
 
 /** Memoized in-file components lacking a language subscription, when the file translates. */
 export function findUnsubscribedMemoComponents(sourceText) {
-  const code = sourceText.replace(COMMENT, ' ')
+  const code = stripComments(sourceText)
   if (!TRANSLATE_CALL.test(code)) {
     return []
   }
@@ -70,23 +67,19 @@ export function collectUnsubscribedMemoComponents(root = process.cwd()) {
   return entries.sort()
 }
 
-export function main(root = process.cwd(), arg = undefined) {
-  return runEntryRatchet(
-    {
-      name: 'memo-translate-subscription',
-      baselinePath: BASELINE_PATH,
-      header: HEADER,
-      collect: collectUnsubscribedMemoComponents,
-      fix: [
-        'Call useUiLanguageRevision() from @/i18n/use-ui-language-revision in the memoized',
-        'component (and add its value to useMemo deps that build translated values).'
-      ]
-    },
-    root,
-    arg
-  )
+export function main(root = process.cwd()) {
+  return runStrictCheck({
+    name: 'memo-translate-subscription',
+    violations: collectUnsubscribedMemoComponents(root).map(
+      (entry) => `${entry}: memoized in a translating file, but not subscribed to language changes`
+    ),
+    fix: [
+      'Call useUiLanguageRevision() from @/i18n/use-ui-language-revision in the memoized',
+      'component (and add its value to useMemo deps that build translated values).'
+    ]
+  })
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exit(main(process.cwd(), process.argv[2]))
+  process.exit(main())
 }

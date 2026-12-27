@@ -1,11 +1,10 @@
 import { webContents } from 'electron'
-import '../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import { parseChromeExtensionUrl } from '../../../../shared/browser/extensions/browser-extension-url'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { closeBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-close'
 import { createBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-create'
-import { waitForTabRegistration } from '../../../ipc/browser/browser-tab-registration-wait'
+import { waitForTabRegistration } from '../../guest-lifecycle/browser-tab-registration-wait'
 import { BrowserExtensionApiError } from '../api-runtime/browser-extension-namespace-registry'
 import {
   getBrowserExtensionProfile,

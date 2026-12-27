@@ -1,5 +1,7 @@
 // *Go to line*: the flagged file of a bot's home, opened in its home workspace at that line.
 import { openBotHome } from '@/lib/bot-catalog'
+import { botTarget } from '@/lib/bot-hosts'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
 import { openLinkedFileInEditor } from '@/components/terminal-pane/links/files/terminal-file-link-editor-open'
 import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
@@ -25,7 +27,7 @@ export function openBotHomeFileAtLine(bot: Bot, homePath: string, line: number):
         filePath: resolveRuntimePath(folderPath, homePath),
         relativePath: homePath,
         worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
-        runtimeEnvironmentId: null
+        runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot))
       },
       null,
       { line, column: 1 },

@@ -1,4 +1,4 @@
-import { DEFAULT_BOT_SIDEBAR_VIEW } from '../bots/bot-sidebar-view'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '../bots/sidebar/bot-sidebar-view'
 import { persistedUIValuesEqual } from '../collections/persisted-ui-equality'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
 import { DEFAULT_HIDE_SLEEPING_WORKSPACES } from '../workspace-view/sleeping-workspace-visibility'
@@ -7,7 +7,6 @@ import { parseWindowChromeUIState } from './window-chrome-ui-state-parse'
 export {
   MAX_LEFT_SIDEBAR_WIDTH,
   MAX_RIGHT_SIDEBAR_WIDTH,
-  MIN_SIDEBAR_WIDTH,
   clampSidebarWidth,
   parseRightSidebarExplorerView,
   parseRightSidebarTab,

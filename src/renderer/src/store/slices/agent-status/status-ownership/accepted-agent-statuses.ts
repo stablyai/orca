@@ -1,6 +1,7 @@
 import { AgentStatusProjection } from '../projection/agent-status-projection'
 import type { AgentStatusChange } from '../contracts/agent-status-contract'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import { isDeliveryOnlyStatusChange } from './delivery-only-status-change'
 import {
   AcceptedAgentStatusSessionTabIndex,
   collectSessionRevisionChanges
@@ -20,6 +21,8 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   titleRevision = 0
   /** Like titleRevision, but over every agent's session identity (the saved terminal names read it). */
   sessionRevision = 0
+  /** Holds still while writes move only delivery clocks, so views that never show those can skip them. */
+  contentRevision = 0
   private sessionTabCursor: number
   private pending: Map<string, AgentStatusEntry | null> | null = null
   private operations: AgentStatusReplacement[] = []
@@ -67,6 +70,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       : new AcceptedAgentStatuses(this.rows, this.projection, this.sessionTabIndex)
     draft.titleRevision = this.titleRevision
     draft.sessionRevision = this.sessionRevision
+    draft.contentRevision = this.contentRevision
     draft.sessionTabCursor = this.sessionTabCursor
     draft.pending ??= new Map()
     for (const [key, value] of replacements) {
@@ -95,6 +99,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       : new AcceptedAgentStatuses(this.rows, this.projection, this.sessionTabIndex)
     draft.titleRevision = this.titleRevision
     draft.sessionRevision = this.sessionRevision
+    draft.contentRevision = this.contentRevision
     draft.sessionTabCursor = this.sessionTabCursor
     draft.pending ??= new Map()
     draft.refreshes = keys
@@ -206,7 +211,14 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
     const titleRevision = this.titleRevision + Number(revisionDelta.titleChanged)
     const sessionRevision = this.sessionRevision + Number(revisionDelta.sessionChanged)
     const changedSessionTabs = revisionDelta.changedTabs
+    const now = Date.now()
+    const contentChanged =
+      this.moved.size > 0 ||
+      this.refreshes.length > 0 ||
+      changes.some(({ previous, current }) => !isDeliveryOnlyStatusChange(previous, current, now))
+    const contentRevision = this.contentRevision + Number(contentChanged)
     return () => {
+      this.contentRevision = contentRevision
       this.titleRevision = titleRevision
       this.sessionRevision = sessionRevision
       for (const [key, value] of this.operations) {
@@ -236,6 +248,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
     const captured = new AcceptedAgentStatuses(new Map(this), this.projection.capture())
     captured.titleRevision = this.titleRevision
     captured.sessionRevision = this.sessionRevision
+    captured.contentRevision = this.contentRevision
     return captured
   }
 

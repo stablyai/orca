@@ -18,6 +18,7 @@ type WorkspaceKanbanDrawerHeaderProps = {
   onQueryChange: (query: string) => void
   onClearQuery: () => void
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
+  hostManagedStatuses: readonly WorkspaceStatusDefinition[]
   syncTaskStatusFromWorkspaceBoard: boolean
   onSyncTaskStatusFromWorkspaceBoardChange: (enabled: boolean) => void
   onRenameStatus: (statusId: string, label: string) => void
@@ -40,6 +41,7 @@ export default function WorkspaceKanbanDrawerHeader({
   onQueryChange,
   onClearQuery,
   workspaceStatuses,
+  hostManagedStatuses,
   syncTaskStatusFromWorkspaceBoard,
   onSyncTaskStatusFromWorkspaceBoardChange,
   onRenameStatus,
@@ -102,6 +104,7 @@ export default function WorkspaceKanbanDrawerHeader({
         />
         <WorkspaceKanbanSettingsMenu
           workspaceStatuses={workspaceStatuses}
+          hostManagedStatuses={hostManagedStatuses}
           syncTaskStatusFromWorkspaceBoard={syncTaskStatusFromWorkspaceBoard}
           onSyncTaskStatusFromWorkspaceBoardChange={onSyncTaskStatusFromWorkspaceBoardChange}
           onRenameStatus={onRenameStatus}

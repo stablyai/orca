@@ -1,7 +1,8 @@
+import { use } from 'react'
 import {
+  NativeChatFindQueryContext,
   nativeChatFindExcerpt,
-  nativeChatFindHits,
-  useNativeChatFindQuery
+  nativeChatFindHits
 } from './native-chat-find-query'
 
 /** What a command's row shows uncut because Find's text is in it: the row's own words, else the
@@ -10,8 +11,12 @@ export function useNativeChatCommandFind(
   words: string | null,
   command: string | null
 ): string | null {
-  const query = useNativeChatFindQuery()
-  if (query === '' || command === null) {
+  if (command === null) {
+    return null
+  }
+  // use() may follow a return, so rows without a command skip renders as the search text changes.
+  const query = use(NativeChatFindQueryContext)
+  if (query === '') {
     return null
   }
   return words !== null && nativeChatFindHits(words, query)

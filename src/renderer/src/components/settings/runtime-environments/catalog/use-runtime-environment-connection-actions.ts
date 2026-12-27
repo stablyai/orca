@@ -191,12 +191,11 @@ export function useRuntimeEnvironmentConnectionActions({
       return false
     } catch (error) {
       const message =
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.switchFailed',
-              'Failed to switch servers.'
-            )
+        readIpcErrorDetail(error) ??
+        t(
+          'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.switchFailed',
+          'Failed to switch servers.'
+        )
       if (mountedRef.current) {
         setSwitchError(message)
         toast.error(message)

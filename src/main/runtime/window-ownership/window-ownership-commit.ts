@@ -3,7 +3,6 @@ import {
   type MainHeldPtyInputSegment
 } from '../../ipc/pty/delivery/pty-window-holder-bridge'
 import type { WindowClaimMutationResult } from '../../../shared/window-ownership/window-claim-mutations'
-import { collectMovedBotClaims } from '../../../shared/ui-chrome/bot-fold-carryover'
 import {
   MAIN_WINDOW_KEY,
   cloneWindowClaim,
@@ -12,12 +11,15 @@ import {
   type WindowOwnershipView,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import type {
-  WorkspaceOwnerChange,
-  WorkspaceOwnerDiff,
-  WorkspaceOwnerTransferBatch
+import {
+  transferBatchesOf,
+  type WorkspaceOwnerChange,
+  type WorkspaceOwnerDiff
 } from '../../../shared/window-ownership/window-owner-resolution'
-import type { TransferReason } from '../../../shared/window-ownership/window-ownership-contracts'
+import type {
+  ClaimRefusalCode,
+  TransferReason
+} from '../../../shared/window-ownership/window-ownership-contracts'
 import { sendOwnershipMovedNotices } from './window-ownership-commit-notices'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
@@ -39,31 +41,7 @@ export type CommitMutationFn = (
   currentWindows: readonly WindowClaims[]
 ) => WindowClaimMutationResult
 
-function buildTransferBatches(
-  changes: readonly WorkspaceOwnerChange[]
-): WorkspaceOwnerTransferBatch[] {
-  const byEdge = new Map<string, { from: string; to: string; workspaces: WorkspaceIdentity[] }>()
-  for (const change of changes) {
-    const edgeKey = `${change.fromWindowKey}\0${change.toWindowKey}`
-    const existing = byEdge.get(edgeKey)
-    if (existing) {
-      existing.workspaces.push(change.workspace)
-    } else {
-      byEdge.set(edgeKey, {
-        from: change.fromWindowKey,
-        to: change.toWindowKey,
-        workspaces: [change.workspace]
-      })
-    }
-  }
-  return [...byEdge.values()].map((edge) => ({
-    fromWindowKey: edge.from,
-    toWindowKey: edge.to,
-    workspaces: edge.workspaces
-  }))
-}
-
-/** Flush held input to each PTY's current owner so aborted or skipped transfers never drop keys (F5). */
+/** Flush held input to each PTY's current owner so aborted or skipped transfers never drop keys. */
 export function deliverHeldInputToCurrentOwners(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts,
@@ -94,7 +72,7 @@ export function deliverHeldInputToCurrentOwners(
 
 export type CommitOwnershipTransferResult =
   | { readonly ok: true; readonly appliedChanges: readonly WorkspaceOwnerChange[] }
-  | { readonly ok: false; readonly code: 'target_failed' | 'commit_failed' }
+  | { readonly ok: false; readonly code: ClaimRefusalCode }
   | {
       readonly ok: false
       readonly code: 'needs_quiesce'
@@ -102,13 +80,18 @@ export type CommitOwnershipTransferResult =
     }
 
 /**
- * Step 3 (§4.3): re-applies `mutate` against the live claims table and commits in one synchronous
- * turn with zero awaits, so overlapping transfers cannot overwrite one another (F1).
+ * Step 3: re-applies `mutate` against the live claims table and commits in one synchronous
+ * turn with zero awaits, so overlapping transfers cannot overwrite one another.
  */
 export function commitOwnershipTransferSync(params: {
   readonly state: WindowOwnershipState
   readonly ports: WindowOwnershipPorts
   readonly mutate: CommitMutationFn
+  /** Revalidate source, target, and whole selection synchronously before mutating state. */
+  readonly validateCommit?: (
+    mutation: WindowClaimMutationResult,
+    plan: ReturnType<WindowOwnershipState['planMutation']>
+  ) => ClaimRefusalCode | null
   readonly heldInputByPty: ReadonlyMap<string, readonly MainHeldPtyInputSegment[]>
   readonly deliveredHeldPtys?: Set<string>
   readonly reason: TransferReason
@@ -119,8 +102,7 @@ export function commitOwnershipTransferSync(params: {
   readonly skipCloseWindows?: boolean
   readonly quiescedWorkspacesBySource?: ReadonlyMap<string, ReadonlySet<WorkspaceIdentity>>
   readonly skipQuiesceForWindows?: ReadonlySet<string>
-  readonly allowReQuiesce?: boolean
-  /** Set when running inside a layout write (§6.1): that write publishes the frame. */
+  /** Set when running inside a layout write: that write publishes the frame. */
   readonly insideLayoutWrite?: boolean
   /** Re-resolve holders of these workspaces even when no claim changed (a layout command moved tabs across owners). */
   readonly forceHolderSync?: readonly WorkspaceIdentity[]
@@ -130,23 +112,40 @@ export function commitOwnershipTransferSync(params: {
   if (
     params.requiredLiveTargetWindowKey &&
     params.requiredLiveTargetWindowKey !== MAIN_WINDOW_KEY &&
-    !ports.windows.isLive(params.requiredLiveTargetWindowKey)
+    (!ports.windows.isLive(params.requiredLiveTargetWindowKey) ||
+      state.closingWindows.has(params.requiredLiveTargetWindowKey))
   ) {
     deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
     return { ok: false, code: 'target_failed' }
   }
 
-  // Re-compute next claims and diff synchronously against the live table (F1).
+  // Re-compute next claims and diff synchronously against the live table.
   const mutation = params.mutate(state.currentWindowClaims())
   const plan = state.planMutation(ports, mutation.windows)
-  // Per-batch live check (F1/F2): skip changes targeting not-yet-open or closing windows instead of failing unrelated batches.
+  const commitRefusal = params.validateCommit?.(mutation, plan)
+  if (commitRefusal) {
+    deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
+    return { ok: false, code: commitRefusal }
+  }
+  // Per-batch live check: skip changes targeting not-yet-open or closing windows instead of failing unrelated batches.
   const applicableChanges = plan.diff.changes.filter(
     (change) =>
       change.toWindowKey === MAIN_WINDOW_KEY ||
       (ports.windows.isLive(change.toWindowKey) && !state.closingWindows.has(change.toWindowKey))
   )
-  // If re-planning exposed a newly-affected live source, quiesce it before committing (R4).
-  if (params.allowReQuiesce && params.quiescedWorkspacesBySource) {
+  // Main can close while sources are saving; releasing into it then would leave nothing showing the work.
+  if (
+    params.reason === 'release' &&
+    ports.windows.openMainWindow &&
+    !state.frozenForQuit &&
+    !ports.windows.isLive(MAIN_WINDOW_KEY) &&
+    applicableChanges.some((change) => change.toWindowKey === MAIN_WINDOW_KEY)
+  ) {
+    deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
+    return { ok: false, code: 'target_failed' }
+  }
+  // If re-planning exposed a newly-affected live source, quiesce it before committing.
+  if (params.quiescedWorkspacesBySource) {
     const unquiescedChanges = applicableChanges.filter((change) => {
       if (
         params.skipQuiesceForWindows?.has(change.fromWindowKey) ||
@@ -160,7 +159,7 @@ export function commitOwnershipTransferSync(params: {
       return { ok: false, code: 'needs_quiesce', unquiescedChanges }
     }
   }
-  const applicableBatches = buildTransferBatches(applicableChanges)
+  const applicableBatches = transferBatchesOf(applicableChanges)
   const applicableDiff: WorkspaceOwnerDiff = {
     changes: applicableChanges,
     batches: applicableBatches
@@ -189,6 +188,7 @@ export function commitOwnershipTransferSync(params: {
   const prevViews = new Map(state.viewsByWindow)
   const prevWindowNumbers = new Map(state.windowNumberByKey)
   const prevParentWindows = new Map(state.parentWindowKeyByWindow)
+  const prevNesting = state.nesting
   const prevRuntimeRehydration = state.runtimeRehydration.snapshot()
 
   // 1. Update claims, index, applied owners, parent nesting, and views.
@@ -217,7 +217,7 @@ export function commitOwnershipTransferSync(params: {
   const read = state.readWorkspace
   const ptyMoves: { ptyId: string; from: string; to: string }[] = []
   for (const change of applicableChanges) {
-    // A tab window keeps its PTYs when the workspace moves (N5).
+    // A tab window keeps its PTYs when the workspace moves.
     const kept = ptysInClaimedGroups(state, read, change.workspace)
     for (const ptyId of state.ptysByWorkspace.get(change.workspace) ?? []) {
       if (!kept.has(ptyId)) {
@@ -250,6 +250,7 @@ export function commitOwnershipTransferSync(params: {
       state.viewsByWindow = prevViews
       state.windowNumberByKey = prevWindowNumbers
       state.parentWindowKeyByWindow = prevParentWindows
+      state.nesting = prevNesting
       state.runtimeRehydration.restore(prevRuntimeRehydration)
       deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
       const failureTarget = params.requiredLiveTargetWindowKey ?? to
@@ -296,18 +297,6 @@ export function commitOwnershipTransferSync(params: {
   }
   if (published.size > 0) {
     ports.layout.publishOwnerChange([...published])
-  }
-
-  // 4.5. Carry per-bot sidebar fold state before closing source windows or broadcasting ownership changes.
-  const movedBots = collectMovedBotClaims(
-    prevClaimsByWindow,
-    prevClaimByItem,
-    state.claimsByWindow,
-    state.claimByItem,
-    params.reason
-  )
-  if (movedBots.length > 0) {
-    ports.windows.onBotMovesCommitted?.(movedBots)
   }
 
   // 5. Close any windows whose primary claim dropped.

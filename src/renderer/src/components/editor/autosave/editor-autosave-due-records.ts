@@ -1,7 +1,10 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
-import { canAutoSaveOpenFile, isAutosaveSuspendedForFile } from './editor-autosave'
+import {
+  canAutoSaveOpenFile,
+  isAutosaveSuspendedForFile
+} from '@/lib/editor/autosave/editor-autosave'
 
 export type EditorAutoSaveDue = { file: OpenFile; draft: string }
 

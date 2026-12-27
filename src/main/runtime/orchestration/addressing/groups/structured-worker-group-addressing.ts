@@ -28,7 +28,9 @@ export function listAddressableStructuredWorkers(
 ): OrchestrationAddressableAgent[] {
   const seen = new Set<string>()
   return (
-    db?.listWorkerTerminalResourcesByIncarnationPrefix(STRUCTURED_WORKER_INCARNATION_PREFIX) ?? []
+    db?.terminalTransfers.listWorkerTerminalResourcesByIncarnationPrefix(
+      STRUCTURED_WORKER_INCARNATION_PREFIX
+    ) ?? []
   )
     .flatMap((row) => {
       const identity = structuredWorkerIdentityFromRow(row)

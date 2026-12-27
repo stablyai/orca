@@ -5,11 +5,14 @@ import { SlackHandOffConfirm } from './slack-hand-off-parts'
 
 export function SlackSetupProgress({
   checking,
+  adding,
   handOff,
   email,
   hostName
 }: {
   checking: boolean
+  /** The bot Orca is adding by itself. */
+  adding?: string
   handOff: boolean
   email: string | null
   hostName: string | null
@@ -20,7 +23,9 @@ export function SlackSetupProgress({
       <Loader2 className="size-4 animate-spin" />
       {checking
         ? t('bots.slack.setup.checking', 'Checking Slack…')
-        : t('bots.slack.setup.settingUp', 'Setting up your Slack app…')}
+        : adding
+          ? t('bots.slack.orca.adding', 'Adding {{name}} to Slack…', { name: adding })
+          : t('bots.slack.setup.settingUp', 'Setting up your Slack app…')}
     </p>
   )
   return handOff && email && hostName ? (

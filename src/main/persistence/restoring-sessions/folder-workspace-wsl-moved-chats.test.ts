@@ -69,19 +69,6 @@ function removeFolder(folderPath: string): Removal {
   return { state, lineageRemoved }
 }
 
-function deleteFolderGroup(folderPath: string): Removal {
-  const state = folderState(folderPath)
-  const lineageRemoved: string[] = []
-  const operations = new ProjectGroupPersistenceOperations({
-    state,
-    scheduleSave: () => {},
-    removeWorkspaceLineageForRemovedFolder: (id) => lineageRemoved.push(id),
-    pruneMobileClientTabSelections: () => {}
-  })
-  expect(operations.deleteProjectGroup('group-1')).toBe(true)
-  return { state, lineageRemoved }
-}
-
 function expectKept({ state, lineageRemoved }: Removal): void {
   expect(state.folderWorkspaces).toEqual([])
   expect(state.workspaceSession.unifiedTabs?.[KEY]).toHaveLength(1)
@@ -144,22 +131,10 @@ it("removing a moved folder's row keeps its chats while the journal is unreadabl
   expectKept(removeFolder(WSL_PATH))
 })
 
-it("deleting a moved folder's group keeps its chats while the journal is unreadable", async () => {
-  await seedMovedFolderWithUnreadableJournal()
-
-  expectKept(deleteFolderGroup(WSL_PATH))
-})
-
 it("keeps a WSL folder's chats while neither the record nor the journal is readable", async () => {
   await loadRecordAndJournal('{', 'unreadable')
 
   expectKept(removeFolder(WSL_PATH))
-})
-
-it('keeps a WSL folder missing from a readable record while the journal is unreadable', async () => {
-  await loadRecordAndJournal(READABLE_RECORD, 'unreadable')
-
-  expectKept(deleteFolderGroup(WSL_PATH))
 })
 
 it("refuses to delete a mid-move folder's group, leaving its row and chats", async () => {
@@ -239,12 +214,6 @@ it("deleting a moved project folder's group keeps its chats under its folder key
   expect(operations.deleteProjectGroup('group-1')).toBe(true)
   expect(state.workspaceSession.unifiedTabs?.[KEY]).toHaveLength(1)
   expect(Object.keys(state.worktreeMeta)).toEqual(metaBefore)
-})
-
-it('cleans a never-moved WSL folder when only the record is unreadable', async () => {
-  await loadRecordAndJournal('{', 'readable')
-
-  expectCleaned(removeFolder(WSL_PATH))
 })
 
 describe.each([

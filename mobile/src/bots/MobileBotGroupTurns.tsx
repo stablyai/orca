@@ -1,5 +1,7 @@
+import { splitBotGroupAgentSwitch } from '../../../src/shared/bots/groups/bot-group-agent-switch-line'
+import { MobileNativeChatHarnessSwitchedDivider } from '../session/native-chat/transcript/MobileNativeChatDivider'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { useMobileNativeChatVisualRenderer } from '../session/native-chat/visual/MobileNativeChatVisual'
@@ -14,7 +16,7 @@ import {
   type BotGroupMessage,
   type BotGroupTurn,
   withBotGroupTurnAnswer
-} from '../../../src/shared/bots/bot-group'
+} from '../../../src/shared/bots/groups/bot-group'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
@@ -39,12 +41,12 @@ import { nativeChatUndrawnQuietAnswers } from '../../../src/shared/native-chat/t
 import { nativeChatAutomationTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-automation-turns'
 import { nativeChatActingTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { projectStructuredAgentStartItem } from '../../../src/shared/native-chat/transcript/messages/structured-agent-start-projection'
-import { botCodedText } from '../../../src/shared/bots/bot-failure-copy'
+import { botCodedText } from '../../../src/shared/bots/core/bot-failure-copy'
 import {
   botGroupLimitTurn,
   isBotGroupLimitRow
-} from '../../../src/shared/bots/bot-group-limit-line'
-import { isQuietBotGroupWake } from '../../../src/shared/bots/bot-group-quiet-wake'
+} from '../../../src/shared/bots/groups/bot-group-limit-line'
+import { isQuietBotGroupWake } from '../../../src/shared/bots/groups/bot-group-quiet-wake'
 import type { MobileBotGroupSession } from './MobileBotGroupReader'
 import { MobileBotGroupLimitLine } from './MobileBotGroupLimitLine'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
@@ -57,21 +59,7 @@ import { useThemedStyles } from '../theme/themed-styles'
 
 const transcript = createStructuredQuestionProjection(projectStructuredAgentStartItem)
 
-export function MobileBotGroupTurn({
-  groupId,
-  threadId,
-  turn: savedTurn,
-  line,
-  detached,
-  session,
-  fontScale,
-  onStop,
-  onReply,
-  client,
-  hostKey,
-  visible = true,
-  folderId
-}: {
+type MobileBotGroupTurnProps = {
   groupId?: string
   threadId?: string
   turn: BotGroupTurn
@@ -86,19 +74,50 @@ export function MobileBotGroupTurn({
     queued: Pick<MobileBotGroupSession['queued'], 'holds'>
   }
   fontScale: number
-  onStop: () => void
-  onReply: () => void
-}) {
+  onStop: (botId: string) => void
+  onReply: (botId: string) => void
+}
+
+export const MobileBotGroupTurn = memo(function MobileBotGroupTurn({
+  turn: savedTurn,
+  session,
+  ...props
+}: MobileBotGroupTurnProps) {
   const readTurn = session?.groupTurnItems
-  const { turn, journalItems, openerKeepsTurn } = useMemo(
-    () => readBotGroupDisplayTurn(savedTurn, readTurn),
-    [savedTurn, readTurn]
-  )
+  const display = useMemo(() => readBotGroupDisplayTurn(savedTurn, readTurn), [savedTurn, readTurn])
+  const queued = session?.queued.holds(display.turn.operationId)
+  return <MobileBotGroupTurnBody {...props} {...display} queued={queued} />
+})
+
+// The journal index keeps an unchanged turn's rows stable while its session streams other replies.
+const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
+  groupId,
+  threadId,
+  turn,
+  journalItems,
+  openerKeepsTurn,
+  workingElsewhere,
+  line,
+  detached,
+  queued,
+  fontScale,
+  onStop,
+  onReply,
+  client,
+  hostKey,
+  visible = true,
+  folderId
+}: Omit<MobileBotGroupTurnProps, 'turn' | 'session'> &
+  ReturnType<typeof readBotGroupDisplayTurn> & { queued: boolean | undefined }) {
   const styles = useThemedStyles(groupStylesSheet)
   const messageStyles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const { items, expanded, toggleExpanded } = useMobileBotGroupTurnRows({
+  const {
+    items: rowItems,
+    expanded,
+    toggleExpanded
+  } = useMobileBotGroupTurnRows({
     client,
     groupId,
     threadId,
@@ -107,6 +126,7 @@ export function MobileBotGroupTurn({
     journalItems,
     visible
   })
+  const { agentSwitch, items } = useMemo(() => splitBotGroupAgentSwitch(rowItems), [rowItems])
   const canHide = Boolean(line || detached)
   const quiet = useMemo(
     () => canHide && isQuietBotGroupWake(turn, items, detached),
@@ -114,7 +134,6 @@ export function MobileBotGroupTurn({
   )
   const lifecycle = items.find((item) => item.body.kind === 'turn')?.body
   const clock = lifecycle?.kind === 'turn' ? lifecycle : null
-  const queued = session?.queued.holds(turn.operationId)
   const header = deriveMobileBotGroupTurnHeader({ turn, clock, queued, t })
   const { working, settled } = header
   const limit = botGroupLimitTurn(items)
@@ -202,10 +221,13 @@ export function MobileBotGroupTurn({
     fold.foldableTurnKeys.has(turn.operationId) ||
     ((header.hasSavedStatus || turn.revoked) && Boolean(groupId) && turn.frozenItems === undefined)
   if (quiet) {
-    return null
+    return (
+      agentSwitch && (
+        <MobileNativeChatHarnessSwitchedDivider look={agentSwitch} fontScale={fontScale} />
+      )
+    )
   }
-  // The post that opened this turn shows its end and reply.
-  if (openerKeepsTurn && !working) {
+  if (openerKeepsTurn && (!working || workingElsewhere)) {
     return line ? <MobileBotGroupPeerRequestLine message={line} fontScale={fontScale} /> : null
   }
   return (
@@ -219,6 +241,9 @@ export function MobileBotGroupTurn({
         <MobileNativeChatItemSourceContext.Provider value={itemSource}>
           <MobileNativeChatBotIdentityContext.Provider value={identity}>
             {line ? <MobileBotGroupPeerRequestLine message={line} fontScale={fontScale} /> : null}
+            {agentSwitch ? (
+              <MobileNativeChatHarnessSwitchedDivider look={agentSwitch} fontScale={fontScale} />
+            ) : null}
             <View style={styles.turn}>
               <MobileNativeChatTurnStatus
                 pendingLabel={header.pendingLabel}
@@ -237,7 +262,7 @@ export function MobileBotGroupTurn({
                         value0: turn.botName
                       })}
                       hitSlop={10}
-                      onPress={onStop}
+                      onPress={() => onStop(turn.botId)}
                       style={({ pressed }) => [styles.metaButton, pressed && styles.metaPressed]}
                     >
                       <Square
@@ -311,7 +336,7 @@ export function MobileBotGroupTurn({
                       value0: turn.botName
                     })}
                     hitSlop={10}
-                    onPress={onReply}
+                    onPress={() => onReply(turn.botId)}
                     style={({ pressed }) => [styles.metaButton, pressed && styles.metaPressed]}
                   >
                     <Reply size={14} color={colors.textMuted} />
@@ -324,4 +349,4 @@ export function MobileBotGroupTurn({
       </MobileNativeChatVisualContext.Provider>
     </MobileNativeChatRowOverlaysHost>
   )
-}
+})

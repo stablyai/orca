@@ -48,6 +48,20 @@ export function isRemovedProjectAtRepoLocation(
   )
 }
 
+/** At the re-added path, or renamed since. Without a birth time a reused inode looks the same, so only the path counts. */
+export function isRemovedCopyOfProject(
+  removed: RemovedProjectTombstone,
+  repo: LedgerRepo,
+  identity: string | null
+): boolean {
+  return (
+    isRemovedProjectAtRepoLocation(removed, repo) ||
+    (removed.identity === identity &&
+      identity.split(':').length === 3 &&
+      isRemovedProjectAtRepoLocation(removed, { ...repo, path: removed.path }))
+  )
+}
+
 /** dev:ino plus birth time, so a recreated entry whose inode the filesystem reused (ext4, xfs) does not match. */
 export async function readProjectIdentity(
   project: Pick<Repo, 'path' | 'kind'>
@@ -94,16 +108,28 @@ export function beginProjectRemoval(repo: LedgerRepo): () => void {
   return () => teardown.resolve()
 }
 
-/** Waits for removals at this location to settle, so chats never move while teardown still closes them by the old id. */
-export async function settledRemovedProjects(repo: LedgerRepo): Promise<RemovedProjectTombstone[]> {
+/** Waits for matching removals to settle, so chats never move while teardown still closes them by the old id. */
+export async function settledRemovedProjects(
+  repo: LedgerRepo,
+  identity: string | null = null
+): Promise<RemovedProjectTombstone[]> {
+  const matching = (): RemovedProjectTombstone[] =>
+    [...removedProjects.values()].filter((tombstone) =>
+      isRemovedCopyOfProject(tombstone, repo, identity)
+    )
   await Promise.all(
     [...pendingRemovals]
       .filter((pending) => isRemovedProjectAtRepoLocation(pending.location, repo))
       .map((pending) => pending.settled)
   )
-  return [...removedProjects.values()].filter((tombstone) =>
-    isRemovedProjectAtRepoLocation(tombstone, repo)
+  const matchedIds = new Set(matching().map((tombstone) => tombstone.repoId))
+  await Promise.all(
+    [...pendingRemovals]
+      .filter((pending) => matchedIds.has(pending.location.repoId))
+      .map((pending) => pending.settled)
   )
+  // A removal recorded during that wait may still be tearing down; its chats stay put.
+  return matching().filter((tombstone) => matchedIds.has(tombstone.repoId))
 }
 
 /** Once a removed project's chats were moved, it cannot be claimed again by another re-add. */

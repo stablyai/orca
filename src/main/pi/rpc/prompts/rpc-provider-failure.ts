@@ -43,7 +43,8 @@ export function isPiProviderUnauthorized(error: string): boolean {
 export function piRpcFailureFact(
   error: string,
   fallback: 'providerResponseFailed',
-  externalCredential?: boolean
+  externalCredential?: boolean,
+  relativeFrom?: number | null
 ): AgentSessionFailureFact & {
   kind: 'notSignedIn' | 'providerResponseFailed' | 'usageLimitReached'
 }
@@ -55,7 +56,8 @@ export function piRpcFailureFact<K extends 'providerRejected'>(
 export function piRpcFailureFact(
   error: string,
   fallback: 'providerRejected' | 'providerResponseFailed',
-  externalCredential = false
+  externalCredential = false,
+  relativeFrom?: number | null
 ): AgentSessionFailureFact {
   const oauthRefresh = error.startsWith(OAUTH_REFRESH_PREFIX)
   const status = oauthRefresh ? undefined : piHttpErrorStatus(error)
@@ -73,7 +75,7 @@ export function piRpcFailureFact(
     })
   }
   if (fallback === 'providerResponseFailed' && !oauthRefresh) {
-    const usageLimit = piUsageLimitFailure(error, status)
+    const usageLimit = piUsageLimitFailure(error, status, Date.now(), relativeFrom)
     if (usageLimit) {
       return usageLimit
     }

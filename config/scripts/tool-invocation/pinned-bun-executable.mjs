@@ -39,7 +39,7 @@ export function resolvePinnedBunExecutable(root, runProcessSync) {
 
 const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/
 
-// Why not src/shared/app-version.ts: importing .ts from here warns on every test run and CLI build.
+// Why not src/shared/app-lifecycle/identity/app-version.ts: importing .ts from here warns on every test run and CLI build.
 function compareVersionCores(left, right) {
   const [a, b] = [VERSION.exec(left), VERSION.exec(right)]
   return Number(a[1]) - Number(b[1]) || Number(a[2]) - Number(b[2]) || Number(a[3]) - Number(b[3])

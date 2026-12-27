@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 
@@ -21,6 +21,28 @@ export function resolvePullRequestDiffBase(
     .trim()
     .split(/\s+/)
   return selectPullRequestDiffBase(requestedBase, headParents, eventName)
+}
+
+/** The base ref a change is compared with; null in a clone that never fetched main. */
+export function findBaseRef(root, requestedBase) {
+  for (const candidate of [
+    requestedBase,
+    process.env.ORCA_CODE_QUALITY_BASE,
+    'origin/main',
+    'main'
+  ]) {
+    if (!candidate) {
+      continue
+    }
+    const result = spawnSync('git', ['rev-parse', '--verify', `${candidate}^{commit}`], {
+      cwd: root,
+      stdio: 'ignore'
+    })
+    if (result.status === 0) {
+      return candidate
+    }
+  }
+  return null
 }
 
 // Print shared gate’s resolved base so workflow shell gates can use merge-ref HEAD^1 instead of requiring full history for payload merge-base.

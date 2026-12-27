@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS push_event_recipients (
   created_at BIGINT NOT NULL,
   PRIMARY KEY(event_id, registration_id)
 );
+ALTER TABLE push_event_recipients ADD COLUMN IF NOT EXISTS receipt_id TEXT;
 CREATE TABLE IF NOT EXISTS push_delivery_batches (
   batch_id TEXT PRIMARY KEY,
   host_fingerprint TEXT NOT NULL,

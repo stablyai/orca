@@ -17,7 +17,6 @@ export type ClaudeDiscoveryOptions = {
 export function claudeDiscoveryOptions(input: {
   /** The user's saved Arguments for Claude. */
   configuredArgs: readonly string[]
-  attachmentDirectory?: string
   /** Visuals, when on: the bundled plugin (null when the CLI takes no plugin folders), and the
    *  chat's own scratch folder, for its launch only, which holds the chat's output, not skills. */
   visuals?: { pluginDir: string | null; scratchDirectory?: string } | null
@@ -27,7 +26,6 @@ export function claudeDiscoveryOptions(input: {
   return {
     additionalDirectories: [
       ...configured.additionalDirectories,
-      ...(input.attachmentDirectory ? [input.attachmentDirectory] : []),
       ...(input.visuals?.scratchDirectory ? [input.visuals.scratchDirectory] : []),
       // The bot's skill-only folder, even empty: Claude loads its .claude/skills links and picks up
       // later ones (checked on 2.1.319), and it holds no project settings, plugins or commands.
