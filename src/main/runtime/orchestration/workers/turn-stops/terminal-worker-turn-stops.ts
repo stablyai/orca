@@ -12,11 +12,7 @@ import {
 } from '../../../push/notifications/terminal-agent-turn-news'
 import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
 import { redactWorkerTerminalView } from '../../terminal-authority/views/worker-terminal-redaction'
-import {
-  failedLeadTurnFence,
-  workerTurnStopDispatchId,
-  type WorkerTurnStopReportDeps
-} from './worker-turn-stop-report'
+import { workerTurnStopDispatchId } from './worker-turn-stop-report'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { observeWorker, type WorkerRest } from './worker-presence-report'
 import { firstWithin } from '../approvals/first-within'
@@ -27,29 +23,18 @@ import {
   agentBackgroundWait,
   agentLeadTurnFailedUnderChildWork
 } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
-import { WorkerBackgroundWaits } from './worker-background-waits'
+import { WorkerBackgroundWaits, type WorkerBackgroundWaitsDeps } from './worker-background-waits'
 import {
   readWorkerPresence,
   readWorkingTurnAfterSequence
 } from '../../db/worker-presence/worker-presence-store'
 import { reportedFailedLeadFence } from './reported-failed-lead-fence'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
-import { terminalRequestError, type TerminalAdapterLimitMatch } from './terminal-request-error'
+import { terminalRequestError } from './terminal-request-error'
 import * as limits from '../../../terminal/recovery/claude-terminal-limit'
-import { terminalRowTurnEndedAt } from '../../../terminal/recovery/terminal-outcome-tracking'
-import type { TerminalLimitSwitchOutcome } from '../../../terminal/recovery/terminal-usage-limit'
 export { resolveTerminalWorkerDispatch }
 
-export type TerminalWorkerTurnStopsDeps = WorkerTurnStopReportDeps & {
-  readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
-  awaitLimitSwitch?: (
-    paneKey: string,
-    stateStartedAt: number
-  ) => Promise<TerminalLimitSwitchOutcome> | null
-  classifyLimit?: (row: AgentStatusIpcPayload, now: number) => TerminalAdapterLimitMatch | null
-  setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
-  getHandle: (paneKey: string) => string | null
-  getProcessIncarnation: (handle: string) => string | null
+export type TerminalWorkerTurnStopsDeps = WorkerBackgroundWaitsDeps & {
   readScreen: (handle: string) => Promise<RuntimeTerminalRead>
   /** The pane's open approval Orca can answer. */
   takeOpenApproval: (paneKey: string, dispatchId: string) => Promise<WorkerApprovalPayload | null>
@@ -72,27 +57,7 @@ export class TerminalWorkerTurnStops {
   readonly backgroundWaits: WorkerBackgroundWaits
 
   constructor(private readonly deps: TerminalWorkerTurnStopsDeps) {
-    this.backgroundWaits = new WorkerBackgroundWaits({
-      ...deps,
-      reportLimitedTurn: (row, { target, from }) => {
-        const pending = deps.awaitLimitSwitch?.(row.paneKey, terminalRowTurnEndedAt(row))
-        if (!pending) {
-          return
-        }
-        return this.report(
-          {
-            paneKey: row.paneKey,
-            worktreeId: row.worktreeId ?? '',
-            row,
-            dispatchId: workerTurnStopDispatchId(target),
-            incarnation: this.incarnationOf(from)
-          },
-          row,
-          'live',
-          pending
-        )
-      }
-    })
+    this.backgroundWaits = new WorkerBackgroundWaits(deps)
     this.news = new TerminalAgentTurnNews({
       readHookRow: deps.readHookRow,
       // The Dispatch the stop belongs to is the one active when the stop was seen.
@@ -217,16 +182,15 @@ export class TerminalWorkerTurnStops {
   private async report(
     stop: PreparedStop,
     latest: AgentStatusIpcPayload,
-    source: 'live' | 'rest' | 'rebound' = 'live',
-    heldSwitch?: Promise<TerminalLimitSwitchOutcome>
+    source: 'live' | 'rest' | 'rebound' = 'live'
   ) {
     const { incarnation } = stop
     if (!incarnation) {
       return
     }
-    const stamp = heldSwitch ? terminalRowTurnEndedAt(stop.row) : limits.workerStopStamp(stop.row)
+    const stamp = limits.workerStopStamp(stop.row)
     const pendingSwitch =
-      heldSwitch ?? (source !== 'live' ? null : this.deps.awaitLimitSwitch?.(stop.paneKey, stamp))
+      source !== 'live' ? null : this.deps.awaitLimitSwitch?.(stop.paneKey, stamp)
     const switchOutcome = pendingSwitch ? await pendingSwitch : null
     if (
       switchOutcome?.outcome === 'superseded' ||
@@ -286,11 +250,9 @@ export class TerminalWorkerTurnStops {
     }
     // A failed turn already reported while its children ran is the same failure once they settle.
     const reportedFence =
-      heldSwitch && !moved
-        ? failedLeadTurnFence(stamp)
-        : source === 'rebound'
-          ? null
-          : reportedFailedLeadFence(resolved.db, resolved.target, stop.row, reason)
+      source === 'rebound'
+        ? null
+        : reportedFailedLeadFence(resolved.db, resolved.target, stop.row, reason)
     const sent = observeWorker(
       resolved.db,
       resolved.target,
@@ -318,7 +280,6 @@ export class TerminalWorkerTurnStops {
     if (approval && sent) {
       this.deps.markApprovalReported(approval.approvalId)
     }
-    return true
   }
 
   /** A prompt's dialog can paint after its hook or OSC 7501 signal posts. */
@@ -345,16 +306,10 @@ export class TerminalWorkerTurnStops {
   private stillStopped(stop: PreparedStop, moved: boolean) {
     const current = this.deps.readHookRow(stop.paneKey)
     // The new process can have a different idle row or no row, but a newer turn supersedes this stop.
-    const held = stop.row.state === 'working' && agentLeadTurnFailedUnderChildWork(stop.row)
-    const stamp = held ? terminalRowTurnEndedAt(stop.row) : limits.workerStopStamp(stop.row)
-    const stopped =
-      held && current && agentLeadTurnFailedUnderChildWork(current)
-        ? terminalRowTurnEndedAt(current) === stamp
-        : moved
-          ? current?.state !== 'working' && (current?.turnStartedAt ?? 0) <= stamp
-          : current !== null &&
-            current.state !== 'working' &&
-            limits.workerStopStamp(current) === stamp
+    const stamp = limits.workerStopStamp(stop.row)
+    const stopped = moved
+      ? current?.state !== 'working' && (current?.turnStartedAt ?? 0) <= stamp
+      : current !== null && current.state !== 'working' && limits.workerStopStamp(current) === stamp
     const resolved = stopped ? this.resolve(stop.paneKey) : null
     return resolved && workerTurnStopDispatchId(resolved.target) === stop.dispatchId
       ? resolved

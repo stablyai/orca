@@ -70,7 +70,6 @@ export function buildClaudeStatusPayload(
     backgroundCommands: tasks?.flatMap(({ command }) => command ?? []),
     claudeCommandsOnly:
       !!tasks?.length &&
-      !options.claudeTaskWakeupPending &&
       !state.claudeActiveSessionCronPaneKeys.has(paneKey) &&
       tasks.every((task) => task.interruptible),
     mainAgent: mainAgentRecord ? claudeMainAgentStatusForPayload(mainAgentRecord) : undefined

@@ -434,6 +434,13 @@ export function terminalLimitWorker(
   }
 }
 
+export function endHeldCommand(trigger: TerminalUsageLimit, row: AgentStatusIpcPayload) {
+  row.state = 'done'
+  row.stateStartedAt = NOW
+  trigger.observe(movedToDone(), row)
+  return trigger.awaitLimitSwitch(PANE_KEY, NOW)
+}
+
 export const workerStopCases = [
   'early',
   'refused',
@@ -445,6 +452,7 @@ export const workerStopCases = [
   'hook',
   'title',
   'held accepted',
+  'held cold accepted',
   'held refused',
   'held exhausted'
 ]

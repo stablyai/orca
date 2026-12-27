@@ -120,13 +120,14 @@ export class TerminalUsageLimit {
     const pending = this.pendingOnwardByPane
     const claude = pending.claude.size ? pending : undefined
     outcomes.trackTerminalWorkingTurn(change, snapshot, this.outcomeByPane, claude, this.deps)
-    const gate = observeTerminalLimitGate(change, isAgentPaneIdlePhase, snapshot, this.deps)
-    const { isRestored, held, commands } = gate
+    const gate = observeTerminalLimitGate(change, isAgentPaneIdlePhase)
+    const { isRestored } = gate
+    const held = change.kind === 'observed' && change.heldFailure
     // A foreign stop can put the pane at idle before the opened turn's own end arrives.
     if (claude && !gate.isTurnEnd && change.kind === 'observed' && change.phase === 'done') {
       matched ??= pendingClaudeStop(claude, change.paneKey, snapshot, this.deps)
     }
-    const isTurnEnd = gate.isTurnEnd || !!matched
+    const isTurnEnd = gate.isTurnEnd || !!matched || !!held
     const switchingEnabled = this.deps.isSwitchingEnabled()
     const disabled = !switchingEnabled && this.sawEnabled
     this.sawEnabled = switchingEnabled
@@ -137,16 +138,16 @@ export class TerminalUsageLimit {
     if (isRestored) {
       this.pendingOnwardByPane.delete(paneIdentityKey(change.paneKey))
     }
-    if (!isTurnEnd && !isRestored && !held) {
+    if (!isTurnEnd && !isRestored) {
       return
     }
-    const row = gate.row === undefined ? this.deps.readHookRow(change.paneKey) : gate.row
+    const row = snapshot === undefined ? this.deps.readHookRow(change.paneKey) : snapshot
     if (row?.agentType === 'claude' && row.observation?.origin === 'launch') {
       return
     }
     const eligibleRow =
       row && !row.structuredHost && !row.providerSessionOnly && row.agentType ? row : null
-    if (held) {
+    if (held && !limitedUnderCommands(eligibleRow, change.at)) {
       this.noteChildWorkActive(change, eligibleRow, switchingEnabled)
       return
     }
@@ -165,7 +166,7 @@ export class TerminalUsageLimit {
         entry,
         retry,
         eligibleRow,
-        commands || isAgentPaneIdlePhase(this.deps.phaseOf(change.paneKey))
+        held || isAgentPaneIdlePhase(this.deps.phaseOf(change.paneKey))
       )
     ) {
       return
@@ -282,7 +283,7 @@ export class TerminalUsageLimit {
 
   reconcileHydratedPane(paneKey: string): void {
     const phase = this.deps.phaseOf(paneKey)
-    if (isAgentPaneIdlePhase(phase) || phase === 'working') {
+    if (isAgentPaneIdlePhase(phase)) {
       this.observe(outcomes.seededLocalPaneChange(paneKey, phase, this.deps.now()))
     }
   }
@@ -391,7 +392,7 @@ export class TerminalUsageLimit {
       this.deps.now() < deadline &&
       isTerminalPaneCurrent(this.deps, atRest, terminal, pane, entry.stateStartedAt)
     const captured = worker ?? capture?.(pane)
-    return continueLimitedTerminal({
+    const result = await continueLimitedTerminal({
       dispatchId: entry.dispatchId === undefined ? captured?.dispatchId : entry.dispatchId,
       worker: captured,
       reportAttempt: (props) =>
@@ -416,5 +417,10 @@ export class TerminalUsageLimit {
       isCurrent,
       canContinue: () => this.outcomeByPane.get(paneKey) === entry && !entry.superseded
     })
+    // A pre-stop refusal still gets the ordinary attempt when the last command exits.
+    if (commandsRunning && result.outcome === 'unmoved' && !captured?.stopStarted && isCurrent()) {
+      entry.resolvedAccount = undefined
+    }
+    return result
   }
 }

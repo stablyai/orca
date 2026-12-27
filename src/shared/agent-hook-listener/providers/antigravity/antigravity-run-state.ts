@@ -1,4 +1,3 @@
-import { ANTIGRAVITY_QUOTA_WORDS } from '../../../agent-accounts/antigravity/antigravity-quota-words'
 import { readFirstString } from '../../interactive-tool'
 import type { AntigravityChildWork } from '../../listener-event'
 import {
@@ -14,6 +13,10 @@ export type AntigravityRunState = {
   heldOpenBy?: 'helpers' | 'commands'
   outcome?: 'failure' | 'cancellation'
 }
+
+// A tool's own quota error can appear inside a failed Stop. Only the model's refusal ends a busy turn.
+const modelQuotaStop =
+  /^generating and executing: RESOURCE_EXHAUSTED \(code 429\): Quota exhausted for this model\. Your quota will reset after \d+h\.$/
 
 function readAntigravityStop(
   hookPayload: Record<string, unknown>,
@@ -33,12 +36,11 @@ function readAntigravityStop(
     }
   }
   const working = { stateName: 'working', stopContinuesRun: true } as const
-  const commandsHold =
-    childWork?.subagentParent === undefined && (childWork?.commands?.size ?? 0) > 0
   if (failed) {
-    // Any other error can be one agy goes on from; out of quota it has given up on the turn.
-    return commandsHold &&
-      ANTIGRAVITY_QUOTA_WORDS.test(readFirstString(hookPayload, ['error']) ?? '')
+    return childWork?.commands?.size &&
+      !childWork.subagentParent &&
+      !childWork.openSubagents?.size &&
+      modelQuotaStop.test(readFirstString(hookPayload, ['error']) ?? '')
       ? { ...working, heldOpenBy: 'commands', outcome: 'failure' }
       : working
   }
@@ -48,7 +50,7 @@ function readAntigravityStop(
     return { ...working, heldOpenBy: 'helpers' }
   }
   // A backgrounded command holds it the same way, as monitoring so silence can still bound it.
-  return commandsHold ? { ...working, heldOpenBy: 'commands' } : working
+  return (childWork?.commands?.size ?? 0) > 0 ? { ...working, heldOpenBy: 'commands' } : working
 }
 
 /** The pane state a root event reports, or null for an event that says nothing about it. */

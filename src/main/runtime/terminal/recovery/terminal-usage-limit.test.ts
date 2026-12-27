@@ -30,6 +30,7 @@ import {
   type AccountPane
 } from './terminal-usage-limit-gate.test-fixture'
 import {
+  endHeldCommand,
   heldEnd,
   heldLimit,
   terminalLimitWorker,
@@ -235,15 +236,15 @@ function makeClaudeHarness(options?: {
 }
 
 describe('TerminalUsageLimit', () => {
-  it('rechecks the full inventory on adoption and before interrupting the next failed turn', async () => {
+  it('rechecks the inventory before interrupting the next failed turn', async () => {
     for (const extra of ['cron', 'local_workflow', 'unknown', 'subagent']) {
       const blocked = makeClaudeHarness({ row: heldLimit(extra) })
-      blocked.trigger.reconcileHydratedPane(PANE_KEY)
+      blocked.trigger.observe(heldEnd)
       expect(blocked.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toBeNull()
     }
     const row = heldLimit('monitor')
     const h = makeClaudeHarness({ row })
-    h.trigger.reconcileHydratedPane(PANE_KEY)
+    h.trigger.observe(heldEnd)
     row.claudeCommandsOnly = heldLimit('cron').claudeCommandsOnly
     expect(await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({ outcome: 'unmoved' })
     expect(h.restarted).toEqual([])
@@ -303,8 +304,7 @@ describe('TerminalUsageLimit', () => {
         const titleTurn = delivery === 'title'
         const heldRefusal =
           titleTurn || delivery === 'hook' ? Promise.withResolvers<boolean>() : null
-        const accepts =
-          delivery === 'accepted' || delivery === 'held accepted' || laterPane !== null
+        const accepts = delivery.endsWith('accepted') || laterPane !== null
         let replacementRow: AgentStatusIpcPayload | null = null
         const h = makeClaudeHarness({
           row,
@@ -357,12 +357,18 @@ describe('TerminalUsageLimit', () => {
           stops.observe(end)
           stops.observe(end)
           expect(reports()).toHaveLength(0)
+          if (delivery === 'held cold accepted') {
+            endHeldCommand(h.trigger, row)
+          }
         }
         const outcome = h.trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
         if (delivery === 'held exhausted') {
           await stops.reportRestingPane(PANE_KEY)
           expect(h.restarted).toEqual([])
           expect(reports()).toHaveLength(1)
+          h.setHostAccount('acc-b')
+          await endHeldCommand(h.trigger, row)
+          expect(h.restarted).toHaveLength(1)
           return
         }
         if (delivery === 'timeout') {
@@ -401,7 +407,9 @@ describe('TerminalUsageLimit', () => {
         expect(failures).toEqual(reportExpected ? ['usageLimitReached'] : [])
         if (reportExpected) {
           expect(readWorkerPresence(db, dispatch.id)?.fence).toBe(
-            `incarnation:${PTY_ID}:${row.stateStartedAt}`
+            held
+              ? `failed-lead:${row.mainAgent!.stateStartedAt}`
+              : `incarnation:${PTY_ID}:${row.stateStartedAt}`
           )
         }
       } finally {

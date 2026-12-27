@@ -33,13 +33,17 @@ import {
   failedLeadTurnObservation,
   type WorkerObservationFrom
 } from './background-wait-observations'
-import type { WorkerTurnStopDispatch, WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import {
+  workerTurnStopDispatchId,
+  type WorkerTurnStopDispatch,
+  type WorkerTurnStopReportDeps
+} from './worker-turn-stop-report'
+import type { TerminalUsageLimit } from '../../../terminal/recovery/terminal-usage-limit'
+import { terminalRowTurnEndedAt } from '../../../terminal/recovery/terminal-outcome-tracking'
 
 export type WorkerBackgroundWaitsDeps = WorkerTurnStopReportDeps & {
-  reportLimitedTurn?: (
-    row: AgentStatusIpcPayload,
-    worker: PaneWorker
-  ) => Promise<boolean | undefined> | undefined
+  awaitLimitSwitch?: TerminalUsageLimit['awaitLimitSwitch']
+  classifyLimit?: TerminalUsageLimit['classifyLimit']
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   getHandle: (paneKey: string) => string | null
   getProcessIncarnation: (handle: string) => string | null
@@ -199,35 +203,57 @@ export class WorkerBackgroundWaits {
     if (previous?.since === failed.since) {
       return previous.pending ?? true
     }
-    const workers = this.workersOf(paneKey, row)
-    if (!workers.length) {
+    const worker = this.workersOf(paneKey, row)[0]
+    if (!worker) {
       return true
     }
-    const report = this.deps.reportLimitedTurn?.(row, workers[0]!)
-    if (report) {
-      const pending = report
-        .catch((error) => {
-          console.warn('[orchestration] reporting a limited worker failed', error)
-          return false
-        })
-        .then((recorded) => {
-          if (this.failedSince.get(paneKey)?.pending !== pending) {
-            return
-          }
-          if (!recorded) {
-            this.failedSince.delete(paneKey)
-            return
-          }
-          this.failedSince.set(paneKey, failed)
-          this.waitingSince.set(paneKey, failed.since)
-        })
-      this.failedSince.set(paneKey, { ...failed, pending })
-      return pending
+    const move = this.deps.awaitLimitSwitch?.(paneKey, terminalRowTurnEndedAt(row))
+    const record = (current: PaneWorker, reasonText?: string) => {
+      const adapterLimit = move && this.deps.classifyLimit?.(row, failed.since)
+      this.observeWorkers(
+        [current],
+        failedLeadTurnObservation(paneKey, row, failed.since, { adapterLimit, reasonText })
+      )
+      this.failedSince.set(paneKey, failed)
+      this.waitingSince.set(paneKey, failed.since)
     }
-    this.observeWorkers(workers, failedLeadTurnObservation(paneKey, row, failed.since))
-    this.failedSince.set(paneKey, failed)
-    this.waitingSince.set(paneKey, failed.since)
-    return true
+    if (!move) {
+      record(worker)
+      return true
+    }
+    const dispatch = workerTurnStopDispatchId(worker.target)
+    const incarnation = this.deps.getProcessIncarnation(worker.from)
+    const pending = move
+      .then((result) => {
+        if (this.failedSince.get(paneKey)?.pending !== pending) {
+          return
+        }
+        this.failedSince.delete(paneKey)
+        if (result.outcome === 'superseded' || (result.outcome === 'moved' && result.continued)) {
+          return
+        }
+        const latest = this.deps.readHookRow(paneKey)
+        const current = this.workersOf(paneKey, null)[0]
+        if (!current || workerTurnStopDispatchId(current.target) !== dispatch) {
+          return
+        }
+        if (result.outcome === 'moved') {
+          if (latest?.state !== 'working' && (latest?.turnStartedAt ?? 0) <= failed.since) {
+            record(current)
+          }
+        } else if (
+          latest &&
+          agentLeadTurnFailedUnderChildWork(latest)?.since === failed.since &&
+          this.deps.getProcessIncarnation(current.from) === incarnation
+        ) {
+          record(current, result.reasonText)
+        }
+      })
+      .catch((error) => {
+        console.warn('[orchestration] reporting a limited worker failed', error)
+      })
+    this.failedSince.set(paneKey, { ...failed, pending })
+    return pending
   }
 
   private observePane(paneKey: string): void {
