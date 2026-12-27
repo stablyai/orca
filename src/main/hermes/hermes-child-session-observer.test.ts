@@ -120,6 +120,22 @@ describe('Hermes state.db subagent reader and observer', () => {
          ('child-seg-2', 'tool', ?, 'tc-1', 1073)`
       ).run(JSON.stringify({ error: 'rate limited', detail: 'x'.repeat(20_000) }))
 
+      db.prepare(
+        `INSERT INTO messages (session_id, role, content, tool_calls, timestamp) VALUES
+         ('child-seg-2', 'assistant', 'Writing large output', ?, 1074)`
+      ).run(
+        JSON.stringify([
+          'stray-string-entry',
+          { id: 'tc-bool', function: { name: 'flag_tool', arguments: true } },
+          {
+            id: 'tc-big',
+            function: {
+              name: 'write_file',
+              arguments: { path: 'big.txt', content: 'A'.repeat(2_200_000) }
+            }
+          }
+        ])
+      )
       // Nested subagent spawned by subagent 1, failed with error in async_delegations + multimodal kickoff.
       db.prepare(
         `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at, ended_at, end_reason)
@@ -160,7 +176,12 @@ describe('Hermes state.db subagent reader and observer', () => {
         tokens: 850,
         hasMoreMessages: false
       })
-      expect(snap.children[0]!.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'tool'])
+      expect(snap.children[0]!.messages.map((m) => m.role)).toEqual([
+        'user',
+        'assistant',
+        'tool',
+        'assistant'
+      ])
       expect(snap.children[0]!.messages[1]).toMatchObject({
         role: 'assistant',
         text: 'Checking schema...',
@@ -172,6 +193,14 @@ describe('Hermes state.db subagent reader and observer', () => {
         toolCallId: 'tc-1',
         toolError: true
       })
+      expect(snap.children[0]!.messages[3]?.toolCalls).toEqual([
+        { id: 'tc-bool', name: 'flag_tool', input: true },
+        {
+          id: 'tc-big',
+          name: 'write_file',
+          input: { path: 'big.txt', content: 'A'.repeat(2048) }
+        }
+      ])
 
       expect(snap.children[1]).toMatchObject({
         id: 'sa-1-bbbb2222',

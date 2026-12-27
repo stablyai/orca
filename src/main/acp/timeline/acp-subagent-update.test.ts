@@ -341,5 +341,28 @@ describe('ACP RFD #1992 subagent_update support', () => {
       210
     )
     expect(translator.subagents.drainEvidence().filter((e) => e.type === 'operation')).toEqual([])
+
+    // A subsequent same-name invocation with a higher tool_count still publishes progress.
+    translator.notification(
+      'session/update',
+      {
+        sessionId: 'root-1',
+        update: {
+          sessionUpdate: 'subagent_update',
+          sessionId: 'handoff-child',
+          state: { state: 'running' },
+          _meta: { hermes: { tool: 'read_file', tool_count: 2 } }
+        }
+      },
+      215
+    )
+    expect(translator.subagents.drainEvidence().filter((e) => e.type === 'operation')).toEqual([
+      {
+        type: 'operation',
+        observedAt: 215,
+        childId: 'handoff-child',
+        operation: { toolName: 'read_file', basis: 'open', observedAt: 215 }
+      }
+    ])
   })
 })

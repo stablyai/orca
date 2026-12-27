@@ -61,6 +61,8 @@ export class AcpChildSessions {
   private readonly acpAnnounced = new Map<string, string | undefined>()
   /** Currently open child tool calls (`childId -> (toolCallId -> toolName)`), so metadata-only hints do not drop input previews. */
   private readonly openChildTools = new Map<string, Map<string, string>>()
+  /** Matched native `subagent_update` callKey suppressed for an observer-opened call (`childId -> callKey`). */
+  private readonly suppressedNativeToolKeys = new Map<string, string>()
   private readonly activeCalls: AcpChildActiveCalls
 
   constructor(
@@ -96,6 +98,7 @@ export class AcpChildSessions {
     const events = this.subagents.reconcile(id, state, this.rootSessionId, at)
     if (this.subagents.isEnded(id)) {
       this.openChildTools.delete(id)
+      this.suppressedNativeToolKeys.delete(id)
       this.activeCalls.clearChild(id)
     }
     return events
@@ -118,6 +121,7 @@ export class AcpChildSessions {
     this.executing.clear()
     this.acpAnnounced.clear()
     this.openChildTools.clear()
+    this.suppressedNativeToolKeys.clear()
     this.activeCalls.clear()
   }
 
@@ -178,6 +182,7 @@ export class AcpChildSessions {
     const restarted = state === 'working' && this.subagents.isEnded(childSessionId)
     if (restarted) {
       this.openChildTools.delete(childSessionId)
+      this.suppressedNativeToolKeys.delete(childSessionId)
     }
     const events = this.report(
       {
@@ -192,19 +197,21 @@ export class AcpChildSessions {
       turn,
       at
     )
-    if (
-      tool &&
-      (!state || acpSubagentOutcome(state) === undefined) &&
-      !this.hasOpenChildTool(childSessionId, tool.name)
-    ) {
-      // Native tool progressed past any observer-opened call; drop stale observer entries.
-      this.openChildTools.delete(childSessionId)
-      this.subagents.toolCalled(
-        childSessionId,
-        tool.callKey,
-        { name: tool.name, input: undefined },
-        at
-      )
+    if (tool && (!state || acpSubagentOutcome(state) === undefined)) {
+      if (this.hasOpenChildTool(childSessionId, tool.name)) {
+        // Preserve the observer's richer input preview for this invocation only.
+        this.openChildTools.delete(childSessionId)
+        this.suppressedNativeToolKeys.set(childSessionId, tool.callKey)
+      } else if (this.suppressedNativeToolKeys.get(childSessionId) !== tool.callKey) {
+        this.openChildTools.delete(childSessionId)
+        this.suppressedNativeToolKeys.delete(childSessionId)
+        this.subagents.toolCalled(
+          childSessionId,
+          tool.callKey,
+          { name: tool.name, input: undefined },
+          at
+        )
+      }
     }
     return events
   }
@@ -243,6 +250,7 @@ export class AcpChildSessions {
     const state = this.dialect.subagentSessionEnd?.(method, params)
     if (state) {
       this.openChildTools.delete(id)
+      this.suppressedNativeToolKeys.delete(id)
       this.activeCalls.clearChild(id)
     }
     return state ? this.subagents.reconcile(id, state, this.rootSessionId, at) : []
@@ -261,6 +269,7 @@ export class AcpChildSessions {
     if (child.started) {
       this.replies.delete(child.agentId)
       this.openChildTools.delete(child.agentId)
+      this.suppressedNativeToolKeys.delete(child.agentId)
     }
     const latest = this.replies.get(child.agentId)
     const reply =
@@ -335,6 +344,7 @@ export class AcpChildSessions {
     this.running.delete(id)
     this.executing.delete(id)
     this.openChildTools.delete(id)
+    this.suppressedNativeToolKeys.delete(id)
     this.activeCalls.clearChild(id)
     return [...this.closeText(`${id}:assistant`), ...this.closeText(`${id}:reasoning`)]
   }
