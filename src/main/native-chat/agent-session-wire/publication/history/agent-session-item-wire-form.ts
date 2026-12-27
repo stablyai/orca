@@ -1,6 +1,7 @@
 // Send bounded tool/diff heads with shortened markers; agentSession.item retrieves full stored content.
 // Shorten other oversized content visibly while retaining row identity and full-content access.
 
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type {
   AgentJournalBoundedPayload,
   AgentJournalItemBody,
@@ -74,6 +75,23 @@ export function shortenedAgentJournalItem(
       { ...item.body, input: boundToolInput(item.body.input, JOURNAL_RUNNING_PREVIEW_LIMITS) },
       budget
     )
+  }
+  // A shortened target would link to a different file.
+  if (
+    body?.kind === 'tool-call' &&
+    item.body.kind === 'tool-call' &&
+    isPlainRecord(body.input) &&
+    isPlainRecord(item.body.input)
+  ) {
+    let input = body.input
+    for (const key of ['target_file', 'target_directory']) {
+      if (typeof input[key] === 'string' && input[key] !== item.body.input[key]) {
+        input = { ...input, [key]: undefined }
+      }
+    }
+    if (input !== body.input) {
+      body = { ...body, input }
+    }
   }
   return body === null ? null : { ...item, body, shortened: true }
 }

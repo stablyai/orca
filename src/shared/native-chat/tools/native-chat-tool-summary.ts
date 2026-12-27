@@ -12,16 +12,7 @@ const MAX_PREVIEW_COLLECTION_ITEMS = 8
 const MAX_PREVIEW_DEPTH = 2
 // Prefer search term over command when classified rows carry both. directory labels scans/listings but is not an open-file target:
 // mobile would offer a dead file link to that folder.
-const PRIMARY_ARG_KEYS = [
-  'query',
-  'pattern',
-  'directory',
-  'target_directory',
-  'command',
-  'cmd',
-  'url',
-  'description'
-] as const
+const PRIMARY_ARG_KEYS = ['query', 'pattern', 'directory', 'command', 'cmd', 'url'] as const
 const COMMAND_ARG_KEYS = ['command', 'cmd'] as const
 export const MAX_TOOL_DETAIL_LENGTH = 4000
 
@@ -46,7 +37,7 @@ function clipToolInputPreview(text: string): string {
 
 /** Build display metadata for an input that was already passed through `normalizeToolInput`. */
 export function createNormalizedToolInputDisplay(normalized: unknown): ToolInputDisplay {
-  const filePath = normalizedToolFilePath(normalized)
+  const filePath = toolLinkPath(normalized)
   const label = describeNormalizedToolInput(normalized, filePath)
   return {
     label,
@@ -63,19 +54,23 @@ export function truncateToolDetail(text: string): string {
 /** Prefer target path, then primary string argument, then bounded JSON; keep serialized file_path objects out of tappable labels. */
 export function describeToolInput(input: unknown): string {
   const normalized = normalizeToolInput(input)
-  return describeNormalizedToolInput(normalized, normalizedToolFilePath(normalized))
+  return describeNormalizedToolInput(normalized, toolLinkPath(normalized))
 }
 
 function describeNormalizedToolInput(input: unknown, path: string | null): string {
   if (path) {
     return summarizeToolPath(path)
   }
-  if (input && typeof input === 'object') {
-    // Concrete target/action first; prose `description` only as a last resort.
-    const primary = firstPrimaryToolArg(input as Record<string, unknown>, PRIMARY_ARG_KEYS)
+  if (isPlainRecord(input)) {
+    const primary = firstPrimaryToolArg(input, PRIMARY_ARG_KEYS)
     if (primary) {
       return primary
     }
+    const directory = input.target_directory
+    if (typeof directory === 'string' && directory.trim()) {
+      return summarizeToolPath(directory)
+    }
+    return summarizePrimaryToolArg(input.description) ?? summarizeToolInput(input)
   }
   return summarizeToolInput(input)
 }
@@ -117,6 +112,20 @@ function normalizedToolInputHasDetail(input: unknown, label: string): boolean {
   return typeof input === 'string' && collapsedToolInputPrefix(input) !== label
 }
 
+// A Grok link target doesn't establish that a tool read an image from disk.
+function toolLinkPath(input: unknown): string | null {
+  const path = normalizedToolFilePath(input)
+  if (path || !isPlainRecord(input)) {
+    return path
+  }
+  const target = input.target_file
+  return typeof target === 'string' &&
+    target.trim() &&
+    !firstPrimaryToolArg(input, PRIMARY_ARG_KEYS)
+    ? target
+    : null
+}
+
 export function toolFilePath(input: unknown): string | null {
   return normalizedToolFilePath(normalizeToolInput(input))
 }
@@ -131,7 +140,6 @@ function normalizedToolFilePath(input: unknown): string | null {
   const path =
     input.file_path ??
     input.filePath ??
-    input.target_file ??
     directory ??
     input.notebook_path ??
     firstPatchChangePath(input)

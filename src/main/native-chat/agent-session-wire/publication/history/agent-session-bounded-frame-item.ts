@@ -78,6 +78,10 @@ function isPreservedInputKey(key: string): boolean {
 
 function compactInputValue(value: unknown, key: string, depth = 0): unknown {
   if (typeof value === 'string') {
+    if (depth === 1 && (key === 'target_file' || key === 'target_directory')) {
+      // Reserve half the row for other fields.
+      return exceedsUtf8Bytes(value, MAX_PRESERVED_EDIT_INPUT_BYTES) ? undefined : value
+    }
     return key && isPreservedInputKey(key) ? value : capInputString(value)
   }
   if (typeof value !== 'object' || value === null) {
