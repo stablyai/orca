@@ -22,6 +22,10 @@ import {
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { normalizeAgentSessionConversationName } from '../../../../src/shared/agent-session/conversation-naming/agent-session-conversation-name'
+import {
+  failedSessionTabCloseCode,
+  mobileSessionTabCloseFailure
+} from './mobile-session-close-failure'
 
 /** The tab to open when `closing` goes: the first one to its right outside `closingTogether`, else to its left. */
 export function mobileSessionCloseLanding(
@@ -75,13 +79,19 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
   )
   // A refused or lost close keeps the tab, so say so rather than leave the tap unanswered.
   function showCloseFailed(code?: string) {
+    const failure = mobileSessionTabCloseFailure(code)
     showToast(
-      code === 'runtime_unavailable'
+      failure === 'desktop-not-ready'
         ? translate(
             'session.useCloseActions.closeFailedDesktopNotReady',
             "Couldn't close the tab. Orca on your computer is still loading. Try again in a moment."
           )
-        : translate('session.useCloseActions.closeFailed', "Couldn't close the tab. Try again."),
+        : failure === 'pinned'
+          ? translate(
+              'session.useCloseActions.closeFailedPinned',
+              'This tab is pinned on your computer. Unpin it there to close it from here.'
+            )
+          : translate('session.useCloseActions.closeFailed', "Couldn't close the tab. Try again."),
       2400
     )
   }
@@ -224,7 +234,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
       }
       const response = sessionTabClose.interpret(reply)
       if (!response.accepted || response.value.refused) {
-        keepTab(reply.ok ? undefined : reply.error.code)
+        keepTab(reply.ok ? undefined : failedSessionTabCloseCode(reply.error))
       } else {
         const chatScope = mobileNativeChatScopeKey(hostId, worktreeId, tab.id)
         if (chatScope && response.value.retirementConfirmed) {
