@@ -18,10 +18,8 @@ import { SESSION_TAB_LISTS_API } from '../session-tabs/publication/session-tab-l
 import { TERMINAL_QUERIES_API } from '../terminal/query/terminal-queries-contract'
 import { STRUCTURED_CHAT_HOST_API } from '../session-tabs/chat/structured-chat-host-contract'
 import { CHAT_TABS_API } from '../session-tabs/chat/chat-tabs-contract'
-import { SESSION_TAB_CLOSING_API } from '../session-lifecycle/close/session-tab-closing-contract'
 import { TERMINAL_LAUNCHES_API } from '../terminal/launch/terminal-launches-contract'
 import { RUNTIME_COMMANDS_API } from '../construction/runtime-commands-contract'
-import { AGENT_WORKERS_API } from '../orchestration/workers/agent-workers-contract'
 import { CREW_ACTIVITY_API } from '../orchestration/crew/crew-activity-contract'
 import { RUNTIME_WORKSPACES_API } from '../workspaces/runtime-workspaces-contract'
 import { PTY_REGISTRY_API } from '../terminal/lifecycle/pty-registry-contract'
@@ -50,10 +48,8 @@ export const RUNTIME_API = {
   queries: TERMINAL_QUERIES_API,
   chatHost: STRUCTURED_CHAT_HOST_API,
   chats: CHAT_TABS_API,
-  tabClose: SESSION_TAB_CLOSING_API,
   launches: TERMINAL_LAUNCHES_API,
   commands: RUNTIME_COMMANDS_API,
-  workers: AGENT_WORKERS_API,
   crew: CREW_ACTIVITY_API,
   workspaces: RUNTIME_WORKSPACES_API,
   registry: PTY_REGISTRY_API,
