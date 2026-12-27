@@ -1,10 +1,10 @@
 import { app, ipcMain } from 'electron'
-import type { BunAotRolloutPolicy } from '../../shared/runtime/bun-aot-rollout-policy'
+import type { BunAotRolloutPolicy } from '#shared/runtime/bun-aot-rollout-policy'
 import {
   BUN_AOT_RUNTIME_PROGRESS_CHANNEL,
   type BunAotRuntimeStatus
-} from '../../shared/runtime/bun-aot-runtime-contract'
-import { ORCA_DISABLE_BUN_AOT_RUNTIME_ENV } from '../../shared/runtime/desktop-bun-aot-runtime'
+} from '#shared/runtime/bun-aot-runtime-contract'
+import { ORCA_DISABLE_BUN_AOT_RUNTIME_ENV } from '#shared/runtime/desktop-bun-aot-runtime'
 import type { Store } from '../persistence/loading-store/store'
 import { releaseAssetPolicyChannelForAppVersion } from '../remote-policies/release-asset-policy-live-update'
 import {

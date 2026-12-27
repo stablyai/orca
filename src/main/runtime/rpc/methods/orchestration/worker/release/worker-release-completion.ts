@@ -185,7 +185,7 @@ async function completeWorkerTerminalReleaseOnce(
     const capture = captureWorkerReleaseArchive({
       db,
       resource,
-      runtime,
+      workers: runtime.parts.workers,
       dispatchId,
       terminalHandle,
       attachedAtMs: orchestrationTimestampToMs(worker.created_at),
@@ -227,7 +227,7 @@ async function completeWorkerTerminalReleaseOnce(
         archiveStatus
       })
     }
-    const close = await runtime.closeTerminal(terminalHandle)
+    const close = await runtime.parts.tabClose.closeTerminal(terminalHandle)
     if (!close.ptyKilled) {
       const reason = describeUnconfirmedAgentStop(close)
       const unknown = archives.markWorkerTerminalReleaseUnknown(resource.id, reason, dispatchId)

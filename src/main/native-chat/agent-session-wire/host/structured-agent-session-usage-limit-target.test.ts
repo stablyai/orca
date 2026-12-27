@@ -1,4 +1,4 @@
-import { latestNativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { latestNativeChatUsageLimitCut } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { join } from 'node:path'
 import * as readiness from '../delivery/structured-agent-session-input-readiness'
 import { expect, it, vi } from 'vitest'

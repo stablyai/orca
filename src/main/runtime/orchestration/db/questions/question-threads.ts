@@ -1,3 +1,4 @@
+import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { OrchestrationStore } from '../orchestration-store'
 import type { MessageRow, QuestionRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
@@ -7,6 +8,7 @@ import { generateId } from '../generated-id'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
 import { resetRunMailboxAudienceCache } from '../messages/run-mailbox-audience-cache'
 import { everyColumnOf } from '../row-column-lists'
+import { currentRunCoordinatorAddressesSql } from '../runs/run-coordinator-orca-session'
 
 /** Names the asking Dispatch in the id, so settlement finds its notices in whichever mailbox took them. */
 export const peerQuestionNoticeIdPrefix = (dispatchId: string): string =>
@@ -202,7 +204,7 @@ export class QuestionStore extends OrchestrationStore {
           }
         }
         const continuesWorker =
-          question.status === 'closed' &&
+          question.status !== 'pending' &&
           generation !== null &&
           reportedCleanly(this.orchestration, question.dispatch_id)
         if (question.status === 'closed' && !continuesWorker) {
@@ -212,22 +214,40 @@ export class QuestionStore extends OrchestrationStore {
           )
         }
         this.orchestration.inbox.markAsRead([question.message_id], { kind: 'reply' })
+        const paired = this.orchestration.federatedDispatches.getFederatedDispatch(
+          question.dispatch_id
+        )
         if (question.status === 'answered') {
-          if (question.answer_body !== params.body || !question.answer_message_id) {
+          const { inbox } = this.orchestration
+          const answer = inbox.getMessageById(question.answer_message_id ?? '')
+          if (!answer) {
+            throw new Error(`Recorded answer message ${question.answer_message_id} was not found.`)
+          }
+          const message =
+            inbox
+              .getThreadMessagesFor(question.message_id, null, answer.sequence)
+              .findLast((later) => later.reply_to === question.message_id) ?? answer
+          // No row: an older home's relay refused the answer, or it was swept. Resending it is safe in both cases.
+          if (
+            paired &&
+            message.id === answer.id &&
+            !this.orchestration.relayQueue.hasQuestionReply(question)
+          ) {
+            this.orchestration.relayQueue.enqueueQuestionReply(question, answer)
+          }
+          if (message.body === params.body) {
+            return {
+              question: exposeQuestionTimestamps(question),
+              message,
+              duplicate: true,
+              continuesWorker: false
+            }
+          }
+          if (generation === null || !this.takesLaterAnswer(question, paired?.protocol_version)) {
             throw new OrchestrationError(
               'answer_conflict',
               `Question ${params.messageId} already has a different answer.`
             )
-          }
-          const message = this.orchestration.inbox.getMessageById(question.answer_message_id)
-          if (!message) {
-            throw new Error(`Recorded answer message ${question.answer_message_id} was not found.`)
-          }
-          return {
-            question: exposeQuestionTimestamps(question),
-            message,
-            duplicate: true,
-            continuesWorker: false
           }
         }
 
@@ -242,10 +262,7 @@ export class QuestionStore extends OrchestrationStore {
           replyTo: question.message_id,
           runId: params.runId
         })
-        // The answer is the worker's mail; a federated worker's copy lives on its execution host.
-        if (this.orchestration.federatedDispatches.getFederatedDispatch(question.dispatch_id)) {
-          this.orchestration.inbox.markAsReadAndDelivered([message.id], { kind: 'orca' })
-        }
+        // A later answer is only mail: the question keeps its first.
         this.db
           .prepare(
             `UPDATE question_threads
@@ -259,6 +276,11 @@ export class QuestionStore extends OrchestrationStore {
           this.orchestration.workerReports.markUnreadMailForFollowUp(question.dispatch_id)
         }
         const answered = this.getQuestionRaw(question.message_id) as QuestionRow
+        if (paired) {
+          // The worker reads its copy on the execution host. Commit the relay with the mail.
+          this.orchestration.relayQueue.enqueueQuestionReply(answered, message)
+          this.orchestration.inbox.markAsReadAndDelivered([message.id], { kind: 'orca' })
+        }
         const storedMessage = this.orchestration.inbox.getMessageById(message.id)!
         return {
           question: exposeQuestionTimestamps(answered),
@@ -270,7 +292,31 @@ export class QuestionStore extends OrchestrationStore {
     )
   }
 
-  /** Whether the Dispatch's last turn ended on its own pending question: no mail has reached it since it asked. */
+  /** Only a Run answer can be followed by another reply to the same question. */
+  private takesLaterAnswer(
+    { dispatch_id: id, answered_by_generation }: QuestionRow,
+    protocolVersion: number | undefined
+  ): boolean {
+    if (answered_by_generation === null) {
+      return false
+    }
+    const { dispatches, workerDispatches, workerStops } = this.orchestration
+    const status = dispatches.getDispatchContextById(id)?.status
+    if (status !== 'pending' && status !== 'dispatched') {
+      return reportedCleanly(this.orchestration, id)
+    }
+    if (workerStops.isWorkerStopRequested(id)) {
+      return false
+    }
+    return (
+      protocolVersion === undefined ||
+      (protocolVersion >= ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION &&
+        workerDispatches.getWorkerDispatch(id)?.state === 'ready')
+    )
+  }
+
+  /** Whether the Dispatch's last turn ended on its own pending question: no mail has reached it since it
+   *  asked, besides its coordinator's mail holding that question open. */
   awaitsAnswerToLatestQuestion(dispatchId: string): boolean {
     const row = this.db
       .prepare(
@@ -280,6 +326,14 @@ export class QuestionStore extends OrchestrationStore {
             AND NOT EXISTS (
               SELECT 1 FROM messages m
                WHERE m.to_handle = 'dispatch:' || q.dispatch_id AND m.sequence > asked.sequence
+                 AND NOT EXISTS (
+                   SELECT 1 FROM runs r
+                    WHERE r.id = q.run_id AND asked.to_handle = 'run:' || r.id
+                      AND m.thread_id = q.message_id AND m.type <> 'question'
+                      -- A hold is a send; a reply to the worker's follow-up can be the answer.
+                      AND m.reply_to IS NULL
+                      AND m.from_handle IN ${currentRunCoordinatorAddressesSql('r')}
+                 )
             )
        ) OR EXISTS (
          -- Bot questions settle through bot request outcomes, outside question_threads. CROSS JOIN keeps
@@ -293,12 +347,15 @@ export class QuestionStore extends OrchestrationStore {
                WHERE m.to_handle = 'dispatch:' || p.dispatch_id AND m.sequence > asked.sequence
             )
        ) OR EXISTS (
-         -- A paired worker's question lives at its Run home, so only its timestamp orders it here.
+         -- A paired worker's question lives at its Run home, so only its timestamp orders it here. Its
+         -- coordinator is known only there too: here a hold is threaded mail not from the Run itself.
          SELECT 1 FROM remote_questions q
           WHERE q.dispatch_id = ? AND q.status = 'pending'
             AND NOT EXISTS (
               SELECT 1 FROM messages m
                WHERE m.to_handle = 'dispatch:' || q.dispatch_id AND m.created_at > q.created_at
+                 AND (m.thread_id IS NOT q.message_id OR m.type = 'question'
+                   OR m.from_handle = 'run:' || m.run_id)
             )
        ) AS pending`
       )

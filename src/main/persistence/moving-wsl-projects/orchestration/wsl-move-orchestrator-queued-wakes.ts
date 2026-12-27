@@ -58,7 +58,9 @@ export class WslMoveOrchestratorQueuedWakes {
         const connects = !ports.isHostReady(distro)
         const readiness = await ports.prepareHost(distro, ...request)
         const key = wslMoveJournalKey(distro)
-        if (connects && readiness === 'ready' && this.wakes.get(key)?.trigger === 'connect') {
+        const tried =
+          readiness === 'ready' || (typeof readiness === 'object' && !ports.isHostReady(distro))
+        if (connects && tried && this.wakes.get(key)?.trigger === 'connect') {
           this.wakes.delete(key)
         }
         return readiness

@@ -125,6 +125,8 @@ it('durably saves the new rules before deleting only the confirmed workspace', a
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime fixture supplies the host subset used to read and remove real Git worktrees.
     runtime: {
       parts: {
+        commands: { hostPRCache: null },
+        events: { notifyWorkspaceCleanupRunFinished: () => {} },
         overview: {
           getWorktreePs: async () => ({
             truncated: false,
@@ -154,8 +156,7 @@ it('durably saves the new rules before deleting only the confirmed workspace', a
         }
         git(repo.path, ['worktree', 'remove', entry.path])
         return {}
-      },
-      notifyWorkspaceCleanupRunFinished: () => {}
+      }
     } as unknown as OrcaRuntimeService,
     store,
     historyDirectory: root
@@ -331,6 +332,8 @@ it('never removes a dirty workspace that a saved answer calls clean', async () =
       runtime: {
         onClientEvent: () => () => {},
         parts: {
+          commands: { hostPRCache: null },
+          events: { notifyWorkspaceCleanupRunFinished: () => {} },
           overview: {
             getWorktreePs: async () => ({
               truncated: false,
@@ -357,8 +360,7 @@ it('never removes a dirty workspace that a saved answer calls clean', async () =
         getExistingOrchestrationDb: () => null,
         listConnectedClientSessions: () => [],
         listTerminals: async () => ({ terminals: [], truncated: false }),
-        getLocalProvider: () => ({ listProcesses: async () => [] }),
-        notifyWorkspaceCleanupRunFinished: () => {}
+        getLocalProvider: () => ({ listProcesses: async () => [] })
       } as unknown as OrcaRuntimeService,
       store: partialRuntimeStore({
         getProjects: () => [],
