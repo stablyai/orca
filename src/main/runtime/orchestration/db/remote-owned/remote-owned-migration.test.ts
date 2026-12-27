@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import Database from '../../../../sqlite/sync-database'
 import { OrchestrationDb } from '../orchestration-db'
+import { hasColumn } from '../schema/schema-column-probes'
 import { REMOTE_OWNED_SCHEMA_SQL } from './remote-owned-schema-sql'
 
 function hasIndex(db: OrchestrationDb, name: string): boolean {
@@ -48,9 +49,9 @@ describe('remote_placements and remote_dispatches migration', () => {
     for (let pass = 0; pass < 2; pass += 1) {
       const migrated = new OrchestrationDb(path)
       try {
-        expect(migrated.hasColumn('remote_placements', 'origin_ref')).toBe(true)
-        expect(migrated.hasColumn('remote_dispatches', 'origin_ref')).toBe(true)
-        expect(migrated.hasColumn('remote_dispatches', 'follow_up_of_dispatch_id')).toBe(true)
+        expect(hasColumn(migrated.db, 'remote_placements', 'origin_ref')).toBe(true)
+        expect(hasColumn(migrated.db, 'remote_dispatches', 'origin_ref')).toBe(true)
+        expect(hasColumn(migrated.db, 'remote_dispatches', 'follow_up_of_dispatch_id')).toBe(true)
         expect(hasIndex(migrated, 'idx_remote_dispatches_follow_up')).toBe(true)
         expect(
           migrated.db

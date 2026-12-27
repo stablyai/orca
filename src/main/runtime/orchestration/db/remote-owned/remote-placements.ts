@@ -8,9 +8,14 @@ import {
   rollbackLifecycleWriteTransaction,
   transitionLifecycleWithDb
 } from '../lifecycle-transition'
-import { getActiveDispatchForTask } from '../dispatch-context/task-dispatch-reconciliation'
+import {
+  getActiveDispatchForTask,
+  reconcileTaskAfterDispatchInterruption
+} from '../dispatch-context/task-dispatch-reconciliation'
+import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { claimTaskForStart } from '../tasks/task-start-claim'
 import {
+  ABANDONED_HERE,
   getRemoteDispatch,
   isRemoteDispatchActive,
   isRemoteDispatchTerminal,
@@ -24,7 +29,6 @@ import {
   noteRemoteRunLinkPeerRun,
   resendRemoteReservation,
   resolveRemotePlacementCreator,
-  settleRemoteAttemptHere as settleRemoteAttemptHereImpl,
   type RemotePlacementRow
 } from './remote-placement-hold'
 import { writtenRow } from './written-row'
@@ -32,7 +36,7 @@ import { ensureRemoteDispatchRecord, type RemoteDispatchIdentity } from './remot
 import { settleRemoteStartAnswer, type RemoteStartAnswer } from './remote-start-answer'
 import type { DispatchCreator } from '../dispatch-depth'
 
-type TaskCreation = Omit<Parameters<OrchestrationDb['createTask']>[0], 'id' | 'runId'>
+type TaskCreation = Omit<Parameters<OrchestrationDb['tasks']['createTask']>[0], 'id' | 'runId'>
 
 /**
  * Claims the Task for a start on the link's server before the start is sent: the Task is
@@ -67,6 +71,7 @@ export function reserveRemotePlacement(
       )
     }
     const existing = getRemotePlacement(db, params.taskId)
+    // Only this link's own reservation answers a retry; one under a link a re-pair closed holds nothing.
     if (
       existing?.request_key === params.requestKey &&
       existing.conversation_id === link.conversation_id
@@ -86,15 +91,15 @@ export function reserveRemotePlacement(
       commitLifecycleWriteTransaction(db.db, transaction)
       return {
         placement: { ...existing, never_sent_at: null, send_attempt: sendAttempt },
-        task: writtenRow(db.getTask(params.taskId), `Task ${params.taskId}`),
+        task: writtenRow(db.tasks.getTask(params.taskId), `Task ${params.taskId}`),
         nothingSent: existing.never_sent_at !== null,
         sendAttempt
       }
     }
     const task =
-      db.getTask(params.taskId) ??
+      db.tasks.getTask(params.taskId) ??
       (params.create
-        ? db.createTask({ ...params.create, id: params.taskId, runId: link.run_id })
+        ? db.tasks.createTask({ ...params.create, id: params.taskId, runId: link.run_id })
         : undefined)
     if (!task || task.run_id !== link.run_id) {
       throw taskNotFoundError(`Task ${params.taskId} was not found in Run ${link.run_id}.`, {
@@ -119,7 +124,8 @@ export function reserveRemotePlacement(
            dispatch_id = excluded.dispatch_id, never_sent_at = NULL, send_attempt = 1,
            creator_orca_session_id = excluded.creator_orca_session_id,
            creator_pane_key = excluded.creator_pane_key, creator_handle = excluded.creator_handle,
-           creator_turn_source = excluded.creator_turn_source, asker_unproven = 0, origin_ref = excluded.origin_ref`
+           creator_turn_source = excluded.creator_turn_source, asker_unproven = 0,
+           origin_ref = excluded.origin_ref`
       )
       .run(
         task.id,
@@ -128,6 +134,7 @@ export function reserveRemotePlacement(
         link.conversation_id,
         params.requestKey,
         task.status,
+        // An attempt that ran here is not the server's, so a refusal there leaves no placement.
         retriesAttemptHere ? null : (retryOf ?? null),
         creator.creatorOrcaSessionId,
         creator.creatorPaneKey,
@@ -145,7 +152,7 @@ export function reserveRemotePlacement(
     commitLifecycleWriteTransaction(db.db, transaction)
     return {
       placement: writtenRow(getRemotePlacement(db, task.id), `Placement of ${task.id}`),
-      task: writtenRow(db.getTask(task.id), `Task ${task.id}`),
+      task: writtenRow(db.tasks.getTask(task.id), `Task ${task.id}`),
       nothingSent: true,
       sendAttempt: 1
     }
@@ -171,14 +178,14 @@ export function releaseRemotePlacement(
     const placement = getRemotePlacement(db, taskId)
     if (placement?.state === 'reserved' && placement.request_key === requestKey) {
       // A refused retry leaves the attempt it retried as the Task's current one.
-      db.db
-        .prepare(
-          placement.dispatch_id
-            ? `UPDATE remote_placements SET state = 'accepted' WHERE task_id = ?`
-            : 'DELETE FROM remote_placements WHERE task_id = ?'
-        )
-        .run(taskId)
-      const task = db.getTask(taskId)
+      if (placement.dispatch_id) {
+        db.db
+          .prepare(`UPDATE remote_placements SET state = 'accepted' WHERE task_id = ?`)
+          .run(taskId)
+      } else {
+        db.db.prepare('DELETE FROM remote_placements WHERE task_id = ?').run(taskId)
+      }
+      const task = db.tasks.getTask(taskId)
       if (task?.status === 'dispatched') {
         const failed = createdByStart
         transitionLifecycleWithDb(db.db, {
@@ -265,7 +272,7 @@ export function adoptRemoteAttempt(
   db.db
     .prepare(`UPDATE remote_placements SET state = 'accepted', dispatch_id = ? WHERE task_id = ?`)
     .run(record.dispatch_id, attempt.taskId)
-  const task = db.getTask(attempt.taskId)
+  const task = db.tasks.getTask(attempt.taskId)
   // A retry the server started reopens the Task here, as a local retry's claim does.
   if (task && task.status !== 'dispatched' && isRemoteDispatchActive(record)) {
     transitionLifecycleWithDb(db.db, {
@@ -319,7 +326,8 @@ export function remoteHoldOnTask(
   }
   // The server owns the Task until its result has come home: a finished worker whose Task here is
   // still dispatched holds it just as a running one does.
-  const held = !isRemoteDispatchTerminal(attempt) || db.getTask(taskId)?.status === 'dispatched'
+  const held =
+    !isRemoteDispatchTerminal(attempt) || db.tasks.getTask(taskId)?.status === 'dispatched'
   return held ? { dispatchId: attempt.dispatch_id, active: true, liveWorker: true } : undefined
 }
 
@@ -333,10 +341,24 @@ export function settleRemoteAttemptHere(
   dispatchId: string,
   how: 'stopped' | 'abandoned'
 ): void {
-  settleRemoteAttemptHereImpl(
-    db,
-    dispatchId,
-    how,
-    (taskId) => currentRemoteAttempt(db, taskId)?.dispatch_id === dispatchId
-  )
+  const settled = runLifecycleWriteTransaction(db.db, 'settle_remote_attempt_here', () => {
+    const record = getRemoteDispatch(db, dispatchId)
+    if (record) {
+      if (how === 'abandoned' || !record.task_settled_here) {
+        db.db
+          .prepare('UPDATE remote_dispatches SET task_settled_here = ? WHERE dispatch_id = ?')
+          .run(how === 'abandoned' ? ABANDONED_HERE : 1, dispatchId)
+      }
+      if (
+        !record.task_settled_here &&
+        currentRemoteAttempt(db, record.task_id)?.dispatch_id === dispatchId
+      ) {
+        reconcileTaskAfterDispatchInterruption(db, record.task_id, dispatchId)
+      }
+    }
+    return record
+  })
+  if (settled) {
+    db.crewChanges.notify()
+  }
 }

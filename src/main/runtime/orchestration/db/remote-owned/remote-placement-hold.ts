@@ -2,9 +2,6 @@ import { OrchestrationError } from '../../orchestration-error'
 import type { TaskStatus } from '../orchestration-records'
 import { everyColumnOf } from '../row-column-lists'
 import type { OrchestrationDb } from '../orchestration-db'
-import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
-import { reconcileTaskAfterDispatchInterruption } from '../dispatch-context/task-dispatch-reconciliation'
-import { ABANDONED_HERE, getRemoteDispatch } from './remote-dispatch-records'
 import {
   inheritConnectorTurnSource,
   recordedCreatorIdentity,
@@ -185,19 +182,21 @@ export function retireRemotePlacement(db: OrchestrationDb, taskId: string): void
 /**
  * Every send under the reservation's key failed before leaving this Orca. It stays reserved, so a
  * same-key retry resends, but a cancel of the Task may now retire it.
+ * False when a newer send or a reset owns the reservation.
  */
 export function markRemotePlacementNeverSent(
   db: OrchestrationDb,
   taskId: string,
   requestKey: string,
   sendAttempt: number
-): void {
-  db.db
+): boolean {
+  const marked = db.db
     .prepare(
       `UPDATE remote_placements SET never_sent_at = datetime('now')
        WHERE task_id = ? AND request_key = ? AND state = 'reserved' AND send_attempt = ?`
     )
     .run(taskId, requestKey, sendAttempt)
+  return marked.changes === 1
 }
 
 /**
@@ -238,35 +237,5 @@ export function refuseTaskOfClosedPairing(
       `Task ${taskId} was placed through a pairing with ${server.name} that was re-made or removed; create a new task to run it there. No effects were applied.`,
       { taskId, effectsApplied: false }
     )
-  }
-}
-
-/**
- * A stop or abandon the server did not answer: the Task half runs here at once, as a local stop's
- * does (blocked, so it can be retried), while the stop stays owed. The first result stands, so a
- * later state from the server changes only this attempt's record.
- */
-export function settleRemoteAttemptHere(
-  db: OrchestrationDb,
-  dispatchId: string,
-  how: 'stopped' | 'abandoned',
-  isCurrentAttempt: (taskId: string) => boolean
-): void {
-  const settled = runLifecycleWriteTransaction(db.db, 'settle_remote_attempt_here', () => {
-    const record = getRemoteDispatch(db, dispatchId)
-    if (record) {
-      if (how === 'abandoned' || !record.task_settled_here) {
-        db.db
-          .prepare('UPDATE remote_dispatches SET task_settled_here = ? WHERE dispatch_id = ?')
-          .run(how === 'abandoned' ? ABANDONED_HERE : 1, dispatchId)
-      }
-      if (!record.task_settled_here && isCurrentAttempt(record.task_id)) {
-        reconcileTaskAfterDispatchInterruption(db, record.task_id, dispatchId)
-      }
-    }
-    return record
-  })
-  if (settled) {
-    db.crewChanges.notify()
   }
 }

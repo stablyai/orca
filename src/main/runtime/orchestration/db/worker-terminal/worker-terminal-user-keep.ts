@@ -21,14 +21,14 @@ const KEEPABLE_RESOURCE_SQL = `ownership_state = 'owned' AND (release_state = 'n
 const KEPT_RESOURCE_SQL = `ownership_state = 'owned' AND ${USER_KEPT_WORKER_TERMINAL_SQL}`
 
 /** Keep open: neither Orca nor the coordinator closes the worker until the user allows auto-close; follow-ups keep it kept. */
-export function keepWorkerTerminalOpen(this: OrchestrationDb, paneKey: string): number {
-  this.db.exec('BEGIN IMMEDIATE')
+export function keepWorkerTerminalOpen(db: OrchestrationDb, paneKey: string): number {
+  db.db.exec('BEGIN IMMEDIATE')
   try {
     let changed = 0
-    for (const candidate of findPaneResources(this, paneKey, KEEPABLE_RESOURCE_SQL)) {
+    for (const candidate of findPaneResources(db, paneKey, KEEPABLE_RESOURCE_SQL)) {
       if (
         retainTerminalResourceInTransaction(
-          this,
+          db,
           candidate.id,
           candidate.owner_dispatch_id,
           KEEPABLE_RESOURCE_SQL,
@@ -38,26 +38,26 @@ export function keepWorkerTerminalOpen(this: OrchestrationDb, paneKey: string): 
         changed += 1
       }
     }
-    this.db.exec('COMMIT')
+    db.db.exec('COMMIT')
     if (changed > 0) {
-      this.workerTerminalAutoReleaseListener?.()
+      db.workerTerminalAutoReleaseListener?.()
     }
     return changed
   } catch (error) {
-    this.db.exec('ROLLBACK')
+    db.db.exec('ROLLBACK')
     throw error
   }
 }
 
 /** Undoes Keep open; a finished worker gets a fresh countdown from `restAt`, held (null) while its agent works. */
 export function allowWorkerTerminalAutoClose(
-  this: OrchestrationDb,
+  db: OrchestrationDb,
   paneKey: string,
   restAt: (resource: WorkerTerminalResourceRow) => number | null
 ): number {
-  this.db.exec('BEGIN IMMEDIATE')
+  db.db.exec('BEGIN IMMEDIATE')
   try {
-    const update = this.db.prepare(
+    const update = db.db.prepare(
       `UPDATE worker_terminal_resources
           SET release_state = 'not_requested', retained_reason = NULL,
               auto_release_dispatch_id = CASE WHEN ${OWNER_RELEASABLE_SQL}
@@ -67,20 +67,20 @@ export function allowWorkerTerminalAutoClose(
         WHERE id = ? AND ${KEPT_RESOURCE_SQL}`
     )
     let changed = 0
-    for (const candidate of findPaneResources(this, paneKey, KEPT_RESOURCE_SQL)) {
-      const resource = this.getWorkerTerminalResource(candidate.id)
+    for (const candidate of findPaneResources(db, paneKey, KEPT_RESOURCE_SQL)) {
+      const resource = db.workerTerminals.getWorkerTerminalResource(candidate.id)
       const restMs = resource ? restAt(resource) : null
       const deadline =
         restMs === null ? null : toSqliteUtcTimestamp(restMs + WORKER_AUTO_CLOSE_GRACE_MS)
       changed += Number(update.run(deadline, candidate.id).changes)
     }
-    this.db.exec('COMMIT')
+    db.db.exec('COMMIT')
     if (changed > 0) {
-      this.workerTerminalAutoReleaseListener?.()
+      db.workerTerminalAutoReleaseListener?.()
     }
     return changed
   } catch (error) {
-    this.db.exec('ROLLBACK')
+    db.db.exec('ROLLBACK')
     throw error
   }
 }
@@ -93,7 +93,7 @@ export function refuseStopWhileKeptOpen(db: OrchestrationDb, dispatchId: string)
 }
 
 export function isUserKeptWorkerTerminalOwner(db: OrchestrationDb, dispatchId: string): boolean {
-  const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
+  const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
   return resource?.ownership_state === 'owned' && isUserKeptWorkerTerminal(resource)
 }
 
@@ -108,28 +108,31 @@ export function keptOpenReleaseRefusal(dispatchId: string): string {
   return `The user chose Keep open for Dispatch ${dispatchId}, so it was not released. worker-release clears that only once Orca can confirm that the worker's process exited and its worktree was deleted.`
 }
 
+/** Undefined for a pane that is no worker's own; null for a worker nothing closes. */
 export function getWorkerAutoCloseState(
-  this: OrchestrationDb,
+  db: OrchestrationDb,
   paneKey: string
-): WorkerAutoCloseState | null {
-  if (this.workerAutoReleaseEnabled?.() === false) {
-    return null
-  }
+): WorkerAutoCloseState | null | undefined {
   const [candidate] = findPaneResources(
-    this,
+    db,
     paneKey,
     "ownership_state = 'owned' AND release_state != 'released'"
   )
-  const resource = candidate ? this.getWorkerTerminalResource(candidate.id) : undefined
+  const resource = candidate
+    ? db.workerTerminals.getWorkerTerminalResource(candidate.id)
+    : undefined
   if (!resource) {
+    return undefined
+  }
+  if (db.workerAutoReleaseEnabled?.() === false) {
     return null
   }
   if (resource.release_state === 'retained') {
     return resource.retained_reason === 'user_kept' ? { kept: true } : null
   }
   const ownerState =
-    this.getWorkerDispatch(resource.owner_dispatch_id)?.state ??
-    this.getRemoteDispatchAttachment(resource.owner_dispatch_id)?.state
+    db.workerDispatches.getWorkerDispatch(resource.owner_dispatch_id)?.state ??
+    db.remoteAttachments.getRemoteDispatchAttachment(resource.owner_dispatch_id)?.state
   if (resource.release_state === 'not_requested' && ownerState) {
     if (!WORKER_SETTLED_STATES.includes(ownerState)) {
       return { kept: false, closesAt: null }

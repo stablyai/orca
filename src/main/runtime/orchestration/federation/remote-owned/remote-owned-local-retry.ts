@@ -10,7 +10,7 @@ export function attemptHereRetriedOnServer(
   db: OrchestrationDb,
   retryOf: string | undefined
 ): DispatchContextRow | undefined {
-  return retryOf ? db.getDispatchContextById(retryOf) : undefined
+  return retryOf ? db.dispatches.getDispatchContextById(retryOf) : undefined
 }
 
 /** The question the attempt here was for stays here: a worker on a server can't be linked to it. */

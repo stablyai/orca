@@ -14,7 +14,7 @@ import type { HostOwnedIntegration } from '../../../../../shared/settings/host-o
 import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
-import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useServerSettingValue } from '../../settings/host-scope/use-host-setting'
 import { integrationWriteCapability } from './integration-card-connection'
 

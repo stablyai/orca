@@ -1,8 +1,10 @@
 import type { Editor, JSONContent } from '@tiptap/core'
 import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-trailing-paragraph'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { reopensAsShown } from '../schema/rich-markdown-paragraph'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import type { RichMarkdownEditorCodec } from './rich-markdown-source-transport'
+import { contentWithoutUrlEscapes, unescapeBareUrls } from './rich-markdown-bare-urls'
 import { prepareMarkdownCodeSpans } from './rich-markdown-code-spans'
 
 const MAX_LITERAL_BLOCK_CODE_UNITS = 50_000
@@ -23,15 +25,70 @@ function withoutOptionalEscapes(markdown: string): string {
   )
 }
 
+const OPTIONAL_UNESCAPES = [
+  withoutOptionalEscapes,
+  ...['~', '`', '*'].map(
+    (character) => (source: string) =>
+      source.replace(/\\([\\_~`*])/g, (escaped, value) => (value === character ? value : escaped))
+  )
+]
+
 export function preserveLiteralMarkdownSource(
   editor: Editor,
   codec: RichMarkdownEditorCodec,
   htmlSuperscriptLinks: boolean
-): void {
+): (document: ProseMirrorNode) => string {
   const manager = editor.markdown!
   const render = manager.renderNodeToMarkdown.bind(manager)
   const cache = new WeakMap<ProseMirrorNode, { markdown: string; result: string }>()
   let blocks: Map<JSONContent, ProseMirrorNode> | undefined
+
+  const reopen = (markdown: string): ProseMirrorNode | undefined => {
+    try {
+      // Parse with a trailing newline so continuation-line fences interrupt as in a full document.
+      const { content } = manager.parse(
+        encodeRawMarkdownHtmlForRichEditor(`${markdown}\n`, codec, { htmlSuperscriptLinks })
+      )
+      return content?.length === 1 ? editor.schema.nodeFromJSON(content[0]) : undefined
+    } catch {
+      // Keep escapes when a custom parser cannot prove equivalence.
+      return undefined
+    }
+  }
+
+  let literalUrls = false
+  // Depends on @tiptap/markdown's private per-text-node encoder; recheck on upgrade.
+  const encode: (text: string, node: JSONContent, parent?: JSONContent) => string =
+    manager['encodeTextForMarkdown'].bind(manager)
+  manager['encodeTextForMarkdown'] = (text: string, node: JSONContent, parent?: JSONContent) => {
+    const encoded = encode(text, node, parent)
+    return literalUrls ? unescapeBareUrls(encoded, node, parent) : encoded
+  }
+
+  const withLiteralUrls = (markdown: string, renderBlock: () => string): string => {
+    if (!/:\/\/|www\./.test(markdown)) {
+      return markdown
+    }
+    literalUrls = true
+    let candidate = markdown
+    try {
+      candidate = renderBlock()
+    } finally {
+      literalUrls = false
+    }
+    if (candidate === markdown) {
+      return markdown
+    }
+    // A table is written between newlines, and the last one would add an empty paragraph.
+    const [escaped, literal] = [markdown, candidate].map((source) =>
+      reopen(source.replace(/^\n|\n$/g, ''))
+    )
+    return escaped &&
+      literal &&
+      contentWithoutUrlEscapes(escaped) === contentWithoutUrlEscapes(literal)
+      ? candidate
+      : markdown
+  }
 
   manager.renderNodeToMarkdown = (node, ...args) => {
     const markdown = render(node, ...args)
@@ -49,43 +106,23 @@ export function preserveLiteralMarkdownSource(
     if (cached?.markdown === markdown) {
       return cached.result
     }
-    let result = markdown
-    const candidates = [
-      withoutOptionalEscapes,
-      ...['~', '`', '*'].map(
-        (character) => (source: string) =>
-          source.replace(/\\([\\_~`*])/g, (escaped, value) =>
-            value === character ? value : escaped
-          )
-      )
-    ]
-    for (const unescape of candidates) {
-      const candidate = unescape(result)
-      if (candidate === result) {
-        continue
-      }
-      try {
-        // Parse with a trailing newline so continuation-line fences interrupt as in a full document.
-        const parsed = manager.parse(
-          encodeRawMarkdownHtmlForRichEditor(`${candidate}\n`, codec, { htmlSuperscriptLinks })
-        )
-        // Every mark, attribute and text position must survive reopening this block.
-        if (
-          parsed.content?.length === 1 &&
-          editor.schema.nodeFromJSON(parsed.content[0]).eq(block)
-        ) {
+    let result = withLiteralUrls(markdown, () => render(node, ...args))
+    // Other blocks keep optional escapes; only inside a bare url an escape changes what is read.
+    if (LITERAL_BLOCK_TYPES.has(node.type!)) {
+      for (const unescape of OPTIONAL_UNESCAPES) {
+        const candidate = unescape(result)
+        const reopened = candidate === result ? undefined : reopen(candidate)
+        // Every mark, attribute and shown text position must survive reopening this block.
+        if (reopened && reopensAsShown(reopened, block)) {
           result = candidate
         }
-      } catch {
-        // Keep escapes when a custom parser cannot prove equivalence.
       }
     }
     cache.set(block, { markdown, result })
     return result
   }
 
-  editor.getMarkdown = () => {
-    const document = getRichMarkdownSerializationDocument(editor)
+  const serialize = (document: ProseMirrorNode): string => {
     const json = document.toJSON()
     prepareMarkdownCodeSpans(json)
     const markdown = manager.serialize(json)
@@ -97,10 +134,8 @@ export function preserveLiteralMarkdownSource(
       return markdown
     }
     blocks = new Map()
-    json.content?.forEach((node, index) => {
-      if (node.type && LITERAL_BLOCK_TYPES.has(node.type)) {
-        blocks!.set(node, document.child(index))
-      }
+    json.content?.forEach((node: JSONContent, index: number) => {
+      blocks!.set(node, document.child(index))
     })
     try {
       return manager.serialize(json)
@@ -108,4 +143,6 @@ export function preserveLiteralMarkdownSource(
       blocks = undefined
     }
   }
+  editor.getMarkdown = () => serialize(getRichMarkdownSerializationDocument(editor))
+  return serialize
 }

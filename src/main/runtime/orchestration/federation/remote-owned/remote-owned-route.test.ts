@@ -1,11 +1,11 @@
 import {
   createOrcaSessionId,
   formatOrcaSessionAddress
-} from '../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { OrchestrationSessionCaller } from '../../addressing/orchestration-caller-identity'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { BotItemsStore } from '../../../../bots/bot-items-store'
+import { ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
+import { BotItemsStore } from '../../../../bots/items/bot-items-store'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
 import { getRemotePlacement } from '../../db/remote-owned/remote-placement-hold'
@@ -15,7 +15,7 @@ import { ORCHESTRATION_WORKER_START_METHODS } from '../../../rpc/methods/orchest
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import { routeRemoteOwnedCall } from './remote-owned-route'
 
-vi.mock('../../../rpc/methods/bots-items-caller', () => ({
+vi.mock('../../../rpc/methods/bots/items/items-caller', () => ({
   itemsWriter: () => ({ bot: { id: 'bot-1', codeWorkTip: 'shown' } })
 }))
 
@@ -65,6 +65,7 @@ describe('worker-start --item --on', () => {
       getTerminalPaneKey: () => null,
       getTerminalAuthority: () => undefined,
       bots: { assertEnabled: () => {}, list: () => [] },
+      parts: { projects: {} },
       botItems: { store: () => remote, owningChat: () => ({ title: 'Home' }) }
     } as unknown as OrcaRuntimeService
   }

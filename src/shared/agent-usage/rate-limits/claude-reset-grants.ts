@@ -1,6 +1,5 @@
 export const CLAUDE_RESET_GRANT_ID_REGEX = /^[a-z0-9_-]{1,40}$/
 export const CLAUDE_RESET_REQUEST_ID_REGEX = /^[A-Za-z0-9_-]{1,64}$/
-export const CLAUDE_ORG_UUID_REGEX = /^[A-Za-z0-9_-]{1,128}$/
 export const CLAUDE_RESET_LIMIT_TYPES = [
   'five_hour',
   'seven_day',
@@ -67,27 +66,6 @@ const MATCHING_KIND: Partial<Record<ClaudeResetLimitType, ClaudeResetGrantKind>>
 }
 export const isRetryableClaudeResetOutcome = (o: ClaudeRateLimitResetOutcome): boolean =>
   o === 'failed' || o === 'unconfirmed' || o === 'rateLimited'
-export const hasExhaustedClaudeWindow = (u: ClaudeUsageWindowsLike): boolean =>
-  Math.round(u.session?.usedPercent ?? 0) >= 100 ||
-  Math.round(u.weekly?.usedPercent ?? 0) >= 100 ||
-  Math.round(u.fableWeekly?.usedPercent ?? 0) >= 100
-
-export function summarizeClaudeResetCredits(
-  state: ClaudeResetGrantsState
-): { availableCount: number; nextExpiresAt: number | null } | null {
-  let availableCount = 0
-  let nextExpiresAt: number | null = null
-  for (const g of state.grants) {
-    if (g.resetsLeft <= 0) {
-      continue
-    }
-    availableCount += g.resetsLeft
-    if (g.endsAt !== null && (nextExpiresAt === null || g.endsAt < nextExpiresAt)) {
-      nextExpiresAt = g.endsAt
-    }
-  }
-  return availableCount > 0 ? { availableCount, nextExpiresAt } : null
-}
 
 export const grantRefillsClaudeLimit = (
   grant: Pick<ClaudeResetGrant, 'kind' | 'clears'>,

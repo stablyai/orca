@@ -9,7 +9,7 @@ import {
   waitForConnectorTrip
 } from './bot-connector-host-calls'
 import { botHostHasPageBot, openBotHostPage } from './bot-host-page'
-import { CONNECT_NO_BOT, CONNECT_NOT_ROUTED } from '@/components/bots/bot-host-copy'
+import { CONNECT_NO_BOT, CONNECT_NOT_ROUTED } from '@/lib/host-copy/bot-host-copy'
 import type { BotRef } from './bot-hosts'
 import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
 import { openConnectorPageIn } from './connector-page-browser-open'
@@ -91,7 +91,7 @@ export async function startConnectorConnect(
     onOpened?: (destination: HttpLinkDestination) => void
     /** GitHub: the trip adds access, for `workspace` if named (see ConnectorConnectStartRequest). */
     addAccess?: { workspace?: string }
-    /** A host too old to add access: the trip is dropped before its page opens. */
+    /** A host too old to add access, or to return it to this browser: no sign-in page opens. */
     onOlderHost?: () => void
   } = {}
 ): Promise<void> {
@@ -106,7 +106,9 @@ export async function startConnectorConnect(
   if (destination === 'regular' && hostId !== LOCAL_EXECUTION_HOST_ID) {
     const resolved = await resolvePairedConnectorReturn(hostId, Boolean(bot), FAILED.error)
     if (!resolved.ok) {
-      await settle(hostId, source, request, resolved)
+      const older = resolved.olderHost && request === trip.latest ? options.onOlderHost : undefined
+      await settle(hostId, source, request, older ? { ok: false, error: CANCELLED } : resolved)
+      older?.()
       return
     }
     if (request !== trip.latest) {

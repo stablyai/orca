@@ -4,7 +4,7 @@ import {
   agentSessionStartFailure,
   type AgentSessionStartAnswer
 } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { ProviderRelayFrontMovedError } from '../../provider-relay/provider-relay-front-pins'
 import { CodexAppServerRequestError } from './codex-app-server-request-error'
 import { CodexAppServerUnsupportedError } from './codex-app-server-session'

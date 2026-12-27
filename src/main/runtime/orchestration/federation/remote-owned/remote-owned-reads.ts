@@ -81,6 +81,8 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
       taskId: record.task_id,
       task_id: record.task_id,
       status: record.status,
+      ...(record.dispatched_at && { dispatchedAt: exposeUtcTimestamp(record.dispatched_at) }),
+      ...(record.completed_at && { completedAt: exposeUtcTimestamp(record.completed_at) }),
       lastFailure: record.last_failure,
       progressNote: progress?.note ?? null,
       progressUpdatedAt: exposeUtcTimestamp(progress?.updatedAt ?? null),
@@ -132,8 +134,6 @@ function recordNote(
   }
   return ago ? `${state} ${server.name} last answered ${ago}.` : state
 }
-
-export type RemoteWorkerListRow = Awaited<ReturnType<typeof remoteWorkerListRow>>
 
 async function remoteWorkerListRow(
   record: ReturnType<typeof listRemoteDispatches>[number],

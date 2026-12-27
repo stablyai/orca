@@ -1,77 +1,54 @@
 import { useEffect } from 'react'
 import { canPinProjectHostSetup } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
-import type { ComposerModel } from '../composer-model'
+import type { ComposerGroups } from '../composer-groups'
+import { sparsePresetCacheKey } from '@/store/slices/worktrees/create/sparse-presets'
 import { pickerRepos } from '../../../../../shared/project/catalog/hidden-projects'
 
-export type DraftTargetSyncInput = Pick<
-  ComposerModel,
-  | 'agentPrompt'
-  | 'attachmentPaths'
-  | 'baseBranch'
-  | 'baseBranchNamesWorkspace'
-  | 'compareBaseRef'
-  | 'eligibleRepos'
-  | 'fetchSparsePresets'
-  | 'folderSourceRepos'
-  | 'isProjectGroupTarget'
-  | 'linkedGitLabIssue'
-  | 'linkedGitLabMR'
-  | 'linkedIssue'
-  | 'linkedPR'
-  | 'linkedWorkItem'
-  | 'name'
-  | 'note'
-  | 'persistDraft'
-  | 'pendingInitialWorkspaceTarget'
-  | 'projectHostSetups'
-  | 'repoId'
-  | 'selectedProjectGroup'
-  | 'selectedRepo'
-  | 'selectedRepoIsGit'
-  | 'selectedWorkspaceTarget'
-  | 'setNewWorkspaceDraft'
-  | 'setRepoId'
-  | 'setSelectedProjectHostSetupOverrideHostId'
-  | 'setSelectedProjectHostSetupOverrideId'
-  | 'sparsePresetsByRepo'
-  | 'taskSourceContext'
-  | 'tuiAgent'
->
-
-export function useDraftTargetSync(state: DraftTargetSyncInput): void {
+export function useDraftTargetSync(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'initialTargetState'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+  >
+): void {
   const {
-    agentPrompt,
-    attachmentPaths,
+    eligibleRepos,
+    fetchSparsePresets,
+    persistDraft,
+    projectHostSetups,
+    setNewWorkspaceDraft,
+    sparsePresetsByRepo
+  } = groups.composerTargetStore
+  const {
+    pendingInitialWorkspaceTarget,
+    selectedProjectGroup,
+    setSelectedProjectHostSetupOverrideHostId,
+    setSelectedProjectHostSetupOverrideId
+  } = groups.initialTargetState
+  const {
+    folderSourceRepos,
+    isProjectGroupTarget,
+    repoId,
+    selectedRepo,
+    selectedRepoExecutionHostId,
+    selectedRepoIsGit,
+    selectedWorkspaceTarget
+  } = groups.runtimeTargetSelection
+  const { agentPrompt, attachmentPaths, linkedWorkItem, name, note, setRepoId, taskSourceContext } =
+    groups.sourceContextState
+  const {
     baseBranch,
     baseBranchNamesWorkspace,
     compareBaseRef,
-    eligibleRepos,
-    fetchSparsePresets,
-    folderSourceRepos,
-    isProjectGroupTarget,
     linkedGitLabIssue,
     linkedGitLabMR,
     linkedIssue,
     linkedPR,
-    linkedWorkItem,
-    name,
-    note,
-    persistDraft,
-    pendingInitialWorkspaceTarget,
-    projectHostSetups,
-    repoId,
-    selectedProjectGroup,
-    selectedRepo,
-    selectedRepoIsGit,
-    selectedWorkspaceTarget,
-    setNewWorkspaceDraft,
-    setRepoId,
-    setSelectedProjectHostSetupOverrideHostId,
-    setSelectedProjectHostSetupOverrideId,
-    sparsePresetsByRepo,
-    taskSourceContext,
     tuiAgent
-  } = state
+  } = groups.workspaceIdentityState
 
   useEffect(() => {
     if (!persistDraft) {
@@ -188,14 +165,18 @@ export function useDraftTargetSync(state: DraftTargetSyncInput): void {
     if (!repoId || !selectedRepoIsGit || selectedRepo?.connectionId) {
       return
     }
-    if (sparsePresetsByRepo[repoId] !== undefined) {
+    if (
+      !selectedRepoExecutionHostId ||
+      sparsePresetsByRepo[sparsePresetCacheKey(repoId, selectedRepoExecutionHostId)] !== undefined
+    ) {
       return
     }
-    void fetchSparsePresets(repoId)
+    void fetchSparsePresets(repoId, selectedRepoExecutionHostId)
   }, [
     fetchSparsePresets,
     repoId,
     selectedRepo?.connectionId,
+    selectedRepoExecutionHostId,
     selectedRepoIsGit,
     sparsePresetsByRepo
   ])

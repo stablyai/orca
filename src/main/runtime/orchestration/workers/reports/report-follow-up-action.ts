@@ -6,8 +6,7 @@ import {
 } from '../../db/dispatch-context/worker-follow-up-lineage'
 import { selectWorkerFollowUpPlan } from '../../db/dispatch-context/worker-follow-up-plan'
 import { hasLifecycleAuthority } from '../lifecycle/lifecycle-reconciliation'
-import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
-import { readMessageSenderDispatch } from '../../db/messages/message-sender-dispatch'
+import { remoteReportDispatchId } from './remote-report-dispatch'
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { ReportFollowUpAction } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 
@@ -42,18 +41,13 @@ export function completionReportDispatchId(
   ) {
     return undefined
   }
-  const dispatch = db.getDispatchContextById(payload.dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(payload.dispatchId)
   if (dispatch) {
     return dispatch.task_id === payload.taskId && hasLifecycleAuthority(dispatch, message)
       ? dispatch.id
       : undefined
   }
-  const remote = getRemoteDispatch(db, payload.dispatchId)
-  return remote &&
-    remote.task_id === payload.taskId &&
-    readMessageSenderDispatch(db, message.id)?.dispatchId === remote.dispatch_id
-    ? remote.dispatch_id
-    : undefined
+  return remoteReportDispatchId(db, message, { ...payload, dispatchId: payload.dispatchId })
 }
 
 /** Undefined while the Dispatch is still active: mail to it reaches its worker. */
@@ -62,12 +56,12 @@ export function reportFollowUpAction(
   dispatchId: string,
   lineageCache?: Map<string, WorkerLineage>
 ): ReportFollowUpAction | undefined {
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!dispatch || isActive(dispatch)) {
     return undefined
   }
   const finishedElsewhere = (id: string): ReportFollowUpAction => {
-    const federated = db.getFederatedDispatch(id)
+    const federated = db.federatedDispatches.getFederatedDispatch(id)
     return federated
       ? { kind: 'worker_start_on', server: federated.environment_name }
       : { kind: 'worker_start' }
@@ -76,14 +70,14 @@ export function reportFollowUpAction(
     dispatch,
     () => resolveWorkerLineage(db, dispatchId, undefined, lineageCache),
     'status',
-    (id) => Boolean(db.getFederatedDispatch(id)),
-    (id) => Boolean(db.getWorkerDispatch(id))
+    (id) => Boolean(db.federatedDispatches.getFederatedDispatch(id)),
+    (id) => Boolean(db.workerDispatches.getWorkerDispatch(id))
   )
   if (plan?.kind === 'start') {
     return { kind: 'send', dispatchId, active: false }
   }
   if (plan?.kind === 'steer') {
-    const latest = db.getDispatchContextById(plan.dispatchId)
+    const latest = db.dispatches.getDispatchContextById(plan.dispatchId)
     return latest && isActive(latest)
       ? { kind: 'send', dispatchId: latest.id, active: true }
       : finishedElsewhere(plan.dispatchId)

@@ -1,12 +1,12 @@
 import { ipcMain } from 'electron'
 import { registerLazyIpcHandleGroup, type IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { PluginService } from '../../plugins/plugin-service'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { PluginApproveConsent, PluginMarketplaceHandlerServices } from './plugin-marketplaces'
 import type {
   PluginAutoUpdateState,
   PluginUpdateReviewNotice
-} from '../../../shared/plugins/catalog/plugin-update-policy'
+} from '#shared/plugins/catalog/plugin-update-policy'
 
 const CATALOG_CHANNELS = [
   'plugins:suggestForFileType',
