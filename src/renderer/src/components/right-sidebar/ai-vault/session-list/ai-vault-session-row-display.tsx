@@ -3,9 +3,10 @@ import {
   isAntigravityReferenceSession
 } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import type React from 'react'
-import { Check, CornerDownRight, ListTree } from 'lucide-react'
+import { Check, CornerDownRight, ListTree, MessageSquare } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Badge } from '@/components/ui/badge'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
@@ -64,14 +65,7 @@ export function SessionMetadata({
           defaultValue_one: '{{count}} child session'
         })
       : null
-  const count =
-    aiVaultSessionMessageCountKnown(session) && session.messageCount > 0
-      ? session.messageCount === 1
-        ? t('aiVault.singleMessage', '1 msg')
-        : t('auto.components.right.sidebar.AiVaultSessionRow.messageCount', '{{value0}} msgs', {
-            value0: session.messageCount
-          })
-      : null
+  const showCount = aiVaultSessionMessageCountKnown(session) && session.messageCount > 0
   const status =
     workspace &&
     workspace.status !== 'current' &&
@@ -79,9 +73,7 @@ export function SessionMetadata({
       ? aiVaultWorktreeStatusLabel(workspace.status, workspace.worktreeId, t)
       : null
   const trailing = role ?? children
-  const secondary = [detailsExpanded && count, modelLabel, status, role && children]
-    .filter(Boolean)
-    .join(' · ')
+  const secondary = [status, role && children].filter(Boolean).join(' · ')
   return (
     <div
       id={id}
@@ -90,22 +82,21 @@ export function SessionMetadata({
     >
       <div className="flex min-w-0 items-center gap-1.5">
         <div className="flex min-w-0 items-center gap-1.5">
-          <AgentIcon agent={session.agent} size={14} className="shrink-0" />
+          <MetadataIcon label={agent}>
+            <AgentIcon agent={session.agent} size={14} />
+          </MetadataIcon>
           {liveState && liveState !== 'done' ? <AgentStateDot state={liveState} /> : null}
-          <span className={cn('truncate', workspace && 'max-w-16 shrink-0')} title={agent}>
-            {agent}
-          </span>
           {workspace ? <SessionWorkspace workspace={workspace} /> : null}
-          {count && !detailsExpanded ? (
-            <span
-              className={cn(
-                'flex shrink-0 items-center gap-1.5 tabular-nums',
-                workspace && trailing && '@max-[380px]/ai-vault:hidden'
-              )}
-            >
-              <span aria-hidden="true">·</span>
-              {count}
+          {modelLabel ? (
+            <span className="truncate" title={modelLabel}>
+              {modelLabel}
             </span>
+          ) : null}
+          {showCount ? (
+            <SessionMessageCount
+              count={session.messageCount}
+              className={cn('ml-1', workspace && trailing && '@max-[280px]/ai-vault:hidden')}
+            />
           ) : null}
         </div>
         {trailing ? (
@@ -153,6 +144,47 @@ export function SessionMetadata({
   )
 }
 
+function MetadataIcon({
+  label,
+  className,
+  children
+}: {
+  label: string
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          role="img"
+          aria-label={label}
+          className={cn('inline-flex shrink-0 items-center gap-1', className)}
+        >
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" align="start" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+export function SessionMessageCount({ count, className }: { count: number; className?: string }) {
+  const t = useTranslate()
+  const label = t('aiVault.messageCount', '{{count}} messages', {
+    count,
+    defaultValue_one: '{{count}} message'
+  })
+  return (
+    <MetadataIcon label={label} className={cn('text-2xs tabular-nums', className)}>
+      <MessageSquare className="size-3" aria-hidden="true" />
+      {count}
+    </MetadataIcon>
+  )
+}
+
 function SessionWorkspace({
   workspace
 }: {
@@ -167,7 +199,6 @@ function SessionWorkspace({
   const status = aiVaultWorktreeStatusLabel(workspace.status, workspace.worktreeId, t)
   return (
     <span className="flex min-w-0 items-center gap-1" title={`${status} · ${workspace.label}`}>
-      <span aria-hidden="true">·</span>
       {repo ? <RepoMark repo={repo} /> : null}
       <span dir={/[\\/]/.test(workspace.label) ? 'rtl' : 'auto'} className="truncate text-left">
         <bdi>{workspace.label}</bdi>

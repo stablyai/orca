@@ -18224,7 +18224,6 @@
             "revealArtifactsFolder": "Révéler le dossier des artefacts",
             "copySessionId": "Copier l'ID de session",
             "copyLogPath": "Copier le chemin du log",
-            "messageCount": "{{value0}} msg",
             "hideDetails": "Masquer les détails",
             "showDetails": "Afficher les détails",
             "moreSessionActions": "Autres actions de session",
@@ -18296,7 +18295,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Sous-agents ({{value0}})",
-            "messageCount": "{{value0}} msg",
             "viewLog": "Afficher le log"
           },
           "aiVaultSessionLogOpen": {
@@ -28531,6 +28529,9 @@
     }
   },
   "aiVault": {
+    "messageCount_many": "{{count}} messages",
+    "messageCount_one": "{{count}} message",
+    "messageCount_other": "{{count}} messages",
     "subagents": {
       "loading": "Chargement des sous-agents…",
       "loadError": "Impossible de charger tous les sous-agents.",

@@ -1,4 +1,5 @@
 import { memo, useMemo } from 'react'
+import { MessageSquare } from 'lucide-react-native'
 import { ActivityIndicator, Pressable, Text, View, type TextStyle } from 'react-native'
 import type { Translate } from '../i18n/mobile-i18n'
 import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
@@ -55,8 +56,6 @@ function SessionRow({
         ? t('agentHistory.sessionHistoryList.subagent', 'Sub-agent')
         : null
   const title = card.forked ? mobileForkAccessibleName(card.title, t) : card.title
-  const detail =
-    card.lastMessage || (messages ? `${card.agentLabel} · ${messages}` : card.agentLabel)
   const here =
     announceCurrentWorktree && card.isCurrentWorktree
       ? t('agentHistory.sessionHistoryList.thisWorkspace', 'This workspace')
@@ -89,7 +88,9 @@ function SessionRow({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled, busy }}
-      accessibilityLabel={[title, source, here].filter(Boolean).join(', ')}
+      accessibilityLabel={[title, card.agentLabel, source, here, messages]
+        .filter(Boolean)
+        .join(', ')}
       accessibilityHint={action}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
@@ -108,8 +109,11 @@ function SessionRow({
           ) : null}
         </View>
         <View style={styles.line}>
+          {!card.lastMessage && count !== null ? (
+            <MessageSquare size={13} color={colors.textSecondary} />
+          ) : null}
           <Text style={styles.detail} numberOfLines={1}>
-            {detail}
+            {card.lastMessage || count}
           </Text>
           {source ? (
             <Text style={styles.source} numberOfLines={1}>

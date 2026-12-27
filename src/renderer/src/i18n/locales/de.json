@@ -18413,7 +18413,6 @@
             "revealArtifactsFolder": "Artefaktordner im Dateimanager anzeigen",
             "copySessionId": "Sitzungs-ID kopieren",
             "copyLogPath": "Protokollpfad kopieren",
-            "messageCount": "{{value0}} Nachr.",
             "hideDetails": "Details ausblenden",
             "showDetails": "Details anzeigen",
             "moreSessionActions": "Weitere Sitzungsaktionen",
@@ -18485,7 +18484,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Unteragenten ({{value0}})",
-            "messageCount": "{{value0}} Nachr.",
             "viewLog": "Protokoll anzeigen"
           },
           "aiVaultSessionLogOpen": {
@@ -28082,6 +28080,8 @@
     }
   },
   "aiVault": {
+    "messageCount_one": "{{count}} Nachricht",
+    "messageCount_other": "{{count}} Nachrichten",
     "antigravityReferenceDescription": "Setzt die Unterhaltung in einer neuen Antigravity-CLI-Unterhaltung mit diesem Protokoll als Referenz fort.",
     "searchHitSourceHost": "Auf {{value0}} gefunden",
     "antigravityIdeToCli": "IDE → CLI",

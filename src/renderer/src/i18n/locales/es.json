@@ -17564,7 +17564,6 @@
             "revealArtifactsFolder": "Mostrar carpeta de artefactos",
             "copySessionId": "Copiar ID de sesión",
             "copyLogPath": "Copiar ruta de registro",
-            "messageCount": "{{value0}} mens.",
             "toggleSessionDetails": "Detalles de sesión de {{value0}}",
             "hideDetails": "Ocultar detalles",
             "showDetails": "Mostrar detalles",
@@ -17639,7 +17638,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Subagentes ({{value0}})",
-            "messageCount": "{{value0}} msgs",
             "viewLog": "Ver registro"
           },
           "aiVaultSessionLogOpen": {
@@ -29262,6 +29260,9 @@
     }
   },
   "aiVault": {
+    "messageCount_many": "{{count}} mensajes",
+    "messageCount_one": "{{count}} mensaje",
+    "messageCount_other": "{{count}} mensajes",
     "antigravityReferenceDescription": "Continúa en una nueva conversación de la CLI de Antigravity usando esta transcripción como referencia.",
     "searchHitSourceHost": "Encontrada en {{value0}}",
     "antigravityIdeToCli": "IDE → CLI",

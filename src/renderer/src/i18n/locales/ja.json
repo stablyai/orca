@@ -17267,7 +17267,6 @@
             "revealArtifactsFolder": "アーティファクトフォルダーを表示",
             "copySessionId": "セッション ID をコピー",
             "copyLogPath": "ログパスをコピー",
-            "messageCount": "{{value0}} 件のメッセージ",
             "toggleSessionDetails": "{{value0}} のセッション詳細",
             "hideDetails": "詳細を非表示",
             "showDetails": "詳細を表示",
@@ -17342,7 +17341,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "サブ Agent ({{value0}})",
-            "messageCount": "{{value0}} 件のメッセージ",
             "viewLog": "ログを表示"
           },
           "aiVaultSessionLogOpen": {
@@ -28007,6 +28005,8 @@
     }
   },
   "aiVault": {
+    "messageCount_one": "{{count}} 件のメッセージ",
+    "messageCount_other": "{{count}} 件のメッセージ",
     "subagents": {
       "loading": "サブ Agent を読み込み中…",
       "loadError": "サブ Agent をすべては読み込めませんでした。",

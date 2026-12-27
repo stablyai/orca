@@ -17273,7 +17273,6 @@
             "revealArtifactsFolder": "아티팩트 폴더 열기",
             "copySessionId": "세션 ID 복사",
             "copyLogPath": "로그 경로 복사",
-            "messageCount": "메시지 {{value0}}개",
             "toggleSessionDetails": "{{value0}} 세션 세부 정보",
             "hideDetails": "세부 정보 숨기기",
             "showDetails": "세부 정보 표시",
@@ -17348,7 +17347,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "서브에이전트 ({{value0}})",
-            "messageCount": "메시지 {{value0}}개",
             "viewLog": "로그 보기"
           },
           "aiVaultSessionLogOpen": {
@@ -28026,6 +28024,8 @@
     }
   },
   "aiVault": {
+    "messageCount_one": "메시지 {{count}}개",
+    "messageCount_other": "메시지 {{count}}개",
     "subagents": {
       "loading": "서브에이전트 로드 중…",
       "loadError": "모든 서브에이전트를 로드할 수 없습니다.",

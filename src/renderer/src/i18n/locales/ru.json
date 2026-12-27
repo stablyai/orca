@@ -19077,7 +19077,6 @@
             "revealArtifactsFolder": "Показать папку артефактов",
             "copySessionId": "Копировать ID сессии",
             "copyLogPath": "Копировать путь к журналу",
-            "messageCount": "Сообщений: {{value0}}",
             "hideDetails": "Скрыть подробности",
             "showDetails": "Показать подробности",
             "moreSessionActions": "Другие действия с сессией",
@@ -19149,7 +19148,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Субагенты ({{value0}})",
-            "messageCount": "Сообщений: {{value0}}",
             "viewLog": "Открыть журнал"
           },
           "aiVaultSessionLogOpen": {
@@ -29149,6 +29147,10 @@
     }
   },
   "aiVault": {
+    "messageCount_few": "{{count}} сообщения",
+    "messageCount_many": "{{count}} сообщений",
+    "messageCount_one": "{{count}} сообщение",
+    "messageCount_other": "{{count}} сообщения",
     "antigravityReferenceDescription": "Продолжает в новом разговоре Antigravity CLI, используя эту историю как справочный материал.",
     "searchHitSourceHost": "Найдено на {{value0}}",
     "antigravityIdeToCli": "IDE → CLI",

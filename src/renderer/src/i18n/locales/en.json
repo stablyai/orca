@@ -18457,7 +18457,6 @@
             "revealArtifactsFolder": "Reveal Artifacts Folder",
             "copySessionId": "Copy Session ID",
             "copyLogPath": "Copy Log Path",
-            "messageCount": "{{value0}} msgs",
             "hideDetails": "Hide Details",
             "showDetails": "Show Details",
             "moreSessionActions": "More Session Actions",
@@ -18529,7 +18528,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Subagents ({{value0}})",
-            "messageCount": "{{value0}} msgs",
             "viewLog": "View Log"
           },
           "aiVaultSessionLogOpen": {
@@ -28175,7 +28173,8 @@
     "allSessions": "All sessions",
     "mainSessions": "Main sessions",
     "subagentSessions": "Sub-agents",
-    "singleMessage": "1 msg",
+    "messageCount_one": "{{count}} message",
+    "messageCount_other": "{{count}} messages",
     "childSessions_one": "{{count}} child session",
     "childSessions_other": "{{count}} child sessions",
     "currentWorkspaceHint": "(current)",

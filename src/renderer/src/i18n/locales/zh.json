@@ -17296,7 +17296,6 @@
             "revealArtifactsFolder": "显示产物文件夹",
             "copySessionId": "复制会话 ID",
             "copyLogPath": "复制日志路径",
-            "messageCount": "{{value0}} 条消息",
             "toggleSessionDetails": "{{value0}} 会话详情",
             "hideDetails": "隐藏详情",
             "showDetails": "显示详情",
@@ -17371,7 +17370,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "子智能体({{value0}})",
-            "messageCount": "{{value0}} 条消息",
             "viewLog": "查看日志"
           },
           "aiVaultSessionLogOpen": {
@@ -28078,6 +28076,8 @@
     }
   },
   "aiVault": {
+    "messageCount_one": "{{count}} 条消息",
+    "messageCount_other": "{{count}} 条消息",
     "subagents": {
       "loading": "正在加载子智能体…",
       "loadError": "无法加载所有子智能体",

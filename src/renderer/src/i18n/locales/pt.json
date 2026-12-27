@@ -388,6 +388,9 @@
     "refreshingDetails": "Atualizando detalhes da verificação…"
   },
   "aiVault": {
+    "messageCount_many": "{{count}} mensagens",
+    "messageCount_one": "{{count}} mensagem",
+    "messageCount_other": "{{count}} mensagens",
     "subagents": {
       "loading": "Carregando subagentes…",
       "loadError": "Não foi possível carregar todos os subagentes.",
@@ -14507,7 +14510,6 @@
             "revealArtifactsFolder": "Mostrar Pasta de Artefatos",
             "copySessionId": "Copiar ID da Sessão",
             "copyLogPath": "Copiar Caminho do Registro",
-            "messageCount": "{{value0}} msgs",
             "hideDetails": "Ocultar Detalhes",
             "showDetails": "Mostrar Detalhes",
             "moreSessionActions": "Mais Ações da Sessão",
@@ -14930,7 +14932,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Subagentes ({{value0}})",
-            "messageCount": "{{value0}} msgs",
             "viewLog": "Ver Registro"
           },
           "aiVaultSessionLogOpen": {

@@ -100,6 +100,7 @@ export function SessionRowTrailingActions({
   actionsHidden?: boolean
 }) {
   const t = useTranslate()
+  const agent = agentLabel(session.agent)
   const jumpToWorktreeTooltip = aiVaultWorktreeJumpTooltip(worktreeInfo, t)
   const [menuOpen, setMenuOpen] = useState(false)
   const descriptionId = `${detailsId}-title ${detailsId}-time ${detailsId}-metadata`
@@ -241,7 +242,7 @@ export function SessionRowTrailingActions({
             aria-label={t(
               'auto.components.right.sidebar.AiVaultSessionRow.toggleSessionDetails',
               '{{value0}} session details',
-              { value0: agentLabel(session.agent) }
+              { value0: agent }
             )}
             aria-expanded={detailsExpanded}
             aria-controls={detailsId}
@@ -276,7 +277,7 @@ export function SessionRowTrailingActions({
           </Button>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={4}>
-          {detailsTooltip}
+          {agent} · {detailsTooltip}
         </TooltipContent>
       </Tooltip>
       {actionsHidden ? null : (
