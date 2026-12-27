@@ -19,7 +19,7 @@ let snapshot: Snapshot = { mode: 'off', state: 'off' }
 let timer: ReturnType<typeof setTimeout> | undefined
 let revision = 0
 let foreground = false
-let pendingUntil = 0
+let fastPollUntil = 0
 
 export const readTailscale = (): Snapshot => snapshot
 export const hasTailscale = (): boolean => native !== null
@@ -77,14 +77,13 @@ function cancelPending(): number {
   return ++revision
 }
 
-function publishStatus(mode: Mode, state: Status, ip?: string): void {
+function publishStatus(mode: 'on' | 'pending', state: Status, ip?: string): void {
   const nextMode = state === 'connected' ? 'on' : mode
-  const pending = Date.now() < pendingUntil
-  let delay = nextMode === 'on' ? 30_000 : 0
-  if (state === 'connecting' || state === 'approval' || (state === 'login' && pending)) {
-    delay = pending ? 1500 : 10_000
-  }
-  if (foreground && delay > 0) {
+  if (foreground) {
+    let delay = 30_000
+    if (state === 'connecting' || state === 'approval' || state === 'login') {
+      delay = Date.now() < fastPollUntil ? 1500 : 10_000
+    }
     timer = setTimeout(() => void refresh('status'), delay)
   }
   if (
@@ -118,7 +117,7 @@ async function refresh(action: 'resume' | 'status'): Promise<void> {
 export function setTailscaleForeground(active: boolean): void {
   foreground = active
   if (active) {
-    pendingUntil = Math.max(pendingUntil, Date.now() + 15_000)
+    fastPollUntil = Math.max(fastPollUntil, Date.now() + 15_000)
     void refresh('resume')
   } else {
     clearTimeout(timer)
@@ -152,12 +151,11 @@ export async function connectTailscale(
         ) {
           throw new Error('Invalid sign-in URL')
         }
-        publish({ mode, state: 'login' })
-        if (!foreground) {
+        fastPollUntil = Date.now() + 120_000
+        publishStatus(mode, 'login')
+        if (!foreground || current !== revision) {
           return
         }
-        pendingUntil = Date.now() + 120_000
-        timer = setTimeout(() => void refresh('status'), 1500)
         await openLogin(login)
         void refresh('status')
         return
@@ -180,7 +178,7 @@ export async function connectTailscale(
 
 export async function disconnectTailscale(forget: boolean): Promise<void> {
   cancelPending()
-  pendingUntil = 0
+  fastPollUntil = 0
   publish({ mode: 'paused', state: 'off', busy: true })
   try {
     const { state } = await update(forget ? 'forget' : 'stop')
