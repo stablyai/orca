@@ -112,7 +112,13 @@ type SavedSessionOptions = {
 
 // Keep interactive picks separate from dormant model and effort records left by older releases.
 export type PersistedNativeChatSessionOptions = Partial<
-  Record<string, SavedSessionOptions & { interactive?: SavedSessionOptions }>
+  Record<
+    string,
+    SavedSessionOptions & {
+      interactive?: SavedSessionOptions
+      interactiveByAccount?: Record<string, SavedSessionOptions>
+    }
+  >
 >
 
 /** Agents whose new interactive chats start on the last model and effort picked in a chat. */
