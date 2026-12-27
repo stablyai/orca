@@ -195,7 +195,12 @@ export class HostAccountSelection {
     let selectedHomePath: string | null = null
     if (selfContainedAccount) {
       const resolved = await this.resolveHomeAsync(selfContainedAccount)
-      if (this.pointerWriteGeneration !== failedGeneration) {
+      const current = this.getSelfContainedAccount()
+      if (
+        this.pointerWriteGeneration !== failedGeneration ||
+        current?.id !== selfContainedAccount.id ||
+        current?.managedHomePath !== selfContainedAccount.managedHomePath
+      ) {
         return
       }
       if (resolved.kind === 'untrusted') {

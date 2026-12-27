@@ -255,6 +255,94 @@ describe('ORCA_CODEX_PROFILE_POINTER selection pointer contract', () => {
     expect(readFileSync(pointerPath, 'utf8')).toBe('')
   })
 
+  it('does not publish a former account home when selection switches to an indeterminate account during retry', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { CodexRuntimeHomeService } = await import('../runtime-home-service')
+    const { HostAccountSelection } = await import('./routing/host-account-selection')
+    const homeA = createManagedAuth(
+      testState.userDataDir,
+      'account-a',
+      createCodexAuthJson('a@example.com', 'acct-a', 'refresh-a')
+    )
+    const homeB = createManagedAuth(
+      testState.userDataDir,
+      'account-b',
+      createCodexAuthJson('b@example.com', 'acct-b', 'refresh-b')
+    )
+    const homeC = createManagedAuth(
+      testState.userDataDir,
+      'account-c',
+      createCodexAuthJson('c@example.com', 'acct-c', 'refresh-c')
+    )
+    const accountA = createCodexAccountRecord('account-a', 'a@example.com', 'acct-a', homeA)
+    const accountB = createCodexAccountRecord('account-b', 'b@example.com', 'acct-b', homeB)
+    const accountC = createCodexAccountRecord('account-c', 'c@example.com', 'acct-c', homeC)
+    const store = createStore(
+      createSettings({
+        codexManagedAccounts: [accountA, accountB, accountC],
+        activeCodexManagedAccountId: 'account-a',
+        activeCodexManagedAccountIdsByRuntime: { host: 'account-a', wsl: {} }
+      })
+    )
+    const pointerPath = codexHostProfilePointerPath(testState.userDataDir)
+    const service = new CodexRuntimeHomeService(asStore(store))
+    await service.waitForSelectionPointer()
+    expect(readFileSync(pointerPath, 'utf8')).toBe(homeA)
+
+    // Obstruct the pointer target so switching to account B fails and schedules the retry.
+    rmSync(pointerPath, { force: true })
+    mkdirSync(pointerPath, { recursive: true })
+    writeFileSync(join(pointerPath, 'blocker'), 'x', 'utf8')
+
+    store.updateSettings({
+      activeCodexManagedAccountId: 'account-b',
+      activeCodexManagedAccountIdsByRuntime: { host: 'account-b', wsl: {} }
+    })
+    await service.syncForCurrentSelection()
+
+    // Restore the pointer file to account A before the retry fires.
+    rmSync(pointerPath, { recursive: true, force: true })
+    writeFileSync(pointerPath, homeA, 'utf8')
+
+    let resolveBRead!: (value: { kind: 'owned'; homePath: string }) => void
+    const bReadStarted = new Promise<void>((resolve) => {
+      vi.spyOn(HostAccountSelection.prototype, 'resolveHomeAsync').mockImplementation(
+        () =>
+          new Promise((resolveRead) => {
+            resolveBRead = resolveRead
+            resolve()
+          })
+      )
+    })
+
+    // Trigger B's retry timer and pause while its async ownership check is in flight.
+    vi.advanceTimersByTime(1000)
+    await bReadStarted
+
+    // Switch to account C while its ownership read is indeterminate, so generation does not advance.
+    const resolveHomeSpy = vi
+      .spyOn(HostAccountSelection.prototype, 'resolveHome')
+      .mockReturnValueOnce({ kind: 'indeterminate' })
+    store.updateSettings({
+      activeCodexManagedAccountId: 'account-c',
+      activeCodexManagedAccountIdsByRuntime: { host: 'account-c', wsl: {} }
+    })
+    const syncCPromise = service.syncForCurrentSelection()
+    resolveHomeSpy.mockRestore()
+
+    // Finish B's pending read as owned; the stale retry must not overwrite the pointer with B.
+    resolveBRead({ kind: 'owned', homePath: homeB })
+    await syncCPromise
+    await service.waitForSelectionPointer()
+    expect(readFileSync(pointerPath, 'utf8')).toBe(homeA)
+
+    // Once C's own retry runs, the pointer publishes C's home.
+    await vi.advanceTimersByTimeAsync(1000)
+    await service.waitForSelectionPointer()
+    expect(readFileSync(pointerPath, 'utf8')).toBe(homeC)
+  })
+
   it('starts managed-home cleanup during account removal before awaiting slow pointer publication', async () => {
     const { CodexAccountSelection } = await import('../account-management/codex-account-selection')
     const homeA = createManagedAuth(
