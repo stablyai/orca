@@ -102,11 +102,13 @@ async function launchOverTransport(
     : readWslDistroRegistryIdShared
   let distroId = (options.readRegistryId ?? readId)(name).catch(() => null)
   // No starting-distro stage: the Add boots a cold distro and says so before this; holding one never boots it.
+  options.onStep?.('host-facts')
   const first = await holdWslDistroWithContext(name, target, conn, holder, options, distroId)
   const { connectState, launchIdentity } = first
   let context = first.context
   const hints = wslOrcadConnectStateHints(connectState, context.activationRecord)
   const slot = managedOrcadSlot(context, ORCAD_MANAGED_REMOTE_PORT, signal)
+  options.onStep?.('recovery')
   const recovery = await recoverInterruptedOrcadActivation(slot, connectState ?? undefined)
   if (recovery.outcome === 'pending' || recovery.outcome === 'refused') {
     // A guard refusal keeps its verdict, so a lasting one ends the retry ladder.
@@ -131,6 +133,7 @@ async function launchOverTransport(
   }
   await refuseUninstalled(name, options, holder, launchIdentity, context)
   options.onStage?.('installing-server')
+  options.onStep?.('install-check')
   const localOrcadDir = await materializeOrcadArtifact(context.serverTarget, {
     signal,
     trustVerificationRecord: true,
@@ -208,6 +211,7 @@ async function launchOverTransport(
       throw error
     })
   }
+  options.onStep?.('launch')
   const { deployed, woken } =
     (await wakeWslBunServer(slot, target, choice, incumbentVersion)) ??
     (await deployWslOrcadWithOneFence(
@@ -257,6 +261,7 @@ async function launchOverTransport(
   }
   clearOrcadUpdateFailedThisLaunch(failureHost)
   options.onStage?.('connecting')
+  options.onStep?.('readiness')
   const buildHash =
     deployed.fullVersion === choice.bundled
       ? computeLocalOrcadBuildHash(localOrcadDir)
@@ -288,6 +293,7 @@ async function launchOverTransport(
     return { outcome: 'deferred', distro: name, ...relaunch.deferredUpdate }
   }
   const readiness = relaunch?.readiness ?? served.readiness
+  options.onStep?.('prune')
   await pruneWslOrcadVersionsUntilClean(target.id, {
     slot,
     serverTarget: context.serverTarget,
