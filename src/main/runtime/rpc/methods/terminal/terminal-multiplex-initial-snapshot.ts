@@ -44,7 +44,7 @@ export async function publishMultiplexInitialSnapshot(
   const firstRows = isMovedPaneHistorySessionId(ptyId)
     ? MOVED_PANE_SUBSCRIBE_SCROLLBACK_ROWS
     : MOBILE_SUBSCRIBE_SCROLLBACK_ROWS
-  let read = await runtime.readTerminal(request.terminal)
+  let read = await runtime.parts.queries.readTerminal(request.terminal)
   let serialized = await serializeBudgetedMobileSnapshot(
     runtime.parts.screens,
     ptyId,
@@ -57,7 +57,7 @@ export async function publishMultiplexInitialSnapshot(
   let initialOutputOverflowed = forcedInitialSnapshotTruncated
   if (stream.pendingOutputOverflowed) {
     discardPendingMultiplexOutput(stream)
-    read = await runtime.readTerminal(request.terminal)
+    read = await runtime.parts.queries.readTerminal(request.terminal)
     serialized = await serializeBudgetedMobileSnapshot(
       runtime.parts.screens,
       ptyId,

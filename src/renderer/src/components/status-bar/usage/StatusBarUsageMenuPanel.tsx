@@ -68,7 +68,6 @@ export function StatusBarUsageMenuPanel({
               ownerUsage={ownerUsage}
               asSubmenu
               triggerContent={rowNode}
-              renderTriggerContent={renderRowWithAction}
             />
           )
         }
