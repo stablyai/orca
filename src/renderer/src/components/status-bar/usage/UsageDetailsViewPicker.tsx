@@ -1,3 +1,4 @@
+import { historyForOwner, readUsageHistory, type UsageHistory } from './usage-details-history'
 import React, { useEffect, useMemo, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -40,13 +41,13 @@ export function formatRefillDuration(ms: number): string {
 
 export function useUsageDetailsChartState(
   open: boolean,
-  readingsHostId: string,
-  pausedEnabled = true
+  readingsHostId: string | null,
+  pausedEnabled = true,
+  /** Reads again once the machine is back. */
+  unreachable = false
 ) {
-  const [loaded, setLoaded] = useState<{
-    hostId: string
-    readings: UsageReadingsSnapshot | null
-  } | null>(null)
+  const [result, setResult] = useState<UsageHistory | null>(null)
+  const history = readingsHostId ? historyForOwner(result, readingsHostId) : null
   const view = useAppStoreKey('usageDetailsView')
   const setView = appStoreActions.setUsageDetailsView
   const pausedAccounts = useUsageDetailsPausedAccounts(
@@ -55,31 +56,33 @@ export function useUsageDetailsChartState(
   )
 
   useEffect(() => {
-    if (!open) {
+    if (open) {
+      appStoreActions.recordFeatureInteraction('usage-tracking')
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (!open || !readingsHostId || unreachable) {
       return
     }
     let cancelled = false
-    const settle = (readings: UsageReadingsSnapshot | null): void => {
+    void readUsageHistory(readingsHostId).then((next) => {
       if (!cancelled) {
-        setLoaded((previous) => ({
-          hostId: readingsHostId,
-          readings: readings ?? (previous?.hostId === readingsHostId ? previous.readings : null)
-        }))
+        // A failed refresh keeps the week already read from this machine.
+        setResult((shown) =>
+          !next.snapshot && shown?.owner === next.owner && shown.snapshot ? shown : next
+        )
       }
-    }
-    void Promise.resolve(window.api.rateLimits.getReadings?.(readingsHostId) ?? null).then(
-      settle,
-      () => settle(null)
-    )
+    })
     return () => {
       cancelled = true
     }
-  }, [open, readingsHostId])
+  }, [open, readingsHostId, unreachable])
 
-  const current = loaded?.hostId === readingsHostId ? loaded : null
   return {
-    readings: current?.readings ?? null,
-    readingsPending: current === null,
+    readings: history?.snapshot ?? null,
+    readingsPending: readingsHostId !== null && !history && !unreachable,
+    history,
     view,
     setView,
     pausedAccounts

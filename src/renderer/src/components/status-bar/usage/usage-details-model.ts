@@ -43,6 +43,7 @@ function readingWindowKeys(limits: ProviderRateLimits): Map<RateLimitWindow, str
 
 export type UsageDetailsAccountWindow = {
   key: string
+  updatedAt?: number
   readingWindowKey: string
   label: string
   usedPercent: number
@@ -50,9 +51,16 @@ export type UsageDetailsAccountWindow = {
   resetsAt: number | null
 }
 
+export type DashboardLimits = ProviderRateLimits & {
+  recordedAt?: Map<string, number>
+  lastPeriod?: { usedPercent: number; updatedAt: number }
+}
+
 export type UsageDetailsAccountRow = {
   id: string
-  readingsAccountId?: string
+  readingsAccountId?: string | null
+  lastPeriod?: DashboardLimits['lastPeriod']
+  unavailable?: boolean
   label: string
   sub: string | null
   active: boolean
@@ -95,7 +103,7 @@ export function buildAccountRowFromLimits(options: {
   label: string
   sub: string | null
   active: boolean
-  limits: ProviderRateLimits | null
+  limits: DashboardLimits | null
   isFetching: boolean
   signedOut?: boolean
   notChecked?: boolean
@@ -110,9 +118,11 @@ export function buildAccountRowFromLimits(options: {
   const windows: UsageDetailsAccountWindow[] = sections.map((section) => {
     const occurrence = seenLabels.get(section.label) ?? 0
     seenLabels.set(section.label, occurrence + 1)
+    const readingWindowKey = readingKeys?.get(section.window) ?? section.label
     return {
       key: occurrence === 0 ? section.label : `${section.label}#${occurrence}`,
-      readingWindowKey: readingKeys?.get(section.window) ?? section.label,
+      readingWindowKey,
+      updatedAt: options.limits?.recordedAt?.get(readingWindowKey),
       label: section.label,
       usedPercent: section.window.usedPercent,
       windowMinutes: section.window.windowMinutes,
@@ -124,6 +134,19 @@ export function buildAccountRowFromLimits(options: {
 
   if (options.signedOut) {
     return { id, label, sub, active, status: 'signedOut', updatedAt, stale: false, windows: [] }
+  }
+  if (options.limits?.lastPeriod && !windows.length) {
+    return {
+      id,
+      label,
+      sub,
+      active,
+      status: 'ok',
+      updatedAt,
+      stale: true,
+      windows,
+      lastPeriod: options.limits.lastPeriod
+    }
   }
   if (isFetching && windows.length === 0) {
     return { id, label, sub, active, status: 'loading', updatedAt, stale: false, windows: [] }
@@ -174,7 +197,12 @@ export function buildSingleProviderAccountRow(
     t
   })
   // Why: main records single-login readings under the shared account key, not the provider id.
-  return { ...row, readingsAccountId: resolveUsageReadingAccountKey(provider) }
+  const slot = provider.usageMetadata?.readingAccount
+  return {
+    ...row,
+    readingsAccountId:
+      slot?.runtime === 'wsl' && !slot.accountId ? null : resolveUsageReadingAccountKey(provider)
+  }
 }
 
 /** Pool windows across an agent's accounts (in row order, active first) and compute run-out. */
@@ -237,7 +265,7 @@ export function buildUsageDetailsSection(
         usedPercent: win.usedPercent,
         windowMinutes: win.windowMinutes,
         resetsAt: win.resetsAt,
-        updatedAt: account.updatedAt
+        updatedAt: win.updatedAt ?? account.updatedAt
       })
     }
   }
@@ -246,12 +274,19 @@ export function buildUsageDetailsSection(
   const pools: UsageDetailsWindowPool[] = windowOrder.map((key) => {
     const entry = byKey.get(key)!
     const pool = computeAccountWindowPool(entry.members, display, now)
+    const recent = entry.members.filter(
+      ({ updatedAt, resetsAt, windowMinutes }) =>
+        updatedAt >= now - 86400000 &&
+        (resetsAt === null || (resetsAt > now && updatedAt >= resetsAt - windowMinutes * 60000))
+    )
+    const forecast =
+      recent.length === entry.members.length ? pool : computeAccountWindowPool(recent, display, now)
     const estimate = estimateWindowRunOut({
-      memberCount: pool?.count ?? 0,
-      pooledUsedPercent: pool?.pooledUsedPercent ?? 0,
+      memberCount: forecast?.count ?? 0,
+      pooledUsedPercent: forecast?.pooledUsedPercent ?? 0,
       windowMinutes: entry.windowMinutes,
-      meanElapsedShare: pool?.meanElapsedShare ?? null,
-      soonestResetAt: pool?.soonestResetAt ?? null,
+      meanElapsedShare: forecast?.meanElapsedShare ?? null,
+      soonestResetAt: forecast?.soonestResetAt ?? null,
       now
     })
     return {
@@ -267,7 +302,7 @@ export function buildUsageDetailsSection(
 
   let oldestUpdatedAt: number | null = null
   for (const account of orderedAccounts) {
-    if (account.status === 'ok' && account.updatedAt > 0) {
+    if (account.windows.length && account.updatedAt > 0) {
       oldestUpdatedAt =
         oldestUpdatedAt === null ? account.updatedAt : Math.min(oldestUpdatedAt, account.updatedAt)
     }

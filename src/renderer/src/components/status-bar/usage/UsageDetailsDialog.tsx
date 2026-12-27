@@ -169,8 +169,9 @@ export function UsageDetailsDialog({
 
   const chartState = useUsageDetailsChartState(
     open,
-    envId ?? LOCAL_USAGE_READINGS_HOST_ID,
-    wslHostDistro === null
+    owner ? (envId ?? LOCAL_USAGE_READINGS_HOST_ID) : null,
+    wslHostDistro === null,
+    ownerUsage.remoteUnreachable
   )
   const isRemote = envId !== null
   const localEnabled = owner !== null && (!ownerUsage.remoteOwner || wslHostDistro !== null)
@@ -263,7 +264,7 @@ export function UsageDetailsDialog({
       codexInfo,
       claudeInfo,
       display,
-      hostId: envId ?? LOCAL_USAGE_READINGS_HOST_ID,
+      hostId: LOCAL_USAGE_READINGS_HOST_ID,
       readings: chartState.readings,
       readingsPending: chartState.readingsPending,
       now,
@@ -286,7 +287,6 @@ export function UsageDetailsDialog({
     claudeInfo,
     codexInfo,
     display,
-    envId,
     now,
     open,
     ownerUsage,
@@ -301,6 +301,15 @@ export function UsageDetailsDialog({
     open ? [...expectedProviders, ...unsettledProviders] : []
   )
   const isWaiting = pendingProviders.length > 0 || unsettledProviders.length > 0
+
+  const historyMessage =
+    chartState.history?.tooOld && ownerUsage.remoteOwner
+      ? t('settings.pairedServerAccess.updateServer', 'Update Orca on {{server}}', {
+          server: ownerUsage.remoteOwner.label
+        })
+      : !chartState.readings && (isRemote || !owner)
+        ? t('auto.components.status.bar.UsageRosterPanel.usageUnavailable', 'Usage unavailable')
+        : undefined
 
   const codexConfirmAccountLabel = (hostAccountId: string | null): string | undefined =>
     ownerUsage.remoteOwner
@@ -328,7 +337,8 @@ export function UsageDetailsDialog({
           display={display}
           view={chartState.view}
           readings={chartState.readings}
-          readingsHostId={envId ?? LOCAL_USAGE_READINGS_HOST_ID}
+          historyMessage={historyMessage}
+          historyPending={chartState.readingsPending}
           now={now}
           canSignIn={canSignIn}
           onSignIn={onSignIn}

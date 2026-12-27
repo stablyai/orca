@@ -1,3 +1,4 @@
+import { formatTimeAgo } from './provider-usage-labels'
 import React from 'react'
 import { AccountStateMark } from '@/components/provider-accounts/AccountStateMark'
 import { Button } from '@/components/ui/button'
@@ -39,6 +40,13 @@ function AccountStatusCell({
           dim
         )}
       />
+    )
+  }
+  if (account.unavailable) {
+    return (
+      <span className={cn('text-right text-[11px] text-muted-foreground', dim)}>
+        {t('auto.components.status.bar.UsageRosterPanel.usageUnavailable', 'Usage unavailable')}
+      </span>
     )
   }
   if (account.status === 'failed') {
@@ -162,6 +170,7 @@ export function UsageDetailsAccountTable({
   onOpenRowTipKeyChange: (updater: (prev: string | null) => string | null) => void
   onSuppressedResetKeyChange: (updater: (prev: string | null) => string | null) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const matchedPool =
     selectedWindowKey !== undefined
       ? section.pools.find((p) => p.key === selectedWindowKey)
@@ -208,7 +217,15 @@ export function UsageDetailsAccountTable({
           USAGE_ACCOUNT_CHART_DOT[usageAccountColorIndex(account.id, accountColorOrder, accountIdx)]
         const hasReading = account.status === 'ok' && account.windows.length > 0
         const dim = account.paused ? 'opacity-60' : undefined
-        const statusNode = (
+        const readAt =
+          account.lastPeriod?.updatedAt ??
+          account.windows.find((w) => w.key === selectedWindowKey)?.updatedAt ??
+          account.windows[0]?.updatedAt
+        const statusNode = account.lastPeriod ? (
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {getDisplayedUsagePercentage(account.lastPeriod.usedPercent, display)}%
+          </span>
+        ) : (
           <AccountStatusCell
             account={account}
             canSignIn={canSignIn}
@@ -234,7 +251,13 @@ export function UsageDetailsAccountTable({
                 </span>
                 <AccountStateMark active={account.active} paused={account.paused === true} />
               </span>
-              {account.sub ? (
+              {readAt ? (
+                <span className="truncate text-3xs leading-tight text-muted-foreground">
+                  {t('auto.components.status.bar.UsageDetails.readAgo', 'Read {{time}}', {
+                    time: formatTimeAgo(readAt, t)
+                  })}
+                </span>
+              ) : account.sub ? (
                 <span className={cn('truncate text-3xs leading-tight text-muted-foreground', dim)}>
                   {account.sub}
                 </span>
@@ -319,7 +342,7 @@ export function UsageDetailsAccountTable({
                       {identity}
                       {statusNode}
                     </div>
-                    {account.status === 'ok' ? (
+                    {hasReading ? (
                       <div className={cn('grid grid-cols-2 gap-x-2.5 gap-y-1 pl-3 pt-1.5', dim)}>
                         {visiblePools.map(({ key, label }) => {
                           const win = account.windows.find((w) => w.key === key)
@@ -353,7 +376,7 @@ export function UsageDetailsAccountTable({
                 ) : (
                   <>
                     {identity}
-                    {account.status !== 'ok' ? (
+                    {!hasReading ? (
                       <div
                         style={{ gridColumn: '2 / -1' }}
                         className="flex items-center justify-end"

@@ -1,6 +1,10 @@
+import type { Store } from '../../persistence/loading-store/store'
+import type { RateLimitService } from '../service/rate-limit-service'
+import type { RpcContext } from '../../runtime/rpc/core'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
@@ -62,11 +66,102 @@ describe('UsageReadingsStore', () => {
   }
 
   afterEach(() => {
+    vi.unstubAllEnvs()
     for (const dir of tempDirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
     }
   })
 
+  it('serves only this headless host’s recorded week and the preceding reading', async () => {
+    const { createOrcadAccountServices } =
+      await import('../../orcad/account-launch/orcad-account-services')
+    const { ACCOUNT_METHODS } = await import('../../runtime/rpc/methods/accounts/accounts')
+    const { eraseRpcMethods } = await import('../../runtime/rpc/core')
+    const method = eraseRpcMethods(ACCOUNT_METHODS).find((m) => m.name === 'accounts.usageHistory')
+    if (!method || 'stream' in method) {
+      throw new Error('Missing history method')
+    }
+    const file = createTempFile()
+    const home = dirname(file)
+    for (const key of [
+      'HOME',
+      'USERPROFILE',
+      'ORCA_USER_DATA_PATH',
+      'CLAUDE_CONFIG_DIR',
+      'CODEX_HOME'
+    ]) {
+      vi.stubEnv(key, home)
+    }
+    const settings = { ...getDefaultSettings(home), claudeOAuthUsageEnabled: true }
+    const now = Math.floor(Date.now() / 1000)
+    const key = 'local|claude|saved|weekly'
+    const series = {
+      windowMinutes: 10080,
+      points: [
+        [now - 900000, 10, null],
+        [now - 800000, 20, null],
+        [now - 500000, 30, null]
+      ]
+    }
+    writeFileSync(
+      file,
+      JSON.stringify({ version: 1, series: { [key]: series, 'other|claude|saved|weekly': series } })
+    )
+    const host = createOrcadAccountServices({
+      userDataPath: home,
+      store: {
+        parts: {},
+        getUI: () => ({}),
+        onUIChanged: () => () => {},
+        getSettings: () => settings,
+        onSettingsChanged: () => {}
+      } as unknown as Store,
+      registerCleanup: () => {},
+      setClaudeStatusLineListener: () => {},
+      isWslHost: () => false,
+      clientCodexHomes: { readLaunchHome: () => null, selectLaunchHome: () => null }
+    })!
+    let service!: RateLimitService
+    const runtime = {
+      parts: { usageLimits: {} },
+      setAccountServices: ({ rateLimits }: { rateLimits: RateLimitService }) => {
+        service = rateLimits
+      },
+      setCommitMessageAgentEnvironmentResolvers: () => {},
+      getUsageRateLimits: () => service
+    } as unknown as RpcContext['runtime']
+    host.attachToRuntime(runtime)
+    service.setProviderUsagePolicyResolver((p) => (p === 'claude' ? 'enabled' : 'disabled'))
+    try {
+      service.setLiveUsageAccountResolver(() => ({
+        account: { runtime: 'host', wslDistro: null, accountId: 'saved' },
+        selectedOnHost: false,
+        credentialRevision: 1
+      }))
+      service.bindClaudeRateLimits(home, 'saved')!({
+        configDir: home,
+        fiveHour: null,
+        sevenDay: { used_percentage: 54, resets_at: now + 3600 }
+      })
+      const reply = await method.handler(undefined, { runtime } as RpcContext)
+      expect(reply).toEqual({
+        version: 1,
+        series: {
+          [key]: {
+            windowMinutes: 10080,
+            points: [
+              [now - 800000, 20, null],
+              [now - 500000, 30, null],
+              [expect.any(Number), 54, now + 3600]
+            ]
+          }
+        }
+      })
+      expect((await service.getUsageReadings()).series[key].points).toHaveLength(4)
+    } finally {
+      service.stop()
+    }
+  })
   it('deletes all series for a removed account without affecting other accounts or providers', async () => {
     const filePath = createTempFile()
     const store = new UsageReadingsStore(filePath, { now: () => BASE_MS, debounceMs: 10 })

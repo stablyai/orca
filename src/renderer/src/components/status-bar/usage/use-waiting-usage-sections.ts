@@ -67,7 +67,10 @@ export function useWaitingUsageSections(
   const next = sections.map((section) => ({
     provider: section.provider,
     name: section.name,
-    rows: section.accounts.map((account) => account.sub !== null),
+    rows: section.accounts.map(
+      ({ sub, lastPeriod, windows }) =>
+        sub !== null || lastPeriod !== undefined || windows.some((window) => window.updatedAt)
+    ),
     hasChart: hasUsageDetailsChart(section)
   }))
   if (JSON.stringify(next) !== JSON.stringify(drawn)) {

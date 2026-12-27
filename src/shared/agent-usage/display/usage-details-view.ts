@@ -14,7 +14,7 @@ export function normalizeUsageDetailsView(value: unknown): UsageDetailsView {
 export type UsageTrendAccountInput = {
   id: string
   /** Readings series id when it differs from the row id (Claude rows read by their usage account). */
-  readingsAccountId?: string
+  readingsAccountId?: string | null
   label: string
   usedPercent: number | null
   resetsAt: number | null

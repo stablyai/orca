@@ -111,7 +111,7 @@ export function buildUsageDetailsSubmenuData(params: {
         noteLive(liveLimits)
         const limits = hasReadableWindows(liveLimits)
           ? liveLimits
-          : (fallback('codex', uid ?? 'system', signedOut) ?? liveLimits)
+          : (fallback('codex', uid, signedOut || !uid) ?? liveLimits)
         const rawFetching = target.active
           ? provider.status === 'fetching'
           : Boolean(inactive?.isFetching)
@@ -129,7 +129,8 @@ export function buildUsageDetailsSubmenuData(params: {
           now,
           t
         })
-        return withFallbackReason(row, liveLimits, limits, rawFetching, t)
+        const result = withFallbackReason(row, liveLimits, limits, rawFetching, t)
+        return uid ? result : { ...result, readingsAccountId: null }
       })
       built.push(buildUsageDetailsSection(provider, rows, display, now))
       continue
@@ -139,7 +140,13 @@ export function buildUsageDetailsSubmenuData(params: {
       claudeInfo.rosterKnown &&
       claudeInfo.group?.targets.length
     ) {
+      const held = [provider, ...claudeInfo.inactiveAccounts.map((a) => a.rateLimits)].some(
+        (limits) =>
+          limits?.usageMetadata?.failureKind === 'rate-limited' &&
+          (limits.usageMetadata.retryAtMs ?? Infinity) > now
+      )
       const rows = claudeInfo.group.targets.map((target) => {
+        const wslDefault = !target.id && target.runtimeTarget.runtime === 'wsl'
         const claudeUsageId = claudeRowUsageId(target)
         const inactive = claudeInfo.inactiveAccounts.find((a) => a.accountId === claudeUsageId)
         const signedOut = Boolean(target.needsSignIn && !target.usableAccountId)
@@ -148,7 +155,7 @@ export function buildUsageDetailsSubmenuData(params: {
         noteLive(liveLimits)
         const limits = hasReadableWindows(liveLimits)
           ? liveLimits
-          : (fallback('claude', claudeUsageId, signedOut) ?? liveLimits)
+          : (fallback('claude', claudeUsageId, signedOut || wslDefault) ?? liveLimits)
         const rawFetching =
           target.active && !target.needsSignIn
             ? provider.status === 'fetching'
@@ -170,6 +177,18 @@ export function buildUsageDetailsSubmenuData(params: {
           t
         })
         const reasoned = withFallbackReason(row, liveLimits, limits, rawFetching, t)
+        if (
+          held &&
+          (reasoned.status === 'notChecked' ||
+            (liveLimits?.usageMetadata?.failureKind === 'rate-limited' &&
+              reasoned.status === 'failed'))
+        ) {
+          reasoned.status = 'failed'
+          reasoned.unavailable = true
+        }
+        if (wslDefault) {
+          return { ...reasoned, readingsAccountId: null }
+        }
         return claudeUsageId && claudeUsageId !== row.id
           ? { ...reasoned, readingsAccountId: claudeUsageId }
           : reasoned

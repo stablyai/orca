@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import type { AgentUsageLimitsPart } from '../../runtime/agent-session/agent-usage-limits-part'
 import { launchAccountFencedError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { RuntimeConstructionDependencies } from '../../runtime/construction/runtime-construction-dependencies'
@@ -55,6 +56,7 @@ type OrcadAccountServices = {
 
 /** WSL accounts remain desktop-owned, including pushed CODEX_HOME and structured launch selection. */
 export function createOrcadAccountServices(args: {
+  userDataPath: string
   store: Store
   setClaudeStatusLineListener: (
     listener: ((event: ClaudeStatusLineRateLimits) => void) | null
@@ -72,6 +74,7 @@ export function createOrcadAccountServices(args: {
   }
   const { store, clientCodexHomes } = args
   const services = createProviderAccountServices(store, {
+    readingsFilePath: join(args.userDataPath, 'orca-usage-readings.json'),
     setClaudeStatusLineListener: args.setClaudeStatusLineListener
   })
   args.registerCleanup(() => {
