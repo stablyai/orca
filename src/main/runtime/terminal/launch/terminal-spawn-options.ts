@@ -19,6 +19,12 @@ const spawnShellInputs = ({
   ...(launchRuntime ? { launchRuntime } : {})
 })
 
+export function assertCallerConnected(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) {
+    throw new Error('client_disconnected')
+  }
+}
+
 /** Abort disconnected callers, refuse sleeping workspaces, and pass fork intent and the user's act for host validation. */
 function callerSpawnScope(
   opts: Pick<TerminalCreateOptions, 'signal' | 'refuseSleptWorktree' | 'spawnIntent' | 'wslUserAct'>

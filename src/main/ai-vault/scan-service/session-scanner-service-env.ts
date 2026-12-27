@@ -60,6 +60,8 @@ const AGENT_ROOT_ENV_ALLOWLIST = [
   'PRIME_AGENT_SESSION_DIR',
   'QODER_CLI_HOME',
   'QODER_CONFIG_DIR',
+  // Cursor Desktop follows the XDG config root on Linux.
+  'XDG_CONFIG_HOME',
   // OpenCode and migrated OMP stores follow the XDG data root.
   'XDG_DATA_HOME'
 ] as const

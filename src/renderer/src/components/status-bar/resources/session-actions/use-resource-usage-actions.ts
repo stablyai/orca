@@ -184,7 +184,7 @@ export function useResourceUsageActions({
         return
       }
       setOpen(false)
-      deleteResourceManagerWorktree(worktreeId, target.hostId)
+      deleteResourceManagerWorktree(target)
     },
     [setOpen]
   )
@@ -322,5 +322,3 @@ export function useResourceUsageActions({
     openSpaceResults
   }
 }
-
-export type ResourceUsageActions = ReturnType<typeof useResourceUsageActions>

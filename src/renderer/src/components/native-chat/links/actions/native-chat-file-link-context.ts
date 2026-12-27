@@ -2,6 +2,7 @@ import type { TerminalFileOpenDeps } from '@/components/terminal-pane/links/file
 import { nativeChatPathBase } from '../../../../../../shared/native-chat/file-access/native-chat-path-base'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../../../lib/workspace/ownership/worktree-runtime-owner'
 import type { AppState } from '../../../../store/types'
+import type { WslMovedChatFolder } from './wsl-moved-chat-folder'
 import type { NativeChatWebLinkSourceResolver } from './use-native-chat-link-actions'
 import {
   workspaceOwnerKeys,
@@ -13,10 +14,7 @@ import {
   type NativeChatTabDirectoryState
 } from '../../pane/routing/native-chat-tab-directory'
 
-import {
-  findNativeChatTabOwnerWorktreeId,
-  createNativeChatTabOwnerSelector
-} from '../../pane/ownership/native-chat-tab-owner'
+import { createNativeChatTabOwnerSelector } from '@/lib/agent-session/tab-identity/native-chat-tab-owner'
 
 export type NativeChatFileLinkContext = {
   worktreeId: string
@@ -31,6 +29,8 @@ export type NativeChatFileLinkContext = {
   openInOwnerWindow?: TerminalFileOpenDeps['openInOwnerWindow']
   openWebInOwnerWindow?: (url: string) => boolean
   resolveWebLinkSource?: NativeChatWebLinkSourceResolver
+  /** A chat kept here after its project moved to a WSL host: the fields above name the host's copy. */
+  wslMove?: WslMovedChatFolder
 }
 
 export type NativeChatFileLinkState = Pick<
@@ -46,17 +46,6 @@ export type NativeChatFileLinkState = Pick<
 > & {
   unifiedTabsByWorktree?: AppState['unifiedTabsByWorktree']
   structuredSessionLaunchDirectoryByTabId?: AppState['structuredSessionLaunchDirectoryByTabId']
-}
-
-export function resolveNativeChatFileLinkContext(
-  state: NativeChatFileLinkState,
-  terminalTabId: string
-): NativeChatFileLinkContext | null {
-  return resolveNativeChatFileLinkContextForOwner(
-    state,
-    terminalTabId,
-    findNativeChatTabOwnerWorktreeId(state, terminalTabId)
-  )
 }
 
 type FileLinkContextInputState = WorktreeRuntimeOwnerState & NativeChatTabDirectoryState

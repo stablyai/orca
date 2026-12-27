@@ -62,8 +62,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import { buildSettingsNavigationMetadata } from './build-settings-navigation-metadata'
 
-export { buildSettingsNavigationMetadata }
-
 const NO_SETTINGS_NAV_SECTIONS: SettingsNavSection[] = []
 
 /** `pickedHost`: Settings' own host picker, which can show MCP servers on a host the default isn't.

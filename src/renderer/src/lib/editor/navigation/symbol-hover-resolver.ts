@@ -1,5 +1,5 @@
 import { areSameFilePaths } from './definition-candidate-ranking'
-import { extractPrecedingDocComment, MAX_DOC_COMMENT_LINES } from './hover-doc-comment'
+import { extractPrecedingDocComment } from './hover-doc-comment'
 import { countOpenParens } from './hover-signature-parens'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import { resolveGrammarForFile, type LanguageFamilyId } from './language-grammar-registry'
@@ -32,42 +32,6 @@ const HASH_COMMENT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
   'bash',
   'php'
 ])
-const MAX_LINE_WINDOW_BEFORE = MAX_DOC_COMMENT_LINES + 6
-
-/** Slices only the small window of lines around `line` (1-based) without splitting the entire file. */
-function extractLineWindow(
-  sourceText: string,
-  targetLine: number
-): { lines: string[]; targetIdx: number } | null {
-  if (targetLine < 1) {
-    return null
-  }
-  const startLine = Math.max(1, targetLine - MAX_LINE_WINDOW_BEFORE)
-  const endLine = targetLine + MAX_SIGNATURE_LINES - 1
-  const lines: string[] = []
-  let currentLine = 1
-  let pos = 0
-
-  while (pos <= sourceText.length && currentLine <= endLine) {
-    const nextLf = sourceText.indexOf('\n', pos)
-    const lineEnd = nextLf === -1 ? sourceText.length : nextLf
-    if (currentLine >= startLine) {
-      const raw = sourceText.slice(pos, lineEnd)
-      lines.push(raw.endsWith('\r') ? raw.slice(0, -1) : raw)
-    }
-    if (nextLf === -1) {
-      break
-    }
-    pos = nextLf + 1
-    currentLine += 1
-  }
-
-  const targetIdx = targetLine - startLine
-  if (targetIdx < 0 || targetIdx >= lines.length) {
-    return null
-  }
-  return { lines, targetIdx }
-}
 
 /** Extracts a concise, bounded declaration signature + preceding doc comment at `line` (1-based). */
 export function extractDeclarationSnippet(
@@ -75,19 +39,29 @@ export function extractDeclarationSnippet(
   line: number,
   family: LanguageFamilyId = 'ecmascript'
 ): { signature: string; docComment: string | null } | null {
-  const windowData = extractLineWindow(sourceText, line)
-  if (!windowData) {
+  if (line < 1) {
     return null
   }
-  const { lines, targetIdx: startIdx } = windowData
+  let declarationStart = 0
+  for (let i = 1; i < line; i++) {
+    const lf = sourceText.indexOf('\n', declarationStart)
+    if (lf === -1) {
+      return null
+    }
+    declarationStart = lf + 1
+  }
 
   // Collect declaration signature lines up to the body opening (`{`, `=>`, or balanced `)`).
   const sigLines: string[] = []
   let totalChars = 0
 
-  for (let i = startIdx; i < Math.min(lines.length, startIdx + MAX_SIGNATURE_LINES); i += 1) {
-    const trimmed = lines[i].trimEnd()
-    if (i > startIdx && trimmed.trim() === '') {
+  let pos = declarationStart
+  for (let i = 0; i < MAX_SIGNATURE_LINES && pos <= sourceText.length; i += 1) {
+    const lf = sourceText.indexOf('\n', pos)
+    const end = lf === -1 ? sourceText.length : lf
+    const trimmed = sourceText.slice(pos, end).trimEnd()
+    pos = end + 1
+    if (i > 0 && trimmed.trim() === '') {
       break
     }
     const remaining = MAX_SIGNATURE_CHARS - totalChars
@@ -109,7 +83,7 @@ export function extractDeclarationSnippet(
         bounded.endsWith(';') ||
         bounded.endsWith(':') ||
         bounded.endsWith('=>') ||
-        (i === startIdx && !continuesNextLine))
+        (i === 0 && !continuesNextLine))
 
     if (closesHeader || totalChars >= MAX_SIGNATURE_CHARS) {
       break
@@ -124,7 +98,12 @@ export function extractDeclarationSnippet(
     return null
   }
 
-  const docComment = extractPrecedingDocComment(lines, startIdx, HASH_COMMENT_FAMILIES.has(family))
+  const docComment = extractPrecedingDocComment(
+    sourceText,
+    declarationStart,
+    HASH_COMMENT_FAMILIES.has(family),
+    family
+  )
   return { signature: dedentedSig, docComment }
 }
 

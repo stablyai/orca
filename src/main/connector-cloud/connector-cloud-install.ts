@@ -18,19 +18,19 @@ import type { ConnectorGitHubInstallations } from './connector-github-installati
 import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorBots, displayText, type ConnectorPlacesStore } from './connector-places'
 import { connectorAccount, desktopConnectorCredentials } from './connector-token-mint'
-import * as shares from '../bots/bot-team-share-deliveries'
+import * as shares from '../bots/sharing/bot-team-share-deliveries'
 import { connectorTriggers, runTriggerDelivery } from './connector-triggers'
 import { hostNeedsConnector } from './connector-connection-need'
 import type { WebhookHostService } from '../webhooks/webhook-host-service'
 import { botPlaceMigrationOnHello } from '../automations/bot-automation-ref-migration'
 import { turnAutomations } from './connector-turn-automations'
 import { eventRun, takingAutomation } from '../automations/automation-trigger-runs'
-import { BotPrWaker } from '../bots/bot-pr-events'
+import { BotPrWaker } from '../bots/automations/bot-pr-events'
 import {
   handleBotItemAnswerDelivery,
   runtimeBotItemAnswerDeps
-} from '../bots/bot-item-answer-admission'
-import { installRuntimeBotItemSlackDrain } from '../bots/bot-item-question-origin-runtime'
+} from '../bots/items/bot-item-answer-admission'
+import { installRuntimeBotItemSlackDrain } from '../bots/items/bot-item-question-origin-runtime'
 import { cancelConnectorConnectsForAccountChange } from './connector-connect'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
@@ -44,8 +44,14 @@ const FIRST_GITHUB_ANSWER_WAIT_MS = 3_000
 
 export type ConnectorCloudStore = ConnectorPlacesStore &
   ExternalConversationLinkStore &
-  Pick<RuntimeStore, 'getSettings' | 'onSettingsChanged' | 'flushPendingOrThrowAsync'> &
-  Required<Pick<RuntimeStore, 'listAutomations' | 'listAutomationRuns'>>
+  Pick<
+    RuntimeStore,
+    | 'getSettings'
+    | 'onSettingsChanged'
+    | 'flushPendingOrThrowAsync'
+    | 'listAutomations'
+    | 'listAutomationRuns'
+  >
 
 export type ConnectorCloudHost = {
   runtime: OrcaRuntimeService
@@ -81,7 +87,7 @@ export function createConnectorCloud({
     return null
   }
   const environment = getAppEnvironment()
-  const purposes = new ConnectorBotPurposes({ bots: () => store.getBots?.() ?? [] })
+  const purposes = new ConnectorBotPurposes({ bots: () => store.getBots() })
   // A share or a bot's edit is a bot write; a SOUL.md edit alone is read on the next one.
   runtime.onBotsWritten(() => void purposes.refresh())
   installConnectorStopCoverage(
@@ -132,7 +138,7 @@ export function createConnectorCloud({
   })
   // Batches held when Orca last quit go out when due.
   prWaker.resume()
-  if ((store.getBots?.() ?? []).length > 0) {
+  if (store.getBots().length > 0) {
     setImmediate(() => {
       try {
         if (backfillOpaqueSlackPlaces(store) > 0) {
@@ -145,7 +151,7 @@ export function createConnectorCloud({
   }
   const muteDeps = threadMuteDeps(runtime, store)
   function botInventory() {
-    const bots = store.getBots?.() ?? []
+    const bots = store.getBots()
     const enabled = runtime.bots.enabled()
     const features = runtime.getConnectorCloud()?.cloudFeatures() ?? null
     return {
@@ -195,7 +201,7 @@ export function createConnectorCloud({
           runtime.machineNameReady(),
           purposes.refresh(),
           google.refresh(),
-          (store.getBots?.() ?? []).some((bot) => bot.github)
+          store.getBots().some((bot) => bot.github)
             ? gitHubInstallations.firstAnswer(FIRST_GITHUB_ANSWER_WAIT_MS)
             : undefined
         ])
@@ -206,14 +212,14 @@ export function createConnectorCloud({
         runTriggerDelivery(
           {
             automations: store.listAutomations(),
-            bots: store.getBots?.() ?? [],
+            bots: store.getBots(),
             webhook: (call, event) => webhooks.receive(call, event),
             run: (id, event) => runtime.runAutomationForEvent(id, event)
           },
           delivery
         ),
       turnAutomations: (entries) =>
-        turnAutomations(store.listAutomations(), store.getBots?.() ?? [], entries, {
+        turnAutomations(store.listAutomations(), store.getBots(), entries, {
           takes: (id, event) =>
             takingAutomation(store, id, event) !== null && !eventRun(store, id, event),
           run: (id, event, inTurn) => runtime.runAutomationForEvent(id, event, inTurn)
@@ -257,8 +263,8 @@ export function createConnectorCloud({
       itemAnswer: (delivery) =>
         handleBotItemAnswerDelivery(runtimeBotItemAnswerDeps(runtime), delivery),
       itemAskCardsEnabled: () => store.getSettings().experimentalSlackQuestionCards === true,
-      helloAnswered: (answer) => {
-        webhooks.helloAnswered(answer)
+      helloAnswered: (answer, webhookEndsTo) => {
+        webhooks.helloAnswered(answer, webhookEndsTo)
         migratePlaces()
         slackDrain.onHello()
         if (teamSharingOn()) {
@@ -272,7 +278,7 @@ export function createConnectorCloud({
       },
       wantsConnection: () =>
         hostNeedsConnector(
-          store.getBots?.() ?? [],
+          store.getBots(),
           connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId))
         ),
       onHelloInputsChanged: (listener) => {

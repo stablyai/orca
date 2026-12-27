@@ -10,7 +10,7 @@ import {
 } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { DraggedWorktreeCopies } from '../../worktree-list/drag/dragged-worktree-copies'
 import { workspaceDropHighlightSource } from '../../worktree-list/drag/sidebar-window-drop'
-import type { SidebarDragPreview } from '../../worktree-list/drag/worktree-sidebar-pointer-drag-dom'
+import type { SidebarDragPreview } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 
 export function workspaceCopiesOfKeys(worktreeKeys: readonly string[]): DraggedWorktreeCopies {
   return worktreeKeys.map((key) => ({

@@ -1,6 +1,7 @@
 import { countLinesLikeSplit } from '../../source-control/diff/large-diff-render-limit'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
-import { isRecord } from '../../agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '../../validation/plain-record'
+import type { NativeChatToolCallBlock } from '../native-chat-types'
 
 export type NativeChatDiffLineKind = 'add' | 'del' | 'context' | 'meta'
 
@@ -12,8 +13,10 @@ export type NativeChatDiffLine = {
 /** Tools whose call carries the edit itself, so its row is a file change. */
 export const EDIT_TOOL_NAMES = new Set([
   'Edit',
+  'edit',
   'MultiEdit',
   'Write',
+  'write',
   'str_replace',
   'apply_patch',
   // agy's edit tools, so their edits open the diff card instead of printing their arguments.
@@ -23,6 +26,19 @@ export const EDIT_TOOL_NAMES = new Set([
   'multi_replace_file_content',
   'edit_file'
 ])
+
+/** OMP also calls its database and archive writes `write`, with the target under `path`. */
+const FILE_PATH_EDIT_TOOL_NAMES = new Set(['edit', 'write'])
+
+/** Whether a call's input holds a file change `diffFromToolCall` can show. */
+export function carriesFileEdit(name: string, input: unknown): boolean {
+  return (
+    EDIT_TOOL_NAMES.has(name) &&
+    (!FILE_PATH_EDIT_TOOL_NAMES.has(name) ||
+      (isPlainRecord(input) && typeof input.filePath === 'string'))
+  )
+}
+
 const MAX_DIFF_CHARS = 32_000
 const DEFAULT_MAX_DIFF_LINES = 120
 const DIFF_TRUNCATED_LINE: NativeChatDiffLine = {
@@ -110,12 +126,11 @@ function toLines(value: unknown, maxLines: number, maxChars = MAX_DIFF_CHARS): B
     return { lines: [], truncated: false, chars: 0 }
   }
   const clipped = sliceAtCodeUnitLimit(value, maxChars)
-  const lines = clipped === '' ? [] : clipped.split('\n', maxLines + 1)
+  // Why: a trailing newline ends the last line; split's extra empty piece only exceeds the cap on the boundary.
+  const lineText = clipped.endsWith('\n') ? clipped.slice(0, -1) : clipped
+  const lines = clipped === '' ? [] : lineText.split('\n', maxLines + 1)
   const truncated = value.length > maxChars || lines.length > maxLines
   const bounded = lines.slice(0, maxLines)
-  if (!truncated && bounded.at(-1) === '') {
-    bounded.pop()
-  }
   return { lines: bounded, truncated, chars: clipped.length }
 }
 
@@ -192,7 +207,7 @@ export function diffFromToolCall(
   input: unknown,
   maxLines = DEFAULT_MAX_DIFF_LINES
 ): NativeChatDiffLine[] | null {
-  if (!EDIT_TOOL_NAMES.has(name) || !isRecord(input)) {
+  if (!carriesFileEdit(name, input) || !isPlainRecord(input)) {
     return null
   }
   const patchText = patchTextFromToolInput(input, maxLines)
@@ -209,7 +224,7 @@ export function diffFromToolCall(
     if (truncated || changed.length > maxLines) {
       break
     }
-    if (!isRecord(edit)) {
+    if (!isPlainRecord(edit)) {
       continue
     }
     const oldLines = toLines(edit.old_string ?? edit.oldString ?? edit.old, maxLines, remainingOld)
@@ -231,13 +246,23 @@ export function diffFromToolCall(
   if (changed.length === 0) {
     return null
   }
-  const path = input.file_path ?? input.path
+  const path = input.file_path ?? input.filePath ?? input.path
   const prefix: NativeChatDiffLine[] =
     typeof path === 'string' ? [{ kind: 'meta', text: path }] : []
   const combined = [...prefix, ...changed]
   return truncated || combined.length > maxLines
     ? [...combined.slice(0, maxLines - 1), DIFF_TRUNCATED_LINE]
     : combined
+}
+
+/** The diff a call's row opens to; none once a Diff row shows the finished edit. */
+export function diffForToolCallRow(
+  call: NativeChatToolCallBlock,
+  hasDiffRow: boolean
+): NativeChatDiffLine[] | null {
+  return hasDiffRow && call.state === 'completed' && FILE_PATH_EDIT_TOOL_NAMES.has(call.name)
+    ? null
+    : diffFromToolCall(call.name, call.input)
 }
 
 export function diffFromText(

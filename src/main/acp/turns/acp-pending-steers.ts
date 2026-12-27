@@ -55,7 +55,7 @@ export function acpSteerCommand(session: AcpStructuredSession, body: AgentJourna
   }
 }
 
-type Steer = { send: AcpTurnSend; mode: AcpSteerMode | 'wait' }
+type Steer = { send: AcpTurnSend; mode: AcpSteerMode }
 // Real OMP answers _session/steering with promptRequired 2-22 ms before session/prompt settles.
 // Give an ending turn a 1.5 s grace (~70x margin) to finish as success before cancelling a stuck turn.
 export const ACP_PROMPT_REQUIRED_GRACE_MS = 1_500
@@ -70,10 +70,7 @@ export class AcpPendingSteers {
   private ended = false
 
   constructor(
-    private readonly deps: Pick<
-      AcpStructuredTurnsDeps,
-      'connection' | 'steering' | 'dialect' | 'settle' | 'agentName' | 'lane'
-    >,
+    private readonly deps: AcpStructuredTurnsDeps,
     private readonly turns: {
       /** A prompt runs, or a model command owns the prompt slot. */
       busy: () => boolean
@@ -97,13 +94,35 @@ export class AcpPendingSteers {
     const mode =
       this.deps.dialect?.promptSteers === true
         ? 'wait'
-        : this.deps.steering === undefined && !send.steerCommand
+        : this.cancelsToSteer(send)
           ? 'cancel'
           : steer
     this.queue.push({ send, mode })
     if (mode === 'cancel' && this.turns.busy()) {
       this.turns.cancel()
     } else {
+      this.advance()
+    }
+  }
+
+  private cancelsToSteer(send: AcpTurnSend): boolean {
+    return !this.deps.steering && !this.deps.steeringUnconfirmed && !send.steerCommand
+  }
+
+  /** Held steers join the running turn now, or interrupt it when the agent turned out not to steer. */
+  settleSteering(steering: AcpStructuredTurnsDeps['steering']): void {
+    this.deps.steering = steering
+    this.deps.steeringUnconfirmed = false
+    this.advance()
+    if (steering && this.turns.busy()) {
+      // Mail the host kept for the turn's end can join it now.
+      this.deps.onQueueBoundary?.()
+    }
+  }
+
+  /** The opened turn may be the one a held steer waited to join. */
+  turnOpened(): void {
+    if (this.deps.steering && this.held && this.turns.joinableTurn()) {
       this.advance()
     }
   }
@@ -132,6 +151,9 @@ export class AcpPendingSteers {
           steer = this.queue[0]
         } while (steer && this.turns.canPromptSteer?.())
         return
+      }
+      if (next.mode !== 'wait' && this.cancelsToSteer(next.send)) {
+        next.mode = 'cancel'
       }
       if (next.mode === 'cancel') {
         this.clearPromptRequiredTimer()
@@ -269,8 +291,8 @@ export class AcpPendingSteers {
         agentSessionFailureFact('cancelled', { neverReachedAgent: true })
       )
     } else {
-      // Keep the same submission ahead of newer steers. Mail waits uncancelled; a refused Steer
-      // cancels immediately; promptRequired waits out a short settle grace before cancelling.
+      // Keep the same submission ahead of newer steers. Mail and turnEndRequired wait uncancelled; a
+      // refused Steer cancels immediately; promptRequired waits out a short settle grace first.
       const entry: Steer = {
         send,
         mode: mode === 'steer' && outcome === 'failed' ? 'cancel' : 'wait'

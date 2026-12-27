@@ -1,8 +1,10 @@
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
 import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import { getWorkItemPageErrorTypes } from '../../../../../shared/github/work-items/work-item-page-errors'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import {
+  getWorkItemPageErrorTypes,
+  isWorkItemPageIncomplete
+} from '../../../../../shared/github/work-items/work-item-page-errors'
+import type { AppState, AppStoreGet } from '../../types'
 import type { GitHubSlice, GitHubWorkItemRepoArg } from '../github-slice-contract'
 import type { ClassifiedError } from '../../../../../shared/errors/classified-error'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -40,7 +42,7 @@ function capturePageRequest(requestState: AppState, r: GitHubWorkItemRepoArg) {
 }
 
 export const createWorkItemAggregateActions = (
-  get: Parameters<StateCreator<AppState>>[1]
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'fetchWorkItemsAcrossRepos' | 'fetchWorkItemsNextPage'> => ({
   fetchWorkItemsAcrossRepos: async (repos, perRepoLimit, displayLimit, query, options) => {
     if (isGitHubWorkItemsQueryTooLarge(query)) {
@@ -149,7 +151,7 @@ export const createWorkItemAggregateActions = (
             return undefined
           }
           errorTypes.push(...getWorkItemPageErrorTypes(envelope.errors))
-          // Page-N errors bypass initial-fetch banners; log them to expose silent truncation (design §6).
+          // Page-N errors bypass initial-fetch banners; log them to expose silent truncation.
           if (envelope.errors?.issues) {
             console.warn(
               `[workItems] next page ${r.repoId} issues-side partial failure:`,
@@ -162,7 +164,7 @@ export const createWorkItemAggregateActions = (
               envelope.errors.prs
             )
           }
-          if (options?.requireComplete && (envelope.errors?.issues || envelope.errors?.prs)) {
+          if (options?.requireComplete && isWorkItemPageIncomplete(envelope.errors)) {
             failedCount += 1
             return [] as GitHubWorkItem[]
           }

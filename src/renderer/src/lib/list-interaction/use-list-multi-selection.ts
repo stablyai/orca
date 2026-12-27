@@ -6,7 +6,7 @@ import {
   pruneSelection,
   updateSelection
 } from '@/lib/list-interaction/list-multi-selection'
-import { useReusedArrayIdentity } from '@/components/sidebar/worktree-list/listing/use-reused-array-identity'
+import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
 
 export type ListMultiSelection<T> = {
   visibleKeys: string[]

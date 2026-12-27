@@ -270,20 +270,3 @@ export class CodexContextUsageTracker {
     this.sink.setContextUsage?.(null)
   }
 }
-
-/** Resume can replay usage without an open turn; attach it to the newest row then. */
-export function recordCodexContextUsage(
-  input: CodexContextUsageRecordInput & { sink: StructuredAgentSessionEventSink }
-): void {
-  const contextUsage = readCodexContextUsage(input.params, input.capturedAt)
-  if (!contextUsage) {
-    return
-  }
-  const identity = resolveCodexContextTurnIdentity(input)
-  writeAgentJournalTurnRow(
-    input.sink,
-    identity ? { identity } : { newest: true },
-    { contextUsage },
-    { publish: true }
-  )
-}

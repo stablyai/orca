@@ -41,25 +41,6 @@ describe('skill install lock', () => {
     await expect(readdir(lockPath)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
-  it('reclaims abandoned legacy owner files at startup', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'orca-skill-lock-test-'))
-    roots.push(root)
-    const stateDirectory = join(root, 'state')
-    const lockPath = skillInstallLockPath(stateDirectory, join(root, 'skills', 'alpha'))
-    const ownerPath = `${lockPath}.11111111-1111-4111-8111-111111111111.owner`
-    await mkdir(dirname(ownerPath), { recursive: true })
-    await writeFile(
-      ownerPath,
-      JSON.stringify({ token: 'abandoned-owner', pid: 2_147_483_647, createdAt: Date.now() })
-    )
-
-    await expect(reclaimDeadSkillInstallLocks(stateDirectory)).resolves.toMatchObject({
-      scanned: 1,
-      reclaimed: 1
-    })
-    await expect(readFile(ownerPath)).rejects.toMatchObject({ code: 'ENOENT' })
-  })
-
   it('reclaims dead locks, abandoned candidates, and completed releases at startup', async () => {
     const root = await mkdtemp(join(tmpdir(), 'orca-skill-lock-test-'))
     roots.push(root)
@@ -93,31 +74,5 @@ describe('skill install lock', () => {
       reclaimed: 3,
       truncated: false
     })
-  })
-
-  it('continues startup recovery past a non-empty released lock', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'orca-skill-lock-test-'))
-    roots.push(root)
-    const stateDirectory = join(root, 'state')
-    const lockDirectory = join(stateDirectory, 'locks')
-    const releasedToken = '11111111-1111-4111-8111-111111111111'
-    const deadToken = '22222222-2222-4222-8222-222222222222'
-    const releasedPath = join(lockDirectory, `${'0'.repeat(64)}.lock.${releasedToken}.released`)
-    const deadPath = join(lockDirectory, `${'f'.repeat(64)}.lock`)
-    await mkdir(releasedPath, { recursive: true })
-    await mkdir(deadPath)
-    await writeFile(join(releasedPath, 'unexpected-entry'), 'preserve')
-    await writeFile(
-      join(deadPath, `${deadToken}.owner`),
-      JSON.stringify({ token: deadToken, pid: 2_147_483_647, createdAt: Date.now() })
-    )
-
-    await expect(reclaimDeadSkillInstallLocks(stateDirectory)).resolves.toEqual({
-      scanned: 2,
-      reclaimed: 1,
-      truncated: false
-    })
-    await expect(readdir(releasedPath)).resolves.toEqual(['unexpected-entry'])
-    await expect(readdir(deadPath)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 })

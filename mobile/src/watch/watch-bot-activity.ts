@@ -1,7 +1,7 @@
 import { watchBotChatId } from './watch-chat-address'
 import { botHasConnector } from '../../../src/shared/bot-types'
-import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
-import type { BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
+import { accessRequestPerson } from '../../../src/shared/bots/access/bot-access-request'
+import type { BotChatTreeChat } from '../../../src/shared/bots/chat-tree/bot-chat-tree'
 import {
   botItemGroupOf,
   botItemStaleDays,
@@ -9,11 +9,11 @@ import {
 } from '../../../src/shared/bots/bot-item-groups'
 import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
 import type { PairedServerAskCard } from '../../../src/shared/rpc-contract/paired-server-asks-params'
-import { readHostAccessRequests } from '../bots/bot-access-request-operations'
-import { hostBotsKey, readHostBots } from '../bots/host-bots-read'
-import type { PhoneBot } from '../bots/host-bots-operations'
+import { readHostAccessRequests } from '../bots/access/bot-access-request-operations'
+import { hostBotsKey, readHostBots } from '../bots/core/host-bots-read'
+import type { PhoneBot } from '../bots/core/host-bots-operations'
 import { readBotItems } from '../bots/items/bot-item-operations'
-import { botChatTreeRead } from '../bots/use-phone-bot-chat-tree'
+import { botChatTreeRead } from '../bots/chat-tree/use-phone-bot-chat-tree'
 import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import { translate } from '../i18n/mobile-i18n'
 import {

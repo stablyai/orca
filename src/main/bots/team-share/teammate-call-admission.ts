@@ -1,6 +1,6 @@
-// A workspace teammate's call, once its method is admitted by teammate-method-classes.json. A trusted
+// A workspace teammate's call, once its method is admitted by its teammate class. A trusted
 // teammate has the owner's access: a call runs as the owner's would, whatever it names, and only what
-// a `filtered` list answers is kept to the agent's workspaces (design §3.6: scoped is what the host
+// a `filtered` list answers is kept to the agent's workspaces (scoped is what the host
 // lists, not what it refuses). The shared agent itself, its views and the caller's own connection
 // keep the share guard every teammate has, so the tier only ever adds to what a teammate may do.
 import type { RpcContext, RpcMethod, RpcStreamingMethod } from '../../runtime/rpc/core'
@@ -12,9 +12,9 @@ import {
   writesHostTabList,
   writesNamedTabList
 } from './teammate-rules'
-import { botLinearWorkspaces, botSlackApps } from '../../../shared/bot-types'
-import { botOfSession } from '../bot-session-tabs'
-import { webhookAgentOf } from '../../runtime/rpc/methods/bots-composio-ingress'
+import { botLinearWorkspaces, botSlackApps } from '#shared/bot-types'
+import { botOfSession } from '../chats/bot-session-tabs'
+import { webhookAgentOf } from '../../runtime/rpc/methods/bots/composio/composio-ingress'
 import {
   admitBotShareCall,
   type BotShareRefusal
@@ -24,7 +24,7 @@ import { withWireWorkspaces } from './teammate-wire-workspaces'
 import { withTeammateForwards } from './teammate-emulator-forwards'
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 type Admitted = { method: RpcMethod | RpcStreamingMethod; params: unknown }
 
@@ -117,7 +117,7 @@ async function writesHostTabsInOwnHome(
     (writesHostTabList(methodName) &&
       named !== 'new' &&
       !scope.viewsOwnerList &&
-      (await context.runtime.namesTeammateHome(named.worktree, scope)))
+      (await context.runtime.callerTabLists.namesOwnHome(named.worktree, scope)))
   )
 }
 

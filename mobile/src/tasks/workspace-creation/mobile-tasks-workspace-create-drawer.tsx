@@ -1,5 +1,5 @@
 import { branchRefLabel } from '../../../../src/shared/git/refs/branch-ref-label'
-import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { WorkspaceCreationSheetsModel } from './workspace-creation-sheets'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { View, Text } from 'react-native'
 import { MobileWorkspaceNameInput } from '../../components/rename/MobileWorkspaceNameInput'
@@ -23,7 +23,7 @@ import { NewWorkspaceSshConnectionField } from '../../new-workspace/creation/for
 import type { MobileColorScheme } from '../../theme/mobile-theme'
 
 export function renderMobileTasksWorkspaceCreateDrawer(
-  model: ConnectionPresentationModel,
+  model: WorkspaceCreationSheetsModel,
   colorScheme: MobileColorScheme
 ) {
   const {
@@ -197,20 +197,18 @@ export function renderMobileTasksWorkspaceCreateDrawer(
                 workspaceAgentDetectionPending
               }
               onPress={() => {
-                void createWorkspace(
-                  workspaceCreateDraft.item,
-                  workspaceCreateDraft.repoIdOverride,
-                  undefined,
-                  resolvedWorkspaceAgent,
-                  workspaceNameDraft.trim(),
-                  undefined,
-                  workspaceBaseBranch?.refName,
-                  workspaceBranchNameOverride &&
+                void createWorkspace({
+                  item: workspaceCreateDraft.item,
+                  repoIdOverride: workspaceCreateDraft.repoIdOverride,
+                  agentOverride: resolvedWorkspaceAgent,
+                  workspaceNameOverride: workspaceNameDraft.trim(),
+                  baseBranchOverride: workspaceBaseBranch?.refName,
+                  branchNameOverride:
+                    workspaceBranchNameOverride &&
                     workspaceNameDraft.trim() === workspaceBranchAutoName
-                    ? workspaceBranchNameOverride
-                    : undefined,
-                  undefined
-                )
+                      ? workspaceBranchNameOverride
+                      : undefined
+                })
               }}
             />
           </View>
@@ -220,7 +218,7 @@ export function renderMobileTasksWorkspaceCreateDrawer(
   )
 }
 
-export function renderMobileTasksWorkspaceCreateRepoPicker(model: ConnectionPresentationModel) {
+export function renderMobileTasksWorkspaceCreateRepoPicker(model: WorkspaceCreationSheetsModel) {
   const {
     clearWorkspaceBaseBranch,
     setShowWorkspaceCreateRepoPicker,
@@ -253,7 +251,7 @@ export function renderMobileTasksWorkspaceCreateRepoPicker(model: ConnectionPres
   )
 }
 
-export function renderMobileTasksWorkspaceAgentPicker(model: ConnectionPresentationModel) {
+export function renderMobileTasksWorkspaceAgentPicker(model: WorkspaceCreationSheetsModel) {
   const {
     resolvedWorkspaceAgent,
     setShowWorkspaceAgentPicker,

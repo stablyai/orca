@@ -1,6 +1,6 @@
-import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import type { WslMovePauseReason } from '../../../../shared/wsl-move/wsl-move-pause-reason'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
+import type { WslMoveRefusal } from '#shared/wsl-move/wsl-move-driver-types'
+import type { WslMovePauseReason } from '#shared/wsl-move/wsl-move-pause-reason'
+import { splitWorktreeId } from '#shared/worktree/id'
 import type { WslMoveQuiesceResult } from './wsl-move-quiesce'
 
 /** The refusal names what stayed awake, since the console is not visible in a packaged build. */
@@ -16,6 +16,13 @@ export function wslMovePauseErrorReason(message: string): WslMovePauseReason {
   return /^(?:renderer_unavailable|worktree_sleep_timeout|project_move_pause_)/u.test(message)
     ? 'window'
     : 'other'
+}
+
+/** The window whose part of the pause failed, unless it is the main one. */
+export function wslMovePauseErrorWindow(error: unknown): string | undefined {
+  return error instanceof Error && 'windowTitle' in error && typeof error.windowTitle === 'string'
+    ? error.windowTitle
+    : undefined
 }
 
 function quiescePauseReason(
@@ -57,6 +64,7 @@ export function wslMoveQuiesceRefusal(
     pauseReason: quiescePauseReason(quiesced),
     ...(quiesced.otherDaemon ? { otherDaemon: quiesced.otherDaemon } : {}),
     ...(quiesced.terminalNames?.length ? { terminalNames: quiesced.terminalNames } : {}),
+    ...(quiesced.windowTitle ? { windowTitle: quiesced.windowTitle } : {}),
     ...(quiesced.failedWorktreeIds?.length
       ? { reasons: wslMovePauseFailedReasons(quiesced.failedWorktreeIds) }
       : {})

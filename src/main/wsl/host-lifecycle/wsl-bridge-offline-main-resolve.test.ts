@@ -1,0 +1,483 @@
+// @orca-isolated-worker -- vi.mock replaces the running-distro read.
+import { existsSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { phoneHoldsWslMoves } from '../../ipc/wsl/wsl-move-phone-hold-at-launch'
+import { initDataPath } from '../../persistence/loading-store/user-data-path'
+import { wslMoveCutoverFixture } from '../../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'
+import { seedWslMoveCutover } from '../../persistence/__fixtures__/wsl-mover/wsl-move-journal-seeding'
+import { loadWslMoveFence } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { wslBridgeHoldProjectRoots } from './wsl-bridge-hold-project-roots'
+import {
+  resetWslBridgeOfflineForTests,
+  wslBridgeOffline,
+  type WslBridgeOfflineRoot
+} from './wsl-bridge-offline'
+import { resolveMainWslBridgeOffline } from './wsl-bridge-offline-main-resolve'
+import { noteWslBridgeOfflineAtLaunch, wslBridgeOfflineState } from './wsl-bridge-offline-rollout'
+import {
+  loadWslHostSetupFailures,
+  noteWslHostSetUp,
+  noteWslHostAddResult,
+  noteWslHostSetupError,
+  noteWslMoveStopped,
+  wslBridgeHoldReasons,
+  type WslHostSetupAttempt
+} from './wsl-host-setup-failures'
+import type { WslMoveOrchestratorState } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import type {
+  WslMoveBlockerAction,
+  WslMoveBlockerKind,
+  WslMoveRefusal
+} from '#shared/wsl-move/wsl-move-driver-types'
+import { notingLeftBehind } from '../../ipc/wsl/wsl-move-left-behind-hold'
+import { holdOnlineForStoppedMoves } from '../../ipc/wsl/wsl-move-stopped-hold-online'
+import {
+  fakePorts,
+  ready
+} from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator.test-support'
+import { WslMoveOrchestrator } from '../../persistence/moving-wsl-projects/wsl-move-orchestrator'
+import { createWslMoveOrchestratorStore } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
+import { WslDistroVersion1Error } from '../discovery/wsl-distro-unsupported'
+import { WslOrcadConnectionSupersededError } from '../orcad/wsl-orcad-connection-errors'
+import type * as RegistryId from '../discovery/wsl-distro-registry-id'
+import type * as DistroGate from '../discovery/wsl-background-distro-gate'
+import {
+  noteWslMoveAutoMoveAtLaunch,
+  resetWslMoveAutoMoveForTests
+} from './wsl-move-auto-move-policy'
+
+const DAY = 24 * 60 * 60_000
+const NOW = 400 * DAY
+const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+let userData: string
+let projects: string[] = []
+const wsl = vi.hoisted((): { running: string[]; registered: string[] | null } => ({
+  running: [],
+  registered: null
+}))
+vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
+  ...(await importOriginal<typeof DistroGate>()),
+  readSettledConfirmedRunningWslDistros: async () => ({
+    status: 'confirmed',
+    distros: wsl.running
+  })
+}))
+vi.mock('../discovery/wsl-distro-registry-id', async (importOriginal) => ({
+  ...(await importOriginal<typeof RegistryId>()),
+  readWslDistroRegistrations: async () =>
+    wsl.registered?.map((distro) => ({ id: distro, distro, version: 2 })) ?? null
+}))
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+  userData = mkdtempSync(join(tmpdir(), 'orca-offline-hold-'))
+  installFakeAppEnvironment({ getPath: () => userData })
+  initDataPath()
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+})
+afterEach(() => {
+  projects = []
+  wsl.registered = null
+  vi.useRealTimers()
+  Object.defineProperty(process, 'platform', platform)
+  resetWslBridgeOfflineForTests()
+  resetWslMoveAutoMoveForTests()
+  rmSync(userData, { recursive: true, force: true })
+})
+
+const computer = { deviceId: 'computer', scope: 'runtime', pairedAt: 0, lastSeenAt: 0 }
+const phone = (lastSeenAt: number) => ({
+  deviceId: 'phone',
+  scope: 'mobile',
+  parentDeviceId: 'computer',
+  pairedAt: 0,
+  lastSeenAt
+})
+
+async function launch(
+  percent = 100,
+  roots: () => readonly WslBridgeOfflineRoot[] = () => projects
+): Promise<void> {
+  const hostSetupFailed = loadWslHostSetupFailures(userData, roots)
+  noteWslMoveAutoMoveAtLaunch(100, true)
+  noteWslBridgeOfflineAtLaunch({ percent })
+  await resolveMainWslBridgeOffline(
+    { getSettings: () => ({ experimentalWslHosts: true }) },
+    {
+      serveMode: false,
+      phoneHoldsMoves: () => phoneHoldsWslMoves(userData),
+      hostSetupFailed
+    }
+  )
+}
+
+// Such a phone holds Orca's own moves, so offline projects would stay offline.
+it.each([
+  ['no paired device', () => null, true],
+  ['a phone paired directly', () => [{ ...phone(NOW), parentDeviceId: undefined }], true],
+  ['a phone of another computer', () => [computer, phone(NOW)], false],
+  ['such a phone unseen for 31 days', () => [computer, phone(NOW - 31 * DAY)], true],
+  ['a damaged device list', () => 'damaged', false],
+  ['one damaged row in the list', () => [computer, 'damaged'], false]
+])('with %s', async (_name, devices, offline) => {
+  const saved = devices()
+  if (saved) {
+    writeFileSync(join(userData, 'orca-devices.json'), JSON.stringify(saved))
+  }
+  await launch()
+  expect(wslBridgeOffline()).toBe(offline)
+  expect(wslBridgeOfflineState()).toBe(offline ? 'on' : 'phone_hold')
+})
+
+const noFileModes = platform.value === 'win32' || process.getuid?.() === 0
+
+it.skipIf(noFileModes)('with a device list it may not read', async () => {
+  writeFileSync(join(userData, 'orca-devices.json'), '[]', { mode: 0o000 })
+  await launch()
+  expect(wslBridgeOffline()).toBe(false)
+})
+
+// The pairing server then loads no device list, which holds the moves for up to a month.
+it.skipIf(noFileModes).each([
+  ['today', NOW, false],
+  ['31 days ago', NOW - 31 * DAY, true]
+])('with a pairing key unreadable since %s', async (_name, since, offline) => {
+  writeFileSync(join(userData, 'orca-devices.json'), '[]')
+  writeFileSync(join(userData, 'orca-e2ee-keypair.json'), '{}', { mode: 0o000 })
+  writeFileSync(join(userData, 'wsl-move-phone-hold.json'), JSON.stringify({ unreadable: since }))
+  await launch()
+  expect(wslBridgeOffline()).toBe(offline)
+})
+
+const ADD = { adding: true }
+const NO_NODE = new Error('could not download Node')
+const REPO = '\\\\wsl.localhost\\Ubuntu\\home\\u\\repo'
+
+it('comes back online for the run and the next launch once a host fails to set up', async () => {
+  projects = [REPO]
+  wsl.running = ['Ubuntu']
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+  // A saved host an update broke: not ready since this launch.
+  await noteWslHostSetupError('Ubuntu', NO_NODE, {})
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  await noteWslHostSetUp('ubuntu')
+  expect(wslBridgeOffline()).toBe(false)
+
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+it('remembers a failure from before the rollout reached this install', async () => {
+  projects = [REPO]
+  wsl.running = ['Ubuntu']
+  await launch(0)
+  await noteWslHostSetupError('Ubuntu', NO_NODE, ADD)
+  expect(wslBridgeOfflineState()).toBe('off')
+  await launch(100)
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  wsl.registered = ['Debian']
+  await launch(100)
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+it.each<[string, string[], unknown, WslHostSetupAttempt, string[]]>([
+  ['a stopped distro', [], NO_NODE, ADD, [REPO]],
+  ['a removed host', ['Ubuntu'], NO_NODE, { ...ADD, stillWanted: () => false }, [REPO]],
+  ['a closed connect', ['Ubuntu'], new WslOrcadConnectionSupersededError('x'), ADD, [REPO]],
+  ['a WSL 1 distro', ['Ubuntu'], new WslDistroVersion1Error('Ubuntu'), ADD, [REPO]],
+  ['a distro without bridge projects', ['Ubuntu'], NO_NODE, ADD, []]
+])('stays offline after %s', async (_name, running, error, attempt, roots) => {
+  projects = roots
+  wsl.running = running
+  await launch()
+  await noteWslHostSetupError('Ubuntu', error, attempt)
+  expect(wslBridgeOfflineState()).toBe('on')
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+it('drops a failure still being checked when the host comes up, and later lost connections', async () => {
+  projects = [REPO]
+  wsl.running = ['Ubuntu']
+  await launch()
+  await Promise.all([noteWslHostSetupError('Ubuntu', NO_NODE, ADD), noteWslHostSetUp('Ubuntu')])
+  await noteWslHostSetupError('Ubuntu', NO_NODE, {})
+  expect(wslBridgeOfflineState()).toBe('on')
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+const savedFailures = () => readFileSync(join(userData, 'wsl-host-setup-failures.json'), 'utf8')
+
+const moveIn = (state: WslMoveOrchestratorState) =>
+  new Map([['ubuntu', { distro: 'Ubuntu', state, attempts: 0, appVersion: '1', updatedAt: NOW }]])
+
+const NOTHING_NEW: WslMoveRefusal = { outcome: 'refused', code: 'wsl_move_nothing_new' }
+const leaving = (reason: string): WslMoveRefusal => ({
+  ...NOTHING_NEW,
+  refused: [{ kind: 'repo', id: 'r', reason }]
+})
+
+// The move never takes such a project, so offline it would stay unusable for good.
+it('stays online for a project a move left behind, until none is left', async () => {
+  projects = [REPO]
+  await launch()
+  notingLeftBehind('Ubuntu', leaving('mixed-locations'))
+  await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
+  expect(wslBridgeHoldReasons()).toEqual(['left_mixed_locations'])
+  // Neither a host that comes up nor a result for picked projects says nothing is left.
+  await noteWslHostSetUp('Ubuntu')
+  notingLeftBehind('Ubuntu', NOTHING_NEW, false)
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+
+  notingLeftBehind('Ubuntu', leaving('folder-not-in-distro'))
+  await vi.waitFor(() => expect(wslBridgeHoldReasons()).toEqual([]))
+  await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+// A move keeps its local rows, so the bridge would never go offline again.
+it("ends every hold once the user's own moves or a removal leave no project", async () => {
+  const repo = (id: string) => ({ id, path: `${REPO}-${id}`, displayName: id, badgeColor: '#000' })
+  let repos = ['a', 'b', 'c'].map((id) => ({ ...repo(id), addedAt: 0 }))
+  const roots = () =>
+    wslBridgeHoldProjectRoots({
+      getRepos: () => repos,
+      getFolderWorkspaces: () => [],
+      getAllWorktreeMeta: () => ({})
+    })
+  const parked = moveIn({ kind: 'parked', reason: 'manifest-too-large' })
+  const moves = holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData))
+  const userMoves = (id: string, supersedesMigrationId?: string) => {
+    const extra = supersedesMigrationId ? { supersedesMigrationId } : {}
+    seedWslMoveCutover(userData, wslMoveCutoverFixture(id, 'retained', extra, { repoIds: [id] }))
+    notingLeftBehind(
+      'Ubuntu',
+      { outcome: 'moved', migrationId: id, phase: 'retained', reloadRequired: true },
+      false
+    )
+  }
+  loadWslMoveFence(userData)
+  await launch(100, roots)
+  moves.save(parked)
+  notingLeftBehind('Ubuntu', leaving('mixed-locations'))
+  await vi.waitFor(() => expect(savedFailures()).toContain('left:ubuntu'))
+
+  userMoves('a')
+  await launch(100, roots)
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+
+  repos = repos.filter(({ id }) => id !== 'b')
+  userMoves('c', 'a')
+  await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
+  // The orchestrator's record stays parked and is told again.
+  moves.save(parked)
+  await noteWslMoveStopped('Ubuntu', 'stuck')
+  expect(savedFailures()).toBe('{}')
+  await launch(100, roots)
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+// Brought back once with "Use on this computer again": the host keeps its copy, so no move takes it.
+it('stays online for a project the host already holds, also after an earlier hold', async () => {
+  projects = [REPO]
+  await launch()
+  await noteWslMoveStopped('Ubuntu', 'stuck')
+  const heldByHost = [{ kind: 'repo' as const, id: 'r' }]
+  notingLeftBehind('Ubuntu', { ...NOTHING_NEW, heldByHost })
+  await vi.waitFor(() => expect(wslBridgeHoldReasons()).toEqual(['stuck', 'left_held_by_host']))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+
+  notingLeftBehind('Ubuntu', NOTHING_NEW)
+  await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+// Automatic steps wait for as long as these can't be read.
+it.each([
+  ['a file from a newer build', { version: 2, distros: {} }],
+  [
+    'a record from a newer build',
+    { version: 1, distros: { 'local-wsl:ubuntu': { distro: 'Ubuntu', state: { kind: 'new' } } } }
+  ]
+])('stays online for %s until it can be read', async (_name, saved) => {
+  const path = join(userData, 'wsl-move-orchestrator.json')
+  projects = [REPO]
+  writeFileSync(path, JSON.stringify(saved))
+  await launch()
+  holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData)).load()
+  await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
+  await vi.waitFor(() => expect(savedFailures()).toContain('move_state_'))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+
+  writeFileSync(path, JSON.stringify({ version: 1, distros: {} }))
+  holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData)).load()
+  await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+// Orca parked it, not the user, and nothing moves it by itself.
+it('stays online after a damaged file of moves, until the user declines', async () => {
+  projects = [REPO]
+  wsl.registered = ['Ubuntu']
+  writeFileSync(join(userData, 'wsl-move-orchestrator.json'), 'damaged')
+  await launch()
+  const orchestrator = new WslMoveOrchestrator(
+    fakePorts({
+      ...holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData)),
+      listKnownDistros: async () => ['Ubuntu']
+    })
+  )
+  await orchestrator.trigger('Ubuntu', 'connect')
+  await vi.waitFor(() => expect(wslBridgeHoldReasons()).toEqual(['move_state_lost']))
+  await vi.waitFor(() => expect(savedFailures()).not.toContain('unreadable'))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+
+  await orchestrator.userAction('Ubuntu', 'decline')
+  await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+  orchestrator.dispose()
+})
+
+// The host is up, so only a move that leaves nothing may end this hold.
+it('stays online for a move Orca stopped trying, until one finishes', async () => {
+  projects = [REPO]
+  const store = createWslMoveOrchestratorStore(userData)
+  store.save(moveIn({ kind: 'parked', reason: 'manifest-too-large' }))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+  // Stopped by an older build: heard when the saved moves load.
+  const moves = holdOnlineForStoppedMoves(store)
+  moves.load()
+  await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
+  await noteWslHostSetUp('Ubuntu')
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+
+  notingLeftBehind('Ubuntu', NOTHING_NEW)
+  await vi.waitFor(() =>
+    expect(readFileSync(join(userData, 'wsl-host-setup-failures.json'), 'utf8')).toBe('{}')
+  )
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+it.each<WslMoveOrchestratorState>([
+  { kind: 'parked', reason: 'path-conflict' },
+  { kind: 'parked', reason: 'stuck' },
+  // An older build's record, which counted only its backoff.
+  { kind: 'backoff', nextAttemptAt: NOW, reason: 'broken', retries: 4 }
+])('comes back online for a move in %j', async (state) => {
+  projects = [REPO]
+  await launch()
+  holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData)).save(moveIn(state))
+  await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
+})
+
+it.each<WslMoveOrchestratorState>([
+  { kind: 'parked', reason: 'declined' },
+  { kind: 'parked', reason: 'not-now', until: NOW + DAY },
+  { kind: 'backoff', nextAttemptAt: NOW, reason: 'wsl_move_host_update_required', retries: 1 }
+])('stays offline for a move in %j', async (state) => {
+  projects = [REPO]
+  await launch()
+  holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData)).save(moveIn(state))
+  // Saved after anything that move could have noted.
+  await noteWslMoveStopped('Debian', 'attempts_exhausted')
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+// A lasting hold for a passing state would keep an install on the bridge for good.
+it('holds for open work and for unreadable Git only until a newer check finds neither', async () => {
+  projects = [REPO]
+  await launch()
+  const moves = holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData))
+  const work = (kind: WslMoveBlockerKind, ...actions: WslMoveBlockerAction[]) =>
+    moves.save(moveIn({ kind: 'deferred', rechecks: 0, blockers: [{ kind, ids: ['a'], actions }] }))
+  const reasons = (...expected: string[]) =>
+    vi.waitFor(() => expect(wslBridgeHoldReasons()).toEqual(expected))
+  // A terminal that is still starting.
+  work('unverifiable', 'wait')
+  await noteWslMoveStopped('Debian', 'stuck')
+  expect(wslBridgeOfflineState()).toBe('on')
+
+  work('unverifiable', 'wait', 'skip-project')
+  await reasons('blocked_unverifiable')
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  work('agent-working', 'wait', 'end', 'skip-project')
+  await reasons()
+
+  const refused = ['git-unreadable', 'mixed-locations'].map((reason) => ({
+    kind: 'repo' as const,
+    id: 'r',
+    reason
+  }))
+  notingLeftBehind('Ubuntu', { ...NOTHING_NEW, refused })
+  await reasons('left_mixed_locations', 'left_git_unreadable')
+  notingLeftBehind('Ubuntu', ready('Ubuntu'), false)
+  notingLeftBehind('Ubuntu', ready('Ubuntu'))
+  await reasons('left_mixed_locations')
+  notingLeftBehind('Ubuntu', { ...NOTHING_NEW, refused: refused.slice(0, 1) })
+  await reasons('left_git_unreadable')
+  notingLeftBehind('Ubuntu', ready('Ubuntu'))
+  await reasons()
+})
+
+it('stays offline for a stopped move of a distro that is not installed', async () => {
+  projects = [REPO, REPO.replace('Ubuntu', 'Debian')]
+  wsl.registered = ['Debian']
+  await launch()
+  await noteWslMoveStopped('Ubuntu', 'stuck')
+  expect(wslBridgeOfflineState()).toBe('on')
+  await noteWslMoveStopped('Debian', 'stuck')
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+})
+
+it('ignores an Add of a distro that is not installed', async () => {
+  projects = [REPO]
+  wsl.registered = ['Debian']
+  await launch()
+  noteWslHostAddResult('Ubuntu', { ok: false, kind: 'unsupported-distro', message: '' })
+  noteWslHostAddResult('Debian', { ok: false, kind: 'unsupported-distro', message: '' })
+  await vi.waitFor(() =>
+    expect(existsSync(join(userData, 'wsl-host-setup-failures.json'))).toBe(true)
+  )
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+// One distro's new result must not lose that the other may have failed.
+it('stays online after a damaged file of failures, until each distro has a new result', async () => {
+  projects = [REPO, REPO.replace('Ubuntu', 'Debian'), REPO.replace('Ubuntu', 'Removed')]
+  wsl.registered = ['Ubuntu', 'Debian']
+  writeFileSync(join(userData, 'wsl-host-setup-failures.json'), 'damaged')
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  notingLeftBehind('Ubuntu', NOTHING_NEW)
+  await vi.waitFor(() => expect(savedFailures()).toContain('"known":["ubuntu"]'))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+
+  // A host that comes up doesn't say whether its move got through.
+  await noteWslHostSetUp('Debian')
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  notingLeftBehind('Debian', NOTHING_NEW)
+  await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})

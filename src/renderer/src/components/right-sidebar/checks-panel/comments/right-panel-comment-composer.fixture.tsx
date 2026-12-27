@@ -10,6 +10,7 @@ export const longSubmitError = defineFixture({
   width: 300,
   render: () => (
     <RightPanelCommentComposer
+      draftKey="fixture"
       placeholder="Add a PR comment"
       submitLabel="Send"
       onSubmit={async () => ({ ok: false, error: LONG_ERROR })}

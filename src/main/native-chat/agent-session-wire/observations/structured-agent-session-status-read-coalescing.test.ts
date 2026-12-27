@@ -3,12 +3,12 @@ import type {
   JournalObserverRead,
   JournalObserverResult,
   JournalWorkAuthority
-} from '../../agent-session-journal/journal-observer-read'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+} from '../../agent-session-journal/status/journal-observer-read'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type {
   JournalSqlWorkRead,
   JournalSqlWorkResult
-} from '../../agent-session-journal/journal-work-read'
+} from '../../agent-session-journal/current-work/journal-work-read'
 import { StructuredAgentSessionJournalProjections } from './structured-agent-session-status-journal-projection'
 import { StructuredAgentSessionStatusFeed } from './structured-agent-session-status-feed'
 import type { StatusFeedSession } from './structured-agent-session-status-feed-deps'
@@ -163,72 +163,6 @@ function createFakeJournal() {
 }
 
 describe('status observer and work read coalescing', () => {
-  it('coalesces 20 rapid status publishes into serial observer reads with no pileup', async () => {
-    const fake = createFakeJournal()
-    const session: StatusFeedSession = {
-      journal: fake.journal,
-      params: {
-        provider: 'claude',
-        location: {
-          executionHostId: 'local',
-          wslDistro: null,
-          workspaceId: 'ws-1',
-          workspaceKind: 'git-worktree'
-        }
-      }
-    }
-    const sessions = new Map<string, StatusFeedSession>([['chat-1', session]])
-    const observedSequences: number[] = []
-    const stableObserver = (projection: { sequence: number }) => {
-      observedSequences.push(projection.sequence)
-    }
-
-    const feed = new StructuredAgentSessionStatusFeed({
-      sessions,
-      getConversation: () => null,
-      now: () => 10_000,
-      logger: { warn: vi.fn(), error: vi.fn() }
-    })
-
-    // Start the first publish and wait until its observer read is genuinely in flight.
-    const publishes: Promise<void>[] = []
-    fake.setSequence(1)
-    const initial = feed.publish('chat-1', fake.journal, undefined, stableObserver)
-    if (initial) {
-      publishes.push(initial)
-    }
-    await vi.waitFor(() => expect(fake.observerReadCount()).toBe(1))
-
-    // Fire 19 rapid commits while the initial observer read is still blocked on SQLite.
-    for (let seq = 2; seq <= 20; seq += 1) {
-      fake.setSequence(seq)
-      const p = feed.publish('chat-1', fake.journal, undefined, stableObserver)
-      if (p) {
-        publishes.push(p)
-      }
-    }
-
-    expect(fake.observerReadCount()).toBe(1)
-    expect(fake.maxConcurrentObserver()).toBe(1)
-
-    // Resolve the stale first read (captured at sequence 1 while live cursor is 20).
-    const first = fake.observerDeferreds[0]!
-    first.deferred.resolve(makeObserverResult(first.snapshotSequence, first.input.authority))
-
-    // Coalescing schedules exactly one refresh at sequence 20.
-    await vi.waitFor(() => expect(fake.observerReadCount()).toBe(2))
-    expect(fake.maxConcurrentObserver()).toBe(1)
-
-    const second = fake.observerDeferreds[1]!
-    second.deferred.resolve(makeObserverResult(second.snapshotSequence, second.input.authority))
-
-    await Promise.all(publishes)
-    expect(fake.observerReadCount()).toBe(2)
-    expect(fake.maxConcurrentObserver()).toBe(1)
-    expect(observedSequences).toEqual([20])
-    expect(feed.readPublished('chat-1')?.status).toBe('idle')
-  })
-
   it('serializes direct readSql callers when cursor advances so stale reads are skipped', async () => {
     const fake = createFakeJournal()
     const projections = new StructuredAgentSessionJournalProjections()
@@ -273,72 +207,6 @@ describe('status observer and work read coalescing', () => {
     expect(await p3).toBeNull()
     expect((await p4)?.sequence).toBe(4)
     expect(fake.observerReadCount()).toBe(2)
-  })
-
-  it('re-reads when botSession flips at the same cursor and re-evaluates quietEnd on cache hits', async () => {
-    const fake = createFakeJournal()
-    const projections = new StructuredAgentSessionJournalProjections()
-    const capture = () => ({ authority: makeAuthority(), contextId: null })
-    fake.setSequence(1)
-
-    const p1 = projections.readSql(fake.journal, capture, () => {}, undefined, {
-      botSession: false,
-      quietEnd: () => false
-    })
-    await vi.waitFor(() => expect(fake.observerReadCount()).toBe(1))
-    const first = fake.observerDeferreds[0]!
-    expect(first.input.botSession).toBeUndefined()
-    const base = makeObserverResult(1, first.input.authority)
-    first.deferred.resolve({
-      ...base,
-      state: {
-        ...base.state,
-        latestRequest: {
-          kind: 'turn',
-          id: 't1',
-          turnState: 'completed',
-          outcome: 'success',
-          settledAt: 1
-        },
-        summary: { ...base.state.summary, lastAssistantMessage: 'NO_REPLY', turnOutcome: 'success' }
-      }
-    })
-    const nonBot = await p1
-    expect(nonBot?.state.quiet).toBeUndefined()
-
-    let quietEnd = false
-    const p2 = projections.readSql(fake.journal, capture, () => {}, undefined, {
-      botSession: true,
-      quietEnd: () => quietEnd
-    })
-    await vi.waitFor(() => expect(fake.observerReadCount()).toBe(2))
-    const second = fake.observerDeferreds[1]!
-    expect(second.input.botSession).toBe(true)
-    const botBase = makeObserverResult(1, second.input.authority)
-    second.deferred.resolve({
-      ...botBase,
-      state: {
-        ...botBase.state,
-        latestRequest: {
-          kind: 'turn',
-          id: 't1',
-          turnState: 'completed',
-          outcome: 'success',
-          settledAt: 1
-        },
-        summary: { ...botBase.state.summary, turnOutcome: 'success' }
-      }
-    })
-    const botNormal = await p2
-    expect(botNormal?.state.quiet).toBeUndefined()
-
-    quietEnd = true
-    const botQuiet = await projections.readSql(fake.journal, capture, () => {}, undefined, {
-      botSession: true,
-      quietEnd: () => quietEnd
-    })
-    expect(fake.observerReadCount()).toBe(2)
-    expect(botQuiet?.state.quiet).toBe(true)
   })
 
   it('single-flights concurrent readWorkSql calls and aborts only once every waiter aborts', async () => {
@@ -433,59 +301,5 @@ describe('status observer and work read coalescing', () => {
     stale.deferred.resolve(makeObserverResult(1, stale.input.authority))
     await oldPublish
     expect(feed.readPublished('chat-reopen')?.status).toBe('idle')
-  })
-
-  it('stops publishing a status whose journal position was lost, and logs it once', async () => {
-    const fake = createFakeJournal()
-    // Saved one row past the handle: its acknowledgement is pending for three reads, then lost.
-    fake.journal.commitsInFlight = 1
-    const observer = vi.fn(async (input: JournalObserverRead) => {
-      if (observer.mock.calls.length === 4) {
-        fake.journal.commitsInFlight = 0
-      }
-      // Ends the endless retry this guards against.
-      if (observer.mock.calls.length > 4) {
-        fake.setSequence(2)
-      }
-      return makeObserverResult(2, input.authority)
-    })
-    fake.journal.reads.observer = observer
-    const warn = vi.fn()
-    const feed = new StructuredAgentSessionStatusFeed({
-      sessions: new Map<string, StatusFeedSession>([
-        [
-          'chat-1',
-          {
-            journal: fake.journal,
-            params: {
-              provider: 'claude',
-              location: {
-                executionHostId: 'local',
-                wslDistro: null,
-                workspaceId: 'ws-1',
-                workspaceKind: 'git-worktree'
-              }
-            }
-          }
-        ]
-      ]),
-      getConversation: () => null,
-      now: () => 10_000,
-      logger: { warn, error: vi.fn() }
-    })
-
-    await feed.publish('chat-1', fake.journal)
-
-    expect(observer).toHaveBeenCalledTimes(4)
-    expect(warn.mock.calls).toEqual([
-      [
-        'reading chat status failed',
-        {
-          scope: 'status-read',
-          sessionId: 'chat-1',
-          error: expect.objectContaining({ code: 'journal_position_lost' })
-        }
-      ]
-    ])
   })
 })

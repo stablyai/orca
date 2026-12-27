@@ -7,9 +7,12 @@ import { useTranslate } from '@/i18n/use-translate'
 export type RailSearch = {
   panelId: string
   query: string
+  /** Driven by keys, so the highlighted result shows what hovering it would. */
+  keyboard: boolean
   positions: ReadonlyMap<string, number>
   onQuery: (value: string) => void
   onMove: (index: number) => void
+  onArrow: (index: number) => void
   onClose: () => void
   onFocusLeave: () => void
 }
@@ -48,7 +51,7 @@ export function NativeChatRailSearch({
         aria-label={label}
         role="combobox"
         aria-controls={`${search.panelId}-list`}
-        aria-expanded={true}
+        aria-expanded
         aria-autocomplete="list"
         aria-activedescendant={count ? `${search.panelId}-option-${index}` : undefined}
         onChange={(event) => search.onQuery(event.target.value)}
@@ -72,7 +75,7 @@ export function NativeChatRailSearch({
           } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault()
             event.stopPropagation()
-            search.onMove(index + (event.key === 'ArrowDown' ? 1 : -1))
+            search.onArrow(index + (event.key === 'ArrowDown' ? 1 : -1))
           } else if (event.key === 'Enter') {
             event.preventDefault()
             onEnter()

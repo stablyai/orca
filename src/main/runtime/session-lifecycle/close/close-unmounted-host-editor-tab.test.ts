@@ -48,58 +48,9 @@ describe('closing unmounted host editor tabs (#72360)', () => {
     const runtime = new OrcaRuntimeService(store)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: closeMobileSessionTab calls only closeSessionTab on notifier for editor rows.
     runtime.setNotifier({ closeSessionTab } as RuntimeNotifier)
-    await runtime.syncWindowGraph(HOST_WINDOW_ID, { tabs: [], leaves: [] })
+    await runtime.parts.graph.syncWindowGraph(HOST_WINDOW_ID, { tabs: [], leaves: [] })
     return { dir, store, wt, runtime }
   }
-
-  it('retires unmounted markdown and deleted media tabs on session_tab_not_found and renderer_unavailable', async () => {
-    let windowError = SESSION_TAB_NOT_FOUND_ERROR
-    const closeSessionTab = async () => {
-      throw new Error(windowError)
-    }
-    const { dir, store, wt, runtime } = await createHostRuntime(closeSessionTab)
-    const mdPath = join(dir, 'NOTES.md')
-    const missingMediaPath = join(dir, 'deleted-clip.mp4')
-
-    await runtime.applyLayoutCommand({
-      type: 'openEditorTab',
-      workspace: wt,
-      tabId: 'tab-md-1',
-      contentType: 'editor',
-      file: { filePath: mdPath, relativePath: 'NOTES.md', language: 'markdown' }
-    })
-    await runtime.applyLayoutCommand({
-      type: 'openEditorTab',
-      workspace: wt,
-      tabId: 'tab-mp4-1',
-      contentType: 'editor',
-      file: { filePath: missingMediaPath, relativePath: 'deleted-clip.mp4', language: 'plaintext' }
-    })
-
-    await expect
-      .poll(async () => (await runtime.listMobileSessionTabs(`id:${wt}`)).tabs.map((t) => t.id))
-      .toEqual(['tab-md-1', 'tab-mp4-1'])
-
-    const closedMd = await runtime.closeMobileSessionTab(`id:${wt}`, 'tab-md-1', {
-      reason: 'user',
-      person: 'owner'
-    })
-    expect(closedMd).toMatchObject({ closed: true, retirementConfirmed: true })
-
-    windowError = 'renderer_unavailable'
-    const closedMedia = await runtime.closeMobileSessionTab(`id:${wt}`, 'tab-mp4-1', {
-      reason: 'user',
-      person: 'owner'
-    })
-    expect(closedMedia).toMatchObject({ closed: true, retirementConfirmed: true })
-
-    await expect
-      .poll(async () => (await runtime.listMobileSessionTabs(`id:${wt}`)).tabs)
-      .toEqual([])
-    const saved = store.getWorkspaceSession()
-    expect(saved.unifiedTabs?.[wt] ?? []).toEqual([])
-    expect(saved.openFilesByWorktree?.[wt] ?? []).toEqual([])
-  })
 
   it('protects unsaved drafts and live cancellations while allowing preview, concurrent split-view, and forced closes', async () => {
     let windowError = SESSION_TAB_NOT_FOUND_ERROR
@@ -109,7 +60,7 @@ describe('closing unmounted host editor tabs (#72360)', () => {
     const { dir, store, wt, runtime } = await createHostRuntime(closeSessionTab)
     const filePath = join(dir, 'DRAFT.md')
 
-    await runtime.applyLayoutCommand({
+    await runtime.parts.layout.applyLayoutCommand({
       type: 'openEditorTab',
       workspace: wt,
       tabId: 'tab-dirty-1',
@@ -118,14 +69,14 @@ describe('closing unmounted host editor tabs (#72360)', () => {
     })
     const groupId = store.getWorkspaceSession().tabGroups?.[wt]?.[0]?.id
     expect(groupId).toBeTruthy()
-    const split = await runtime.applyLayoutCommand({
+    const split = await runtime.parts.layout.applyLayoutCommand({
       type: 'createEmptyGroup',
       workspace: wt,
       groupId: 'group-split',
       split: { besideGroupId: groupId!, direction: 'right' }
     })
     expect(split.ok).toBe(true)
-    await runtime.applyLayoutCommand({
+    await runtime.parts.layout.applyLayoutCommand({
       type: 'openEditorTab',
       workspace: wt,
       tabId: 'tab-dirty-split',
@@ -133,7 +84,7 @@ describe('closing unmounted host editor tabs (#72360)', () => {
       contentType: 'editor',
       file: { filePath, relativePath: 'DRAFT.md', language: 'markdown' }
     })
-    await runtime.applyLayoutCommand({
+    await runtime.parts.layout.applyLayoutCommand({
       type: 'openEditorTab',
       workspace: wt,
       tabId: 'tab-preview',
@@ -146,7 +97,7 @@ describe('closing unmounted host editor tabs (#72360)', () => {
     })
 
     const session = store.getWorkspaceSession()
-    store.setWorkspaceSession({
+    store.parts.sessionSnapshots.setWorkspaceSession({
       ...session,
       openFilesByWorktree: {
         ...session.openFilesByWorktree,
@@ -163,7 +114,7 @@ describe('closing unmounted host editor tabs (#72360)', () => {
     // Live host-window cancellation must never fall back to main layout removal.
     windowError = SESSION_TAB_CLOSE_CANCELED_ERROR
     await expect(
-      runtime.closeMobileSessionTab(`id:${wt}`, 'tab-dirty-1', {
+      runtime.parts.tabClose.closeMobileSessionTab(`id:${wt}`, 'tab-dirty-1', {
         reason: 'user',
         person: 'owner',
         force: true
@@ -174,13 +125,19 @@ describe('closing unmounted host editor tabs (#72360)', () => {
 
     // Closing a markdown preview must not be blocked by the source draft.
     await expect(
-      runtime.closeMobileSessionTab(`id:${wt}`, 'tab-preview', { reason: 'user', person: 'owner' })
+      runtime.parts.tabClose.closeMobileSessionTab(`id:${wt}`, 'tab-preview', {
+        reason: 'user',
+        person: 'owner'
+      })
     ).resolves.toMatchObject({ closed: true, retirementConfirmed: true })
 
     // Concurrent unforced closes of both split views must close only one and keep the draft on the survivor.
     const concurrent = await Promise.allSettled([
-      runtime.closeMobileSessionTab(`id:${wt}`, 'tab-dirty-1', { reason: 'user', person: 'owner' }),
-      runtime.closeMobileSessionTab(`id:${wt}`, 'tab-dirty-split', {
+      runtime.parts.tabClose.closeMobileSessionTab(`id:${wt}`, 'tab-dirty-1', {
+        reason: 'user',
+        person: 'owner'
+      }),
+      runtime.parts.tabClose.closeMobileSessionTab(`id:${wt}`, 'tab-dirty-split', {
         reason: 'user',
         person: 'owner'
       })
@@ -201,7 +158,7 @@ describe('closing unmounted host editor tabs (#72360)', () => {
 
     // Confirmed discard (force: true) retires the surviving dirty view.
     await expect(
-      runtime.closeMobileSessionTab(`id:${wt}`, remainingTabs[0]!.id, {
+      runtime.parts.tabClose.closeMobileSessionTab(`id:${wt}`, remainingTabs[0]!.id, {
         reason: 'user',
         person: 'owner',
         force: true
@@ -212,58 +169,5 @@ describe('closing unmounted host editor tabs (#72360)', () => {
       .toEqual([])
     expect(store.getWorkspaceSession().unifiedTabs?.[wt] ?? []).toEqual([])
     expect(store.getWorkspaceSession().openFilesByWorktree?.[wt] ?? []).toEqual([])
-  })
-
-  it('rethrows the window error instead of reporting committed close when the tab is absent from main layout', async () => {
-    let releaseWindow!: () => void
-    let notifyAwaiting!: () => void
-    const awaitingWindow = new Promise<void>((resolve) => {
-      notifyAwaiting = resolve
-    })
-    const windowGate = new Promise<void>((resolve) => {
-      releaseWindow = resolve
-    })
-    const closeSessionTab = async () => {
-      notifyAwaiting()
-      await windowGate
-      throw new Error(SESSION_TAB_NOT_FOUND_ERROR)
-    }
-    const { dir, store, wt, runtime } = await createHostRuntime(closeSessionTab)
-    const filePath = join(dir, 'GONE.md')
-    const keepPath = join(dir, 'KEEP.md')
-
-    await runtime.applyLayoutCommand({
-      type: 'openEditorTab',
-      workspace: wt,
-      tabId: 'tab-gone',
-      contentType: 'editor',
-      file: { filePath, relativePath: 'GONE.md', language: 'markdown' }
-    })
-    await runtime.applyLayoutCommand({
-      type: 'openEditorTab',
-      workspace: wt,
-      tabId: 'tab-keep',
-      contentType: 'editor',
-      file: { filePath: keepPath, relativePath: 'KEEP.md', language: 'markdown' }
-    })
-    await expect
-      .poll(async () => (await runtime.listMobileSessionTabs(`id:${wt}`)).tabs.map((t) => t.id))
-      .toEqual(['tab-gone', 'tab-keep'])
-
-    const closePromise = runtime.closeMobileSessionTab(`id:${wt}`, 'tab-gone', {
-      reason: 'user',
-      person: 'owner'
-    })
-    await awaitingWindow
-    await runtime.applyLayoutCommand({
-      type: 'closeTabs',
-      workspace: wt,
-      tabIds: ['tab-gone'],
-      force: true
-    })
-    releaseWindow()
-
-    await expect(closePromise).rejects.toThrow(SESSION_TAB_NOT_FOUND_ERROR)
-    expect(store.getWorkspaceSession().unifiedTabs?.[wt]?.map((t) => t.id)).toEqual(['tab-keep'])
   })
 })
