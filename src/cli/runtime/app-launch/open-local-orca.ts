@@ -3,6 +3,8 @@ import { launchOrcaApp } from '../launch'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../connection/types'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { sleep } from '#shared/timers/sleep'
+import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
+import { createProfileLockHolderCheck } from './profile-lock-holder'
 
 type ReadStatus = () => Promise<RuntimeRpcSuccess<CliStatusResult>>
 type OpenWindowInBackground = (options: {
@@ -18,7 +20,9 @@ export async function openLocalOrca(
   timeoutMs: number
 ): Promise<RuntimeRpcSuccess<CliStatusResult>> {
   const startedAt = Date.now()
+  const isProfileLockHeld = createProfileLockHolderCheck(resolveLaunchUserDataPath())
   let requested = false
+  let waitingForExit = false
   do {
     const status = await getStatusForOpen(readStatus)
     if (status !== undefined) {
@@ -27,11 +31,14 @@ export async function openLocalOrca(
       if (windowStatus === 'blocked') {
         throwDesktopActivationBlocked()
       }
-      if (!requested) {
+      const reachable = status?.result.runtime.reachable === true
+      // A quitting Orca stops answering before it exits; a launch until then only hits its instance lock.
+      // One that is restarting comes back by itself, so launching as it exits would race its installer.
+      waitingForExit =
+        !requested && !reachable && !status?.result.app.restarting && isProfileLockHeld()
+      if (!requested && !waitingForExit) {
         // Relaunching a running Orca would hand it the foreground, so ask it to show its own window.
-        const asked =
-          status?.result.runtime.reachable === true &&
-          (await askToOpenWindow(openWindowInBackground))
+        const asked = reachable && (await askToOpenWindow(openWindowInBackground))
         if (!asked && windowStatus !== 'available') {
           launchOrcaApp()
         }
@@ -44,6 +51,10 @@ export async function openLocalOrca(
     await sleep(250)
   } while (Date.now() - startedAt < timeoutMs)
 
+  if (waitingForExit) {
+    // A running app whose metadata was lost still takes the request through its instance lock.
+    launchOrcaApp()
+  }
   throw new RuntimeClientError(
     'runtime_open_timeout',
     'Timed out waiting for an Orca desktop window. The runtime may still be running headlessly.'
