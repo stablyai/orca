@@ -11,9 +11,9 @@ type ItemReturn = {
   only: boolean
   reopen: () => void
 }
-/** The tab a step leads back from; only a chat has a session. `fileChatId`: the chat behind the file
- *  a link was tapped in. */
-type ItemChat = { id: string; sessionId?: string; fileChatId?: string }
+/** The tab a step leads back from: a chat's session, or a link's page. `fileChatId`: the chat behind
+ *  the file a link was tapped in. */
+type ItemChat = { id: string; sessionId?: string; pageId?: string | null; fileChatId?: string }
 
 type Step = { item: ItemReturn | null; fromTabId: string | null; chat: ItemChat }
 
@@ -53,7 +53,9 @@ export function useItemChatReturn(
   const onChat = shown
     ? shown.type === 'agent-session'
       ? shown.sessionId === step?.chat.sessionId
-      : shown.id === step?.chat.id
+      : shown.type === 'browser' &&
+        shown.id === step?.chat.id &&
+        shown.browserPageId === step?.chat.pageId
     : // Just opened, before the tab list has it.
       step?.chat.id === activeSessionTabId &&
       step?.chat.id === pendingSelectionTabId(pendingSelectionRef.current)
@@ -109,9 +111,15 @@ export function useItemChatReturn(
   const fileChatId = fileChat?.id
   useLayoutEffect(() => {
     // The tab drawn, as the list that brings the link's tab may already have replaced it.
-    linkTabRef.current.onShow = (id) =>
-      rememberItemChat({ id, fileChatId }, null, activeSessionTabId)
-  }, [activeSessionTabId, fileChatId, linkTabRef, rememberItemChat])
+    linkTabRef.current.onShow = (id) => {
+      const chat = { id, pageId: linkTabRef.current.pageId, fileChatId }
+      const link = { item: null, fromTabId: activeSessionTabId, chat }
+      // With no way back, a step would only cost a search per tab-list change.
+      if (backTarget([...steps, link], scope.tabState.sessionTabsRef.current) !== -1) {
+        rememberItemChat(chat, null, activeSessionTabId)
+      }
+    }
+  })
   return {
     canReturnToItem,
     /** Only a chat on screen may hold native Back: a blank one that froze would have no way out. */

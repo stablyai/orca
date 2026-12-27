@@ -204,6 +204,7 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
         void selection.handleCreateBrowserRef.current?.(url, undefined, tappedLink),
       receiveTabs: (next) => {
         setTabs(next)
+        tabsRef.current = next
         // As the session screen does at once when the tab showing is gone.
         if (!next.some((tab) => tab.id === activeRef.current)) {
           activeRef.current = next[0]?.id ?? null
@@ -273,7 +274,7 @@ async function answer(client: FakeRpcClient, method: string, result: unknown = {
 async function openUrl(
   client: FakeRpcClient,
   { tappedLink = true, named }: { tappedLink?: boolean; named?: string } = {}
-): Promise<MobileSessionTab> {
+): Promise<Extract<MobileSessionTab, { type: 'browser' }>> {
   await act(async () => {
     screen.openUrl('https://example.com/pull/1', tappedLink)
     await new Promise((resolve) => setImmediate(resolve))
@@ -343,7 +344,7 @@ it('goes back through a link, an item and a chat, skipping a tab closed before t
   expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
 })
 
-it('never returns to the tab that replaced the one a link was tapped in', async () => {
+it('saves no way back when the tab a link was tapped in is gone as the link shows', async () => {
   const client = createFakeRpcClient()
   mount(client)
   act(() => screen.show('second'))
@@ -351,11 +352,20 @@ it('never returns to the tab that replaced the one a link was tapped in', async 
   // One list both drops that tab and brings the link's.
   act(() => screen.receiveTabs([TABS[0]!, TABS[2]!, link]))
   expect([screen.active, screen.canReturnToItem]).toEqual(['link', false])
-  // Listed again, it is still the way back.
+  // Listed again, it is no way back: none was saved.
   act(() => screen.setTabs([...TABS, link]))
-  expect(screen.holdsBack).toBe(true)
-  back()
-  expect(screen.active).toBe('second')
+  expect([screen.canReturnToItem, screen.holdsBack]).toEqual([false, false])
+})
+
+it('ends the way back once another page takes over the link tab, not as its own page moves', async () => {
+  const client = createFakeRpcClient()
+  mount(client)
+  const link = await openUrl(client)
+  act(() => screen.receiveTabs([...TABS, link]))
+  act(() => screen.setTabs([...TABS, { ...link, url: 'https://example.com/pull/2' }]))
+  expect([screen.canReturnToItem, screen.holdsBack]).toEqual([true, true])
+  act(() => screen.setTabs([...TABS, { ...link, browserPageId: 'other-page' }]))
+  expect([screen.active, screen.canReturnToItem, screen.holdsBack]).toEqual(['link', false, false])
 })
 
 it('returns from a link in a file with the way back to its chat, and to the item behind that', async () => {
