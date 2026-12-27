@@ -12,7 +12,11 @@ type ExpectationArgs = [
 ]
 
 type RuntimeFileChannelHost = {
-  resolveRuntimeFileTarget(selector: string): Promise<{ executionHostId: ExecutionHostId }>
+  parts: {
+    commands: {
+      resolveRuntimeFileTarget(selector: string): Promise<{ executionHostId: ExecutionHostId }>
+    }
+  }
   writeFileExplorerFileBase64Chunk(
     worktree: string,
     relativePath: string,
@@ -66,7 +70,7 @@ export function getBrowserClientDownloadTransferStore(
       // The server is the writer: pin the workspace's current host for the whole transfer.
       pinWorkspaceHost: async (workspaceId) =>
         captureRuntimeFileMutationExpectation(
-          (await runtime.resolveRuntimeFileTarget(workspaceId)).executionHostId
+          (await runtime.parts.commands.resolveRuntimeFileTarget(workspaceId)).executionHostId
         ),
       writeChunk: async ({ workspaceId, expectation, relativePath, contentBase64, append }) => {
         await runtime.writeFileExplorerFileBase64Chunk(
