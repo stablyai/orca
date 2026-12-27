@@ -8,7 +8,7 @@ import {
   type SentAgentMention
 } from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import { useTranslate } from '@/i18n/use-translate'
-import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { openSentAgentMention } from './open-sent-agent-mention'
 
 // The hast property that carries a mention label through sanitize to the chip.

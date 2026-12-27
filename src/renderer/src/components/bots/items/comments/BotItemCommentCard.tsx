@@ -149,9 +149,10 @@ export function BotItemCommentCard({
   )
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
   // The owner's mentions show as the box's chips; their routing notes are for the agent.
+  const ownerWords = event.actor.kind === 'owner' ? words : null
   const ownerSent = useMemo(
-    () => (event.actor.kind === 'owner' ? splitAgentReferenceNotes(words) : null),
-    [event.actor.kind, words]
+    () => (ownerWords === null ? null : splitAgentReferenceNotes(ownerWords)),
+    [ownerWords]
   )
   const viewerAccountId = useAppStoreKey(
     'orcaProfileAuthStatus',
