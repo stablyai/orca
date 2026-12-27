@@ -12,8 +12,10 @@ export type NativeChatDiffLine = {
 /** Tools whose call carries the edit itself, so its row is a file change. */
 export const EDIT_TOOL_NAMES = new Set([
   'Edit',
+  'edit',
   'MultiEdit',
   'Write',
+  'write',
   'str_replace',
   'apply_patch',
   // agy's edit tools, so their edits open the diff card instead of printing their arguments.
@@ -231,7 +233,7 @@ export function diffFromToolCall(
   if (changed.length === 0) {
     return null
   }
-  const path = input.file_path ?? input.path
+  const path = input.file_path ?? input.filePath ?? input.path
   const prefix: NativeChatDiffLine[] =
     typeof path === 'string' ? [{ kind: 'meta', text: path }] : []
   const combined = [...prefix, ...changed]

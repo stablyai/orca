@@ -28,6 +28,29 @@ describe('diffFromToolCall', () => {
       { kind: 'add', text: 'new' }
     ])
   })
+
+  it('builds diffs with filePath headers for lowercase edit and write tool calls', () => {
+    expect(
+      diffFromToolCall('edit', {
+        filePath: '/workspace/project/edit.txt',
+        oldString: 'before',
+        newString: 'approved'
+      })
+    ).toEqual([
+      { kind: 'meta', text: '/workspace/project/edit.txt' },
+      { kind: 'del', text: 'before' },
+      { kind: 'add', text: 'approved' }
+    ])
+    expect(
+      diffFromToolCall('write', {
+        filePath: '/workspace/project/denied.txt',
+        content: 'DENY-ME'
+      })
+    ).toEqual([
+      { kind: 'meta', text: '/workspace/project/denied.txt' },
+      { kind: 'add', text: 'DENY-ME' }
+    ])
+  })
 })
 
 describe('diffFromText', () => {
