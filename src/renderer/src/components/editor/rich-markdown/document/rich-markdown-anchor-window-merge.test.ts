@@ -16,7 +16,7 @@ function applyEdits(base: string, edits: Edit[], offset = 0): string {
 
 // Texts here stay under the size that sends mergeWords3Way back into the anchored merge.
 function mergeDirect(base: string, ours: string, theirs: string): string | null {
-  return mergeWords3Way(base, ours, theirs, Infinity)
+  return mergeWords3Way(base, ours, theirs, () => Infinity)
 }
 
 function mergeAnchored(base: string, ours: string, theirsEdits: Edit[]): string | null {
@@ -42,7 +42,7 @@ it('applies an edit that the previous window spans, without repeating the tail',
     text('OLD0', 'OLD1'),
     `${lead}OLD0 rewritten ${tail}`,
     text('NEW0', 'NEW1'),
-    Infinity
+    () => Infinity
   )
 
   expect(merged).toBe(`${lead}NEW0 rewritten | NEW1 ${tail}`)

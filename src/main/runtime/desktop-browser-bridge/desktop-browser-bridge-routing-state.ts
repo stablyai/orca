@@ -1,4 +1,4 @@
-import type { DesktopBrowserBridgeUnroutedReason } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import type { DesktopBrowserBridgeUnroutedReason } from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { getActiveRpcDesktopBridgeRequester } from '../rpc/callers/active-call'
 import {
   desktopBrowserBridgePeerMatchesDevice,
@@ -12,7 +12,7 @@ import {
   selectDesktopBrowserBridgeAttachment,
   type DesktopBrowserBridgePageOwner
 } from './desktop-browser-bridge-pin-selection'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type DesktopBrowserBridgeRoutingTarget = {
   attachmentId?: string

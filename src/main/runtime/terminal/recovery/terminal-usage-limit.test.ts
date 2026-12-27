@@ -11,7 +11,7 @@ import type {
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { readWorkerPresence } from '../../orchestration/db/worker-presence/worker-presence-store'
 import { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/terminal-worker-turn-stops'
-import { unrefTimer } from '../../construction/orca-runtime-terminal-worker-restart-resume'
+import { startUnrefTimeout } from '#shared/timers/unref-timeout'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import { createClaudeAutomaticTerminalAdapter } from '../../session-lifecycle/projection/automatic-terminal-adapters'
 import { AgentTerminalLaunches } from '../launch/agent-terminal-launches'
@@ -36,6 +36,7 @@ function makeClaudeHarness(options?: {
   cooldowns?: Record<string, number>
   cannotFollow?: boolean
   followup?: { deliver: (handle: string) => Promise<boolean>; adopted?: boolean }
+  replacementRow?: () => AgentStatusIpcPayload | null
   laterPaneRestart?: Promise<void>
   switchImpl?: (
     cuts: readonly AutomaticAccountSwitchCut[]
@@ -105,7 +106,14 @@ function makeClaudeHarness(options?: {
         }
         Reflect.apply(
           AgentTerminalLaunches.prototype.deliverFollowup,
-          { host: { deliverStartupFollowup: options?.followup?.deliver ?? (async () => true) } },
+          {
+            host: {
+              deliverStartupFollowup: async (handle: string) => {
+                await s.followupBeforePaste?.(handle)
+                return options?.followup?.deliver(handle) ?? true
+              }
+            }
+          },
           [{ handle: nextPtyId }, { startupFollowup }, options?.followup?.adopted ?? false]
         )
       }
@@ -153,7 +161,8 @@ function makeClaudeHarness(options?: {
     adapters: () => adapters,
     paneMover: () => paneMover,
     hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
-    readHookRow: () => (currentPane.pty.ptyId === PTY_ID ? (row ?? null) : null),
+    readHookRow: () =>
+      currentPane.pty.ptyId === PTY_ID ? (row ?? null) : (options?.replacementRow?.() ?? null),
     phaseOf: () => 'done',
     readCooldowns: () => cooldowns,
     now: () => NOW
@@ -193,10 +202,16 @@ describe('TerminalUsageLimit', () => {
           row,
           continuesAfterLimit: delivery !== 'off',
           laterPaneRestart: laterPane?.promise,
+          replacementRow: () => replacementRow,
           followup: {
             adopted: delivery === 'adopted',
             deliver: (handle) => {
               if (accepts) {
+                replacementRow = makeRow({
+                  state: 'working',
+                  stateStartedAt: NOW,
+                  turnStartedAt: NOW
+                })
                 continuations.push(handle)
               }
               return delivery === 'timeout'
@@ -236,7 +251,7 @@ describe('TerminalUsageLimit', () => {
           awaitLimitSwitch: (key, startedAt) => h.trigger.awaitLimitSwitch(key, startedAt),
           classifyLimit: (status, now) => h.trigger.classifyLimit(status, now),
           readScreen: vi.fn().mockRejectedValue(new Error('No original stop screen')),
-          setTimer: unrefTimer,
+          setTimer: startUnrefTimeout,
           takeOpenApproval: async () => null,
           markApprovalReported: () => {},
           isWaitingForMail: () => false,

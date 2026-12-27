@@ -1,8 +1,8 @@
 // Formats and bounds tool approval summaries for connector prompts (markdown fences vs plain text).
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { readShellApprovalDetail } from '../../shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
-import { CONNECTOR_PROMPT_LIMITS } from '../../shared/connectors/connector-cloud-contract'
-import { isCommandToolName } from '../../shared/native-chat/tools/native-chat-tool-activity'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { readShellApprovalDetail } from '#shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
+import { CONNECTOR_PROMPT_LIMITS } from '#shared/connectors/connector-cloud-contract'
+import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
 
 type ApprovalBody = Extract<AgentJournalRenderItem['body'], { kind: 'approval' }>
 

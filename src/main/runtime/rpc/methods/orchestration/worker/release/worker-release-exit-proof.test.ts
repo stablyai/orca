@@ -381,7 +381,7 @@ describe('worker release once the exact process is proven exited', () => {
     // The winner alone announces the transition.
     expect(
       vi
-        .mocked(runtime.notifyMessageArrived)
+        .mocked(runtime.parts.mail.notifyMessageArrived)
         .mock.calls.filter(
           ([target, kind]) => target === `dispatch:${dispatchId}` && kind === 'status'
         )

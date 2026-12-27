@@ -5,7 +5,7 @@ import { closeCapturedStructuredSession } from '../../../../agent-session/lifecy
 import {
   type AgentSessionWireRefusal,
   refuseUnclassified
-} from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RpcContext } from '../../../core'
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
@@ -100,7 +100,10 @@ async function closeCreatedChat(
 ): Promise<void> {
   // A teammate's create landed in their own list: close it there; the host's tab is not this create's.
   if (surface?.personList) {
-    await ctx.runtime.closeChatTabs({ people: [callerTabPerson(ctx.callerScope)], sessionId })
+    await ctx.runtime.parts.tabClose.closeChatTabs({
+      people: [callerTabPerson(ctx.callerScope)],
+      sessionId
+    })
     return
   }
   const host = getStructuredAgentSessionHost()

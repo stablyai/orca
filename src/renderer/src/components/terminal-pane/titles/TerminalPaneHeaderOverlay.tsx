@@ -256,7 +256,7 @@ export default function TerminalPaneHeaderOverlay({
             {/* Actions belong to the active tab; visible inactive groups show titles only. */}
             {showAlwaysOnHeaders ? (
               <div className="pane-title-actions flex shrink-0 items-center">
-                {canContinueAgentSessionInNewSession && isActivePane ? (
+                {canContinueAgentSessionInNewSession && !canShowTerminal && isActivePane ? (
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button

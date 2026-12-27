@@ -10,8 +10,8 @@ import type {
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { connectorReplyTurnOutcome } from '../../../../shared/agent-session/journal/journal-connector-reply-turn'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { botGroupCompletedText } from '../../../../shared/bots/bot-group'
-import { botGroupTurnItems } from '../../../../shared/bots/bot-group-journal'
+import { botGroupCompletedText } from '../../../../shared/bots/groups/bot-group'
+import { botGroupTurnItems } from '../../../../shared/bots/groups/bot-group-journal'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type {
   ClaudeStreamJsonConnection,

@@ -2,7 +2,7 @@
 
 const RAW_TOKEN = /[A-Za-z0-9_./-]+/g
 const CAMEL_PIECE = /[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+/g
-const INTERESTING = /[_./-]|[a-z0-9][A-Z]|^[A-Z]{2,}[0-9_]*$/
+const INTERESTING = /[_./-]|[a-z0-9][A-Z]|[A-Z]{2}[a-z]{2}|^[A-Z]{2,}[0-9_]*$/
 const MIN_TOKEN = 3
 const MAX_TOKEN = 120
 const MIN_PIECE = 2

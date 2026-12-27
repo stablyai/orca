@@ -17,7 +17,7 @@ import { NativeChatUserMessageBody } from './NativeChatUserMessageBody'
 import { NativeChatCopyButton } from '../actions/NativeChatCopyButton'
 import { NativeChatReplyAction } from '../actions/NativeChatReplyAction'
 import { NativeChatReplyQuoteChip } from '../../composer/reply/NativeChatReplyQuoteChip'
-import { nativeChatReplyQuoteOf } from '../../composer/reply/native-chat-reply-quote'
+import { nativeChatReplyQuoteOf } from '@/store/native-chat/replies/native-chat-reply-quote'
 import { NativeChatMessageTimestamp } from './NativeChatMessageTimestamp'
 import { useFoldedIntoBotRequest } from '../../bot-request-folded-mail'
 import { NATIVE_CHAT_ROW_LANDING_RING } from './native-chat-row-landing-ring'
@@ -36,7 +36,7 @@ import { nativeChatHostDetailText } from '../notices/native-chat-host-detail-tex
 import { NativeChatDetailsDisclosure } from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import { NativeChatMarkdownImageOwnerContext } from '../../media/images/native-chat-markdown-image-owner'
-import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import type { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import {
   splitAgentReferenceNotes,
@@ -103,25 +103,18 @@ function PendingUserBubbleContent({
   const sessionId = useContext(NativeChatMarkdownImageOwnerContext)?.sessionId
   const stagedScope = sessionId ? structuredAgentSessionDraftScopeKey(sessionId) : null
   return markdown ? (
-    <>
-      <NativeChatImageAttachments
-        blocks={prose}
-        runtimeContext={runtimeContext}
-        stagedScope={stagedScope}
-        enablePreview={runtimeContext !== undefined}
-      />
-      {replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
-      <NativeChatUserMessageBody
-        messageId={messageId}
-        markdown={shownMarkdown}
-        drawnMarkdown={drawn}
-        agentMentions={agentMentions}
-        structuredAttachments={structuredAttachments}
-        runtimeContext={runtimeContext}
-        stagedScope={stagedScope}
-        onRefolded={onRefolded}
-      />
-    </>
+    <NativeChatUserMessageBody
+      messageId={messageId}
+      markdown={shownMarkdown}
+      drawnMarkdown={drawn}
+      agentMentions={agentMentions}
+      structuredAttachments={structuredAttachments}
+      runtimeContext={runtimeContext}
+      stagedScope={stagedScope}
+      onRefolded={onRefolded}
+      prose={prose}
+      replyQuote={replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
+    />
   ) : (
     <NativeChatImageAttachments
       blocks={prose}
@@ -248,23 +241,17 @@ export function NativeChatUserMessageRow({
               onRefolded={onRefolded}
             />
           ) : markdown ? (
-            <>
-              <NativeChatImageAttachments
-                blocks={prose}
-                runtimeContext={runtimeContext}
-                enablePreview={runtimeContext !== undefined}
-              />
-              {replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
-              <NativeChatUserMessageBody
-                messageId={message.id}
-                markdown={typed}
-                drawnMarkdown={drawn}
-                agentMentions={sent?.mentions}
-                structuredAttachments={structuredAttachments}
-                runtimeContext={runtimeContext}
-                onRefolded={onRefolded}
-              />
-            </>
+            <NativeChatUserMessageBody
+              messageId={message.id}
+              markdown={typed}
+              drawnMarkdown={drawn}
+              agentMentions={sent?.mentions}
+              structuredAttachments={structuredAttachments}
+              runtimeContext={runtimeContext}
+              onRefolded={onRefolded}
+              prose={prose}
+              replyQuote={replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
+            />
           ) : (
             <NativeChatImageAttachments
               blocks={prose}

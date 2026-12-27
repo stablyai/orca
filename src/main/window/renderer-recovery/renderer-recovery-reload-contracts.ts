@@ -52,7 +52,7 @@ export type RecoveryReload = {
   superseded: boolean
   protectReplacementPtys?: boolean
   macVetoUntil?: number
-  macRecovery?: 'retry' | 'replacement' | 'waiting' | 'followup'
+  exitRecovery?: 'retry' | 'replacement' | 'waiting' | 'followup'
 }
 
 export type RecoveryReloadSeed = Pick<RecoveryReload, 'attempt' | 'details' | 'recentRecoveryCount'>

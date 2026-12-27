@@ -8,7 +8,7 @@ import type { StructuredAgentSessionSendMutation } from '../../../../../../share
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { imageReferenceToken } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { registerDictationComposerTarget } from '@/components/dictation/dictation-composer-registry'
+import { registerDictationComposerTarget } from '@/store/slices/dictation/dictation-composer-registry'
 import {
   createDictationKeptRecording,
   type DictationKeptRecording
@@ -25,16 +25,16 @@ import { useAppStore } from '@/store'
 import {
   addNativeChatPendingAttachment,
   clearNativeChatPendingAttachments
-} from '../../attachments/chips/native-chat-pending-attachment-cache'
-import { insertNativeChatComposerDraftText } from '../../drafts/native-chat-composer-draft-insertion'
-import { clearDraftMemoryForTests } from '../../drafts/native-chat-composer-draft-memory'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
+import { insertNativeChatComposerDraftText } from '@/store/native-chat/drafts/native-chat-composer-draft-insertion'
+import { clearDraftMemoryForTests } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
-import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
-import { nativeChatPastedTextToken } from '../../paste/native-chat-pasted-text-reference'
-import { resetStructuredAgentSessionSendsForTests } from '../../session/structured/delivery/structured-agent-session-message-sender'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { nativeChatPastedTextToken } from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
+import { resetStructuredAgentSessionSendsForTests } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import { sendUnshownChatDraft } from './send-unshown-chat-draft'
 
 const host = vi.hoisted(() => ({ call: vi.fn() }))

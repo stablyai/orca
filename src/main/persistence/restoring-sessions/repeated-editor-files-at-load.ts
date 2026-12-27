@@ -1,5 +1,5 @@
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import { foldRepeatedEditorFiles } from '../../../shared/workspace-session/repeated-editor-files'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { foldRepeatedEditorFiles } from '#shared/workspace-session/repeated-editor-files'
 import { repairRestoredSessions } from './tab-terminal-pane-binding-repair'
 
 /** Older builds could save one file twice; main keeps a single draft per file and would drop the other (#28302). */
