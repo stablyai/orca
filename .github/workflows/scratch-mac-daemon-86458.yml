@@ -13,6 +13,9 @@ jobs:
       matrix:
         include:
           - { arch: arm64, os: macos-15 }
+          - { arch: x64, os: macos-15-intel }
+          - { arch: arm64, os: macos-26 }
+          - { arch: x64, os: macos-26-intel }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
@@ -51,7 +54,7 @@ jobs:
           ORCA_PROOF_JIT_RUNTIME: ${{ runner.temp }}/daemon-jit/orca-daemon-runtime
           # The full proof takes about 40 minutes on Intel; run it by hand there.
           PHASE: moves
-          ORCA_PROOF_ROUNDS: '1'
+          ORCA_PROOF_ROUNDS: '10'
           GH_TOKEN: '${{ github.token }}'
         run: |
           set -euo pipefail
