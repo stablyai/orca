@@ -7,6 +7,7 @@ import {
   OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL,
   parseOwnershipAgentLaunchAck,
   parseOwnershipAgentLaunchRequest,
+  type OwnershipAgentLaunchRequest,
   type OwnershipAgentLaunchResult,
   type OwnershipReleaseRequest
 } from '../../../shared/window-ownership/window-ownership-contracts'
@@ -23,6 +24,12 @@ import { createWorkspaceAgentLaunchRouter } from './workspace-agent-launch-route
 import { safelyRevealWindow } from '../activation/focus-existing-window'
 import { isFolderReveal, openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+
+function isWorkerReview({ payload }: OwnershipAgentLaunchRequest): boolean {
+  return (
+    payload.kind === 'foreground' && payload.action === 'view-worker' && payload.review === true
+  )
+}
 
 const FOLLOW_UP_RELEASE_TTL_MS = 10_000
 
@@ -78,7 +85,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
         webContentsId: entry.webContentsId,
         isDestroyed: () => win.isDestroyed() || contents.isDestroyed(),
         send: (channel, request) => {
-          if (request.payload.kind === 'foreground') {
+          if (request.payload.kind === 'foreground' && !isWorkerReview(request)) {
             safelyRevealWindow(win)
           }
           contents.send(channel, request)
@@ -252,7 +259,18 @@ export function installDesktopWindowOwnershipIpc(deps: {
     async (event, rawRequest: unknown): Promise<OwnershipAgentLaunchResult> => {
       assertFullTrust(OWNERSHIP_LAUNCH_AGENT_CHANNEL, event.sender)
       const parsed = parseOwnershipAgentLaunchRequest(rawRequest)
-      return parsed ? launchRouter.dispatch(parsed) : { ok: false, code: 'invalid_request' }
+      if (!parsed) {
+        return { ok: false, code: 'invalid_request' }
+      }
+      const result = await launchRouter.dispatch(parsed)
+      // A pending folder review can be dismissed while its owner is still loading.
+      if (result.ok && !result.alreadyHandled && isWorkerReview(parsed)) {
+        const owner = appWindowByKey(result.windowKey)
+        if (owner) {
+          safelyRevealWindow(owner.window)
+        }
+      }
+      return result
     }
   )
 

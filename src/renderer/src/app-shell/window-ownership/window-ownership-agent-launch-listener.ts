@@ -1,3 +1,5 @@
+import { receiveReviewOpen } from '@/lib/workspace/ownership/review-bot-open'
+import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
 import { launchSessionForkInWindow } from '@/components/terminal-pane/session-fork/terminal-agent-session-fork-launch'
 import { translate } from '@/i18n/i18n'
 import { startFixChecksAgent } from '@/lib/source-control/checks/fix-checks-agent-launch'
@@ -63,11 +65,22 @@ async function executeOwnerWindowAgentLaunch(
         }
       }
       if (payload.action === 'view-worker') {
-        void activateAiVaultStructuredSession(
-          { structuredSession: { workspaceId: worktreeId, sessionId: payload.sessionId } },
-          undefined,
-          { kind: 'local' }
-        )
+        const session = {
+          structuredSession: { workspaceId: worktreeId, sessionId: payload.sessionId }
+        }
+        const target = { kind: 'local' } as const
+        const open = () => activateAiVaultStructuredSession(session, undefined, target)
+        if (payload.review) {
+          const ok = await receiveReviewOpen(request.requestId, (signal) =>
+            activateAiVaultStructuredSession(
+              session,
+              { deps: sessionOpenDeps(signal), retry: open },
+              target
+            )
+          )
+          return { ok }
+        }
+        void open()
         return { ok: true }
       }
       if (payload.action === 'resume') {

@@ -13,21 +13,24 @@ export async function deliver(
 ): Promise<boolean> {
   signal.throwIfAborted()
   const id = createNonSecureContextUuid()
-  const result = Promise.withResolvers<boolean>()
-  if (
-    !routeBotOpen(
-      owner,
-      target,
-      (ok) => {
-        if (!ok) {
-          result.resolve(false)
-        }
-      },
-      id
-    )
-  ) {
+  const delivery = Promise.withResolvers<boolean>()
+  if (!routeBotOpen(owner, target, delivery.resolve, id)) {
     return local()
   }
+  return waitForReviewOpen(id, signal, delivery.promise)
+}
+
+export async function waitForReviewOpen(
+  id: string,
+  signal: AbortSignal,
+  delivery: Promise<boolean>
+): Promise<boolean> {
+  const result = Promise.withResolvers<boolean>()
+  void delivery.then((ok) => {
+    if (!ok) {
+      result.resolve(false)
+    }
+  })
   const channel = new BroadcastChannel(channelName(id))
   const cancel = () => result.resolve(false)
   const timeout = setTimeout(cancel, 30_000)
@@ -41,7 +44,7 @@ export async function deliver(
     }
   }
   try {
-    return await result.promise
+    return (await result.promise) && !signal.aborted
   } finally {
     clearTimeout(timeout)
     signal.removeEventListener('abort', cancel)
@@ -53,7 +56,7 @@ export async function deliver(
 export async function receiveReviewOpen(
   id: string,
   open: (signal: AbortSignal) => Promise<boolean>
-): Promise<void> {
+): Promise<boolean> {
   const channel = new BroadcastChannel(channelName(id))
   const controller = new AbortController()
   const { signal } = controller
@@ -85,9 +88,12 @@ export async function receiveReviewOpen(
       (await ready.promise) &&
       !signal.aborted &&
       (await Promise.race([open(signal), cancelled.promise]))
-    channel.postMessage(opened && !signal.aborted)
+    const success = opened && !signal.aborted
+    channel.postMessage(success)
+    return success
   } catch {
     channel.postMessage(false)
+    return false
   } finally {
     clearTimeout(timeout)
     cancel()

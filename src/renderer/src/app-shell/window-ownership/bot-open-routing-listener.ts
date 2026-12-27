@@ -54,7 +54,8 @@ import { showRoutedGroupRoom } from './routed-group-room-open'
 export async function applyBotOpenRequest(request: BotOpenRequest, order?: number): Promise<void> {
   const { target } = request
   if (request.reviewId) {
-    return receiveReviewOpen(request.reviewId, (signal) => openRequestedBotTarget(request, signal))
+    await receiveReviewOpen(request.reviewId, (signal) => openRequestedBotTarget(request, signal))
+    return
   }
   if (target.kind === 'groupRoom') {
     return showRoutedGroupRoom(request, target.roomId)

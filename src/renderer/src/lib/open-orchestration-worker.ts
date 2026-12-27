@@ -124,13 +124,12 @@ export async function openOrchestrationWorker(
         LOCAL_EXECUTION_HOST_ID,
         worker.chatSessionId,
         (detail) => {
-          if (!signal?.aborted) {
-            structuredSessionOpenFeedback.unavailable(undefined, {
-              detail,
-              retry: () => void openOrchestrationWorker(worker, target)
-            })
-          }
-        }
+          structuredSessionOpenFeedback.unavailable(undefined, {
+            detail,
+            retry: () => void openOrchestrationWorker(worker, target)
+          })
+        },
+        signal
       )
       if (send) {
         return send({ action: 'view-worker', sessionId: worker.chatSessionId })
