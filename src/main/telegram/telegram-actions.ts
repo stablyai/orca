@@ -1,6 +1,6 @@
 // LocalChatActions adapter for Telegram: places, capabilities, find, and post.
 import { botMembersFrom, botTelegramBots, type Bot } from '../../shared/bot-types'
-import { mapWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import { normalizeTelegramUsername } from '../../shared/connector-bot-telegram-contract'
 import { inlineUntrusted } from '../../shared/quoted-text-fence'
