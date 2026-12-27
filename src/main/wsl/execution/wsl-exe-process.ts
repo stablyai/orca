@@ -1,7 +1,11 @@
 import { runProcess } from '@orca/process-host'
 import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import { resolveWslInteropSpawnCwd } from './wsl-interop-spawn-directory'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
+import {
+  resolveWslInteropSpawnCwd,
+  resolveWslInteropSpawnCwdAsync
+} from './wsl-interop-spawn-directory'
 
 export const WSL_PROBE_TIMEOUT_MS = 5000
 
@@ -10,12 +14,28 @@ export async function runWslExe(
   env?: NodeJS.ProcessEnv,
   timeoutMs = WSL_PROBE_TIMEOUT_MS
 ): Promise<string> {
+  const cwd = await withTimeoutResult(resolveWslInteropSpawnCwdAsync(), timeoutMs)
+  if (!cwd.ok) {
+    throw new Error('wsl.exe start folder lookup timed out')
+  }
   return wslExeStdout(
-    await runProcess({ ...wslExeProcessSpec(args, timeoutMs, env), captureStdoutAsBytes: true })
+    await runProcess({
+      ...wslExeSpecIn(cwd.value, args, timeoutMs, env),
+      captureStdoutAsBytes: true
+    })
   )
 }
 
 export function wslExeProcessSpec(
+  args: readonly string[],
+  timeoutMs: number,
+  env?: NodeJS.ProcessEnv
+): ProcessSpec {
+  return wslExeSpecIn(resolveWslInteropSpawnCwd(), args, timeoutMs, env)
+}
+
+function wslExeSpecIn(
+  cwd: string | undefined,
   args: readonly string[],
   timeoutMs: number,
   env?: NodeJS.ProcessEnv
@@ -26,7 +46,7 @@ export function wslExeProcessSpec(
     args,
     env,
     timeoutMs,
-    cwd: resolveWslInteropSpawnCwd()
+    cwd
   }
 }
 
