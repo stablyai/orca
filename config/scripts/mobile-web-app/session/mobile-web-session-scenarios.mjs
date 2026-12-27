@@ -22,6 +22,65 @@ export const MOBILE_WEB_SESSION_WAIVERS = new Map([
   ]
 ])
 
+/** Quoting a reply, whole or in part, must never lose what is already typed. */
+async function quoteIntoDraft({ page, post, settle }, reply) {
+  const visible = (locator) => locator.locator('visible=true').first()
+  const button = (name) => visible(page.getByRole('button', { name, exact: true }))
+  const field = visible(page.locator('.ProseMirror'))
+  const draftHolds = async (...lines) => {
+    await settle()
+    const held = (await field.innerText()).split(/\n+/).filter(Boolean)
+    if (held.join('\n') !== lines.join('\n')) {
+      throw new Error(`Draft holds ${JSON.stringify(held)}, not ${JSON.stringify(lines)}`)
+    }
+  }
+  const openSheet = async (text) => {
+    await visible(page.getByText(text)).click({ delay: 800 })
+    await button('Select text').waitFor()
+    await settle()
+  }
+  const selectWords = async (words) => {
+    await openSheet(reply)
+    await button('Select text').click()
+    await button('Close').waitFor()
+    await settle()
+    // The Select text screen is the last drawn copy of the reply.
+    await page
+      .getByText(reply)
+      .last()
+      .evaluate((node, wanted) => {
+        const text = node.firstChild
+        const start = text.data.indexOf(wanted)
+        getSelection().setBaseAndExtent(text, start, text, start + wanted.length)
+      }, words)
+    await button('Quote').waitFor()
+  }
+
+  await field.click()
+  await field.pressSequentially('typed first')
+  await openSheet(reply)
+  await button('Quote').click()
+  await button('Select text').waitFor({ state: 'detached' })
+  await draftHolds('typed first', `> ${reply}`)
+
+  await selectWords('请调高内存上限')
+  await button('Quote').click()
+  await button('Close').waitFor({ state: 'detached' })
+  await draftHolds('typed first', `> ${reply}`, '> 请调高内存上限')
+
+  await selectWords('OOMKilled')
+  await post({ type: 'back' })
+  await button('Close').waitFor({ state: 'detached' })
+  await draftHolds('typed first', `> ${reply}`, '> 请调高内存上限')
+
+  await openSheet('why is my deploy failing?')
+  if (await button('Quote').count()) {
+    throw new Error('Your own message offers Quote')
+  }
+  await post({ type: 'back' })
+  await button('Select text').waitFor({ state: 'detached' })
+}
+
 async function cycleReconnect(ctx, waitForAfterReconnect) {
   await ctx.post({
     type: 'state',
@@ -98,6 +157,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
         .waitFor()
 
       const chat = subscriptions.get('nativeChat.subscribe')
+      const reply = 'Confirmed OOMKilled in pod describe output. 请调高内存上限。'
       if (!chat) {
         throw new Error('nativeChat.subscribe did not open')
       }
@@ -111,14 +171,15 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
             {
               id: 'omp-5',
               role: 'assistant',
-              blocks: [{ type: 'text', text: 'Confirmed OOMKilled in pod describe output.' }],
+              blocks: [{ type: 'text', text: reply }],
               timestamp: Date.now(),
               source: 'transcript'
             }
           ]
         }
       })
-      await page.getByText('Confirmed OOMKilled in pod describe output.').waitFor()
+      await page.getByText(reply).waitFor()
+      await quoteIntoDraft(ctx, reply)
 
       await cycleReconnect(ctx, () => once(calls, 'nativeChat.subscribe'))
       await page.getByText('why is my deploy failing?').waitFor()
