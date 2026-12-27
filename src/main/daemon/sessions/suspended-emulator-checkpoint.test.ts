@@ -1,6 +1,7 @@
 import '../emulation/xterm-env-polyfill'
 import { describe, expect, it } from 'vitest'
 import { SessionOutputPlane } from './session-output-plane'
+import { hydrateOutputPlaneHandoverState } from './session-handover-state'
 import { lz4CompressBlock, lz4DecompressBlock } from './checkpoint-lz4-block'
 
 function emitChunk(plane: SessionOutputPlane, data: string, seq: { n: number }): void {
@@ -10,6 +11,30 @@ function emitChunk(plane: SessionOutputPlane, data: string, seq: { n: number }):
 }
 
 describe('idle emulator checkpoint suspension', () => {
+  it('completes a split SGR on handover without repeating its embedded line feed', () => {
+    const options = { cols: 80, rows: 4, scrollback: 50, idleSuspendMs: null }
+    const live = new SessionOutputPlane(options)
+    let adopted: SessionOutputPlane | undefined
+    try {
+      emitChunk(live, '\x1b[4;1Habc\x1b[3\n1', { n: 0 })
+      const record = live.exportHandoverState()
+      if (!record) {
+        throw new Error('Missing handover checkpoint')
+      }
+      adopted = new SessionOutputPlane({
+        ...options,
+        handoverState: hydrateOutputPlaneHandoverState(record)
+      })
+      emitChunk(adopted, 'mX', { n: 0 })
+      const snapshot = adopted.getSnapshot()
+      expect(snapshot?.scrollbackLines).toBe(1)
+      expect(snapshot?.snapshotAnsi).toContain('abc\r\n\x1b[3C\x1b[31mX')
+    } finally {
+      live.disposeEmulator()
+      adopted?.disposeEmulator()
+    }
+  })
+
   it('preserves VT, modes, kitty stacks, modifyOtherKeys disarm, CWD, empty title, partial escape, and zero-wake reads', () => {
     const live = new SessionOutputPlane({
       cols: 80,

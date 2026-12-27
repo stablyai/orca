@@ -238,6 +238,23 @@ export function createFallbackEmulatorFromCheckpoint(
   return emulator
 }
 
+function resumeParserTail(tail: string): string {
+  let pending = '\x1b'
+  let inEscape = true
+  for (let i = 1; i < tail.length; i += 1) {
+    const code = tail.charCodeAt(i)
+    if (inEscape && ']PX^_'.includes(tail[i])) {
+      return pending + tail.slice(i)
+    }
+    // C0 already ran on the old host. DEL keeps the same prefix without executing it again.
+    pending += code < 32 ? '\x7f' : tail[i]
+    if (code >= 32 && code !== 127) {
+      inEscape = false
+    }
+  }
+  return pending
+}
+
 export function rehydrateHeadlessEmulatorFromCheckpoint(
   checkpoint: SuspendedEmulatorCheckpoint,
   recreateOptions: EmulatorRecreateOptions
@@ -270,6 +287,10 @@ export function rehydrateHeadlessEmulatorFromCheckpoint(
     }
     // Replaying scrollbackAnsi + snapshotAnsi already re-registers live OSC 8 links in xterm;
     // avoid setRestoredOscLinks() so links shift and clear naturally on subsequent scroll/clear/alt-screen.
+    // Live handover can split a sequence. A malformed tail might already have printed as text.
+    if (extraState?.parserPending && snapshot.pendingEscapeTailAnsi?.startsWith('\x1b')) {
+      writeRequired(resumeParserTail(snapshot.pendingEscapeTailAnsi))
+    }
     emulator.restoreExtraSuspendState(extraState)
     return emulator
   } catch (error) {
