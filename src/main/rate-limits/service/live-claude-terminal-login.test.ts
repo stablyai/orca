@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ClaudeManagedAccount } from '#shared/agent-accounts/managed-account-types'
 import { holdsClaudeSlotLogin } from '../../claude-accounts/profiles/routing/claude-reported-login-proof'
 import { UsageReadingsStore } from '../readings/usage-readings-store'
 import { RateLimitService } from './rate-limit-service'
@@ -16,25 +17,30 @@ const signIn = (id: string, email: string) => {
   )
 }
 const HOUR = 3_600_000
+const NOW = Date.UTC(2026, 4, 15, 12, 0, 0)
 const stops: (() => void)[] = []
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+})
+
 afterEach(() => {
+  vi.useRealTimers()
   stops.splice(0).forEach((stop) => stop())
   rmSync(root, { recursive: true, force: true })
 })
 
 /** A headless host as after a restart: no window, no viewer and no usage read yet. */
 function headlessHost() {
-  const accounts = ['a', 'b', 'marker'].map((id) => ({
+  const accounts = ['a', 'b', 'marker'].map((id): ClaudeManagedAccount => ({
     id,
     email: `${id}@example.test`,
     organizationUuid: `org-${id}@example.test`,
     managedAuthPath: '',
-    authMethod: 'subscription-oauth' as const,
+    authMethod: 'subscription-oauth',
     createdAt: 1,
     updatedAt: 1,
-    lastAuthenticatedAt: Date.now() - 2 * HOUR,
-    signedOutAt: undefined as number | undefined
+    lastAuthenticatedAt: NOW - 2 * HOUR
   }))
   let selected = 'a'
   const request = vi.spyOn(globalThis, 'fetch')
@@ -72,7 +78,7 @@ function headlessHost() {
       configDir: homeOf(id),
       sessionId: `session-${id}-${used}`,
       durationMs: ageMs,
-      fiveHour: { used_percentage: used, resets_at: Math.floor(Date.now() / 1000) + 7_200 },
+      fiveHour: { used_percentage: used, resets_at: Math.floor(NOW / 1000) + 7_200 },
       sevenDay: null
     })
   let marks = 0
@@ -112,7 +118,7 @@ it('records unwatched terminals under the account whose login their folder holds
   host.report(service, 'b', 60)
   host.report(service, 'a', 61, 3 * HOUR)
   expect(await host.stored(service)).toEqual({ a: 33, b: 52 })
-  host.accounts[0].signedOutAt = Date.now()
+  host.accounts[0].signedOutAt = NOW
   host.report(service, 'a', 62)
   expect(await host.stored(service)).toEqual({ a: 33, b: 52 })
   expect(host.request).not.toHaveBeenCalled()
