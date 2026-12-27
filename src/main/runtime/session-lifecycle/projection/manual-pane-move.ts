@@ -76,6 +76,8 @@ type Probe = {
   holders: AutomaticPaneHolderSnapshot
   target: string | null
   deadline: number
+  /** Whether the turn now running is one the person agreed to interrupt. */
+  mayInterrupt?: () => boolean
   isCurrent: () => boolean
 }
 
@@ -164,7 +166,7 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
       return 'shared_session'
     }
     const active = !isAgentPaneIdlePhase(mover.phaseOf(paneKey))
-    if (!busy && active) {
+    if (active && (!busy || input.mayInterrupt?.() === false)) {
       return 'turn_started'
     }
     busy = active
