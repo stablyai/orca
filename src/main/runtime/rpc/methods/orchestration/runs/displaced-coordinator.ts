@@ -11,7 +11,10 @@ import {
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { observeChatAssignee } from '../../../../orchestration/workers/lifecycle/chat-assignee'
 
-type CoordinatorLivenessRuntime = Pick<OrcaRuntimeService, 'getLiveTerminalPaneKey'> & {
+type CoordinatorLivenessRuntime = Pick<
+  OrcaRuntimeService,
+  'getLiveTerminalPaneKey' | 'getTerminalHandleForPaneKey'
+> & {
   parts: { registry: Pick<PtyRegistryPart, 'getTerminalLivenessVerdict'> }
 }
 
@@ -31,10 +34,16 @@ export function describeDisplacedCoordinator(
   if (address === null || address === mailboxAddressOf(caller)) {
     return undefined
   }
+  // Runs bind their coordinator by pane, so a pane restarted in place is judged at the handle it has now.
+  const paneHandle =
+    previous.terminalHandle !== null && previous.paneKey !== null
+      ? runtime.getTerminalHandleForPaneKey(previous.paneKey)
+      : null
+  const current = paneHandle === null ? previous : { ...previous, terminalHandle: paneHandle }
   return {
-    address,
+    address: current.terminalHandle ?? address,
     consumerGeneration: before.consumer_generation,
-    liveness: coordinatorLiveness(runtime, db, previous)
+    liveness: coordinatorLiveness(runtime, db, current)
   }
 }
 
