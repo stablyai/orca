@@ -11,6 +11,7 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import { coldRestorePayloadFromInfo } from '../../../daemon/history/restoration/cold-restore-payload-cache'
 import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
 import { getHistorySessionDirName } from '../../../daemon/history/storage/history-paths'
+import { TerminalKilledError } from '../../../daemon/providers/adapter/daemon-pty-lifecycle-errors'
 import { adoptStablePane } from '../../../ipc/pty/pane/adopt-stable'
 import { seedHeadlessTerminalFromSpawnResult } from '../../../ipc/pty/pane/terminal-spawn-restore'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
@@ -165,6 +166,7 @@ describe('parked terminal history restoration through the terminal host', () => 
     const runtime = new OrcaRuntimeService(store)
     const spawnedCalls: { sessionId?: string; tabId?: string; leafId?: string }[] = []
     const daemonSeededBySessionId = new Map<string, string>()
+    const killedIds = new Set<string>()
     let minted = 0
     let remainingFailures = options.failSpawnOnce ? 1 : 0
 
@@ -200,6 +202,9 @@ describe('parked terminal history restoration through the terminal host', () => 
           tabId: args.tabId,
           leafId: args.leafId
         })
+        if (args.sessionId && killedIds.has(args.sessionId)) {
+          throw new TerminalKilledError(args.sessionId)
+        }
         if (remainingFailures > 0) {
           remainingFailures -= 1
           throw new Error('simulated_crash_before_bind')
@@ -232,11 +237,16 @@ describe('parked terminal history restoration through the terminal host', () => 
           ...(alreadyLive ? { isReattach: true, snapshot } : {}),
           ...(!alreadyLive && coldRestore ? { coldRestore } : {})
         }
-        seedHeadlessTerminalFromSpawnResult(runtime, result)
+        seedHeadlessTerminalFromSpawnResult(runtime.parts.screens, result)
         return result
       },
       write: () => true,
-      kill: () => true,
+      // As in the daemon, the killed id is refused from now on; its history folder goes later.
+      kill: (ptyId) => {
+        killedIds.add(ptyId)
+        daemonSeededBySessionId.delete(ptyId)
+        return true
+      },
       getForegroundProcess: async () => null
     })
 
@@ -304,7 +314,11 @@ describe('parked terminal history restoration through the terminal host', () => 
       [tabInline, LEAF_2, 'inline-buf'],
       [tabRef, LEAF_3, 'ref-file']
     ] as const) {
-      const started = await runtime.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId })
+      const started = await runtime.parts.restoredPanes.ensureRestoredPaneStarted({
+        worktreeId: wt,
+        tabId,
+        leafId
+      })
       const expectedId = movedPaneHistorySessionId(wt, makePaneKey(tabId, leafId))
       expect(started?.id).toBe(expectedId)
 
@@ -356,14 +370,18 @@ describe('parked terminal history restoration through the terminal host', () => 
     )
 
     await expect(
-      rt1.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId: LEAF_1 })
+      rt1.parts.restoredPanes.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId: LEAF_1 })
     ).rejects.toThrow('simulated_crash_before_bind')
     store1.flushOrThrow()
     expect(store1.getWorkspaceSession().localOnlyScrollbackByTabId?.[tabId]?.[LEAF_1]).toBe(
       make260Lines('restart-once')
     )
 
-    const started = await rt1.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId: LEAF_1 })
+    const started = await rt1.parts.restoredPanes.ensureRestoredPaneStarted({
+      worktreeId: wt,
+      tabId,
+      leafId: LEAF_1
+    })
     const expectedId = movedPaneHistorySessionId(wt, makePaneKey(tabId, LEAF_1))
     expect(started?.id).toBe(expectedId)
     const liveDaemonSnapshot = daemonSeededBySessionId.get(expectedId)!
@@ -409,7 +427,7 @@ describe('parked terminal history restoration through the terminal host', () => 
     expect(attachSpawns[0]?.attachOnly).toBe(true)
     expect(rt2.spawnedCalls).toHaveLength(0)
     const hostSerialized = await serializeBudgetedMobileSnapshot(
-      rt2.runtime,
+      rt2.runtime.parts.screens,
       expectedId,
       undefined,
       5000
@@ -491,11 +509,15 @@ describe('parked terminal history restoration through the terminal host', () => 
       [splitTab, LEAF_7, 'parked_pane_history_not_restorable']
     ] as const) {
       await expect(
-        runtime.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId })
+        runtime.parts.restoredPanes.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId })
       ).rejects.toThrow(expectedErr)
     }
 
-    await runtime.ensureRestoredPaneStarted({ worktreeId: wt, tabId: splitTab, leafId: LEAF_6 })
+    await runtime.parts.restoredPanes.ensureRestoredPaneStarted({
+      worktreeId: wt,
+      tabId: splitTab,
+      leafId: LEAF_6
+    })
 
     // Injected EIO on copied file sync must fail before publishing meta.json.
     const probePath = join(tempDir, 'sync-proto-probe')
@@ -507,7 +529,11 @@ describe('parked terminal history restoration through the terminal host', () => 
       Object.assign(new Error('disk_eio'), { code: 'EIO' })
     )
     await expect(
-      runtime.ensureRestoredPaneStarted({ worktreeId: wt, tabId: tabs[3], leafId: leaves[3] })
+      runtime.parts.restoredPanes.ensureRestoredPaneStarted({
+        worktreeId: wt,
+        tabId: tabs[3],
+        leafId: leaves[3]
+      })
     ).rejects.toThrow()
     expect(existsSync(join(dirFor(tabs[3], leaves[3]), 'meta.json'))).toBe(false)
 
@@ -532,6 +558,51 @@ describe('parked terminal history restoration through the terminal host', () => 
     )
     expect(readFileSync(join(dirFor(tabs[2], leaves[2]), '.unreadable-recovery'), 'utf8')).toBe(
       'protected'
+    )
+  })
+
+  it('restarts a moved pane under a new id on every later start, and still restores its unstarted sibling', async () => {
+    const tabId = 'tab-restarted'
+    const { wt, store, runtime } = seedSingleWorktree('repo-restarted', (w) => ({
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: { [w]: [makeTerminalTab(tabId, w)] },
+      terminalLayoutsByTabId: { [tabId]: makeSplitLayout(LEAF_1, LEAF_2) },
+      localOnlyScrollbackByTabId: {
+        [tabId]: { [LEAF_1]: make260Lines('restarted'), [LEAF_2]: make260Lines('sibling') }
+      }
+    }))
+    const start = (leafId: string) =>
+      runtime.parts.restoredPanes.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId })
+    const restart = async () => {
+      const reply = await runtime.applyLayoutCommand({
+        type: 'restartPane',
+        workspace: wt,
+        tabId,
+        paneKey: makePaneKey(tabId, LEAF_1)
+      })
+      expect(reply.ok).toBe(true)
+      return start(LEAF_1)
+    }
+    const movedId = movedPaneHistorySessionId(wt, makePaneKey(tabId, LEAF_1))
+    expect((await start(LEAF_1))?.id).toBe(movedId)
+
+    // The layout can still name a saved screen, which would reinstall the killed terminal's folder.
+    const layouts = store.getWorkspaceSession().terminalLayoutsByTabId
+    layouts[tabId] = {
+      ...layouts[tabId]!,
+      scrollbackRefsByLeafId: { [LEAF_1]: writeRef(tabId, LEAF_1, 'saved-screen') }
+    }
+    const firstRestart = await restart()
+    expect(isMovedPaneHistorySessionId(firstRestart?.id ?? movedId)).toBe(false)
+
+    // The next save drops that ref; the killed terminal's folder can still be there.
+    store.parts.sessionSnapshots.setWorkspaceSession(store.getWorkspaceSession())
+    const secondRestart = await restart()
+    expect(isMovedPaneHistorySessionId(secondRestart?.id ?? movedId)).toBe(false)
+    expect(secondRestart?.id).not.toBe(firstRestart?.id)
+
+    expect((await start(LEAF_2))?.id).toBe(
+      movedPaneHistorySessionId(wt, makePaneKey(tabId, LEAF_2))
     )
   })
 })

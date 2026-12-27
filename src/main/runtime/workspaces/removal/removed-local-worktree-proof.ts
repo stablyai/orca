@@ -100,7 +100,8 @@ async function proveRemoved(store: RemovedWorktreeStore, worktreeId: string): Pr
   )
 }
 
-function orcaStillListsWorktree(
+/** Whether a local row names this worktree, by its current ID or one it had before a rename. */
+export function orcaStillListsWorktree(
   store: RemovedWorktreeStore,
   repoId: string,
   worktreeId: string

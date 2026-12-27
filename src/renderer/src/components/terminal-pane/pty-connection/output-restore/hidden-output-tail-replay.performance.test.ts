@@ -63,7 +63,7 @@ describe('hidden output tail replay perf contract', () => {
           data
         ),
       writePtyOutputToXterm: (data: string) => terminal.write(data),
-      recordRendererOrderedSeq: () => {},
+      rendererSequence: { record: () => {} },
       requestHiddenOutputRestoreIfNeeded: requestSnapshotRestore,
       ackHiddenOutputRestoreApplied: ackRestoreApplied
     })

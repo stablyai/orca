@@ -44,6 +44,14 @@ export function isAuthError(err: Error): boolean {
   )
 }
 
+// Matches the end of the message: a jump host's denial is followed by the closed proxy.
+const GSSAPI_ONLY_DENIAL = /Permission denied \(gssapi-[a-z-]+(?:,gssapi-[a-z-]+)*\)\.$/
+
+/** OpenSSH was refused by a host that accepts nothing but Kerberos. */
+export function isGssapiOnlyDenial(err: unknown): boolean {
+  return err instanceof Error && GSSAPI_ONLY_DENIAL.test(err.message)
+}
+
 export function isAgentFallbackError(err: Error): boolean {
   return isAuthError(err) || sshErrorLevel(err) === 'agent'
 }

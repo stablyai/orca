@@ -5,7 +5,7 @@ import { deleteFolderWorkspaceUnlessUnsaved } from '@/components/sidebar/workspa
 import { useTranslate } from '@/i18n/use-translate'
 import { deleteBot } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
-import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botErrorMessage, botFolderDisplay } from './bot-presentation'
 

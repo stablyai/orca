@@ -43,6 +43,7 @@ export type StructuredAgentSessionConversationOpenDeps = {
     'getConversation' | 'replacedRuntime' | 'usageLimitContinueCancelReceipt'
   > &
     Partial<Pick<AgentSessionRecordStore, 'getRecord' | 'updateRecord'>>
+  onKeptAgentGone?: StructuredAgentSessionHostDeps['onKeptAgentGone']
   journalDatabase: JournalSqlDatabase
   logger: StructuredAgentSessionHostDeps['logger']
   agents?: Pick<StructuredAgentRegistry, 'registration'>
@@ -249,10 +250,16 @@ export async function settleGoneStructuredAgentSessionGeneration(
   session: StructuredAgentSessionHostSession
 ): Promise<pendingRepair.PendingGoneRunRepairEvidence | undefined> {
   const r = deps.store.getConversation(sessionId)
-  return r
-    ? (await settleGoneGeneration(deps, r, session.journal, { readHistory: !session.child }))
-        .pendingGoneRunRepair
-    : undefined
+  if (!r) {
+    return undefined
+  }
+  const settled = await settleGoneGeneration(deps, r, session.journal, {
+    readHistory: !session.child
+  })
+  if (!settled.incomplete && !session.child) {
+    deps.onKeptAgentGone?.(sessionId, r.currentFence, session.journal)
+  }
+  return settled.pendingGoneRunRepair
 }
 
 async function settleGoneGeneration(

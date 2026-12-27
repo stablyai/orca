@@ -192,6 +192,18 @@ it('never sends a command again once the host answered the handshake', async () 
   expect(world.asked).toEqual([])
 })
 
+it('does not call a request lost when the connection dropped before it was written', async () => {
+  world.fail = new RemoteRuntimeClientError('remote_runtime_unavailable', 'lost', {
+    pairingStage: 'runtime',
+    data: { requestSent: false }
+  })
+  const error = await cli()
+    .call('repo.list')
+    .catch((failure: unknown) => failure)
+  expect(error).toMatchObject({ message: 'lost', data: { requestSent: false } })
+  expect(error).not.toBeInstanceOf(RuntimeConnectionLostError)
+})
+
 it('never sends a command again when its large reply cannot be fetched', async () => {
   world.up = true
   world.reply = {
@@ -200,7 +212,13 @@ it('never sends a command again when its large reply cannot be fetched', async (
     error: { code: 'reply_staged', message: 'staged', data: { replyId: 'x', length: 10 } },
     _meta: { runtimeId: 'wsl-runtime' }
   }
-  await expect(cli().call('repo.list')).rejects.toMatchObject(CONNECT_FAILED)
+  const error = await cli()
+    .call('repo.list')
+    .catch((failure: unknown) => failure)
+  expect(error).toMatchObject(CONNECT_FAILED)
+  // The command ran, so a failed part read must not report it as unsent.
+  expect(error).toBeInstanceOf(RuntimeConnectionLostError)
+  expect(error).not.toHaveProperty('data.requestSent')
   expect(world.dials.map(({ method }) => method)).toEqual(['repo.list', 'rpc.readStagedReply'])
   expect(world.asked).toEqual([])
 })

@@ -130,7 +130,7 @@ it('delivers burst notebook output in order without dropping frames and stops ke
 
   const { port1, port2 } = new MessageChannel()
   const KernelFrameEventSchema = z.object({
-    filePath: z.string(),
+    kernelId: z.literal('kernel'),
     frame: z.union([
       z.object({
         type: z.literal('stream'),
@@ -211,9 +211,11 @@ it('delivers burst notebook output in order without dropping frames and stops ke
     mainRpc.call(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, { channel, args, senderId }, sig())
 
   expect(
-    await invoke('notebook:startKernel', 201, [{ filePath: nbPath, python: process.execPath }])
+    await invoke('notebook:startKernel', 201, [
+      { kernelId: 'kernel', filePath: nbPath, python: process.execPath }
+    ])
   ).toEqual({ status: 'ready' })
-  await invoke('notebook:execute', 201, [{ filePath: nbPath, code: 'pid' }])
+  await invoke('notebook:execute', 201, [{ kernelId: 'kernel', code: 'pid' }])
   let kernelPid = 0
   await vi.waitFor(() => {
     const first = framesBySender.get(201)?.find((e) => e.frame.type === 'stream')
@@ -225,7 +227,7 @@ it('delivers burst notebook output in order without dropping frames and stops ke
   framesBySender.get(201)!.length = 0
   // Exceeds BACKEND_RUNTIME_RPC_LIMITS.maxWaiting so unserialized pushes drop frames.
   const lineCount = (BACKEND_RUNTIME_RPC_LIMITS.maxWaiting ?? 256) + 400
-  await invoke('notebook:execute', 201, [{ filePath: nbPath, code: `burst:${lineCount}` }])
+  await invoke('notebook:execute', 201, [{ kernelId: 'kernel', code: `burst:${lineCount}` }])
   await vi.waitFor(
     () => expect(framesBySender.get(201)?.some((e) => e.frame.type === 'done')).toBe(true),
     { timeout: 15_000 }
@@ -283,7 +285,7 @@ it('does not create a kernel when disposal begins while startKernel resolves its
     {
       channel: 'notebook:startKernel',
       senderId: 202,
-      args: [{ filePath: nbPath, python: process.execPath }]
+      args: [{ kernelId: 'kernel', filePath: nbPath, python: process.execPath }]
     },
     new AbortController().signal
   )
