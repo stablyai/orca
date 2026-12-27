@@ -55,7 +55,7 @@ export function chatSchemeMixes(light: boolean): Record<`--${string}`, string> {
   return {
     '--chat-canvas-mix': '0%',
     '--chat-faint-mix': `${CHAT_FAINT_MIX[mode]}%`,
-    '--chat-user-mix': light ? '4%' : '7%',
+    '--chat-user-mix': light ? '6%' : '10%',
     '--chat-user-border-mix': light ? '7%' : '6%',
     '--chat-code-mix': light ? '2%' : '3.5%',
     '--chat-code-base': light ? 'var(--chat-canvas)' : 'transparent',
@@ -63,9 +63,9 @@ export function chatSchemeMixes(light: boolean): Record<`--${string}`, string> {
     '--chat-inline-code-base': light ? 'var(--chat-canvas)' : 'transparent',
     '--chat-inline-code-border-mix': light ? '9%' : '8%',
     '--chat-inline-code-fill-mix': light ? '6%' : '10%',
-    '--chat-composer-mix': light ? '0%' : '4%',
+    '--chat-composer-mix': light ? '0%' : '8%',
     '--chat-composer-base': light ? 'var(--chat-canvas)' : 'transparent',
-    '--chat-composer-border-mix': light ? '11%' : '9%',
+    '--chat-composer-border-mix': light ? '14%' : '15%',
     '--question-card-border-mix': light ? '14%' : '16%',
     '--question-option-border-mix': light ? '16%' : '12%'
   }
