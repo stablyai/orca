@@ -214,10 +214,11 @@ export function adfInlineNodes(
   let raised = false
   for (const node of joinedTextRuns(adfChildren(value))) {
     const wasRaised = raised
-    raised = isSuperscript(node)
+    // A lone raised space gets no mark, so the text after it still needs one.
+    raised = isSuperscript(node) && (wasRaised || adfString(node.text).trim() !== '')
     if (typeof node.text === 'string') {
       // Markdown has no superscript, and 10^6 must not read as 106.
-      if (raised && !wasRaised && node.text.trim()) {
+      if (raised && !wasRaised) {
         result.push({ type: 'text', value: '^' })
       }
       const marks = adfChildren(node.marks).map(adfRecord)
