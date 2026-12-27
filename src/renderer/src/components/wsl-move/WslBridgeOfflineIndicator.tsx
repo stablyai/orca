@@ -12,6 +12,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { openWslHostsSetting } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import type { WslBridgeOfflineProject } from './OfflineWslProject'
 import { useWslBridgeOfflineStep } from './use-wsl-bridge-offline-step'
+import { useWslBridgeWayBack } from './use-wsl-bridge-way-back'
 import { useWslBridgeOfflineActions } from './wsl-bridge-offline-actions'
 import {
   refreshWslBridgeDistroRegistry,
@@ -50,6 +51,7 @@ export function WslBridgeOfflineMenu({
   const t = useTranslate()
   const { step, why, moveStatus } = useWslBridgeOfflineStep(project)
   const actions = useWslBridgeOfflineActions(step, project)
+  const wayBack = useWslBridgeWayBack()
   useWslBridgeDistroRegistryWatch()
   return (
     <DropdownMenu onOpenChange={(open) => open && void refreshWslBridgeDistroRegistry()}>
@@ -73,12 +75,7 @@ export function WslBridgeOfflineMenu({
               </div>
             ) : null}
             {step !== 'restart' ? (
-              <div className="text-xs font-normal text-muted-foreground">
-                {t(
-                  'wslMove.offline.wayBack',
-                  'To open WSL projects from Windows for now, turn off WSL hosts in Settings, then restart Orca.'
-                )}
-              </div>
+              <div className="text-xs font-normal text-muted-foreground">{wayBack}</div>
             ) : null}
           </div>
         </DropdownMenuLabel>

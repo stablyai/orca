@@ -64,6 +64,12 @@ export async function assertWslDistroRunningForExec(
   }
 }
 
+/** `canStart` for background work with several runs: throws the refusal once the distro stopped. */
+export async function mayStartWslExec(distro: string | null | undefined): Promise<boolean> {
+  await assertWslDistroRunningForExec(distro, { fresh: true })
+  return true
+}
+
 /**
  * A terminal launch someone asked for runs as a user act on its distro (null: the default); a
  * passive restore (#35813) or a non-WSL launch runs as-is, so the background gates apply to it.
