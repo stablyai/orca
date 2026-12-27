@@ -43,14 +43,15 @@ export function ClientHostedBrowserUnavailableNotice({
     placementHostClientId && ownHostClientId && placementHostClientId !== ownHostClientId
   )
   // A restored page may be ours: hosting again brings it back, and leaves another desktop's alone.
-  const mayHostHere = !onOtherDesktop || placementHostClientId === RESTORED_BROWSER_CLIENT_HOST_ID
-  // Reclaim on mount (a failed lease reconnect has no later contact edge) and on the host's first status; the store reclaims on its later returns.
+  const restored = placementHostClientId === RESTORED_BROWSER_CLIENT_HOST_ID
+  const mayHostHere = !onOtherDesktop || restored
+  // Reclaim on mount (a failed lease reconnect has no later contact edge) and on the host's first status, and when a restarted host restores the page (`restored`); the store reclaims on its later returns.
   useEffect(() => {
     const state = useAppStore.getState()
     if (statusListed && mayHostHere && readRuntimeHostStatusEntry(runtimeEnvironmentId)?.status) {
       void ensureBrowserClientHostOnRuntimeContact(state, runtimeEnvironmentId)
     }
-  }, [mayHostHere, runtimeEnvironmentId, statusListed])
+  }, [mayHostHere, restored, runtimeEnvironmentId, statusListed])
   const teammateName = useViewedTeammateName(worktreeId)
   // The page lives on another computer (a viewed teammate's, or ours behind a browserless server); say so.
   if (onOtherDesktop && (teammateName !== null || !runtimeCanHostPage)) {
