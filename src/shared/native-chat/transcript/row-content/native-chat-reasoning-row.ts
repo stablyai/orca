@@ -8,7 +8,12 @@ import { formatNativeChatDuration } from '../turns/native-chat-turn-status'
 import type { NativeChatMessage } from '../../native-chat-types'
 
 /** An open reasoning block and the text it has so far. */
-export type NativeChatLiveReasoning = { message: NativeChatMessage; markdown: string }
+export type NativeChatLiveReasoning = {
+  message: NativeChatMessage
+  markdown: string
+  /** Every row it stands for, where that can be more than `message`. */
+  rowIds?: readonly string[]
+}
 
 /** Newest content of the live working turn must be an open reasoning block. Only nativeChatLiveLine consumes it,
  * so the block row hides exactly while the disclosing line draws. */
@@ -42,6 +47,25 @@ export function selectNativeChatLiveReasoning(
     return markdown.trim().length > 0 ? { message, markdown } : null
   }
   return null
+}
+
+/** One disclosure for the thoughts of one pause, keyed by the first so it stays open as more arrive. */
+export function nativeChatPauseReasoning(
+  thoughts: readonly NativeChatMessage[]
+): NativeChatLiveReasoning | null {
+  const words = thoughts.map((row) => deriveNativeChatRowContent(row.blocks).markdown)
+  const markdown = words.filter((text) => text.trim()).join('\n\n')
+  const [message] = thoughts
+  if (!message || !markdown) {
+    return null
+  }
+  // A save of any of them is a save of the whole.
+  const journalRevision = thoughts.reduce((sum, row) => sum + (row.journalRevision ?? 0), 0)
+  return {
+    message: thoughts.length === 1 ? message : { ...message, journalRevision },
+    markdown,
+    rowIds: thoughts.map(({ id }) => id)
+  }
 }
 
 /** One key per reasoning block, read by the live line and the finished row alike. */
