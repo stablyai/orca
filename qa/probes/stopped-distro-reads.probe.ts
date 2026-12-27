@@ -9,6 +9,7 @@ import { setAppEnvironment, type AppEnvironment } from '../../orca/src/shared/ap
 import { requireRuntimeReadFileProvider } from '../../orca/src/main/runtime/files/file-target'
 import { canonicalTrustedFloatingTerminalCwd } from '../../orca/src/main/persistence/restoring-sessions/floating-workspace-normalization'
 import { resolveLocalFileRequestPath } from '../../orca/src/main/filesystem/access/local-file-access-resolution'
+import { RuntimeFileReads } from '../../orca/src/main/runtime/files/file-reads'
 import { RuntimeTerminalArtifacts } from '../../orca/src/main/runtime/terminal/artifacts/terminal-artifacts'
 import type { RuntimeStore } from '../../orca/src/main/runtime/construction/runtime-store-contract'
 import { checkedFloatingTerminalStartCwd, resolveFloatingTerminalCwd } from '../../orca/src/main/workspaces/paths/floating-workspace-directory'
@@ -64,6 +65,7 @@ async function main(): Promise<void> {
   }
   execFileSync(process.execPath, ['-e', 'require("fs").mkdirSync(process.argv[1])', project], { env })
   symlinkSync(share, join(project, 'link'), 'dir')
+  writeFileSync(join(project, 'style.css'), 'a{}')
   if (!(await readFile(file, 'utf8')).startsWith('hello')) {
     throw new Error('setup: the synthetic file is not readable over the share')
   }
@@ -95,6 +97,13 @@ async function main(): Promise<void> {
   )
   const artifacts = new RuntimeTerminalArtifacts({
     resolveRuntimeFileTarget: async () => ({ worktree: { id: 'w' }, executionHostId: 'local' })
+  })
+
+  const reads = new RuntimeFileReads({
+    requireStore: () => store,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reads use only these members.
+    resolveRuntimeFileTarget: async () =>
+      ({ worktree: { id: 'w', path: project }, executionHostId: 'local' }) as never
   })
 
   const cases: { name: string; expect: 'starts' | 'stays stopped'; run: () => Promise<unknown> }[] = [
@@ -158,6 +167,27 @@ async function main(): Promise<void> {
           throw new Error('checked folder differs')
         }
       }
+    },
+    {
+      name: 'J page preview: the asset is on C:, its page is behind the link',
+      expect: 'stays stopped',
+      run: () => reads.readDocPreviewFile('w', 'style.css', 'link/page.html', null, [''])
+    },
+    {
+      name: 'K save from a paired computer: its first read, a user act',
+      expect: 'starts',
+      run: () =>
+        artifacts.readTerminalArtifactFile('w', grantId, granted.absolutePath ?? file, undefined, true)
+    },
+    {
+      name: 'L save from a paired computer: asking for a new permission first',
+      expect: 'starts',
+      run: () => artifacts.resolveAbsoluteFileGrant({ worktreeId: 'w', absolutePath: file, forSave: true })
+    },
+    {
+      name: 'M save from a phone: its first read, through the link',
+      expect: 'starts',
+      run: () => reads.readMobileFile('w', 'link/note.txt', { forSave: true })
     }
   ]
 
@@ -194,7 +224,7 @@ async function main(): Promise<void> {
   }
   // The same reads must work while the distro runs, soon after it starts outside Orca.
   const keepAlive = win ? spawn('wsl.exe', ['-d', distro, '--', 'sleep', '300'], { env, stdio: 'ignore' }) : null
-  for (const probe of cases.filter(({ name }) => /^[A-I] /.test(name))) {
+  for (const probe of cases.filter(({ name }) => /^[A-IK-M] /.test(name))) {
     const startedAt = Date.now()
     let outcome = ''
     do {
