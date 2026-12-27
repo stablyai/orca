@@ -42,6 +42,28 @@ describe('redactor — labeled key-value', () => {
       expect(out).toContain(evidence)
     }
   })
+
+  it.each([
+    ['DB_PASS: Authorization: Basic abc123==', 'DB_PASS: [redacted:labeled-kv]'],
+    ['x DB_PASS: password: "hunter2 two"', 'x DB_PASS: [redacted:labeled-kv]'],
+    ['NOTE="first secret\nsecond DB_PASS=x"', 'NOTE=[redacted:env-value]'],
+    ['second pass: password: "hunter2 two"', 'second pass: [redacted:labeled-kv]'],
+    ['pwd: Authorization: Basic abc123==', 'pwd: [redacted:labeled-kv]']
+  ])('hides the whole secret behind a short password label %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
+  })
+
+  it.each([
+    'tests pass: 5 fail: 2',
+    'first pass: 12 ok',
+    'pwd: /work/app not found',
+    'in PWD=/work/app OLDPWD=/home',
+    'render-pass=3 first_pass=4 old_pwd=/work',
+    'cat: /etc/passwd: Permission denied'
+  ])('keeps ordinary words readable: %s', (text) => {
+    expect(redactString(text)).toBe(text)
+  })
 })
 
 describe('redactor — complete credential spans', () => {
@@ -140,7 +162,6 @@ describe('redactor — attribute-key blocklist', () => {
       DB_PASSWD: 'plain-db-passwd',
       MYSQL_PWD: 'plain-mysql-pwd',
       serverSecretKey: 'plain-server',
-      bypass: 'still-visible',
       keep: 'ok'
     })
     expect(out).not.toHaveProperty('ANTHROPIC_API_KEY')
@@ -160,8 +181,12 @@ describe('redactor — attribute-key blocklist', () => {
     expect(out).not.toHaveProperty('DB_PASSWD')
     expect(out).not.toHaveProperty('MYSQL_PWD')
     expect(out).not.toHaveProperty('serverSecretKey')
-    expect(out).toHaveProperty('bypass', 'still-visible')
     expect(out).toHaveProperty('keep', 'ok')
+  })
+
+  it('keeps attributes that only look like short password names', () => {
+    const attributes = { pass: 5, pwd: '/work', oldPwd: '/home', stopWdMs: 3, bypass: 'yes' }
+    expect(redactValue(attributes)).toEqual(attributes)
   })
 })
 

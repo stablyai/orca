@@ -1,4 +1,8 @@
-import { redactCredentialAssignments } from './credential-assignment-redaction'
+import {
+  isShortPasswordName,
+  redactCredentialAssignments,
+  redactShortPasswordAssignments
+} from './credential-assignment-redaction'
 import { replaceJwts } from './jwt-redaction'
 import { isServerPathKey, redactServerPaths } from './server-path-redaction'
 
@@ -87,9 +91,9 @@ function shouldDropAttributeKey(key: string, mode: RedactorMode): boolean {
   }
   // Drop secret-key families whose unlabeled values cannot be classified by string rules.
   if (
-    /\b(api[-_]?key|token|secret|password|passwd|pwd|bearer|authorization|private[-_]?key)\b/i.test(key) ||
-    /(?:^|[^a-z0-9])pass$/.test(k) ||
-    /(apikey|token|secret|password|passwd|pwd|authorization|bearer|privkey|privatekey)/.test(normalized)
+    isShortPasswordName(key) ||
+    /\b(api[-_]?key|token|secret|password|bearer|authorization|private[-_]?key)\b/i.test(key) ||
+    /(apikey|token|secret|password|authorization|bearer|privkey|privatekey)/.test(normalized)
   ) {
     return true
   }
@@ -134,7 +138,7 @@ export function redactString(input: string, mode: RedactorMode = 'client'): stri
   out = out.replace(URL_USERINFO, '$1[redacted]@')
 
   // Labeled redaction wins over coincidental .env-shaped substrings.
-  out = redactEnvironmentLines(out)
+  out = redactShortPasswordAssignments(redactEnvironmentLines(out))
 
   return mode === 'server' ? redactServerPaths(out) : out
 }
