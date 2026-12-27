@@ -18,11 +18,15 @@ import {
 import { keepConnectedLinearLogin } from '../../../../../linear/accounts/linear-login-store'
 import { CONNECTOR_CONNECT_CODE_PATTERN } from '../../../../../../../cloud/packages/connector-contract/src/connect-messages'
 import type { ConnectorConnectSource } from '../../../../../../shared/connectors/connector-cloud-contract'
-import { defineMethod, InvalidArgumentError } from '../../../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { requireTeamSharing } from '../access/caller-gates'
 import { withHostCloudClient } from './bots-slack'
+import { teamsRedeem } from './bots-teams'
 
-function assertConnectSourceAllowed(source: ConnectorConnectSource): void {
+function assertConnectSourceAllowed(source: ConnectorConnectSource, context: RpcContext): void {
+  if (source === 'teams' && context.callerScope?.kind === 'mobile') {
+    throw new InvalidArgumentError('A phone can’t set up Teams.')
+  }
   if (source === 'slack') {
     requireTeamSharing()
   }
@@ -40,7 +44,7 @@ export const BOT_CONNECT_METHODS = [
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: ConnectorConnectStart,
     handler: async ({ source, switchAccount, addAccess, returnTo, clientLoopback }, context) => {
-      assertConnectSourceAllowed(source)
+      assertConnectSourceAllowed(source, context)
       return withHostCloudClient(context, (client) =>
         startConnectorTrip(source, client, {
           switchAccount,
@@ -66,8 +70,8 @@ export const BOT_CONNECT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: ConnectorConnectCancel,
-    handler: async ({ source }) => {
-      assertConnectSourceAllowed(source)
+    handler: async ({ source }, context) => {
+      assertConnectSourceAllowed(source, context)
       cancelConnectorConnect(source)
       return { cancelled: true }
     }
@@ -79,9 +83,13 @@ export const BOT_CONNECT_METHODS = [
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: ConnectorConnectRedeemParams,
     handler: async ({ source, result }, context) => {
-      assertConnectSourceAllowed(source)
+      assertConnectSourceAllowed(source, context)
       if (!CONNECTOR_CONNECT_CODE_PATTERN.test(result)) {
         throw new InvalidArgumentError('That is not an Orca connect link.')
+      }
+      if (source === 'teams') {
+        context.runtime.bots.assertEnabled()
+        return redeemConnectorFallback(source, teamsRedeem(context), result)
       }
       return withHostCloudClient(context, (client) =>
         redeemConnectorFallback(source, client, result, keepLogin(source))

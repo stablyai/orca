@@ -73,7 +73,7 @@
 5 src/main/backend/backend-entry.ts
 1 src/main/backend/backend-ipc-rows.ts # one-shot catalog Git router registration moved from backend-runtime-host.ts (3 -> 2)
 2 src/main/backend/backend-runtime-host.ts # one-shot backend utility startup via activateBackendRuntime and acquireProfileStateRuntimeAdmission
-2 src/main/backend/backend-wsl-startup.ts # one-shot backend core startup: main's WSL steps (UNC conversion, move recovery), run here when main skips its foundation
+1 src/main/backend/backend-wsl-startup.ts # one-shot backend core startup: main's WSL steps (UNC conversion, move recovery), run here when main skips its foundation
 12 src/main/backend/core-runtime-activation.ts # +1 one-shot: registerRuntimeMetadataCleanup, which only runs its delete at the end of shutdown
 2 src/main/backend/core-runtime.ts
 1 src/main/backend/runtime-metadata-cleanup.ts # one-shot: clears this runtime's metadata file at the end of shutdown (the desktop does the same on quit)
@@ -607,8 +607,9 @@
 1 src/main/ipc/worktrees/listing/detected-provider-listing.ts
 1 src/main/ipc/worktrees/listing/folder-repo-git-upgrade.ts
 1 src/main/ipc/worktrees/listing/ssh-worktree-fallback.ts
-1 src/main/ipc/wsl/wsl-drive-project-handlers.ts
-4 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts
+4 src/main/ipc/wsl/distro-worktree-move-handler.ts # one-shot: the user's click, right before a restart; same calls as wsl-drive-unc-conversion-handlers.ts; +1 profile index read per opening of a project's settings
+2 src/main/ipc/wsl/wsl-drive-project-handlers.ts # +1 one-shot: registers the worktree move, which reads the profile only on the user's click
+3 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts
 2 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
 8 src/main/ipc/wsl/wsl-host-handlers.ts
 1 src/main/ipc/wsl/wsl-legacy-auth-look-wiring.ts # calls the look above once per distro and launch, 30 s after its host connects
@@ -647,6 +648,7 @@
 2 src/main/managed-server/activation/orcad-activation-fence-hold.ts
 15 src/main/managed-server/activation/orcad-activation-lock.ts
 1 src/main/managed-server/activation/orcad-activation-recovery.ts
+1 src/main/managed-server/activation/orcad-answering-update-finish.ts # one-shot: finishes one interrupted server update under withStaleOrcadActivationRecoveryLock, the lock orcad-activation-recovery.ts already takes
 3 src/main/managed-server/activation/orcad-exited-own-lock.ts
 5 src/main/managed-server/activation/orcad-held-fence-tokens.ts
 1 src/main/managed-server/activation/orcad-installed-activation.ts
@@ -660,7 +662,6 @@
 1 src/main/managed-server/lifecycle/orcad-idle-restart-stop.ts # moved from orcad-managed-launch-session.ts with the idle-restart stop (withOrcadActivationLock), now shared with the WSL host relaunch
 1 src/main/managed-server/lifecycle/orcad-managed-runtime-context.ts
 1 src/main/managed-server/lifecycle/orcad-managed-stale-lock-reclaim.ts
-1 src/main/managed-server/lifecycle/orcad-managed-tunnel-transport.ts
 3 src/main/managed-server/lifecycle/orcad-managed-wake.ts
 1 src/main/managed-server/lifecycle/orcad-runtime-decommission.ts
 1 src/main/managed-server/migration/cutover/orcad-unreachable-setup-release.ts
@@ -1320,7 +1321,7 @@
 2 src/main/runtime/repositories/runtime-nested-repo-import.ts
 1 src/main/runtime/repositories/runtime-project-host-setup-controller.ts
 1 src/main/runtime/repositories/runtime-repository-issue-command.ts
-2 src/main/runtime/repositories/runtime-repository-registration-controller.ts
+1 src/main/runtime/repositories/runtime-repository-registration-controller.ts
 1 src/main/runtime/repositories/runtime-repository-settings-controller.ts
 2 src/main/runtime/rpc/dispatcher.ts
 2 src/main/runtime/rpc/methods/accounts/accounts.ts
@@ -1523,7 +1524,7 @@
 3 src/main/ssh/system-transport/forwarding/system-ssh-forward-process.ts
 4 src/main/ssh/system-transport/forwarding/system-ssh-loopback-route-admission.ts
 3 src/main/ssh/system-transport/forwarding/system-ssh-loopback-route.ts
-2 src/main/ssh/system-transport/forwarding/system-ssh-muxed-forward-cancel.ts
+1 src/main/ssh/system-transport/forwarding/system-ssh-muxed-forward-cancel.ts
 2 src/main/ssh/system-transport/ssh-control-socket.ts
 1 src/main/ssh/system-transport/ssh-transport-selection.ts
 3 src/main/ssh/system-transport/system-ssh-args.ts
@@ -1549,7 +1550,7 @@
 1 src/main/startup/main-process-preflight-failure.ts
 24 src/main/startup/main-process-preflight.ts # set Wayland GPU switches before app readiness using the i915 probe; +1 one-shot startup captureBackendBootstrap desktop-core-owner resolution
 10 src/main/startup/main-process-ready-backend.ts # one-shot startup foundation + linux realtime scheduling guard + desktop-core-owner ready/quit/unavailable lifecycle hooks for backend-owned desktop mode
-12 src/main/startup/main-process-ready-foundation.ts
+11 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
 2 src/main/startup/main-process-ready.ts # one-shot startup dispatch to initializeBackendOwnedMainProcessReady, initializeMainProcessI18nAndMenu, and Windows signing-bridge one-hop startup (#66318)
 1 src/main/startup/main-window/main-process-i18n-menu.ts
@@ -1582,6 +1583,7 @@
 2 src/main/startup/windows-startup/windows-renderer-runtime-files.ts
 1 src/main/startup/windows-startup/windows-std-handle-inheritance.ts
 5 src/main/startup/windows-startup/windows-user-data-acl.ts
+2 src/main/startup/wsl-startup/journaled-project-moves.ts # one-shot startup before the profile loads; one moved here from main-process-ready-foundation.ts and backend-wsl-startup.ts
 1 src/main/stats/collector.ts
 2 src/main/system/linux-rttime-limit.ts
 1 src/main/text-generation/agent-generation-request.ts
@@ -1673,13 +1675,15 @@
 1 src/main/wsl/execution/wsl-exe-process.ts
 2 src/main/wsl/execution/wsl-interop-spawn-directory.ts
 2 src/main/wsl/execution/wsl-node-runtime-prefetch.ts
+1 src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-journal.ts # one-shot: a small journal, written on the user's click and read once at startup before the profile loads
+5 src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-startup.ts # one-shot startup, only with a journaled move, before the profile loads
+3 src/main/wsl/filesystem/saved-state-rekey-commit.ts # moved from wsl-drive-unc-conversion-startup.ts (5 -> 2); one-shot startup before the profile loads
 1 src/main/wsl/filesystem/unc-path-access.ts
 4 src/main/wsl/filesystem/wsl-automount-root.ts
 1 src/main/wsl/filesystem/wsl-drive-project-new-default.ts
 1 src/main/wsl/filesystem/wsl-drive-unc-conversion-journal.ts
-5 src/main/wsl/filesystem/wsl-drive-unc-conversion-startup.ts
-7 src/main/wsl/filesystem/wsl-drive-unc-conversion-stores.ts
-2 src/main/wsl/filesystem/wsl-drive-unc-mounts.ts
+2 src/main/wsl/filesystem/wsl-drive-unc-conversion-startup.ts
+8 src/main/wsl/filesystem/wsl-drive-unc-conversion-stores.ts # +3 one-shot startup, only with a journaled move: a moved terminal's own small meta.json
 8 src/main/wsl/filesystem/wsl-guest-windows-drive-path.ts
 1 src/main/wsl/filesystem/wsl-unc-delete.ts
 1 src/main/wsl/host-lifecycle/wsl-host-account-migration.ts # per user Connect of an unpinned host after a mismatch: one root wsl.exe transport; its only sync step is the cached wsl.exe existsSync
