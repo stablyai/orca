@@ -13,7 +13,10 @@ vi.mock('./host-store', () => ({ peekHosts: () => undefined }))
 import { directEndpointCandidates } from './host-direct-endpoint-refresh'
 import * as hostActions from './host-action'
 import { createHostDirectEndpointFollower } from '../transport/connection/host-direct-endpoint-follower'
-import type { StableLogicalRpcClient } from '../transport/connection/stable-logical-rpc-client'
+import {
+  createStableLogicalRpcClient,
+  type StableLogicalRpcClient
+} from '../transport/connection/stable-logical-rpc-client'
 import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import {
   adoptHostDirectEndpoint,
@@ -151,6 +154,51 @@ describe('switching between LAN and Tailscale without re-pairing', () => {
       expect((await loadStoredHostProfiles())?.[0]?.endpoint).toBe(LAN)
     } finally {
       follower.stop()
+      observer.mockRestore()
+    }
+  })
+
+  it('moves a direct-only observer onto the verified connection for subsequent reconnects', async () => {
+    await savedRow(LAN)
+    const observer = vi.spyOn(hostActions, 'isHostCatalogObserver').mockReturnValue(true)
+    const original = createFakeRpcClient()
+    const replacement = createFakeRpcClient()
+    const client = createStableLogicalRpcClient(original, 'lan')
+    const follower = createHostDirectEndpointFollower({
+      client,
+      hostId: 'h1',
+      saved: { endpoint: LAN, directEndpointOrigin: 'host' },
+      openDirect: (endpoint) => {
+        if (endpoint !== MOVED_LAN) {
+          throw new Error('Only the new address is reachable')
+        }
+        return replacement
+      },
+      directOnly: true,
+      isForeground: () => true,
+      onRelay: () => false,
+      now: Date.now
+    })
+    try {
+      follower.onConnected()
+      await vi.waitFor(() => expect(original.requests).toHaveLength(1))
+      original.requests[0]!.resolve({
+        id: '1',
+        ok: true,
+        result: { v: 1, endpoints: [MOVED_LAN] }
+      })
+      await vi.waitFor(() => expect(follower.directEndpoint()).toBe(MOVED_LAN))
+      expect(client.getGeneration()).toBe(2)
+      original.pushState('disconnected')
+      expect(client.getState()).toBe('connected')
+      replacement.pushState('reconnecting')
+      expect(client.getState()).toBe('reconnecting')
+      replacement.pushState('connected')
+      expect(client.getState()).toBe('connected')
+      expect((await loadStoredHostProfiles())?.[0]?.endpoint).toBe(LAN)
+    } finally {
+      follower.stop()
+      client.close()
       observer.mockRestore()
     }
   })

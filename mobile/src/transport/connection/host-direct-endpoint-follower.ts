@@ -14,7 +14,10 @@ import {
 import { peekHosts } from '../../host-catalog/host-store'
 import { isHostCatalogObserver } from '../../host-catalog/host-action'
 import { isPairingRelayRpcUnavailable } from '../../pairing/pairing-relay-rpc-unavailable'
-import { openAuthenticatedDirectEndpoint } from '../relay/mobile-direct-endpoint-probe'
+import {
+  directPathForEndpoint,
+  openAuthenticatedDirectEndpoint
+} from '../relay/mobile-direct-endpoint-probe'
 import { directProbeTimeoutMsForEndpoint } from '../relay/mobile-direct-return-probe'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../rpc/rpc-operation'
 import { rpcResultVariant } from '../rpc/rpc-operation-result-reader'
@@ -59,6 +62,8 @@ export function createHostDirectEndpointFollower(args: {
   hostId: string
   saved: HostDirectEndpointFields
   openDirect: (endpoint: string) => RpcClient
+  /** A read-only client without a Relay supervisor owns its direct reconnects. */
+  directOnly?: boolean
   /** Background work can wait: the resume nudge asks again. */
   isForeground: () => boolean
   /** On Relay the saved endpoint may be down, so the desktop's other path is worth a dial. */
@@ -113,7 +118,22 @@ export function createHostDirectEndpointFollower(args: {
       // A miss on an older connection says nothing about the network the new one is on.
       return attempt === connection && !controller.signal.aborted ? 'missed' : 'abandoned'
     }
-    // Return probes dial the saved endpoint and own promotion; this dial only proved it reachable.
+    if (observer && args.directOnly && replacement !== saved.endpoint) {
+      // No supervisor will re-open the direct socket from saved. Transfer this
+      // verified session so later reconnects use its new address. migrateTo
+      // owns the socket from here, including closing it on cancellation.
+      await client.migrateTo(
+        reached,
+        directPathForEndpoint(replacement),
+        undefined,
+        () => stopped || !args.isForeground() || attempt !== connection || controller.signal.aborted
+      )
+      saved = { ...saved, endpoint: replacement }
+      nextReplacement = 0
+      missedAt = null
+      return 'reached'
+    }
+    // The Relay supervisor owns promotion on paths with a return probe.
     reached.close()
     nextReplacement = 0
     if (replacement === saved.endpoint) {

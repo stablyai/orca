@@ -8,6 +8,13 @@ import {
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import { watchHostDeviceKeyMigration } from './mobile-host-device-key-migration'
+import * as hostActions from '../host-catalog/host-action'
+import { writeStoredHostProfiles } from '../host-catalog/host-metadata-store'
+import { hostListMutationsSettled } from '../host-catalog/host-list-mutation-queue'
+import {
+  readHostDeviceToken,
+  writeHostDeviceToken
+} from '../host-credentials/host-device-token-store'
 
 vi.mock('expo-crypto', () => ({
   getRandomBytes: (length: number) =>
@@ -20,20 +27,26 @@ vi.mock('expo-crypto', () => ({
   }
 }))
 
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: {
-    getItem: vi.fn(async () => null),
-    setItem: vi.fn(async () => {}),
-    removeItem: vi.fn(async () => {})
+vi.mock('@react-native-async-storage/async-storage', () => {
+  const values = new Map<string, string>()
+  return {
+    default: {
+      getItem: async (key: string) => values.get(key) ?? null,
+      setItem: async (key: string, value: string) => void values.set(key, value),
+      removeItem: async (key: string) => void values.delete(key)
+    }
   }
-}))
+})
 
-vi.mock('expo-secure-store', () => ({
-  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1,
-  getItemAsync: vi.fn(async () => null),
-  setItemAsync: vi.fn(async () => {}),
-  deleteItemAsync: vi.fn(async () => {})
-}))
+vi.mock('expo-secure-store', () => {
+  const values = new Map<string, string>()
+  return {
+    WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1,
+    getItemAsync: async (key: string) => values.get(key) ?? null,
+    setItemAsync: async (key: string, value: string) => void values.set(key, value),
+    deleteItemAsync: async (key: string) => void values.delete(key)
+  }
+})
 
 const mockExpoConstants = vi.hoisted((): { deviceName?: string } => ({
   deviceName: "Test User's iPhone"
@@ -247,6 +260,46 @@ describe('mobile Ed25519 device key proofs and peer identity', () => {
       fingerprint,
       usesRelay: false
     })
+  })
+
+  it('keeps late observer authentication callbacks from changing a re-paired host', async () => {
+    const hostId = 'observer-auth'
+    const begin = () =>
+      prepareMobileDeviceKeyAuthSession({ hostId, deviceToken: 'bearer', allowDeviceKey: true })
+    const observer = vi.spyOn(hostActions, 'isHostCatalogObserver').mockReturnValue(true)
+    try {
+      await activateHostDeviceKey(hostId, generateMobileDeviceKeyPair(), 'original')
+      const accepted = begin()
+      const refused = begin()
+      expect(accepted.deviceKeyId).toBe('original')
+      await writeStoredHostProfiles([
+        {
+          id: hostId,
+          name: 'Desk',
+          endpoint: 'ws://desk:6768',
+          publicKeyB64: 'pk',
+          lastConnected: 1
+        }
+      ])
+      await writeHostDeviceToken(hostId, 'new-bearer')
+      await activateHostDeviceKey(hostId, generateMobileDeviceKeyPair(), 'replacement')
+      accepted.onAuthenticated()
+      expect(
+        refused.onAuthRejected(new MobileE2EEAuthenticationError('device_revoked', 'original'))
+      ).toBe('reject')
+      await hostListMutationsSettled()
+      expect(await readHostDeviceToken(hostId)).toBe('new-bearer')
+      expect((await readActiveHostDeviceKey(hostId))?.deviceId).toBe('replacement')
+      // The primary process still owns normal post-authentication cleanup.
+      observer.mockReturnValue(false)
+      begin().onAuthenticated()
+      await hostListMutationsSettled()
+      expect(await readHostDeviceToken(hostId)).toBe('migrated:replacement')
+    } finally {
+      observer.mockRestore()
+      await writeStoredHostProfiles([])
+      evictHostDeviceKeyCache(hostId)
+    }
   })
 
   it('latches bearer fallback across dials on key rejection, retries on registry_unavailable, and guards unloaded migrated keys', async () => {

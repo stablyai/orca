@@ -4,6 +4,11 @@ import { selectConnectableHostProfiles } from '../host-catalog/host-catalog-sele
 import { invalidateHostCredentials, loadHostCatalog } from '../host-catalog/host-store'
 import { seedUserDisconnectedHosts } from '../host-catalog/host-user-disconnect'
 import {
+  evictHostDeviceKeyCache,
+  peekActiveHostDeviceKey
+} from '../host-credentials/host-device-key-store'
+import { clearMobileDeviceKeyBearerFallback } from '../transport/encryption/mobile-device-key-auth-session'
+import {
   HOME_AUTO_CONNECT_LIMIT,
   selectHomeAutoConnectHostIds
 } from '../transport/hosts/home-host-auto-connect'
@@ -47,12 +52,23 @@ async function readCatalog(current: () => boolean): Promise<RearCatalog | null> 
       catalog
         .map(
           ({ id, relay, directEndpointOrigin }) =>
-            [id, sessions.get(id)?.session, Boolean(relay), directEndpointOrigin] as const
+            [
+              id,
+              sessions.get(id)?.session,
+              Boolean(relay),
+              directEndpointOrigin,
+              peekActiveHostDeviceKey(id)?.deviceId
+            ] as const
         )
         .sort(([a], [b]) => a.localeCompare(b))
     ),
     sessions
   }
+}
+
+function reloadCredentials() {
+  clearMobileDeviceKeyBearerFallback()
+  invalidateHostCredentials()
 }
 
 export function useRearCatalog() {
@@ -66,7 +82,16 @@ export function useRearCatalog() {
       const pass = ++revision
       if (reset) {
         setCatalog(null)
-        invalidateHostCredentials()
+        reloadCredentials()
+      } else {
+        // The front app can migrate a bearer token without changing the pairing.
+        // Recheck cached absence for the displayed hosts before the catalog warms
+        // their keys. Only a changed device ID needs new clients and fresh tokens.
+        for (const { hostId } of previous?.sources ?? []) {
+          if (!peekActiveHostDeviceKey(hostId)) {
+            evictHostDeviceKeyCache(hostId)
+          }
+        }
       }
       const current = () => pass === revision
       let next = await readCatalog(current).catch(() => null)
@@ -76,7 +101,7 @@ export function useRearCatalog() {
       if (!reset && previous && next && previous.key !== next.key) {
         // Missed file event while suspended. Never reconnect with another process's old token.
         setCatalog(null)
-        invalidateHostCredentials()
+        reloadCredentials()
         next = await readCatalog(current).catch(() => null)
         if (pass !== revision) {
           return
@@ -91,7 +116,7 @@ export function useRearCatalog() {
         previous = next
       } else {
         // The next read may be the first one after a re-pair, even with no file watcher.
-        invalidateHostCredentials()
+        reloadCredentials()
       }
       const result = next
       setCatalog((prior) => {

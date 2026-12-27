@@ -64,6 +64,7 @@ export function startMobileEndpointLifecycle(
     hostId: initialHost.id,
     saved: initialHost,
     openDirect: (endpoint) => openHostDirect(initialHost, endpoint, verificationProbeLog(onLog)),
+    directOnly: !initialHost.relay,
     isForeground: () => foreground,
     onRelay: () => logical.getActivePath() === 'relay',
     now: Date.now

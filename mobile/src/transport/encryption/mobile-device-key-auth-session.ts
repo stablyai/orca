@@ -10,6 +10,7 @@ import {
   signMobileDeviceProof
 } from '../../host-credentials/mobile-device-key'
 import { scrubMigratedHostDeviceToken } from '../../host-catalog/scrub-migrated-host-token'
+import { isHostCatalogObserver } from '../../host-catalog/host-action'
 import {
   PairedE2EEAuthenticationError,
   type PairedE2EEClientCredential
@@ -33,6 +34,9 @@ export function prepareMobileDeviceKeyAuthSession(args: {
   allowDeviceKey: boolean
   deviceToken: string
 }): MobileDeviceKeyAuthSession {
+  // Only the pairing process can retire a token or key. A late callback in another
+  // process may refer to a previous pairing that used the very same host ID.
+  const observer = isHostCatalogObserver()
   const fallbackLatched = args.hostId !== undefined && bearerFallbackHosts.has(args.hostId)
   const useDeviceKey = args.allowDeviceKey && !fallbackLatched
   const activeKey = useDeviceKey && args.hostId ? peekActiveHostDeviceKey(args.hostId) : null
@@ -60,7 +64,7 @@ export function prepareMobileDeviceKeyAuthSession(args: {
     credentialNotReady,
     onAuthenticated: () => {
       authenticated = true
-      if (activeKey && args.hostId) {
+      if (!observer && activeKey && args.hostId) {
         void scrubMigratedHostDeviceToken(args.hostId, activeKey.deviceId)
       }
     },
@@ -75,7 +79,9 @@ export function prepareMobileDeviceKeyAuthSession(args: {
         return 'reject'
       }
       if (error.code === 'device_revoked' && error.deviceId === activeKey.deviceId && args.hostId) {
-        void deleteHostDeviceKey(args.hostId).catch(() => undefined)
+        if (!observer) {
+          void deleteHostDeviceKey(args.hostId).catch(() => undefined)
+        }
         return 'reject'
       }
       if (error.code !== 'device_revoked' && !isMigratedDeviceToken(args.deviceToken)) {
