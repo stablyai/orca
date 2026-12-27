@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { History, SlidersHorizontal } from 'lucide-react-native'
+import { History, ListFilter } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
@@ -253,7 +253,7 @@ export function AutomationRunsBar(props: {
         bottomInset={insets.bottom}
         aboveNavigationBar
         leading={{
-          icon: SlidersHorizontal,
+          icon: ListFilter,
           accessibilityLabel:
             count === 0
               ? t('automations.mobile.filter', 'Filter')
