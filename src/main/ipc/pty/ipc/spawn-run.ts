@@ -20,7 +20,7 @@ import { refuseClosedPaneSpawn } from './closed-pane-spawn-refusal'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import {
-  prepareCodexAccountRestart,
+  prepareWindowsCodexAccountRestart,
   rememberWindowsFallbackLockProvenPty
 } from '../../../pty/host-env/codex-restart-runtime'
 import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -48,7 +48,7 @@ async function replacePty(
     await stop()
     return null
   }
-  return prepareCodexAccountRestart({
+  return prepareWindowsCodexAccountRestart({
     replacesPtyId,
     resumeProviderSession: args.resumeProviderSession,
     command: args.command,

@@ -64,7 +64,7 @@ export async function readCodexRestartOwner(ptyId: string) {
       : provider?.hasProvenWslPty?.(ptyId, incarnation) === true)
   return { record, isCurrent, wsl }
 }
-export async function prepareCodexAccountRestart(args: {
+export async function prepareWindowsCodexAccountRestart(args: {
   replacesPtyId: string
   resumeProviderSession: AgentProviderSessionMetadata | undefined
   command: string | undefined
