@@ -6,7 +6,7 @@ if (!globalThis[Symbol.for('qa.guard')]) {
   let S
   try {
     const G = (n) => process.getBuiltinModule('node:' + n)
-    const crypto = G('crypto'), fs = G('fs'), cp = G('child_process'), Module = G('module'), wt = G('worker_threads'), path = G('path'), net = G('net')
+    const crypto = G('crypto'), fs = G('fs'), cp = G('child_process'), Module = G('module'), wt = G('worker_threads'), path = G('path'), net = G('net'), dgram = G('dgram')
     const P = require(path.join(__dirname, 'guard-policy.cjs'))
     const drives = P.parseDrives(process.env.QA_GUARD_DRIVES); if (!drives) fatal('QA_GUARD_DRIVES missing')
     const LOG = process.env.QA_GUARD_LOG; if (!LOG) fatal('QA_GUARD_LOG missing')
@@ -48,8 +48,14 @@ if (!globalThis[Symbol.for('qa.guard')]) {
     net.Socket.prototype.connect = function (...a) { let o = Array.isArray(a[0]) ? a[0][0] : a[0]; if (o === null || typeof o !== 'object') o = typeof o === 'string' && !/^\d+$/.test(o) ? { path: o } : { port: o, host: typeof a[1] === 'string' ? a[1] : undefined }
       let why = null, what; if (o.path) { what = String(o.path); const n = P.pipeName(what); why = n === null ? P.checkPath(what, drives) || (WIN ? 'not a pipe path' : null) : pipeWhy(n) } else if (o.port !== undefined && LOCAL.test(o.host || 'localhost')) { what = `${o.host || 'localhost'}:${o.port}`; why = listening('port ' + Number(o.port)) ? null : 'a local port that is not of this run' }
       if (!why) return connect0.apply(this, a); const e = Object.assign(refuse('connect', why, what), { code: o.path ? 'ENOENT' : 'ECONNREFUSED' }); this.connecting = true; process.nextTick(() => { this.connecting = false; this.destroy(e) }); return this }
+    // Listening: loopback or a pipe only. Anything else could bring up a Windows firewall question on the owner's desktop.
+    const loopback = (h) => /^(localhost|127(\.\d{1,3}){3}|::1)$/i.test(String(h ?? '')), LATER = { code: 'EADDRNOTAVAIL', syscall: 'listen' }
+    const listenWhy = (a) => { let o = Array.isArray(a[0]) ? a[0][0] : a[0]; if (o === null || typeof o !== 'object') o = typeof o === 'string' && !/^\d+$/.test(o) ? { path: o } : { port: o, host: typeof a[1] === 'string' ? a[1] : undefined }
+      if (typeof o.path === 'string' && o.port === undefined) { const n = P.pipeName(o.path), why = P.checkPath(o.path, drives) || (WIN && n === null ? 'not a pipe path' : null); return why ? [why, o.path] : null } if (o.fd !== undefined || o._handle || o.handle || typeof o.fd === 'number') return ['a handle of unknown address', 'handle']; return loopback(o.host) ? null : ['not a loopback address', `${o.host || '(every address)'}:${o.port ?? 0}`] }
     const listen0 = net.Server.prototype.listen
-    net.Server.prototype.listen = function (...a) { this.prependOnceListener('listening', () => { const at = this.address(); if (typeof at === 'string') note('listening', 'pipe ' + (P.pipeName(at) ?? at)); else if (at) note('listening', 'port ' + at.port) }); return listen0.apply(this, a) }
+    net.Server.prototype.listen = function (...a) { const no = listenWhy(a); if (no) { const e = Object.assign(refuse('listen', ...no), LATER); process.nextTick(() => this.emit('error', e)); return this } this.prependOnceListener('listening', () => { const at = this.address(); if (typeof at === 'string') note('listening', 'pipe ' + (P.pipeName(at) ?? at)); else if (at) note('listening', 'port ' + at.port, at.address) }); return listen0.apply(this, a) }
+    const bind0 = dgram.Socket.prototype.bind // also what send() does by itself on a socket that isn't bound yet
+    dgram.Socket.prototype.bind = function (...a) { const o = a[0] && typeof a[0] === 'object' ? a[0] : { port: a[0], address: typeof a[1] === 'string' ? a[1] : undefined }; if (loopback(o.address) && o.fd === undefined) return bind0.apply(this, a); const e = Object.assign(refuse('udp', 'not a loopback address', `${o.address || '(every address)'}:${o.port ?? 0}`), LATER); process.nextTick(() => this.emit('error', e)); return this }
     const chdir0 = process.chdir; if (wt.isMainThread) process.chdir = function (d) { const why = P.checkPath(d, drives); if (why) throw refuse('chdir', why, d); return chdir0.apply(this, arguments) }
 
     const TWO = /^(rename|copyFile|cp|symlink|link)(Sync)?$/
@@ -104,7 +110,7 @@ if (!globalThis[Symbol.for('qa.guard')]) {
     Object.defineProperty(Module, '_load', { configurable: false, enumerable: true, get: () => checked(inner), set: (f) => { inner = innerOf.get(f) ?? f } })
     const builtin0 = process.getBuiltinModule; process.getBuiltinModule = function (n) { return coverBuiltin(String(n), builtin0.apply(this, arguments)) }
     Module.syncBuiltinESMExports()
-    for (const [ok, what] of [[cp.ChildProcess.prototype.spawn !== spawn0, 'spawn'], [wt.Worker !== Worker0, 'Worker'], [net.Socket.prototype.connect !== connect0, 'connect'], [net.Server.prototype.listen !== listen0, 'listen'], [process.dlopen !== dl0, 'dlopen'], [Module._load !== load0, '_load']]) if (!ok) fatal(what + ' not covered')
+    for (const [ok, what] of [[cp.ChildProcess.prototype.spawn !== spawn0, 'spawn'], [wt.Worker !== Worker0, 'Worker'], [net.Socket.prototype.connect !== connect0, 'connect'], [net.Server.prototype.listen !== listen0, 'listen'], [dgram.Socket.prototype.bind !== bind0, 'udp'], [process.dlopen !== dl0, 'dlopen'], [Module._load !== load0, '_load']]) if (!ok) fatal(what + ' not covered')
     globalThis[Symbol.for('qa.guard')] = S
   } catch (e) { fatal(e && e.stack) }
 }
