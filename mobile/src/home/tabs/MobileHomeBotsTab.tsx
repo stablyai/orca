@@ -36,6 +36,7 @@ import { filterHomeBotRows, MobileHomeBotsBottomBar } from './MobileHomeBotsBott
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { useHomeBotAskLines } from '../bots/use-home-bot-ask-lines'
 import { useHomeBotPins } from '../bots/use-home-bot-pins'
+import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { FeedSkeletonRows } from './FeedSkeletonRows'
 import { useWhileActive } from './use-while-active'
@@ -58,6 +59,7 @@ export function MobileHomeBotsTab(props: {
   onNewBot?: () => void
   onOpenBot: (row: HomeBotRow, paneKey?: string) => void
 }) {
+  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
@@ -230,7 +232,17 @@ export function MobileHomeBotsTab(props: {
         {header}
         <ScrollAnimated.ScrollView {...tabTitle.scrollProps} contentContainerStyle={styles.empty}>
           <MobileStateView
-            iconElement={<HomeBotsHeroFaces />}
+            iconElement={
+              <MobileBotFaceStack
+                faces={[
+                  { id: 'A1', avatar: { kind: 'mascot', id: 'A1' } },
+                  { id: 'G1', avatar: { kind: 'mascot', id: 'G1' } },
+                  { id: 'D1', avatar: { kind: 'mascot', id: 'D1' } }
+                ]}
+                slot={BOT_HERO_FACE}
+                ringColor={colors.groupedPage}
+              />
+            }
             title={
               pair
                 ? t('home.bots.pairTitle', 'Bots on your phone')
@@ -257,23 +269,6 @@ export function MobileHomeBotsTab(props: {
             bottomInset={props.bottomInset}
           />
         </ScrollAnimated.ScrollView>
-      </>
-    )
-  }
-  if (notice.kind === 'empty') {
-    return (
-      <>
-        {header}
-        <ScrollAnimated.ScrollView {...tabTitle.scrollProps} contentContainerStyle={styles.empty}>
-          <MobileStateView
-            iconElement={<HomeBotsHeroFaces />}
-            title={notice.title}
-            message={notice.message}
-            bottomInset={props.bottomInset}
-          />
-        </ScrollAnimated.ScrollView>
-        {chrome}
-        {overlay}
       </>
     )
   }
@@ -307,7 +302,13 @@ export function MobileHomeBotsTab(props: {
   return (
     <>
       {header}
-      {notice.kind === 'update' && notice.entries.length === 1 && notice.entries[0] ? (
+      {notice.kind === 'empty' ? (
+        <MobileHomeTabEmpty
+          icon={MobileBotFaceIcon}
+          title={notice.title}
+          message={notice.message}
+        />
+      ) : notice.kind === 'update' && notice.entries.length === 1 && notice.entries[0] ? (
         <HostUpdateNotice
           variant="screen"
           feature={t('home.bots.needsNewerOrca', 'Bots need a newer version.')}
@@ -376,21 +377,6 @@ export function MobileHomeBotsTab(props: {
       {chrome}
       {overlay}
     </>
-  )
-}
-
-function HomeBotsHeroFaces() {
-  const colors = useMobileColors()
-  return (
-    <MobileBotFaceStack
-      faces={[
-        { id: 'A1', avatar: { kind: 'mascot', id: 'A1' } },
-        { id: 'G1', avatar: { kind: 'mascot', id: 'G1' } },
-        { id: 'D1', avatar: { kind: 'mascot', id: 'D1' } }
-      ]}
-      slot={BOT_HERO_FACE}
-      ringColor={colors.groupedPage}
-    />
   )
 }
 

@@ -106,12 +106,12 @@ export function homeBotsNotice(
     })
   }
   const updates = distinct(reasons.filter((entry) => entry.reason === 'update'))
-  // With no rows and nothing else to show, bare lines would be the whole page.
-  if (empty && !canCreate && failures.length === 0 && updates.length === 0) {
-    const off = quiet.filter((entry) => entry.reason === 'off')
-    if (off.length === 0) {
-      return { kind: 'unavailable' }
-    }
+  const off = quiet.filter((entry) => entry.reason === 'off')
+  // Not `listable`: an offline computer's kept empty list sets it too.
+  const lists = bots.computers.some(
+    (entry) => entry.mode !== 'offline' && entry.answer.kind === 'bots' && entry.answer.enabled
+  )
+  if (empty && !lists && off.length > 0 && quiet.length === reasons.length) {
     const notice = offNotice(off, t)
     const awayLines = lines.filter(({ key }) => key.startsWith('unreachable'))
     return {
