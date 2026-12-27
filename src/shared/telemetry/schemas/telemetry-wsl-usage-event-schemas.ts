@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import { WSL_BRIDGE_HOLD_REASON_VALUES } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
+import {
+  WSL_BRIDGE_HOLD_REASON_VALUES,
+  WSL_BRIDGE_STAYS_ON_REASON_VALUES
+} from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 // Counts only ever leave as these buckets, so a payload can't single out an install by an exact tally.
@@ -68,6 +71,8 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       wsl_bridge_offline: z
         .enum(['off', 'on', 'rollout_in', 'rollout_out', 'phone_hold', 'setup_hold'])
         .optional(),
+      /** Why the bridge stays on whatever happens to its projects; omitted when only a hold can. */
+      wsl_bridge_stays_on_reason: z.enum(WSL_BRIDGE_STAYS_ON_REASON_VALUES).optional(),
       /**
        * What holds the bridge online, or would once a rollout reaches this install: each reason once.
        * Held now only with `setup_hold`; never offline anyway while `wsl_hosts_setting_on` is false.
