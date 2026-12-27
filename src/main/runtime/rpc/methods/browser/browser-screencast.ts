@@ -29,7 +29,7 @@ import {
   releaseBrowserDownloadCopy
 } from '../../../../browser/guest-lifecycle/manager/downloads/browser-download-copy-offers'
 import { streamBrowserDownloadCopy } from '../../../../browser/guest-lifecycle/manager/downloads/browser-download-copy-stream'
-import { ownerOnly } from '../bots-caller-gates'
+import { ownerOnly } from '../bots/access/caller-gates'
 
 const DOWNLOAD_COPY_OWNER_ONLY = 'Only a person at a desktop can copy a download to their computer.'
 
@@ -38,6 +38,10 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.screencast',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
+    },
     params: Screencast,
     handler: async (
       params,
@@ -82,6 +86,8 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.pagePromptAnswer',
     permission: 'workspace',
     share: 'not-shared',
+    // Answers a streamed page's permission, sign-in or open-app prompt on the host that asked; gated on browser.page-prompts.v1.
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: PagePromptAnswer,
     // Like an ack, the answer names what it answers; only a non-agent device streaming the asking page is heard.
     handler: async (params, { caller, callerScope, pairedDeviceId }) => {
@@ -99,6 +105,7 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.fileChooserAnswer',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: FileChooserAnswer,
     // Only the device the picker was handed to is heard.
     handler: async (params, { pairedDeviceId }) => ({
@@ -109,6 +116,7 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.readPrintPdf',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: ReadPrintPdf,
     // Only the device the print was handed to can read it.
     handler: async (params, { pairedDeviceId }) => readBrowserPrintPdf(pairedDeviceId, params)
@@ -117,6 +125,7 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.releasePrintPdf',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: ReleasePrintPdf,
     handler: async (params, { pairedDeviceId }) => releaseBrowserPrintPdf(pairedDeviceId, params)
   }),
@@ -124,6 +133,7 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.downloadCopyStream',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: DownloadCopyStream,
     // Only the device the copy was offered to, and never an agent acting through it.
     handler: async (params, context, emit) => {
@@ -152,6 +162,7 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.releaseDownloadCopy',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: ReleaseDownloadCopy,
     handler: async (params, context) => {
       ownerOnly(context, DOWNLOAD_COPY_OWNER_ONLY)
@@ -162,6 +173,7 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.screencast.reclaimForDesktop',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ScreencastReclaimForDesktop,
     // A desktop viewer's Take back, as on the host's own window; ends the phone's streams of the page.
     handler: async (params, context) => {
@@ -180,6 +192,7 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.screencast.unsubscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: ScreencastUnsubscribe,
     handler: async (params, { runtime, callerScope, connectionId }) => {
       if (!runtimeBrowserCommandsFactoryIsAvailable()) {
@@ -204,6 +217,7 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.screencast.ack',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: ScreencastAck,
     // Late acks for an ended stream are normal; report them instead of failing the request.
     handler: async (params, { pairedDeviceId }) => ({

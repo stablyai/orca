@@ -5,6 +5,7 @@ import {
   findSoftWrappedTerminalHttpLinkAtBufferPosition
 } from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
 import { terminalLogicalLinkHasOscLink } from '../../../../../../shared/terminal/links/terminal-osc-link-cells'
+import { findTableCellFileLinksOnRow } from './terminal-table-cell-file-links'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import { getTerminalFileContext } from '../../host-files/terminal-file-path-mapping'
 import type { TerminalFileContext } from '../../host-files/terminal-file-path-mapping'
@@ -62,11 +63,12 @@ export function openFilePathLinkAtBufferPosition(
     homePath: deps.terminalHomePath,
     homeOnHost: true
   }
+  const windowsHost = isWindowsFileLinkHost(deps.startupCwd, deps.worktreePath)
   const readings = findTerminalFileLinksAtBufferPosition(
     buffer,
     position,
     terminalColumns,
-    isWindowsFileLinkHost(deps.startupCwd, deps.worktreePath)
+    windowsHost
   )
   // Why: a URL's own fragments parse as paths, but a ',' or ';' path glued on (CSV) stays a file, as before.
   if (
@@ -78,10 +80,13 @@ export function openFilePathLinkAtBufferPosition(
   // Why the cache: hovering the row asked which folders hold `.git`; a click cannot wait for it.
   const repoRootHost =
     readings.repoRootGuesses.length > 0 ? repoRootFileLinkHost(host, deps.pathExistsCache) : null
+  const tableCellLinks = findTableCellFileLinksOnRow(buffer, position.y, windowsHost)
+    .filter(({ range }) => position.x >= range.start.x && position.x <= range.end.x)
+    .map(({ parsed, logicalLine }) => ({ ...parsed, logicalLine }))
   const links: ClickedFileLink[] = []
   for (const [parsed, guess, resolveHost] of [
     ...readings.links.map((link) => [link, false, host] as const),
-    ...readings.guesses.map((link) => [link, true, host] as const),
+    ...[...readings.guesses, ...tableCellLinks].map((link) => [link, true, host] as const),
     ...(repoRootHost
       ? readings.repoRootGuesses.map((link) => [link, true, repoRootHost] as const)
       : [])
@@ -95,6 +100,14 @@ export function openFilePathLinkAtBufferPosition(
     if (
       !target ||
       (guess && cachedExists !== true && !mayCheckFileLinkTargetUnprompted(target, host))
+    ) {
+      continue
+    }
+    // Why: hovering checks these joins; one it has not confirmed must not change what a click does.
+    if (
+      tableCellLinks.some((link) => link === parsed) &&
+      cachedExists !== true &&
+      !target.isKnownWorktreeRoot
     ) {
       continue
     }

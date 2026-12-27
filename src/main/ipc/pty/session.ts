@@ -23,18 +23,16 @@ import {
   type MovePtyToWindowOptions,
   type PtyWindowDeliverySlot
 } from './delivery/pty-window-holder'
-import type { PtyWritePayload } from './ipc/write-input'
 import type {
-  PtyDataPayload,
-  PtyIpcSessionOptions,
   PtyRendererDelivery,
-  SerializeResult
-} from './session-types'
+  PtyWebContents
+} from '../../runtime/terminal/pty/pty-host-bindings'
+import type { PtyWritePayload } from './delivery/write-input'
+import type { PtyDataPayload, PtyIpcSessionOptions, SerializeResult } from './session-types'
 
 export type {
   PtyDataPayload,
   PtyIpcSessionOptions,
-  PtyRendererDelivery,
   RendererPtyDeliveryAccounting,
   SerializeResult
 } from './session-types'
@@ -74,7 +72,7 @@ export type PtyIpcSession = {
   announcedSpawnedIncarnationByPty: Map<
     string,
     {
-      webContents: PtyRendererDelivery['webContents']
+      webContents: PtyWebContents
       lifecycleResetCount: number
       incarnationId: string
     }
@@ -89,7 +87,7 @@ export type PtyIpcSession = {
     {
       resolve: (result: SerializeResult) => void
       timeout: NodeJS.Timeout
-      expectedWebContents: PtyRendererDelivery['webContents']
+      expectedWebContents: PtyWebContents
     }
   >
   canSendPtyDataToRenderer: (

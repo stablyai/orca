@@ -24,7 +24,6 @@ type SessionPort =
   | 'readSession'
   | 'getSession'
   | 'setSession'
-  | 'flushSession'
   | 'hydrateSession'
   | 'notifySessionChanged'
   | 'getSnapshot'
@@ -68,14 +67,10 @@ export class TerminalOrphanAdoption {
   ): Promise<RuntimeTerminalOrphanAdoptionResult> {
     const { host, sessions } = this.deps
     const { store } = host
-    if (
-      !store?.parts?.sessionSnapshots?.setWorkspaceSession ||
-      (!store.flushPendingOrThrowAsync && !store.flushOrThrow)
-    ) {
+    if (!store) {
       throw new Error('workspace_session_unavailable')
     }
     this.readSession(workspace.id)
-    const runDurableMutation = store.runDurableMutation?.bind(store)
     const worktreeWslDistro = this.readWslDistro(workspace)
     return adoptRuntimeTerminalOrphansFromInventory({
       hostId: sessions.workspaceSessions.getHostId(workspace.id),
@@ -87,7 +82,7 @@ export class TerminalOrphanAdoption {
       ports: {
         ...this.terminalPorts(claimant),
         ...this.sessionPorts(workspace.id),
-        ...(runDurableMutation ? { runDurableMutation } : {})
+        runDurableMutation: store.runDurableMutation.bind(store)
       }
     })
   }
@@ -123,7 +118,6 @@ export class TerminalOrphanAdoption {
       readSession: () => this.readSession(workspaceId),
       getSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),
       setSession: (worktreeId, next) => sessions.setWorkspaceSessionForWorktree(worktreeId, next),
-      flushSession: () => sessions.workspaceSessions.flushOrThrow(),
       hydrateSession: (worktreeId) => {
         tabs.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, {
           force: true,

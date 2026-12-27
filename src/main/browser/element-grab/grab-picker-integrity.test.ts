@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { EventEmitter } from 'node:events'
 import { afterEach, expect, it } from 'vitest'
-import { BROWSER_GRAB_SELECTED_ATTRIBUTE } from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
+import { BROWSER_GRAB_SELECTED_ATTRIBUTE } from '#shared/browser/annotations/browser-annotation-viewport-bridge'
 import { createBrowserGuestPickerAuthority } from '../../../preload/browser/element-grab/browser-guest-picker-authority'
 import { attachGrabExecutionTransport } from './testing/grab-execution-transport-fixture'
 import { requestGrabExecution } from './grab-guest-execution'

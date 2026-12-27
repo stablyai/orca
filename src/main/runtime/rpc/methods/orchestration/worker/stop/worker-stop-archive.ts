@@ -4,14 +4,14 @@ import {
   deriveWorkerOutputReferenceFromSavedState,
   releaseCommitFieldsForCapturedArchive
 } from '../../../../../orchestration/workers/archives/worker-output-archive'
-import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
+import type { AgentWorkersPart } from '../../../../../orchestration/workers/agent-workers-part'
 import { resolveStructuredWorkerForDispatch } from '../../structured-workers/orchestration-structured-worker-lifecycle'
 import { orchestrationTimestampToMs } from '../output/worker-output'
 import { captureWorkerResumeSession } from '../follow-up/worker-resume-session-capture'
 
 /** Record where a worker's output lives before stop closes its terminal; release would otherwise find nothing to point at. */
 export function archiveWorkerOutputBeforeStop(args: {
-  runtime: WorkerTerminalReleaseRuntime
+  workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession'>
   db: OrchestrationDb
   dispatchId: string
   terminalHandle: string
@@ -28,7 +28,7 @@ export function archiveWorkerOutputBeforeStop(args: {
     const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
     const attachedAtMs = orchestrationTimestampToMs(args.attachedAt)
     if (resource) {
-      captureWorkerResumeSession(args.runtime, db, resource, attachedAtMs)
+      captureWorkerResumeSession(args.workers, db, resource, attachedAtMs)
     }
     if (
       !resource ||
@@ -39,7 +39,7 @@ export function archiveWorkerOutputBeforeStop(args: {
     }
     const structuredWorker = resolveStructuredWorkerForDispatch(db, dispatchId)
     let captured = captureWorkerOutputReference({
-      runtime: args.runtime,
+      workers: args.workers,
       terminalHandle: args.terminalHandle,
       attachedAtMs,
       structuredWorker

@@ -82,7 +82,7 @@ export type HookListenerState = {
   claudePromptTurnsByPaneKey: Map<string, ClaudePromptTurns>
   /** Lead session_id changes retire replaced-conversation claims even without SessionStart (/clear/relaunch/resume). */
   claudeSessionOwnerByPaneKey: Map<string, string>
-  /** Paired Claude SessionEnd(reason=clear) / SessionStart(source=clear) correlation per pane. */
+  /** Paired Claude SessionEnd(reason) / SessionStart(source) correlation per pane, for clear and resume. */
   claudeClearSessionByPaneKey: Map<string, ClaudeClearSessionState>
   /** Execution-host evidence attempts for processes acquiring a pane, by pane and process identity. */
   hookRootAttempts: Map<string, HookRootAttempt>

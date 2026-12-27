@@ -1,3 +1,4 @@
+import { managedSwitchHistory } from '../../../providers/accounts/account-refusals'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { switchTargetHold } from './switch-target-hold'
@@ -73,7 +74,7 @@ export type HostAutomaticSwitchAdapterDeps = {
     getSettings: () => AccountSwitchSettings
     onSettingsChanged?: RuntimeStore['onSettingsChanged']
     updateSettings?: (patch: AccountSwitchStatePatch) => void
-    flushPendingOrThrowAsync?: (opts: {
+    flushPendingOrThrowAsync: (opts: {
       drainToStableGeneration: boolean
       trackedOnly: boolean
     }) => Promise<void>
@@ -128,16 +129,14 @@ export function createHostAutomaticSwitchAdapters(
     const terminal = provider === 'claude' ? claudeTerminal : codexTerminal
     const otherSavedAccount = createOtherSavedAccountCheck(provider)
     let inFlightSwitch: Promise<void> | null = null
+    const { settings, usageRateLimits } = deps
+    const targetHold = switchTargetHold(provider, settings, usageRateLimits, terminal.hostAccount)
     return {
       provider,
-      targetHold: switchTargetHold(
-        provider,
-        deps.settings,
-        deps.usageRateLimits,
-        terminal.hostAccount
-      ),
+      targetHold,
+      liveAccount: targetHold.liveAccount,
       label,
-      after: () => automaticAccountSwitchAfter(deps.settings(), provider),
+      ...managedSwitchHistory(provider, deps.settings, deps.usageRateLimits),
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
       stateKey: (now) => deps.stateKey(provider, now),
       hasOtherAccount: () => otherSavedAccount(deps.settings()),
@@ -243,7 +242,6 @@ export function createHostAutomaticSwitchAdapters(
       const store = deps.requireStore()
       if (
         !(await (deps.isAgyHostReady ? deps.isAgyHostReady() : deps.isAgyHost())) ||
-        !store.flushPendingOrThrowAsync ||
         !store.updateSettings
       ) {
         return input.stop?.('could-not-check')
@@ -262,7 +260,7 @@ export function createHostAutomaticSwitchAdapters(
           store.updateSettings?.(patch)
         },
         flushState: () =>
-          store.flushPendingOrThrowAsync!({
+          store.flushPendingOrThrowAsync({
             drainToStableGeneration: false,
             trackedOnly: true
           }),

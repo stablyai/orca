@@ -1,4 +1,4 @@
-import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import {
   codexAuthIdentityCurrent,

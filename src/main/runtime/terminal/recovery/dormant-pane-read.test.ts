@@ -49,8 +49,8 @@ async function dormantAgentPane(ptyId: string, scrollback?: string) {
       }
     }
   })
-  runtime.attachWindow(1)
-  await runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
+  runtime.parts.graph.attachWindow(1)
+  await runtime.parts.graph.syncWindowGraph(1, { tabs: [], leaves: [] })
   const [listed] = (await runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals
   expect(listed).toMatchObject({ ptyId: null, connected: false })
   return { runtime, spawn, handle: listed.handle }
@@ -79,11 +79,15 @@ it('reads a dormant agent pane from its saved history without starting it; a sen
   })
   expect(spawn).not.toHaveBeenCalled()
 
-  await runtime.sendTerminal(handle, { text: 'hi', enter: true }, { inputKind: 'driving' })
+  await runtime.parts.input.sendTerminal(
+    handle,
+    { text: 'hi', enter: true },
+    { inputKind: 'driving' }
+  )
   expect(spawn).toHaveBeenCalledOnce()
 
   // The cursor read before the send returns only what the started terminal prints.
-  runtime.onPtyData('pty-1', 'answer one\r\nanswer two\r\n', 1)
+  runtime.parts.ingestion.onPtyData('pty-1', 'answer one\r\nanswer two\r\n', 1)
   expect(await runtime.readTerminal(handle, { cursor: 2 })).toMatchObject({
     status: 'running',
     tail: ['answer one', 'answer two'],
