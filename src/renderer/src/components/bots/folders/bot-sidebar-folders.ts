@@ -314,6 +314,34 @@ function appearanceFrom(
   return { icon: mirrorIcon(incoming.icon), ...(color ? { color } : {}) }
 }
 
+/** Adds folders this device does not have yet. Names and members already here stay. */
+export function adoptOnlyNewFolders(layout: FolderLayout, raw: unknown): FolderLayout {
+  const incoming = normalizeBotFolderMirror(raw)
+  const known = new Set(layout.folders.map((folder) => folder.id))
+  const added = incoming.folders.filter((folder) => !known.has(folder.id))
+  if (added.length === 0) {
+    return layout
+  }
+  const moving = new Set(added.flatMap((folder) => folder.keys))
+  const folders: BotFolder[] = [
+    ...added.map((folder) => ({
+      id: folder.id,
+      name: folder.name,
+      folded: folder.folded,
+      keys: folder.keys.slice(),
+      icon: mirrorIcon(folder.icon),
+      ...(folder.color ? { color: folder.color } : {})
+    })),
+    ...layout.folders.map((folder) => ({
+      ...folder,
+      keys: folder.keys.filter((key) => !moving.has(key))
+    }))
+  ]
+  const loose = layout.loose.filter((key) => isFolderKey(key) || !moving.has(key))
+  const next = withFolderSlots(folders, loose)
+  return JSON.stringify(next) === JSON.stringify(layout) ? layout : next
+}
+
 /** Writes a phone's folder mirror into this device's layout. Folders the mirror never
  *  listed stay, so a phone that has not seen them cannot drop them. */
 export function adoptBotFolderMirror(layout: FolderLayout, raw: unknown): FolderLayout {
@@ -328,7 +356,11 @@ export function adoptBotFolderMirror(layout: FolderLayout, raw: unknown): Folder
       id: folder.id,
       name: folder.name,
       folded: folder.folded,
-      keys: folder.keys.slice(),
+      // A mirror stops copying keys after 2000. Keys no incoming folder claims stay on this one.
+      keys: [
+        ...folder.keys,
+        ...(current?.keys.filter((key) => !claimed.has(key) && !folder.keys.includes(key)) ?? [])
+      ],
       ...appearanceFrom(current, folder)
     }
   })

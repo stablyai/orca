@@ -53,6 +53,8 @@ export function MobileNewBotFolder({
   const [selected, setSelected] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const memberKeys = new Set(members.map((member) => member.key))
+  const picked = selected.filter((key) => memberKeys.has(key))
   const named = name.trim()
   const taken =
     named.length > 0 &&
@@ -62,7 +64,7 @@ export function MobileNewBotFolder({
     ? t('bots.folders.nameIt', 'Name the folder')
     : taken
       ? t('bots.folders.nameTaken', 'That name is already used')
-      : selected.length === 0
+      : picked.length === 0
         ? t('bots.folders.pickOne', 'Pick at least one bot')
         : null
   const toggle = (key: string) => {
@@ -79,7 +81,7 @@ export function MobileNewBotFolder({
       return
     }
     const id = createNonSecureContextUuid()
-    const created = createBotFolderMirror(folders, { id, name: named, keys: selected })
+    const created = createBotFolderMirror(folders, { id, name: named, keys: picked })
     if (!created.ok) {
       setError(t('bots.folders.nameTaken', 'That name is already used'))
       return

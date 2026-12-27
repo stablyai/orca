@@ -156,11 +156,12 @@ export async function registerBackendDesktopStateIpcHandlers(
     const ui = withCommittedStoreTrustedOrcaHooks(store, rawUI)
     const prev = lastBroadcastUI
     lastBroadcastUI = ui
-    if (
-      prev &&
-      prev.botSidebarFolders !== ui.botSidebarFolders &&
+    const foldersChanged = Boolean(prev && prev.botSidebarFolders !== ui.botSidebarFolders)
+    const onlyFolders =
+      foldersChanged &&
+      prev !== null &&
       persistedUIValuesEqual({ ...prev, botSidebarFolders: ui.botSidebarFolders }, ui)
-    ) {
+    if (onlyFolders) {
       if (hasLiveDesktopRenderer()) {
         void hostSend(null, 'ui:botSidebarFolders', [ui.botSidebarFolders])
       }
@@ -168,6 +169,9 @@ export async function registerBackendDesktopStateIpcHandlers(
     }
     if (hasLiveDesktopRenderer()) {
       void hostSend(null, 'ui:stateChanged', [ui])
+      if (foldersChanged) {
+        void hostSend(null, 'ui:botSidebarFolders', [ui.botSidebarFolders])
+      }
     }
   }
   const unsubscribeUI = store.onUIChanged?.(broadcastUI)

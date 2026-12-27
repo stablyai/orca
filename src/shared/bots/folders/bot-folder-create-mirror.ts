@@ -47,3 +47,29 @@ export function createBotFolderMirror(
   }
   return { ok: true, mirror }
 }
+
+/**
+ * A phone create on top of the computer's current folders. Existing folders keep
+ * the computer's name and members. Only ids the computer does not have yet are added,
+ * and their keys move out of the folders that hold them now.
+ */
+export function applyPhoneFolderCreate(
+  current: BotFolderMirror | undefined,
+  incoming: BotFolderMirror | undefined
+): BotFolderMirror {
+  const now = normalizeBotFolderMirror(current)
+  const known = new Set(now.folders.map((folder) => folder.id))
+  let layout = now
+  for (const folder of normalizeBotFolderMirror(incoming).folders) {
+    if (known.has(folder.id)) {
+      continue
+    }
+    const made = createBotFolderMirror(layout, folder)
+    if (!made.ok) {
+      continue
+    }
+    layout = made.mirror
+    known.add(folder.id)
+  }
+  return layout
+}

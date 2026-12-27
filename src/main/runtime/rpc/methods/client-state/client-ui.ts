@@ -1,4 +1,4 @@
-import { normalizeBotFolderMirror } from '../../../../../shared/bots/folders/bot-folder-mirror'
+import { applyPhoneFolderCreate } from '#shared/bots/folders/bot-folder-create-mirror'
 import { normalizeJiraQuickFilterState } from '../../../../../shared/jira/jira-quick-filters'
 import { JiraQuickFilterStateParam } from '../../../../../shared/rpc-contract/jira/jira-quick-filter-params'
 import {
@@ -273,7 +273,12 @@ export const CLIENT_UI_METHODS = [
       // The host's own phone files bots into this computer's folders. Every other caller keeps its own.
       const ownPhoneFolders =
         ownPhone && params.botSidebarFolders !== undefined
-          ? { botSidebarFolders: normalizeBotFolderMirror(params.botSidebarFolders) }
+          ? {
+              botSidebarFolders: applyPhoneFolderCreate(
+                context.runtime.getUIState().botSidebarFolders,
+                params.botSidebarFolders
+              )
+            }
           : {}
       // Why: the wire schema keeps workspaceHostScope a plain string for older clients; drop unknown scopes.
       const { workspaceHostScope, ...uiUpdates } = omitPairingLocalUiFields(params)
