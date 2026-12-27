@@ -2800,6 +2800,20 @@
           "localBaseRefNotUpdatedDirty": "Cambios sin confirmar en {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Commits solo locales en {{value0}}.",
           "localBaseRefNotUpdatedError": "Error de Git.",
+          "staleBaseTitle": "No se pudo obtener {{value0}}",
+          "staleBaseTimedOutTitle": "Se agotó el tiempo al obtener {{value0}}",
+          "staleBaseMissingTitle": "{{value0}} ya no existe",
+          "staleBaseImpact": "Es posible que este espacio de trabajo esté desactualizado.",
+          "staleBaseCheckNetwork": "Comprueba tu conexión de red.",
+          "staleBaseCheckCredentials": "Comprueba tus credenciales de Git para {{value0}}.",
+          "staleBaseCheckNetworkAndCredentials": "Comprueba tu red y tus credenciales de Git.",
+          "staleBaseChooseAnother": "Elige otra rama base la próxima vez.",
+          "staleBaseTryAgain": "Reintentar",
+          "staleBaseFetching": "Obteniendo…",
+          "staleBaseUpdated": "Actualizado a la última versión de {{value0}}",
+          "staleBaseFetched": "Se obtuvo {{value0}}",
+          "staleBaseNotMoved": "Este espacio de trabajo no se modificó.",
+          "staleBaseRebase": "Para actualizarlo, haz rebase desde {{value0}} en Control de código fuente.",
           "5366d13eec": "Espacio de trabajo eliminado, rama conservada",
           "2e17f825d4": "Worktree eliminado, rama conservada",
           "runtimeScopeForbiddenTitle": "Esta conexión tiene acceso limitado (móvil)",
@@ -3315,7 +3329,7 @@
         "wslDefault": "WSL predeterminado"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Error al activar el espacio de trabajo VM efímera"
+        "wakeEphemeralVmFailed": "No se pudo activar la VM"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Error al registrar la raíz del proyecto creada por la receta en el entorno de ejecución",
@@ -16442,7 +16456,6 @@
             "476b77745b": "Cambiar referencia base",
             "ed34038d0d": "Actualizar comparación de ramas",
             "a9bf7c171a": "Falló el commit",
-            "011f9713fc": "Commit bloqueado",
             "cc199ccc5f": "Más commits y acciones remotas",
             "4d6e1fd7f3": "Más acciones",
             "37a81f29ad": "Generando mensaje de commit. Haga clic para detener.",
@@ -16592,7 +16605,6 @@
               "9e5ccd00aa": "Contexto del fallo de push no disponible",
               "054ead86b1": "Corregir Fallo de Push con AI",
               "15b7f210d7": "Elige el agente y edita la entrada del comando completo antes de iniciar.",
-              "011f9713fc": "Push bloqueado",
               "60bd988f0b": "Corrección AI",
               "03d238218c": "Detalles",
               "a9bf7c171a": "Push fallido",
@@ -22430,8 +22442,13 @@
         "notDeliveredSendAgain": "Este mensaje no se entregó. Vuelva a enviarlo para continuar.",
         "commandRefused": "Este comando no se ejecutó.",
         "commandRefusedTryAgain": "Este comando no se ejecutó. Vuelva a intentarlo.",
+        "contextFull": "El contexto está lleno.",
+        "contextFullNotFreed": "El contexto está lleno y la compactación no pudo liberar suficiente espacio. Inicie un chat nuevo o acorte los archivos de instrucciones grandes, como CLAUDE.md.",
         "compactionFailed": "La compactación falló.",
         "compactionFailedQuoted": "La compactación falló: {{detail}}.",
+        "compactionTooFewMessages": "La compactación falló: hay muy pocos mensajes anteriores para compactar.",
+        "compactionNotEnoughFreed": "La compactación falló: no pudo liberar suficiente espacio.",
+        "compactionMediaTooLarge": "La compactación falló: las imágenes o los archivos adjuntos son demasiado grandes.",
         "compactionUnconfirmed": "No se confirmó que la compactación haya terminado.",
         "cancelUnconfirmed": "No se confirmó la cancelación.",
         "backgroundTaskNotStopped": "La tarea en segundo plano no se detuvo.",
@@ -22696,6 +22713,7 @@
         "permissionAsk": "Pedir aprobación",
         "permissionAskDescription": "Pregunta antes de ediciones y comandos que tu configuración no permite",
         "permissionAskSharedDescription": "Pregunta antes de ediciones o comandos que aún no tiene permitidos",
+        "permissionAskMiniMaxDescription": "Edita archivos del proyecto sin preguntar; pregunta antes de otras ediciones y de comandos más arriesgados",
         "permissionAcceptEdits": "Aceptar ediciones",
         "permissionAcceptEditsDescription": "Aprueba ediciones y comandos de archivos; pregunta por lo demás",
         "permissionAcceptEditsAntigravityDescription": "Aprueba ediciones de archivos; pregunta por lo demás",
@@ -22997,7 +23015,6 @@
         "copied": "Copiado",
         "copy": "Copiar mensaje"
       },
-      "scrollMessageToTop": "Desplazar este mensaje hacia arriba",
       "loadingEarlier": "Cargando…",
       "loadEarlier": "Cargar mensajes anteriores",
       "loadEarlierFailed": "No se pudieron cargar los mensajes anteriores.",
@@ -24251,6 +24268,9 @@
           "other": "Evento",
           "lark": {
             "message": "Mensaje"
+          },
+          "telegram": {
+            "message": "Mensaje"
           }
         },
         "afterThirtyDays": "Tras 30 días",
@@ -24274,7 +24294,8 @@
         "updatedAutomation": "Automatización actualizada",
         "waiting": "En espera",
         "waitsFor": "Espera",
-        "lark": "Feishu / Lark"
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "También se publica en tu DM con {{bot}}",
@@ -24650,7 +24671,9 @@
         "replyingToYouName": "Respondiendo a <name>tu mensaje</name>"
       },
       "notes": {
-        "add": "Añadir",
+        "saveNote": "Guardar nota",
+        "keep": "Conservar",
+        "discardAll": "¿Descartar tus notas?",
         "addNote": "Añadir nota",
         "annotate": "Anotar",
         "annotateUnavailable": "No se pueden dibujar notas en esta imagen.",
@@ -24659,7 +24682,6 @@
         "captureFailed": "No se pudo capturar este fotograma. Vuelve a marcar para reintentarlo.",
         "clear": "Borrar",
         "close": "Cerrar",
-        "closeEditor": "Cerrar editor",
         "copied": "Copiado como PNG",
         "copy": "Copiar imagen",
         "discard": "Descartar",
@@ -28095,6 +28117,7 @@
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} se quedó sin uso. Solo tienes una cuenta de {{agent}} guardada, así que no hay otra a la que cambiar.",
+      "noOtherCodexAccount": "{{agent}} se quedó sin uso y no hay otra cuenta de {{agent}} guardada a la que cambiar. El cambio automático solo pasa a cuentas guardadas en Orca, no a «Predeterminado del sistema».",
       "allCoolingDown": "Todas las cuentas guardadas de {{agent}} se quedaron sin uso. Este chat continuará cuando una se reinicie.",
       "allCoolingDownModel": "Todas las cuentas guardadas de {{agent}} se quedaron sin uso de {{model}}. Este chat continuará cuando una se reinicie.",
       "allCoolingDownUnnamedModel": "Todas las cuentas guardadas de {{agent}} se quedaron sin uso de este modelo. Este chat continuará cuando una se reinicie.",
@@ -28108,7 +28131,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "No se pudo guardar el cambio automático de cuentas",
-      "title": "Cambiar de cuenta automáticamente"
+      "title": "Cambiar de cuenta automáticamente",
+      "codexSystemDefaultNote": "El cambio automático solo pasa a cuentas guardadas en Orca."
     },
     "pause": {
       "pause": "Pausar cuenta del cambio automático",
@@ -31581,12 +31605,19 @@
         "larkGroup_other": "{{count}} grupos de Feishu / Lark",
         "larkApp_other": "{{count}} apps de Feishu / Lark",
         "larkGroup_many": "{{count}} grupos de Feishu / Lark",
-        "larkApp_many": "{{count}} apps de Feishu / Lark"
+        "larkApp_many": "{{count}} apps de Feishu / Lark",
+        "telegramGroup_one": "un grupo de Telegram",
+        "telegramBot_one": "un bot de Telegram",
+        "telegramGroup_other": "{{count}} grupos de Telegram",
+        "telegramBot_other": "{{count}} bots de Telegram",
+        "telegramGroup_many": "{{count}} grupos de Telegram",
+        "telegramBot_many": "{{count}} bots de Telegram"
       },
       "newDraft": "Configura una automatización que se ejecute cuando ",
       "addDraft": "Cambia la automatización «{{name}}» para que también se ejecute cuando ",
       "editDraft": "Cambia la automatización «{{name}}»: ",
       "nextRun": "Se ejecuta con eventos",
+      "telegramTopic": "en un tema de {{group}}",
       "except": "excepto de {{people}}",
       "project": "en el proyecto {{projects}}"
     },
@@ -34287,7 +34318,8 @@
         "webhookCall": "Cuando se llama a su webhook",
         "gmailNewEmail": "En un correo nuevo",
         "calendarStartingSoon": "Antes de que empiece una reunión",
-        "larkMessage": "En un mensaje de Feishu / Lark"
+        "larkMessage": "En un mensaje de Feishu / Lark",
+        "telegramMessage": "En un mensaje de Telegram"
       },
       "google": {
         "minutesBefore": "{{count}} min antes",
@@ -36078,7 +36110,10 @@
         "appNotEnabledDetail": "Un administrador de la organización en {{org}} debe habilitar {{name}} antes de que funcionen los mensajes directos o las menciones a <code>@{{name}}</code>.",
         "cantSendReplies": "No se pueden enviar respuestas",
         "cantSendRepliesDetail": "{{name}} no podrá responder en {{service}} hasta que actives el permiso «Send messages as an app» y publiques el cambio.",
-        "openPermissions": "Abrir permisos de {{service}}"
+        "openPermissions": "Abrir permisos de {{service}}",
+        "planLimitReached": "Límite del plan de {{service}} alcanzado",
+        "planLimitDetail": "El plan de {{service}} de tu empresa ya no tiene uso de aplicaciones disponible este mes.",
+        "openAdmin": "Abrir la administración de {{service}}"
       }
     },
     "toolOauth": {
@@ -36513,6 +36548,7 @@
     "loading": "Cargando…",
     "choose": "Elegir…",
     "automaticHelp": "Actualizar las CLI compatibles entre sesiones",
+    "automaticOnceChosen": "Vuelve a seleccionar «{{mode}}» en Ajustes para actualizar automáticamente: {{clis}}",
     "veto": "Actualización automática no disponible en {{host}}",
     "saved": "Guardado",
     "unchanged": "Sin cambios",
