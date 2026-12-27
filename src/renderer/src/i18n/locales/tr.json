@@ -26076,7 +26076,7 @@
         "clipboardUnpastable": "Kopyalanan dosya yapıştırılamadı. Dosyayı terminale sürüklemeyi deneyin."
       },
       "draftRestored": "Gönderilmemiş taslak sohbette geri yüklendi",
-      "draftChanged": "Bölme veya taslak değişti. Yeniden denemek için menüyü açın.",
+      "draftChanged": "Bölme veya taslak değişti. Yeniden denemek için menüyü tekrar açın.",
       "restoreDraft": "Önceki Sohbet Taslağını Geri Yükle",
       "draftCopied": "Taslak metni ve tüm dosya referansları kopyalandı",
       "draftCopyFailed": "Taslak kopyalanamadı",
@@ -30712,7 +30712,7 @@
     "leftOut": {
       "remove": "Bu bilgisayardan kaldır",
       "nowOnHost": "Klasörü artık {{distro}} ana makinesinde bir proje.",
-      "removeFolderConfirm": "Bu yalnızca {{name}} projesini bu bilgisayardaki Orca'dan kaldırır. Dosyaları olduğu yerde kalır ve grubunun arşivleme betiği çalışmaz.",
+      "removeFolderConfirm": "Bu yalnızca {{name}} projesini bu bilgisayardaki Orca'dan kaldırır. Dosyaları olduğu yerde kalır ve grubunun arşiv betiği çalışmaz.",
       "adding": "Ekleniyor…",
       "openChats_one": "Bu projedeki {{count}} açık sohbet kapatılacak.",
       "openChats_other": "Bu projedeki {{count}} açık sohbet kapatılacak.",
