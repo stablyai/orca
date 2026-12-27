@@ -13,7 +13,11 @@ import { modelConfirmationRejected } from './acp-model-confirmation'
 
 // Hermes ACP lists provider:model. A bare CLI id may only select a row on the current provider.
 export function hermesWorkerSelection(
-  { spec, options }: Pick<AcpStructuredSession, 'spec' | 'options'>,
+  {
+    spec,
+    options,
+    hasActiveWorkerDispatch
+  }: Pick<AcpStructuredSession, 'spec' | 'options' | 'hasActiveWorkerDispatch'>,
   { body, executionOptions }: Pick<StructuredAgentSessionDispatchInput, 'body' | 'executionOptions'>
 ) {
   if (spec.agent !== 'hermes' || !executionOptions?.model) {
@@ -24,15 +28,22 @@ export function hermesWorkerSelection(
   const current = select?.currentValue ?? ''
   const providerEnd = current.indexOf(':', current.startsWith('custom:') ? 'custom:'.length : 0)
   const provider = current.slice(0, providerEnd + 1)
+  const listed = select && acpSelectChoices(select)
+  const exact = listed?.some(({ value }) => value === requested)
   // A follow-up can capture the bare seed before the admitted task's picker ID is saved.
   if (
     body.from?.orchestration?.message !== 'task' &&
     (!provider || current !== provider + requested || options.appliedInput.get('model') !== current)
   ) {
+    // A replacement child cannot resolve an unsaved bare seed against its own provider.
+    if ((!exact || !requested.includes(':')) && hasActiveWorkerDispatch?.()) {
+      throw modelConfirmationRejected(
+        'Hermes could not confirm the worker model. Choose a listed model and try again'
+      )
+    }
     return undefined
   }
-  const listed = select && acpSelectChoices(select)
-  const model = listed?.some(({ value }) => value === requested) ? requested : provider + requested
+  const model = exact ? requested : provider + requested
   if (!listed?.some(({ value }) => value === model)) {
     throw modelConfirmationRejected(
       'Hermes did not list this model for the active provider. Choose a listed model and try again'

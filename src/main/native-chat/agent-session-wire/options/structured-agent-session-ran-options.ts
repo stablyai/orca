@@ -263,30 +263,43 @@ export async function recordStructuredAgentSessionRanOptions(
   if (!ran.model) {
     return
   }
-  await store
-    .updateRecord(sessionId, {
+  // Hermes resolves a bare worker launch ID to the active provider's picker ID.
+  const resolvedFrom =
+    record.provider === 'hermes' && message?.model && executed?.model?.endsWith(`:${message.model}`)
+      ? message.model
+      : undefined
+  const save = () =>
+    store.updateRecord(sessionId, {
       kind: 'ran-options',
       args: {
         sessionId,
         fence: child.fence,
         model,
-        // Hermes resolves a bare worker launch ID to the active provider's picker ID.
-        resolvedFrom:
-          record.provider === 'hermes' &&
-          message?.model &&
-          executed?.model?.endsWith(`:${message.model}`)
-            ? message.model
-            : undefined,
+        resolvedFrom,
         options: ran,
         models: undefined,
         now: context.now()
       }
     })
-    .catch((error: unknown) =>
-      logger.warn('recording the options a turn ran failed', {
-        scope: 'ran-options',
-        sessionId,
-        error
-      })
-    )
+  const warn = (error: unknown) =>
+    logger.warn('recording the options a turn ran failed', {
+      scope: 'ran-options',
+      sessionId,
+      error
+    })
+  try {
+    await save()
+  } catch (error) {
+    warn(error)
+    // Retry only the fenced binding while the original seed is still selected.
+    if (resolvedFrom && currentChild(context, sessionId, fence) === child) {
+      try {
+        if (store.getRecord(sessionId)?.options?.model === resolvedFrom) {
+          await save()
+        }
+      } catch (retryError) {
+        warn(retryError)
+      }
+    }
+  }
 }
