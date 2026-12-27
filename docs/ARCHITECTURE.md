@@ -92,9 +92,9 @@ Every subprocess should start through [`@orca/process-host`](../src/packages/pro
 
 In [`src/renderer/src/components/`](../src/renderer/src/components):
 
-- Name a `.tsx` file after the component it exports, in PascalCase, like [`HostCombobox.tsx`](../src/renderer/src/components/host-picker/HostCombobox.tsx).
-- Use kebab-case instead only in [`ui/`](../src/renderer/src/components/ui), or when every component file directly in that folder already does, as in [`discuss-item/`](../src/renderer/src/components/github-item-dialog/discuss-item). In a folder with both styles, use PascalCase.
-- A `.ts` file is in kebab-case, hooks included, like [`use-bounded-host-rows.ts`](../src/renderer/src/components/host-picker/use-bounded-host-rows.ts).
+- Name a new `.tsx` file after the component it exports, in PascalCase, like [`HostCombobox.tsx`](../src/renderer/src/components/host-picker/HostCombobox.tsx).
+- Use kebab-case instead only in [`ui/`](../src/renderer/src/components/ui), or when every component file directly in that folder already does, as in [`discuss-item/`](../src/renderer/src/components/github-item-dialog/discuss-item). In any other folder with both styles, use PascalCase.
+- Name a new `.ts` file in kebab-case, hooks included, like [`use-bounded-host-rows.ts`](../src/renderer/src/components/host-picker/use-bounded-host-rows.ts).
 
 About one component file in eight is in kebab-case today. Do not rename a file only to fit this.
 

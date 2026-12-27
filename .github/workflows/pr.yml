@@ -99,6 +99,7 @@ jobs:
             /config/scripts/release/check-bun-aot-policy.mjs
             /src/shared/runtime/bun-aot-rollout-policy.ts
             /config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs
+            /config/scripts/static-analysis/ratchet-runner/ratchet-script-name.mjs
             /config/scripts/workflow/source-routing/pr-code-change-scope.mjs
             /config/scripts/workflow/source-routing/pr-added-package-imports.mjs
             /.oxfmtrc.json
