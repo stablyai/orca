@@ -1,4 +1,10 @@
-import { createMarkdownFenceTracker } from './markdown-fence-scanner'
+import { INDENTED_CODE } from './markdown-code-span-scanner'
+import {
+  createMarkdownFenceTracker,
+  getMarkdownFenceRanges,
+  skipMarkdownLineBreak
+} from './markdown-fence-scanner'
+import { createMarkdownIndentedCodeCursor } from './markdown-indented-code-cursor'
 import { findHtmlCommentEnd, indexCodeSpans } from './markdown-plain-delimiters'
 import { stripInlineMarkdown } from './markdown-plain-inline'
 
@@ -76,8 +82,12 @@ function collectBlockLines(markdown: string): BlockLine[] {
   let fenceQuoteDepth = 0
   let inHtmlComment = false
   let commentQuoteDepth = 0
+  let isIndentedCode: ReturnType<typeof createMarkdownIndentedCodeCursor> | undefined
+  let nextLineStart = 0
   for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex += 1) {
     let line = rawLines[lineIndex]
+    const lineStart = nextLineStart
+    nextLineStart = skipMarkdownLineBreak(markdown, lineStart + line.length)
     let depth = 0
     const maxDepth = fence.insideFence
       ? fenceQuoteDepth
@@ -124,6 +134,16 @@ function collectBlockLines(markdown: string): BlockLine[] {
     if (fence.insideFence) {
       blocks.push({ text: line.trim(), isCode: true })
       continue
+    }
+    if (depth === 0 && line.trim() && INDENTED_CODE.test(line)) {
+      isIndentedCode ??= createMarkdownIndentedCodeCursor(
+        markdown,
+        getMarkdownFenceRanges(markdown)
+      )
+      if (isIndentedCode(lineStart)) {
+        blocks.push({ text: line.trim(), isCode: true })
+        continue
+      }
     }
     if (depth !== quoteDepth) {
       blocks.push({ text: '', isCode: false })
