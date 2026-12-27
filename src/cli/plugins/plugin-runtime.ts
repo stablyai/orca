@@ -122,7 +122,7 @@ export function devTargetParams(
 
 export function formatPluginRow(plugin: PluginHostListEntry): string {
   const tags = [plugin.execution, plugin.isDev ? 'dev' : null, plugin.official ? 'official' : null]
-  return `${plugin.pluginKey} ${plugin.version}  ${plugin.status}  ${tags.filter(Boolean).join(', ')}${plugin.error ? `\n  ${plugin.error}` : ''}`
+  return `${plugin.pluginKey} ${plugin.version}  ${plugin.status}  ${tags.filter(Boolean).join(', ')}${plugin.error ? `\n  ${plugin.error}` : ''}${plugin.hooksSkipped ? `\n  hooks skipped since Orca started: ${plugin.hooksSkipped} (see \`orca plugin logs ${plugin.pluginKey}\`)` : ''}`
 }
 
 function formatDevLoad(result: DevLoadResult): string {

@@ -133,6 +133,9 @@ export type PluginHostListEntry = {
     }[]
   }[]
   restarts: number
+  /** Hook runs that failed or timed out since Orca started, so it went on without them. Absent when
+   *  there are none and on older hosts. */
+  hooksSkipped?: number
   blockedByKillList?: PluginBlockNotice
   source?: {
     kind: 'local-path' | 'git' | 'marketplace' | 'bundled'

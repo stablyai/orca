@@ -21,6 +21,8 @@ export type PluginHookChainInput = {
   invoke: (pluginKey: string, payload: unknown, timeoutMs: number) => Promise<unknown>
   log: (pluginKey: string, line: string) => void
   now: () => number
+  /** The hook failed and Orca goes on without it; not called for a plugin that is gone. */
+  onSkipped?: (pluginKey: string) => void
   /** Plugins listing the hook with `onError: "deny"`: their failure refuses the action. */
   failsClosed?: (pluginKey: string) => boolean
   deadlineMs?: number
@@ -86,6 +88,9 @@ export async function runPluginHookChain(
         }
       }
       input.log(pluginKey, `hook ${event} skipped after ${elapsed()}ms: ${reason}`)
+      if (!gone) {
+        input.onSkipped?.(pluginKey)
+      }
       return null
     }
     let raw: unknown

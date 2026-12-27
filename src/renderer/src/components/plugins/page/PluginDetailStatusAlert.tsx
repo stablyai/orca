@@ -64,6 +64,22 @@ export function PluginDetailStatusAlert({
       />
     )
   }
+  if (plugin?.hooksSkipped) {
+    return (
+      <Alert
+        tone="warning"
+        title={t(
+          'auto.components.settings.PluginDetailPage.hooksSkippedTitle',
+          'Hooks skipped since Orca started: {{value0}}',
+          { value0: plugin.hooksSkipped }
+        )}
+        body={t(
+          'auto.components.settings.PluginDetailPage.hooksSkippedBody',
+          'A hook failed or took too long, so Orca went on without it. The log has the details.'
+        )}
+      />
+    )
+  }
   if (!plugin && listing?.blockedByKillList) {
     return (
       <Alert
