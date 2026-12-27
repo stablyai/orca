@@ -121,6 +121,16 @@ function postsIntoOwnThread({ verb, ref, args }: ActRequest, answersThread: bool
   return verb === 'reply' || ((verb === 'post' || verb === 'attach') && !ref && answersThread)
 }
 
+/** Remembers the file behind an upload slot; once Slack took the post, its chat shows them. */
+async function noteReplyFiles({ sessionId, args, localPath }: ActRequest, queued: unknown) {
+  if (args.postId && args.upload && localPath) {
+    await stageSentFile(`${sessionId}:${args.postId}`, localPath, args.upload)
+  } else if (args.postId && args.files && !queued) {
+    const files = takeStagedFiles(args.files.map((id) => `${sessionId}:${id}`))
+    await noteSentFiles(sessionId, { id: args.postId, text: args.text, files })
+  }
+}
+
 /** `turn`: the chat's running turn when the caller already read it, so it is not read again. */
 export async function actAsBot(request: ActRequest, context: RpcContext, turn?: BotActingTurn) {
   const { sessionId, source, verb, ref, args } = request
@@ -213,13 +223,8 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
       console.warn('[bots] could not note a post for a bot request', error)
     )
   }
-  if (verb === 'reply' && scoped.ok && args.postId && verifiedSessionId === sessionId) {
-    if (args.upload && request.localPath) {
-      await stageSentFile(`${sessionId}:${args.postId}`, request.localPath, args.upload)
-    } else if (args.files && !scoped.result.queued) {
-      const files = takeStagedFiles(args.files.map((id) => `${sessionId}:${id}`))
-      await noteSentFiles(sessionId, { id: args.postId, text: args.text, files })
-    }
+  if (verb === 'reply' && scoped.ok && verifiedSessionId === sessionId) {
+    await noteReplyFiles(request, scoped.result.queued)
   }
   // A reply lands in the conversation that woke the run, which the bot names as Orca does.
   return verb === 'reply' && scoped.ok && target

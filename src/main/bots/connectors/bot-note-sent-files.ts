@@ -70,7 +70,8 @@ export async function noteSentFiles(
   }
   await writeInChatThrough(host, sessionId, body, 'sent-files:', id)
   // A send already noted, or a row that didn't land, leaves these copies to no one.
-  for (const copy of shown.flatMap(({ path }) => (path ? [dirname(path)] : []))) {
+  const copies = shown.flatMap(({ path }, i) => (path && path !== files[i]?.path ? [path] : []))
+  for (const copy of copies.map((path) => dirname(path))) {
     const claims = await store.uploadClaims(basename(copy)).catch(() => null)
     if (claims?.length === 0) {
       await attachments.removeQuietly(copy)
