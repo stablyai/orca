@@ -48,6 +48,7 @@ type Props = {
   number?: number
   /** Temporary uploads in text-only chats become inline files at their reserved text positions. */
   canReorder?: boolean
+  reorderHint?: string
   /** The paired server the chat runs on; a file stored there is read back through it. */
   hostEnvironmentId?: string
   terminalHost?: NativeChatImageRuntimeContext
@@ -58,15 +59,8 @@ type Props = {
   onRemove?: (id: string) => void
 }
 
-export function NativeChatImageAttachmentPreview({
-  attachment,
-  hostEnvironmentId,
-  terminalHost,
-  notesScopeKey,
-  number,
-  canReorder,
-  onRemove
-}: Props): React.JSX.Element {
+export function NativeChatImageAttachmentPreview(props: Props): React.JSX.Element {
+  const { attachment, number, onRemove } = props
   if (attachment.unavailableName !== undefined) {
     return (
       <NativeChatUnavailableImageChip
@@ -77,17 +71,7 @@ export function NativeChatImageAttachmentPreview({
       />
     )
   }
-  return (
-    <NativeChatImageThumbnail
-      attachment={attachment}
-      hostEnvironmentId={hostEnvironmentId}
-      terminalHost={terminalHost}
-      notesScopeKey={notesScopeKey}
-      number={number}
-      canReorder={canReorder}
-      onRemove={onRemove}
-    />
-  )
+  return <NativeChatImageThumbnail {...props} />
 }
 
 function ImageNumberBadge({ number }: { number?: number }): React.JSX.Element | null {
@@ -176,6 +160,33 @@ function NativeChatUnavailableImageChip({
   )
 }
 
+function thumbnailDragProps(
+  attachment: NativeChatComposerImageAttachment,
+  enabled: boolean,
+  reorderHint?: string
+) {
+  // A named drop can still resolve to a directory or file reference, even if it ends in .png.
+  const draggable = enabled && attachment.pendingName === undefined
+  const shortcut = draggable ? reorderHint : undefined
+  return {
+    'data-composer-image': enabled ? attachment.id : undefined,
+    draggable,
+    'aria-description': shortcut,
+    'aria-keyshortcuts': shortcut ? 'Shift+ArrowLeft Shift+ArrowRight' : undefined,
+    onDragStart(event: React.DragEvent<HTMLButtonElement>) {
+      if (draggable && !event.defaultPrevented) {
+        // Keep the thumbnail above the caret even for a full-resolution export.
+        const rect = event.currentTarget.getBoundingClientRect()
+        event.dataTransfer.setDragImage(
+          event.currentTarget,
+          event.clientX - rect.left,
+          rect.height + 4
+        )
+      }
+    }
+  }
+}
+
 function NativeChatImageThumbnail({
   attachment,
   hostEnvironmentId,
@@ -183,6 +194,7 @@ function NativeChatImageThumbnail({
   notesScopeKey,
   number,
   canReorder,
+  reorderHint,
   onRemove
 }: Props): React.JSX.Element {
   const t = useTranslate()
@@ -297,8 +309,7 @@ function NativeChatImageThumbnail({
     !converting &&
     !isAgentInlineImagePath(attachment.pendingName)
   const KindIcon = isFile ? FileText : ImageIcon
-  // A named drop can still resolve to a directory or file reference, even if it ends in .png.
-  const draggable = Boolean(canReorder && onRemove && attachment.pendingName === undefined)
+  const drag = thumbnailDragProps(attachment, Boolean(canReorder && onRemove), reorderHint)
 
   return (
     <>
@@ -308,9 +319,8 @@ function NativeChatImageThumbnail({
       >
         <button
           type="button"
-          data-composer-image={canReorder ? attachment.id : undefined}
           data-image-number={number}
-          draggable={draggable}
+          {...drag}
           aria-label={numberedLabel(
             number,
             isPending
@@ -329,20 +339,11 @@ function NativeChatImageThumbnail({
               ? uploadFailedState.reason
               : uploadProgress !== undefined
                 ? `${label} (${uploadProgress}%)`
-                : label
+                : drag.draggable && reorderHint
+                  ? `${label}\n${reorderHint}`
+                  : label
           }
           {...imageExport.buttonProps}
-          onDragStart={(event) => {
-            if (draggable && !event.defaultPrevented) {
-              // The thumbnail follows above the drop caret, even for a full-resolution export.
-              const rect = event.currentTarget.getBoundingClientRect()
-              event.dataTransfer.setDragImage(
-                event.currentTarget,
-                event.clientX - rect.left,
-                rect.height + 4
-              )
-            }
-          }}
           onClick={() =>
             canRetryUpload ? retryNativeChatStagedUpload(attachment.path) : setIsOpen(true)
           }

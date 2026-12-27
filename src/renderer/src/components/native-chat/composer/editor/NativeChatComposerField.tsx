@@ -147,6 +147,13 @@ export function NativeChatComposerField({
   // Value the IME started from, and whether a programmatic clear was dropped on top of it.
   const compositionBaseRef = useRef('')
   const imageRow = useMemo(() => imageAttachments.map(({ id }) => id), [imageAttachments])
+  const reorderHint =
+    imageRow.length > 1
+      ? t(
+          'components.native-chat.composer.imageReorderHint',
+          'Drag to reorder, or press Shift with the Left or Right arrow key.'
+        )
+      : undefined
   const droppedDraftClearRef = useRef(false)
   // Remember the editor’s last draft because chip node views can flushSync a render before its onChange publishes.
   const editorDraftRef = useRef<string | null>(null)
@@ -341,6 +348,7 @@ export function NativeChatComposerField({
                   notesScopeKey={draftScopeKey}
                   number={numberImages ? index + 1 : undefined}
                   canReorder={!disabled && (acceptsImages || !attachment.pending)}
+                  reorderHint={reorderHint}
                   onRemove={onRemoveImageAttachment}
                 />
               ))}

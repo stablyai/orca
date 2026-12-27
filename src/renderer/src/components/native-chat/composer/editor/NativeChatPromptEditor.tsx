@@ -9,6 +9,7 @@ import { writeNativeChatDraftDocument } from '@/store/native-chat/drafts/native-
 import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 
 import { isHistoryTransaction } from '@tiptap/pm/history'
+import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { TextSelection } from '@tiptap/pm/state'
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { shallow } from '@/store/shallow'
@@ -265,10 +266,11 @@ function NativePromptEditor({
   }, [editor, scopeKey, historyPaths])
 
   useLayoutEffect(() => syncEditorEditable(editor, !disabled), [disabled, editor])
+  const { announce, statusRegion } = useIsolatedStatusAnnouncement()
   useLayoutEffect(() => {
     const view = mountedEditorView(editor)
-    return view ? bindPromptPillDrag(view) : undefined
-  }, [editor, scopeKey])
+    return view ? bindPromptPillDrag(view, announce) : undefined
+  }, [editor, scopeKey, announce])
   useLayoutEffect(
     () =>
       !isNativeChatComposerEditorDisposed(editor) ? syncSideChatPill(editor, sideChat) : undefined,
@@ -290,6 +292,7 @@ function NativePromptEditor({
     <NativeChatPastedTextScopeProvider value={scopeKey ?? ''}>
       <NativeChatImageRowProvider value={imageRow}>
         <NativeChatComposerEditorView editor={editor} />
+        {statusRegion}
         {languagePicker}
         <EditorContent
           editor={editor}

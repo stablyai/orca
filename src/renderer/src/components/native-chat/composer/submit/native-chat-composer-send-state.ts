@@ -130,6 +130,9 @@ export function nativeChatComposerSendState(
         ? translateText('components.native-chat.fork.pending', 'Forking this chat…')
         : null) ??
       imageBlock.reason ??
+      (input.preparingDrop
+        ? translateText('components.native-chat.composer.preparingDrop', 'Preparing dropped files…')
+        : null) ??
       (input.pastedTextSaving
         ? translateText('components.native-chat.composer.pasteSaving', 'Saving pasted text…')
         : null) ??

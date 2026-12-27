@@ -9,11 +9,10 @@ export type NativeChatFileDropHint = {
   count: number
 }
 
-export const NativeChatFileDropHintContext = createContext<NativeChatFileDropHint | null>(null)
+export const NativeChatFileDropHintContext = createContext<readonly NativeChatFileDropHint[]>([])
 
 export function useNativeChatFileDropHint(scope: string): NativeChatFileDropHint | null {
-  const hint = useContext(NativeChatFileDropHintContext)
-  return hint?.scope === scope ? hint : null
+  return useContext(NativeChatFileDropHintContext).find((hint) => hint.scope === scope) ?? null
 }
 
 export function NativeChatImageDropSlot({

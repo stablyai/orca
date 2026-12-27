@@ -16,6 +16,7 @@ import { toast } from 'sonner'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import {
   createOsFileDropSequence,
+  type OsFileDropSequence,
   useOsFileDropOwner
 } from '@/lib/files/drop/use-os-file-drop-owner'
 import { getNativeFileDropRejectionMessage } from '@/lib/files/drop/native-file-drop-rejection-message'
@@ -54,6 +55,26 @@ type Destination = {
 }
 const PreparingDrops = createContext<readonly Destination[]>([])
 
+// The same pane can host multiple drafts. Order drops within each, even across a remount.
+function createDraftDropSequences() {
+  const queues = new Map<string, { last: Destination; sequence: OsFileDropSequence }>()
+  const sequence = (destination?: Destination): OsFileDropSequence => {
+    if (!destination) {
+      return createOsFileDropSequence()
+    }
+    const { key } = destination
+    const queue = queues.get(key)?.sequence ?? createOsFileDropSequence()
+    queues.set(key, { last: destination, sequence: queue })
+    return queue
+  }
+  const release = (destination: Destination): void => {
+    if (queues.get(destination.key)?.last === destination) {
+      queues.delete(destination.key)
+    }
+  }
+  return { sequence, release }
+}
+
 /** Publish the composer’s claim so the whole pane accepts its file drops. */
 export function useNativeChatPaneFileDropClaim(claim: NativeChatPaneDropClaim): boolean {
   const register = useContext(NativeChatPaneFileDropContext)
@@ -76,6 +97,28 @@ export function useNativeChatPaneFileDropClaim(claim: NativeChatPaneDropClaim): 
   return useContext(PreparingDrops).some(({ key }) => key === destinationKey)
 }
 
+/** A tight dock can still preview another square tile without growing or moving the text. */
+function canPreviewImageDrop(pane: HTMLElement | null, scope?: string): boolean {
+  const composer =
+    scope && pane?.querySelector(`[data-native-chat-composer-scope="${CSS.escape(scope)}"]`)
+  if (!composer || !nativeChatDockFitActive(composer)) {
+    return true
+  }
+  const row = composer.querySelector('[data-native-chat-composer-attachments]')
+  const last = row?.lastElementChild
+  if (!row || !last) {
+    return false
+  }
+  const bounds = row.getBoundingClientRect()
+  const tile = last.getBoundingClientRect()
+  const style = getComputedStyle(row)
+  const room = style.direction === 'rtl' ? tile.left - bounds.left : bounds.right - tile.right
+  return (
+    room >=
+    tile.height + Number.parseFloat(style.columnGap) + Number.parseFloat(style.paddingInlineEnd)
+  )
+}
+
 function usePaneDropHover(ownerRef: React.RefObject<HTMLElement | null>) {
   const [hover, setHover] = useState<NativeChatFileDropHint | null>(null)
   const cursor = useRef<HTMLElement | undefined>(undefined)
@@ -92,13 +135,10 @@ function usePaneDropHover(ownerRef: React.RefObject<HTMLElement | null>) {
     }
     const scope = claim.focusScopeKey
     const current = hover?.scope === scope ? hover : null
-    // Decide once. Growing a dock that's short on space can move text under the pointer.
+    // Keep the decision stable while the preview itself changes the dock height.
     let count = current?.count ?? 0
-    if (!current && claim.imageSlot) {
-      const dock = ownerRef.current?.querySelector('[data-native-chat-dock]')
-      if (!dock || !nativeChatDockFitActive(dock)) {
-        count = draggedImageCount(event.dataTransfer?.items)
-      }
+    if (!current && claim.imageSlot && canPreviewImageDrop(ownerRef.current, scope)) {
+      count = draggedImageCount(event.dataTransfer?.items)
     }
     const kind = count ? 'image' : marker ? 'inline' : 'file'
     if (kind !== current?.kind) {
@@ -176,7 +216,11 @@ export function NativeChatPaneFileDropSurface({
   const [preparing, setPreparing] = useState<Destination[]>([])
   const ownerRef = useRef<HTMLElement | null>(null)
   const { hover, showHover, clearHover } = usePaneDropHover(ownerRef)
-  const [sequence] = useState(createOsFileDropSequence)
+  const hints = useMemo(() => {
+    const pending = preparing.flatMap(({ hint }) => hint ?? [])
+    return hover ? [hover, ...pending] : pending
+  }, [hover, preparing])
+  const [{ sequence, release }] = useState(createDraftDropSequences)
   const attachOwner = useOsFileDropOwner<Destination | undefined>(ownerRef, {
     consumer: (destination) => destination?.drop.preparationConsumer ?? 'agent',
     // A paired server's chat uploads the bytes; any other owner refuses with a notice.
@@ -226,12 +270,15 @@ export function NativeChatPaneFileDropSurface({
         const message = getNativeFileDropRejectionMessage(failure)
         toast.error(message.title, { description: message.description })
       }
-      const attached = destination?.drop(prepared.paths, {
+      if (!destination) {
+        return
+      }
+      const attached = destination.drop(prepared.paths, {
         storedChatImagePaths: prepared.storedChatImagePaths,
         onImageReserved: destination.onImageReserved
       })
       setPreparing((current) => current.filter((entry) => entry !== destination))
-      await attached
+      await attached.finally(() => release(destination))
     }
   })
   const register = useMemo<RegisterPaneDropClaim>(
@@ -280,9 +327,7 @@ export function NativeChatPaneFileDropSurface({
         }}
       >
         <PreparingDrops.Provider value={preparing}>
-          <NativeChatFileDropHintContext.Provider
-            value={hover ?? preparing.find(({ hint }) => hint)?.hint ?? null}
-          >
+          <NativeChatFileDropHintContext.Provider value={hints}>
             {children}
           </NativeChatFileDropHintContext.Provider>
         </PreparingDrops.Provider>

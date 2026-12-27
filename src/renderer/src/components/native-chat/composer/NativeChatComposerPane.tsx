@@ -278,8 +278,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       caret,
       imageAttachments,
       disabled,
-      held: mentions.submitHold.held || fileDrops.preparingDrop,
-      heldReason: mentions.submitHold.heldReason,
+      ...mentions.submitHold,
+      preparingDrop: fileDrops.preparingDrop,
       sendPty,
       sendStructured,
       submitEmpty: launchPrompt?.onEmptySubmit,
@@ -348,13 +348,15 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       recall: editSession ? undefined : recall.recall,
       isComposing: imeEnterGesture.isComposing,
       completePickerItem: editSession ? chooseEditItem : goalMode.interceptPick(completeItem),
-      dispatchPickerCommand: editSession
-        ? chooseEditItem
-        : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand)),
+      // Like an edit, a drop awaiting its first chip may complete text but cannot dispatch it.
+      dispatchPickerCommand:
+        editSession || fileDrops.preparingDrop
+          ? chooseEditItem
+          : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand)),
       dismissPicker: picker.dismiss,
       interrupt: editSession?.cancel ?? (escapeStops ? interrupt : undefined),
       send: sendDraft,
-      hasAttachments: imageAttachments.length > 0,
+      hasAttachments: imageAttachments.length > 0 || fileDrops.preparingDrop,
       ...(!editSession && steerHead ? { steerHead } : {}),
       chordSteersHead: sendButton.chordSteersHead,
       alternateSend: sendButton.alternateSend,

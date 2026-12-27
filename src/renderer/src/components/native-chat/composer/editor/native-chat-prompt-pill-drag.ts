@@ -1,5 +1,6 @@
 import { TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
+import { translate } from '@/i18n/i18n'
 import { ImageOrderStep } from './native-chat-image-history'
 import { imagePill, movePromptPill, type PromptPill } from './native-chat-prompt-pill-move'
 import { SIDE_CHAT_NODE } from './native-chat-side-chat-node'
@@ -224,11 +225,14 @@ export function positionPromptFileDrop(
   return cursor
 }
 
+function moveImage(view: EditorView, order: string[], from: number, to: number): void {
+  const next = order.toSpliced(from, 1).toSpliced(to, 0, order[from])
+  view.dispatch(view.state.tr.step(new ImageOrderStep(order, next)).setMeta('uiEvent', 'drop'))
+}
+
 function commitDrop(view: EditorView, source: Source, destination: Destination): void {
   if ('order' in destination) {
-    const { order, from, to } = destination
-    const next = order.toSpliced(from, 1).toSpliced(to, 0, order[from])
-    view.dispatch(view.state.tr.step(new ImageOrderStep(order, next)).setMeta('uiEvent', 'drop'))
+    moveImage(view, destination.order, destination.from, destination.to)
   } else if (source.pill) {
     const tr = movePromptPill(view.state, source.pill, destination.pos)
     if (tr) {
@@ -238,8 +242,76 @@ function commitDrop(view: EditorView, source: Source, destination: Destination):
   view.focus()
 }
 
+function moveFocusedImage(
+  view: EditorView,
+  root: HTMLElement,
+  event: KeyboardEvent,
+  announce: (message: string) => void
+): void {
+  const { target, key } = event
+  if (
+    !(target instanceof HTMLButtonElement) ||
+    !target.dataset.composerImage ||
+    !target.draggable ||
+    !event.shiftKey ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    (key !== 'ArrowLeft' && key !== 'ArrowRight') ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    view.composing ||
+    !view.editable ||
+    composerRoot(target) !== root
+  ) {
+    return
+  }
+  const row = target.closest('[data-native-chat-composer-attachments]')
+  if (!row) {
+    return
+  }
+  const images = Array.from(row.querySelectorAll<HTMLElement>(IMAGE))
+  const from = images.indexOf(target)
+  const rtl = getComputedStyle(row).direction === 'rtl'
+  const step = (key === 'ArrowLeft') === rtl ? 1 : -1
+  let to = from + step
+  while (images[to] && !images[to].draggable) {
+    to += step
+  }
+  event.preventDefault()
+  event.stopPropagation()
+  if (!images[to]) {
+    return
+  }
+  moveImage(
+    view,
+    images.map((image) => image.dataset.composerImage!),
+    from,
+    to
+  )
+  announce(
+    translate(
+      'components.native-chat.composer.imageMoved',
+      'Image moved to position {{position}} of {{total}}.',
+      {
+        position: to + 1,
+        total: images.length
+      }
+    )
+  )
+  // A DOM move can blur the focused thumbnail. Don't take focus back from another control.
+  requestAnimationFrame(() => {
+    if (target.isConnected && target.ownerDocument.activeElement === target.ownerDocument.body) {
+      target.focus()
+    }
+  })
+}
+
 /** Keep moves local to the mounted draft. The editor is re-used when switching chats. */
-export function bindPromptPillDrag(view: EditorView): () => void {
+export function bindPromptPillDrag(
+  view: EditorView,
+  announce: (message: string) => void
+): () => void {
   const root = composerRoot(view.dom) ?? view.dom
   const win = view.dom.ownerDocument.defaultView ?? window
   let end: (() => void) | undefined
@@ -326,9 +398,12 @@ export function bindPromptPillDrag(view: EditorView): () => void {
     win.addEventListener('pointerdown', clear, options)
     win.addEventListener('blur', clear, { signal: controller.signal })
   }
+  const onKey = (event: KeyboardEvent): void => moveFocusedImage(view, root, event, announce)
+  root.addEventListener('keydown', onKey)
   root.addEventListener('dragstart', start, true)
   return () => {
     end?.()
+    root.removeEventListener('keydown', onKey)
     root.removeEventListener('dragstart', start, true)
   }
 }
