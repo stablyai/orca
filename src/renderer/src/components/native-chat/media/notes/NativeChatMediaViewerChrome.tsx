@@ -45,6 +45,7 @@ export function NativeChatMediaViewerDock({
   zoomLockedReason = null,
   transport = null,
   notice,
+  status = null,
   onControlsWidthChange
 }: {
   downloadName: string
@@ -76,6 +77,9 @@ export function NativeChatMediaViewerDock({
   /** A line said above the controls, seen without hovering: why notes can't be made here, or how
    *  the frames will be sent. Null: a video's line, empty now. Undefined: no line (an image). */
   notice?: string | null
+  /** The notes' own line (Undo, a failure): under an image's controls, in a video's notice row, so
+   *  it never covers the frame a capture reads. */
+  status?: React.ReactNode
   /** Reports the dock button bar's width so the wide notes panel stays clear of it. */
   onControlsWidthChange?: (width: number) => void
 }): React.JSX.Element {
@@ -119,7 +123,10 @@ export function NativeChatMediaViewerDock({
         ? t('components.native-chat.notes.title', 'Notes')
         : t('components.native-chat.notes.annotate', 'Annotate')
 
-  const dockMargin = aboveSheet ? '0.75rem' : '1rem'
+  // An image's status line sits under the dock, two lines high where a narrow window wraps it.
+  const statusBelow = transport ? null : status
+  const statusRoom = !statusBelow ? '0rem' : aboveSheet ? '3.375rem' : '1.875rem'
+  const dockMargin = aboveSheet ? '0.75rem' : statusBelow ? '0.375rem' : '1rem'
   const followsPicture = notice === undefined
   const desiredTop = followsPicture
     ? (frozenTop ?? (pictureBottom !== null ? Math.round(pictureBottom + 16) : null))
@@ -128,7 +135,7 @@ export function NativeChatMediaViewerDock({
   const dockStyle =
     desiredTop !== null
       ? {
-          top: `min(calc(100% - ${dockMargin} - 2.25rem - 2px), ${Math.max(48, desiredTop)}px)`
+          top: `min(calc(100% - ${dockMargin} - ${statusRoom} - 2.25rem - 2px), ${Math.max(48, desiredTop)}px)`
         }
       : undefined
   const zoomClickZoomsIn = panZoom.isFitted || panZoom.zoom < 1 - 1e-3
@@ -148,7 +155,8 @@ export function NativeChatMediaViewerDock({
         desiredTop === null && (aboveSheet ? 'bottom-3' : 'bottom-4')
       )}
     >
-      {notice !== undefined ? (
+      {transport ? status : null}
+      {notice !== undefined && !(transport && status) ? (
         // Always there and always one line high, so the row it takes is kept clear of the frame
         // (a capture would read it) and a screen reader hears each change of words.
         <p
@@ -288,6 +296,7 @@ export function NativeChatMediaViewerDock({
           />
         )}
       </div>
+      {statusBelow}
     </div>
   )
 }

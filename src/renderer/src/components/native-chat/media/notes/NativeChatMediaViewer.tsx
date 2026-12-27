@@ -13,6 +13,10 @@ import {
   NativeChatMediaNotesHolder,
   NativeChatMediaViewerDock
 } from './NativeChatMediaViewerChrome'
+import {
+  NativeChatMediaNotesStatus,
+  nativeChatNotesStatusShown
+} from './NativeChatMediaNotesStatus'
 import { NativeChatMediaViewerTopBar } from './NativeChatMediaViewerTopBar'
 import { useNativeChatNotesEditor } from './use-native-chat-notes-editor'
 import type * as Viewer from './native-chat-media-viewer-props'
@@ -135,15 +139,13 @@ function ViewerBody({
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const menuOpenAtPointerDownRef = useRef(false)
   const t = useTranslate()
-  const showPanel = useCallback(() => setPanelHidden(false), [])
   const video = useNativeChatVideoNotes({
     active: isVideo,
     tabPlayer: videoTab?.player,
     src,
     editor,
     // A capture landing after annotating ended (Escape while it ran) places nothing.
-    place: (mark, time) => void (annotating && place(mark, time)),
-    showPanel
+    place: (mark, time) => void (annotating && place(mark, time))
   })
   const broken = src !== null && (isVideo ? video.player.broken : brokenSrc === src)
   const failed = !isVideo && (imageFailed || broken)
@@ -198,7 +200,6 @@ function ViewerBody({
     editor,
     title,
     onOpenChange,
-    showPanel,
     onRestored: () => setAnnotating(true)
   })
   // A click outside closes through the same guard as Close, never dropping notes without a word.
@@ -376,6 +377,15 @@ function ViewerBody({
           zoomLockedReason={still.zoomLockedReason}
           transport={isVideo && loaded ? <NativeChatVideoTransport video={video} /> : null}
           notice={isVideo ? video.notice(annotating, scale) : notice}
+          status={
+            nativeChatNotesStatusShown(editor, !hasUsableOriginal) ? (
+              <NativeChatMediaNotesStatus
+                editor={editor}
+                inTab={Boolean(videoTab)}
+                keepRemovalNotice={!hasUsableOriginal}
+              />
+            ) : null
+          }
           onControlsWidthChange={panelShown === 'wide' ? setDockWidth : undefined}
         />
       </div>
@@ -385,7 +395,6 @@ function ViewerBody({
           videoContext={videoContext}
           layout={panelShown}
           stage={{ panZoom, contentSize: loaded?.size ?? null, dockWidth, hasTransport: isVideo }}
-          keepRemovalNotice={!hasUsableOriginal}
           placementReason={placementReason}
           onHide={() => setPanelHidden(true)}
           onEditorClosed={focusMedia}

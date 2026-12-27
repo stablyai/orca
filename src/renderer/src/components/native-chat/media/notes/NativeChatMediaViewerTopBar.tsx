@@ -33,7 +33,7 @@ export function NativeChatMediaViewerTopBar({
   const reserveMacTrafficLights = hasMacTrafficLights && !isFullScreen
   const hasChanges = editor.hasUnadded || editor.notes.length > 0
   const closeLabel =
-    !videoContext && editor.notes.length > 0
+    !videoContext && hasChanges
       ? t('components.native-chat.notes.closeAndAdd', 'Close and add notes to message')
       : t('components.native-chat.notes.close', 'Close')
 

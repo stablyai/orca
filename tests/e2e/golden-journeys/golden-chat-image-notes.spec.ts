@@ -100,6 +100,7 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await button('Annotate').click(SLOW)
   await pin(0.2, 0.2)
   await page.keyboard.type('First')
+  await expect(button('Close and add notes to message')).toBeVisible()
 
   // A new spot.
   await pin(0.4, 0.2)
@@ -148,7 +149,9 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await button('Discard note 4').click()
   await expect(newNote).toBeHidden()
   await expect(row(4, 'Fourth')).toBeHidden()
+  await button('Hide notes').click()
   await button('Undo').click()
+  await button('Show notes (4)').click()
   await expect(row(4, 'Fourth')).toBeVisible()
 
   // Clear asks about unsaved words; Esc closes only the question.
@@ -195,6 +198,8 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   const original = chat.getByRole('button', { name: /View image/ }).first()
   await original.click(SLOW)
   await button('Annotate').click(SLOW)
+  // Narrow, the notes are a bottom sheet and the message still has room for its buttons.
+  await page.setViewportSize({ width: 480, height: 800 })
   await pin(0.2, 0.2)
   await page.keyboard.type('Seventh')
   await button('Done').click()
