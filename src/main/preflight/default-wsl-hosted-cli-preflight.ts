@@ -42,7 +42,7 @@ async function probeHostedCliInDistro(
   command: HostedCliCommand,
   distro: string
 ): Promise<ProviderCliStatus> {
-  // Same gate as the full entry: a background read never boots a stopped distro (E9).
+  // Same gate as the full entry: a background read never boots a stopped distro.
   await assertWslDistroRunningForExec(distro)
   const wslTarget = { distro }
   if (!(await isCommandAvailable(command, wslTarget))) {
@@ -98,7 +98,7 @@ export async function readNativeAbsentHostedClisFromDefaultDistro(
   force: boolean,
   fullEntry: HostedCliFullEntry | undefined
 ): Promise<NativeHostedCliStatus> {
-  // A stopped distro is not booted for a background read (E9); the next read asks again.
+  // A stopped distro is not booted for a background read; the next read asks again.
   const read = <C extends HostedCliCommand>(command: C): Promise<NativeHostedCliStatus[C]> =>
     nativeAbsent[command]
       ? readHostedCliPreferringFullEntry(command, distro, force, fullEntry).catch(

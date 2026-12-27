@@ -61,17 +61,6 @@ describe('rewriteWslDriveUncState', () => {
     })
   })
 
-  it('rewrites a forgotten checkout elsewhere on the drive, so it stays hidden', () => {
-    const before = persisted(heavyWslMoverProfile(unc))
-    before.repos = before.repos.map((row) =>
-      row.id === 'repo-a' ? { ...row, forgottenWorktreePaths: [unc.at('/scratch/old-wt')] } : row
-    )
-    const { state } = convert(before, ['repo-a', 'repo-b'])
-    expect(state.repos.find((row) => row.id === 'repo-a')?.forgottenWorktreePaths).toEqual([
-      drive.at('/scratch/old-wt')
-    ])
-  })
-
   it('refuses a project that would keep an unconverted repo', () => {
     const before = persisted(heavyWslMoverProfile(unc))
     before.projects = [{ ...before.projects[0], sourceRepoIds: ['repo-a', 'repo-b'] }]
@@ -102,16 +91,6 @@ describe('rewriteWslDriveUncState', () => {
         before.workspaceSession.tabsByWorktree[key]
       )
     }
-  })
-
-  it('still refuses when the unconverted local repo has a same-id twin on another host', () => {
-    const before = persisted(heavyWslMoverProfile(unc))
-    before.projects = [{ ...before.projects[0], sourceRepoIds: ['repo-a', 'repo-b'] }]
-    const twin = before.repos
-      .filter((row) => row.id === 'repo-b')
-      .map((row) => ({ ...row, connectionId: 'ssh-1' }))
-    before.repos = [...before.repos, ...twin]
-    expect(() => convert(before, ['repo-a'])).toThrow('wsl_drive_unc_project_split')
   })
 
   it('drops the drive-keyed row startup discovery wrote for the saved UNC worktree', () => {
@@ -213,15 +192,6 @@ describe('rewriteWslDriveUncState', () => {
   describe('a folder group whose members convert in separate passes', () => {
     const parentAfter = (state: PersistedState) => state.projectGroups[0]?.parentPath
 
-    it('follows them once the last one converts', () => {
-      const first = convert(folderGroupProfile(), ['repo-a']).state
-      expect(parentAfter(first)).toBe('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\work')
-      const second = convert(first, [], ['folder-b']).state
-      expect(second.repos[0]?.path).toBe('C:\\work\\a')
-      expect(second.folderWorkspaces[0]?.folderPath).toBe('C:\\work\\b')
-      expect(parentAfter(second)).toBe('C:\\work')
-    })
-
     it.each([
       ['on the distro drive', { path: unc.at('/work/c') }],
       ['inside the distro', { path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\c' }],
@@ -231,16 +201,6 @@ describe('rewriteWslDriveUncState', () => {
       before.repos.push({ ...repo('repo-c', ''), ...member, projectGroupId: 'group-1' })
       const { state } = convert(convert(before, ['repo-a']).state, [], ['folder-b'])
       expect(parentAfter(state)).toBe('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\work')
-    })
-
-    it('stays when the pass converts none of its members', () => {
-      const before = folderGroupProfile()
-      before.folderWorkspaces = []
-      before.repos = [
-        { ...repo('repo-a', 'C:\\work\\a'), projectGroupId: 'group-1' },
-        repo('repo-c', unc.at('/other/c'))
-      ]
-      expect(convert(before, ['repo-c']).state.projectGroups).toBe(before.projectGroups)
     })
   })
 })

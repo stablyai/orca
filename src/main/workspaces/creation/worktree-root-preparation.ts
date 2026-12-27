@@ -47,7 +47,7 @@ export async function prepareLocalWorktreeRootForRepo(
   }
 }
 
-/** A settings edit is no act on every repo's WSL distro: stopped ones are skipped (E9). */
+/** A settings edit is no act on every repo's WSL distro: stopped ones are skipped. */
 export async function prepareLocalWorktreeRootsForRepos(
   store: WorktreeRootPreparationStore
 ): Promise<void> {

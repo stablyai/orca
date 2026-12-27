@@ -1,3 +1,5 @@
+import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import {
   dropAllBotClaims,
   dropClaimsForItemGone,
@@ -62,6 +64,13 @@ export function applyRestoreReserveToState(
   state.applied = desired
   // Reserve claimed groups too, so the owner never draws or attaches a claimed tab.
   state.appliedGroups = groupOwnersOfClaims(windowClaims)
+  // A server's first list after a start can lack the workspace.
+  state.awaitingHostLayout.clear()
+  for (const ws of state.appliedGroups.keys()) {
+    if (parseExecutionHostId(getExecutionHostIdFromWorktreeHostIdentity(ws))?.kind === 'runtime') {
+      state.awaitingHostLayout.add(ws)
+    }
+  }
   state.publishStateChanged(ports)
 }
 

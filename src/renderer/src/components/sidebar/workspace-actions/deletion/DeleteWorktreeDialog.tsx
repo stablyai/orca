@@ -30,13 +30,12 @@ import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/re
 import { useDeleteWorktreeStatusHydration } from './use-delete-worktree-status-hydration'
 import { useDeleteWorktreeDirtyChanges } from './use-delete-worktree-dirty-changes'
 import { useDeleteWorktreeAtRiskLocalFiles } from './use-delete-worktree-at-risk-local-files'
-import { useDeleteWorktreeChatDeletion } from './use-delete-worktree-chat-deletion'
 import { useConfirmedWorktreeDeleteTargets } from './use-confirmed-worktree-delete-targets'
 import { runLineageDeleteAll } from './delete-worktree-lineage-delete-all'
 import { runDialogForceDelete } from './delete-worktree-dialog-force-delete'
-import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
+import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import { useSidebarHostScopeOptions } from '../../worktree-list/controls/use-sidebar-host-scope-options'
-import { useDeleteWorktreeHostLabels } from './use-delete-worktree-host-labels'
+import { translateHostDisplayLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { useDeleteWorktreeDialogTargets } from './use-delete-worktree-dialog-targets'
 import { useDetachWorktreeDeleteChildren } from './use-detach-worktree-delete-children'
@@ -55,7 +54,10 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   const repos = useAppStoreKey('repos')
   const worktreeLineageById = useAppStoreKey('worktreeLineageById')
   const { hostOptions } = useSidebarHostScopeOptions()
-  const hostLabelById = useDeleteWorktreeHostLabels(hostOptions)
+  const hostLabelById = useMemo(
+    () => new Map(hostOptions.map((host) => [host.id, translateHostDisplayLabel(host, t)])),
+    [hostOptions, t]
+  )
   const isOpen = activeModal === 'delete-worktree'
   const worktreeId = typeof modalData.worktreeId === 'string' ? modalData.worktreeId : ''
   const worktreeIds = useMemo(
@@ -202,7 +204,6 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     deleteTargets,
     repoMap
   })
-  const chatDeletion = useDeleteWorktreeChatDeletion({ isOpen, deleteTargets, repoMap })
   const dirtyChanges = useDeleteWorktreeDirtyChanges({
     deleteTargets,
     gitStatusByWorktreeIdentity: statuses,
@@ -333,7 +334,6 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
           targetClassName={deleteCopy.targetClassName}
           targetName={isBatchDelete ? undefined : worktree?.displayName}
           description={(canDeleteAllLineage && lineageDeleteDescription) || deleteCopy.description}
-          chatDeletion={chatDeletion}
         />
 
         {isMainWorktree ? null : hasLineageReview && worktree ? (

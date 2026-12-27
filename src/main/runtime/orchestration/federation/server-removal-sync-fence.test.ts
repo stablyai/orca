@@ -18,9 +18,13 @@ afterEach(() => {
 })
 
 function startWorkerOn(environmentId: string): string {
-  const run = db.createRun({ objective: 'o', coordinatorHandle: null, coordinatorPaneKey: null })
-  const task = db.createTask({ runId: run.id, spec: 'work' })
-  return db.createStartingWorkerDispatch({
+  const run = db.runs.createRun({
+    objective: 'o',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null
+  })
+  const task = db.tasks.createTask({ runId: run.id, spec: 'work' })
+  return db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 50,
     taskId: task.id,
@@ -95,10 +99,7 @@ it('drops only the removed server’s in-flight sync, not another server’s ack
     },
     resolveOrchestrationWorkerServer: (selector) => federation.resolveWorkerServer(selector),
     callOrchestrationWorkerServer: (...args) => federation.callWorkerServer(...args),
-    notifyMessageArrived: () => {},
-    reconcileLegacyWorkerTerminals: async () => {
-      throw new Error('not used by a sync')
-    }
+    notifyMessageArrived: () => {}
   }
   federation = new RuntimeOrchestrationFederation(runtime, transport)
 
@@ -108,11 +109,11 @@ it('drops only the removed server’s in-flight sync, not another server’s ack
   answerAcks.resolve()
   await syncs
 
-  expect(db.getFederatedDispatch(kept)).toMatchObject({
+  expect(db.federatedDispatches.getFederatedDispatch(kept)).toMatchObject({
     to_home_acknowledged_sequence: 1,
     remote_runtime_epoch: 'epoch_env_kept'
   })
-  expect(db.getFederatedDispatch(removed)).toMatchObject({
+  expect(db.federatedDispatches.getFederatedDispatch(removed)).toMatchObject({
     to_home_acknowledged_sequence: 0,
     remote_runtime_epoch: null
   })

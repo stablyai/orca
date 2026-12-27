@@ -79,7 +79,7 @@ export async function refreshPullRequestChecks(args: {
       args.onOwnerUpdated?.(observation.owner)
     }
     const nextChecks = await (args.runtimeHost
-      ? callRuntimeRpc<PRCheckDetail[]>(
+      ? callRuntimeRpc(
           { kind: 'environment', environmentId: args.runtimeHost.environmentId },
           'github.prChecks',
           {

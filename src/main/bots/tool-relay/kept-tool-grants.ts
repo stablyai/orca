@@ -1,8 +1,8 @@
 // The current bots, for judging the grants a daemon start hands back for the agents it kept, and the
 // startup trigger that serves those daemon starts' fronts. Light on purpose: the relay itself loads
 // only when a daemon start says it keeps an agent's grants, or a chat launches.
-import type { Bot } from '../../../shared/bot-types'
-import { botHomeFolder } from '../bot-home'
+import type { Bot } from '#shared/bot-types'
+import { botHomeFolder } from '../workspaces/bot-home'
 import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
 import {
   MCP_HOST_LIST_RELAY_OWNER,

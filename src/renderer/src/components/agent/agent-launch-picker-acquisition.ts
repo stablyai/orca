@@ -322,7 +322,3 @@ export function currentAgentPickerAcquisition(key: string) {
   const resource = pending.get(key)
   return resource?.currentEntries()
 }
-
-export function agentPickerAcquisitionDiagnostics() {
-  return [...pending.values()].map((resource) => ({ key: resource.key, ...resource.diagnostics() }))
-}

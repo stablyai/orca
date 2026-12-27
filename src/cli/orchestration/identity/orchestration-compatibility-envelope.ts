@@ -4,7 +4,7 @@ import { readOrchestrationCompatibilityEvidence } from '../../../shared/orchestr
 import {
   BOT_ITEM_READ_METHOD_NAMES,
   BOT_ITEM_WRITE_METHOD_NAMES
-} from '../../../shared/bots/bot-items'
+} from '../../../shared/bots/items/bot-items'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connectors/connector-action-metadata'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 

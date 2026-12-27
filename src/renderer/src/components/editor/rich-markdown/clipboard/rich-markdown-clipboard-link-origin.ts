@@ -1,5 +1,5 @@
 import { Extension, type Editor } from '@tiptap/core'
-import { DOMSerializer } from '@tiptap/pm/model'
+import { DOMSerializer, type DOMOutputSpec } from '@tiptap/pm/model'
 import { Plugin } from '@tiptap/pm/state'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import {
@@ -72,9 +72,10 @@ function rebaseClipboardLinks(html: string, editor: Editor): string {
   }
   const document = new DOMParser().parseFromString(html, 'text/html')
   let changed = false
-  for (const link of document.querySelectorAll(`a[${LINK_ORIGIN_ATTRIBUTE}]`)) {
+  for (const link of document.querySelectorAll(`[${LINK_ORIGIN_ATTRIBUTE}]`)) {
     const origin = origins.get(link.getAttribute(LINK_ORIGIN_ATTRIBUTE) ?? '')
-    const href = link.getAttribute('href')
+    const attribute = link.localName === 'img' ? 'src' : 'href'
+    const href = link.getAttribute(attribute)
     const absoluteHref = href ? origin?.links.get(href) : undefined
     if (
       !origin ||
@@ -91,7 +92,7 @@ function rebaseClipboardLinks(html: string, editor: Editor): string {
       destination.workspaceRoot
     )
     if (rebased !== href) {
-      link.setAttribute('href', rebased)
+      link.setAttribute(attribute, rebased)
       changed = true
     }
   }
@@ -104,7 +105,8 @@ export const RichMarkdownClipboardLinkOrigin = Extension.create({
     const editor = this.editor
     const serializer = DOMSerializer.fromSchema(editor.schema)
     const serializeLink = serializer.marks.link
-    if (!serializeLink) {
+    const serializeImage = serializer.nodes.image
+    if (!serializeLink || !serializeImage) {
       return []
     }
     let originId: string | null = null
@@ -137,6 +139,23 @@ export const RichMarkdownClipboardLinkOrigin = Extension.create({
       }
       return originId
     }
+    const renderWithOrigin = (
+      spec: DOMOutputSpec,
+      href: unknown
+    ): ReturnType<typeof DOMSerializer.renderSpec> => {
+      const result = DOMSerializer.renderSpec(document, spec)
+      if (
+        typeof href === 'string' &&
+        isRelativeClipboardLink(href) &&
+        result.dom instanceof HTMLElement
+      ) {
+        const id = captureOrigin(href)
+        if (id) {
+          result.dom.setAttribute(LINK_ORIGIN_ATTRIBUTE, id)
+        }
+      }
+      return result
+    }
     return [
       new Plugin({
         props: {
@@ -147,24 +166,16 @@ export const RichMarkdownClipboardLinkOrigin = Extension.create({
             source = undefined
             return slice
           },
-          clipboardSerializer: new DOMSerializer(serializer.nodes, {
-            ...serializer.marks,
-            link: (mark, inline) => {
-              const result = DOMSerializer.renderSpec(document, serializeLink(mark, inline))
-              const href: unknown = mark.attrs.href
-              if (
-                typeof href === 'string' &&
-                isRelativeClipboardLink(href) &&
-                result.dom instanceof HTMLElement
-              ) {
-                const id = captureOrigin(href)
-                if (id) {
-                  result.dom.setAttribute(LINK_ORIGIN_ATTRIBUTE, id)
-                }
-              }
-              return result
+          clipboardSerializer: new DOMSerializer(
+            {
+              ...serializer.nodes,
+              image: (node) => renderWithOrigin(serializeImage(node), node.attrs.src)
+            },
+            {
+              ...serializer.marks,
+              link: (mark, inline) => renderWithOrigin(serializeLink(mark, inline), mark.attrs.href)
             }
-          })
+          )
         }
       })
     ]

@@ -27,7 +27,7 @@ export function classifyWorkspaceSpaceError(error: unknown): {
       ? String((error as { code?: unknown }).code)
       : ''
   const message = errorMessage(error)
-  // An offline bridge project is not scanned (slice 10): unavailable, never a failed scan.
+  // An offline bridge project is not scanned: unavailable, never a failed scan.
   if (error instanceof WorkspaceSpaceScanCapacityError || error instanceof WslBridgeOfflineError) {
     return { status: 'unavailable', message }
   }

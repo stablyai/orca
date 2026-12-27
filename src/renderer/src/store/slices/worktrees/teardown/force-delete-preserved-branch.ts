@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '../../../../../../shared/rpc-contract/rpc-result-by-method'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { toast } from 'sonner'
@@ -133,7 +134,7 @@ export function createForceDeletePreservedBranch(
         awaitingElectronIpc = false
       } else {
         const selector = toRuntimeWorktreeSelector(worktreeId)
-        result = await callRuntimeRpc<ForceDeleteWorktreeBranchResult>(
+        result = await callRuntimeRpc<RpcResultByMethod['worktree.forceDeleteBranch']>(
           target,
           'worktree.forceDeleteBranch',
           {

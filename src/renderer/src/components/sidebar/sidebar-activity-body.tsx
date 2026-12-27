@@ -12,29 +12,6 @@ const ActivityInbox = lazyWithPreload(() => import('../activity/inbox/ActivityIn
 
 export const preloadActivityInbox = ActivityInbox.preload
 
-export function useActivityFolds() {
-  // Retain collapse state and scroll geometry across Agents-list unmounts.
-  const [agentsCollapsedGroupKeys, setAgentsCollapsedGroupKeys] = React.useState<
-    ReadonlySet<string>
-  >(() => new Set())
-  return React.useMemo(
-    () => ({
-      collapsedGroupKeys: agentsCollapsedGroupKeys,
-      onToggleGroupCollapse: (groupKey: string) =>
-        setAgentsCollapsedGroupKeys((prev) => {
-          const next = new Set(prev)
-          if (next.has(groupKey)) {
-            next.delete(groupKey)
-          } else {
-            next.add(groupKey)
-          }
-          return next
-        })
-    }),
-    [agentsCollapsedGroupKeys]
-  )
-}
-
 // The legacy list also supplies the bell badge. The inbox only mounts while open.
 export function SidebarActivityBody({
   inbox,

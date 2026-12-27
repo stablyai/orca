@@ -15,10 +15,20 @@ export type PendingSessionSelection =
       lateConfirmation?: LateChatConfirmation
       verifiedStreamEpoch?: string | null
       confirmingReturn?: true
+      unlisted?: UnlistedCreatedTab
     }
-  | { kind: 'terminal'; handle: string; tabId: string | null }
+  | { kind: 'terminal'; handle: string; tabId: string | null; unlisted?: UnlistedCreatedTab }
   | { kind: 'returned-file'; chatId: string; fileId: string; until: number }
   | LaunchedSessionSelection
+
+export type CreatedTerminalTab = Extract<MobileSessionTab, { type: 'terminal' }>
+
+/** A terminal the host created but has not listed yet. */
+type UnlistedCreatedTab = {
+  tab: CreatedTerminalTab
+  afterTabId: string | undefined
+  snapshotsLeft: number
+}
 
 type LaunchedSessionSelection = {
   kind: 'launched'
@@ -36,7 +46,7 @@ export type LaunchedSurface = {
   handle: string | null
 }
 
-// Why: a launch reply can beat its tab's publication; a few snapshots cover that without a timer.
+// Why: a launch or create reply can beat its tab's publication; a few snapshots cover that without a timer.
 export const LAUNCHED_SELECTION_SNAPSHOT_BUDGET = 5
 
 export function launchedSelection(

@@ -144,17 +144,6 @@ async function readCodesignField(
   return line.slice(prefix.length)
 }
 
-/** macOS scans new code on its first run; inside the daemon that delay skews its recorded start time. */
-async function absorbFirstRunScan(execPath: string, signal: AbortSignal): Promise<void> {
-  await runProcess({
-    program: execPath,
-    args: ['--version'],
-    timeoutMs: 5_000,
-    maxOutputBytes: 8192,
-    signal
-  }).catch(() => {})
-}
-
 export class MacDaemonSignatureError extends Error {}
 
 export async function resolveRunningMacAppBundle(): Promise<string> {
@@ -223,19 +212,22 @@ export async function publishMacDaemonCopy(
   await withMacBundlePublishLock(
     join(root, `${basename(copy.directory)}.lock`),
     signal,
-    async () => {
+    async (discard) => {
       if (await isCopyComplete(copy)) {
         return
       }
-      await rename(staging, copy.directory).catch(async (error: unknown) => {
-        if (await isCopyComplete(copy)) {
-          return
-        }
+      const moveIntoPlace = (): Promise<void> =>
+        rename(staging, copy.directory).catch(async (error: unknown) => {
+          if (!(await isCopyComplete(copy))) {
+            throw error
+          }
+        })
+      await moveIntoPlace().catch(async (error: unknown) => {
         if (signal.aborted) {
           throw error
         }
-        await rm(copy.directory, { recursive: true, force: true }).catch(() => {})
-        await rename(staging, copy.directory)
+        await discard(copy.directory).catch(() => {})
+        await moveIntoPlace()
       })
     }
   )
@@ -269,8 +261,6 @@ export async function materializeMacDaemonBundle(
     await mkdir(dirname(stagedBundle))
     await cloneMacTree(source, stagedBundle, signal)
     await verifyMacDaemonCopy(stagedBundle, appBundle, signal)
-    await absorbFirstRunScan(describeMacDaemonCopy(staging, 'node').execPath, signal)
-    signal.throwIfAborted()
     await publishMacDaemonCopy(root, staging, copy, signal)
     return copy
   } finally {

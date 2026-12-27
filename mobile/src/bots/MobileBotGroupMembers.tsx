@@ -15,8 +15,9 @@ import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import type { PhoneBot } from './core/host-bots-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import { groupCreate, groupUpdate } from './bot-group-operations'
+import { sendBotCreate } from './core/send-bot-create'
 import { useBotPurposes } from './create/use-bot-purposes'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import {
@@ -25,7 +26,7 @@ import {
   botGroupNameSuggestion,
   botGroupPickOrder,
   botGroupUnchanged
-} from '../../../src/shared/bots/bot-group-pick'
+} from '../../../src/shared/bots/groups/bot-group-pick'
 import { sliceAtCodeUnitLimit } from '../../../src/shared/text/surrogate-safe-text-slice'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -114,7 +115,11 @@ export function MobileBotGroupMembers({
               botIds
             })
           )
-        : groupCreate.interpret(await groupCreate.request(client, { name: name.trim(), botIds }))
+        : groupCreate.interpret(
+            await sendBotCreate(client, groupCreate.operation.method, (host, clientWriteId) =>
+              groupCreate.request(host, { name: name.trim(), botIds, clientWriteId })
+            )
+          )
       onSaved(result.group)
     } catch (error) {
       setError(botFailureMessage(error) ?? String(error))
@@ -123,14 +128,7 @@ export function MobileBotGroupMembers({
     }
   }
   return (
-    <BottomDrawer
-      visible
-      onClose={() => {
-        if (!busy) {
-          onClose()
-        }
-      }}
-    >
+    <BottomDrawer visible dismissible={!busy} onClose={onClose}>
       <SheetHeader
         title={
           group
@@ -174,11 +172,12 @@ export function MobileBotGroupMembers({
         <TextField
           value={name}
           onChangeText={setName}
+          editable={!busy}
           placeholder={t('bots.groups.namePlaceholder', 'Name your group')}
           maxLength={BOT_GROUP_NAME_MAX_LENGTH}
         />
         {suggestion ? (
-          <Pressable accessibilityRole="button" onPress={() => setName(suggestion)}>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => setName(suggestion)}>
             <Text style={[styles.label, styles.centered, styles.suggestion]}>
               {t('bots.groups.useSuggestion', 'Use “{{name}}”', { name: suggestion })}
             </Text>

@@ -1,5 +1,6 @@
-import type { MarkdownToken } from '@tiptap/core'
+import type { MarkdownToken, NodeViewRenderer } from '@tiptap/core'
 import { InlineMath } from '@tiptap/extension-mathematics'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   MARKDOWN_MATH_KATEX_SETTINGS,
   dollarAmountWordScanner,
@@ -39,7 +40,44 @@ export function tokenizeRichMarkdownInlineMath(src: string, tokens: readonly Mar
   return undefined
 }
 
+let mathFontsRequested = false
+
+/** A font that arrives after the first layout lays out the whole document again. */
+function requestMathFonts(): void {
+  // Web clients fetch fonts over the network, so they only get the ones a formula uses.
+  if (mathFontsRequested || isWebClientLocation()) {
+    return
+  }
+  mathFontsRequested = true
+  document.fonts?.forEach((font) => {
+    if (/^"?KaTeX_(?:Main|Math|AMS|Caligraphic|Size[1-4])"?$/.test(font.family)) {
+      // A failed font falls back the same way it does without the early request.
+      font.load().catch(() => {})
+    }
+  })
+}
+
+/** Tiptap rebuilds every node view when React mounts the editor, so typesetting before that is wasted. */
+export const typesetMathOnceMounted = {
+  addNodeView(this: { parent?: (() => NodeViewRenderer | null) | null }): NodeViewRenderer | null {
+    const createView = this.parent?.()
+    if (!createView) {
+      return null
+    }
+    return (props) => {
+      if ('contentComponent' in props.editor && props.editor.contentComponent) {
+        return createView(props)
+      }
+      requestMathFonts()
+      const dom = document.createElement('span')
+      dom.textContent = props.node.attrs.latex
+      return { dom }
+    }
+  }
+}
+
 export const RichMarkdownInlineMath = InlineMath.extend({
+  ...typesetMathOnceMounted,
   markdownTokenizer: {
     name: 'inlineMath',
     level: 'inline',

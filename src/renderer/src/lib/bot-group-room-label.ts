@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import type { BotGroup } from '../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../shared/bots/groups/bot-group'
 
 /** A room's name: a thread's title (first post or owner-given), or the group's name for the original room. */
 export function botGroupRoomLabel(

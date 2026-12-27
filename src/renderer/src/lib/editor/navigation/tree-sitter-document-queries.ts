@@ -1,6 +1,7 @@
 import type { Node } from '@vscode/tree-sitter-wasm'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
 import {
+  isCommonJsExportName,
   isOverloadSignature,
   nodeToSite,
   withParsedTree,
@@ -31,7 +32,7 @@ export type DocumentSymbolKindName =
 export type DocumentSymbolItem = SymbolDefinitionSite & {
   name: string
   kind: DocumentSymbolKindName
-  /** From an `@outline_name` capture: listed in Go to Symbol, never a definition target. */
+  /** Listed in Go to Symbol, never a definition target by name alone: `@outline_name` captures and CommonJS exports. */
   outlineOnly: boolean
   /** Full enclosing declaration range (1-based). */
   rangeStartLine: number
@@ -68,11 +69,14 @@ export async function findAllDefinitionsInText(
     (tree, grammar) => {
       const seen = new Set<string>()
       const items: DocumentSymbolItem[] = []
-      // Container members, C++ file-scope variables and Bash top-level assignments only fill capacity left by other declarations so they never displace functions or methods.
+      // Container members, CommonJS exports, C++ file-scope variables and Bash top-level assignments only fill capacity left by other declarations so they never displace functions or methods.
       const secondary: DocumentSymbolItem[] = []
       // Enum members fill only what is left after fields.
       const enumMembers: DocumentSymbolItem[] = []
-      for (const capture of grammar.query.captures(tree.rootNode)) {
+      // Not `captures()`: it is quadratic when many matches share a node, as in a large `module.exports = {...}`.
+      for (const capture of grammar.query
+        .matches(tree.rootNode)
+        .flatMap((match) => match.captures)) {
         if (capture.name !== 'name' && capture.name !== 'outline_name') {
           continue
         }
@@ -95,9 +99,11 @@ export async function findAllDefinitionsInText(
           continue
         }
         const isField = isClassFieldDeclarator(declNode)
+        const isCommonJsExport = isCommonJsExportName(capture.node)
         const overflow = isEnumMember(declNode)
           ? enumMembers
-          : isContainerMemberDeclarator(declNode) ||
+          : isCommonJsExport ||
+              isContainerMemberDeclarator(declNode) ||
               declNode.type === 'variable_assignment' ||
               declNode.type === 'declaration'
             ? secondary
@@ -121,7 +127,7 @@ export async function findAllDefinitionsInText(
         const item: DocumentSymbolItem = {
           name,
           kind: isField ? 'property' : classifyDocumentSymbolKind(declNode),
-          outlineOnly: capture.name === 'outline_name',
+          outlineOnly: capture.name === 'outline_name' || isCommonJsExport,
           ...site,
           rangeStartLine: declNode.startPosition.row + 1,
           rangeStartColumn: declNode.startPosition.column + 1,
