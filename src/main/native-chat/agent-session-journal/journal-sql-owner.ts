@@ -178,6 +178,7 @@ export class JournalSqlOwner {
   private spawnWorker(): ownerWorker.JournalSqlWorkerHandle {
     this.workerReadySettled = false
     this.workerReadOnly = false
+    this.holds.reset()
     const tracked = (worker: Worker) => this.activeWorker?.worker === worker
     this.activeWorker = ownerWorker.spawnJournalSqlWorker({
       workerPath: this.workerPath,

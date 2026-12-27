@@ -19,6 +19,11 @@ export class JournalSqlOwnerHolds {
     return this.forkTokens.size > 0 || this.legacyCustodyActive
   }
 
+  reset(): void {
+    this.forkTokens.clear()
+    this.legacyCustodyActive = false
+  }
+
   recordCompletion(command: JournalSqlRequest['command'], response: JournalSqlResponse): void {
     if (command.type === 'maintenance' && response.type === 'maintenance') {
       const { operation } = command
