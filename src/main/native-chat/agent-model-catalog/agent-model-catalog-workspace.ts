@@ -27,6 +27,11 @@ export type AgentModelCatalogWorkspaceDeps = {
     workspacePath: string
     accountHomePath: string | null
   }) => Promise<boolean>
+  /** Reads account-level config defaults when no discovery probe supplies them. */
+  readAccountConfiguredDefault?: (input: {
+    agent: string
+    accountHomePath: string
+  }) => Promise<AgentModelCatalogConfiguredChoice | null | undefined>
 }
 
 /** Claude and Codex pickers show the account's default everywhere; the CLI
@@ -124,12 +129,27 @@ export async function recordConfiguredDefault(
 
 /** The workspace's own settings, checked once per refresh for every reader sharing it; null
  *  when the read failed, which leaves each binding's conservative projection. */
-export function agentModelCatalogListedDefault(
+export async function agentModelCatalogListedDefault(
   deps: AgentModelCatalogWorkspaceDeps,
   agent: string,
   workspacePath: string | null | undefined,
-  home: AgentSessionAccountHome | null
+  home: AgentSessionAccountHome | null,
+  fingerprint?: string,
+  current?: () => boolean
 ): Promise<boolean | null> {
   const accountHomePath = home && isLegacyAgentSessionAccountHome(home) ? home.path : null
-  return workspaceKeepsListedDefault(deps, agent, workspacePath, accountHomePath).catch(() => null)
+  const [keepDefault, configured] = await Promise.all([
+    workspaceKeepsListedDefault(deps, agent, workspacePath, accountHomePath).catch(() => null),
+    fingerprint && accountHomePath && deps.readAccountConfiguredDefault
+      ? deps.readAccountConfiguredDefault({ agent, accountHomePath }).catch(() => undefined)
+      : Promise.resolve(undefined)
+  ])
+  if (fingerprint && configured !== undefined && current?.() !== false) {
+    const entry = deps.store.observation(fingerprint)
+    if (entry) {
+      const listed = configured && entry.models.some((model) => model.id === configured.modelId)
+      deps.store.recordConfiguredDefault(fingerprint, listed ? configured : null, entry.live)
+    }
+  }
+  return keepDefault
 }

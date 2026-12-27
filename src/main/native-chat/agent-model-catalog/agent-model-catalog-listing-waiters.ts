@@ -112,7 +112,12 @@ export async function waitForAgentModelCatalogRead(input: {
     const bound = left.signal.aborted ? undefined : input.binding()
     if (bound) {
       const entry = store.get(bound.fingerprint)
-      if (params.progress !== false && entry && entry !== baseline) {
+      if (
+        params.progress !== false &&
+        entry &&
+        entry !== baseline &&
+        (store.isListing(bound.fingerprint) || !bound.projecting)
+      ) {
         return
       }
       const pending = store.pendingListing(

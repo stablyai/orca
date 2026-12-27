@@ -131,7 +131,7 @@ export function createAgentModelCatalogRefreshes(context: {
       }
       // The folder's own settings, read alongside discovery; they only ever describe this binding.
       bound.projecting = bounded(
-        agentModelCatalogListedDefault(deps, agent, workspacePath, probeHome)
+        agentModelCatalogListedDefault(deps, agent, workspacePath, probeHome, base, current)
       ).then((keepDefault) => {
         if (keepDefault !== null) {
           bound.keepDefault = keepDefault

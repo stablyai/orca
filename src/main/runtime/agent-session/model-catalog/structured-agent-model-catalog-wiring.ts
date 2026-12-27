@@ -10,6 +10,7 @@ import {
   agentReadsProjectModelConfig,
   workspaceMayOverrideDefaultModel
 } from '../../../native-chat/agent-model-catalog/agent-project-model-override'
+import { readDroidConfiguredDefault } from '../../../droid/droid-settings-default-model'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import type {
   StructuredAgentModelCatalogContext,
@@ -106,6 +107,8 @@ export async function modelCatalogHostDeps(input: {
         chatPassiveReadFolder(record, deps.resolveWorkspacePath).catch(() => null),
       agentReadsProjectModelConfig,
       workspaceMayOverrideDefaultModel,
+      readAccountConfiguredDefault: async ({ agent, accountHomePath }) =>
+        agent === 'droid' ? readDroidConfiguredDefault(accountHomePath) : undefined,
       hasChatRecords: (agent) =>
         input.store.listConversations().some((record) => record.provider === agent),
       ...registeredModelCatalogDiscovery(input.registrations, {
