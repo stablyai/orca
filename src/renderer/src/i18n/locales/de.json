@@ -180,7 +180,11 @@
         "distroListUnavailable": "Windows hat Orca die Liste der installierten WSL-Distributionen nicht geliefert. Versuche es gleich noch einmal.",
         "wsl1": "{{distro}} läuft unter WSL 1, das Orca nicht mehr unterstützt. In einem Terminal unter Windows mit folgendem Befehl auf WSL 2 umstellen: {{command}}",
         "notRegistered": "{{distro}} ist keine installierte WSL-Distribution. In einem Terminal unter Windows {{command}} ausführen, um die installierten Distributionen anzuzeigen, oder die Distribution neu installieren und erneut versuchen.",
-        "sshManaged": "In {{distro}} läuft bereits der Orca-Server für „{{server}}“, den dieser Computer über SSH erreicht. Diesen Server zuerst entfernen; der Wechsel zu einem WSL-Host wird noch nicht unterstützt."
+        "sshManaged": "In {{distro}} läuft bereits der Orca-Server für „{{server}}“, den dieser Computer über SSH erreicht. Diesen Server zuerst entfernen; der Wechsel zu einem WSL-Host wird noch nicht unterstützt.",
+        "nodeDownload": "Orca konnte Node.js für den Host {{distro}} nicht herunterladen. Prüfe dein Netzwerk oder deinen Proxy oder richte einen Node.js-Download-Mirror ein.",
+        "nodeDownloadMirrorTried": "Orca konnte Node.js für den Host {{distro}} nicht herunterladen, auch nicht über deinen Node.js-Download-Mirror. Prüfe dein Netzwerk oder deinen Proxy und die Mirror-Einstellung.",
+        "diskFull": "{{distro}} hat nicht genug freien Speicherplatz für Orcas Server. Gib Speicherplatz in {{distro}} frei und versuche es erneut.",
+        "nodeDownloadNoMirror": "Orca konnte Node.js für den Host {{distro}} nicht herunterladen. Prüfe dein Netzwerk oder deinen Proxy und versuche es erneut."
       },
       "statusDetails": {
         "runningListUnavailable": "Windows hat nicht gemeldet, ob die Distribution läuft.",
@@ -198,6 +202,8 @@
         "installLockWaitGivesUp_one": "Orca wartet, bis eine andere Orca-Installation in dieser Distribution fertig ist. Andernfalls hört Orca in etwa {{count}} Minute auf zu warten.",
         "installLockWaitGivesUp_other": "Orca wartet, bis eine andere Orca-Installation in dieser Distribution fertig ist. Andernfalls hört Orca in etwa {{count}} Minuten auf zu warten.",
         "installLockWaitHolderGone": "Die andere Orca-Installation in dieser Distribution wurde beendet. Orca übernimmt in wenigen Sekunden.",
+        "downloadingNode": "Node.js wird heruntergeladen, das der Orca-Server benötigt. Bei langsamer Verbindung kann das einige Minuten dauern.",
+        "downloadingNodeSized": "Node.js ({{mb}} MB) wird heruntergeladen, das der Orca-Server benötigt. Bei langsamer Verbindung kann das einige Minuten dauern.",
         "setAsideServerRunning": "In {{distro}} läuft noch ein Orca-Server (Prozess {{pid}}). Schließe Orca überall sonst, wo es mit {{distro}} verbunden ist. Läuft der Server weiter, beende ihn mit `kill {{pid}}` in {{distro}}. Dadurch werden auch seine offenen Terminals und Agenten beendet. Versuche es dann erneut.",
         "setAsidePortHere": "Ein Programm in {{distro}} verwendet Port {{port}}. Schließe es und versuche es dann erneut.",
         "setAsidePortOtherDistro": "Ein Programm in einer anderen WSL-Distribution verwendet Port {{port}}. Schließe es und versuche es dann erneut.",
@@ -29676,7 +29682,12 @@
       "partial": "Einige Worktree-Links wurden repariert, diese aber nicht: {{paths}}. Wähle erneut „Reparieren“.",
       "done": "Worktree-Links repariert.",
       "failed": "Orca konnte diese Worktrees nicht reparieren. Es wurde nichts gelöscht. Prüfe sie mit git worktree list und versuche es erneut.",
-      "skipped": "Die Reparatur hat diese unverändert gelassen, weil sie sich in WSL befinden: {{paths}}"
+      "skipped": "Die Reparatur hat diese unverändert gelassen, weil sie sich in WSL befinden: {{paths}}",
+      "skippedOnWindows": "Die Reparatur hat diese unverändert gelassen. Sie liegen in WSL oder auf einem Laufwerk, das WSL unter einem anderen Pfad hatte: {{paths}}",
+      "doneExceptSome": "Einige Worktree-Links wurden repariert.",
+      "notRepairedUnreadable": "Diese konnten nicht repariert werden: {{list}}. Wenn Orca auf einen Ordner nicht zugreifen kann, verbinde sein Laufwerk oder prüfe seine Berechtigungen und wähle erneut „Reparieren“.",
+      "notRepaired": "Diese konnten nicht repariert werden: {{list}}.",
+      "otherHost": "Die Reparatur funktioniert nur für Projekte auf diesem Computer. Dieses Projekt ist mit einem anderen Host verbunden."
     },
     "title": "Projekte auf den {{distro}}-Host verschieben",
     "loading": "Projekte in {{distro}} werden geprüft…",
@@ -30548,6 +30559,7 @@
       "worktreeFolder": "Neue Arbeitsbereiche für dieses Projekt werden innerhalb von WSL angelegt. Wähle zuerst in den Einstellungen dieses Projekts einen Ordner auf einem Windows-Laufwerk.",
       "worktreeLinksUnreadable": "Orca konnte die Worktree-Einträge dieses Repositorys unter {{path}} nicht lesen, daher wurde es nicht konvertiert. Prüfe, ob der Ordner erreichbar ist, und versuche es dann erneut."
     },
+    "wslWorktreesOnWindows": "Git for Windows kann diese Arbeitsbereiche nicht lesen, weil WSL-Git sie verknüpft hat: {{paths}}. Wähle „Reparieren“, um sie auf Windows-Pfade umzustellen. Wenn du Git in WSL weiterhin verwendest, funktioniert es in denen auf demselben Laufwerk wie das Projekt, aber nicht in denen auf einem anderen Laufwerk. WSL-Git kann die Worktree-Einträge danach bereinigen.",
     "legacyDescription": "Orca führt Git für dieses Projekt unter Windows aus, außer Arbeitsbereichsbefehlen, die in {{distro}} laufen. Wähle ein Git für alles; Terminals und Agenten bleiben in {{distro}}.",
     "useWslGit": "WSL-Git verwenden"
   },
@@ -32536,6 +32548,7 @@
         "retry": "Erneut versuchen",
         "chooseAnother": "Anderen Computer wählen",
         "title": "{{distro}} wird als Host eingerichtet",
+        "subtitleDownloading": "Deine Windows-Dateien und andere Distributionen bleiben unberührt.",
         "subtitle": "Beim ersten Mal etwa eine Minute. Deine Windows-Dateien und andere Distributionen bleiben unberührt.",
         "cancel": "Abbrechen",
         "failedGeneric": "Orcas Server ist in der Distribution nicht gestartet. Die Details zeigen, was ihn gestoppt hat.",
