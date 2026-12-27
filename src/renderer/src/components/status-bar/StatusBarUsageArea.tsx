@@ -122,7 +122,7 @@ export function StatusBarUsageArea({
         data-usage-row=""
         className={cn(
           'flex shrink-0 items-center gap-3',
-          hasVisibleUsageMeters && controller.rightAlignUsageMeters && 'ml-auto'
+          !isEmptyUsageState && controller.rightAlignUsageMeters && 'ml-auto'
         )}
       >
         {isEmptyUsageState ? (
