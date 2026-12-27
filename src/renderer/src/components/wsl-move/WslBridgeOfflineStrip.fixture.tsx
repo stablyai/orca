@@ -8,6 +8,18 @@ import { WslBridgeOfflineWorkspaceStrip } from './WslBridgeOfflineWorkspaceStrip
 const DISTRO = 'Ubuntu'
 const PATH = `\\\\wsl.localhost\\${DISTRO}\\home\\me\\billing-service`
 
+const WSL_HOST: AppState['runtimeEnvironments'][number] = {
+  id: 'w',
+  name: DISTRO,
+  createdAt: 1,
+  updatedAt: 1,
+  lastUsedAt: null,
+  runtimeId: null,
+  endpoints: [],
+  preferredEndpointId: '',
+  orcadDeployment: { kind: 'wsl', distro: DISTRO, localPort: 1, remotePort: 1 }
+}
+
 const strip = ({
   width = 720,
   wsl1 = false,
@@ -18,6 +30,7 @@ const strip = ({
   runsWslGit = false,
   distro = DISTRO,
   serverFilesMissing = false,
+  hasHost = false,
   open = false
 }: {
   width?: number
@@ -29,6 +42,7 @@ const strip = ({
   runsWslGit?: boolean
   distro?: string
   serverFilesMissing?: boolean
+  hasHost?: boolean
   open?: boolean
 } = {}) => {
   const store: Partial<AppState> = {
@@ -36,6 +50,7 @@ const strip = ({
     wslBridgeOffline: true,
     wslHostsAcceptNewWork: true,
     wslHostStatuses: statuses,
+    ...(hasHost ? { runtimeEnvironments: [WSL_HOST] } : {}),
     ...(serverFilesMissing ? { wslHostServerFiles: 'missing' as const } : {}),
     settings: {
       ...getDefaultSettings('/home/me'),
@@ -72,6 +87,7 @@ const strip = ({
 export const move = strip()
 export const moveNarrow = strip({ width: 320 })
 export const wsl1 = strip({ wsl1: true })
+export const wsl1WithHost = strip({ wsl1: true, hasHost: true })
 const LONG = 'Ubuntu 24.04 company development image'
 export const wsl1LongNarrow = strip({
   wsl1: true,
@@ -101,6 +117,7 @@ export const driveProjectWorkspaceMoveNarrow = strip({
   path: 'C:\\src\\app',
   worktreePath: PATH,
   runsWslGit: true,
+  hasHost: true,
   width: 320
 })
 export const driveProjectWorkspaceWsl1 = strip({

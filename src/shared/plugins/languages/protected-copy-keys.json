@@ -1234,6 +1234,7 @@
     "bots.lark.setup.disconnectDescription",
     "bots.lark.setup.disconnectTitle",
     "bots.lark.setup.doneNote",
+    "bots.lark.setup.doneNoteTeammate",
     "bots.lark.setup.getNewCode",
     "bots.lark.setup.hostAwakeLocal",
     "bots.lark.setup.hostAwakeServer",
