@@ -124,7 +124,7 @@ export function BotItemQuickReplyOtherField({
         </span>
       ) : null}
       {/* Empty but hovered, it keeps its height, so Send can't move up under a click on the pill. */}
-      <div data-dictation-pill-slot="" className="min-h-10 basis-full empty:not-hover:hidden" />
+      <div data-dictation-pill-slot className="min-h-10 w-full min-w-0 empty:not-hover:hidden" />
     </div>
   )
 }
