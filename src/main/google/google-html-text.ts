@@ -137,7 +137,7 @@ function readTextRuns(html: string): TextRun[] {
     text += tagText
     if (tagText) {
       midLine = false
-      ownBreak = ownLine
+      ownBreak = ownLine || (ownBreak && tagText === '\0')
     }
   }
   const rest = html.slice(last)
