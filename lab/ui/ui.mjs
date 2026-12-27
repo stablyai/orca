@@ -3,7 +3,8 @@ import { app, api, until, must, sleep, log, hx, hosts, HOME, rpc } from './lib.m
 const p = () => app.page
 export const env = {}
 export const id = (h) => env[h]
-export async function clear() { for (let i = 0; i < 4; i++) { if (!(await p().locator('[role=dialog]:visible, [role=menu]:visible, [role=alertdialog]:visible').count())) break; await p().keyboard.press('Escape'); await sleep(300) } const back = p().getByRole('button', { name: 'Back to app' }); if (await back.isVisible().catch(() => false)) await back.click() }
+export async function cards() { for (const n of ['Got it', 'Skip']) { const b = p().getByRole('button', { name: n, exact: true }).first(); if (await b.isVisible().catch(() => false)) await b.click({ timeout: 2000 }).catch(() => {}) } }
+export async function clear() { for (let i = 0; i < 4; i++) { if (!(await p().locator('[role=dialog]:visible, [role=menu]:visible, [role=alertdialog]:visible').count())) break; await p().keyboard.press('Escape'); await sleep(300) } const back = p().getByRole('button', { name: 'Back to app' }); if (await back.isVisible().catch(() => false)) await back.click(); await cards() }
 export async function openSettings(search) {
   if (!(await p().locator('[data-settings-sidebar]').isVisible().catch(() => false))) {
     await p().getByRole('button', { name: /^(Settings|Account)$/ }).first().click()
