@@ -52,8 +52,8 @@ export type LaunchEnvironmentSettings = Pick<
 /** What the check reads from the runtime asking it. */
 type LaunchSettingsRuntime = { requireStore(): { getSettings(): LaunchEnvironmentSettings } }
 
-// Opening a chat asks twice in a row, and some CLIs take a second to say their version. Only this
-// pre-check reuses an answer: the launch reads the version again.
+// Opening a new chat asks twice in a row, and some CLIs take a second to say their version. Only that
+// pre-check reuses an answer: a Refresh and the launch itself read the version again.
 const READY_REUSE_MS = 2_000
 const recentReady = new BoundedMap<string, { checked: AgentCliVersionCheck; at: number }>({
   maxEntries: 16
@@ -64,7 +64,8 @@ export async function observeStructuredAgentLaunch(
   agent: string,
   cwd: () => Promise<string>,
   runtime: LaunchSettingsRuntime,
-  refreshShellOnMiss: boolean
+  refreshShellOnMiss: boolean,
+  reuseRecent = false
 ): Promise<AgentCliVersionCheck | null> {
   const check = structuredAgentRuntimeMetadata(agent)?.launchCheck
   if (!check) {
@@ -102,7 +103,7 @@ export async function observeStructuredAgentLaunch(
   const key = createHash('sha256')
     .update(JSON.stringify([agent, input]))
     .digest('hex')
-  const recent = recentReady.get(key)
+  const recent = reuseRecent ? recentReady.get(key) : undefined
   if (recent && performance.now() - recent.at < READY_REUSE_MS) {
     return recent.checked
   }
@@ -136,7 +137,8 @@ export async function structuredAgentLaunchAdmission(
   agent: string,
   cwd: () => Promise<string>,
   runtime: LaunchSettingsRuntime,
-  admitMissingCli: boolean
+  admitMissingCli: boolean,
+  reuseRecent = false
 ): Promise<{
   supported: boolean
   installation?: AgentCliInstallationProblem
@@ -147,7 +149,7 @@ export async function structuredAgentLaunchAdmission(
     return { supported: await structuredAgentHostAlternativeReady(agent, runtime) }
   }
   try {
-    const release = await observeStructuredAgentLaunch(agent, cwd, runtime, true)
+    const release = await observeStructuredAgentLaunch(agent, cwd, runtime, true, reuseRecent)
     if (release?.status === 'tooOld' && isTuiAgent(agent)) {
       const { version: installedVersion, minimumVersion } = release
       return { supported: false, installation: { agent, installedVersion, minimumVersion } }
@@ -251,7 +253,9 @@ export async function resolveHostStructuredAgentCreateSupport(input: {
         agent,
         input.workspacePath,
         runtime,
-        !input.requireInstalledChatProgram && !input.resumesConversation
+        !input.requireInstalledChatProgram && !input.resumesConversation,
+        // Its yes closes the working terminal, so it is read afresh.
+        !input.resumesConversation
       )
     : null
   const support = resolveStructuredAgentSessionCreateSupport({
