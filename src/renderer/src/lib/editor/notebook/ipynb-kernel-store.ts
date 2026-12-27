@@ -87,6 +87,9 @@ export const store = createStore<{
   sessions: Record<string, NotebookKernelSession & { binding: NotebookBinding }>
 }>(() => ({ environments: loadEnvironments(), sessions: {} }))
 
+/** Every session's binding by kernel, so a kernel frame finds its notebook without a scan. */
+const bindingsByKernel = new Map<string, NotebookBinding>()
+
 export function getSession(filePath: string): NotebookKernelSession {
   return store.getState().sessions[filePath] ?? IDLE_SESSION
 }
@@ -99,15 +102,18 @@ export function forEachReadySession(fn: (binding: NotebookBinding) => void): voi
   }
 }
 
+function createBinding(filePath: string): NotebookBinding {
+  const binding = { kernelId: createNonSecureContextUuid(), filePath }
+  bindingsByKernel.set(binding.kernelId, binding)
+  return binding
+}
+
 export function updateSession(
   filePath: string,
   update: (session: NotebookKernelSession) => Partial<NotebookKernelSession>
 ): void {
   store.setState(({ sessions }) => {
-    const session = sessions[filePath] ?? {
-      ...IDLE_SESSION,
-      binding: { kernelId: createNonSecureContextUuid(), filePath }
-    }
+    const session = sessions[filePath] ?? { ...IDLE_SESSION, binding: createBinding(filePath) }
     return { sessions: { ...sessions, [filePath]: { ...session, ...update(session) } } }
   })
 }
@@ -117,9 +123,15 @@ export function notebookBinding(filePath: string): NotebookBinding | undefined {
 }
 
 export function notebookPathOfKernel(kernelId: string): string | undefined {
-  return Object.values(store.getState().sessions).find(
-    ({ binding }) => binding.kernelId === kernelId
-  )?.binding.filePath
+  return bindingsByKernel.get(kernelId)?.filePath
+}
+
+export function removeSession({ kernelId, filePath }: NotebookBinding): void {
+  bindingsByKernel.delete(kernelId)
+  store.setState(({ sessions }) => {
+    const { [filePath]: _closed, ...rest } = sessions
+    return { sessions: rest }
+  })
 }
 
 /** Moves a renamed notebook's session and chosen Python to its new path. */

@@ -42,11 +42,12 @@ export function registerBackendWindowGraphIpcHandlers({
     { reloadToken: number; fence: RuntimeRendererReloadFence | null }
   >()
   let disposed = false
+  const graphPart = runtime.parts.graph
 
   const attachOnce = (windowId: number): void => {
     if (!windows.has(windowId)) {
       windows.set(windowId, 'attached')
-      runtime.attachWindow(windowId)
+      graphPart.attachWindow(windowId)
     }
   }
 
@@ -78,11 +79,11 @@ export function registerBackendWindowGraphIpcHandlers({
         return
       }
       if (ev.isMain) {
-        runtime.agentList.withhold()
+        runtime.parts.events.agentList.withhold()
       }
       const fence = runtime.graphAuthority.isHeadless
         ? null
-        : runtime.graphLifecycle.markRendererReloading(ev.windowId)
+        : graphPart.graphLifecycle.markRendererReloading(ev.windowId)
       activeReloadFences.set(ev.windowId, { reloadToken: ev.reloadToken, fence })
       return
     }
@@ -93,18 +94,18 @@ export function registerBackendWindowGraphIpcHandlers({
       }
       activeReloadFences.delete(ev.windowId)
       if (active.fence) {
-        runtime.graphLifecycle.markRendererReloadCancelled(ev.windowId, active.fence)
+        graphPart.graphLifecycle.markRendererReloadCancelled(ev.windowId, active.fence)
       }
       if (ev.isMain) {
-        runtime.agentList.restore()
+        runtime.parts.events.agentList.restore()
       }
       return
     }
     if (ev.op === 'rendererFailed') {
       activeReloadFences.delete(ev.windowId)
-      runtime.graphLifecycle.markGraphReloadFailed(ev.windowId, ev.reason)
+      graphPart.graphLifecycle.markGraphReloadFailed(ev.windowId, ev.reason)
       if (ev.isMain) {
-        runtime.agentList.set(null)
+        runtime.parts.events.agentList.set(null)
       }
       return
     }
@@ -112,9 +113,9 @@ export function registerBackendWindowGraphIpcHandlers({
     windows.set(ev.windowId, 'closed')
     senderDeltaEncoder.deleteWindow(ev.windowId)
     if (ev.isMain) {
-      runtime.agentList.set(null)
+      runtime.parts.events.agentList.set(null)
     }
-    runtime.graphLifecycle.markGraphUnavailable(ev.windowId)
+    graphPart.graphLifecycle.markGraphUnavailable(ev.windowId)
   }
 
   registrar.on('window:visibility', onVisibility)
@@ -138,9 +139,9 @@ export function registerBackendWindowGraphIpcHandlers({
       assertBrowserPageInventoryFrames(graph.mobileSessionTabs)
       runtime.graphAuthority.releaseEndedHeadlessPromotion()
       windows.set(windowId, 'attached')
-      runtime.attachWindow(windowId)
+      graphPart.attachWindow(windowId)
       const activeReload = activeReloadFences.get(windowId)
-      const result = await runtime.syncWindowGraph(windowId, graph)
+      const result = await graphPart.syncWindowGraph(windowId, graph)
       if (windows.get(windowId) === 'closed' || event.sender.isDestroyed()) {
         throw new Error('Runtime graph sender changed during publication')
       }
@@ -153,7 +154,7 @@ export function registerBackendWindowGraphIpcHandlers({
         graph.projectSectionCatalog &&
         publishMobileProjectSections(graph.projectSectionCatalog, windowId)
       ) {
-        runtime.notifyReposChangedForRemoteClients()
+        runtime.parts.events.notifyReposChangedForRemoteClients()
       }
       return senderDeltaEncoder.encodeReply(
         windowId,

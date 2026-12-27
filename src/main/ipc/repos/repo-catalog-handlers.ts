@@ -38,6 +38,8 @@ import {
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { forgetRemovedProjectWorkspaces } from '../../runtime/workspace-layout/remote-server-removed-project'
+import { notifyWatchedWorktreeCatalogChanged } from '../../workspaces/catalog/watched-worktree-catalog-notification'
+import { reposReadByOtherGit } from '../../workspaces/execution-host/project-runtime-change'
 import { trackProjectMembersUpdate } from '../../telemetry/multi-repo-project-telemetry'
 
 let stopRefreshingOnFocus: (() => void) | null = null
@@ -110,10 +112,14 @@ export function registerRepoCatalogHandlers(
     const project = store.getProjects().find((entry) => entry.id === args.projectId)
     assertWslMoveReposWritable(store, project?.sourceRepoIds ?? [])
     const finishMembersTelemetry = trackProjectMembersUpdate(project)
+    const runtimeBefore = project?.localWindowsRuntimePreference
     const updated = store.updateProject(args.projectId, args.updates)
     if (updated) {
       finishMembersTelemetry(updated)
       notifyReposChanged(mainWindow)
+      for (const repoId of reposReadByOtherGit(runtimeBefore, updated)) {
+        notifyWatchedWorktreeCatalogChanged(mainWindow, repoId)
+      }
     }
     return updated
   })

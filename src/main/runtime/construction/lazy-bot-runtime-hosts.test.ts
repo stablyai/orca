@@ -30,7 +30,7 @@ async function coldRuntime() {
   const quit = await import('../../host/host-shutdown-state')
   const runtime = new OrcaRuntimeService(null)
   const db = new OrchestrationDb(':memory:')
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   onTestFinished(() => {
     runtime.botChatTreeIndex?.dispose()
     runtime.stopOrchestrationFederationRelay()

@@ -7,6 +7,7 @@ import type {
   RunApprovedWorktreeSetupArgs,
   RunApprovedWorktreeSetupResult
 } from '../../../../shared/worktree/create-types'
+import type { WorkspaceCreationsPart } from '../../../runtime/workspaces/creation/workspace-creations-part'
 import { runApprovedCreatedWorktreeSetup } from '../../../runtime/workspaces/creation/created-worktree-approved-setup'
 import {
   addWorktreeCreatePhaseAttributes,
@@ -52,17 +53,15 @@ type WorktreeCreateHost = {
 }
 
 export async function finalizeCreatedWorktreeOwnership(
-  runtime: Pick<
-    WorktreeIpcContext['runtime'],
-    'noteWorkspaceCreated' | 'resolveWorkspaceIdentity' | 'windowOwnership'
-  >,
+  runtime: Pick<WorktreeIpcContext['runtime'], 'resolveWorkspaceIdentity' | 'windowOwnership'>,
+  workspaceCreation: Pick<WorkspaceCreationsPart, 'noteWorkspaceCreated'>,
   host: Pick<WorktreeCreateHost, 'resolveSenderWindow' | 'ownerOf' | 'sendToSenderWindow'>,
   sender: Electron.WebContents,
   repoId: string,
   worktree: CreateWorktreeResult['worktree'],
   hostId: ReturnType<typeof getRepoExecutionHostId>
 ): Promise<string> {
-  await runtime.noteWorkspaceCreated?.(
+  await workspaceCreation.noteWorkspaceCreated(
     worktree.hostId === hostId ? worktree : { ...worktree, hostId }
   )
   runtime.windowOwnership.reconcileNewProjectWorkspacesIfDirty()
@@ -189,6 +188,7 @@ export function registerWorktreeCreateHandlers(
           const createdHostId = result.worktree.hostId ?? getRepoExecutionHostId(repo)
           const ownerWindowKey = await finalizeCreatedWorktreeOwnership(
             runtime,
+            runtime.parts.workspaceCreation,
             host,
             event.sender,
             repo.id,
@@ -211,9 +211,13 @@ export function registerWorktreeCreateHandlers(
     'worktrees:runApprovedSetup',
     (_event, args: RunApprovedWorktreeSetupArgs): Promise<RunApprovedWorktreeSetupResult> =>
       // A click on the trust prompt is the user's act, so it may start the repo's WSL distro.
-      runApprovedCreatedWorktreeSetup(runtime, `id:${args.worktreeId}`, args.approvedSetupHash, {
-        wslUserAct: true
-      })
+      runApprovedCreatedWorktreeSetup(
+        runtime,
+        runtime.parts.workspaceCreation,
+        `id:${args.worktreeId}`,
+        args.approvedSetupHash,
+        { wslUserAct: true }
+      )
   )
 
   ipc.handle(
@@ -261,6 +265,7 @@ export function registerWorktreeCreateHandlers(
         const adoptedHostId = result.worktree.hostId ?? getRepoExecutionHostId(repo)
         const ownerWindowKey = await finalizeCreatedWorktreeOwnership(
           runtime,
+          runtime.parts.workspaceCreation,
           host,
           event.sender,
           repo.id,

@@ -1,5 +1,5 @@
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { installTerminalViewAttributesIpc } from './terminal-view-attributes-ipc'
 import { installPtyDeliveryAckIpc } from './delivery-ack-ipc'
@@ -247,7 +247,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     tryGetProviderForPty(args.id)
       ?.clearBuffer(args.id)
       .catch(() => {})
-    runtime?.clearHeadlessTerminalBuffer(args.id).catch(() => {})
+    runtime?.parts.screens.clearHeadlessTerminalBuffer(args.id).catch(() => {})
   })
 
   ipcMain.removeAllListeners('pty:resetInputModes')
@@ -264,6 +264,6 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     tryGetProviderForPty(args.id)
       ?.resetInputModes(args.id)
       .catch(() => {})
-    runtime?.resetHeadlessTerminalInputModes(args.id).catch(() => {})
+    runtime?.parts.screens.resetHeadlessTerminalInputModes(args.id).catch(() => {})
   })
 }
