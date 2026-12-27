@@ -1,3 +1,4 @@
+import type { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import {
   guardWslUncPathAccess,
   wslDistroForPath,
@@ -50,6 +51,8 @@ export type RuntimeGitTarget = {
 export type RuntimeGitCommandHost = {
   resolveRuntimeGitTarget(selector: string): Promise<RuntimeGitTarget>
   getFolderDiffCatalog?(): FolderDiffCatalog
+  /** Shares the create's fetch queue and freshness. */
+  getRemoteFetches?(): RuntimeRemoteFetchController
   getRuntimeSettings(): SourceControlAiSettingsInput &
     Partial<Pick<GlobalSettings, 'agentDefaultEnv' | 'httpProxyUrl'>>
   getCommitMessageAgentEnvironment?(): CommitMessageAgentEnvironmentResolvers | undefined

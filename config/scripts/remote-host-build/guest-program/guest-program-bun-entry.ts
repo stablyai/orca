@@ -1,9 +1,12 @@
-import { writeSync } from 'node:fs'
+import { symlinkSync, writeSync } from 'node:fs'
 import process from 'node:process'
 import { isMainThread } from 'node:worker_threads'
 import { superviseProvider } from '../../../../src/main/provider-process/provider-supervisor-entry'
 import {
   GUEST_HELPER_NAMES,
+  GUEST_RUN_BEGAN_SUFFIX,
+  GUEST_RUN_CLAIM_ENV,
+  GUEST_RUN_REFUSED_EXIT_CODE,
   GUEST_TASK_NAMES,
   GUEST_TASK_RUNNING,
   guestHelpersIdentity,
@@ -26,11 +29,29 @@ const HELPERS: Record<GuestHelperName, () => Promise<unknown>> = {
   'opencode-reader-check': () =>
     import('../../../../src/main/ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-guest-check'),
   'opencode-sqlite-reader': () =>
-    import('../../../../src/main/ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-process-entry')
+    import('../../../../src/main/ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-process-entry'),
+  'codex-history': () =>
+    import('../../../../src/main/codex/history/shared-store/codex-account-history-wsl-entry'),
+  'claude-profile': () =>
+    import('../../../../src/main/claude-accounts/profiles/wsl/claude-profile-wsl-entry')
 }
 
 excludeReservedMemoryFromCoreDumps()
 enableZodJitlessForBunAot()
+
+/** Tells the host, whose pipe may be gone, that this run may have changed something. */
+function markRunBegan(): void {
+  const claim = process.env[GUEST_RUN_CLAIM_ENV]
+  delete process.env[GUEST_RUN_CLAIM_ENV]
+  if (!claim) {
+    return
+  }
+  try {
+    symlinkSync('1', `${claim}${GUEST_RUN_BEGAN_SUFFIX}`)
+  } catch {
+    process.exit(GUEST_RUN_REFUSED_EXIT_CODE)
+  }
+}
 
 async function runHelper(): Promise<void> {
   // The database reader is the only helper that starts this program as a worker.
@@ -58,6 +79,7 @@ async function runHelper(): Promise<void> {
   delete process.env.BUN_BE_BUN
   process.argv.splice(2, 1)
   if (GUEST_TASK_NAMES.some((task) => task === name)) {
+    markRunBegan()
     writeSync(1, `${GUEST_TASK_RUNNING}\n`)
   }
   await HELPERS[name]()

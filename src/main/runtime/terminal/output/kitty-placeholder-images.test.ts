@@ -46,6 +46,17 @@ describe('KittyPlaceholderImages', () => {
     ])
   })
 
+  it('does not replay an upload interrupted by a delete when the last chunk arrives', async () => {
+    const { images, print } = createTerminal()
+    await print(
+      'a=T,U=1,i=9,f=24,s=1,v=1;AAD/',
+      'a=T,U=1,i=7,f=24,s=2,v=1,m=1;/wAA',
+      'a=d,d=i,i=7',
+      'm=0;AP8A'
+    )
+    expect(restoredIds(images)).toEqual(['9'])
+  })
+
   it('follows deletes, replacements and terminal resets', async () => {
     const { images, print, write } = createTerminal()
     const show = (id: number, payload: string) => `a=T,U=1,i=${id};${payload}`

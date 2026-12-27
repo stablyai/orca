@@ -104,7 +104,7 @@ export function registerBackendCatalogIpcHandlers(options: {
     void hostSend(null, channel, args)
     return hasLiveDesktopRenderer() ? 1 : 0
   })
-  runtime.workspaceChanges.setDesktopSink({
+  runtime.parts.events.workspaceChanges.setDesktopSink({
     reposChanged: () => void hostSend(null, 'repos:changed', []),
     worktreesChanged(repoId, renamed, opts) {
       if (opts?.invalidateGitScans !== false) {
@@ -118,7 +118,10 @@ export function registerBackendCatalogIpcHandlers(options: {
     codexHistorySizeChanged: () =>
       void hostSend(null, 'workspaceCleanup:codexHistorySizeChanged', [])
   })
-  setWorktreeCatalogRemoteClientNotifier(runtime)
+  setWorktreeCatalogRemoteClientNotifier({
+    workspaceChanges: runtime.parts.events.workspaceChanges,
+    projects: runtime.parts.projects
+  })
   const stopSparse = registerSparseCheckoutCacheInvalidation(null, store)
   registerWorktreeIpc(
     {
@@ -183,7 +186,7 @@ export function registerBackendCatalogIpcHandlers(options: {
     setWslStoppedWorktreeRescanNotifier(null)
     installFirstWorkAttemptNotifier(() => {})
     setWorktreeCatalogRemoteClientNotifier(null)
-    runtime.workspaceChanges.setDesktopSink(null)
+    runtime.parts.events.workspaceChanges.setDesktopSink(null)
     setFullWindowBroadcaster(null)
     setFullWindowLiveChecker(null)
     setFullWindowVisibilityChecker(null)
@@ -228,16 +231,15 @@ export function registerCatalogHandlers(
 ): void {
   registerRepoCatalogHandlers(mainWindow, store, runtime, registrar)
   registerProjectWorkspaceHandlers(mainWindow, store, registrar)
+  const { repositories } = runtime.parts.projects
   const metadata = {
-    enqueueRepositoryMetadata: (
-      repos: Parameters<typeof runtime.repositories.forkBackfill.enqueue>[0]
-    ) => void runtime.repositories.forkBackfill.enqueue(repos),
-    resolveRepositoryMetadata: (
-      repo: Parameters<typeof runtime.repositories.forkBackfill.resolve>[0]
-    ) => runtime.repositories.forkBackfill.resolve(repo),
+    enqueueRepositoryMetadata: (repos: Parameters<typeof repositories.forkBackfill.enqueue>[0]) =>
+      void repositories.forkBackfill.enqueue(repos),
+    resolveRepositoryMetadata: (repo: Parameters<typeof repositories.forkBackfill.resolve>[0]) =>
+      repositories.forkBackfill.resolve(repo),
     proveOriginIsNotFork: (
-      ...args: Parameters<typeof runtime.repositories.forkBackfill.proveOriginIsNotFork>
-    ) => runtime.repositories.forkBackfill.proveOriginIsNotFork(...args)
+      ...args: Parameters<typeof repositories.forkBackfill.proveOriginIsNotFork>
+    ) => repositories.forkBackfill.proveOriginIsNotFork(...args)
   }
   registerProjectGroupHandlers(mainWindow, store, runtime, registrar)
   registerFolderWorkspaceHandlers(mainWindow, store, runtime, registrar)
