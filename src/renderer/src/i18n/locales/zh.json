@@ -27757,6 +27757,7 @@
         "cliFailed": "{{label}} CLI 命令执行失败，退出码为 {{exitCode}}",
         "cliFailedWithDetail": "{{label}} CLI 命令执行失败，退出码为 {{exitCode}}：{{detail}}",
         "agentReportedError": "{{label}} 报告了错误",
+        "agentAnswerLost": "{{label}} 可能已收到请求，但其回答未送达。你可以重试。",
         "emptyCommitMessage": "{{label}} 返回了空消息",
         "emptyCommitMessageWithDetail": "{{label}} 返回了空消息。CLI 输出：{{detail}}",
         "emptyPullRequestDetails": "{{label}} 返回了空的详细信息",

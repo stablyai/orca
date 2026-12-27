@@ -1,17 +1,19 @@
-import { symlinkSync, writeSync } from 'node:fs'
+import { writeSync } from 'node:fs'
 import process from 'node:process'
 import { isMainThread } from 'node:worker_threads'
 import { superviseProvider } from '../../../../src/main/provider-process/provider-supervisor-entry'
 import {
   GUEST_HELPER_NAMES,
-  GUEST_RUN_BEGAN_SUFFIX,
-  GUEST_RUN_CLAIM_ENV,
   GUEST_RUN_REFUSED_EXIT_CODE,
   GUEST_TASK_NAMES,
   GUEST_TASK_RUNNING,
   guestHelpersIdentity,
   type GuestHelperName
 } from '../../../../src/shared/runtime/guest-program'
+import {
+  markGuestRunBegan,
+  takeGuestRunClaim
+} from '../../../../src/shared/runtime/guest-run-claim'
 import { collectGuestReaderByGrowth } from '../../../../src/main/ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-guest-collection'
 import { PROVIDER_SUPERVISOR_ENTRY } from '../../../../src/shared/runtime/orcad-internal-child'
 import { enableZodJitlessForBunAot } from '../../../../src/shared/schema/lazy-zod-schema'
@@ -39,20 +41,6 @@ const HELPERS: Record<GuestHelperName, () => Promise<unknown>> = {
 excludeReservedMemoryFromCoreDumps()
 enableZodJitlessForBunAot()
 
-/** Tells the host, whose pipe may be gone, that this run may have changed something. */
-function markRunBegan(): void {
-  const claim = process.env[GUEST_RUN_CLAIM_ENV]
-  delete process.env[GUEST_RUN_CLAIM_ENV]
-  if (!claim) {
-    return
-  }
-  try {
-    symlinkSync('1', `${claim}${GUEST_RUN_BEGAN_SUFFIX}`)
-  } catch {
-    process.exit(GUEST_RUN_REFUSED_EXIT_CODE)
-  }
-}
-
 async function runHelper(): Promise<void> {
   // The database reader is the only helper that starts this program as a worker.
   if (!isMainThread) {
@@ -79,7 +67,11 @@ async function runHelper(): Promise<void> {
   delete process.env.BUN_BE_BUN
   process.argv.splice(2, 1)
   if (GUEST_TASK_NAMES.some((task) => task === name)) {
-    markRunBegan()
+    takeGuestRunClaim()
+    // A text marks it itself, right before its prompt.
+    if (name !== 'opencode-text-task' && !(await markGuestRunBegan())) {
+      process.exit(GUEST_RUN_REFUSED_EXIT_CODE)
+    }
     writeSync(1, `${GUEST_TASK_RUNNING}\n`)
   }
   await HELPERS[name]()

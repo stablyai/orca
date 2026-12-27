@@ -4116,6 +4116,7 @@
     "textGeneration": {
       "errors": {
         "agentAccountPrepareFailed": "Failed to prepare the selected agent account for commit message generation.",
+        "agentAnswerLost": "{{label}} may have received the request, but its answer did not arrive. You can try again.",
         "agentBinaryNotFound": "{{binary}} not found on PATH. Install {{label}} to use AI commit messages.",
         "agentCannotGenerateBranchName": "Agent \"{{agent}}\" does not support Source Control AI branch names. Supported agents: {{agents}}, or Custom command.",
         "agentCannotGenerateChatName": "Agent \"{{agent}}\" does not support chat names. Supported agents: {{agents}}, or Custom command.",

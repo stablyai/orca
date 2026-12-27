@@ -6038,6 +6038,7 @@
       "cliFailed": "El comando CLI de {{label}} falló con el código {{exitCode}}.",
       "cliFailedWithDetail": "El comando CLI de {{label}} falló con el código {{exitCode}}: {{detail}}",
       "agentReportedError": "{{label}} informó de un error.",
+      "agentAnswerLost": "Es posible que {{label}} haya recibido la solicitud, pero su respuesta no llegó. Puedes intentarlo de nuevo.",
       "emptyCommitMessage": "{{label}} devolvió un mensaje vacío.",
       "emptyCommitMessageWithDetail": "{{label}} devolvió un mensaje vacío. Salida de la CLI: {{detail}}",
       "emptyPullRequestDetails": "{{label}} no devolvió detalles.",

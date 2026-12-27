@@ -21,6 +21,7 @@ export type OpenCodeTextTaskSession = {
   exclusiveServer?: boolean
   operation?: TextGenerationOperation
   shouldExecute?: () => boolean
+  beforePrompt?: () => Promise<void>
   sessionId?: string
   continue?: boolean
   fork?: boolean
@@ -80,6 +81,13 @@ export async function runOpenCodeTextTaskSession(input: OpenCodeTextTaskSession)
     input.signal.throwIfAborted()
     if (input.shouldExecute?.() === false) {
       throw new Error('OpenCode naming task was superseded')
+    }
+  }
+  const readyToPrompt = async () => {
+    checkCurrent()
+    if (input.beforePrompt) {
+      await input.beforePrompt()
+      checkCurrent()
     }
   }
   const messageID = nextMessageID()
@@ -209,7 +217,7 @@ export async function runOpenCodeTextTaskSession(input: OpenCodeTextTaskSession)
           activeSignal
         )
       }
-      checkCurrent()
+      await readyToPrompt()
       submitted = true
       admission = request(
         'POST',
@@ -225,7 +233,7 @@ export async function runOpenCodeTextTaskSession(input: OpenCodeTextTaskSession)
       await waitForPromiseWithSignal(admission, activeSignal)
       text = await waitForPromiseWithSignal(events.completion, activeSignal)
     } else {
-      checkCurrent()
+      await readyToPrompt()
       const result = reply.parse(
         await request(
           'POST',

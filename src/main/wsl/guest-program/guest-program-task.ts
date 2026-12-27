@@ -2,7 +2,7 @@
 import {
   GUEST_READER_NAME,
   GUEST_TASK_RUNNING,
-  isGuestHistoryTask,
+  isGuestClaimedTask,
   type GuestTaskName
 } from '#shared/runtime/guest-program'
 import { guestHelpersSelection } from '../../bun-runtime/linux-server-selection'
@@ -11,7 +11,7 @@ import {
   removeUnwantedGuestHelpers,
   type GuestHelpersFile
 } from './guest-program-delivery'
-import { createGuestHistoryRun, type GuestRunOutcome } from './guest-program-history-runs'
+import { createGuestClaimedRun, type GuestRunOutcome } from './guest-program-history-runs'
 import type { GuestHelpersHost } from './guest-program-host'
 import {
   hasGuestHelpers,
@@ -123,7 +123,7 @@ function createAttempt(options: {
 }): GuestTaskAttempt {
   const { host, task, file, failedKey, stop } = options
   const startedAt = performance.now()
-  const historyRun = isGuestHistoryTask(task) ? createGuestHistoryRun(host, file, task) : null
+  const claimedRun = isGuestClaimedTask(task) ? createGuestClaimedRun(host, file, task) : null
   let prelude = ''
   let pid: number | null = null
   let isRunning = false
@@ -164,8 +164,8 @@ function createAttempt(options: {
       duration_ms: Math.round(performance.now() - startedAt)
     })
 
-  /** Output can be lost with wsl.exe, so only the claim says what a failed history run did. */
-  const endFailedHistoryRun = async (
+  /** Output can be lost with wsl.exe, so only the claim says what a failed run did. */
+  const endFailedClaimedRun = async (
     settle: (code: number | null) => Promise<GuestRunOutcome>,
     code: number | null
   ): Promise<GuestRunOutcome> => {
@@ -187,7 +187,7 @@ function createAttempt(options: {
   }
 
   return {
-    script: historyRun?.script ?? guestTaskScript({ homeDir: host.homeDir, file, task }),
+    script: claimedRun?.script ?? guestTaskScript({ homeDir: host.homeDir, file, task }),
     read: (chunk) => {
       if (isRunning) {
         return
@@ -211,8 +211,8 @@ function createAttempt(options: {
     },
     end: async ({ code, ok }) => {
       clearTimeout(timer)
-      if (historyRun && !(ok && isRunning)) {
-        return endFailedHistoryRun(historyRun.settle, code)
+      if (claimedRun && !(ok && isRunning)) {
+        return endFailedClaimedRun(claimedRun.settle, code)
       }
       if (pid === null) {
         if (code === GUEST_HELPERS_ABSENT_EXIT_CODE) {

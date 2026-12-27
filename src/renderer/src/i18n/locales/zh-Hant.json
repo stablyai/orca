@@ -27763,6 +27763,7 @@
         "cliFailed": "{{label}} CLI 命令執行失敗，結束代碼為 {{exitCode}}。",
         "cliFailedWithDetail": "{{label}} CLI 命令執行失敗，結束代碼為 {{exitCode}}：{{detail}}",
         "agentReportedError": "{{label}} 回報錯誤。",
+        "agentAnswerLost": "{{label}} 可能已收到請求，但其回應未送達。你可以再試一次。",
         "emptyCommitMessage": "{{label}} 傳回空白訊息。",
         "emptyCommitMessageWithDetail": "{{label}} 傳回空白訊息。CLI 輸出：{{detail}}",
         "emptyPullRequestDetails": "{{label}} 傳回的詳細資料為空白。",

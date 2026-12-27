@@ -4,7 +4,10 @@ import { cleanAgentAnswer } from '../../text-generation/failures/source-control-
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
 import { OpenCodeTextTaskError, runOwnedOpenCodeTextTask } from './opencode-owned-text-task'
-import { runOpenCodeWslTextTask } from './wsl/opencode-wsl-text-task'
+import {
+  OpenCodeTextTaskAnswerLostError,
+  runOpenCodeWslTextTask
+} from './wsl/opencode-wsl-text-task'
 import { killSourceControlAgentProcess } from '../../text-generation/execution/source-control-agent-termination'
 import {
   clearLocalGenerationCancelToken,
@@ -103,9 +106,11 @@ export async function runOpenCodeTextTask(input: {
             seconds: totalTimeoutMs / 1000
           })
         : textGenerationFailure(
-            error instanceof OpenCodeTextTaskError && error.stage === 'session'
-              ? 'agentReportedError'
-              : 'agentCouldNotStart',
+            error instanceof OpenCodeTextTaskAnswerLostError
+              ? 'agentAnswerLost'
+              : error instanceof OpenCodeTextTaskError && error.stage === 'session'
+                ? 'agentReportedError'
+                : 'agentCouldNotStart',
             { label: input.plan.label }
           ))
     }

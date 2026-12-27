@@ -27718,6 +27718,7 @@
         "cliFailed": "Der CLI-Befehl von {{label}} ist mit Code {{exitCode}} fehlgeschlagen.",
         "cliFailedWithDetail": "Der CLI-Befehl von {{label}} ist mit Code {{exitCode}} fehlgeschlagen: {{detail}}",
         "agentReportedError": "{{label}} hat einen Fehler gemeldet.",
+        "agentAnswerLost": "{{label}} hat die Anfrage möglicherweise erhalten, aber die Antwort ist nicht angekommen. Du kannst es erneut versuchen.",
         "emptyCommitMessage": "{{label}} hat eine leere Nachricht zurückgegeben.",
         "emptyCommitMessageWithDetail": "{{label}} hat eine leere Nachricht zurückgegeben. CLI-Ausgabe: {{detail}}",
         "emptyPullRequestDetails": "{{label}} hat leere Details zurückgegeben.",

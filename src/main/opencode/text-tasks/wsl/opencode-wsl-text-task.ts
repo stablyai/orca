@@ -9,6 +9,7 @@ import { relayBundleCandidates } from '../../../wsl/execution/relay-bundle-paths
 import { ensureWslPinnedRuntime } from '../../../wsl/execution/wsl-pinned-runtime'
 import { startGuestTask, type GuestTaskLaunch } from '../../../wsl/guest-program/guest-program-task'
 import { wslGuestHelpersHost } from '../../../wsl/guest-program/wsl-guest-program-host'
+import { outsideWslUserAct } from '../../../wsl/discovery/wsl-user-act-scope'
 import { runWslProcess, type WslSpec } from '../../../wsl/execution/wsl-runner'
 import { describeWslProcessFailure } from '../../../wsl/execution/wsl-process-failure'
 import { resolveWslGuestPaths } from '../../../wsl/filesystem/wsl-guest-drive-path'
@@ -47,6 +48,9 @@ export type OpenCodeWslTextTask = {
   /** Guest-side deadline backstop for when this process cannot cancel it. */
   timeoutMs: number
 }
+
+/** The model may have the request, so only the user may ask again. */
+export class OpenCodeTextTaskAnswerLostError extends Error {}
 
 export type OpenCodeWslGuestRuntime = { node: string; helper: string }
 
@@ -181,10 +185,18 @@ export async function runOpenCodeWslTextTask(
   return taskText(run, signal)
 }
 
-const startTextTask = (distro: string): Promise<GuestTaskLaunch> | null =>
-  startGuestTask(wslGuestHelpersHost(distro), 'opencode-text-task')
+function startTextTask(distro: string): Promise<GuestTaskLaunch> | null {
+  const host = wslGuestHelpersHost(distro)
+  // The click may start the distro for the text, not for a later check after the user stopped it.
+  const mayRun = (): Promise<boolean> => outsideWslUserAct(host.mayRun)
+  return startGuestTask({ ...host, mayRun }, 'opencode-text-task')
+}
 
-type GuestTextTaskRun = { result: OpenCodeWslTextTaskResult | undefined; code: number | null }
+type GuestTextTaskRun = {
+  result: OpenCodeWslTextTaskResult | undefined
+  code: number | null
+  mayHaveSent?: boolean
+}
 
 function isBlameless({ result }: GuestTextTaskRun, signal: AbortSignal): boolean {
   return result?.ok === true || signal.aborted
@@ -211,20 +223,27 @@ async function runOnGuestHelpers(
   )
   const outcome = await attempt.end({ code: run.code, ok: isBlameless(run, input.signal) })
   if (outcome !== 'untouched' || run.result) {
-    return run
+    return { ...run, mayHaveSent: outcome !== 'untouched' }
   }
   input.signal.throwIfAborted()
   return null
 }
 
-function taskText({ result }: GuestTextTaskRun, signal: AbortSignal): string {
+function taskText({ result, code, mayHaveSent }: GuestTextTaskRun, signal: AbortSignal): string {
   if (result?.ok) {
     return result.text
   }
   if (signal.aborted) {
     throw signal.reason
   }
-  throw new OpenCodeTextTaskError(result && result.stage !== 'aborted' ? result.stage : 'startup')
+  if (result && result.stage !== 'aborted') {
+    throw new OpenCodeTextTaskError(result.stage)
+  }
+  // A helper that exits 0 ran to its end.
+  if (mayHaveSent || code === 0) {
+    throw new OpenCodeTextTaskAnswerLostError()
+  }
+  throw new OpenCodeTextTaskError('startup')
 }
 
 async function runGuestTextTask(
