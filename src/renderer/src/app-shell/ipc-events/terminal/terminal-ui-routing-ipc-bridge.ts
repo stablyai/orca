@@ -38,10 +38,16 @@ import {
 } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
 
 /** A launched chat's listing can trail its focus request; follow it then, unless the user picked a tab meanwhile. */
-function focusChatWhenListed(worktreeId: string, hostTabId: string): void {
+function focusChatWhenListed(worktreeId: string, hostTabId: string, keepFolds?: boolean): void {
   // A just-created worktree is not known yet; its own activation reveals it.
   if (useAppStore.getState().getKnownWorktreeById(worktreeId)) {
-    revealWorkspaceSurface(useAppStore.getState(), worktreeId)
+    revealWorkspaceSurface(
+      useAppStore.getState(),
+      worktreeId,
+      undefined,
+      undefined,
+      keepFolds ? { keepFolds: true } : undefined
+    )
   }
   // Read after the reveal, which can change the workspace's visible tab.
   const store = useAppStore.getState()
@@ -214,11 +220,18 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
         leafId,
         ackPaneKeyOnSuccess,
         flashFocusedPane,
-        scrollToBottomIfOutputSinceLastView
+        scrollToBottomIfOutputSinceLastView,
+        keepFolds
       }) => {
         const store = useAppStore.getState()
         endSidebarListKeyboardNavigation()
-        revealWorkspaceSurface(store, worktreeId)
+        revealWorkspaceSurface(
+          store,
+          worktreeId,
+          undefined,
+          undefined,
+          keepFolds ? { keepFolds: true } : undefined
+        )
         store.setActiveTab(tabId)
         if (ackPaneKeyOnSuccess || flashFocusedPane || scrollToBottomIfOutputSinceLastView) {
           activateTabAndFocusPane(tabId, leafId ?? null, {
@@ -237,7 +250,7 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
 
   unsubs.push(
     window.api.ui.onFocusEditorTab((request) => {
-      const { tabId, worktreeId, paneKey, userInitiated, inPlace } = request
+      const { tabId, worktreeId, paneKey, userInitiated, inPlace, keepFolds } = request
       const localTabId = resolveWindowTabIdForHostTab(worktreeId, tabId)
       const store = useAppStore.getState()
       const tab = paneKey
@@ -275,20 +288,21 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
           .catch(() => {})
         return
       }
+      const revealOptions = keepFolds ? { keepFolds: true } : undefined
       if (!tab) {
         if (userInitiated && isStructuredAgentSessionHostTabId(tabId)) {
-          focusChatWhenListed(worktreeId, tabId)
+          focusChatWhenListed(worktreeId, tabId, keepFolds)
           return
         }
         if (browserTarget) {
           // Why: older/mobile fallback snapshots identify browser tabs by workspace id when no unified tab wrapper exists.
-          revealWorkspaceSurface(store, worktreeId)
+          revealWorkspaceSurface(store, worktreeId, undefined, undefined, revealOptions)
           store.setActiveBrowserTab(browserTarget.workspaceId)
           store.setActiveTabType('browser', worktreeId)
         }
         return
       }
-      revealWorkspaceSurface(store, worktreeId)
+      revealWorkspaceSurface(store, worktreeId, undefined, undefined, revealOptions)
       store.focusGroup(worktreeId, tab.groupId)
       store.activateTab(tab.id)
       if (tab.contentType === 'agent-session') {

@@ -44,6 +44,7 @@ export {
 export const MAX_REVEAL_RETRIES = 8
 
 export type PendingSidebarRevealArgs = {
+  visible?: boolean
   occurrencePlan: SidebarOccurrencePlan
   pendingRevealWorktree: PendingSidebarWorktreeReveal | null
   pendingRevealSidebarRow: PendingSidebarRowReveal | null

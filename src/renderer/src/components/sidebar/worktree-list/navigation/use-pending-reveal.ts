@@ -14,6 +14,7 @@ import {
   revealMountedSidebarRowElement,
   revealMountedWorktreeElement
 } from './mounted-row-reveal'
+import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { unfoldProjectsSectionForReveal } from './reveal-ancestors'
 import {
   expandGroupsForWorktreeReveal,
@@ -104,6 +105,17 @@ export function usePendingSidebarReveal(
     const current = argsRef.current
     if ('worktreeId' in request) {
       const { worktreeId, executionHostId } = request
+      // Folded Projects stays hidden under keepFolds; drop Projects-only reveals instead of leaving them queued until later unfold.
+      if (
+        request.keepFolds &&
+        current.visible === false &&
+        current.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
+      ) {
+        if (!isPendingBotsReveal(request)) {
+          clearPendingRevealWorktreeId(request)
+        }
+        return
+      }
       supersedeVirtualizedScrollAnchorRestore(current.scrollRef.current)
       if (
         !request.rowKey &&
@@ -162,6 +174,14 @@ export function usePendingSidebarReveal(
         return
       }
       const { keepFolds } = pendingRevealWorktree
+      if (
+        keepFolds &&
+        live.visible === false &&
+        live.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
+      ) {
+        finish(isPendingBotsReveal(pendingRevealWorktree))
+        return
+      }
       if (keepFolds && outcome === 'keep-pending' && !retry()) {
         finish(isPendingBotsReveal(pendingRevealWorktree))
       }

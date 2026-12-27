@@ -96,6 +96,7 @@ export async function openNotificationClickRoute(
   // Route by the tab without revealing it: a tab moved to its own window is drawn there, and afterSelect focuses the notified leaf.
   await selectWorkspace(workspaceIdentity ?? workspaceIdentityFor(worktreeId), {
     focus: true,
+    keepFolds: true,
     ...(repoId !== null ? { repoId } : {}),
     ...(paneTarget ? { ownerTabId: paneTarget.tabId } : {}),
     afterSelect: (win) => {
@@ -103,12 +104,14 @@ export async function openNotificationClickRoute(
       if (!paneTarget) {
         return
       }
+      // Preserve collapsed sidebar sections (e.g. folded Projects/Bots), matching selectWorkspace.
       if (isChat) {
         win.webContents.send('ui:focusEditorTab', {
           tabId: paneTarget.tabId,
           worktreeId,
           paneKey,
-          userInitiated: true
+          userInitiated: true,
+          keepFolds: true
         })
         return
       }
@@ -119,7 +122,8 @@ export async function openNotificationClickRoute(
         leafId: paneTarget.leafId,
         ackPaneKeyOnSuccess: paneKey,
         flashFocusedPane: true,
-        scrollToBottomIfOutputSinceLastView: true
+        scrollToBottomIfOutputSinceLastView: true,
+        keepFolds: true
       })
     }
   })

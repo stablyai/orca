@@ -259,6 +259,8 @@ export type UiCommandEventApi = {
       ackPaneKeyOnSuccess?: string
       flashFocusedPane?: boolean
       scrollToBottomIfOutputSinceLastView?: boolean
+      /** Preserve collapsed sidebar sections/groups instead of unfolding them for the reveal. */
+      keepFolds?: boolean
     }) => void
   ) => () => void
   onFocusEditorTab: (
@@ -272,6 +274,8 @@ export type UiCommandEventApi = {
       inPlace?: boolean
       /** This group member's chat opens as its room, even when it has a tab. */
       roomMemberSessionId?: string
+      /** Preserve collapsed sidebar sections/groups instead of unfolding them for the reveal. */
+      keepFolds?: boolean
     }) => void
   ) => () => void
   onCloseSessionTab: (callback: (data: { tabId: string; worktreeId: string }) => void) => () => void

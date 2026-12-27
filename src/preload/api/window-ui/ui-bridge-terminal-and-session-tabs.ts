@@ -190,6 +190,7 @@ export const uiTerminalAndSessionTabsApi = {
       ackPaneKeyOnSuccess?: string
       flashFocusedPane?: boolean
       scrollToBottomIfOutputSinceLastView?: boolean
+      keepFolds?: boolean
     }) => void
   ): (() => void) => {
     const listener = (
@@ -201,6 +202,7 @@ export const uiTerminalAndSessionTabsApi = {
         ackPaneKeyOnSuccess?: string
         flashFocusedPane?: boolean
         scrollToBottomIfOutputSinceLastView?: boolean
+        keepFolds?: boolean
       }
     ) => callback(data)
     return subscribeToIpc('ui:focusTerminal', listener)
@@ -213,6 +215,7 @@ export const uiTerminalAndSessionTabsApi = {
       userInitiated?: boolean
       inPlace?: boolean
       roomMemberSessionId?: string
+      keepFolds?: boolean
     }) => void
   ): (() => void) => {
     const listener = (
@@ -224,6 +227,7 @@ export const uiTerminalAndSessionTabsApi = {
         userInitiated?: boolean
         inPlace?: boolean
         roomMemberSessionId?: string
+        keepFolds?: boolean
       }
     ) => callback(data)
     return subscribeToIpc('ui:focusEditorTab', listener)

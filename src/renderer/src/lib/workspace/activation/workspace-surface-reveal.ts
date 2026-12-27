@@ -30,7 +30,8 @@ export function revealWorkspaceSurface(
   worktreeId: string,
   createdTabIds?: readonly string[],
   /** The copy to open when its ID repeats across hosts; without it the selected one is kept. */
-  executionHostId?: ExecutionHostId
+  executionHostId?: ExecutionHostId,
+  options?: { keepFolds?: boolean }
 ): void {
   if (isFloatingWorkspaceId(worktreeId)) {
     revealFloatingWorkspacePanel(state)
@@ -54,7 +55,7 @@ export function revealWorkspaceSurface(
   if (!state.isNavigatingHistory) {
     state.recordWorktreeVisit(worktreeId)
   }
-  state.revealWorktreeInSidebar(worktreeId)
+  state.revealWorktreeInSidebar(worktreeId, options?.keepFolds ? { keepFolds: true } : undefined)
 }
 
 /** Makes a workspace's surface current without a view switch, visit, history entry or sidebar scroll. */
