@@ -1,3 +1,4 @@
+import { withPageSpend } from './agent-session-turn-spend'
 import type { SqlAgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import type { AgentJournalSnapshot } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
@@ -151,7 +152,7 @@ async function projectPage(
   forward: boolean
 ): Promise<AgentSessionHistoryPage> {
   if (!reader.snapshot) {
-    return page
+    return withPageSpend(page, reader.budgetBytes)
   }
   const snapshot: AgentJournalSnapshot = {
     sessionId: page.sessionId,
@@ -163,9 +164,12 @@ async function projectPage(
     ? new Set([...page.items.map((item) => item.itemId), ...page.removedItemIds])
     : undefined
   const projected = await reader.snapshot(journal, snapshot, touched)
-  return {
-    ...page,
-    items: projected.items.map((item) => reader.form(item).item),
-    submissions: projected.submissions
-  }
+  return withPageSpend(
+    {
+      ...page,
+      items: projected.items.map((item) => reader.form(item).item),
+      submissions: projected.submissions
+    },
+    reader.budgetBytes
+  )
 }
