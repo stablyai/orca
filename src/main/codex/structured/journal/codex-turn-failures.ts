@@ -6,7 +6,6 @@ import {
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import {
   readCodexErrorInfo,
-  readCodexErrorMessage,
   readCodexTurnId,
   readCodexTurnStatus
 } from '../../app-server/codex-structured-thread-facts'
@@ -215,7 +214,7 @@ export class CodexTurnFailures {
       // Sign-in advice must not quote provider text; the bounded frame retains diagnostics.
       return existing.kind === 'notSignedIn' ? { ...existing, detail: undefined } : existing
     }
-    const detail = providerDiagnostic(readCodexErrorMessage(payload) ?? '', 'log')
+    const detail = providerDiagnostic(text ?? '', 'log')
     switch (info?.error ?? 'other') {
       case 'modelNotFound': {
         const model = rejectedModel(payload) ?? this.deps.model?.(threadId) ?? ''
