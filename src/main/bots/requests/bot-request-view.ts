@@ -333,9 +333,9 @@ export function botRequestUnansweredText(
     return `${failedTurn} Your ${record.purpose} hasn't been handled yet; ${bot} continues on its own when the limit resets, so don't redo it.`
   }
   // A handoff it read is its job now: no reply yet isn't a refusal.
-  const tracked = record.group || record.cardless || answeredOnCard(record)
+  const tracked = record.group || record.cardless || record.answersKeptFor || answeredOnCard(record)
   if (why === 'ended' && record.purpose === 'handoff' && tracked) {
-    return `${bot} read your handoff and ended its turn without a reply; the job is still ${bot}'s, so don't redo it or call it dropped. ${record.group ? `The room shows ${bot}'s turn.` : record.cardless ? `Tell ${askersOf(record)} in one line that ${bot} has it.` : `Your owner's card reads that ${bot} has it.`}`
+    return `${bot} read your handoff and ended its turn without a reply; the job is still ${bot}'s, so don't redo it or call it dropped.${record.group ? ` The room shows ${bot}'s turn.` : record.cardless ? ` Tell ${askersOf(record)} in one line that ${bot} has it.` : record.answersKeptFor ? '' : ` Your owner's card reads that ${bot} has it.`}`
   }
   const verb = wasRead ? 'answered' : 'read'
   const what =

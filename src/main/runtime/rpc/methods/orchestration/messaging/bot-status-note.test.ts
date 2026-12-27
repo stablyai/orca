@@ -5,6 +5,7 @@ import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type { RpcContext } from '../../../core'
 import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots/requests/request-outcome'
 import type * as RecipientRouting from './recipient-routing'
+import { tellSender } from './bot-request-sender-notice'
 import {
   DOCS_CHAT,
   memoryBotItemsRemote,
@@ -109,10 +110,10 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
 
   // Refusing these replies lost every answer to a program that asked from outside Orca.
   it('keeps both answers to a program outside Orca under its plain name, never under any other address', async () => {
-    const ask = (from: string) =>
+    const ask = (from: string, type = 'question') =>
       harness.call(
         'orchestration.send',
-        { from, to: 'bot:Docs', type: 'question', subject: 'ping', body: 'Is the build green?' },
+        { from, to: 'bot:Docs', type, subject: 'ping', body: 'Is the build green?' },
         { runtime: mail.runtime }
       )
     const asked = JSON.parse(JSON.stringify(await ask('example-hub')))
@@ -136,6 +137,20 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
       { body: 'green', thread_id: id, payload },
       { body: 'looking', thread_id: id, payload }
     ])
+
+    // Told to do the job itself, the program would do work Docs already has.
+    const handoff = JSON.parse(JSON.stringify(await ask('my-hub', 'handoff')))
+    const request = mail.db.inbox.getMessageById(handoff.message.id)!
+    tellSender(mail.runtime, mail.db, request, 'unanswered', 'ended')
+    await expect(
+      harness.call('orchestration.inbox', { terminal: 'my-hub' }, { runtime: mail.runtime })
+    ).resolves.toMatchObject({
+      messages: [
+        {
+          body: "Docs read your handoff and ended its turn without a reply; the job is still Docs's, so don't redo it or call it dropped."
+        }
+      ]
+    })
 
     for (const refused of [
       'term_closed',

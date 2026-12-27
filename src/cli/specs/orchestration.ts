@@ -121,7 +121,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       AGENT_MAIL_QUOTING_RULE,
       'A reply to mail from an agent on another server goes back to that server by itself; no flag is needed.',
-      'A reply to a program outside Orca that asked a bot under a plain name of its own is kept under that name for at least 24 hours, unless the messages are reset, for it to read with orchestration inbox --terminal <name>.'
+      'A reply to a program outside Orca that asked a bot under a plain name of its own is kept under that name for at least 24 hours, unless the messages are reset, for it to read with orca orchestration inbox --terminal <name>.'
     ]
   },
   {
