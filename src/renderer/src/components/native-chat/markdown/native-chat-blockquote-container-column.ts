@@ -1,6 +1,6 @@
 import type { Nodes, Root } from 'mdast'
 import type { VFile } from 'vfile'
-import { columnAfter } from './native-chat-blockquote-copy-text'
+import { columnAfter, lineStartBefore } from './native-chat-blockquote-copy-text'
 
 /** The column where a quote's container starts its content, as a `<blockquote>` property. */
 export const QUOTE_CONTAINER_COLUMN_PROPERTY = 'dataQuoteContainerColumn'
@@ -17,10 +17,10 @@ function listItemContentColumn(source: string, offset: number): number | undefin
   if (marker === undefined) {
     return undefined
   }
-  const lineStart = source.lastIndexOf('\n', offset - 1) + 1
-  const markerEnd = columnAfter(source.slice(lineStart, offset + marker.length))
-  const lineEnd = source.indexOf('\n', offset)
-  const rest = source.slice(offset + marker.length, lineEnd === -1 ? undefined : lineEnd)
+  const markerEnd = columnAfter(
+    source.slice(lineStartBefore(source, offset), offset + marker.length)
+  )
+  const rest = /^[^\r\n]*/.exec(source.slice(offset + marker.length))?.[0] ?? ''
   const gap = columnAfter(/^[ \t]*/.exec(rest)?.[0] ?? '', markerEnd) - markerEnd
   return rest.trim() !== '' && gap >= 1 && gap <= MAX_LIST_CONTENT_GAP
     ? markerEnd + gap

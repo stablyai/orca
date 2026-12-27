@@ -89,4 +89,6 @@ it('removes the markers after a bare CR or CRLF line ending, which Markdown read
   expect(copyFirstQuote('> first\r\n> second')).toBe('first\r\nsecond')
   // The opening `>` sits at column 3, after the bare CR, so its tab keeps three columns.
   expect(copyFirstQuote('1. item\r\r   >\tquoted')).toBe('   quoted')
+  // A list item after a bare CR starts its content at column 2, so six columns is a lazy line.
+  expect(copyFirstQuote('- prior\r- > first\r      > literal')).toBe('first\r      > literal')
 })

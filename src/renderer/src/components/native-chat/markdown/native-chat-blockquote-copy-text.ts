@@ -10,6 +10,11 @@ export function columnAfter(text: string, startColumn = 0): number {
   return column
 }
 
+/** Where the line holding `offset` starts; Markdown ends a line at CRLF, CR or LF. */
+export function lineStartBefore(source: string, offset: number): number {
+  return Math.max(source.lastIndexOf('\n', offset - 1), source.lastIndexOf('\r', offset - 1)) + 1
+}
+
 // CommonMark: up to three columns of indent may sit before `>`. With four or more, the line
 // is a lazy continuation and its `>` is text, so the line stays as written.
 const MAX_MARKER_INDENT = 3
@@ -43,9 +48,7 @@ export function nativeChatBlockquoteCopyText(
   if (start === undefined || end === undefined) {
     return ''
   }
-  const lineStart =
-    Math.max(source.lastIndexOf('\n', start - 1), source.lastIndexOf('\r', start - 1)) + 1
-  const firstLineColumn = columnAfter(source.slice(lineStart, start))
+  const firstLineColumn = columnAfter(source.slice(lineStartBefore(source, start), start))
   // Without a known column: a quote that opens its block sits at column 0, and inside a list
   // item the quote's own column is the closest bound on where the item's content starts.
   const containerColumn =
