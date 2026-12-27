@@ -22,11 +22,10 @@ const SKIPPED = new Set([
   'devin',
   'codebuddy',
   'mistral-vibe',
-  'muse',
   'dsh',
   'qoder-cn'
 ])
-const NATIVE = new Set(['grok', 'antigravity'])
+const NATIVE = new Set(['grok', 'antigravity', 'muse'])
 
 export function chatAgentNamingPath(agent: string): ChatAgentNamingPath {
   return SKIPPED.has(agent) ? 'skipped' : NATIVE.has(agent) ? 'native' : 'cli'

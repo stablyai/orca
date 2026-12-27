@@ -1,10 +1,18 @@
+import {
+  isTerminalHoldReason,
+  type TerminalHoldReason,
+  type TerminalMoveOutcome
+} from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import * as claudeOnward from './claude-terminal-onward-gate'
 import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
-import { runTrackedTerminalAccountSwitch } from '../../../telemetry/automatic-account-switch-telemetry'
+import {
+  runTrackedTerminalAccountSwitch,
+  type trackAutomaticAccountSwitchAttempt
+} from '../../../telemetry/automatic-account-switch-telemetry'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
@@ -17,12 +25,12 @@ import type {
 import {
   TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS as FOLLOWUP_MS,
   UNSENT_INPUT,
+  type AutomaticPaneMoveResult,
   type AutomaticPaneMover
 } from '../../session-lifecycle/projection/automatic-pane-move'
 import {
   buildTerminalSwitchCut,
   isTerminalAccountSpent,
-  type TerminalLimitSwitchOutcome,
   type TerminalUsageLimitDeps
 } from './terminal-usage-limit-detect'
 import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -202,6 +210,31 @@ export function resolveTerminalOnwardAccount(
   )
 }
 
+type Refusal = Extract<AutomaticPaneMoveResult, { moved: false }>['reason']
+const restartHolds: Record<Exclude<Refusal, TerminalHoldReason>, TerminalHoldReason> = {
+  timeout: 'move_timeout',
+  kept_old_account: 'target_unavailable',
+  error: 'move_error',
+  disabled: 'superseded',
+  not_eligible: 'superseded',
+  stale_pane: 'superseded',
+  worker_unavailable: 'superseded',
+  turn_started: 'superseded',
+  cannot_follow: 'missing_session',
+  viewer_cannot_follow: 'restart_unavailable',
+  saved_layout_differs: 'restart_unavailable',
+  restart_in_progress: 'restart_unavailable',
+  busy: 'restart_unavailable',
+  account_preparation_failed: 'restart_unavailable',
+  resume_save_failed: 'restart_unavailable',
+  resume_in_progress: 'shared_session',
+  resume_conflict: 'shared_session',
+  preflight_failed: 'move_error',
+  wrong_successor: 'launch_binding',
+  history_unavailable: 'history_timeout',
+  foreground_unverified: 'foreground_unknown'
+}
+
 export async function moveLimitedTerminalPane(args: {
   hop: number
   pendingOnwardByPane: Map<string, PendingTerminalOnward>
@@ -217,15 +250,17 @@ export async function moveLimitedTerminalPane(args: {
   deadline: number
   isCurrent?: () => boolean
   canContinue?: () => boolean
-}): Promise<TerminalLimitSwitchOutcome> {
+}): Promise<TerminalMoveOutcome> {
   const { adapter, pane, account, limit, mover, deps, deadline, isCurrent } = args
   const terminal = adapter.terminal!
   const target = terminal.hostAccount()
   const now = deps.now()
   const cooldowns = deps.readCooldowns(adapter.provider, now)
   if (target === account || isTerminalAccountSpent(adapter, target, cooldowns, now, limit.group)) {
-    return { outcome: 'unmoved' }
+    return { outcome: 'unmoved', reason: 'target_unavailable' }
   }
+  let hold: TerminalHoldReason | undefined
+  let recovered: 'foreground_retry_recovered' | undefined
   let finish: ((accepted: boolean) => void) | undefined | null
   const moveResult = await mover.movePane(adapter.provider, terminal, pane, {
     beforeFollowup: (ptyId) => {
@@ -235,6 +270,12 @@ export async function moveLimitedTerminalPane(args: {
     },
     target,
     worker: args.worker,
+    onHold: (reason) => {
+      hold ??= reason
+    },
+    onRecovered: () => {
+      recovered = 'foreground_retry_recovered'
+    },
     deadline,
     now: deps.now,
     canContinue: args.canContinue,
@@ -246,15 +287,19 @@ export async function moveLimitedTerminalPane(args: {
   if (!moveResult.moved) {
     finish?.(false)
     finish = null
-    if (moveResult.reason === 'foreground_unknown' || moveResult.reason === 'foreground_other') {
-      return { outcome: 'unmoved', reason: moveResult.reason }
+    const key = moveResult.reason
+    const reason = isTerminalHoldReason(key)
+      ? key === 'create_failed' && hold
+        ? hold
+        : key
+      : (hold ?? restartHolds[key])
+    return {
+      outcome: 'unmoved',
+      reason,
+      ...(reason === UNSENT_INPUT && {
+        reasonText: 'It stayed on this account because its prompt has unsent text.'
+      })
     }
-    return moveResult.reason === UNSENT_INPUT
-      ? {
-          outcome: 'unmoved',
-          reasonText: 'It stayed on this account because its prompt has unsent text.'
-        }
-      : { outcome: 'unmoved' }
   }
   if (moveResult.followupAccepted && args.worker?.stopStarted) {
     await args.worker.workerBound
@@ -272,10 +317,22 @@ export async function moveLimitedTerminalPane(args: {
   const continued = accepted?.ok === true && accepted.value
   finish?.(sameSession && continued)
   finish = null
-  return sameSession ? { outcome: 'moved', continued } : { outcome: 'unmoved' }
+  if (!sameSession) {
+    return { outcome: 'unmoved', reason: 'superseded' }
+  }
+  if (continued) {
+    return { outcome: 'moved', continued: true, reason: recovered }
+  }
+  const reason = !accepted
+    ? 'send_failed'
+    : !accepted.ok
+      ? 'followup_timeout'
+      : (hold ?? 'send_failed')
+  return { outcome: 'moved', continued: false, reason }
 }
 
 export async function runTerminalSwitch(args: {
+  reportAttempt: typeof trackAutomaticAccountSwitchAttempt
   paneKey: string
   pane: AutomaticSwitchTerminalPane
   row: AgentStatusIpcPayload
@@ -300,14 +357,17 @@ export async function runTerminalSwitch(args: {
     args.onward,
     args.onwardAccount
   )
-  const answer = await runTrackedTerminalAccountSwitch(args.adapter.provider, () =>
-    args.adapter.switch({
-      provider: args.adapter.provider,
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      cuts: [cut],
-      isCurrent: args.isCurrent,
-      commitAtCut: async (_trigger, run) => (args.isCurrent() ? run() : undefined)
-    })
+  const answer = await runTrackedTerminalAccountSwitch(
+    args.adapter.provider,
+    args.reportAttempt,
+    () =>
+      args.adapter.switch({
+        provider: args.adapter.provider,
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        cuts: [cut],
+        isCurrent: args.isCurrent,
+        commitAtCut: async (_trigger, run) => (args.isCurrent() ? run() : undefined)
+      })
   )
   return answer && 'deferred' in answer && !answer.reasons.length ? undefined : answer
 }
