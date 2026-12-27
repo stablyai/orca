@@ -122,6 +122,8 @@ export type FinishedDistroWorktreeMoveNotice = {
     targetPath: string
     onlyInOldFolder: { names: string[]; total: number }
   }[]
+  /** The user asked for `core.autocrlf` in the repos, and it couldn't be written. */
+  lineEndingsNotSet?: boolean
 }
 
 /** What the user confirmed, as the check reported it. */
