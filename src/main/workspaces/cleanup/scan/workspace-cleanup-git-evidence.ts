@@ -1,3 +1,7 @@
+import { lstat } from 'node:fs/promises'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { listAutostashedEdits } from '../../../git/worktrees/removal/autostashed-edits'
+import { listHiddenTrackedEdits } from '../../../git/worktrees/removal/hidden-tracked-edits'
 import { getStatus } from '../../../git/source-control/status/status-read'
 import { withRepositoryGitCause } from '../../../git/repository-git-cause'
 import type { GitStatusResult } from '#shared/git/status/git-status-types'
@@ -318,11 +322,48 @@ async function readCleanupAtRiskLocalFiles(
     return await readWorktreeAtRiskLocalFiles({
       worktreePath: worktree.path,
       mainCheckoutPath: repo.path,
+      protectTrackedEdits: true,
       gitOptions: { admissionTier: 'background', ...(signal ? { signal } : {}) },
       deadlineMs: WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS
     })
   } catch (error) {
     throwIfWorkspaceCleanupScanAborted(signal)
     throw error
+  }
+}
+
+// Git's non-forced removal can discard these edits even when the checkout passes its status check.
+export async function checkCleanupHiddenEdits(
+  path: string,
+  signal?: AbortSignal,
+  primary = false
+): Promise<'uncommitted-changes' | 'git-unknown' | null> {
+  const deadline = WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS
+  try {
+    return await withWorkspaceCleanupTimeout(
+      async (checkSignal) => {
+        const options = { signal: checkSignal }
+        const [hidden, stash] = await Promise.all([
+          listHiddenTrackedEdits(path, options, deadline, 'cleanup'),
+          listAutostashedEdits(path, options, deadline, 1)
+        ])
+        if (hidden.paths.length || stash.paths.size) {
+          return 'uncommitted-changes'
+        }
+        // Removal also finishes bookkeeping when the primary disappeared after the scan.
+        if (
+          (hidden.complete && stash.complete) ||
+          (primary && (await lstat(path).then(() => false, isFileMissing)))
+        ) {
+          return null
+        }
+        return 'git-unknown'
+      },
+      deadline,
+      'Timed out checking hidden edits.',
+      signal
+    )
+  } catch {
+    return 'git-unknown'
   }
 }
