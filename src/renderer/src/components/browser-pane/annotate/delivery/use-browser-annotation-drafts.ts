@@ -7,20 +7,21 @@ import type { BrowserAnnotationDraft } from './pending-browser-annotation-card'
 /** Identifies the picked element across picks, so reopening its comment card restores what was typed. */
 export const browserAnnotationDraftKey = elementSelectionKey
 
-type InterruptedDraft = { draft: BrowserAnnotationDraft; targets: string; url?: string }
+type InterruptedDraft = { draft: BrowserAnnotationDraft; targets: readonly string[]; url?: string }
 
-// A replacement can reuse a selector. Match the action on each selected element, ignoring layout.
-function recoveryTarget(payload: BrowserGrabPayload): (string | null)[] {
+// A replacement can reuse a selector. Compare the visible controls, ignoring layout.
+function recoveryTarget(payload: BrowserGrabPayload): string {
   const { accessibility, attributes, textSnippet } = payload.target
-  return [
+  return JSON.stringify([
     elementSelectionKey(payload),
+    payload.target.tagName,
     accessibility.role,
     accessibility.accessibleName,
     textSnippet,
     attributes.name,
     attributes.type,
     attributes.href
-  ]
+  ])
 }
 
 /** Keystrokes stay local to the card. Only its interrupted draft can outlive the mode. */
@@ -38,8 +39,14 @@ export function useBrowserAnnotationDrafts(
   const draftsRef = useRef(new Map<string, BrowserAnnotationDraft>())
   const recoveryRef = useRef<InterruptedDraft | null>(null)
   const targets = useMemo(
-    () => (openKey && selected.length ? JSON.stringify(selected.map(recoveryTarget)) : null),
+    () => (openKey && selected.length ? selected.map(recoveryTarget) : null),
     [openKey, selected]
+  )
+  const matches = useCallback(
+    (saved: InterruptedDraft): boolean =>
+      targets?.length === saved.targets.length &&
+      targets.every((target, i) => target === saved.targets[i]),
+    [targets]
   )
   const modeIsOn = toolSwitch?.activeTool != null
   const { drawOwner: documentId, leftByUserRef } = toolSwitch ?? {}
@@ -88,18 +95,29 @@ export function useBrowserAnnotationDrafts(
     (key: string, draft: BrowserAnnotationDraft): void => {
       if (draft.comment.trim()) {
         draftsRef.current.set(key, draft)
-        if (recoveryRef.current?.targets === targets) {
+        if (recoveryRef.current && matches(recoveryRef.current)) {
           recoveryRef.current = null
         }
       } else {
         draftsRef.current.delete(key)
       }
     },
-    [targets]
+    [matches]
   )
-  const remove = useCallback((key: string): void => {
-    draftsRef.current.delete(key)
-  }, [])
+  const remove = useCallback(
+    (key: string): void => {
+      draftsRef.current.delete(key)
+      const recovery = recoveryRef.current
+      // Reopening preserves numbered order. Saving supersedes an earlier note on the same set.
+      if (key === openKey && recovery && targets?.length === recovery.targets.length) {
+        const saved = new Set(targets)
+        if (recovery.targets.every((target) => saved.has(target))) {
+          recoveryRef.current = null
+        }
+      }
+    },
+    [openKey, targets]
+  )
   const get = useCallback(
     (key: string | null): BrowserAnnotationDraft | undefined => {
       if (key === null) {
@@ -108,10 +126,10 @@ export function useBrowserAnnotationDrafts(
       const recovery = recoveryRef.current
       return (
         draftsRef.current.get(key) ??
-        (recovery?.targets === targets && recovery.url === documentUrl ? recovery.draft : undefined)
+        (recovery && recovery.url === documentUrl && matches(recovery) ? recovery.draft : undefined)
       )
     },
-    [documentUrl, targets]
+    [documentUrl, matches]
   )
   return { get, set, remove }
 }
