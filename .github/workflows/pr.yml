@@ -110,6 +110,8 @@ jobs:
           persist-credentials: false
 
       - name: Reject new root-level files and folders
+        id: root-entries
+        background: true
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -118,6 +120,8 @@ jobs:
 
       # The full Git index retains link targets outside the sparse working tree.
       - name: Check README links and paths named in code guides
+        id: readme-links
+        background: true
         run: node config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs
 
       - name: Set up Bun for required workflow validation
@@ -125,6 +129,8 @@ jobs:
         with:
           bun-version-file: config/.bun-version
           no-cache: true
+
+      - wait: [root-entries, readme-links]
 
       - name: Check required PR context ownership
         run: bun .github/scripts/check-required-pr-context.mjs
@@ -692,10 +698,14 @@ jobs:
       ORCA_BACKGROUND_LAUNCH: '1'
 
     steps:
-      - name: Checkout
+      # The install paths already include the entire xterm workspace and its tests.
+      - &shallow_checkout
+        name: Checkout
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
 
       - uses: ./.github/actions/install-node-dependencies
 
@@ -713,13 +723,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
-      - &shallow_checkout
-        name: Checkout
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
+      - *shallow_checkout
 
       - &shallow_full_source
         name: Complete checkout during dependency setup
@@ -839,18 +843,29 @@ jobs:
     timeout-minutes: 180
 
     steps:
-      # Fetch tags/full history for newest-release skew; shallow unit shards cannot supply it.
+      # The launcher check needs the merge parents. Compatibility reads tagged snapshots, never their history.
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          # Requested historical snapshots acquire their blobs before timed extraction.
-          fetch-depth: 0
+          fetch-depth: 2
+          fetch-tags: true
           filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
           persist-credentials: false
+
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh 2
 
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
+
+      - wait: full-source
 
       # R1: an upgrade from the newest release must adopt its live terminal daemon.
       - name: Daemon protocol crossing against newest release
