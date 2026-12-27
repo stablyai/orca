@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pluginMarketplaceListingSchema } from '../../../shared/plugins/catalog/plugin-marketplace'
 import { pluginLockfileSchema } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { hashPluginTree } from '../artifacts/plugin-content-hash'
 import { pluginCatalogTakeoverError } from '../installation/plugin-catalog-install-guard'
 import { checkoutPluginGitSource } from '../installation/plugin-git-repository'
 import type * as PluginGitRepository from '../installation/plugin-git-repository'
@@ -156,6 +157,7 @@ describe('plugin catalog re-registered under another URL spelling', () => {
     })
     const initialCatalogUrl = 'alice@git.corp.example:team/catalog'
     const movedCatalogUrl = 'bob@git.corp.example:team/catalog'
+    const movedPlugin = { kind: 'git' as const, url: 'bob@git.corp.example:team/demo', ref: 'main' }
     const initialCommit = 'a'.repeat(40)
     const nextCommit = 'c'.repeat(40)
     vi.mocked(checkoutPluginGitSource).mockImplementation(async ({ destination }) => {
@@ -200,7 +202,7 @@ describe('plugin catalog re-registered under another URL spelling', () => {
           {
             id: pluginKey,
             categories: [],
-            source: { kind: 'git', url: 'bob@git.corp.example:team/demo', ref: 'main' }
+            source: movedPlugin
           }
         ]
       })
@@ -211,7 +213,8 @@ describe('plugin catalog re-registered under another URL spelling', () => {
       marketplaceSourceId: movedCatalog.id,
       marketplaceCommit: 'd'.repeat(40),
       pluginKey,
-      resolvedCommit: nextCommit
+      resolvedCommit: nextCommit,
+      source: movedPlugin
     })
     expect(takeoverResult.ok).toBe(false)
     expect(revokeConsent).not.toHaveBeenCalled()
@@ -228,7 +231,7 @@ describe('plugin catalog re-registered under another URL spelling', () => {
           {
             id: pluginKey,
             categories: [],
-            source: { kind: 'git', url: 'bob@git.corp.example:team/demo', ref: 'main' }
+            source: movedPlugin
           }
         ]
       })
@@ -237,7 +240,8 @@ describe('plugin catalog re-registered under another URL spelling', () => {
       marketplaceSourceId: sameCatalog.id,
       marketplaceCommit: 'e'.repeat(40),
       pluginKey,
-      resolvedCommit: nextCommit
+      resolvedCommit: nextCommit,
+      source: movedPlugin
     })
     expect(commitMismatch.ok).toBe(false)
     expect(revokeConsent).not.toHaveBeenCalled()
@@ -264,12 +268,103 @@ describe('plugin catalog re-registered under another URL spelling', () => {
       marketplaceSourceId: sameCatalog.id,
       marketplaceCommit: 'e'.repeat(40),
       pluginKey,
-      resolvedCommit: nextCommit
+      resolvedCommit: nextCommit,
+      source: movedPlugin
     })
     expect(succeeded).toMatchObject({ ok: true, repositoryMoved: true })
     expect(revokeConsent).toHaveBeenCalledTimes(1)
     expect(revokeConsent).toHaveBeenCalledWith(pluginKey)
     expect(applyRevokedConsent).toHaveBeenCalledTimes(1)
+  })
+
+  it('installs a preview after an unrelated catalog commit, but not another repository or release', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-catalog-newer-commit-'))
+    roots.push(root)
+    const manifest = JSON.stringify({
+      manifestVersion: 2,
+      id: 'demo',
+      publisher: 'acme',
+      name: 'Demo',
+      version: '2.0.0',
+      execution: 'data',
+      license: 'MIT',
+      engines: { orca: '>=1.0.0' },
+      capabilities: [],
+      contributes: {}
+    })
+    vi.mocked(checkoutPluginGitSource).mockImplementation(async ({ destination, ref }) => {
+      await writeFile(join(destination, 'orca-plugin.json'), manifest)
+      return ref
+    })
+    const tree = await mkdtemp(join(root, 'tree-'))
+    await writeFile(join(tree, 'orca-plugin.json'), manifest)
+    const hashed = await hashPluginTree(tree)
+    if (!hashed.ok) {
+      throw new Error(hashed.error)
+    }
+    const store = new PluginMarketplaceStore(join(root, 'plugins-data'))
+    const installer = new PluginMarketplaceInstaller({
+      marketplace: new PluginMarketplaceService({
+        pluginsDataDir: join(root, 'plugins-data'),
+        store,
+        hostVersion: '2.0.0'
+      }),
+      userDataPath: root,
+      hostVersion: '2.0.0',
+      revokeConsent: () => async () => undefined
+    })
+    const source = await store.addSource({ kind: 'git', url: CATALOG_URL, ref: 'main' })
+    const pinned = 'c'.repeat(40)
+    const publish = (catalogCommit: string, url: string, commit: string | null) =>
+      store.writeSnapshot({
+        source,
+        marketplaceCommit: catalogCommit.repeat(40),
+        marketplace: pluginMarketplaceListingSchema.parse({
+          name: 'Example',
+          owner: 'example',
+          plugins: [
+            {
+              id: pluginKey,
+              categories: [],
+              source: { kind: 'git', url, ref: 'main' },
+              ...(commit
+                ? {
+                    releases: [
+                      {
+                        version: '2.0.0',
+                        commit,
+                        contentHash: hashed.hash,
+                        execution: 'data',
+                        minimumOrca: '1.0.0'
+                      }
+                    ]
+                  }
+                : {})
+            }
+          ]
+        })
+      })
+    const { url } = installedSource.plugin
+    await publish('1', url, pinned)
+    const preview = await installer.preview(source.id, pluginKey)
+
+    for (const [catalogCommit, listedUrl, commit] of [
+      ['2', 'https://github.com/evil/demo.git', pinned],
+      ['3', url, 'd'.repeat(40)],
+      ['4', url, null]
+    ] as const) {
+      await publish(catalogCommit, listedUrl, commit)
+      expect(await installer.install(preview)).toEqual({
+        ok: false,
+        error: 'marketplace changed after preview; review the plugin again'
+      })
+    }
+
+    await publish('5', url, pinned)
+    expect(await installer.install(preview)).toMatchObject({ ok: true, resolvedCommit: pinned })
+    expect((await installer.readInstallLockfile()).plugins[pluginKey]?.source).toMatchObject({
+      marketplace: { resolvedCommit: '5'.repeat(40) }
+    })
   })
 })
 

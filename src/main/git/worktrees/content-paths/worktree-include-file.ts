@@ -5,6 +5,7 @@ import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options
 import { decodeTextWithByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import {
+  expandAroundLinkedWorktrees,
   listWorktreeIncludePatternCandidates,
   withoutLinkedWorktrees
 } from './worktree-include-patterns'
@@ -118,7 +119,14 @@ async function resolveLiterals(
 
   // Copying unignored paths would introduce spurious worktree diffs.
   const ignored = new Set(await checkIgnoredPaths(repoPath, existing, options))
-  return existing.filter((relativePath) => ignored.has(relativePath)).sort()
+  const copyable = existing.filter((relativePath) => ignored.has(relativePath)).sort()
+  try {
+    return await expandAroundLinkedWorktrees(repoPath, copyable)
+  } catch (error) {
+    // Unreadable worktree records must not cost the user files such as `.env`.
+    console.warn('[worktree-include] Failed to look for linked worktrees:', error)
+    return copyable
+  }
 }
 
 async function resolvePatterns(

@@ -43,6 +43,7 @@ import {
   SERVER_SSH_PROJECT_ADD_UNAVAILABLE_MESSAGE,
   type ProjectHostSetupTarget
 } from '../../../shared/project/host-setup/project-host-setup-target'
+import { reposReadByOtherGit } from '../../workspaces/execution-host/project-runtime-change'
 import { trackProjectMembersUpdate } from '../../telemetry/multi-repo-project-telemetry'
 
 type RuntimeProjectHostSetupDependencies = RepositoryMetadataOwner & {
@@ -56,6 +57,7 @@ type RuntimeProjectHostSetupDependencies = RepositoryMetadataOwner & {
   invalidateResolvedWorktrees: () => void
   invalidateWorktreeScan: (repoId: string) => void
   notifyReposChanged: () => void
+  notifyWorktreesChanged: (repoId: string) => void
   countLiveTerminalsForRepo: (repo: Repo) => number
 }
 
@@ -88,6 +90,7 @@ export class RuntimeProjectHostSetupController {
     const existing = store.getProjects().find((entry) => entry.id === projectId)
     assertWslMoveReposWritable(store, existing?.sourceRepoIds ?? [])
     const finishMembersTelemetry = trackProjectMembersUpdate(existing)
+    const runtimeBefore = existing?.localWindowsRuntimePreference
     const project = store.updateProject(projectId, updates)
     if (!project) {
       throw new Error(`Project not found: ${projectId}`)
@@ -95,6 +98,9 @@ export class RuntimeProjectHostSetupController {
     finishMembersTelemetry(project)
     this.deps.invalidateResolvedWorktrees()
     this.deps.notifyReposChanged()
+    for (const repoId of reposReadByOtherGit(runtimeBefore, project)) {
+      this.deps.notifyWorktreesChanged(repoId)
+    }
     return project
   }
 

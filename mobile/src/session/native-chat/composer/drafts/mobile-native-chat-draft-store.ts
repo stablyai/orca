@@ -236,11 +236,16 @@ export function returnMobileNativeChatInFlightSend(id: string): boolean {
     settleMobileNativeChatInFlightSend(id)
     return false
   }
+  const returnedText = returnMobileNativeChatDraftAttachments(
+    destination,
+    restoredImages(images),
+    restoredFiles(files),
+    text
+  )
   setMobileNativeChatDraftText(destination, (current) =>
-    appendReturnedDraftText(current, text, { preserveConversationCommands: command })
+    appendReturnedDraftText(current, returnedText, { preserveConversationCommands: command })
   )
   restoreMobileNativeChatPickedSkills(destination, skills)
-  returnMobileNativeChatDraftAttachments(destination, restoredImages(images), restoredFiles(files))
   settleMobileNativeChatInFlightSend(id)
   return true
 }

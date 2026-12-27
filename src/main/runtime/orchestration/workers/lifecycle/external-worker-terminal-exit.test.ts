@@ -72,7 +72,7 @@ it('releases only settled external rows of the exact ended process, keeping outp
   const { runtime } = await createRuntime(db)
   await driveToLiveIdle(runtime)
 
-  await runtime.onPtyExit(PTY_ID, 0, INCARNATION, { providerExitObserved: true })
+  await runtime.parts.exits.onPtyExit(PTY_ID, 0, INCARNATION, { providerExitObserved: true })
 
   expect([first, second].map(releaseState)).toEqual(['released', 'released'])
   expect(Object.values(kept).map(releaseState)).toEqual(Array(4).fill('not_requested'))
@@ -97,7 +97,7 @@ it.each([
     runtime.intentionalPtyStops.mark(PTY_ID, exit.stop, INCARNATION)
   }
 
-  await runtime.onPtyExit(
+  await runtime.parts.exits.onPtyExit(
     PTY_ID,
     'code' in exit ? exit.code : 0,
     INCARNATION,

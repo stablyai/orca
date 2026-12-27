@@ -23,7 +23,7 @@ export function registerWslMoveKeptEditsHandler(
       if (!wslHostsServing() || !event.sender || !isMainWindowRenderer(event.sender.id)) {
         return []
       }
-      const { partitions } = runtime.remoteServerLayouts
+      const { partitions } = runtime.parts.layout.remoteServerLayouts
       await partitions.ready()
       try {
         return listWslMoveKeptEdits(

@@ -1,5 +1,5 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronUp, ChevronDown, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { EventBus } from 'pdfjs-dist/web/pdf_viewer.mjs'
@@ -7,17 +7,19 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getFindRequestQuery } from '@/lib/text-search/find-query-bounds'
 
 type PdfFindProps = {
-  isOpen: boolean
+  focusRequest: number | null
   onClose: () => void
   eventBus: InstanceType<typeof EventBus> | null
 }
 
 export default function PdfFind({
-  isOpen,
+  focusRequest,
   onClose,
   eventBus
 }: PdfFindProps): React.JSX.Element | null {
   const t = useTranslate()
+  const isOpen = focusRequest !== null
+  const inputRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [activeMatch, setActiveMatch] = useState(0)
   const [totalMatches, setTotalMatches] = useState(0)
@@ -53,13 +55,12 @@ export default function PdfFind({
     }
   }, [requestQuery, dispatchFind])
 
-  const handleInputRef = useCallback((input: HTMLInputElement | null) => {
-    if (!input) {
-      return
+  useLayoutEffect(() => {
+    if (focusRequest !== null) {
+      inputRef.current?.focus({ preventScroll: true })
+      inputRef.current?.select()
     }
-    input.focus()
-    input.select()
-  }, [])
+  }, [focusRequest])
 
   // Subscribe before dispatching: PDF.js can report cached counts synchronously.
   useEffect(() => {
@@ -98,6 +99,7 @@ export default function PdfFind({
     (e: React.KeyboardEvent) => {
       e.stopPropagation()
       if (e.key === 'Escape') {
+        e.preventDefault()
         onClose()
       }
     },
@@ -136,7 +138,7 @@ export default function PdfFind({
       onKeyDown={handleKeyDown}
     >
       <ImeInput
-        ref={handleInputRef}
+        ref={inputRef}
         onKeyDown={handleInputKeyDown}
         type="text"
         value={query}
