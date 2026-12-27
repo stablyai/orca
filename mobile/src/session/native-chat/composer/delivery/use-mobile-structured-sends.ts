@@ -9,6 +9,7 @@ import {
 } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-settlement'
 import type { MobileStructuredSendReceipt } from './mobile-structured-send-recorded-read'
 import {
+  mobileStructuredReplyOutcome,
   mobileStructuredSavedReplyId,
   settleMobileStructuredReply,
   useMobileStructuredRecoveryProjection
@@ -188,19 +189,31 @@ export function useMobileStructuredSends(args: {
 
   // The original host and operation ID still apply if the user changes chats during the read.
   const handBackUnlessRecorded = useCallback(
-    (clientMessageId: string, handBack: () => void): void => {
+    function checkRecorded(
+      clientMessageId: string,
+      handBack: () => void,
+      previouslyRecorded = false
+    ): void {
       const replyId = mobileStructuredSavedReplyId(clientMessageId)
       const finish = (receipt: MobileStructuredSendReceipt | null) => {
-        resolve([clientMessageId])
         if (replyId) {
           const current = projectionRef.current
           const loaded = current.sessionKey === sessionKey ? current.projection : projection
-          settleMobileStructuredReply(
-            replyId,
-            clientMessageId,
-            receipt?.disposition ?? loaded.replyDisposition(clientMessageId),
-            onSendError
+          const outcome = mobileStructuredReplyOutcome(
+            receipt ?? (previouslyRecorded ? { recorded: true } : null),
+            loaded.replyDisposition(clientMessageId)
           )
+          if (
+            settleMobileStructuredReply(replyId, clientMessageId, outcome, onSendError) === 'hold'
+          ) {
+            if (mountedRef.current) {
+              holds.hold(clientMessageId, () => checkRecorded(clientMessageId, handBack, true))
+            } else {
+              releaseMobileNativeChatInFlightSends([replyId])
+            }
+            return
+          }
+          forget(new Set([clientMessageId]))
         } else if (receipt?.recorded) {
           for (const id of mobileNativeChatInFlightSendIds(new Set([clientMessageId]))) {
             settleMobileNativeChatInFlightSend(id)
@@ -209,9 +222,7 @@ export function useMobileStructuredSends(args: {
         } else {
           handBack()
         }
-        if (replyId) {
-          forget(new Set([clientMessageId]))
-        }
+        resolve([clientMessageId])
       }
       const asked = confirmRecorded?.(clientMessageId)
       if (!asked) {
@@ -224,7 +235,7 @@ export function useMobileStructuredSends(args: {
         finish(receipt)
       })
     },
-    [asking, confirmRecorded, forget, onSendError, projection, resolve, sessionKey]
+    [asking, confirmRecorded, forget, holds, onSendError, projection, resolve, sessionKey]
   )
 
   const isHeld = useCallback(

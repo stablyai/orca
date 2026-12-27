@@ -1,5 +1,4 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { useMobileNativeChatItemNavigation } from '../viewport/use-mobile-native-chat-item-navigation'
 import type { MobileNativeChatStatus } from '../../status/mobile-native-chat-session-status'
 import type { MobileSessionItemNavigation } from '../../../mobile-session-item-target'
@@ -7,36 +6,7 @@ import {
   useMobileNativeChatConversationState,
   type MobileNativeChatConversation
 } from '../../conversation/use-mobile-native-chat-conversation-state'
-import {
-  mobileNativeChatReplyExcerpt,
-  type MobileNativeChatReplyQuote
-} from './mobile-native-chat-reply-source'
-
-function findReplySource(
-  rows: readonly NativeChatMessage[],
-  hasMore: boolean | undefined,
-  messageId: string,
-  quote: MobileNativeChatReplyQuote,
-  sourceMessageId: string | undefined
-): NativeChatMessage | null | undefined {
-  const replyIndex = rows.findIndex((message) => message.id === messageId)
-  if (replyIndex === -1 || !quote.excerpt) {
-    return null
-  }
-  const earlier = rows.slice(0, replyIndex)
-  if (sourceMessageId) {
-    const exact = earlier.find((message) => message.id === sourceMessageId)
-    if (exact) {
-      return exact
-    }
-  }
-  const role = quote.author === 'agent' ? 'assistant' : 'user'
-  const candidates = earlier.filter(
-    (message) => message.role === role && mobileNativeChatReplyExcerpt(message) === quote.excerpt
-  )
-  // The wire excerpt has no identity. An older page could contain a second match.
-  return candidates.length > 1 ? null : hasMore ? undefined : candidates[0]
-}
+import { findReplySource, type MobileNativeChatReplyQuote } from './mobile-native-chat-reply-source'
 
 export function useMobileNativeChatTranscriptJump(
   conversation: MobileNativeChatConversation,

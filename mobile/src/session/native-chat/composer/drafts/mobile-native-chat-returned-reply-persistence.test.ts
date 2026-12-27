@@ -26,6 +26,11 @@ import {
   returnMobileNativeChatInFlightSend,
   setMobileNativeChatDraftText
 } from './mobile-native-chat-draft-store'
+import {
+  mobileStructuredReplyOutcome,
+  settleMobileStructuredReply
+} from '../delivery/mobile-structured-reply-recovery'
+import { findReplySource } from '../../transcript/message-actions/mobile-native-chat-reply-source'
 import { parseSavedDrafts } from './mobile-native-chat-saved-drafts'
 
 vi.mock('@react-native-async-storage/async-storage', async () => {
@@ -65,7 +70,16 @@ it('keeps a returned direct reply ahead of later queued messages with its source
       files: [],
       skillOrigin: null
     })
-    returnMobileNativeChatInFlightSend(id, 'failed')
+    const errors: string[] = []
+    const finish = (outcome: ReturnType<typeof mobileStructuredReplyOutcome>) =>
+      settleMobileStructuredReply(id, id, outcome, (error) => errors.push(error))
+    expect(finish(mobileStructuredReplyOutcome({ recorded: true }, undefined))).toBe('hold')
+    expect(readMobileNativeChatInFlightSend(id)?.send.reply).toBe(true)
+    expect(readMobileNativeChatOfflineSends(scope).map((send) => send.text)).toEqual([
+      'Later reply'
+    ])
+    expect(errors).toEqual([])
+    finish(mobileStructuredReplyOutcome({ recorded: true }, 'rejected'))
     const [head, tail] = readMobileNativeChatOfflineSends(scope)
     expect([head.text, tail.text]).toEqual([text, 'Later reply'])
     expect(head.replySourceMessageId).toBe('message-A')
@@ -445,4 +459,32 @@ it('keeps an unconfirmed retry ahead of its backlog across consecutive cold rest
   } finally {
     closeMobileNativeChatTabDraft(scope)
   }
+})
+
+it('holds a recorded legacy reply until the host or loaded history supplies an outcome', () => {
+  expect(mobileStructuredReplyOutcome({ recorded: true }, undefined)).toBe('hold')
+  expect(mobileStructuredReplyOutcome({ recorded: true }, 'waiting')).toBe('waiting')
+  expect(mobileStructuredReplyOutcome({ recorded: true }, 'rejected')).toBe('rejected')
+  expect(
+    mobileStructuredReplyOutcome({ recorded: true, disposition: 'withdrawn' }, 'waiting')
+  ).toBe('withdrawn')
+  expect(mobileStructuredReplyOutcome({ recorded: false }, undefined)).toBeUndefined()
+})
+
+it('follows a saved reply id across pages even when newer excerpts match', () => {
+  const row = (id: string) => ({
+    id,
+    role: 'user' as const,
+    source: 'transcript' as const,
+    timestamp: null,
+    blocks: [{ type: 'text' as const, text: 'same' }]
+  })
+  const quote = { author: 'user' as const, label: null, excerpt: 'same', rest: 'answer' }
+  const rows = [row('one'), row('two'), row('reply')]
+  const original = row('original')
+  expect(findReplySource(rows, true, 'reply', quote, 'original')).toBeUndefined()
+  expect(findReplySource([original, ...rows], false, 'reply', quote, 'original')).toBe(original)
+  expect(findReplySource(rows.slice(1), false, 'reply', quote, 'original')).toBeNull()
+  expect(findReplySource(rows, true, 'reply', quote, undefined)).toBeNull()
+  expect(findReplySource(rows.slice(1), false, 'reply', quote, undefined)).toBe(rows[1])
 })

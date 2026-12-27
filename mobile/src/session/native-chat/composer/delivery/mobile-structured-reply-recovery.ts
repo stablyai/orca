@@ -114,12 +114,15 @@ function mobileStructuredRecoveryProjection(
 export function settleMobileStructuredReply(
   id: string,
   clientMessageId: string,
-  disposition: Disposition,
+  disposition: Disposition | 'hold',
   onSendError: (message: string) => void
-): void {
+): 'hold' | void {
   const saved = readMobileNativeChatInFlightSend(id)?.send
   if (!saved || (saved.clientMessageId ?? saved.id) !== clientMessageId) {
     return
+  }
+  if (disposition === 'hold') {
+    return 'hold'
   }
   if (mobileStructuredReplyTakenOver(disposition)) {
     settleMobileNativeChatInFlightSend(id, 'sent')
@@ -133,4 +136,12 @@ export function settleMobileStructuredReply(
   if (!saved.priorAttemptAccepted && (paused === 'unconfirmed' || saved.previouslyUnconfirmed)) {
     onSendError(unconfirmedReplyQueuedMessage())
   }
+}
+
+export function mobileStructuredReplyOutcome(
+  receipt: MobileStructuredSendReceipt | null,
+  loaded: Disposition
+): Disposition | 'hold' {
+  // Older hosts also record rejections, so the boolean alone cannot settle a reply.
+  return receipt?.disposition ?? loaded ?? (receipt?.recorded ? 'hold' : undefined)
 }
