@@ -23813,7 +23813,10 @@
         "uploadNotSent": "未傳送：無法連線至 {{host}}。",
         "uploadHostUnreachable": "無法連線至 {{host}}。",
         "uploadIncomplete": "{{name}} 未完成上傳。{{reason}}",
-        "searchBotChats": "搜尋聊天"
+        "searchBotChats": "搜尋聊天",
+        "preparingDrop": "正在準備拖放的檔案…",
+        "imageReorderHint": "拖曳以重新排序，或按住 Shift 再按向左或向右方向鍵。",
+        "imageMoved": "圖片已移至第 {{position}} 個位置，共 {{total}} 個。"
       },
       "tool": {
         "exitCode": "結束碼 {{value0}}",
