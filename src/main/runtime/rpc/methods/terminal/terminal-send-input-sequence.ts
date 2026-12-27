@@ -48,7 +48,7 @@ export const TERMINAL_INPUT_SESSION_METHOD = defineMethod({
       owner && !context.signal?.aborted
         ? getTerminalInputSequenceLedger(context.runtime).openStrictSession(
             owner,
-            context.runtime.getTerminalPromptRequestBinding(params.terminal)
+            context.runtime.parts.input.getTerminalPromptRequestBinding(params.terminal)
           )
         : null
     return { inputSessionId }
@@ -98,9 +98,9 @@ export function withTerminalInputSequence(
     const { sessionId, seq } = params.inputSequence
     const bytes = terminalOrderedInputByteLength(params)
     params = { ...params, ...terminalOrderedInputControls(params) }
-    const current = runtime.getTerminalPromptRequestBinding(params.terminal)
+    const current = runtime.parts.input.getTerminalPromptRequestBinding(params.terminal)
     const assertBinding = (expected: TerminalInputSessionBinding, writePtyId?: string) => {
-      const actual = runtime.getTerminalPromptRequestBinding(params.terminal)
+      const actual = runtime.parts.input.getTerminalPromptRequestBinding(params.terminal)
       if (
         signal?.aborted ||
         (writePtyId !== undefined && writePtyId !== expected.ptyId) ||
