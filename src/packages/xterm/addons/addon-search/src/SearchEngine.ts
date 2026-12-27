@@ -386,7 +386,8 @@ export class SearchEngine {
         startRowOffset++;
       }
       let endRowOffset = startRowOffset;
-      while (endRowOffset < offsets.length - 1 && resultIndex + term.length >= offsets[endRowOffset + 1]) {
+      // Orca: a match ending exactly at a wrap ends before any padding.
+      while (endRowOffset < offsets.length - 1 && resultIndex + term.length > offsets[endRowOffset + 1]) {
         endRowOffset++;
       }
       const startColOffset = resultIndex - offsets[startRowOffset];
@@ -458,6 +459,7 @@ export class SearchEngine {
         }
       }
     }
-    return offset;
+    // Orca: resuming in wrap padding must not skip text on the next row.
+    return Math.min(offset, lineOffsets[rowsBack + 1] ?? offset);
   }
 }
