@@ -161,8 +161,12 @@ describe('older history on return to a chat', () => {
 
   it('goes from the kept page to the newest rows in one change, and only then adds older rows', async () => {
     const { owner, leave } = await keptChat(261, 300)
-    let answerLeftover = (_page: unknown): void => {}
-    host.history.mockReturnValueOnce(new Promise((resolve) => (answerLeftover = resolve)))
+    const reads: { read: BeforeRead; resolve: (answer: unknown) => void }[] = []
+    host.history.mockImplementation(
+      (read: BeforeRead) => new Promise((resolve) => reads.push({ read, resolve }))
+    )
+    const answerOlderReads = (): void =>
+      reads.splice(0).forEach(({ read, resolve }) => resolve(beforePage(read, 340)))
     void owner.loadOlder()
     await settle(0)
     leave()
@@ -175,21 +179,19 @@ describe('older history on return to a chat', () => {
         shown.push(range)
       }
     })
-    // Slower than the one-second cap on holding catch-up frames, which would otherwise hide the order.
-    host.history.mockImplementation(async (read: BeforeRead) => {
-      await new Promise((resolve) => setTimeout(resolve, 1500))
-      return beforePage(read, 340)
-    })
     showTranscript(owner)
     owner.activate(EFFECTS)
+    // Past the one-second cap on holding catch-up frames, which would otherwise hide the order.
     await settle(1500)
-    answerLeftover(beforePage({ direction: 'before', cursor: { sequence: 261 }, limit: 200 }, 300))
-    await settle(3500)
+    answerOlderReads()
+    await settle(1500)
     expect(shown).toEqual([[261, 300]])
 
     stream().deliver(missedRows(301, 340))
-    await settle(1600)
-    expect(shown.slice(0, 3)).toEqual([
+    await settle(100)
+    answerOlderReads()
+    await settle(100)
+    expect(shown).toEqual([
       [261, 300],
       [261, 340],
       [61, 340]
