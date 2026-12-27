@@ -2591,7 +2591,7 @@ var require_fork_process = __commonJS({
 // ../e.ts
 var e_exports = {};
 __export(e_exports, {
-  assertNothingHeldOnWindows: () => assertNothingHeldOnWindows,
+  authorizeWindowsCheckout: () => authorizeWindowsCheckout,
   removeWindowsCheckout: () => removeWindowsCheckout
 });
 module.exports = __toCommonJS(e_exports);
@@ -4236,7 +4236,14 @@ async function inspectHostDirectoryRoot(root, targetPath, expected) {
   }
   return entry;
 }
-async function removeHostCheckout(targetPath, authorize, signal, verifyBeforeChildDelete, expectedRoot) {
+var HalfDeletedCheckout = class extends Error {
+  constructor(reason) {
+    super("The checkout was only partly deleted");
+    this.reason = reason;
+  }
+  reason;
+};
+async function removeHostCheckout(targetPath, authorize, signal, verifyBeforeChildDelete, expectedRoot, stopAfterHalfDelete) {
   const root = toHostRemovalPath(targetPath);
   let initialRoot = expectedRoot;
   let markerGone = false;
@@ -4263,18 +4270,22 @@ async function removeHostCheckout(targetPath, authorize, signal, verifyBeforeChi
               markerGone = !await verifyBeforeChildDelete();
             }
             if (!markerGone) {
-              await deleteHostChildren(root, names);
-              markerGone = !await authorize(false);
-              if (!markerGone) {
-                if (!await inspectHostDirectoryRoot(root, targetPath, initialRoot)) {
-                  return;
-                }
-                await unlink((0, import_node_path4.join)(root, ".git")).catch((error) => {
-                  if (getErrorCode(error) !== "ENOENT") {
-                    throw error;
+              try {
+                await deleteHostChildren(root, names);
+                markerGone = !await authorize(false);
+                if (!markerGone) {
+                  if (!await inspectHostDirectoryRoot(root, targetPath, initialRoot)) {
+                    return;
                   }
-                });
-                markerGone = true;
+                  await unlink((0, import_node_path4.join)(root, ".git")).catch((error) => {
+                    if (getErrorCode(error) !== "ENOENT") {
+                      throw error;
+                    }
+                  });
+                  markerGone = true;
+                }
+              } catch (error) {
+                throw await stopAfterHalfDelete?.() ? new HalfDeletedCheckout(error) : error;
               }
             }
           }
@@ -4288,7 +4299,8 @@ async function removeHostCheckout(targetPath, authorize, signal, verifyBeforeChi
     });
   } catch (error) {
     const verifyRoot = async () => !initialRoot || Boolean(await inspectHostDirectoryRoot(root, targetPath, initialRoot));
-    await handleCheckoutRemovalFailure(root, targetPath, error, markerGone, verifyRoot, signal);
+    const reason = error instanceof HalfDeletedCheckout ? error.reason : error;
+    await handleCheckoutRemovalFailure(root, targetPath, reason, markerGone, verifyRoot, signal);
   }
 }
 async function namesExceptCheckoutMarker(root) {
@@ -18341,8 +18353,12 @@ function getBlockingUntrackedStatusEntries(status, ignoredUntrackedPaths) {
 // src/main/git/worktrees/removal/half-deleted-checkout-restore.ts
 var import_node_path33 = require("node:path");
 var import_promises29 = require("node:timers/promises");
-var RESTORE_PASSES = 5;
-var RESTORE_SETTLE_MS = 250;
+var SETTLE_ROUNDS = 5;
+var SETTLE_MS = 250;
+var IGNORED_FILES_NOTE = "Ignored files such as .env or build folders may already be deleted.";
+var RESTORED_NOTE = `Orca put back the files that Git tracks. ${IGNORED_FILES_NOTE}`;
+var NOT_RESTORED_NOTE = `Some files were already deleted and Orca could not put all of them back. ${IGNORED_FILES_NOTE}`;
+var FORCED_HALF_DELETE_NOTE = "Some files may already be deleted, including uncommitted changes. Orca does not put them back.";
 async function restoreHalfDeletedCheckout(root, expectedMarker, options) {
   const signal = options.checkoutDeleteSignal;
   const execution = {
@@ -18354,22 +18370,31 @@ async function restoreHalfDeletedCheckout(root, expectedMarker, options) {
     signal?.throwIfAborted();
     const marker = await readCheckoutMarkerState(root, options);
     if (marker.kind !== "file" || marker.identity !== expectedMarker) {
-      return;
+      return NOT_RESTORED_NOTE;
     }
-    for (let pass = 0; pass < RESTORE_PASSES; pass += 1) {
-      const { stdout } = await gitExecFileAsync(["ls-files", "--deleted", "-z"], execution);
-      if (!stdout) {
-        return;
+    for (let round = 0; round < SETTLE_ROUNDS; round += 1) {
+      const { stdout } = await gitExecFileAsync(["ls-files", "--deleted", "-v", "-z"], execution);
+      const rows = stdout.split("\0").filter(Boolean);
+      const missing = rows.filter((row) => row[0] === row[0].toUpperCase());
+      if (missing.length === 0) {
+        if (rows.length > 0) {
+          console.warn(
+            `[git] assume-unchanged files not put back in ${root}`,
+            rows.map((row) => row.slice(2))
+          );
+        }
+        return rows.length > 0 ? NOT_RESTORED_NOTE : RESTORED_NOTE;
       }
       await gitExecFileAsync(
         ["-c", "core.longPaths=true", "checkout-index", "--quiet", "-z", "--stdin"],
-        { ...execution, stdin: stdout }
+        { ...execution, stdin: missing.map((row) => `${row.slice(2)}\0`).join("") }
       );
-      await (0, import_promises29.setTimeout)(RESTORE_SETTLE_MS, void 0, { signal });
+      await (0, import_promises29.setTimeout)(SETTLE_MS, void 0, { signal });
     }
   } catch (error) {
     console.warn(`[git] could not restore the half-deleted worktree ${root}`, error);
   }
+  return NOT_RESTORED_NOTE;
 }
 
 // src/main/git/worktrees/removal/windows-worktree-removal.ts
@@ -18393,17 +18418,10 @@ async function nativeWindowsMarkerMissing(path6, options) {
 async function removeWindowsCheckout(repo, root, force, options) {
   let pinnedMarker = options.expectedMarker;
   let forbidMarker = options.forbidAnyMarker ?? false;
-  let deleting = false;
-  const restoreFailedDelete = async (passFailed = true) => {
-    if (passFailed && deleting && !force) {
-      deleting = false;
-      await restoreHalfDeletedCheckout(root, pinnedMarker, options);
-    }
-  };
+  let halfDeletedNote = "";
   await removeHostCheckout(
     root,
     async (checkClean) => {
-      await restoreFailedDelete(checkClean);
       if (pinnedMarker === void 0 && !forbidMarker) {
         const initial = await readCheckoutMarkerState(root, options);
         if (initial.kind === "file") {
@@ -18442,15 +18460,21 @@ async function removeWindowsCheckout(repo, root, force, options) {
         if (current.kind !== "file" || current.identity !== pinnedMarker) {
           throw differentCheckoutAtPathError(root);
         }
-        deleting = true;
         return true;
       }
       const markerMissing = await nativeWindowsMarkerMissing(root, options);
       throwIfSignalAborted(options.checkoutDeleteSignal);
       return !markerMissing;
+    },
+    void 0,
+    async () => {
+      halfDeletedNote = force ? FORCED_HALF_DELETE_NOTE : await restoreHalfDeletedCheckout(root, pinnedMarker, options);
+      return !force;
     }
-  ).catch(async (error) => {
-    await restoreFailedDelete();
+  ).catch((error) => {
+    if (halfDeletedNote && error instanceof Error && !options.checkoutDeleteSignal?.aborted) {
+      error.message += ` ${halfDeletedNote}`;
+    }
     throw error;
   });
 }
@@ -18585,6 +18609,6 @@ async function authorizeWindowsCheckoutReads(repo, root, force, options, beforeT
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
-  assertNothingHeldOnWindows,
+  authorizeWindowsCheckout,
   removeWindowsCheckout
 });

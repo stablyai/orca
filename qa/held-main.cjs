@@ -2591,6 +2591,7 @@ var require_fork_process = __commonJS({
 // ../e.ts
 var e_exports = {};
 __export(e_exports, {
+  authorizeWindowsCheckout: () => authorizeWindowsCheckout,
   removeWindowsCheckout: () => removeWindowsCheckout
 });
 module.exports = __toCommonJS(e_exports);
@@ -18519,5 +18520,6 @@ async function authorizeWindowsCheckoutReads(repo, root, force, options, beforeT
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
+  authorizeWindowsCheckout,
   removeWindowsCheckout
 });
