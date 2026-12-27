@@ -231,6 +231,32 @@ it('returns to the chat another was opened from, only while that chat is there',
   expect([screen.canReturnToItem, screen.holdsBack]).toEqual([false, false])
 })
 
+it('skips an earlier chat that was closed, but forgets none over a partial tab list', async () => {
+  const client = createFakeRpcClient()
+  mount(client)
+  for (const id of ['second', 'third']) {
+    await tapChat(id)
+    await answer(client, 'session.tabs.activate')
+  }
+  // A reconnect's list may lack both earlier chats for a moment.
+  act(() => screen.setTabs([TABS[2]!]))
+  expect(screen.canReturnToItem).toBe(false)
+  act(() => screen.setTabs([TABS[0]!, TABS[2]!]))
+  expect(screen.holdsBack).toBe(true)
+  back()
+  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+
+  // With only the chat showing left to go back to, Back would do nothing.
+  act(() => screen.setTabs(TABS))
+  for (const id of ['second', 'first']) {
+    await tapChat(id)
+    await answer(client, 'session.tabs.activate')
+  }
+  expect(screen.canReturnToItem).toBe(true)
+  act(() => screen.setTabs([TABS[0]!, TABS[2]!]))
+  expect(screen.canReturnToItem).toBe(false)
+})
+
 it('returns from an opened chat the tab list lacks, holding native Back once it is drawn', async () => {
   const client = createFakeRpcClient()
   mount(client)

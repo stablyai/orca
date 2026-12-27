@@ -30,9 +30,15 @@ export function useItemChatReturn(
   // The tab switches counted when the newest step's chat last showed, and whether it has gone.
   const seen = useRef({ switches: 0, away: false })
   const step = steps.at(-1)
-  const from = useMemo(
-    () => (step ? sessionTabs.find((tab) => tab.id === step.fromTabId) : undefined),
-    [sessionTabs, step]
+  // Where Back goes: the nearest item, or chat other than this one whose tab is still there.
+  const targetAt = useMemo(
+    () =>
+      steps.findLastIndex(
+        ({ item, fromTabId }) =>
+          item !== null ||
+          (fromTabId !== steps.at(-1)?.chat.id && sessionTabs.some((tab) => tab.id === fromTabId))
+      ),
+    [sessionTabs, steps]
   )
   const shown = fileChat ?? activeSessionTab
   const onChat = shown
@@ -41,10 +47,9 @@ export function useItemChatReturn(
       step?.chat.id === activeSessionTabId &&
       step?.chat.id === pendingSelectionTabId(pendingSelectionRef.current)
   const moved = tabSwitchSeqRef.current !== seen.current.switches
-  // With no item to reopen, only an earlier tab still there gives Back something to do.
-  const leads = step !== undefined && (step.item !== null || from !== undefined)
-  const canReturnToItem = leads && onChat && !(moved && seen.current.away)
-  if (step && moved && !canReturnToItem) {
+  const here = step !== undefined && onChat && !(moved && seen.current.away)
+  const canReturnToItem = here && targetAt !== -1
+  if (step && moved && !here) {
     setSteps([])
   }
   useLayoutEffect(() => {
@@ -52,22 +57,24 @@ export function useItemChatReturn(
       return
     }
     // A chat a partial list lacks keeps its step, unused, until it shows again or a tab is picked.
-    seen.current = canReturnToItem
+    seen.current = here
       ? { switches: tabSwitchSeqRef.current, away: false }
       : { ...seen.current, away: true }
   })
   const returnToItem = () => {
-    if (!step) {
+    const target = steps[targetAt]
+    if (!step || !target) {
       return
     }
-    setSteps(steps.slice(0, -1))
+    setSteps(steps.slice(0, targetAt))
     // Drops any chat still opening, so it can't land behind what Back shows.
     tabSwitchSeqRef.current += 1
+    const from = sessionTabs.find((tab) => tab.id === target.fromTabId)
     if (from && from.id !== activeSessionTabId) {
       // Refused, the chat being left stays; under Items that settles once the session shows again.
       scope.tabSwitching.switchSessionTab(from, { fallbackTabId: step.chat.id })
     }
-    step.item?.reopen()
+    target.item?.reopen()
   }
   /** Called as `chat` is about to show; one still opening, or refused, leaves no step. `item` is
    *  null for a chat opened from another chat. */
