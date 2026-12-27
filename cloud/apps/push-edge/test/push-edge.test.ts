@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { afterEach, expect, it } from 'vitest'
 import { call, EdgeHarness, sleep, until } from './edge-harness'
 
@@ -78,6 +78,66 @@ it(
     console.log(`accepted ${accepted.size}, repeats ${repeats}`)
     // Only alerts sent in the last moments before a kill can repeat: at most one per phone.
     expect(repeats).toBeLessThanOrEqual(5 * phones.length * 2)
+  }
+)
+
+it(
+  'keeps the text and IDs of an alert in memory only, and sends general text after a restart',
+  { timeout: 120_000 },
+  async () => {
+    edge = await new EdgeHarness().start({ SHARD_COUNT: '1' })
+    const secret = {
+      title: 'secret title',
+      body: 'secret reply',
+      worktreeId: 'repo::/secret-folder',
+      paneKey: 'secret-pane',
+      executionHost: 'runtime:secret-server'
+    }
+    const [target, dismissed] = [phone(), phone()]
+    const host = await edge.host([target, dismissed])
+    // A retry in the same memory still has everything.
+    let refusals = 1
+    edge.reply = () => ({ status: refusals-- > 0 ? 503 : 200 })
+    await host.send([target], 1, { ...secret, notificationId: 'agent:secret-1' })
+    await until(() => edge.deliveries.length === 1)
+    for (const part of ['secret title', 'secret reply', 'secret-folder', 'agent:secret-1']) {
+      expect(edge.deliveries[0]!.sent).toContain(part)
+    }
+
+    edge.reply = () => ({ status: 503 })
+    await host.send([target], 2, { ...secret, notificationId: 'agent:secret-2' })
+    await host.send([dismissed], 3, { ...secret, notificationId: 'agent:secret-3' })
+    await host.send([target], 4, { ...secret, notificationId: 'agent:secret-4' })
+    await edge.kill()
+    const stored = edge.stored()
+    expect(stored).toContain('New reply. Open Orca to view.')
+    expect(stored).not.toContain('secret')
+    await edge.run()
+    // Its ID is gone, and it must still find the alert it dismisses.
+    await host.send([dismissed], 5, {
+      ...secret,
+      notificationId: 'agent:secret-3',
+      kind: 'dismiss'
+    })
+    edge.reply = () => ({ status: 200 })
+    await until(() => edge.deliveries.length === 4, 60_000)
+    await sleep(2000)
+    const after = edge.deliveries.slice(1)
+    const got = (to: string) => after.filter((sent) => sent.phone === to).map((sent) => sent.seq)
+    // The one tried more often may wait longer.
+    expect(got(target).sort()).toEqual([2, 4])
+    expect(got(dismissed)).toEqual([5])
+    for (const { sent, seq, collapseId } of after.filter((alert) => alert.kind === 'alert')) {
+      expect(sent).toContain('New reply. Open Orca to view.')
+      expect(sent).not.toContain('secret')
+      // The same as before the restart, so a repeat replaces the alert on the phone.
+      expect(collapseId).toBe(
+        createHash('sha256')
+          .update(JSON.stringify([host.fingerprint, `agent:secret-${seq}`]))
+          .digest('hex')
+      )
+    }
+    await until(() => edge.reports.some((report) => report.delivery_general === 2), 45_000)
   }
 )
 
