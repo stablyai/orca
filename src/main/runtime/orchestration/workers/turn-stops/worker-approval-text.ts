@@ -121,10 +121,9 @@ export function describeApprovalClosed(approval: WorkerApprovalPayload): string 
     : outcome?.decision === 'deny'
       ? 'Denied'
       : 'Closed'
-  const title = replaceWrappedDispatchCapabilities(approval.summary.title).value
   const reason = outcome?.reason ? replaceWrappedDispatchCapabilities(outcome.reason).value : null
   return [
-    `${decision} ${CLOSED_BY[outcome?.by ?? 'unknown']}: approval ${approvalId} of worker ${worker.handle} (${title}).`,
+    `${decision} ${CLOSED_BY[outcome?.by ?? 'unknown']}: approval ${approvalId} of worker ${worker.handle}.`,
     ...(reason
       ? [
           `Reason: ${reason}`,
