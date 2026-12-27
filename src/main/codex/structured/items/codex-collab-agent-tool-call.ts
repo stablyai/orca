@@ -1,5 +1,5 @@
-import { codexCollabToolRowName } from '../../../../shared/agent-hook-listener/providers/codex/codex-collab-agent-tools'
-import { collapsedToolInputPrefix } from '../../../../shared/native-chat/tools/native-chat-tool-preview-prefix'
+import { codexCollabToolRowName } from '#shared/agent-hook-listener/providers/codex/codex-collab-agent-tools'
+import { collapsedToolInputPrefix } from '#shared/native-chat/tools/native-chat-tool-preview-prefix'
 import { readRecord, readString } from '../../app-server/codex-item-field-readers'
 import type { CodexThreadItem } from './codex-thread-item-identity'
 // Schema 0.155/live default mode reports helpers through collab calls without subAgentActivity.

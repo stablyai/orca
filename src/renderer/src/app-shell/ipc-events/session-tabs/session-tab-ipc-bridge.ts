@@ -9,12 +9,14 @@ import {
   SESSION_TAB_CLOSE_CANCELED_ERROR,
   SESSION_TAB_CLOSE_FAILED_ERROR,
   SESSION_TAB_NOT_FOUND_ERROR,
+  SESSION_TAB_CLOSE_PINNED_ERROR,
   SESSION_TAB_CLOSE_TIMEOUT_ERROR
 } from '../../../../../shared/workspace-layout/client-views/session-tab-close'
 import {
   guardPinnedTabClose,
   isUnifiedTabPinned,
-  resolvePinnedTabLabel
+  resolvePinnedTabLabel,
+  shouldConfirmPinnedTabClose
 } from '@/store/slices/tabs/closing/pinned-tab-close-guard'
 import { useAppStore } from '@/store/index'
 import type { RuntimeMobileSessionTabMove } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -23,6 +25,7 @@ import {
   type TabDrop
 } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import { resolveBrowserSessionTabTarget } from '@/app-shell/ipc-events/browser/browser-session-tab-target'
+import { closeBrowserTabInLayout } from '@/app-shell/ipc-events/browser/browser-tab-layout-replies'
 import { resolveWindowTabIdForHostTab } from './host-session-tab-target'
 import { moveTerminalPaneToNewTabForClient } from '@/components/terminal-pane/layout/detach/terminal-pane-move-request-routing'
 
@@ -89,8 +92,11 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
         }
         try {
           if (browserTarget) {
-            useAppStore.getState().closeBrowserTab(browserTarget.workspaceId)
-            respond()
+            // Once confirmed, main's reply deadline bounds the wait for the layout.
+            clearTimeout(timeout)
+            closeBrowserTabInLayout(useAppStore.getState(), browserTarget.workspaceId, (closed) =>
+              respond(closed ? undefined : SESSION_TAB_CLOSE_FAILED_ERROR)
+            )
             return
           }
           const closed = closeMobileSessionTabInStore(
@@ -113,14 +119,22 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
       }
       const visibleId = browserTarget?.workspaceId ?? localTabId
       const closeUnlessPinned = (): void => {
+        const currentStore = useAppStore.getState()
+        const isPinned = !force && isUnifiedTabPinned(currentStore, worktreeId, visibleId)
+        const unsentNotes = browserTarget
+          ? hasUnsentBrowserNotes(currentStore, browserTarget.workspaceId)
+          : false
+        // Whoever asked may be away from this window, so its pin dialog could wait unseen.
+        if (!unsentNotes && isPinned && shouldConfirmPinnedTabClose(currentStore)) {
+          respond(SESSION_TAB_CLOSE_PINNED_ERROR)
+          return
+        }
         cancelConfirmation = guardPinnedTabClose({
-          isPinned: isUnifiedTabPinned(store, worktreeId, visibleId),
-          tabLabel: resolvePinnedTabLabel(store, worktreeId, visibleId),
+          isPinned,
+          tabLabel: resolvePinnedTabLabel(currentStore, worktreeId, visibleId),
           onClose: closeAndRespond,
           onCancel: () => respond(SESSION_TAB_CLOSE_CANCELED_ERROR),
-          unsentNotes: browserTarget
-            ? hasUnsentBrowserNotes(store, browserTarget.workspaceId)
-            : false
+          unsentNotes
         })
       }
       if (browserTarget || force) {

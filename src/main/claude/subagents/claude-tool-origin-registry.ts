@@ -1,5 +1,5 @@
 // Top-level calls gate task-row admission; child-owned calls identify grandchildren's parents.
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   claudeCurrentTurnIdentity,
   type ClaudeCurrentTurn

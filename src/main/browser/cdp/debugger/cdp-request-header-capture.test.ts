@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { toBrowserNetworkLogResult } from '../../agent-browser/observation/agent-browser-log-entries'
+import { toBrowserNetworkLogResult } from '#shared/browser/automation/agent-browser-output'
+import { toBrowserNetworkLogWithRequestHeaders } from '../../agent-browser/observation/network-log-request-headers'
 import { CdpRequestHeaderCapture } from './cdp-request-header-capture'
 
 const willBeSent = (requestId: string, url: string, extra: Record<string, unknown> = {}) =>
@@ -196,7 +197,7 @@ describe('CdpRequestHeaderCapture', () => {
   })
 })
 
-describe('toBrowserNetworkLogResult request headers', () => {
+describe('toBrowserNetworkLogWithRequestHeaders', () => {
   const requests = [
     {
       requestId: '1',
@@ -221,13 +222,27 @@ describe('toBrowserNetworkLogResult request headers', () => {
     const capture = new CdpRequestHeaderCapture()
     capture.observe(...willBeSent('1', 'https://a.test/'))
     capture.observe(...extraInfo('1', { Authorization: 'SECRET', Cookie: 'SECRET' }))
-    const { entries } = toBrowserNetworkLogResult({ requests }, undefined, { capture })
+    const { entries } = toBrowserNetworkLogWithRequestHeaders({ requests }, undefined, capture)
 
     expect(JSON.stringify(entries)).not.toContain('SECRET')
     expect(entries.map((e) => [e.requestHeaders, e.requestHeadersComplete])).toEqual([
       [{ Authorization: '[masked, 6 chars]', Cookie: '[masked, 6 chars]' }, true],
       [{ 'X-Token': '[masked, 6 chars]' }, false],
       [undefined, undefined]
+    ])
+  })
+
+  it('gives each row its own headers when a limit drops older rows', () => {
+    const { entries, truncated } = toBrowserNetworkLogWithRequestHeaders(
+      { requests },
+      2,
+      new CdpRequestHeaderCapture()
+    )
+
+    expect(truncated).toBe(true)
+    expect(entries.map((e) => [e.url, e.requestHeaders])).toEqual([
+      ['https://b.test/', { 'X-Token': '[masked, 6 chars]' }],
+      ['https://c.test/', undefined]
     ])
   })
 
@@ -239,7 +254,8 @@ describe('toBrowserNetworkLogResult request headers', () => {
     const pending = { requests: [{ requestId: '1', url: 'https://a.test/', method: 'GET' }] }
 
     expect(
-      toBrowserNetworkLogResult(pending, undefined, { capture }).entries[0].requestHeadersComplete
+      toBrowserNetworkLogWithRequestHeaders(pending, undefined, capture).entries[0]
+        .requestHeadersComplete
     ).toBe(false)
   })
 
@@ -248,7 +264,7 @@ describe('toBrowserNetworkLogResult request headers', () => {
     const capture = new CdpRequestHeaderCapture()
     capture.observe(...willBeSent('1', 'https://a.test/'))
     capture.observe(...extraInfo('1', headers))
-    const [entry] = toBrowserNetworkLogResult({ requests }, undefined, { capture }).entries
+    const [entry] = toBrowserNetworkLogWithRequestHeaders({ requests }, undefined, capture).entries
 
     expect(entry.requestHeaders).not.toHaveProperty('X-H-100')
     expect(entry.requestHeadersComplete).toBe(false)

@@ -60,6 +60,21 @@ export function bucketAutomaticSwitchRecoverMs(
   return '>30m'
 }
 
+export function trackIdleAccountReplacement(
+  provider: 'claude' | 'codex',
+  status: 'spent' | 'healthy' | 'unknown'
+): void {
+  try {
+    track('automatic_account_switch_attempt', {
+      provider,
+      surface: 'chat',
+      idle_replaced: status
+    })
+  } catch {
+    // Telemetry never breaks the switching path.
+  }
+}
+
 export function trackAutomaticAccountSwitchAttempt(
   props: AutomaticAccountSwitchAttemptProps
 ): void {
@@ -165,8 +180,9 @@ export function trackAutomaticAccountSwitchContinued(args: {
   provider: string | undefined
   surface: AutomaticAccountSwitchSurface
   hop: number | undefined
+  onwardCause?: AutomaticAccountSwitchAttemptProps['onward_cause']
   result: AutomaticAccountSwitchContinuedResult
-  reason?: 'person_or_newer_work' | 'continue_failed'
+  reason?: 'person_or_newer_work' | 'continue_failed' | 'foreground_unknown' | 'foreground_other'
   recoverMs?: number
 }): void {
   const provider = toAutomaticSwitchTelemetryProvider(args.provider)
@@ -179,6 +195,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
       provider,
       surface: args.surface,
       hop: clampAutomaticSwitchHop(args.hop),
+      ...(args.onwardCause && { onward_cause: args.onwardCause }),
       result: args.result,
       ...(args.reason && { reason: args.reason }),
       ...(needsRecover
@@ -193,7 +210,9 @@ export function trackAutomaticAccountSwitchContinued(args: {
 export function trackTerminalSwitchContinued(
   provider: string,
   result: AutomaticAccountSwitchResult | undefined,
-  outcome: { outcome: 'moved'; continued: boolean } | { outcome: 'unmoved' | 'superseded' },
+  outcome:
+    | { outcome: 'moved'; continued: boolean }
+    | { outcome: 'unmoved' | 'superseded'; reason?: 'foreground_unknown' | 'foreground_other' },
   recoverMs: number
 ): void {
   const movedResult = result && !('reasons' in result) ? result : undefined
@@ -206,6 +225,7 @@ export function trackTerminalSwitchContinued(
     surface: 'terminal',
     hop: movedResult?.hop ?? 0,
     result: continued ? 'turn_started' : 'not_continued',
+    ...(outcome.outcome === 'unmoved' && outcome.reason && { reason: outcome.reason }),
     ...(continued ? { recoverMs } : {})
   })
 }
@@ -213,6 +233,7 @@ export function trackTerminalSwitchContinued(
 type PendingContinuation = {
   provider: string | undefined
   hop: number
+  onwardCause?: AutomaticAccountSwitchAttemptProps['onward_cause']
   resetAt: number
   turnEndedAt: number
 }
@@ -252,6 +273,7 @@ export class AutomaticSwitchContinuationTracker {
       this.pending.set(key, {
         provider: cut.record?.provider ?? moved?.record?.provider,
         hop: moved?.hop ?? 0,
+        onwardCause: cut.cut.signedOut ? (cut.cut.signedOut.cause ?? 'signed-out') : undefined,
         resetAt: effectiveCutCooldownResetAt(cut.cut, this.now()),
         turnEndedAt: cut.cut.turnEndedAt
       })
@@ -277,6 +299,7 @@ export class AutomaticSwitchContinuationTracker {
       provider: meta.provider,
       surface: 'chat',
       hop: meta.hop,
+      ...(meta.onwardCause && { onwardCause: meta.onwardCause }),
       result,
       ...(result === 'failed_other' && { reason: 'continue_failed' }),
       ...(result === 'not_continued' && { reason: 'person_or_newer_work' }),

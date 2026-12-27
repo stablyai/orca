@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-paths'
+import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-paths'
 import { ConnectorCloud } from './connector-cloud'
 import { fakeMachine, fakeSeam } from './fake-connector-seam.test-fixture'
 

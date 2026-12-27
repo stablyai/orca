@@ -10,8 +10,10 @@ import type {
 import {
   toBrowserConsoleResult,
   toBrowserNetworkLogResult,
-  type AgentBrowserConsoleOutput
-} from '../observation/agent-browser-log-entries'
+  type AgentBrowserConsoleOutput,
+  type AgentBrowserNetworkOutput
+} from '#shared/browser/automation/agent-browser-output'
+import { toBrowserNetworkLogWithRequestHeaders } from '../observation/network-log-request-headers'
 import { toInterceptList } from '../protocol/agent-browser-intercept'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 
@@ -106,13 +108,15 @@ export class AgentBrowserNetworkCommands {
     requestHeaders = false
   ): Promise<BrowserNetworkLogResult> {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      // unknown: the mapper checks the shape itself before reading header values.
-      const output = await this.executor.execAgentBrowser<unknown>(sessionName, [
+      const output = await this.executor.execAgentBrowser<AgentBrowserNetworkOutput>(sessionName, [
         'network',
         'requests'
       ])
+      if (!requestHeaders) {
+        return toBrowserNetworkLogResult(output, limit)
+      }
       const capture = this.executor.sessions.get(sessionName)?.proxy.debuggerChannel.requestHeaders
-      return toBrowserNetworkLogResult(output, limit, requestHeaders && { capture })
+      return toBrowserNetworkLogWithRequestHeaders(output, limit, capture)
     })
   }
 }

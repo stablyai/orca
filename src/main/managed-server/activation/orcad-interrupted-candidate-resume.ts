@@ -15,9 +15,11 @@ import {
   ensureOrcadSlotServing,
   orcadSlotDir,
   resolveOrcadSlotIdentity,
-  slotLiveness
+  slotLiveness,
+  type OrcadSlotOptions
 } from './orcad-recovery-slot'
 import type { OrcadIncumbentRecoveryOptions } from './orcad-incumbent-recovery'
+import { clearOrcadFailedStarts } from './orcad-failed-starts'
 import { isOrcadLaunchFailure } from './orcad-launch-failure'
 import { readOrcadSlotProcess, waitOutInterruptedStart } from './orcad-interrupted-start'
 import type { OrcadSlotProcess } from '../install/orcad-never-ready-process'
@@ -97,6 +99,16 @@ export async function resumeInterruptedOrcadCandidate(
     }
     throw error
   }
+  await commitReadyOrcadCandidate(options, transaction, snapshotState)
+  return readiness
+}
+
+/** Under the held fence, once the candidate is proven ready. */
+export async function commitReadyOrcadCandidate(
+  options: OrcadSlotOptions,
+  transaction: OrcadActivateTransaction,
+  snapshotState: 'captured' | 'empty'
+): Promise<void> {
   const now = new Date()
   const recordAfter = withActivatedVersion(
     transaction.recordBefore,
@@ -105,7 +117,7 @@ export async function resumeInterruptedOrcadCandidate(
       ? {
           dirName: transaction.snapshot.dirName,
           takenBeforeVersion: transaction.candidateVersion,
-          readableByVersion: incumbent,
+          readableByVersion: transaction.recordBefore.active,
           takenAt: transaction.startedAt
         }
       : null,
@@ -117,5 +129,5 @@ export async function resumeInterruptedOrcadCandidate(
     withOrcadActivationCandidateReady(transaction, recordAfter, now)
   )
   await writeOrcadActivationRecord(options, recordAfter)
-  return readiness
+  await clearOrcadFailedStarts(options)
 }
