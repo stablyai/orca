@@ -44,7 +44,8 @@ function groupsOn(orchestration: OrchestrationDb, store: BotGroupStore): BotGrou
   const runtime = {
     getOrchestrationDb: () => orchestration,
     parts: { sidebar: { sidebarFacts: null } },
-    updateFolderWorkspace: vi.fn(async () => {})
+    updateFolderWorkspace: vi.fn(async () => {}),
+    requireStore: () => ({ getFolderWorkspace: () => ({ lastActivityAt: 4_000_000_000_000 }) })
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: room mail reads only the store, the orchestration database and `changed`.
   return { store, runtime, changed: () => {} } as unknown as BotGroupRuntime
@@ -148,7 +149,7 @@ describe('a rollback to a build that predates these fields', () => {
 
 describe('a remote answer arriving', () => {
   it('marks its group unread once for each answer and notice, but not for old mail', () => {
-    const { db, orchestration, groups, group, ask, arrive } = room()
+    const { db, orchestration, groups, group, posted, ask, arrive } = room()
     const { runtime } = groups
     const unread = vi.mocked(runtime.updateFolderWorkspace)
     const raised = () => [unread.mock.calls.length, groups.store.listing()[0].latest?.text]
@@ -174,11 +175,22 @@ describe('a remote answer arriving', () => {
     remoteRoomMailArrived(groups, group.id)
     expect.soft(raised()).toEqual([3, 'Docs are done too.'])
 
+    // Answered in its thread after a newer post in the main room.
+    const threaded = { ...ATLAS, requestId: 'q-t', state: 'sent' as const }
+    groups.store.append({ ...posted, id: 'post-t', threadId: 't-1', remoteAsks: [threaded] })
+    const { sequence } = groups.store.append({ ...posted, id: 'post-main', remoteAsks: [] })
+    groups.store.setLatest(group.id, { authorName: null, text: 'Main', at: 3 }, { post: sequence })
+    arrive('q-t', 'Thread is green.')
+    remoteRoomMailArrived(groups, group.id)
+    expect.soft(raised()).toEqual([4, 'Thread is green.'])
+    // The group's activity never moves back to the mail's own time.
+    expect.soft(unread.mock.lastCall?.[1].lastActivityAt).toBe(4_000_000_000_000)
+
     ask('post-3', 'q-3')
     arrive('q-3', 'Last month: green.')
     db.prepare("UPDATE messages SET created_at = '2026-01-02 03:04:05' WHERE id = 'msg_q-3'").run()
     settleStoredRoomMail(groups)
-    expect.soft(raised()).toEqual([3, 'Last month: green.'])
+    expect.soft(raised()).toEqual([4, 'Last month: green.'])
   })
 
   it('places the other answers when one post is damaged', () => {

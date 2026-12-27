@@ -180,7 +180,9 @@ function placeAnswer(
   if (first && store.roomMessages(groupId, threadId, 1)[0]?.sequence === post.sequence) {
     save(reply)
     if (news) {
-      store.setLatest(groupId, latest, { after: post.sequence, reply: store.reserveReplyOrder() })
+      // The group's newest line, which may be in another of its rooms.
+      const after = store.messages(groupId, 1)[0]?.sequence ?? post.sequence
+      store.setLatest(groupId, latest, { after, reply: store.reserveReplyOrder() })
     }
     return { changed: true, news }
   }

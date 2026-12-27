@@ -92,7 +92,7 @@ function botTurnReplied(
             return
           }
         }
-        await markGroupUnread(runtime, id, at, workspace?.lastActivityAt)
+        await markGroupUnread(runtime, id, at)
       },
       () => true
     )
