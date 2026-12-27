@@ -28019,6 +28019,9 @@
     }
   },
   "rendererRecovery": {
+    "restart": "Orca’yı yeniden başlat",
+    "restartDetail": "Tekrar denemenize rağmen sorun devam ederse Orca’yı yeniden başlatın. Bu işlem tüm Orca pencerelerini kapatır.",
+    "restartFailed": "Orca yeniden başlatılamadı. Tekrar deneyin veya Orca’yı kapatıp yeniden açın.",
     "reload": "Yeniden yükle",
     "copyCommands": "Komutları Kopyala",
     "quit": "Çık",
