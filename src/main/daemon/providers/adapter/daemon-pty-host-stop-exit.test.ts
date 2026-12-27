@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type * as HostShutdownState from '../../../host/host-shutdown-state'
 import { setupTerminals } from '../../../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
@@ -78,7 +78,7 @@ describe('terminals ending as their host goes down', () => {
     const exits: DaemonPtyRouterExitEvent[] = []
     adapter.onExit((exit: DaemonPtyRouterExitEvent) => {
       exits.push(exit)
-      void runtime.onPtyExit(exit.id, exit.code, undefined, {
+      void runtime.parts.exits.onPtyExit(exit.id, exit.code, undefined, {
         providerExitObserved: true,
         cause: exit.cause,
         hostLost: exit.hostLost

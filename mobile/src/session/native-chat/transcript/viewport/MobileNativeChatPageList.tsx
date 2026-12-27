@@ -84,6 +84,7 @@ type Props = {
   /** The turn a send pinned is still running. */
   pinnedTurn?: () => boolean
   onSendPinned?: () => void
+  onSentRowGone?: (fromEnd: number) => void
 }
 
 // End anchoring preserves position when history prepends; restore after below-reader changes only at rest or on regroup.
@@ -107,7 +108,8 @@ export function MobileNativeChatPageList({
   onScroll,
   onNearTop,
   pinnedTurn,
-  onSendPinned
+  onSendPinned,
+  onSentRowGone
 }: Props): ReactElement {
   const scroll = useRef<ScrollViewInstance>(null)
   const rowsBoxRef = useRef<HTMLDivElement | null>(null)
@@ -205,7 +207,7 @@ export function MobileNativeChatPageList({
 
   const sendPin = useMobileNativeChatSendPin(
     { rowBox, scroller, latest, write, resting, notePlace, forgetPlace, setDrawn },
-    { pinnedTurn, onSendPinned, onEndDistance }
+    { pinnedTurn, onSendPinned, onSentRowGone, onEndDistance }
   )
 
   const drawAndFetch = useCallback(
@@ -256,7 +258,8 @@ export function MobileNativeChatPageList({
     setDrawn,
     touching,
     isFollowing,
-    unhold
+    unhold,
+    redraw
   })
 
   useMobileNativeChatPageItemJump({

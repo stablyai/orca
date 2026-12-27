@@ -29,7 +29,7 @@ export function resolveLocalDispatchSendTarget(args: {
   addressedDispatchId: string
   from: string
   senderUnverified: boolean
-  params: { subject: string; body?: string; forQuestion?: string }
+  params: { subject: string; body?: string; payload?: string; forQuestion?: string }
   forItem: string | undefined
   /** The worker was working on `forItem` when checked: still working, it takes this as plain mail. */
   alreadyOnItem: boolean

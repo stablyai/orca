@@ -21,6 +21,13 @@ export function manuallyDisconnectedResponse(
   }
 }
 
+function isRequestUnsent(error: Error): boolean {
+  const data = error instanceof RemoteRuntimeClientError ? error.data : undefined
+  return (
+    typeof data === 'object' && data !== null && 'requestSent' in data && data.requestSent === false
+  )
+}
+
 export function runtimeEnvironmentCallFailure(
   environment: Awaited<ReturnType<typeof resolveEnvironment>>,
   method: string,
@@ -35,7 +42,11 @@ export function runtimeEnvironmentCallFailure(
   return {
     id: method,
     ok: false,
-    error: { code: error.code, message: error.message },
+    error: {
+      code: error.code,
+      message: error.message,
+      ...(isRequestUnsent(error) ? { data: { requestSent: false } } : {})
+    },
     _meta: { runtimeId: environment.runtimeId }
   }
 }

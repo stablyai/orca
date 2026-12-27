@@ -30,7 +30,7 @@ async function splitTab(exited: number) {
     throw new Error('no terminal started')
   }
   const { tabId } = first
-  await runtime.splitTerminal(first.handle, { direction: 'horizontal' })
+  await runtime.parts.launches.splitTerminal(first.handle, { direction: 'horizontal' })
   await showInWindow(tabId)
   const panes = async () =>
     (await runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals.map(
@@ -38,7 +38,7 @@ async function splitTab(exited: number) {
     )
   const started = await panes()
   for (const { ptyId } of started.slice(0, exited)) {
-    await runtime.onPtyExit(ptyId!, -1, undefined, { hostExitConfirmed: true })
+    await runtime.parts.exits.onPtyExit(ptyId!, -1, undefined, { hostExitConfirmed: true })
   }
   const [dead, sibling] = await panes()
   if (!dead || !sibling || dead.ptyId !== null) {
@@ -61,7 +61,9 @@ async function splitTab(exited: number) {
 async function savedTab(count: 1 | 2, worktreeId = WORKTREE_ID) {
   const earlier = await setupTerminals(1, undefined, [worktreeId])
   if (count === 2) {
-    await earlier.runtime.splitTerminal(earlier.terminals[0]!.handle, { direction: 'horizontal' })
+    await earlier.runtime.parts.launches.splitTerminal(earlier.terminals[0]!.handle, {
+      direction: 'horizontal'
+    })
   }
   const { runtime, store } = await setupTerminals(0, undefined, [worktreeId])
   const listProcesses = vi.fn(async (): Promise<PtyProcessInfo[]> => [])
@@ -108,7 +110,7 @@ describe('closing an exited pane by handle', () => {
   it('refuses the tab when a pane starts in it before main writes the close', async () => {
     const { runtime, dead, panes, beforeCommit } = await splitTab(2)
     beforeCommit(() =>
-      runtime.applyLayoutCommand({
+      runtime.parts.layout.applyLayoutCommand({
         type: 'splitPane',
         workspace: WORKTREE_ID,
         tabId: dead.paneKey.split(':')[0]!,
@@ -134,7 +136,7 @@ describe('closing an exited pane by handle', () => {
         tabId,
         paneKey: dead.paneKey
       }
-      beforeCommit(() => runtime.applyLayoutCommand(restart))
+      beforeCommit(() => runtime.parts.layout.applyLayoutCommand(restart))
       await expect(runtime.parts.tabClose[close](dead.handle)).rejects.toThrow(
         'terminal_handle_stale'
       )

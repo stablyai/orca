@@ -7,6 +7,7 @@ import { SOURCE_CONTROL_ACTION_ICONS } from '../changes/mobile-source-control-sc
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
 import {
   buildMobileSourceControlDecisionInputs,
+  resolveMobileRenamedBranchPushTarget,
   type MobileSourceControlReviewInputs
 } from './mobile-source-control-primary-action'
 import { getMobileForcePushBlockedReason } from './mobile-source-control-review-copy'
@@ -33,6 +34,11 @@ export function useMobileSourceControlActionSheet(
     openHistory
   } = state
 
+  const pushTarget = useMemo(
+    () => resolveMobileRenamedBranchPushTarget({ ...primaryActionArgs, review }),
+    [primaryActionArgs, review]
+  )
+
   return useMemo<ActionSheetAction[]>(
     () =>
       buildMobileSourceControlActions(
@@ -50,25 +56,37 @@ export function useMobileSourceControlActionSheet(
             commit: () => void runActionSheetCommit(),
             commitPush: (forceWithLease) =>
               void runActionSheetCommitSequence('commit-push', [
-                forceWithLease
-                  ? { method: 'git.push', params: { forceWithLease: true } }
-                  : { method: 'git.push' }
+                {
+                  method: 'git.push',
+                  params: { pushTarget, ...(forceWithLease ? { forceWithLease } : {}) }
+                }
               ]),
-            commitSync: () => void runActionSheetCommitSync(),
-            push: () => void runActionSheetGitSequence('push', [{ method: 'git.push' }]),
+            commitSync: () => void runActionSheetCommitSync(pushTarget),
+            push: () =>
+              void runActionSheetGitSequence('push', [
+                { method: 'git.push', params: { pushTarget } }
+              ]),
             forcePush: () =>
               void runActionSheetGitSequence('force-push', [
-                { method: 'git.push', params: { forceWithLease: true } }
+                { method: 'git.push', params: { pushTarget, forceWithLease: true } }
               ]),
-            pull: () => void runActionSheetGitSequence('pull', [{ method: 'git.pull' }]),
-            sync: () => void runActionSheetGitSync(),
-            fetch: () => void runActionSheetGitSequence('fetch', [{ method: 'git.fetch' }]),
+            pull: () =>
+              void runActionSheetGitSequence('pull', [
+                { method: 'git.pull', params: { pushTarget } }
+              ]),
+            sync: () => void runActionSheetGitSync(pushTarget),
+            fetch: () =>
+              void runActionSheetGitSequence('fetch', [
+                { method: 'git.fetch', params: { pushTarget } }
+              ]),
             publish: () =>
               void runActionSheetGitSequence('publish', [
-                { method: 'git.push', params: { publish: true } }
+                { method: 'git.push', params: { pushTarget, publish: true } }
               ]),
             fastForward: () =>
-              void runActionSheetGitSequence('fast-forward', [{ method: 'git.fastForward' }]),
+              void runActionSheetGitSequence('fast-forward', [
+                { method: 'git.fastForward', params: { pushTarget } }
+              ]),
             rebase: () => void runActionSheetRebase(rebaseBaseRef),
             createPr: () => void createPr(false),
             pushAndCreatePr: () => void createPr(true),
@@ -87,6 +105,7 @@ export function useMobileSourceControlActionSheet(
       openBranchPicker,
       openHistory,
       primaryActionArgs,
+      pushTarget,
       rebaseBaseRef,
       review,
       runActionSheetCommit,

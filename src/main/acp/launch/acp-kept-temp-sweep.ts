@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
-import { jsonProperty } from '../../../shared/json-stream/json-value-property'
-import { openDirectory } from '../../../shared/open-directory'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
+import { openDirectory } from '#shared/open-directory'
 import type {
   ProviderRelayInfo,
   ProviderRelayListResult

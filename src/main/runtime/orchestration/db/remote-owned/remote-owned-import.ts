@@ -259,10 +259,8 @@ function importWorkerState(
   ) {
     return undefined
   }
-  const record = recordRemoteDispatchState(
-    db,
-    dispatch.id,
-    state.removed
+  const record = recordRemoteDispatchState(db, dispatch.id, {
+    ...(state.removed
       ? // The server deleted it without a stop, as any reset does; keep circuit_broken if already tripped.
         {
           status: [dispatch.status, known.status].includes('circuit_broken')
@@ -277,8 +275,10 @@ function importWorkerState(
           worker_state: dispatch.workerState,
           last_failure: dispatch.lastFailure,
           agent: dispatch.agent
-        }
-  )
+        }),
+    dispatched_at: dispatch.dispatchedAt,
+    completed_at: dispatch.completedAt
+  })
   if (state.removed) {
     // No stop there can prove anything about a Dispatch its reset deleted, so nothing is owed for it.
     abandonRemoteDispatchStop(db, dispatch.id)

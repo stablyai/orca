@@ -99,3 +99,18 @@ it.each([
     expect(view()).toBe(botItemEventId(asked))
   }
 )
+
+it('names only the unanswered questions of a partly answered ask, however long the item', () => {
+  const { store, uid, ask, answerFirstLine } = item()
+  const asked = ask([HOSTS, GO])
+  for (let i = 0; i < 60; i += 1) {
+    store.comment(uid, `Update ${i}`, AGENT, [], NOW)
+  }
+  answerFirstLine(asked)
+  const { advice } = store.set(uid, { status: 'needs_you' }, AGENT, NOW)
+  expect(advice?.tip).toContain(`still needs an answer from your owner: "${GO}". The item moves`)
+  // `orca bot item show` prints this, on every page.
+  const openAsk = { eventId: botItemEventId(asked), questions: [GO] }
+  expect(store.showRows(uid, 0, 50).openAsk).toEqual(openAsk)
+  expect(store.showRows(uid, asked, 50).openAsk).toEqual(openAsk)
+})

@@ -189,9 +189,6 @@ export function connectPanePty(
   installHibernatedPaneWake(session)
   bindPanePtyExit(session)
 
-  // Seed idle cache timing only on reattach; already-idle restored Claude emits no transition, while fresh idle launches have no prompt cache.
-  session.hasConsideredInitialCacheTimerSeed = false
-  session.allowInitialIdleCacheSeed = false
   bindPaneAgentStatusRouting(session)
   installSpawnDeferredSleep(session)
   installPaneTitleObservation(session)
