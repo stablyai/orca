@@ -1,4 +1,4 @@
-import { ChevronDown, Filter, Search, X } from 'lucide-react'
+import { ChevronDown, ListFilter, Search, X } from 'lucide-react'
 import { useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -145,7 +145,7 @@ export function AgentDashboardToolbar({
                   activeCount > 0 && 'border-foreground/25'
                 )}
               >
-                <Filter className="size-3" />
+                <ListFilter className="size-3" />
                 {t('dashboardPopout.filters.label', 'Filter')}
                 {activeCount > 0 ? (
                   <span className="rounded-full bg-foreground px-1.5 py-px text-[10px] leading-none text-background">

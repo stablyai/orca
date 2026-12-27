@@ -2,6 +2,7 @@ import { continuesAfterUsageLimit } from '#shared/native-chat/settings/native-ch
 import type { AutomaticAccountSwitchProvider } from '#shared/settings/host-owned-settings'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { AutomaticSwitchProvider } from '../../../providers/accounts/automatic-switch-adapter'
+import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { createUnsentTextPaneMover } from '../../session-lifecycle/projection/unsent-text-pane-mover'
 import type { AgentUsageLimitsDeps } from '../agent-usage-limits-contract'
@@ -68,7 +69,9 @@ export function createAutomaticSwitch(deps: AgentUsageLimitsDeps, moves: Account
       chatHost.structuredAgentLaunchEnv(provider, value),
     launchHome: (record) => chatHost.structuredAccountHomes.resolveForRecord(record, 'identity'),
     hostLaunchHome: (provider) => chatHost.structuredAccountHomes.resolve(provider, 'read'),
+    // A moved project's chat has no row, or one whose drive letter was reused.
     resolveWorkspacePath: async (id) =>
+      wslMovedChatFolder(host.store, id) ??
       (await commands.resolveRuntimeFileTarget(`id:${id}`)).worktree.path,
     requireStore: () => host.requireStore(),
     onAntigravityAccountSwitched: (change) => moves.antigravity.move(change),

@@ -11,7 +11,8 @@ function imagePaths(markdown: string, chat = true): unknown[] {
 
 it.each([
   ['/Users/ann/Application Support/shot (1).png'],
-  ['C:\\Users\\Ann Lee\\.orca\\my shot.png']
+  ['C:\\Users\\Ann Lee\\.orca\\my shot.png'],
+  ['C:\\one two three four five six\\.orca\\shot.png']
 ])('reads the spaced file path %s in chat only', (path) => {
   expect(imagePaths(`![a](${path})`)).toMatchObject([{ kind: 'file', pathText: path }])
   expect(imagePaths(`![a](${path})`, false)).toEqual([])

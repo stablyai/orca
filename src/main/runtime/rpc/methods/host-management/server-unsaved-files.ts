@@ -10,6 +10,7 @@ export const SERVER_UNSAVED_FILES_METHODS = [
     name: SERVER_UNSAVED_FILES_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ServerUnsavedFilesParams,
     handler: async ({ environmentId }, { runtime }): Promise<ServerUnsavedFilesResult> => ({
       count: (await runtime.remoteServerLayouts.partitions.overlay.listUnsavedFiles(environmentId))

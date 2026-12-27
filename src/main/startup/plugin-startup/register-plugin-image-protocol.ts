@@ -121,7 +121,7 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
       pluginService.emitEvent('workspace.lifecycle.changed', {})
     }
   }
-  registerRollback(runtime.onLocalWorkspaceSleepChanged(emitLifecycleChange))
+  registerRollback(runtime.parts.ptyHost.onLocalWorkspaceSleepChanged(emitLifecycleChange))
   registerRollback(
     runtime.onClientEvent(
       (event) => {
@@ -135,6 +135,6 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
       { consumesTerminalSideEffects: false }
     )
   )
-  registerRollback(runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle))
+  registerRollback(runtime.parts.events.onWorktreeLifecycle(emitPluginWorktreeLifecycle))
   bindDesktopPluginNotices(pluginService, store)
 }

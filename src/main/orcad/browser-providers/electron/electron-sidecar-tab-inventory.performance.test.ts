@@ -17,6 +17,7 @@ import * as sidecarProfile from './electron-sidecar-profile'
 import { ElectronServeBrowserProcess } from './electron-serve-browser-process'
 import { ElectronSidecarTabRegistry } from './electron-sidecar-tab-registry'
 import { inMemoryLayoutSession } from './in-memory-layout-session.test-fixture'
+import { withInMemorySessions } from '../../../runtime/construction/test-context/in-memory-session-store-fixture'
 
 const WORKSPACE_COUNT = 50
 const PAGES_PER_WORKSPACE = 2
@@ -135,7 +136,7 @@ async function setupFleet() {
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store double for headless runtime.
-  const runtime = new OrcaRuntimeService(store as never)
+  const runtime = new OrcaRuntimeService(withInMemorySessions(store) as never)
   vi.spyOn(runtime.parts.catalog.workspaceSelection, 'resolveForBrowser').mockImplementation(
     async (selector) => {
       const id = selector.startsWith('id:') ? selector.slice(3) : selector

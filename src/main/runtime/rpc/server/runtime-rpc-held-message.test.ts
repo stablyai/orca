@@ -113,7 +113,7 @@ beforeEach(async () => {
           })
         }
       },
-      sessionAgent: () => 'claude',
+      reads: { sessionAgent: () => 'claude' },
       historyItem: async () => null,
       send: async (_caller: unknown, params: (typeof sends)[number]) => {
         sends.push(params)

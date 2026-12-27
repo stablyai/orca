@@ -105,9 +105,8 @@ export function useTaskPageJiraQuickFilters(
     } catch (reason) {
       if (stillCurrent()) {
         setError(
-          reason instanceof Error
-            ? reason.message
-            : t('jira.statusFilters.saveFailed', 'Could not save Jira status filters.')
+          readIpcErrorDetail(reason) ??
+            t('jira.statusFilters.saveFailed', 'Could not save Jira status filters.')
         )
       }
       throw reason

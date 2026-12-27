@@ -1,4 +1,7 @@
-import type { RuntimeTerminalRead } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type {
+  RuntimeTerminalRead,
+  RuntimeTerminalState
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { readTerminalTail } from '../output/tail/terminal-tail-read'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
@@ -8,9 +11,35 @@ export function readPtyTerminal(
   pty: RuntimePtyWorktreeRecord,
   opts: { cursor?: number; limit?: number } = {}
 ): RuntimeTerminalRead {
+  const { endedOutput } = pty
+  if (pty.connected || !endedOutput) {
+    return readHeldPtyTail(handle, pty, opts)
+  }
   return readTerminalTail({
     handle,
-    status: pty.connected ? 'running' : pty.lastExitCode !== null ? 'exited' : 'unknown',
+    status: ptyStatus(pty),
+    previewLines: endedOutput.preview,
+    completedLines: endedOutput.completed,
+    partialLine: '',
+    completedLineCount: endedOutput.linesTotal,
+    bufferTruncated: endedOutput.truncated,
+    cursor: opts.cursor,
+    limit: opts.limit
+  })
+}
+
+const ptyStatus = (pty: RuntimePtyWorktreeRecord): RuntimeTerminalState =>
+  pty.connected ? 'running' : pty.lastExitCode !== null ? 'exited' : 'unknown'
+
+/** The output the record itself holds, which its exit releases. */
+export function readHeldPtyTail(
+  handle: string,
+  pty: RuntimePtyWorktreeRecord,
+  opts: { cursor?: number; limit?: number }
+): RuntimeTerminalRead {
+  return readTerminalTail({
+    handle,
+    status: ptyStatus(pty),
     previewLines: pty.tailBuffer,
     completedLines: pty.tailTranscriptBuffer,
     partialLine: pty.tailPartialLine,
