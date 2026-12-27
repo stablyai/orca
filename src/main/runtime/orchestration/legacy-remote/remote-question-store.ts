@@ -1,5 +1,9 @@
 import { OrchestrationStore } from '../db/orchestration-store'
-import { importedAnswerSenderSnapshot } from '../mailbox/senders/answer-sender-relay-report'
+import {
+  importedAnswerSenderSnapshot,
+  readAnswerSenderRelayReport
+} from '../mailbox/senders/answer-sender-relay-report'
+import { isPairedSenderUnverified } from '#shared/orchestration/mailbox/sender-verification'
 import { OrchestrationError } from '../orchestration-error'
 import type { OrchestrationDb } from '../db/orchestration-db'
 
@@ -78,7 +82,11 @@ function storeRemoteAnswerMail(
     id: params.answerMessageId,
     runId: homeRunId,
     from: `run:${homeRunId}`,
-    senderUnverified: !params.senderKnown,
+    senderUnverified: isPairedSenderUnverified(
+      params.senderKnown,
+      `run:${homeRunId}`,
+      readAnswerSenderRelayReport(params.answerSenderReport)
+    ),
     to: `dispatch:${params.dispatchId}`,
     subject: 'Re: Question',
     answerSenderSnapshot: fresh

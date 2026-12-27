@@ -20,6 +20,20 @@ export function isReservedSenderName(name: string): boolean {
     .startsWith('orca:')
 }
 
+/** Whether mail from a paired Orca is not verified: that server says it did not work the sender out,
+ *  or a name it chose is one Orca keeps for itself. Its bot's name or the sender's own name is what
+ *  people and agents read, so those count like the label. */
+export function isPairedSenderUnverified(
+  senderKnown: boolean | undefined,
+  label: string,
+  sender?: { name?: string | null; bot?: { name?: string | null } }
+): boolean {
+  return (
+    !senderKnown ||
+    [label, sender?.name, sender?.bot?.name].some((name) => isReservedSenderName(name ?? ''))
+  )
+}
+
 export const RESERVED_SENDER_NAME_ERROR =
   'Names that start with orca: are kept for Orca itself. Nothing was sent.'
 

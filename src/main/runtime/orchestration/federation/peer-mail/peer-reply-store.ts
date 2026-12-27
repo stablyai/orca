@@ -18,7 +18,7 @@ import {
   retireBotRequestNotice
 } from '../../db/bot-requests/bot-request-outcomes'
 import { settlePeerQuestionsOut } from './peer-questions-out'
-import { isReservedSenderName } from '#shared/orchestration/mailbox/sender-verification'
+import { isPairedSenderUnverified } from '#shared/orchestration/mailbox/sender-verification'
 
 /** Stores a reply on a conversation this Orca opened, once; a replay finds the stored row. Pulled
  *  from a paired server, or returned by a paired computer whose agents this Orca's agents asked. */
@@ -63,7 +63,11 @@ export function storePeerReply(
     message: {
       id: messageId,
       from,
-      senderUnverified: !payload.senderKnown || isReservedSenderName(payload.senderLabel),
+      senderUnverified: isPairedSenderUnverified(
+        payload.senderKnown,
+        payload.senderLabel,
+        payload.sender
+      ),
       ...mailbox,
       subject: payload.subject,
       body,

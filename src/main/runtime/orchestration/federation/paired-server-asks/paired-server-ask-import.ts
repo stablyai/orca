@@ -287,6 +287,7 @@ export async function importPairedServerItem(
           conversationId: item.conversationId,
           messageId: item.messageId,
           ...mail,
+          sender,
           threadId: threadId ?? undefined,
           peerFingerprint: asks.pairing,
           environmentId: asks.environmentId,

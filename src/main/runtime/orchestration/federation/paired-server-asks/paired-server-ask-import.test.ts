@@ -85,6 +85,59 @@ describe('importPairedServerItem', () => {
     ])
   })
 
+  it.each([
+    { botName: 'orca:background-tasks', mark: 1 },
+    { botName: 'orca-helper', mark: 0 }
+  ])('marks a reply pulled from a server by its bot name $botName', async ({ botName, mark }) => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-paired-server-ask-import-'))
+    db = new OrchestrationDb(join(dir, 'computer.db'))
+    const runtime = new OrcaRuntimeService(null)
+    runtime.parts.crew.setOrchestrationDb(db)
+    const home = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
+    receiveBotHomeMail(runtime, botChat('Docs', home))
+    const conversationId = 'peerconv_000000000001'
+    db.peerMail.insertPeerMailMessage({
+      conversationId,
+      peerFingerprint: 'fingerprint_a',
+      environmentId: 'env_s',
+      remoteParty: null,
+      message: {
+        id: 'msg_ask',
+        from: 'Ranger',
+        to: `orca_session_id:${home}`,
+        subject: 'Status check'
+      }
+    })
+    const asks: PairedServerAsks = {
+      environmentId: 'env_s',
+      serverName: 'Build Box',
+      serverKey: 'fingerprint_s',
+      pairing: 'fingerprint_a',
+      wire: { session: 'session_1', installationId: 'install_a', name: "Alice's Mac" }
+    }
+
+    await importPairedServerItem(runtime, db, asks, {
+      conversationId,
+      messageId: 'msg_reply',
+      kind: 'client_reply',
+      payload: JSON.stringify({
+        senderLabel: 'Ranger',
+        senderKnown: true,
+        sender: {
+          name: null,
+          computer: 'Build Box',
+          bot: { id: 'bot_1', name: botName, avatar: null }
+        },
+        to: `orca_session_id:${home}`,
+        subject: 'Re: Status check',
+        body: 'Still on it.',
+        threadId: null
+      })
+    })
+
+    expect(db.inbox.getMessageById('msg_reply')?.sender_unverified).toBe(mark)
+  })
+
   it("drops only a reply for a missing Run: the next reply arrives, and a closed chat's reply is kept", async () => {
     dir = mkdtempSync(join(tmpdir(), 'orca-paired-server-ask-import-'))
     const computer = new OrchestrationDb(join(dir, 'computer.db'))

@@ -6,7 +6,7 @@ import {
 } from '../db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { OrchestrationError } from '../orchestration-error'
-import { isReservedSenderName } from '#shared/orchestration/mailbox/sender-verification'
+import { isPairedSenderUnverified } from '#shared/orchestration/mailbox/sender-verification'
 
 const MESSAGE_TYPE_SET = new Set<MessageType>(MESSAGE_TYPES)
 
@@ -111,7 +111,7 @@ export function importFederatedControlMessage(
     id: params.messageId,
     runId: attachment.home_run_id,
     from: message.from,
-    senderUnverified: !message.senderKnown || isReservedSenderName(parsed.from),
+    senderUnverified: isPairedSenderUnverified(message.senderKnown, parsed.from),
     to: recipient,
     subject: message.subject,
     body: message.body,

@@ -88,6 +88,25 @@ describe('federation acknowledgment integrity', () => {
     ).toHaveLength(1)
   })
 
+  it.each([
+    { name: 'orca:background-tasks', mark: 1 },
+    { name: 'Orca planner', mark: 0 }
+  ])('marks a paired answer by the name its server shows: $name', ({ name, mark }) => {
+    const current = createReadyAttachment(3)
+    enqueueQuestion(current.db, current.dispatchId, 'question_named')
+
+    current.db.remoteQuestions.answerRemoteQuestion({
+      messageId: 'question_named',
+      dispatchId: current.dispatchId,
+      answerMessageId: 'answer_named',
+      body: 'Yes',
+      senderKnown: true,
+      answerSenderReport: { version: 1, name }
+    })
+
+    expect(current.db.inbox.getMessageById('answer_named')?.sender_unverified).toBe(mark)
+  })
+
   it('accepts an identical remote answer replay and rejects a conflicting replay', () => {
     const current = createReadyAttachment(3)
     enqueueQuestion(current.db, current.dispatchId, 'question_replay')
