@@ -193,7 +193,8 @@ export function BrowserPagePane({
     setResourceNotice,
     addressBarValueRef,
     addressBarInputRef,
-    browserTabUrl: browserTab.url
+    // A page that failed to load never commits its address, so the bar takes it from the failure.
+    browserTabUrl: browserTab.loadError?.validatedUrl ?? browserTab.url
   })
   const { documentGeneration } = useBrowserPageWebviewLifecycle({
     browserTabId: browserTab.id,

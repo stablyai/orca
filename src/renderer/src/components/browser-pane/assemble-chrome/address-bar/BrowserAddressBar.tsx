@@ -87,9 +87,10 @@ export default function BrowserAddressBar({
   const workspaceDocHistory = useAppStoreKey('workspaceDocHistory')
   const browserDefaultSearchEngine = useAppStoreKey('browserDefaultSearchEngine')
   const browserKagiSessionLink = useAppStoreKey('browserKagiSessionLink')
-  const pageAddress = useAppStoreKey('browserPagesByWorkspace', (browserPagesByWorkspace) =>
-    toDisplayUrl(findPage(browserPagesByWorkspace, pageId)?.url ?? '')
-  )
+  const pageAddress = useAppStoreKey('browserPagesByWorkspace', (browserPagesByWorkspace) => {
+    const page = findPage(browserPagesByWorkspace, pageId)
+    return toDisplayUrl(page?.loadError?.validatedUrl ?? page?.url ?? '')
+  })
   const closingRef = useRef(false)
   const addressBarClickSelect = useBrowserAddressBarClickSelect()
   const openedAtRef = useRef(0)
