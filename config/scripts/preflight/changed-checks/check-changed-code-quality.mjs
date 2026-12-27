@@ -14,6 +14,8 @@ import {
 } from '../../git/pr-diff-base/changed-sources.mjs'
 import { dropReverts } from '../../git/pr-diff-base/revert-history.mjs'
 import { resolveOxlintInvocation } from '../../tool-invocation/oxlint-cli-invocation.mjs'
+import { threadArguments } from '../../tool-invocation/few-files-threads.mjs'
+import { typeAwareScanGroups } from '../../static-analysis/type-aware-lint/narrow-type-aware-projects.mjs'
 import { createExistingTypeAssertionMatcher } from '../../static-analysis/type-assertion-budget/existing-type-assertions.mjs'
 import { scanClassChainGrowth } from './class-chain-growth.mjs'
 import { scanFunctionGrowth } from './function-growth.mjs'
@@ -206,6 +208,7 @@ export function collectAddedLineRanges(
       'diff',
       '--find-renames',
       '--unified=0',
+      '--inter-hunk-context=0',
       '--no-color',
       '--src-prefix=a/',
       '--dst-prefix=b/',
@@ -460,14 +463,13 @@ function isSuppressedDiagnostic(diagnostic, root) {
   return files?.has(normalizedDiagnosticPath(root, diagnostic.filename)) ?? false
 }
 
-function runOxlintScan(root, scan, files, cwd = root) {
+function runOxlintScan(root, scan, files, cwd = root, env = process.env) {
   const { command, prefixArgs } = resolveOxlintInvocation(root)
-  const result = spawnSync(command, [...prefixArgs, ...scan.args, '--format', 'json', ...files], {
-    cwd,
-    encoding: 'utf8',
-    maxBuffer: 128 * 1024 * 1024,
-    windowsHide: true
-  })
+  const result = spawnSync(
+    command,
+    [...prefixArgs, ...scan.args, ...threadArguments(files.length), '--format', 'json', ...files],
+    { cwd, env, encoding: 'utf8', maxBuffer: 128 * 1024 * 1024, windowsHide: true }
+  )
   if (result.error) {
     throw result.error
   }
@@ -522,7 +524,11 @@ export function main(
 
   let failures = 0
   for (const scan of OXLINT_SCANS) {
-    const diagnostics = runOxlintScan(root, scan, files).filter(
+    const groups = scan.args.includes('--type-aware')
+      ? typeAwareScanGroups(root, files)
+      : [{ files, env: process.env }]
+    const found = groups.flatMap((group) => runOxlintScan(root, scan, group.files, root, group.env))
+    const diagnostics = found.filter(
       (diagnostic) =>
         !isSuppressedDiagnostic(diagnostic, root) &&
         !isCastingDirectiveUnusedWarning(diagnostic, root) &&

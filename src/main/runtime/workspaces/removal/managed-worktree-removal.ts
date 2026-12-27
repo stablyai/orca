@@ -110,6 +110,7 @@ export class ManagedWorktreeRemoval {
         const stopPtys = this.host.ptyStopFor(removalTarget.id, options)
         const orphanOrFolderResult = await removeOrphanOrFolderWorktree({
           runtime: this.host.registrations,
+          removal: this.host.records,
           store,
           removalTarget,
           cleanupHostId,

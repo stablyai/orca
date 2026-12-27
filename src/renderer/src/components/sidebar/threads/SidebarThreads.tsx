@@ -15,7 +15,8 @@ import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/pe
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react'
 import { toast } from 'sonner'
-import { ThreadDoneButton, ThreadCard } from './ThreadCard'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import { ThreadRow } from './ThreadRow'
 import { ThreadDisplayMenu } from './ThreadDisplayMenu'
 import { NewThreadButton, ThreadDestinationPicker } from './ThreadDestinationPicker'
 import type { ThreadDestination } from './start-thread'
@@ -28,7 +29,6 @@ import {
 import { appStoreActions } from '@/store/actions'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useDeleteThread } from './use-delete-thread'
-import { ThreadMenu } from './ThreadMenu'
 import { ThreadList } from './ThreadList'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import {
@@ -153,7 +153,12 @@ export default function SidebarThreads({
   const reopen = useRef<AbortController | null>(null)
   const confirm = useConfirmationDialog()
   const { deleting, deleteThread } = useDeleteThread(history, reopen)
+  const setDone = useLatestHandler(history.setDone)
+  const deleteRow = useLatestHandler(deleteThread)
   const focusAfterMove = useRef<HTMLButtonElement | null>(null)
+  const restoreFocusAfterMove = useCallback((button: HTMLButtonElement) => {
+    focusAfterMove.current = button
+  }, [])
   useEffect(() => {
     const previous = focusAfterMove.current
     focusAfterMove.current = null
@@ -338,57 +343,26 @@ export default function SidebarThreads({
             const record = history.records.get(thread.paneKey)
             const groupId = projectGroupIdFromRepoId(thread.worktree.repoId)
             const home = groupId?.startsWith(THREAD_HOME_GROUP_PREFIX)
-            const done = Boolean(record?.done || record?.archived)
-            const action = done
-              ? t('threads.reopen', 'Reopen thread')
-              : t('threads.moveToDone', 'Move to Done')
-            const editable = record && history.canEdit(record.key) && deleting !== record.key
-            const canToggle =
-              editable && !record.pendingClose && thread.paneKey !== `launch-${thread.tab.id}`
-            const toggleDone = async () => {
-              try {
-                await history.setDone(thread.paneKey, !done)
-              } catch {
-                toast.error(t('threads.doneError', 'Could not save the thread status.'))
-              }
-            }
-            const card = (
-              <ThreadCard
-                key={thread.paneKey}
-                thread={thread}
-                home={home}
-                selected={selectedKey === thread.paneKey}
-                open={open}
-                action={
-                  canToggle ? (
-                    <ThreadDoneButton
-                      done={done}
-                      label={action}
-                      title={thread.paneTitle.trim()}
-                      onClick={(event) => {
-                        if (event.detail === 0 && document.activeElement === event.currentTarget) {
-                          focusAfterMove.current = event.currentTarget
-                        }
-                        void toggleDone()
-                      }}
-                    />
-                  ) : null
-                }
-              />
+            const editable = Boolean(
+              record && history.canEdit(record.key) && deleting !== record.key
             )
-            return editable ? (
-              <ThreadMenu
-                key={record.key}
-                done={done}
-                action={action}
-                onToggle={canToggle ? toggleDone : undefined}
-                disabled={!!deleting}
-                onDelete={() => void deleteThread(thread)}
-              >
-                {card}
-              </ThreadMenu>
-            ) : (
-              card
+            return (
+              <ThreadRow
+                key={editable && record ? record.key : thread.paneKey}
+                thread={thread}
+                home={Boolean(home)}
+                selected={selectedKey === thread.paneKey}
+                done={Boolean(record?.done || record?.archived)}
+                editable={editable}
+                canToggle={
+                  editable && !record?.pendingClose && thread.paneKey !== `launch-${thread.tab.id}`
+                }
+                deleteDisabled={!!deleting}
+                open={open}
+                setDone={setDone}
+                deleteThread={deleteRow}
+                onKeyboardMove={restoreFocusAfterMove}
+              />
             )
           }}
         />

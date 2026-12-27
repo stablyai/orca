@@ -1,4 +1,4 @@
-import type { Automation } from '../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 
 export type RuleWarnings = {
   /** Connector notes added to the listing by the CLI. */

@@ -1,14 +1,16 @@
-import { findBotGroupRoom, type BotGroup } from '../../../shared/bots/groups/bot-group'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { BotGroup } from '../../../shared/bots/groups/bot-group'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { botGroupRoomLabel } from './bot-group-room-label'
+import { bringHomeUpWithReturn } from './bot-group-home-return'
+import { homeUnavailable, roomNotOpened } from './bot-group-room-open-error'
+import { lastShownThread, roomTab } from './bot-group-room-tab'
+import { watchTabPicks, type TabPicks } from './bot-group-tab-picks'
 import { refreshBotHostGroups } from './bot-group-list'
 import { botTarget, callBotRpc } from './bot-hosts'
 import { callBotGroupRpc } from './bot-group-rpc'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
-import { translate } from '@/i18n/i18n'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { blocksFolderWorkspaceActivation } from '../../../shared/folder-workspaces/folder-workspace-path-status'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
@@ -16,125 +18,172 @@ import { newGroupSplitOf } from '@/runtime/workspace-layout/commands/layout-owne
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../shared/identifiers/non-secure-context-uuid'
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
-import { cancelPendingChatOpen } from './agent-session/open/chat-open-intent'
+import {
+  cancelPendingChatOpen,
+  navigateInActiveChatOpen,
+  watchChatOpenIntent
+} from './agent-session/open/chat-open-intent'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
 import {
-  isTabOwnedByThisWindow,
-  selectInOwnerWindow,
-  splitWindowsElsewhere,
-  workspaceRefForRenderer
-} from './workspace/ownership/window-ownership-client'
-import type { AppState } from '../store/types'
+  findFolderWorkspaceOwner,
+  getRuntimeEnvironmentIdForFolderWorkspace
+} from './workspace/ownership/folder-workspace-runtime-owner'
 import {
-  selectActiveTabForWorktree,
-  selectFrontTab
-} from '../store/slices/tabs/active-tab-selection'
+  isBotHomeOnlyHere,
+  isFromOwnerRouting,
+  raiseGroupRoomTab,
+  routeGroupRoomToOwner
+} from './workspace/ownership/route-bot-open'
+import type { AppState } from '../store/types'
+import { selectFrontTab } from '../store/slices/tabs/active-tab-selection'
 
-/** The tab of one room in the group: the original room's, or a thread's. */
-export function roomTab(
-  state: AppState,
-  group: Pick<BotGroup, 'folderWorkspaceId'>,
-  roomId: string
-) {
-  return state.unifiedTabsByWorktree[folderWorkspaceKey(group.folderWorkspaceId)]?.find(
-    (tab) => tab.contentType === 'room' && tab.entityId === roomId
-  )
-}
+export { BotGroupRoomUnavailableError } from './bot-group-room-open-error'
+export { roomTab, roomTabIsElsewhere } from './bot-group-room-tab'
 
-export function roomTabIsElsewhere(
-  group: Pick<BotGroup, 'folderWorkspaceId' | 'hostId'>,
-  tabId: string
-): boolean {
-  return splitWindowsElsewhere(folderWorkspaceKey(group.folderWorkspaceId), group.hostId).some(
-    (entry) => entry.tabIds.includes(tabId)
-  )
-}
-
-function showRoomTab(workspace: string, tabId: string, executionHostId?: ExecutionHostId): void {
+function showRoomTab(workspace: string, tabId: string): void {
   const state = useAppStore.getState()
   const groupId = state.getTab(tabId)?.groupId
   if (groupId) {
     state.focusGroup(workspace, groupId)
-  } else if (
-    !isTabOwnedByThisWindow(workspace, tabId, executionHostId) &&
-    selectInOwnerWindow(workspaceRefForRenderer(workspace, executionHostId), tabId)
-  ) {
-    return
   }
   state.activateTab(tabId, { worktreeId: workspace })
   state.setActiveTabType('agent-session', workspace)
 }
 
-/** Restores the group's last local thread when returning, or opens the requested room. */
+/**
+ * Restores the group's last local thread when returning, or opens the requested room. With no thread
+ * asked for, a window elsewhere holding the home picks the room it last showed.
+ */
 export async function openBotGroup(group: BotGroup, threadId?: string): Promise<string | null> {
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
   const state = useAppStore.getState()
-  const workspace = folderWorkspaceKey(group.folderWorkspaceId)
   // Activation can change the remembered tab, so resolve the destination before opening the home.
-  const front = threadId === undefined ? selectActiveTabForWorktree(state, workspace) : null
-  const frontThreadId =
-    front?.contentType === 'room' &&
-    front !== selectFrontTab(state) &&
-    !roomTabIsElsewhere(group, front.id)
-      ? findBotGroupRoom([group], front.entityId)?.threadId
-      : undefined
-  const roomId = threadId ?? frontThreadId ?? group.id
-  const current =
-    front && frontThreadId
-      ? () => {
-          const tab = selectActiveTabForWorktree(useAppStore.getState(), workspace)
-          return (
-            tab?.id === front.id &&
-            tab.contentType === 'room' &&
-            tab.entityId === roomId &&
-            !roomTabIsElsewhere(group, tab.id)
-          )
-        }
-      : undefined
-  const opened = await openBotGroupRoom(
-    group,
-    roomId,
-    botGroupRoomLabel(group, roomId === group.id ? undefined : roomId),
-    current
-  )
+  const last = threadId === undefined ? lastShownThread(state, group) : null
+  const front = last?.tab === selectFrontTab(state) ? null : last
+  const roomId = threadId ?? front?.threadId ?? group.id
+  const current = front
+    ? () => {
+        const shown = lastShownThread(useAppStore.getState(), group)
+        return shown?.tab.id === front.tab.id && shown.threadId === roomId
+      }
+    : undefined
+  const label = botGroupRoomLabel(group, roomId === group.id ? undefined : roomId)
+  const opened = await openRoom(group, roomId, label, { current, picked: threadId !== undefined })
   return opened ? roomId : null
 }
 
 /** A new thread in the group, opened in its own room tab beside the others. */
 export async function startBotGroupThread(group: BotGroup): Promise<void> {
-  const workspace = folderWorkspaceKey(group.folderWorkspaceId)
-  const environmentId = runtimeTargetEnvironmentId(botTarget(group))
-  const openTab =
-    environmentId !== null && serverLayoutApplyRoute(environmentId, workspace) === null
-  const { group: saved, threadId } = await callBotGroupRpc<{ group: BotGroup; threadId: string }>(
-    group,
-    'bots.groups.newThread',
-    openTab ? { groupId: group.id } : { groupId: group.id, openTab: false }
-  )
-  await refreshBotHostGroups(group.hostId)
-  await openBotGroupRoom(saved, threadId, botGroupRoomLabel(saved, threadId))
-}
-
-/** A room whose home can't open; a blocked path has already shown its own notice. */
-export class BotGroupRoomUnavailableError extends Error {
-  constructor(
-    message: string,
-    readonly userNotified: boolean
-  ) {
-    super(message)
+  // Watched from before the host is asked: a person who moves on meanwhile keeps their place.
+  const intent = watchChatOpenIntent()
+  const picks = watchTabPicks()
+  try {
+    const workspace = folderWorkspaceKey(group.folderWorkspaceId)
+    const environmentId = runtimeTargetEnvironmentId(botTarget(group))
+    const openTab =
+      environmentId !== null && serverLayoutApplyRoute(environmentId, workspace) === null
+    const { group: saved, threadId } = await callBotGroupRpc<{ group: BotGroup; threadId: string }>(
+      group,
+      'bots.groups.newThread',
+      openTab ? { groupId: group.id } : { groupId: group.id, openTab: false }
+    )
+    await refreshBotHostGroups(group.hostId)
+    const label = botGroupRoomLabel(saved, threadId)
+    const current = () => !intent.moved()
+    await openRoom(saved, threadId, label, { current, picked: true, picks })
+  } finally {
+    picks.stop()
+    intent.stop()
   }
 }
 
-/** Opens one room of the group, the original or a thread, focusing its tab or adding it. */
+/** Whether the home can come up here; activating one that can't says why. */
+function homeCanOpen(state: AppState, group: BotGroup): boolean {
+  const { folderWorkspaceId, hostId } = group
+  return (
+    findFolderWorkspaceOwner(state, folderWorkspaceId, hostId) !== null &&
+    !blocksFolderWorkspaceActivation(
+      state.getFreshFolderWorkspacePathStatus(
+        { scope: 'folder-workspace', folderWorkspaceId },
+        {
+          runtimeEnvironmentId: getRuntimeEnvironmentIdForFolderWorkspace(
+            state,
+            folderWorkspaceId,
+            hostId
+          )
+        }
+      )
+    )
+  )
+}
+
+/**
+ * Opens one room of the group, the original or a thread, focusing its tab or adding it. True once
+ * this window or another shows it, or main handed it to the window holding the home; false when
+ * something newer came first.
+ */
 export async function openBotGroupRoom(
   group: BotGroup,
   roomId: string,
   label: string,
   current?: () => boolean,
-  signal?: AbortSignal,
-  completion: 'submitted' | 'shown' = 'submitted'
+  signal?: AbortSignal
 ): Promise<boolean> {
+  return openRoom(group, roomId, label, { current, signal, picked: true })
+}
+
+async function openRoom(
+  group: BotGroup,
+  roomId: string,
+  label: string,
+  // `picked`: the person chose this very room, so a window taking it opens no other.
+  // `picks`: tab picks recorded since before this call; else they are recorded from here.
+  request: { current?: () => boolean; signal?: AbortSignal; picked: boolean; picks?: TabPicks }
+): Promise<boolean> {
+  const { current, signal, picked } = request
+  const picks = request.picks ?? watchTabPicks()
+  // Read before the first await: the routed open's mark lasts only for its synchronous part.
+  const fromOwnerRouting = isFromOwnerRouting()
+  // A caller with its own `current` already watches for a newer navigation.
+  const intent = current ? null : watchChatOpenIntent()
+  const superseded = () =>
+    current?.() === false || intent?.moved() === true || signal?.aborted === true
+  try {
+    const open = { fromOwnerRouting, superseded, signal, picked, picks }
+    return await openRoomWhileCurrent(group, roomId, label, open)
+  } finally {
+    picks.stop()
+    intent?.stop()
+  }
+}
+
+async function openRoomWhileCurrent(
+  group: BotGroup,
+  roomId: string,
+  label: string,
+  open: {
+    fromOwnerRouting: boolean
+    superseded: () => boolean
+    signal?: AbortSignal
+    picked: boolean
+    picks: TabPicks
+  }
+): Promise<boolean> {
+  const { fromOwnerRouting, superseded, signal, picked, picks } = open
+  const handOff = async (): Promise<boolean> => {
+    const routed = fromOwnerRouting
+      ? null
+      : routeGroupRoomToOwner(group, picked ? roomId : undefined)
+    if (routed && !(await waitForPromiseWithSignal(routed, signal))) {
+      throw roomNotOpened()
+    }
+    return routed !== null
+  }
+  // The window holding the home reads the folders itself, so a lost server can't keep it down.
+  if (!superseded() && (await handOff())) {
+    return true
+  }
   try {
     await waitForPromiseWithSignal(
       useAppStore.getState().fetchFolderWorkspaces({
@@ -143,76 +192,105 @@ export async function openBotGroupRoom(
       signal
     )
   } catch (error) {
-    if (current?.() !== false && !signal?.aborted) {
+    if (!superseded()) {
       throw error
     }
   }
-  if (current?.() === false || signal?.aborted) {
+  if (superseded()) {
     return false
   }
-  // Group homes are not sidebar rows, so there is nothing to reveal.
-  const outcome = activateAndRevealFolderWorkspaceWithOutcome(group.folderWorkspaceId, {
-    executionHostId: group.hostId,
-    revealInSidebar: false
-  })
-  if ('refused' in outcome) {
-    throw new BotGroupRoomUnavailableError(
-      translate(
-        'bots.groups.homeUnavailable',
-        'The home workspace for “{{name}}” on {{host}} is unavailable.',
-        {
-          name: group.name,
-          host: selectExecutionHostDisplayLabel(useAppStore.getState(), group.hostId)
-        }
-      ),
-      outcome.refused.failureNotified
-    )
-  }
-  const workspace = folderWorkspaceKey(group.folderWorkspaceId)
-  const state = useAppStore.getState()
-  const existing = roomTab(state, group, roomId)
-  if (existing) {
-    showRoomTab(workspace, existing.id, group.hostId)
+  // The home may have moved to another window during the read.
+  if (await handOff()) {
     return true
   }
+  const workspace = folderWorkspaceKey(group.folderWorkspaceId)
+  let homeUp = false
+  const bringHomeUp = (): void => {
+    // Group homes are not sidebar rows, so there is nothing to reveal.
+    const outcome = activateAndRevealFolderWorkspaceWithOutcome(group.folderWorkspaceId, {
+      executionHostId: group.hostId,
+      revealInSidebar: false,
+      // Its surface is the room, which another window may hold: never a seeded terminal.
+      providesInitialSurface: true,
+      fromOwnerRouting
+    })
+    if ('refused' in outcome) {
+      throw homeUnavailable(group, outcome.refused.failureNotified)
+    }
+    homeUp = true
+  }
+  const showHere = (tabId: () => string): true => {
+    if (!homeUp) {
+      bringHomeUp()
+    }
+    showRoomTab(workspace, tabId())
+    return true
+  }
+  const before = useAppStore.getState()
+  const existing = roomTab(before, group, roomId)
+  if (existing) {
+    return picks.pickedOtherThan(existing.id) ? false : showHere(() => existing.id)
+  }
   const drawHere = (tabId?: string): string =>
-    state.createUnifiedTab(workspace, 'room', {
+    useAppStore.getState().createUnifiedTab(workspace, 'room', {
       ...(tabId ? { id: tabId } : {}),
       entityId: roomId,
       executionHostId: group.hostId,
       label
     }).id
-  const groupId =
-    state.activeGroupIdByWorktree[workspace] ?? state.ensureWorktreeRootGroup(workspace)
-  if (groupId) {
-    const tabId = createBrowserUuid()
-    const sent = openContentTabThroughLayoutOwner(state, {
-      worktreeId: workspace,
-      entityId: roomId,
-      command: {
-        type: 'openRoomTab',
-        tabId,
-        botGroupId: roomId,
-        groupId,
-        ...newGroupSplitOf(state, workspace, groupId, tabId)
-      },
-      facts: { label },
-      shown: (shownId) => {
-        if (!signal?.aborted) {
-          showRoomTab(workspace, shownId, group.hostId)
-        }
-      },
-      drawHere: () => (signal?.aborted ? null : drawHere(tabId))
-    })
-    if (sent) {
-      if (completion === 'submitted') {
-        return true
-      }
-      const pending = new Promise<string | null>((resolve) => afterPendingTab(tabId, resolve))
-      return (await waitForPromiseWithSignal(pending, signal)) !== null
-    }
+  if (!homeCanOpen(before, group)) {
+    return showHere(drawHere)
   }
-  showRoomTab(workspace, drawHere(), group.hostId)
+  // Main answers after its disk write: with no other window to hold the room, the home comes up now.
+  const leaveHome = isBotHomeOnlyHere(group)
+    ? navigateInActiveChatOpen(() => bringHomeUpWithReturn(bringHomeUp))
+    : null
+  const firstGroupId =
+    before.activeGroupIdByWorktree[workspace] ?? before.ensureWorktreeRootGroup(workspace)
+  // Read again: a home's first group makes main's frame draw it, which can replace that group.
+  const state = useAppStore.getState()
+  const groupId = state.activeGroupIdByWorktree[workspace] ?? firstGroupId
+  if (!groupId) {
+    return showHere(drawHere)
+  }
+  // Otherwise the home waits for main: only it knows when another window shows the room.
+  const tabId = createBrowserUuid()
+  const sent = openContentTabThroughLayoutOwner(state, {
+    worktreeId: workspace,
+    entityId: roomId,
+    command: {
+      type: 'openRoomTab',
+      tabId,
+      botGroupId: roomId,
+      groupId,
+      ...newGroupSplitOf(state, workspace, groupId, tabId)
+    },
+    facts: { label },
+    shown: () => {},
+    drawHere: () => (signal?.aborted ? null : drawHere(tabId))
+  })
+  if (!sent) {
+    return showHere(drawHere)
+  }
+  const shownId = await waitForPromiseWithSignal(
+    new Promise<string | null>((resolve) => afterPendingTab(tabId, resolve)),
+    signal
+  )
+  if (superseded() || picks.pickedOtherThan(tabId, shownId)) {
+    return false
+  }
+  if (shownId === null) {
+    navigateInActiveChatOpen(() => leaveHome?.())
+    throw roomNotOpened()
+  }
+  const drawn = useAppStore.getState().getTab(shownId) !== null
+  const raised = drawn ? null : raiseGroupRoomTab(group, shownId)
+  if (!raised) {
+    return showHere(() => shownId)
+  }
+  if (!(await waitForPromiseWithSignal(raised, signal))) {
+    throw roomNotOpened()
+  }
   return true
 }
 

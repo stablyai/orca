@@ -31,7 +31,7 @@ export async function startPendingTerminal(
   const { host, catalog, sessions, tabs, launches, resume, mobileTerminals, recovery } = deps
   const { automatic = false, targetsHost = false, sessionId, wslUserAct } = trigger
   // Recover undelivered startup commands (#7587) or recorded agent sessions (#27147, #27777); live-session attach skips startup commands, preventing double launches.
-  const resumeStartup = await resume().paneOwnedResume.resolveStartup(
+  const { startup: resumeStartup, sleepWake } = await resume().paneOwnedResume.resolveStartup(
     worktreeId,
     tab,
     trigger.resumeHint,
@@ -45,7 +45,11 @@ export async function startPendingTerminal(
       ? session?.sleepingAgentSessionsByPaneKey?.[paneKey]
       : undefined
   let agentStartup: AgentStartup = resumeStartup ?? {}
-  const paneResume = trackPaneResume(resumeStartup, trigger.reboot?.onResume)
+  const paneResume = trackPaneResume(
+    resumeStartup,
+    trigger.reboot?.onResume,
+    automatic ? undefined : sleepWake
+  )
   const home = `id:${holderOfTabList(worktreeId).home}`
   const resolveLaunchScope = () =>
     catalog.resolveTerminalWorkspaceLaunchScope(home, undefined, { wslUserAct })

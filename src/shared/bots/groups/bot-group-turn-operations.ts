@@ -15,7 +15,8 @@ import {
   type GroupJournal
 } from './bot-group-turn-takeovers'
 
-function turnSubmission(
+/** The send that opened this turn, if one did. */
+export function turnSubmission(
   snapshot: GroupJournal,
   turnItemId: string,
   anchors: ReadonlyMap<string, string>
@@ -139,7 +140,7 @@ export const botGroupOrcaContinue = (
   submission.source === undefined &&
   submission.queuedMessageId === undefined
 
-const isCommandTurn = (send: AgentJournalSubmission, turnItemId: string): boolean =>
+export const isCommandTurn = (send: AgentJournalSubmission, turnItemId: string): boolean =>
   structuredAgentSessionCommandTurn(send.clientMessageId).itemId === turnItemId
 
 /** The group operation of the newest turn through this one that a message opened: a turn the agent

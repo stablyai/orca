@@ -28,7 +28,7 @@ import { registerHostCatalogHandlers } from '../../ipc/worktrees/listing/registe
 import {
   removeDeletedCheckoutMetadataAndTransientState,
   removeWorktreeMetadataAndTransientState
-} from '../../ipc/worktrees/removal/worktree-removal-ownership'
+} from '../../workspaces/removal/execution/worktree-removal-ownership'
 import { WindowOwnershipService } from '../../runtime/window-ownership/window-ownership'
 import {
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,

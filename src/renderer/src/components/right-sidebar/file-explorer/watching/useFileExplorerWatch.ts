@@ -23,6 +23,7 @@ import type { FileExplorerCoverageDebtLedger } from './file-explorer-coverage-de
 import { bindFileExplorerWatch } from './bind-file-explorer-watch'
 import { useWindowsDriveFocusRefresh } from './file-explorer-windows-drive-focus-refresh'
 import { getFileExplorerWatchTarget } from './file-explorer-watch-transport'
+import { useFileExplorerSymlinkDirWatch } from './file-explorer-symlink-dir-watch'
 
 export type WatchRefs = {
   purgedCacheKeysRef: RefObject<Set<string>>
@@ -168,6 +169,15 @@ export function useFileExplorerWatch({
   >(null)
   const consumeCoverageDebtRef = useRef<(() => void) | null>(null)
 
+  const recheckRepointedLinks = useFileExplorerSymlinkDirWatch({
+    worktreeId: activeWorktreeId,
+    localWorktreePath:
+      runtimeEnvironmentId === null && watchConnectionId === null ? worktreePath : null,
+    displayRootPath,
+    dirCache,
+    expanded
+  })
+
   // Keep setup atomic to prevent cleanup-order races dropping events on rapid switches.
   useEffect(() => {
     if (!worktreePath || !activeWorktreeId || runtimeEnvironmentId === undefined) {
@@ -187,6 +197,7 @@ export function useFileExplorerWatch({
       invalidateDirLoads,
       isDirLoadOutstanding,
       subscribeRestoreSettled,
+      recheckRepointedLinks,
       refs: {
         purgedCacheKeysRef,
         purgedStoredExpandedKeysRef,
@@ -220,7 +231,8 @@ export function useFileExplorerWatch({
     hasUnverifiedRestore,
     invalidateDirLoads,
     isDirLoadOutstanding,
-    subscribeRestoreSettled
+    subscribeRestoreSettled,
+    recheckRepointedLinks
   ])
 
   useWindowsDriveFocusRefresh({

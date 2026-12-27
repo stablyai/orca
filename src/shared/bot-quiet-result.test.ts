@@ -29,6 +29,11 @@ it.each([
   ['NO_REPLYgm Checked it.', 'Checked it.'],
   ['NO_REPLY_TOKEN is set.', 'NO_REPLY_TOKEN is set.'],
   ['NO_REPLYseventeenCharsXXX Checked it.', 'NO_REPLYseventeenCharsXXX Checked it.'],
+  ['See **Done. NO_REPLY**', 'See **Done. NO_REPLY**'],
+  ['See _Done. NO_REPLY_', 'See _Done. NO_REPLY_'],
+  ['Checked *file*. NO_REPLY*', 'Checked *file*.'],
+  ['Done. **NO_REPLYgm_**', 'Done.'],
+  ['Done. **_NO_REPLY_.**', 'Done.'],
   ['Done. **NO_REPLY**', 'Done.'],
   ['NO_REPLY Checked it.', 'Checked it.'],
   ['NO_REPLY\r\nChecked it.\r\n**NO_REPLY**', 'Checked it.'],
@@ -84,7 +89,35 @@ it.each([
   ['\tDone.NO_REPLY', '\tDone.NO_REPLY'],
   ['```ts\nDone.NO_REPLY', '```ts\nDone.NO_REPLY'],
   ['```ts\nconst x = 1\n```\nDone.NO_REPLY', '```ts\nconst x = 1\n```\nDone.'],
-  ['Done.**NO_REPLY', 'Done.**NO_REPLY']
+  ['Done.**NO_REPLY', 'Done.**NO_REPLY'],
+  ['Check `Done. NO_REPLY`', 'Check `Done. NO_REPLY`'],
+  ['Answer\n\n    Done. NO_REPLY', 'Answer\n\n    Done. NO_REPLY'],
+  ['Answer\n    Done. NO_REPLY', 'Answer\n    Done.'],
+  ['Answer\n\n    NO_REPLY', 'Answer\n\n    NO_REPLY'],
+  ['Answer\n\n    NO_REPLY\n\nNO_REPLY', 'Answer\n\n    NO_REPLY'],
+  ['- Example\n  ~~~\n  NO_REPLY\n\nNO_REPLY', '- Example\n  ~~~\n  NO_REPLY'],
+  ['-     # Title\n    NO_REPLY', '-     # Title'],
+  ['- Item\n===\n    NO_REPLY', '- Item\n==='],
+  ['> Item\n===\n    NO_REPLY', '> Item\n==='],
+  ['- Item\n<!-- end -->\n\n    NO_REPLY\n\nNO_REPLY', '- Item\n<!-- end -->\n\n    NO_REPLY'],
+  ['Answer\n2. # Title\n       NO_REPLY', 'Answer\n2. # Title'],
+  ['> # Intro\n    NO_REPLY', '> # Intro\n    NO_REPLY'],
+  ['> Item\n> ===\n    NO_REPLY', '> Item\n> ===\n    NO_REPLY'],
+  ['>\n> ===\n    NO_REPLY', '>\n> ==='],
+  ['> - Item\n> ===\n    NO_REPLY', '> - Item\n> ==='],
+  ['<div>\n> # Intro\n    NO_REPLY', '<div>\n> # Intro'],
+  ['# Title\n    NO_REPLY', '# Title\n    NO_REPLY'],
+  ['Title\n===\n    NO_REPLY\n\nNO_REPLY', 'Title\n===\n    NO_REPLY'],
+  ['~~~\nx\n~~~\n    NO_REPLY', '~~~\nx\n~~~\n    NO_REPLY'],
+  ['Answer\n    NO_REPLY', 'Answer'],
+  ['- Answer\n\n    NO_REPLY', '- Answer'],
+  ['- Answer\n\n      NO_REPLY', '- Answer\n\n      NO_REPLY'],
+  ['```ts\nDone. NO_REPLY', '```ts\nDone. NO_REPLY'],
+  ['```ts\nNO_REPLY', '```ts\nNO_REPLY'],
+  ['```ts\nNO_REPLY\n```\nNO_REPLY', '```ts\nNO_REPLY\n```'],
+  ['- ```bash\n  npm test\n  ```\n\nNO_REPLY', '- ```bash\n  npm test\n  ```'],
+  ['- x\n  ```\n  code\n\nNO_REPLY', '- x\n  ```\n  code'],
+  ['Fixed.\n```NO_REPLY', 'Fixed.']
 ])('keeps the words of a non-quiet bot answer (%j)', (input, expected) => {
   expect(
     quietBotAnswer(input, {
@@ -94,4 +127,26 @@ it.each([
       inActingTurn: false
     })
   ).toEqual({ words: expected, quiet: false, nothingToReport: false })
+})
+
+it('keeps NO_REPLY inside unclosed code blocks and inline code while streaming', () => {
+  const streamingRow = {
+    botAnswer: true,
+    streaming: true,
+    inAutomationTurn: false,
+    inActingTurn: false
+  }
+  expect(quietBotAnswer('```ts\nNO_REPLY', streamingRow)).toEqual({
+    words: '```ts\nNO_REPLY',
+    quiet: false,
+    nothingToReport: false
+  })
+  expect(quietBotAnswer('Answer\n\n    NO_REPLY\n\nNO_RE', streamingRow).words).toBe(
+    'Answer\n\n    NO_REPLY'
+  )
+  expect(quietBotAnswer('Check `Done. NO_REPLY', streamingRow)).toEqual({
+    words: 'Check `Done. NO_REPLY',
+    quiet: false,
+    nothingToReport: false
+  })
 })

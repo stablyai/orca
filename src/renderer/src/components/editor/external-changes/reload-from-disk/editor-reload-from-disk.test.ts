@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => {
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: () => mocks.state } }))
 vi.mock('@/runtime/files/reads/runtime-file-read-client', () => ({
-  readRuntimeFileContent: mocks.read
+  readEditorRuntimeFileContent: mocks.read
 }))
 vi.mock('@/lib/workspace/ownership/connection-context', () => ({
   getConnectionIdForFile: () => null
