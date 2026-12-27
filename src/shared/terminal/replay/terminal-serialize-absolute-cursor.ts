@@ -78,7 +78,7 @@ type TerminalWithSavedCursorCore = SerializeCursorTerminal & {
       savedY?: number
       savedOriginMode?: boolean
       savedWraparoundMode?: boolean
-      savedCurAttrData?: { fg: number; bg: number }
+      savedCurAttrData?: { fg: number; bg: number; extended?: { underlineColor: number } }
       ybase?: number
       scrollTop?: number
       scrollBottom?: number
@@ -104,7 +104,8 @@ export function readSavedCursorRegister(
   const x = Math.min(Math.max(core.savedX, 0), terminal.cols - 1)
   const originMode = core.savedOriginMode === true
   const wraparoundMode = core.savedWraparoundMode !== false
-  const defaultPen = !core.savedCurAttrData?.fg && !core.savedCurAttrData?.bg
+  const pen = core.savedCurAttrData
+  const defaultPen = !pen?.fg && !pen?.bg && !pen?.extended?.underlineColor
   if (x === 0 && y === 0 && !originMode && wraparoundMode && defaultPen) {
     return null
   }

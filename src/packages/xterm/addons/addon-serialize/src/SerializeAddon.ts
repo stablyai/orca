@@ -10,7 +10,7 @@ import type { IHTMLSerializeOptions, SerializeAddon as ISerializeApi, ISerialize
 import { IColor } from 'common/Types';
 import { IAttributeData } from 'common/buffer/Types';
 import { DEFAULT_ANSI_COLORS } from 'browser/Types';
-import { UnderlineStyle } from 'common/buffer/Constants';
+import { Attributes, UnderlineStyle } from 'common/buffer/Constants';
 
 type OscLinkData = { id?: string; uri: string };
 type OscLinkedCell = { extended?: { urlId?: number } };
@@ -166,6 +166,12 @@ function equalBg(cell1: IBufferCell | IAttributeData, cell2: IBufferCell): boole
 /** PATCH(orca): links draw an underline of their own, so their color counts even without an SGR one. */
 function hasUnderlineColor(cell: IBufferCell | IAttributeData): boolean {
   return !!cell.isUnderline() && !cell.isUnderlineColorDefault();
+}
+
+function underlineColorSgr(color: number, rgb: boolean): string {
+  return rgb
+    ? '58:2::' + ((color >>> 16) & 0xFF) + ':' + ((color >>> 8) & 0xFF) + ':' + (color & 0xFF)
+    : '58:5:' + (color & Attributes.PCOLOR_MASK);
 }
 
 function equalUnderline(cell1: IBufferCell | IAttributeData, cell2: IBufferCell): boolean {
@@ -363,11 +369,11 @@ class StringSerializeHandler extends BaseSerializeHandler {
     this._nullCellCount = 0;
   }
 
-  private _diffStyle(cell: IBufferCell | IAttributeData, oldCell: IBufferCell): readonly number[] {
+  private _diffStyle(cell: IBufferCell | IAttributeData, oldCell: IBufferCell): readonly (number | string)[] {
     if ((cell.isAttributeDefault() && oldCell.isAttributeDefault()) || attributesEquals(cell, oldCell)) {
       return NO_STYLE_CHANGE;
     }
-    const sgrSeq: number[] = [];
+    const sgrSeq: (number | string)[] = [];
     const fgChanged = !equalFg(cell, oldCell);
     const bgChanged = !equalBg(cell, oldCell);
     const flagsChanged = !equalFlags(cell, oldCell);
@@ -421,16 +427,11 @@ class StringSerializeHandler extends BaseSerializeHandler {
               sgrSeq.push(4);
             } else {
               // Use SGR 4:X format for underline styles
-              sgrSeq.push('4:' + style as unknown as number);
+              sgrSeq.push('4:' + style);
             }
             // Handle underline color
             if (hasColor) {
-              const color = cell.getUnderlineColor();
-              if (cell.isUnderlineColorRGB()) {
-                sgrSeq.push('58:2::' + ((color >>> 16) & 0xFF) + ':' + ((color >>> 8) & 0xFF) + ':' + (color & 0xFF) as unknown as number);
-              } else {
-                sgrSeq.push('58:5:' + color as unknown as number);
-              }
+              sgrSeq.push(underlineColorSgr(cell.getUnderlineColor(), cell.isUnderlineColorRGB()));
             } else if (hasUnderlineColor(oldCell)) {
               // PATCH(orca): neither 24 nor a new style clears the color, so it would tint a later underline.
               sgrSeq.push(59);
@@ -647,7 +648,13 @@ class StringSerializeHandler extends BaseSerializeHandler {
       attrs.updateExtended();
     }
     const sgr = this._diffStyle(attrs, from);
-    return sgr.length ? `\u001b[${sgr.join(';')}m` : '';
+    let style = sgr.length ? `\u001b[${sgr.join(';')}m` : '';
+    // SGR 58 survives SGR 24 in the pen, even when the buffer has no extended attributes.
+    const color = attrs.extended.underlineColor;
+    if (color && !attrs.isUnderline()) {
+      style += '\u001b[' + underlineColorSgr(color, (color & Attributes.CM_MASK) === Attributes.CM_RGB) + 'm';
+    }
+    return attrs.isProtected() ? style + '\u001b[1"q' : style;
   }
 }
 
@@ -666,7 +673,8 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
     const core = (this._terminal as TerminalWithCursorState)._core;
     const saved = core?.buffer?.savedCurAttrData;
     const live = core?._inputHandler?._curAttrData;
-    if (!saved || !live || (saved.isAttributeDefault() && live.isAttributeDefault())) {
+    if (!saved || !live || (saved.isAttributeDefault() && !saved.extended.underlineColor
+      && live.isAttributeDefault() && !live.extended.underlineColor)) {
       return '\u001b7';
     }
     const handler = new StringSerializeHandler(this._terminal.buffer.active, this._terminal);

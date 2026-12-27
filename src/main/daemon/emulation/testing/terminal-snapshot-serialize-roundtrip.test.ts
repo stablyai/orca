@@ -197,6 +197,20 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
     expect(live.isBold()).toBeFalsy()
   })
 
+  it('keeps the color saved before underlining starts, even at home', async () => {
+    const restored = await replayWithSavedCursor('\x1b[58:5:178m\x1b7\x1b[3;1H\x1b[58:2::9:81:201m')
+    await write(restored, '\x1b[4mL\x1b8\x1b[4mS')
+    expect(cellAt(restored, 0, 0).getUnderlineColor()).toBe(178)
+    expect(cellAt(restored, 2, 0).getUnderlineColor()).toBe(0x0951c9)
+  })
+
+  it('keeps selective erase protection on the saved pen alone', async () => {
+    const restored = await replayWithSavedCursor('\x1b[1"q\x1b7\x1b[0"q\x1b[3;1H')
+    await write(restored, 'L\x1b8S\x1b[?2J')
+    expect(cellAt(restored, 0, 0).getChars()).toBe('S')
+    expect(cellAt(restored, 2, 0).getChars()).toBe('')
+  })
+
   it('restores the saved underline without bringing back a closed link', async () => {
     const link = '\x1b]8;;https://example.test/\x1b\\'
     const restored = await replayWithSavedCursor(
