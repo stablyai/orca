@@ -30,7 +30,11 @@ import {
   openLarkMessageTurn,
   type LarkTurnUi
 } from './lark-status-cards'
-import { clearLarkTopicState, deliverLarkTopicTurn } from './lark-topic-turn'
+import {
+  clearLarkTopicState,
+  deliverLarkTopicTurn,
+  openOrReuseLarkContainer
+} from './lark-topic-turn'
 
 const DEFAULT_PATCH_THROTTLE_MS = 3_000
 
@@ -172,6 +176,7 @@ export class LarkBridge {
         stateStore: this.deps.stateStore,
         replyInThreadDisabled: this.replyInThreadDisabled,
         resolveGroupReplyMode: this.deps.resolveGroupReplyMode,
+        openDmContainer: openOrReuseLarkContainer,
         now: this.now()
       })
     const externalId = larkConversationExternalId(appId, containerId)

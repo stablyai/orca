@@ -94,6 +94,7 @@ describe('Lark bot-level default group reply mode (real LarkHostService + FakeLa
         listeners.add(listener)
         return () => listeners.delete(listener)
       },
+      receipts: { known: () => false },
       linkedChat: (key: { externalId: string }) =>
         linked.has(key.externalId) ? { sessionId: `sess_${key.externalId}` } : null,
       start: async (

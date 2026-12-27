@@ -171,6 +171,7 @@ describe('Lark main_chat real-disk restart durability and pre-flush parentId rec
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal test seam for start/send capture.
     const seam = {
       watch: () => () => {},
+      receipts: { known: () => false },
       linkedChat: (key: { externalId: string }) =>
         linked.has(key.externalId) ? { sessionId: `sess_${key.externalId}` } : null,
       start: async (_host: unknown, key: { externalId: string }, deliveryId: string) => {

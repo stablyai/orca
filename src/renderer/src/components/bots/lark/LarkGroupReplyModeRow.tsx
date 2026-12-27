@@ -19,6 +19,9 @@ import {
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
 
+export const isMainChatGroupReplyMode = (bot: Pick<Bot, 'larkGroupReplyMode'>): boolean =>
+  botLarkGroupReplyMode(bot) === 'main_chat'
+
 /** Saves group reply mode without optimistic catalog mutation so failed save + failed refresh never shows an unsaved mode. */
 export async function saveLarkGroupReplyMode(bot: Bot, choice: LarkGroupReplyMode): Promise<Bot> {
   const endUpdate = beginBotHostUpdate(bot.hostId)

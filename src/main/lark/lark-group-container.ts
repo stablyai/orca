@@ -15,10 +15,12 @@ export async function openOrReuseLarkGroupContainer(params: {
   stateStore: LarkStateStore
   replyInThreadDisabled: Set<string>
   resolveGroupReplyMode?: LarkGroupReplyModeResolver
+  openDmContainer?: typeof openOrReuseLarkContainer
   now: number
 }) {
   if (!params.routed.isGroup) {
-    return { ...(await openOrReuseLarkContainer(params)), replyMode: undefined }
+    const openDm = params.openDmContainer ?? openOrReuseLarkContainer
+    return { ...(await openDm(params)), replyMode: undefined }
   }
   return openOrReuseLarkContainerCore(params, openLarkGroupThread)
 }

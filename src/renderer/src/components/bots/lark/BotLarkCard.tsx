@@ -11,7 +11,7 @@ import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-f
 import { refreshBotHost } from '@/lib/bot-catalog'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
-import { botLarkGroupReplyMode, type Bot, type BotLarkApp } from '../../../../../shared/bot-types'
+import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import { copyConnectorDiagnostics } from '../connectors/bot-connector-diagnostics-copy'
@@ -24,7 +24,7 @@ import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
 import { useBotComputerLabel } from '../hosts/use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
-import { LarkGroupReplyModeRow } from './LarkGroupReplyModeRow'
+import { isMainChatGroupReplyMode, LarkGroupReplyModeRow } from './LarkGroupReplyModeRow'
 import { LarkHearAppsNote } from './LarkHearAppsNote'
 import { useLarkWhoCanAsk } from './use-lark-who-can-ask'
 import {
@@ -171,14 +171,13 @@ export function BotLarkCard(p: {
 
   const appName = larkAppDisplayName(app.botName, bot.name, face.live?.botName)
   const isPendingAdmin = face.kind === 'pending-admin'
-  const groupReplyMode = botLarkGroupReplyMode(bot)
   const howToAsk = isPendingAdmin
     ? t(
         'bots.lark.connection.howToAskMentionOnly',
         'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group (mention again for each follow-up).',
         { name: appName, ...HOW_TO_ASK_ESCAPED }
       )
-    : groupReplyMode === 'main_chat'
+    : isMainChatGroupReplyMode(bot)
       ? t(
           'bots.lark.connection.howToAskMainChat',
           'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to reply in the main chat. Reply to its message to continue.',

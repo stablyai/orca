@@ -35426,7 +35426,13 @@
         "removeNote": "Removing stops new work from {{service}} and clears its credentials from {{host}}. It does not delete the app in {{service}}.",
         "removeConfirm": "Remove",
         "howToAsk": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.",
+        "howToAskMainChat": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to reply in the main chat. Reply to its message to continue.",
         "howToAskMentionOnly": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group (mention again for each follow-up).",
+        "groupRepliesTitle": "Group replies",
+        "groupReplyModeLabel": "New @mentions",
+        "groupReplyModeThread": "Reply in thread",
+        "groupReplyModeMainChat": "Reply in main chat",
+        "groupReplyModeHelp": "Applies to new @mentions in group main chats. Replies inside existing threads stay in their thread.",
         "adminLinkCopied": "Admin approval link copied to clipboard",
         "adminLinkCopyFailed": "Could not copy admin approval link",
         "appSettings": "{{service}} app settings",
@@ -35449,13 +35455,7 @@
         "appNotEnabledDetail": "An org admin in {{org}} must enable {{name}} before direct messages or <code>@{{name}}</code> mentions work.",
         "cantSendReplies": "Can’t send replies",
         "cantSendRepliesDetail": "{{name}} can’t reply in {{service}} until “Send messages as an app” is turned on and published.",
-        "openPermissions": "Open {{service}} permissions",
-        "howToAskMainChat": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to reply in the main chat. Reply to its message to continue.",
-        "groupReplyModeLabel": "New @mentions",
-        "groupReplyModeMainChat": "Reply in main chat",
-        "groupReplyModeThread": "Reply in thread",
-        "groupRepliesTitle": "Group replies",
-        "groupReplyModeHelp": "Applies to new @mentions in group main chats. Replies inside existing threads stay in their thread."
+        "openPermissions": "Open {{service}} permissions"
       }
     },
     "toolOauth": {

@@ -8,9 +8,9 @@ import {
   type LarkGroupReplyMode
 } from '../../shared/connector-bot-lark-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
-import { resolveGroupThreadDelivery } from './lark-group-reply-mode'
 import { buildNoteCard, buildStatusCard, type LarkCard2 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
+import { resolveGroupThreadDelivery } from './lark-group-reply-mode'
 import { isLarkQuotaExceededError, isLarkTransientError, LarkApiError } from './lark-http-transport'
 import { larkMentionNote } from './lark-mentions'
 import {
@@ -189,7 +189,7 @@ export async function deliverLarkMessage(
           target.chatId,
           options.handlesTextRefusal
         )
-  let sent: { messageId: string }
+  let sent: Awaited<ReturnType<typeof replyTo>>
   try {
     sent = await replyTo(replyToMessageId)
   } catch (error) {
