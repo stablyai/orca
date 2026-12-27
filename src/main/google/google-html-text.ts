@@ -89,11 +89,13 @@ function readTextRuns(html: string): TextRun[] {
   const unclosed = new Set<string>()
   // Whether text is shown since the last line break, cell edge or list marker.
   let midLine = false
+  let afterImage = false
   let last = 0
   for (let match = markup.exec(html); match; match = markup.exec(html)) {
     const between = html.slice(last, match.index)
     text += between
     if (between) {
+      afterImage = false
       const shown = between.includes('&') ? decodeText(between) : between
       const lineStart = shown.lastIndexOf('\n') + 1
       midLine = (midLine && lineStart === 0) || /\S/.test(shown.slice(lineStart))
@@ -119,11 +121,20 @@ function readTextRuns(html: string): TextRun[] {
       }
       continue
     }
+    if (tagName === 'img') {
+      // A button or notice is often only a picture; its alt text is what mail apps show without it.
+      const alt = parseHtmlAttributes(match[0].slice('<img'.length, -1)).get('alt')?.trim()
+      if (alt) {
+        text += (afterImage ? ' ' : '') + alt.replace(/\s+/g, ' ')
+        midLine = afterImage = true
+      }
+      continue
+    }
     const startsLine = !slash && midLine && tagName !== 'li' && BLOCK_END.test(tagName)
     const tagText = startsLine ? '\n' : tagToText(tagName, Boolean(slash))
     text += tagText
     if (tagText) {
-      midLine = false
+      midLine = afterImage = false
     }
   }
   runs.push({ text: text + html.slice(last), href })
