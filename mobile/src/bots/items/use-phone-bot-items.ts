@@ -2,7 +2,7 @@
 // again with the route's other reads (botsChanged, reconnect, foreground). A failed re-read keeps the
 // last good read up. A group can request only its rooms’ items. The last read lives in the page's query
 // cache (and the phone's store), so a reopen or relaunch shows it at once while it is read again.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { hashKey, skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   BotItemsListReadSchema,
@@ -146,6 +146,18 @@ export function usePhoneBotItems({
   const [attempt, setAttempt] = useState(0)
   const [pages, setPages] = useState<Pages | null>(null)
   const generation = useRef(0)
+  const ownPages = pages?.key === key ? pages : null
+  const refresh = useRef<{
+    items: readonly BotItem[]
+    reconcile: ReturnType<typeof reconcileBotItemPages>
+  } | null>(null)
+  const reconcileFirst = useEffectEvent((answer: BotItemsListRead) => {
+    const previous = queryClient.getQueryData<BotItemsListRead>(queryKey)
+    const reconcile = reconcileBotItemPages(previous?.items, ownPages?.items)
+    const first = reconcile(answer)
+    refresh.current = ownPages ? { items: first.items, reconcile } : null
+    return first
+  })
 
   useEffect(() => {
     if (!showing || !client) {
@@ -162,10 +174,7 @@ export function usePhoneBotItems({
         return
       }
       if (answer.kind === 'read') {
-        const reconcile = reconcileBotItemPages(
-          queryClient.getQueryData<BotItemsListRead>(queryKey)
-        )
-        queryClient.setQueryData(queryKey, reconcile(answer.value))
+        queryClient.setQueryData(queryKey, reconcileFirst(answer.value))
         setStatus({ key, error: null, reads, attempt, client })
         setFailedFirst(null)
         setLandedKey(key)
@@ -188,13 +197,12 @@ export function usePhoneBotItems({
       ),
     [queryClient, queryKey]
   )
-  const ownPages = pages?.key === key ? pages : null
   const depth = ownPages?.depth ?? 0
   const upToDate = ownPages !== null && ownPages.baseItems === read?.items
   // A newer list moves where its first page ends, so the loaded depth is read again from the new end:
   // no closed item is stranded between a stale page and a spent cursor (as the desktop does).
   useEffect(() => {
-    if (!client || !read || depth === 0 || upToDate) {
+    if (!client || !read || !ownPages || upToDate) {
       return
     }
     const mine = ++generation.current
@@ -204,13 +212,17 @@ export function usePhoneBotItems({
       botId,
       chatIds,
       read.nextClosedCursor ?? null,
-      depth
+      depth,
+      refresh.current?.items === read.items
+        ? refresh.current.reconcile
+        : reconcileBotItemPages(ownPages.baseItems, ownPages.items)
     ).then((next) => {
       if (generation.current === mine) {
+        refresh.current = null
         setPages(next ? { key, baseItems: read.items, depth, ...next } : null)
       }
     })
-  }, [client, read, depth, upToDate, hostKey, botId, chatIds, key])
+  }, [client, read, depth, upToDate, ownPages, hostKey, botId, chatIds, key])
 
   const cursor = upToDate ? ownPages.cursor : depth === 0 ? (read?.nextClosedCursor ?? null) : null
   const loadMoreClosed = useCallback(async () => {
@@ -218,7 +230,15 @@ export function usePhoneBotItems({
       return { items: [], more: false }
     }
     const mine = ++generation.current
-    const next = await readClosedPages(client, hostKey, botId, chatIds, cursor, 1)
+    const next = await readClosedPages(
+      client,
+      hostKey,
+      botId,
+      chatIds,
+      cursor,
+      1,
+      reconcileBotItemPages(read.items, ownPages?.items)
+    )
     if (!next) {
       throw new Error('read_failed')
     }
@@ -235,7 +255,7 @@ export function usePhoneBotItems({
       })
     }
     return { items: next.items, more: next.cursor !== null }
-  }, [client, read, cursor, hostKey, botId, chatIds, key])
+  }, [client, read, cursor, ownPages, hostKey, botId, chatIds, key])
 
   return {
     read,
@@ -265,7 +285,8 @@ async function readClosedPages(
   botId: string,
   chatIds: readonly string[] | null,
   cursor: string | null,
-  depth: number
+  depth: number,
+  reconcile: ReturnType<typeof reconcileBotItemPages>
 ): Promise<{ items: BotItem[]; cursor: string | null } | null> {
   const items: BotItem[] = []
   let next = cursor
@@ -281,7 +302,9 @@ async function readClosedPages(
     }
     retireClosedBotItemAskCardDrafts(hostKey, botId, answer.value.items, askedAt)
     items.push(
-      ...answer.value.items.filter((item) => item.status === 'done' || item.status === 'canceled')
+      ...reconcile(answer.value).items.filter(
+        (item) => item.status === 'done' || item.status === 'canceled'
+      )
     )
     next = answer.value.nextClosedCursor ?? null
   }

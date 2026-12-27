@@ -45,7 +45,7 @@ export async function loadBotItemsList(
   ask: BotItemsListAsk,
   options: BotItemsListLoadOptions = {}
 ): Promise<BotItemsListRead> {
-  const reconcile = reconcileBotItemPages(previous)
+  const reconcile = reconcileBotItemPages(previous?.items)
   const reconciledCall: BotItemsListCall = async (params) => reconcile(await call(params))
   const from = previous && !ask.whole ? unread.get(previous) : undefined
   // Named reads beyond a whole read's calls (one per loaded page) read every loaded page instead:

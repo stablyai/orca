@@ -3,8 +3,7 @@
 import type { OrchestrationDbConnection } from '../../runtime/orchestration/db/orchestration-db'
 import {
   batchReadCompactDispatchResults,
-  batchReadDispatchResults,
-  type CompactDispatchResultRow
+  batchReadDispatchResults
 } from '../../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
 import { sharedTaskResultSql } from '../../runtime/orchestration/db/dispatch-context/dispatch-worker-result'
 import type { LinkedWorkerState } from './bot-items-linked-worker-states'
@@ -119,51 +118,16 @@ export function batchDispatchReports(
 ): Map<string, LinkedWorkerState['report']> {
   const out = new Map<string, LinkedWorkerState['report']>()
   try {
-    if (includeReportBody) {
-      const results = batchReadDispatchResults(db, dispatchIds)
-      for (const id of dispatchIds) {
-        out.set(id, taskReport(results.get(id) ?? null))
-      }
-    } else {
-      const results = batchReadCompactDispatchResults(db, dispatchIds)
-      for (const id of dispatchIds) {
-        out.set(id, compactTaskReport(results.get(id)))
-      }
+    const read = includeReportBody ? batchReadDispatchResults : batchReadCompactDispatchResults
+    const results = read(db, dispatchIds)
+    for (const id of dispatchIds) {
+      const report = taskReport(results.get(id) ?? null)
+      out.set(id, includeReportBody || !report ? report : { subject: report.subject, body: null })
     }
   } catch {
     // Unreadable tasks stay absent so finishedOf does not cache incomplete reads.
   }
   return out
-}
-
-function compactTaskReport(row: CompactDispatchResultRow | undefined): LinkedWorkerState['report'] {
-  if (!row || row.subjectType === null) {
-    return row?.plainResult?.trim() ? { subject: row.plainResult.trim(), body: null } : null
-  }
-  switch (row.subjectType) {
-    case 'text':
-      return { subject: typeof row.subjectValue === 'string' ? row.subjectValue : '', body: null }
-    case 'null':
-      return { subject: '', body: null }
-    case 'true':
-    case 'false':
-      return { subject: row.subjectType, body: null }
-    case 'integer':
-    case 'real':
-      return { subject: String(row.subjectValue ?? ''), body: null }
-    case 'array':
-    case 'object':
-      if (typeof row.subjectValue === 'string') {
-        try {
-          return { subject: String(JSON.parse(row.subjectValue) ?? ''), body: null }
-        } catch {
-          return { subject: row.subjectValue, body: null }
-        }
-      }
-      return { subject: '', body: null }
-    default:
-      return row.plainResult?.trim() ? { subject: row.plainResult.trim(), body: null } : null
-  }
 }
 
 /** A worker's `{ subject, body }` report, or plain text. */

@@ -93,32 +93,14 @@ const DISPATCH_RESULTS_BY_ID_SQL = `SELECT d.id, ${DISPATCH_WORKER_RESULT_SQL} A
   FROM dispatch_contexts d LEFT JOIN tasks t ON t.id = d.task_id
   WHERE d.id IN (SELECT value FROM json_each(?))`
 
-// Project only structured report subjects in SQLite so large report bodies never cross into JS or IPC.
-const COMPACT_DISPATCH_RESULTS_BY_ID_SQL = `WITH resolved AS (
-  SELECT d.id, ${DISPATCH_WORKER_RESULT_SQL} AS raw
-    FROM dispatch_contexts d LEFT JOIN tasks t ON t.id = d.task_id
-   WHERE d.id IN (SELECT value FROM json_each(?))
-)
-SELECT id,
-  CASE
-    WHEN raw IS NOT NULL AND json_valid(raw) AND json_type(raw) = 'object'
-      THEN json_type(raw, '$.subject')
-    ELSE NULL
-  END AS subject_type,
-  CASE
-    WHEN raw IS NOT NULL AND json_valid(raw) AND json_type(raw) = 'object'
-      AND json_type(raw, '$.subject') IN ('text', 'integer', 'real', 'array', 'object')
-      THEN CASE WHEN json_type(raw, '$.subject') = 'integer'
-        THEN CAST(json_extract(raw, '$.subject') AS TEXT)
-        ELSE json_extract(raw, '$.subject') END
-    ELSE NULL
-  END AS subject_value,
-  CASE
-    WHEN raw IS NOT NULL AND json_valid(raw) AND json_type(raw) = 'object'
-      AND json_type(raw, '$.subject') IS NOT NULL
-      THEN NULL
-    ELSE raw
-  END AS plain_result
+// Keep the JSON token intact for JS number and escape handling. SQLite picks the first duplicate key.
+const COMPACT_DISPATCH_RESULTS_BY_ID_SQL = `WITH resolved AS (${DISPATCH_RESULTS_BY_ID_SQL})
+  SELECT id, CASE WHEN json_valid(result) THEN
+    CASE WHEN json_type(result) = 'object'
+      AND (SELECT count(*) FROM json_each(result) WHERE key = 'subject') = 1
+      THEN '{"subject":' || (result -> '$.subject') || '}'
+      ELSE result END
+    ELSE result END AS result
   FROM resolved`
 
 /**
@@ -333,9 +315,24 @@ export function batchReadDispatchWorkerRows(
   }
 }
 
+export function batchReadCompactDispatchResults(
+  connection: OrchestrationDbConnection,
+  dispatchIds: readonly string[]
+): Map<string, string | null> {
+  return readResults(connection, dispatchIds, COMPACT_DISPATCH_RESULTS_BY_ID_SQL)
+}
+
 export function batchReadDispatchResults(
   connection: OrchestrationDbConnection,
   dispatchIds: readonly string[]
+): Map<string, string | null> {
+  return readResults(connection, dispatchIds, DISPATCH_RESULTS_BY_ID_SQL)
+}
+
+function readResults(
+  connection: OrchestrationDbConnection,
+  dispatchIds: readonly string[],
+  sql: string
 ): Map<string, string | null> {
   const unique = [...new Set(dispatchIds)]
   const results = new Map<string, string | null>()
@@ -343,46 +340,12 @@ export function batchReadDispatchResults(
     return results
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: id and both result source columns are TEXT.
-  const rows = connection.db.prepare(DISPATCH_RESULTS_BY_ID_SQL).all(JSON.stringify(unique)) as {
+  const rows = connection.db.prepare(sql).all(JSON.stringify(unique)) as {
     id: string
     result: string | null
   }[]
   for (const row of rows) {
     results.set(row.id, row.result)
-  }
-  return results
-}
-
-export type CompactDispatchResultRow = {
-  subjectType: string | null
-  subjectValue: string | number | null
-  plainResult: string | null
-}
-
-export function batchReadCompactDispatchResults(
-  connection: OrchestrationDbConnection,
-  dispatchIds: readonly string[]
-): Map<string, CompactDispatchResultRow> {
-  const unique = [...new Set(dispatchIds)]
-  const results = new Map<string, CompactDispatchResultRow>()
-  if (unique.length === 0) {
-    return results
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQLite json_type returns TEXT/NULL, json_extract returns TEXT/REAL/INTEGER/NULL for the filtered types, and plain_result is TEXT/NULL.
-  const rows = connection.db
-    .prepare(COMPACT_DISPATCH_RESULTS_BY_ID_SQL)
-    .all(JSON.stringify(unique)) as {
-    id: string
-    subject_type: string | null
-    subject_value: string | number | null
-    plain_result: string | null
-  }[]
-  for (const row of rows) {
-    results.set(row.id, {
-      subjectType: row.subject_type,
-      subjectValue: row.subject_value,
-      plainResult: row.plain_result
-    })
   }
   return results
 }

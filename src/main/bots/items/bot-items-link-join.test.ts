@@ -109,16 +109,17 @@ describe('item worker links', () => {
 
   function failedWorker(
     error: string,
-    startOptions: { agent?: string } = { agent: 'codex' }
+    startOptions: { agent?: string } = { agent: 'codex' },
+    database = db
   ): string {
-    const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Polish the strip' })
-    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+    const task = database.tasks.createTask({ runId: 'run_legacy_local', spec: 'Polish the strip' })
+    const { dispatch } = database.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: 10,
       taskId: task.id,
       startOptions
     })
-    db.dispatchCompletion.failDispatch(dispatch.id, error, { workerProcessExited: true })
+    database.dispatchCompletion.failDispatch(dispatch.id, error, { workerProcessExited: true })
     return dispatch.id
   }
 
@@ -613,24 +614,19 @@ describe('item worker links', () => {
     try {
       const largeBody = 'B'.repeat(1_048_576)
       const makeWorker = (taskResult: string | null, dispatchFailure?: string): string => {
-        const task = fileDb.tasks.createTask({ runId: 'run_legacy_local', spec: 'Work' })
-        const { dispatch } = fileDb.workerStarts.createStartingWorkerDispatch({
-          creator: { kind: 'system' },
-          maxDepth: 10,
-          taskId: task.id,
-          startOptions: { agent: 'codex' }
-        })
-        fileDb.dispatchCompletion.failDispatch(dispatch.id, dispatchFailure ?? 'exit', {
-          workerProcessExited: true
-        })
+        const id = failedWorker(dispatchFailure ?? 'exit', undefined, fileDb)
         if (taskResult !== null) {
-          fileDb.db.prepare('UPDATE tasks SET result = ? WHERE id = ?').run(taskResult, task.id)
+          const task = fileDb.dispatches.getDispatchContextById(id)!.task_id
+          fileDb.db.prepare('UPDATE tasks SET result = ? WHERE id = ?').run(taskResult, task)
         }
-        return dispatch.id
+        return id
       }
       const structured = (subject: unknown) => JSON.stringify({ subject, body: largeBody })
       const cases = [
         structured('Shipped PR'),
+        '{"subject":"a","subject":"b"}',
+        '{"sub\\u006aect":"escaped"}',
+        '{"subject":"\\ud800"}',
         '  Plain text report  ',
         '  \n\t ',
         null,
@@ -645,13 +641,34 @@ describe('item worker links', () => {
         { id: makeWorker(override, failure), raw: override },
         { id: makeWorker(stale, failure), raw: failure }
       )
-      const big = makeWorker('{"subject":1234567890123456789}')
-      expect(
-        [...batchDispatchReports(fileDb, [cases[0]!.id, big], false).values()].map(
-          (report) => report?.subject
-        )
-      ).toEqual(['Shipped PR', '1234567890123456789'])
+      const deep = makeWorker(
+        `{"subject":"ok","body":"${'x'.repeat(10000)}","extra":${'['.repeat(1001)}0${']'.repeat(1001)}}`
+      )
       const ids = cases.map((c) => c.id)
+      const direct = batchDispatchReports(fileDb, [ids[0]!, deep], false)
+      expect(direct.get(ids[0]!)?.subject).toBe('Shipped PR')
+      expect(direct.get(deep)).toEqual({ subject: 'ok', body: null })
+      for (const [raw, subject] of [
+        ['{"subject":1234567890123456789}', '1234567890123456800'],
+        ['{"subject":"a","subject":"b"}', 'b'],
+        ['{"subject":"\\ud800"}', '\ud800']
+      ] as const) {
+        const id = failedWorker('exit')
+        db.taskStatus.updateTaskStatus(
+          db.dispatches.getDispatchContextById(id)!.task_id,
+          'failed',
+          raw
+        )
+        let cached = newJoin()
+        const compact = async () =>
+          (await cached.readLinkedWorkers([id], { ownerList: true })).get(id)?.report?.subject
+        expect(await compact()).toBe(subject)
+        expect((await itemLinkKept(id, cached)).report?.subject).toBe(subject)
+        expect(await compact()).toBe(subject)
+        cached = newJoin()
+        expect((await itemLinkKept(id, cached)).report?.subject).toBe(subject)
+        expect(await compact()).toBe(subject)
+      }
       const size = (rows: ReadonlyMap<string, unknown>) => JSON.stringify([...rows.values()]).length
       expect(size(batchReadCompactDispatchResults(fileDb, ids))).toBeLessThan(4096)
       expect(size(batchReadDispatchResults(fileDb, ids))).toBeGreaterThan(5 * 1_048_576)
