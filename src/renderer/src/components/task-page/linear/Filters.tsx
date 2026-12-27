@@ -289,7 +289,10 @@ export function TaskPageLinearFilters({
           notices={
             selectedLinearWorkspace?.viaClaude ? (
               <>
-                <ClaudeLinearNotice workspace={selectedLinearWorkspace.organizationName} />
+                <ClaudeLinearNotice
+                  workspace={selectedLinearWorkspace.organizationName}
+                  sourceContext={linearTaskSourceContext}
+                />
                 {pills}
               </>
             ) : (

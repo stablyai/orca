@@ -116,7 +116,12 @@ export function TaskPageLinearIssueBoard({
         <div className="border-b border-border px-4 py-4 text-sm text-destructive">
           {activeLinearIssueError}
           {connectionChoice ? (
-            <Button variant="link" size="inlineText" className="ml-2" onClick={openLinearSettings}>
+            <Button
+              variant="link"
+              size="inlineText"
+              className="ml-2"
+              onClick={() => openLinearSettings(groups.sourceHosts.linearTaskSourceContext)}
+            >
               {t('taskProviders.linear.changeConnection', 'Change in Settings')}
             </Button>
           ) : null}

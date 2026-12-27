@@ -86,7 +86,12 @@ export function TaskPageLinearContent({
         <ClaudeLinearConnect onConnected={handleLinearAccessConnected} />
       ) : null}
       {connectionChoice ? (
-        <Button variant="link" size="sm" className="mt-3" onClick={openLinearSettings}>
+        <Button
+          variant="link"
+          size="sm"
+          className="mt-3"
+          onClick={() => openLinearSettings(groups.sourceHosts.linearTaskSourceContext)}
+        >
           {t('taskProviders.linear.changeConnection', 'Change in Settings')}
         </Button>
       ) : null}

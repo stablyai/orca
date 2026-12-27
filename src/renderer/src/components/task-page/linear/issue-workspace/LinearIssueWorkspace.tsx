@@ -114,7 +114,10 @@ function LinearIssueWorkspaceIssue({
           <main className="min-w-0">
             {detail.displayed.readOnly ? (
               <div className="mb-6">
-                <ClaudeLinearNotice workspace={detail.displayed.workspaceName ?? 'Linear'} />
+                <ClaudeLinearNotice
+                  workspace={detail.displayed.workspaceName ?? 'Linear'}
+                  sourceContext={sourceContext}
+                />
               </div>
             ) : null}
             <LinearIssueTextEditor issue={detail.displayed} sourceContext={sourceContext} />

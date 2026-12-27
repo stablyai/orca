@@ -135,6 +135,9 @@ export function LinearIssueTextEditor({
 
   const saveField = useCallback(
     async (field: LinearIssueTextField, descriptionOverride?: string) => {
+      if (issue.readOnly) {
+        return
+      }
       const savePlan = getLinearIssueTextSavePlan({
         descriptionDraft: descriptionOverride ?? descriptionDraft,
         field,

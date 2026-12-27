@@ -140,6 +140,8 @@ export function useHostIntegrationConnection<
   // the latest is shown; `visit` drops every answer for a host the card has left.
   const issued = useRef(0)
   const visit = useRef(0)
+  // A change may be answered before a connect or test that began earlier and saw older access.
+  const changes = useRef(0)
   const left = useRef(new AbortController())
   // Reads and changes of this visit still out; a read never starts beside either.
   const [out, setOut] = useState(0)
@@ -173,6 +175,10 @@ export function useHostIntegrationConnection<
     options?: { shouldReread?: (answer: T) => boolean; supersedesReads?: boolean }
   ): Promise<T> => {
     const startedVisit = visit.current
+    if (options?.supersedesReads) {
+      changes.current += 1
+    }
+    const startedChange = changes.current
     track(1)
     const settled = (): boolean => {
       const current = startedVisit === visit.current
@@ -186,7 +192,7 @@ export function useHostIntegrationConnection<
         if (!settled()) {
           return answer
         }
-        if (options?.shouldReread?.(answer)) {
+        if (startedChange !== changes.current || options?.shouldReread?.(answer)) {
           await readStatus(true)
           return answer
         }
