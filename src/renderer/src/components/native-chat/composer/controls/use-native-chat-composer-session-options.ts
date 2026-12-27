@@ -66,27 +66,28 @@ export function useNativeChatComposerSessionOptions({
     onAgentPicker: onSwitchToTerminal,
     paneKey
   })
-  const surface = pty.surface
-  // The surface can be rebuilt before Enter; a stale one would record without updating the shown pills.
-  const recordOutgoingCommand = useLatestHandler(
-    (command: string, sentPtyId: string | null, sentSurface: typeof surface) =>
-      (sentPtyId === targetPtyId ? surface : sentSurface)?.recordOutgoingCommand(command)
-  )
+  // Why: the outcome lands after the Enter delay, when the surface may have been rebuilt or the composer
+  // retargeted; record on the surface current then, and only for the terminal the command went to.
+  const recordSubmitted = useLatestHandler((sentTo: string | null, command: string) => {
+    onSlashCommand?.(command)
+    if (sentTo === targetPtyId) {
+      pty.surface?.recordOutgoingCommand(command)
+    }
+    if (onSwitchToTerminal && nativeChatCommandOpensTerminal(agent, command)) {
+      onSwitchToTerminal()
+    }
+  })
   const onCommandSent = useCallback(
     (command: string, delivery: NativeChatSendHandle) => {
+      const sentTo = targetPtyId
       // Why: leaving the chat cancels pending writes, and a cancelled /clear must not hide history the agent keeps.
       void delivery.outcome?.then((outcome) => {
-        if (outcome !== 'submitted') {
-          return
-        }
-        onSlashCommand?.(command)
-        recordOutgoingCommand(command, targetPtyId, surface)
-        if (onSwitchToTerminal && nativeChatCommandOpensTerminal(agent, command)) {
-          onSwitchToTerminal()
+        if (outcome === 'submitted') {
+          recordSubmitted(sentTo, command)
         }
       })
     },
-    [agent, onSlashCommand, onSwitchToTerminal, recordOutgoingCommand, surface, targetPtyId]
+    [recordSubmitted, targetPtyId]
   )
   return {
     ptyCommandRouting: {
