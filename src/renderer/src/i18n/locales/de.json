@@ -181,8 +181,8 @@
         "wsl1": "{{distro}} läuft unter WSL 1, das Orca nicht mehr unterstützt. In einem Terminal unter Windows mit folgendem Befehl auf WSL 2 umstellen: {{command}}",
         "notRegistered": "{{distro}} ist keine installierte WSL-Distribution. In einem Terminal unter Windows {{command}} ausführen, um die installierten Distributionen anzuzeigen, oder die Distribution neu installieren und erneut versuchen.",
         "sshManaged": "In {{distro}} läuft bereits der Orca-Server für „{{server}}“, den dieser Computer über SSH erreicht. Diesen Server zuerst entfernen; der Wechsel zu einem WSL-Host wird noch nicht unterstützt.",
-        "nodeDownload": "Orca konnte Node.js für den Host {{distro}} nicht herunterladen. Prüfe dein Netzwerk oder deinen Proxy oder richte einen Node.js-Download-Mirror ein.",
-        "nodeDownloadMirrorTried": "Orca konnte Node.js für den Host {{distro}} nicht herunterladen, auch nicht über deinen Node.js-Download-Mirror. Prüfe dein Netzwerk oder deinen Proxy und die Mirror-Einstellung.",
+        "nodeDownload": "Orca konnte Node.js für den Host {{distro}} nicht herunterladen. Prüfe dein Netzwerk oder deinen Proxy oder richte einen Node.js-Spiegelserver ein.",
+        "nodeDownloadMirrorTried": "Orca konnte Node.js für den Host {{distro}} nicht herunterladen, auch nicht über deinen Node.js-Spiegelserver. Prüfe dein Netzwerk oder deinen Proxy und die Spiegelserver-Einstellung.",
         "diskFull": "{{distro}} hat nicht genug freien Speicherplatz für Orcas Server. Gib Speicherplatz in {{distro}} frei und versuche es erneut.",
         "nodeDownloadNoMirror": "Orca konnte Node.js für den Host {{distro}} nicht herunterladen. Prüfe dein Netzwerk oder deinen Proxy und versuche es erneut."
       },
@@ -29684,7 +29684,7 @@
       "failed": "Orca konnte diese Worktrees nicht reparieren. Es wurde nichts gelöscht. Prüfe sie mit git worktree list und versuche es erneut.",
       "skipped": "Die Reparatur hat diese unverändert gelassen, weil sie sich in WSL befinden: {{paths}}",
       "skippedOnWindows": "Die Reparatur hat diese unverändert gelassen. Sie liegen in WSL oder auf einem Laufwerk, das WSL unter einem anderen Pfad hatte: {{paths}}",
-      "doneExceptSome": "Einige Worktree-Links wurden repariert.",
+      "doneExceptSome": "Einige Worktree-Links wurden repariert",
       "notRepairedUnreadable": "Diese konnten nicht repariert werden: {{list}}. Wenn Orca auf einen Ordner nicht zugreifen kann, verbinde sein Laufwerk oder prüfe seine Berechtigungen und wähle erneut „Reparieren“.",
       "notRepaired": "Diese konnten nicht repariert werden: {{list}}.",
       "otherHost": "Die Reparatur funktioniert nur für Projekte auf diesem Computer. Dieses Projekt ist mit einem anderen Host verbunden."
