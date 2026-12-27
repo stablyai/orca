@@ -2,10 +2,10 @@ import { constants } from 'node:fs'
 import { lstat, open, readlink, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
 import { waitForPromiseWithSignal } from '../../concurrency/abort-signal-reason'
-import { readGitAdminFile } from '../metadata/git-common-directory'
 import { isDefinitiveAbsence } from '../../errors/definitive-filesystem-absence'
 
 const MAX_REF_FILE_BYTES = 4096
+const MAX_UPDATE_REFS_BYTES = 256 * 1024
 const NO_FOLLOW_FLAG = constants.O_NOFOLLOW
 const STRICT_UTF8_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
@@ -112,7 +112,8 @@ export async function runBoundedWhile<T>(
 async function readBoundedRefContent(
   filePath: string,
   extraFlags: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  reservationLimit?: number
 ): Promise<AdminRefReadResult> {
   signal?.throwIfAborted()
   const flags = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | extraFlags
@@ -129,36 +130,26 @@ async function readBoundedRefContent(
     if (info.isDirectory()) {
       return { kind: 'missing' }
     }
-    if (!info.isFile() || info.size > MAX_REF_FILE_BYTES) {
+    if (!info.isFile() || info.size > (reservationLimit ?? MAX_REF_FILE_BYTES)) {
       return { kind: 'unresolved' }
     }
-    const chunks: Buffer[] = []
+    const bytes = Buffer.allocUnsafe(info.size + 1)
     let total = 0
-    for (;;) {
-      const remaining = MAX_REF_FILE_BYTES + 1 - total
-      const chunkSize = Math.min(Math.max(info.size + 1 - total, 64), remaining)
-      const chunk = Buffer.allocUnsafe(chunkSize)
+    // A short read can end on a complete update-refs record before later reservations.
+    do {
       const { bytesRead } = await waitForPromiseWithSignal(
-        handle.read(chunk, 0, chunkSize, null),
+        handle.read(bytes, total, bytes.length - total, null),
         signal
       )
-      if (bytesRead === 0) {
-        break
-      }
       total += bytesRead
-      if (total > MAX_REF_FILE_BYTES) {
+      if (total > info.size || (!bytesRead && total < info.size)) {
         return { kind: 'unresolved' }
       }
-      chunks.push(chunk.subarray(0, bytesRead))
-      // A short read of a regular file is EOF; avoids an extra pread per ref file.
-      if (bytesRead < chunkSize) {
-        break
-      }
-    }
-    const text = decodeStrictUtf8(chunks.length === 1 ? chunks[0] : Buffer.concat(chunks))
+    } while (total < info.size)
+    const text = decodeStrictUtf8(bytes.subarray(0, total))
     return text === null
       ? { kind: 'unresolved' }
-      : { kind: 'value', value: normalizeGitHeadText(text) }
+      : { kind: 'value', value: reservationLimit ? text : normalizeGitHeadText(text) }
   } finally {
     await handle.close()
   }
@@ -237,6 +228,28 @@ export async function readAdminRefFile(
   }
 }
 
+async function readReservation(
+  file: string,
+  limit: number,
+  signal?: AbortSignal
+): Promise<string | null> {
+  try {
+    if (!NO_FOLLOW_FLAG && !(await waitForPromiseWithSignal(lstat(file), signal)).isFile()) {
+      throw new Error('Expected a regular file for a worktree reservation.')
+    }
+    const result = await readBoundedRefContent(file, NO_FOLLOW_FLAG ?? 0, signal, limit)
+    if (result.kind !== 'value') {
+      throw new Error('Cannot verify worktree operation reservations.')
+    }
+    return result.value
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  }
+}
+
 function updateRefsReserveAnyBranch(
   contents: string | null,
   branchNames: ReadonlySet<string>,
@@ -288,7 +301,13 @@ export async function isBranchReservedInGitDirEntries(
     return false
   }
   const readIf = (present: boolean, ...parts: string[]) =>
-    present ? readGitAdminFile(path.join(gitDir, ...parts), signal) : Promise.resolve(null)
+    present
+      ? readReservation(
+          path.join(gitDir, ...parts),
+          parts.at(-1) === 'update-refs' ? MAX_UPDATE_REFS_BYTES : MAX_REF_FILE_BYTES,
+          signal
+        )
+      : Promise.resolve(null)
   const [rebaseMerge, updateRefs, rebaseApply, bisect] = await Promise.all([
     readIf(hasRebaseMerge, 'rebase-merge', 'head-name'),
     readIf(hasRebaseMerge, 'rebase-merge', 'update-refs'),
