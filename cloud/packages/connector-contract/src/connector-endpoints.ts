@@ -46,7 +46,8 @@ export const CONNECTOR_PATHS = {
   // `…/guilds/<id>/join`; PUT `…/default-bot` and `…/guilds/<id>/default-bot`; GET
   // `…/guilds/<id>/people?q=`; DELETE `…/guilds/<id>` disconnects.
   discord: '/v1/connector/discord',
-  // POST `${teams}/connect` and `…/connect/redeem` (connect-messages.ts) link a Microsoft work account.
+  // Will link a Microsoft work account through `…/connect`, as Slack does, once
+  // CONNECTOR_CONNECT_SOURCES lists it.
   teams: '/v1/connector/teams',
   // GET lists the account's pending access requests; POST `…/redeem` opens one from its link; POST
   // `…/<request id>/decision` closes one.
