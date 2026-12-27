@@ -14,7 +14,11 @@ import {
   botGroupNeedSource,
   type BotGroupItemsScope
 } from '../../../../../shared/bots/groups/bot-group-items-scope'
-import { BOT_ITEM_GROUP_IDS, type BotItemFilter } from '../../../../../shared/bots/bot-item-groups'
+import {
+  BOT_ITEM_GROUP_IDS,
+  BOT_ITEM_NO_FILTER,
+  type BotItemFilter
+} from '../../../../../shared/bots/bot-item-groups'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
 import { BotGroupItemsFilteredEmpty } from './BotGroupItemsFilteredEmpty'
@@ -31,6 +35,7 @@ import { BotItemPane } from '../items/BotItemPane'
 import { BotItemRoomContext } from '../items/links/bot-item-link-context'
 import { BotItemOwnerCheck } from '../items/bot-item-owner-check'
 import { useGroupItemOwnerCheck, type GroupItemOwner } from './bot-group-items-scope'
+import { useBotItemsFilter } from '../items/list/use-bot-items-filter'
 import { useBotItemsHeldView } from '../items/list/use-bot-items-held-view'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/opening/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
@@ -60,8 +65,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   }, [walkKey, heldKey])
   const members = useBotGroupMembers(group, heldKey)
   const [scope, setScopeState] = useBotGroupItemsScope(group)
-  const [botIds, setBotIds] = useState<readonly string[] | null>(null)
-  const [needsYouOnly, setNeedsYouOnly] = useState(false)
+  const [{ botIds, needsYou: needsYouOnly }, setPickedFilter] = useBotItemsFilter(walkKey)
   // Keyed on session IDs so new chat posts/previews do not recompute filters or lists.
   const groupChatIdsKey = botGroupSessionIds([group, ...(group.threads ?? [])]).join('\n')
   const groupChatIds = useMemo(
@@ -81,8 +85,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const setFilter = (next: BotItemFilter): void => {
     setReturnTo(null)
     hold()
-    setBotIds(next.botIds)
-    setNeedsYouOnly(next.needsYou)
+    setPickedFilter(next)
   }
   const setScope = (next: BotGroupItemsScope): void => {
     setReturnTo(null)
@@ -91,8 +94,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   }
   const clearFilters = (): void => {
     setScope('group')
-    setBotIds(null)
-    setNeedsYouOnly(false)
+    setPickedFilter(BOT_ITEM_NO_FILTER)
   }
   const clock = useNow(60_000)
   const memberChatIds = useMemo(
