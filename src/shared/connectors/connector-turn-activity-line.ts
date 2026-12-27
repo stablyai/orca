@@ -15,17 +15,26 @@ const TOOL_VERBS = new Map<string, ConnectorOwnActivity['line']>([
   ['read', 'Reading'],
   ['readfile', 'Reading'],
   ['view', 'Reading'],
+  ['viewfile', 'Reading'],
   ['viewimage', 'Looking at'],
   ['edit', 'Editing'],
+  ['editfile', 'Editing'],
   ['multiedit', 'Editing'],
   ['write', 'Writing'],
   ['writefile', 'Writing'],
+  ['writetofile', 'Writing'],
   ['applypatch', 'Editing'],
   ['strreplace', 'Editing'],
+  ['searchreplace', 'Editing'],
+  ['replacefilecontent', 'Editing'],
+  ['multireplacefilecontent', 'Editing'],
   ['notebookedit', 'Editing'],
   ['ls', 'Listing'],
   ['list', 'Listing'],
-  ['webfetch', 'Reading']
+  ['listdir', 'Listing'],
+  ['listdirectory', 'Listing'],
+  ['webfetch', 'Reading'],
+  ['readurlcontent', 'Reading']
 ])
 
 // Steps whose input is somebody's words (a search, a helper's task): said without it. Same keys.
