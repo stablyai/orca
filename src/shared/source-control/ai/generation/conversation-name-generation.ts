@@ -52,6 +52,39 @@ export function renderConversationNamePrompt(
     : buildConversationNamePrompt({ firstPrompt }, recipe.customPrompt ?? '')
 }
 
+const NAME_WRAPPERS = [
+  ['**', '**'],
+  ['__', '__'],
+  ['"', '"'],
+  ["'", "'"],
+  ['`', '`'],
+  ['\u201C', '\u201D'],
+  ['\u2018', '\u2019']
+] as const
+
+/** Keeps the marks when they belong to separate spans at each end, as in `a` vs `b`. */
+function unwrapName(value: string, open: string, close: string): string {
+  if (
+    value.length < open.length + close.length ||
+    !value.startsWith(open) ||
+    !value.endsWith(close)
+  ) {
+    return value
+  }
+  const inner = value.slice(open.length, -close.length)
+  const firstClose = inner.indexOf(close)
+  const lastOpen = inner.lastIndexOf(open)
+  const separateSpans =
+    firstClose > 0 &&
+    lastOpen > firstClose &&
+    inner.indexOf(open) >= firstClose &&
+    /\S$/u.test(inner.slice(0, firstClose)) &&
+    !/^[\p{L}\p{N}]/u.test(inner.slice(firstClose + close.length)) &&
+    !/[\p{L}\p{N}]$/u.test(inner.slice(0, lastOpen)) &&
+    /^\S/u.test(inner.slice(lastOpen + open.length))
+  return separateSpans ? value : inner
+}
+
 export function sanitizeGeneratedConversationName(raw: string): string | null {
   const cleaned = cleanGeneratedCommitMessage(raw)
   if (cleaned.startsWith('<think>') || cleaned.startsWith('◁think▷')) {
@@ -67,7 +100,10 @@ export function sanitizeGeneratedConversationName(raw: string): string | null {
     .replace(/^#{1,6}\s*/u, '')
     .trim()
   for (;;) {
-    const unwrapped = unwrapOuterDelimiters(name)
+    const unwrapped = NAME_WRAPPERS.reduce(
+      (value, [open, close]) => unwrapName(value, open, close),
+      name
+    )
       .replace(/^title\s*:\s*/iu, '')
       .trim()
     if (unwrapped === name) {
@@ -98,71 +134,4 @@ function clipConversationName(name: string): string {
   return boundary >= Math.floor(MAX_GENERATED_NAME_LENGTH / 2)
     ? clipped.slice(0, boundary)
     : clipped
-}
-
-const WORD_CHAR = /[\p{L}\p{N}]/u
-const NON_APOSTROPHE_SINGLE_QUOTE = /(?<![\p{L}\p{N}])'|'(?![\p{L}\p{N}])/u
-
-function unwrapOuterDelimiters(value: string): string {
-  let result = unwrapSymmetricDelimiter(value, '**')
-  result = unwrapSymmetricDelimiter(result, '__')
-  result = unwrapSymmetricDelimiter(result, '"')
-  result = unwrapSymmetricDelimiter(result, '`')
-  result = unwrapSingleQuotes(result)
-  result = unwrapPairedDelimiter(result, '\u201C', '\u201D')
-  result = unwrapPairedDelimiter(result, '\u2018', '\u2019', true)
-  return result
-}
-
-function unwrapSymmetricDelimiter(value: string, delimiter: string): string {
-  if (
-    value.length < delimiter.length * 2 ||
-    !value.startsWith(delimiter) ||
-    !value.endsWith(delimiter)
-  ) {
-    return value
-  }
-  const inner = value.slice(delimiter.length, value.length - delimiter.length)
-  return inner.includes(delimiter) ? value : inner
-}
-
-function unwrapSingleQuotes(value: string): string {
-  if (value.length < 2 || !value.startsWith("'") || !value.endsWith("'")) {
-    return value
-  }
-  const inner = value.slice(1, -1)
-  return NON_APOSTROPHE_SINGLE_QUOTE.test(inner) ? value : inner
-}
-
-function unwrapPairedDelimiter(
-  value: string,
-  open: string,
-  close: string,
-  apostropheAware = false
-): string {
-  if (value.length < 2 || !value.startsWith(open) || !value.endsWith(close)) {
-    return value
-  }
-  let depth = 0
-  for (let i = 0; i < value.length; i += 1) {
-    const ch = value[i]
-    if (ch === open) {
-      depth += 1
-    } else if (ch === close) {
-      if (
-        apostropheAware &&
-        i > 0 &&
-        i < value.length - 1 &&
-        WORD_CHAR.test(value[i - 1]) &&
-        WORD_CHAR.test(value[i + 1])
-      ) {
-        continue
-      }
-      depth -= 1
-      if (depth === 0 && i < value.length - 1) {
-        return value
-      }
-    }
-  }
-  return depth === 0 ? value.slice(1, -1) : value
 }
