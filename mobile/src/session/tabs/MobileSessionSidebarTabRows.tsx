@@ -8,6 +8,7 @@ import { MobileForkMarkedName } from '../fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../fork/mobile-fork-marked-name'
 import {
   isForkedChatTab,
+  isPathTitle,
   type MobileSessionTabEntry,
   type MobileSessionTabRow
 } from './mobile-session-tab-rows'
@@ -51,10 +52,13 @@ function TabRow(props: TabProps) {
     )
   }
   const { t, closeRows } = props
+  const forked = isForkedChatTab(row.tab)
+  // The fork mark turns the title into a React element before SidebarRowText can check the path.
+  const forkedPath = forked && isPathTitle(row.title)
   return (
     <SidebarRow
       accessibilityLabel={[
-        isForkedChatTab(row.tab) ? mobileForkAccessibleName(row.title, t) : row.title,
+        forked ? mobileForkAccessibleName(row.title, t) : row.title,
         row.stateWord,
         row.group === 'needs-you' ? row.content : null,
         row.unread ? t('agents.list.unread', 'Unread') : null
@@ -72,9 +76,9 @@ function TabRow(props: TabProps) {
         mark={<MobileSessionTabMark row={row} size={SIDEBAR_MARK_SIZE - 2} />}
       />
       <SidebarRowText
-        title={isForkedChatTab(row.tab) ? <MobileForkMarkedName name={row.title} /> : row.title}
+        title={forked ? <MobileForkMarkedName name={row.title} /> : row.title}
         unread={row.unread}
-        wrapTitle={props.wrapTitle && row.group !== 'needs-you'}
+        wrapTitle={props.wrapTitle && row.group !== 'needs-you' && !forkedPath}
       >
         {/* Reserve the second line for a waiting agent’s question. */}
         {row.group === 'needs-you' ? <SidebarRowAsk row={row} /> : null}
