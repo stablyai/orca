@@ -7,6 +7,7 @@ import {
   deliverCopySelectionOutcome,
   type CopySelectionNotice
 } from './mobile-browser-copy-selection'
+import { startClipboardAction } from './browser-clipboard-action'
 import { browserCopySelection } from './mobile-browser-command-operations'
 import type { BrowserPageCommandSend } from './use-mobile-browser-request'
 
@@ -55,6 +56,7 @@ export function useMobileBrowserCopySelection({
     }
   }, [])
   return useCallback(() => {
+    const isLatest = startClipboardAction()
     const notify = (notice: CopySelectionNotice): void => {
       if (notice === 'unreadable') {
         triggerError()
@@ -68,7 +70,7 @@ export function useMobileBrowserCopySelection({
           browserCopySelection.interpret(await browserCopySelection.request(rpc, page, options))
         )
         await deliverCopySelectionOutcome(outcome, {
-          isPaneLive: () => mountedRef.current,
+          isCurrent: () => mountedRef.current && isLatest(),
           writeText: (text) => clipboard.writeText(text),
           notify
         })
@@ -76,7 +78,7 @@ export function useMobileBrowserCopySelection({
       },
       { suppressError: true }
     ).then((done) => {
-      if (done === null && mountedRef.current) {
+      if (done === null && mountedRef.current && isLatest()) {
         notify('unreadable')
       }
     })

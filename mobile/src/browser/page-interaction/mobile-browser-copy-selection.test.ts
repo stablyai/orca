@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { startClipboardAction } from './browser-clipboard-action'
 import { copySelectionOutcome, deliverCopySelectionOutcome } from './mobile-browser-copy-selection'
 
 const reply = (text: string, tooLarge = false) => ({ text, tooLarge, forwardKeypress: false })
@@ -31,7 +32,7 @@ describe('deliverCopySelectionOutcome', () => {
       written,
       notices,
       deps: {
-        isPaneLive: () => live.value,
+        isCurrent: () => live.value,
         writeText: async (text: string) => {
           written.push(text)
         },
@@ -63,6 +64,28 @@ describe('deliverCopySelectionOutcome', () => {
     t.deps.writeText = async (text) => {
       t.written.push(text)
       live.value = false
+    }
+    await deliverCopySelectionOutcome({ kind: 'copy', text: 'x' }, t.deps)
+    expect(t.notices).toEqual([])
+  })
+
+  it('lets a newer clipboard action, such as Copy link, win over a slow selection reply', async () => {
+    const isLatest = startClipboardAction()
+    const t = setup({ value: true })
+    t.deps.isCurrent = () => isLatest()
+    startClipboardAction()
+    await deliverCopySelectionOutcome({ kind: 'copy', text: 'stale' }, t.deps)
+    expect(t.written).toEqual([])
+    expect(t.notices).toEqual([])
+  })
+
+  it('does not confirm a copy that a newer action overtook while its write was pending', async () => {
+    const isLatest = startClipboardAction()
+    const t = setup({ value: true })
+    t.deps.isCurrent = () => isLatest()
+    t.deps.writeText = async (text) => {
+      t.written.push(text)
+      startClipboardAction()
     }
     await deliverCopySelectionOutcome({ kind: 'copy', text: 'x' }, t.deps)
     expect(t.notices).toEqual([])

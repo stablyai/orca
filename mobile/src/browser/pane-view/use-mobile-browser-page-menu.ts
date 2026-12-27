@@ -13,6 +13,7 @@ import { triggerError } from '../../platform/haptics/haptics'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { phoneOpenableBrowserUrl } from '../link-open/phone-openable-browser-url'
 import type { MobileBrowserViewMode } from '../screencast/browser-screencast-request-parameters'
+import { startClipboardAction } from '../page-interaction/browser-clipboard-action'
 import { isBlankBrowserUrl } from './browser-url'
 
 /** The bottom bar's ⋯: the page's less frequent controls, and a certificate warning's unsafe way past. */
@@ -82,6 +83,7 @@ export function useMobileBrowserPageMenu({
             label: t('session.linkActionSheet.copyLink', 'Copy link'),
             icon: Copy,
             onPress: () => {
+              startClipboardAction()
               void clipboard.writeText(url).then(
                 () => onToast(t('session.sheets.linkCopied', 'Link copied')),
                 () => {

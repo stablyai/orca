@@ -22,16 +22,16 @@ export function copySelectionOutcome(reply: CopySelectionReply): CopySelectionOu
 
 export type CopySelectionNotice = 'copied' | 'tooLarge' | 'unreadable' | 'empty'
 
-/** Acts on an outcome only while its pane is alive: a late reply must not overwrite a newer copy or announce one. */
+/** Acts on an outcome only while it is still current (its pane is alive and no newer clipboard action began): a late reply must not overwrite a newer copy or announce one. */
 export async function deliverCopySelectionOutcome(
   outcome: CopySelectionOutcome,
   deps: {
-    isPaneLive: () => boolean
+    isCurrent: () => boolean
     writeText: (text: string) => Promise<void>
     notify: (notice: CopySelectionNotice) => void
   }
 ): Promise<void> {
-  if (!deps.isPaneLive()) {
+  if (!deps.isCurrent()) {
     return
   }
   if (outcome.kind !== 'copy') {
@@ -39,7 +39,7 @@ export async function deliverCopySelectionOutcome(
     return
   }
   await deps.writeText(outcome.text)
-  if (deps.isPaneLive()) {
+  if (deps.isCurrent()) {
     deps.notify('copied')
   }
 }
