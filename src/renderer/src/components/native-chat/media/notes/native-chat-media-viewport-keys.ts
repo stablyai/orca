@@ -108,39 +108,33 @@ export function handleNativeChatMediaViewportKey(
   return false
 }
 
-/** Dialog-level Escape unwind: confirm prompt → open note editor → annotate mode → close viewer. */
+/** Dialog-level Escape unwind: Clear's question → open note (its words are kept) → annotate mode →
+ *  close viewer. */
 export function handleNativeChatMediaEscape(
   event: KeyboardEvent,
   {
     editor,
     annotating,
-    showPanel,
     focusMedia,
     finishAnnotating,
     close
   }: {
     editor: Pick<
       NativeChatNotesEditor,
-      'confirm' | 'setConfirm' | 'pending' | 'editing' | 'hasUnadded' | 'closeEditor'
+      'confirmClear' | 'setConfirmClear' | 'pending' | 'editing' | 'keepDraft'
     >
     annotating: boolean
-    showPanel: () => void
     focusMedia: () => void
     finishAnnotating: () => void
     close: () => void
   }
 ): void {
   event.preventDefault()
-  if (editor.confirm) {
-    editor.setConfirm(null)
+  if (editor.confirmClear) {
+    editor.setConfirmClear(false)
   } else if (editor.pending || editor.editing) {
-    if (editor.hasUnadded) {
-      showPanel()
-      editor.setConfirm({ reason: 'cancel' })
-    } else {
-      editor.closeEditor()
-      focusMedia()
-    }
+    editor.keepDraft()
+    focusMedia()
   } else if (annotating) {
     finishAnnotating()
   } else {

@@ -19,10 +19,10 @@ import {
   createWorktreePollerWindowVisibility,
   WORKTREE_BASE_POLL_INTERVAL_MS,
   type WorktreePollerWindowVisibility
-} from '../creation/worktree-base-directory-poller'
-import { WORKTREE_BASE_BACKSTOP_TICKS } from '../creation/worktree-base-directory-marker-poller'
+} from '../../../workspaces/watchers/base-directory/worktree-base-directory-poller'
+import { WORKTREE_BASE_BACKSTOP_TICKS } from '../../../workspaces/watchers/base-directory/worktree-base-directory-marker-poller'
 import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
-import { readWorktreeStats } from '../stat-worker/worktree-stat-client'
+import { readWorktreeStats } from '../../../workspaces/watchers/stat-worker/worktree-stat-client'
 
 // Empty catalogs idle until mutations wake fast polling.
 const IDLE_POLL_INTERVAL_MS = WORKTREE_BASE_POLL_INTERVAL_MS * WORKTREE_BASE_BACKSTOP_TICKS

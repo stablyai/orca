@@ -51,7 +51,7 @@ function createRevealedPane(getMainBufferSnapshot: () => Promise<unknown>, ptyId
     salvageRendererQueriesFromDiscardedRestoreData: vi.fn(),
     answerSnapshotCoveredQueries: vi.fn(),
     ackHiddenOutputRestoreApplied: vi.fn(),
-    recordRendererOrderedSeq: vi.fn(),
+    rendererSequence: { record: vi.fn() },
     admitStreamBytes: (data: string) => data,
     applyMainBufferSnapshot: async (snapshot: { data: string }) => {
       writes.push(`snapshot:${snapshot.data}`)

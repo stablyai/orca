@@ -13,12 +13,17 @@ import {
   type SystemSshAskpassBridge
 } from '../system-transport/system-ssh-askpass'
 import { SystemSshLoopback } from '../system-transport/forwarding/system-ssh-loopback'
-import { removeControlSocketPath } from '../system-transport/ssh-control-socket'
+import {
+  controlSocketExists,
+  releaseControlSocketPath
+} from '../system-transport/ssh-control-socket'
 import {
   isAuthError,
   isClosedProxyProbeError,
   isPassphraseError,
-  isDefiniteSystemSshHostFailure
+  isDefiniteSystemSshHostFailure,
+  isTransientReconnectError,
+  isUnexplainedSshProbeError
 } from './reconnect/ssh-reconnect-error-classification'
 import { createCancelledConnectAttemptError } from './reconnect/ssh-connect-attempt-cancellation'
 import {
@@ -129,7 +134,7 @@ export class SystemSshSession {
     return options
   }
 
-  /** Probes the host through system SSH, retrying once without a control master that may be stuck. */
+  /** Probes the host through system SSH, retrying once in case a control master is stuck. */
   async connect(
     connectGeneration: number,
     resolved: SshResolvedConfig | null,
@@ -166,20 +171,28 @@ export class SystemSshSession {
       resolvedConfig: this.resolvedConfig,
       gssapiOnly: this.gssapiOnly
     })
+    const reusedLogin = controlPath !== null && (await controlSocketExists(controlPath))
     const clearFailedAskpass = (): void => {
       if (this.askpassBridge === askpassBridge) {
         this.askpassBridge = null
       }
       void askpassBridge?.dispose()
     }
+    const isCurrent = (): boolean => attempts.isCurrent(connectGeneration)
     try {
       await this.probe(connectGeneration)
     } catch (err) {
-      if (!controlPath || !attempts.isCurrent(connectGeneration)) {
+      if (!controlPath || !isCurrent()) {
         clearFailedAskpass()
         throw err
       }
-      removeControlSocketPath(controlPath)
+      // The master creates its socket after authentication.
+      const loggedIn = !reusedLogin && (await controlSocketExists(controlPath))
+      await releaseControlSocketPath(controlPath, sshPath, isCurrent)
+      if (!isCurrent()) {
+        clearFailedAskpass()
+        throw createCancelledConnectAttemptError()
+      }
       // A stuck master can cause the first timeout; give it one retry before doubling ladder backoff.
       if (
         isDefiniteSystemSshHostFailure(err) ||
@@ -190,16 +203,27 @@ export class SystemSshSession {
         throw err
       }
       this.resolvedConfig = cloneResolvedConfig(resolved)
-      this.controlMasterDisabled = true
+      // Without reuse every command logs in, so keep it when the old login or the network explains the failure.
+      const networkFailed =
+        !loggedIn &&
+        err instanceof Error &&
+        isTransientReconnectError(err) &&
+        !isUnexplainedSshProbeError(err)
+      const keepsReuse = reusedLogin || networkFailed
+      this.controlMasterDisabled = !keepsReuse
       this.sshPath = sshPath
       try {
         await this.probe(connectGeneration)
       } catch (retryErr) {
-        if (attempts.isCurrent(connectGeneration)) {
+        if (isCurrent()) {
           this.controlMasterDisabled = false
           this.sshPath = null
         }
         clearFailedAskpass()
+        if (keepsReuse) {
+          // The next attempt would take this login for an old one and never turn reuse off.
+          await releaseControlSocketPath(controlPath, sshPath, isCurrent)
+        }
         throw retryErr
       }
     }

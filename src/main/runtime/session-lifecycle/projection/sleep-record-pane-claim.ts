@@ -131,7 +131,10 @@ export function trackPaneResume(
         !result.agentResumeUnavailable &&
         agentProviderSessionsEqual(
           sleepWake.agent,
-          result.resumeProviderSession,
+          // A followed conversation starts another session, but its decision names the saved one.
+          result.resumeProviderSession && result.savedResumeDecision?.verdict === 'admitted'
+            ? result.savedResumeDecision.providerSession
+            : result.resumeProviderSession,
           resume.resumeProviderSession
         )
       const outcome =
@@ -150,8 +153,14 @@ export function trackPaneResume(
       claim.settleFailure(false)
       return
     }
-    claim.bind(ptyId)
-    sessionId = resume?.resumeProviderSession.id ?? null
+    // The start may have followed the conversation to the session it moved to, under a claim of its own.
+    const started = (fresh && result.resumeProviderSession) || resume?.resumeProviderSession
+    if (started?.id === resume?.resumeProviderSession.id) {
+      claim.bind(ptyId)
+    } else {
+      claim.settleFailure(false)
+    }
+    sessionId = started?.id ?? null
     if (fresh && !result.agentResumeRefused) {
       onResume?.(result)
     }

@@ -256,13 +256,17 @@ export function waitBoundedBackfill(
 
 /** The hosted PR read a backfill target goes through; it answers with the served outcome. */
 export type HostPRBackfillRuntime = {
-  listHostPRCacheWorktrees(
-    worktreeIds?: readonly string[],
-    options?: HostPRBackfillTargetOptions
-  ): Promise<{
-    worktrees: readonly HostPRBackfillWorktree[]
-    repos: readonly Repo[]
-  }>
+  parts: {
+    commands: {
+      listHostPRCacheWorktrees(
+        worktreeIds?: readonly string[],
+        options?: HostPRBackfillTargetOptions
+      ): Promise<{
+        worktrees: readonly HostPRBackfillWorktree[]
+        repos: readonly Repo[]
+      }>
+    }
+  }
   getRepoPRForBranch(
     repoSelector: string,
     branch: string,

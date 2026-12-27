@@ -2,6 +2,7 @@
 
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
 import { englishTranslate, type CopyTranslate } from '../../../i18n/english-translate'
+import { isNativeChatThought } from './native-chat-narration'
 import { deriveNativeChatRowContent, nativeChatRowRendersContent } from './native-chat-row-content'
 import { formatNativeChatDuration } from '../turns/native-chat-turn-status'
 import type { NativeChatMessage } from '../../native-chat-types'
@@ -27,7 +28,7 @@ export function selectNativeChatLiveReasoning(
     if (message.role === 'system' || !isRootAgentJournalItem(message)) {
       continue
     }
-    if (message.role !== 'reasoning') {
+    if (!isNativeChatThought(message)) {
       if (!nativeChatRowRendersContent(message.blocks)) {
         continue
       }

@@ -1,8 +1,5 @@
 import { useContext } from 'react'
-import { ArrowUp } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '../../../../lib/class-names'
-import { useTranslate } from '../../../../i18n/use-translate'
 import { NativeChatCopyButton } from './NativeChatCopyButton'
 import { NativeChatReplyAction } from './NativeChatReplyAction'
 import { NativeChatReplyBotContext } from '../../composer/reply/native-chat-reply-context'
@@ -17,7 +14,6 @@ export function NativeChatAgentControls({
   markdown,
   messageId,
   timestamp,
-  onScrollToTop,
   action,
   botChat = false,
   revealActions = false,
@@ -27,19 +23,13 @@ export function NativeChatAgentControls({
   /** Offers Reply when set; image-only responses have nothing to quote. */
   messageId?: string
   timestamp: number | null
-  onScrollToTop: () => void
   /** A row action of its own, drawn beside Copy (Fork). */
   action?: React.ReactNode
   botChat?: boolean
   revealActions?: boolean
   className?: string
 }): React.JSX.Element {
-  const t = useTranslate()
   const replyBot = useContext(NativeChatReplyBotContext)
-  const scrollToTopLabel = t(
-    'components.native-chat.scrollMessageToTop',
-    'Scroll this message to top'
-  )
   const reveal = nativeChatRowChromeReveal(botChat, revealActions)
   return (
     // Row chrome, not transcript: find skips it. Pulled left by a button's 5px inset so the first 14px glyph sits on the reply's edge.
@@ -69,21 +59,6 @@ export function NativeChatAgentControls({
           />
         ) : null}
         {action}
-        <Tooltip>
-          <TooltipTrigger asChild aria-describedby={undefined}>
-            <button
-              type="button"
-              onClick={onScrollToTop}
-              aria-label={scrollToTopLabel}
-              className="flex size-6 shrink-0 items-center justify-center rounded-md text-chat-hint transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <ArrowUp className="size-3.5" />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            {scrollToTopLabel}
-          </TooltipContent>
-        </Tooltip>
       </div>
       <NativeChatMessageTimestamp timestamp={timestamp} />
     </div>

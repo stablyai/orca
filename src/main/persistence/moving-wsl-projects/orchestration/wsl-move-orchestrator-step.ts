@@ -43,7 +43,7 @@ import { readWslMoveFinishedMove } from './wsl-move-orchestrator-finished-move'
 import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import { endsWithNothingToMove, settleUnfinishedWslMove } from './wsl-move-orchestrator-settle'
 import type { WslMoveNewHostOffer } from './wsl-move-orchestrator-queued-wakes'
-import { releaseOldMovesForNewHost } from './wsl-move-orchestrator-new-host'
+import { releaseOldMovesForNewHost, settledOnNewHost } from './wsl-move-orchestrator-new-host'
 import { hostNotReady, userPresent } from './wsl-move-orchestrator-away'
 import { withWslMoveStoredParkTold } from './wsl-move-orchestrator-notice'
 
@@ -304,7 +304,9 @@ export async function runWslMoveOrchestratorStep(
   if (back) {
     return back
   }
-  const previewed = apply(record, preview)
+  const applied = apply(record, preview)
+  const previewed =
+    context.newHost === 'taken' ? settledOnNewHost(applied, finished, now()) : applied
   // The answer goes only once a move really starts; mayStart allowed it only for the user's ask.
   record = commit(
     previewed.state.kind === 'moving' ? { ...previewed, answer: null } : previewed,

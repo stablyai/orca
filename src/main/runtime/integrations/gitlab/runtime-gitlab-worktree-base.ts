@@ -1,4 +1,6 @@
 import type { GitLabMrStartPoint } from '../../../../shared/worktree/types'
+import { isMissingRemoteRefGitError } from '#shared/git/refs/git-missing-remote-ref'
+import { gitFetchFailureReason } from '#shared/git/remotes/git-remote-error'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { requireRepoLocalGitRoute } from '../../../workspaces/execution-host/repo-execution-host'
@@ -70,7 +72,7 @@ async function resolveGitLabMrBaseInRepo(
   const gitExec = (gitArgs: string[]) => gitExecFileAsync(gitArgs, localGitExecOptions)
   let sourceBranch = args.sourceBranch?.trim() ?? ''
   let targetBranch = args.targetBranch?.trim() ?? ''
-  let isCrossRepository = args.isCrossRepository === true
+  let isCrossRepository = args.isCrossRepository
   if (!sourceBranch) {
     let discoveryRemote: string
     try {
@@ -109,9 +111,7 @@ async function resolveGitLabMrBaseInRepo(
     if (!sourceBranch) {
       return reviewStartPointFailure('gitlab.mrSourceBranchMissing', { number: args.mrIid })
     }
-    if (item.isCrossRepository === true) {
-      isCrossRepository = true
-    }
+    isCrossRepository ||= item.isCrossRepository
   }
   let remote: string
   try {
@@ -123,8 +123,9 @@ async function resolveGitLabMrBaseInRepo(
   } catch (error) {
     return { error: error instanceof Error ? error.message : 'Could not resolve git remote.' }
   }
-  if (isCrossRepository) {
-    return resolveRuntimeGitLabForkMrBase({
+  const pushTarget = { remoteName: remote, branchName: sourceBranch }
+  const resolveMrHead = async (): Promise<RuntimeGitLabWorktreeBaseResult> => {
+    const result = await resolveRuntimeGitLabForkMrBase({
       repo,
       remote,
       mrIid: args.mrIid,
@@ -132,6 +133,18 @@ async function resolveGitLabMrBaseInRepo(
       gitExec,
       targetBranch
     })
+    if ('error' in result) {
+      return result
+    }
+    return {
+      ...result,
+      branchNameOverride: sourceBranch,
+      // Lets the create keep the name when a stale tracking ref outlives the deleted branch.
+      ...(isCrossRepository === false ? { pushTarget } : {})
+    }
+  }
+  if (isCrossRepository) {
+    return resolveMrHead()
   }
   let compareBaseRef: string | undefined
   try {
@@ -142,10 +155,13 @@ async function resolveGitLabMrBaseInRepo(
       gitOptions: localGitExecOptions
     })
   } catch (error) {
+    if (isMissingRemoteRefGitError(error)) {
+      return resolveMrHead()
+    }
     const message = errorMessage(error)
     return reviewStartPointFailure('fetchFailed', {
       ref: `${remote}/${sourceBranch}`,
-      detail: message.split('\n')[0]
+      detail: gitFetchFailureReason(message)
     })
   }
   const remoteRef = `${remote}/${sourceBranch}`
@@ -158,6 +174,6 @@ async function resolveGitLabMrBaseInRepo(
     baseBranch: remoteRef,
     ...(compareBaseRef ? { compareBaseRef } : {}),
     branchNameOverride: sourceBranch,
-    pushTarget: { remoteName: remote, branchName: sourceBranch }
+    pushTarget
   }
 }

@@ -32,7 +32,6 @@ function ClosedWithReason({ reason }: { reason: string }): React.JSX.Element {
         timeDigits={0}
         narrow
         onHide={noop}
-        onConfirmed={noop}
         onEditorClosed={noop}
       />
     </div>

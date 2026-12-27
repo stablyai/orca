@@ -48,7 +48,7 @@ type StructuredChatNamingRuntime = {
 
 export function structuredChatNamingDeps(
   getStore: () => {
-    getBots?: () => readonly Bot[]
+    getBots: () => readonly Bot[]
     getSettings: () => Parameters<typeof resolveTextGenerationParams>[0] &
       AgentLaunchProfileSettings &
       ReturnType<StructuredChatNamingDeps['getSettings']> &
@@ -73,24 +73,24 @@ export function structuredChatNamingDeps(
     getSettings: () => getStore().getSettings(),
     readFirstPrompt: async (sessionId, hostStartedAt) => {
       const host = getStructuredAgentSessionHost()
-      return host ? host.namingPrompt(sessionId, hostStartedAt) : ''
+      return host ? host.reads.namingPrompt(sessionId, hostStartedAt) : ''
     },
     readJournalFirstPrompt: async (sessionId) => {
       const host = getStructuredAgentSessionHost()
-      return host ? host.namingPrompt(sessionId) : ''
+      return host ? host.reads.namingPrompt(sessionId) : ''
     },
     readOwnTitle: async (sessionId) =>
       (await getStructuredAgentSessionHost()?.deps.adapter.readOwnTitle?.(sessionId)) ?? null,
     workerTaskTitle: runtime.workerTaskTitle,
     isWorkerChat: runtime.isWorkerChat,
     isBotHomeChat: (record) => {
-      const bot = botOfHomeWorkspace(getStore().getBots?.() ?? [], record.location.workspaceId)
+      const bot = botOfHomeWorkspace(getStore().getBots(), record.location.workspaceId)
       return bot
         ? botHomeOfSession(bot, record.sessionId, createChatOrcaSessionIdResolver()) !== null
         : false
     },
     isBotHomeName: (record, name) => {
-      const bot = botOfHomeWorkspace(getStore().getBots?.() ?? [], record.location.workspaceId)
+      const bot = botOfHomeWorkspace(getStore().getBots(), record.location.workspaceId)
       return (
         bot !== null &&
         (name === BOT_HOME_NAME ||
@@ -210,7 +210,7 @@ export function structuredChatNamingDeps(
       const result = await generateConversationNameFromContext(
         { firstPrompt },
         settings.params,
-        target,
+        { ...target, laneId: record.sessionId },
         shouldExecute
       )
       if (result.success) {

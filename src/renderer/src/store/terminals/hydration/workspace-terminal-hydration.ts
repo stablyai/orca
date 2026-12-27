@@ -89,7 +89,9 @@ export function createWorkspaceTerminalHydrationActions(
           sleepingAgentSessionsByPaneKey,
           tabsByWorktree,
           validTabIds
-        } = buildWorkspaceTerminalRowPlan(session, validWorktreeIds)
+        } = buildWorkspaceTerminalRowPlan(session, validWorktreeIds, {
+          serverSavedKeys: options?.serverSavedTerminalKeys
+        })
         const fallbackActiveWorktreeId =
           !session.activeWorktreeId &&
           session.activeRepoId &&

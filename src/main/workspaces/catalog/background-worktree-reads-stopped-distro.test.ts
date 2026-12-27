@@ -40,7 +40,7 @@ vi.mock('../../daemon/providers/lifecycle/daemon-provider-state', async (importO
     }) as unknown as DaemonProvider
 }))
 
-import { listCleanupGitWorktrees } from '../../ipc/workspace-cleanup/workspace-cleanup-worktree-listing'
+import { listCleanupGitWorktrees } from '../cleanup/scan/workspace-cleanup-worktree-listing'
 import { hydrateLocalPtyRegistryAtBoot } from '../../memory/hydrate-local-pty-registry'
 import type { Store } from '../../persistence/loading-store/store'
 import { pruneCreatedWorktreeRoots } from '../authorized-roots/registered-worktree-root-probes'
