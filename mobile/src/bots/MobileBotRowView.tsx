@@ -11,6 +11,7 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { BOT_LANE } from './avatars/BotFace'
 import { BoldMatches } from './MobileBotPreviewMatches'
+import { mobileBotRowActions } from './mobile-bot-row-actions'
 
 /** The Bots list's row, a bot's or a group's: picture, name, then its newest line and how long ago. */
 export function MobileBotRowView({
@@ -30,6 +31,7 @@ export function MobileBotRowView({
   disabled = false,
   onPress,
   onLongPress,
+  onSettings,
   titleTrailing = null,
   titleMark = null,
   accessibilityAction
@@ -57,6 +59,9 @@ export function MobileBotRowView({
   disabled?: boolean
   onPress: () => void
   onLongPress?: () => void
+  /** The bot's settings, offered to the screen reader as a row action; a long press offers them in
+   *  the list's menu. */
+  onSettings?: () => void
   titleTrailing?: React.ReactNode
   /** Right after the title, e.g. a shared agent's people mark. */
   titleMark?: React.ReactNode
@@ -67,6 +72,8 @@ export function MobileBotRowView({
   const colors = useMobileColors()
   const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
+  const settingsLabel = `${title}, ${t('bots.sheet.settings', 'Settings')}`
+  const rowActions = mobileBotRowActions(accessibilityAction, settingsLabel, onSettings)
   // A match's bold ranges count into the text as sent, so a search result keeps it.
   const line = previewBold ? preview : markdownPreviewLine(preview)
   // Outside the press's own redraw, which only washes the row.
@@ -116,18 +123,7 @@ export function MobileBotRowView({
       onLongPress={onLongPress}
       delayLongPress={400}
       disabled={disabled}
-      accessibilityActions={
-        accessibilityAction ? [{ name: 'rowAction', label: accessibilityAction.label }] : undefined
-      }
-      onAccessibilityAction={
-        accessibilityAction
-          ? (event) => {
-              if (event.nativeEvent.actionName === 'rowAction') {
-                accessibilityAction.run()
-              }
-            }
-          : undefined
-      }
+      {...rowActions}
       accessibilityState={
         accessibilityAction ? { expanded: accessibilityAction.expanded } : undefined
       }

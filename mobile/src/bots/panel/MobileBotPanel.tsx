@@ -104,6 +104,8 @@ export function MobileBotPanel(props: {
   const [tab, setTab] = useState<PanelTab>('items')
   const scrollDivider = useNavBarScrollDivider()
   const direct = isDirectBotPanelOpen(props.open, props.docked)
+  // Settings on their list, as a bot row's menu opens them, hold every page as the gear's do.
+  const settingsList = 'settings' in props.open && props.open.settings === undefined
   const listShown = props.shown && !direct
   const pager = useBotPanelPager(direct, props.onClose)
   const { message, action, showToast } = useTransientToast()
@@ -161,7 +163,7 @@ export function MobileBotPanel(props: {
   const accessRequests = useBotAccessRequests({
     client: props.client,
     routeBot: props.routeBot,
-    visible: props.shown && (!direct || 'access' in props.open),
+    visible: props.shown && (!direct || 'access' in props.open || settingsList),
     showToast
   })
   const access = useBotAccessDecisionPage(
@@ -349,7 +351,7 @@ export function MobileBotPanel(props: {
         <MobileBotSettingsTab
           key={settings.opens}
           initialPage={settings.at}
-          pageOnly={direct === true && 'settings' in props.open}
+          pageOnly={direct === true && 'settings' in props.open && !settingsList}
           onBack={{
             label: t('bots.panel.backTo', 'Back to {{name}}', { name: bot.name }),
             onPress: pager.close

@@ -1,3 +1,4 @@
+import { BOTS_ITEMS_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
 import type { BotSidebarView } from '../../../src/shared/bots/sidebar/bot-sidebar-view'
@@ -70,10 +71,28 @@ export type ListedHostBots = {
   createRefusal?: NewBotRefusal
   /** The host makes bots from template packages (`bots.templates.v2`). */
   takesTemplates?: boolean
+  /** The host serves its bots' items and settings to phones (`bots.items.v1`); absent from a kept
+   *  listing, so a row's settings wait for a live read. */
+  takesItems?: true
   /** Its groups, which list as their rooms among its bots, never as folders; absent while their read fails. */
   groups?: readonly BotGroup[]
   /** The host's word while it is down (e.g. "Disconnected"): its last-read bots stay, dimmed. */
   offline?: string
+}
+
+/** Whether a bot on `hostId` opens its settings from its row, as its session checks them: its host
+ *  serves them to phones, and a server's paired computer (`hostCapabilities`) passes them on. */
+export function hostBotTakesSettings(
+  listings: readonly HostBotListing[],
+  hostCapabilities: readonly string[],
+  hostId: ExecutionHostId
+): boolean {
+  const listing = listings.find((entry) => entry.hostId === hostId)
+  return (
+    listing?.kind === 'listed' &&
+    listing.takesItems === true &&
+    (hostId === LOCAL_EXECUTION_HOST_ID || hostCapabilities.includes(BOTS_ITEMS_RUNTIME_CAPABILITY))
+  )
 }
 
 /** Why an un-listed server cannot show bots right now. */
@@ -164,6 +183,9 @@ export type ShownHostBotListingsOptions = {
   confirmedServerHosts?: readonly MobileRelayHost[] | null
   hydratedServerIds?: ReadonlySet<ExecutionHostId>
   failedHostIds?: ReadonlySet<ExecutionHostId>
+  /** Servers read on this connection since they last came back; any other's listing is from before
+   *  it dropped, so it offers no settings until read again. */
+  liveHostIds?: ReadonlySet<ExecutionHostId>
   relaysCreate?: boolean
   localHostLabel?: string
 }
@@ -187,6 +209,23 @@ function serverUnreachableReason(host: MobileRelayHost): HostBotUnreachableReaso
     : 'disconnected'
 }
 
+/** A server's listing without the settings offer it was read with, when it was read before the
+ *  server last dropped: the offer waits for a read on this return. */
+function liveSettingsOffer(
+  listing: HostBotListing | undefined,
+  liveHostIds: ReadonlySet<ExecutionHostId> | undefined
+): HostBotListing | undefined {
+  if (
+    listing?.kind !== 'listed' ||
+    !listing.takesItems ||
+    liveHostIds?.has(listing.hostId) !== false
+  ) {
+    return listing
+  }
+  const { takesItems: _takesItems, ...before } = listing
+  return before
+}
+
 /** What the list shows of each host's last read: this computer first, then each server in the
  *  desktop's order. A down server keeps its last read, dimmed, while the desktop still lists the
  *  same install; confirmed un-listed servers carry their reason; unconfirmed stored hosts never
@@ -197,7 +236,8 @@ export function shownHostBotListings(
   t: Translate,
   options: ShownHostBotListingsOptions = {}
 ): HostBotListing[] {
-  const { confirmedServerHosts, hydratedServerIds, failedHostIds, localHostLabel } = options
+  const { confirmedServerHosts, hydratedServerIds, failedHostIds, liveHostIds, localHostLabel } =
+    options
   const byHost = new Map(stored.map((l) => [l.hostId, l]))
   const storedLocal = byHost.get(LOCAL_EXECUTION_HOST_ID)
   const local: HostBotListing | undefined =
@@ -211,7 +251,7 @@ export function shownHostBotListings(
   const listedServers = confirmedServerHosts ?? serverHosts
   const servers = listedServers.flatMap((host): HostBotListing[] => {
     const named = { hostId: host.hostId, hostLabel: host.label }
-    const last = byHost.get(host.hostId)
+    const last = liveSettingsOffer(byHost.get(host.hostId), liveHostIds)
     const kept =
       (last?.kind === 'listed' || last?.kind === 'update-needed') &&
       last.installationId !== host.installationId

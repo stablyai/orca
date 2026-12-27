@@ -39,3 +39,11 @@ export function waitsLine(
     .filter(Boolean)
     .join(' · ')
 }
+
+/** A bot's computer opens its settings for phones, through the route this read took; absent on a
+ *  kept row, so its settings wait for a live read. */
+export type SettingsOffer = { takesSettings?: true }
+
+export function settingsOffer(answer: { takesItems?: true }): SettingsOffer {
+  return answer.takesItems ? { takesSettings: true } : {}
+}

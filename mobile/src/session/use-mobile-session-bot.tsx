@@ -13,6 +13,7 @@ import type { BotPanelOpen } from '../bots/panel/MobileBotPanel'
 import {
   BOT_ITEMS_OPEN_PANE_KEY,
   BOT_ITEMS_RESTORED_PARAM,
+  readBotSettingsPaneKey,
   botItemsPageKey,
   botItemsPageOpenParam,
   isBotItemsPageInFront,
@@ -253,6 +254,10 @@ export function useMobileSessionBot(
     } else if (paneRequest?.value === BOT_ITEMS_OPEN_PANE_KEY) {
       openedPaneRequest.current = paneRequest
       openBotPanelWithOptions(ITEMS_LIST, { restored: true })
+    } else if (readBotSettingsPaneKey(paneRequest?.value)) {
+      openedPaneRequest.current = paneRequest
+      // A row's menu opens settings over the chat beneath, so their Back returns to it in one step.
+      openBotPanel({ settings: undefined, fromChat: true })
     }
   }, [paneRequest, itemsOnPhone, initial, openBotPanel, openBotPanelWithOptions])
   const coverBot = useCoverUntilBotItemsPage(

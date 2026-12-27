@@ -9,7 +9,9 @@ import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
+import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import type { HomeBotRow } from './home-bot-rows'
+import { homeBotRowSettings } from './home-bot-row-settings'
 import { botFaceState, MobileHomeBotFace } from './MobileHomeBotFace'
 
 const NO_ASKS: ReadonlySet<string> = new Set()
@@ -48,16 +50,21 @@ function HomeBotRowComponent(props: {
   grouped?: boolean
   /** Another row in its list has the same name on another computer, so its line names its own. */
   nameComputer?: boolean
+  /** False where opening a row does something other than open the bot (Feed's side chat picker). */
+  settings?: boolean
   onOpen: (row: HomeBotRow, paneKey?: string) => void
+  /** Shows the list's menu with the bot's settings. */
+  onLongPress?: (row: HomeBotRow) => void
 }) {
   const colors = useMobileColors()
-  const { row } = props
+  const { row, onLongPress } = props
   const surface = props.grouped ? colors.sheetGroup : undefined
   const { limitText, previewPaneKey } = useHomeBotRowLimit(row)
   const state = botFaceState(row, NO_ASKS, row.needsYou > 0)
   // Counted asks stay off the line, as in the Bots tab: the ring says it asks.
   const said =
     limitText ?? (row.kind === 'bot' && row.lineText !== undefined ? row.lineText : row.preview)
+  const onSettings = homeBotRowSettings(row, props.settings !== false, props.onOpen)
   return (
     <MobileBotRowView
       avatar={
@@ -82,6 +89,15 @@ function HomeBotRowComponent(props: {
       dimmed={state === 'asleep'}
       divider={props.divider}
       onPress={() => props.onOpen(row, previewPaneKey)}
+      onLongPress={
+        onSettings && onLongPress
+          ? () => {
+              triggerMediumImpact()
+              onLongPress(row)
+            }
+          : undefined
+      }
+      onSettings={onSettings}
       titleMark={
         row.kind === 'shared' ? (
           <Users size={14} color={colors.textSecondary} accessibilityLabel={row.preview} />
@@ -102,7 +118,11 @@ export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
   plain?: boolean
   /** Keys of the rows whose line names their computer. */
   nameComputer?: ReadonlySet<string>
+  /** False where opening a row does something other than open the bot (Feed's side chat picker). */
+  settings?: boolean
   onOpen: (row: HomeBotRow, paneKey?: string) => void
+  /** Shows the list's menu with a bot's settings; absent where rows offer none. */
+  onLongPress?: (row: HomeBotRow) => void
 }) {
   return props.rows.map((row, index) => (
     <MobileHomeBotRow
@@ -111,7 +131,9 @@ export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
       divider={!props.plain && index > 0}
       grouped={props.grouped}
       nameComputer={props.nameComputer?.has(row.key)}
+      settings={props.settings}
       onOpen={props.onOpen}
+      onLongPress={props.onLongPress}
     />
   ))
 })

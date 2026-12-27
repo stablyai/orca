@@ -141,6 +141,7 @@ function sameHomeBotRow(a: HomeBotRow, b: HomeBotRow): boolean {
       a.bot === b.bot &&
       a.dot === b.dot &&
       a.asking === b.asking &&
+      a.takesSettings === b.takesSettings &&
       a.lineText === b.lineText &&
       a.itemsNeedingYou === b.itemsNeedingYou &&
       sameBotRowLine(a.line, b.line) &&

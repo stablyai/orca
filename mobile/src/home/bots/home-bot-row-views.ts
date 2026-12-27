@@ -26,7 +26,7 @@ import {
 import type { BotOthersWork } from '../../../../src/shared/bots/sharing/bot-others-work'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { botsOfflineWord } from '../../bots/host-bot-listing'
-import { waitsLine } from './home-bot-row-words'
+import { settingsOffer, type SettingsOffer, waitsLine } from './home-bot-row-words'
 import {
   agentDotState,
   agentRowTimeAt,
@@ -82,7 +82,7 @@ export type HomeBotRow =
       itemsNeedingYou?: number
       /** The people asking it for access; absent on a kept row. */
       accessRequests?: readonly ConnectorAccessRequest[]
-    })
+    } & SettingsOffer)
   | HomeSharedAgentRow
   | (HomeRowBase & {
       kind: 'group'
@@ -239,6 +239,7 @@ export function botRow(
     asking,
     itemsNeedingYou: answer.needsYou[bot.id] ?? 0,
     accessRequests,
+    ...settingsOffer(answer),
     preview: asking
       ? waitsLine(
           {

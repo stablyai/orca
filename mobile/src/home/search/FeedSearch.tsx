@@ -22,6 +22,9 @@ export type FeedSearchProps = {
   data: MobileHomeData
   active: boolean
   onOpenBot: (row: HomeBotRow, paneKey?: string) => void
+  /** Shows Feed's menu with a bot's settings, for a found bot's long press; `leave` closes the
+   *  search once the menu opens them, as a tap on the bot does. */
+  onLongPressBot?: (row: HomeBotRow, leave?: () => void) => void
   agentHandlers: AgentListRowHandlers
   onNewWorkspace?: () => void
   onNewBot?: () => void
@@ -92,6 +95,11 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
         }
       : null
   )
+  const longPressBot = props.onLongPressBot
+  const longPressFound = useMemo(
+    () => longPressBot && ((row: HomeBotRow) => longPressBot(row, done)),
+    [longPressBot, done]
+  )
   const then =
     <A extends unknown[]>(action: (...args: A) => void) =>
     (...args: A) => {
@@ -126,6 +134,7 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
         bottomInset={barHeight}
         agentHandlers={agentHandlers}
         onOpenBot={then(onOpenBot)}
+        onLongPressBot={longPressFound}
         onOpenWorkspace={then(openWorkspace)}
         onNewWorkspace={props.onNewWorkspace ? then(props.onNewWorkspace) : undefined}
         onNewBot={props.onNewBot ? then(props.onNewBot) : undefined}

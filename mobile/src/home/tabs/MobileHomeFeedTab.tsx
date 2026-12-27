@@ -1,5 +1,13 @@
 import { Settings } from 'lucide-react-native'
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode
+} from 'react'
 import { Animated as ScrollAnimated, RefreshControl } from 'react-native'
 import Animated, {
   FadeIn,
@@ -23,6 +31,9 @@ import { MobileHomeAppMoveBanner } from '../MobileHomeAppMoveBanner'
 import { FeedSkeletonRows } from './FeedSkeletonRows'
 import { FEED_WORKING_SHOWN, MobileHomeFeedAgents } from '../MobileHomeFeedAgents'
 import { MobileHomeBotStrip } from '../bots/MobileHomeBotStrip'
+import { homeBotSettingsTarget } from '../bots/home-bot-row-settings'
+import type { HomeBotRow } from '../bots/home-bot-rows'
+import { useBotSettingsMenu } from '../../bots/settings/use-bot-settings-menu'
 import { useHomeBotFaces } from '../bots/use-home-bot-pins'
 import {
   recordFeedPreviewLayout,
@@ -59,6 +70,26 @@ export function MobileHomeFeedTab(
   const animate = useFeedMotion(props.active)
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.feed', 'Feed')
+  // Feed's one menu for a long-pressed bot, the strip's or a search's, found again among its rows.
+  // A search's leaves the search as its Settings open, as a tap on the found bot does.
+  const settingsMenu = useBotSettingsMenu((pressed: { row: HomeBotRow; leave?: () => void }) => {
+    const target = homeBotSettingsTarget(data.bots.rows, pressed.row.key, props.onOpenBot)
+    const leave = pressed.leave
+    return target && leave
+      ? {
+          ...target,
+          open: () => {
+            leave()
+            target.open()
+          }
+        }
+      : target
+  })
+  const showMenu = settingsMenu.show
+  const showBotMenu = useCallback(
+    (row: HomeBotRow, leave?: () => void) => showMenu({ row, leave }),
+    [showMenu]
+  )
   // Settings lives here only, so it shows on every Feed state, pairing and loading included.
   const header = (
     <MobileHomeTabHeader
@@ -147,7 +178,7 @@ export function MobileHomeFeedTab(
   return (
     <>
       {header}
-      <FeedSearch {...props}>
+      <FeedSearch {...props} onLongPressBot={showBotMenu}>
         <ScrollAnimated.ScrollView
           {...tabTitle.scrollProps}
           contentContainerStyle={[
@@ -174,6 +205,7 @@ export function MobileHomeFeedTab(
                 placeholdersHidden={!revealed}
                 askingBotIds={askingBotIds}
                 onOpen={props.onOpenBot}
+                onLongPress={showBotMenu}
               />
             </FeedSection>
             <FeedSection
@@ -239,6 +271,7 @@ export function MobileHomeFeedTab(
           </FeedMotionContext>
         </ScrollAnimated.ScrollView>
       </FeedSearch>
+      {settingsMenu.sheet}
     </>
   )
 }

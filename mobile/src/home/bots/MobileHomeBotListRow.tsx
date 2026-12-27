@@ -12,6 +12,7 @@ import { MobileHomeBotFace } from './MobileHomeBotFace'
 import { BOT_LANE, type BotFaceState } from '../../bots/avatars/BotFace'
 import { useHomeBotRowLimit } from './MobileHomeBotRow'
 import { pinPlaceLabel, pinRowProps, type PinnableProps } from './use-home-bot-pins'
+import { homeBotTakesSettings } from './home-bot-row-settings'
 import { LineageRail } from '../list-style/LineageRail'
 
 /** Where a folder's line runs down its tile's middle. */
@@ -71,7 +72,7 @@ function HomeBotListRowComponent(props: {
         <LineageRail depth={1} fades={props.nested === 'last'} center={BOT_RAIL_CENTER} />
       ) : null}
       <Pressable
-        {...pinRowProps(row.key, props, t)}
+        {...pinRowProps(row.key, { ...props, settings: homeBotTakesSettings(row) }, t)}
         accessibilityRole="button"
         accessibilityLabel={[
           row.title,
