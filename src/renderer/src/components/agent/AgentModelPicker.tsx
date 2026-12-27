@@ -2,7 +2,13 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } 
 import { Check, Settings, X } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { Button } from '@/components/ui/button'
-import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+import {
+  Command,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList
+} from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { AgentModelPickerFooter } from './AgentModelPickerFooter'
@@ -282,7 +288,7 @@ export function AgentModelPicker({
         ref={command}
         surface="inline"
         shouldFilter={false}
-        className="h-auto min-h-0 flex-auto rounded-none"
+        className="h-auto min-h-0 flex-auto"
         {...highlight.command}
         onPointerDownCapture={() => {
           entered.current = false
@@ -303,10 +309,10 @@ export function AgentModelPicker({
             query ? (
               <Button
                 type="button"
-                variant="ghost"
+                variant="ghost-muted"
                 size="icon-xs"
                 tabIndex={-1}
-                className="-mr-1 text-muted-foreground"
+                className="-mr-1"
                 aria-label={t('agentPicker.clearSearch', 'Clear search')}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => setQuery('')}
@@ -316,9 +322,9 @@ export function AgentModelPicker({
             ) : settings ? (
               <Button
                 type="button"
-                variant="ghost"
+                variant="ghost-muted"
                 size="icon-xs"
-                className="-mr-1 text-muted-foreground"
+                className="-mr-1"
                 aria-label={settings.label}
                 title={settings.label}
                 onKeyDown={(event) => event.stopPropagation()}
@@ -329,48 +335,50 @@ export function AgentModelPicker({
             ) : null
           }
         />
-        <CommandList className="max-h-none min-h-0 flex-auto scroll-py-1 p-1">
-          {rows.length ? (
-            rows.map((row) => {
-              const current = row.current ?? row.key === currentKey
-              return (
-                <CommandItem
-                  key={row.key}
-                  value={row.key}
-                  selection="palette"
-                  density="search"
-                  disabled={disabled || row.disabled}
-                  data-current={current}
-                  aria-current={current || undefined}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onSelect={() => {
-                    const close = entered.current && current && !searching
-                    entered.current = false
-                    if (close) {
-                      onClose()
-                    } else {
-                      row.onSelect()
-                    }
-                  }}
-                >
-                  {row.icon}
-                  <span className="min-w-0 flex-1 truncate">{row.label}</span>
-                  {row.detail ? (
-                    <span className="max-w-1/2 shrink-0 truncate text-xs text-muted-foreground">
-                      {row.detail}
-                    </span>
-                  ) : null}
-                  {current ? <Check className="size-3.5 text-muted-foreground" /> : null}
-                </CommandItem>
-              )
-            })
-          ) : (
-            <p className="px-2 py-1.5 text-[13px] break-words text-muted-foreground">
-              {t('agentPicker.nothingMatches', 'Nothing matches “{{query}}”', {
-                query: query.trim()
-              })}
-            </p>
-          )}
+        <CommandList className="max-h-none min-h-0 flex-auto scroll-py-1">
+          <CommandGroup>
+            {rows.length ? (
+              rows.map((row) => {
+                const current = row.current ?? row.key === currentKey
+                return (
+                  <CommandItem
+                    key={row.key}
+                    value={row.key}
+                    selection="palette"
+                    density="search"
+                    disabled={disabled || row.disabled}
+                    data-current={current}
+                    aria-current={current || undefined}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onSelect={() => {
+                      const close = entered.current && current && !searching
+                      entered.current = false
+                      if (close) {
+                        onClose()
+                      } else {
+                        row.onSelect()
+                      }
+                    }}
+                  >
+                    {row.icon}
+                    <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                    {row.detail ? (
+                      <span className="max-w-1/2 shrink-0 truncate text-xs text-muted-foreground">
+                        {row.detail}
+                      </span>
+                    ) : null}
+                    {current ? <Check className="size-3.5 text-muted-foreground" /> : null}
+                  </CommandItem>
+                )
+              })
+            ) : (
+              <p className="px-2 py-1.5 text-[13px] break-words text-muted-foreground">
+                {t('agentPicker.nothingMatches', 'Nothing matches “{{query}}”', {
+                  query: query.trim()
+                })}
+              </p>
+            )}
+          </CommandGroup>
         </CommandList>
       </Command>
       {entry && draft && entry.surfaces.length > 0 && !searching ? (

@@ -88,6 +88,7 @@ function Segments<T extends string>({
       variant="segmented-card"
       size="xs"
       density="compact"
+      spacing={0.5}
       loop={false}
       className={className}
       aria-label={label}
@@ -102,7 +103,7 @@ function Segments<T extends string>({
           value={segment.value}
           aria-label={segment.name}
           disabled={segment.disabled}
-          className="flex-auto gap-1.5 data-[spacing=0]:rounded-sm"
+          className="flex-auto"
         >
           {segment.icon}
           <span className="truncate">{segment.label}</span>
