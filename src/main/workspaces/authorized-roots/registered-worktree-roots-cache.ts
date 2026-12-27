@@ -289,11 +289,12 @@ export function stoppedDistroOfUncheckedPath(targetPath: string, store: Store): 
   if (distros.size === 0) {
     return null
   }
-  const checked = [
-    ...registeredWorktreeRoots,
-    ...[...currentOwners.values()].map((repo) => resolve(repo.path))
-  ]
-  const repoId = findUncheckedWorktreeRepoId(resolve(targetPath), distros, checked, store)
+  const repoId = findUncheckedWorktreeRepoId(
+    resolve(targetPath),
+    distros,
+    [...registeredWorktreeRoots],
+    store
+  )
   return repoId === null ? null : (distros.get(repoId) ?? null)
 }
 
