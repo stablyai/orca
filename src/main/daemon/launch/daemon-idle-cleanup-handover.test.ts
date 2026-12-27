@@ -22,6 +22,10 @@ import {
   publishDaemonPidFile
 } from './daemon-spawner'
 import { createSameProtocolHandoverAttempt } from './daemon-live-handover'
+import {
+  recoverAmbiguousSameProtocolHandover,
+  retireLegacyHandoverSource
+} from './daemon-live-handover-rebind'
 
 describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () => {
   const tempDirs: string[] = []
@@ -339,6 +343,97 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
     } finally {
       adoptionClient.disconnect()
       await server.shutdown().catch(() => {})
+    }
+  })
+
+  it('waits for retiring handover daemon PIDs to exit before returning retired or recovered', async () => {
+    const children: ReturnType<typeof spawn>[] = []
+    const spawnChild = (code: string) => {
+      const child = spawn(process.execPath, ['-e', code], { stdio: 'ignore', windowsHide: true })
+      children.push(child)
+      expect(child.pid).toBeGreaterThan(0)
+      return child.pid!
+    }
+    const startedAtMs = 1_700_000_000_000
+    try {
+      const legacyPid = spawnChild('setTimeout(() => process.exit(0), 150)')
+      let legacyDisconnected = false
+      const legacyClient = {
+        getDaemonIdentity: () => ({
+          pid: legacyPid,
+          startedAtMs,
+          launchNonce: 'retiring-legacy-nonce'
+        }),
+        request: vi.fn().mockResolvedValue({ retiring: true }),
+        disconnect: vi.fn(() => void (legacyDisconnected = true)),
+        isConnected: () => !legacyDisconnected
+      }
+      const retired = await retireLegacyHandoverSource(
+        legacyClient,
+        { protocolVersion: 73, pidPath: '/tmp/p', tokenPath: '/tmp/t', socketPath: '/tmp/s' },
+        'retiring-legacy-nonce'
+      )
+      expect(retired).toBe('retired')
+      expect(legacyDisconnected).toBe(true)
+      expect(inspectProcessLiveness(legacyPid).status).toBe('exited')
+
+      const retainedPid = spawnChild('setInterval(() => {}, 1000)')
+      const retainedClient = {
+        getDaemonIdentity: () => ({
+          pid: retainedPid,
+          startedAtMs,
+          launchNonce: 'retained-legacy-nonce'
+        }),
+        request: vi.fn().mockResolvedValue({ retiring: false, retainedForChats: true }),
+        disconnect: vi.fn(),
+        isConnected: () => true
+      }
+      const retained = await retireLegacyHandoverSource(
+        retainedClient,
+        { protocolVersion: 73, pidPath: '/tmp/p', tokenPath: '/tmp/t', socketPath: '/tmp/s' },
+        'retained-legacy-nonce'
+      )
+      expect(retained).toBe('retained')
+      expect(retainedClient.disconnect).not.toHaveBeenCalled()
+      expect(inspectProcessLiveness(retainedPid).status).toBe('live')
+
+      const recoveredPid = spawnChild('setTimeout(() => process.exit(0), 150)')
+      const incumbent = {
+        getDaemonIdentity: () => ({
+          pid: recoveredPid,
+          startedAtMs,
+          launchNonce: 'retiring-incumbent-nonce'
+        }),
+        request: vi.fn().mockResolvedValue({ retiring: true }),
+        disconnect: vi.fn()
+      }
+      const stagedClient = {
+        request: vi.fn().mockImplementation(async (type: string) => {
+          if (type === 'canImportHandover') {
+            return { ok: true }
+          }
+          if (type === 'listSessions') {
+            return { sessions: [{ id: 's-1' }] }
+          }
+          return { ok: true }
+        }),
+        disconnect: vi.fn()
+      }
+      const recovered = await recoverAmbiguousSameProtocolHandover({
+        incumbent,
+        stagedClient,
+        target: { socketPath: '/tmp/s', tokenPath: '/tmp/t', pidPath: '/tmp/p' },
+        cleanupStaging: async () => {},
+        onIncumbentRetiring: () => {}
+      })
+      expect(recovered).toBe(true)
+      expect(inspectProcessLiveness(recoveredPid).status).toBe('exited')
+    } finally {
+      for (const child of children) {
+        try {
+          child.kill('SIGKILL')
+        } catch {}
+      }
     }
   })
 })

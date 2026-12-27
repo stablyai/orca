@@ -26,6 +26,7 @@ import {
   trackHandover,
   tryRecoverAmbiguousSameProtocolHandover
 } from './daemon-live-handover-rebind'
+import { waitForRetiredHandoverProcessExit } from './daemon-process-exit-probe'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import type { DaemonProcessHandle } from './daemon-spawner'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -246,6 +247,11 @@ export async function trySameProtocolDaemonHandover(params: {
       stagedHandle.inheritedSessions = true
     }
 
+    const retiredTarget = retiredIncumbentTarget(
+      params.incumbentIdentity,
+      incumbent,
+      observedIncumbentPid
+    )
     incumbentRetired = true
     const retireReply = await incumbent
       .request<CompleteHandoverRetirementResult>('completeHandoverRetirement', undefined, 5_000)
@@ -260,6 +266,7 @@ export async function trySameProtocolDaemonHandover(params: {
     rebound = true
     await cleanupStaging()
     stagedClient.disconnect()
+    await waitForRetiredHandoverProcessExit(retireReply?.retiring ? retiredTarget : null)
     reportHandoverSucceeded(importOutcome)
     return stagedHandle
   } catch (error) {
@@ -271,6 +278,11 @@ export async function trySameProtocolDaemonHandover(params: {
       !rebound &&
       (await tryRecoverAmbiguousSameProtocolHandover({
         incumbent,
+        incumbentIdentity: retiredIncumbentTarget(
+          params.incumbentIdentity,
+          incumbent,
+          observedIncumbentPid
+        ),
         stagedClient,
         target: canonicalTarget,
         cleanupStaging,
@@ -313,4 +325,12 @@ export async function trySameProtocolDaemonHandover(params: {
     trackHandover('fallback_node', classifyHandoverFailureDetail(error, stage))
     return null
   }
+}
+
+function retiredIncumbentTarget(
+  explicit: DaemonEndpointIdentity | undefined,
+  incumbent: Pick<DaemonClient, 'getDaemonIdentity'>,
+  observedPid: number | undefined
+) {
+  return explicit ?? incumbent.getDaemonIdentity() ?? observedPid
 }
