@@ -1,3 +1,4 @@
+import { findTabByIdOrChatAlias } from '#shared/agent-session/view/structured-agent-session-tab'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { useAppStore } from '@/store/index'
@@ -60,14 +61,12 @@ let cancelPendingReveal: (() => void) | null = null
 
 function trySelectRevealedTab(worktreeId: string, tabId: string, leafId?: string): boolean {
   const state = useAppStore.getState()
-  const tab = (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
-    (candidate) => candidate.id === tabId
-  )
+  const tab = findTabByIdOrChatAlias(state.unifiedTabsByWorktree[worktreeId], tabId)
   if (!tab) {
     return false
   }
   if (tab.contentType === 'agent-session') {
-    return activateStructuredAgentSessionTab({ worktreeId, tabId })
+    return activateStructuredAgentSessionTab({ worktreeId, tabId: tab.id })
   }
   state.focusGroup(worktreeId, tab.groupId)
   state.activateTab(tab.id, { worktreeId })

@@ -1,3 +1,9 @@
+import { structuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
+import {
+  currentWindowKey,
+  ownerWindowKeyOfAgentSession,
+  workspaceRefForRenderer
+} from '../../workspace/ownership/window-ownership-client'
 import {
   openStructuredAgentSession,
   structuredSessionOpenFailure,
@@ -238,6 +244,18 @@ export async function openExistingStructuredSession(
   return structuredSessionOpenOutcome(result)
 }
 
+export function sessionOpensInAnotherWindow(
+  target: StructuredSessionOpenTarget,
+  owner: RuntimeClientTarget
+): boolean {
+  return (
+    owner.kind === 'local' &&
+    typeof window !== 'undefined' &&
+    typeof window.api?.ownership?.select === 'function' &&
+    ownerWindowKeyOfAgentSession(target.worktreeId, target.sessionId) !== currentWindowKey()
+  )
+}
+
 async function executeDesktopStructuredSession(
   source: StructuredSessionOpenSource,
   owner: RuntimeClientTarget,
@@ -245,6 +263,11 @@ async function executeDesktopStructuredSession(
   options: Pick<DesktopInteractionOptions, 'locate' | 'onGroupMember'>
 ): Promise<StructuredSessionOpenResult> {
   const { locate, onGroupMember } = options
+  let revealed: StructuredSessionOpenTarget | null = null
+  const revealedElsewhere = (target: StructuredSessionOpenTarget) =>
+    revealed?.sessionId === target.sessionId &&
+    revealed.worktreeId === target.worktreeId &&
+    sessionOpensInAnotherWindow(target, owner)
   let minimumReceivedFrame: number | undefined
   const party = (method: 'orchestration.partyLocation' | 'orchestration.partyOpen') =>
     wrapLocateForBotGroupMember(
@@ -274,15 +297,41 @@ async function executeDesktopStructuredSession(
       ? wrapLocateForBotGroupMember(baseLocate, owner, onGroupMember)
       : party('orchestration.partyLocation'),
     ...(locate ? {} : { open: party('orchestration.partyOpen') }),
-    tabs: (target) =>
-      captureBotGroupMemberTarget(target, owner, onGroupMember) ? [] : deps.tabs(target, owner),
-    activate: (tab, target) =>
-      deps
-        .tabs(target, owner)
-        .some((row) => row.id === tab.id && row.sessionId === target.sessionId) &&
-      deps.activate({ ...target, target: owner }),
+    tabs: (target) => {
+      if (captureBotGroupMemberTarget(target, owner, onGroupMember)) {
+        return []
+      }
+      // Only a successful reveal proves a tab exists outside this window's inventory.
+      if (revealedElsewhere(target)) {
+        return [
+          { id: structuredAgentSessionHostTabId(target.sessionId), sessionId: target.sessionId }
+        ]
+      }
+      return deps.tabs(target, owner)
+    },
+    activate: async (tab, target) => {
+      if (sessionOpensInAnotherWindow(target, owner)) {
+        const selected = await window.api.ownership?.select(
+          workspaceRefForRenderer(target.worktreeId),
+          {
+            focus: true,
+            tabId: structuredAgentSessionHostTabId(target.sessionId)
+          }
+        )
+        return selected?.ok === true
+      }
+      return (
+        deps
+          .tabs(target, owner)
+          .some((row) => row.id === tab.id && row.sessionId === target.sessionId) &&
+        deps.activate({ ...target, target: owner })
+      )
+    },
     refresh: async (target) => {
       if (captureBotGroupMemberTarget(target, owner, onGroupMember)) {
+        return
+      }
+      if (revealedElsewhere(target)) {
         return
       }
       await deps.refresh(target, owner, {
@@ -296,7 +345,8 @@ async function executeDesktopStructuredSession(
         return { reason: 'unknown', beforeEffects: true }
       }
       const outcome = await deps.reveal({ ...target, target: owner })
-      if (owner.kind === 'environment' && revealedChat(outcome)) {
+      revealed = revealedChat(outcome)
+      if (owner.kind === 'environment' && revealed) {
         // A list already in flight before the reveal may predate the new tab.
         minimumReceivedFrame = nextReceivedSessionTabsFrame()
       }

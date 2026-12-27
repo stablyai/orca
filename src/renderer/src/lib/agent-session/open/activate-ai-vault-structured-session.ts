@@ -1,4 +1,7 @@
-import { openDesktopStructuredSessionInteraction } from './open-existing-structured-session'
+import {
+  openDesktopStructuredSessionInteraction,
+  sessionOpensInAnotherWindow
+} from './open-existing-structured-session'
 import type { StructuredSessionOpenAdapterDeps } from './open-existing-structured-session'
 import { showAgentPaneUnavailable } from '@/lib/agent-status/presentation/stale-agent-row'
 import { translate } from '@/i18n/i18n'
@@ -234,6 +237,9 @@ function presentDesktopStructuredSession(
   opening: { owner: RuntimeClientTarget; retry?: () => Promise<unknown> }
 ): void {
   if (result.kind === 'opened') {
+    if (sessionOpensInAnotherWindow(result.target, opening.owner)) {
+      return
+    }
     const workspace = result.target.worktreeId
     const state = useAppStore.getState()
     // A same-id twin on another host can be selected while the chat lives on this one.
