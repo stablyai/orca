@@ -1,9 +1,8 @@
-import { reconcileQueuedDismissal } from './push-queued-dismissal.js'
-import { lockRegistration, placeForNewRow, reapExpiredHeads, seatHead } from './push-queue-heads.js'
+import { acceptNotification, type AcceptResult } from './push-queue-accept.js'
+import { lockRegistration, reapExpiredHeads, seatHead } from './push-queue-heads.js'
 import { DELIVERY_LEASE_MS, PushQueueClaims, type QueuedPushDelivery } from './push-queue-claim.js'
 import { PushQueueRepair } from './push-queue-repair.js'
-import { createHash, randomUUID } from 'node:crypto'
-import { PUSH_LIMITS, type PushNotification } from '@orca-cloud/push-contract'
+import type { PushNotification } from '@orca-cloud/push-contract'
 import type { PushDatabase } from './push-database.js'
 import { limitPushDatabaseConcurrency } from './push-background-database.js'
 import { HostTurns } from './host-turns.js'
@@ -37,78 +36,12 @@ export class DurablePushStore {
     host: string,
     registrationId: string,
     notification: PushNotification
-  ): Promise<'queued' | 'rate_limited' | 'error'> {
-    return this.hostTurns.run(host, () => this.save(host, registrationId, notification))
-  }
-
-  private async save(
-    host: string,
-    registrationId: string,
-    notification: PushNotification
-  ): Promise<'queued' | 'rate_limited' | 'error'> {
-    const now = this.now()
-    const kind = notification.kind ?? 'alert'
-    const eventId = createHash('sha256')
-      .update(
-        JSON.stringify([host, kind, notification.notificationEpoch, notification.notificationSeq])
+  ): Promise<AcceptResult> {
+    return this.hostTurns.run(host, () => {
+      const now = this.now()
+      return this.database.transaction((tx) =>
+        acceptNotification(tx, { host, registrationId, notification, now })
       )
-      .digest('hex')
-    const { sound: _sound, kind: _kind, ...content } = notification
-    const fingerprint = createHash('sha256')
-      .update(JSON.stringify({ kind, ...content }))
-      .digest('hex')
-    return this.database.transaction(async (tx) => {
-      await tx.lockQuotaScope(`push-events:${host}`)
-      const [existing] = await tx.query('SELECT * FROM push_events WHERE event_id = ?', [eventId])
-      if (existing && existing.fingerprint !== fingerprint) return 'error'
-      const expiresAt = existing
-        ? Number(existing.expires_at)
-        : Math.min(
-            notification.expiresAt ?? Infinity,
-            now + PUSH_LIMITS.notificationTtlSeconds * 1000
-          )
-      if (expiresAt <= now) return 'error'
-      if (!existing) {
-        const [count] = await tx.query(
-          'SELECT COUNT(*) AS total FROM push_events WHERE host_fingerprint = ? AND kind = ? AND created_at > ?',
-          [host, kind, now - PUSH_LIMITS.eventQuotaWindowMs]
-        )
-        if (Number(count?.total ?? 0) >= PUSH_LIMITS.hostEventsPerWindow) return 'rate_limited'
-        await tx.query(
-          'INSERT INTO push_events(event_id, host_fingerprint, kind, fingerprint, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
-          [eventId, host, kind, fingerprint, now, expiresAt]
-        )
-      }
-      const [recipient] = await tx.query(
-        'SELECT event_id FROM push_event_recipients WHERE event_id = ? AND registration_id = ?',
-        [eventId, registrationId]
-      )
-      if (recipient) return 'queued'
-      await lockRegistration(tx, registrationId)
-      if (await reconcileQueuedDismissal(tx, host, registrationId, notification, now))
-        return 'queued'
-      const place = await placeForNewRow(tx, registrationId, now)
-      await tx.query(
-        `INSERT INTO push_delivery_batches(batch_id, host_fingerprint, registration_id, kind, payload_json, state, due_at, expires_at, lease_until, attempts, created_at, runnable_at)
-        VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, 0, 0, ?, ?)`,
-        [
-          randomUUID(),
-          host,
-          registrationId,
-          kind,
-          JSON.stringify(notification),
-          now,
-          expiresAt,
-          now,
-          place === 'alone' ? now : null
-        ]
-      )
-      if (place === 'undecided') await seatHead(tx, registrationId, now)
-      await tx.query(
-        'INSERT INTO push_event_recipients(event_id, registration_id, created_at) VALUES (?, ?, ?)',
-        [eventId, registrationId, now]
-      )
-      return 'queued'
     })
   }
 

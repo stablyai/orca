@@ -1,5 +1,5 @@
 import { PUSH_LIMITS } from '@orca-cloud/push-contract'
-import type { PushDatabase } from './push-database.js'
+import type { PushDatabase, SqlRow } from './push-database.js'
 
 // accept() caps expires_at at due_at + TTL, so older due_at is expired: scans skip an unpruned backlog.
 export const DELIVERY_TTL_MS = PUSH_LIMITS.notificationTtlSeconds * 1000
@@ -62,12 +62,23 @@ export async function placeForNewRow(
   tx: PushDatabase,
   registrationId: string,
   now: number
-): Promise<'alone' | 'behind' | 'undecided'> {
-  const [queue] = await tx.query(
-    `SELECT EXISTS (SELECT 1 FROM push_delivery_batches WHERE registration_id = ? AND state = 'pending') AS occupied,
-    EXISTS (SELECT 1 FROM push_delivery_batches WHERE registration_id = ? AND runnable_at IS NOT NULL AND (lease_until > ? OR (due_at < ? AND expires_at > ?))) AS settled`,
-    [registrationId, registrationId, now, now, now]
-  )
+): Promise<QueuePlace> {
+  const [queue] = await tx.query(`SELECT ${PLACE_COLUMNS}`, placeParams(registrationId, now))
+  return placeFrom(queue)
+}
+
+export type QueuePlace = 'alone' | 'behind' | 'undecided'
+// The same answer as columns, for a caller that has more to read in the same round trip.
+export const PLACE_COLUMNS = `EXISTS (SELECT 1 FROM push_delivery_batches WHERE registration_id = ? AND state = 'pending') AS occupied,
+    EXISTS (SELECT 1 FROM push_delivery_batches WHERE registration_id = ? AND runnable_at IS NOT NULL AND (lease_until > ? OR (due_at < ? AND expires_at > ?))) AS settled`
+export const placeParams = (registrationId: string, now: number): unknown[] => [
+  registrationId,
+  registrationId,
+  now,
+  now,
+  now
+]
+export function placeFrom(queue: SqlRow | undefined): QueuePlace {
   if (!Number(queue?.occupied)) return 'alone'
   return Number(queue?.settled) ? 'behind' : 'undecided'
 }

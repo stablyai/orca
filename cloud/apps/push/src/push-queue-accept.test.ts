@@ -1,0 +1,100 @@
+import { afterEach, expect, it } from 'vitest'
+import { PUSH_LIMITS } from '@orca-cloud/push-contract'
+import { DurablePushStore } from './durable-push-store.js'
+import {
+  cleanupDurablePushFixtures,
+  durablePushTestDatabaseUrl,
+  fixture,
+  notification,
+  within
+} from './durable-push-store.test-fixture.js'
+import { registrationLockKey } from './push-queue-heads.js'
+import { watchQueries } from './push-queue-heads.test-fixture.js'
+
+afterEach(cleanupDurablePushFixtures)
+
+it.skipIf(!durablePushTestDatabaseUrl)(
+  'saves an alert in three statements after the host lock',
+  async () => {
+    const { db, clock, advance } = await fixture()
+    const statements: string[] = []
+    const store = new DurablePushStore(
+      watchQueries(db, (sql) => statements.push(sql)),
+      clock
+    )
+    expect(await store.accept('host', 'phone', notification(1))).toBe('queued')
+    advance(1)
+    expect(await store.accept('host', 'phone', notification(2))).toBe('queued')
+    expect(statements).toHaveLength(6)
+    const saved = await db.query(
+      'SELECT kind, state, runnable_at IS NOT NULL AS marked FROM push_delivery_batches ORDER BY runnable_at'
+    )
+    expect(saved).toEqual([
+      { kind: 'alert', state: 'pending', marked: true },
+      { kind: 'alert', state: 'pending', marked: false }
+    ])
+  }
+)
+
+it('adds a second phone to an event, once, without counting it against the quota', async () => {
+  const { db, store } = await fixture()
+  for (const phone of ['a', 'b', 'a', 'b']) {
+    expect(await store.accept('host', phone, notification(1))).toBe('queued')
+  }
+  expect(await store.accept('host', 'c', { ...notification(1), title: 'Changed' })).toBe('error')
+  const [total] = await db.query(
+    'SELECT (SELECT COUNT(*) FROM push_events) AS events, (SELECT COUNT(*) FROM push_event_recipients) AS recipients, (SELECT COUNT(*) FROM push_delivery_batches) AS batches'
+  )
+  expect([total?.events, total?.recipients, total?.batches].map(Number)).toEqual([1, 2, 2])
+})
+
+it('at the quota, refuses new events but still answers for saved ones', async () => {
+  const { store } = await fixture()
+  for (let seq = 1; seq <= PUSH_LIMITS.hostEventsPerWindow; seq++) {
+    await store.accept('host', 'phone', notification(seq))
+  }
+  const over = notification(PUSH_LIMITS.hostEventsPerWindow + 1)
+  expect(await store.accept('host', 'phone', over)).toBe('rate_limited')
+  expect(await store.accept('host', 'phone', notification(1))).toBe('queued')
+  expect(await store.accept('host', 'other-phone', notification(1))).toBe('queued')
+  expect(await store.accept('other-host', 'phone', over)).toBe('queued')
+})
+
+it('counts an alert that was already dismissed, and queues nothing for it', async () => {
+  const { db, store } = await fixture()
+  const dismissal = { ...notification(5, 'dismiss'), notificationId: 'same' }
+  expect(await store.accept('host', 'phone', dismissal)).toBe('queued')
+  const earlier = { ...notification(4), notificationId: 'same' }
+  expect(await store.accept('host', 'phone', earlier)).toBe('queued')
+  const kinds = async (table: string) =>
+    (await db.query(`SELECT kind FROM ${table} ORDER BY kind`)).map((row) => row.kind)
+  expect(await kinds('push_delivery_batches')).toEqual(['dismiss'])
+  expect(await kinds('push_events')).toEqual(['alert', 'dismiss'])
+  const later = { ...notification(6), notificationId: 'same' }
+  expect(await store.accept('host', 'phone', later)).toBe('queued')
+  expect(await kinds('push_delivery_batches')).toEqual(['alert', 'dismiss'])
+})
+
+it.skipIf(!durablePushTestDatabaseUrl)(
+  'sees a queue change that commits while it waits for the phone',
+  async () => {
+    const { db, store, clock } = await fixture()
+    await store.accept('host', 'phone', notification(1))
+    const gate = Promise.withResolvers<void>()
+    const holding = Promise.withResolvers<void>()
+    const holder = db.transaction(async (tx) => {
+      await tx.lockQuotaScope(registrationLockKey('phone'))
+      await tx.query('DELETE FROM push_delivery_batches')
+      holding.resolve()
+      await gate.promise
+    })
+    await holding.promise
+    const accepting = new DurablePushStore(db, clock).accept('other-host', 'phone', notification(2))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    gate.resolve()
+    await holder
+    expect(await within(accepting, 2000)).toBe('queued')
+    // The queue emptied during the wait, so the new row has to be the marked one.
+    expect((await store.claim())?.notification.notificationSeq).toBe(2)
+  }
+)
