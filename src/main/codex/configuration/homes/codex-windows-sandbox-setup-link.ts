@@ -1,35 +1,24 @@
-import { constants } from 'node:fs'
-import { copyFile, rm, stat, symlink } from 'node:fs/promises'
+import { rm, stat, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
-import {
-  ACCESS_DENIED_ACE_TYPE,
-  hardenedDaclSddl
-} from '#shared/secure-storage/windows-secure-dacl'
-import {
-  loadWindowsSecurityAsync,
-  type WindowsSecurity
-} from '#shared/secure-storage/windows-security-addon'
 import { ensureDirectory } from '../../../filesystem/ensure-directory'
 import {
   junctionRefusal,
   lstatIfPresent,
   removeDirectoryLink
 } from '../../../filesystem/merged-directory-link'
+import { getSystem32ExePath } from '../../../windows/windows-command-paths'
 import {
   isSameDirectory,
   markHomeLinked
 } from '../../history/shared-store/codex-account-history-fastpath'
+import { namesStoreFolder } from '../../history/shared-store/codex-account-memories-tree'
 import { getSystemCodexHomePath } from './codex-home-paths'
-import { LAUNCH_WAIT_MS, requestsElevatedSandbox } from './codex-windows-sandbox-read-grant'
+import { hasSandboxAce, LAUNCH_WAIT_MS } from './codex-windows-sandbox-read-grant'
 
 const SECRETS = '.sandbox-secrets'
-// Passwords first: sharing them alone already ends the resets.
-const SETUP_FILES = [
-  [SECRETS, 'sandbox_users.json'],
-  ['.sandbox', 'setup_marker.json']
-] as const
+const PASSWORDS = 'sandbox_users.json'
 
 let queue: Promise<void> = Promise.resolve()
 
@@ -37,92 +26,104 @@ export const whenCodexSandboxSetupPassEnds = (): Promise<void> => queue
 
 /**
  * A Codex setup resets the passwords of the PC's two sandbox accounts but saves them in its own home
- * only, so homes lock each other out (#15778). Shares the first finished setup through ~/.codex.
+ * only, so homes lock each other out (#15778). Links every account home to ~/.codex's passwords.
  */
-export async function shareCodexSandboxSetup(codexHome: string, link = true): Promise<void> {
-  if (process.platform !== 'win32' || !(await requestsElevatedSandbox(codexHome))) {
+export async function shareCodexSandboxSetup(
+  home: string,
+  accountHomes: () => readonly string[]
+): Promise<void> {
+  if (process.platform !== 'win32') {
     return
   }
-  queue = queue
-    .then(() => shareSetup(codexHome, getSystemCodexHomePath(), link))
-    .catch((error) => console.warn('[codex] sandbox setup stays private', codexHome, error))
-  await Promise.race([queue, delay(LAUNCH_WAIT_MS, undefined, { ref: false })])
+  const systemHome = getSystemCodexHomePath()
+  const share = (next: string): Promise<void> =>
+    sharePasswords(next, systemHome).catch((error) =>
+      console.warn('[codex] sandbox passwords stay private', next, error)
+    )
+  const previous = queue
+  const ready = new Promise<void>((resolve) => {
+    queue = previous
+      .then(async () => {
+        await share(home)
+        if (await isFilled(join(systemHome, SECRETS, PASSWORDS))) {
+          resolve()
+        }
+        for (const other of accountHomes().filter((path) => path !== home)) {
+          await share(other)
+        }
+        // Another home's setup may only now be there to link to.
+        await share(home)
+      })
+      .catch((error) => console.warn('[codex] sandbox password sharing failed', error))
+      .finally(resolve)
+  })
+  await Promise.race([ready, delay(LAUNCH_WAIT_MS, undefined, { ref: false })])
 }
 
-async function hasSetup(home: string): Promise<boolean> {
-  const files = SETUP_FILES.map((path) => stat(join(home, ...path)))
-  return (await Promise.allSettled(files)).every(({ status }) => status === 'fulfilled')
-}
+const isFilled = (file: string): Promise<boolean> =>
+  stat(file).then(
+    (entry) => entry.isFile() && entry.size > 0,
+    () => false
+  )
 
-async function shareSetup(home: string, systemHome: string, link: boolean): Promise<void> {
-  const shared = await hasSetup(systemHome)
-  if ((!shared && !(await hasSetup(home))) || (await isSameDirectory(home, systemHome))) {
+/** A setup through a link never renews Codex's rule here; one for a removed group shows no name. */
+const isDenied = (folder: string): Promise<boolean> =>
+  hasSandboxAce(getSystem32ExePath('icacls.exe'), folder, '(OI)(CI)(DENY)(M)')
+
+async function sharePasswords(home: string, systemHome: string): Promise<void> {
+  if (await isSameDirectory(home, systemHome)) {
     return
   }
-  await Promise.all(SETUP_FILES.map(([name]) => ensureDirectory(join(systemHome, name))))
-  const security = await denySandboxedReads(join(systemHome, SECRETS), join(home, SECRETS))
-  for (const path of shared ? [] : SETUP_FILES) {
-    const copy = join(systemHome, ...path)
-    if (!(await lstatIfPresent(copy))) {
-      await copyFile(join(home, ...path), copy, constants.COPYFILE_EXCL)
-      // As Codex does for its marker, so a sandboxed command can't change it.
-      await security.addon.setDaclSddlAsync(copy, hardenedDaclSddl(security.userSid, false))
-    }
-  }
-  // An older build's removal would follow a link; a home without a marker is no account's.
-  for (const [name] of link && (await markHomeLinked(home)) ? SETUP_FILES : []) {
-    await linkFolder(home, name, join(systemHome, name))
-  }
-}
-
-/** Codex sets this rule itself, but a setup run through a link puts it on the link. */
-async function denySandboxedReads(secrets: string, own: string): Promise<WindowsSecurity> {
-  const security = await loadWindowsSecurityAsync()
-  if ('error' in security) {
-    throw new Error(security.error)
-  }
-  const denied = (path: string): (string | null)[] =>
-    (security.addon.getDaclAces(path)?.aces ?? [])
-      .filter((ace) => ace.type === ACCESS_DENIED_ACE_TYPE)
-      .map((ace) => ace.sid)
-  const present = new Set(denied(secrets))
-  const sids = [...new Set([...present, ...((await lstatIfPresent(own)) ? denied(own) : [])])]
-  if (sids.length === 0) {
-    throw new Error(`sandboxed commands could read ${secrets}`)
-  }
-  if (sids.length > present.size) {
-    // The same rule as Codex's own, beside what the folder inherits.
-    const rules = sids.map((sid) => `(D;OICI;0x1301bf;;;${sid})`).join('')
-    await security.addon.setDaclSddlAsync(secrets, `D:${rules}`)
-  }
-  return security
-}
-
-async function linkFolder(home: string, name: string, target: string): Promise<void> {
-  const folder = join(home, name)
+  const folder = join(home, SECRETS)
+  const shared = join(systemHome, SECRETS)
   const current = await lstatIfPresent(folder)
   if (current?.isSymbolicLink()) {
+    const usable = (): Promise<boolean> =>
+      stat(folder).then(
+        () => isDenied(shared),
+        () => false
+      )
+    if ((await namesStoreFolder(folder, systemHome, SECRETS)) && !(await usable())) {
+      await removeDirectoryLink(folder)
+    }
     return
   }
-  const refusal = await junctionRefusal(home, target)
+  // The marker is empty or gone while a setup runs.
+  if (current && !(await isFilled(join(home, '.sandbox', 'setup_marker.json')))) {
+    return
+  }
+  const target = await lstatIfPresent(shared)
+  const source = target ? shared : folder
+  if (
+    target?.isSymbolicLink() ||
+    !(await isFilled(join(source, PASSWORDS))) ||
+    !(await isDenied(source))
+  ) {
+    return
+  }
+  await ensureDirectory(systemHome)
+  const refusal = await junctionRefusal(home, systemHome)
   if (refusal) {
     throw refusal
   }
+  // An older build's removal would follow a link; a home without a marker is no account's.
+  if (!(await markHomeLinked(home))) {
+    return
+  }
   // `.orca` names are never shared as history.
-  const old = join(home, `.orca-old${name}`)
+  const aside = join(home, `.orca-old${SECRETS}`)
+  const moved = target ? aside : shared
   if (current) {
-    await rm(old, { recursive: true, force: true })
-    await renameFileWithWindowsRetryAsync(folder, old)
+    await rm(aside, { recursive: true, force: true })
+    await renameFileWithWindowsRetryAsync(folder, moved)
   }
   try {
-    await symlink(target, folder, 'junction')
-    await stat(folder)
+    await symlink(shared, folder, 'junction')
   } catch (error) {
-    await removeDirectoryLink(folder).catch(() => {})
     if (current) {
-      await renameFileWithWindowsRetryAsync(old, folder)
+      await renameFileWithWindowsRetryAsync(moved, folder)
     }
     throw error
   }
-  await rm(old, { recursive: true, force: true }).catch(() => {})
+  await rm(aside, { recursive: true, force: true })
 }

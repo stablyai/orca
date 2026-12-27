@@ -38,7 +38,10 @@ function createCodexConfigMirrorOnce(
 }
 
 type PinnedHomeDeps = {
-  getRuntimeHome: () => Pick<CodexRuntimeHomeService, 'prepareAccountHistoryForPinnedHome'> | null
+  getRuntimeHome: () =>
+    | (Pick<CodexRuntimeHomeService, 'prepareAccountHistoryForPinnedHome'> &
+        Partial<Pick<CodexRuntimeHomeService, 'getManagedHostAccountHomesForSessionDiscovery'>>)
+    | null
   getSettings: () => GlobalSettings | undefined
   ensureSocketGuard: (home: string) => void
 }
@@ -78,7 +81,10 @@ export async function prepareCodexPinnedLaunchHome(
   }
   if (!isSystemHome) {
     await deps.getRuntimeHome()?.prepareAccountHistoryForPinnedHome(home)
-    await shareCodexSandboxSetup(home)
     deps.ensureSocketGuard(home)
   }
+  await shareCodexSandboxSetup(
+    home,
+    () => deps.getRuntimeHome()?.getManagedHostAccountHomesForSessionDiscovery?.() ?? []
+  )
 }

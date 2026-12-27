@@ -109,7 +109,7 @@
 4 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts
 8 src/main/codex/configuration/homes/codex-managed-home-rules.ts
 5 src/main/codex/configuration/homes/codex-pane-account-registry.ts
-4 src/main/codex/configuration/homes/codex-windows-sandbox-read-grant.ts
+5 src/main/codex/configuration/homes/codex-windows-sandbox-read-grant.ts
 1 src/main/codex/configuration/settings/codex-config-mirror-source.ts # the 2 home realpath calls per mirror pass, moved here from codex-config-path-reference-rewrite.ts with resolveCodexHomeRealPath
 3 src/main/codex/configuration/settings/config-settings-promotion-write-target.ts # +1 realpathSync of the nearest existing folder, only when config.toml is absent or unresolvable (per promotion pass with edits to write back or values held back), so a host ~/.codex linked into a WSL distro is detected before any write (#45247)
 2 src/main/codex/configuration/settings/config-settings-promotion.ts

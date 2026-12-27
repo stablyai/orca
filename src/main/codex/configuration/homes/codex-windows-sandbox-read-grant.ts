@@ -1,10 +1,7 @@
-import { existsSync, lstatSync, mkdirSync, readdirSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { parse as parseToml } from 'smol-toml'
-import { isRecord } from '#shared/validation/record'
 import { getSystem32ExePath } from '../../../windows/windows-command-paths'
 
 // Codex's elevated sandbox runs commands as members of this local group.
@@ -26,15 +23,15 @@ const markerPolls = new Set<string>()
  */
 export async function grantCodexSandboxReadOnManagedHome(
   codexHome: string,
-  options?: { pollForMarker?: boolean; whenSetUp?: () => void }
+  options?: { pollForMarker?: boolean }
 ): Promise<void> {
   if (process.platform !== 'win32') {
     return
   }
   if (!hasSetupMarker(codexHome)) {
     // Only poll when Codex itself is launching to provision its sandbox users mid-session.
-    if (options?.pollForMarker !== false && (await requestsElevatedSandbox(codexHome))) {
-      pollForSetupMarker(codexHome, options?.whenSetUp)
+    if (options?.pollForMarker !== false && requestsElevatedSandbox(codexHome)) {
+      pollForSetupMarker(codexHome)
     }
     return
   }
@@ -49,19 +46,17 @@ function hasSetupMarker(codexHome: string): boolean {
   return existsSync(join(codexHome, '.sandbox', 'setup_marker.json'))
 }
 
-export async function requestsElevatedSandbox(codexHome: string): Promise<boolean> {
+function requestsElevatedSandbox(codexHome: string): boolean {
   try {
-    const { windows, features } = parseToml(await readFile(join(codexHome, 'config.toml'), 'utf8'))
-    if (isRecord(windows) && windows.sandbox) {
-      return windows.sandbox === 'elevated'
-    }
-    return isRecord(features) && features.elevated_windows_sandbox === true
+    const config = readFileSync(join(codexHome, 'config.toml'), 'utf8')
+    // `[windows] sandbox = "elevated"` or the legacy `elevated_windows_sandbox` feature flag.
+    return /\bsandbox\s*=\s*["']elevated["']|\belevated_windows_sandbox\s*=\s*true\b/.test(config)
   } catch {
     return false
   }
 }
 
-function pollForSetupMarker(codexHome: string, whenSetUp?: () => void): void {
+function pollForSetupMarker(codexHome: string): void {
   if (markerPolls.has(codexHome)) {
     return
   }
@@ -69,7 +64,6 @@ function pollForSetupMarker(codexHome: string, whenSetUp?: () => void): void {
   const startedAt = Date.now()
   const timer = setInterval(() => {
     if (hasSetupMarker(codexHome)) {
-      whenSetUp?.()
       void grantEntries(codexHome)
     } else if (Date.now() - startedAt < MARKER_POLL_LIMIT_MS) {
       return
@@ -126,7 +120,7 @@ function sandboxGroupAccount(): string {
   return `${process.env.COMPUTERNAME || hostname()}\\${CODEX_SANDBOX_USERS_GROUP}`
 }
 
-async function hasSandboxAce(icacls: string, path: string, flags: string): Promise<boolean> {
+export async function hasSandboxAce(icacls: string, path: string, flags: string): Promise<boolean> {
   const result = await runProcess({ program: icacls, args: [path], timeoutMs: 10_000 })
   return (
     result.code === 0 &&
