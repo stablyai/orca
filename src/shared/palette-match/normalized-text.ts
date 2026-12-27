@@ -36,7 +36,8 @@ function foldChunk(chunk: string): string {
   if (UNICODE_SPACE.test(chunk) && chunk.trim() === '') {
     return ' '
   }
-  return foldDottedI(chunk.normalize('NFC').toLowerCase())
+  // toLowerCase picks final sigma by position; fold it so a typed prefix matches mid-word text.
+  return foldDottedI(chunk.normalize('NFC').toLowerCase()).replaceAll('\u03c2', '\u03c3')
 }
 
 /** Fold once; retain combining marks with their base so NFC ranges cannot split graphemes. */

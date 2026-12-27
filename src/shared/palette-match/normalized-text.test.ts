@@ -10,3 +10,12 @@ describe('normalizePaletteText', () => {
     expect(Array.from(text.ends ?? [])).toEqual([1, 3, 4, 5, 7])
   })
 })
+
+describe('normalizePaletteText Greek final sigma', () => {
+  it('folds final sigma so a prefix query matches a word that continues', () => {
+    expect(normalizePaletteText('οδος').normalized).toBe('οδοσ')
+    expect(normalizePaletteText('ΟΔΟΣ').normalized).toBe('οδοσ')
+    expect(normalizePaletteText('οδοσ').normalized).toBe('οδοσ')
+    expect(normalizePaletteText('Οδηγιες').normalized).toBe('οδηγιεσ')
+  })
+})
