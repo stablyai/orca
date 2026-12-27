@@ -1,8 +1,7 @@
 import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { spawnBundledRipgrep } from '../../ripgrep/bundled-ripgrep-spawn'
+import { bundledRipgrepHostRoot, spawnBundledRipgrep } from '../../ripgrep/bundled-ripgrep-spawn'
 import { stopBundledRipgrep } from '../../ripgrep/bundled-ripgrep-stop'
-import { resolveBundledRipgrepWslRouting } from '../../ripgrep/bundled-ripgrep-wsl-routing'
 import {
   collectMarkdownDocuments,
   MARKDOWN_DOCUMENT_LISTING_ARGS
@@ -69,29 +68,25 @@ async function macosLibraryExcludeGlobs(rootPath: string): Promise<string[]> {
 
 export async function listMarkdownDocuments(
   rootPath: string,
-  options: { wslDistro?: string; signal?: AbortSignal } = {}
+  options: { signal?: AbortSignal } = {}
 ): Promise<MarkdownDocument[]> {
   options.signal?.throwIfAborted()
-  const { wslDistro, wslDistroForOutput: distro } = resolveBundledRipgrepWslRouting(
-    rootPath,
-    options.wslDistro
-  )
+  // Before the try: its missing-root probe would stat the share and boot a stopped distro.
+  const hostRootPath = bundledRipgrepHostRoot(rootPath)
   const libraryExcludeGlobs = await macosLibraryExcludeGlobs(rootPath)
   options.signal?.throwIfAborted()
   try {
     const child = spawnBundledRipgrep([...MARKDOWN_DOCUMENT_LISTING_ARGS, ...libraryExcludeGlobs], {
-      cwd: rootPath,
-      wslDistro,
-      wslDistroForOutput: distro,
+      cwd: hostRootPath,
       stdio: ['ignore', 'pipe', 'pipe']
     })
-    return await collectMarkdownDocuments(child, rootPath, Boolean(distro), options.signal, {
+    return await collectMarkdownDocuments(child, rootPath, options.signal, {
       allowPartialListing: true,
-      stopProcess: () => stopBundledRipgrep(child, Boolean(distro))
+      stopProcess: () => stopBundledRipgrep(child)
     })
   } catch (error) {
     // Why: a missing root has no documents, however rg reported it (spawn ENOENT, exit 2, or a mid-walk delete).
-    if (!(await isRipgrepSpawnCwdUsable(rootPath))) {
+    if (!(await isRipgrepSpawnCwdUsable(hostRootPath))) {
       return []
     }
     throw error

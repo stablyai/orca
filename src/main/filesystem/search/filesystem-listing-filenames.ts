@@ -1,4 +1,3 @@
-import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import {
   createFileNameFilterMatcher,
   foldFinalSigma
@@ -22,17 +21,8 @@ export function createListingNameMatcher(tokens: readonly string[] | undefined) 
   }
 }
 
-export function resolveListingRelativePath(
-  rawLine: string,
-  rootPath: string,
-  wslDistro?: string
-): string | null {
-  const translated =
-    wslDistro && rawLine.startsWith('/') ? toWindowsWslPath(rawLine, wslDistro) : rawLine
-  return normalizeQuickOpenRgLine(
-    translated,
-    getQuickOpenRgOutputMode(rawLine, translated, rootPath)
-  )
+export function resolveListingRelativePath(rawLine: string, rootPath: string): string | null {
+  return normalizeQuickOpenRgLine(rawLine, getQuickOpenRgOutputMode(rawLine, rawLine, rootPath))
 }
 
 /** Visits each NUL-terminated name in `names`; returns true when `visit` asks to stop. */

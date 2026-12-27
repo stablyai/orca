@@ -15,10 +15,9 @@ import {
 } from './wsl-mapped-drive-gate-checks'
 import { holdWslDistroStopped, isWslDistroStoppedHeld } from './wsl-stopped-distro-hold'
 import { wslBridgeOfflineSubjectOfPath } from '../host-lifecycle/wsl-bridge-offline'
-import { wasWslDistroSeenRunningWithin } from '../discovery/wsl-distro-seen-running'
 
 // Any 9P touch of `\\wsl.localhost\<distro>` boots a stopped distro, so background reads ask first.
-// Most stops are signalled (watcher or relay exit, or a read that saw it), but one with no Orca
+// Most stops are signalled (a relay exit, or a read that saw it), but one with no Orca
 // process in the distro is not, so a running read is trusted only this long: at most four wsl.exe a minute.
 export const WSL_UNC_RUNNING_LEASE_MS = 15_000
 
@@ -45,11 +44,6 @@ async function blockedDistro(
   }
   if (!fresh && isWslDistroStoppedHeld(distro)) {
     return { distro, state: 'stopped' }
-  }
-  // A process in the distro reported in within the lease (say, its WSL watcher): no list needed.
-  // Quick Open and search after an idle gap must not wait on a fresh wsl.exe list.
-  if (!fresh && wasWslDistroSeenRunningWithin(distro, leaseMs)) {
-    return null
   }
   const readStartedAt = performance.now()
   const state = await readWslDistroRunningState(distro, {

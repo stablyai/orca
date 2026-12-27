@@ -1,6 +1,7 @@
 import { realpath } from 'node:fs/promises'
 import type { WebContents } from 'electron'
 import { canWatchLinkedFolder } from '../../../filesystem/local-file-io/filesystem-symlink-ancestor'
+import { windowsFsPathAnyDriveCase } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { beginWatcherInstall } from '../../../workspaces/removal/watcher-removal-gate'
 
 import {
@@ -124,7 +125,8 @@ async function rewatchIfRetargeted(rootKey: string): Promise<void> {
   if (!root?.resolvedPath) {
     return
   }
-  const target = await realpath(root.rootPath).catch(() => null)
+  const watchPath = windowsFsPathAnyDriveCase(root.rootPath)
+  const target = await realpath(watchPath).catch(() => null)
   if (target === null || target === root.resolvedPath) {
     return
   }
@@ -134,7 +136,7 @@ async function rewatchIfRetargeted(rootKey: string): Promise<void> {
   root.batch.events = []
   // Too large: the old watch stays, so repointing the link to a smaller folder is still noticed.
   if (
-    (await canWatchLinkedFolder(root.rootPath, root.rootPath)) &&
+    (await canWatchLinkedFolder(watchPath, watchPath)) &&
     root.resolvedPath === target &&
     watcherLifecycleState.watchedRoots.get(rootKey) === root
   ) {

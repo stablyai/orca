@@ -9,7 +9,6 @@ import {
   wasWslDistroStartedByActSince,
   wasWslDistroStartedByActSinceLastStop
 } from '../discovery/wsl-background-distro-gate'
-import { wasWslDistroSeenRunningWithin } from '../discovery/wsl-distro-seen-running'
 import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known-read'
 import { WslDistroUnverifiableError, WSL_UNC_RUNNING_LEASE_MS } from './wsl-unc-access-gate'
 
@@ -23,19 +22,15 @@ type ReadMode = 'wake' | 'stream'
 const activeReads = new Map<string, { mode: ReadMode; started: number }>()
 const waitingStarts = new Map<string, () => void>()
 
-function hasWslReadProof(distro: string): boolean {
-  return (
-    wasWslDistroSeenRunningWithin(distro, WSL_UNC_RUNNING_LEASE_MS) ||
-    hasWslRunningProofWithin(distro, WSL_UNC_RUNNING_LEASE_MS)
-  )
-}
-
 function alreadyStarted(distro: string): boolean {
   const started = wasWslDistroStartedByActSince(
     distro,
     performance.now() - WSL_UNC_RUNNING_LEASE_MS
   )
-  return hasWslReadProof(distro) || (started && wasWslDistroStartedByActSinceLastStop(distro))
+  return (
+    hasWslRunningProofWithin(distro, WSL_UNC_RUNNING_LEASE_MS) ||
+    (started && wasWslDistroStartedByActSinceLastStop(distro))
+  )
 }
 
 async function reserveStartup(distro: string, signal: AbortSignal, yieldDistro: () => void) {

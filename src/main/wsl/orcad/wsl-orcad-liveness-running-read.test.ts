@@ -69,6 +69,28 @@ describe('readWslOrcadLivenessRunning', () => {
     expect(wsl.lists).toBe(1)
   })
 
+  it('lists afresh for a heartbeat once the last list is older than the lease', async () => {
+    await listNow(['Ubuntu'])
+    await vi.advanceTimersByTimeAsync(WSL_UNC_RUNNING_LEASE_MS + 1)
+    wsl.lists = 0
+
+    await read({ distro: 'Ubuntu', trigger: 'heartbeat', watchProving: true })
+
+    expect(wsl.lists).toBe(1)
+  })
+
+  // A recent "stopped" may predate a user start; only proof of running is reused.
+  it('lists afresh for a heartbeat when the recent list did not name the distro', async () => {
+    await listNow([])
+    wsl.listed = ['Ubuntu']
+    wsl.lists = 0
+
+    const answer = await read({ distro: 'Ubuntu', trigger: 'heartbeat', watchProving: true })
+
+    expect(answer).toEqual({ status: 'confirmed', distros: ['Ubuntu'] })
+    expect(wsl.lists).toBe(1)
+  })
+
   // A link died since the list; it may be stopping, so the old list proves nothing.
   it('does not reuse a list taken before a possible stop', async () => {
     await listNow(['Stopping'])

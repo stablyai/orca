@@ -1,4 +1,3 @@
-import { statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
 import type { Event as WatcherEvent } from '@parcel/watcher'
 import type {
   FsChangeEvent,
@@ -19,7 +18,10 @@ import {
   setSharedWatcherDeliveryStallListener,
   subscribeViaWatcherProcess
 } from '../../../filesystem/watcher-process/parcel-watcher-process'
-import { normalizeWatcherEventPath } from '../../../filesystem/local-watchers/filesystem-watcher-paths'
+import {
+  normalizeWatcherEventPath,
+  rebaseWatcherEvents
+} from '../../../filesystem/local-watchers/filesystem-watcher-paths'
 import { watcherLifecycleState } from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
 import {
   isWatcherCrashFuseFailure,
@@ -40,7 +42,7 @@ import {
   createDebouncedBatch
 } from '../../../filesystem/local-watchers/filesystem-watcher-batch-control'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { DIRECTORY_STAT_CONCURRENCY, tryStatIsDirectory } from './filesystem-watcher-directory-stat'
 import {
   notifyLocalWatcherEvents,
   notifyLocalWatcherInterrupted
@@ -49,10 +51,6 @@ import {
 // Why at load: this module is the only path that subscribes local roots on the shared watcher child,
 // and the handlers import it lazily, so the stall listener is in place before any stall can occur.
 setSharedWatcherDeliveryStallListener(setLocalWatcherDeliveryStalled)
-
-// All local and WSL roots in main share this budget; watcher children have separate pools.
-const DIRECTORY_STAT_CONCURRENCY = 8
-const directoryStatSlots = new PrioritySemaphore(DIRECTORY_STAT_CONCURRENCY)
 
 // delete→create retains both for subtree/parent refresh; create→delete cancels within the window
 // unless a delete preceded that create, so the path existed before it.
@@ -95,29 +93,6 @@ function coalesceEvents(
   }
 
   return result
-}
-
-async function tryStatIsDirectory(
-  filePath: string,
-  root: WatchedRoot
-): Promise<boolean | undefined> {
-  const signal = root.batch.statAbortController.signal
-  try {
-    const release = await directoryStatSlots.acquire(0, signal)
-    try {
-      // Cancellation can race with a slot grant before this continuation resumes.
-      signal.throwIfAborted()
-      if (root.listeners.size === 0) {
-        return undefined
-      }
-      return (await statWithoutArchiveLock(filePath)).isDirectory()
-    } finally {
-      release()
-    }
-  } catch {
-    // Failed stat leaves the renderer's conservative file-event default.
-    return undefined
-  }
 }
 
 /** The link was repointed, so events from the old folder would name paths that now lead elsewhere. */
@@ -277,7 +252,9 @@ export async function createLocalWatcher(
   rootPath: string,
   signal?: AbortSignal,
   /** Retains installed listeners if the owner can recover from a watch failure. */
-  deferWatchRetry?: (listeners: WatchedRoot['listeners'], error: Error) => boolean
+  deferWatchRetry?: (listeners: WatchedRoot['listeners'], error: Error) => boolean,
+  /** The folder the native watcher subscribes to when it differs from `rootPath`'s spelling. */
+  watchPath: string = rootPath
 ): Promise<WatchedRoot> {
   const root: WatchedRoot = {
     subscription: null!,
@@ -305,8 +282,8 @@ export async function createLocalWatcher(
 
     // Isolate watcher.node teardown crashes in a child; interruptions require overflow refresh (#7547).
     root.subscription = await subscribeViaWatcherProcess(
-      rootPath,
-      (err, events) => {
+      watchPath,
+      (err, watchedEvents) => {
         if (root.batch.cancelled) {
           return
         }
@@ -333,6 +310,8 @@ export async function createLocalWatcher(
           return
         }
 
+        // Renderers know the root by its requested spelling, not the drive the watcher reads.
+        const events = rebaseWatcherEvents(watchedEvents, watchPath, rootPath)
         notifyLocalWatcherEvents(root, events)
         if (watchesFormerTarget(root)) {
           return

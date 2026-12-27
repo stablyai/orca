@@ -563,8 +563,6 @@
 1 src/main/ipc/filesystem/source-control/filesystem-git-pull-request-generation-handlers.ts
 3 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-source-control-ai-targets.ts
-1 src/main/ipc/filesystem/watchers/filesystem-watcher-wsl.ts
-1 src/main/ipc/filesystem/watchers/wsl-watcher-spawn.ts
 1 src/main/ipc/hooks/register-worktree-hook-file-handlers.ts
 1 src/main/ipc/linear/register-handlers.ts
 1 src/main/ipc/notebook-ipc-registration.ts # one-shot lazy notebook IPC registration moved from lazy-rare-ipc-handlers.ts (2 -> 1)
