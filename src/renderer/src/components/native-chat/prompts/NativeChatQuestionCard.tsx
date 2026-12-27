@@ -41,7 +41,7 @@ import {
 // Reserve a non-option index so single-select holds either an option or typed text.
 const TYPED_ANSWER = -1
 
-/** Single-select advances after a pick; multi-select confirms explicitly, and multi-question prompts retain earlier answers. */
+/** Clicking a choice leaves it ready to confirm. Number shortcuts keep their quick-pick behavior. */
 export function NativeChatQuestionCard({
   prompt,
   isSubmitting = false,
@@ -211,8 +211,7 @@ export function NativeChatQuestionCard({
     }
   }
 
-  // Briefly show a single-select pick before advancing; clicking it again retracts it, while Enter on
-  // the chosen row confirms. With previews, a pick stays put and a digit only focuses its row.
+  // A click can be part of selecting text. Only a number shortcut advances without confirmation.
   const pickOption = (
     optionIndex: number,
     via: 'pointer' | 'digit' | 'enter' = 'pointer'
@@ -239,7 +238,7 @@ export function NativeChatQuestionCard({
     const next = selections.map((s, i) => (i === index ? chosen : s))
     setSelections(next)
     autoAdvance.cancel()
-    if (picked && !q.multiSelect && !showsPreviews) {
+    if (via === 'digit' && picked && !q.multiSelect && !showsPreviews) {
       autoAdvance.schedule(() => advanceOrSubmit(next, otherText))
     }
   }

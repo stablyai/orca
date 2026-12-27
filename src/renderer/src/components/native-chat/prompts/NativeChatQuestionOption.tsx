@@ -1,6 +1,8 @@
 import { Check } from 'lucide-react'
+import { hasTextSelectionInside } from '@/lib/dom/text-selection-containment'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { NativeChatCopyButton } from '../messages/actions/NativeChatCopyButton'
 import { NativeChatQuestionText } from './NativeChatQuestionText'
 import { nativeChatQuestionOptionLabel } from '../../../../../shared/native-chat/input/questions/native-chat-question-option-label'
 import { detectMarkdownTextDirection } from '@/components/comment-markdown/markdown-text-direction'
@@ -35,18 +37,24 @@ export function NativeChatQuestionOption({
 }): React.JSX.Element {
   const t = useTranslate()
   const { shown, recommended } = nativeChatQuestionOptionLabel(label)
+  const copyText = [label, description].filter(Boolean).join('\n')
   return (
     // One root whether or not the preview shows, so selecting never remounts the focused row.
     <div
       className={cn(
-        'rounded-lg text-foreground transition-colors has-[>button:focus-visible]:ring-2 has-[>button:focus-visible]:ring-ring has-[>button:focus-visible]:ring-inset',
+        'relative rounded-lg text-foreground transition-colors has-[>button:first-child:focus-visible]:ring-2 has-[>button:first-child:focus-visible]:ring-ring has-[>button:first-child:focus-visible]:ring-inset',
         selected ? 'bg-foreground/8' : 'has-[>button:hover:not(:disabled)]:bg-foreground/5'
       )}
     >
       <button
         type="button"
         disabled={disabled}
-        onClick={onSelect}
+        onClick={(event) => {
+          // Releasing a text drag also fires a click. Keyboard activation has no click count.
+          if (event.detail === 0 || !hasTextSelectionInside(event.currentTarget)) {
+            onSelect()
+          }
+        }}
         // On the row, not the card's key hook, so Enter works when the card did not take focus;
         // preventDefault stops the native Enter click from toggling the row instead.
         onKeyDown={(event) => {
@@ -66,7 +74,7 @@ export function NativeChatQuestionOption({
         }}
         data-native-chat-question-option
         aria-pressed={selected}
-        className="flex w-full items-start gap-2.5 rounded-lg px-2 py-1.75 text-start focus-visible:outline-none disabled:pointer-events-none"
+        className="flex w-full items-start gap-2.5 rounded-lg py-1.75 ps-2 pe-8 text-start focus-visible:outline-none disabled:pointer-events-none"
       >
         <span
           aria-hidden="true"
@@ -87,7 +95,7 @@ export function NativeChatQuestionOption({
             )
           ) : null}
         </span>
-        <span className="min-w-0 flex-1">
+        <span className="min-w-0 flex-1 cursor-text select-text">
           <span
             dir={detectMarkdownTextDirection(shown)}
             className="block break-words text-sm font-normal"
@@ -123,6 +131,15 @@ export function NativeChatQuestionOption({
           </span>
         ) : null}
       </button>
+      {copyText && (
+        <NativeChatCopyButton
+          className="absolute end-1 top-1"
+          label={t('components.native-chat.composerWorkspace.copyIdentity', 'Copy {{value0}}', {
+            value0: shown || description || label
+          })}
+          text={copyText}
+        />
+      )}
       {/* Indented to the label column (padding + indicator + gap). */}
       {preview && selected ? (
         <div

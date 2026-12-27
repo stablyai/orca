@@ -77,7 +77,7 @@ export function NativeChatQuestionCardHeader({
     <div
       data-native-chat-dock-floor-lines={2}
       className={cn(
-        'native-chat-question-card-question min-h-[1lh] min-w-0 text-sm font-medium text-foreground',
+        'native-chat-question-card-question min-h-[1lh] min-w-0 select-text text-sm font-medium text-foreground',
         total > 1 ? 'px-4 pt-1 pb-2' : 'flex-1'
       )}
     >
