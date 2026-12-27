@@ -5,7 +5,6 @@ import { TERMINAL_RECORDS_API } from '../terminal/records/terminal-records-contr
 import { WORKSPACE_LOOKUPS_API } from '../workspaces/catalog/workspace-lookups-contract'
 import { PTY_HOST_API } from '../terminal/lifecycle/pty-host-contract'
 import { PANE_AGENTS_API } from '../agent-session/status/pane-agents-contract'
-import { TERMINAL_VIEWS_API } from '../terminal/view/terminal-views-contract'
 import { RUNTIME_BOTS_API } from '../agent-session/runtime-bots-contract'
 import { AGENT_MAIL_API } from '../orchestration/mailbox/agent-mail-contract'
 import { RUNTIME_BROWSER_API } from '../browser/runtime-browser-contract'
@@ -23,7 +22,6 @@ export const RUNTIME_API = {
   catalog: WORKSPACE_LOOKUPS_API,
   ptyHost: PTY_HOST_API,
   agents: PANE_AGENTS_API,
-  views: TERMINAL_VIEWS_API,
   bots: RUNTIME_BOTS_API,
   mail: AGENT_MAIL_API,
   browser: RUNTIME_BROWSER_API,

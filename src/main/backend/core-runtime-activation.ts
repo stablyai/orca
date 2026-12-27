@@ -219,7 +219,8 @@ export async function activateBackendRuntime(
     }
   })
   bindOrcadStopTerminalAdmission(runtime.terminalUpdateAdmission)
-  profileShutdown.paneGrids = runtime
+  profileShutdown.paneGrids = runtime.parts.views
+  profileShutdown.browserMetadata = runtime
   profileShutdown.paintLedger = runtime.parts.output
   runtime.parts.chats.beginStructuredAgentSessionStartupOpen(
     chatJournal.maintenanceAfter,
