@@ -37630,7 +37630,8 @@
       "newFolderGone": "Nenhuma pasta nova sobrou em {{path}}.",
       "switchBack": "Para continuar com {{branch}} na pasta antiga, execute “git switch {{branch}}” lá quando nenhuma outra pasta estiver usando-a.",
       "branchOnWindowsGit": "O Orca desfez a movimentação, mas não conseguiu devolver {{branch}} a {{path}} porque uma pasta foi alterada nesse meio-tempo.",
-      "noBranchOnWindowsGit": "O Orca não conseguiu desfazer por completo a movimentação de {{path}} porque uma pasta foi alterada nesse meio-tempo."
+      "noBranchOnWindowsGit": "O Orca não conseguiu desfazer por completo a movimentação de {{path}} porque uma pasta foi alterada nesse meio-tempo.",
+      "keptNewFolder": "O Orca desfez a movimentação de {{path}}, mas manteve a pasta nova porque arquivos nela foram adicionados, alterados ou estavam em uso."
     },
     "first": {
       "distroMissing": "O Orca não encontra {{distro}}, então não consegue mover estes espaços de trabalho: {{paths}}. Torne {{distro}} disponível novamente. Se ela se foi de vez, defina “Runtime do Projeto” acima como Windows.",
