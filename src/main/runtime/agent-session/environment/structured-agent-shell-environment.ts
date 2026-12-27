@@ -179,12 +179,15 @@ export async function captureHostShellEnvironment<T>(
     mergeWindowsPathSegments(before, cachedPath, process.platform, process.env)
   }
   const previous = comparisons.map(({ project }) => project(before))
+  const capture = () => resolveLoginShellEnvironment({ startedAfter: startedAfter ?? Date.now() })
+  // Beside the PATH read, or a slow profile takes twice as long; on Windows the two share PATH.
+  const early = process.platform === 'win32' ? undefined : capture()
   try {
     return await beforeCapture?.()
   } finally {
     const freshAfter = startedAfter ?? Date.now()
     await Promise.all([
-      resolveLoginShellEnvironment({ startedAfter: freshAfter }),
+      early ?? capture(),
       readPersistedWindowsPathSegmentsAsync({ forceRefresh: true, startedAfter: freshAfter })
     ]).catch(() => {})
     const after = createWindowsAppPathSnapshot(

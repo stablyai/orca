@@ -1,9 +1,14 @@
+import { execFileSync } from 'node:child_process'
 import type * as FsPromises from 'node:fs/promises'
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  hostShellEnvironment,
+  refreshHostAgentBaseEnvironmentAfterMiss
+} from '../runtime/agent-session/environment/structured-agent-shell-environment'
 import { captureLoginShellEnvironment } from './login-shell-environment'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -12,7 +17,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 })
 
 afterEach(() => {
-  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -47,27 +51,59 @@ it('drops only a missing drive-letter SSL_CERT_FILE from a Windows capture', asy
   }
 })
 
-it.skipIf(process.platform === 'win32')(
-  'keeps the settings of a profile that takes 12 seconds to load',
-  async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-slow-profile-'))
-    const shell = join(dir, 'login-shell')
-    const loaded = join(dir, 'profile-loaded')
+describe.skipIf(process.platform === 'win32')('slow and hung shell profiles', () => {
+  let dir: string
+  let shell: string
+
+  /** A shell whose profile waits for `loaded`; every start adds a line to `starts`. */
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-slow-profile-'))
+    shell = join(dir, 'login-shell')
+    writeFileSync(join(dir, 'starts'), '')
     writeFileSync(
       shell,
-      `#!/bin/sh\nuntil [ -e '${loaded}' ]; do sleep 0.05; done\nexport HTTPS_PROXY=http://proxy.example:8080\nexec /bin/sh -c "$2"\n`
+      `#!/bin/sh\necho >> '${dir}/starts'\nuntil [ -e '${dir}/loaded' ]; do sleep 0.05; done\nexport HTTPS_PROXY=http://proxy.example:8080\nexec /bin/sh -c "$2"\n`
     )
     chmodSync(shell, 0o755)
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      const capture = captureLoginShellEnvironment({ shellOverride: shell })
-      vi.advanceTimersByTime(12_000)
-      writeFileSync(loaded, '')
-      const { status, env } = await capture
-      expect(status).toBe('captured')
-      expect(env.HTTPS_PROXY).toBe('http://proxy.example:8080')
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
-  }
-)
+    vi.stubEnv('SHELL', shell)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  const starts = (): number => readFileSync(join(dir, 'starts'), 'utf8').length
+  const started = (count: number): Promise<void> =>
+    vi.waitFor(() => expect(starts()).toBe(count), { timeout: 5000 })
+
+  it('uses the settings of a 7 second profile and does not rerun it at once', async () => {
+    const first = hostShellEnvironment()
+    await started(1)
+    vi.advanceTimersByTime(7000)
+    writeFileSync(join(dir, 'loaded'), '')
+    expect((await first).HTTPS_PROXY).toBe('http://proxy.example:8080')
+
+    vi.advanceTimersByTime(5000)
+    await hostShellEnvironment()
+    // Long enough for a second shell to leave its line.
+    execFileSync('/bin/sleep', ['0.3'])
+    expect(starts()).toBe(1)
+  })
+
+  it('answers within the 15 seconds a paired computer waits, and waits for a hung shell once', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const chat = hostShellEnvironment()
+    await started(1)
+    vi.advanceTimersByTime(10_000)
+    expect((await chat).HTTPS_PROXY).toBeUndefined()
+
+    // The next chats, one of them after its agent was not found: no wait and no new shell.
+    vi.advanceTimersByTime(30_000)
+    await hostShellEnvironment()
+    await refreshHostAgentBaseEnvironmentAfterMiss(Date.now())
+    expect(starts()).toBe(1)
+  })
+})
