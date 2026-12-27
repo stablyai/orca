@@ -27,6 +27,11 @@ describe('botChatPreviewText', () => {
     [
       '~~~md\n| 1 | 2 |\n| --- | --- |\n| **a** | **b** |\n~~~',
       '| 1 | 2 | | --- | --- | | **a** | **b** |'
+    ],
+    ['~~~md\n| ~~~ | x |\n~~~', '| ~~~ | x |'],
+    [
+      '| A | B |\n|---|---|\n| 1 | 2 |\nThen\n~~~bash\necho a | cat\n~~~',
+      'A B 1 2 Then echo a | cat'
     ]
   ])('drops the fence language from the saved reply of %j', (reply, preview) => {
     expect(botChatPreviewText(savedReply(reply))).toBe(preview)
@@ -36,6 +41,8 @@ describe('botChatPreviewText', () => {
     ['thanks~~~ nice ~~~ cool', 'thanks~~~ nice ~~~ cool'],
     ['~~deleted~~ text', 'deleted text'],
     ['`~~~bash npm test ~~~`', '~~~bash npm test ~~~'],
+    ['prefix` ~~~bash npm test ~~~ `', 'prefix~~~bash npm test ~~~'],
+    ['<https://x|try ~~~bash x ~~~>', 'try ~~~bash x ~~~'],
     ['`~~~bash npm test ~~~` then ~~~bash echo hi ~~~', '~~~bash npm test ~~~ then echo hi'],
     [
       '\\<!-- ~~~md | a | b | | --- | --- | | x | y | ~~~ -->',

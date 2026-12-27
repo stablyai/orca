@@ -6,7 +6,12 @@ import {
   skipMarkdownLineBreak
 } from './markdown-fence-scanner'
 import { createMarkdownIndentedCodeCursor } from './markdown-indented-code-cursor'
-import { findHtmlCommentEnd, indexCodeSpans, isEscapedAt } from './markdown-plain-delimiters'
+import {
+  findHtmlCommentEnd,
+  indexCodeSpans,
+  isEscapedAt,
+  matchAngleToken
+} from './markdown-plain-delimiters'
 import {
   fenceLanguageEnd,
   precomputeLinks,
@@ -195,6 +200,17 @@ function createTildeFenceMatcher(
   for (const { index: start, 0: run } of text.matchAll(/~{3,}/g)) {
     const end = start + run.length
     if (start > 0 && /\s/.test(text[start - 1]) && (end === text.length || /\s/.test(text[end]))) {
+      let prev = start - 1
+      while (prev > 0 && (text[prev] === ' ' || text[prev] === '\t')) {
+        prev -= 1
+      }
+      let next = end
+      while (next < text.length && (text[next] === ' ' || text[next] === '\t')) {
+        next += 1
+      }
+      if (text[prev] === '|' && text[next] === '|') {
+        continue
+      }
       closers.push({ start, end, len: run.length, suffixMax: run.length })
     }
   }
@@ -222,33 +238,62 @@ function createTildeFenceMatcher(
   }
 }
 
+function findFlattenedTableSpan(text: string): [number, number] | null {
+  const pipes = findUnescapedPipes(text)
+  if (pipes.length < 4) {
+    return null
+  }
+  const rowBreaks: number[] = []
+  for (let p = 0; p + 1 < pipes.length; p += 1) {
+    if (!/\S/.test(text.slice(pipes[p] + 1, pipes[p + 1]))) {
+      rowBreaks.push(p)
+    }
+  }
+  if (rowBreaks.length === 0) {
+    return null
+  }
+  let rowStart = 0
+  let delimCells = 0
+  let tableEnd = -1
+  for (let b = 0; b <= rowBreaks.length; b += 1) {
+    const rowEndIdx = b < rowBreaks.length ? rowBreaks[b] : pipes.length - 1
+    if (!delimCells) {
+      const rowText = text.slice(pipes[rowStart], pipes[rowEndIdx] + 1).trim()
+      if (isTableDelimiter(rowText)) {
+        delimCells = splitTableCells(rowText).length
+        tableEnd = pipes[rowEndIdx] + 1
+      }
+    } else if (rowEndIdx - rowStart >= delimCells) {
+      tableEnd = pipes[Math.min(rowEndIdx, rowStart + delimCells)] + 1
+    }
+    rowStart = rowEndIdx + 1
+  }
+  return delimCells > 0 ? [pipes[0], tableEnd] : null
+}
+
 // Restore folded code blocks before table cells or inline delimiters can pair across them.
 function appendFoldedFences(blocks: BlockLine[], text: string): void {
   const matchFence = createTildeFenceMatcher(text)
   const spans = indexCodeSpans(text)
   const links = precomputeLinks(text, text, spans, false)
   const lastCommentClose = text.lastIndexOf('-->')
-  const lastPipe = text.lastIndexOf('|')
+  const tableSpan = findFlattenedTableSpan(text)
   let start = 0
-  let pipe = -1
   let skipUntil = 0
-  for (const { index, 0: marker } of text.matchAll(/<!--|\[|`|\||~{3,}/g)) {
+  let fenceHadTick = false
+  for (const { index, 0: marker } of text.matchAll(/<|\[|`|~{3,}/g)) {
     if (index < start || index < skipUntil || isEscapedAt(text, index)) {
       continue
     }
-    if (marker === '|') {
-      pipe = index
-      continue
-    }
     if (marker === '`') {
-      // A closing tick after a previous fence can look like the next span's opener.
-      if (text[index + 1] !== ' ' || index === 0 || text[index - 1] === ' ') {
+      // A closing tick after a fence containing a tick can look like the next span's opener.
+      if (!fenceHadTick || text[index + 1] !== ' ' || index === 0 || text[index - 1] === ' ') {
         skipUntil = spans.get(index) ?? 0
       }
       continue
     }
-    if (marker === '<!--') {
-      skipUntil = findHtmlCommentEnd(text, index, lastCommentClose)
+    if (marker === '<') {
+      skipUntil = matchAngleToken(text, index, lastCommentClose)?.end ?? 0
       continue
     }
     if (marker === '[') {
@@ -258,8 +303,8 @@ function appendFoldedFences(blocks: BlockLine[], text: string): void {
       }
       continue
     }
-    // A tilde run between cell boundaries is data. Matching it would consume a later closer.
-    if (pipe >= start && index < lastPipe) {
+    // A tilde run inside a confirmed table is cell data. Matching it would consume a later closer.
+    if (tableSpan && index >= tableSpan[0] && index < tableSpan[1]) {
       continue
     }
     const fence = matchFence(index, index + marker.length)
@@ -270,6 +315,7 @@ function appendFoldedFences(blocks: BlockLine[], text: string): void {
       appendProse(blocks, text.slice(start, index).trim())
     }
     blocks.push({ text: fence.text, isCode: true })
+    fenceHadTick ||= fence.text.includes('`')
     start = fence.end
   }
   if (start < text.length) {
