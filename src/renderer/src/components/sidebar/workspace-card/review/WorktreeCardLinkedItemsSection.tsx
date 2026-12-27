@@ -7,7 +7,10 @@ import {
   workspaceAttachmentProviderLabel
 } from '@/lib/workspace/references/worktree-attachment-editing'
 import { getWorkspaceAttachmentSourceLabel } from './workspace-attachment-source-label'
-import { WorktreeCardDetailSection } from '../details/WorktreeCardDetailSection'
+import {
+  WorktreeCardDetailSection,
+  WorktreeCardDetailSectionContent
+} from '../details/WorktreeCardDetailSection'
 import { DetailHeader } from '../metadata/WorktreeCardMetadataControls'
 import {
   getIssueTaskState,
@@ -15,7 +18,7 @@ import {
   type WorktreeTaskState
 } from './worktree-task-state'
 import { WorkspaceAttachmentOrigins } from './WorkspaceAttachmentOrigins'
-import { WorktreeCardReferenceRow } from './WorktreeCardReferenceRow'
+import { WorktreeCardReferenceItem, WorktreeCardReferenceRow } from './WorktreeCardReferenceRow'
 import { WorktreeCardTaskActions } from './WorktreeCardTaskDetailSection'
 import type { WorktreeCardTaskActionHandlers } from './worktree-card-task-actions'
 import type {
@@ -132,26 +135,23 @@ export function WorktreeCardLinkedItemsSection({
     }
   }
   return (
-    <WorktreeCardDetailSection data-workspace-hover-linked-items="">
+    <div className="space-y-2" data-workspace-hover-linked-items="">
       {showItems
         ? groups.map((group) => (
-            <div key={group.label} className="space-y-1.5">
+            <WorktreeCardDetailSection key={group.label}>
               <DetailHeader
                 icon={group.icon}
-                label={`${group.label} · ${group.rows.length}`}
+                label={group.label}
+                count={group.rows.length}
                 onAddReference={onManage}
               />
-              <div className="divide-y divide-border">
+              <WorktreeCardDetailSectionContent className="divide-y divide-border">
                 {group.rows.map((row) => {
                   const { item, key, url, detail, live, liveTask } = row
                   const label = workspaceAttachmentLabel(item)
                   const source = getWorkspaceAttachmentSourceLabel(item)
                   return (
-                    <div
-                      key={key}
-                      className="space-y-1 py-1.5"
-                      data-workspace-hover-reference={key}
-                    >
+                    <WorktreeCardReferenceItem key={key} referenceKey={key}>
                       <WorktreeCardReferenceRow
                         review={live}
                         kind={item.type}
@@ -187,26 +187,28 @@ export function WorktreeCardLinkedItemsSection({
                         }
                       />
                       {live && 'baseRefName' in live && live.baseRefName ? (
-                        <div className="pl-5 text-2xs text-muted-foreground">
+                        <div className="ps-5.5 text-2xs text-muted-foreground">
                           {t('workspace.links.reviewTarget', 'Target: {{branch}}', {
                             branch: live.baseRefName
                           })}
                         </div>
                       ) : null}
-                    </div>
+                    </WorktreeCardReferenceItem>
                   )
                 })}
-              </div>
-            </div>
+              </WorktreeCardDetailSectionContent>
+            </WorktreeCardDetailSection>
           ))
         : null}
       {!rows.length && onManage ? (
-        <DetailHeader
-          icon={<Link2 className="size-3" />}
-          label={t('workspace.links.title', 'Linked work')}
-          onAddReference={onManage}
-        />
+        <WorktreeCardDetailSection>
+          <DetailHeader
+            icon={<Link2 className="size-3" />}
+            label={t('workspace.links.title', 'Linked work')}
+            onAddReference={onManage}
+          />
+        </WorktreeCardDetailSection>
       ) : null}
-    </WorktreeCardDetailSection>
+    </div>
   )
 }

@@ -57,7 +57,7 @@ import { LocalTurnReplyQueue, type EnqueueLocalTurnReply } from './local-turn-re
 export function installExternalConversations(
   store:
     | (ExternalConversationLinkStore & {
-        getBots?: () => readonly Bot[]
+        getBots: () => readonly Bot[]
         flushPendingOrThrowAsync: RuntimeStore['flushPendingOrThrowAsync']
       })
     | null,
@@ -109,7 +109,7 @@ export function installExternalConversations(
         store,
         cloud: () => runtime.getConnectorCloud?.() ?? null,
         orcaName: () => runtime.getConnectorCloud?.()?.orcaAccountName() ?? '',
-        botSetting: (botId) => store.getBots?.().find((bot) => bot.id === botId)?.slackMirror,
+        botSetting: (botId) => store.getBots().find((bot) => bot.id === botId)?.slackMirror,
         readMessage: async (sessionId, itemId) => {
           const reads = await getStructuredAgentSessionHost()?.journalReads(sessionId)
           const item = await reads?.item(itemId)

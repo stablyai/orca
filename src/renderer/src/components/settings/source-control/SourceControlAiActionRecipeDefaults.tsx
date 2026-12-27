@@ -45,6 +45,8 @@ type SourceControlAiActionRecipeDefaultsProps = {
   onCustomPromptDirtyChange?: (dirty: boolean) => void
   searchQuery: string
   writeConfig: (patch: SourceControlAiSettingsPatch) => Promise<void>
+  /** The host selected in Settings, whose models this device's action recipes choose from. */
+  remoteEnvironmentId?: string
 }
 
 const ACTION_RECIPES_SEARCH_ENTRY = {
@@ -100,7 +102,8 @@ export function SourceControlAiActionRecipeDefaults({
   customPromptDiscardSignal,
   onCustomPromptDirtyChange,
   searchQuery,
-  writeConfig
+  writeConfig,
+  remoteEnvironmentId
 }: SourceControlAiActionRecipeDefaultsProps): React.JSX.Element | null {
   const t = useTranslate()
   useSourceControlActionAgentInventory(
@@ -237,6 +240,7 @@ export function SourceControlAiActionRecipeDefaults({
               key={actionId}
               actionId={actionId}
               sectionId={getSourceControlAiActionRecipeSectionId(actionId)}
+              remoteEnvironmentId={remoteEnvironmentId}
               selectedAgent={selectedAgent as TuiAgent | CustomAgentId | null}
               draftValue={actionRecipeDraftState.values[actionId]}
               baseValue={actionRecipeDraftState.baseValues[actionId]}
