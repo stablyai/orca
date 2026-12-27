@@ -299,7 +299,7 @@ export function sidebarInputsFeedDomains(
           // A branch or link change reaches the facts through the rows' revision.
           workspaceRows.revision.onChange(changed),
           pairedServerRows.revision.onChange(changed),
-          sources.store()?.onGitHubCacheWritten?.(changed)
+          sources.store()?.onGitHubCacheWritten(changed)
         ]
         return () => detaches.forEach((detach) => detach?.())
       },

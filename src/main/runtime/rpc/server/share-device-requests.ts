@@ -4,9 +4,9 @@ import type { WebSocket } from 'ws'
 import type {
   ConnectorDelivery,
   ConnectorDeliveryResult
-} from '../../../../shared/connectors/connector-cloud-contract'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime/remote-runtime-client-capabilities'
+} from '#shared/connectors/connector-cloud-contract'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
 import { deliverBotShareHeldMessage } from '../../../bots/team-share/bot-share-held-messages'
 import { routePeerViewRequest } from '../../../bots/team-share/teammate-peer-view-request'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'

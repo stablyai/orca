@@ -15,6 +15,7 @@ import {
   type GitHistoryResult
 } from './git-history-types'
 import { getGitCurrentBranchName } from '../refs/git-current-branch'
+import { GIT_COMMITTED_DIFF_OPTIONS } from '../diff/git-change-list'
 import { isBaseOfItself, resolveBranchRange } from './git-history-branch-range'
 import { resolveBranchPageBaseRef, resolveCommit, resolveNamedRef } from './git-history-named-refs'
 
@@ -211,7 +212,9 @@ export async function loadGitHistoryFromExecutor(
         '-z',
         '--topo-order',
         '--decorate=full',
-        ...(branchBase && !options.branchListOnly ? ['--shortstat'] : []),
+        ...(branchBase && !options.branchListOnly
+          ? ['--shortstat', ...GIT_COMMITTED_DIFF_OPTIONS]
+          : []),
         ...(skip > 0 ? [`--skip=${skip}`] : []),
         `-n${limit + 1}`,
         ...(refs === 'head' && !pinned ? historyRevisions : ['--stdin'])

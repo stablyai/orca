@@ -11,7 +11,7 @@ import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { assertNoLiveGuardBeforeSpawn } from './daemon-preflight-guard'
 import { isTargetDaemonProcessExited } from './daemon-process-exit-probe'
 import type { OnIncumbentReplacedCallback } from './daemon-spawner-types'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 /** `unverifiable` delays a launch; only `live` (this exact incarnation, proven by argv and start time) vetoes it. */
 export type DaemonGuardLiveness = 'exited' | 'live' | 'unverifiable'

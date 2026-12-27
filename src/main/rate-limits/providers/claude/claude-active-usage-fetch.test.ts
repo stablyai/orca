@@ -4,12 +4,19 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../../../network/http-client'
 import { PROXY_ENVIRONMENT_KEYS } from '../../../../shared/network/network-proxy'
+import type * as ClaudeVersions from '../../../claude/cli-capabilities/claude-hook-event-versions'
+import { RateLimitService } from '../../service/rate-limit-service'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 import { clearClaudeUsageAdmissionForTests } from './claude-usage-admission'
 
 vi.mock('./claude-oauth-credentials', () => ({
   readClaudeOAuthCredentials: async () => ({ token: 'token', source: 'credentials-file' }),
   resolveClaudeOAuthCredentialReadOptions: () => undefined
+}))
+
+vi.mock('../../../claude/cli-capabilities/claude-hook-event-versions', async (importOriginal) => ({
+  ...(await importOriginal<typeof ClaudeVersions>()),
+  probeRecentClaudeCliVersion: async () => '2.1.337'
 }))
 
 const managed = vi.hoisted(() => ({ file: '' }))
@@ -106,6 +113,7 @@ it('fails closed without calling the app-wide route when the settings proxy is d
     vi.useRealTimers()
   }
 })
+
 it('stops polling system-default stored credentials when CLAUDE_CODE_OAUTH_TOKEN is set', async () => {
   writeSettings(join(configDir, 'settings.json'), {})
   const httpFetch = vi.fn(async () => Response.json({ five_hour: { utilization: 12 } }))
@@ -228,4 +236,37 @@ it('checks CLAUDE_CODE_OAUTH_TOKEN against launchEnv instead of unfiltered shell
   expect(childToken.status).toBe('error')
   expect(childToken.usageMetadata?.failureKind).toBe('missing-scope')
   expect(httpFetch).not.toHaveBeenCalled()
+})
+
+it.each([12, 90, 100])('sends only the plain usage read on a refresh at %i%%', async (percent) => {
+  writeSettings(join(configDir, 'settings.json'), {})
+  const sent: { url: string; method?: string; userAgent: string | null }[] = []
+  setMainHttpClient({
+    fetch: async (url, init) => {
+      sent.push({
+        url,
+        method: init?.method,
+        userAgent: new Headers(init?.headers).get('user-agent')
+      })
+      return Response.json({
+        five_hour: { utilization: percent, resets_at: '2099-01-01T00:00:00Z' }
+      })
+    },
+    proxySession: () => null
+  })
+  const service = new RateLimitService()
+  service.setClaudeAuthPreparationResolver(async () => ({
+    configDir,
+    envPatch: { CLAUDE_CONFIG_DIR: configDir },
+    provenance: 'profile:a'
+  }))
+  try {
+    await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }, true)
+    expect((await service.getState()).claude?.session?.usedPercent).toBe(percent)
+    expect(sent).toEqual([
+      { url: 'https://api.anthropic.com/api/oauth/usage', method: 'GET', userAgent: null }
+    ])
+  } finally {
+    service.stop()
+  }
 })

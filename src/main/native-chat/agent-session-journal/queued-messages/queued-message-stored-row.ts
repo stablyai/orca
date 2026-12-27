@@ -1,11 +1,11 @@
 // Unreadable legacy cards remain on disk and must never appear as empty messages.
 
-import type { UnreadAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalMessageBody } from '../../../../shared/agent-session/journal/agent-session-journal-body-admission'
+import type { UnreadAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalMessageBody } from '#shared/agent-session/journal/agent-session-journal-body-admission'
 import { readStoredRejectionFact } from '../projection/journal-dispatch-reducer'
 import type { QueuedMessageRow } from './queued-message-table'
-import { readAgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import { readAgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import { storedMessageBody } from '../durable-rows/journal-storage-schema'
 import { storageVerdict, strictStorage } from '../durable-rows/journal-storage-strict'
 

@@ -1,13 +1,10 @@
 // mcpServers.discover/move/copy: the "In your agents" servers on this host, and bringing one into
 // the host list.
-import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { MCP_FILE_AGENTS, type McpServer } from '../../../../../shared/mcp-servers/mcp-servers'
-import { agentMcpServerMergeKey } from '../../../../../shared/mcp/agent-mcp-config-entry'
-import {
-  isRepoOnCatalogHost,
-  parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { MCP_FILE_AGENTS, type McpServer } from '#shared/mcp-servers/mcp-servers'
+import { agentMcpServerMergeKey } from '#shared/mcp/agent-mcp-config-entry'
+import { isRepoOnCatalogHost, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   AgentMcpServerImportError,
   copyAgentMcpServer,
@@ -72,9 +69,9 @@ export function agentMcpImportHost(runtime: OrcaRuntimeService): AgentMcpImportH
         worktrees: worktrees.filter(
           (worktree) => local.has(worktree.repoId) && isLocal(worktree.hostId)
         ),
-        folderWorkspaces: (store.getFolderWorkspaces?.() ?? []).filter(
-          (folder) => !folder.connectionId && isLocal(folder.executionHostId)
-        )
+        folderWorkspaces: store
+          .getFolderWorkspaces()
+          .filter((folder) => !folder.connectionId && isLocal(folder.executionHostId))
       })
     },
     hostListReaches
@@ -145,7 +142,7 @@ export async function importAgentMcpServer(
       throw error
     }
     // It's in Orca's list now even though an agent file kept its copy: every client re-reads.
-    context.runtime.notifyMcpServersChanged()
+    context.runtime.parts.events.notifyMcpServersChanged()
     throw error instanceof AgentMcpConfigEditError ? new Error(editFailure(error)) : error
   }
 }

@@ -1,4 +1,4 @@
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { BotDispatchPlacement } from './bot-chat-dispatches'
 import type { BotChatTreeEntry } from '../chat-tree/bot-chat-tree-entry'
 

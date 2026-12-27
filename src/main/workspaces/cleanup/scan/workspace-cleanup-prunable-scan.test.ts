@@ -83,11 +83,15 @@ function createRemovalContext(repo: Repo): WorktreeIpcContext {
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      acquireFileWatcherRemoval: () => Promise.resolve({ finish: () => resolved }),
-      closeFileWatchersForRemoval: () => resolved,
-      stopTerminalsForWorktree: () => Promise.resolve({ stopped: 0 }),
       clearOptimisticReconcileToken: noop,
-      parts: { workspaceRemoval: { publishWorktreeRemovalChange: noop } },
+      parts: {
+        commands: {
+          acquireFileWatcherRemoval: () => Promise.resolve({ finish: () => resolved }),
+          closeFileWatchersForRemoval: () => resolved
+        },
+        stops: { stopTerminalsForWorktree: () => Promise.resolve({ stopped: 0 }) },
+        workspaceRemoval: { publishWorktreeRemovalChange: noop }
+      },
       releaseRemovedWorktreeHostSessions: noop
     },
     worktreeRemovalsInFlight: new Map(),
