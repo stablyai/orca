@@ -465,6 +465,7 @@
       "explanationUpdated": "Orca überspringt gerätegebundene Google-Cookies. Lösche bei Anmeldeproblemen die Google-Cookies im aktiven Profil und melde dich erneut an. Bei anderen Websites bleibst du angemeldet."
     },
     "loadFailure": {
+      "addressNotConfirmed": "Orca konnte nicht bestätigen, dass der Server diese Adresse geöffnet hat.",
       "connectionNotSecure": "Die Verbindung ist nicht sicher",
       "cantReachHost": "{{value0}} ist nicht erreichbar",
       "cantLoadPage": "Diese Seite kann nicht geladen werden",
@@ -530,6 +531,8 @@
       "details": "Details",
       "noBrowserTitle": "Dieser Tab kann hier nicht geöffnet werden",
       "noBrowserBody": "Dieser Server hat keinen Browser.",
+      "connectionLostTitle": "Verbindung zu dieser Seite verloren",
+      "connectionLostBody": "Versuche es erneut, sobald der Server wieder verbunden ist.",
       "download": {
         "started": "{{filename}} wird heruntergeladen…",
         "completed": "{{filename}} heruntergeladen",
@@ -10630,7 +10633,6 @@
         "useDaemonActions": {
           "01af244097": "Abbrechen",
           "1bbea41a77": "Alle Terminalsitzungen beenden?",
-          "01d6b7c64e": "Offene Terminals und Agenten werden neu gestartet. Terminals auf Remote-Hosts sind nicht betroffen.",
           "922548bc66": "Terminaldienst neu starten?",
           "0e9da1b98e": "Daemon neu gestartet.",
           "71a8d342b0": "Nicht vorhandene Terminal-Tabs: {{value0}}/{{value1}}. Fehlgeschlagene Schließversuche: {{value2}}. Angenommene Anfragen zum gezielten Beenden von PTYs: {{value3}}; fehlgeschlagen: {{value4}}.",

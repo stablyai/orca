@@ -9706,7 +9706,6 @@
           "c34fb1098d": "Las pestañas de terminal se cerraron y se solicitó el apagado.",
           "d9657ac204": "Se solicitó el apagado de la sesión de terminal.",
           "e8f25bd903": "No se pudo completar la limpieza del terminal.",
-          "01d6b7c64e": "Las terminales abiertas y los agentes se reiniciarán. Los terminales en hosts remotos no se ven afectados.",
           "922548bc66": "¿Reiniciar el servicio de terminal?",
           "confirmRestart": "Reiniciar",
           "busyRestarting": "Reiniciando…",
@@ -26782,6 +26781,7 @@
       "runningElsewhere": "{{count}} ejecutándose en otros espacios de trabajo"
     },
     "loadFailure": {
+      "addressNotConfirmed": "Orca no pudo confirmar que el servidor abriera esta dirección.",
       "connectionNotSecure": "La conexión no es segura",
       "cantReachHost": "No se puede acceder a {{value0}}",
       "cantLoadPage": "No se puede cargar esta página",
@@ -26847,6 +26847,8 @@
       "details": "Detalles",
       "noBrowserTitle": "No se puede abrir esta pestaña aquí",
       "noBrowserBody": "Este servidor no tiene navegador.",
+      "connectionLostTitle": "Se perdió la conexión con esta página",
+      "connectionLostBody": "Reinténtalo cuando el servidor vuelva a estar conectado.",
       "download": {
         "started": "Descargando {{filename}}…",
         "completed": "{{filename}} descargado",
