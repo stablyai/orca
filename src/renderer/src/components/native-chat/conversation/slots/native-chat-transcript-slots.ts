@@ -31,6 +31,7 @@ import {
   nativeChatRowSpeaksOrActs
 } from '../../../../../../shared/native-chat/transcript/folding/native-chat-trailing-run'
 import { nativeChatTranscriptWorkRuns } from '../../tools/runs/native-chat-transcript-work-runs'
+import { nativeChatImageViewSlots } from './native-chat-image-view-slots'
 import { nativeChatGroupedSlots, type BotChatSlotFields } from './native-chat-bot-chat-folds'
 import {
   markNativeChatActivityJoins,
@@ -109,6 +110,8 @@ export type NativeChatMessageSlot = {
   estimatedHeight: number
   /** Members of an unbroken work run, with message as its head. */
   workRun?: readonly NativeChatMessage[]
+  /** Image inspections sharing a single preview strip, in journal order. */
+  imageViewIds?: readonly string[]
   /** Consecutive quiet item notes drawn close together, with message as the first. */
   itemNotes?: readonly NativeChatMessage[]
   /** Opens on an activity row right below the slot before's: drawn 4 px below it, not a row gap below. */
@@ -275,8 +278,9 @@ export function buildNativeChatTranscript(
     }
   }
   pushHeadsBefore(undefined)
-  // Item notes cluster; a bot's chat folds its background updates instead.
-  const drawn = nativeChatGroupedSlots(nativeChatTranscriptWorkRuns(slots, typography), input)
+  // A strip can lead a run when a command followed its last image.
+  const strips = nativeChatImageViewSlots(slots, input)
+  const drawn = nativeChatGroupedSlots(nativeChatTranscriptWorkRuns(strips, typography), input)
   // One action holder per turn: its last drawn response with words, else (when folding hid them)
   // its last drawn image response. Tools and thoughts never hold them.
   const lastWordsByTurn = new Map<string, NativeChatMessageSlot>()

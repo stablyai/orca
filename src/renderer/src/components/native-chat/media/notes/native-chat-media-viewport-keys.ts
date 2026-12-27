@@ -108,22 +108,40 @@ export function handleNativeChatMediaViewportKey(
   return false
 }
 
-/** Dialog-level Escape unwind: Clear's question → open note (its words are kept) → annotate mode →
- *  close viewer. */
+/** Whether Escape would finish now: nothing below closes first. */
+export function nativeChatEscapeFinishes(
+  { confirmClear, status, pending, editing }: NativeChatNotesEditor,
+  listOpen: boolean
+): boolean {
+  const asking = confirmClear || (status?.kind === 'error' && status.asking)
+  return !asking && !pending && !editing && !listOpen
+}
+
+/** Dialog-level Escape unwind: a question (Clear's, Discard's) → open note (its words are kept) →
+ *  notes list → annotate mode → close viewer. */
 export function handleNativeChatMediaEscape(
   event: KeyboardEvent,
   {
     editor,
     annotating,
+    hideList,
     focusMedia,
     finishAnnotating,
     close
   }: {
     editor: Pick<
       NativeChatNotesEditor,
-      'confirmClear' | 'setConfirmClear' | 'pending' | 'editing' | 'keepDraft'
+      | 'confirmClear'
+      | 'setConfirmClear'
+      | 'status'
+      | 'setStatus'
+      | 'pending'
+      | 'editing'
+      | 'keepDraft'
     >
     annotating: boolean
+    /** Null while the notes list isn't open. */
+    hideList: (() => void) | null
     focusMedia: () => void
     finishAnnotating: () => void
     close: () => void
@@ -132,8 +150,13 @@ export function handleNativeChatMediaEscape(
   event.preventDefault()
   if (editor.confirmClear) {
     editor.setConfirmClear(false)
+  } else if (editor.status?.kind === 'error' && editor.status.asking) {
+    editor.setStatus({ ...editor.status, asking: false })
   } else if (editor.pending || editor.editing) {
     editor.keepDraft()
+    focusMedia()
+  } else if (hideList) {
+    hideList()
     focusMedia()
   } else if (annotating) {
     finishAnnotating()

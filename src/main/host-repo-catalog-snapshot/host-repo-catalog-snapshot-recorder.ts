@@ -2,6 +2,7 @@
 
 import {
   hostFolderWorkspacesFromList,
+  hostProjectGroupsFromList,
   hostRepoCatalogSnapshotFromRepoList,
   savedHostRepoCatalogSnapshot,
   type HostCatalogAnswerStamp,
@@ -24,6 +25,41 @@ type SavedEnvironment = { id: string; orcadDeployment?: OrcadDeploymentLink | nu
 // An unchanged answer refreshes its stamp at most this often, so catalog polls don't each save.
 const ANSWER_STAMP_REFRESH_MS = 24 * 60 * 60 * 1000
 
+type PendingProjectGroupsAnswer = {
+  projectGroups: NonNullable<HostRepoCatalogSnapshot['projectGroups']>
+  projectGroupsAnswered: HostCatalogAnswerStamp
+}
+
+// Holds a host's `projectGroup.list` answer until its first `repo.list` arrives,
+// without persisting a standalone group snapshot that would seed an empty repo list.
+const pendingProjectGroupsByStore = new WeakMap<
+  HostRepoCatalogSnapshotStore,
+  Map<string, PendingProjectGroupsAnswer>
+>()
+
+function takePendingProjectGroups(
+  store: HostRepoCatalogSnapshotStore,
+  environmentId: string
+): PendingProjectGroupsAnswer | undefined {
+  const byHost = pendingProjectGroupsByStore.get(store)
+  const pending = byHost?.get(environmentId)
+  byHost?.delete(environmentId)
+  return pending
+}
+
+function setPendingProjectGroups(
+  store: HostRepoCatalogSnapshotStore,
+  environmentId: string,
+  answer: PendingProjectGroupsAnswer
+): void {
+  let byHost = pendingProjectGroupsByStore.get(store)
+  if (!byHost) {
+    byHost = new Map()
+    pendingProjectGroupsByStore.set(store, byHost)
+  }
+  byHost.set(environmentId, answer)
+}
+
 /** Folder workspaces are kept for WSL hosts only: just the WSL move cleanup reads them. */
 export function recordHostRepoCatalogAnswer(
   store: HostRepoCatalogSnapshotStore,
@@ -35,6 +71,7 @@ export function recordHostRepoCatalogAnswer(
   if (
     !response.ok ||
     (method !== 'repo.list' &&
+      method !== 'projectGroup.list' &&
       (method !== 'folderWorkspace.list' || !isWslHostRuntimeEnvironment(environment)))
   ) {
     return
@@ -60,10 +97,42 @@ export function recordHostRepoCatalogAnswer(
     const snapshot = hostRepoCatalogSnapshotFromRepoList(response.result)
     if (snapshot) {
       const same = JSON.stringify(saved?.repos) === JSON.stringify(snapshot.repos)
+      const reposAnswered = stamp(saved?.reposAnswered, same)
+      const pending = takePendingProjectGroups(store, environment.id)
+      const adoptedPendingGroups =
+        !saved?.projectGroups &&
+        pending &&
+        pending.projectGroupsAnswered.runtimeId === reposAnswered.runtimeId &&
+        pending.projectGroupsAnswered.distroId === reposAnswered.distroId
+          ? pending
+          : null
       store.setHostRepoCatalogSnapshot(environment.id, {
         ...saved,
         ...snapshot,
-        reposAnswered: stamp(saved?.reposAnswered, same)
+        reposAnswered,
+        ...adoptedPendingGroups
+      })
+    }
+    return
+  }
+  if (method === 'projectGroup.list') {
+    // Kept beside the projects only: a group answer alone must not seed an empty project list.
+    const projectGroups = hostProjectGroupsFromList(response.result)
+    if (!projectGroups) {
+      return
+    }
+    if (saved) {
+      takePendingProjectGroups(store, environment.id)
+      const same = JSON.stringify(saved.projectGroups) === JSON.stringify(projectGroups)
+      store.setHostRepoCatalogSnapshot(environment.id, {
+        ...saved,
+        projectGroups,
+        projectGroupsAnswered: stamp(saved.projectGroupsAnswered, same)
+      })
+    } else {
+      setPendingProjectGroups(store, environment.id, {
+        projectGroups,
+        projectGroupsAnswered: stamp(undefined, false)
       })
     }
     return
@@ -99,9 +168,15 @@ export function listHostRepoCatalogSeeds(
 ): Record<string, HostRepoCatalogSeed> {
   return readSavedHostCatalogs(store, savedEnvironments, (saved, environment) => {
     const seed = hostRepoCatalogSnapshotFromRepoList(saved)
-    return seed && !isWslHostRuntimeEnvironment(environment)
-      ? { ...seed, openWorkspacesOnly: true }
-      : seed
+    if (!seed) {
+      return null
+    }
+    const projectGroups = hostProjectGroupsFromList(saved)
+    return {
+      ...seed,
+      ...(projectGroups ? { projectGroups } : {}),
+      ...(!isWslHostRuntimeEnvironment(environment) ? { openWorkspacesOnly: true as const } : {})
+    }
   })
 }
 
@@ -143,12 +218,35 @@ export function forgetOtherDistrosHostRepoCatalog(
   environmentId: string,
   distroId: string
 ): void {
+  const pendingByHost = pendingProjectGroupsByStore.get(store)
+  const pending = pendingByHost?.get(environmentId)
+  if (pending && pending.projectGroupsAnswered.distroId !== distroId) {
+    pendingByHost?.delete(environmentId)
+  }
   const snapshot = savedHostRepoCatalogSnapshot(store.getHostRepoCatalogSnapshots()[environmentId])
   // An unstamped list (an older build's) proves nothing. Folder workspaces never stay without projects.
   if (snapshot?.reposAnswered?.distroId !== distroId) {
     store.setHostRepoCatalogSnapshot(environmentId, null)
-  } else if (snapshot.folderWorkspacesAnswered?.distroId !== distroId) {
-    const { repos, reposAnswered } = snapshot
-    store.setHostRepoCatalogSnapshot(environmentId, { repos, reposAnswered })
+  } else {
+    const keepGroups = snapshot.projectGroupsAnswered?.distroId === distroId
+    const keepFolders = snapshot.folderWorkspacesAnswered?.distroId === distroId
+    if (!keepGroups || !keepFolders) {
+      store.setHostRepoCatalogSnapshot(environmentId, {
+        repos: snapshot.repos,
+        reposAnswered: snapshot.reposAnswered,
+        ...(keepGroups && snapshot.projectGroups
+          ? {
+              projectGroups: snapshot.projectGroups,
+              projectGroupsAnswered: snapshot.projectGroupsAnswered
+            }
+          : {}),
+        ...(keepFolders && snapshot.folderWorkspaces
+          ? {
+              folderWorkspaces: snapshot.folderWorkspaces,
+              folderWorkspacesAnswered: snapshot.folderWorkspacesAnswered
+            }
+          : {})
+      })
+    }
   }
 }

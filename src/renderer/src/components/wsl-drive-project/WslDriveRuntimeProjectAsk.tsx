@@ -61,7 +61,7 @@ export function WslDriveRuntimeProjectAsk({
   // An open review keeps the sidebar slot, so a newly eligible card can't unmount it mid-decision.
   useHoldWslSidebarAsk('wsl-drive-runtime', step.kind !== 'ask')
   const hostId = useWslHostIdForDistro(ask.distro)
-  const { projectId, displayName: name, cloneUrl, hasWslFolder, otherDistro } = ask
+  const { projectId, displayName: name, cloneUrl, hasWslFolder, otherDistro, runsWindowsGit } = ask
   const repoIds = useAppStoreKey(
     'projects',
     (projects) => projects.find((project) => project.id === projectId)?.sourceRepoIds
@@ -168,18 +168,12 @@ export function WslDriveRuntimeProjectAsk({
       <p className="font-semibold">
         {t('wslDriveRuntimeAsk.project.title', 'Run {{name}} on Windows', { name })}
       </p>
-      <p className="text-muted-foreground">
-        {t(
-          'wslDriveRuntimeAsk.project.why',
-          '{{name}} is on a Windows drive but runs in {{distro}}. Orca is ending support for that, so run it on Windows instead (recommended). Agents may need you to sign in again on Windows.',
-          { name, distro }
-        )}
-      </p>
       <WslDriveRuntimeAskNotes
         name={name}
         distro={distro}
         otherDistro={otherDistro}
         hasWslFolder={hasWslFolder}
+        runsWindowsGit={runsWindowsGit}
         cloneOffer={preview === null ? (hostId ? 'now' : 'later') : null}
       />
       {preview?.blockers.some(wslDriveProjectBlockerRepairable) ? (

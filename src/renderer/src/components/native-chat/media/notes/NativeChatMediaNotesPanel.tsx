@@ -2,35 +2,26 @@ import { useEffect, useRef } from 'react'
 import { ChevronDown, PanelRightClose, X } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
-import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-
-/** The panel's error line, focused when a hand-off fails. */
-export const NATIVE_CHAT_NOTES_ERROR_ID = 'native-chat-notes-error'
-import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
-import { notesCloseHint, notesStatusText } from './native-chat-notes-reasons'
+import { notesCloseHint } from './native-chat-notes-reasons'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   formatNativeChatNoteTime,
-  NATIVE_CHAT_NOTE_TEXT_MAX,
   type NativeChatMediaNote,
   type NativeChatNoteTimeDigits
 } from './native-chat-media-notes'
 import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 
-/** The note editor shows its length from here on. */
-const NOTE_TEXT_WARN = NATIVE_CHAT_NOTE_TEXT_MAX - 200
-
-/** The notes list and its editor, in the white card the viewer floats at the right (a bottom sheet when narrow). */
+/** The notes list, in the white card the viewer floats at the right (a bottom sheet when narrow). */
 export function NativeChatMediaNotesPanel({
   editor,
   timeDigits,
   narrow,
   videoContext,
   compact = false,
-  keepRemovalNotice = false,
   placementReason,
   onHide,
+  onOpenNote,
   onEditorClosed
 }: {
   editor: NativeChatNotesEditor
@@ -40,20 +31,18 @@ export function NativeChatMediaNotesPanel({
   videoContext?: 'chat' | 'tab'
   /** Slimmer, beside a video in a mid-width window. */
   compact?: boolean
-  keepRemovalNotice?: boolean
   placementReason?: string
   onHide: () => void
-  /** Focus goes back to the media once the editor closes. */
+  /** Closes the list and opens the note beside its number. */
+  onOpenNote: (id: string) => void
+  /** Focus goes back to the media once Clear is answered. */
   onEditorClosed: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { notes, pending, editing, status, removedCount: count } = editor
-  const showUndo = editor.canApplyRemovalUndo && (keepRemovalNotice || status?.kind === 'removed')
+  const { notes, pending, status } = editor
   const HideIcon = videoContext === 'tab' ? (narrow ? ChevronDown : PanelRightClose) : X
-  // A failed Close says how to recover even when the only note is still being typed.
-  const recovering = status?.kind === 'error' && Boolean(status.copy)
   const closeHint =
-    (notes.length || recovering) && videoContext !== 'tab'
+    (notes.length || editor.hasUnadded) && videoContext !== 'tab'
       ? notesCloseHint(t, videoContext, status)
       : null
   const title = t('components.native-chat.notes.title', 'Notes')
@@ -110,74 +99,17 @@ export function NativeChatMediaNotesPanel({
             {t('components.native-chat.notes.emptyBox', 'Drag to box an area')}
           </p>
         ) : null}
-        {notes.map((note) =>
-          editing?.id === note.id ? (
-            <NoteEditor
-              key={note.id}
-              editor={editor}
-              note={note}
-              time={timeOf(note)}
-              onClosed={onEditorClosed}
-            />
-          ) : (
-            <NoteRow key={note.id} note={note} time={timeOf(note)} editor={editor} />
-          )
-        )}
-        {pending ? (
-          <NoteEditor
+        {notes.map((note) => (
+          <NoteRow
+            key={note.id}
+            note={note}
+            time={timeOf(note)}
             editor={editor}
-            note={pending}
-            showDiscard={Boolean(placementReason && notes.length === 0)}
-            time={timeOf(pending)}
-            onClosed={onEditorClosed}
+            onOpen={() => onOpenNote(note.id)}
           />
-        ) : null}
+        ))}
         {editor.confirmClear ? <ConfirmClear editor={editor} onCleared={onEditorClosed} /> : null}
       </div>
-      {(status && status.kind !== 'removed') || showUndo ? (
-        <div
-          // An error takes focus when it appears (a failed hand-off), so it is heard and seen.
-          role={status?.kind === 'error' ? 'alert' : 'status'}
-          id={status?.kind === 'error' ? NATIVE_CHAT_NOTES_ERROR_ID : undefined}
-          tabIndex={status?.kind === 'error' ? -1 : undefined}
-          className={cn(
-            // Focused by code so it is heard (role alert), and seen: the outline is drawn inside the
-            // line, rounded, so it stays within the card's rounded corners.
-            'flex shrink-0 flex-wrap items-center gap-2 border-t border-media-paper-border px-3.5 py-1.5 text-xs outline-none focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-media-note',
-            status?.kind === 'error' || status?.kind === 'frame-limit' ? 'text-destructive' : ''
-          )}
-        >
-          <span className="grow basis-40">
-            {notesStatusText(t, status, count, videoContext === 'tab')}
-          </span>
-          {showUndo ? (
-            <Button type="button" variant="media-paper-ghost" size="xs" onClick={editor.undo}>
-              {t('components.native-chat.notes.undo', 'Undo')}
-            </Button>
-          ) : null}
-          {status?.kind === 'error' && status.discard ? (
-            // Discard closes without these notes: the only way they are dropped, so Copy notes
-            // sits beside it. Both wait while Close is adding them again (still focusable). Short of
-            // 10rem for the reason they wrap below it, labels in line with its text (-ml-2: padding).
-            <span className="-ml-2 flex shrink-0 gap-1">
-              {status.copy ? (
-                <Button type="button" variant="media-paper-ghost" size="xs" onClick={status.copy}>
-                  {t('components.native-chat.notes.copyNotes', 'Copy notes')}
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                variant="media-paper-ghost"
-                size="xs"
-                aria-disabled={editor.locked || undefined}
-                onClick={status.discard}
-              >
-                {t('components.native-chat.notes.discard', 'Discard')}
-              </Button>
-            </span>
-          ) : null}
-        </div>
-      ) : null}
       {placementReason || closeHint || (hint && (pending || notes.length > 0)) ? (
         <p className="shrink-0 border-t border-media-paper-border px-3.5 py-2 text-xs text-media-paper-muted">
           {placementReason ? <span role="status">{placementReason}</span> : hint}
@@ -191,11 +123,13 @@ export function NativeChatMediaNotesPanel({
 function NoteRow({
   note,
   time,
-  editor
+  editor,
+  onOpen
 }: {
   note: NativeChatMediaNote
   time: string | null
   editor: NativeChatNotesEditor
+  onOpen: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -204,7 +138,7 @@ function NoteRow({
       <div className="min-w-0 flex-1">
         <button
           type="button"
-          onClick={() => editor.open(note.id)}
+          onClick={onOpen}
           aria-label={t('components.native-chat.notes.editNote', 'Edit note {{number}}: {{text}}', {
             number: note.number,
             text: note.text
@@ -238,114 +172,6 @@ function NoteNumber({ number }: { number: number }): React.JSX.Element {
     <span className="flex size-[18px] shrink-0 items-center justify-center rounded-full bg-media-note text-2xs font-semibold text-media-note-foreground">
       {number}
     </span>
-  )
-}
-
-function NoteEditor({
-  editor,
-  note,
-  time,
-  showDiscard,
-  onClosed
-}: {
-  editor: NativeChatNotesEditor
-  note: NativeChatMediaNote
-  time: string | null
-  showDiscard?: boolean
-  onClosed: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const adding = editor.pending?.id === note.id
-  const ref = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => {
-    const field = ref.current
-    if (field) {
-      field.focus({ preventScroll: true })
-      field.setSelectionRange(field.value.length, field.value.length)
-      field.closest('[data-note-editor]')?.scrollIntoView({ block: 'nearest' })
-    }
-  }, [note.id])
-  const canCommit = adding ? editor.draftText.trim() !== '' : editor.hasUnadded
-  const close = (): void => {
-    if (adding) {
-      editor.discardPending()
-    } else {
-      editor.keepDraft()
-    }
-    onClosed()
-  }
-  const { number } = note
-  const closeLabel = adding
-    ? t('components.native-chat.notes.discardNew', 'Discard note {{number}}', { number })
-    : t('components.native-chat.notes.closeEditor', 'Close editor')
-  const heading = adding
-    ? t('components.native-chat.notes.newNote', 'New note')
-    : t('components.native-chat.notes.noteNumber', 'Note {{number}}', { number })
-  return (
-    <div
-      data-note-editor=""
-      className="my-1.5 rounded-lg border border-media-paper-border bg-media-paper p-2 focus-within:border-media-note focus-within:ring-1 focus-within:ring-media-note"
-    >
-      <div className="mb-1 flex items-center gap-1.5 text-xs text-media-paper-muted">
-        <NoteNumber number={number} />
-        <span>{time ? `${heading} ${time}` : heading}</span>
-        <span className="flex-1" />
-        <Button
-          type="button"
-          onClick={close}
-          aria-label={closeLabel}
-          variant="media-paper-ghost"
-          size={showDiscard ? 'xs' : 'icon-xs'}
-        >
-          {showDiscard ? closeLabel : <X className="size-3" />}
-        </Button>
-      </div>
-      <textarea
-        ref={ref}
-        rows={2}
-        value={editor.draftText}
-        // While Close makes the marked image from the notes, they can't change; the note says so.
-        readOnly={editor.locked}
-        aria-label={heading}
-        placeholder={t('components.native-chat.notes.placeholder', 'Add a note')}
-        maxLength={NATIVE_CHAT_NOTE_TEXT_MAX}
-        onChange={(event) => editor.setDraftText(event.target.value)}
-        onKeyDown={(event) => {
-          if (isImeCompositionKeyDown(event)) {
-            return
-          }
-          if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
-            event.preventDefault()
-            if (canCommit && editor.commit()) {
-              onClosed()
-            }
-          }
-        }}
-        className="w-full resize-none bg-transparent text-sm text-media-paper-foreground outline-none placeholder:text-media-paper-muted"
-      />
-      <div className="flex items-center justify-end gap-2">
-        {/* Near the limit, how much room is left, so text that stops going in isn't a surprise. */}
-        {editor.draftText.length >= NOTE_TEXT_WARN ? (
-          <span className="text-xs text-media-paper-muted tabular-nums">
-            {editor.draftText.length} / {NATIVE_CHAT_NOTE_TEXT_MAX}
-          </span>
-        ) : null}
-        <Button
-          type="button"
-          variant="media-note"
-          size="xs"
-          disabled={!canCommit}
-          // Locked while Close makes the marked image: still focusable, so focus isn't dropped.
-          aria-disabled={editor.locked || undefined}
-          onClick={() => editor.commit() && onClosed()}
-        >
-          {adding
-            ? t('components.native-chat.notes.add', 'Add')
-            : t('components.native-chat.notes.save', 'Save')}
-          <ShortcutKeyCombo size="compact" keys={['↵']} onFill />
-        </Button>
-      </div>
-    </div>
   )
 }
 

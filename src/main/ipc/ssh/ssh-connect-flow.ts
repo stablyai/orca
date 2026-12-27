@@ -254,7 +254,7 @@ async function doConnect(
     return restoreKeptHostServer(targetId)
   }
   if (server.route === 'managed') {
-    if (server.fenceHeld) {
+    if (server.fenceHeld || server.updateInterrupted) {
       recheckWhenManagedFenceClears(target, server.environmentId)
     }
     // COMPAT(legacy-relay-bridge): panes an older relay still runs are known before the host is.
