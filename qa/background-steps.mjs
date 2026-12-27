@@ -1,6 +1,6 @@
-// background work in a distro that is stopped between two of its wsl.exe: fish history clean-up of a deleted workspace, command-line status in Settings. The login PATH read is slowed once by ~/.profile, so that the stop lands in it
+// background work in a distro that is stopped between two of its wsl.exe: fish history clean-up of a deleted workspace, command-line status in Settings. The stop comes from inside the app (trace-wsl.cjs), right when the first of the two has ended
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
@@ -11,21 +11,23 @@ const { log, js, sleep, step } = q, D = 'qarun', J = (x, n = 3000) => String(JSO
 const inside = (s, user = 'u', ms = 60000) => { const r = spawnSync('wsl.exe', ['-d', D, '-u', user, '--cd', '/', '--exec', 'bash', '-s'], { input: s + '\n', encoding: 'utf8', timeout: ms, windowsHide: true }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() }
 const G = (d, ...a) => q.sh('git', ['-c', 'safe.directory=*', '-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', '-C', d, ...a])
 const TRACE = join(q.out, 'trace-steps.jsonl'), ENV = { ORCA_WSL_MOVE_AUTO: '0', ORCA_QA_WSL_BRIDGE_OFFLINE: 'off', QA_PRELOAD: join(q.here, 'trace-wsl.cjs'), QA_TRACE: TRACE }
-const trace = (from) => existsSync(TRACE) ? readFileSync(TRACE, 'utf8').split('\n').filter(Boolean).map((x) => { try { return JSON.parse(x) } catch { return null } }).filter((x) => x && x.t >= from && x.k !== 'loaded' && /qarun/i.test(x.a)) : []
+const trace = (from) => existsSync(TRACE) ? readFileSync(TRACE, 'utf8').split('\n').filter(Boolean).map((x) => { try { return JSON.parse(x) } catch { return null } }).filter((x) => x && x.t >= from && !/^(loaded|stop)$/.test(x.k) && /qarun/i.test(x.a)) : []
 const who = (x) => x.s.split('\n').map((l) => l.trim().replace(/^at (async )?/, '').split(' (')[0]).filter((l) => l && !/^(new Promise|process|Promise|Array|Object\.<|[A-Z]:|file:)/.test(l)).slice(0, 14).join(' < ')
-const slowOnce = () => inside('touch ~/qa-slow; rm -f ~/qa-slowlog')
 const start = async (tag) => { await step('start app', () => q.startApp(tag, ENV)) }
-/** waits for the slow login PATH read of `wanted`, stops the distro in it, watches `ms`; Orca must start nothing after the stop was finished */
-async function stopIn(t, t0, wanted, ms) {
-  let hit = null; for (const e = Date.now() + 60000; Date.now() < e && !hit; await sleep(15)) hit = trace(t0).find((x) => /probeGuestEnvironment/.test(x.s) && wanted.test(x.s)); if (!hit) { log(`${t}: calls so far\n` + trace(t0).map((x) => `${iso(x.t)} ${x.k} ${x.a.slice(0, 200).replace(/\n/g, ' ')}\n   ${who(x)}`).join('\n')); verdict(t, null, 'the login PATH read was not seen, nothing to stop in'); return null }
-  await sleep(Math.max(0, hit.t + 1000 - Date.now())); const slow = inside('cat ~/qa-slowlog 2>/dev/null; date +%T.%N'), a = Date.now(), r = q.wsl('--terminate', D), z = Date.now(); log(`REPORT ${t}: login PATH read started ${iso(hit.t)}, terminate sent ${iso(a)}, done ${iso(z)} (${r}); slowed ${J(slow)}`)
+const ARM = TRACE + '.arm', arm = (stack, args) => writeFileSync(ARM, JSON.stringify({ distro: D, stack, args }))
+const stopSeen = (from) => existsSync(TRACE) ? readFileSync(TRACE, 'utf8').split('\n').filter((l) => l.includes('"k":"stop"')).map((l) => { try { return JSON.parse(l) } catch { return null } }).find((x) => x && x.t >= from) : null
+/** after `arm` and the action: waits for the stop between the two calls, watches `ms`; Orca must start nothing after it */
+async function stopIn(t, t0, ms) {
+  let hit = null; for (const e = Date.now() + 60000; Date.now() < e && !hit; await sleep(100)) hit = stopSeen(t0); rmSync(ARM, { force: true }); if (!hit) { log(`${t}: calls so far\n` + trace(t0).map((x) => `${iso(x.t)} ${x.k} ${x.a.slice(0, 200).replace(/\n/g, ' ')}\n   ${who(x)}`).join('\n')); verdict(t, null, 'the call to stop after was not seen'); return null }
+  const a = hit.t, z = hit.end; log(`REPORT ${t}: stopped ${iso(a)} to ${iso(z)} (${z - a} ms, exit ${hit.r}), ${hit.a.replace(/\n/g, ' ')}`); if (hit.r !== 0) { verdict(t, null, 'the stop failed'); return null }
   let ran = null, off = false; for (; Date.now() - z < ms; await sleep(300)) { const u = up(); if (!u) off = true; else if (off || Date.now() - z > 5000) ran ??= Date.now() - z }
   const all = trace(t0), late = all.filter((x) => x.t > z), mid = all.filter((x) => x.t >= a && x.t <= z); log(`${t}: every call since the action\n` + all.map((x) => `${iso(x.t)} (${x.t - z} ms after the stop) ${x.k} ${x.a.slice(0, 220).replace(/\n/g, ' ')}\n   ${who(x)}`).join('\n').slice(0, 14000)); for (const x of mid) log(`LIMIT ${t}: started ${x.t - a} ms after the terminate was sent, before it was done: ${who(x)}`)
   verdict(`${t}: Orca starts no wsl.exe after the stop was finished`, !late.length, late.map((x) => [x.t - z, x.k, x.a.slice(28, 120)])); verdict(`${t}: the distro stays stopped`, off ? (ran === null ? true : late.length ? false : null) : null, { ranAfterMs: ran, off, looked: ms }); return { off, ran } }
 const screen = () => js(`const e=[...document.querySelectorAll('.xterm')].find(e=>e.offsetParent);return e?e.innerText.replace(/\\u00a0/g,' ').split('\\n').map(x=>x.trimEnd()).filter(Boolean):null`)
 const enter = async () => { const W = await q.win(); for (const type of ['keyDown', 'keyUp']) await W.send('Input.dispatchKeyEvent', { type, ...(type === 'keyDown' ? { text: '\r', unmodifiedText: '\r' } : {}), key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); W.close() }
 const find = (d, re, o = []) => { let l = []; try { l = readdirSync(d, { withFileTypes: true }) } catch { return o } for (const e of l) { const f = join(d, e.name); if (e.isDirectory()) find(f, re, o); else if (re.test(f)) o.push(f) } return o }
-const profile = () => log('slow profile ' + inside(`cat >> ~/.profile <<'X'\nif [ -e ~/qa-slow ]; then rm -f ~/qa-slow; date +%T.%N >> ~/qa-slowlog; sleep 3.5; fi\nX\ntail -2 ~/.profile`))
+/** the login PATH read fails, so it is never kept from an earlier one and each user of it asks again */
+const noPath = (on) => log(`login PATH fails ${on}: ` + inside(`grep -q qa-nopath ~/.profile || sed -i '1i if [ -e ~/qa-nopath ]; then echo qa profile fails >&2; exit 3; fi' ~/.profile; ${on ? 'touch' : 'rm -f'} ~/qa-nopath; head -1 ~/.profile; ls ~/qa-nopath 2>&1`))
 const notes = (tag) => [join(q.tmp, `ud-${tag}`), join(q.tmp, `home-${tag}`)].flatMap((d) => find(d, /terminal-history-wsl.*meta\.json$/)).map((f) => [f, readFileSync(f, 'utf8').slice(0, 300)])
 /** app with a C: project (terminals in the distro, Git for Windows) and a worktree `side` that has a used WSL terminal */
 async function sideTerminal(tag) {
@@ -44,23 +46,23 @@ async function nofish() {
   verdict(`${t}: the pending folder is gone soon`, gone !== null && gone < 25000 && !left.length, { gone, left }); verdict(`${t}: no second try within 75 s`, !calls.some((x) => x.t - calls[0].t > 20000), calls.map((x) => x.t - t0)) }
 async function fish() {
   const tag = 'fish'; await q.killApp().catch(() => ''); use(q.root); q.hold(D); await sleep(3000)
-  log('fish ' + inside('export DEBIAN_FRONTEND=noninteractive; apt-get update -qq >/dev/null 2>&1; apt-get install -y -qq fish >/dev/null 2>&1; fish --version; chsh -s "$(command -v fish)" u; getent passwd u', 'root', 300000)); if (!/fish, version/.test(inside('fish --version'))) throw new Error('SETUP: no fish'); profile()
+  log('fish ' + inside('export DEBIAN_FRONTEND=noninteractive; apt-get update -qq >/dev/null 2>&1; apt-get install -y -qq fish >/dev/null 2>&1; fish --version; chsh -s "$(command -v fish)" u; getent passwd u', 'root', 300000)); if (!/fish, version/.test(inside('fish --version'))) throw new Error('SETUP: no fish'); noPath(false)
   const { l, id } = await sideTerminal(tag), files = () => inside('ls -l ~/.local/share/fish/*_history 2>&1'), metas = notes(tag); log(`REPORT fish: history in the distro ${J(files())}; notes ${J(metas)}`)
   const session = metas.map(([, x]) => /"fishSession":\s*"([^"]+)"/.exec(x)?.[1]).find(Boolean), F = `~/.local/share/fish/${session}_history`, there = () => inside(`test -e ${F} && echo THERE || echo GONE`); if (!session || there() !== 'THERE') { verdict('fish history', null, 'SETUP: no fish history file of this workspace'); return }
   // a fresh start, the project on the Windows side, so that the clean-up is the first to ask for the login PATH
-  await js(`await g().updateProject(A.p,{localWindowsRuntimePreference:{kind:'windows-host'}});g().setActiveWorktree(A.id);await zz(3000);return 1`, { p: l.project, id: id('app') }); await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); q.hold(D); await start(tag); await sleep(12000); if (!up()) q.hold(D); log(`before: runs ${up()}, file ${there()}`); log('slow ' + slowOnce())
+  await js(`await g().updateProject(A.p,{localWindowsRuntimePreference:{kind:'windows-host'}});g().setActiveWorktree(A.id);await zz(3000);return 1`, { p: l.project, id: id('app') }); await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); q.hold(D); noPath(true); await start(tag); await sleep(12000); if (!up()) q.hold(D); log(`before: runs ${up()}, file ${there()}`); await sleep(6000); arm('probeGuestEnvironment[^]*runCleanup', '.')
   const t0 = Date.now(), r = await remove(id('side')); log('delete ' + J(r))
-  const o = await stopIn('fish history', t0, /runCleanup|deleteWslFishHistoryFile/, 200000); log('deletion said ' + J(await js('return window.__del??null'))); if (!o) return
+  const o = await stopIn('fish history', t0, 100000); log('deletion said ' + J(await js('return window.__del??null'))); if (!o) return
   const kept = notes(tag).filter(([f]) => /pending-delete/.test(f)); log('notes ' + J(kept)); verdict('fish history: the note stays while the distro is stopped', o.ran === null ? kept.some(([, x]) => x.includes(session)) : null, kept.map(([f]) => f)); if (o.ran !== null) return
-  q.hold(D); const s0 = Date.now(); log(`the user starts the distro ${iso(s0)}: file ${there()}`); let gone = null; while (Date.now() - s0 < 240000) { if (there() === 'GONE' && !notes(tag).some(([, x]) => x.includes(session))) { gone = Date.now() - s0; break } await sleep(3000) }
+  q.hold(D); noPath(false); const s0 = Date.now(); log(`the user starts the distro ${iso(s0)}: file ${there()}`); let gone = null; while (Date.now() - s0 < 240000) { if (there() === 'GONE' && !notes(tag).some(([, x]) => x.includes(session))) { gone = Date.now() - s0; break } await sleep(3000) }
   verdict('fish history: after the user starts the distro the history file and the note are gone', gone !== null, { afterMs: gone, file: there(), notes: notes(tag), files: files() }) }
 async function status() {
   const tag = 'cli', CLI = join(q.root, 'out', 'cli', 'index.js'); use(q.root)
   // without the built command a development app shows no WSL command at all
   if (!existsSync(CLI)) log('build the command: ' + q.sh('cmd', ['/c', 'pnpm run build:cli'], 600000).slice(-600)); if (!existsSync(CLI)) throw new Error('SETUP: no built command')
-  q.hold(D); await sleep(3000); if (!/qa-slow/.test(inside('cat ~/.profile'))) profile(); log('default distro ' + q.wsl('--set-default', D) + ' ' + q.wsl('-l', '-v')); await start(tag); await step('settings', q.basics); await sleep(8000); if (!up()) q.hold(D); log('slow ' + slowOnce())
+  q.hold(D); await sleep(3000); log('default distro ' + q.wsl('--set-default', D) + ' ' + q.wsl('-l', '-v')); await start(tag); await step('settings', q.basics); await sleep(8000); if (!up()) q.hold(D); arm('resolveReadyWslCliState', 'printf %s')
   const row = () => js(`const s=document.querySelector('[role=switch][aria-label="WSL shell command"]');const r=s?.closest('[data-settings-row]');r?.scrollIntoView({block:'center'});return r?{text:r.innerText.replace(/\\s*\\n+\\s*/g,' | '),on:s.getAttribute('aria-checked'),off:s.disabled,toasts:[...document.querySelectorAll('[data-sonner-toast]')].map(e=>e.innerText.slice(0,300))}:null`).catch(String), t0 = Date.now(); await js(`g().openSettingsPage();g().openSettingsTarget({pane:'general',repoId:null});return 1`)
-  const o = await stopIn('command-line status', t0, /WslCli|resolveReadyWslCliState|wsl-cli/, 60000), v = await row(); await q.shot('cli-status-stopped'); log('row ' + J(v)); if (!o) return; verdict('command-line status: Settings says that the distro is not running', o.ran === null && v?.text ? /is not running/.test(v.text) : null, v)
+  const o = await stopIn('command-line status', t0, 60000), v = await row(); await q.shot('cli-status-stopped'); log('row ' + J(v)); if (!o) return; verdict('command-line status: Settings says that the distro is not running', o.ran === null && v?.text ? /is not running/.test(v.text) : null, v)
   if (o.ran !== null) return; log(`REPORT command-line status: the switch is ${v?.off ? 'disabled' : 'enabled'} while the distro is stopped`)
   const c0 = Date.now(), c = await q.click(q.rect(`document.querySelector('button[aria-label="Refresh WSL CLI status"]')`)).catch(String); let n = null, started = null; for (; Date.now() - c0 < 45000; await sleep(500)) { if (up()) started ??= Date.now() - c0; n = await row(); if (started !== null && n?.text && !/is not running/.test(n.text) && !n.off) break } await q.shot('cli-status-refreshed'); log(`Refresh ${J(c)}, row ${J(n)}`)
   verdict('command-line status: a click on Refresh starts the distro and reads the status', /Error/.test(String(c)) ? null : started !== null && !!n?.text && !/is not running/.test(n.text) && !n.off, { startedAfterMs: started, took: Date.now() - c0, row: n })
