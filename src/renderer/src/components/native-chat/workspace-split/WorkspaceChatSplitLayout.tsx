@@ -98,7 +98,7 @@ function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry 
               <TruncatedSidebarLabel text={workspaceName} tooltipSide="top" tooltipSideOffset={4} />
               <TruncatedSidebarLabel
                 text={hostName}
-                className="ml-auto text-muted-foreground"
+                className="ml-auto"
                 tooltipSide="top"
                 tooltipSideOffset={4}
               />
