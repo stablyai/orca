@@ -379,7 +379,8 @@ function BotActivityTab({
         {/* Asks lead Needs you in every item-read state: loading, failed or empty. */}
         <BotItemsSection
           bot={bot}
-          list={isHeld ? { ...list, loadMoreClosed: null } : list}
+          list={list}
+          held={isHeld}
           seenEventId={seenAtOpen}
           filter={filter}
           onFilter={setFilter}

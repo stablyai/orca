@@ -33,6 +33,7 @@ const NO_GROUPS: BotItemGroups = {
 export function BotItemsSection({
   bot,
   list,
+  held,
   seenEventId,
   filter,
   onFilter,
@@ -50,6 +51,8 @@ export function BotItemsSection({
 }: {
   bot: Bot
   list: BotItemsShownList
+  /** The previous person's list stays visible while the new one loads. Its read may be closed. */
+  held: boolean
   /** Null until the first read says where the seen mark was. */
   seenEventId: string | null
   filter: BotItemFilter
@@ -177,14 +180,14 @@ export function BotItemsSection({
         groups={groups}
         seenEventId={seenEventId ?? ''}
         closedTotal={list.closedTotal}
-        onMoreClosed={list.loadMoreClosed}
+        onMoreClosed={held ? null : list.loadMoreClosed}
         staleDays={staleDays}
         now={now}
         focusUid={focusUid}
         onOpen={openItem}
         asks={activeAsks}
         offline={offline}
-        activityUnavailable={!botRead.landed || botRead.refreshFailed}
+        activityUnavailable={held || !botRead.landed || botRead.refreshFailed}
         focusFallback={focusFallback}
         scroller={scroller}
         personMark={personMark}
