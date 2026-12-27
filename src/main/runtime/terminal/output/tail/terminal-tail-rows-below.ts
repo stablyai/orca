@@ -1,4 +1,4 @@
-import { terminalDisplayWidth } from '../../../../../shared/terminal/display-width/terminal-display-width'
+import { terminalDisplayWidth } from '#shared/terminal/display-width/terminal-display-width'
 import { MAX_TAIL_CHARS } from './terminal-tail-limits'
 import { retainedRowSnapshot, type RetainedTerminalRow } from './terminal-tail-redraw-row'
 
