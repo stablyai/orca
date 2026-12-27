@@ -11,6 +11,8 @@ import { recoverInterruptedOrcadActivation } from './orcad-activation-recovery'
 import { serializeOrcadActivationTransaction } from './orcad-activation-transaction'
 import {
   createOrcadActivationTransaction,
+  withOrcadActivationIncumbentStopped,
+  withOrcadActivationSnapshot,
   withOrcadActivationStopRequest
 } from './orcad-activation-transaction-transitions'
 import { emptyOrcadActivationRecord, withActivatedVersion } from './orcad-activation-record'
@@ -25,6 +27,12 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (original) => ({
     if (transport.readFailure && command.includes('orcad_readiness_polls')) {
       transport.host?.commands.push(command)
       throw transport.readFailure
+    }
+    const recordWrite =
+      /printf %s '([\s\S]+)' > '[^']+' && \{ .+ mv -f '[^']+' '([^']+)'; \}$/u.exec(command)
+    if (recordWrite?.[1] && recordWrite[2]) {
+      transport.host?.write(recordWrite[2], recordWrite[1])
+      return ''
     }
     return transport.host?.exec(command)
   }
@@ -107,4 +115,82 @@ it('retains the update journal while a claimed chat-preserving stop can still ta
   expect(host.journal).toContain('stop-requested')
   expect(host.journal).toContain(transaction.transactionId)
   expect(host.activeVersion()).toBe(OLD)
+})
+
+const HUNG = '0.2.0+bb01bb01bb01'
+const fallback = {
+  schemaVersion: 1,
+  pairs: [{ bun: HUNG, node: '0.2.0+cc01cc01cc01', bunRuntime: '1.5.0' }],
+  crashes: [],
+  failed: null
+}
+
+/** The app died after starting HUNG, with OLD already stopped. */
+function interruptedStart(launchedAgo = 999): FakeOrcadHost {
+  const host = FakeOrcadHost.deployedOld()
+  const at = new Date(START - launchedAgo * 1000)
+  const transaction = createOrcadActivationTransaction({
+    transactionId: '8410e076-1e4d-4010-ac88-a366563df21d',
+    candidateVersion: HUNG,
+    appVersion: '1.4.0',
+    recordBefore: withActivatedVersion(emptyOrcadActivationRecord(), OLD, null, new Date(0)),
+    snapshotDirName: 'pre-0.2.0+bb01-1000',
+    now: at
+  })
+  host.alive.clear()
+  host.alive.add(HUNG)
+  host.pidFiles.add(HUNG)
+  host.hung.add(HUNG)
+  host.snapshots.set('pre-0.2.0+bb01-1000', host.data)
+  host.fence = true
+  host.journal = serializeOrcadActivationTransaction(
+    withOrcadActivationSnapshot(
+      withOrcadActivationIncumbentStopped(transaction, at),
+      'captured',
+      at
+    )
+  )
+  transport.host = host
+  return host
+}
+
+it.each([
+  { age: 400, observed: 45_000 },
+  { age: 100, observed: 95_000 },
+  // The host's clock was set forward.
+  { age: 400, launchedAgo: 100, observed: 95_000 },
+  { age: null, observed: 180_000 }
+])(
+  'ends a hung start of age $age on the old server after its wait',
+  async ({ age, launchedAgo, observed }) => {
+    const host = interruptedStart(launchedAgo)
+    host.processAge = age
+    host.runtimeFallback = JSON.stringify(fallback)
+    expect(await recoverInterruptedOrcadActivation(slot)).toMatchObject({
+      outcome: 'recovered',
+      resolution: 'restored-incumbent',
+      activeVersion: OLD
+    })
+    expect(now - START).toBe(observed)
+    expect([...host.alive]).toEqual([OLD])
+    expect(JSON.parse(host.runtimeFallback ?? '')).toMatchObject({ failed: { bun: HUNG } })
+    expect(host.fence).toBe(false)
+  }
+)
+
+it('keeps a slow start that becomes ready during the wait', async () => {
+  const host = interruptedStart()
+  host.processAge = 100
+  const ready = slot.sleep
+  const recovered = await recoverInterruptedOrcadActivation({
+    ...slot,
+    sleep: async (ms) => {
+      await ready(ms)
+      if (now - START >= 60_000) {
+        host.hung.clear()
+      }
+    }
+  })
+  expect(recovered).toMatchObject({ resolution: 'committed', activeVersion: HUNG })
+  expect([...host.alive]).toEqual([HUNG])
 })

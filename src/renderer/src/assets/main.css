@@ -3019,7 +3019,7 @@ html.native-shell body > .status-bar-change-notice-card {
   line-height: 24px;
   white-space: nowrap;
   overflow: hidden;
-  cursor: pointer;
+  cursor: default;
 }
 
 /* Why: when the app name sits inside the worktree sidebar header, it should
