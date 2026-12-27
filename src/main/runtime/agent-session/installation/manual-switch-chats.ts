@@ -13,7 +13,7 @@ import { moving } from '../../../native-chat/agent-session-wire/host/structured-
 import { hostCanStartRecord } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
 import { chatMoveAssignment } from '../../orchestration/workers/turn-stops/chat-worker-move'
 import { isOwnerFiled } from '../../terminal/records/pty-audience'
-import { pendingAccountMove, provenAccountId } from '../records/agent-session-account-move'
+import { chatAccountId } from '../records/agent-session-account-move'
 import { selectedAccountRoom } from './switch-target-hold'
 import { chatMoveFailure } from './manual-switch-progress'
 import type { Batch, Pick } from './manual-switch-selection'
@@ -37,10 +37,10 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
   const owner = (id: string) => chatMoveAssignment(runtime.parts.orchestration.openedDb, id)
   const keyFor = (id: string) => {
     const record = store.getRecord(id)
-    const source = record && provenAccountId(record)
+    const from = record && chatAccountId(record)
     if (
       !record ||
-      source === undefined ||
+      from === undefined ||
       record.provider !== provider ||
       record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
       record.location.wslDistro !== null ||
@@ -52,8 +52,6 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     ) {
       return
     }
-    const pending = pendingAccountMove(record)
-    const from = pending && pick.hasAccount(pending.accountId) ? pending.accountId : source
     if (from === accountId) {
       return
     }
