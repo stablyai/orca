@@ -6,6 +6,7 @@ import type {
 import {
   assertWslDistroMayStart,
   isQuietConnectFailure,
+  WslDistroStoppedInSetUpError,
   WslOrcadConnectionSupersededError,
   WslOrcadLaunchDeferredError,
   joinUnlessRefused,
@@ -108,6 +109,11 @@ export class WslOrcadConnectionManager {
         throw new WslOrcadConnectionSupersededError(name)
       }
       const error = options.setAsideLeftovers ? toSetAsideRefusal(failure, name) : failure
+      if (error instanceof WslDistroStoppedInSetUpError) {
+        // It showed "Connecting", so it says how that ended; the row then offers Start.
+        const status = { state: 'distro-stopped', terminals: 'exited', recovering: false } as const
+        this.dependencies.onChange?.(name, this.get(name), status)
+      }
       // Liveness owns reconnect status; superseded and no-boot-refused connects publish nothing.
       if (!options.status && !isQuietConnectFailure(error)) {
         this.dependencies.onChange?.(name, this.get(name), wslConnectFailureStatus(error))
@@ -326,6 +332,8 @@ export class WslOrcadConnectionManager {
         await forward.close()
         throw error
       }
+    } catch (error) {
+      throw spawns.explain ? await spawns.explain(error) : error
     } finally {
       spawns.dispose()
     }

@@ -1,4 +1,5 @@
 // Which wsl.exe exits count as a possible terminate, and how the running read after one answers.
+import { spawn as spawnChild } from 'node:child_process'
 import { once } from 'node:events'
 import { connect } from 'node:net'
 import { Duplex, PassThrough } from 'node:stream'
@@ -62,9 +63,12 @@ import {
 } from './wsl-orcad-background-stop-fences'
 import { openWslConnectStopFence, wslConnectDeploySpawns } from './wsl-orcad-connect-stop-fence'
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
+import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
+import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
 import {
   WslDistroConfirmedStoppedError,
   WslDistroNotRunningError,
+  WslDistroStoppedInSetUpError,
   WslDistroUnverifiableConnectError
 } from './wsl-orcad-connection-errors'
 
@@ -325,4 +329,62 @@ describe("a terminate-killed dial through the listener's teardown", () => {
       await forward.close()
     }
   })
+})
+
+// Any wsl.exe after a terminate would start the distro the user just stopped.
+it('ends a clicked set-up at the first stop after its distro ran, clean-up included', async () => {
+  reset([])
+  const distro = 'SetUpDistro'
+  let started = 0
+  const transport = createWslOrcadHostTransport({
+    target: { kind: 'wsl', id: `wsl:${distro}`, distro, label: distro },
+    spawn: () => {
+      started += 1
+      return spawnChild(process.execPath, ['-e', ''], { stdio: 'pipe' })
+    },
+    user: null,
+    commandLoops: false
+  })
+  const holder: WslDistroHolder = {
+    ensureHeld: async (_distro, options) => {
+      await options?.requireRunning?.()
+      return {
+        outcome: 'unverifiable',
+        record: { version: 1, distro, pid: 1, startedAtMs: 0, creationTimeMs: null }
+      }
+    },
+    adoptHolders: async () => [],
+    release: async () => 'exited',
+    releaseAll: async () => [],
+    holderState: async () => 'unverifiable'
+  }
+  const spawns = wslConnectDeploySpawns(distro, transport, { holder }, { endOnStop: true })
+  const run = () => execCommand(transport, 'true')
+  try {
+    // A cold start: no list names it yet.
+    reads.fresh = 'stopped'
+    await run()
+    reads.fresh = 'running'
+    await spawns.options.holder!.ensureHeld(distro)
+    noteWslDistroMayHaveStopped('OtherDistro', { seen: true })
+    await run()
+    reads.fresh = 'unverifiable'
+    await run()
+    expect(started).toBe(3)
+
+    // Terminated: its holder exits first, while WSL still lists the distro.
+    reads.fresh = 'running'
+    reads.states = ['running', 'stopped']
+    noteWslDistroMayHaveStopped(distro)
+    await expect(run()).rejects.toBeInstanceOf(WslDistroStoppedInSetUpError)
+    // Started again elsewhere: the set-up has still ended.
+    await expect(run()).rejects.toBeInstanceOf(WslDistroStoppedInSetUpError)
+    expect(started).toBe(3)
+    expect(await spawns.explain!(new Error('download failed'))).toBeInstanceOf(
+      WslDistroStoppedInSetUpError
+    )
+  } finally {
+    spawns.dispose()
+    transport.dispose()
+  }
 })
