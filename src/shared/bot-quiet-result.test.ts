@@ -154,6 +154,7 @@ it('holds back only the reply still being written, while it may be exactly the m
   expect([leftOut(['NO_REPLY'], true, true), leftOut(['NO'], true, true)]).toEqual([[0], []])
   // A real reply shows once its words or its turn's end rule the marker out.
   expect([leftOut(['NO, one is open.']), leftOut(['NO'], false)]).toEqual([[], []])
+  expect(leftOut(['```\nNO_REPLY'])).toEqual([])
 })
 
 it('keeps NO_REPLY inside unclosed code blocks and inline code while streaming', () => {

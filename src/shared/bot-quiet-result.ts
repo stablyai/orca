@@ -284,7 +284,7 @@ const MARKER_DRESSING = /^[`*_]*/
 /** A possible whole marker while it is still arriving. */
 function isGrowingMarker(words: string): boolean {
   const bare = words.replace(MARKER_DRESSING, '')
-  return bare.length > 0 && (BOT_QUIET_MARKER.startsWith(bare) || isQuietBotResult(bare))
+  return bare.length > 0 && (BOT_QUIET_MARKER.startsWith(bare) || isQuietBotResult(words))
 }
 
 /** Whether a whole reply still arriving may yet end as only the marker. */
