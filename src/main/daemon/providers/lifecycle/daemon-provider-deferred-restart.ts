@@ -16,8 +16,7 @@ import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { recoverRetiredMacDaemonOwner } from '../../executable-host/macos/macos-retired-daemon-recovery'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import * as probes from '../../launch/daemon-cleanup-probes'
-import { DaemonProtocolError } from '../../protocol/daemon-errors'
-import { DaemonHelloTimeoutError } from '../../transport/client/daemon-client-hello-handshake'
+import { readDaemonConnectionErrorCode } from '../../protocol/daemon-connection-error'
 import * as procInspect from '../../endpoint/identity/daemon-process-inspection'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import * as lazyRelay from '../../provider-relay/lazy-relay-daemon-host'
@@ -83,11 +82,12 @@ export async function verifyRestartRelay(
     await assertDaemonEndpointOwner(lazyRelay.relayRuntimeDirFor(runtimeDir), confirmed, false)
     return true
   } catch (error) {
+    const code = readDaemonConnectionErrorCode(error)
     if (
-      error instanceof DaemonHelloTimeoutError ||
+      code === 'hello_timeout' ||
+      code === 'connect_timeout' ||
       probes.isIdleCleanupDisconnectError(error) ||
-      hasErrorCode(error, 'ETIMEDOUT') ||
-      (error instanceof DaemonProtocolError && error.message === 'Connection timed out')
+      hasErrorCode(error, 'ETIMEDOUT')
     ) {
       const current = currentRestartRelay()
       if (current && !sameEndpointIdentity(confirmed, current.identity)) {
@@ -110,7 +110,10 @@ export async function verifyRestartPrimary(
   try {
     await assertDaemonEndpointOwner(runtimeDir, owner, endpointMayBeGone, onLiveOwnerObserved)
   } catch (error) {
-    if (!(error instanceof DaemonHelloTimeoutError) || ownedLaunchNonce !== owner.launchNonce) {
+    if (
+      readDaemonConnectionErrorCode(error) !== 'hello_timeout' ||
+      ownedLaunchNonce !== owner.launchNonce
+    ) {
       throw error
     }
     const record = await probes.readPidRecord(getDaemonPidPath(runtimeDir))
