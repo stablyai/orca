@@ -12,12 +12,16 @@ import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
 import { createTelegramPairingClient } from './telegram-pairing-client'
+import { applyInitialTelegramText } from './telegram-initial-text'
 import {
   clearActiveTelegramPairings,
   pollTelegramPairing,
   startTelegramPairing
 } from './telegram-setup-service'
 import { TelegramStateStore } from './telegram-state-store'
+
+// Runs the real code; only lets a test await the background step.
+vi.mock('./telegram-initial-text', { spy: true })
 
 const FIXED_NOW_MS = 1_700_000_000_000
 const FIXED_NOW_SEC = Math.floor(FIXED_NOW_MS / 1000)
@@ -374,13 +378,14 @@ describe('Telegram connector offline E2E', () => {
       return calls
     }
 
+    const textStep = () => vi.mocked(applyInitialTelegramText).mock.results.at(-1)?.value
+
     await pair({ description: 'Ask Maya’s Scout.' })
-    await vi.waitFor(() =>
-      expect(fake.profileText(SCOUT_TOKEN)).toEqual({
-        description: 'Ask Maya’s Scout.',
-        short_description: 'An Orca bot'
-      })
-    )
+    await textStep()
+    expect(fake.profileText(SCOUT_TOKEN)).toEqual({
+      description: 'Ask Maya’s Scout.',
+      short_description: 'An Orca bot'
+    })
 
     // The same Telegram bot again: its owner may have cleared the text on purpose.
     const again = await pair({})
@@ -395,12 +400,11 @@ describe('Telegram connector offline E2E', () => {
 
     await host.detachBot('800101')
     await pair({ short_description: 'Maya’s helper' })
-    await vi.waitFor(() =>
-      expect(fake.profileText(SCOUT_TOKEN)).toEqual({
-        description: 'An Orca bot. It works on its owner’s computer and answers here.',
-        short_description: 'Maya’s helper'
-      })
-    )
+    await textStep()
+    expect(fake.profileText(SCOUT_TOKEN)).toEqual({
+      description: 'An Orca bot. It works on its owner’s computer and answers here.',
+      short_description: 'Maya’s helper'
+    })
   })
 
   it('retries an update whose handling failed instead of ignoring it as already seen', async () => {
