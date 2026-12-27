@@ -73,6 +73,8 @@ export type SidebarRowPlanInputs = {
   worktrees: Worktree[]
   /** Host identities of the Done lane's rows, when it is ordered apart from `worktrees`. */
   doneLaneOrder?: readonly string[]
+  /** Status lanes without workspaces are omitted unless set. */
+  showEmptyStatuses?: boolean
   repoMap: Map<string, Repo>
   /** Every host's registration of every project (repo.list); repoMap keeps one per id. */
   repos: readonly Repo[]
@@ -176,6 +178,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         groupBy,
         sortBy,
         doneLaneOrder: inputs.doneLaneOrder,
+        showEmptyStatuses: inputs.showEmptyStatuses,
         pinned,
         natural,
         displayRootByIdentity,

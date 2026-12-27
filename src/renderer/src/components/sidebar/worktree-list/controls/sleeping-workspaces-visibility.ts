@@ -65,6 +65,9 @@ export function setShowSleepingWorkspacesKeepingActiveRow(show: boolean): void {
 export function clearSidebarFiltersKeepingActiveRow(): void {
   keepActiveRowInView(true, () => {
     const state = useAppStore.getState()
+    if (state.settings?.showEmptyWorkspaceStatuses) {
+      void state.updateSettings({ showEmptyWorkspaceStatuses: false })
+    }
     clearSidebarFilters(selectSidebarFilterState(state), state, {
       ignoreProjectAndHost: isSecondaryAppWindow(),
       ignorePoppedOut: !canHidePoppedOut()

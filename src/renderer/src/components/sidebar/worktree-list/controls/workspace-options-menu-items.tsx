@@ -17,6 +17,7 @@ import {
 import { OptionChoiceSubmenu } from './OptionChoiceSubmenu'
 import SidebarRepositoryFilterSection from './SidebarRepositoryFilterSection'
 import {
+  HideEmptyStatusesFilterRow,
   HidePoppedOutWorkspacesFilterRow,
   WorkspaceFilterOptionRow
 } from './workspace-filter-option-row'
@@ -294,6 +295,7 @@ export function WorkspaceOptionsMenuItems({
           {/* Desktop-only filters stay out of the shared mobile/desktop option list. */}
           {section === 'filters' && (
             <>
+              <HideEmptyStatusesFilterRow />
               <HidePoppedOutWorkspacesFilterRow />
               <HideBotCreatedFilterRow />
             </>

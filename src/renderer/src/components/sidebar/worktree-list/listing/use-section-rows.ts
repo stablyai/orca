@@ -137,6 +137,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   const prCacheForPlan = args.groupBy === 'pr-status' ? args.prCache : null
   const workspaceStatusesForPlan =
     args.groupBy === 'workspace-status' ? args.workspaceStatuses : EMPTY_WORKSPACE_STATUSES
+  const showEmptyStatuses = args.settings?.showEmptyWorkspaceStatuses === true
   const rowPlan = useMemo(
     () =>
       planSidebarRows({
@@ -144,6 +145,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         sortBy: args.sortBy,
         worktrees,
         doneLaneOrder: args.doneLaneOrder,
+        showEmptyStatuses,
         repoMap,
         repos,
         repoOfWorktree,
@@ -177,6 +179,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       args.sortBy,
       worktrees,
       args.doneLaneOrder,
+      showEmptyStatuses,
       repos,
       repoMap,
       repoOfWorktree,
