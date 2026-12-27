@@ -16,6 +16,11 @@ import { describeWslUncAccessDenied } from '../../wsl/filesystem/wsl-unc-access-
 import { createLocalProjectRecord } from '../../workspaces/catalog/local-project-record'
 import { hasGitMarker } from '../../runtime/files/server-browse/browse-git-repo-marker'
 import { reopenProjectAsFolder } from '../../workspaces/catalog/reopen-project-as-folder'
+import { errorMessage } from '#shared/errors/error-message'
+import {
+  admitProjectFolder,
+  type ProjectFolderAdmission
+} from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { withoutWin32Namespace } from '../../filesystem/win32-namespaced-project-path'
 
 export async function addLocalRepoFromPath(
@@ -25,8 +30,17 @@ export async function addLocalRepoFromPath(
   displayName?: string,
   options?: { preserveExistingKind?: boolean; keepFolderKind?: boolean }
 ): Promise<{ repo: Repo; alreadyExisted: boolean } | { error: string }> {
-  const path = withoutWin32Namespace(requestedPath)
   const repoKind = kind === 'folder' ? 'folder' : 'git'
+  let admitted: ProjectFolderAdmission
+  try {
+    admitted = await admitProjectFolder(store, withoutWin32Namespace(requestedPath))
+  } catch (error) {
+    return { error: errorMessage(error) }
+  }
+  if (admitted.saved) {
+    return { repo: admitted.saved, alreadyExisted: true }
+  }
+  const path = admitted.folder
   if (repoKind === 'git') {
     await awaitWindowsHostGitEnvironmentReady({ cwd: path })
   }
@@ -70,10 +84,9 @@ export async function addLocalRepoFromPath(
       return { repo: existingAfterRootResolve, alreadyExisted: true }
     }
   }
-  const existingAtRealPath = await findProjectAtSameRealPath(
-    store.getRepos().filter(isRepoOnCatalogHost),
-    resolvedPath
-  )
+  const existingAtRealPath =
+    admitted.savedThroughWsl(resolvedPath) ??
+    (await findProjectAtSameRealPath(store.getRepos().filter(isRepoOnCatalogHost), resolvedPath))
   if (existingAtRealPath) {
     return reuse(existingAtRealPath)
   }
