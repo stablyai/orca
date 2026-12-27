@@ -48,6 +48,38 @@ type LinearIssueTextEditorProps = {
   sourceContext?: TaskSourceContext | null
 }
 
+function useSaveTextOnClose(
+  fields: 'all' | LinearIssueTextField,
+  draftKey: string,
+  saveField: (field: LinearIssueTextField) => Promise<void>
+) {
+  const inFlightSaves = useRef(new Set<Promise<void>>())
+  const trackSave = useCallback((save: Promise<void>): Promise<void> => {
+    inFlightSaves.current.add(save)
+    return save.finally(() => inFlightSaves.current.delete(save))
+  }, [])
+  // The description's editor blurs when removed; a removed title field does not.
+  const titleFocused = useRef(false)
+  useSaveOnClose(() => {
+    if (titleFocused.current) {
+      void saveField('title')
+    }
+  })
+  useSaveBeforeWindowClose(draftKey, async () => {
+    if (fields !== 'description') {
+      void trackSave(saveField('title'))
+    }
+    if (fields !== 'title') {
+      void trackSave(saveField('description'))
+    }
+    await Promise.all(inFlightSaves.current)
+  })
+  const setTitleFocused = useCallback((focused: boolean): void => {
+    titleFocused.current = focused
+  }, [])
+  return { setTitleFocused, trackSave }
+}
+
 export function LinearIssueTextEditor({
   issue,
   density = 'page',
@@ -165,27 +197,11 @@ export function LinearIssueTextEditor({
     ]
   )
 
-  const inFlightSaves = useRef(new Set<Promise<void>>())
-  const trackSave = useCallback((save: Promise<void>): Promise<void> => {
-    inFlightSaves.current.add(save)
-    return save.finally(() => inFlightSaves.current.delete(save))
-  }, [])
-  // The description's editor blurs when removed; a removed title field does not.
-  const titleFocused = useRef(false)
-  useSaveOnClose(() => {
-    if (titleFocused.current) {
-      void saveField('title')
-    }
-  })
-  useSaveBeforeWindowClose(`${titleDraft}\0${descriptionDraft}`, async () => {
-    if (fields !== 'description') {
-      void trackSave(saveField('title'))
-    }
-    if (fields !== 'title') {
-      void trackSave(saveField('description'))
-    }
-    await Promise.all(inFlightSaves.current)
-  })
+  const { setTitleFocused, trackSave } = useSaveTextOnClose(
+    fields,
+    `${titleDraft}\0${descriptionDraft}`,
+    saveField
+  )
 
   const handleDescriptionKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -238,11 +254,9 @@ export function LinearIssueTextEditor({
             {...titleError.props}
             value={titleDraft}
             onChange={(event) => updateTitleDraft(event.target.value)}
-            onFocus={() => {
-              titleFocused.current = true
-            }}
+            onFocus={() => setTitleFocused(true)}
             onBlur={() => {
-              titleFocused.current = false
+              setTitleFocused(false)
               void trackSave(saveField('title'))
             }}
             onKeyDown={handleTitleKeyDown}
