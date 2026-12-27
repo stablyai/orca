@@ -1,5 +1,5 @@
 import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
-import { PLUGIN_WORKER_SHUTDOWN_GRACE_MS } from '../../../../shared/plugins/workers/plugin-host-protocol'
+import { PLUGIN_WORKER_SHUTDOWN_GRACE_MS } from '#shared/plugins/workers/plugin-host-protocol'
 
 export const PLUGIN_WORKER_PARENT_WATCHDOG_ENV = 'ORCA_PLUGIN_WORKER_PARENT_WATCHDOG'
 export const PLUGIN_WORKER_PARENT_WATCHDOG_FD = 4

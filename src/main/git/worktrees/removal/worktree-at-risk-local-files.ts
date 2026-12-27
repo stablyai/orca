@@ -9,6 +9,7 @@ import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { createAbortError } from '../../command-runner/process-capture/abort-error'
 import { openDirectory } from '../../../../shared/open-directory'
 import { withRepositoryGitCause } from '../../repository-git-cause'
+import { listAutostashedEdits } from './autostashed-edits'
 import { listHiddenTrackedEdits } from './hidden-tracked-edits'
 import { isRegenerableEntry, isRegenerablePath } from './regenerable-local-paths'
 import {
@@ -46,7 +47,7 @@ type ComparisonBudget = {
 
 /**
  * Ignored files `git worktree remove` would delete that the main checkout has no identical copy of,
- * plus tracked edits hidden from `git status`.
+ * plus tracked edits hidden from `git status` or set aside by a paused rebase or merge.
  * Regenerable output and symlinks are never at risk; the git listing and the file comparisons each get the deadline.
  */
 export async function readWorktreeAtRiskLocalFiles(args: {
@@ -62,7 +63,7 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   }
   const deadlineMs = args.deadlineMs ?? DEFAULT_DEADLINE_MS
   // Git's own timer starts after admission, so queueing behind other git work cannot cut the listing short.
-  const [listing, hiddenEdits] = await withRepositoryGitCause(
+  const [listing, hiddenEdits, autostash] = await withRepositoryGitCause(
     args.worktreePath,
     args.gitOptions ?? {},
     { family: 'status', reason: 'at-risk-files', cache: 'uncached' },
@@ -72,9 +73,16 @@ export async function readWorktreeAtRiskLocalFiles(args: {
         // Submodule removal passes null and refuses on any result; hidden edits only warn.
         args.mainCheckoutPath === null
           ? []
-          : listHiddenTrackedEdits(args.worktreePath, args.gitOptions, deadlineMs)
+          : listHiddenTrackedEdits(args.worktreePath, args.gitOptions, deadlineMs),
+        listAutostashedEdits(args.worktreePath, args.gitOptions, deadlineMs, MAX_LISTED_PATHS)
       ])
   )
+  // Autostashed edits are absent from disk, even when both checkouts have identical files.
+  const summarize = (paths: string[], complete: boolean) =>
+    summarizeAtRiskPaths(
+      autostash.paths.size ? [...new Set([...autostash.paths, ...paths])] : paths,
+      complete && autostash.complete
+    )
   const signal = abortSignalWithTimeout(parentSignal, deadlineMs)
   // File reads cannot all take a signal; racing the deadline keeps a stalled mount from hanging the scan.
   const deadline = new Promise<'unknown'>((resolve) => {
@@ -92,10 +100,10 @@ export async function readWorktreeAtRiskLocalFiles(args: {
       throw createAbortError()
     }
     // With a main checkout, only compared paths are at risk; the rest stay unverified.
-    return summarizeAtRiskPaths(args.mainCheckoutPath === null ? listing.paths : [], false)
+    return summarize(args.mainCheckoutPath === null ? listing.paths : [], false)
   }
   if (args.mainCheckoutPath === null) {
-    return summarizeAtRiskPaths(listedPaths, listing.complete)
+    return summarize(listedPaths, listing.complete)
   }
   const worktreeRealPath = await Promise.race([
     realpath(args.worktreePath).catch(() => args.worktreePath),
@@ -131,7 +139,7 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   if (parentSignal?.aborted) {
     throw createAbortError()
   }
-  return summarizeAtRiskPaths(atRiskPaths, listing.complete && !unverified)
+  return summarize(atRiskPaths, listing.complete && !unverified)
 }
 
 async function listIgnoredPaths(

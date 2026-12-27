@@ -10,7 +10,7 @@ import {
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
-import { printResult } from '../output/command-result-output'
+import { printBrowserResult } from './browser-result-output'
 import { withClientHostedPagesNote } from './browser-format'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -53,7 +53,7 @@ export const BROWSER_IDENTITY_HANDLERS: Record<string, CommandHandler> = {
   'browser identity get': async (context) => {
     await assertBrowserIdentitySupported(context)
     const result = await context.client.call('browser.identity.get')
-    printResult(result, context.json, (status) =>
+    printBrowserResult(result, context.json, (status) =>
       withClientHostedPagesNote(formatStatus(status), status)
     )
   },
@@ -71,7 +71,7 @@ export const BROWSER_IDENTITY_HANDLERS: Record<string, CommandHandler> = {
     }
     // A remote host's mode applies when that host's Orca restarts, not this machine's.
     const restart = context.client.isRemote ? 'restart Orca on that host' : 'restart Orca'
-    printResult(result, context.json, (value) =>
+    printBrowserResult(result, context.json, (value) =>
       withClientHostedPagesNote(
         value.identity.restartRequired
           ? `Browser identity set to ${value.identity.configuredMode}; ${restart} to apply it.`

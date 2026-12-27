@@ -1,8 +1,8 @@
-import { scopeHooksToRepoKind } from '../../../shared/folder-workspaces/folder-workspace-hooks'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationDispatchResult } from '../../../shared/automations/history/automation-run'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { getSetupTrustContent } from '../../../shared/workspace-setup/hooks/orca-hook-setup-config'
+import { scopeHooksToRepoKind } from '#shared/folder-workspaces/folder-workspace-hooks'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationDispatchResult } from '#shared/automations/history/automation-run'
+import type { Repo } from '#shared/repository/repo-types'
+import { getSetupTrustContent } from '#shared/workspace-setup/hooks/orca-hook-setup-config'
 import {
   checkCreatedWorktreeSetupTrust,
   hashOrcaHookTrustContent,

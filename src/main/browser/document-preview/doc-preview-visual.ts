@@ -1,10 +1,10 @@
-import { NATIVE_CHAT_VISUAL_MAX_BYTES } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { NATIVE_CHAT_VISUAL_MAX_BYTES } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import {
   isNativeChatVisualImagePage,
   visualImageLabels,
   composeNativeChatVisualPage,
   readNativeChatVisualImages
-} from '../../../shared/native-chat/visuals/native-chat-visual-image-loading'
+} from '#shared/native-chat/visuals/native-chat-visual-image-loading'
 import { getDocPreviewGrant, type DocPreviewGrant } from './doc-preview-grant-registry'
 import { takeDocPreviewReadIntent } from './doc-preview-read-intent'
 import { translateMain } from '../../i18n/main-i18n'

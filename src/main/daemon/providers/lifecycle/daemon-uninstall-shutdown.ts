@@ -7,7 +7,7 @@ import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-in
 import { getAllDaemonAdapters } from './daemon-provider-routing'
 import { getDaemonProvider, shutdownDaemon } from './daemon-provider-state'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
-import { OPERATOR_CLOSE_EXIT_CAUSE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { OPERATOR_CLOSE_EXIT_CAUSE } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 function notifyStoppedDaemonPanes(protocol: number, identity: DaemonEndpointIdentity): void {
   const provider = getDaemonProvider()

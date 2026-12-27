@@ -1,11 +1,11 @@
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isStructuredAgentSessionCommandEntry } from '../../../../shared/agent-session/requests/structured-agent-session-command-entry'
-import { withoutCodexAutomationCardBlocks } from '../../../../shared/agent-session/view/messages/codex-automation-cards'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { withoutNativeChatVisualDirectiveLines } from '../../../../shared/native-chat/visuals/native-chat-visual-directive'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { isStructuredAgentSessionCommandEntry } from '#shared/agent-session/requests/structured-agent-session-command-entry'
+import { withoutCodexAutomationCardBlocks } from '#shared/agent-session/view/messages/codex-automation-cards'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { withoutNativeChatVisualDirectiveLines } from '#shared/native-chat/visuals/native-chat-visual-directive'
 
 /** Row-local facts status selection seeks by index instead of decoding bodies; never cross-row verdicts. */
 export function journalItemStatusMetadata(item: AgentJournalRenderItem) {

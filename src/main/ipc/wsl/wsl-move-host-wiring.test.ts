@@ -52,7 +52,10 @@ vi.mock('../../managed-server/migration/linking/orcad-server-folder-workspaces',
 
 it('expects the server that answered, not the one the host ran before this connect', async () => {
   const host = await connectWslMoveHost('/data', 'Ubuntu', 'user')
-  await host?.readHolding()
+  if (!host || host === 'no-answer') {
+    throw new Error('expected a host')
+  }
+  await host.readHolding()
 
   const answered = { expectedRuntimeId: 'started-server' }
   expect(listRemoteOrcadRepositories).toHaveBeenCalledWith('code', answered)
