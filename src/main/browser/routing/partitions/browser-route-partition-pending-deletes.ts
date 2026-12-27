@@ -5,12 +5,12 @@
  */
 import { readFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { durableWriteTempPath, writeFileDurable } from '../../../filesystem/durable-file-write'
 import {
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
-} from '../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import { PENDING_DELETES_FILE_NAME } from './browser-route-partition-files'
 
 // Why per profile: Partitions is shared across Orca profiles but bindings are not, so only the

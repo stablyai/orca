@@ -1,5 +1,5 @@
-import type { ConnectorTurnActivityStep } from '../../shared/connectors/connector-turn-activity-contract'
-import { clipActivityText } from '../../shared/connectors/connector-turn-activity-line'
+import type { ConnectorTurnActivityStep } from '#shared/connectors/connector-turn-activity-contract'
+import { clipActivityText } from '#shared/connectors/connector-turn-activity-line'
 
 const MAX_SHOWN_PLAN_STEPS = 8
 

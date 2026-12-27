@@ -6,6 +6,7 @@ import {
 import type { Translate } from '../../../i18n/mobile-i18n'
 import {
   offlineWslDriveProjectText,
+  offlineWslDriveWorkspaceText,
   offlineWslProjectText
 } from '../../../automations/automation-offline-wsl-project-text'
 
@@ -253,13 +254,7 @@ export function startFailureCopy(t: Translate) {
       ),
     wslOffline: ({ distro = '' }) => offlineWslProjectText(distro, t),
     wslDriveOffline: ({ distro = '' }) => offlineWslDriveProjectText(distro, t),
-    // The phone cannot remove the workspace, so it does not reuse the shared copy.
-    wslDriveWorkspaceOffline: (values) =>
-      t(
-        'session.failure.wslDriveWorkspaceOffline',
-        'This workspace is inside {{distro}}, which Orca no longer opens from Windows. On your computer, remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.',
-        values
-      ),
+    wslDriveWorkspaceOffline: ({ distro = '' }) => offlineWslDriveWorkspaceText(distro, t),
     conversationOpenElsewhere: (values) =>
       t(
         'session.failure.conversationOpenElsewhere',

@@ -14,9 +14,9 @@ import {
   type PluginSourceTranspiled
 } from '../source-transpilation/plugin-source-transpile-protocol'
 import { parsePluginTranspileFailure } from '../source-transpilation/plugin-source-transpile-failure'
-import { pluginSourceMapPrelude } from '../../../../shared/plugins/frames/plugin-frame-source-map-prelude'
+import { pluginSourceMapPrelude } from '#shared/plugins/frames/plugin-frame-source-map-prelude'
 import { nextRetryDelayMs } from '../../../sqlite/row-cache/row-cache-failure'
-import { PLUGIN_SOURCE_MODULE_MAX_BYTES } from '../../../../shared/plugins/frames/plugin-frame-entry-limits'
+import { PLUGIN_SOURCE_MODULE_MAX_BYTES } from '#shared/plugins/frames/plugin-frame-entry-limits'
 
 const CACHE_MAX_ENTRIES = 512
 const CACHE_MAX_CHARS = 64 * 1024 * 1024

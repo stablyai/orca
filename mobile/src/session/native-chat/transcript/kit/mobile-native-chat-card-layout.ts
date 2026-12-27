@@ -4,7 +4,7 @@
 import type { TextStyle } from 'react-native'
 import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import { radii, spacing, type MobilePalette } from '../../../../theme/mobile-theme'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { chatRowType, scaledType } from '../messages/mobile-native-chat-message-styles'
 
 /** Between the card's edge and its buttons, and between two buttons. */
 export const CHAT_CARD_INSET = spacing.sm
@@ -35,8 +35,7 @@ export function chatCardQuestionType(fontScale: number): TextStyle {
 }
 /** The line under a title. */
 export function chatCardTextType(fontScale: number): TextStyle {
-  const { row, rowLeading } = chatReadingSize()
-  return scaledType(row + 1, fontScale, rowLeading - row)
+  return chatRowType(fontScale)
 }
 /** A choice's name. */
 export function chatCardLabelType(fontScale: number): TextStyle {

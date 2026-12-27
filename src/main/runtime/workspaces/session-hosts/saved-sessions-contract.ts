@@ -64,12 +64,3 @@ export type SavedSessionsDeps = {
     'findPtyForMobileTerminalTab' | 'mobileSessionTabsByWorktree' | 'pairedRendererTerminals'
   >
 }
-
-/** What the runtime service offers its callers from here. */
-export const SAVED_SESSIONS_API = [
-  'getWorkspaceLabel',
-  'getWorkspaceSessionForHost',
-  'getWorkspaceSessionForWorktree',
-  'readLocalSleepingAgentSessions',
-  'setWorkspaceSessionForWorktree'
-] as const

@@ -1,5 +1,5 @@
 // A bot run whose queued prompt moved to a replacement Home Chat names that Chat, and nothing else.
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { replaceAutomationRunById } from '../loading-store/automation-state/automation-runs-change-tracker'
 import type { AutomationRunOperations } from './automation-run-operations'
 

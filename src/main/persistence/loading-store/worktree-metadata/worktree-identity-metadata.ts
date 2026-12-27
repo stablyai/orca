@@ -1,10 +1,10 @@
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { WORKTREE_METADATA_DOMAINS } from '../../profile-save-domains'
-import { worktreeMetaHostFor } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
+import { worktreeMetaHostFor } from '#shared/worktree/metadata/local-only-worktree-meta-ids'
 import { resolveAliasIdentityKey } from './worktree-identity-alias'
 import {
   findMigratedIdentityMeta,
