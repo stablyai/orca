@@ -71,7 +71,7 @@ function supersededCodexModels(models: readonly ListedModel[]): (model: ListedMo
   }
 }
 
-const familyFirst = (id: string) =>
+export const familyFirst = (id: string) =>
   id.replace(/^claude-(\d+(?:-\d+)?)-([a-z]+)(?=-\d{8}|\[|$)/, 'claude-$2-$1')
 
 // Hidden only when the row names the versioned model it runs and is that family's short name

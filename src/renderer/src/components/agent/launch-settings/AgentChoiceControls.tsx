@@ -36,6 +36,7 @@ import {
 } from '@/components/native-chat/session/options/controls/native-chat-session-option-labels-text'
 import {
   claudeVersionedFamily,
+  familyFirst,
   modelPickerSections
 } from '../../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
 
@@ -174,7 +175,7 @@ export function AgentChoiceFields({
   // `opus` follows new releases and `claude-opus-5-6` does not, so an alias names what it runs today.
   const modelLabel = ({ id, label, resolvedModel }: (typeof inventory)[number]): string => {
     const runs =
-      resolvedModel && claudeVersionedFamily(resolvedModel) === id
+      resolvedModel && claudeVersionedFamily(familyFirst(resolvedModel)) === id
         ? inventory.find((row) => row.id === resolvedModel)
         : undefined
     return runs
