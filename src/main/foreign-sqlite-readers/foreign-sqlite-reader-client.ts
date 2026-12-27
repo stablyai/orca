@@ -51,6 +51,12 @@ import {
   type OpenCodePromptFailureQuery,
   type OpenCodePromptFailureResult
 } from './opencode-prompt-failure-result'
+import {
+  hermesSubagentsReadFailure,
+  parseHermesSubagentsReadResult,
+  type HermesSubagentsQuery,
+  type HermesSubagentsReadResult
+} from './hermes-subagents-result'
 
 // Foreign SQLite opens can block on WAL rebuilds; isolate each reader so slow databases cannot stall main or peers.
 
@@ -69,7 +75,9 @@ export class ForeignSqliteReaderClient {
   private readonly codexStateDbIndexedThreadsHost: ForeignSqliteReaderLane<CodexStateDbIndexedThreadsResult>
   private readonly browserHistory: ForeignSqliteReaderLane<BrowserHistorySqliteReadResult>
   private readonly browserSiteCookieSource: ForeignSqliteReaderLane<SiteCookieSourceRead>
+  private readonly hermesSubagents: ForeignSqliteReaderLane<HermesSubagentsReadResult>
   private indexedThreadsSeq = 0
+  private hermesSubagentsSeq = 0
 
   constructor(options: Parameters<typeof ForeignSqliteReaderLane.settingsFactory>[0]) {
     const settings = ForeignSqliteReaderLane.settingsFactory(options)
@@ -146,6 +154,12 @@ export class ForeignSqliteReaderClient {
       siteCookieSourceReadFailure,
       settings('browserSiteCookieSource')
     )
+    this.hermesSubagents = new ForeignSqliteReaderLane(
+      'hermesSubagents',
+      parseHermesSubagentsReadResult,
+      hermesSubagentsReadFailure,
+      settings('hermesSubagents')
+    )
   }
 
   readCursorProfile(dbPath: string): Promise<CursorDesktopProfileReadResult> {
@@ -189,6 +203,7 @@ export class ForeignSqliteReaderClient {
     this.codexStateDbIndexedThreadsHost.dispose()
     this.browserHistory.dispose()
     this.browserSiteCookieSource.dispose()
+    this.hermesSubagents.dispose()
   }
 
   readCodexStateThreadInfo(dbPath: string, threadId: string): Promise<CodexStateThreadInfo> {
@@ -320,5 +335,14 @@ export class ForeignSqliteReaderClient {
         nowMs
       }))
       .then((result) => (result.ok ? result.value : null))
+  }
+
+  readHermesSubagents(query: HermesSubagentsQuery): Promise<HermesSubagentsReadResult> {
+    const key = `${query.dbPath}\0${query.parentSessionId}\0${++this.hermesSubagentsSeq}`
+    return this.hermesSubagents.read(
+      key,
+      (id) => ({ id, kind: 'hermesSubagents', ...query }),
+      () => presence.probeHermesSubagents(query)
+    )
   }
 }
