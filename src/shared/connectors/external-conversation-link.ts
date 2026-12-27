@@ -6,6 +6,7 @@ export const CONNECTOR_SOURCES = [
   'github',
   'linear',
   'discord',
+  'teams',
   'telegram',
   'lark',
   'imessage'
@@ -18,6 +19,7 @@ export const CONNECTOR_SOURCE_NAMES: Record<ConnectorSource, string> = {
   github: 'GitHub',
   linear: 'Linear',
   discord: 'Discord',
+  teams: 'Microsoft Teams',
   telegram: 'Telegram',
   lark: 'Feishu / Lark',
   imessage: 'iMessage'

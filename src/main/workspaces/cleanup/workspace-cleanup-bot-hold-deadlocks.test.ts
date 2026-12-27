@@ -194,7 +194,7 @@ describe('bot workspace cleanup hold deadlocks', () => {
     const noop = () => {}
     const onPtyExit = vi.fn()
     const pDeps = {
-      runtime: { onPtyExit, markPtyLivenessUnverifiable: noop },
+      runtime: { parts: { exits: { onPtyExit } }, markPtyLivenessUnverifiable: noop },
       rememberSyntheticKillExit: noop,
       sendPtyExitToRenderer: noop
     }
@@ -248,7 +248,7 @@ describe('bot workspace cleanup hold deadlocks', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sweep stub provides DB and liveness hooks.
     const sRt = {
       getExistingOrchestrationDb: () => db,
-      getExactWorkerProviderSession: () => null,
+      parts: { workers: { getExactWorkerProviderSession: () => null } },
       inspectTerminalProcessIncarnationLiveness: live
     } as never
     await sweepStoppedWorkerTerminals(sRt, () => false)

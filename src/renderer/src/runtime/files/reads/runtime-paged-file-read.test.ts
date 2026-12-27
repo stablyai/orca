@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readRuntimeFileContent } from './runtime-file-read-client'
+import { readFileInChunks } from './runtime-paged-file-read'
 import { streamDownloadedFile } from './runtime-remote-file-download'
 import {
   fsCancelDownloadedFile,
@@ -144,6 +145,22 @@ describe('remote reads larger than one RPC reply', () => {
     // Byte equality also proves no multi-byte character was split at a chunk edge.
     expect(result.isBinary).toBe(false)
     expect(Buffer.from(result.content, 'utf8').equals(bytes)).toBe(true)
+  })
+
+  it('rejects a different middle page even when the original file is back by the final stat', async () => {
+    const read = readFileInChunks(
+      {
+        stat: async () => ({ size: 9, mtime: 10, isDirectory: false }),
+        readChunk: async (offset, length) => ({
+          ...sliceChunk({ offset, length }, Buffer.from(offset === 3 ? 'bbbbbbbbb' : 'aaaaaaaaa')),
+          size: 9,
+          mtime: offset === 3 ? 20 : 10
+        })
+      },
+      { chunkBytes: 3 }
+    )
+
+    await expect(read).rejects.toThrow('File changed on disk')
   })
 
   it('rejects a chunk whose payload does not match its byte count', async () => {

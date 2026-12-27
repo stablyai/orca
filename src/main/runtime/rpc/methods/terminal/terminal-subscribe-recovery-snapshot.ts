@@ -18,7 +18,7 @@ export async function sendTerminalSubscribeRecoverySnapshot(
   // Use the recovery's actual resized frame for its budget.
   const recoveryFrame = { kind: 'resized', reason } as const
   const recovery = await serializeBudgetedMobileSnapshot(
-    runtime,
+    runtime.parts.screens,
     ptyId,
     mobileSnapshotByteBudget(params.snapshotByteBudget, state.streamId, recoveryFrame)
   )

@@ -173,12 +173,12 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
   registrar.removeAllListeners?.('agentStatus:listVerdicts')
   registrar.on('agentStatus:listVerdicts', (event, update: AgentListVerdictUpdate | null) => {
     listVerdictsSenderId = update === null ? null : (event?.sender?.id ?? listVerdictsSenderId)
-    runtime.agentList.apply(update)
+    runtime.parts.events.agentList.apply(update)
   })
   onSenderCleanupRegistered?.((senderId) => {
     if (listVerdictsSenderId === senderId) {
       listVerdictsSenderId = null
-      runtime.agentList.set(null)
+      runtime.parts.events.agentList.set(null)
     }
   })
   registerLazyBackendIpcGroup(registrar, channelsByPrefix('automations:'), async (ipc) => {

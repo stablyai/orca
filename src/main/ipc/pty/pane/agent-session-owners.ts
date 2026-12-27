@@ -6,6 +6,7 @@ import type { AgentSessionOwnerBinding } from '../../../../shared/agent-session/
 import { ClaimedAgentPtyOwnerRegistry } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
 import { isPtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { PtyRegistryPart } from '../../../runtime/terminal/lifecycle/pty-registry-part'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { ptyIncarnationById, ptyOwnership } from '../../../providers/pty/ownership-state'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -36,7 +37,7 @@ export function seedTerminalRestoreRecordsFromSpawnResult(
       ? result.lastTitle
       : undefined
   if (text !== undefined || lastTitle !== undefined) {
-    runtime?.seedTerminalRestoreTail?.(result.id, {
+    runtime?.parts.screens.seedTerminalRestoreTail(result.id, {
       ...(text !== undefined ? { text } : {}),
       ...(lastTitle !== undefined ? { lastTitle } : {})
     })
@@ -67,11 +68,11 @@ export function assertSpawnReplyWasLive(result: PtySpawnResult): void {
 }
 
 export function assertSpawnRegistrationAllowed(
-  runtime: Pick<OrcaRuntimeService, 'assertPtyRegistrationAllowed'> | undefined,
+  registry: Pick<PtyRegistryPart, 'assertPtyRegistrationAllowed'> | undefined,
   result: PtySpawnResult
 ): void {
   try {
-    runtime?.assertPtyRegistrationAllowed?.(result.id, result.incarnationId)
+    registry?.assertPtyRegistrationAllowed(result.id, result.incarnationId)
   } catch (error) {
     throw classifyTerminalCreationFailure(error, result)
   }
