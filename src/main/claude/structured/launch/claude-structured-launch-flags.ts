@@ -1,4 +1,5 @@
 import type { Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
+import { isClaudeSideloadingRefused } from '../../configuration/claude-sideload-policy'
 import { ensureClaudeMcpAppResultsPlugin } from '../mcp-apps/claude-mcp-app-results-plugin'
 import type {
   ClaudeStreamJsonConnection,
@@ -83,14 +84,14 @@ export function learnClaudeMcpServersDeliveryRefusal(
 }
 
 /** Whether this CLI loads plugin folders, which the visuals skill needs; a launch and a resting
- *  `/` probe ask the same check. */
+ *  `/` probe ask the same check. Claude exits on one that the organization's settings refuse. */
 export async function claudeTakesPluginDirs(
   cliFlags: Pick<ClaudeCliFlagSupport, 'check'> | undefined,
   launch: ClaudeCliLaunch
 ): Promise<boolean> {
   return (
     (await cliFlags?.check(CLAUDE_PLUGIN_DIR_FLAG, launch, CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS)) ===
-    'supported'
+      'supported' && !(await isClaudeSideloadingRefused({ env: launch.env }))
   )
 }
 
@@ -141,7 +142,8 @@ export async function resolveClaudeLaunchFlags(
     ])
   return {
     appResultsPluginDir:
-      readsSettings === 'supported' && (await claudeTakesPluginDirs(deps.cliFlags, launch))
+      readsSettings === 'supported' &&
+      (visuals ? loadsPlugins : await claudeTakesPluginDirs(deps.cliFlags, launch))
         ? await ensureClaudeMcpAppResultsPlugin()
         : null,
     refused: {

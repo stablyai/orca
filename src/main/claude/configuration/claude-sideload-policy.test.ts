@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { claudeTakesPluginDirs } from '../structured/launch/claude-structured-launch-flags'
 import { createClaudeSideloadPolicyReader } from './claude-sideload-policy'
 
 describe('claude-sideload-policy', () => {
@@ -59,6 +60,28 @@ describe('claude-sideload-policy', () => {
     const env = { CLAUDE_CODE_MANAGED_SETTINGS_PATH: join(root, 'empty-managed') }
     expect(await reader.isRefused({ configDir: workDir, env })).toBe(true)
     expect(await reader.isRefused({ configDir: personalDir, env })).toBe(false)
+  })
+
+  it("starts a chat without plugin folders where its own account's settings refuse them", async () => {
+    const root = await makeTempDir()
+    const refusing = join(root, 'work-claude')
+    await mkdir(refusing)
+    await writeFile(join(refusing, 'remote-settings.json'), '{"disableSideloadFlags":true}')
+    const takes = (configDir: string): Promise<boolean> =>
+      claudeTakesPluginDirs(
+        { check: async () => 'supported' },
+        {
+          command: 'claude',
+          cwd: root,
+          env: {
+            CLAUDE_CONFIG_DIR: configDir,
+            CLAUDE_CODE_MANAGED_SETTINGS_PATH: join(root, 'empty-managed')
+          }
+        }
+      )
+
+    expect(await takes(refusing)).toBe(false)
+    expect(await takes(join(root, 'personal-claude'))).toBe(true)
   })
 
   it('reads Windows HKLM and HKCU Policies\\ClaudeCode via native registry', async () => {

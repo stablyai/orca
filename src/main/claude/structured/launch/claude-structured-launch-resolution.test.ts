@@ -207,18 +207,3 @@ it('uses System default without creating folders for an unsaved or wrong-runtime
   const provisionalHome = await router.prepareAccount('signin-provisional', 'setup')
   expect(existsSync(provisionalHome)).toBe(true)
 })
-
-it('tells Claude its host shows MCP Apps, so servers that check offer them', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'claude-mcp-apps-host-'))
-  roots.push(root)
-  const record = {
-    ...agentSessionRecordFixture(agentSessionLeaseFixture()),
-    providerHandleChain: [],
-    accountHome: { variable: 'CLAUDE_CONFIG_DIR' as const, path: root }
-  }
-  const { env } = await resolveClaudeLaunchPartFixture(record, {
-    cwd: root,
-    providerHandle: null
-  })
-  expect(env.CLAUDE_CODE_MCP_APPS_HOST).toBe('1')
-})

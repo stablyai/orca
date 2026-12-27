@@ -231,8 +231,6 @@ export function claudeStructuredLaunchPart(
             ...withClaudeArtifactChoice(base, sources.overlay, deps.artifactTool?.() ?? false),
             // The turn translator relies on Claude's authoritative idle frame when no result arrives.
             [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1',
-            // Undocumented: Claude then declares MCP Apps, which servers check before they offer an app.
-            CLAUDE_CODE_MCP_APPS_HOST: '1',
             CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP:
               base.CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP ?? '1'
           },
