@@ -34,6 +34,8 @@ export type AgentSessionClearEvent =
 export type AgentSessionSink = {
   onAgentStart(sessionKey: string, at: number, repoId?: string, worktreeId?: string): void
   onAgentStop(sessionKey: string, at: number): void
+  /** Reopens a stopped session as one agent; `countedMs` of the time since `startAt` is already counted. */
+  onAgentResume(sessionKey: string, startAt: number, countedMs: number): void
 }
 
 export type AgentSessionTransition = 'start' | 'stop' | 'none'
@@ -47,6 +49,12 @@ type MirroredSession = {
   connectionId: string | null
   /** True while this recorder has an unmatched onAgentStart out to the sink. */
   open: boolean
+  /** When the open or released session began, moved later by any time it spent released. */
+  startedAt?: number
+  /** Set while the host holds a still-working row without an agent. */
+  releasedAt?: number
+  /** Release this session resumed from, and how long that took. */
+  resumed?: { releasedAt: number; gapMs: number }
 }
 
 /** Snapshots never count transitions. Only live evidence may open a session; any event may close one we opened, including completions missed while disconnected (#14610). Restored main-agent facts are historical too. */
@@ -87,7 +95,11 @@ export class AgentSessionTransitionRecorder {
     }
     // A released chat can retain its last working row and journal clock after execution ends.
     if (event.structuredHost === 'held' && event.payload.state === 'working') {
-      this.closeAndForget(event.paneKey, event.receivedAt)
+      if (isAgentTimeAccruing(event.payload)) {
+        this.release(event)
+      } else {
+        this.closeAndForget(event.paneKey, event.receivedAt)
+      }
       return
     }
     const previous = this.sessions.get(event.paneKey)
@@ -95,28 +107,35 @@ export class AgentSessionTransitionRecorder {
     const executing = isAgentTimeAccruing(event.payload)
     if (transition === 'none' && previous?.executing === executing) {
       // Refresh recency without changing state so long-running panes are not evicted ahead of idle ones.
-      this.touch(event.paneKey, previous)
+      this.touch(event.paneKey, { ...previous, releasedAt: undefined })
+      return
+    }
+
+    if (transition === 'start' && previous && this.resume(previous, event)) {
       return
     }
 
     let open = previous?.open ?? false
+    let startedAt = previous?.startedAt
     if (transition === 'start') {
-      this.sink.onAgentStart(
-        event.paneKey,
-        agentExecutionEdgeAt(event),
-        undefined,
-        event.worktreeId
-      )
+      startedAt = agentExecutionEdgeAt(event)
+      this.sink.onAgentStart(event.paneKey, startedAt, undefined, event.worktreeId)
       open = true
     } else if (transition === 'stop') {
-      this.sink.onAgentStop(event.paneKey, agentExecutionEdgeAt(event))
+      const at = agentExecutionEdgeAt(event)
+      const resumed = previous?.resumed
+      this.sink.onAgentStop(
+        event.paneKey,
+        resumed && at < resumed.releasedAt ? at + resumed.gapMs : at
+      )
       open = false
     }
 
     this.touch(event.paneKey, {
       executing,
       connectionId: event.connectionId,
-      open
+      open,
+      startedAt
     })
     this.evictOldest()
   }
@@ -135,6 +154,34 @@ export class AgentSessionTransitionRecorder {
 
   get trackedPaneCount(): number {
     return this.sessions.size
+  }
+
+  private release({ paneKey, receivedAt }: AgentSessionStatusEvent): void {
+    const session = this.sessions.get(paneKey)
+    if (session?.open) {
+      this.sink.onAgentStop(paneKey, receivedAt)
+      this.touch(paneKey, { ...session, executing: false, open: false, releasedAt: receivedAt })
+    } else if (session?.releasedAt === undefined) {
+      this.sessions.delete(paneKey)
+    }
+  }
+
+  /** Replacing a chat's agent (an account switch) releases a row that never stops working. */
+  private resume(session: MirroredSession, event: AgentSessionStatusEvent): boolean {
+    const { startedAt, releasedAt } = session
+    if (startedAt === undefined || releasedAt === undefined) {
+      return false
+    }
+    const gapMs = Math.max(0, event.receivedAt - releasedAt)
+    this.sink.onAgentResume(event.paneKey, startedAt + gapMs, Math.max(0, releasedAt - startedAt))
+    this.touch(event.paneKey, {
+      executing: true,
+      connectionId: event.connectionId,
+      open: true,
+      startedAt: startedAt + gapMs,
+      resumed: { releasedAt, gapMs }
+    })
+    return true
   }
 
   private closeAndForget(paneKey: string, at: number): void {
