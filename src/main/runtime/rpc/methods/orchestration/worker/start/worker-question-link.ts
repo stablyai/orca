@@ -12,6 +12,11 @@ import {
   stampQuestionTakes
 } from '../../../../../orchestration/db/messages/mail-taker'
 import { noteQuestionEdge } from '../../../../../orchestration/db/messages/question-edges'
+import {
+  clearInferredQuestionLink,
+  isQuestionLinkInferred
+} from '../../../../../orchestration/db/questions/inferred-question-link'
+import { runLifecycleWriteTransaction } from '../../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { botRequestRecord } from '../../messaging/bot-request-record'
 import { getRemoteOwnedQuestion } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { botRequestSenderName } from '../../../../../../bots/requests/bot-request-view'
@@ -33,13 +38,20 @@ export function prepareWorkerQuestionLink(
   followUpOf?: string
 ) {
   const open = params.forQuestion === undefined ? findOpenQuestion(db, caller) : undefined
-  const forQuestion =
-    params.forQuestion ?? (open?.onlyBotQuestion && params.on === undefined ? open.id : undefined)
+  const questionInferred =
+    open?.onlyBotQuestion === true &&
+    params.on === undefined &&
+    ![params.retryOf, followUpOf].some((earlier) => earlier && hasOpenExplicitLink(db, earlier))
+  const forQuestion = questionInferred ? open.id : params.forQuestion
   const questionLink =
     forQuestion !== undefined
       ? linkWorkerToQuestion(db, forQuestion, caller, params.on !== undefined)
       : undefined
-  const linkedParams = { ...params, forQuestion: questionLink?.linked ? forQuestion : undefined }
+  const linkedParams = {
+    ...params,
+    forQuestion: questionLink?.linked ? forQuestion : undefined,
+    questionInferred
+  }
   return {
     linkedParams,
     withLink: <T>(started: T): T => {
@@ -50,6 +62,12 @@ export function prepareWorkerQuestionLink(
       return withOpenQuestion(reminder, withQuestionLink(questionLink, started))
     }
   }
+}
+
+/** A retry or follow-up keeps the open question its earlier start was given by name. */
+function hasOpenExplicitLink(db: OrchestrationDb, dispatchId: string): boolean {
+  const question = db.dispatches.getDispatchContextById(dispatchId)?.for_message_id
+  return !!question && isQuestionOpen(db, question) && !isQuestionLinkInferred(db.db, dispatchId)
 }
 
 function followUpReminderDispatchId(
@@ -179,8 +197,8 @@ function isQuestionOpen(db: OrchestrationDb, messageId: string): boolean {
 }
 
 /** Links an active Dispatch to a question (`send --to dispatch:<id> --for <id>`), using the same
- *  rules as `worker-start --for`, never overwriting a link to another open question, and firing
- *  the same dispatch edge so the reconciler re-decides. */
+ *  rules as `worker-start --for`, never overwriting a link someone made to another open question,
+ *  and firing the same dispatch edge so the reconciler re-decides. */
 export function linkActiveDispatchToQuestion(
   db: OrchestrationDb,
   dispatchId: string,
@@ -196,27 +214,36 @@ export function linkActiveDispatchToQuestion(
     return { question, linked: false, why: `Dispatch ${dispatchId} is no longer active` }
   }
   const existing = dispatch.for_message_id
-  if (existing !== null && existing !== question && isQuestionOpen(db, existing)) {
+  const replaced = existing !== null && existing !== question ? existing : null
+  if (
+    replaced !== null &&
+    isQuestionOpen(db, replaced) &&
+    !isQuestionLinkInferred(db.db, dispatchId)
+  ) {
     return {
       question,
       linked: false,
-      why: `Dispatch ${dispatchId} is already tied to open question ${existing}; start a new worker for ${question}`
+      why: `Dispatch ${dispatchId} is already tied to open question ${replaced}; start a new worker for ${question}`
     }
   }
   const outcome = link.take ? link.take(true) : { question, linked: true as const }
   if (!outcome.linked) {
     return outcome
   }
-  const changes = db.db
-    .prepare(
-      `UPDATE dispatch_contexts SET for_message_id = ?
-       WHERE id = ? AND status IN ('pending', 'dispatched') AND for_message_id IS ?`
-    )
-    .run(question, dispatchId, existing).changes
+  const changes = runLifecycleWriteTransaction(db.db, 'explicit_question_link', () => {
+    clearInferredQuestionLink(db.db, dispatchId)
+    return db.db
+      .prepare(
+        `UPDATE dispatch_contexts SET for_message_id = ?
+         WHERE id = ? AND status IN ('pending', 'dispatched') AND for_message_id IS ?`
+      )
+      .run(question, dispatchId, existing).changes
+  })
   if (changes !== 1) {
     return { question, linked: false, why: `Dispatch ${dispatchId} is no longer active` }
   }
-  noteQuestionEdge({ kind: 'dispatch', id: dispatchId })
+  const formerTaker = replaced === null ? null : getQuestionTaker(db, replaced)
+  noteQuestionEdge({ kind: 'dispatch', id: dispatchId, ...(formerTaker ? { formerTaker } : {}) })
   return outcome
 }
 

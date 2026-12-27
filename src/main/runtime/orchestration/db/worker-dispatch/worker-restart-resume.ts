@@ -212,6 +212,7 @@ export function rebindRestartedWorkerTerminal(
     hostScope?: string | null
   }
 ): boolean {
+  let from: string | null
   db.db.exec('BEGIN IMMEDIATE')
   try {
     const dispatch = db.dispatches.getDispatchContextById(params.dispatchId)
@@ -224,6 +225,7 @@ export function rebindRestartedWorkerTerminal(
       db.db.exec('COMMIT')
       return false
     }
+    from = dispatch.assignee_handle
     db.db
       .prepare(
         `UPDATE dispatch_contexts
@@ -277,8 +279,9 @@ export function rebindRestartedWorkerTerminal(
     db.db.exec('ROLLBACK')
     throw error
   }
-  // A question held for this worker now waits on its new terminal.
-  noteQuestionEdge({ kind: 'dispatch', id: params.dispatchId })
+  if (from) {
+    noteQuestionEdge({ kind: 'rebound', from, to: params.handle })
+  }
   // Committed: open islands that count this worker from another chat look at its new pane. Outside
   // the transaction's error path, and a listener's error never undoes the committed rebind.
   try {

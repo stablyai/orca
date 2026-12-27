@@ -12,8 +12,11 @@ export type QuestionEdge =
   | { kind: 'mailbox'; mailbox: string }
   /** A pointer typed into this terminal settled. */
   | { kind: 'pane'; ptyId: string }
-  /** A Dispatch or its worker's start changed state. */
-  | { kind: 'dispatch'; id: string }
+  /** A Dispatch, its worker's start or its question changed, or its resumed worker rests;
+   *  `formerTaker` holds the question it was for before. */
+  | { kind: 'dispatch'; id: string; formerTaker?: string }
+  /** A worker's Dispatch moved to the terminal its agent resumed in. */
+  | { kind: 'rebound'; from: string; to: string }
   /** An awaiting bot question ended, or its sender heard it waits on its owner: a question it was
    *  sent to answer may wait on it. */
   | { kind: 'settled'; id: string }
