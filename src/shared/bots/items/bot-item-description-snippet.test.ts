@@ -14,4 +14,14 @@ describe('botItemDescriptionSnippet', () => {
     ].join('\r\n')
     expect(botItemDescriptionSnippet(description)).toBe('orca serve crashes on startup run() ls')
   })
+
+  it('keeps the underscores of a dunder name while stripping `__` bold', () => {
+    const description = [
+      'Add __init__.py to the package and move snapshots out of __tests__/',
+      'Guard the CLI with if __name__ == "__main__", this is __Not Optional__'
+    ].join('\n')
+    expect(botItemDescriptionSnippet(description)).toBe(
+      'Add __init__.py to the package and move snapshots out of __tests__/ Guard the CLI with if __name__ == "__main__", this is Not Optional'
+    )
+  })
 })
