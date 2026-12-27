@@ -113,6 +113,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
   startupPaneKey?: string
   /** Account routing env merged over the startup agent's own env. */
   startupAccountEnv?: Record<string, string>
+  /** Main-internal: the caller's variables for the startup agent (`TerminalCreateOptions.launchEnv`). */
+  startupLaunchEnv?: Readonly<Record<string, string>>
   pendingFirstAgentMessageRename?: boolean
   automationProvenance?: AutomationWorkspaceProvenance
   /** Host-only opt-in for user-initiated offline creates to use the remote base's named local branch; never sent over wire. */

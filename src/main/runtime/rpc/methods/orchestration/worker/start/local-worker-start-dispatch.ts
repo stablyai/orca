@@ -9,6 +9,7 @@ import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { WorkerEffect } from './placement/worker-placement-topology'
+import { launchEnvNames } from './launch/worker-launch-env'
 
 export function createLocalWorkerStartDispatch(
   {
@@ -91,6 +92,7 @@ export function createLocalWorkerStartDispatch(
     terminal: params.terminal ?? null,
     agent: agent ?? null,
     launch: launchReceipt,
+    ...launchEnvNames(params.env),
     timeoutMs: params.timeoutMs ?? 60_000,
     setup: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',
     setupSource: createsWorktree

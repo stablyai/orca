@@ -142,9 +142,9 @@ export async function resolveAgentTerminalCreateOptions(
   return runtime ? { ...qoderLaunch, launchRuntime: runtime } : qoderLaunch
 }
 
-/** Desktop-selected account env overrides the launch plan; explicit caller env/accountEnv still wins. */
+/** Desktop-selected account env overrides the launch plan; explicit caller env, accountEnv or launchEnv still wins. */
 export function withHostAccountLaunchEnv(
-  requested: Pick<TerminalCreateOptions, 'env' | 'accountEnv'>,
+  requested: Pick<TerminalCreateOptions, 'env' | 'accountEnv' | 'launchEnv'>,
   launch: TerminalCreateOptions,
   accountEnv: Readonly<Record<string, string>>
 ): TerminalCreateOptions {
@@ -157,7 +157,8 @@ export function withHostAccountLaunchEnv(
       ...launch.env,
       ...accountEnv,
       ...requested.env,
-      ...requested.accountEnv
+      ...requested.accountEnv,
+      ...requested.launchEnv
     }
   }
 }
@@ -191,7 +192,8 @@ async function buildRuntimeAgentTerminalStartupOptions(
           shell: agentLaunchQuotingShell(runtime),
           sessionOptions: sessionOptions ?? host.toSessionOptions(opts.launchPreferences),
           listedEfforts: opts.launchPreferences?.listedEfforts,
-          ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {})
+          ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
+          ...(opts.launchEnv ? { launchEnv: opts.launchEnv } : {})
         })
       ),
       opts.env?.PATH

@@ -77,6 +77,7 @@ export class WorktreeStartupPlans {
       sessionOptions?: Parameters<typeof buildWorktreeStartupForAgent>[0]['sessionOptions']
       extraAgentArgs?: string
       suppressStartupUpdatePrompt?: boolean
+      launchEnv?: Readonly<Record<string, string>>
       launchSource?: string
       onPromptCarry?: (carried: boolean) => void
       forceLine?: true

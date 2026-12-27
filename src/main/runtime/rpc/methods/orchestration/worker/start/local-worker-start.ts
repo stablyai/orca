@@ -32,6 +32,7 @@ import {
   joinWorkerStartWarnings,
   reusedWorkerLaunchReceipt
 } from './launch/worker-launch-preferences'
+import { missingLaunchEnvWarning } from './launch/worker-launch-env'
 import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
@@ -226,7 +227,12 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       readiness.reusesTerminal && !workerChat
         ? runtime.getTerminalPromptRequestBinding(handle)
         : undefined
-    const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
+    // A reopened worker resumes with its recorded variables; only a new agent starts without them.
+    const envWarning =
+      params.terminal || placement.reopened
+        ? undefined
+        : missingLaunchEnvWarning(db, params.retryOf ?? followUp?.of, params.env)
+    const warning = joinWorkerStartWarnings(retryLaunchWarning, envWarning, placement.warning)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
     const bindTerminal = createWorkerTerminalBinder({
       runtime,

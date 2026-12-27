@@ -83,7 +83,11 @@ export function recoverableOrchestrationArgs(args: readonly string[]): string[] 
       (flag) => arg === flag || arg.startsWith(`${flag}=`)
     )
   )
-  if (containsCredential) {
+  // An inline `--env NAME=value` may be a secret; a bare `--env NAME` or `--env-from` names none.
+  const containsEnvValue = args.some(
+    (arg, index) => (args[index - 1] === '--env' && arg.includes('=')) || arg.startsWith('--env=')
+  )
+  if (containsCredential || containsEnvValue) {
     return undefined
   }
   const result: string[] = []

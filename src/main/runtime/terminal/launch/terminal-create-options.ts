@@ -65,6 +65,8 @@ export type TerminalCreateOptions = {
   /** Account routing env merged over `startupAgent`'s plan env; an input to that plan, like
    *  `agentArgs`, so not part of `callerSuppliedLaunch`. */
   accountEnv?: Record<string, string>
+  /** The caller's variables for this `startupAgent` launch; an input to its plan, so a resume keeps them. */
+  launchEnv?: Readonly<Record<string, string>>
   sessionOptions?: Readonly<Record<string, SessionOptionValue>>
   /** Options the planned launch command applies; set by the launch planner. */
   appliedSessionOptions?: Readonly<Record<string, SessionOptionValue>>

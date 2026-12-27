@@ -149,6 +149,7 @@ export async function createWorkerWorktree(args: {
     comment?: string
     setup?: 'run' | 'skip' | 'inherit'
     from: string
+    env?: Readonly<Record<string, string>>
   }
   agent: TuiAgent
   /** Structured creation skips startup agent and TUI trust presets: no PTY menu can consume its first paste. Setup/default tabs still run, matching renderer chat creates. */
@@ -217,7 +218,8 @@ export async function createWorkerWorktree(args: {
           startupSuppressUpdatePrompt: true,
           ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
           ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
-          ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {})
+          ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {}),
+          ...(params.env ? { startupLaunchEnv: params.env } : {})
         }
       : {}),
     activate: false,

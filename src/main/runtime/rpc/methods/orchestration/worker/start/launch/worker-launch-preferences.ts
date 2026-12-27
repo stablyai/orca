@@ -172,7 +172,14 @@ export function assertWorkerLaunchPreferencesCreateTerminal(args: {
   terminal?: string
   model?: string
   effort?: string
+  env?: Readonly<Record<string, string>>
 }): void {
+  if (args.terminal && args.env) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      '--env cannot be applied when reusing an existing terminal: its agent is already running.'
+    )
+  }
   if (args.terminal && (args.model || args.effort)) {
     throw new OrchestrationError(
       'invalid_argument',
