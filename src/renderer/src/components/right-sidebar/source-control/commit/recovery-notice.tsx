@@ -262,8 +262,6 @@ export function SourceControlRecoveryNotice({
             variant="default"
             size="xs"
             iconClassName="size-3"
-            primaryClassName="has-[>svg]:px-2"
-            chevronClassName="has-[>svg]:px-1.5"
           />
         ) : null
       }
