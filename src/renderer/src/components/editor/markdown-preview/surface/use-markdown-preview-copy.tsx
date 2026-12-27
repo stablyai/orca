@@ -8,14 +8,36 @@ import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
 import { selectedTextEdges } from '#shared/native-chat/input/quotes/selection-edge-walker'
 
-type CopyTarget = { x: number; y: number; text: string; path: string; lines: string }
+type CopyTarget = { x: number; y: number; text: string; path: string; lines: string | null }
+
+// Inline code folds line endings into spaces and can trim one space from each end.
+// Only map an interior offset when that transform exactly accounts for the rendered text.
+function inlineCodeLine(
+  code: HTMLElement,
+  node: Text,
+  offset: number,
+  content: string
+): number | null {
+  const source = content.slice(Number(code.dataset.codeFrom), Number(code.dataset.codeTo))
+  const ticks = /^`+/.exec(source)?.[0]
+  if (!ticks || node !== code.firstChild || node !== code.lastChild) {
+    return null
+  }
+  const body = source.slice(ticks.length, -ticks.length).replace(/\r\n?/g, '\n')
+  const padding = body.length === node.length + 2 ? 1 : 0
+  if (body.slice(padding, body.length - padding).replace(/\n/g, ' ') !== node.data) {
+    return null
+  }
+  const remaining = body.slice(offset + padding).match(/\n/g)?.length ?? 0
+  return Number(code.dataset.codeLastLine) - remaining
+}
 
 function lineAt(node: Text, offset: number, content: string): number | null {
   const block = node.parentElement?.closest<HTMLElement>('[data-copy-line], [data-source-line]')
   if (!block) {
     return null
   }
-  const start = Number(block.dataset.copyLine ?? block.dataset.sourceLine)
+  let start = Number(block.dataset.copyLine ?? block.dataset.sourceLine)
   const pre = node.parentElement?.closest('pre')
   const codeOffset = Number(pre?.dataset.codeOffset)
   const fenced =
@@ -25,6 +47,19 @@ function lineAt(node: Text, offset: number, content: string): number | null {
   // the prefix of this block, including newlines split across syntax highlight spans.
   const prefix = document.createRange()
   prefix.selectNodeContents(pre ?? block)
+  if (!pre) {
+    // Restart after the last multiline code span. Its hidden breaks affect the text after it too.
+    for (const code of block.querySelectorAll<HTMLElement>('code[data-code-last-line]')) {
+      if (code.contains(node)) {
+        return inlineCodeLine(code, node, offset, content)
+      }
+      if (!(code.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+        break
+      }
+      start = Number(code.dataset.codeLastLine)
+      prefix.setStartAfter(code)
+    }
+  }
   prefix.setEnd(node, offset)
   const line = start + Number(fenced) + (prefix.toString().match(/\r\n?|\n/g)?.length ?? 0)
   return Number.isInteger(start) && start > 0 && line <= Number(block.dataset.sourceEndLine ?? line)
@@ -86,13 +121,11 @@ export function useMarkdownPreviewCopy(path: string | null, content: string) {
       last.data.slice(0, endOffset).replace(/(?:\r\n?|\n)$/, '').length,
       content
     )
-    if (start === null || end === null || end < start) {
-      return
-    }
+    const lines = start !== null && end !== null && end >= start ? `${start}-${end}` : null
     event.preventDefault()
     event.stopPropagation()
     // Focus moves into the menu. Snapshot the text and location together before that happens.
-    setTarget({ x, y, text, path, lines: `${start}-${end}` })
+    setTarget({ x, y, text, path, lines })
   }
   const copy = (text: string): void => {
     void copyClipboardText({
@@ -120,15 +153,17 @@ export function useMarkdownPreviewCopy(path: string | null, content: string) {
           <Copy />
           {t('common.copy', 'Copy')}
         </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() => copy(`${target.path}(起止行号:${target.lines})\n${target.text}`)}
-        >
-          <FileText />
-          {t('keybindings.title.258e7f75ec', 'Copy context')}
-          <span className="ml-auto max-w-56 truncate text-xs text-muted-foreground">
-            {target.path}:{target.lines}
-          </span>
-        </DropdownMenuItem>
+        {target.lines && (
+          <DropdownMenuItem
+            onSelect={() => copy(`${target.path}(起止行号:${target.lines})\n${target.text}`)}
+          >
+            <FileText />
+            {t('keybindings.title.258e7f75ec', 'Copy context')}
+            <span className="ml-auto max-w-56 truncate text-xs text-muted-foreground">
+              {target.path}:{target.lines}
+            </span>
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

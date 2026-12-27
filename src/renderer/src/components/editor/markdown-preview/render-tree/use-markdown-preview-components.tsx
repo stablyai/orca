@@ -362,7 +362,7 @@ export function useMarkdownPreviewComponents({
           </a>
         )
       },
-      code: ({ className, children, ...props }) => {
+      code: ({ node, className, children, ...props }) => {
         if (hasMermaidCodeClass(className)) {
           return (
             <div
@@ -384,8 +384,16 @@ export function useMarkdownPreviewComponents({
             </div>
           )
         }
+        const position = node?.position
+        const multiline = position && position.start.line !== position.end.line ? position : null
         return (
-          <code className={className} {...props}>
+          <code
+            className={className}
+            {...props}
+            data-code-from={multiline?.start.offset}
+            data-code-to={multiline?.end.offset}
+            data-code-last-line={multiline?.end.line}
+          >
             {children}
           </code>
         )
