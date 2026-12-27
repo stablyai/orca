@@ -273,7 +273,11 @@ async function settleReadinessWait(
   }
   throw terminalExitError(
     wait.blockedReason
-      ? await agentStartupBlockedMessage(runtime, setupStage.terminalHandle, wait.blockedReason)
+      ? await agentStartupBlockedMessage(
+          runtime.parts.queries,
+          setupStage.terminalHandle,
+          wait.blockedReason
+        )
       : unobserved
         ? `Orca lost sight of Setup (${wait.reason}), so it never sent the brief; Setup may still be running.`
         : structuredSession

@@ -24,7 +24,8 @@ export type WslDriveUncConversionStep =
   | { kind: 'converting'; worktrees?: string[] }
   /** WSL Git worktrees the conversion points at Windows paths; the next convert accepts them. */
   | { kind: 'worktrees'; paths: string[] }
-  | { kind: 'problem'; messages: string[]; retry: boolean }
+  /** `lasting`: neither a retry nor a restart converts it. */
+  | { kind: 'problem'; messages: string[]; retry: boolean; lasting: boolean }
 
 /**
  * Converts UNC Windows-drive projects to `drivePath` only when the user confirms; success
@@ -47,6 +48,7 @@ export function useWslDriveUncConversion(
     if (!request || !drivePath) {
       return
     }
+    const retry = wslDriveUncConversionRetryable(result)
     setStep({
       kind: 'problem',
       // Two repos refused alike read as one line.
@@ -65,7 +67,13 @@ export function useWslDriveUncConversion(
           })
         )
       ],
-      retry: wslDriveUncConversionRetryable(result)
+      retry,
+      lasting:
+        !retry &&
+        !(
+          result.outcome === 'refused' &&
+          result.blockers.some(({ kind }) => kind === 'conversion-pending')
+        )
     })
   }
   const [isRestarting, setIsRestarting] = useState(false)

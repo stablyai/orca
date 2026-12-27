@@ -33,6 +33,11 @@ it.each([
   ['NO_REPLYseventeenCharsXXX Checked it.', 'NO_REPLYseventeenCharsXXX Checked it.'],
   ['See **Done. NO_REPLY**', 'See **Done. NO_REPLY**'],
   ['See _Done. NO_REPLY_', 'See _Done. NO_REPLY_'],
+  ['See **first\n2. Done. NO_REPLY**', 'See **first\n2. Done. NO_REPLY**'],
+  [
+    '10. Example\n\n    Check `first\n    NO_REPLY`.NO_REPLY\nNO_REPLY',
+    '10. Example\n\n    Check `first\n    NO_REPLY`.'
+  ],
   ['Checked *file*. NO_REPLY*', 'Checked *file*.'],
   ['Done. **NO_REPLYgm_**', 'Done.'],
   ['Done. **_NO_REPLY_.**', 'Done.'],

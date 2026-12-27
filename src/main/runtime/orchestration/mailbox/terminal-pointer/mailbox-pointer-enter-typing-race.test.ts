@@ -83,7 +83,7 @@ describe('Mailbox pointer initial-Enter typing race', () => {
         size: { cols: 240, rows: 40 }
       })
       try {
-        await runtime.listTerminals()
+        await runtime.parts.queries.listTerminals()
         let seq = 1
         write.mockImplementation((_ptyId: string, data: string) => {
           if (isMailboxPointer(data)) {

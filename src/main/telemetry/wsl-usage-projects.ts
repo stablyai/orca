@@ -26,7 +26,10 @@ export type WslUsageStore = Pick<
 > &
   StorePartsPick<{ hostRepoCatalogSnapshots: 'getHostRepoCatalogSnapshots' }> & {
     getSettings: () => Partial<
-      Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'telemetry' | 'workspaceDir'>
+      Pick<
+        GlobalSettings,
+        'localWindowsRuntimeDefault' | 'telemetry' | 'workspaceDir' | 'experimentalWslHosts'
+      >
     >
   }
 

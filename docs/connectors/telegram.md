@@ -32,6 +32,8 @@ By default, only the Telegram account that created the bot can ask it questions,
 
 When a new group conversation starts, recent messages from people who aren't on **Who can ask** are shown to the agent as labeled context, never as instructions. The same applies to their messages in active forum topics (not ongoing reply chains in ordinary groups), where the agent also sees what people who can ask say to each other. People who aren't on the list can't ask it or steer its work. A `telegram.message` automation is separate: anyone in the group can start it, unless the rule names people. When someone who can ask replies to a message, the agent is shown that message, or the part they quoted, as context too, labeled when its author isn't on **Who can ask**.
 
+Another bot can ask too, in a group only: it must be on **Who can ask** and write `@<bot_username>` or `/command@<bot_username>` in its message; a reply alone doesn't count. It appears in the list once it has written in a shared group. After 6 requests from bots in a row, a person has to ask in that group, or its topic, before it goes on. Telegram delivers one bot's message to another in a group only when at least one of the two has **Bot to Bot Communication Mode** on, so it is enough to turn it on for your own bot: open `@BotFather`'s Mini App, choose the bot, then **Bot Settings**.
+
 ## Posting from the CLI
 
 From a bot's chat or one of its automation runs, the bot can list reachable people and groups and post directly as its Telegram bot:
@@ -40,12 +42,14 @@ From a bot's chat or one of its automation runs, the bot can list reachable peop
 orca telegram find
 # telegram:7001:4242  Maya (@maya, owner)
 # telegram:7001:5151  Sam (@sam)
+# telegram:7001:-1009001  Launch (Telegram group)
 orca telegram post @sam 'The build is green.'
 # Posted: telegram:7001:5151:118  Sam (@sam)
 orca telegram post telegram:7001:5151:118 'Deployed too.'
+orca telegram post telegram:7001:-1009001 'The build is green.'
 ```
 
-- Only the claimed owner and seen people or groups on **Who can ask** are reachable; anyone else is refused. Telegram does not allow bots to start conversations with users who have not messaged the bot first.
+- Only the claimed owner, seen people on **Who can ask**, and groups that both the bot and its owner are in are reachable, once the bot has seen a message there; anyone else is refused. The owner must be in the group because anyone on Telegram can add a bot to a group of their own. A group the owner put on **Who can ask** is reachable without the owner in it; the bot still has to be. A post to a group takes the ref that `find` prints, not the group's name. `find` checks at most 50 groups, those on **Who can ask** first, then the newest. Posting to a group lets nobody there ask the bot. Telegram does not allow bots to start conversations with users who have not messaged the bot first.
 - Posting to a printed message ref replies under that message. To answer the conversation that woke the bot, use `orca bot reply`.
 
 ## Troubleshooting
