@@ -8,11 +8,16 @@ import type {
   ArtifactPublishResult,
   ArtifactWriteRequest
 } from '../../../shared/artifacts/artifacts'
+import { isArtifactSharingEnabled } from '../../../shared/artifacts/artifact-sharing-gate'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import { SharingUnavailableOnHostError } from '../../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
 import type { ArtifactCloudService } from '../../artifacts/artifact-cloud-service'
+import { isTeamFeatureBlocked } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 
 export class RuntimeArtifactController {
   private service: ArtifactCloudService | null = null
+
+  constructor(private readonly getSettings: () => Parameters<typeof isArtifactSharingEnabled>[0]) {}
 
   setService(service: ArtifactCloudService): void {
     this.service = service
@@ -20,6 +25,14 @@ export class RuntimeArtifactController {
 
   hasService(): boolean {
     return this.service !== null
+  }
+
+  availableOnMobile(): boolean {
+    return (
+      this.hasService() &&
+      isArtifactSharingEnabled(this.getSettings()) &&
+      !isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)
+    )
   }
 
   list(options: ArtifactListOptions): Promise<ArtifactCloudOperation<ArtifactListPage>> {
@@ -56,7 +69,7 @@ export class RuntimeArtifactController {
 
   private requireService(): ArtifactCloudService {
     if (!this.service) {
-      throw new SharingUnavailableOnHostError()
+      throw new SharingUnavailableOnHostError('artifacts')
     }
     return this.service
   }

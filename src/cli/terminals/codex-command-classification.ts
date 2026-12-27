@@ -55,11 +55,20 @@ const CODEX_GLOBAL_FLAGS_WITH_VALUES = new Set([
   '-C',
   '--add-dir',
   '--ask-for-approval',
-  '-a'
+  '-a',
+  '--env'
 ])
 const CODEX_GLOBAL_BOOLEAN_FLAGS = new Set([
   '--oss',
   '--dangerously-bypass-approvals-and-sandbox',
+  '--full-auto', // Removed upstream; kept for older Codex installs.
+  '--yolo',
+  '--approve-for-me',
+  '--not-so-yolo',
+  '--dangerously-bypass-hook-trust',
+  '--worktree',
+  '--strict-config',
+  '--cloud',
   '--search',
   '--no-alt-screen',
   '--no-daemon',
@@ -265,23 +274,6 @@ function isNonInteractiveCodexSubcommand(tokens: string[]): boolean {
   }
 
   return CODEX_NON_INTERACTIVE_SUBCOMMANDS.has(normalizedSubcommand)
-}
-
-export function shouldUseRendererBackedCodexTerminal(command: string | undefined): boolean {
-  if (!command) {
-    return false
-  }
-
-  const tokens = stripShellLaunchPrefix(
-    tokenizeLeadingShellWords(command.trim(), 32).filter((token) => token.length > 0)
-  )
-
-  const executable = tokens[0] ? commandBasename(tokens[0]) : ''
-  if (!isCodexExecutable(executable)) {
-    return false
-  }
-
-  return !isNonInteractiveCodexSubcommand(tokens)
 }
 
 export function shouldUseRendererBackedInteractiveTerminal(command: string | undefined): boolean {

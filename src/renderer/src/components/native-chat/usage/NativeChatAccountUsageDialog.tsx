@@ -1,6 +1,7 @@
+import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { useState } from 'react'
 import { X } from 'lucide-react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -10,10 +11,11 @@ import {
   type NativeChatAccountUsageModalRequest
 } from './native-chat-account-usage-modal'
 import { useNativeChatAccountUsage } from './use-native-chat-account-usage'
+import { appStoreActions } from '@/store/actions'
 
 /** `/usage`'s modal: each opening mounts a fresh read of the chat's account. */
 export default function NativeChatAccountUsageDialog(): React.JSX.Element | null {
-  const modalData = useAppStore((s) => s.modalData)
+  const modalData = useAppStoreKey('modalData')
   // The opening's chat is fixed; a fresh object per render would restart its read.
   const [request] = useState(() => readNativeChatAccountUsageModalRequest(modalData))
   return request ? <UsageDialog request={request} /> : null
@@ -25,13 +27,15 @@ function UsageDialog({
   request: NativeChatAccountUsageModalRequest
 }): React.JSX.Element {
   const t = useTranslate()
-  const closeModal = useAppStore((s) => s.closeModal)
-  const usage = useNativeChatAccountUsage(request.sessionId, request.target)
+  const closeModal = appStoreActions.closeModal
+  const usage = useNativeChatAccountUsage(request.sessionId, request.target, request.provider)
   // Why: the slot has no trigger element for the dialog to hand focus back to.
   const [returnFocusTo] = useState(() =>
     document.activeElement instanceof HTMLElement ? document.activeElement : null
   )
-  const title = t('components.native-chat.usage.title', 'Codex usage')
+  const title = t('components.native-chat.usage.title', '{{provider}} usage', {
+    provider: getProviderDisplayName(request.provider)
+  })
   // Sized to the card, capped at /resume's height. The top is pinned where /resume's top sits,
   // so title and Close stay put while the card grows from its loading layout to the loaded one.
   return (
@@ -64,6 +68,7 @@ function UsageDialog({
         </div>
         <div className="scrollbar-sleek min-h-0 overflow-y-auto">
           <NativeChatAccountUsageCard
+            provider={request.provider}
             result={usage.result}
             notice={usage.notice}
             target={request.target}

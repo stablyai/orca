@@ -83,23 +83,17 @@ describe('removeTomlMcpServers', () => {
     ).toBe('a = 1\n')
   })
 
-  it('drops only the comments directly above a removed table that follows a removed table', () => {
-    expect(
-      remove(
-        'model = "o3"\n\n[mcp_servers.github]\ncommand = "npx"\n\n# ===== Section =====\n\n# figma\n[mcp_servers.figma]\nurl = "x"\n\n[profile]\na = 1\n',
-        'github',
-        'figma'
+  it('keeps comments after the last removed table but not multiline value lines', () => {
+    const trailing = '\n# [mcp_servers.old]\n# command = "old"\n\n# vim: ft=toml\n'
+    for (const eol of ['\n', '\r\n']) {
+      const config = `model = "o3"\n\n[mcp_servers.x]\ncommand = "x"\n${trailing}`
+      expect(remove(config.replaceAll('\n', eol), 'x')).toBe(
+        `model = "o3"\n${trailing}`.replaceAll('\n', eol)
       )
-    ).toBe('model = "o3"\n\n# ===== Section =====\n\n[profile]\na = 1\n')
-  })
-
-  it('keeps CRLF and drops the gap a trailing table leaves', () => {
-    expect(
-      remove('a = 1\r\n\r\n[mcp_servers.x]\r\ncommand = "x"\r\n\r\n[b]\r\nc = 2\r\n', 'x')
-    ).toBe('a = 1\r\n\r\n[b]\r\nc = 2\r\n')
-    expect(remove('a = 1\n\n[mcp_servers."my.server"]\nurl = "https://x.dev"\n', 'my.server')).toBe(
-      'a = 1\n'
-    )
+    }
+    const script = '[mcp_servers.x]\nscript = """\n# step\n#"""\n'
+    expect(remove(`a = 1\n\n${script}\n[b]\nc = 2\n`, 'x')).toBe('a = 1\n\n[b]\nc = 2\n')
+    expect(remove(`a = 1\n\n${script}`, 'x')).toBe('a = 1\n')
   })
 
   it('refuses a server inside an inline root table', () => {

@@ -6,6 +6,7 @@ import type {
   AiVaultSession
 } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type {
+  AntigravitySummaryTitlesRequest,
   AntigravitySummaryWorkspacesRequest,
   OpenCodeForkCoverageRequest,
   OpenCodeNativeChatReadRequest,
@@ -239,6 +240,20 @@ export class OpenCodeSqliteWorkerClient {
       'antigravity'
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This build's bundled reader constructs the private [conversationId, path] pairs or null.
+    return value as [string, string][] | null
+  }
+
+  async readAntigravitySummaryTitles(
+    args: Omit<AntigravitySummaryTitlesRequest, 'id' | 'kind'>,
+    signal?: AbortSignal
+  ): Promise<[string, string][] | null> {
+    const value = await this.dispatch(
+      (id) => ({ ...args, id, kind: 'antigravity-summary-titles' }),
+      PARSE_TIMEOUT_MS,
+      signal,
+      'antigravity'
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This build's bundled reader constructs the private [conversationId, title] pairs or null.
     return value as [string, string][] | null
   }
 

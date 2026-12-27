@@ -1,6 +1,6 @@
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { runtimeHostPlatform } from '@/components/terminal-pane/pty-transport/host-ownership/pty-owner-machine-platform'
+import { runtimeHostPlatform } from '@/runtime/hosted-terminals/identity/pty-owner-machine-platform'
 import type { BrowserMouseModifier } from '../../../../../shared/rpc-contract/browser/browser-params'
 import type { RemoteBrowserRuntimeTarget } from './remote-browser-page-input-model'
 

@@ -13,8 +13,10 @@ import {
   nullableString,
   mapCheckAnnotations,
   mapWorkflowJobs,
-  getWorkflowRunIdFromCheckRun
+  getWorkflowRunIdFromCheckRun,
+  parseActionsJobId
 } from './check-detail-field-mapping'
+import { readWorkflowJobs } from './check-workflow-jobs'
 import {
   createCheckDetailsAbortError,
   rethrowCheckDetailsAbort,
@@ -27,6 +29,7 @@ import {
 } from './check-details-admission-lifetime'
 import { snapshotCheckJobLogExecution } from './check-job-log-execution'
 import { isCheckRunsPermissionDenied } from './rest-pr-check-pages'
+
 export async function getPRCheckDetails(
   repoPath: string,
   args: {
@@ -126,14 +129,23 @@ export async function getPRCheckDetails(
     }
 
     const workflowRunId = args.workflowRunId ?? getWorkflowRunIdFromCheckRun(checkRun)
+    const detailsUrl = nullableString(checkRun?.details_url) ?? args.url ?? null
     let jobs: PRCheckRunDetails['jobs'] = []
     if (workflowRunId) {
       try {
-        const { stdout } = await fetchMetadata([
-          'api',
-          `repos/${ownerRepo.owner}/${ownerRepo.repo}/actions/runs/${workflowRunId}/jobs?per_page=100`
-        ])
-        jobs = mapWorkflowJobs(JSON.parse(stdout), args.checkName)
+        // Why: a refused check-run read already fetched the opened job itself.
+        jobs = checkRunReadRefused
+          ? mapWorkflowJobs({ jobs: [checkRun] })
+          : await readWorkflowJobs(
+              async (path) => JSON.parse((await fetchMetadata(['api', path])).stdout),
+              `repos/${ownerRepo.owner}/${ownerRepo.repo}`,
+              workflowRunId,
+              {
+                checkRunId: args.checkRunId,
+                checkName: args.checkName,
+                linkedJobId: parseActionsJobId(detailsUrl, workflowRunId)
+              }
+            )
         await waitPrevious()
         await attachFailedJobLogTails(jobs, ownerRepo, ghOptions, {
           deadlineAt,
@@ -152,7 +164,7 @@ export async function getPRCheckDetails(
       status: nullableString(checkRun?.status),
       conclusion: nullableString(checkRun?.conclusion),
       url: nullableString(checkRun?.html_url) ?? args.url ?? null,
-      detailsUrl: nullableString(checkRun?.details_url) ?? args.url ?? null,
+      detailsUrl,
       startedAt: nullableString(checkRun?.started_at),
       completedAt: nullableString(checkRun?.completed_at),
       title: nullableString(output?.title),

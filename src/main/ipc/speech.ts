@@ -81,7 +81,9 @@ export function registerSpeechHandlers(
   })
 
   ipc.handle('speech:getCatalog', () => getSupportedSpeechModels(SPEECH_MODEL_CATALOG))
-  ipc.handle('speech:getModelStates', () => getSpeechModelManager(store).getModelStates())
+  ipc.handle('speech:getModelStates', (_event, record?: string) =>
+    getSpeechModelManager(store).getModelStates({ record })
+  )
   ipc.handle('speech:getOpenAiApiKeyStatus', async () => ({
     configured: await hasOpenAiSpeechApiKey(),
     protection: await getOpenAiSpeechApiKeyProtection()
@@ -138,7 +140,7 @@ export function registerSpeechHandlers(
   })
 
   ipc.handle('speech:cancelDownload', async (_event, modelId: string) => {
-    getSpeechModelManager(store).cancelDownload(modelId)
+    await getSpeechModelManager(store).cancelDownload(modelId)
   })
 
   ipc.handle('speech:deleteModel', async (_event, modelId: string) => {

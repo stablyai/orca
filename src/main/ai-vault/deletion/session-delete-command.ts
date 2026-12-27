@@ -1,18 +1,24 @@
 import { runProcess } from '@orca/process-host'
+import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, extname, join, relative, resolve } from 'node:path'
 import {
   resolveCodexCommandForDelete,
   resolveOpenCodeCommandForDelete
 } from '../../codex-cli/command'
+import { installedManagedAgentCommand } from '../../managed-agent-cli/managed-agent-cli-registry'
 import {
   buildWslExecArgs,
   buildWslLoginShellCommand
 } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { normalizeRuntimePathForLocalPlatform } from '../../../shared/file-access/cross-platform-path'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { resolveWslExecutablePathAsync } from '../../wsl/execution/wsl-executable-path'
 import { resolveWslInteropSpawnCwdAsync } from '../../wsl/execution/wsl-interop-spawn-directory'
+import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
+import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 
 const CLI_TIMEOUT_MS = 60_000
 const WSL_CLI_TIMEOUT_MS = 120_000
@@ -33,7 +39,9 @@ export async function deleteCodexSessionWithCli(args: {
   homePath: string
   sessionId: string
   wslDistro?: string
+  signal?: AbortSignal
 }): Promise<SessionDeleteCliResult> {
+  args.signal?.throwIfAborted()
   if (!CODEX_DELETE_SESSION_ID_PATTERN.test(args.sessionId)) {
     return { outcome: 'failed', error: 'Invalid Codex session ID.' }
   }
@@ -46,6 +54,7 @@ export async function deleteCodexSessionWithCli(args: {
     sessionId: args.sessionId,
     nativeEnv: defaultStore ? {} : { CODEX_HOME: args.homePath },
     clearInheritedEnv: defaultStore ? ['CODEX_HOME'] : [],
+    signal: args.signal,
     ...(args.wslDistro ? { wsl: { distro: args.wslDistro, homePath: args.homePath } } : {})
   })
 }
@@ -83,14 +92,32 @@ export async function deleteOpenCodeSessionWithCli(args: {
   })
 }
 
+async function isManagedOpenCode(program: string): Promise<boolean> {
+  const managed = installedManagedAgentCommand('opencode2')
+  if (!managed || program === managed) {
+    return program === managed
+  }
+  // The installer may hard-link or copy opencode2 beside opencode.
+  try {
+    const [folder, executable] = await Promise.all([realpath(dirname(managed)), realpath(program)])
+    const name = relative(folder, executable)
+    const suffix = extname(managed)
+    return name === `opencode${suffix}` || name === `opencode2${suffix}`
+  } catch {
+    return false
+  }
+}
+
 async function runDeleteCli(args: {
   agent: 'codex' | 'opencode'
   sessionId: string
   nativeEnv: Record<string, string>
   clearInheritedEnv?: readonly string[]
   standalone?: boolean
+  signal?: AbortSignal
   wsl?: { distro: string; homePath?: string; dbPath?: string }
 }): Promise<SessionDeleteCliResult> {
+  args.signal?.throwIfAborted()
   const result = args.wsl
     ? await runWslDelete(args)
     : await runNativeDelete(
@@ -98,8 +125,10 @@ async function runDeleteCli(args: {
         args.sessionId,
         args.nativeEnv,
         args.clearInheritedEnv,
-        args.standalone
+        args.standalone,
+        args.signal
       )
+  args.signal?.throwIfAborted()
   return classifySessionDeleteResult(result)
 }
 
@@ -108,21 +137,41 @@ async function runNativeDelete(
   sessionId: string,
   env: Record<string, string>,
   clearInheritedEnv: readonly string[] = [],
-  standalone = false
+  standalone = false,
+  signal?: AbortSignal
 ): Promise<{ code: number | null; output: string; timedOut: boolean; spawnError?: string }> {
   const program =
     agent === 'codex'
       ? await resolveCodexCommandForDelete()
       : await resolveOpenCodeCommandForDelete()
+  if (!program) {
+    return { code: null, output: '', timedOut: false, spawnError: 'OpenCode CLI not found.' }
+  }
+  // Orca's copy must not leave its background service running from the release folder.
+  const privateServer = standalone || (agent === 'opencode' && (await isManagedOpenCode(program)))
+  signal?.throwIfAborted()
   const childEnv = buildNativeDeleteEnv(process.env, env, clearInheritedEnv)
+  if (agent === 'opencode') {
+    const overlay = readEnvironmentVariable(childEnv, 'ORCA_OPENCODE_CONFIG_DIR')
+    if (overlay && readEnvironmentVariable(childEnv, 'OPENCODE_CONFIG_DIR') === overlay) {
+      // OpenCode 2 may start the shared service for session delete. Give it the host config.
+      deleteEnvKeys(childEnv, ['OPENCODE_CONFIG_DIR'])
+      const source = readEnvironmentVariable(childEnv, 'ORCA_OPENCODE_SOURCE_CONFIG_DIR')
+      if (source) {
+        childEnv.OPENCODE_CONFIG_DIR = source
+      }
+    }
+    deleteEnvKeys(childEnv, ['ORCA_OPENCODE_CONFIG_DIR', 'ORCA_OPENCODE_SOURCE_CONFIG_DIR'])
+  }
   try {
     const result = await runProcess(
       {
         program,
-        args: deleteArgs(agent, sessionId, standalone),
+        args: deleteArgs(agent, sessionId, privateServer),
         env: childEnv,
         timeoutMs: CLI_TIMEOUT_MS,
-        maxOutputBytes: MAX_OUTPUT_BYTES
+        maxOutputBytes: MAX_OUTPUT_BYTES,
+        signal
       },
       'tail'
     )
@@ -132,11 +181,12 @@ async function runNativeDelete(
       timedOut: result.timedOut
     }
   } catch (error) {
+    signal?.throwIfAborted()
     return {
       code: null,
       output: '',
       timedOut: false,
-      spawnError: error instanceof Error ? error.message : String(error)
+      spawnError: errorMessage(error)
     }
   }
 }
@@ -144,6 +194,7 @@ async function runNativeDelete(
 async function runWslDelete(args: {
   agent: 'codex' | 'opencode'
   sessionId: string
+  signal?: AbortSignal
   wsl?: { distro: string; homePath?: string; dbPath?: string }
 }): Promise<{ code: number | null; output: string; timedOut: boolean; spawnError?: string }> {
   const wsl = args.wsl!
@@ -160,21 +211,24 @@ async function runWslDelete(args: {
         cwd: await resolveWslInteropSpawnCwdAsync(),
         env: { ...process.env, WSL_UTF8: '1' },
         timeoutMs: WSL_CLI_TIMEOUT_MS,
-        maxOutputBytes: MAX_OUTPUT_BYTES
+        maxOutputBytes: MAX_OUTPUT_BYTES,
+        signal: args.signal
       },
       'tail'
     )
+    signalWslDistroLaunched(wsl.distro)
     return {
       code: result.code,
       output: `${result.stdout}\n${result.stderr}`.trim(),
       timedOut: result.timedOut
     }
   } catch (error) {
+    args.signal?.throwIfAborted()
     return {
       code: null,
       output: '',
       timedOut: false,
-      spawnError: error instanceof Error ? error.message : String(error)
+      spawnError: errorMessage(error)
     }
   }
 }
@@ -202,7 +256,7 @@ export function deleteArgs(
   standalone: boolean
 ): string[] {
   return agent === 'codex'
-    ? ['delete', '--force', sessionId]
+    ? ['--no-daemon', 'delete', '--force', sessionId]
     : ['session', 'delete', sessionId, ...(standalone ? ['--standalone'] : [])]
 }
 

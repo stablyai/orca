@@ -1,17 +1,17 @@
 // Layout-owner commands and rollback advance generations only for changed bindings, excluding moves/removals.
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   diffStringSets,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
 } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { patchDeltaWorktreeKeysBetween } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-patch-lineage'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { bumpPtyBindingGeneration } from '../../loading-store/terminal-bindings/pty-binding-generations'
+import type { PtyBindingGenerations } from '../../loading-store/terminal-bindings/pty-binding-generations'
 import type {
-  DurableProfileStateMutation,
-  StoreRuntimeState
+  BatchableDurableProfileStateMutation,
+  DurableProfileStateMutation
 } from '../../loading-store/store-runtime-state'
 import {
   failMainLayoutCacheOracle,
@@ -64,17 +64,33 @@ export function reboundLeafIds(
     return []
   }
   const changedTabIds = new Set<string>()
-  if (nextLayouts) {
-    for (const tabId in nextLayouts) {
-      if (Object.hasOwn(nextLayouts, tabId) && prevLayouts?.[tabId] !== nextLayouts[tabId]) {
-        changedTabIds.add(tabId)
+  const deltaWorktrees = patchDeltaWorktreeKeysBetween(before, after)
+  if (deltaWorktrees !== null) {
+    for (const wt of deltaWorktrees) {
+      for (const tab of before.tabsByWorktree?.[wt] ?? []) {
+        if (prevLayouts?.[tab.id] !== nextLayouts?.[tab.id]) {
+          changedTabIds.add(tab.id)
+        }
+      }
+      for (const tab of after.tabsByWorktree?.[wt] ?? []) {
+        if (prevLayouts?.[tab.id] !== nextLayouts?.[tab.id]) {
+          changedTabIds.add(tab.id)
+        }
       }
     }
-  }
-  if (prevLayouts) {
-    for (const tabId in prevLayouts) {
-      if (Object.hasOwn(prevLayouts, tabId) && nextLayouts?.[tabId] !== prevLayouts[tabId]) {
-        changedTabIds.add(tabId)
+  } else {
+    if (nextLayouts) {
+      for (const tabId in nextLayouts) {
+        if (Object.hasOwn(nextLayouts, tabId) && prevLayouts?.[tabId] !== nextLayouts[tabId]) {
+          changedTabIds.add(tabId)
+        }
+      }
+    }
+    if (prevLayouts) {
+      for (const tabId in prevLayouts) {
+        if (Object.hasOwn(prevLayouts, tabId) && nextLayouts?.[tabId] !== prevLayouts[tabId]) {
+          changedTabIds.add(tabId)
+        }
       }
     }
   }
@@ -104,14 +120,23 @@ export function reboundLeafIds(
 }
 
 export function raisingBindingGenerations<T>(
-  runtime: Pick<StoreRuntimeState, 'ptyBindingGenerations'>,
+  generations: PtyBindingGenerations,
+  hostIds: readonly WorkspaceSessionPartitionId[],
+  getSession: (hostId: WorkspaceSessionPartitionId) => WorkspaceSessionState,
+  mutate: () => BatchableDurableProfileStateMutation<T>
+): () => BatchableDurableProfileStateMutation<T>
+export function raisingBindingGenerations<T>(
+  generations: PtyBindingGenerations,
+  hostIds: readonly WorkspaceSessionPartitionId[],
+  getSession: (hostId: WorkspaceSessionPartitionId) => WorkspaceSessionState,
+  mutate: () => DurableProfileStateMutation<T>
+): () => DurableProfileStateMutation<T>
+export function raisingBindingGenerations<T>(
+  generations: PtyBindingGenerations,
   hostIds: readonly WorkspaceSessionPartitionId[],
   getSession: (hostId: WorkspaceSessionPartitionId) => WorkspaceSessionState,
   mutate: () => DurableProfileStateMutation<T>
 ): () => DurableProfileStateMutation<T> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return mutate
-  }
   return () => {
     const before = hostIds.map((hostId) => ({ hostId, session: getSession(hostId) }))
     const result = mutate()
@@ -122,7 +147,7 @@ export function raisingBindingGenerations<T>(
       return result
     }
     const bump = (): void =>
-      rebound.forEach(({ hostId, leafId }) => bumpPtyBindingGeneration(runtime, hostId, leafId))
+      rebound.forEach(({ hostId, leafId }) => generations.bump(hostId, leafId))
     bump()
     return {
       ...result,

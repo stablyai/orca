@@ -15,6 +15,8 @@ export type RelayOriginPoolOptions = {
   isCurrent: () => boolean
   onStatus: (status: RelayBrokerStatus) => void
   resolvePreferredRegion?: () => Promise<RelayRegion | undefined>
+  /** Exchanges a fresh relay token (pushed back through refreshAuthorization); false on failure. */
+  renewAuthorization?: () => Promise<boolean>
   fetch?: typeof globalThis.fetch
   createControlSocket?: (url: string, relayJwt: string) => WebSocket
   createDataSocket?: (url: string, headers?: Record<string, string>) => WebSocket

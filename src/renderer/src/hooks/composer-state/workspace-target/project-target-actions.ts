@@ -1,48 +1,7 @@
 import { useAppStore } from '@/store/index'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { ComposerModel } from '../composer-model'
-
-type ProjectTargetActionsInput = Pick<
-  ComposerModel,
-  | 'actionableHostIds'
-  | 'eligibleRepos'
-  | 'handleRepoChange'
-  | 'initialProjectGroupAppliedRef'
-  | 'isProjectGroupTarget'
-  | 'linkedWorkItem'
-  | 'projectGroups'
-  | 'projectHostSetups'
-  | 'projectOptions'
-  | 'projects'
-  | 'repos'
-  | 'setBaseBranch'
-  | 'setBranchNameOverride'
-  | 'setBranchNameOverridePreservesNameEdits'
-  | 'setForkPushWarning'
-  | 'setLinkedGitLabIssue'
-  | 'setLinkedGitLabMR'
-  | 'setLinkedIssue'
-  | 'setLinkedPR'
-  | 'setLinkedTaskSourceContext'
-  | 'setLinkedWorkItem'
-  | 'setProjectError'
-  | 'setPushTarget'
-  | 'setRepoId'
-  | 'setReuseEligibleBranch'
-  | 'setReuseSelectedBranch'
-  | 'setSelectedProjectGroupId'
-  | 'setSelectedProjectHostSetupOverrideHostId'
-  | 'setSelectedProjectHostSetupOverrideId'
-  | 'setSparseDirectories'
-  | 'setSparseEnabled'
-  | 'setSparseSelectedPresetId'
-  | 'setStartFromResetHint'
-  | 'smartSourceSelectionRef'
-  | 'selectedWorkspaceTarget'
-  | 'workspaceHostScope'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../shared/new-workspace/workspace-source'
 import {
@@ -51,23 +10,45 @@ import {
   findActionableFolderProjectGroup
 } from '@/lib/workspace/creation/new-workspace-project-options'
 import { translate } from '@/i18n/i18n'
-import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import { getFolderSourceRepos } from '../../../../../shared/folder-workspaces/folder-workspace-source-repos'
-import { resolveWorkspaceCreationRepoId } from '@/lib/workspace/creation/project-host-workspace-target'
+import { resolveWorkspaceCreationTarget } from '@/lib/workspace/creation/project-host-workspace-target'
+import { canPinProjectHostSetup } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
 
-export function useProjectTargetActions(input: ProjectTargetActionsInput) {
+export function useProjectTargetActions(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'initialTargetState'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+    | 'targetChangeActions'
+  >
+) {
   const {
     actionableHostIds,
+    defaultWorktreeHostId,
     eligibleRepos,
-    handleRepoChange,
-    initialProjectGroupAppliedRef,
-    isProjectGroupTarget,
-    linkedWorkItem,
     projectGroups,
     projectHostSetups,
-    projectOptions,
     projects,
     repos,
+    workspaceHostScope
+  } = groups.composerTargetStore
+  const {
+    initialProjectGroupAppliedRef,
+    setProjectError,
+    setSelectedProjectGroupId,
+    setSelectedProjectHostSetupOverrideHostId,
+    setSelectedProjectHostSetupOverrideId,
+    userSelectedHostRef
+  } = groups.initialTargetState
+  const { isProjectGroupTarget, projectOptions, selectedWorkspaceTarget } =
+    groups.runtimeTargetSelection
+  const { linkedWorkItem, setLinkedTaskSourceContext, setLinkedWorkItem, setRepoId } =
+    groups.sourceContextState
+  const {
     setBaseBranch,
     setBranchNameOverride,
     setBranchNameOverridePreservesNameEdits,
@@ -76,24 +57,18 @@ export function useProjectTargetActions(input: ProjectTargetActionsInput) {
     setLinkedGitLabMR,
     setLinkedIssue,
     setLinkedPR,
-    setLinkedTaskSourceContext,
-    setLinkedWorkItem,
-    setProjectError,
     setPushTarget,
-    setRepoId,
     setReuseEligibleBranch,
     setReuseSelectedBranch,
-    setSelectedProjectGroupId,
-    setSelectedProjectHostSetupOverrideHostId,
-    setSelectedProjectHostSetupOverrideId,
+    setStartFromResetHint
+  } = groups.workspaceIdentityState
+  const {
     setSparseDirectories,
     setSparseEnabled,
     setSparseSelectedPresetId,
-    setStartFromResetHint,
-    smartSourceSelectionRef,
-    selectedWorkspaceTarget,
-    workspaceHostScope
-  } = input
+    smartSourceSelectionRef
+  } = groups.asyncComposerState
+  const { handleRepoChange } = groups.targetChangeActions
 
   const applyProjectGroupSelection = useCallback(
     (
@@ -199,30 +174,48 @@ export function useProjectTargetActions(input: ProjectTargetActionsInput) {
       const option = projectOptions.find((candidate) => candidate.id === projectId)
       const checkout = option?.kind === 'project' ? option.checkout : undefined
       if (checkout) {
+        userSelectedHostRef.current = true
         handleRepoChange(checkout.repoId, { forceResetStartFrom: isProjectGroupTarget })
         // After handleRepoChange, which clears the override; a same-host sibling checkout needs the exact setup.
         setSelectedProjectHostSetupOverrideId(checkout.projectHostSetupId)
         setSelectedProjectHostSetupOverrideHostId(checkout.hostId)
         return
       }
-      const preferredHostId =
+      const currentHostId =
         selectedWorkspaceTarget.status === 'ready' ? selectedWorkspaceTarget.target.hostId : null
-      // Prefer focusedHostScope rather than hard-pin hostId, so projects available only on another host remain selectable.
-      const nextRepoId = resolveWorkspaceCreationRepoId({
+      // Respect an explicit in-session Run on pick first; otherwise keep using the saved default host across projects.
+      const preferredHostId = userSelectedHostRef.current
+        ? (currentHostId ?? defaultWorktreeHostId)
+        : (defaultWorktreeHostId ?? currentHostId)
+      const fallbackHostId = userSelectedHostRef.current ? defaultWorktreeHostId : currentHostId
+      const nextResolution = resolveWorkspaceCreationTarget({
         eligibleRepos,
         projects,
         projectHostSetups: getProjectRowHostSetups(projectOptions, projectHostSetups),
         projectId: option?.kind === 'project' ? option.projectId : projectId,
-        focusedHostScope: preferredHostId ?? workspaceHostScope,
+        preferredHostId,
+        focusedHostScope: workspaceHostScope,
+        activeHostId: fallbackHostId,
         actionableHostIds
       })
-      if (!nextRepoId) {
+      if (nextResolution.status !== 'ready') {
         return
       }
-      handleRepoChange(nextRepoId, { forceResetStartFrom: isProjectGroupTarget })
+      handleRepoChange(nextResolution.target.repoId, { forceResetStartFrom: isProjectGroupTarget })
+      if (
+        canPinProjectHostSetup(
+          projectHostSetups,
+          nextResolution.target.projectHostSetupId,
+          nextResolution.target.hostId
+        )
+      ) {
+        setSelectedProjectHostSetupOverrideId(nextResolution.target.projectHostSetupId)
+        setSelectedProjectHostSetupOverrideHostId(nextResolution.target.hostId)
+      }
     },
     [
       applyProjectGroupSelection,
+      defaultWorktreeHostId,
       eligibleRepos,
       actionableHostIds,
       handleRepoChange,
@@ -233,6 +226,7 @@ export function useProjectTargetActions(input: ProjectTargetActionsInput) {
       projects,
       repos,
       selectedWorkspaceTarget,
+      userSelectedHostRef,
       workspaceHostScope,
       initialProjectGroupAppliedRef,
       setSelectedProjectGroupId,

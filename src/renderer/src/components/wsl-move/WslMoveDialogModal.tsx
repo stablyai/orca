@@ -1,5 +1,5 @@
 import React from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import {
@@ -13,14 +13,14 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
   cancelWslMove,
   wslMoveDialogLocked,
-  recheckWslMove,
+  checkWslMoveAgain,
   reviewWslMoveAgain,
   setWslMoveSelection,
   skipWslMoveProjects,
   startWslMove,
   useWslMoveDialogStore
 } from './wsl-move-dialog-store'
-import { wslMoveBlockerProjects, wslMoveProjectRows } from './wsl-move-scope-rows'
+import { wslMoveBlockerProjects, wslMoveProjectRows, wslMoveRowIsHere } from './wsl-move-scope-rows'
 import type { WslMoveCatalog } from './wsl-move-scope-rows'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { closeWslMoveDialog, reloadAfterWslMove } from './wsl-move-dialog-close'
@@ -32,6 +32,7 @@ import type {
   WslMoveRowRef
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveBlockerView } from './WslMoveBlockerList'
+import { repairWslMoveWorktrees } from './wsl-move-worktree-repair-action'
 
 function useMoveCatalog(): WslMoveCatalog {
   return useAppStore(
@@ -107,7 +108,12 @@ export function WslMoveDialogModal(): React.JSX.Element | null {
               : null
           }
           preview={preview}
-          notMoving={wslMoveNotMovingLines(dialog.distroPreview, nameOf, distro, t)}
+          notMoving={wslMoveNotMovingLines(dialog.distroPreview, nameOf, distro, t).filter(
+            // Removed from here since the check: nothing is left to name.
+            ({ leftOut }) => !leftOut || wslMoveRowIsHere(catalog, leftOut)
+          )}
+          notMovingRefused={(dialog.distroPreview.refused?.length ?? 0) > 0}
+          onRepair={(repoId) => repairWslMoveWorktrees(distro, repoId)}
           blockers={
             preview?.outcome === 'ready' ? blockerViews(catalog, preview.blockers, selected) : []
           }
@@ -119,7 +125,7 @@ export function WslMoveDialogModal(): React.JSX.Element | null {
             )
           }
           onSkip={skipWslMoveProjects}
-          onRecheck={() => void recheckWslMove()}
+          onRecheck={() => void checkWslMoveAgain()}
           onStart={() => void startWslMove()}
           onClose={closeWslMoveDialog}
         />
@@ -168,6 +174,7 @@ export function WslMoveDialogModal(): React.JSX.Element | null {
     >
       <DialogContent
         className="sm:max-w-lg"
+        scrollable
         showCloseButton={!locked}
         data-testid="wsl-move-dialog"
         // A stray click must not hide a running move, nor Esc skip a pending reload.

@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import {
+  ClientWriteId,
   OptionalBoolean,
   OptionalPositiveInt,
   OptionalString,
@@ -209,12 +210,26 @@ export const AutomationId = lazyZodSchema(() =>
   })
 )
 
-export const AutomationRunCancel = lazyZodSchema(() =>
+export const AutomationRunNow = lazyZodSchema(() =>
+  z.object({
+    id: requiredString('Missing automation id'),
+    expectedOwner: ExpectedOwner,
+    callerSessionId: OptionalString,
+    clientWriteId: ClientWriteId.optional()
+  })
+)
+
+/** One stored run, by its automation: what cancel and rerun act on. */
+export const AutomationRunRef = lazyZodSchema(() =>
   z.object({
     automationId: requiredString('Missing automation id'),
     runId: requiredString('Missing run id'),
     expectedOwner: ExpectedOwner
   })
+)
+
+export const AutomationRerun = lazyZodSchema(() =>
+  AutomationRunRef.extend({ clientWriteId: ClientWriteId.optional() })
 )
 
 export const AutomationRuns = lazyZodSchema(() =>

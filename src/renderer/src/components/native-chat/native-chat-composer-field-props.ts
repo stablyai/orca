@@ -13,7 +13,8 @@ import type {
 import type { NativeChatComposerGoalMode } from './composer/submit/use-native-chat-composer-submit'
 import type { NativeChatFollowUpBehavior } from '../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { NativeChatSteerChordPreview } from '../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
-import type { NativeChatComposerImageAttachment } from './attachments/chips/native-chat-image-attachment'
+import type { NativeChatImageRuntimeContext } from './media/images/native-chat-image-runtime-context'
+import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 import type { NativeChatOptionPickerRequest } from './session/options/controls/native-chat-option-picker-request'
 import type { NativeChatHarnessSwitchControl } from './session/options/structured/use-native-chat-harness-switch'
 
@@ -43,6 +44,7 @@ export type NativeChatComposerFieldProps = {
   numberImages?: boolean
   /** The paired server a structured chat runs on, which reads back files stored there. */
   attachmentEnvironmentId?: string
+  terminalHost?: NativeChatImageRuntimeContext
   sendButtonDisabled: boolean
   /** Why the send button is disabled, when the user can do something about it. */
   sendBlockedReason?: string | null

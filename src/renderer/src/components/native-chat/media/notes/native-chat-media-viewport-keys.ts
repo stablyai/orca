@@ -1,9 +1,10 @@
-import { IMAGE_VIEWER_ZOOM_STEP } from '@/components/editor/viewer-viewport/image-viewer-zoom'
+import { IMAGE_VIEWER_ZOOM_STEP } from '@/lib/editor/view-state/image-viewer-zoom'
 import type {
   PanZoomCursor,
   PanZoomViewport
 } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
-import { isMacPlatform } from '@/components/native-chat/pane/routing/native-chat-shortcut'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keybindingMatchesInput } from '../../../../../../shared/keybindings/matching-input'
 import type { NativeChatNoteMark } from './native-chat-media-notes'
 import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 
@@ -107,39 +108,47 @@ export function handleNativeChatMediaViewportKey(
   return false
 }
 
-/** Dialog-level Escape unwind: confirm prompt → open note editor → annotate mode → close viewer. */
+/** Dialog-level Escape unwind: a question (Clear's, Discard's) → open note (its words are kept) →
+ *  notes list → annotate mode → close viewer. */
 export function handleNativeChatMediaEscape(
   event: KeyboardEvent,
   {
     editor,
     annotating,
-    showPanel,
+    hideList,
     focusMedia,
     finishAnnotating,
     close
   }: {
     editor: Pick<
       NativeChatNotesEditor,
-      'confirm' | 'setConfirm' | 'pending' | 'editing' | 'hasUnadded' | 'closeEditor'
+      | 'confirmClear'
+      | 'setConfirmClear'
+      | 'status'
+      | 'setStatus'
+      | 'pending'
+      | 'editing'
+      | 'keepDraft'
     >
     annotating: boolean
-    showPanel: () => void
+    /** Null while the notes list isn't open. */
+    hideList: (() => void) | null
     focusMedia: () => void
     finishAnnotating: () => void
     close: () => void
   }
 ): void {
   event.preventDefault()
-  if (editor.confirm) {
-    editor.setConfirm(null)
+  if (editor.confirmClear) {
+    editor.setConfirmClear(false)
+  } else if (editor.status?.kind === 'error' && editor.status.asking) {
+    editor.setStatus({ ...editor.status, asking: false })
   } else if (editor.pending || editor.editing) {
-    if (editor.hasUnadded) {
-      showPanel()
-      editor.setConfirm({ reason: 'cancel' })
-    } else {
-      editor.closeEditor()
-      focusMedia()
-    }
+    editor.keepDraft()
+    focusMedia()
+  } else if (hideList) {
+    hideList()
+    focusMedia()
   } else if (annotating) {
     finishAnnotating()
   } else {
@@ -157,7 +166,8 @@ export function handleNativeChatMediaDialogKey(
     step,
     startAnnotating,
     finishAnnotating,
-    togglePanel
+    togglePanel,
+    togglePlay = null
   }: {
     editor: Pick<NativeChatNotesEditor, 'undo' | 'redo'>
     annotating: boolean
@@ -166,20 +176,41 @@ export function handleNativeChatMediaDialogKey(
     startAnnotating: () => void
     finishAnnotating: () => void
     togglePanel: () => void
+    /** A video's Play/Pause, for Space; null for an image. */
+    togglePlay?: (() => void) | null
   }
 ): void {
   const typing =
     event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement
-  if (typing) {
+  // A control inside already acted on this key (the playback bar's Space): acting again would undo it.
+  if (typing || event.defaultPrevented) {
     return
   }
-  if (event.key.toLowerCase() === 'z' && (isMacPlatform() ? event.metaKey : event.ctrlKey)) {
-    if (event.shiftKey ? editor.redo() : editor.undo()) {
+  // Space plays or pauses, except on a button, where it presses that button instead.
+  if (
+    event.key === ' ' &&
+    togglePlay &&
+    !(event.target instanceof HTMLButtonElement) &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey
+  ) {
+    event.preventDefault()
+    togglePlay()
+    return
+  }
+  // Shared matcher: exact modifiers, CapsLock-safe letters, and non-Latin Ctrl chords by physical key.
+  const platform = getShortcutPlatform()
+  const matches = (binding: string): boolean => keybindingMatchesInput(binding, event, platform)
+  if (matches('Mod+Z') || matches('Mod+Shift+Z')) {
+    const applied = event.shiftKey ? editor.redo() : editor.undo()
+    // Chromium can otherwise undo typing in a blurred note when history can't move.
+    if (applied || annotating) {
       event.preventDefault()
     }
     return
   }
-  if (event.key === 'c' && !event.metaKey && !event.ctrlKey && !event.altKey && canAnnotate) {
+  if (matches('C') && canAnnotate) {
     event.preventDefault()
     if (annotating) {
       finishAnnotating()
@@ -196,14 +227,7 @@ export function handleNativeChatMediaDialogKey(
     }
     return
   }
-  if (
-    event.key === 'C' &&
-    event.shiftKey &&
-    !event.metaKey &&
-    !event.ctrlKey &&
-    !event.altKey &&
-    annotating
-  ) {
+  if (matches('Shift+C') && annotating) {
     event.preventDefault()
     togglePanel()
   }
@@ -232,4 +256,20 @@ export function focusNativeChatMediaViewportSoon(viewport: HTMLElement | null): 
       viewport?.focus({ preventScroll: true })
     }
   })
+}
+
+/** The viewport with zooming turned off (Fit still works): a video is annotated whole, since its
+ *  frame is captured as shown. */
+export function nativeChatFitOnlyPanZoom(panZoom: PanZoomViewport): PanZoomViewport {
+  return {
+    ...panZoom,
+    // A click on the picture places a mark, or does nothing while a frame is captured; it never
+    // zooms. Fitted and contained, there is nothing to drag to.
+    canvasHandlers: {},
+    cursor: null,
+    zoomBy: () => {},
+    showActualSize: () => {},
+    canZoomIn: false,
+    canZoomOut: false
+  }
 }

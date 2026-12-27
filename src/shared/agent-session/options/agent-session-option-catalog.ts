@@ -23,6 +23,7 @@ import type {
   CatalogOption
 } from './catalog-providers/agent-session-option-catalog-types'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
+import { optionCatalogAgent } from './option-catalog-agent'
 
 const CATALOGS: AgentSessionOptionCatalogMap = {
   antigravity: ANTIGRAVITY_SESSION_OPTION_CATALOG,
@@ -37,7 +38,7 @@ const CATALOGS: AgentSessionOptionCatalogMap = {
 }
 
 export function getAgentSessionOptionCatalog(agent: AgentType): AgentSessionOptionCatalog | null {
-  return CATALOGS[agent] ?? null
+  return CATALOGS[optionCatalogAgent(agent)] ?? null
 }
 
 export function findCatalogModel(
@@ -94,6 +95,9 @@ export function sessionOptionValueIsValid(value: unknown): value is SessionOptio
 export function getAgentSessionOptionLaunchCatalog(
   agent: AgentType
 ): AgentSessionOptionCatalog | null {
+  if (agent === 'minimax-code') {
+    return { supportsWorkerLaunchPreferences: true, models: [], modelApply: {} }
+  }
   return agent === 'copilot'
     ? COPILOT_LAUNCH_OPTION_CATALOG
     : agent === 'opencode'

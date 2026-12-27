@@ -17,6 +17,9 @@ type Root = {
   position: MobileNativeChatRootPosition
   work: number | undefined
   nextWork: number | undefined
+  lastMax: number
+  lastClientHeight: number
+  lastTop: number
   fresh: boolean
   motion: MobileNativeChatScrollMotion
   anchoring: MobileNativeChatScrollAnchoring
@@ -40,28 +43,81 @@ export function mobileNativeChatScrollFrame(node: Element, within: Element): Ele
   return frame
 }
 
-export function mobileNativeChatVisible(node: Element, root: Element): boolean {
+const OVERFLOW_CLIP_RE = /hidden|clip|auto|scroll/
+const MAX_OVERFLOW_CLIP_CACHE = 512
+const classOverflowClipCache = new Map<string, boolean>()
+
+function hasOverflowYClip(el: Element): boolean {
+  if (el instanceof HTMLElement) {
+    const inlineY = el.style.overflowY
+    if (inlineY && OVERFLOW_CLIP_RE.test(inlineY)) {
+      return true
+    }
+    // Inline overflow-y (e.g. visible/inherit) or overflow-x can interact with CSS rules under CSS Overflow L3.
+    if (inlineY || el.style.overflowX) {
+      return OVERFLOW_CLIP_RE.test(getComputedStyle(el).overflowY)
+    }
+    const cls = el.className
+    if (typeof cls === 'string' && cls.length > 0) {
+      const key = `${el.tagName}\0${cls}`
+      const cached = classOverflowClipCache.get(key)
+      if (cached !== undefined) {
+        classOverflowClipCache.delete(key)
+        classOverflowClipCache.set(key, cached)
+        return cached
+      }
+      const clips = OVERFLOW_CLIP_RE.test(getComputedStyle(el).overflowY)
+      if (classOverflowClipCache.size >= MAX_OVERFLOW_CLIP_CACHE) {
+        const oldest = classOverflowClipCache.keys().next().value
+        if (oldest !== undefined) {
+          classOverflowClipCache.delete(oldest)
+        }
+      }
+      classOverflowClipCache.set(key, clips)
+      return clips
+    }
+  }
+  return OVERFLOW_CLIP_RE.test(getComputedStyle(el).overflowY)
+}
+
+export function mobileNativeChatVisible(
+  node: Element,
+  root: Element,
+  rootRect?: { top: number; bottom: number }
+): boolean {
   const box = node.getBoundingClientRect()
-  let { top, bottom } = root.getBoundingClientRect()
+  let { top, bottom } = rootRect ?? root.getBoundingClientRect()
+  if (box.bottom <= top || box.top >= bottom) {
+    return false
+  }
   for (let at = node.parentElement; at; at = at.parentElement) {
-    if (
-      at === root ||
-      owners.has(at) ||
-      /hidden|clip|auto|scroll/.test(getComputedStyle(at).overflowY)
-    ) {
+    if (at === root) {
+      continue
+    }
+    if (owners.has(at) || hasOverflowYClip(at)) {
       const clip = at.getBoundingClientRect()
       top = Math.max(top, clip.top)
       bottom = Math.min(bottom, clip.bottom)
+      if (box.bottom <= top || box.top >= bottom) {
+        return false
+      }
     }
   }
   return box.bottom > top && box.top < bottom
 }
 
-export function mobileNativeChatReadingParts(root: Element): Element[] {
+export function mobileNativeChatReadingParts(
+  root: Element,
+  rootRect?: { top: number; bottom: number }
+): Element[] {
   const parts = Array.from(root.querySelectorAll(`[data-testid^="chat-member:"], [${ROOT}]`))
+  if (parts.length === 0) {
+    return parts
+  }
+  const rect = rootRect ?? root.getBoundingClientRect()
   return Array.from(
     new Set(parts.map((part) => mobileNativeChatScrollFrame(part, root) ?? part))
-  ).filter((part) => mobileNativeChatVisible(part, root))
+  ).filter((part) => mobileNativeChatVisible(part, root, rect))
 }
 
 export { owners as mobileNativeChatScrollRootOwners, ROOT as mobileNativeChatScrollRootAttribute }
@@ -89,6 +145,20 @@ export function mobileNativeChatScrollRootShift(root: Root): number {
         root.node.scrollTop -
         position.top
     : 0
+}
+
+/** A disclosure owns its own segment anywhere in an address, its `key:part` leaves, and all below. */
+export function mobileNativeChatDisclosureOwns(key: string, address: string): boolean {
+  for (let at = address.indexOf(key); at >= 0; at = address.indexOf(key, at + 1)) {
+    const next = address[at + key.length]
+    if (
+      (at === 0 || address[at - 1] === '/') &&
+      (next === undefined || next === '/' || next === ':')
+    ) {
+      return true
+    }
+  }
+  return false
 }
 
 export function mobileNativeChatRootsDeepestFirst(roots: Iterable<Root>) {

@@ -33,6 +33,8 @@ export function normalizeClaudeSessionStart(
   return buildClaudeStatusPayload(state, eventName, promptText, paneKey, hookPayload, {
     stateName: 'done',
     updateToolSnapshot: true,
-    sessionBoundary: true
+    sessionBoundary: true,
+    // An unused `fork` may have no transcript to reopen.
+    hasEarlierTurns: sessionStartSource === 'resume'
   })
 }

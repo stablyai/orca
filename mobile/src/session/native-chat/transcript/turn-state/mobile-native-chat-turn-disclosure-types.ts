@@ -40,5 +40,7 @@ export type MobileNativeChatTurnDisclosureResult = {
   listMessages: readonly NativeChatMessage[]
   waitingRows: readonly { item: NativeChatMessage; index: number }[]
   liveLine: MobileNativeChatLiveLine | null
+  /** The gap above the live line or an unshown ask, under the last drawn row. */
+  footerGap: number
   onToggleReasoning: (key: string) => void
 }

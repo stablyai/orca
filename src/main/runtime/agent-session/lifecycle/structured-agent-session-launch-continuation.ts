@@ -37,6 +37,10 @@ export type StructuredAgentSessionLaunchContinuation = {
   automatic: boolean
   /** Kept chats whose agent ended before its reattach, cut once every reattach settled. */
   goneCut?: Promise<ReadonlySet<string>>
+  /** No continuation ran (no host, or it failed), or the last run's record or offers could not be
+   *  read, so the sets above may not say all the last run cut. */
+  cutUnknown?: true
+  noHost?: true
 }
 
 export type StructuredAgentSessionLaunchContinuationDeps = {
@@ -48,8 +52,9 @@ export type StructuredAgentSessionLaunchContinuationDeps = {
     Partial<Pick<AgentSessionRecordStore, 'isSessionExplicitlyClosed' | 'readOnly'>>
   /** When this process started: what settlement wrote since then is this start's reading of the crash. */
   startedAt: number
-  /** When the run that just ended started; unknown when no earlier run left a record. */
-  previousRunStartedAt: () => Promise<number | undefined>
+  /** When the run that just ended started; undefined when no earlier run left a record, null when
+   *  one could not be read. */
+  previousRunStartedAt: () => Promise<number | null | undefined>
   resumeWorkOnRestart: () => boolean
   /** Chats whose agent the terminal host kept running; they were never cut and reattach live. */
   keptRunning?: () => Promise<ReadonlySet<string>>
@@ -152,22 +157,27 @@ async function continueColdChats(
   const recordedBy = Date.now()
   // A crash offer is recorded by this start, so it is always newer than the run it read.
   const since = await deps.previousRunStartedAt()
+  // Unread offers, or a run that cannot be told apart, leave the cut set incomplete.
+  let cutUnknown = since === null
   const cutByLastRun = async (continued: ReadonlySet<string> = new Set()) => {
     const recorded = await offers()
       .then((rows) =>
         rows.flatMap((offer) =>
-          since === undefined || offer.recordedAt < since ? [] : [offer.sessionId]
+          since === undefined || since === null || offer.recordedAt < since ? [] : [offer.sessionId]
         )
       )
       .catch((error: unknown) => {
         console.warn('[agent-session] reading restart offers after continuing failed', error)
+        cutUnknown = true
         return []
       })
     return new Set([...heldByLastRun, ...recorded].filter((sessionId) => !continued.has(sessionId)))
   }
+  const unknownCut = () => (cutUnknown ? { cutUnknown: true as const } : {})
   try {
     if (!deps.resumeWorkOnRestart()) {
-      return { continued: new Set(), automatic: false, cutByLastRun: await cutByLastRun() }
+      const cut = await cutByLastRun()
+      return { continued: new Set(), automatic: false, cutByLastRun: cut, ...unknownCut() }
     }
     const answer = await deps.restartResume.continueAfterRestart(
       undefined,
@@ -188,7 +198,8 @@ async function continueColdChats(
         outcome.outcome === 'refused' ? [] : [outcome.sessionId]
       )
     )
-    return { continued, answer, automatic: true, cutByLastRun: await cutByLastRun(handedOff) }
+    const cut = await cutByLastRun(handedOff)
+    return { continued, answer, automatic: true, cutByLastRun: cut, ...unknownCut() }
   } finally {
     // Only this launch continues on its own what the last run cut; later launches leave it to a
     // person. A failure here must not hide what this launch already continued.
@@ -241,6 +252,8 @@ export class StructuredAgentSessionLaunchContinuationOnce {
   private readonly ran = Promise.withResolvers<StructuredAgentSessionLaunchContinuation>()
   private readonly reserved = Promise.withResolvers<StructuredAgentSessionResumeCandidate[]>()
   private answered = false
+  /** Paired clients that followed the run to its outcome; each is answered once, apart from the window. */
+  private readonly answeredCallers = new Set<string>()
   private readonly retried = new Set<(settled: StructuredAgentSessionLaunchContinuation) => void>()
   private resolvedEmpty = false
   private retriedOutcome: StructuredAgentSessionLaunchContinuation | undefined
@@ -261,6 +274,11 @@ export class StructuredAgentSessionLaunchContinuationOnce {
     return this.answered ? Promise.resolve([]) : this.reserved.promise
   }
 
+  /** `taken` for a paired client: empty only once that client followed the run, whoever else did. */
+  takenBy(caller: string): Promise<StructuredAgentSessionResumeCandidate[]> {
+    return this.answeredCallers.has(caller) ? Promise.resolve([]) : this.reserved.promise
+  }
+
   /** A restoration retried after a failure settles waiters too late (they went on with nothing);
    *  its own outcome goes to these listeners instead. */
   onRetried(listener: (settled: StructuredAgentSessionLaunchContinuation) => void): void {
@@ -275,20 +293,25 @@ export class StructuredAgentSessionLaunchContinuationOnce {
     this.answered = true
   }
 
+  markAnsweredFor(caller: string): void {
+    this.answeredCallers.add(caller)
+  }
+
   /** Without a host (none saved, refused, or restoration failed) this start continues nothing and the
    *  offers stay for a person; waiters go on, and a restoration retried after a failure still runs it. */
   start(deps?: StructuredAgentSessionLaunchContinuationDeps, { retryable = false } = {}): void {
     const nothing = {
       continued: new Set<string>(),
       automatic: false,
-      cutByLastRun: new Set<string>()
+      cutByLastRun: new Set<string>(),
+      cutUnknown: true as const
     }
     if (!deps) {
       this.resolvedEmpty = !this.started
       this.reserved.resolve([])
       this.settled.resolve(nothing)
       if (!retryable) {
-        this.ran.resolve(nothing)
+        this.ran.resolve({ ...nothing, noHost: true })
       }
       return
     }

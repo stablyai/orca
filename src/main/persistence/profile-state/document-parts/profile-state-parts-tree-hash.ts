@@ -6,6 +6,7 @@ import {
   type PartsNode,
   type PartsTreeLeafDelta
 } from './profile-state-parts-tree'
+import { emitFlatLeafNodeTail } from './profile-state-parts-tree-node'
 
 const HASH_CHUNK_CHARS = 16_384
 const MIN_CHECKPOINT_STRIDE = 64
@@ -23,6 +24,10 @@ export type PartsTreeHashResult = {
   readonly checkpoints: PartsHashCheckpoint[]
   /** Number of leaves fed into SHA-256 during this pass. */
   readonly hashedLeaves: number
+  /** Cached UTF-8 leaf chunks reused directly without rebuilding JSON text. */
+  readonly reusedChunkBuffers: number
+  /** UTF-8 leaf chunks built and cached during this pass. */
+  readonly builtChunkBuffers: number
 }
 
 /** Earliest stored ordinal invalidated by a leaf-only delta, or -Infinity when a full hash is needed. */
@@ -50,6 +55,38 @@ export function computeMinMutatedOrdinal(
     }
     if (ordinal < minOrdinal) {
       minOrdinal = ordinal
+    }
+  }
+  if (leafDelta.nestedAppends.length > 0) {
+    const nestedAfter = new Map(leafDelta.nestedAppends.map((entry) => [entry.key, entry.afterKey]))
+    const resolvedAnchor = new Map<string, string>()
+    for (const entry of leafDelta.nestedAppends) {
+      let storedAnchor = resolvedAnchor.get(entry.afterKey)
+      if (storedAnchor === undefined) {
+        let cursor = entry.afterKey
+        const chain: string[] = []
+        const visited = new Set<string>()
+        while (nestedAfter.has(cursor) && !resolvedAnchor.has(cursor)) {
+          if (visited.has(cursor)) {
+            return -Infinity
+          }
+          visited.add(cursor)
+          chain.push(cursor)
+          cursor = nestedAfter.get(cursor)!
+        }
+        storedAnchor = resolvedAnchor.get(cursor) ?? cursor
+        for (const key of chain) {
+          resolvedAnchor.set(key, storedAnchor)
+        }
+      }
+      resolvedAnchor.set(entry.key, storedAnchor)
+      const ordinal = rows.get(storedAnchor)?.ordinal
+      if (ordinal === undefined) {
+        return -Infinity
+      }
+      if (ordinal < minOrdinal) {
+        minOrdinal = ordinal
+      }
     }
   }
   return minOrdinal
@@ -95,6 +132,8 @@ export function hashPartsTreeIncremental(
 
   let buffer = ''
   let hashedLeaves = 0
+  let reusedChunkBuffers = 0
+  let builtChunkBuffers = 0
   let sinceCheckpoint = 0
 
   const flush = (): void => {
@@ -128,6 +167,42 @@ export function hashPartsTreeIncremental(
     sinceCheckpoint = 0
   }
 
+  const tryEmitFlatLeafTail = (
+    node: PartsNode,
+    keys: readonly string[],
+    startIndex: number,
+    path: string[],
+    indices: number[]
+  ): boolean =>
+    emitFlatLeafNodeTail({
+      node,
+      keys,
+      startIndex,
+      append,
+      emitBuffer: (buf) => {
+        flush()
+        hash.update(buf)
+      },
+      onChunk: (reused) => {
+        if (reused) {
+          reusedChunkBuffers += 1
+        } else {
+          builtChunkBuffers += 1
+        }
+      },
+      onLeaves: (count, lastKey, lastIndex) => {
+        hashedLeaves += count
+        sinceCheckpoint += count
+        if (sinceCheckpoint >= stride) {
+          path.push(lastKey)
+          indices.push(lastIndex)
+          recordCheckpoint(path, indices)
+          indices.pop()
+          path.pop()
+        }
+      }
+    })
+
   const emitSubtree = (node: PartsNode, path: string[], indices: number[]): void => {
     const keys = partsNodeKeys(node)
     if (keys.length === 0) {
@@ -136,6 +211,10 @@ export function hashPartsTreeIncremental(
       return
     }
     append('{')
+    if (tryEmitFlatLeafTail(node, keys, 0, path, indices)) {
+      append('}')
+      return
+    }
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i]!
       if (i > 0) {
@@ -180,6 +259,10 @@ export function hashPartsTreeIncremental(
       indices.pop()
       path.pop()
     }
+    if (tryEmitFlatLeafTail(node, keys, stopIndex + 1, path, indices)) {
+      append('}')
+      return
+    }
     for (let i = stopIndex + 1; i < keys.length; i++) {
       const key = keys[i]!
       append(`,${JSON.stringify(key)}:`)
@@ -209,6 +292,8 @@ export function hashPartsTreeIncremental(
   return {
     contentHash: hash.digest('hex'),
     checkpoints,
-    hashedLeaves
+    hashedLeaves,
+    reusedChunkBuffers,
+    builtChunkBuffers
   }
 }

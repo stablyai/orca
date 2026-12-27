@@ -9,6 +9,7 @@ import type {
   WorkspacePortKillResult,
   WorkspacePortProbe
 } from '../../shared/workspace/ports/workspace-ports'
+import type { PortProbeStore } from './workspace-port-probe-cache'
 import { killWorkspacePort, scanWorkspacePortProbes } from './workspace-port-ownership'
 
 export type WorkspacePortExecutionHostDeps = {
@@ -35,7 +36,7 @@ export async function scanWorkspacePortsOnExecutionHost(
 ): Promise<WorkspacePortHostScanResult> {
   const host = parseExecutionHostId(executionHostId)
   if (host?.kind === 'local') {
-    return { ...(await scanWorkspacePortProbes(await deps.getLocalProbes())), executionHostId }
+    return { ...(await scanWorkspacePortProbes(deps.getLocalProbes)), executionHostId }
   }
   // Direct SSH relays cannot scan ports; report unavailable, never empty/disconnected. A managed server scans the host as local.
   if (host?.kind === 'ssh') {
@@ -48,7 +49,7 @@ export async function scanWorkspacePortsOnExecutionHost(
 export async function killWorkspacePortOnExecutionHost(
   resolvedHostId: ExecutionHostId,
   request: Omit<WorkspacePortHostKillRequest, 'worktree'>,
-  deps: WorkspacePortExecutionHostDeps
+  deps: WorkspacePortExecutionHostDeps & { store: PortProbeStore }
 ): Promise<WorkspacePortKillResult> {
   if (normalizeExecutionHostId(request.executionHostId) !== resolvedHostId) {
     return {
@@ -58,7 +59,11 @@ export async function killWorkspacePortOnExecutionHost(
   }
   const host = parseExecutionHostId(resolvedHostId)
   if (host?.kind === 'local') {
-    return killWorkspacePort(await deps.getLocalProbes(), { pid: request.pid, port: request.port })
+    return killWorkspacePort(
+      deps.store,
+      { pid: request.pid, port: request.port },
+      deps.getLocalProbes
+    )
   }
   // Unserved SSH ownership cannot authorize Stop; refuse rather than signal this machine.
   if (host?.kind === 'ssh') {

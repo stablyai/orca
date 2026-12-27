@@ -1,6 +1,9 @@
 import type { TerminalCursorContext } from './terminal-composer-draft'
 import type { TerminalGridReadOptions } from '../viewport/terminal-line-applied-columns'
-import { readTerminalGridCursorLineContext } from './terminal-grid-cursor-line-context'
+import {
+  isPlaceholderStyledGlyph,
+  readTerminalGridCursorLineContext
+} from './terminal-grid-cursor-line-context'
 
 export type TerminalCursorCell = {
   getChars(): string
@@ -8,6 +11,7 @@ export type TerminalCursorCell = {
   isBold(): boolean | number
   isDim(): boolean | number
   isFgDefault(): boolean | number
+  isBgDefault(): boolean | number
   isInverse(): boolean | number
 }
 
@@ -40,16 +44,21 @@ function undimmedText<Cell extends TerminalCursorCell>(
   fromX = 0,
   trimRight = true,
   reusableCell?: Cell
-): string {
+): { text: string; placeholderStyle: boolean } {
   let text = ''
+  let placeholderStyle: boolean | undefined
   for (let x = fromX; x < line.length; x += 1) {
     const cell = line.getCell(x, reusableCell)
     if (!cell || cell.isDim() || cell.getWidth() === 0) {
       continue
     }
-    text += cell.getChars() || ' '
+    const chars = cell.getChars()
+    if (chars.trim()) {
+      placeholderStyle = (placeholderStyle ?? true) && isPlaceholderStyledGlyph(cell)
+    }
+    text += chars || ' '
   }
-  return trimRight ? text.trimEnd() : text
+  return { text: trimRight ? text.trimEnd() : text, placeholderStyle: placeholderStyle === true }
 }
 
 function readUndimmedTextAndFirstVisibleStyle<Cell extends TerminalCursorCell>(
@@ -124,6 +133,7 @@ export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
   const typedRowsBelow: string[] = []
   const rowsBelowWrapped: boolean[] = []
   const rowsBelowCustomForeground: boolean[] = []
+  const rowsBelowFilled: boolean[] = []
   const end = Math.min(buffer.baseY + terminal.rows - 1, cursorRow + rowRadius)
   for (let row = cursorRow + 1; row <= end; row += 1) {
     const line = buffer.getLine(row)
@@ -140,7 +150,14 @@ export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
     typedRowsBelow.push(scan?.text ?? '')
     rowsBelowWrapped.push(line?.isWrapped ?? false)
     rowsBelowCustomForeground.push(scan?.firstVisibleStyle ?? false)
+    rowsBelowFilled.push(line?.getCell(0, reusableCell)?.isBgDefault() === false)
   }
+  const afterCursor = undimmedText(
+    cursorLine,
+    buffer.cursorX,
+    !(buffer.getLine(cursorRow + 1)?.isWrapped ?? false),
+    reusableCell
+  )
   return {
     rows,
     typedRows,
@@ -150,13 +167,11 @@ export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
     typedRowsBelow,
     rowsBelowWrapped,
     rowsBelowCustomForeground,
+    rowsBelowFilled,
+    cursorRowFilled: cursorLine.getCell(0, reusableCell)?.isBgDefault() === false,
     beforeCursor: cursorLine.translateToString(true, 0, buffer.cursorX),
-    afterCursor: undimmedText(
-      cursorLine,
-      buffer.cursorX,
-      !(buffer.getLine(cursorRow + 1)?.isWrapped ?? false),
-      reusableCell
-    ),
+    afterCursor: afterCursor.text,
+    afterCursorPlaceholderStyle: afterCursor.placeholderStyle,
     rawAfterCursor: cursorLine.translateToString(
       !(buffer.getLine(cursorRow + 1)?.isWrapped ?? false),
       buffer.cursorX

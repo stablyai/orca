@@ -6,16 +6,18 @@ import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/
 import { codexRolloutThreadId } from './codex-rollout-names'
 import { readRolloutHeader, type RolloutHistoryMode } from './codex-rollout-history-base-header'
 import { createCodexRolloutForkLinks } from './codex-rollout-fork-links'
+import { isStaleEmptyRollout } from './codex-rollout-folder-relists'
 import type {
   CodexForkIndexIncompleteReason,
   CodexRolloutHistoryReferences
-} from './codex-rollout-history-references'
+} from './codex-rollout-history-references-contract'
 
 export type RolloutTarget = { agent: AiVaultAgent; filePath: string }
 
 export type CodexRolloutDeleteKeptCounts = {
   invalidStem: number
   openInCodex: number
+  noWriterLocks: number
   forkIndexIncomplete: number
   emptyPlainWithCompressedSibling: number
   archiveRestoredDuringScan: number
@@ -26,12 +28,15 @@ export type CodexRolloutDeleteKeptCounts = {
   stillAllowedFalse: number
   protectedRoot: number
   unreadable: number
+  spawnedChild: number
+  codexReconciliationSkipped: number
 }
 
 export function createCodexRolloutDeleteKeptCounts(): CodexRolloutDeleteKeptCounts {
   return {
     invalidStem: 0,
     openInCodex: 0,
+    noWriterLocks: 0,
     forkIndexIncomplete: 0,
     emptyPlainWithCompressedSibling: 0,
     archiveRestoredDuringScan: 0,
@@ -41,7 +46,9 @@ export function createCodexRolloutDeleteKeptCounts(): CodexRolloutDeleteKeptCoun
     changedMidCheck: 0,
     stillAllowedFalse: 0,
     protectedRoot: 0,
-    unreadable: 0
+    unreadable: 0,
+    spawnedChild: 0,
+    codexReconciliationSkipped: 0
   }
 }
 
@@ -144,8 +151,10 @@ export async function buildWorkspaceLocalReferences(
           complete = false
           incompleteReasons.add('readError')
         } else if (header.kind === 'unfinished') {
-          complete = false
-          incompleteReasons.add('archiveRestoredDuringScan')
+          if (names.includes(`${name}.zst`) || !(await isStaleEmptyRollout(resolvedPath))) {
+            complete = false
+            incompleteReasons.add('archiveRestoredDuringScan')
+          }
         } else {
           seen.add(rolloutId)
           forks.link(rolloutId, header.base, header.attachedTo, threadId)

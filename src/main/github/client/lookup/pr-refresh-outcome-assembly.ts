@@ -10,6 +10,7 @@ import type {
 } from '../../../../shared/github/pull-requests/pull-request-types'
 import { mapPRState } from '../../api/github-read-response'
 import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import { prRefreshUpstreamError } from './../gh-error-predicates'
 import type { PullRequestLookupData } from './pull-request-lookup-data'
 import type { GitHubRepositoryMergeMetadata } from './../detect/repository-merge-metadata-cache'
 
@@ -19,6 +20,21 @@ const observedRollups = new WeakMap<PRRefreshOutcome, readonly unknown[]>()
 /** The complete check rollup an outcome was assembled from; undefined when the read was partial. */
 export function observedPRCheckRollup(outcome: PRRefreshOutcome): readonly unknown[] | undefined {
   return observedRollups.get(outcome)
+}
+
+/** A repository that could not be read leaves the review unknown, not absent. */
+export function assemblePRRefreshWithoutPROutcome(
+  lookupErrors: readonly unknown[],
+  rejectedPRUrls: ReadonlySet<string> = new Set()
+): PRRefreshOutcome {
+  if (lookupErrors.length > 0) {
+    return prRefreshUpstreamError(lookupErrors[0])
+  }
+  return {
+    kind: 'no-pr',
+    fetchedAt: Date.now(),
+    ...(rejectedPRUrls.size > 0 ? { rejectedPRUrls: [...rejectedPRUrls] } : {})
+  }
 }
 
 export function assemblePRRefreshFoundOutcome(args: {
@@ -44,6 +60,8 @@ export function assemblePRRefreshFoundOutcome(args: {
     conflictSummary
   } = args
   const mergeMethodSettings = stackMergeMetadata?.mergeMethodSettings ?? data.mergeMethodSettings
+  // Permission is per repository, so the stack base read may fill in a value the PR read missed.
+  const viewerCanMerge = stackMergeMetadata?.viewerCanMerge ?? data.viewerCanMerge
   const checksSummary = summarizePRCheckRollup(data.statusCheckRollup)
   const checksReadComplete = data.checksUnavailable === false
   const checkResult = classifyPRCheckRollupResult(data.statusCheckRollup, checksReadComplete)
@@ -73,6 +91,7 @@ export function assemblePRRefreshFoundOutcome(args: {
           }
         : {}),
       ...(mergeMethodSettings ? { mergeMethodSettings } : {}),
+      ...(viewerCanMerge !== undefined ? { viewerCanMerge } : {}),
       ...(data.mergeStateStatus !== undefined ? { mergeStateStatus: data.mergeStateStatus } : {}),
       ...(stack ? { stack } : {}),
       headSha: data.headRefOid,

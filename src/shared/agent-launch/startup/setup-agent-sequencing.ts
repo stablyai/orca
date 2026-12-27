@@ -2,7 +2,11 @@ import { quotePosixShellUnlessPlainNoAt } from '../../shell/launch/shell-argumen
 import { encodePowerShellCommand } from '../../shell/launch/powershell-command-encoding'
 import { getPosixCodexShellLaunchPreflight } from '../../shell/launch/agents/codex-shell-function'
 import { getPosixClaudeShellFunction } from '../../shell/launch/agents/claude-shell-function'
-import { getPowerShellAgentWrappers } from '../../shell/launch/agents/powershell-agent-wrappers'
+import type { TuiAgent } from '../catalog/tui-agent'
+import {
+  getPowerShellAgentWrappers,
+  POWERSHELL_AGENT_WRAPPER_NAMES
+} from '../../shell/launch/agents/powershell-agent-wrappers'
 import {
   nativeWindowsPathToPosixShellPath,
   resolveSetupRunnerCommand,
@@ -12,6 +16,7 @@ import {
 import { createNonSecureContextUuid } from '../../identifiers/non-secure-context-uuid'
 import { quotePowerShellLiteral } from '../../shell/launch/powershell-native-argument'
 import { setupCompletionMarkerPrefix } from './setup-completion-marker'
+import { escapeWindowsPowerShellPrompt } from './windows-powershell-prompt-quotes'
 
 export const SETUP_AGENT_WAIT_TIMEOUT_SECONDS = 2 * 60 * 60
 export const SETUP_WAIT_MESSAGE = 'Waiting for setup to finish before starting agent...'
@@ -44,6 +49,8 @@ export function createSetupAgentSequenceNonce(): string {
 export function createSequencedSetupAgentCommands(args: {
   runnerScriptPath: string
   startupCommand: string
+  /** Set when Orca built `startupCommand` to launch this agent. */
+  launchAgent?: TuiAgent
   platform: SetupRunnerCommandPlatform
   shell?: SetupRunnerShell
   nonce?: string
@@ -73,7 +80,12 @@ export function createSequencedSetupAgentCommands(args: {
       ),
       startupCommand: buildWindowsStartupCommand(markerPath, nonce, waitTimeoutSeconds),
       startupEnv: {
-        [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: args.startupCommand,
+        // The gate always runs Windows PowerShell 5.1, whatever shell the pane uses.
+        [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: escapeWindowsPowerShellPrompt(
+          args.startupCommand,
+          args.launchAgent,
+          POWERSHELL_AGENT_WRAPPER_NAMES
+        ),
         // Why env: inlined, the wrappers push the encoded gate past the pane's command-line budget.
         [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]: getPowerShellAgentWrappers()
       }
@@ -88,7 +100,8 @@ export function createSequencedSetupAgentCommands(args: {
   )
   return {
     // Why: long worktree paths can push typed wrappers past a PTY's canonical input cap and drop their submit byte.
-    setupCommand: `bash -lc 'eval "\${${SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV}:?missing}"'`,
+    // Not -l: /etc/profile reorders PATH, and the agent must see what setup installed.
+    setupCommand: `bash -c 'eval "\${${SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV}:?missing}"'`,
     setupEnv: {
       [SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV]: buildPosixSetupScript(
         resolution.command,
@@ -97,7 +110,7 @@ export function createSequencedSetupAgentCommands(args: {
         args.completionToken
       )
     },
-    startupCommand: `bash -lc 'eval "$${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV}"'`,
+    startupCommand: `bash -c 'eval "$${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV}"'`,
     startupEnv: {
       [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: args.startupCommand,
       [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]: startupScript
@@ -151,7 +164,7 @@ function buildPosixStartupScript(
     `if [ "$seen" = ${nonceValue} ]; then`,
     `rm -f ${marker} ${tmp} 2>/dev/null;`,
     // Announce success so “Waiting for setup...” does not linger. Install launch functions only after setup
-    // may have supplied codex; fresh bash -lc does not read Orca’s wrapper.
+    // may have supplied codex; a fresh bash does not read Orca’s wrapper.
     `if [ "$status" = "0" ]; then echo ${quotePosixShellUnlessPlainNoAt(SETUP_COMPLETE_MESSAGE)} >&2;\n${getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction()}if [ -n "\${${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}:-}" ]; then eval "\$${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}"; exit "$?"; else ${startupSuccessCommand}; fi; fi;`,
     `echo "${SETUP_FAILED_MESSAGE_PREFIX}\${status:-1}); skipping agent startup. See the Setup terminal for details." >&2;`,
     'exit "${status:-1}";',

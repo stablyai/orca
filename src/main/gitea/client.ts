@@ -1,55 +1,58 @@
 import {
   deriveGiteaCommitStatus,
   mapGiteaPullRequest,
-  mapGiteaPullRequestState,
   type GiteaPullRequestInfo,
   type RawGiteaCombinedStatus,
   type RawGiteaPullRequest
 } from './pull-request-mappers'
-import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-default-branch'
-import { findOwnedBranchPullRequest, matchesBranch } from './pull-request-head-ownership'
+import { matchesBranch } from './pull-request-head-ownership'
+import {
+  findVisibleBranchPullRequest,
+  type BranchLookupOptions
+} from './branch-pull-request-visibility'
 import { getGiteaRepoRef, type GiteaRepoRef } from './repository-ref'
 import { invalidateGiteaPullRequestScan, scanGiteaPullRequests } from './pull-request-scan-cache'
 import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from '../source-control/hosted-review-git-options'
-import { requestJsonAtBase, type GiteaRequestOptions } from './api-request'
+import { requestJsonAtBase, requestJsonPageAtBase, type GiteaRequestOptions } from './api-request'
 import {
-  getGiteaAuthConfig,
+  getGiteaAuthSnapshot,
   giteaApiBaseUrlForRepo,
   giteaAuthHeadersForBaseUrl,
-  normalizeGiteaApiBaseUrl
+  type GiteaAuthConfig
 } from './auth-config'
 
-export { giteaAuthHeadersForBaseUrl, normalizeGiteaApiBaseUrl }
+export { giteaAuthHeadersForBaseUrl }
 
 // Forgejo may spend several seconds loading reviewers for one pulls page.
 const PULL_REQUEST_LIST_TIMEOUT_MS = 15_000
 const PULL_REQUEST_PAGE_LIMIT = 50
 const MAX_PULL_REQUEST_PAGES = 5
 
-export type GiteaAuthStatus = {
+type GiteaAuthStatus = {
   configured: boolean
   authenticated: boolean
   account: string | null
   baseUrl: string | null
+  baseUrlFromEnv?: boolean
   tokenConfigured: boolean
+  /** The login shell was still starting, so its exports are missing here: ask again. */
+  loginShellPending?: boolean
 }
-
-type BranchLookupOptions = HostedReviewExecutionOptions & { creationBaseBranch?: string }
 
 function encodedRepoPath(repo: GiteaRepoRef): string {
   return `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`
 }
 
-function giteaPullRequestScanKey(repo: GiteaRepoRef, baseUrl?: string): string {
-  return `${baseUrl ?? giteaApiBaseUrlForRepo(repo)}/${encodedRepoPath(repo)}`
+function giteaPullRequestScanKey(repo: GiteaRepoRef, baseUrl: string): string {
+  return `${baseUrl}/${encodedRepoPath(repo)}`
 }
 
 /** Invalidate after creation so card refreshes cannot reuse a cached miss. */
-export function invalidateGiteaPullRequestScanForRepo(repo: GiteaRepoRef): void {
-  const repoKey = giteaPullRequestScanKey(repo)
+export async function invalidateGiteaPullRequestScanForRepo(repo: GiteaRepoRef): Promise<void> {
+  const repoKey = giteaPullRequestScanKey(repo, await giteaApiBaseUrlForRepo(repo))
   invalidateGiteaPullRequestScan(repoKey)
   invalidateGiteaPullRequestScan(`${repoKey}::strict`)
 }
@@ -62,7 +65,7 @@ async function getCommitStatus(
     return 'neutral'
   }
   const data = await requestJsonAtBase<RawGiteaCombinedStatus>(
-    giteaApiBaseUrlForRepo(repo),
+    await giteaApiBaseUrlForRepo(repo),
     `/repos/${encodedRepoPath(repo)}/commits/${encodeURIComponent(headSha)}/status`
   )
   return deriveGiteaCommitStatus(data)
@@ -106,40 +109,44 @@ async function findPullRequestByHead(
   })
   // Servers without the filter ignore `head`. An empty list is authoritative either way.
   const first = list[0]
+  // A recent comment on an old merge can push the open PR past the one-item limit.
+  if (first?.merged) {
+    return undefined
+  }
   return first === undefined ? null : matchesBranch(first, branch) ? first : undefined
 }
 
 export async function getGiteaAuthStatus(): Promise<GiteaAuthStatus> {
-  const config = getGiteaAuthConfig()
+  const { config, firstRun } = await getGiteaAuthSnapshot()
+  const status = await probeGiteaAuth(config)
+  return firstRun ? { ...status, loginShellPending: true } : status
+}
+
+async function probeGiteaAuth(config: GiteaAuthConfig): Promise<GiteaAuthStatus> {
   const tokenConfigured = config.token !== null
-  if (!config.apiBaseUrl && !tokenConfigured) {
-    return {
-      configured: false,
-      authenticated: false,
-      account: null,
-      baseUrl: null,
-      tokenConfigured: false
-    }
-  }
+  const baseUrlFromEnv = config.apiBaseUrlFromEnv === true
   if (!config.apiBaseUrl) {
     return {
       configured: false,
       authenticated: false,
       account: null,
       baseUrl: null,
+      baseUrlFromEnv,
       tokenConfigured
     }
   }
 
   if (!tokenConfigured) {
     const version = await requestJsonAtBase<{ version?: string }>(config.apiBaseUrl, '/version', {
-      timeoutMs: 4000
+      timeoutMs: 4000,
+      authConfig: config
     })
     return {
       configured: version !== null,
       authenticated: false,
       account: null,
       baseUrl: config.apiBaseUrl,
+      baseUrlFromEnv,
       tokenConfigured
     }
   }
@@ -148,12 +155,13 @@ export async function getGiteaAuthStatus(): Promise<GiteaAuthStatus> {
     login?: string | null
     username?: string | null
     full_name?: string | null
-  }>(config.apiBaseUrl, '/user', { timeoutMs: 4000 })
+  }>(config.apiBaseUrl, '/user', { timeoutMs: 4000, authConfig: config })
   return {
     configured: true,
     authenticated: user !== null,
     account: user?.login ?? user?.username ?? user?.full_name ?? null,
     baseUrl: config.apiBaseUrl,
+    baseUrlFromEnv,
     tokenConfigured
   }
 }
@@ -173,7 +181,7 @@ export async function getGiteaPullRequest(
     return null
   }
   const raw = await requestJsonAtBase<RawGiteaPullRequest>(
-    giteaApiBaseUrlForRepo(repo),
+    await giteaApiBaseUrlForRepo(repo),
     `/repos/${encodedRepoPath(repo)}/pulls/${encodeURIComponent(String(prNumber))}`
   )
   return raw ? normalizePullRequest(repo, raw) : null
@@ -206,22 +214,24 @@ export async function getGiteaPullRequestForBranch(
   }
 
   // Snapshot the base once so a Settings change cannot mix lookups across servers.
-  const apiBase = giteaApiBaseUrlForRepo(repo)
+  const apiBase = await giteaApiBaseUrlForRepo(repo)
   const pullsPath = `/repos/${encodedRepoPath(repo)}/pulls`
-  const findOwned = (pulls: readonly RawGiteaPullRequest[]) =>
-    findOwnedBranchPullRequest(pulls, {
+  const findVisible = (pulls: readonly RawGiteaPullRequest[]) =>
+    findVisibleBranchPullRequest(pulls, {
+      apiBase,
+      pullsPath,
       repoPath,
       branchName,
       linkedPRNumber,
       connectionId,
-      localGitOptions: getHostedReviewLocalGitOptions(options)
+      options
     })
   const byHead =
     creationBase && branchName
       ? await findPullRequestByHead(apiBase, pullsPath, branchName)
       : undefined
   // A stranger's fork PR can hide this branch's own one behind the one-item limit.
-  const direct = byHead ? await findOwned([byHead]) : byHead
+  const direct = byHead ? await findVisible([byHead]) : byHead
   const scanKey = giteaPullRequestScanKey(repo, apiBase)
   const scan =
     branchName && direct === undefined
@@ -229,7 +239,7 @@ export async function getGiteaPullRequestForBranch(
           // Strict scans must not inherit an empty result produced by a failed lenient scan.
           throwOnFailure ? `${scanKey}::strict` : scanKey,
           (page) =>
-            requestJsonAtBase<RawGiteaPullRequest[]>(
+            requestJsonPageAtBase<RawGiteaPullRequest>(
               apiBase,
               pullsPath,
               {
@@ -247,26 +257,13 @@ export async function getGiteaPullRequestForBranch(
           MAX_PULL_REQUEST_PAGES
         )
       : null
-  const raw = direct === undefined ? await findOwned(scan?.pullRequests ?? []) : direct
+  const raw = direct === undefined ? await findVisible(scan?.pullRequests ?? []) : direct
   if (raw) {
-    const hideOnDefaultBranch =
-      !creationBase &&
-      (await shouldHideNonOpenReviewOnDefaultBranch({
-        state: mapGiteaPullRequestState(raw),
-        reviewNumber: raw.number ?? null,
-        linkedReviewNumber: linkedPRNumber,
-        branchName,
-        repoPath,
-        connectionId,
-        localGitOptions: getHostedReviewLocalGitOptions(options)
-      }))
-    if (!hideOnDefaultBranch) {
-      const review = await normalizePullRequest(repo, raw)
-      if (!review && creationBase) {
-        throw new Error('Gitea returned an invalid pull request')
-      }
-      return review
+    const review = await normalizePullRequest(repo, raw)
+    if (!review && creationBase) {
+      throw new Error('Gitea returned an invalid pull request')
     }
+    return review
   }
 
   if (typeof linkedPRNumber === 'number') {
@@ -298,9 +295,9 @@ export async function getGiteaPullRequestForBranch(
     if (!review || !matchesBranch(exact, branchName)) {
       throw new Error('Gitea returned an invalid pull request')
     }
-    return review
+    return (await findVisible([exact])) ? review : null
   }
-  if (throwOnFailure && scan && scan.status !== 'complete') {
+  if (throwOnFailure && raw === undefined && scan && scan.status !== 'complete') {
     throw new Error('Gitea pull request scan is incomplete')
   }
   return null

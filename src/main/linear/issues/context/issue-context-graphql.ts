@@ -27,6 +27,7 @@ export type RawIssue = {
   project?: RawNamedEntity | null
   cycle?: RawNamedEntity | null
   assignee?: RawUser | null
+  creator?: RawUser | null
   labels?: { nodes?: RawNamedEntity[]; pageInfo?: RawPageInfo } | null
 }
 
@@ -149,6 +150,7 @@ export const ISSUE_QUERY = `
     issue(id: $id) {
       ${ISSUE_CORE_FIELDS}
       ... @skip(if: $includeDrawerFields) {
+        creator { id displayName avatarUrl }
         ${ISSUE_AGENT_FIELDS}
       }
       project @include(if: $includeDrawerFields) { url }
@@ -268,6 +270,7 @@ export function mapIssue(issue: RawIssue): LinearIssueSummary {
     project: issue.project ?? null,
     cycle: issue.cycle ?? null,
     assignee: issue.assignee ?? null,
+    creator: issue.creator,
     labels: issue.labels?.nodes ?? [],
     priority: issue.priority,
     priorityLabel: linearPriorityLabel(issue.priority),

@@ -6,6 +6,14 @@ import type {
 } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { reviewCopy } from './hosted-review-creation-provider'
 
+/** Consistent refusal for provider types this build cannot create. */
+export const UNSUPPORTED_HOSTED_REVIEW_PROVIDER: CreateHostedReviewResult = {
+  ok: false,
+  code: 'unsupported_provider',
+  error: 'Creating reviews for this provider is not supported yet.',
+  reason: 'provider_not_supported'
+}
+
 function blockedCreateResultForReason(
   reason: NonNullable<HostedReviewCreationBlockedReason>,
   provider: HostedReviewProvider,
@@ -13,7 +21,9 @@ function blockedCreateResultForReason(
 ): CreateHostedReviewResult | null {
   const copy = reviewCopy(provider)
   const baseLabel = submittedBase?.trim() ? `"${submittedBase.trim()}" ` : ''
-  const blockedCreateResultByReason = {
+  const blockedCreateResultByReason: Partial<
+    Record<NonNullable<HostedReviewCreationBlockedReason>, CreateHostedReviewResult>
+  > = {
     auth_required: {
       ok: false,
       code: 'auth_required',
@@ -75,9 +85,7 @@ function blockedCreateResultForReason(
       reason: 'base_not_on_remote',
       ...(submittedBase?.trim() ? { base: submittedBase.trim() } : {})
     }
-  } satisfies Partial<
-    Record<NonNullable<HostedReviewCreationBlockedReason>, CreateHostedReviewResult>
-  >
+  }
   return blockedCreateResultByReason[reason] ?? null
 }
 

@@ -4,6 +4,7 @@ import {
   fileUriToFilesystemPath
 } from '../../../../../../shared/file-links/file-uri-path'
 import { isWindowsAbsolutePathLike } from '../../../../../../shared/file-access/cross-platform-path'
+import { encodeLocalPathHashes } from '../../../../../../shared/file-links/file-link-location'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import type { OpenHttpLinkOptions } from '@/lib/browser/navigation/http-link-destinations'
 
@@ -21,7 +22,7 @@ export function resolveMarkdownPreviewHref(rawUrl: string, filePath: string): UR
       // Convert Windows drive paths to file URLs before URL treats the drive letter as a scheme.
       return new URL(filesystemPathHrefToFileUri(rawUrl))
     }
-    return new URL(rawUrl, toFileUrl(filePath))
+    return new URL(encodeLocalPathHashes(rawUrl), toFileUrl(filePath))
   } catch {
     return null
   }
@@ -46,54 +47,6 @@ export function getMarkdownPreviewLinkTarget(
     resolved.protocol === 'file:'
   ) {
     return resolved.toString()
-  }
-
-  return null
-}
-
-export function getMarkdownPreviewImageSrc(
-  rawSrc: string | undefined,
-  filePath: string
-): string | undefined {
-  if (!rawSrc) {
-    return rawSrc
-  }
-
-  const resolved = resolveMarkdownPreviewHref(rawSrc, filePath)
-  if (!resolved) {
-    return rawSrc
-  }
-
-  if (
-    resolved.protocol === 'http:' ||
-    resolved.protocol === 'https:' ||
-    resolved.protocol === 'file:'
-  ) {
-    return resolved.toString()
-  }
-
-  return rawSrc
-}
-
-export function getMarkdownPreviewImageOpenTarget(
-  rawSrc: string | undefined,
-  filePath: string
-): URL | null {
-  if (!rawSrc) {
-    return null
-  }
-
-  const resolved = resolveMarkdownPreviewHref(rawSrc, filePath)
-  if (!resolved) {
-    return null
-  }
-
-  if (
-    resolved.protocol === 'http:' ||
-    resolved.protocol === 'https:' ||
-    resolved.protocol === 'file:'
-  ) {
-    return resolved
   }
 
   return null

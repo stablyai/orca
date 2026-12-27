@@ -21,7 +21,11 @@ export function PrMarkdown({
   const owner = match?.[1]
   const repo = match?.[2]
   const links = useMemo(
-    () => ({ fileLinks: null, githubRepo: owner && repo ? { owner, repo } : null }),
+    () => ({
+      fileLinks: null,
+      githubRepo: owner && repo ? { owner, repo } : null,
+      openItem: null
+    }),
     [owner, repo]
   )
   return (

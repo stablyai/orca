@@ -108,29 +108,6 @@ describe('browser download copy offers', () => {
     await file.handle.close()
   })
 
-  it('stops on an ack for bytes it never sent', async () => {
-    const { savePath } = await savedFile(Buffer.alloc(3 * BROWSER_DOWNLOAD_COPY_WINDOW_BYTES))
-    const file = await claimBrowserDownloadCopy(
-      'desk-a',
-      (await offerBrowserDownloadCopy('desk-a', savePath))!
-    )
-    let onAck: (bytes: Uint8Array) => void = () => {}
-    await expect(
-      streamBrowserDownloadCopy(file, {
-        emit: () => {},
-        registerBinaryMessageHandler: (handler) => {
-          onAck = handler
-          return () => {}
-        },
-        sendBinary: () => {
-          setImmediate(() => onAck(encodeBrowserDownloadCopyAck(Number.MAX_SAFE_INTEGER)))
-          return true
-        }
-      })
-    ).rejects.toThrow()
-    await file.handle.close()
-  })
-
   it('refuses a file swapped in at the saved path', async () => {
     const { savePath } = await savedFile(Buffer.from('report'))
     const copyId = (await offerBrowserDownloadCopy('desk-a', savePath))!

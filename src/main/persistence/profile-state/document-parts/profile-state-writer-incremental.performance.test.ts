@@ -12,8 +12,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { fixture } from '../../loading-store/profile-writing/profile-state-delayed-authority-fixture'
 import { openProfileStateDatabase } from '../database/profile-state-database'
-import { PROFILE_STATE_DOCUMENT_VERSION } from '../database/profile-state-database-schema'
-import { hashProfileStatePayload, isRecord } from '../documents/profile-state-document-validation'
+import {
+  PROFILE_STATE_DOCUMENT_PARTS_TABLE,
+  PROFILE_STATE_DOCUMENT_VERSION
+} from '../database/profile-state-database-schema'
+import { hashProfileStatePayload } from '../documents/profile-state-document-validation'
 import { prepareProfileStateDomainPatches } from '../documents/profile-state-domain-patches'
 import { writeProfileStateDomains } from '../documents/profile-state-domain-writes'
 import {
@@ -28,8 +31,14 @@ import {
   readCommittedPartsTree,
   writeCommittedPartsTree
 } from './profile-state-parts-tree-storage'
-import { recordRemoteLayoutFrame } from '../../../remote-layout-snapshot/remote-layout-snapshot-recorder'
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
+
+const handlers = vi.hoisted(() => new Map<string, () => Promise<void>>())
+vi.mock('electron', () => ({
+  ipcMain: {
+    handle: (channel: string, handler: () => Promise<void>) => handlers.set(channel, handler)
+  }
+}))
 
 const tempDirs: string[] = []
 
@@ -43,40 +52,13 @@ afterEach(() => {
 
 function readTotalChanges(db: ReturnType<typeof openProfileStateDatabase>['db']): number {
   const row: unknown = db.prepare('SELECT total_changes() AS count').get()
-  return isRecord(row) && typeof row.count === 'number' ? row.count : -1
+  return isPlainRecord(row) && typeof row.count === 'number' ? row.count : -1
 }
 
 function makeTempDir(prefix: string): string {
   const dir = mkdtempSync(join(tmpdir(), prefix))
   tempDirs.push(dir)
   return dir
-}
-
-function makeTabsFrame(
-  worktree: string,
-  tabIds: readonly string[],
-  title = 'Shell'
-): RuntimeMobileSessionTabsResult {
-  return {
-    worktree,
-    tabs: tabIds.map((id, index) => ({
-      type: 'terminal' as const,
-      id,
-      title,
-      customTitle: null,
-      color: null,
-      parentTabId: id,
-      leafId: `leaf-${id}`,
-      isActive: index === 0,
-      status: 'ready' as const,
-      terminal: `pty-${id}`
-    })),
-    activeTabId: tabIds[0] ?? null,
-    publicationEpoch: '1',
-    snapshotVersion: 1,
-    activeGroupId: null,
-    activeTabType: tabIds.length > 0 ? 'terminal' : null
-  }
 }
 
 describe('profile-state-writer incremental performance contract', () => {
@@ -88,7 +70,7 @@ describe('profile-state-writer incremental performance contract', () => {
 
     // Warm the baseline with one workspaceSession edit + flush.
     const initialSession = store.getWorkspaceSession()
-    store.setWorkspaceSession({ ...initialSession, activeTabId: 'tab-warm' })
+    store.parts.sessionSnapshots.setWorkspaceSession({ ...initialSession, activeTabId: 'tab-warm' })
     await store.flushPendingOrThrowAsync()
 
     authority.captures.length = 0
@@ -96,10 +78,14 @@ describe('profile-state-writer incremental performance contract', () => {
 
     // Mutate 1 key in workspaceSession AND record an automation run in the same write batch.
     const nextSession = { ...store.getWorkspaceSession(), activeTabId: 'tab-patched-with-auto' }
-    store.setWorkspaceSession(nextSession)
+    store.parts.sessionSnapshots.setWorkspaceSession(nextSession)
     const [automation] = store.listAutomations()
     expect(automation).toBeDefined()
-    const createdRun = store.createAutomationRun(automation!, 1_700_000_000_123, 'scheduled')
+    const createdRun = store.parts.automations.createAutomationRun(
+      automation!,
+      1_700_000_000_123,
+      'scheduled'
+    )
     await store.flushPendingOrThrowAsync()
 
     const wholeDomains = authority.captures.flat().map(({ domain }) => domain)
@@ -209,96 +195,111 @@ describe('profile-state-writer incremental performance contract', () => {
     }
   })
 
-  it('skips content-equal remote layout frames, coalesces bursts, and preserves the final frame on flush', async () => {
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-    const appDir = makeTempDir('orca-perf-remote-layout-')
-    installFakeAppEnvironment({ getPath: () => appDir })
-    const { store, authority, readState } = await fixture()
+  it('keeps sustained depth-2 nested appends O(1) without global ordinal renumbering on legacy 1024-gap databases', () => {
+    const dir = makeTempDir('orca-perf-nested-appends-')
+    const { db } = openProfileStateDatabase(join(dir, 'profile-state.db'), 'perf-nested-2000')
+    try {
+      const session: {
+        tabsByWorktree: Record<string, { id: string }[]>
+        terminalLayoutsByTabId: Record<string, { activeLeafId: string }>
+        activeTabId: string
+      } = {
+        tabsByWorktree: {},
+        terminalLayoutsByTabId: {},
+        activeTabId: 't-0'
+      }
+      for (let i = 0; i < 1_000; i++) {
+        const suffix = String(i).padStart(4, '0')
+        session.tabsByWorktree[`wt-${suffix}`] = [{ id: `t-${suffix}` }]
+        session.terminalLayoutsByTabId[`t-${suffix}`] = { activeLeafId: `leaf-${suffix}` }
+      }
+      let rev = writeProfileStateDomains(db, {
+        expectedRevision: 0,
+        replacements: [{ domain: 'workspaceSession', payload: JSON.stringify(session) }],
+        patching: profileStateWriterPatching
+      }).revision
 
-    authority.captures.length = 0
-    authority.patchCaptures.length = 0
+      // Simulate an existing live profile whose parts were laid out with legacy 1024-gap ordinals.
+      forgetCommittedProfileStateDomains()
+      const existingRows = db
+        .prepare(
+          `SELECT part_key FROM ${PROFILE_STATE_DOCUMENT_PARTS_TABLE}
+           WHERE domain = ? ORDER BY ordinal`
+        )
+        .all('workspaceSession')
+      const setLegacyOrdinal = db.prepare(
+        `UPDATE ${PROFILE_STATE_DOCUMENT_PARTS_TABLE} SET ordinal = ?
+         WHERE domain = ? AND part_key = ?`
+      )
+      db.exec('BEGIN')
+      try {
+        existingRows.forEach((row, idx) => {
+          if (isPlainRecord(row) && typeof row.part_key === 'string') {
+            setLegacyOrdinal.run(idx * 1024, 'workspaceSession', row.part_key)
+          }
+        })
+        db.exec('COMMIT')
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
 
-    const census = (tabIds: readonly string[], title = 'Shell') => ({
-      ok: true as const,
-      id: 'req-1',
-      result: { type: 'snapshots', snapshots: [makeTabsFrame('/remote/wt', tabIds, title)] },
-      _meta: { runtimeId: 'rt-1' }
-    })
-    const updated = (tabIds: readonly string[], title = 'Shell') => ({
-      ok: true as const,
-      id: 'req-2',
-      result: { type: 'updated', ...makeTabsFrame('/remote/wt', tabIds, title) },
-      _meta: { runtimeId: 'rt-1' }
-    })
+      // Warm cache with one update, then perform 25 consecutive appends into the non-last nested map.
+      // With legacy bisection + global fallback, insertion #11 renumbered all 2,001 rows.
+      session.tabsByWorktree['wt-0999'] = [{ id: 't-0999-warm' }]
+      rev = writeProfileStateDomains(db, {
+        expectedRevision: rev,
+        replacements: [],
+        patches: [
+          {
+            domain: 'workspaceSession',
+            operations: [
+              {
+                kind: 'set',
+                path: ['tabsByWorktree', 'wt-0999'],
+                payload: '[{"id":"t-0999-warm"}]'
+              }
+            ]
+          }
+        ],
+        patching: profileStateWriterPatching
+      }).revision
 
-    // Initial census + flush establishes baseline.
-    recordRemoteLayoutFrame(store, 'env-1', 'session.tabs.subscribeAll', census(['t1']))
-    await store.flushPendingOrThrowAsync()
-    authority.captures.length = 0
+      const changesBefore = readTotalChanges(db)
+      let maxSingleWriteChanges = 0
+      for (let i = 0; i < 25; i++) {
+        const key = `wt-burst-${String(i).padStart(2, '0')}`
+        const value = [{ id: `t-burst-${i}` }]
+        session.tabsByWorktree[key] = value
+        const stepBefore = readTotalChanges(db)
+        rev = writeProfileStateDomains(db, {
+          expectedRevision: rev,
+          replacements: [],
+          patches: [
+            {
+              domain: 'workspaceSession',
+              operations: [
+                { kind: 'set', path: ['tabsByWorktree', key], payload: JSON.stringify(value) }
+              ]
+            }
+          ],
+          patching: profileStateWriterPatching
+        }).revision
+        const stepChanges = readTotalChanges(db) - stepBefore
+        maxSingleWriteChanges = Math.max(maxSingleWriteChanges, stepChanges)
+      }
+      const totalChanges = readTotalChanges(db) - changesBefore
+      // Normal nested append = 3 SQLite row writes (part INSERT + parts_meta + revision);
+      // local window rebalance touches O(window) rows, never all 2,000+ rows.
+      expect(maxSingleWriteChanges).toBeLessThan(64)
+      expect(totalChanges).toBeLessThan(200)
 
-    // 20 identical census/update frames must schedule 0 writes.
-    for (let i = 0; i < 10; i++) {
-      recordRemoteLayoutFrame(store, 'env-1', 'session.tabs.subscribeAll', census(['t1']))
-      recordRemoteLayoutFrame(store, 'env-1', 'session.tabs.subscribeAll', updated(['t1']))
+      const expectedJson = JSON.stringify(session)
+      const reassembled = readProfileStateSplitDocument(db, 'workspaceSession', 1)
+      expect(reassembled?.payload).toBe(expectedJson)
+      expect(reassembled?.contentHash).toBe(hashProfileStatePayload(expectedJson))
+    } finally {
+      db.close()
     }
-    await vi.advanceTimersByTimeAsync(20_000)
-    expect(authority.captures).toHaveLength(0)
-
-    // 10 rapid structural frames within the coalesce window coalesce into 1 scheduled write.
-    for (let i = 1; i <= 10; i++) {
-      recordRemoteLayoutFrame(
-        store,
-        'env-1',
-        'session.tabs.subscribeAll',
-        updated(['t1', `t-${i}`])
-      )
-      await vi.advanceTimersByTimeAsync(500)
-    }
-    expect(authority.captures).toHaveLength(0)
-    await vi.advanceTimersByTimeAsync(10_000)
-    await store.waitForPendingWrite()
-    expect(authority.captures).toHaveLength(1)
-    expect(readState().remoteLayoutSnapshots['env-1'].workspaces['/remote/wt'].tabs).toHaveLength(2)
-
-    // Explicit flush before the coalesce timer fires persists the final frame without loss,
-    // and the later timer tick becomes a no-op.
-    authority.captures.length = 0
-    recordRemoteLayoutFrame(
-      store,
-      'env-1',
-      'session.tabs.subscribeAll',
-      updated(['t1', 't-final-1', 't-final-2'])
-    )
-    await store.flushPendingOrThrowAsync()
-    expect(authority.captures).toHaveLength(1)
-    expect(
-      readState().remoteLayoutSnapshots['env-1'].workspaces['/remote/wt'].tabs.map(
-        (t: { id: string }) => t.id
-      )
-    ).toEqual(['t1', 't-final-1', 't-final-2'])
-
-    authority.captures.length = 0
-    await vi.advanceTimersByTimeAsync(20_000)
-    expect(authority.captures).toHaveLength(0)
-
-    // A structural layout frame arriving while a write is in flight during flushPendingOrThrowAsync
-    // must advance writeGeneration so the flush does not resolve before persisting the new frame.
-    const gate = authority.pause()
-    store.setWorkspaceSession({ ...store.getWorkspaceSession(), activeTabId: 'tab-during-flush' })
-    const flushPromise = store.flushPendingOrThrowAsync()
-    await gate.started.promise
-    recordRemoteLayoutFrame(
-      store,
-      'env-1',
-      'session.tabs.subscribeAll',
-      updated(['t1', 't-in-flight'])
-    )
-    gate.finish.resolve()
-    await flushPromise
-    expect(
-      readState().remoteLayoutSnapshots['env-1'].workspaces['/remote/wt'].tabs.map(
-        (t: { id: string }) => t.id
-      )
-    ).toEqual(['t1', 't-in-flight'])
   })
 })

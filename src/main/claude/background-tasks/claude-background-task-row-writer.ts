@@ -1,6 +1,12 @@
 import { CLAUDE_BACKGROUND_TASK_SILENT_REFRESH_SUBTYPES } from './claude-background-task-frames'
 import type { ClaudeTaskInvocations } from './claude-task-invocations'
-import { claudeBackgroundTaskToolUseId } from './claude-background-task-row-lifecycle'
+import {
+  canonicalClaudeBackgroundTaskId,
+  claudeBackgroundTaskToolUseId
+} from './claude-background-task-row-lifecycle'
+import { isSettledBackgroundTaskState } from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
+import type { BoundedMap } from '../../../shared/collections/bounded-map'
+import type { ClaudeSubagentIds } from '../subagents/claude-subagent-id-aliases'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type {
   StructuredAgentSessionEventSink,
@@ -91,15 +97,40 @@ export class ClaudeBackgroundTaskRowWriter {
   }
 }
 
+function resolveClaudeTaskOrigin(
+  id: string | null,
+  frame: Record<string, unknown>,
+  invocations: ClaudeTaskInvocations,
+  resolveOrigin?: (taskId: string, toolUseId?: string) => string | undefined,
+  row?: ClaudeBackgroundTaskRow
+): { toolUseId?: string; origin?: string } {
+  const toolUseId =
+    claudeBackgroundTaskToolUseId(frame) ??
+    row?.toolUseId ??
+    row?.invocation?.toolUseId ??
+    (id !== null ? (invocations.get(id)?.toolUseId ?? invocations.savedLaunch(id)) : undefined)
+  const origin =
+    id !== null &&
+    row?.invocation?.parentTaskId === undefined &&
+    invocations.parentOf(id, toolUseId) === undefined
+      ? resolveOrigin?.(id, toolUseId)
+      : undefined
+  return { toolUseId, origin }
+}
+
 export function createClaudeBackgroundTaskTurnOpener(
-  openOutputTurn: ((frame: Record<string, unknown>, observedAt: number) => void) | undefined,
-  invocations: ClaudeTaskInvocations
+  openOutputTurn:
+    | ((frame: Record<string, unknown>, observedAt: number, origin?: string) => void)
+    | undefined,
+  invocations: ClaudeTaskInvocations,
+  resolveOrigin?: (taskId: string, toolUseId?: string) => string | undefined
 ) {
   return (
     journaling: { frame: Record<string, unknown>; observedAt: number } | null,
     open: boolean,
     id: string | null,
-    row?: ClaudeBackgroundTaskRow
+    row?: ClaudeBackgroundTaskRow,
+    origin?: string
   ): (() => void) => {
     const frame = journaling?.frame
     const invocation =
@@ -107,6 +138,14 @@ export function createClaudeBackgroundTaskTurnOpener(
       (frame && id !== null
         ? (invocations.selection(frame, id)?.invocation ??
           invocations.get(id, claudeBackgroundTaskToolUseId(frame)))
+        : undefined)
+    const resolvedOrigin =
+      origin ??
+      (frame &&
+      row &&
+      isSettledBackgroundTaskState(row.block.state) &&
+      (frame.subtype === 'task_updated' || frame.subtype === 'task_notification')
+        ? resolveClaudeTaskOrigin(id, frame, invocations, resolveOrigin, row).origin
         : undefined)
     return () => {
       // Task inventory from a known child cannot assert execution of the root.
@@ -118,8 +157,41 @@ export function createClaudeBackgroundTaskTurnOpener(
         (typeof subtype !== 'string' ||
           !CLAUDE_BACKGROUND_TASK_SILENT_REFRESH_SUBTYPES.has(subtype))
       ) {
-        openOutputTurn?.(journaling.frame, journaling.observedAt)
+        openOutputTurn?.(journaling.frame, journaling.observedAt, resolvedOrigin)
       }
     }
+  }
+}
+
+export function wakeClaudeTaskNotification(input: {
+  message: Record<string, unknown>
+  ids: ClaudeSubagentIds
+  invocations: ClaudeTaskInvocations
+  wakeFrames: BoundedMap<string, true>
+  isForwardedParentTool: (toolUseId: string) => boolean
+  open: (id: string | null, origin?: string) => void
+  resolveOrigin?: (taskId: string, toolUseId?: string) => string | undefined
+}): void {
+  const { message, invocations, wakeFrames } = input
+  const frameId = typeof message.uuid === 'string' ? message.uuid : undefined
+  if (
+    message.type !== 'system' ||
+    message.subtype !== 'task_notification' ||
+    (frameId && wakeFrames.has(frameId))
+  ) {
+    return
+  }
+  const id = canonicalClaudeBackgroundTaskId(message, input.ids)
+  const { toolUseId, origin } = resolveClaudeTaskOrigin(
+    id,
+    message,
+    invocations,
+    input.resolveOrigin
+  )
+  if ((toolUseId !== undefined && input.isForwardedParentTool(toolUseId)) || origin) {
+    if (frameId) {
+      wakeFrames.set(frameId, true)
+    }
+    input.open(id, origin)
   }
 }
