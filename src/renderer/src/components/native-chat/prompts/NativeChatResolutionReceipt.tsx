@@ -117,6 +117,7 @@ export function NativeChatResolutionReceipt({
   const renderAnswers = (expanded: boolean) =>
     nativeChatReceiptAnswers(body, sayNativeChatApprovalTranslated, expanded).map((answer) => {
       const heading = nativeChatReceiptAnswerHeading(subject, answer)
+      const attachmentOnly = answer.answer === '' && answer.attachments !== undefined
       return (
         <div
           key={answer.key}
@@ -125,7 +126,7 @@ export function NativeChatResolutionReceipt({
           {heading ? <NativeChatQuestionText content={heading} /> : null}
           {answer.choices?.options.length ? <ReceiptOptions choices={answer.choices} /> : null}
           <p
-            hidden={answer.answer === '' && answer.attachments !== undefined}
+            hidden={!expanded && attachmentOnly}
             className={cn('whitespace-pre-wrap break-words', !expanded && 'line-clamp-3')}
           >
             {answer.choices?.skipped ? (
@@ -137,7 +138,7 @@ export function NativeChatResolutionReceipt({
                     {t('components.native-chat.needsYou.answered', 'Answered')}
                   </span>
                 ) : null}
-                {answer.answer === ''
+                {answer.answer === '' && !attachmentOnly
                   ? t(
                       'components.native-chat.receipt.emptyAnswer',
                       NATIVE_CHAT_RECEIPT_COPY.emptyAnswer
