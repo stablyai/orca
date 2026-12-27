@@ -69,11 +69,12 @@ export class TerminalShellLifecycleScanner {
 
   get canRecoverScreenAfterHandover(): boolean {
     return (
-      // An earlier adoption may have forgotten a shell-owned focus enable.
-      ((!this.shellHistoryUnknown && this.altActive) || !!this.inheritedScreenAtShell) &&
+      // Require a marked command. Prompt widgets can also run in a separate foreground group.
+      ((!this.shellHistoryUnknown && this.altActive && this.promptPhase.inCommand) ||
+        !!this.inheritedScreenAtShell) &&
       !this.scanTail &&
       this.adjacentMarkers !== 'BC' &&
-      !this.inputModes.hostOwnsFocusReporting
+      !this.inputModes.hasNonCommandModes
     )
   }
 
