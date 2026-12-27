@@ -36,6 +36,37 @@
 }
 
 @media (hover: hover) {
+  /* Let metadata extend under the controls without changing its layout on hover. */
+  [data-worktree-reference-content] > div {
+    width: 100cqi;
+  }
+
+  [data-worktree-reference-content]:has(+ :not(:empty)) {
+    mask-image: linear-gradient(to left, transparent, black 0.75rem);
+
+    &:dir(rtl) {
+      mask-image: linear-gradient(to right, transparent, black 0.75rem);
+    }
+  }
+
+  [data-worktree-detail-row]:not(
+    :hover,
+    :has(a:focus-visible, button:focus-visible, [aria-expanded='true'])
+  ) {
+    [data-worktree-detail-actions='row'] {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    [data-worktree-reference-content] {
+      mask-image: none;
+
+      @media (prefers-reduced-motion: no-preference) {
+        transition: mask-image 0s 150ms allow-discrete;
+      }
+    }
+  }
+
   [data-worktree-detail-section]:not(:hover, :has(:focus-visible))
     [data-worktree-detail-actions='header'],
   [data-worktree-card-line-activity]
@@ -45,9 +76,7 @@
     .compact-agent-summary-button-expanded,
   [data-worktree-card-line-activity]
     .compact-agent-summary-button[aria-expanded='false']:not(:hover, :focus-visible)
-    > svg,
-  [data-worktree-detail-row]:not(:hover, :has(:focus-visible, [aria-expanded='true']))
-    [data-worktree-detail-actions='row'] {
+    > svg {
     opacity: 0;
     pointer-events: none;
   }

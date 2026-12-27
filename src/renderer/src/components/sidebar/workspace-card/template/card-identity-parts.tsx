@@ -69,7 +69,7 @@ import { cardElement } from './card-template-compiler'
 type Card = WorktreeCardController
 const part = cardElement<Card>
 
-// Why: a parent hover card already shows the full title, so the title skips its own tooltip.
+// A title tooltip would overlap the workspace details popover.
 const withoutTitleTooltip = (title: React.ReactElement): React.ReactElement => title
 
 function CardTitle({
@@ -139,14 +139,7 @@ function sshControl(props: Readonly<Record<string, unknown>>, card: Card): React
 }
 
 function sidebarLabel(text: string, tooltip: unknown): React.ReactNode {
-  return (
-    <TruncatedSidebarLabel
-      text={text}
-      variant="meta"
-      // Why: a whole-card hover already shows the full identity; a nested tooltip would compete.
-      tooltipEnabled={tooltip !== false}
-    />
-  )
+  return <TruncatedSidebarLabel text={text} variant="meta" tooltipEnabled={tooltip !== false} />
 }
 
 function CardTitlePrSlot({
