@@ -3,6 +3,8 @@ import type { AutomationOnce } from '../../shared/automation-once'
 import { getPresentNonBlankStringFlag } from '../arguments/flags'
 import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { LOCAL_TIME, timeInstant } from '../../main/google/google-time-zone'
+import { getTimezoneFlags } from './automation-timezone-flag'
 
 /** The wait --once and --by ask for; undefined when neither is given. */
 export function getOnceFlags(flags: Map<string, string | boolean>): AutomationOnce | undefined {
@@ -14,7 +16,13 @@ export function getOnceFlags(flags: Map<string, string | boolean>): AutomationOn
   if (once !== true) {
     throw new RuntimeClientError('invalid_argument', '--by needs --once')
   }
-  const by = hasImpossibleLeadingDate(raw) ? Number.NaN : Date.parse(raw)
+  const timezone = getTimezoneFlags(flags).timezone
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(raw)
+  const by = hasImpossibleLeadingDate(raw)
+    ? Number.NaN
+    : timezone && (dateOnly || LOCAL_TIME.test(raw))
+      ? (timeInstant(dateOnly ? `${raw}T00:00` : raw, timezone) ?? Number.NaN)
+      : Date.parse(raw)
   if (Number.isFinite(by) && by <= Date.now()) {
     throw new RuntimeClientError('invalid_argument', '--by must be a time in the future')
   }
