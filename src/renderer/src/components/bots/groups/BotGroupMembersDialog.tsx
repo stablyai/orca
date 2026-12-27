@@ -307,8 +307,8 @@ export function BotGroupMembersDialog({
           >
             <Label id="bot-group-members">{t('bots.groups.members', 'Members')}</Label>
             <span className="text-xs text-muted-foreground tabular-nums">
-              {selected.length > 0
-                ? t('bots.groups.picked', '{{count}} picked', { count: selected.length })
+              {picked.length > 0
+                ? t('bots.groups.picked', '{{count}} picked', { count: picked.length })
                 : null}
             </span>
           </div>

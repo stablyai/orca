@@ -244,6 +244,10 @@ export function folderGroupDraftRoster(
     if (sameHost) {
       return { botCount: listedCount, eligibleKeys: sameHost }
     }
+    const otherCluster = clusters.find((cluster) => cluster.length >= 2 && cluster !== chosen)
+    if (otherCluster) {
+      return { botCount: listedCount, eligibleKeys: otherCluster }
+    }
     return { botCount: listedCount, eligibleKeys: savable.map(botRefKey) }
   }
   return {

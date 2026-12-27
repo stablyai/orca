@@ -205,4 +205,29 @@ describe('folder group draft roster', () => {
       setBotHostListing({ hosts: [], updateNeeded: [] })
     }
   })
+
+  it('falls back to a relayed WSL pair when the mixed draft drops below two bots', () => {
+    const local = bot(LOCAL_EXECUTION_HOST_ID, 'local')
+    const paired = { ...bot(toRuntimeExecutionHostId('paired-env'), 'paired'), chatSessionId: null }
+    const relayedHost = toRuntimeExecutionHostId(
+      toRelayedWslHostEnvironmentId({
+        pairedEnvironmentId: 'paired-env',
+        hostEnvironmentId: WSL_ENVIRONMENT_ID
+      })
+    )
+    const wslA = bot(relayedHost, 'wsl-a')
+    const wslB = bot(relayedHost, 'wsl-b')
+    expect(
+      folderGroupDraftRoster(
+        [
+          botSidebarEntryKey(local),
+          botSidebarEntryKey(paired),
+          botSidebarEntryKey(wslA),
+          botSidebarEntryKey(wslB)
+        ],
+        [local, paired, wslA, wslB],
+        true
+      )
+    ).toEqual({ botCount: 4, eligibleKeys: [botRefKey(wslA), botRefKey(wslB)] })
+  })
 })
