@@ -23,11 +23,7 @@ export function dedupeRawPorts(ports: RawListeningPort[]): RawListeningPort[] {
 
 export function parseAddressWithPort(value: string): { host: string; port: number } | null {
   const trimmed = value.trim().replace(/\s+\(LISTEN\)$/i, '')
-  const bracketed = trimmed.match(/^\[([^\]]+)\]:(\d+)$/)
-  if (bracketed) {
-    return { host: bracketed[1], port: Number.parseInt(bracketed[2], 10) }
-  }
-  const match = trimmed.match(/^(.+):(\d+)$/)
+  const match = trimmed.match(/^\[([^\]]+)\]:(\d+)$/) ?? trimmed.match(/^(.+):(\d+)$/)
   if (!match) {
     return null
   }
