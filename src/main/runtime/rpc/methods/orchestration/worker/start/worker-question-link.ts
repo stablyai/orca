@@ -32,19 +32,19 @@ export function prepareWorkerQuestionLink(
   caller: OrchestrationCallerIdentity | null,
   followUpOf?: string
 ) {
+  const open = params.forQuestion === undefined ? findOpenQuestion(db, caller) : undefined
+  const forQuestion =
+    params.forQuestion ?? (open?.onlyBotQuestion && params.on === undefined ? open.id : undefined)
   const questionLink =
-    params.forQuestion !== undefined
-      ? linkWorkerToQuestion(db, params.forQuestion, caller, params.on !== undefined)
+    forQuestion !== undefined
+      ? linkWorkerToQuestion(db, forQuestion, caller, params.on !== undefined)
       : undefined
-  const linkedParams =
-    questionLink && !questionLink.linked ? { ...params, forQuestion: undefined } : params
-  const open =
-    params.forQuestion === undefined ? findOpenQuestionForReminder(db, caller) : undefined
+  const linkedParams = { ...params, forQuestion: questionLink?.linked ? forQuestion : undefined }
   return {
     linkedParams,
     withLink: <T>(started: T): T => {
       const reminder =
-        open && isQuestionOpen(db, open.id)
+        open && !questionLink && isQuestionOpen(db, open.id)
           ? formatOpenQuestionReminder(open, followUpReminderDispatchId(followUpOf, started))
           : undefined
       return withOpenQuestion(reminder, withQuestionLink(questionLink, started))
@@ -232,27 +232,28 @@ export function withQuestionLink<T>(link: WorkerQuestionLink | undefined, starte
   return { ...started, forQuestion }
 }
 
-/** For a start without `--for`: the newest question the caller took and hasn't answered, so it can
- *  link the worker to it. A caller with no open question gets nothing. */
-function findOpenQuestionForReminder(
+/** For a start without `--for`: the newest question the caller took and hasn't answered. A lone
+ *  question from a bot is taken as what the worker is for; otherwise the caller is reminded. */
+function findOpenQuestion(
   db: OrchestrationDb,
   caller: OrchestrationCallerIdentity | null
-): { id: string; asker: string } | undefined {
+): { id: string; asker: string; onlyBotQuestion: boolean } | undefined {
   const own = caller ? ownTakerKeys(caller) : []
   if (own.length === 0) {
     return undefined
   }
   const takers = own.map(() => '?').join(',')
-  const id = db.db
+  const newest = db.db
     .prepare(
       `SELECT id FROM messages WHERE id IN (
          SELECT message_id FROM bot_requests WHERE awaiting = 1 AND taken_by IN (${takers})
          UNION SELECT message_id FROM question_threads WHERE awaiting = 1 AND taken_by IN (${takers})
          UNION SELECT message_id FROM remote_owned_questions
          WHERE awaiting = 1 AND taken_by IN (${takers})
-       ) ORDER BY sequence DESC LIMIT 1`
+       ) ORDER BY sequence DESC LIMIT 2`
     )
-    .get(...own, ...own, ...own)?.id
+    .all(...own, ...own, ...own)
+  const id = newest[0]?.id
   if (typeof id !== 'string') {
     return undefined
   }
@@ -269,7 +270,11 @@ function findOpenQuestionForReminder(
     : worker
       ? `your worker on Dispatch ${worker}`
       : 'another agent'
-  return { id, asker }
+  return {
+    id,
+    asker,
+    onlyBotQuestion: newest.length === 1 && db.botRequests.getBotRequest(id)?.purpose === 'question'
+  }
 }
 
 function formatOpenQuestionReminder(

@@ -134,12 +134,10 @@ export function linkedDispatches(db: OrchestrationDb, messageId: string): string
 function linkedWorking(db: OrchestrationDb, facts: QuestionPartyFacts, messageId: string): boolean {
   return linkedDispatches(db, messageId).some((dispatchId) => {
     const party = facts.dispatchParty(dispatchId)
-    // A worker still starting has no turn to observe yet; its start settles through E5.
-    return (
-      !party ||
-      db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'starting' ||
-      busy(db, facts, party)
-    )
+    const state = db.workerDispatches.getWorkerDispatch(dispatchId)?.state
+    // A worker still starting has no turn to observe yet; its start settles through E5. One whose
+    // start ended unknown with nothing attached may never report, so it holds nothing.
+    return state === 'starting' || (party ? busy(db, facts, party) : state !== 'start_unknown')
   })
 }
 
