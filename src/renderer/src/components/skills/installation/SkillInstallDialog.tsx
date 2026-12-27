@@ -236,25 +236,10 @@ export function SkillInstallDialog({
     }
   }
 
-  const cancelInstall = async (): Promise<void> => {
-    if (!installProgress.activeOperationId) {
-      return
-    }
-    const cancelled = await window.api.skills.cancelInstall({
-      operationId: installProgress.activeOperationId,
-      ...(environmentId === 'local' ? {} : { environmentId })
-    })
-    if (!cancelled.cancelled) {
-      setError(
-        t(
-          'auto.components.skills.install.destinationAlreadyFinished',
-          'The destination had already finished this installation.'
-        )
-      )
-    }
-  }
+  const visibleError = error ?? installProgress.cancelError
 
   const close = (): void => {
+    installProgress.resetCancel()
     setPreview(null)
     setDestinationPreview(null)
     setError(null)
@@ -351,9 +336,9 @@ export function SkillInstallDialog({
           </SkillInstallReview>
         )}
 
-        {!bundleVersion && preview && error ? (
+        {!bundleVersion && preview && visibleError ? (
           <p className="text-xs text-destructive wrap-anywhere" role="alert">
-            {error}
+            {visibleError}
           </p>
         ) : null}
         {!bundleVersion && installProgress.phaseLabel ? (
@@ -370,7 +355,7 @@ export function SkillInstallDialog({
           result={result}
           scope={scope}
           workspace={workspace}
-          onCancelInstall={() => void cancelInstall()}
+          onCancelInstall={() => void installProgress.cancel(environmentId)}
           onClose={close}
           onInspect={() => void inspect()}
           onInstall={(discardLocal) => void install(discardLocal)}
