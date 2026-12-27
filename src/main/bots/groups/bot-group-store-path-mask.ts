@@ -27,7 +27,8 @@ export function maskStorePaths(
       continue
     }
     const start = pathStart(words, entry.index, last)
-    let end = entry.index + entry[0].length
+    const entryEnd = entry.index + entry[0].length
+    let end = entryEnd
     while (end < words.length && !PATH_END.test(words[end])) {
       end++
     }
@@ -42,11 +43,13 @@ export function maskStorePaths(
     const quoted = start < quoteEnd
     // The composer uses @"..." for a single file reference.
     const fileReference = quoted && words[start - 1] === '"' && words[start - 2] === '@'
-    const known = attachedPaths && !fileReference ? attachedPathEnd(words, start, attachedPaths) : 0
-    if (known >= end && (!quoted || known <= quoteEnd)) {
-      end = quoted ? quotedImageEnd(words, known) : known
-    } else if (quoted) {
-      end = quoteEnd
+    const known =
+      attachedPaths && !fileReference ? attachedPathEnd(words, start, attachedPaths, quoted) : 0
+    if (quoted) {
+      end =
+        known >= entryEnd && known <= quoteEnd ? quotedImageEnd(words, known, quoteEnd) : quoteEnd
+    } else {
+      end = Math.max(end, known)
     }
     masked += words.slice(last, start) + mask
     last = end
@@ -54,9 +57,24 @@ export function maskStorePaths(
   return masked + words.slice(last)
 }
 
+/** In quoted prose, a comma and space after an image separate the instruction.
+ *  Match the longest attachment first since its own name may contain commas. */
+function instructionFollows(words: string, at: number): boolean {
+  return words[at] === ',' && /\s/.test(words[at + 1] ?? '')
+}
+
 /** Two copies of the same image can share a folder. In "a.png private copy.png", even an
- *  attached a.png can be a prefix. A comma after the extension belongs to the question. */
-function quotedImageEnd(words: string, known: number): number {
+ *  attached a.png can be a prefix. */
+function quotedImageEnd(words: string, known: number, quoteEnd: number): number {
+  // Don't fall back to a shorter attachment when punctuation follows the longer name.
+  // A joined suffix such as ".private copy.png" may still be part of a single file.
+  const next = words[known]
+  if (instructionFollows(words, known) || /[<>:|?*]/.test(next)) {
+    return known
+  }
+  if (!PATH_END.test(next) && !(/\p{P}/u.test(next) && PATH_END.test(words[known + 1]))) {
+    return quoteEnd
+  }
   // Look for extensions up to the next path, closing quote or character the store strips from names.
   // eslint-disable-next-line no-control-regex -- same controls as sanitizeAgentSessionAttachmentName
   const parts = /[\\/\u0000-\u001f\u007f<>:"|?*]|\.\w+/g
@@ -69,20 +87,28 @@ function quotedImageEnd(words: string, known: number): number {
     }
     if (isAgentInlineImagePath(`image${token}`)) {
       end = part.index + token.length
+      if (instructionFollows(words, end)) {
+        break
+      }
     }
   }
   return end
 }
 
 /** The longest matching path attached to this post, including spaces in its file name. */
-function attachedPathEnd(words: string, start: number, attachedPaths: readonly string[]): number {
+function attachedPathEnd(
+  words: string,
+  start: number,
+  attachedPaths: readonly string[],
+  quoted: boolean
+): number {
   let matched = 0
   for (const path of attachedPaths) {
     const after = start + path.length
     if (
       after > matched &&
       words.startsWith(path, start) &&
-      (after === words.length || PATH_END.test(words[after]))
+      (quoted || after === words.length || PATH_END.test(words[after]))
     ) {
       matched = after
     }

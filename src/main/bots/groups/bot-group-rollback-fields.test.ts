@@ -199,8 +199,20 @@ it('keeps instructions after an attached path in the request and its later histo
   expect(JSON.parse(history)).toEqual([{ author: { kind: 'owner' }, text: expected }])
   expect(remoteQuestionSummary(post)).toBe(expected)
   expect(remoteQuestionSummary({ text: post.text })).toBe('"[image]" with "[image]" and "[image]"')
-  expect(remoteQuestionSummary({ ...post, text: `"${path} other.png, export: final.png"` })).toBe(
-    '"[image], export: final.png"'
+  expect(remoteQuestionSummary({ ...post, text: `"${path} other.png, export final.png"` })).toBe(
+    '"[image], export final.png"'
+  )
+  const copy = {
+    path: `${path} other.png, private.png`,
+    name: `${name} other.png, private.png`,
+    bytes: 12
+  }
+  const images = [...post.images, copy]
+  expect(remoteQuestionSummary({ text: `"${copy.path}, export final.png"`, images })).toBe(
+    '"[image], export final.png"'
+  )
+  expect(remoteQuestionSummary({ text: `"${copy.path}: compare"`, images })).toBe(
+    '"[image]: compare"'
   )
 })
 
