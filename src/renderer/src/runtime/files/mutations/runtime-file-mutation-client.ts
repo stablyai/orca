@@ -56,7 +56,15 @@ export async function writeRuntimeFile(
   access?: LocalFileAccess,
   diskPrecondition?: FileWriteDiskPrecondition,
   /** Runs at the last moment before the bytes are sent; throwing aborts the write. */
-  beforeSend?: () => void
+  beforeSend?: () => void,
+  options?: {
+    /**
+     * A staged save whose commit reply is lost reads the file back and counts as written when the
+     * host holds the sent text. Only for a writer that settles its own text on success; one that
+     * creates or restores an entry must not take matching content as proof that it wrote it.
+     */
+    recoverLostReply?: boolean
+  }
 ): Promise<FileWriteResult> {
   const remoteArgs = getRemoteFileArgs(context, filePath)
   if (!remoteArgs) {
@@ -88,7 +96,8 @@ export async function writeRuntimeFile(
       content,
       diskPrecondition,
       () => tooLarge,
-      beforeSend
+      beforeSend,
+      options?.recoverLostReply
     )
   }
   const params = withSshMutationExpectation(context, {

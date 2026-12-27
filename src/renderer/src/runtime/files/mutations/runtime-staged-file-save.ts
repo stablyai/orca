@@ -44,7 +44,9 @@ export async function writeRemoteFileStaged(
   content: string,
   precondition: FileWriteDiskPrecondition | undefined,
   tooLargeForHost: () => Error,
-  beforeSend?: () => void
+  beforeSend?: () => void,
+  /** See `writeRuntimeFile`: only a writer that settles its own text may take a read-back as proof. */
+  recoverLostReply = false
 ): Promise<FileWriteResult> {
   const { target } = context
   const bytes = new TextEncoder().encode(content)
@@ -105,9 +107,12 @@ export async function writeRemoteFileStaged(
     void send(STAGED_FILE_SAVE_METHODS.abort, { saveId }).catch(() => {})
     // Why: a reply lost to the transport may follow a commit that landed, as for a one-request save.
     if (
+      recoverLostReply &&
       commitSent &&
       isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error)) &&
-      (await diskHoldsWrittenContent(context, filePath, content, pairingRevision))
+      (await diskHoldsWrittenContent(context, filePath, content, pairingRevision, {
+        refuseReplacementCharacter: true
+      }))
     ) {
       return FILE_WRITE_OK
     }
