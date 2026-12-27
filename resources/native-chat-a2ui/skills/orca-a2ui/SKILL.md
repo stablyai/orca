@@ -1,6 +1,6 @@
 ---
 name: orca-a2ui
-description: Render interactive A2UI surfaces in Orca chat. Use when your answer would be better as an interactive card, form, or control than as plain text — confirmations, summaries with actions, choices, structured inputs. Triggers on requests for a card, form, or widget, or when a static answer invites interaction.
+description: Render interactive A2UI surfaces in Orca chat. Use when your answer would be better as an interactive card, form, or control than as plain text — confirmations, summaries with actions, choices, structured inputs — or as a visual from the 576-component atoms catalog: charts, stat cards, code, tables, timelines. Triggers on requests for a card, form, or widget, or when a static answer invites interaction.
 user-invocable: false
 ---
 
@@ -72,6 +72,51 @@ an array. Key order inside an object never matters.
   ChoicePicker, Slider, Tabs, Modal, Image, List, Divider, DateTimeInput, AudioPlayer,
   Video, Icon.
 - Keep a fence under 256 KiB.
+
+## The atoms catalog (576 components)
+
+The basic catalog draws structure and input. The A2UI Atomic Catalog adds 576 typed components —
+stat cards, charts, code blocks, tables, timelines, callouts, progress, diffs, dashboards — that
+Orca draws with the catalog's own renderer. When the answer deserves a visual the basic 18 cannot
+draw, compose atoms.
+
+- The surface's `catalogId` stays the basic one; every atoms component names its catalog beside
+  it: `"@catalogId": "https://a2uicatalog.ai/catalogue/a2ui-atoms-v1.json"`.
+- Atom names are snake_case (`stat_card`, `chartjs_bar`); basic names are PascalCase. An atoms
+  component composes under basic `Column`/`Row`/`Card` like any other, or stands alone as `root`.
+- Fields sit flat on the component and obey the contract in `atoms.md` beside this skill: grep
+  the atom's name, read its fields, emit — a field you invent is a validation error, not a guess.
+  The 14 packs listed there group the vocabulary (charts, display, effects, ops, learning,
+  marketing, editorial…). Do not load the whole reference for a one-atom request.
+- Atoms fields take data-model bindings like basic fields: `{"@path": "/x"}`.
+- An atoms component takes `action: {"event": {...}}` like a Button does; the click comes back
+  the same way, and `updateComponents` on a later turn redraws it.
+
+```a2ui
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "deploy-status-77",
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "components": [
+      {"id": "root", "component": "Column", "children": ["headline", "stats", "chart"]},
+      {"id": "headline", "component": "heading",
+       "@catalogId": "https://a2uicatalog.ai/catalogue/a2ui-atoms-v1.json", "text": "Deploy status"},
+      {"id": "stats", "component": "Row", "children": ["deploys", "uptime"]},
+      {"id": "deploys", "component": "stat_card",
+       "@catalogId": "https://a2uicatalog.ai/catalogue/a2ui-atoms-v1.json",
+       "value": {"@path": "/deploys"}, "label": "Deploys today", "delta": "+12%", "is_up": true},
+      {"id": "uptime", "component": "stat_card",
+       "@catalogId": "https://a2uicatalog.ai/catalogue/a2ui-atoms-v1.json",
+       "value": "99.98%", "label": "Uptime"},
+      {"id": "chart", "component": "progress_bar",
+       "@catalogId": "https://a2uicatalog.ai/catalogue/a2ui-atoms-v1.json",
+       "value": 75, "label": "Rollout"}
+    ],
+    "dataModel": {"deploys": "34"}
+  }
+}
+```
 
 ## Updating an existing surface (later turns)
 

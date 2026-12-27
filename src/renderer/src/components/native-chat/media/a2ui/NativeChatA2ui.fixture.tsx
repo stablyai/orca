@@ -92,6 +92,58 @@ const MALFORMED_SOURCE = [
   '```'
 ].join('\n')
 
+const ATOMS_CATALOG = 'https://a2uicatalog.ai/catalogue/a2ui-atoms-v1.json'
+
+// The atoms criterion: an heading, two bound stat cards and a progress bar from the catalog,
+// composed under basic layout with a basic Text beside them.
+const DEPLOY_SURFACE = {
+  version: '1.0',
+  createSurface: {
+    surfaceId: 'deploy_status_77',
+    catalogId: BASIC_CATALOG,
+    components: [
+      { id: 'root', component: 'Column', children: ['headline', 'stats', 'chart', 'note'] },
+      { id: 'headline', component: 'heading', '@catalogId': ATOMS_CATALOG, text: 'Deploy status' },
+      { id: 'stats', component: 'Row', children: ['deploys', 'uptime'] },
+      {
+        id: 'deploys',
+        component: 'stat_card',
+        '@catalogId': ATOMS_CATALOG,
+        value: { '@path': '/deploys' },
+        label: 'Deploys today',
+        delta: '+12%',
+        is_up: true
+      },
+      {
+        id: 'uptime',
+        component: 'stat_card',
+        '@catalogId': ATOMS_CATALOG,
+        value: '99.98%',
+        label: 'Uptime',
+        accent: '#22d3ee'
+      },
+      {
+        id: 'chart',
+        component: 'progress_bar',
+        '@catalogId': ATOMS_CATALOG,
+        value: 75,
+        label: 'Rollout',
+        show_percent: true
+      },
+      { id: 'note', component: 'Text', text: 'Basic catalog Text beside atoms components.' }
+    ],
+    dataModel: { deploys: '34' }
+  }
+}
+
+const ATOMS_SOURCE = [
+  'The deploy is rolling out. Drawn by the atoms catalog:',
+  '',
+  '```a2ui',
+  JSON.stringify(DEPLOY_SURFACE),
+  '```'
+].join('\n')
+
 function FixtureRow({ children }: { children: ReactNode }): React.JSX.Element {
   return (
     <NativeChatVisualOwnerContext.Provider value={OWNER}>
@@ -122,6 +174,16 @@ async function waitForSurface(frame: HTMLElement): Promise<void> {
   while (Date.now() < deadline && !frame.querySelector('.a2ui-dark, .a2ui-light')) {
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
+}
+
+// The atoms frame adds two async hops: the 3.7 MB bundle chunk, then the document's handshake and
+// paint. The iframe's arrival is the first signal; the settle wait covers the rest.
+async function waitForAtomFrame(frame: HTMLElement): Promise<void> {
+  const deadline = Date.now() + 8_000
+  while (Date.now() < deadline && frame.querySelector('iframe') === null) {
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  await new Promise((resolve) => setTimeout(resolve, 2_000))
 }
 
 // Default is off, so the on-state is explicit: stub the setting the extension reads.
@@ -166,4 +228,11 @@ export const malformed = defineFixture({
   width: 640,
   setup: enableA2uiSurfaces,
   render: () => <FixtureRow>{message(MALFORMED_SOURCE, 'msg-malformed')}</FixtureRow>
+})
+
+export const atoms = defineFixture({
+  width: 640,
+  setup: enableA2uiSurfaces,
+  interact: waitForAtomFrame,
+  render: () => <FixtureRow>{message(ATOMS_SOURCE, 'msg-atoms')}</FixtureRow>
 })

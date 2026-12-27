@@ -7,14 +7,17 @@ import type {
 } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-schemas'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { sendStructuredAgentSessionMessage } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
+import { a2uiExtensionSurfaceIds } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-atoms'
 import { useNativeChatVisualTheme } from '../visuals/use-native-chat-visual-theme'
 import { createA2uiActionSender } from './native-chat-a2ui-action'
+import { A2uiAtomSurfaceFrame } from './A2uiAtomSurfaceFrame'
 import {
   claimFedSource,
   feedA2uiMessages,
   getA2uiProcessor,
   setA2uiActionSender
 } from './native-chat-a2ui-processor-registry'
+import { recordA2uiAtomFence } from './native-chat-a2ui-atom-surfaces'
 
 // The wire envelopes' index signatures keep a bare property access at unknown; the guard re-types it.
 function namesCreateSurface(
@@ -71,6 +74,14 @@ export function A2uiSurfaceHost({
     [parsed]
   )
 
+  // The surfaces the bundle's frame draws instead of the native path; every other surface of the
+  // fence stays here.
+  const extensionSurfaceIds = useMemo(
+    () =>
+      parsed?.status === 'parsed' ? a2uiExtensionSurfaceIds(parsed.messages) : new Set<string>(),
+    [parsed]
+  )
+
   useEffect(() => {
     if (owner === null || processor === undefined || parsed?.status !== 'parsed') {
       return
@@ -83,6 +94,7 @@ export function A2uiSurfaceHost({
     // splits the batch: updates whose create fence is still out of view queue for its landing.
     if (claimFedSource(`${owner.sessionId}|${messageId}|${source}`)) {
       feedA2uiMessages(owner.sessionId, parsed.messages)
+      recordA2uiAtomFence(owner.sessionId, parsed.messages, extensionSurfaceIds)
     }
     // The surface may predate this host — a later turn's update fence — so read the processor again.
     bump()
@@ -90,7 +102,7 @@ export function A2uiSurfaceHost({
       created.unsubscribe()
       deleted.unsubscribe()
     }
-  }, [messageId, owner, parsed, processor, source])
+  }, [messageId, owner, parsed, processor, source, extensionSurfaceIds])
 
   if (owner === null || parsed === undefined || parsed.status === 'malformed') {
     return <>{fallback}</>
@@ -102,6 +114,16 @@ export function A2uiSurfaceHost({
   return (
     <div ref={containerRef} className={theme.colorScheme === 'dark' ? 'a2ui-dark' : 'a2ui-light'}>
       {createdIds.map((id) => {
+        if (extensionSurfaceIds.has(id)) {
+          return (
+            <A2uiAtomSurfaceFrame
+              key={id}
+              sessionId={owner.sessionId}
+              surfaceId={id}
+              sendAction={sendAction}
+            />
+          )
+        }
         const surface = surfaces?.get(id)
         return surface === undefined ? null : <A2uiSurface key={id} surface={surface} />
       })}

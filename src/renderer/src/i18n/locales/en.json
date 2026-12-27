@@ -25770,6 +25770,9 @@
       "movedProjectChat": {
         "text": "This project moved to the {{distro}} host, so new chats start there.",
         "open": "New chat there"
+      },
+      "a2uiSurfaceFrame": {
+        "title": "A2UI surface"
       }
     },
     "tab": {

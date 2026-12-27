@@ -13,6 +13,7 @@ import {
   A2uiOperationKeys,
   type A2uiWireMessage
 } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-schemas'
+import { releaseA2uiAtomSession } from './native-chat-a2ui-atom-surfaces'
 
 // react types its catalog entries against zod 4 (the root's), web_core's catalog against zod 3; the
 // any bridge is that seam, not a loosening of either.
@@ -81,7 +82,7 @@ export function getA2uiProcessor(sessionId: string): MessageProcessor<LooseCatal
   return processor
 }
 
-function targetSurfaceId(message: A2uiWireMessage): string | undefined {
+export function targetSurfaceId(message: A2uiWireMessage): string | undefined {
   // The wire's index signatures keep a bare property access at unknown; the cast re-types the
   // four operation payloads, each of which names a surfaceId.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every message member declares exactly one operation key with a surfaceId (the schema enforces it).
@@ -163,6 +164,7 @@ export function releaseA2uiSession(sessionId: string): void {
   processors.delete(sessionId)
   actionSenders.delete(sessionId)
   pendingMessages.delete(sessionId)
+  releaseA2uiAtomSession(sessionId)
   for (const key of fedSources) {
     if (key.startsWith(`${sessionId}|`)) {
       fedSources.delete(key)
