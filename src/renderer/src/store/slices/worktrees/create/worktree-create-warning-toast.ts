@@ -1,5 +1,10 @@
 import { toast } from 'sonner'
 import type { CreateWorktreeResult } from '#shared/worktree/create-types'
+import {
+  STARTUP_PROMPT_RECOVERY_WARNING,
+  startupPromptRecoveryAgentName,
+  stripStartupPromptRecoveryWarning
+} from '#shared/worktree/creation/startup-prompt-recovery-warning'
 import { translate } from '@/i18n/i18n'
 import { copyAgentLaunchPrompt } from '@/lib/agent-session/launch/prompt/copy-agent-launch-prompt'
 import { localizeWslDistroHoldText } from '@/runtime/hosts/wsl/wsl-distro-hold-copy'
@@ -14,7 +19,7 @@ export function showWorktreeCreateWarningToast(
     ? result.warning?.split(result.staleBase.message).join('').trim()
     : result.warning
   if (warning) {
-    const message = localizeWslDistroHoldText(warning)
+    const message = localizeCreateWarning(result, warning)
     const copyAction = startupPromptNotSubmittedAction(result, startupPrompt)
     if (copyAction) {
       toast.warning(message, copyAction)
@@ -22,6 +27,25 @@ export function showWorktreeCreateWarningToast(
       toast.warning(message)
     }
   }
+}
+
+function localizeCreateWarning(
+  result: Pick<CreateWorktreeResult, 'startupTerminal'>,
+  warning: string
+): string {
+  if (result.startupTerminal?.promptNotSubmitted === true) {
+    const recovery = stripStartupPromptRecoveryWarning(warning)
+    if (recovery) {
+      const localized = translate(
+        'agentLaunch.promptNotSubmitted',
+        STARTUP_PROMPT_RECOVERY_WARNING,
+        { agent: startupPromptRecoveryAgentName(recovery.agent) }
+      )
+      const earlier = localizeWslDistroHoldText(recovery.precedingWarning)
+      return earlier ? `${earlier} ${localized}` : localized
+    }
+  }
+  return localizeWslDistroHoldText(warning)
 }
 
 /** Only a refused startup prompt offers the caller-held text back on explicit Copy. */

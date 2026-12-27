@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { requiresVerifiedForegroundAgent } from '#shared/agent-status/process/agent-process-recognition'
+import { formatStartupPromptRecoveryWarning } from '#shared/worktree/creation/startup-prompt-recovery-warning'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
@@ -65,8 +65,7 @@ export type RuntimeLocalWorktreeTerminalStartupResult = {
 }
 
 function startupFollowupWarning(agent: TuiAgent): string {
-  const name = TUI_AGENT_DISPLAY_NAMES[agent] ?? 'The agent'
-  return `${name} started but Orca could not confirm prompt submission. Check the terminal for pasted text before retrying.`
+  return formatStartupPromptRecoveryWarning(agent)
 }
 
 /** Begin delivery immediately; only verified-only agents are observed after activation. */
@@ -89,7 +88,7 @@ export function startStartupFollowup(
     }
     const failure = startupFollowupWarning(agent)
     return {
-      warning: warning ? `${warning} Also ${failure}` : failure,
+      warning: warning ? `${warning} ${failure}` : failure,
       promptNotSubmitted: true
     }
   }
