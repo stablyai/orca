@@ -27,7 +27,7 @@ export const RichMarkdownOrderedList = OrderedList.extend({
           : parsed
       })
       // The schema opens an item with a paragraph, so a block on the marker line follows an empty one.
-      if (children.length > 0 && children[0].type !== 'paragraph') {
+      if (children[0]?.type !== 'paragraph') {
         children.unshift({ type: 'paragraph', content: [] })
       }
       return { type: 'listItem', content: children }
