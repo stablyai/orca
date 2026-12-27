@@ -17,7 +17,7 @@ const BASELINE_PATH = 'config/process-host-direct-import-baseline.txt'
 const WSL_EXE_PROGRAM = /['"`]wsl\.exe['"`]|resolveWslExecutablePath\(|buildWslExecArgs\(/
 const WSL_ALLOWLIST_CHECK = 'assertWslDistroAllowed('
 const SOURCE_FILE =
-  /^(?:(?:src|config|tests|mobile\/(?:src|app|scripts))\/.*|[^/]*)\.(?:[cm]?[jt]s|tsx)$/
+  /^(?:(?:src|config|tests|mobile\/(?:src|app|scripts))\/.*|[^/]*)\.(?:[cm]?[jt]s|tsx)$/s
 const SKIPPED_FOLDER = /(?:^|\/)(?:node_modules|dist|out|build|\.[^/]*)\//
 
 function normalized(file) {

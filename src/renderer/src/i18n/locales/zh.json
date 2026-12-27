@@ -35420,7 +35420,10 @@
         "appNotEnabledDetail": "{{org}} 的管理员需要先启用 {{name}}，私聊或 <code>@{{name}}</code> 提及才能生效。",
         "cantSendReplies": "无法发送回复",
         "cantSendRepliesDetail": "启用“以应用的身份发消息”（Send messages as an app）权限并发布应用后，{{name}} 才能在 {{service}} 中回复。",
-        "openPermissions": "打开 {{service}} 权限设置"
+        "openPermissions": "打开 {{service}} 权限设置",
+        "planLimitReached": "已达到 {{service}} 套餐上限",
+        "planLimitDetail": "贵公司的 {{service}} 套餐本月已没有剩余的应用用量。",
+        "openAdmin": "打开 {{service}} 管理后台"
       }
     },
     "toolOauth": {

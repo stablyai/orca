@@ -8,7 +8,7 @@ import { Worker } from 'node:worker_threads'
 import { analysisSignature } from '../clone-result-cache/analysis-signature.mjs'
 import { openCloneResultCache } from '../clone-result-cache/clone-result-cache.mjs'
 import { isVendoredSource } from '../repository-layout/vendored-source.mjs'
-import { stripComments } from '../ratchet-baseline/ratchet-baseline.mjs'
+import { cutSpans } from '../ratchet-baseline/strip-comments.mjs'
 import { ANY_NAME } from './module-export-facts.mjs'
 import { createSourceModuleResolver } from './source-module-resolver.mjs'
 
@@ -83,7 +83,7 @@ async function computeFacts(files) {
 }
 
 // The whole cache is read at once and dropped past a size limit, so names are stored once per specifier.
-function packFacts({ exports, uses, stars }) {
+function packFacts({ exports, uses, stars, comments }) {
   const names = new Map()
   for (const [specifier, name] of uses) {
     names.set(specifier, (names.get(specifier) ?? new Set()).add(name))
@@ -93,22 +93,24 @@ function packFacts({ exports, uses, stars }) {
       local === name ? [name, start] : [name, start, local]
     ),
     [...names].map(([specifier, used]) => [specifier, ...used]),
-    stars
+    stars,
+    comments.map(({ start, end }) => [start, end])
   ]
 }
 
-function unpackFacts([exports, uses, stars]) {
+function unpackFacts([exports, uses, stars, comments]) {
   return {
     exports: exports.map(([name, start, local = name]) => ({ name, local, start })),
     uses: uses.flatMap(([specifier, ...names]) => names.map((name) => [specifier, name])),
-    stars
+    stars,
+    comments: comments.map(([start, end]) => ({ start, end }))
   }
 }
 
 /** Each file's facts, parsing only content no worktree of this clone has parsed. */
 async function readFacts(root, files) {
   const cache = openCloneResultCache(root, {
-    name: 'module-export-facts-v3',
+    name: 'module-export-facts-v4',
     disableVariable: 'ORCA_MODULE_EXPORT_FACTS_CACHE',
     signature: () => analysisSignature(FACTS_MODULE, ['rolldown']),
     maxEntries: MAX_ENTRIES
@@ -131,7 +133,7 @@ async function readFacts(root, files) {
   return new Map(files.map((file) => [file, unpackFacts(cache.get(keys.get(file)))]))
 }
 
-/** Every JavaScript and TypeScript file: its exports, and the files its reads resolve to. */
+/** Every JavaScript and TypeScript file: its exports, its comments, and the files its reads resolve to. */
 export async function readModuleGraph(root) {
   const listed = listSourceFiles(root)
   const files = listed.filter((file) => SOURCE.test(file))
@@ -140,9 +142,10 @@ export async function readModuleGraph(root) {
     .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
   const resolve = createSourceModuleResolver(new Set(files), manifests)
   const modules = new Map()
-  for (const [file, { exports, uses, stars }] of await readFacts(root, files)) {
+  for (const [file, { exports, comments, uses, stars }] of await readFacts(root, files)) {
     modules.set(file, {
       exports,
+      comments,
       uses: uses.map(([specifier, name]) => [resolve(file, specifier), name]),
       stars: stars.map((specifier) => resolve(file, specifier))
     })
@@ -218,7 +221,7 @@ export async function findUnusedExports(root) {
   const names = readNames(modules)
   const tooling = wordsInTooling(root, [...modules.keys()])
   const unused = []
-  for (const [file, { exports }] of modules) {
+  for (const [file, { exports, comments }] of modules) {
     const known = names.get(file)
     if (
       !GUARDED.test(file) ||
@@ -232,7 +235,7 @@ export async function findUnusedExports(root) {
     if (candidates.length === 0) {
       continue
     }
-    const text = stripComments(readFileSync(path.join(root, file), 'utf8'))
+    const text = cutSpans(readFileSync(path.join(root, file), 'utf8'), comments)
     unused.push(
       ...candidates
         .filter((entry) => !isReadInOwnFile(text, entry))
