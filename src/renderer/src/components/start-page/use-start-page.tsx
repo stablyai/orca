@@ -5,15 +5,15 @@ import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent
 import { promptWithImagePaths } from '@/lib/agent-session/launch/prompt/launch-prompt-images'
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { StartPageDraft } from '@/store/slices/ui/start-page-state'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { Worktree } from '../../../../shared/worktree/types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { Worktree } from '#shared/worktree/types'
 import {
   asksForNewWorkspace,
   isReopenedCreate,
   type ComposerAgentPick,
   type ComposerModalData
 } from '../new-workspace/composer/composer-modal-data'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { StartPageComposerProps } from './start-page-composer-props'
 import { reopenStartPage } from './start-page-drafts'
 import { startPageResume } from './start-page-resume'

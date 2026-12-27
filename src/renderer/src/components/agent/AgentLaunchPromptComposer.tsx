@@ -16,7 +16,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { getNativeChatAgentProfile } from '../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import type { SessionOptionsSurface } from '../../../../shared/native-chat/input/native-chat-session-options'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { NativeChatLaunchToolbar } from '../native-chat/composer/native-chat-composer-types'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 

@@ -1,7 +1,7 @@
 import type { Translate } from '@/i18n/use-translate'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
-import { showsThreadListOnly } from '../../../../../../shared/settings/unified-sidebar-view'
+import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 
 /** The thread list calls an unnamed thread a chat, as its New button does; saved titles keep the shared name. */
 export function threadListTitle(title: string, t: Translate): string {

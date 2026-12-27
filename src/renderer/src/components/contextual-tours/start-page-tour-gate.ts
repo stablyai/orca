@@ -5,7 +5,7 @@ import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   getContextualTour,
   type ContextualTourId
-} from '../../../../shared/feature-education/contextual-tours/contextual-tours'
+} from '#shared/feature-education/contextual-tours/contextual-tours'
 
 /** The start page stands in for the create dialog, so while it is shown it holds back the same tours. */
 export function isTourHeldByStartPage(

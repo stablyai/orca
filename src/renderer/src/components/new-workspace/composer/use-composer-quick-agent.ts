@@ -15,12 +15,12 @@ import type { ComposerCardProps } from '@/hooks/useComposerState'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 import {
   pickQuickWorkspaceAgent,
   resolveQuickWorkspaceAgentSelection
-} from '../../../../../shared/agent-launch/catalog/quick-workspace-agent-selection'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/agent-launch/catalog/quick-workspace-agent-selection'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { ComposerAgentPick, ComposerModalData } from './composer-modal-data'
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
 

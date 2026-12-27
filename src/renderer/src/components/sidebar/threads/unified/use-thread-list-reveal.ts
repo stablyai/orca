@@ -12,9 +12,9 @@ import {
 } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { projectGroupIdFromRepoId } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import type { Worktree } from '#shared/worktree/types'
 import { revealHostInHostFilter } from '../../worktree-list/controls/host-filter-reveal'
 import {
   isPendingBotsReveal,

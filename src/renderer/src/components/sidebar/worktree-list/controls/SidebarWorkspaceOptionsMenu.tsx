@@ -5,7 +5,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { showsThreadListOnly } from '../../../../../../shared/settings/unified-sidebar-view'
+import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { SidebarOptionsPopover } from './SidebarOptionsPopover'
 import { useWorkspaceOptionsFilterBadge } from './use-workspace-options-filter-badge'
 

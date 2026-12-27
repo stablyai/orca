@@ -1,8 +1,8 @@
 import type { ComposerSnapshotSource } from '@/hooks/composer-state/composer-choices'
 import type { ComposerCardProps } from '@/hooks/useComposerState'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../shared/new-workspace/workspace-source'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { shouldPreserveWorkspaceSourceOnRepoChange } from '#shared/new-workspace/workspace-source'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   asksForNewWorkspace,
   isReopenedCreate,

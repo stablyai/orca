@@ -12,11 +12,8 @@ import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  unifiedSidebarView,
-  type UnifiedSidebarView
-} from '../../../../../../shared/settings/unified-sidebar-view'
-import type { WorkspaceViewSection } from '../../../../../../shared/workspace-view/workspace-view-options'
+import { unifiedSidebarView, type UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
+import type { WorkspaceViewSection } from '#shared/workspace-view/workspace-view-options'
 import { FilterToggleRow } from '../../worktree-list/controls/FilterToggleRow'
 import { OptionChoiceSubmenu } from '../../worktree-list/controls/OptionChoiceSubmenu'
 import {

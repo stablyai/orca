@@ -20,7 +20,7 @@ import {
 import { ComposerAgentPicker } from '../new-workspace/composer/ComposerAgentPicker'
 import { NativeChatComposerPrimaryButton } from '../native-chat/composer/controls/NativeChatComposerPrimaryButton'
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { NewWorkspaceComposerCardProps } from '../new-workspace/composer/new-workspace-composer-card-props'
 import type { StartPageComposerProps } from './start-page-composer-props'
 import { focusOpenStartPage } from './start-page-focus'

@@ -9,7 +9,7 @@ import {
 } from '../../worktree-list/controls/use-projects-collapse-shortcut'
 import { useHeldWorkspaceRevealRequest } from '../../worktree-list/navigation/use-workspace-reveal-body-redirect'
 
-export { showsThreadListOnly } from '../../../../../../shared/settings/unified-sidebar-view'
+export { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 
 const UnifiedThreadsHost = lazyWithPreload(() => import('./UnifiedThreadsHost'))
 const UnifiedThreadList = lazyWithPreload(() => import('./UnifiedThreadList'))

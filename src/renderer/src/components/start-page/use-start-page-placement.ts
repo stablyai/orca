@@ -14,9 +14,9 @@ import { useUnifiedThreads } from '@/components/sidebar/threads/unified/unified-
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { ComposerCardProps } from '@/hooks/useComposerState'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { Worktree } from '../../../../shared/worktree/types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { Worktree } from '#shared/worktree/types'
 
 const NO_WORKSPACES: readonly Worktree[] = []
 const NO_PLACES: Readonly<Record<string, string | null>> = {}

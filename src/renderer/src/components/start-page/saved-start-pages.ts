@@ -15,8 +15,8 @@ import {
   type StartPageState
 } from '@/store/slices/ui/start-page-state'
 import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
-import { START_PAGE_DRAFT_SCOPE_PREFIX } from '../../../../shared/native-chat/input/drafts/draft-namespace'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { START_PAGE_DRAFT_SCOPE_PREFIX } from '#shared/native-chat/input/drafts/draft-namespace'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { claimStartPage, ownStartPage, releaseStartPage } from './start-page-claims'
 
 // One entry for each page, so windows never overwrite each other's.

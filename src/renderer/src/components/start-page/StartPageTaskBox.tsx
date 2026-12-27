@@ -4,8 +4,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { escapeStartPage } from './start-page-focus'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { getNativeChatAgentProfile } from '../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { getNativeChatAgentProfile } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
 
 export type StartPageTaskBoxProps = {
   agent: TuiAgent

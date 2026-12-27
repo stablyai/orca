@@ -8,12 +8,12 @@ import {
 import {
   isNativeChatPastedImagePath,
   isNativeChatPastedTextPath
-} from '../../../../shared/native-chat/attachments/native-chat-image-label'
-import { replaceImageReferences } from '../../../../shared/native-chat/attachments/native-chat-image-reference'
+} from '#shared/native-chat/attachments/native-chat-image-label'
+import { replaceImageReferences } from '#shared/native-chat/attachments/native-chat-image-reference'
 import {
   isAbsoluteChatPath,
   nativeChatAttachmentDisplay
-} from '../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+} from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 
 /** A task's own words, else the name of what is attached to it; blank for neither. */
 export function startPageTaskTitle(

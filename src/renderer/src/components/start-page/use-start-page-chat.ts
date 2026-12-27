@@ -5,14 +5,14 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useHostStructuredAgent } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { structuredAgentAcceptsImages } from '../../../../shared/agent-session/options/structured-agent-image-support'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { structuredAgentAcceptsImages } from '#shared/agent-session/options/structured-agent-image-support'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   nativeChatModelPillLabel,
   nativeChatOptionValuesLabel
-} from '../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
-import { sortNativeChatSessionOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-snapshot'
+} from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
+import { sortNativeChatSessionOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-snapshot'
 import type { StartPagePlacementArgs } from './use-start-page-placement'
 
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
