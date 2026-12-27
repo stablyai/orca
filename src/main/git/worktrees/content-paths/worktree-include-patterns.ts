@@ -1,7 +1,7 @@
 import { lstat, readdir, realpath } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { listLinkedWorktreePaths } from '../../../../shared/git/worktrees/git-worktree-admin'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { listLinkedWorktreePaths } from '#shared/git/worktrees/git-worktree-admin'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   gitOptionsForWorktree,

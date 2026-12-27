@@ -9,14 +9,14 @@ import {
   type BotMemoryChange,
   botMemoryLineKey,
   isEmptyBotMemoryChange
-} from '../../../shared/bot-memory-lines'
+} from '#shared/bot-memory-lines'
 import {
   BOT_MEMORY_HISTORY_DAYS,
   type BotMemoryAuthor,
   type BotMemoryHistoryRow,
   BotMemoryHistoryRowSchema
-} from '../../../shared/bots/soul-memory/bot-memory-history'
-import { redactSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
+} from '#shared/bots/soul-memory/bot-memory-history'
+import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
 import {
   removeStaleOwnerOnlyStaging,
   writeOwnerOnlyFileDurable

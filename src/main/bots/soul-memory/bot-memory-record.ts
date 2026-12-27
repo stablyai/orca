@@ -13,8 +13,8 @@ import {
   dropBotMemoryFact,
   isEmptyBotMemoryChange,
   tagBotMemoryChanges
-} from '../../../shared/bot-memory-lines'
-import type { BotMemoryAuthor } from '../../../shared/bots/soul-memory/bot-memory-history'
+} from '#shared/bot-memory-lines'
+import type { BotMemoryAuthor } from '#shared/bots/soul-memory/bot-memory-history'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import {
   type BotMemoryHistory,

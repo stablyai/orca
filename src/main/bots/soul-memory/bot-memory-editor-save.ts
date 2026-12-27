@@ -7,8 +7,8 @@ import {
   botMemoryFactKeys,
   type BotMemoryLine,
   botMemoryLineKey
-} from '../../../shared/bot-memory-lines'
-import type { Bot } from '../../../shared/bot-types'
+} from '#shared/bot-memory-lines'
+import type { Bot } from '#shared/bot-types'
 import { type BotHomeFilesystem, botHomeFolder } from '../workspaces/bot-home'
 import type { BotMemoryRecord } from './bot-memory-record'
 

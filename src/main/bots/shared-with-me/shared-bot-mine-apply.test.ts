@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import * as secureWrite from '../../../shared/secure-storage/secure-file-async-write'
+import * as secureWrite from '#shared/secure-storage/secure-file-async-write'
 import {
   newSharedBotHostEntry,
   SHARED_BOT_HOSTS_FILENAME,
