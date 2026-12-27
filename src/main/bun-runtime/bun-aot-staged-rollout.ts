@@ -1,9 +1,9 @@
+import type { DaemonAdoptedAppVersionMatch } from '#shared/telemetry/daemon-adoption-telemetry'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   BUN_AOT_POLICY_MAX_BYTES,
   evaluateBunAotStagedHelper,
   parseBunAotStagedHelperPolicy,
-  type BunAotRolloutEnrollment,
   type BunAotStagedHelper,
   type BunAotStagedHelperPolicy
 } from '#shared/runtime/bun-aot-rollout-policy'
@@ -64,7 +64,7 @@ let onPolicyFetched: (() => void) | null = null
 let activePolicy: BunAotStagedHelperPolicy | null = null
 let onPolicyAdopted: (() => void) | null = null
 let reportTrip: typeof trackBunAotRuntimeAutoDisabled | null = null
-const unreportedTrips: { reason: string; enrollment: BunAotRolloutEnrollment }[] = []
+const unreportedTrips: Parameters<typeof trackBunAotRuntimeAutoDisabled>[] = []
 
 /** Null in `orca serve`, where the JIT daemon is untested, so it is neither downloaded nor started. */
 export function daemonJitHelper(): BunAotStagedHelper | null {
@@ -155,17 +155,26 @@ export async function prepareStagedBunAotHelpers(options: {
       if (!role) {
         return
       }
-      const recordFailure = async (fallbackReason: string): Promise<void> => {
-        const { tripped, reason } = breaker.recordFailure(role, fallbackReason)
-        if (!tripped) {
-          return
-        }
+      const disable = (
+        version: string,
+        reason: string,
+        match?: DaemonAdoptedAppVersionMatch
+      ): Promise<void> => {
         if (reportTrip) {
-          reportTrip(reason, enrollment)
+          reportTrip(reason, enrollment, match)
         } else {
-          unreportedTrips.push({ reason, enrollment })
+          unreportedTrips.push([reason, enrollment, match])
         }
-        await writeBunAotDisabledAfterFailureMarker(userDataPath, appVersion, reason, helper)
+        return writeBunAotDisabledAfterFailureMarker(userDataPath, version, reason, helper)
+      }
+      const recordFailure = async (
+        fallbackReason: string,
+        match?: DaemonAdoptedAppVersionMatch
+      ): Promise<void> => {
+        const { tripped, reason } = breaker.recordFailure(role, fallbackReason)
+        if (tripped) {
+          await disable(appVersion, reason, match)
+        }
       }
       setBunAotStagedRoleHealth(role, {
         enrollment,
@@ -173,14 +182,17 @@ export async function prepareStagedBunAotHelpers(options: {
         onFallback: (fallbackReason) => void recordFailure(fallbackReason)
       })
       if (role === 'jit_daemon') {
-        setBunDaemonFailureHandler(async (reason, launchedBy = appVersion) => {
-          const isThisVersion = launchedBy === appVersion
-          // A daemon can outlive an update, and the newer version may hold the fix.
-          await (isThisVersion
-            ? recordFailure(reason)
-            : writeBunAotDisabledAfterFailureMarker(userDataPath, launchedBy, reason, helper))
-          const saved = await hasBunAotDisabledAfterFailureMarker(userDataPath, launchedBy, helper)
-          return { saved, isThisVersion }
+        setBunDaemonFailureHandler(async (reason, launchedBy) => {
+          const version = launchedBy ?? appVersion
+          const isThisVersion = version === appVersion
+          const isSaved = () => hasBunAotDisabledAfterFailureMarker(userDataPath, version, helper)
+          if (isThisVersion) {
+            await recordFailure(reason, launchedBy ? 'same' : 'unknown')
+          } else if (!(await isSaved())) {
+            // A daemon can outlive an update, and the newer version may hold the fix.
+            await disable(version, `${role}_${reason}`, 'different')
+          }
+          return { saved: await isSaved(), isThisVersion }
         })
       }
     })
@@ -238,8 +250,8 @@ export async function prepareStagedBunAotHelpers(options: {
 /** Trips can precede telemetry startup, so they wait for this. */
 export function reportStagedBunAotHelperTrips(): void {
   reportTrip = trackBunAotRuntimeAutoDisabled
-  for (const { reason, enrollment } of unreportedTrips.splice(0)) {
-    reportTrip(reason, enrollment)
+  for (const trip of unreportedTrips.splice(0)) {
+    reportTrip(...trip)
   }
 }
 
