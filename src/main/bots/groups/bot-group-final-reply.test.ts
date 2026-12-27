@@ -121,12 +121,12 @@ it('replays an ordinary reply below what came since and hands it off once on vet
   expect(store.listing()[0].latest?.text).toBe('@Bob finish')
 })
 
-it('keeps the named recipient and request in a brief handoff after an oversized reply', async () => {
+it('keeps the unread question alongside a mention in an oversized reply', async () => {
   const { groups, groupId, store, append } = room()
   store.put({ ...store.get(groupId), briefHistory: true })
   const post = append('original')
   const text = `${'progress '.repeat(1_200)} @Bob check the release`
-  const speaker = { ...post.turns[0], reply: text }
+  const speaker = { ...post.turns[0], reply: text, answer: 'Build 42 passed' }
   store.update({ ...post, turns: [speaker] })
 
   // Pause admission so we can read the actual pending context a retry would send.
@@ -136,8 +136,11 @@ it('keeps the named recipient and request in a brief handoff after an oversized 
   const context = store.pendingContext(store.pending()[0].turn.operationId)
   expect(context?.length).toBeLessThanOrEqual(4_000)
   expect(JSON.parse(context ?? '[]')).toMatchObject([
-    { omitted: expect.any(String) },
-    { author: { name: 'Scout' }, text: expect.stringContaining('@Bob check the release') }
+    { author: { kind: 'owner' }, text: 'Check the item' },
+    {
+      author: { name: 'Scout' },
+      text: expect.stringContaining('@Bob check the release\n\nBuild 42 passed')
+    }
   ])
   expect(store.message(post.id)?.turns[0].reply).toBe(text)
   clearHostQuitPending()

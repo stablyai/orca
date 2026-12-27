@@ -20,7 +20,11 @@ export async function reserveGroupTurns(
   botIds: readonly string[],
   /** A turn's own operation id, such as an automation run's derived message id. */
   operationIdOf: (botId: string) => string | undefined = () => undefined,
-  handoff?: { isCurrent: () => boolean }
+  handoff?: {
+    isCurrent: () => boolean
+    operationId: string
+    excerpts: ReadonlyMap<string, { history: string }>
+  }
 ): Promise<{
   turns: BotGroupTurn[]
   contexts: Map<string, string>
@@ -50,9 +54,15 @@ export async function reserveGroupTurns(
       return []
     }
     const operationId = operationIdOf(botId) ?? mintAgentSessionOperationId(Date.now())
+    // Fit the mention in place. The full reply can crowd out a question that fits beside the excerpt.
+    const excerpt = group.briefHistory && handoff?.excerpts.get(botId)?.history
+    const replies =
+      handoff && excerpt && completed.get(handoff.operationId) !== excerpt
+        ? new Map(completed).set(handoff.operationId, excerpt)
+        : completed
     contexts.set(
       operationId,
-      botGroupContext(history, completed, member, {
+      botGroupContext(history, replies, member, {
         neverReached,
         briefHistory: group.briefHistory,
         forHandoff: handoff !== undefined

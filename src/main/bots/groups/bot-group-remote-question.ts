@@ -66,7 +66,9 @@ function remoteQuestionBody(
   briefHistory?: boolean
 ): string {
   const quoted = botGroupContext(
-    history.map(({ images: _images, ...message }) => message),
+    history.map(({ images, ...message }) =>
+      images?.length ? { ...message, text: maskLocalReferences(message.text, images) } : message
+    ),
     completed,
     { remoteKey: botGroupRemoteKey(member), maskLocalReferences },
     { briefHistory }
