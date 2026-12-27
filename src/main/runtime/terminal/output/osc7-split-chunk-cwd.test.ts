@@ -58,3 +58,21 @@ it('updates the live cwd when a long percent-encoded OSC 7 is split before BEL',
   scanner.scan('\x07')
   expect([runtime.trackedCwd('pty'), scanner.cwd]).toEqual([cwd, cwd])
 })
+
+it('preserves both ends of a long split OSC title in live output and daemon snapshots', () => {
+  const runtime = new CwdProbeRuntime(null)
+  runtime.registerPty('pty', 'repo::/wt', null)
+  const scanner = new TerminalOscCwdTitleScanner()
+  const chunks = [`\x1b]2;build: ${'a'.repeat(4200)}`, `${'b'.repeat(512)}\x1b`, '\\']
+
+  for (const chunk of chunks) {
+    runtime.parts.ingestion.onPtyData('pty', chunk, 1)
+    scanner.scan(chunk)
+  }
+
+  const expected = `build: ${'a'.repeat(505)}${'b'.repeat(512)}`
+  expect([runtime.parts.output.getTrackedPtyTitle('pty'), scanner.lastTitle]).toEqual([
+    expected,
+    expected
+  ])
+})

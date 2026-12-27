@@ -3,6 +3,7 @@
 import type { StructuredHostStatus } from '../../shared/agent-hook-listener/listener-event'
 import { isAgentTimeAccruing } from '../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import type { AgentStatusPayload } from '../../shared/agent-status/contracts/agent-status-types'
+import { isOwnerFiled } from '../runtime/terminal/records/pty-audience'
 
 export type AgentSessionStatusEvent = {
   paneKey: string
@@ -47,6 +48,7 @@ type MirroredSession = {
   connectionId: string | null
   /** True while this recorder has an unmatched onAgentStart out to the sink. */
   open: boolean
+  ownedWorkspace: string | undefined
 }
 
 /** Snapshots never count transitions. Only live evidence may open a session; any event may close one we opened, including completions missed while disconnected (#14610). Restored main-agent facts are historical too. */
@@ -78,11 +80,30 @@ export function agentExecutionEdgeAt(event: AgentSessionStatusEvent): number {
 /** Mirror all accepted events, including non-counting replays, so live transitions compare against current hook truth. */
 export class AgentSessionTransitionRecorder {
   private sessions = new Map<string, MirroredSession>()
+  private readonly chatDrops = new Map<string, number>()
+  private drainScheduled = false
 
   constructor(private readonly sink: AgentSessionSink) {}
 
   onStatus(event: AgentSessionStatusEvent): void {
-    if (event.providerSessionOnly) {
+    const accepted = isOwnerFiled(event.worktreeId) && !event.providerSessionOnly
+    const ownedWorkspace =
+      event.structuredHost === 'owned' && !event.isReplay && !event.restoredUnconfirmed
+        ? event.worktreeId
+        : undefined
+    if (this.chatDrops.size > 0 && this.chatDrops.has(event.paneKey)) {
+      if (
+        accepted &&
+        ownedWorkspace &&
+        ownedWorkspace !== this.sessions.get(event.paneKey)?.ownedWorkspace &&
+        isAgentTimeAccruing(event.payload)
+      ) {
+        this.chatDrops.delete(event.paneKey)
+      } else {
+        this.closeAndForget(event.paneKey, event.receivedAt)
+      }
+    }
+    if (!accepted) {
       return
     }
     // A released chat can retain its last working row and journal clock after execution ends.
@@ -95,6 +116,7 @@ export class AgentSessionTransitionRecorder {
     const executing = isAgentTimeAccruing(event.payload)
     if (transition === 'none' && previous?.executing === executing) {
       // Refresh recency without changing state so long-running panes are not evicted ahead of idle ones.
+      previous.ownedWorkspace = ownedWorkspace
       this.touch(event.paneKey, previous)
       return
     }
@@ -116,9 +138,39 @@ export class AgentSessionTransitionRecorder {
     this.touch(event.paneKey, {
       executing,
       connectionId: event.connectionId,
+      ownedWorkspace,
       open
     })
     this.evictOldest()
+  }
+
+  onChatDrop(paneKey: string): void {
+    const session = this.sessions.get(paneKey)
+    const at = Date.now()
+    if (
+      !session?.open ||
+      !session.executing ||
+      !session.ownedWorkspace ||
+      this.chatDrops.has(paneKey)
+    ) {
+      this.closeAndForget(paneKey, at)
+      return
+    }
+    // A workspace rekey forgets the old subject and publishes the same chat without yielding.
+    this.chatDrops.set(paneKey, at)
+    if (!this.drainScheduled) {
+      this.drainScheduled = true
+      queueMicrotask(() => {
+        this.drainScheduled = false
+        this.flushChatDrops()
+      })
+    }
+  }
+
+  flushChatDrops(): void {
+    for (const [paneKey, at] of this.chatDrops) {
+      this.closeAndForget(paneKey, at)
+    }
   }
 
   onCleared(clear: AgentSessionClearEvent): void {
@@ -142,10 +194,14 @@ export class AgentSessionTransitionRecorder {
     if (!session) {
       return
     }
-    if (session.open) {
-      this.sink.onAgentStop(paneKey, at)
-    }
     this.sessions.delete(paneKey)
+    const droppedAt = this.chatDrops.get(paneKey)
+    if (droppedAt !== undefined) {
+      this.chatDrops.delete(paneKey)
+    }
+    if (session.open) {
+      this.sink.onAgentStop(paneKey, droppedAt ?? at)
+    }
   }
 
   private touch(paneKey: string, session: MirroredSession): void {

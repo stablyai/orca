@@ -7,7 +7,12 @@ import { splitGitHubLabelEntries } from '../../../shared/github/work-items/label
 import { projectGhExecOptions, projectHostAuthenticationError } from './project-host-execution'
 import { runGraphql } from './project-graphql'
 import { validateSlugArgs } from './project-argument-validation'
-import { classifyProjectError, rateLimitedError } from './project-error-classification'
+import {
+  classifyProjectError,
+  extractGraphqlErrors,
+  isMissingSchemaMemberError,
+  rateLimitedError
+} from './project-error-classification'
 import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
 import type {
   ListAssignableUsersBySlugResult,
@@ -145,7 +150,11 @@ export async function listIssueTypesBySlug(
     projectGhExecOptions(args.host)
   )
   if (!result.ok) {
-    if (result.error.type === 'schema_drift' || result.error.type === 'validation_error') {
+    if (
+      result.error.type === 'schema_drift' ||
+      result.error.type === 'validation_error' ||
+      extractGraphqlErrors(result.raw.stderr, result.raw.stdout).some(isMissingSchemaMemberError)
+    ) {
       return { ok: true, types: [] }
     }
     return { ok: false, error: result.error }

@@ -17,6 +17,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { defineMethod, InvalidArgumentError } from '../../core'
 import { readBotTurnOrigin } from '../orchestration/messaging/bot-turn-origin'
 import { wakeReplyPlace } from '../../../../bots/connectors/bot-wake-reply-place'
+import { noteSentFiles, sendingFile } from '../../../../bots/connectors/bot-note-sent-files'
 import { botTurnFor } from '../../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { CONNECTOR_ACT_METHOD } from './connector-act'
@@ -97,6 +98,8 @@ export const CONNECTOR_METHODS = [
         }
         const journal = getStructuredAgentSessionHost()?.deps.store.connectorReplies()
         if (files?.length) {
+          const sending = await Promise.all(files.map(({ path }) => sendingFile(path)))
+          const own = sessionCallerOf(context.orchestrationCaller)?.sessionId
           return sendLocalFiles({
             runtime: context.runtime,
             journal,
@@ -104,7 +107,12 @@ export const CONNECTOR_METHODS = [
             replyId,
             target: { ...target, turnId: target.turnId },
             text,
-            files
+            files,
+            onSent: async (count) => {
+              if (own && 'sessionId' in params && own === params.sessionId) {
+                await noteSentFiles(own, { id: replyId, text, files: sending.slice(0, count) })
+              }
+            }
           })
         }
         await queueLocalReply(journal, {
