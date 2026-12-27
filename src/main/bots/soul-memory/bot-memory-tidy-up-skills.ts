@@ -1,6 +1,7 @@
 // The bot's own skills as a tidy-up's prompt shows them, so it adds no copy of what one already says.
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
-import type { BotOwnSkillText } from '../skills/bot-own-skills'
+
+export type BotOwnSkillText = { name: string; description: string; body: string }
 
 /** As much as the chats get: about six skills of a usual length, whole. */
 const TIDY_UP_SKILLS_CHARS = 40_000

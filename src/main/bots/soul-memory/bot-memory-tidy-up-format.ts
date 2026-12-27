@@ -1,10 +1,10 @@
 // Which reply a bot's Tidy-up asks for: the whole new MEMORY.md, or, for a bot in the ops pilot, ops
 // on numbered lines after the status move. Both are applied through the memory record.
 import { applyBotMemoryChange } from '../../../shared/bot-memory-lines'
-import type { BotOwnSkillText } from '../skills/bot-own-skills'
 import { memorySnapshot } from './bot-memory-ops'
 import { type TidyUpChat, type TidyUpMemoryFile, tidyUpPrompt } from './bot-memory-tidy-up'
 import { applyTidyUpDraft, applyTidyUpOps } from './bot-memory-tidy-up-apply'
+import type { BotOwnSkillText } from './bot-memory-tidy-up-skills'
 import { tidyUpOpsPrompt } from './bot-memory-tidy-up-ops-prompt'
 import { statusMigrationPlan } from './bot-memory-status-migration'
 

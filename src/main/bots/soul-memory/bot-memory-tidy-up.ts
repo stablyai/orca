@@ -29,9 +29,8 @@ import {
   type BackgroundRuns,
   type LookAroundRun
 } from '../automations/bot-background-run-history'
-import type { BotOwnSkillText } from '../skills/bot-own-skills'
 import { isUntaggedUserMessage, ownerOnlyTurns } from '../turns/bot-turn-rows'
-import { ownSkillsText } from './bot-memory-tidy-up-skills'
+import { type BotOwnSkillText, ownSkillsText } from './bot-memory-tidy-up-skills'
 
 /** A tidy-up still going after this long awake is stopped and recorded as failed. */
 export const TIDY_UP_RUN_LIMIT_MS = 10 * 60 * 1000
