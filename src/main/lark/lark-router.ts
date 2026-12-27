@@ -16,7 +16,7 @@ import {
 } from './lark-message-text'
 import { findLarkPersonName } from './lark-identity-lookup'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
-import { larkRoleNow, larkStillBound } from './lark-role-now'
+import { larkConnectionNow, larkRoleNow, larkStillBound } from './lark-role-now'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
 import { runSerializedByKey } from './lark-topic-turn'
 import type {
@@ -144,14 +144,21 @@ export class LarkRouter {
     onQueued?: () => void
   ): Promise<void> {
     // Read once its turn comes: people, a pause or the connection may have changed while it waited.
+    const now = larkConnectionNow(this.deps, receivedBy)
+    if (!now) {
+      return
+    }
+    const { app, bot } = now
+    const mentionedBot = mentionsApp(app, event)
     const thread = isGroup ? findLarkGroupThread(this.deps.stateStore, event) : null
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
-    const resolved = await resolveLarkGroupRegexTrigger({
+    const live = await resolveLarkGroupRegexTrigger({
       deps: this.deps,
       chatModes: this.chatModes,
       now: this.now,
       receivedBy,
+      initial: { app, bot, mentionedBot },
       event,
       author,
       text,
@@ -159,40 +166,40 @@ export class LarkRouter {
       isGroup,
       thread
     })
-    if (!resolved) {
+    if (!live) {
       return
     }
-    const { app, bot, mentionedBot, regexTriggered, inbound } = resolved
-    const decision = await this.admission.evaluateThread(bot, app.ownerOpenId, inbound)
-    if (!larkStillBound(this.deps, resolved)) {
-      if (decision.kind === 'admit') {
-        decision.restoreTeammateContext()
-      }
-      return
+    const decision = await this.admission.evaluateThread(
+      live.bot,
+      live.app.ownerOpenId,
+      live.inbound
+    )
+    if (!larkStillBound(this.deps, live)) {
+      return decision.kind === 'admit' ? decision.restoreTeammateContext() : undefined
     }
     if (decision.kind === 'notice') {
-      if ((await this.deps.sendNotice(app, event, decision.text)) === false) {
+      if ((await this.deps.sendNotice(live.app, event, decision.text)) === false) {
         decision.releaseNotice()
       }
       return
     }
     if (decision.kind === 'no_content') {
       if (attachments.length > 0) {
-        await this.deps.sendNote?.(app, event, UNSUPPORTED_ATTACHMENT_NOTICE)
+        await this.deps.sendNote?.(live.app, event, UNSUPPORTED_ATTACHMENT_NOTICE)
       }
       return
     }
     if (decision.kind !== 'admit') {
       return
     }
-    if ((await this.deps.isMessageGone?.(event)) || !larkStillBound(this.deps, resolved)) {
+    if ((await this.deps.isMessageGone?.(event)) || !larkStillBound(this.deps, live)) {
       decision.restoreTeammateContext()
       return
     }
     try {
       await this.deps.onAuthorizedMessage({
-        app,
-        bot,
+        app: live.app,
+        bot: live.bot,
         ...(event.writtenFor
           ? {
               event: { ...event, senderOpenId: event.writtenFor.openId, senderType: 'user' },
@@ -200,16 +207,16 @@ export class LarkRouter {
             }
           : { event }),
         senderName:
-          findLarkPersonName(app.appId, event.writtenFor?.openId ?? author.id, {
-            app,
-            bots: [bot],
+          findLarkPersonName(live.app.appId, event.writtenFor?.openId ?? author.id, {
+            app: live.app,
+            bots: [live.bot],
             stateStore: this.deps.stateStore
           }) ?? undefined,
         text: text ?? '',
         role: decision.role,
         isGroup,
-        ...(isGroup && (thread || mentionedBot) ? { mentionedBot } : {}),
-        ...(isGroup && regexTriggered ? { regexTriggered: true } : {}),
+        ...(isGroup && (thread || live.mentionedBot) ? { mentionedBot: live.mentionedBot } : {}),
+        ...(isGroup && live.regexTriggered ? { regexTriggered: true } : {}),
         ...(thread
           ? { existingThreadId: thread.threadId, existingRootMessageId: thread.rootMessageId }
           : {}),

@@ -64,6 +64,7 @@ export type LarkGroupRegexResolveInput = {
   chatModes?: LarkChatModeCache
   now?: () => number
   receivedBy: LarkAppCredential
+  initial?: { app: LarkAppCredential; bot: Bot; mentionedBot: boolean }
   event: LarkInboundMessageEvent
   author: { id: string; fromBot: boolean }
   text: string | null
@@ -125,10 +126,7 @@ async function confirmNormalGroupWithRetries(
   }
   console.warn(
     '[lark] chat mode lookup failed transiently after bounded retries; skipping regex trigger',
-    {
-      appId: receivedBy.appId,
-      chatId: event.chatId
-    }
+    { appId: receivedBy.appId, chatId: event.chatId }
   )
   return null
 }
@@ -142,14 +140,14 @@ export async function resolveLarkGroupRegexTrigger(input: LarkGroupRegexResolveI
   inbound: InboundMessage
 } | null> {
   const { deps, receivedBy, event, author, text, hasAttachment, isGroup, thread } = input
-  const now = larkConnectionNow(deps, receivedBy)
+  const now = input.initial ?? larkConnectionNow(deps, receivedBy)
   if (!now) {
     return null
   }
   let { app, bot } = now
-  let mentionedBot = Boolean(
-    app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)
-  )
+  let mentionedBot =
+    input.initial?.mentionedBot ??
+    Boolean(app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId))
   let regexTriggered = false
   if (
     isGroup &&
