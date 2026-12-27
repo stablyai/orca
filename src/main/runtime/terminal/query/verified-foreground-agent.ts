@@ -41,12 +41,24 @@ function titleRequiresVerification(title: string | null): boolean {
   return Boolean(title && requiresVerifiedForegroundAgent(resolveTerminalTitleAgentType(title)))
 }
 
+// Why: settled-prompt callers need observed identity from a wrapper even when stale display hints claim another agent.
+function explicitWrapperNeedsOwnerInspection(
+  options: RuntimeTerminalAgentPresenceOptions
+): boolean {
+  return (
+    options.retryForegroundWrappers === false &&
+    options.onObservedAgent !== undefined &&
+    isAgentForegroundWrapperProcess(options.foregroundProcess)
+  )
+}
+
 export function candidatesRequireVerification(
   pty: RuntimePtyWorktreeRecord | null,
   options: RuntimeTerminalAgentPresenceOptions,
   titles: readonly (string | null)[]
 ): boolean {
   return (
+    explicitWrapperNeedsOwnerInspection(options) ||
     requiresVerifiedForegroundAgent(options.verifiedForegroundAgent) ||
     requiresVerifiedForegroundAgent(recognizeAgentProcess(options.foregroundProcess)?.agent) ||
     requiresVerifiedForegroundAgent(pty?.launchAgent) ||

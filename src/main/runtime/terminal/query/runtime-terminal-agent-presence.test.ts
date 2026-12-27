@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import { settledPromptPresenceOptions } from '../../orchestration/mailbox/routing/settled-prompt-presence'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
@@ -248,6 +249,32 @@ describe('RuntimeTerminalAgentPresence verified foreground identity', () => {
     })
     await expect(presence.isRunning('term-1', { foregroundProcess: null })).resolves.toBe(false)
   })
+
+  const staleDisplays: Partial<RuntimePtyWorktreeRecord>[] = [
+    { title: '⠋ Codex', titleUpdatedAt: 10 },
+    { lastAgentStatus: 'idle' }
+  ]
+  it.each(staleDisplays)(
+    'requires verified Step identity for a settled-prompt node wrapper despite stale display %o',
+    async (display) => {
+      for (const verified of [true, false]) {
+        let reported: TerminalAgent | undefined
+        const presence = createPresence({
+          pty: display,
+          foregroundProcess: async () => 'node',
+          inspectProcess: async () => ({
+            foregroundProcess: 'node',
+            verifiedForegroundAgent: verified ? 'step' : null
+          })
+        })
+        const options = settledPromptPresenceOptions(undefined, 'node', (agent) => {
+          reported = agent
+        })
+        await expect(presence.isRunning('term-1', options)).resolves.toBe(verified)
+        expect(reported).toBe(verified ? 'step' : undefined)
+      }
+    }
+  )
 
   it('reports verified Step Code when a Windows-hosted WSL pane hides the guest process', async () => {
     const onObservedAgent = vi.fn()
