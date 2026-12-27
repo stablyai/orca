@@ -12,13 +12,13 @@ type HostWayOut = { wayOutHint: string | null; wayOutActions: WslBridgeOfflineAc
 
 /**
  * How an offline workspace inside WSL opens on its distro's host: as a project of its own, since no
- * move takes it. On WSL 1, the conversion that comes first.
+ * move takes it. On WSL 1, the conversion that comes first; with hosts off, the restart.
  */
 export function useOfflineWorkspaceHostWayOut(distro: string, path: string): HostWayOut {
   const t = useTranslate()
   useWslBridgeDistroRegistryWatch()
   const { step } = useWslBridgeOfflineStep({ distro, drive: null, why: () => '' })
-  const conversion = useWslBridgeOfflineActions(step, {
+  const stepActions = useWslBridgeOfflineActions(step, {
     distro,
     only: () => [],
     drive: null
@@ -30,7 +30,16 @@ export function useOfflineWorkspaceHostWayOut(distro: string, path: string): Hos
         '{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, and you can add this folder on its host. Its tabs and chats stay with this entry.',
         { distro, command: wslSetVersion2Command(distro) }
       ),
-      wayOutActions: conversion
+      wayOutActions: stepActions
+    }
+  }
+  if (step === 'restart') {
+    return {
+      wayOutHint: t(
+        'wslMove.offline.workspaceRestart',
+        'WSL hosts are off. Restart Orca to open this workspace from Windows again. Your files stay where they are.'
+      ),
+      wayOutActions: stepActions
     }
   }
   // Connecting a host whose Remove didn't finish keeps it, so that is no reason to wait.

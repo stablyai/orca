@@ -30800,6 +30800,7 @@
     },
     "offline": {
       "addOnHost": "{{distro}} ホストに追加…",
+      "workspaceRestart": "WSL ホストはオフです。Orca を再起動すると、このワークスペースを再び Windows から開けます。ファイルはそのまま残ります。",
       "workspaceAddOnHost": "このフォルダーを {{distro}} ホストに追加することもできます。タブとチャットはこの項目に残ります。",
       "workspaceWsl1": "{{distro}} は WSL 1 を使用しているため、Orca ホストを実行できません。{{command}} で変換すると、このフォルダーをホストに追加できます。タブとチャットはこの項目に残ります。",
       "title": "オフライン: {{distro}} で Windows から開いています",

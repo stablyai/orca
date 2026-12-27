@@ -107,4 +107,9 @@ export const driveProjectWorkspaceWsl1 = strip({
   runsWslGit: true,
   wsl1: true
 })
+export const driveProjectWorkspaceHostsOff = strip({
+  path: 'C:\\src\\app',
+  worktreePath: PATH,
+  settingOn: false
+})
 export const menuOpen = strip({ open: true })

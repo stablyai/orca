@@ -31406,6 +31406,7 @@
     },
     "offline": {
       "addOnHost": "Añadir en el host {{distro}}…",
+      "workspaceRestart": "Los hosts de WSL están desactivados. Reinicia Orca para volver a abrir este espacio de trabajo desde Windows. Tus archivos se quedan donde están.",
       "workspaceAddOnHost": "También puedes añadir esta carpeta en el host {{distro}}. Sus pestañas y chats se quedan en esta entrada.",
       "workspaceWsl1": "{{distro}} usa WSL 1, que no puede ejecutar un host de Orca. Conviértelo con {{command}} y podrás añadir esta carpeta en su host. Sus pestañas y chats se quedan en esta entrada.",
       "title": "Sin conexión: abierto desde Windows en {{distro}}",

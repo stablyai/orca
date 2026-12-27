@@ -30819,6 +30819,7 @@
     },
     "offline": {
       "addOnHost": "{{distro}} 호스트에 추가…",
+      "workspaceRestart": "WSL 호스트가 꺼져 있습니다. Orca를 다시 시작하면 이 워크스페이스를 Windows에서 다시 열 수 있습니다. 파일은 그대로 남아 있습니다.",
       "workspaceAddOnHost": "이 폴더를 {{distro}} 호스트에 추가할 수도 있습니다. 탭과 채팅은 이 항목에 남습니다.",
       "workspaceWsl1": "{{distro}}은(는) WSL 1을 사용하므로 Orca 호스트를 실행할 수 없습니다. {{command}}로 변환하면 이 폴더를 해당 호스트에 추가할 수 있습니다. 탭과 채팅은 이 항목에 남습니다.",
       "title": "오프라인: {{distro}}에서 Windows로 연 프로젝트",
