@@ -1,12 +1,12 @@
 import type { AlignType, Heading, ListItem, Nodes, Paragraph, PhrasingContent, Table } from 'mdast'
-import { formulaHasVisibleOverlap } from '../../../../../shared/markdown/markdown-math-overlap'
-import { HIDDEN_SELECTOR } from '../../../../../shared/markdown/markdown-math-selection'
+import { formulaHasVisibleOverlap } from '#shared/markdown/markdown-math-overlap'
+import { HIDDEN_SELECTOR } from '#shared/markdown/markdown-math-selection'
 import {
   createStyleCaches,
   elementPreservesNewlines,
   isOwnSubtreeHidden,
   LINE_BLOCK_TAGS
-} from '../../../../../shared/native-chat/input/quotes/selection-dom-visibility'
+} from '#shared/native-chat/input/quotes/selection-dom-visibility'
 import {
   CODE_BLOCK_SELECTOR,
   IMAGE_SOURCE_ATTRIBUTE,

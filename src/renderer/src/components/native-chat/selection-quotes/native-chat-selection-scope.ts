@@ -1,8 +1,8 @@
 import {
   boundaryChild,
   trimZeroOverlapFormulaEndpoints
-} from '../../../../../shared/markdown/markdown-math-overlap'
-import { HIDDEN_SELECTOR } from '../../../../../shared/markdown/markdown-math-selection'
+} from '#shared/markdown/markdown-math-overlap'
+import { HIDDEN_SELECTOR } from '#shared/markdown/markdown-math-selection'
 import {
   createStyleCaches,
   enclosingClosedDetailsBody,
@@ -10,13 +10,13 @@ import {
   isSelectableElement,
   LINE_BLOCK_TAGS,
   type StyleCaches
-} from '../../../../../shared/native-chat/input/quotes/selection-dom-visibility'
+} from '#shared/native-chat/input/quotes/selection-dom-visibility'
 import {
   boundedRangeInRoot,
   findFirstEdge,
   findLastEdge,
   resolveEdgeClampPoint
-} from '../../../../../shared/native-chat/input/quotes/selection-edge-walker'
+} from '#shared/native-chat/input/quotes/selection-edge-walker'
 
 export type SelectionWalk = { range: Range; caches: StyleCaches }
 

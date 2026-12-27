@@ -12,11 +12,11 @@ import type {
 } from 'mdast'
 import { gfmToMarkdown } from 'mdast-util-gfm'
 import { defaultHandlers, toMarkdown, type Options } from 'mdast-util-to-markdown'
-import { formatFileLinkLocation } from '../../../../../shared/file-links/file-link-location'
+import { formatFileLinkLocation } from '#shared/file-links/file-link-location'
 import {
   NATIVE_CHAT_FILE_HREF_PREFIX,
   routeNativeChatHref
-} from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
+} from '#shared/native-chat/file-access/native-chat-href-routing'
 
 const PHRASING_TYPES = new Set([
   'text',

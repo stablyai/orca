@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { NATIVE_CHAT_SECRET_PROPS } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { NATIVE_CHAT_SECRET_PROPS } from '#shared/native-chat/input/quotes/native-chat-quote-selection'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { nativeChatRangeMarkdown } from './native-chat-selection-markdown'
