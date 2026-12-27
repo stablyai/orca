@@ -39,6 +39,8 @@ export const WSL_MOVE_LEFT_REASON_VALUES = [
   'left_outside_workspace_tabs',
   /** Already on the host with no move to show for it, so no move takes the one here. */
   'left_held_by_host',
+  /** Given back for the distro's new host; only until the next check. */
+  'left_given_back',
   'left_other'
 ] as const
 
