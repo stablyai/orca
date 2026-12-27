@@ -1,5 +1,14 @@
 import { ensurePRWatchTables } from '../../../github/pr-watch/pr-watch-tables'
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readlinkSync,
+  rmSync
+} from 'node:fs'
 import { join } from 'node:path'
 import Database from '../../../sqlite/sync-database'
 import { hardenSqliteDatabaseFiles } from '../../../sqlite/harden-database-files'
@@ -40,6 +49,7 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
     absorbOlderOrcaWrites(stateDirectory, destination)
     return destination
   }
+  refuseMissingLinkTarget(destination)
   const temporary = mkdtempSync(join(stateDirectory, `.journal-domain-import-${process.pid}-`))
   try {
     const filename = join(temporary, 'snapshot.db')
@@ -70,6 +80,18 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
     return destination
   } finally {
     rmSync(temporary, { recursive: true, force: true })
+  }
+}
+
+/** SQLite would create an empty database where the link points, hiding every saved chat. */
+function refuseMissingLinkTarget(destination: string): void {
+  if (existsSync(destination)) {
+    return
+  }
+  if (lstatSync(destination, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    throw new Error(
+      `the chat database ${destination} links to ${readlinkSync(destination)}, which is missing; restore that file, or remove the link to start without the saved chats`
+    )
   }
 }
 
@@ -132,6 +154,7 @@ export function openJournalDomainDatabase(
   filename: string,
   measureWriteVolume = false
 ): OpenJournalDatabase {
+  refuseMissingLinkTarget(filename)
   const db =
     measureWriteVolume === true
       ? new JournalSqlWriteVolumeDatabase(filename, { timeout: JOURNAL_BUSY_TIMEOUT_MS })
