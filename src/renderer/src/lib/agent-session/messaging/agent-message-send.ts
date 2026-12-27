@@ -3,7 +3,7 @@ import {
   appendPendingSendCache,
   nextNativeChatPendingSendId
 } from '@/store/native-chat/pending-sends/native-chat-pending-send-cache'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   reserveStructuredAgentSessionSend,
   sendStructuredAgentSessionMessage

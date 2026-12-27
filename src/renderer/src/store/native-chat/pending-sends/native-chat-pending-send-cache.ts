@@ -1,12 +1,12 @@
-import { setBoundedScopeCacheEntry } from '../../../../../shared/native-chat/input/composer/native-chat-scope-cache'
+import { setBoundedScopeCacheEntry } from '#shared/native-chat/input/composer/native-chat-scope-cache'
 import {
   NATIVE_CHAT_PENDING_SEND_LIMIT,
   type NativeChatPendingSend
-} from '../../../../../shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+} from '#shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 import {
   assignNativeChatPendingOccurrence,
   nativeChatPendingContentKey
-} from '../../../../../shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
+} from '#shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
 
 export type NativeChatPendingSendScope = {
   paneKey: string
