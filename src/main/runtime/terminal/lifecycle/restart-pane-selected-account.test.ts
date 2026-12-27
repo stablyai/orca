@@ -623,7 +623,7 @@ describe('Windows Codex account-switch Restart through layout.apply', () => {
           env.selectA()
           return { answer: 'held' }
         }
-        return { answer: 'idle' }
+        return { answer: reason === 'automatic' ? 'unknown' : 'idle' }
       })
       const automatic = reason === 'automatic' && moveAutomatically(env)
       expect(await Promise.all([env.applyRestart(), env.applyRestart()])).toMatchObject([
