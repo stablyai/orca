@@ -9785,7 +9785,7 @@
         "uncertain": "Slack hat möglicherweise eine App namens {{name}} erstellt, die Orca nicht verwenden kann. Lösche sie in den Slack-App-Einstellungen, falls es sie gibt, und richte dann alles erneut ein.",
         "uncertainChecked": "Ich habe Slack geprüft: Es gibt keine solche App, oder ich habe sie gelöscht",
         "again": "Erneut einrichten",
-        "tryIt": "In jedem Kanal oder jeder DM ausprobieren",
+        "tryIt": "In einem beliebigen Kanal oder einer DM ausprobieren",
         "openInSlack": "In Slack anschreiben",
         "preview": {
           "askPlain": "@{{name}} fass diesen Thread zusammen"
@@ -9794,7 +9794,7 @@
         "another": "Weiteren Workspace verbinden"
       },
       "connection": {
-        "installedBy": "installiert von {{installer}}",
+        "installedBy": "Installiert von {{installer}}",
         "waiting": "Warten auf die Installation in Slack.",
         "none": "Noch nicht in Slack.",
         "unfinished": "Die Slack-Einrichtung wurde nicht abgeschlossen.",
@@ -9987,7 +9987,7 @@
       },
       "errors": {
         "off": "Linear kommt bald.",
-        "replaced": "Die Linear-Verbindung wurde nicht abgeschlossen. Möglicherweise hat eine neuere Linear- oder GitHub-Verbindung sie ersetzt. Starte erneut.",
+        "replaced": "Der Verbindungsversuch mit Linear wurde nicht abgeschlossen. Möglicherweise hat ihn ein neuerer Versuch mit Linear oder GitHub ersetzt. Starte die Einrichtung erneut.",
         "wrongAccount": "Diese Anmeldung wurde von einem anderen Orca-Konto aus gestartet. Verbinde Linear erneut von diesem Konto aus.",
         "alreadyLinked": "Dieses Orca-Konto ist mit einem anderen Linear-Benutzer in diesem Workspace verknüpft. Hebe die Verknüpfung zuerst über ⋯ auf der Linear-Seite auf.",
         "notAMember": "Nur Vollmitglieder des Linear-Workspaces können daraus Personen auswählen.",
@@ -10009,7 +10009,7 @@
         "installing": "Warten auf die Installation…",
         "connectTitle": "Linear verbinden",
         "close": "Schließen",
-        "tryIt": "In jedem Linear-Issue ausprobieren",
+        "tryIt": "In einem beliebigen Linear-Issue ausprobieren",
         "orLabelLine": "Oder füge das Label {{label}} hinzu."
       },
       "connect": {
@@ -10030,14 +10030,14 @@
       "whoCanAsk": {
         "needsSetup": "Schließe die Einrichtung ab, um dein GitHub-Konto zu verknüpfen, und wähle dann hier Personen aus.",
         "exactOnly": "GitHub findet Personen über ihren exakten Benutzernamen.",
-        "search": "Nach GitHub-Benutzername suchen",
+        "search": "Nach GitHub-Benutzernamen suchen",
         "found": "Personen auf GitHub",
         "noUser": "Kein GitHub-Benutzer namens „{{query}}“",
         "typeUsername": "GitHub-Benutzernamen eingeben"
       },
       "errors": {
         "off": "GitHub kommt bald.",
-        "replaced": "Die GitHub-Verbindung wurde nicht abgeschlossen. Möglicherweise hat eine neuere Linear- oder GitHub-Verbindung sie ersetzt. Starte erneut.",
+        "replaced": "Der Verbindungsversuch mit GitHub wurde nicht abgeschlossen. Möglicherweise hat ihn ein neuerer Versuch mit Linear oder GitHub ersetzt. Starte die Einrichtung erneut.",
         "wrongAccount": "Diese Anmeldung wurde von einem anderen Orca-Konto aus gestartet. Melde dich von diesem Konto aus erneut mit GitHub an.",
         "alreadyLinked": "Dieses Orca-Konto ist mit einem anderen GitHub-Benutzer verknüpft. Hebe die Verknüpfung zuerst über ⋯ auf der GitHub-Seite auf.",
         "unavailable": "GitHub hat nicht geantwortet. Versuche es erneut."
@@ -10052,7 +10052,7 @@
         "finish": "Fertig",
         "connectTitle": "GitHub verbinden",
         "close": "Schließen",
-        "tryIt": "In jedem Issue oder PR ausprobieren",
+        "tryIt": "In einem beliebigen Issue oder PR ausprobieren",
         "preview": {
           "ask": "prüf diesen PR"
         },
@@ -10527,7 +10527,7 @@
     "gitAmInProgress": "Schließe das laufende git am ab oder brich es ab, bevor du committest.",
     "noMergeInProgress": "Derzeit läuft kein Merge.",
     "googleSignInNetwork": "Orca konnte Google von diesem Computer aus nicht erreichen. Prüfe dein VPN, deinen Proxy oder die HTTPS-Inspektion und versuche es erneut.",
-    "googleSignInInvalidClient": "Google hat das Client-Geheimnis dieser App abgelehnt. Lade die Client-Datei erneut herunter und importiere sie in Orca.",
+    "googleSignInInvalidClient": "Google hat das Client-Secret dieser App abgelehnt. Lade die Client-Datei erneut herunter und importiere sie in Orca.",
     "googleSignInInvalidGrant": "Laut Google wurde diese Anmeldung bereits verwendet oder ist abgelaufen. Starte sie in Orca erneut.",
     "googleSignInRefused": "Google hat die Anmeldung nicht abgeschlossen. Starte sie in Orca erneut.",
     "googleSignInNoAccount": "Google hat nicht angegeben, welches Konto angemeldet wurde. Versuche es erneut.",
@@ -10546,7 +10546,7 @@
     "googleClientFileSavedSignIn": "Dies ist eine gespeicherte Google-Anmeldung, keine Client-Datei. Teile sie nicht; Orca meldet dich selbst an. {{steps}}",
     "googleClientFileWebClient": "Dies ist ein Webanwendungs-Client. Wähle einen Desktop-App-Client. {{steps}}",
     "googleClientFileNotOAuth": "Dies ist keine Google-OAuth-Client-Datei. {{steps}}",
-    "googleClientFileNoSecret": "Diese Desktop-App-Client-Datei enthält kein Client-Geheimnis. Google fügt es nur in der Datei hinzu, die du direkt nach dem Erstellen eines Clients herunterlädst. {{steps}}",
+    "googleClientFileNoSecret": "Diese Desktop-App-Client-Datei enthält kein Client-Secret. Google fügt es nur in die Datei ein, die du direkt nach dem Erstellen eines Clients herunterlädst. {{steps}}",
     "googleClientFileDamaged": "Diese Desktop-App-Client-Datei ist beschädigt. {{steps}}",
     "googleReadinessUnreachable": "Google konnte nicht erreicht werden.",
     "claudeUnrenderableContent": "Claude hat Inhalte gesendet, die Orca noch nicht anzeigen kann",
