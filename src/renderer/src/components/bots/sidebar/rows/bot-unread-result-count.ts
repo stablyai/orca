@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   completionPaneKeysByTabId,
   workspaceMarkerTabs
