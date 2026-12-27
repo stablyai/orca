@@ -272,6 +272,7 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
           content: '{"text":"hi"}'
         })
       ).rejects.toThrow()
+      vi.setSystemTime(Date.now() + 10 * 60_000)
       await push(APP_SCOUT, {
         id: 'om_over',
         rootId: 'om_quoted',
@@ -284,7 +285,16 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
         prompt: expect.stringContaining('summarize the launch')
       })
 
-      vi.setSystemTime(Date.now() + HOUR_MS + 1)
+      // Refused by the chat: nothing of it may show up in the group later.
+      vi.spyOn(fake.seam, 'start').mockImplementationOnce(async (_host, conversation) => ({
+        conversation,
+        initial: { outcome: 'refused', reason: 'busy' }
+      }))
+      await push(APP_SCOUT, { id: 'om_refused', text: '@_user_1 and the logo?' })
+      await vi.waitFor(() => expect(fake.seam.start).toHaveBeenCalledTimes(1))
+
+      // The pause ends soon enough that Lark would still accept the cards' own requests.
+      vi.setSystemTime(Date.now() + 50 * 60_000 + 1)
       await outbox.journal.enqueueFilled?.({
         account: larkReplyAccount(APP_SCOUT),
         deliveryId: 'om_over',
@@ -295,9 +305,28 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
       })
       service.repliesFilled()
       await vi.waitFor(() => expect(outbox.rows).toEqual([]))
-      expect(server.ops.filter((op) => op.content?.includes('Launch is on track.'))).toEqual([
-        expect.objectContaining({ kind: 'reply', targetId: 'om_over' })
+      await service.bridge.drainReplies()
+      expect(server.ops).toEqual([
+        expect.objectContaining({
+          kind: 'reply',
+          targetId: 'om_over',
+          content: expect.stringContaining('Launch is on track.')
+        })
       ])
+
+      // People quoting the question in the main chat are not talking to the assistant.
+      await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: 'ou_member_sam' }, sender_type: 'user' },
+        message: {
+          message_id: 'om_aside',
+          root_id: 'om_over',
+          parent_id: 'om_over',
+          chat_id: 'oc_topic_grp',
+          chat_type: 'group',
+          message_type: 'text',
+          content: JSON.stringify({ text: 'nice, thanks everyone' })
+        }
+      })
 
       await push(APP_SCOUT, {
         id: 'om_next',
@@ -306,7 +335,10 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
         text: '@_user_1 and the budget?'
       })
       await vi.waitFor(() => expect(fake.turns).toHaveLength(2))
-      expect(fake.turns[1]?.externalId).toBe(`${APP_SCOUT}:om_over`)
+      expect(fake.turns[1]).toMatchObject({
+        externalId: `${APP_SCOUT}:om_over`,
+        deliveryId: 'om_next'
+      })
     } finally {
       vi.useRealTimers()
       vi.restoreAllMocks()
