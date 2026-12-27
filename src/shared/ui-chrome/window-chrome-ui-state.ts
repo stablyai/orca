@@ -79,6 +79,8 @@ export function snapshotWindowChromeUIState(ui: PersistedUIState): WindowChromeU
   const picked = parseWindowChromeUIState(ui) ?? {}
   return {
     ...picked,
+    // A secondary window with no saved widths must mask later resizes from the main window.
+    rightSidebarWidthByProject: picked.rightSidebarWidthByProject ?? {},
     groupBy: picked.groupBy ?? 'repo',
     sortBy: picked.sortBy ?? 'smart',
     projectOrderBy: picked.projectOrderBy ?? 'manual',
