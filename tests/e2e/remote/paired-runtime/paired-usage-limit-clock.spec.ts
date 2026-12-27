@@ -57,6 +57,7 @@ for (const [offset, input] of [
   test(`paired queue follows host offset ${offset} via ${input}`, async ({
     testRepoPath
   }, testInfo) => {
+    // Two cold Electron launches, pairing and a real host reset.
     test.setTimeout(210_000)
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paired-clock-'))
     const profile = fs.mkdtempSync(path.join(dir, 'host-'))

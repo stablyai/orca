@@ -24,11 +24,7 @@ import type {
   AgentJournalSubmission
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionLatestTurn } from '../../../../../shared/agent-session/agent-session-wire'
-import type { StructuredAgentHostClock } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
-import {
-  queueUsageLimitApplies,
-  usageLimitOffsetMs
-} from '../queue/structured-agent-session-queue-request'
+import { queueUsageLimitApplies } from '../queue/structured-agent-session-queue-request'
 import { latestNativeChatOrcaStopCut } from '../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
@@ -66,7 +62,6 @@ export function useNativeChatInterruptedContinuation(input: {
   journalItems: readonly AgentJournalRenderItem[]
   submissions: readonly AgentJournalSubmission[]
   latestTurn?: AgentSessionLatestTurn | null
-  hostClock?: StructuredAgentHostClock
   /** Also true while the host may take no turn: Continue starts one. */
   isWorking: boolean
   /** Stable; a Continue click is the user's newer action, so it clears the composer's error. */
@@ -231,9 +226,6 @@ export function useNativeChatInterruptedContinuation(input: {
     })
   }, [offered, target, sessionId, reportComposerError, setAttempt])
   const remoteHost = target.kind === 'environment'
-  const usageLimitClockOffsetMs = unresolvedUsageLimitCut
-    ? usageLimitOffsetMs(remoteHost, input.hostClock)
-    : 0
   const view = useMemo(
     () => ({
       hostLabel,
@@ -251,7 +243,6 @@ export function useNativeChatInterruptedContinuation(input: {
       usageLimitAutoContinueUnavailable,
       usageLimitContinueAt,
       queueUsageLimitContinueAt,
-      usageLimitClockOffsetMs,
       usageLimitLimitedAccount,
       onUsageLimitHandOffStarted:
         usageLimitAutoContinue?.kind === 'scheduled' ? usageLimitAutoContinue.cancel : undefined,
@@ -274,7 +265,6 @@ export function useNativeChatInterruptedContinuation(input: {
       usageLimitAutoContinueUnavailable,
       usageLimitContinueAt,
       queueUsageLimitContinueAt,
-      usageLimitClockOffsetMs,
       usageLimitLimitedAccount,
       usageCapability,
       continueUsageLimit
