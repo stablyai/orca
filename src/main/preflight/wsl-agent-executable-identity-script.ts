@@ -11,6 +11,31 @@ import {
 
 export const WSL_VERIFICATION_BEGIN = '__ORCA_STEP_LAUNCH_BEGIN__'
 export const WSL_VERIFICATION_END = '__ORCA_STEP_LAUNCH_END__'
+export const WSL_MISSING_BEGIN = '__ORCA_STEP_LAUNCH_MISSING_BEGIN__'
+export const WSL_MISSING_END = '__ORCA_STEP_LAUNCH_MISSING_END__'
+export const WSL_EXECUTABLE_MISSING_EXIT_STATUS = 97
+
+const MISSING_ROLE_FUNCTION_LINES = [
+  '_orca_role_is_missing() {',
+  '  case "$1" in /*) ;; *) return 1 ;; esac',
+  '  if [ -e "$1" ] || [ -L "$1" ]; then return 1; fi',
+  '  if [ ! -d / ] || [ ! -x / ]; then return 1; fi',
+  '  _orca_missing_rest=${1#/}',
+  '  _orca_missing_prefix=',
+  '  while [ -n "$_orca_missing_rest" ]; do',
+  '    case "$_orca_missing_rest" in',
+  '      */*) _orca_missing_part=${_orca_missing_rest%%/*}; _orca_missing_rest=${_orca_missing_rest#*/} ;;',
+  '      *) _orca_missing_part=$_orca_missing_rest; _orca_missing_rest= ;;',
+  '    esac',
+  '    if [ -z "$_orca_missing_part" ]; then continue; fi',
+  '    _orca_missing_next="$_orca_missing_prefix/$_orca_missing_part"',
+  '    if [ ! -e "$_orca_missing_next" ] && [ ! -L "$_orca_missing_next" ]; then return 0; fi',
+  '    if [ ! -d "$_orca_missing_next" ] || [ ! -x "$_orca_missing_next" ]; then return 1; fi',
+  '    _orca_missing_prefix=$_orca_missing_next',
+  '  done',
+  '  return 1',
+  '}'
+]
 
 export type WslLookupEnv = { PATH?: string; HOME?: string }
 export type WslScriptToken = { text: string; expandHome: boolean }
@@ -169,19 +194,26 @@ function appendEnvFileChecks(lines: string[], runtimeArgs: readonly WslScriptTok
   return true
 }
 
-function appendScriptTarget(lines: string[], runtime: WslScriptRuntime): boolean {
+function appendScriptPath(lines: string[], runtime: WslScriptRuntime): void {
   appendResolvedPath(lines, '_orca_static_script', runtime.script)
   lines.push(...buildPosixPhysicalPathLines('_orca_static_script'))
-  if (!appendEnvFileChecks(lines, runtime.runtimeArgs)) {
-    return false
-  }
-  lines.push('_orca_static_target="$_orca_static_script"')
-  return true
+}
+
+function appendScriptTarget(lines: string[], runtime: WslScriptRuntime): boolean {
+  appendScriptPath(lines, runtime)
+  return appendEnvFileChecks(lines, runtime.runtimeArgs)
+}
+
+function appendMissingRoleProbe(lines: string[], variable: string, token: WslScriptToken): void {
+  lines.push(
+    `${variable}=`,
+    `if _orca_role_is_missing ${quotePosixShell(token.text)}; then ${variable}=1; fi`
+  )
 }
 
 export function buildWslExecutableVerificationScript(
   request: WslExecutableVerificationRequest,
-  options: { emitPaths: boolean }
+  options: { emitPaths: boolean; reportMissing?: boolean }
 ): string {
   if (request.kind === 'invalid') {
     return 'exit 1'
@@ -191,6 +223,7 @@ export function buildWslExecutableVerificationScript(
     return 'exit 1'
   }
   const preserveShellHome = request.preserveShellHome === true
+  const reportMissing = options.reportMissing === true
   const lines = [
     buildPosixFallbackPathPrelude(),
     'case "${PWD-}" in /*) ;; *) exit 1 ;; esac',
@@ -199,28 +232,86 @@ export function buildWslExecutableVerificationScript(
     ...(preserveShellHome ? [] : ['_orca_shell_home="$HOME"']),
     '_orca_static_outer=',
     '_orca_static_inner=',
-    '_orca_static_script='
+    '_orca_static_script=',
+    '_orca_static_target='
   ]
-  appendLookup(lines, '_orca_static_outer', request.outer)
+  if (reportMissing) {
+    lines.push(
+      '_orca_missing_outer=',
+      '_orca_missing_inner=',
+      '_orca_missing_script=',
+      ...MISSING_ROLE_FUNCTION_LINES
+    )
+  }
+
+  const lookupRole = (variable: string, token: WslScriptToken, missingVariable: string): void => {
+    if (!reportMissing || !token.text.startsWith('/')) {
+      appendLookup(lines, variable, token)
+      return
+    }
+    appendMissingRoleProbe(lines, missingVariable, token)
+    lines.push(`if [ -z "$${missingVariable}" ]; then`)
+    appendLookup(lines, variable, token)
+    lines.push('fi')
+  }
+
+  const scriptTarget = (runtime: WslScriptRuntime, missingVariable: string): boolean => {
+    if (!reportMissing || !runtime.script.text.startsWith('/')) {
+      return appendScriptTarget(lines, runtime)
+    }
+    appendMissingRoleProbe(lines, missingVariable, runtime.script)
+    lines.push(`if [ -z "$${missingVariable}" ]; then`)
+    appendScriptPath(lines, runtime)
+    lines.push('fi')
+    // Required env-files still fail closed when the script itself is absent.
+    return appendEnvFileChecks(lines, runtime.runtimeArgs)
+  }
+
+  const setTarget = (roleVariable: string, missingVariable: string): void => {
+    if (!reportMissing) {
+      lines.push(`_orca_static_target="$${roleVariable}"`)
+      return
+    }
+    lines.push(
+      `if [ -z "$${missingVariable}" ]; then _orca_static_target="$${roleVariable}"; else _orca_static_target=; fi`
+    )
+  }
+
+  lookupRole('_orca_static_outer', request.outer, '_orca_missing_outer')
   if (request.kind === 'direct') {
-    lines.push('_orca_static_target="$_orca_static_outer"')
+    setTarget('_orca_static_outer', '_orca_missing_outer')
   } else if (request.kind === 'env') {
     lines.push(...envOverrideLines(request.innerEnv))
     if (!preserveShellHome) {
       lines.push('_orca_shell_home="$HOME"')
     }
-    appendLookup(lines, '_orca_static_inner', request.inner)
+    lookupRole('_orca_static_inner', request.inner, '_orca_missing_inner')
     if (request.script) {
-      if (!appendScriptTarget(lines, request.script)) {
+      if (!scriptTarget(request.script, '_orca_missing_script')) {
         return 'exit 1'
       }
+      setTarget('_orca_static_script', '_orca_missing_script')
     } else {
-      lines.push('_orca_static_target="$_orca_static_inner"')
+      setTarget('_orca_static_inner', '_orca_missing_inner')
     }
-  } else if (!appendScriptTarget(lines, request.script)) {
+  } else if (!scriptTarget(request.script, '_orca_missing_script')) {
     return 'exit 1'
+  } else {
+    setTarget('_orca_static_script', '_orca_missing_script')
   }
-  lines.push(...buildPosixStaticMarkerCheckLines(identity))
+  if (reportMissing) {
+    lines.push('if [ -n "$_orca_static_target" ]; then')
+    lines.push(...buildPosixStaticMarkerCheckLines(identity))
+    lines.push('fi')
+    lines.push(
+      'if [ -n "$_orca_missing_outer$_orca_missing_inner$_orca_missing_script" ]; then',
+      `  printf '%s\\0%s\\0%s\\0%s\\0%s' ${quotePosixShell(WSL_MISSING_BEGIN)} "$_orca_missing_outer" "$_orca_missing_inner" "$_orca_missing_script" ${quotePosixShell(WSL_MISSING_END)}`,
+      `  exit ${WSL_EXECUTABLE_MISSING_EXIT_STATUS}`,
+      'fi'
+    )
+  } else {
+    lines.push(...buildPosixStaticMarkerCheckLines(identity))
+  }
   if (options.emitPaths) {
     lines.push(
       `printf '%s\\0%s\\0%s\\0%s\\0%s' ${quotePosixShell(WSL_VERIFICATION_BEGIN)} "$_orca_static_outer" "$_orca_static_inner" "$_orca_static_script" ${quotePosixShell(WSL_VERIFICATION_END)}`

@@ -6,6 +6,9 @@ import { runProcess } from '@orca/process-host'
 import { quoteStartupArg } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { canonicalizeAgentLaunchExecutable } from './agent-launch-executable-resolution'
 import {
+  WSL_EXECUTABLE_MISSING_EXIT_STATUS,
+  WSL_MISSING_BEGIN,
+  WSL_MISSING_END,
   WSL_VERIFICATION_BEGIN,
   WSL_VERIFICATION_END
 } from './wsl-agent-executable-identity-script'
@@ -92,6 +95,7 @@ async function canonicalizeWsl(
   command: string,
   options: {
     agentCommand?: string
+    configuredAgentCommand?: string
     launchCommand?: string
     env: NodeJS.ProcessEnv
     cwd?: string
@@ -103,6 +107,9 @@ async function canonicalizeWsl(
     command,
     ...(options.launchCommand !== undefined ? { launchCommand: options.launchCommand } : {}),
     ...(options.agentCommand !== undefined ? { agentCommand: options.agentCommand } : {}),
+    ...(options.configuredAgentCommand !== undefined
+      ? { configuredAgentCommand: options.configuredAgentCommand }
+      : {}),
     platform: process.platform,
     shell: 'posix',
     env: options.env,
@@ -286,6 +293,237 @@ describe.skipIf(process.platform === 'win32')('WSL launch executable verificatio
         cwd: root
       })
     ).rejects.toThrow(/Refusing to launch Step Code/)
+  })
+
+  it('recovers a pinned WSL executable after an upgrade and rewrites saved commands', async () => {
+    const root = await createTempDir()
+    const versions = path.join(root, 'versions')
+    const versionA = path.join(versions, 'v1')
+    const versionB = path.join(versions, 'v2')
+    const stepA = await writeExecutable(versionA, 'step', STEP_CODE_MARKERS)
+    const stepB = await writeExecutable(versionB, 'step', STEP_CODE_MARKERS)
+    const current = path.join(root, 'current')
+    await symlink(versionA, current)
+    installGuestRunner(current, root)
+    const command = "step --model 'step-5' -- 'hello world'"
+    const agentCommand = "step --model 'step-5'"
+
+    const first = await canonicalizeWsl(command, {
+      agentCommand,
+      launchCommand: command,
+      env: { PATH: current, HOME: root },
+      cwd: root
+    })
+    const pinnedA = quoteStartupArg(await realpath(stepA), 'posix')
+    expect(first.command).toBe(`${pinnedA} --model 'step-5' -- 'hello world'`)
+    expect(first.agentCommand).toBe(`${pinnedA} --model 'step-5'`)
+    expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(1)
+
+    await rm(versionA, { recursive: true, force: true })
+    await unlink(current)
+    await symlink(versionB, current)
+    const restored = await canonicalizeWsl(first.command, {
+      agentCommand: first.agentCommand,
+      configuredAgentCommand: 'step',
+      launchCommand: first.launchCommand,
+      env: { PATH: current, HOME: root },
+      cwd: root
+    })
+    const pinnedB = quoteStartupArg(await realpath(stepB), 'posix')
+    expect(restored.command).toBe(`${pinnedB} --model 'step-5' -- 'hello world'`)
+    expect(restored.launchCommand).toBe(restored.command)
+    expect(restored.agentCommand).toBe(`${pinnedB} --model 'step-5'`)
+    expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(3)
+  })
+
+  it('recovers a missing pinned runtime script after its version directory vanishes', async () => {
+    const root = await createTempDir()
+    const nodeDir = path.join(root, 'node-bin')
+    const nodePath = await writeExecutable(nodeDir, 'node', SMALLSTEP_MARKERS)
+    const versionA = path.join(root, 'versions', 'v1')
+    const versionB = path.join(root, 'versions', 'v2')
+    const scriptA = await writeExecutable(versionA, 'wrapper.mjs', STEP_CODE_MARKERS)
+    const scriptB = await writeExecutable(versionB, 'wrapper.mjs', STEP_CODE_MARKERS)
+    const current = path.join(root, 'wrapper.mjs')
+    await symlink(scriptA, current)
+    installGuestRunner(nodeDir, root)
+    const command = "node --no-warnings ./wrapper.mjs -- 'hello world'"
+    const agentCommand = 'node --no-warnings ./wrapper.mjs'
+
+    const first = await canonicalizeWsl(command, {
+      agentCommand,
+      launchCommand: command,
+      env: { PATH: nodeDir, HOME: root },
+      cwd: root
+    })
+    const pinnedNode = quoteStartupArg(await realpath(nodePath), 'posix')
+    const pinnedA = quoteStartupArg(await realpath(scriptA), 'posix')
+    expect(first.command).toBe(`${pinnedNode} --no-warnings ${pinnedA} -- 'hello world'`)
+    expect(first.agentCommand).toBe(`${pinnedNode} --no-warnings ${pinnedA}`)
+
+    await rm(versionA, { recursive: true, force: true })
+    await unlink(current)
+    await symlink(scriptB, current)
+    const restored = await canonicalizeWsl(first.command, {
+      agentCommand: first.agentCommand,
+      configuredAgentCommand: agentCommand,
+      launchCommand: first.launchCommand,
+      env: { PATH: nodeDir, HOME: root },
+      cwd: root
+    })
+    const pinnedB = quoteStartupArg(await realpath(scriptB), 'posix')
+    const noWarnings = quoteStartupArg('--no-warnings', 'posix')
+    expect(restored.command).toBe(`${pinnedNode} ${noWarnings} ${pinnedB} -- 'hello world'`)
+    expect(restored.launchCommand).toBe(restored.command)
+    expect(restored.agentCommand).toBe(`${pinnedNode} ${noWarnings} ${pinnedB}`)
+  })
+
+  it('recovers a missing pinned env-wrapper executable after an upgrade', async () => {
+    const root = await createTempDir()
+    const envDir = path.join(root, 'env-bin')
+    const envPath = await writeExecutable(envDir, 'env', SMALLSTEP_MARKERS)
+    const versionA = path.join(root, 'versions', 'v1')
+    const versionB = path.join(root, 'versions', 'v2')
+    const stepA = await writeExecutable(versionA, 'step', STEP_CODE_MARKERS)
+    const stepB = await writeExecutable(versionB, 'step', STEP_CODE_MARKERS)
+    const current = path.join(root, 'current')
+    await symlink(versionA, current)
+    installGuestRunner(envDir, root)
+    const command = `env PATH='${current}' step -- 'hello world'`
+    const agentCommand = `env PATH='${current}' step`
+
+    const first = await canonicalizeWsl(command, {
+      agentCommand,
+      launchCommand: command,
+      env: { PATH: envDir, HOME: root },
+      cwd: root
+    })
+    const pinnedEnv = quoteStartupArg(await realpath(envPath), 'posix')
+    const pinnedA = quoteStartupArg(await realpath(stepA), 'posix')
+    expect(first.command).toBe(`${pinnedEnv} PATH='${current}' ${pinnedA} -- 'hello world'`)
+    expect(first.agentCommand).toBe(`${pinnedEnv} PATH='${current}' ${pinnedA}`)
+
+    await rm(versionA, { recursive: true, force: true })
+    await unlink(current)
+    await symlink(versionB, current)
+    const restored = await canonicalizeWsl(first.command, {
+      agentCommand: first.agentCommand,
+      configuredAgentCommand: agentCommand,
+      launchCommand: first.launchCommand,
+      env: { PATH: envDir, HOME: root },
+      cwd: root
+    })
+    const pinnedB = quoteStartupArg(await realpath(stepB), 'posix')
+    expect(restored.command).toBe(`${pinnedEnv} PATH='${current}' ${pinnedB} -- 'hello world'`)
+    expect(restored.launchCommand).toBe(restored.command)
+    expect(restored.agentCommand).toBe(`${pinnedEnv} PATH='${current}' ${pinnedB}`)
+  })
+
+  it('refuses an existing wrong CLI at a pinned WSL path instead of falling back', async () => {
+    const root = await createTempDir()
+    const versionA = path.join(root, 'v1')
+    const versionB = path.join(root, 'v2')
+    await writeExecutable(versionA, 'step', STEP_CODE_MARKERS)
+    await writeExecutable(versionB, 'step', STEP_CODE_MARKERS)
+    const current = path.join(root, 'current')
+    await symlink(versionA, current)
+    installGuestRunner(current, root)
+    const command = "step -- 'hello world'"
+    const first = await canonicalizeWsl(command, {
+      launchCommand: command,
+      env: { PATH: current, HOME: root },
+      cwd: root
+    })
+    expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(1)
+
+    await writeExecutable(versionA, 'step', SMALLSTEP_MARKERS)
+    await unlink(current)
+    await symlink(versionB, current)
+    await expect(
+      canonicalizeWsl(first.command, {
+        configuredAgentCommand: 'step',
+        launchCommand: first.launchCommand,
+        env: { PATH: current, HOME: root },
+        cwd: root
+      })
+    ).rejects.toThrow(/Refusing to launch Step Code/)
+    expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(2)
+  })
+
+  it('refuses malformed, truncated, timed-out, or nonabsolute missing declarations', async () => {
+    const root = await createTempDir()
+    const missing = `${WSL_MISSING_BEGIN}\0${'1'}\0\0\0${WSL_MISSING_END}`
+    const valid = `${WSL_VERIFICATION_BEGIN}\0/opt/Step Code/step\0\0\0${WSL_VERIFICATION_END}`
+    const cases = [
+      {
+        command: '/missing/step',
+        result: wslResult(WSL_EXECUTABLE_MISSING_EXIT_STATUS, `${missing}extra`)
+      },
+      {
+        command: '/missing/step',
+        result: wslResult(WSL_EXECUTABLE_MISSING_EXIT_STATUS, missing, {
+          outputTruncated: true
+        })
+      },
+      {
+        command: '/missing/step',
+        result: wslResult(WSL_EXECUTABLE_MISSING_EXIT_STATUS, missing, { timedOut: true })
+      },
+      { command: 'step', result: wslResult(WSL_EXECUTABLE_MISSING_EXIT_STATUS, missing) },
+      {
+        command: '/missing/step',
+        result: wslResult(
+          WSL_EXECUTABLE_MISSING_EXIT_STATUS,
+          `${WSL_MISSING_BEGIN}\0${'2'}\0\0\0${WSL_MISSING_END}`
+        )
+      },
+      {
+        command: '/missing/step',
+        result: wslResult(
+          WSL_EXECUTABLE_MISSING_EXIT_STATUS,
+          `${WSL_MISSING_BEGIN}\0\0\0\0${WSL_MISSING_END}`
+        )
+      }
+    ]
+    for (const testCase of cases) {
+      vi.mocked(runPreflightScriptInWsl)
+        .mockResolvedValueOnce(testCase.result)
+        .mockResolvedValueOnce(wslResult(0, valid))
+      await expect(
+        canonicalizeWsl(`${testCase.command} -- 'hello'`, {
+          configuredAgentCommand: '/opt/Step Code/step',
+          env: { PATH: root, HOME: root },
+          cwd: root
+        })
+      ).rejects.toThrow(/Refusing to launch Step Code/)
+      vi.mocked(runPreflightScriptInWsl).mockReset()
+    }
+  })
+
+  it('requires dedicated missing evidence before recovering a recorded WSL head', async () => {
+    const root = await createTempDir()
+    const missing = `${WSL_MISSING_BEGIN}\0${'1'}\0\0\0${WSL_MISSING_END}`
+    const valid = `${WSL_VERIFICATION_BEGIN}\0/opt/Step Code/step\0\0\0${WSL_VERIFICATION_END}`
+    const invalidEvidence = [
+      wslResult(0, missing),
+      wslResult(1, missing),
+      wslResult(127, missing),
+      wslResult(WSL_EXECUTABLE_MISSING_EXIT_STATUS, missing, { environmentResolved: false }),
+      wslResult(0, missing, { code: null })
+    ]
+    for (const result of invalidEvidence) {
+      vi.mocked(runPreflightScriptInWsl)
+        .mockResolvedValueOnce(result)
+        .mockResolvedValueOnce(wslResult(0, valid))
+      await expect(
+        canonicalizeWsl("/missing/step -- 'hello'", {
+          configuredAgentCommand: 'step',
+          env: { PATH: root, HOME: root },
+          cwd: root
+        })
+      ).rejects.toThrow(/Refusing to launch Step Code/)
+      vi.mocked(runPreflightScriptInWsl).mockReset()
+    }
   })
 
   it('never reads a stopped WSL distro for a background launch', async () => {

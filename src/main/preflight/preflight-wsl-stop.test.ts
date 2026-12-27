@@ -5,6 +5,7 @@ import { runAsWslExecUserAct } from '../wsl/discovery/wsl-background-exec-gate'
 import { resolveRunningWslDistros } from '../wsl/discovery/wsl-running-distro-cache'
 import { _resetPreflightCache, runPreflightCheck } from './agent-detection'
 import { detectWslCommandsOnPath } from './preflight-wsl-agent-detection'
+import { probeWslAgentExecutableIdentity } from './wsl-agent-executable-identity'
 
 type Run = { code: number; stdout: string; stderr: string }
 const wsl = vi.hoisted(() => {
@@ -129,6 +130,24 @@ it('asks for no sign-in in a distro that stopped after the version checks, and k
   expect(await settle(again)).toMatchObject({
     value: { git: { installed: true }, gh: { installed: true, authenticated: true } }
   })
+})
+
+it('starts no Step identity verification when the distro stops before each attempt', async () => {
+  const distro = 'StepStop'
+  wsl.listed = [distro]
+  wsl.answer = (script) => {
+    if (isPathProbe(script)) {
+      wsl.listed = []
+      return answerPathProbe(script)
+    }
+    return { code: 0, stdout: '', stderr: '' }
+  }
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const result = await settle(probeWslAgentExecutableIdentity('step', { distro }, 'step', []))
+    expect(result).toMatchObject({ reason: { code: 'WSL_DISTRO_STOPPED' } })
+  }
+  expect(wsl.started.filter((script) => !isPathProbe(script))).toEqual([])
 })
 
 it('still starts a stopped distro for the user', async () => {

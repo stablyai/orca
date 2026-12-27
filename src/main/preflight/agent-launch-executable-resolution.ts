@@ -97,6 +97,18 @@ async function recordedHeadTargetMissing(
   return false
 }
 
+const POSIX_ENV_ASSIGNMENT_TOKEN_RE = /^([A-Za-z_][A-Za-z0-9_]*)=([\s\S]*)$/
+
+function quoteInvocationHeadToken(token: string, shell: AgentStartupShell): string {
+  if (shell === 'posix') {
+    const assignment = POSIX_ENV_ASSIGNMENT_TOKEN_RE.exec(token)
+    if (assignment) {
+      return `${assignment[1]}=${quoteStartupArg(assignment[2], shell)}`
+    }
+  }
+  return quoteStartupArg(token, shell)
+}
+
 function replaceInvocationHeadTokens(
   command: string,
   shell: AgentStartupShell,
@@ -114,7 +126,7 @@ function replaceInvocationHeadTokens(
   if (!startSpan || !endSpan) {
     refuseStepLaunch('launch command executable syntax is unsupported')
   }
-  const replacement = tokens.map((token) => quoteStartupArg(token, shell)).join(' ')
+  const replacement = tokens.map((token) => quoteInvocationHeadToken(token, shell)).join(' ')
   const inner = `${invocation.inner.slice(0, startSpan.start)}${replacement}${invocation.inner.slice(endSpan.end)}`
   return `${command.slice(0, invocation.sliceStart)}${withPowerShellCallOperator(inner, shell)}${command.slice(invocation.sliceEnd)}`
 }
@@ -205,7 +217,7 @@ async function canonicalizeAgentLaunchExecutableInternal(
   let rolePaths: Map<number, string>
 
   if (input.wsl) {
-    rolePaths = await resolveWslInvocationHeadPaths({
+    const resolution = await resolveWslInvocationHeadPaths({
       agent: input.agent,
       plan,
       setupEnv,
@@ -214,6 +226,16 @@ async function canonicalizeAgentLaunchExecutableInternal(
       cwd: input.cwd,
       target: input.wsl
     })
+    if (resolution.kind === 'missing') {
+      if (allowRecordedHeadFallback) {
+        const recovered = await recoverMissingRecordedHead(input, platform, configured)
+        if (recovered) {
+          return recovered
+        }
+      }
+      refuseStepLaunch('the WSL executable failed Step Code identity verification')
+    }
+    rolePaths = resolution.rolePaths
   } else {
     const cwd = resolveInvocationCwd(invocation.setupDirs, input.cwd)
     const resolved = await resolveInvocationHeadPaths({

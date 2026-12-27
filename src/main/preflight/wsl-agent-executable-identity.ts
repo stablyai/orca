@@ -5,6 +5,7 @@ import {
 } from '#shared/agent-launch/catalog/agent-executable-identity'
 import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
 import { runPreflightScriptInWsl } from './preflight-wsl-command'
+import { rethrowWslRefusal } from './preflight-wsl-stop-check'
 import {
   buildWslExecutableVerificationScript,
   mergeWslLookupEnv,
@@ -183,7 +184,8 @@ export async function probeWslAgentExecutableIdentity(
         })
       }
       return verified
-    } catch {
+    } catch (error) {
+      rethrowWslRefusal(error)
       return false
     }
   })()

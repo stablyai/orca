@@ -4,11 +4,18 @@ import {
   assertWslDistroRunningForExec,
   runAsWslLaunchUserAct
 } from '../wsl/discovery/wsl-background-exec-gate'
+import {
+  WslDistroStoppedError,
+  WslDistroUnverifiableError
+} from '../wsl/filesystem/wsl-unc-access-gate'
 import { resolveWslGuestPaths } from '../wsl/filesystem/wsl-guest-drive-path'
 import type { InvocationHeadPlan, InvocationTokenSpec } from './agent-launch-invocation-plan'
 import { StepLaunchRefusalError, refuseStepLaunch } from './agent-launch-refusal'
 import { runPreflightScriptInWsl } from './preflight-wsl-command'
 import {
+  WSL_EXECUTABLE_MISSING_EXIT_STATUS,
+  WSL_MISSING_BEGIN,
+  WSL_MISSING_END,
   WSL_VERIFICATION_BEGIN,
   WSL_VERIFICATION_END,
   buildWslExecutableVerificationScript,
@@ -47,11 +54,25 @@ export type WslExecutablePathRecord = {
 
 export type WslInvocationHeadResolution = Map<number, string>
 
+export type WslInvocationHeadResolutionResult =
+  | { kind: 'resolved'; rolePaths: WslInvocationHeadResolution }
+  | { kind: 'missing' }
+
 function stepRefusalOr(error: unknown, fallback: string): never {
   if (error instanceof StepLaunchRefusalError) {
     throw error
   }
   refuseStepLaunch(fallback)
+}
+
+function wslVerificationRefusalReason(error: unknown): string {
+  if (error instanceof WslDistroStoppedError) {
+    return 'the WSL distro is stopped for launch verification'
+  }
+  if (error instanceof WslDistroUnverifiableError) {
+    return 'the WSL distro could not be verified as running for launch verification'
+  }
+  return 'could not verify the Step Code executable in WSL'
 }
 
 function tokenSpec(spec: InvocationTokenSpec): WslScriptToken {
@@ -218,6 +239,41 @@ export function parseWslExecutablePathRecord(
   }
 }
 
+function hasWslExecutableMissingRecord(stdout: string, plan: InvocationHeadPlan): boolean {
+  const fields = stdout.split('\0')
+  if (fields.length !== 5) {
+    return false
+  }
+  const [begin, outer, inner, script, end] = fields
+  if (begin !== WSL_MISSING_BEGIN || end !== WSL_MISSING_END) {
+    return false
+  }
+  const expectedInner = plan.wrapperKind === 'env'
+  const expectedScript = plan.script !== undefined
+  const validFlag = (value: string, expected: boolean): boolean =>
+    value === '' || (expected && value === '1')
+  if (
+    !validFlag(outer, true) ||
+    !validFlag(inner, expectedInner) ||
+    !validFlag(script, expectedScript)
+  ) {
+    return false
+  }
+  if (outer !== '1' && inner !== '1' && script !== '1') {
+    return false
+  }
+  if (outer === '1' && !plan.outer.token.startsWith('/')) {
+    return false
+  }
+  if (inner === '1' && plan.inner?.spec.token.startsWith('/') !== true) {
+    return false
+  }
+  if (script === '1' && plan.script?.spec.token.startsWith('/') !== true) {
+    return false
+  }
+  return true
+}
+
 function normalizeGuestPath(value: string): string {
   return path.posix.normalize(value)
 }
@@ -244,7 +300,7 @@ export async function resolveWslInvocationHeadPaths(args: {
   setupDirs: readonly string[]
   cwd?: string
   target: WslAgentLaunchTarget
-}): Promise<WslInvocationHeadResolution> {
+}): Promise<WslInvocationHeadResolutionResult> {
   const { plan, target } = args
   const request = buildRequest(args)
   if (request.kind === 'invalid') {
@@ -272,7 +328,10 @@ export async function resolveWslInvocationHeadPaths(args: {
       if (requestNeedsCwd(request) && !guestCwd) {
         refuseStepLaunch('WSL launch requires a guest working directory for relative paths')
       }
-      const script = buildWslExecutableVerificationScript(request, { emitPaths: true })
+      const script = buildWslExecutableVerificationScript(request, {
+        emitPaths: true,
+        reportMissing: true
+      })
       const result = await runPreflightScriptInWsl(
         { distro: target.distro },
         script,
@@ -281,26 +340,34 @@ export async function resolveWslInvocationHeadPaths(args: {
           ...(guestCwd ? { cwd: guestCwd } : {}),
           maxOutputBytes: WSL_LAUNCH_MAX_OUTPUT_BYTES
         }
-      ).catch((error: unknown) =>
-        stepRefusalOr(error, 'could not verify the Step Code executable in WSL')
-      )
+      ).catch((error: unknown) => stepRefusalOr(error, wslVerificationRefusalReason(error)))
       if (result.timedOut) {
         refuseStepLaunch('WSL executable verification timed out')
       }
       if (result.outputTruncated) {
         refuseStepLaunch('WSL executable verification output was truncated')
       }
+      if (result.code === null) {
+        refuseStepLaunch('WSL executable verification was interrupted')
+      }
+      if (result.code === WSL_EXECUTABLE_MISSING_EXIT_STATUS) {
+        if (!result.environmentResolved || !hasWslExecutableMissingRecord(result.stdout, plan)) {
+          refuseStepLaunch('the WSL executable failed Step Code identity verification')
+        }
+        return { kind: 'missing' }
+      }
       if (result.code !== 0) {
         refuseStepLaunch('the WSL executable failed Step Code identity verification')
       }
-      const record = parseWslExecutablePathRecord(result.stdout, {
+      const expected = {
         inner: plan.wrapperKind === 'env',
         script: plan.script !== undefined
-      })
-      if (!record) {
-        return refuseStepLaunch('the WSL executable verification returned invalid paths')
       }
-      return rolePathsFromRecord(plan, record)
+      const record = parseWslExecutablePathRecord(result.stdout, expected)
+      if (!record) {
+        refuseStepLaunch('the WSL executable verification returned invalid paths')
+      }
+      return { kind: 'resolved', rolePaths: rolePathsFromRecord(plan, record) }
     }
   )
 }
