@@ -304,4 +304,43 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
       { kind: 'no_access', userId: 'ou_teammate_lin', name: 'Lin', text: 'look here\n\n[image]' }
     ])
   })
+
+  it('marks members authorized through an allowed group as earlier rather than no_access in topic history', async () => {
+    const groupMsg = historyTextMsg({
+      id: 'om_grp_member_msg',
+      threadId: 'omt_allowed_grp',
+      createTime: '1700000300000',
+      senderId: 'ou_teammate_lin',
+      senderType: 'user',
+      text: 'deploy log attached'
+    })
+    const { bots, fake, push } = await createHarness({
+      threadMessages: { omt_allowed_grp: [groupMsg] }
+    })
+    bots[0]!.members.push({
+      id: 'oc_topic_grp',
+      name: 'Release Room',
+      kind: 'group',
+      source: 'lark',
+      workspaceId: APP_SCOUT
+    })
+
+    await push(APP_SCOUT, {
+      id: 'om_grp_ask',
+      threadId: 'omt_allowed_grp',
+      rootId: 'om_grp_member_msg',
+      createTime: '1700000301000',
+      text: '@_user_1 please summarize'
+    })
+    await vi.waitFor(() => expect(fake.turns).toHaveLength(1))
+
+    expect(fake.turns[0]!.asker?.context).toEqual([
+      {
+        kind: 'earlier',
+        userId: 'ou_teammate_lin',
+        name: 'Lin',
+        text: 'deploy log attached'
+      }
+    ])
+  })
 })
