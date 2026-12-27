@@ -101,6 +101,12 @@ export function updatePersistedUI(
     // Keep the legacy activeView for downgrade compatibility; the profile sidecar is authoritative.
     activeView: currentUI.activeView
   }
+  // Folds can arrive before the desktop has loaded enough bots to send the manual order.
+  const folders = durableUpdates.botSidebarFolders
+  const manual = currentUI.botSidebarFolders?.manual
+  if (folders && folders.manual === undefined && manual) {
+    durableUpdates.botSidebarFolders = { ...folders, manual }
+  }
   const nextRightSidebarTab =
     sanitizedUpdates.rightSidebarTab !== undefined
       ? normalizeRightSidebarTab(sanitizedUpdates.rightSidebarTab)

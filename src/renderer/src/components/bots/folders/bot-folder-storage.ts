@@ -58,11 +58,13 @@ let requested: string | undefined
 let manual: { order: string[]; pins: string[] } | undefined
 async function mirrorFolders(layout: FolderLayout): Promise<void> {
   const set = window.api?.ui?.set
-  if (!set || !manual) {
+  if (!set) {
     return
   }
   const botSidebarFolders = botFolderMirrorOf(layout)
-  botSidebarFolders.manual = manual
+  if (manual) {
+    botSidebarFolders.manual = manual
+  }
   const signature = JSON.stringify(botSidebarFolders)
   if (signature === requested) {
     return
@@ -91,7 +93,6 @@ export function useBotFolders(
   useEffect(() => {
     if (
       !enabled ||
-      ids === null ||
       snapshot === unavailable ||
       isWebClientLocation() ||
       isSecondaryAppWindow() ||
@@ -101,6 +102,10 @@ export function useBotFolders(
       return
     }
     const { layout } = snapshot
+    if (ids === null) {
+      void mirrorFolders(layout)
+      return
+    }
     const placed = new Set([...layout.loose, ...layout.folders.flatMap((folder) => folder.keys)])
     const order = rootOrder(
       layout,
