@@ -1,7 +1,7 @@
 import {
   MAX_RASTER_IMAGE_PREVIEW_DIMENSION_PX,
   MAX_RASTER_IMAGE_PREVIEW_PIXELS
-} from '../../../../../shared/file-preview/raster-image-preview-limits'
+} from '#shared/file-preview/raster-image-preview-limits'
 import { decodeBase64Bytes } from '../../../lib/base64-bytes'
 import { decodeTiffFirstPage } from '../../../lib/tiff-canvas-decode'
 

@@ -1,5 +1,5 @@
 import UTIF from 'utif2'
-import { tiffFirstPage } from '../../../shared/file-content/agent-image-container-structure'
+import { tiffFirstPage } from '#shared/file-content/agent-image-container-structure'
 
 // What utif2 decodes for scans and exports: none, CCITT, LZW, JPEG, Deflate, PackBits. It writes
 // black pixels for anything else rather than failing.
@@ -102,7 +102,7 @@ function isPackedYCbCr(page: UTIF.IFD): boolean {
     sampleCount(page) === 3 &&
     subsampling[0] === 2 &&
     subsampling[1] === 1 &&
-    Number(page.t256?.[0]) % 2 === 0 &&
+    Number(tagValues(page, 't256')[0]) % 2 === 0 &&
     page.t322 === undefined &&
     tagValues(page, 't278').length > 0 &&
     !JPEG_COMPRESSIONS.has(compression)
@@ -191,14 +191,14 @@ async function assertStripData(
 ): Promise<void> {
   // The offsets, counts and block sizes utif2's decodeImage reads.
   const tiled = page.t322 !== undefined
-  const width = Number(page.t256?.[0])
-  const height = Number(page.t257?.[0])
+  const width = Number(tagValues(page, 't256')[0])
+  const height = Number(tagValues(page, 't257')[0])
   const bitsPerPixel = isPackedYCbCr(page)
     ? 16
     : (tagValues(page, 't258')[0] ?? 1) * (tagValues(page, 't277')[0] ?? 1)
-  const blockWidth = tiled ? Number(page.t322?.[0]) : width
+  const blockWidth = tiled ? Number(tagValues(page, 't322')[0]) : width
   const blockHeight = tiled
-    ? Number(page.t323?.[0])
+    ? Number(tagValues(page, 't323')[0])
     : Math.min(tagValues(page, 't278')[0] ?? height, height)
   const rowBytes = Math.ceil((blockWidth * bitsPerPixel) / 8)
   if (!(rowBytes > 0 && blockHeight > 0 && Number.isFinite(rowBytes * blockHeight))) {
@@ -307,8 +307,11 @@ export async function decodeTiffFirstPage(
     new DataView(source).setUint32(first.nextOffset, 0)
   }
   const [page] = UTIF.decode(source)
-  const width = Number(page?.t256?.[0])
-  const height = Number(page?.t257?.[0])
+  if (!page) {
+    throw new Error('Image is empty or too large')
+  }
+  const width = Number(tagValues(page, 't256')[0])
+  const height = Number(tagValues(page, 't257')[0])
   if (
     !(width > 0 && height > 0) ||
     width * height > maxPixels ||
@@ -348,5 +351,5 @@ export async function decodeTiffFirstPage(
     0,
     0
   )
-  return upright(canvas, Number(page?.t274?.[0]))
+  return upright(canvas, Number(tagValues(page, 't274')[0]))
 }
