@@ -26,6 +26,61 @@ index ec04c50911c094e8f2495a4d15b55cb0758a0664..fb1b07cbdc326788d3353ef7b4b7a840
      expect(await connect()).toEqual({ host: 1, window: 1 })
    })
  
+diff --git a/src/main/ipc/wsl/wsl-move-user-failed-hold.ts b/src/main/ipc/wsl/wsl-move-user-failed-hold.ts
+index d4c4e43eb1bd815bcc40d1617754fd223a49302a..ab3d5b1cdefa67a086d3fa0c3ed5bd5527670a95 100644
+--- a/src/main/ipc/wsl/wsl-move-user-failed-hold.ts
++++ b/src/main/ipc/wsl/wsl-move-user-failed-hold.ts
+@@ -14,11 +14,11 @@ const NEVER_HOLDS: ReadonlySet<string> = new Set([
+   'wsl_move_distro_unverified'
+ ])
+ 
+-/** Refused before anything ran, so a later check that passes ends these even after Move. */
++/** Always refused before anything ran, so a later check that passes ends these even after Move. */
+ const CHECK_TELLS: ReadonlySet<string> = new Set([
+   'wsl_move_already_in_flight',
+-  'wsl_move_host_update_required',
+-  'wsl_move_manifest_too_large'
++  'wsl_move_host_unavailable',
++  'wsl_move_host_update_required'
+ ])
+ 
+ function failed(result: WslMovePreview | WslMoveResult): boolean {
+diff --git a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-mapped-drive-scope.test.ts b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-mapped-drive-scope.test.ts
+index 7b371bcb34dbca2d5fa3e7548b8ae1e791a4284c..935fa9450c81caebbc488c81293a7acbdf412450 100644
+--- a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-mapped-drive-scope.test.ts
++++ b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-mapped-drive-scope.test.ts
+@@ -132,6 +132,18 @@ describe('a project with folders outside the distro', () => {
+     ])
+   })
+ 
++  // `windows-drive` promises a drive path to open at, so such a project would be left offline.
++  it("doesn't call a project in the distro one on a Windows drive for a worktree there", () => {
++    const app = {
++      ...repo('app', '\\\\wsl.localhost\\Ubuntu\\home\\me\\app'),
++      importedExternalWorktreePaths: ['\\\\wsl.localhost\\Ubuntu\\mnt\\c\\tree']
++    }
++    expect(
++      collectWslMoveScope({ repos: [app], folderWorkspaces: [], projectGroups: [] }, 'Ubuntu')
++        .refused
++    ).toEqual([{ kind: 'repo', id: 'app', reason: 'mixed-locations' }])
++  })
++
+   it('says a project on a Windows drive is there, whatever its other folders', () => {
+     expect(
+       refusedOf(
+diff --git a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-scope.ts b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-scope.ts
+index 07e4889cd8cd4ac3ace187c1d1378073288d4f85..0354a693e20ac64368dc1b6c5445ca3924989bfb 100644
+--- a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-scope.ts
++++ b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-scope.ts
+@@ -177,6 +177,6 @@ function refusalFor(
+     }
+     linuxPaths.push(posix.normalize(linux.replace(/\\/g, '/')))
+   }
+-  // Windows folds the /mnt/<drive> UNC tail case-insensitively.
+-  return linuxPaths.some((path) => isDrvfsLinuxPath(path.toLowerCase())) ? 'windows-drive' : null
++  // It has no drive path of its own to open at. Windows folds the /mnt/<drive> UNC tail case-insensitively.
++  return linuxPaths.some((path) => isDrvfsLinuxPath(path.toLowerCase())) ? 'mixed-locations' : null
+ }
 diff --git a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-untaken-projects.ts b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-untaken-projects.ts
 index 69495e2688f2f6b292743feee6e332beef6079fc..c4f1fc0d2d92a812cd8f6e2601ade1d0959b3337 100644
 --- a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-untaken-projects.ts
@@ -77,3 +132,78 @@ index 69495e2688f2f6b292743feee6e332beef6079fc..c4f1fc0d2d92a812cd8f6e2601ade1d0
      (head !== undefined && !isWslMoveCutoverFinished(head)) ||
      listWslMoveOwedHostAborts(userDataPath).some(
        (owed) => owed.journalKey === wslMoveJournalKey(distro)
+diff --git a/src/main/wsl/host-lifecycle/wsl-bridge-offline-main-resolve.test.ts b/src/main/wsl/host-lifecycle/wsl-bridge-offline-main-resolve.test.ts
+index 0809c891d537c6c6184b178e845fb821c3af9161..77a5b3ec5065ddc1dd3d92febe3c3ccf08be5f1b 100644
+--- a/src/main/wsl/host-lifecycle/wsl-bridge-offline-main-resolve.test.ts
++++ b/src/main/wsl/host-lifecycle/wsl-bridge-offline-main-resolve.test.ts
+@@ -624,7 +624,8 @@ it("stays online after the user's own move failed, until one leaves nothing", as
+ 
+   // Too large to move: Move can't even be clicked. Only a check of the whole distro ends it.
+   failCheck('wsl_move_export_incomplete')
+-  fail('wsl_move_manifest_too_large')
++  // As does a host that couldn't be set up, once a check reaches it.
++  fail('wsl_move_host_unavailable', 'disk')
+   await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
+   notingLeftBehind('Ubuntu', ready('Ubuntu'), false)
+   await launch()
+@@ -634,7 +635,8 @@ it("stays online after the user's own move failed, until one leaves nothing", as
+   await launch()
+   expect(wslBridgeOfflineState()).toBe('on')
+ 
+-  fail('wsl_move_pause_failed')
++  // Also refused after the terminals were paused, which a check doesn't try.
++  fail('wsl_move_manifest_too_large')
+   await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
+   notingLeftBehind('Ubuntu', ready('Ubuntu'))
+   expect(await wslBridgeHoldReasons()).toEqual(['user_move_failed'])
+@@ -692,7 +694,15 @@ it('stays online for a drive project refused for good, until it is converted or
+   projects = [other]
+   await launch()
+   expect(wslBridgeOfflineState()).toBe('setup_hold')
+-  await noteWslDriveConversion('Ubuntu', [other, `${other}2`], false)
++  // One that passes at the same moment doesn't take the other's refusal along.
++  await noteWslDriveConversion('Ubuntu', [drive, `${other}2`], false)
++  await Promise.all([
++    noteWslDriveConversion('Ubuntu', [other], false),
++    noteWslDriveConversion('Ubuntu', [drive], true)
++  ])
++  projects = [drive]
++  await launch()
++  expect(wslBridgeOfflineState()).toBe('setup_hold')
+ 
+   projects = [drive]
+   answer({ outcome: 'confirm-worktree-links', paths: [] })
+diff --git a/src/main/wsl/host-lifecycle/wsl-host-setup-failures.ts b/src/main/wsl/host-lifecycle/wsl-host-setup-failures.ts
+index 4b452d28f149813d31b1482fa5232de7291aee69..eb1dd488e46a616079f2614f480597988d1aeaf5 100644
+--- a/src/main/wsl/host-lifecycle/wsl-host-setup-failures.ts
++++ b/src/main/wsl/host-lifecycle/wsl-host-setup-failures.ts
+@@ -155,6 +155,11 @@ class WslHostSetupFailures {
+ 
+   async drop(keys: readonly string[]): Promise<void> {
+     await this.loaded
++    await this.remove(keys)
++  }
++
++  /** Before any wait, as `put`: another answer's entry must not go with it. */
++  private async remove(keys: readonly string[]): Promise<void> {
+     if (keys.filter((key) => this.failed.delete(key)).length > 0) {
+       await this.save()
+     }
+@@ -217,7 +222,7 @@ class WslHostSetupFailures {
+       : known.filter((path) => !paths.includes(path))
+     await (now.length > 0
+       ? this.put(key, { reason: 'drive_not_convertible', paths: now })
+-      : this.drop([key]))
++      : this.remove([key]))
+   }
+ 
+   async addReason(key: string, reason: WslBridgeHoldReason): Promise<void> {
+@@ -230,7 +235,7 @@ class WslHostSetupFailures {
+     const reasons = reasonsOf(this.failed.get(key))
+     const left = reasons.filter((reason) => reason !== passed)
+     if (left.length === 0) {
+-      await this.drop([key])
++      await this.remove([key])
+     } else if (left.length < reasons.length) {
+       this.failed.set(key, { at: Date.now(), reasons: left })
+       await this.save()

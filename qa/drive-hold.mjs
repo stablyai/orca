@@ -1,6 +1,7 @@
 // #87296: a C: project opened through \\wsl.localhost\..\mnt\c that can't open at its drive path (a worktree of it is inside the distro) keeps the projects online after the refusal and after a restart, until it is removed
 import { spawnSync } from 'node:child_process'
 import { DatabaseSync } from 'node:sqlite'
+import { readFileSync } from 'node:fs'
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { openIt } from './drafts.mjs'
@@ -22,7 +23,7 @@ async function terminalIn(t, path, want) {
   verdict(`${t}: a new terminal in the project works`, o?.id && made ? got === want : null, { opened: o?.id ?? o, made, got, want }) }
 /** every 5 s: WSL hosts, saved computers, Orca's own move record; writes down each change */
 const hostLooks = []
-async function watchHosts(t, tag, ms) { for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(5000)) { const v = await js(`return {hosts:(await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>x.distro+' '+x.state),saved:(await window.api.runtimeEnvironments.list()).length}`).catch(() => null), x = { ...v, running: q.running(), record: record(tag).join(' ').slice(0, 500) }, k = J(x); if (!v || !Array.isArray(v.hosts)) continue; if (hostLooks.at(-1)?.k !== k) log(`HOSTS ${t}: ${k}`); hostLooks.push({ at: new Date().toISOString().slice(11, 19), t, k, ...x }) } }
+async function watchHosts(t, tag, ms) { for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(5000)) { const v = await js(`return {hosts:(await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>x.distro+' '+x.state),saved:(await window.api.runtimeEnvironments.list()).length}`).catch(() => null), win = await q.mainJs(`const e=require('electron');return e.BrowserWindow.getAllWindows().map(w=>'visible '+w.isVisible()+', minimized '+w.isMinimized()).join('; ')+', idle '+(e.powerMonitor.getSystemIdleTime()>=600?'10 min or more':'under 10 min')`).catch(String), x = { ...v, window: win, running: q.running(), record: record(tag).join(' ').slice(0, 700) }, k = J(x); if (!v || !Array.isArray(v.hosts)) continue; if (hostLooks.at(-1)?.k !== k) log(`HOSTS ${t}: ${k}`); hostLooks.push({ at: new Date().toISOString().slice(11, 19), t, k, ...x }) } }
 /** quits, starts again offline-forced and writes down every change of the offline marks from the first answer of the window on */
 async function restart(t, tag, ms) {
   await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); await sleep(3000); const seen = []; let go = true, answered = 0; const s0 = Date.now()
@@ -45,8 +46,9 @@ async function refused(onlyRemove) {
   await terminalIn('after the refusal', A, '/mnt/c/qarekey/u-hold'); await watchHosts('after the refusal', tag, 6000)
   const two = await restart('restart, override still on', tag, 60000); verdict('restarted: online from the start and for a minute', two.answered < 20 ? null : online(two.x) && !two.seen.some(([, k]) => /"flag":true|"marks":[1-9]/.test(k)), two); await terminalIn('restarted', A, '/mnt/c/qarekey/u-hold'); verdict('restarted: the stopped second distro was not started', !runs(B), q.running())
   if (onlyRemove) {
-    log('user gone ' + J(await presence(false))); await watchHosts('restarted, user gone', tag, 150000); const own = hostLooks.filter((x) => /^restart/.test(x.t)), away = own.filter((x) => /user gone/.test(x.t)), some = own.filter((x) => x.hosts.length || x.saved)
-    verdict('no WSL host is added or connected for a distro with only a drive project', own.length < 20 || away.length < 15 || own.some((x) => !x.running.split(',').includes(D)) ? null : !some.length, { looks: own.length, userGone: away.length, first: some[0] ?? null, record: own.at(-1)?.record }); await removeA(tag, A, P) }
+    log('user gone ' + J(await presence(false))); await watchHosts('restarted, user gone', tag, 180000); log('A opened again ' + J(await openIt(A))); await watchHosts('restarted, user gone, A opened', tag, 60000)
+    const own = hostLooks.filter((x) => /^restart/.test(x.t)), away = own.filter((x) => /user gone/.test(x.t)), some = own.filter((x) => x.hosts.length || x.saved)
+    verdict('no WSL host is added or connected for a distro with only a drive project', own.length < 20 || away.length < 20 || own.some((x) => !x.running.split(',').includes(D)) ? null : !some.length, { looks: own.length, userGone: away.length, first: some[0] ?? null, window: away.at(-1)?.window, record: own.at(-1)?.record }); for (const f of q.stateFiles(tag).filter((f) => /orchestrator.*\.json$/i.test(f))) log(`RECORD ${f.split(/[\\/]/).pop()} ${readFileSync(f, 'utf8').slice(0, 3000)}`); if (onlyRemove === 'control') return; await removeA(tag, A, P) }
 }
 /** which saved files of the profile still name the drive project, outside the saved failure itself */
 const named = (tag) => q.stateFiles(tag).filter((f) => /profile-state\.db$/.test(f)).flatMap((f) => { const db = new DatabaseSync(f, { readOnly: true }), o = []; try { for (const { name } of db.prepare("select name from sqlite_master where type='table' and name not like 'sqlite_%'").all()) for (const row of db.prepare(`select * from "${name}"`).all()) if (Object.values(row).some((v) => typeof v === 'string' && /u-hold/.test(v))) o.push(`${name} ${row.domain ?? ''} ${String(row.part_key ?? '').slice(0, 120)}`) } finally { db.close() } return o })
