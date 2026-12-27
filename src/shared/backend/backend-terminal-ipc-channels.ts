@@ -56,7 +56,8 @@ export const DAEMON_MANAGEMENT_BACKEND_IPC_CHANNELS = [
   'pty:management:macTccAttribution',
   'pty:management:severedDaemon',
   'pty:management:restartSeveredDaemon',
-  'pty:management:asyncIoHealth'
+  'pty:management:asyncIoHealth',
+  'pty:management:startupFallback'
 ] as const
 
 export const DAEMON_MANAGEMENT_FOLDER_ACCESS_RESET_CHANNEL =
