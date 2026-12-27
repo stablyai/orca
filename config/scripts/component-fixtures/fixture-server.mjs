@@ -199,9 +199,15 @@ function createFixtureApiPlugin(session) {
           sendJson(res, 503, { error: 'Fixture browser is still starting.' })
           return
         }
-        routeFixtureRequest(req, res, session).catch((error) => {
-          sendJson(res, 500, { error: String(error?.message ?? error) })
-        })
+        session.active += 1
+        routeFixtureRequest(req, res, session)
+          .catch((error) => {
+            sendJson(res, 500, { error: String(error?.message ?? error) })
+          })
+          .finally(() => {
+            session.active -= 1
+            session.lastActivity = Date.now()
+          })
       })
     }
   }
@@ -246,7 +252,7 @@ async function main() {
   // Why parallel: browser launch and Vite startup are independent cold costs.
   const browserPromise = launchHeadlessBrowser()
   browserPromise.catch(() => {})
-  const session = { runner: null, lastActivity: Date.now(), stop: () => {} }
+  const session = { runner: null, lastActivity: Date.now(), active: 0, stop: () => {} }
   let idleTimer
   let vitePromise = Promise.resolve(null)
   const stop = async () => {
@@ -314,7 +320,7 @@ async function main() {
     throw new Error('Fixture browser disconnected during startup.')
   }
   idleTimer = setInterval(() => {
-    if (Date.now() - session.lastActivity > IDLE_SHUTDOWN_MS) {
+    if (session.active === 0 && Date.now() - session.lastActivity > IDLE_SHUTDOWN_MS) {
       void stop()
     }
   }, 30_000)

@@ -14,6 +14,8 @@ import {
 import { main as verifyRuntimeCatalog } from './generate-runtime-required-english-catalog.mjs'
 import { main as verifyProtectedCopyKeys } from './protected-copy-keys.mjs'
 
+const KOREAN_OVERRIDES = 'config/scripts/locale-catalog/locale-ko-key-overrides.json'
+
 /** Everything the two catalog checks read: each call's key and fallback, and the catalogs' bytes. */
 async function catalogInputsKey(root, references) {
   const { localesDir, runtimeRequiredPath } = LOCALIZATION_SURFACES.desktop
@@ -26,7 +28,7 @@ async function catalogInputsKey(root, references) {
     .filter((name) => name.endsWith('.json'))
     .sort()
     .map((name) => path.join(localesDir, name))
-  for (const file of [...catalogs, runtimeRequiredPath]) {
+  for (const file of [...catalogs, runtimeRequiredPath, KOREAN_OVERRIDES]) {
     inputs.update(`\0${file}\0`).update(await fs.readFile(path.join(root, file)))
   }
   return inputs.digest('hex')
@@ -35,7 +37,7 @@ async function catalogInputsKey(root, references) {
 /** Checks the catalogs unless these exact inputs already passed. */
 async function verifyCatalogsOnce(root, references) {
   const passes = openCloneResultCache(root, {
-    name: 'localization-catalog-passes-v1',
+    name: 'localization-catalog-passes-v2',
     disableVariable: 'ORCA_LOCALIZATION_CATALOG_PASSES',
     signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
     maxEntries: 500

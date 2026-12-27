@@ -14,7 +14,7 @@ const TYPESCRIPT = /\.[cm]?tsx?$/
 // These have a nearer tsconfig.json than the root one.
 const OWN_PROJECT = /^(?:src\/packages|mobile|native|docs|cloud)\//
 // Linux caps one environment string at 128 KiB.
-const MAX_OVERRIDES_CHARS = 100_000
+const MAX_OVERRIDES_BYTES = 100_000
 const WRAPPER = path.join(import.meta.dirname, 'tsgolint-with-overrides.mjs')
 
 function lines(root, args) {
@@ -97,7 +97,7 @@ export function typeAwareScanGroups(root, files, env = process.env) {
         })
       )
     )
-    if (overrides.length > MAX_OVERRIDES_CHARS) {
+    if (Buffer.byteLength(overrides) > MAX_OVERRIDES_BYTES) {
       return full
     }
     const rest = files.filter((file) => !narrow.includes(file))

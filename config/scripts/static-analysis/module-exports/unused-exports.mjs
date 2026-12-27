@@ -55,14 +55,13 @@ function listSourceFiles(root) {
     .filter((file) => file && existsSync(path.join(root, file)))
 }
 
-async function computeFacts(root, files) {
+/** Takes each file's text: a second read could see content other than its cache key's. */
+async function computeFacts(files) {
   const facts = new Map()
   let next = 0
   const run = () =>
     new Promise((resolve, reject) => {
-      const worker = new Worker(new URL('./module-export-facts-worker.mjs', import.meta.url), {
-        workerData: { root }
-      })
+      const worker = new Worker(new URL('./module-export-facts-worker.mjs', import.meta.url))
       const send = () => {
         if (next >= files.length) {
           resolve(worker.terminate())
@@ -109,24 +108,23 @@ function unpackFacts([exports, uses, stars]) {
 /** Each file's facts, parsing only content no worktree of this clone has parsed. */
 async function readFacts(root, files) {
   const cache = openCloneResultCache(root, {
-    name: 'module-export-facts-v2',
+    name: 'module-export-facts-v3',
     disableVariable: 'ORCA_MODULE_EXPORT_FACTS_CACHE',
     signature: () => analysisSignature(FACTS_MODULE, ['rolldown']),
     maxEntries: MAX_ENTRIES
   })
   // The parser picks its grammar by extension.
-  const keys = new Map(
-    files.map((file) => [
-      file,
-      hash(
-        'sha256',
-        `${path.extname(file)}\0${readFileSync(path.join(root, file), 'utf8')}`,
-        'base64url'
-      )
-    ])
-  )
-  const missing = files.filter((file) => !cache.get(keys.get(file)))
-  for (const [file, facts] of missing.length > 0 ? await computeFacts(root, missing) : []) {
+  const keys = new Map()
+  const missing = []
+  for (const file of files) {
+    const text = readFileSync(path.join(root, file), 'utf8')
+    const key = hash('sha256', `${path.extname(file)}\0${text}`, 'base64url')
+    keys.set(file, key)
+    if (!cache.get(key)) {
+      missing.push([file, text])
+    }
+  }
+  for (const [file, facts] of missing.length > 0 ? await computeFacts(missing) : []) {
     cache.set(keys.get(file), packFacts(facts))
   }
   cache.save()

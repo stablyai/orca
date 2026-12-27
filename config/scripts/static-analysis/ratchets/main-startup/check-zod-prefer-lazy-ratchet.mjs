@@ -39,6 +39,7 @@ export function collectEagerZodSchemaCounts(root = process.cwd()) {
     name: 'eager-zod-schemas-v2',
     configPath: CONFIG_PATH,
     pluginPath: 'config/oxlint-plugins/zod-prefer-lazy-schema.mjs',
+    counterPath: import.meta.filename,
     scanRoots: ['src/main', 'src/shared'],
     countDiagnostics: countEagerZodSchemas
   })

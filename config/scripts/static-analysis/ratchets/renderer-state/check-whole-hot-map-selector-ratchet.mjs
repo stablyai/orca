@@ -42,6 +42,7 @@ export function collectWholeHotMapSelectorCounts(root = process.cwd()) {
     name: 'whole-hot-map-selectors-v1',
     configPath: CONFIG_PATH,
     pluginPath: 'config/oxlint-plugins/app-store-performance.mjs',
+    counterPath: import.meta.filename,
     scanRoots: ['src/renderer/src'],
     countDiagnostics: countWholeHotMapSelectors
   })

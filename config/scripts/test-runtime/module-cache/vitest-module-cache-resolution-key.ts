@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Alias, Plugin } from 'vite'
+import { createReactCompilerCacheKey } from '../../../build-plugins/vitest-react-compiler.ts'
 import { shareModuleCacheAcrossRoots } from './vitest-shared-module-cache.ts'
 
 // Why: Vitest keys a cached transform by its own source, so a new sibling such as
@@ -110,7 +111,13 @@ export function moduleCacheResolutionKey(): Plugin {
         hasExpandedImport(sourceCode) ? false : fingerprint(id, sourceCode)
       )
       if (process.env.ORCA_UNIT_MODULE_CACHE_SHARED === '1') {
-        shareModuleCacheAcrossRoots(vitest, config.root, fingerprint)
+        // The shared key replaces Vitest's, which held every generator's answer.
+        const compilerKey = createReactCompilerCacheKey()
+        shareModuleCacheAcrossRoots(
+          vitest,
+          config.root,
+          (id, source) => `${compilerKey(id)}\n${fingerprint(id, source)}`
+        )
       }
     }
   }

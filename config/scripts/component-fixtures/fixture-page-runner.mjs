@@ -46,6 +46,7 @@ export function createFixturePageRunner(baseUrl, browserPromise) {
     const deadline = Date.now() + FIXTURE_TIMEOUT_MS
     while (Date.now() < deadline) {
       worker.dropped = false
+      worker.pageErrors = []
       const dropped = new Promise((resolve) => {
         worker.onDropped = () => resolve(false)
       })
@@ -59,7 +60,6 @@ export function createFixturePageRunner(baseUrl, browserPromise) {
         .then(() => true)
       ready.catch(() => {})
       if (await Promise.race([ready, dropped])) {
-        worker.pageErrors = []
         return
       }
       await delay(NETWORK_SETTLE_MS)

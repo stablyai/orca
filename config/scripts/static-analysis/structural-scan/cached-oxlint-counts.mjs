@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { hash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { analysisSignature } from '../clone-result-cache/analysis-signature.mjs'
 import { openCloneResultCache } from '../clone-result-cache/clone-result-cache.mjs'
@@ -12,6 +12,12 @@ const SOURCE = /\.[cm]?[jt]sx?$/
 const MAX_BATCHED_FILES = 1_000
 // Keeps each command line under the 32K characters Windows allows.
 const FILES_PER_BATCH = 150
+
+/** Moves on every write, even one that is undone. */
+function changeStamp(file) {
+  const info = statSync(file, { throwIfNoEntry: false })
+  return info ? `${info.ino}:${info.size}:${info.ctimeMs}` : null
+}
 
 /** Untracked files count too: Oxlint reads them, and a new file is where a new finding is likeliest. */
 function readSources(root, scanRoots) {
@@ -25,7 +31,8 @@ function readSources(root, scanRoots) {
   const sources = new Map()
   for (const file of listed.split('\0').filter((name) => SOURCE.test(name))) {
     try {
-      sources.set(file, readFileSync(path.join(root, file), 'utf8'))
+      const stamp = changeStamp(path.join(root, file))
+      sources.set(file, { stamp, text: readFileSync(path.join(root, file), 'utf8') })
     } catch {
       // Deleted in the working tree but still tracked.
     }
@@ -54,11 +61,12 @@ function runOxlint(root, configPath, paths) {
 
 /**
  * `countDiagnostics` over `scanRoots`, linting only file content no worktree of this clone has linted.
+ * `counterPath` is the module of `countDiagnostics`.
  * Only for rules that judge each file alone: `pluginPath` and what it imports must be all they read.
  */
 export function collectCachedOxlintCounts(
   root,
-  { name, configPath, pluginPath, scanRoots, countDiagnostics }
+  { name, configPath, pluginPath, counterPath, scanRoots, countDiagnostics }
 ) {
   const cache = openCloneResultCache(root, {
     name,
@@ -70,16 +78,14 @@ export function collectCachedOxlintCounts(
           analysisSignature(path.join(root, pluginPath), ['oxlint']),
           readFileSync(path.join(root, configPath), 'utf8'),
           readFileSync(import.meta.filename, 'utf8'),
-          countDiagnostics.toString()
+          analysisSignature(counterPath, [])
         ])
       ),
     maxEntries: 100_000
   })
+  const sources = readSources(root, scanRoots)
   const keys = new Map(
-    [...readSources(root, scanRoots)].map(([file, text]) => [
-      file,
-      hash('sha256', `${file}\0${text}`, 'base64url')
-    ])
+    [...sources].map(([file, { text }]) => [file, hash('sha256', `${file}\0${text}`, 'base64url')])
   )
   const missing = [...keys.keys()].filter((file) => !cache.get(keys.get(file)))
   const batches =
@@ -100,6 +106,9 @@ export function collectCachedOxlintCounts(
   for (const file of missing) {
     cache.set(keys.get(file), [...countDiagnostics(diagnosticsByFile.get(file) ?? [], root)])
   }
-  cache.save()
+  // Oxlint read the files itself, so an edit meanwhile may have been counted under another content's key.
+  if (missing.every((file) => changeStamp(path.join(root, file)) === sources.get(file).stamp)) {
+    cache.save()
+  }
   return new Map([...keys.values()].flatMap((key) => cache.get(key)))
 }

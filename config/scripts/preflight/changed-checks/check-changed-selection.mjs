@@ -341,7 +341,7 @@ export const VERIFY_CHECKS = [
   }
 ]
 
-const TRANSLATION_USE = /\b(?:t|translate\w*)\(|useTranslation|i18n/
+const TRANSLATION_USE = /\b(?:t|translate\w*)\(|useTranslation|i18n|searchKeywords/
 // Mirrors KEY_LITERAL_RE in verify-localization-extraction.mjs: quoted dotted literals keep keys referenced.
 const KEY_LITERAL = /['"`]([A-Za-z][\w-]*(?:\.[\w-]+)+)['"`]/g
 // A plain string constant may be a namespace that an unchanged consumer passes to useTranslation.

@@ -5,10 +5,13 @@ import os from 'node:os'
 import path from 'node:path'
 import { sharedCacheDirectory } from '../../static-analysis/clone-result-cache/clone-result-cache.mjs'
 
-const CACHE_NAME = 'desktop-build-v1'
+const CACHE_NAME = 'desktop-build-v2'
 const MAX_OUTPUTS_PER_TARGET = 6
 const MAX_AGE_MS = 3 * 24 * 60 * 60_000
 const STAGING_MAX_AGE_MS = 60 * 60_000
+// Filesystem timestamps can trail the clock by a tick.
+const TIMESTAMP_SLACK_MS = 100
+const TARGET_CONFIG = path.resolve(import.meta.dirname, '../../../electron-vite-target.config.cts')
 const GIT_BUFFER = 64 * 1024 * 1024
 
 const NEVER_INPUTS = /^(?:docs|tests|mobile|\.github)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/
@@ -121,7 +124,8 @@ function buildMode(args) {
       mode = args[index].slice('--mode='.length)
     } else if (
       args[index] === '--config' &&
-      args[index + 1]?.endsWith('electron-vite-target.config.cts')
+      args[index + 1] !== undefined &&
+      path.resolve(args[index + 1]) === TARGET_CONFIG
     ) {
       index++
     } else if (args[index] !== '--ignoreConfigWarning') {
@@ -153,6 +157,14 @@ function snapshot(root, target, args, env) {
     ])
   )
   return { inputs, key, commit: git(root, ['rev-parse', 'HEAD']).trim() }
+}
+
+/** An edit undone before the build ended leaves the same content but a newer change time. */
+function changedSince(root, files, since) {
+  return [...files].some((file) => {
+    const info = fs.statSync(path.join(root, file), { throwIfNoEntry: false })
+    return !info || info.ctimeMs >= since
+  })
 }
 
 function filesContaining(directory, text) {
@@ -196,6 +208,7 @@ export function openBuildOutput(checkout, target, args, env = process.env) {
   }
   // Module ids are real paths.
   const root = fs.realpathSync(checkout)
+  const startedAt = Date.now() - TIMESTAMP_SLACK_MS
   let directory
   let before
   try {
@@ -237,7 +250,12 @@ export function openBuildOutput(checkout, target, args, env = process.env) {
       const staging = `${stored}.${randomUUID()}.staging`
       try {
         const after = snapshot(root, target, args, env)
-        if (after.key !== before.key || after.commit !== before.commit || fs.existsSync(stored)) {
+        if (
+          after.key !== before.key ||
+          after.commit !== before.commit ||
+          changedSince(root, after.inputs.keys(), startedAt) ||
+          fs.existsSync(stored)
+        ) {
           return
         }
         const unhashed = fs
