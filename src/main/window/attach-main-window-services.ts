@@ -93,15 +93,17 @@ export async function attachMainWindowServices(
   registerRepoHandlers(mainWindow, store, runtime)
   // Repo IPC mutations must invalidate paired-client catalogs too (#11994).
   setRepoRemoteClientNotifier(runtime)
-  setWorktreeCatalogRemoteClientNotifier(runtime)
+  setWorktreeCatalogRemoteClientNotifier({
+    workspaceChanges: runtime.workspaceChanges,
+    projects: runtime.parts.projects
+  })
   registerWorktreeHandlers(mainWindow, store, runtime, {
     onWorktreeLifecycle: options?.onWorktreeLifecycle
   })
   // Repo/settings mutations resync watchers through this window context.
   setWorktreeBaseDirectoryWatcherSyncContext(store, mainWindow, (paths) => {
     void import('../ipc/filesystem/watchers/filesystem-watcher-local-subscription').then(
-      ({ rewatchLocalRootAfterRemount }) =>
-        Promise.all([...paths].map(rewatchLocalRootAfterRemount))
+      ({ rewatchLocalRoot }) => Promise.all([...paths].map(rewatchLocalRoot))
     )
   })
   scheduleWorktreeBaseDirectoryWatcherSync(store, mainWindow)

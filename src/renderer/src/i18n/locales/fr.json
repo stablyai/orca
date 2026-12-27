@@ -1791,7 +1791,7 @@
       "fileChangedOnDisk": "{{file}} a été modifié sur le disque.",
       "pictureCurrent": "Image actuelle",
       "agent": "Agent",
-      "agentModelDescription": "S’applique aux chats des bots et aux automatisations. Les Home Chats existants sont mis à jour au prochain message.",
+      "agentModelDescription": "S’applique aux chats des bots et aux automatisations. Les Home Chats et groupes existants sont mis à jour au prochain message.",
       "permissions": "Autorisations",
       "permissionsDescription": "S’applique aux nouveaux chats et aux Home Chats existants.",
       "active": "Actif",
@@ -11141,7 +11141,7 @@
           "aefa1ecb59": "Aucun nom d'utilisateur git configuré",
           "3d172725cc": "Aucun",
           "1f32ba27a6": "Personnalisé",
-          "sourceControlGroupOrderDescription": "Choisissez si Modifications, Modifications indexées ou Fichiers non suivis apparaissent en premier dans le contrôle de code source.",
+          "sourceControlGroupOrderDescription": "Choisissez si Modifications indexées ou Modifications apparaissent en premier dans le contrôle de code source.",
           "changesFirst": "Modifications d'abord",
           "stagedFirst": "Indexées d'abord",
           "compareAgainstUpstreamDescription": "Comparez les commits à la branche par défaut du dépôt ou à l’amont de la branche. Sans amont, utilisez la branche par défaut du dépôt. Personnalisez par worktree dans Git. Les cibles des PR et des rebases restent inchangées.",
@@ -13384,7 +13384,7 @@
             "1d2fae1fa2": "nom d'utilisateur git",
             "f83c8937c4": "nommage des branches",
             "5ecd91c5ef": "Préfixe ajouté aux noms de branches à la création des worktrees.",
-            "sourceControlGroupOrderDescription": "Choisissez si Modifications, Modifications indexées ou Fichiers non suivis apparaissent en premier dans le contrôle de code source.",
+            "sourceControlGroupOrderDescription": "Choisissez si Modifications indexées ou Modifications apparaissent en premier dans le contrôle de code source.",
             "groupOrder": "ordre des groupes",
             "changesFirst": "modifications d'abord",
             "stagedFirst": "staged d'abord",
@@ -36244,7 +36244,7 @@
       "title": "Passer {{name}} à {{agent}} ?",
       "titleWithModel": "Passer {{name}} à {{agent}} · {{model}} ?",
       "action": "Passer à {{agent}}",
-      "body": "Le Home Chat, les nouveaux chats et les automatisations utiliseront {{agent}}. Les autres chats et fils Slack ne changeront pas."
+      "body": "Le Home Chat, les nouveaux chats et les automatisations utiliseront {{agent}}. Les groupes changent aussi. Les autres chats et fils Slack ne changeront pas."
     },
     "followUpsChangeNotice": {
       "title": "Nouveau : les bots lisent plus tôt",

@@ -10,10 +10,7 @@ export function withInlineFolderLineage<T extends Worktree>(
   store: Pick<RuntimeStore, 'getAllWorkspaceLineage'>,
   rows: readonly T[]
 ): (T & { workspaceLineage?: WorkspaceLineage | null })[] {
-  const records = store.getAllWorkspaceLineage?.()
-  if (!records) {
-    return [...rows]
-  }
+  const records = store.getAllWorkspaceLineage()
   return rows.map((row) => {
     const record = records[worktreeWorkspaceKey(row.id)]
     return { ...row, workspaceLineage: folderLineageEdgeOf(record, row.instanceId) ? record : null }

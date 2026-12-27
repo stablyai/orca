@@ -112,7 +112,7 @@ describe("a Run whose coordinator's terminal ended", () => {
           providerSession: { key: 'session_id', id: CONVERSATION }
         }
       ])
-      runtime.coordinatorPanes.expectReplacementChat('claude', CONVERSATION, [PANE])
+      runtime.parts.stops.coordinatorPanes.expectReplacementChat('claude', CONVERSATION, [PANE])
     })
     afterEach(() => vi.useRealTimers())
 
@@ -121,7 +121,7 @@ describe("a Run whose coordinator's terminal ended", () => {
       await runtime.onPtyExit('pty-c', 0)
       expect(getQuestionTaker(db, open)).toBeNull()
 
-      runtime.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
+      runtime.parts.stops.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
       await vi.advanceTimersByTimeAsync(60_000)
 
       expect(coordinator()).toEqual([null, CHAT])
@@ -137,13 +137,13 @@ describe("a Run whose coordinator's terminal ended", () => {
     })
 
     it('leaves the Run with a terminal that still runs, or with who took it meanwhile', async () => {
-      runtime.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
+      runtime.parts.stops.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
       expect(coordinator()).toEqual([PANE, null])
 
       await runtime.onPtyExit('pty-c', 0)
       const taken = `tab_n:${OTHER_LEAF}`
       db.runBindings.bindRun({ runId, coordinatorHandle: 'term_n', coordinatorPaneKey: taken })
-      runtime.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
+      runtime.parts.stops.coordinatorPanes.handOverToChat(CONVERSATION, CHAT)
       expect(coordinator()).toEqual([taken, null])
     })
   })
