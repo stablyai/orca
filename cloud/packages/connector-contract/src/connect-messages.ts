@@ -76,7 +76,8 @@ export const ConnectorConnectRedeemSchema = z.object({
       id: z.string().min(1),
       name: z.string(),
       urlKey: z.string(),
-      domain: z.string().optional()
+      // An unreadable one is dropped alone: the redeem has already spent its code.
+      domain: z.string().optional().catch(undefined)
     })
     .optional(),
   install: z.enum(CONNECTOR_CONNECT_INSTALL_OUTCOMES),

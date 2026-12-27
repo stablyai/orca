@@ -23823,6 +23823,7 @@
         "uploadTooLarge": "{{name}} 太大（上限為 {{limit}}）",
         "uploadMissing": "找不到 {{name}}",
         "uploadUnreadable": "無法讀取 {{name}}",
+        "uploadWslOffline": "無法附加 {{name}}：Orca 不再從 Windows 開啟它在 {{distro}} 中的專案。請先將檔案複製到 Windows 資料夾。",
         "uploadOldHost": "{{host}} 無法接收檔案。請更新該主機上的 Orca。",
         "uploadMoreNotAttached": "另有 {{count}} 個檔案未附加",
         "uploadingLabel": "上傳中",
@@ -24402,6 +24403,7 @@
         "unresolved": "無法在此工作區中解析 {{value0}}",
         "folderUnavailable": "這台電腦無法開啟資料夾 {{value0}}",
         "orcaBrowserFailed": "無法在 Orca 瀏覽器中開啟 {{value0}}",
+        "movedProjectFile": "無法在此處開啟 {{file}}：{{project}} 已移至 {{distro}}。請從那裡的專案中開啟該檔案。",
         "movedProjectUnavailable": "{{project}} 已移至 {{distro}}，但 Orca 在那裡找不到它。"
       },
       "contextUsage": {
@@ -31831,7 +31833,9 @@
         "description": "{{repos}} · 已登入為 @{{login}}",
         "unlinked": "使用 GitHub 登入以連結你的 GitHub 帳戶。",
         "notInstalled": "已登入為 @{{login}}。請將 Orca 應用程式安裝到它可以工作的存放庫上。",
+        "removeLastNote": "大家將無法再在 GitHub 上向它提問，它的 GitHub 人員名單也會被清除。只有擁有者能重新加回 GitHub。",
         "removeNote": "大家將無法再在 GitHub 上向它提問，它的 GitHub 人員名單也會被清除。Orca 應用程式不會被解除安裝。",
+        "removeOrgNote": "{{org}} 中的人將無法再在 GitHub 上向它提問，它在該處的 GitHub 人員名單也會被清除。Orca 應用程式不會從該處解除安裝。",
         "removeConfirm": "移除",
         "finishSetup": "完成設定",
         "orgDescription": "{{repos}} · 已登入為 @{{login}}",
@@ -35166,6 +35170,7 @@
         "installedBy": "由 {{name}} 安裝",
         "yourDefaultHere": "你在此伺服器的預設對象：{{name}}",
         "removeSharedNote": "{{server}} 的使用者將無法再向 {{name}} 提問，此處為其設定的 Discord 使用者和身分組也會清除。你的帳戶仍與 {{server}} 保持連線。如果其他電腦未使用此連線，可前往「設定 › Discord」中斷連線。",
+        "removeTeammateNote": "{{server}} 的使用者將無法再向 {{name}} 提問，此處為其設定的 Discord 使用者和身分組也會清除。",
         "removeLastNote": "{{server}} 的使用者將無法再向 {{name}} 提問，此處為其設定的 Discord 使用者和身分組也會清除。Orca 會中斷 {{server}} 與你帳戶之間的連線。如果仍有其他 Orca 帳戶使用該伺服器，Orca 會留在其中。",
         "removeConfirm": "移除",
         "disconnectRetryHint": "{{error}} 你可以前往「設定 › Discord」，再試一次中斷與 {{server}} 的連線。",

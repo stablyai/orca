@@ -7991,7 +7991,9 @@
         "pushesOnHost": "{{name}}의 코드는 {{host}}에 설정된 git 로그인으로 푸시됩니다."
       },
       "connection": {
+        "removeLastNote": "사람들이 더 이상 GitHub에서 이 봇에 요청할 수 없고, 봇의 GitHub 사람 목록이 지워집니다. GitHub는 소유자만 다시 추가할 수 있습니다.",
         "removeNote": "사람들이 더 이상 GitHub에서 이 봇에 요청할 수 없고, 봇의 GitHub 사람 목록이 지워집니다. Orca 앱은 계속 설치되어 있습니다.",
+        "removeOrgNote": "{{org}}의 사람들이 더 이상 GitHub에서 이 봇에 요청할 수 없고, 그 조직의 GitHub 사람 목록이 지워집니다. Orca 앱은 그 조직에 계속 설치되어 있습니다.",
         "removeConfirm": "제거",
         "finishSetup": "설정 완료",
         "refresh": "새로고침",
