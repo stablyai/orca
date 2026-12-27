@@ -7,6 +7,7 @@ import type {
   OrcaCloudConsoleOpenResult,
   OrcaCloudConsoleSection
 } from '../../../shared/orca-cloud-console'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   getOrcaCloudAuthConfig,
   isOrcaCloudDevAuthEnabled,
@@ -126,7 +127,7 @@ export async function openOrcaCloudConsole(
       ticketUrl ?? new URL('/console', minted.consoleOrigin ?? configured).toString()
     )
   } catch (error) {
-    return { status: 'failed', error: error instanceof Error ? error.message : String(error) }
+    return { status: 'failed', error: errorMessage(error) }
   }
   return {
     status: 'opened',

@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs'
 import {
   resolveGitMetadataPath,
   resolveWorktreeHostPath
-} from '../../../../shared/git/metadata/git-metadata-path'
+} from '#shared/git/metadata/git-metadata-path'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   gitOptionsForWorktree,

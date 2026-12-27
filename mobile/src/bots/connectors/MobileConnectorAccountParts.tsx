@@ -11,9 +11,9 @@ import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsSection } from '../../settings/settings-screen-frame'
-import { mobileBotAccessCopy } from '../mobile-bot-access-copy'
-import type { PhoneBot } from '../host-bots-operations'
-import { MobileBotAccessDecisionContent } from '../MobileBotAccessDecision'
+import { mobileBotAccessCopy } from '../access/mobile-bot-access-copy'
+import type { PhoneBot } from '../core/host-bots-operations'
+import type { MobileBotAccessDecisionContent } from '../access/MobileBotAccessDecision'
 import {
   MobileWhoCanAskOwnerFace,
   MobileWhoCanAskPersonRow,
@@ -21,8 +21,8 @@ import {
   MobileWhoCanAskReview,
   WHO_FACE_INSET,
   whoCanAskName
-} from '../MobileWhoCanAskRows'
-import type { BotAccessRequests } from '../use-bot-access-requests'
+} from '../access/MobileWhoCanAskRows'
+import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /**

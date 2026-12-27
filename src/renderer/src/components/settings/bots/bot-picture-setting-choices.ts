@@ -1,6 +1,6 @@
 // The bot settings picture's choices compared by value, and the save loop's state; see
 // use-bot-picture-setting.ts.
-import type { BotPictureValue } from '@/components/bots/BotPicturePicker'
+import type { BotPictureValue } from '@/components/bots/avatars/BotPicturePicker'
 import {
   mascotAvatar,
   parseBotAvatar,

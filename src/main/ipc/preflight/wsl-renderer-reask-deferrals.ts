@@ -1,6 +1,4 @@
-import { BrowserWindow } from 'electron'
-import { isHiddenHelperContents } from '../../browser/hidden-helper-window'
-import { hasMainWindowBeenShown } from '../../window/visibility/main-window-visibility'
+import { broadcastToAllWindows, hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
 import {
   deferUntilWslDistroRunning,
   readConfirmedRunningWslDistros
@@ -44,16 +42,7 @@ function broadcastWslDistroRunning(distro: string): void {
   pendingBroadcasts.add(distro)
   queueMicrotask(() => {
     pendingBroadcasts.delete(distro)
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (window.isDestroyed()) {
-        continue
-      }
-      try {
-        window.webContents.send(PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL, distro)
-      } catch {
-        // A renderer can disappear between isDestroyed() and send().
-      }
-    }
+    broadcastToAllWindows(PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL, distro)
   })
 }
 
@@ -99,28 +88,13 @@ export async function pruneUnwantedReasks(): Promise<void> {
   }
 }
 
-// Only a window the user can see: a hidden helper, or an app window never shown (a background
-// launch), is not one, even where Windows reports it visible.
-function anyWindowVisible(): boolean {
-  return (
-    hasMainWindowBeenShown() &&
-    BrowserWindow.getAllWindows().some(
-      (window) =>
-        !window.isDestroyed() &&
-        !isHiddenHelperContents(window.webContents) &&
-        window.isVisible() &&
-        !window.isMinimized()
-    )
-  )
-}
-
 const rendererReaskRecheck = {
   prune: pruneUnwantedReasks,
   hasDeferredWork: () =>
     [...reasks.values()].some(
       (reask) => Date.now() - reask.registeredAt < RENDERER_REASK_POLL_LIFETIME_MS
     ),
-  canProbe: anyWindowVisible,
+  canProbe: hasShownVisibleWindow,
   // Lists running distros (never boots one); a confirmed list drains the deferrals it names.
   probe: () => readConfirmedRunningWslDistros()
 }
@@ -129,7 +103,7 @@ function reaskId(distro: string, key: string): string {
   return `${distro.trim().toLowerCase()}\0${RENDERER_REASK_DEFERRAL_PREFIX}${key}`
 }
 
-/** Tells renderers once `distro` runs, so they re-ask a background read it refused (E9). */
+/** Tells renderers once `distro` runs, so they re-ask a background read it refused. */
 export function broadcastWhenWslDistroRunning(
   distro: string,
   key: string,

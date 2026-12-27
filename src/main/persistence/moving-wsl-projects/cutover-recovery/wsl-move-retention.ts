@@ -1,13 +1,14 @@
 /**
- * Retain and reconcile for WSL moves (mover design, section 4.5), extending what
+ * Retain and reconcile for WSL moves, extending what
  * `reconcileManagedOrcadSshTargets` does for SSH hosts:
  * - Retain: a move whose desktop rewrite finished (`client-rewritten`) marks its source rows, makes
  *   the marks durable, and only then becomes `retained`. Nothing is deleted.
  * - Reconcile, on start and after every journal change: put back marks an older build stripped,
  *   flag rows whose identity it changed (a later move offers them; none runs on its own), and drop
  *   marks no committed move explains, such as after "Use on this computer again".
- * - Purge (slice 9e, rollout-gated): a retained row its host holds leaves after the grace.
+ * - Purge (rollout-gated): a retained row its host holds leaves after the grace.
  */
+import type { StorePartsPick } from '../../loading-store/store-parts'
 import { wslHostsServing } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import type { Store } from '../../loading-store/store'
 import {
@@ -22,14 +23,16 @@ import {
   runWslMovedRowPurgePass,
   type WslMovedRowPurgeStore
 } from './wsl-move-moved-row-purge-pass'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 // Bounded like a desktop rewrite store: a busy profile must not hold every later pass.
 export const WSL_MOVE_RETENTION_FLUSH_TIMEOUT_MS = 30_000
 
 export type WslMoveRetentionStore = Pick<
   Store,
-  'getRepos' | 'getFolderWorkspaces' | 'setWslMoveRetainedMarks' | 'flushPendingOrThrowAsync'
+  'getRepos' | 'getFolderWorkspaces' | 'flushPendingOrThrowAsync'
 > &
+  StorePartsPick<{ projects: 'setWslMoveRetainedMarks' }> &
   WslMovedRowPurgeStore
 
 export type WslMoveRetentionOptions = {
@@ -62,7 +65,7 @@ async function runPass(options: WslMoveRetentionOptions): Promise<WslMoveRetenti
   } catch (error) {
     // Unreadable: no mark is added or removed, since none can be explained.
     warn(
-      `[wsl-move] Could not read the move journal to reconcile retained rows: ${describe(error)}`
+      `[wsl-move] Could not read the move journal to reconcile retained rows: ${errorMessage(error)}`
     )
     return null
   }
@@ -78,7 +81,7 @@ async function runPass(options: WslMoveRetentionOptions): Promise<WslMoveRetenti
     folderWorkspaces: store.getFolderWorkspaces(),
     now
   })
-  const rewrittenMarks = store.setWslMoveRetainedMarks(plan.marks)
+  const rewrittenMarks = store.parts.projects.setWslMoveRetainedMarks(plan.marks)
   // Also when retaining with nothing new: an earlier pass's marks may be only in memory.
   if (rewrittenMarks > 0 || retaining.size > 0) {
     // The marks' own generation must land; later unrelated writes need not.
@@ -126,7 +129,7 @@ export function runWslMoveRetentionPass(
     runPass(options).catch((error: unknown) => {
       // Marks are idempotent and a move becomes `retained` only after its marks are durable.
       ;(options.warn ?? console.warn)(
-        `[wsl-move] Retaining moved projects paused: ${describe(error)}`
+        `[wsl-move] Retaining moved projects paused: ${errorMessage(error)}`
       )
       return null
     })
@@ -154,8 +157,4 @@ export function installWslMoveRetention(options: WslMoveRetentionOptions): () =>
       schedule()
     }
   })
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

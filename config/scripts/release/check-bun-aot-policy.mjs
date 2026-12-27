@@ -3,15 +3,23 @@ import { lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 import {
   BUN_AOT_POLICY_MAX_BYTES,
   BUN_AOT_ROLLOUT_PLATFORMS,
   parseBunAotRolloutPolicy,
+  parseBunAotStagedHelperPolicy,
   resolveBunAotEffectiveRolloutPercent
 } from '../../../src/shared/runtime/bun-aot-rollout-policy.ts'
 
 // Apps up to 1.4.319 read the unversioned files; later ones read v2.
 export const BUN_AOT_POLICY_CHANNELS = ['next', 'stable', 'v2/next', 'v2/stable']
+
+// Helpers with a switch of their own, read by apps after 1.4.320.
+export const BUN_AOT_STAGED_HELPER_CHANNELS = ['staged-helpers/next', 'staged-helpers/stable']
+
+// Every app that reads these names has the slow daemon.
+const SLOW_DAEMON_HELPERS = ['macos-daemon', 'terminal-daemon']
 
 function platformsEqual(left, right) {
   for (const platform of BUN_AOT_ROLLOUT_PLATFORMS) {
@@ -24,6 +32,7 @@ function platformsEqual(left, right) {
 
 function policyBehaviorEqual(left, right) {
   return (
+    isDeepStrictEqual(left.helpers, right.helpers) &&
     (left.killSwitch === true) === (right.killSwitch === true) &&
     left.rolloutPercent === right.rolloutPercent &&
     platformsEqual(left.platforms, right.platforms)
@@ -42,11 +51,25 @@ export function validateBunAotPolicyChange({ channel, baseRaw, candidateRaw }) {
   if (Buffer.byteLength(candidateRaw, 'utf8') > BUN_AOT_POLICY_MAX_BYTES) {
     throw new Error(`${relPath} exceeds ${BUN_AOT_POLICY_MAX_BYTES} byte policy limit`)
   }
-  const candidateParsed = parseBunAotRolloutPolicy(candidateRaw)
+  const isStagedHelpers = channel.startsWith('staged-helpers/')
+  const parse = isStagedHelpers ? parseBunAotStagedHelperPolicy : parseBunAotRolloutPolicy
+  const candidateParsed = parse(candidateRaw)
   if (!candidateParsed.ok) {
     throw new Error(`${relPath} is invalid: ${candidateParsed.error}`)
   }
-  if (!channel.startsWith('v2/')) {
+  // Apps skip unknown names here, so a typo would silently leave a helper where it was.
+  if (isStagedHelpers && !isDeepStrictEqual(candidateParsed.policy, JSON.parse(candidateRaw))) {
+    throw new Error(`${relPath} has a helper or field that apps would ignore`)
+  }
+  for (const helper of isStagedHelpers ? SLOW_DAEMON_HELPERS : []) {
+    const entry = candidateParsed.policy.helpers[helper]
+    if (entry && entry.killSwitch !== true) {
+      throw new Error(
+        `${relPath} must keep ${helper} killed: the apps that read it have the slow Bun daemon. Give a fixed build a new helper name.`
+      )
+    }
+  }
+  if (!isStagedHelpers && !channel.startsWith('v2/')) {
     if (candidateParsed.policy.platforms?.['darwin-pre-14.6'] !== undefined) {
       throw new Error(`${relPath} is read by apps that reject the darwin-pre-14.6 platform`)
     }
@@ -59,7 +82,7 @@ export function validateBunAotPolicyChange({ channel, baseRaw, candidateRaw }) {
   if (baseRaw === null) {
     return candidateParsed.policy
   }
-  const baseParsed = parseBunAotRolloutPolicy(baseRaw)
+  const baseParsed = parse(baseRaw)
   if (!baseParsed.ok) {
     throw new Error(`Base ${relPath} is invalid: ${baseParsed.error}`)
   }
@@ -102,7 +125,7 @@ export function checkBunAotPolicyFiles(repoRoot, diffBase) {
       throw new Error(`Invalid diff base commit: ${diffBase}`)
     }
   }
-  for (const channel of BUN_AOT_POLICY_CHANNELS) {
+  for (const channel of [...BUN_AOT_POLICY_CHANNELS, ...BUN_AOT_STAGED_HELPER_CHANNELS]) {
     const relPath = `config/bun-aot-policy/${channel}.json`
     const fullPath = join(repoRoot, relPath)
     let stats = null

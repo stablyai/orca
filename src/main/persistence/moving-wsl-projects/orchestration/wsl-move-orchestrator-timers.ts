@@ -4,7 +4,11 @@
  */
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
-import { wslMoveOrchestratorTimerDelay } from './wsl-move-orchestrator-transitions'
+import {
+  WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS,
+  wslMoveIsWaiting,
+  wslMoveOrchestratorTimerDelay
+} from './wsl-move-orchestrator-transitions'
 import { WslMoveOrchestratorAwayWaits } from './wsl-move-orchestrator-away'
 import type { WslMoveOrchestratorStepEnd } from './wsl-move-orchestrator-step'
 
@@ -24,17 +28,33 @@ export class WslMoveOrchestratorTimers {
     this.cancelState(key)
     const delay = wslMoveOrchestratorTimerDelay(record, this.ports.now())
     if (delay !== null && !disposed) {
-      this.timers.set(
-        key,
-        this.ports.schedule(delay, () => {
-          this.timers.delete(key)
-          void this.fire(record.distro)
-        })
-      )
+      this.arm(key, record.distro, delay)
     }
   }
 
-  /** After a step: the away re-check, armed only when the step waited for the user to step away. */
+  /** Arms the waiting records left with no timer: one that fired while automatic moves were off. */
+  resume(records: ReadonlyMap<string, WslMoveOrchestratorRecord>, disposed: boolean): void {
+    for (const [key, record] of records) {
+      if (!this.timers.has(key)) {
+        this.scheduleFor(key, record, disposed)
+      }
+    }
+  }
+
+  private arm(key: string, distro: string, delay: number): void {
+    this.timers.set(
+      key,
+      this.ports.schedule(delay, () => {
+        this.timers.delete(key)
+        void this.fire(distro)
+      })
+    )
+  }
+
+  /**
+   * After a step: the away re-check, armed only when the step waited for the user to step away. A
+   * waiting move whose own timer ended in a step that learned nothing gets the longest one again.
+   */
   afterStep(
     key: string,
     record: WslMoveOrchestratorRecord,
@@ -42,6 +62,10 @@ export class WslMoveOrchestratorTimers {
     disposed: boolean
   ): void {
     this.away.afterStep(key, record, end, disposed)
+    const unwatched = !this.timers.has(key) && !this.away.waits(key)
+    if (wslMoveIsWaiting(record) && unwatched && !disposed) {
+      this.arm(key, record.distro, WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS.at(-1)!)
+    }
   }
 
   takeAwayRecheck(key: string): boolean {

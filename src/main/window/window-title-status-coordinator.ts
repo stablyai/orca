@@ -40,7 +40,7 @@ export const formatWindowTitleWithStatus = (
       : baseTitle
 
 export type WindowTitleStatusPorts = {
-  /** The window drawing a pane: its tab's, which in a split workspace may be a tab window (R4). */
+  /** The window drawing a pane: its tab's, which in a split workspace may be a tab window. */
   readonly ownerOf: (ws: WorkspaceIdentity, paneKey?: string) => string
   readonly listFullWindowKeys: () => readonly string[]
   readonly getBaseTitle: (windowKey: string) => string
@@ -87,7 +87,7 @@ export function shouldInvalidateWindowBaseTitles(
 
 /**
  * Tracks active non-idle agent panes and prefixes each full window's OS title with a status glyph
- * ("● acme-api — Orca" for needs-attention, "◌ acme-api — Orca" for working) routed by ownerOf (W25).
+ * ("● acme-api — Orca" for needs-attention, "◌ acme-api — Orca" for working) routed by ownerOf.
  * Base titles are cached per window so agent status transitions are O(1) with zero row scans.
  */
 export class WindowTitleStatusCoordinator {

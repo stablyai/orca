@@ -4,6 +4,7 @@ import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-
 import { isTaskListControlFrameMessage } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type { MobileNativeChatTurnSummary } from '../turn-state/mobile-native-chat-turn-summary'
+import type { MobileNativeChatEffectPlace } from '../projection/mobile-native-chat-turn-effects'
 import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 
 export type MobileNativeChatMessageProps = {
@@ -27,6 +28,10 @@ export type MobileNativeChatMessageProps = {
   turnSummary?: MobileNativeChatTurnSummary
   /** Drawn between the reply and its copy and ⋯: the turn's changes. */
   beforeActions?: React.ReactNode
+  /** What the turn changed on the side, said beside this reply's Copy. */
+  turnEffects?: readonly Chat.NativeChatMessage[]
+  /** The turn's reply says this row's change, or all but its questions. */
+  effectPlace?: MobileNativeChatEffectPlace
   /** The list's gap between the turn line and the rest of the row. */
   turnStatusGap?: number
   turnExpanded?: boolean

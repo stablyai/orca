@@ -24,7 +24,7 @@ import {
 
 export type WindowSessionOwnershipAdapter = {
   readonly ownerOf: WorkspaceOwnerLookup
-  /** Stage 2: a split workspace's view is written per group (§3.3). */
+  /** A split workspace's view is written per group. */
   readonly shareOf?: WorkspaceShareLookup
   readonly hasSecondaryClaims: () => boolean
   readonly updateWindowView: (windowKey: string, update: Partial<WindowOwnershipView>) => void

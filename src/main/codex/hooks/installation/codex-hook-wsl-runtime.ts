@@ -12,7 +12,6 @@ import {
   readHooksJsonWithRaw
 } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { upsertHookTrustEntries, type CodexTrustEntry } from '../../trust/toml/config-toml-trust'
-import '../../trust/identity/codex-trust-identity'
 import {
   CODEX_EVENTS,
   CODEX_EVENT_LABEL,
@@ -37,9 +36,10 @@ import type {
   CodexWslRuntimeHookInstallPlan,
   WslCanonicalPathSettlement
 } from './codex-wsl-hook-install-plan'
+import { isAddableHooksFile } from '../reconciliation/codex-real-home-hooks-json'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
-/** True when touching the distro's `\\wsl.localhost` files now would start it (E9); a user act passes. */
+/** True when touching the distro's `\\wsl.localhost` files now would start it; a user act passes. */
 export async function isWslHookDistroBlocked(distro: string): Promise<boolean> {
   return (await blockedWslDistroForPath('', distro)) !== null
 }
@@ -84,6 +84,12 @@ async function installManagedHooksIntoWslRuntimeExclusively(
     )
   }
 
+  if (!isAddableHooksFile(config)) {
+    console.warn(
+      `[codex-hook-service] ${plan.configPath} has fields Codex rejects, so Orca shows no Codex status in ${plan.wslDistro} until they are removed`
+    )
+  }
+
   const isManagedCommand = createManagedCommandMatcher('codex-hook.sh')
   const command = wrapReadablePosixHookCommand(plan.commandScriptPath)
   const nextHooks = { ...config.hooks }
@@ -118,9 +124,8 @@ async function installManagedHooksIntoWslRuntimeExclusively(
     })
   }
 
-  config.hooks = nextHooks
   writeManagedScript(plan.scriptPath, getManagedScript('posix'))
-  writeCodexHooksJson(plan.configPath, nextHooks)
+  writeCodexHooksJson(plan.configPath, nextHooks, { otherFields: config })
   try {
     const runtimeHomePath = pathWin32.dirname(plan.tomlPath)
     // Save the old ledger before re-grant replaces proof of stale canonical-path key ownership.
@@ -204,14 +209,14 @@ export function refreshWslRuntimeUserHooks(
       nextHooks[eventName] = cleaned
     }
   }
-  writeCodexHooksJson(plan.configPath, nextHooks)
-  removeWslRuntimeManagedHookTrustEntries(plan)
+  writeCodexHooksJson(plan.configPath, nextHooks, { otherFields: config })
   try {
-    // Mount roots may have changed; cleanup must include earlier source paths.
+    // Mount roots may have changed; clean earlier source paths while the ledger is still present.
     removeStaleWslRuntimeManagedHookTrustEntries(plan.tomlPath, [])
   } catch (error) {
     console.warn('[codex-hook-service] failed to clean stale WSL trust entries', error)
   }
+  removeWslRuntimeManagedHookTrustEntries(plan)
   return {
     agent: 'codex',
     state: 'not_installed',

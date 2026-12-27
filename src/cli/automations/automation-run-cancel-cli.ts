@@ -1,8 +1,9 @@
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
-import { formatAutomationRuns, type AutomationShowPayload } from './automation-format'
+import type { AutomationShowPayload } from './automation-format'
+import { formatAutomationRuns } from './automation-runs-format'
 
 export const AUTOMATION_RUN_CANCEL_HANDLERS: Record<string, CommandHandler> = {
   'automations cancel-run': async ({ flags, client, json }) => {

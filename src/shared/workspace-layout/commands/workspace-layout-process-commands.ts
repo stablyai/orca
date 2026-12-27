@@ -43,13 +43,21 @@ export function startPane(
     return refuse('pane_not_found')
   }
   const leaf = workspace.leaves?.[pane.leafId]
-  if (leaf?.ptyId && context.retiresBinding?.(command.paneKey, leaf.ptyId)) {
+  const held = command.automatic && context.holdsPaneStart?.(command.workspace, pane.tab.entityId)
+  if (!held && leaf?.ptyId && context.retiresBinding?.(command.paneKey, leaf.ptyId)) {
     return restartPane(model, { ...command, type: 'restartPane' })
   }
   // A running agent’s resume record does not make a live terminal asleep.
   const live = leaf?.ptyId && (context.isBindingLive?.(command.paneKey, leaf.ptyId) ?? true)
-  if (live || context.isStarting?.(pane.leafId)) {
+  if (
+    live ||
+    context.isStarting?.(pane.leafId) ||
+    (held && context.hasLiveStart?.(command.paneKey))
+  ) {
     return applied(model)
+  }
+  if (held) {
+    return applied(model, { exited: true }, { heldPaneStart: true })
   }
   // A settled start's exited terminal stays exited: a view's miss never runs its startup again.
   if (!hasResumeRecord(leaf) && context.isStartConsumed?.(command.paneKey, leaf?.ptyId) === true) {

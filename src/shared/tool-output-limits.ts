@@ -2,27 +2,36 @@
 // content still too long is cut with a marker that says so, never silently. Orca's own paging lines
 // go after the capped content, so they always survive.
 
-import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit, sliceFromCodeUnitStart } from './text/surrogate-safe-text-slice'
 
 export const TOOL_LIST_PAGE_SIZE = 20
 export const TOOL_OUTPUT_MAX_CHARS = 20_000
 /** A text page leaves room under the cap for Orca's lines and fences around it. */
 export const TOOL_TEXT_PAGE_CHARS = 16_000
-/** The most bytes one answer carries (a download, an attachment): base64 of this fits a paired
- *  server's 4 MiB reply with room to spare. */
+/** The most file bytes one unsplit answer carries: base64 of this fits a paired server's 4 MiB reply
+ *  with room to spare. */
 export const TOOL_DOWNLOAD_MAX_BYTES = 2_900_000
+/** The largest file saved to disk; the CLI reads it in parts. */
+export const FILE_DOWNLOAD_MAX_BYTES = 25_000_000
+/** One part of it, a multiple of 3 so the parts' base64 joins without padding between them. A larger
+ *  one takes the host too long to encrypt for a paired client in one go. */
+export const FILE_DOWNLOAD_PART_BYTES = 384 * 1024
+/** Covers the whole body, so the largest file fits a link of about 2 Mbit/s. */
+export const FILE_DOWNLOAD_TIMEOUT_MS = 120_000
 
-/** One page of a long text, and where the next one starts when there is more. */
+/** One page of a long text from the first whole character at `offset`, and where the next one starts
+ *  when there is more. */
 export function pageOfText(
   text: string,
-  offset = 0,
-  size = TOOL_TEXT_PAGE_CHARS
-): { text: string; total: number; nextOffset?: number } {
-  const start = Math.min(Math.max(0, offset), text.length)
-  const page = sliceAtCodeUnitLimit(text.slice(start), size)
-  const end = start + page.length
+  offset = 0
+): { text: string; from: number; total: number; nextOffset?: number } {
+  const rest = sliceFromCodeUnitStart(text, offset)
+  const from = text.length - rest.length
+  const page = sliceAtCodeUnitLimit(rest, TOOL_TEXT_PAGE_CHARS)
+  const end = from + page.length
   return {
     text: page,
+    from,
     total: text.length,
     ...(end < text.length ? { nextOffset: end } : {})
   }

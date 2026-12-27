@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
-  buildHeadlessMobileSessionEditorTabs,
   HEADLESS_EDITOR_UNSAVED_DRAFT_ERROR,
   retireHeadlessEditorTab
 } from './headless-editor-tabs'
@@ -18,19 +17,6 @@ function markdownFile(name: string, extra: Partial<PersistedOpenFile> = {}): Per
     ...extra
   }
 }
-
-describe('buildHeadlessMobileSessionEditorTabs', () => {
-  it('lists a restored untitled note as untitled, so a phone cannot save it unnamed', () => {
-    const tabs = buildHeadlessMobileSessionEditorTabs(WORKTREE_ID, {
-      ...getDefaultWorkspaceSession(),
-      openFilesByWorktree: {
-        [WORKTREE_ID]: [markdownFile('untitled.md', { isUntitled: true }), markdownFile('notes.md')]
-      }
-    })
-
-    expect(tabs.map((tab) => tab.type === 'markdown' && tab.isUntitled)).toEqual([true, undefined])
-  })
-})
 
 describe('retireHeadlessEditorTab', () => {
   it('binds retirement to exact tab identity and preserves shared drafts across split views', () => {

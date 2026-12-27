@@ -4,13 +4,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Label } from '@/components/ui/label'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import type { ProjectUpdateArgs } from '../../../../shared/project/project-types'
-import type { WslDriveProjectPreview } from '../../../../shared/wsl-move/wsl-drive-project-types'
 import { SettingsRow } from '../settings/form-controls/SettingsFormControls'
+import { checkWslDriveProject, type WslDriveProjectCheck } from './wsl-drive-project-check'
+import { WslDriveLineEndingsChoice } from './WslDriveLineEndingsChoice'
 import { WslDriveProjectBlockers } from './WslDriveProjectBlockers'
+import { WslDriveWorktreeMoveCard } from './WslDriveWorktreeMoveCard'
 import { WslDriveConvertedWorktreeLinks } from './WslDriveConvertedWorktreeLinks'
 import {
   reportWslWorktreeRepair,
@@ -22,8 +22,7 @@ import { appStoreActions } from '@/store/actions'
 type Step =
   | { kind: 'idle' }
   | { kind: 'checking' }
-  | { kind: 'review'; preview: WslDriveProjectPreview }
-  | { kind: 'converting'; preview: WslDriveProjectPreview }
+  | { kind: 'review' | 'checking-again' | 'converting'; found: WslDriveProjectCheck }
 
 /**
  * Git row of a WSL-runtime project on a Windows drive: WSL Git there is ~300x slower and misses
@@ -34,20 +33,25 @@ export function WslDriveProjectGitRow({
   repoIds,
   repoPath,
   resolution,
+  runsWindowsGit,
   acceptsNewWork,
-  updateProject
+  updateProject,
+  onMoveResultCleared
 }: {
   projectId: string
   /** The project's repos, for leaving the pre-rollout Git split. */
   repoIds: readonly string[]
   repoPath: string
   resolution: ProjectExecutionRuntimeResolution
+  /** The saved preference runs Orca's Git on Windows, even while `resolution` needs its distro back. */
+  runsWindowsGit: boolean
   /** False in serve-only, after a live block or with the setting off: no new conversion. */
   acceptsNewWork: boolean
   updateProject: (
     projectId: string,
     updates: ProjectUpdateArgs['updates']
   ) => void | Promise<unknown>
+  onMoveResultCleared: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [step, setStep] = useState<Step>({ kind: 'idle' })
@@ -63,7 +67,12 @@ export function WslDriveProjectGitRow({
     void updateSettings({ wslDriveLegacyGitRepoIds: ids.filter((id) => !repoIds.includes(id)) })
   }
   if (!isWslDriveProject(resolution, repoPath)) {
-    return null
+    // Its distro is missing, but links on the Windows drive are still repairable without it.
+    return resolution.status === 'repair-required' &&
+      runsWindowsGit &&
+      isWindowsDrivePath(repoPath) ? (
+      <WslDriveConvertedWorktreeLinks key={projectId} projectId={projectId} />
+    ) : null
   }
   if (resolution.runtime.git === 'windows-host') {
     return (
@@ -77,7 +86,7 @@ export function WslDriveProjectGitRow({
           )}
           control={null}
         />
-        <WslDriveConvertedWorktreeLinks projectId={projectId} />
+        <WslDriveConvertedWorktreeLinks key={projectId} projectId={projectId} />
       </div>
     )
   }
@@ -85,21 +94,23 @@ export function WslDriveProjectGitRow({
   if (!acceptsNewWork) {
     return null
   }
-  const check = async (): Promise<void> => {
-    setStep({ kind: 'checking' })
+  const check = async ({ startDistro } = { startDistro: false }): Promise<void> => {
+    const shown = 'found' in step ? step.found : null
+    setStep(shown ? { kind: 'checking-again', found: shown } : { kind: 'checking' })
     try {
-      setStep({ kind: 'review', preview: await window.api.wslDriveProject.preview(projectId) })
+      setStep({ kind: 'review', found: await checkWslDriveProject(projectId, startDistro) })
     } catch {
-      setStep({ kind: 'idle' })
+      setStep(shown ? { kind: 'review', found: shown } : { kind: 'idle' })
       toast.error(t('wslDriveProject.checkFailed', 'Orca could not check this project.'))
     }
   }
-  const convert = async (preview: WslDriveProjectPreview): Promise<void> => {
-    setStep({ kind: 'converting', preview })
+  const convert = async (found: WslDriveProjectCheck): Promise<void> => {
+    setStep({ kind: 'converting', found })
     try {
       const result = await window.api.wslDriveProject.convert({ projectId, alignLineEndings })
       if (!result.ok) {
-        setStep({ kind: 'review', preview: { ...preview, blockers: result.blockers } })
+        // Checked again, as workspaces in the distro have a card of their own.
+        setStep({ kind: 'review', found: await checkWslDriveProject(projectId, false) })
         return
       }
       await updateProject(projectId, { localWindowsRuntimePreference: result.preference })
@@ -108,7 +119,7 @@ export function WslDriveProjectGitRow({
       }
       setStep({ kind: 'idle' })
     } catch {
-      setStep({ kind: 'review', preview })
+      setStep({ kind: 'review', found })
       toast.error(t('wslDriveProject.convertFailed', 'Orca could not switch Git.'))
     }
   }
@@ -123,10 +134,12 @@ export function WslDriveProjectGitRow({
       reportWslWorktreeRepairThrew(t)
     }
   }
-  const preview = step.kind === 'review' || step.kind === 'converting' ? step.preview : null
-  const offersLineEndings = preview?.repos.some(
-    (repo) => repo.windowsAutocrlf === 'true' && repo.localAutocrlf === null
-  )
+  const found = 'found' in step ? step.found : null
+  const preview = found?.preview ?? null
+  const offersLineEndings =
+    preview?.repos.some(
+      (repo) => repo.windowsAutocrlf === 'true' && repo.localAutocrlf === null
+    ) === true
   return (
     <div className="space-y-2">
       <SettingsRow
@@ -166,8 +179,19 @@ export function WslDriveProjectGitRow({
           )
         }
       />
-      {preview && preview.blockers.length > 0 ? (
-        <WslDriveProjectBlockers blockers={preview.blockers} onRepair={repairWorktrees} />
+      {found && found.otherBlockers.length > 0 ? (
+        <WslDriveProjectBlockers blockers={found.otherBlockers} onRepair={repairWorktrees} />
+      ) : null}
+      {found?.worktreeMoves ? (
+        <WslDriveWorktreeMoveCard
+          projectId={projectId}
+          plan={found.worktreeMoves}
+          isChecking={step.kind !== 'review'}
+          hasOtherBlockers={found.otherBlockers.length > 0}
+          offersLineEndings={offersLineEndings}
+          onCheck={check}
+          onResultCleared={onMoveResultCleared}
+        />
       ) : null}
       {preview && preview.blockers.length === 0 ? (
         <div className="space-y-2">
@@ -178,33 +202,25 @@ export function WslDriveProjectGitRow({
             )}
           </p>
           {offersLineEndings ? (
-            <div className="flex items-start gap-2">
-              <Checkbox
-                id={`wsl-drive-line-endings-${projectId}`}
-                checked={alignLineEndings}
-                onCheckedChange={(checked) => setAlignLineEndings(checked === true)}
-              />
-              <Label htmlFor={`wsl-drive-line-endings-${projectId}`}>
-                {t(
-                  'wslDriveProject.lineEndings',
-                  'Also set core.autocrlf in this repo, so git in WSL terminals stops showing every file as changed.'
-                )}
-              </Label>
-            </div>
+            <WslDriveLineEndingsChoice
+              id={`wsl-drive-line-endings-${projectId}`}
+              checked={alignLineEndings}
+              onChange={setAlignLineEndings}
+            />
           ) : null}
         </div>
       ) : null}
-      {preview ? (
+      {found ? (
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={() => setStep({ kind: 'idle' })}>
             {t('wslDriveProject.cancel', 'Cancel')}
           </Button>
-          {preview.blockers.length === 0 ? (
+          {found.preview.blockers.length === 0 ? (
             <Button
               type="button"
               size="sm"
-              disabled={step.kind === 'converting'}
-              onClick={() => void convert(preview)}
+              disabled={step.kind !== 'review'}
+              onClick={() => void convert(found)}
             >
               {t('wslDriveProject.confirm', 'Use Git for Windows')}
             </Button>
@@ -224,6 +240,10 @@ export function isWslDriveProject(
   return (
     resolution.status === 'resolved' &&
     resolution.runtime.kind === 'wsl' &&
-    /^[A-Za-z]:[\\/]/.test(repoPath)
+    isWindowsDrivePath(repoPath)
   )
+}
+
+function isWindowsDrivePath(path: string): boolean {
+  return /^[A-Za-z]:[\\/]/.test(path)
 }
