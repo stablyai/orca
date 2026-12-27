@@ -14,7 +14,13 @@ export const WSL_HOST_ADD_REFUSAL_COPY = {
   notRegistered:
     '{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.',
   sshManaged:
-    '{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.'
+    '{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.',
+  nodeDownload:
+    'Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, or set a Node.js download mirror.',
+  nodeDownloadMirrorTried:
+    'Orca couldn’t download Node.js for the {{distro}} host, including from your Node.js download mirror. Check your network or proxy, and the mirror setting.',
+  nodeDownloadNoMirror:
+    'Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, then try again.'
 } as const
 
 export type WslHostAddRefusalCode = keyof typeof WSL_HOST_ADD_REFUSAL_COPY

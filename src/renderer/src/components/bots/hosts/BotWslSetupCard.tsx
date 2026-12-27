@@ -7,6 +7,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { botWslSetupStepStates, type BotWslSetupStage } from './bot-wsl-setup-steps'
+import { WslHostSetupFailureButtons } from '@/components/wsl-move/WslHostSetupFailureButtons'
 import type { BotWslSetupState } from './use-bot-wsl-setup'
 
 function stepLabel(step: BotWslSetupStage, t: Translate): string {
@@ -114,6 +115,7 @@ function FailedBody({
           <Button type="button" size="xs" variant="outline" onClick={onRetry}>
             {t('bots.new.wslSetup.retry', 'Retry')}
           </Button>
+          <WslHostSetupFailureButtons refusal={state} only="mirror" />
           <Button type="button" size="xs" variant="ghost" onClick={onChooseAnother}>
             {t('bots.new.wslSetup.chooseAnother', 'Choose another computer')}
           </Button>

@@ -64,6 +64,30 @@ export const WSL_HOST_ADD_REFUSAL_TRANSLATIONS: Record<
           command: WSL_LIST_DISTROS_COMMAND
         })
   },
+  nodeDownload: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.nodeDownload', ADD.nodeDownload, { distro })
+  },
+  nodeDownloadMirrorTried: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.addErrors.nodeDownloadMirrorTried',
+          ADD.nodeDownloadMirrorTried,
+          { distro }
+        )
+  },
+  nodeDownloadNoMirror: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.nodeDownloadNoMirror', ADD.nodeDownloadNoMirror, {
+          distro
+        })
+  },
   sshManaged: ({ text }) => {
     const distro = text('distro')
     const server = text('server')

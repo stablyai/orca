@@ -14,6 +14,7 @@ import {
   subscribeWslDistroHostRuns
 } from '@/runtime/hosts/wsl/wsl-host-offer-actions'
 import { addWslHostDistro } from '@/runtime/hosts/wsl/add-wsl-host-distro'
+import { wslHostSetupFailureToastOptions } from '@/runtime/hosts/wsl/wsl-host-setup-failure-actions'
 import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import { openWslMoveDialogFor } from '@/components/wsl-move/wsl-move-entry'
 import {
@@ -166,7 +167,7 @@ async function setUpWslHostForChat(distro: string): Promise<boolean> {
       addWslHost: addWslHostDistro
     })
     if (refusal) {
-      toast.error(wslHostAddRefusalMessage(refusal))
+      toast.error(wslHostAddRefusalMessage(refusal), wslHostSetupFailureToastOptions(refusal))
       return false
     }
     return true

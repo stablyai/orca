@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { addOnThisComputerLabel } from '@/lib/workspace/creation/wsl-host-windows-drive-refusal-toast'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import { addWslHostDistro } from '@/runtime/hosts/wsl/add-wsl-host-distro'
 import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
@@ -15,6 +16,8 @@ import {
   type WslHostOffer
 } from '@/runtime/hosts/wsl/wsl-host-offer-actions'
 import { moveWslHostOfferProject } from '../../../wsl-move/wsl-host-offer-move'
+import { WslHostSetupFailureButtons } from '../../../wsl-move/WslHostSetupFailureButtons'
+import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
@@ -35,11 +38,13 @@ export function AddRepoWslHostOffer({
   const t = useTranslate()
   const [busy, setBusy] = useState<'accept' | 'decline' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [failure, setFailure] = useState<Extract<WslHostAddResult, { ok: false }> | null>(null)
   const { distro } = offer
 
   const accept = async (): Promise<void> => {
     setBusy('accept')
     setError(null)
+    setFailure(null)
     await runWithFinally(
       async () => {
         try {
@@ -61,6 +66,7 @@ export function AddRepoWslHostOffer({
               })
           if (refusal) {
             setError(wslHostAddRefusalMessage(refusal))
+            setFailure(refusal)
           } else {
             await addOnNewHost?.()
           }
@@ -115,6 +121,12 @@ export function AddRepoWslHostOffer({
         <p role="alert" className="text-2xs text-destructive wrap-anywhere">
           {error}
         </p>
+      ) : null}
+      {failure ? (
+        <WslHostSetupFailureButtons
+          refusal={failure}
+          onLeave={() => appStoreActions.closeModal()}
+        />
       ) : null}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={() => void accept()} disabled={busy !== null}>
