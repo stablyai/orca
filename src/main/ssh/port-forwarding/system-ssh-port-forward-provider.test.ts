@@ -42,8 +42,12 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
   afterEach(() => rmSync(folder, { recursive: true, force: true }))
 
   const connection = () => {
-    const stub: Pick<SshConnection, 'getTarget' | 'getSystemSshBuildArgsOptions'> = {
+    const stub: Pick<
+      SshConnection,
+      'getTarget' | 'getSystemSshBuildArgsOptions' | 'sharedLoginSocketPath'
+    > = {
       getTarget: () => ({ id: 'host', label: 'host', host: 'host', port: 22, username: 'dev' }),
+      sharedLoginSocketPath: () => null,
       getSystemSshBuildArgsOptions: () => ({
         sshPath,
         resolvedConfig: {

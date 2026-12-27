@@ -3,10 +3,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import { isAuthError } from '../connection/reconnect/ssh-reconnect-error-classification'
 import type { SshConnection } from '../connection/ssh-connection'
 import { controlSocketExists } from '../system-transport/ssh-control-socket'
-import {
-  getOrcaControlSocketPath,
-  type SystemSshBuildArgsOptions
-} from '../system-transport/system-ssh-args'
+import type { SystemSshBuildArgsOptions } from '../system-transport/system-ssh-args'
 import {
   startSystemSshPortForwardProcess,
   systemSshForwardError
@@ -210,17 +207,16 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
 
 /** Whether commands may ride a live login, judged without starting ssh. */
 async function mayShareLogin(conn: SshConnection): Promise<boolean> {
-  const target = conn.getTarget()
-  const options = conn.getSystemSshBuildArgsOptions()
-  const ownSocket = getOrcaControlSocketPath(target, options)
-  if (ownSocket) {
-    return controlSocketExists(ownSocket)
+  const userSocket = conn.getSystemSshBuildArgsOptions().resolvedConfig?.controlPath
+  const socket = conn.sharedLoginSocketPath()
+  if (socket !== null && socket !== userSocket) {
+    return controlSocketExists(socket)
   }
   // Only ssh can tell which socket the user's own ControlPath names here, so a refusal asks it.
   return (
     process.platform !== 'win32' &&
-    target.systemSshConnectionReuse !== false &&
-    Boolean(options.resolvedConfig?.controlPath)
+    conn.getTarget().systemSshConnectionReuse !== false &&
+    Boolean(userSocket)
   )
 }
 
