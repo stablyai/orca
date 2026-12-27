@@ -3,21 +3,26 @@ export const BLANK_LINE = /^[ \t\r]*$/
 const HTML_BLOCK_START =
   /^ {0,3}<((?:pre|script|style|textarea)(?=[\s>]|$)|\?|!\[CDATA\[|![a-z]|\/?[a-z])/i
 
-/** Reads lines in order and answers whether each is part of a raw HTML block. */
-export function createHtmlBlockTracker(
-  keepOuterBlockUntilBlank = true
-): (rawLine: string, canOpen: boolean) => boolean {
+/** Plain-text summaries track comments separately and keep the block around an inner tag. */
+export function createHtmlBlockTracker(mode: 'markdown' | 'plain' = 'plain') {
   let end: RegExp | undefined
-  return (rawLine, canOpen) => {
-    if (canOpen && (!end || end === BLANK_LINE)) {
-      end = findHtmlBlockEnd(rawLine) ?? end
+  return {
+    get insideBlock() {
+      return end !== undefined
+    },
+    consume(rawLine: string, canOpen: boolean): boolean {
+      if (canOpen && (!end || (mode === 'plain' && end === BLANK_LINE))) {
+        end =
+          mode === 'markdown' && /^ {0,3}<!--/.test(rawLine)
+            ? /-->/
+            : (findHtmlBlockEnd(rawLine) ?? end)
+      }
+      const isHtmlBlock = end !== undefined
+      if (end?.test(rawLine)) {
+        end = mode === 'plain' && end !== BLANK_LINE ? BLANK_LINE : undefined
+      }
+      return isHtmlBlock
     }
-    const isHtmlBlock = end !== undefined
-    if (end?.test(rawLine)) {
-      // Another tag may still be open around the closed one, up to the next blank line.
-      end = keepOuterBlockUntilBlank && end !== BLANK_LINE ? BLANK_LINE : undefined
-    }
-    return isHtmlBlock
   }
 }
 

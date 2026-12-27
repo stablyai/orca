@@ -79,10 +79,26 @@ function indexLastBacktickRuns(line: string, from: number): Map<number, number> 
 }
 
 /** Whether `limit` sits inside a CommonMark inline code span on `line`. */
-function insideInlineCode(line: string, limit: number, streamingLine: boolean): boolean {
+function insideInlineCode(
+  line: string,
+  limit: number,
+  streamingLine: boolean,
+  message?: string
+): boolean {
   let pos = line.indexOf('`')
   if (pos === -1 || pos >= limit) {
     return false
+  }
+  // The first tick may close a previous line before a new literal opens.
+  if (streamingLine && message) {
+    const start = message.lastIndexOf('\n') + 1
+    const prior = start ? message.lastIndexOf('`', start - 1) : -1
+    if (prior !== -1 && prior > message.lastIndexOf('\n\n')) {
+      const block = lastMarkdownInlineBlockStart(message)
+      if (block <= prior) {
+        return insideInlineCode(message.slice(block), start - block + limit, true)
+      }
+    }
   }
   let lastByRun: Map<number, number> | undefined
   while (pos !== -1 && pos < limit) {
@@ -301,6 +317,7 @@ function hasLocalMarkerBoundary(line: string, lastNeedle: number, maxAfterNeedle
 export function trailingInlineMarkerCut(
   line: string,
   options: {
+    message: string
     marker: string
     streamingLine: boolean
     matchesMarker: (text: string) => boolean
@@ -335,7 +352,7 @@ export function trailingInlineMarkerCut(
         spacedToken[lead] === marker[0] &&
         matchesMarker(spacedToken) &&
         !closesEarlierEmphasis(line, tokenStart, spacedToken.slice(lead + marker.length)) &&
-        !insideInlineCode(line, wsStart, streamingLine) &&
+        !insideInlineCode(line, wsStart, streamingLine, options.message) &&
         !isCodeLine?.()
       ) {
         return wsStart + 1
@@ -361,7 +378,7 @@ export function trailingInlineMarkerCut(
     return matchesMarker(token) &&
       isBalancedInlineMarker(token, marker, streamingLine) &&
       hasGluedSentencePrefix(line, tokenStart, punctIndex, marker) &&
-      !insideInlineCode(line, punctIndex, streamingLine) &&
+      !insideInlineCode(line, punctIndex, streamingLine, options.message) &&
       !isCodeLine?.()
       ? punctIndex + 1
       : -1

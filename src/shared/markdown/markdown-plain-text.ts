@@ -83,7 +83,7 @@ function collectBlockLines(markdown: string): BlockLine[] {
   let fenceQuoteDepth = 0
   let inHtmlComment = false
   let commentQuoteDepth = 0
-  const isInHtmlBlock = createHtmlBlockTracker()
+  const html = createHtmlBlockTracker()
   let isIndentedCode: ReturnType<typeof createMarkdownIndentedCodeCursor> | undefined
   let nextLineStart = 0
   for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex += 1) {
@@ -113,7 +113,7 @@ function collectBlockLines(markdown: string): BlockLine[] {
       inHtmlComment = false
     }
     // Indented lines inside a raw HTML block are not code.
-    const isHtmlBlock = isInHtmlBlock(rawLines[lineIndex], !fence.insideFence && !inHtmlComment)
+    const isHtmlBlock = html.consume(rawLines[lineIndex], !fence.insideFence && !inHtmlComment)
     if (inHtmlComment) {
       const close = line.indexOf('-->')
       if (close === -1) {

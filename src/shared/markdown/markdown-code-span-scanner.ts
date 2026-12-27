@@ -43,6 +43,19 @@ export const PARAGRAPH_OR_TABLE_BREAK = new RegExp(
   'i'
 )
 
+export function interruptsParagraph(content: string): boolean {
+  return (
+    PARAGRAPH_OR_TABLE_BREAK.test(content) ||
+    content.startsWith('>') ||
+    content.startsWith('```') ||
+    content.startsWith('~~~')
+  )
+}
+
+export function opensHtmlBlock(line: string): boolean {
+  return line.trimStart().startsWith('<') && PARAGRAPH_OR_TABLE_BREAK.test(line)
+}
+
 // marked recognizes a GFM delimiter row before validating cell counts and ends the preceding paragraph.
 const TABLE_DELIMITER_ROW = /^(?=[^\n]*[:|]) {0,3}(?:\| *)?:?-+:? *(?:\| *:?-+:? *)*(?:\| *)?$/
 
@@ -87,6 +100,31 @@ function endsTableRows(line: string): boolean {
 function leadingWhitespace(line: string): string {
   return LEADING_WHITESPACE.exec(line)?.[0] ?? ''
 }
+
+const LIST_ITEM_PREFIX = /^([ \t]*(?:[-*+]|\d{1,9}[.)]))[ \t]+/
+const THEMATIC_BREAK = /^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/
+
+export function listItemPrefix(line: string) {
+  const match = LIST_ITEM_PREFIX.exec(line)
+  if (!match || THEMATIC_BREAK.test(line.trimStart())) {
+    return undefined
+  }
+  const indent = columnWidth(match[0])
+  const markerEnd = columnWidth(match[1])
+  // Five or more columns of padding mean one space followed by indented code.
+  const column = indent - markerEnd > 4 ? markerEnd + 1 : indent
+  return { length: match[0].length, column, indent }
+}
+
+function columnWidth(prefix: string): number {
+  let col = 0
+  for (let i = 0; i < prefix.length; i += 1) {
+    col += prefix.charCodeAt(i) === 9 ? 4 - (col % 4) : 1
+  }
+  return col
+}
+
+export const indentWidth = (line: string): number => columnWidth(leadingWhitespace(line))
 
 function countTableCells(line: string): number {
   const trimmed = line.trim()
@@ -140,37 +178,80 @@ function inlineBlockReader(indexRuns: boolean) {
         : splitBlockquotePrefix(line)
     }
   }
-  const inHtml = createHtmlBlockTracker(false)
+  const html = createHtmlBlockTracker('markdown')
+  const items: { depth: number; column: number }[] = []
   let depth = 0
-  let listFence = false
-  return (line: string, inList: boolean) => {
-    const quote = splitBlockquotePrefix(line)
+  return (line: string, afterBoundary: boolean) => {
+    let quote = splitBlockquotePrefix(line)
+    const { rest } = quote
+    if (html.insideBlock) {
+      html.consume(rest, false)
+      return null
+    }
+    // A blank line ends the paragraph, not the item's indentation.
+    const previous = items.at(-1)
+    const indent = indentWidth(previous && quote.depth > previous.depth ? line : rest)
+    const content = previous && rest.trimStart()
+    const canDedent =
+      content &&
+      (afterBoundary ||
+        fence.insideFence ||
+        LEAF_BLOCK_START.test(content) ||
+        interruptsParagraph(content))
+    let parent = previous
+    while (parent && (quote.depth < parent.depth || (canDedent && indent < parent.column))) {
+      items.pop()
+      parent = items.at(-1)
+    }
+    const endsItem = parent !== previous
+    const column = parent?.column ?? 0
+    if (column && indent < column + 4) {
+      const nested = splitBlockquotePrefix(rest.trimStart())
+      quote = { depth: quote.depth + nested.depth, rest: nested.rest }
+    }
     if (fence.insideFence) {
-      if (quote.depth >= depth) {
+      if (!endsItem && quote.depth >= depth) {
         if (quote.depth === depth) {
-          fence.consume(listFence ? quote.rest.trimStart() : quote.rest)
+          fence.consume(quote.rest)
         }
         return null
       }
       fence = createMarkdownFenceTracker()
     }
-    const { rest } = quote
-    const item = /^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+/.exec(rest)
-    const inner = item ? splitBlockquotePrefix(rest.slice(item[0].length)) : quote
-    listFence = Boolean(item) || inList
+    // Only 1 can open an ordered list in the middle of a paragraph.
+    const startsBlock = afterBoundary || endsItem || quote.depth !== depth
+    const opensLeafBlock = (startsBlock ? LEAF_BLOCK_START : PARAGRAPH_OR_TABLE_BREAK).test(
+      quote.rest
+    )
+    const item = opensLeafBlock ? listItemPrefix(rest) : undefined
+    if (item) {
+      items.push({ depth: quote.depth, column: item.column })
+    }
+    const inner = item ? splitBlockquotePrefix(rest.slice(item.length)) : quote
     depth = item ? quote.depth + inner.depth : quote.depth
-    const text = inList ? inner.rest.trimStart() : inner.rest
+    const text = inner.rest
     const boundary =
-      inHtml(text, text.trimStart().startsWith('<') && PARAGRAPH_OR_TABLE_BREAK.test(text)) ||
+      html.consume(text, opensHtmlBlock(text)) ||
       BLANK_LINE.test(text) ||
+      (afterBoundary && INDENTED_CODE.test(quote.rest)) ||
       HEADING_OR_BREAK_LINE.test(text) ||
       fence.consume(text)
-    return boundary ? null : quote
+    return boundary ? null : { depth, rest: quote.rest, opensLeafBlock }
   }
 }
 
+// Only containers can carry context across a blank line in the preceding prose.
+export function markdownScanStart(content: string, before: number): number {
+  const container = content.search(/^ {0,3}(?:[<>+*-]|\d{1,9}[.)]|`{3}|~{3})/m)
+  const limit = container === -1 ? before : Math.min(before, container)
+  const blank = content.includes('\r\n') ? '\n\r\n' : '\n\n'
+  const start = content.lastIndexOf(blank, limit - blank.length)
+  return start === -1 || limit < blank.length ? 0 : start + blank.length
+}
+
 export function lastMarkdownInlineBlockStart(content: string): number {
-  return scanInlineBlocks(content)
+  const start = markdownScanStart(content, content.length)
+  return start + scanInlineBlocks(content.slice(start))
 }
 
 function scanInlineBlocks(
@@ -189,7 +270,10 @@ function scanInlineBlocks(
 
   forEachMarkdownLine(content, (lineStart, lineEnd, nextLineStart) => {
     const line = content.slice(lineStart, lineEnd)
-    const quote = readLine(line, leafBlockSinceBlank)
+    const quote: { depth: number; rest: string; opensLeafBlock?: boolean } | null = readLine(
+      line,
+      previousWasBoundary
+    )
     const isBoundary = quote === null
     if (isBoundary) {
       insideTable = false
@@ -199,7 +283,8 @@ function scanInlineBlocks(
     const delimiter =
       quote !== null && !isDelimiterRow ? findTableDelimiterAhead(content, nextLineStart) : null
     const isTableHeader = delimiter !== null
-    const opensLeafBlock = quote !== null && LEAF_BLOCK_START.test(quote.rest)
+    const opensLeafBlock =
+      quote !== null && (quote.opensLeafBlock ?? LEAF_BLOCK_START.test(quote.rest))
     if (
       insideTableCells &&
       (quote === null ||
@@ -235,7 +320,7 @@ function scanInlineBlocks(
     const startsLeafBlock =
       quote !== null && (endsWithLine || quote.depth > previousQuoteDepth || opensLeafBlock)
     if (isBoundary || previousWasBoundary || startsLeafBlock) {
-      lastBlockStart = lineStart
+      lastBlockStart = !visitRun && quote ? lineEnd - quote.rest.length : lineStart
     }
     previousWasBoundary = isBoundary || endsWithLine
     previousQuoteDepth = quoteDepth
