@@ -160,6 +160,11 @@ export const KNOWN_RATE_LIMIT_ERRORS_A: RateLimitKnownError[] = [
     fallback: 'CodeBuddy usage response was not valid JSON'
   },
   {
+    test: 'CodeBuddy did not report enterprise usage fields',
+    key: 'auto.lib.rateLimits.errors.codebuddyEnterpriseFieldsMissing',
+    fallback: 'CodeBuddy did not report enterprise usage fields'
+  },
+  {
     test: /^CodeBuddy usage request failed \(HTTP (\d+)\)$/i,
     key: 'auto.lib.rateLimits.errors.codebuddyUsageFailedHttp',
     fallback: 'CodeBuddy usage request failed (HTTP {{status}})',

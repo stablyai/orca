@@ -5106,6 +5106,7 @@
           "codebuddySiteUnknown": "Нераспознанный сайт CodeBuddy — использование не запрашивалось",
           "codebuddyNoUsageData": "CodeBuddy не вернул данные об использовании",
           "codebuddyUsageInvalidJson": "Ответ использования CodeBuddy не является корректным JSON",
+          "codebuddyEnterpriseFieldsMissing": "CodeBuddy не сообщил поля корпоративного использования",
           "codebuddyUsageFailedHttp": "Запрос использования CodeBuddy не выполнен (HTTP {{status}})",
           "copilotCachedGhSignedOut": "Показаны кэшированные данные использования Copilot CLI. Выполните `gh auth login`, чтобы обновить.",
           "copilotCachedGhMissing": "Показаны кэшированные данные использования Copilot CLI. Установите GitHub CLI и войдите в аккаунт, чтобы обновить.",

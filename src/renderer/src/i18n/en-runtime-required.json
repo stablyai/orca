@@ -1463,6 +1463,7 @@
           "codebuddySiteUnknown": "Unrecognized CodeBuddy site — usage was not queried",
           "codebuddyUsageFailedHttp": "CodeBuddy usage request failed (HTTP {{status}})",
           "codebuddyUsageInvalidJson": "CodeBuddy usage response was not valid JSON",
+          "codebuddyEnterpriseFieldsMissing": "CodeBuddy did not report enterprise usage fields",
           "codexCliCannotRun": "Codex CLI found but could not run — Node.js may not be in your PATH",
           "codexCliNotFound": "Codex CLI not found",
           "codexHomeUnavailable": "Codex home unavailable",

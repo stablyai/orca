@@ -4812,6 +4812,7 @@
           "codebuddySiteUnknown": "Tanınmayan CodeBuddy sitesi — kullanım sorgulanmadı",
           "codebuddyNoUsageData": "CodeBuddy kullanım verisi döndürmedi",
           "codebuddyUsageInvalidJson": "CodeBuddy kullanım yanıtı geçerli bir JSON değil",
+          "codebuddyEnterpriseFieldsMissing": "CodeBuddy kurumsal kullanım alanlarını bildirmedi",
           "codebuddyUsageFailedHttp": "CodeBuddy kullanım isteği başarısız oldu (HTTP {{status}})"
         }
       },

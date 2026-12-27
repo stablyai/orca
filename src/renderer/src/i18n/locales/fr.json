@@ -4406,6 +4406,7 @@
           "codebuddySiteUnknown": "Site CodeBuddy non reconnu — utilisation non consultée",
           "codebuddyNoUsageData": "CodeBuddy n'a renvoyé aucune donnée d'utilisation",
           "codebuddyUsageInvalidJson": "La réponse d'utilisation CodeBuddy n'est pas un JSON valide",
+          "codebuddyEnterpriseFieldsMissing": "CodeBuddy n'a signalé aucun champ d'utilisation entreprise",
           "codebuddyUsageFailedHttp": "Échec de la requête d'utilisation CodeBuddy (HTTP {{status}})"
         }
       },

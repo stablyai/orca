@@ -4849,6 +4849,7 @@
           "codebuddySiteUnknown": "無法識別的 CodeBuddy 站點 — 未查詢用量",
           "codebuddyNoUsageData": "CodeBuddy 未回傳用量資料",
           "codebuddyUsageInvalidJson": "CodeBuddy 用量回應不是有效的 JSON",
+          "codebuddyEnterpriseFieldsMissing": "CodeBuddy 未回傳企業用量欄位",
           "codebuddyUsageFailedHttp": "CodeBuddy 用量請求失敗 (HTTP {{status}})"
         }
       },

@@ -3798,6 +3798,7 @@
           "codebuddySiteUnknown": "Sitio de CodeBuddy no reconocido: no se consultó el uso",
           "codebuddyNoUsageData": "CodeBuddy no devolvió datos de uso",
           "codebuddyUsageInvalidJson": "La respuesta de uso de CodeBuddy no es un JSON válido",
+          "codebuddyEnterpriseFieldsMissing": "CodeBuddy no informó los campos de uso empresarial",
           "codebuddyUsageFailedHttp": "Falló la solicitud de uso de CodeBuddy (HTTP {{status}})"
         }
       },

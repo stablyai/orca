@@ -3709,6 +3709,7 @@
           "codebuddySiteUnknown": "認識できない CodeBuddy サイトです — 使用量を取得しませんでした",
           "codebuddyNoUsageData": "CodeBuddy は使用量データを返しませんでした",
           "codebuddyUsageInvalidJson": "CodeBuddy の使用量レスポンスが有効な JSON ではありません",
+          "codebuddyEnterpriseFieldsMissing": "CodeBuddy はエンタープライズ使用量フィールドを返しませんでした",
           "codebuddyUsageFailedHttp": "CodeBuddy の使用量リクエストに失敗しました（HTTP {{status}}）"
         }
       },

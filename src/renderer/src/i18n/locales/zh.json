@@ -3667,6 +3667,7 @@
           "codebuddySiteUnknown": "无法识别的 CodeBuddy 站点 — 未查询用量",
           "codebuddyNoUsageData": "CodeBuddy 未返回用量数据",
           "codebuddyUsageInvalidJson": "CodeBuddy 用量响应不是有效的 JSON",
+          "codebuddyEnterpriseFieldsMissing": "CodeBuddy 未返回企业用量字段",
           "codebuddyUsageFailedHttp": "CodeBuddy 用量请求失败 (HTTP {{status}})"
         }
       },

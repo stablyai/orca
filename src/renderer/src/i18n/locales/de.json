@@ -4835,6 +4835,7 @@
           "codebuddySiteUnknown": "Unbekannte CodeBuddy-Site — Nutzung nicht abgefragt",
           "codebuddyNoUsageData": "CodeBuddy hat keine Nutzungsdaten zurückgegeben",
           "codebuddyUsageInvalidJson": "Die CodeBuddy-Nutzungsantwort war kein gültiges JSON",
+          "codebuddyEnterpriseFieldsMissing": "CodeBuddy hat keine Enterprise-Nutzungsfelder gemeldet",
           "codebuddyUsageFailedHttp": "CodeBuddy-Nutzungsanfrage fehlgeschlagen (HTTP {{status}})"
         }
       },
