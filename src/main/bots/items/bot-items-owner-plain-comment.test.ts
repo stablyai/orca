@@ -100,13 +100,10 @@ it.each([
   }
 )
 
-it('quotes no question of several, since the owner may have answered it', () => {
+it('says what waits when a partly answered ask goes back to Needs you', () => {
   const { store, uid, ask, answerFirstLine } = item()
   answerFirstLine(ask([HOSTS, GO]))
-  const back = store.set(uid, { status: 'needs_you' }, AGENT, NOW)
-  expect(back.advice?.tip).toContain('earlier question is still open')
-  const { tip } = store.comment(uid, 'Hosts are set.', AGENT, [], NOW).advice!
-  expect(tip).toContain('has a question open for your owner')
-  expect(tip).toContain('every open question')
-  expect(tip).not.toContain(HOSTS)
+  const { advice } = store.set(uid, { status: 'needs_you' }, AGENT, NOW)
+  expect(advice?.tip).toContain(`"${HOSTS}", "${GO}"`)
+  expect(advice?.tip).toContain('when none of it is left for them to decide')
 })

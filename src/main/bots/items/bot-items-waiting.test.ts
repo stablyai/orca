@@ -91,13 +91,11 @@ describe('Waiting items', () => {
     expect(store.get(planned)!.status).toBe('working')
   })
 
-  it('refuses Waiting and tips a comment with the open question and a command only it can use', () => {
+  it('refuses Waiting and tells every plain update what still waits on the owner', () => {
     const store = open()
     const uid = addWorking(store)
     const ask = (prompt: string) =>
       store.set(uid, { status: 'needs_you', ask: { questions: [{ prompt, options: [] }] } }, BOT)
-    const versionIn = (text: string) =>
-      Number(/--expected-version (\d+) --status in-progress/.exec(text)?.[1])
     const refusal = () => {
       try {
         store.set(uid, { status: 'waiting', note: 'Sam decides' }, BOT)
@@ -107,39 +105,26 @@ describe('Waiting items', () => {
       throw new Error('Waiting was allowed')
     }
     ask('Ship the blue banner?')
-    // A later comment that asks nothing leaves the ask open: both are named.
+    // A later comment that asks nothing leaves the ask open: both are named, wherever it is told.
+    const both = '"Ship the blue banner?", "The mockup is ready."'
     const noted = store.set(uid, { status: 'needs_you', comment: 'The mockup is ready.' }, BOT)
-    expect(noted.advice?.tip).toContain('earlier question is still open')
-    expect(noted.advice?.tip).not.toContain('in-progress')
-    // Nor does an edit that repeats the status without a comment.
+    expect(noted.advice?.tip).toContain(both)
     const retitled = store.set(uid, { status: 'needs_you', title: 'Ship the banner' }, BOT)
-    expect(retitled.advice).toEqual(noted.advice)
-    expect(refusal()).toContain('"Ship the blue banner?", "The mockup is ready."')
-
-    const tip = store.comment(uid, 'Asked Sam.', BOT).advice!.tip
-    expect(tip).toContain('"Ship the blue banner?"')
-    expect(tip).toContain('every open question')
+    expect(retitled.advice?.tip).toContain(both)
+    expect(store.comment(uid, 'Asked Sam.', BOT).advice?.tip).toContain(both)
+    expect(refusal()).toContain(both)
     expect(store.get(uid)!.status).toBe('needs_you')
 
-    // A question asked since is never cleared by the older command.
     ask('Ship the green banner?')
-    const answered = (text: string) => () =>
-      store.set(
-        uid,
-        { status: 'working', expectedVersion: versionIn(text), comment: 'Ask Sam' },
-        BOT
-      )
-    expect(answered(tip)).toThrow(/changed since you looked/)
-    const now = refusal()
-    expect(now).toContain('"Ship the green banner?"')
-    expect(now).not.toContain('blue')
-    answered(now)()
+    expect(refusal()).toContain('"Ship the green banner?"')
+    expect(refusal()).not.toContain('blue')
+    store.set(uid, { status: 'working', comment: 'Ask Sam' }, BOT)
     store.set(uid, { status: 'waiting', note: 'Sam decides' }, BOT)
     expect(store.get(uid)!.status).toBe('waiting')
     expect(store.comment(uid, 'Still waiting.', BOT).advice).toBeUndefined()
   })
 
-  it('quotes only what the assistant wrote, cut short, and offers no command when that is nothing', () => {
+  it('quotes only what the assistant wrote, cut short', () => {
     const store = open()
     const uid = addWorking(store)
     const tipAfter = (comment: string) => {
@@ -147,14 +132,11 @@ describe('Waiting items', () => {
       return store.comment(uid, 'Update.', BOT).advice?.tip
     }
     expect(tipAfter('word '.repeat(1_000))!.length).toBeLessThan(500)
-    expect(tipAfter('![](preview.png)')).toBeUndefined()
+    expect(tipAfter('![](preview.png)')).toContain('waits on your owner. ')
 
     store.set(uid, { status: 'working' }, BOT)
     store.ownerStatus({ uids: [uid], to: 'needs_you', comment: 'Hold until Monday' }, OWNER)
-    expect(store.comment(uid, 'Update.', BOT).advice).toBeUndefined()
-    expect(() => store.set(uid, { status: 'waiting', note: 'Monday' }, BOT)).toThrow(
-      /stays Needs you; put the wait in a comment/
-    )
+    expect(store.comment(uid, 'Update.', BOT).advice?.tip).toContain('waits on your owner. ')
   })
 
   it('preserves a concurrent noteChanged invalidation during an awaited probe', async () => {
