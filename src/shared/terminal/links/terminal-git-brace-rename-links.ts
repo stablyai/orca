@@ -4,7 +4,8 @@ const SUMMARY_PREFIXES = [' rename ', ' copy ']
 const SUMMARY_SIMILARITY = / \(\d+%\)$/
 const STAT_SUFFIX = /^ \| +(?:\d+(?: [+-]*)?|Bin(?: .*)?)$/
 // Why spaces: git separates `--numstat` fields with tabs, but a terminal only moves the cursor, so its rows hold blanks.
-const NUMSTAT_PREFIX = /^(?:-|\d+)[\t ]+(?:-|\d+)[\t ]+/
+const NUMSTAT_PREFIX = /^((?:-|\d+)[\t ]+)(?:-|\d+)[\t ]+/
+const SUMMARY_MODE_PREFIX = /^ (?:(?:create|delete) mode \d{6}|mode change \d{6} => \d{6}) /
 
 // Why: git prints a stat or summary path field as `prefix{old => new}suffix` when both paths share
 // directories (diff.c pprint_rename); the field may contain spaces, so read it by the line's shape.
@@ -17,9 +18,9 @@ function readGitPathField(lineText: string): { start: number; field: string } | 
       ? { start: summaryPrefix.length, field: line.slice(summaryPrefix.length, similarity.index) }
       : null
   }
-  const numstatPrefix = NUMSTAT_PREFIX.exec(line)?.[0]
-  if (numstatPrefix) {
-    return { start: numstatPrefix.length, field: line.slice(numstatPrefix.length) }
+  const fieldPrefix = (NUMSTAT_PREFIX.exec(line) ?? SUMMARY_MODE_PREFIX.exec(line))?.[0]
+  if (fieldPrefix) {
+    return { start: fieldPrefix.length, field: line.slice(fieldPrefix.length) }
   }
   // Why: the path itself may contain ` | `; the stat counts after the last one never do.
   const bar = line.lastIndexOf(' | ')
@@ -77,6 +78,39 @@ function renameBraces(field: string): { open: number; arrow: number; close: numb
     found = { open, arrow, close }
   }
   return found
+}
+
+// Why: `cksum`, `sum` and `wc` also print two numbers and a name, but only git's tabs put both next fields on tab stops.
+function isUntabbedNumstatRow(lineText: string): boolean {
+  const match = NUMSTAT_PREFIX.exec(lineText)
+  return (
+    match !== null &&
+    !match[0].includes('\t') &&
+    (match[1].length % 8 !== 0 || match[0].length % 8 !== 0)
+  )
+}
+
+/** The path on a git `--stat`, `--numstat` or mode line that names one file, read from the repo root. */
+export function detectGitSinglePathLinks(lineText: string): ParsedTerminalFileLink[] {
+  if (isUntabbedNumstatRow(lineText)) {
+    return []
+  }
+  const pathField = readGitPathField(lineText)
+  // Why: a shortened stat path (`.../a.ts`) is incomplete, and ` => ` names two files.
+  if (!pathField || pathField.field.startsWith('.../') || pathField.field.includes(' => ')) {
+    return []
+  }
+  const { start, field } = pathField
+  return [
+    {
+      pathText: field,
+      line: null,
+      column: null,
+      startIndex: start,
+      endIndex: start + field.length,
+      displayText: field
+    }
+  ]
 }
 
 /** The renamed path on a git `--stat`, `--numstat` or summary line written as `prefix{old => new}suffix`, read from the repo root. */
