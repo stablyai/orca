@@ -1,5 +1,6 @@
 // Command output stays off the reply timeline; only the command's result ends its turn.
 
+import type { ClaudeTurnAnswers } from '../journal/claude-internal-message-content'
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -128,9 +129,10 @@ function claudeCommandAnswers(
 export function claudeCommandEnd(
   command: ClaudeCommandTurn,
   message: Record<string, unknown>,
-  completedAt: number
+  completedAt: number,
+  answersSends?: ClaudeTurnAnswers
 ): { end: ClaudeTurnEnd; row: AgentJournalItemBody | null } | null {
-  if (!claudeCommandAnswers(command, message)) {
+  if (answersSends === 'none' || (answersSends && !answersSends.includes(command.sentUuid))) {
     return null
   }
   // Stopped and finished compactions can both return success; use compaction evidence.

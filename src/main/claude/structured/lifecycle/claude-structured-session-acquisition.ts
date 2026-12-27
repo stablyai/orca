@@ -28,6 +28,7 @@ import {
   verifyClaudeTargetAuth
 } from '../launch/claude-structured-acquisition-launch'
 import * as journal from '../journal/claude-structured-session-journal-control'
+import { claudeTurnEndAnswers } from '../journal/claude-internal-message-content'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import * as outcome from '../startup/claude-structured-startup-outcome'
 import { claudeStartupResultError } from '../../sdk-transport/claude-stream-json-exit-error'
@@ -109,21 +110,29 @@ export async function acquireClaudeSession(
     }
     observedLeafUuid = readClaudeTranscriptEntryUuid(message) ?? observedLeafUuid
     const leafAtFrame = observedLeafUuid
+    const idle = claudeSessionStateEndsTurn(message)
     if (liveSession) {
       liveSession.leafUuid = observedLeafUuid
       observations.observeClaudeSessionFrameFacts(liveSession, message)
       if (message.type === 'result' && sessions.get(sessionId) === liveSession) {
         reportClaudeOptions(liveSession, sessions, input, deps.requestTimeoutMs, attempt, callbacks)
       }
-      if (claudeSessionStateEndsTurn(message) && sessions.get(sessionId) === liveSession) {
+      if (idle && sessions.get(sessionId) === liveSession) {
         settleClaudeTurnEndWaiters(liveSession)
       }
     }
+    const answersSends =
+      liveSession && (idle || (message.type === 'result' && isRootClaudeFrame(message)))
+        ? claudeTurnEndAnswers(message, liveSession)
+        : undefined
     // Publish the echoed turn before settling its send to avoid transient idle status.
     const settlements: ClaudeLateDispatchOutcome[] = []
     const turnOrigin = liveSession
-      ? replay.resolveClaudeReplayTurn(liveSession, message, (settlement) =>
-          settlements.push(settlement)
+      ? replay.resolveClaudeReplayTurn(
+          liveSession,
+          message,
+          (settlement) => settlements.push(settlement),
+          answersSends
         )
       : null
     const startsTurn = turnOrigin !== null
@@ -157,6 +166,7 @@ export async function acquireClaudeSession(
             ...(requestedAt === null || requestedAt === undefined ? {} : { requestedAt }),
             ...(turnOrigin?.clientMessageId ? { clientMessageId: turnOrigin.clientMessageId } : {}),
             ...sendFacts,
+            ...(answersSends && { answersSends }),
             ...observedAt
           })
           // Final snapshots and the turn settlement must reach the journal before its leaf can move.

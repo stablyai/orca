@@ -1,4 +1,8 @@
 import {
+  claudeResultUserMessageUuids,
+  type ClaudeTurnAnswers
+} from '../journal/claude-internal-message-content'
+import {
   observeClaudeCommandLifecycle,
   releaseClaudeDispatchesUnansweredAtIdle
 } from './claude-command-lifecycle'
@@ -31,9 +35,11 @@ export type ClaudeReplayTurnOrigin = {
 export function resolveClaudeReplayTurn(
   session: ClaudeSession,
   message: Record<string, unknown>,
-  onSettledLate?: ClaudeLateDispatchSettlement
+  onSettledLate?: ClaudeLateDispatchSettlement,
+  answersSends?: ClaudeTurnAnswers
 ): ClaudeReplayTurnOrigin | null {
   if (message.type === 'command_lifecycle') {
+    session.sendCorrelation = 'lifecycle'
     observeClaudeCommandLifecycle(session, message, onSettledLate)
     return null
   }
@@ -61,7 +67,10 @@ export function resolveClaudeReplayTurn(
   // Explicit correlation outranks content and queue order across identical prompts and timeout boundaries.
   const userMessageUuid = readClaudeFrameString(message, 'user_message_uuid')
   // Each folded send settles under its own UUID, never a shared result-frame alias.
-  const resultUserMessageUuids = isCompletedCommand ? claudeResultUserMessageUuids(message) : []
+  const resultUserMessageUuids =
+    isCompletedCommand && answersSends !== 'none'
+      ? (answersSends ?? claudeResultUserMessageUuids(message))
+      : []
   for (const member of resultUserMessageUuids) {
     if (member === userMessageUuid) {
       continue
@@ -137,30 +146,26 @@ export function resolveClaudeReplayTurn(
     }
     return null
   }
+  // Only unnamed results remain. Eviction makes queue-order joins unsafe.
   const current = session.dispatchWaiters[0]
-  if (isCompletedCommand && !current?.acceptsResult) {
+  if (!current?.acceptsResult || session.replayContentFallbackBlocked) {
     return null
   }
-  // Any non-UUID-only retired waiter makes queue-order correlation ambiguous for uncorrelated legacy results.
   if (
-    isCompletedCommand &&
+    answersSends === 'none' &&
+    current.sentUuid === session.translator?.turnCycle.command?.sentUuid
+  ) {
+    return null
+  }
+  // A retired waiter that can still match by result or content makes queue order ambiguous.
+  if (
     session.retiredDispatchWaiters.some(
       (candidate) => candidate.acceptsResult || candidate.replayContentKey !== ''
     )
   ) {
     return null
   }
-  // Eviction makes later queue-order joins unsafe.
-  if (isCompletedCommand && session.replayContentFallbackBlocked) {
-    return null
-  }
-  const waiter = uuid ? session.dispatchWaiters[0] : undefined
-  if (waiter && uuid) {
-    settleWaiter(session, waiter, uuid, onSettledLate)
-    return isUserReplay
-      ? { requestedAt: waiter.requestedAt, clientMessageId: waiter.clientMessageId }
-      : null
-  }
+  settleWaiter(session, current, uuid, onSettledLate)
   return null
 }
 
@@ -188,13 +193,6 @@ function settleLiveDispatch(
   return isUserReplay && !joinsTurn
     ? { requestedAt: waiter.requestedAt, clientMessageId: waiter.clientMessageId }
     : null
-}
-
-function claudeResultUserMessageUuids(message: Record<string, unknown>): string[] {
-  const uuids = message.user_message_uuids
-  return Array.isArray(uuids)
-    ? uuids.filter((member): member is string => typeof member === 'string' && member.length > 0)
-    : []
 }
 
 /** The provider's current turn; output can open it for this send before the echo arrives. */

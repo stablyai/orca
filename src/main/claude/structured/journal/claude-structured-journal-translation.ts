@@ -199,7 +199,7 @@ export function createClaudeJournalTranslator(
       prompts.retryPendingCancellations()
       prompts.cancel(event.promptKey, event.agentEnded)
     } else if (event.type === 'message' && event.message.type === 'result') {
-      claudeResults.journalClaudeResult(resultContext, event.message, at)
+      claudeResults.journalClaudeResult(resultContext, event.message, at, event.answersSends)
     } else if (event.type === 'message') {
       backgroundTasks.observe(event.message, at)
       messageContext.assistantFailures.observe(event.message)
@@ -230,7 +230,9 @@ export function createClaudeJournalTranslator(
       if (claudeSessionStateEndsTurn(event.message)) {
         corrections.abandon()
         turnActivity.reset()
-        claudeResults.settleClaudeIdle(messageContext, at)
+        if (!turn.command || event.answersSends !== 'none') {
+          claudeResults.settleClaudeIdle(messageContext, at)
+        }
       }
     } else if (event.type === 'provider-frame') {
       providerFallback.append(event.kind, event.payload)

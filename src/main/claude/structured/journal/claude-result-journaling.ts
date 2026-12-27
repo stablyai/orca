@@ -1,3 +1,4 @@
+import type { ClaudeTurnAnswers } from './claude-internal-message-content'
 import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
@@ -130,7 +131,8 @@ function settleClaudeRootTurn(
 export function journalClaudeResult(
   ctx: ClaudeResultJournalContext,
   message: Record<string, unknown>,
-  observedAt: number
+  observedAt: number,
+  answersSends?: ClaudeTurnAnswers
 ): void {
   const { sink, turn, assistantFailures } = ctx
   // Child results can report failures but must never settle the root turn.
@@ -148,7 +150,9 @@ export function journalClaudeResult(
     ctx.prompts.retryPendingCancellations()
   }
   const command = settlesTurn ? turn.command : null
-  const commandResult = command ? claudeCommandEnd(command, message, observedAt) : null
+  const commandResult = command
+    ? claudeCommandEnd(command, message, observedAt, answersSends)
+    : null
   if (command && !commandResult) {
     return
   }
