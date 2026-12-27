@@ -1,5 +1,5 @@
-import { gitDiffEncodingKey } from '../../../shared/git/diff/git-diff-encoding'
-import { isRasterImagePath } from '../../../shared/file-preview/file-preview-kind'
+import { gitDiffEncodingKey } from '#shared/git/diff/git-diff-encoding'
+import { isRasterImagePath } from '#shared/file-preview/file-preview-kind'
 import type { GitDiffReadOptions } from './diffs/git-blob-read'
 import type { GitRuntimeOptions } from '../command-runner/git-runtime-options'
 
