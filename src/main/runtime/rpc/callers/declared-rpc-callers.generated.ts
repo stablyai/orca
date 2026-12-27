@@ -2799,6 +2799,9 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
   'worktree.autoName.wait': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'worktree.checkpoint.get': { phone: 'refused', teammate: 'refused' },
+  'worktree.checkpoint.history': { phone: 'refused', teammate: 'refused' },
+  'worktree.checkpoint.set': { phone: 'refused', teammate: 'refused' },
   'worktree.create': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'activatesOnlyForCaller' }
