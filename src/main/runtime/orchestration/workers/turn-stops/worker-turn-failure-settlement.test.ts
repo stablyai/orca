@@ -212,6 +212,7 @@ async function startChat(
     kind:
       | 'providerResponseFailed'
       | 'providerSafetyStopped'
+      | 'contextFull'
       | 'providerUnavailable'
       | 'usageLimitReached',
     turn = 'work',
@@ -437,13 +438,15 @@ describe('settleFailedWorkerTurn', () => {
   })
 
   it.each([
-    ['local', false],
-    ['paired', true]
-  ])('fails the Dispatch of a %s worker stopped by a safety check', async (_, paired) => {
+    ['local', 'providerSafetyStopped', false],
+    ['paired', 'providerSafetyStopped', true],
+    ['local', 'contextFull', false],
+    ['paired', 'contextFull', true]
+  ] as const)('fails the Dispatch of a %s worker ended by %s', async (_, kind, paired) => {
     const w = await startChat(paired)
-    await w.failTurn('providerSafetyStopped')
+    await w.failTurn(kind)
     const mail = await w.mail()
-    const failed = { failureKind: 'providerSafetyStopped', outcome: 'failed' }
+    const failed = { failureKind: kind, outcome: 'failed' }
     if (!paired) {
       expect(mail).toMatchObject([failed])
       expect(w.cur().status).toBe('failed')

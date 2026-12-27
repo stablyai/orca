@@ -201,6 +201,13 @@ it('says the context is full only once compacting has failed too', () => {
   }
   expect(refuse('turn-1')).toBe(false)
 
+  // A compaction the person stopped did not fail: the next refusal can recover as well.
+  send('turn/started', { turnId: 'turn-s', turn: { id: 'turn-s' } })
+  send('item/started', { turnId: 'turn-s', ...contextCompaction('cs') })
+  send('turn/completed', { turnId: 'turn-s', turn: { id: 'turn-s', status: 'interrupted' } })
+  send('turn/started', { turnId: 'turn-r', turn: { id: 'turn-r' } })
+  expect(refuse('turn-r')).toBe(false)
+
   send('turn/started', { turnId: 'turn-2', turn: { id: 'turn-2' } })
   send('item/started', { turnId: 'turn-2', ...contextCompaction('c3') })
   expect(refuse('turn-2')).toBe(true)

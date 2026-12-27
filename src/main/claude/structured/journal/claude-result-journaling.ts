@@ -159,6 +159,7 @@ export function journalClaudeResult(
     holdClaudeTurnForSteer(ctx, message, ending.id, observedAt)
     return
   }
+  let contextFull: ReturnType<typeof claudeResultFailure> = null
   if (endsReply) {
     const reclassifiedAuth = assistantFailures.reclassifyFromResult(message, ending.id)
     if (reclassifiedAuth) {
@@ -167,9 +168,9 @@ export function journalClaudeResult(
         lifecycle: true
       })
     }
-    writeClaudeAutoCompactionFailure(sink, turn, message)
+    contextFull = writeClaudeAutoCompactionFailure(sink, turn, message)
   }
-  const failure = claudeResultFailure(message)
+  const failure = contextFull ?? claudeResultFailure(message)
   const compactionFailure = claudeCompactionFailure(
     command,
     commandResult?.end.outcome,

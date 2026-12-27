@@ -6,7 +6,7 @@ import {
 } from './codex-structured-journal-contracts'
 import { MAX_CODEX_GENERIC_TURN_BUCKETS } from './codex-structured-journal-limits'
 import { appendCodexLifecycleItem, publishCodexLifecycle } from './codex-structured-journal-sink'
-import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
+import { readCodexErrorInfo, readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
 import { agentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
@@ -102,6 +102,14 @@ export class CodexJournalCompactions {
       }
     }
     return CODEX_JOURNAL_ADMITTED
+  }
+
+  /** Any other end (a good turn, a Stop, another failure) means the thread can still go on. */
+  turnEnded(threadId: string, params: unknown): void {
+    const { error } = readRecord(readRecord(params).turn)
+    if (readCodexErrorInfo({ error })?.error !== 'contextWindowExceeded') {
+      this.running.delete(threadId)
+    }
   }
 
   /** Codex began compacting this thread and never completed it. */

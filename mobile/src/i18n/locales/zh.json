@@ -4324,7 +4324,7 @@
       "commandRefused": "此命令未运行",
       "commandRefusedTryAgain": "此命令未运行。请重试",
       "commandUnavailable": "此命令在 {{agent}} 聊天中不可用，因此未发送",
-      "contextFull": "上下文已满，请新建对话",
+      "contextFull": "上下文已满，请新建话题",
       "compactionFailed": "压缩失败",
       "compactionFailedQuoted": "压缩失败：{{detail}}",
       "compactionUnconfirmed": "未确认压缩是否完成",

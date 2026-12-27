@@ -3,7 +3,7 @@ import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-s
 import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
 
 /** The red rows of one turn whose automatic compaction failed and that ended with `result`. */
-function errorsAfterFailedCompaction(result: string): string[] {
+function errorsAfterFailedCompaction(compactError: string, result: string): string[] {
   const bodies: AgentJournalItemBody[] = []
   const journal = createClaudeJournalTranslator({
     sink: {
@@ -29,7 +29,7 @@ function errorsAfterFailedCompaction(result: string): string[] {
     uuid: 'status',
     status: null,
     compact_result: 'failed',
-    compact_error: 'exhausted'
+    compact_error: compactError
   })
   send({ type: 'result', subtype: 'success', uuid: 'result', is_error: true, num_turns: 1, result })
   return bodies.flatMap((body) =>
@@ -37,11 +37,11 @@ function errorsAfterFailedCompaction(result: string): string[] {
   )
 }
 
-it('says the context is full when compacting failed and the message was still too long', () => {
-  expect(errorsAfterFailedCompaction('Prompt is too long')).toContain(
-    'Context is full. Start a new thread.'
-  )
-  expect(errorsAfterFailedCompaction('API Error: 529 Overloaded')).toContain(
-    'Compaction failed: exhausted.'
-  )
+it('says the context is full, as the last error, only when Claude could not compact', () => {
+  const full = 'Context is full. Start a new thread.'
+  // One row: a folded turn shows only its last error.
+  expect(errorsAfterFailedCompaction('exhausted', 'Prompt is too long')).toEqual([full])
+  // One oversized message in a fresh chat: there was nothing to compact.
+  expect(errorsAfterFailedCompaction('too_few_groups', 'Prompt is too long')).not.toContain(full)
+  expect(errorsAfterFailedCompaction('exhausted', 'API Error: 529 Overloaded')).not.toContain(full)
 })
