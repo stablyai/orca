@@ -24,7 +24,7 @@ const CODE_PLACEHOLDER = /\uE000CODE(\d+)\uE001/g
 const MATH_STARS = String.raw`(?<=\d)\*\*(?=[A-Za-z0-9])|(?<=[A-Za-z])\*\*(?=\d)`
 const BOLD = new RegExp(
   String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN}|${MATH_STARS})\*\*(?=[^\s*])((?:${GLOB_DOUBLE_STAR_PATTERN}|(?!\*\*).)+)(?<=\S)(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*`,
-  'g'
+  'gs'
 )
 
 export function escapeTelegramHtml(text: string): string {
@@ -77,9 +77,9 @@ function formatInlineEmphasis(raw: string): string {
   let out = escapeTelegramHtml(holdMarkdownEscapes(raw).replace(/ ?(?<!\\)<br\s*\/?> ?/gi, '\v'))
   // Why: CommonMark emphasis needs a delimiter that touches text, so `2 * 3 * 4` stays literal.
   out = out.replace(BOLD, '<b>$1</b>')
-  out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/g, '<s>$1</s>')
-  out = out.replace(/(^|[\s(])\*(?=\S)([^*\n]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
-  out = out.replace(/(^|[\s(])_(?=\S)([^_\n]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+  out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/gs, '<s>$1</s>')
+  out = out.replace(/(^|[\s(])\*(?=\S)([^*]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+  out = out.replace(/(^|[\s(])_(?=\S)([^_]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
   // Why: each pass above matches on its own, so their tags can overlap.
   const nested = nestEmphasisTags(out).replaceAll('\v', '\n')
   return releaseMarkdownEscapes(nested, escapeTelegramHtml)
@@ -127,6 +127,27 @@ function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): s
     }
   }
   return cards.join('\n\n')
+}
+
+const BLOCK_LINE = /^\s*(?:$|>|#{1,6}(?:\s|$)|[-*+]\s|\d+[.)]\s)/
+const DIVIDER_LINE = /^\s*([-*_])(?:[ \t]*\1){2,}[ \t]*$/
+
+/** Past the last line of the paragraph at `start`: bold text, links and code can wrap across its lines. */
+function paragraphEnd(lines: readonly string[], start: number): number {
+  let end = start + 1
+  if (DIVIDER_LINE.test(lines[start] ?? '')) {
+    return end
+  }
+  while (
+    end < lines.length &&
+    !BLOCK_LINE.test(lines[end] ?? '') &&
+    !DIVIDER_LINE.test(lines[end] ?? '') &&
+    !readFencedCodeBlock(lines, end) &&
+    !isTableDelimiterRow(lines[end] ?? '', lines[end + 1] ?? '')
+  ) {
+    end += 1
+  }
+  return end
 }
 
 export function markdownToTelegramHtml(markdown: string): string {
@@ -181,12 +202,15 @@ export function markdownToTelegramHtml(markdown: string): string {
     const bullet = /^(\s*)[-*+]\s+(.+)$/.exec(line)
     if (bullet) {
       const indent = ' '.repeat(Math.min((bullet[1] ?? '').length, 4))
-      blocks.push(`${indent}• ${formatInlineMarkdown(bullet[2] ?? '')}`)
-      i += 1
+      const end = paragraphEnd(lines, i)
+      const text = [bullet[2] ?? '', ...lines.slice(i + 1, end)].join('\n')
+      blocks.push(`${indent}• ${formatInlineMarkdown(text)}`)
+      i = end
       continue
     }
-    blocks.push(formatInlineMarkdown(line))
-    i += 1
+    const end = paragraphEnd(lines, i)
+    blocks.push(formatInlineMarkdown(lines.slice(i, end).join('\n')))
+    i = end
   }
   return blocks.join('\n').trim()
 }
