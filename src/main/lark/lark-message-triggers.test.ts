@@ -169,12 +169,11 @@ describe('Feishu/Lark messages that start automations', () => {
   })
 
   it('starts none on a message recalled before it came, or in a thread the bot left', async () => {
-    const sentAt = String(Date.now() - 2 * 3_600_000)
     const { say, settled, stateStore } = await setUp(
       [automation('triage'), automation('thread', { subject: `${GROUP}:om_root` })],
       { messagesById: { om_gone: [{ message_id: 'om_gone', deleted: true }] } }
     )
-    await say('oops', { message_id: 'om_gone', create_time: sentAt })
+    await say('oops', { message_id: 'om_gone', create_time: '1700000000000' })
     stateStore.upsertThread({
       appId: APP_SCOUT,
       threadId: 'om_root',
