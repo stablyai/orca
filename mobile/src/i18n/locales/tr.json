@@ -10496,7 +10496,7 @@
     "orcaAccountOrgPolicyInvalid": "Bu cihazda geçersiz bir kuruluş politikası var ({{error}}). BT yöneticinizle iletişime geçin.",
     "orcaAccountOrgNotApproved": "Bu cihaz kuruluşunuz tarafından yönetiliyor. Onaylı bir kuruluşa ait hesapla oturum açın.",
     "claudeLoginAlreadyUsed": "{{login}} olarak oturum açtınız, ancak bu hesabı başka bir Claude hesabı zaten kullanıyor. {{account}} olarak yeniden oturum açın.",
-    "claudeLoginMismatch": "{{login}} olarak oturum açtınız, {{account}} olarak değil. {{account}} olarak yeniden oturum açın veya onu yeni bir hesap olarak ekleyin.",
+    "claudeLoginMismatch": "{{login}} olarak oturum açtınız, {{account}} olarak değil. {{account}} olarak yeniden oturum açın veya oturum açtığınız hesabı yeni bir hesap olarak ekleyin.",
     "claudeAccountAlreadyAdded": "Bu Claude hesabı zaten ekli.",
     "gitAmInProgress": "Commit yapmadan önce devam eden git am işlemini tamamlayın veya iptal edin.",
     "noMergeInProgress": "Devam eden bir birleştirme yok.",
