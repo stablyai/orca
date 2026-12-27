@@ -11,6 +11,7 @@ import {
   getWorkspaceSourceName
 } from '../../../../src/shared/new-workspace/workspace-source'
 import { resolveWorkspaceCreateName } from '../../../../src/shared/workspace/naming/workspace-name'
+import { hostRepoId } from '../../tasks/repositories/twin-repo-ids'
 import type { WorkspaceAgentChoice } from './workspace-agent-selection'
 
 type WorkspaceCreateGitHubItem = {
@@ -162,7 +163,15 @@ export function buildTaskWorkspaceCreateParams(args: {
       ...(type === 'issue' ? { linkedGitLabIssue: number } : { linkedGitLabMR: number }),
       // The number alone names no project. Hosts reject an item with a blank title or URL.
       ...(type === 'issue' && title.trim() && url?.trim()
-        ? { linkedWorkItem: buildGitLabWorkspaceSource({ type, number, title, url, repoId }) }
+        ? {
+            linkedWorkItem: buildGitLabWorkspaceSource({
+              type,
+              number,
+              title,
+              url,
+              repoId: hostRepoId(repoId)
+            })
+          }
         : {})
     }
   }
