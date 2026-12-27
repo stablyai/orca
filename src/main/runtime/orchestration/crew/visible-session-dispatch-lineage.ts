@@ -125,15 +125,8 @@ function withTerminalParents(
 }
 
 function nestingOnly(
-  { taskId, dispatchId, dispatchStatus, taskTitle, displayName }: AgentStatusOrchestrationContext,
+  { taskId, dispatchId, dispatchStatus }: AgentStatusOrchestrationContext,
   restoredParentPaneKey: string
 ): AgentStatusOrchestrationContext {
-  return {
-    taskId,
-    dispatchId,
-    dispatchStatus,
-    restoredParentPaneKey,
-    ...(taskTitle ? { taskTitle } : {}),
-    ...(displayName ? { displayName } : {})
-  }
+  return { taskId, dispatchId, dispatchStatus, restoredParentPaneKey }
 }
