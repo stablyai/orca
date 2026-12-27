@@ -4,6 +4,7 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatBalanceOnlyLabel } from './format-compact-extra-usage'
 import {
+  formatHeadlineWindowLabel,
   getTopScopedSection,
   getUrgentScopedSection,
   getUsageHeadlineSection,
@@ -20,6 +21,7 @@ import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-perce
 import { getUsageHealthTone } from './usage-health-tone'
 import { UsageBar, UsageValue } from './usage-meter'
 import { formatWindowLabel } from './rate-limit-window-localized-label'
+import { cn } from '@/lib/class-names'
 import { formatSummaryPoolGroupLabel } from './usage-pool-label'
 
 function ScopedUsageFlag({
@@ -100,6 +102,7 @@ export function UsageRosterRowSummary({
     )
   }
   const poolLabel = formatSummaryPoolGroupLabel(p, headline.window)
+  const windowLabel = formatHeadlineWindowLabel(p, headline.window, t)
   const headlineUrgent = getUsageHealthTone(headline.window.usedPercent) === 'urgent'
   // Show Antigravity's secondary pool whenever either pool is urgent; other providers keep reset when primary is urgent.
   const scoped = headlineUrgent
@@ -116,26 +119,16 @@ export function UsageRosterRowSummary({
     resetsAt === null
       ? null
       : (formatLocalizedResetDuration(resetsAt, now, intlLocale) ??
-        (period > 0 ? formatWindowLabel(period) : null))
+        (period > 0 && !windowLabel ? formatWindowLabel(period) : null))
   return (
     <span className="ml-auto flex shrink-0 items-center gap-2">
       {scoped ? (
-        <>
-          <ScopedUsageFlag
-            p={p}
-            section={scoped}
-            display={display}
-            className={poolLabel ? '@max-[380px]:hidden' : undefined}
-          />
-          {poolLabel ? (
-            <span
-              aria-hidden="true"
-              className="text-2xs text-muted-foreground/50 @max-[380px]:hidden"
-            >
-              ·
-            </span>
-          ) : null}
-        </>
+        <ScopedUsageFlag
+          p={p}
+          section={scoped}
+          display={display}
+          className={poolLabel ? '@max-[380px]:hidden' : undefined}
+        />
       ) : resetLabel ? (
         <span
           data-usage-reset
@@ -145,9 +138,25 @@ export function UsageRosterRowSummary({
           {resetLabel}
         </span>
       ) : null}
+      {(scoped && poolLabel) || ((scoped || resetLabel) && windowLabel) ? (
+        <span
+          aria-hidden="true"
+          className={cn(
+            'text-2xs text-muted-foreground/50',
+            scoped && poolLabel ? '@max-[380px]:hidden' : '@max-[340px]:hidden'
+          )}
+        >
+          ·
+        </span>
+      ) : null}
       {poolLabel ? (
         <span className="max-w-24 truncate text-2xs text-muted-foreground" title={poolLabel}>
           {poolLabel}
+        </span>
+      ) : null}
+      {windowLabel ? (
+        <span data-usage-window className="text-2xs text-muted-foreground @max-[340px]:hidden">
+          {windowLabel}
         </span>
       ) : null}
       <UsageBar

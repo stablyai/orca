@@ -9,6 +9,7 @@ import {
   isSpendWithoutLimit
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import {
+  formatHeadlineWindowLabel,
   getTightestUsageResetAt,
   getTightestUsageSection,
   getTopScopedSection,
@@ -158,7 +159,8 @@ export function AccountUsageGauge({
   const secondaryPoolLabel = secondary
     ? formatSummaryPoolGroupLabel(limits, secondary.window)
     : null
-  const primaryAria = poolLabel ? `${poolLabel} ${usageLabel}` : usageLabel
+  const windowLabel = formatHeadlineWindowLabel(limits, headline.window, t)
+  const primaryAria = [poolLabel, windowLabel, usageLabel].filter(Boolean).join(' ')
   const ariaLabel = [
     primaryAria,
     secondary && secondaryPoolLabel
@@ -178,6 +180,11 @@ export function AccountUsageGauge({
         {poolLabel ? (
           <span className="min-w-0 truncate text-2xs text-muted-foreground" title={poolLabel}>
             {poolLabel}
+          </span>
+        ) : null}
+        {windowLabel ? (
+          <span className="shrink-0 text-2xs text-muted-foreground @max-[10rem]/usage:hidden">
+            {windowLabel}
           </span>
         ) : null}
         {/* Why health: account rows only render inside a provider's details card. */}
