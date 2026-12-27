@@ -25,13 +25,17 @@ class OrcaTailscaleModule : Module() {
     }
     Function("setMode") { mode: String ->
       if (mode == "forgetting") forgetMarker.createNewFile()
-      preferences.edit().putString("mode", mode).apply()
+      // Stop commits the pause on the async worker before reporting success.
+      if (mode != "paused") preferences.edit().putString("mode", mode).apply()
     }
     Function("route") { endpoint: String ->
       Tailnet.invoke("route", endpoint)
     }
     AsyncFunction("update") { action: String ->
-      Tailnet.invoke(action, File(context.noBackupFilesDir, "OrcaTailnet").absolutePath)
+      val saved = action != "stop" || preferences.edit().putString("mode", "paused").commit()
+      val result = Tailnet.invoke(action, File(context.noBackupFilesDir, "OrcaTailnet").absolutePath)
+      check(saved) { "Could not save the Tailscale disconnect preference" }
+      result
     }
   }
 }

@@ -12,6 +12,8 @@ export function tailscaleLabel(state: ReturnType<typeof readTailscale>['state'],
       return t('tailscale.connected', 'Connected')
     case 'connecting':
       return t('tailscale.connecting', 'Connecting…')
+    case 'disconnecting':
+      return t('tailscale.disconnecting', 'Disconnecting…')
     case 'login':
       return t('tailscale.login', 'Sign-in required')
     case 'approval':

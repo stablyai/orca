@@ -17,6 +17,7 @@ export default function TailscaleScreen() {
   const remove = t('tailscale.forget', 'Forget this device')
   const connected = state === 'connected'
   const forgetting = mode === 'forgetting'
+  const pauseFailed = mode === 'paused' && state === 'error'
   const enabled = mode === 'on' || mode === 'pending'
   if (!hasTailscale()) {
     return (
@@ -54,17 +55,17 @@ export default function TailscaleScreen() {
         )}
       >
         <ListRow title={tailscaleLabel(state, t)} subtitle={ip} subtitleMono accessible wrapTitle />
-        {forgetting ? (
+        {forgetting || pauseFailed ? (
           <ListRow
-            destructive
+            destructive={forgetting}
+            accent={!forgetting}
             busy={busy}
-            title={remove}
-            onPress={() => void disconnectTailscale(true)}
+            title={forgetting ? remove : t('tailscale.retryDisconnect', 'Retry disconnect')}
+            onPress={() => void disconnectTailscale(forgetting)}
           />
-        ) : !connected && state !== 'approval' && state !== 'connecting' ? (
+        ) : state === 'off' || state === 'login' || state === 'error' ? (
           <ListRow
             accent
-            busy={busy}
             title={
               state === 'error'
                 ? t('tailscale.retry', 'Try again')
@@ -85,15 +86,20 @@ export default function TailscaleScreen() {
       </SettingsSection>
       {state === 'error' ? (
         <SettingsNote error>
-          {forgetting
+          {pauseFailed
             ? t(
-                'tailscale.forgetFailed',
-                'Couldn’t remove the Tailscale identity. Try forgetting this device again.'
+                'tailscale.pauseFailed',
+                'Couldn’t save the disconnected state. Orca may reconnect when you reopen it.'
               )
-            : t(
-                'tailscale.failed',
-                'Couldn’t update the Tailscale connection. Check your network and try again.'
-              )}
+            : forgetting
+              ? t(
+                  'tailscale.forgetFailed',
+                  'Couldn’t remove the Tailscale identity. Try forgetting this device again.'
+                )
+              : t(
+                  'tailscale.failed',
+                  'Couldn’t update the Tailscale connection. Check your network and try again.'
+                )}
         </SettingsNote>
       ) : null}
       {state === 'approval' ? (

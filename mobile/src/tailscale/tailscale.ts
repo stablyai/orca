@@ -3,7 +3,7 @@ import { isTailscaleEndpoint } from '../../../src/shared/remote-runtime/remote-r
 
 type Mode = 'ask' | 'off' | 'on' | 'paused' | 'pending' | 'forgetting'
 type Action = 'resume' | 'status' | 'login' | 'stop' | 'forget'
-type Status = 'off' | 'connecting' | 'connected' | 'login' | 'approval' | 'error'
+type Status = 'off' | 'connecting' | 'connected' | 'disconnecting' | 'login' | 'approval' | 'error'
 type Snapshot = { mode: Mode; state: Status; ip?: string; busy?: boolean }
 type NativeTailscale = {
   mode(): Mode
@@ -185,7 +185,7 @@ export async function connectTailscale(
 }
 
 export async function disconnectTailscale(forget: boolean): Promise<void> {
-  if (snapshot.mode === 'forgetting' && (snapshot.busy || !forget)) {
+  if (snapshot.state === 'disconnecting' || (snapshot.mode === 'forgetting' && !forget)) {
     return
   }
   const current = cancelPending()
@@ -193,7 +193,7 @@ export async function disconnectTailscale(forget: boolean): Promise<void> {
   const mode = forget ? 'forgetting' : 'paused'
   try {
     native?.setMode(mode)
-    setSnapshot({ mode, state: 'off', busy: true })
+    setSnapshot({ mode, state: 'disconnecting', busy: true })
     const { state } = await update(forget ? 'forget' : 'stop')
     if (current === revision) {
       publish({ mode: forget && state === 'off' ? 'off' : mode, state })
