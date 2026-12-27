@@ -66,6 +66,17 @@ export function journalSqlSourceFailure(error: unknown): JournalSqlFailure {
   return failure
 }
 
+function errorErrcode(error: unknown, seen = new Set<object>()): number | undefined {
+  if (!error || typeof error !== 'object' || seen.has(error)) {
+    return undefined
+  }
+  seen.add(error)
+  if ('errcode' in error && typeof error.errcode === 'number' && Number.isFinite(error.errcode)) {
+    return error.errcode
+  }
+  return 'cause' in error ? errorErrcode(error.cause, seen) : undefined
+}
+
 export function journalSqlFailure(error: unknown): JournalSqlFailure {
   return {
     name: error instanceof Error ? error.name : 'Error',
@@ -75,10 +86,7 @@ export function journalSqlFailure(error: unknown): JournalSqlFailure {
       error instanceof Error && 'code' in error && typeof error.code === 'string'
         ? error.code
         : (storageCapacityErrorCode(error) ?? undefined),
-    errcode:
-      error instanceof Error && 'errcode' in error && typeof error.errcode === 'number'
-        ? error.errcode
-        : undefined,
+    errcode: errorErrcode(error),
     sourceContent: journalSqlSourceContent(error),
     receipt: error instanceof CommandReceiptExistsError ? error.result : undefined,
     refusal: error instanceof AgentSessionRefusalError ? error.refusal : undefined,

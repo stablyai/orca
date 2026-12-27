@@ -148,6 +148,12 @@ export class JournalSqlOwnerIdleController {
     this.timer.unref?.()
   }
 
+  /** Retire a writer whose handle cannot write, bypassing idle-only guards like record installation. */
+  retire(): boolean {
+    this.clear()
+    return this.stopping === undefined && this.stopCurrentWorker()
+  }
+
   private start(): void {
     if (this.idleStopMs <= 0 || this.stopping !== undefined || !this.host.canStop()) {
       return
@@ -157,9 +163,13 @@ export class JournalSqlOwnerIdleController {
       this.schedule()
       return
     }
+    this.stopCurrentWorker()
+  }
+
+  private stopCurrentWorker(): boolean {
     const target = this.host.currentWorker()
     if (!target) {
-      return
+      return false
     }
     const { worker } = target
     const exited = target.exited.promise
@@ -180,5 +190,6 @@ export class JournalSqlOwnerIdleController {
       }
     })
     this.stopping = run
+    return true
   }
 }

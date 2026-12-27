@@ -55,6 +55,10 @@ const STORAGE_ERRCODES = new Set([
   SQLITE_CANTOPEN
 ])
 
+export function isSqliteReadOnly(error: unknown): boolean {
+  return primaryErrcode(error) === SQLITE_READONLY
+}
+
 /**
  * The database or its disk failed, not the row being written: every other row would fail too.
  * Corruption is the caller's call: it may be one row's page or the whole file.
