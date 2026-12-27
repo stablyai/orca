@@ -14,10 +14,6 @@ import {
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import {
-  getRepoCommitMessageModelDiscoveryHostKey,
-  LOCAL_COMMIT_MESSAGE_HOST_KEY
-} from '../../../../../../shared/source-control/ai/generation/commit-message-host-key'
-import {
   getCommitMessageAgentCapability,
   isCustomAgentId,
   resolveCommitMessageAgentChoice
@@ -36,6 +32,7 @@ import { saveSourceControlTextPickerDraft } from './source-control-text-action-p
 import { registeredRepoTextModelHostKeys } from './source-control-text-action-model-replay'
 
 import { useTextActionModelDiscovery } from './use-text-action-model-discovery'
+import { textActionModelDiscoveryHostKey } from './text-action-model-discovery-key'
 import { textActionPickerEntryView } from './source-control-text-action-picker-entries'
 import {
   AI_TEXT_ACTION_IDS,
@@ -109,9 +106,10 @@ const TextActionPicker = memo(
         ? toRuntimeExecutionHostId(props.remoteEnvironmentId)
         : 'local'
     const host = parseRoutableExecutionHostId(executionHostId)
-    const hostKey = repo
-      ? getRepoCommitMessageModelDiscoveryHostKey(repo)
-      : LOCAL_COMMIT_MESSAGE_HOST_KEY
+    const hostKey = textActionModelDiscoveryHostKey({
+      repo,
+      remoteEnvironmentId: props.remoteEnvironmentId
+    })
     const scope = props.repoId ? 'repo' : 'global'
     const [menuOpen, setMenuOpen] = useState(false)
     const discovery = useTextActionModelDiscovery(
@@ -119,16 +117,19 @@ const TextActionPicker = memo(
       props.repoId,
       props.writeSourceControlAiSettings,
       props.remoteEnvironmentId,
-      source
+      source,
+      props.modelDiscoveryCatalog
     )
     const { hiddenOmpModelIds } = discovery
     const choice = props.draft.modelChoice
-    const defaultAgent = props.remoteEnvironmentId
-      ? props.hostDefaultTuiAgent
-      : settings?.defaultTuiAgent
-    const disabledAgents = props.remoteEnvironmentId
-      ? props.hostDisabledTuiAgents
-      : settings?.disabledTuiAgents
+    const defaultAgent =
+      props.remoteEnvironmentId && props.hostDefaultTuiAgent !== undefined
+        ? props.hostDefaultTuiAgent
+        : settings?.defaultTuiAgent
+    const disabledAgents =
+      props.remoteEnvironmentId && props.hostDisabledTuiAgents !== undefined
+        ? props.hostDisabledTuiAgents
+        : settings?.disabledTuiAgents
     const legacy = props.remoteEnvironmentId ? undefined : settings?.commitMessageAi
     const repoAi = props.repoAi
     const catalogEntries = useMemo(() => {
