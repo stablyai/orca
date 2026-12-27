@@ -1,4 +1,6 @@
 import { lstat, readFile } from 'node:fs/promises'
+import { iterateNulDelimitedFields } from '#shared/git/commands/nul-delimited-fields'
+import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
 import { isRasterImagePath } from '../../../../shared/file-preview/file-preview-kind'
 import { hasPdfHeader, isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
 import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
@@ -24,7 +26,10 @@ import { readWorkingTreeSymlink } from './git-symlink-blob-read'
 import { workingTreeReadFailure } from './working-tree-read-failure'
 import { subprojectCommitText } from '../submodules/submodule-gitlink-oid'
 
-export type GitDiffContentOptions = GitDiffEncodingOptions & { maxContentBytes?: number }
+export type GitDiffContentOptions = GitDiffEncodingOptions & {
+  maxContentBytes?: number
+  stagedInSubmodule?: boolean
+}
 export type GitDiffReadOptions = GitRuntimeOptions & GitDiffContentOptions
 
 export type GitBlobReadResult = {
@@ -118,24 +123,56 @@ export async function readComparedBlobAtOidPath(
   throw new UnreadableGitBlobError(filePath, oid)
 }
 
+export async function hasUnbornHead(
+  worktreePath: string,
+  options: GitRuntimeOptions
+): Promise<boolean> {
+  try {
+    await gitExecFileAsyncBuffer(
+      ['rev-parse', '--verify', '--quiet', 'HEAD'],
+      gitReadOptionsForWorktree(worktreePath, options)
+    )
+    return false
+  } catch (error) {
+    options.signal?.throwIfAborted()
+    return isShowRefNoMatchError(error)
+  }
+}
+
 /** The index can also list unmerged stages or files below a directory. */
 export async function readDiffEntry(
   worktreePath: string,
   oid: string | undefined,
   filePath: string,
-  options: GitRuntimeOptions
-): Promise<{ type: string; oid: string } | undefined> {
+  options: GitRuntimeOptions,
+  purpose: 'probe' | 'preview' = 'probe'
+): Promise<{ type: string; oid: string } | { type: 'unmerged' } | undefined> {
   const gitPath = gitReportedPath(filePath, worktreePath, options)
   const stdout = await listPathEntry(
     worktreePath,
     oid,
     gitPath,
     options,
-    // The failed read already tried any partial-clone fetch; don't wait on the network again.
-    offlineGitEnv()
+    // A fallback probe follows a blob read that already tried any partial-clone fetch.
+    purpose === 'probe' ? offlineGitEnv() : undefined
   )
+  if (!stdout && purpose === 'preview') {
+    options.signal?.throwIfAborted()
+    if (oid === 'HEAD' && (await hasUnbornHead(worktreePath, options))) {
+      return undefined
+    }
+    throw new UnreadableGitBlobError(filePath, oid ?? 'index')
+  }
   if (oid === undefined) {
-    const entry = stdout?.toString('utf8').match(/^(\d+) ([0-9a-f]+) 0\t([^\0]+)\0$/)
+    const rows = stdout?.toString('utf8')
+    const entry = rows?.match(/^(\d+) ([0-9a-f]+) 0\t([^\0]+)\0$/)
+    if (!entry && purpose === 'preview' && rows) {
+      for (const row of iterateNulDelimitedFields(rows)) {
+        if (row.match(/^160000 [0-9a-f]+ [123]\t([\s\S]*)$/)?.[1] === gitPath) {
+          return { type: 'unmerged' }
+        }
+      }
+    }
     return entry?.[3] === gitPath
       ? { type: entry[1] === '160000' ? 'commit' : 'blob', oid: entry[2] }
       : undefined

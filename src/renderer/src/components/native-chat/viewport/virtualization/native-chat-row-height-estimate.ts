@@ -78,8 +78,8 @@ const TURN_DIFF_HEADER_EXTRA_PX = 10
 /** Desktop rows a changed-files card shows before "Show N more"; mobile keeps the shared limit. */
 export const NATIVE_CHAT_TURN_DIFF_SHOWN_FILES = 5
 const RECEIPT_PX = 56
-/** In-flow response action row: `mt-2` (8px) + `h-5` (20px). */
-const AGENT_CONTROLS_PX = 28
+/** In-flow response action row: `mt-3.5` (14px) + `h-5` (20px). */
+const AGENT_CONTROLS_PX = 34
 const ROW_MIN_PX = 24
 /** The gap between blocks (`gap-4`). Charge it inside a row only; the virtualizer owns inter-row
  *  gaps, which would otherwise compound drift. */

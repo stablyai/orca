@@ -35,6 +35,11 @@ export class FakeOrcadHost {
   wakeOwner: string | null = null
   readonly alive = new Set<string>()
   readonly pidFiles = new Set<string>()
+  /** Versions that run but never publish readiness. */
+  readonly hung = new Set<string>()
+  /** Process age the host reports; null when it cannot tell. */
+  processAge: number | null = null
+  runtimeFallback: string | null = null
   data = 'profiles-v1'
   readonly snapshots = new Map<string, string>()
   readonly commands: string[] = []
@@ -113,6 +118,8 @@ export class FakeOrcadHost {
         this.journal = contents
       } else if (path.endsWith('orcad-active.json')) {
         this.record = contents
+      } else if (path.endsWith('orcad-runtime-fallback.json')) {
+        this.runtimeFallback = contents
       }
     })
   }
@@ -177,7 +184,11 @@ export class FakeOrcadHost {
       return this.runManagedStopCommand(command, version)
     }
     if (command.includes('__ORCAD_RECORD_PRESENT__')) {
-      const value = command.includes('transaction.json') ? this.journal : this.record
+      const value = command.includes('transaction.json')
+        ? this.journal
+        : command.includes('orcad-runtime-fallback.json')
+          ? this.runtimeFallback
+          : this.record
       return value === null ? '__ORCAD_RECORD_ABSENT__\n' : `__ORCAD_RECORD_PRESENT__\n${value}`
     }
     if (command.includes('echo LOCKED || echo OPEN')) {
@@ -202,7 +213,17 @@ export class FakeOrcadHost {
       }
       return this.pidFiles.has(version) ? 'DEAD' : 'UNKNOWN'
     }
+    if (command.includes('orcad_started "$pid"); echo') && version) {
+      return this.alive.has(version) ? `9999\n4242\n${this.processAge ?? ''}\n` : ''
+    }
+    if (command.includes('kill -KILL') && command.includes('orcad_started') && version) {
+      return this.mutate(() => (this.alive.delete(version) ? 'KILLED' : 'ALREADY_EXITED'))
+    }
     if (command.includes('kill -TERM') && version) {
+      // A hung server has no readiness to be stopped by, and ignores SIGTERM.
+      if (this.hung.has(version)) {
+        return command.includes('orcad_started') ? 'SIGNALED\nSTILL_RUNNING' : 'UNKNOWN'
+      }
       if (!this.pidFiles.has(version)) {
         return 'NO_PID'
       }
@@ -222,7 +243,7 @@ export class FakeOrcadHost {
       })
     }
     if (isReadinessRead(command) && version) {
-      return this.alive.has(version) ? readyLine(version) : ''
+      return this.alive.has(version) && !this.hung.has(version) ? readyLine(version) : ''
     }
     if (command.includes('echo PRESENT') && snapshot) {
       return this.snapshots.has(snapshot) ? 'PRESENT' : 'ABSENT'

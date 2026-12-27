@@ -43,6 +43,7 @@ export function openUncommittedEntry(
     entry.submoduleRoot && entry.status === 'renamed' ? entry.oldPath : stagedRenameSource(entry)
   state.openDiff(worktreeId, filePath, entry.path, language, entry.area === 'staged', {
     ...options,
+    stagedInSubmodule: entry.stagedInSubmodule,
     ...(oldPath === undefined ? {} : { oldPath })
   })
 }
