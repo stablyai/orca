@@ -47,3 +47,9 @@ export function useWorkspaceCreation(
 }
 
 export type WorkspaceCreation = ReturnType<typeof useWorkspaceCreation>
+
+/** What an item needs to offer "Start workspace". */
+export type StartWorkspaceActions = Pick<
+  WorkspaceCreation,
+  'creatingKey' | 'openWorkspaceCreate' | 'setWorkspaceRepoPickerItem'
+>

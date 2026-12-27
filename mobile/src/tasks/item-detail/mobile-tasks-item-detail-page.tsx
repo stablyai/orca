@@ -15,7 +15,7 @@ import {
   CircleX
 } from 'lucide-react-native'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
-import type { WorkspaceCreation } from '../workspace-creation/use-workspace-creation'
+import type { StartWorkspaceActions } from '../workspace-creation/use-workspace-creation'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubDetailCheck } from '../mobile-tasks-provider-detail-types'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -79,7 +79,7 @@ export function MobileTasksItemDetailPage({
   onBack
 }: {
   model: ConnectionPresentationModel
-  workspaceCreation: WorkspaceCreation
+  workspaceCreation: StartWorkspaceActions
   item: ActionableTaskItem
   onBack: () => void
 }) {
@@ -284,7 +284,7 @@ function StartWorkspaceBar({
   item
 }: {
   model: ConnectionPresentationModel
-  workspaceCreation: WorkspaceCreation
+  workspaceCreation: StartWorkspaceActions
   item: ActionableTaskItem
 }) {
   const styles = useThemedStyles(stylesSheet)

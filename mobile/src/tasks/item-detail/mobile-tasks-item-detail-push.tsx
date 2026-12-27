@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
-import type { WorkspaceCreation } from '../workspace-creation/use-workspace-creation'
+import type { StartWorkspaceActions } from '../workspace-creation/use-workspace-creation'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import { MobileTasksItemDetailPage } from './mobile-tasks-item-detail-page'
 
@@ -12,7 +12,7 @@ export function MobileTasksItemDetailPush({
   children
 }: {
   model: ConnectionPresentationModel
-  workspaceCreation: WorkspaceCreation
+  workspaceCreation: StartWorkspaceActions
   children: ReactNode
 }) {
   const pager = useOptionPager<'item'>()
