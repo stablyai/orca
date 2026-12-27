@@ -206,7 +206,7 @@ export function installPluginSkillSync(
             clearSkillDiscoveryCaches()
           }
         }
-      } while (again)
+      } while (again && !disposed)
     } finally {
       running = null
     }
