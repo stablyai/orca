@@ -18,9 +18,9 @@ export function usePendingNativeChatOptions(
 ) {
   const agent = pendingCreationChatAgent(entry)
   const creationId = entry?.creationId
-  const { target, snapshot, demandModelCatalog } = useNewChatOptionSnapshot({
-    scope: creating,
-    creationId,
+  const creating = entry?.status === 'creating'
+  const { target, snapshot, demandModelCatalog, chosenModel } = useNewChatOptionSnapshot({
+    scope: creationId,
     agent,
     picks: pendingCreationChatOptions(entry),
     executionHostId,
@@ -30,6 +30,7 @@ export function usePendingNativeChatOptions(
   const surface = useMemo<SessionOptionsSurface>(
     () => ({
       getSnapshot: () => snapshot,
+      admits: (id) => creating && snapshot.some((option) => option.id === id && option.settable),
       demandModelCatalog,
       setOption: async (id, value) => {
         const store = useAppStore.getState()
@@ -56,11 +57,10 @@ export function usePendingNativeChatOptions(
             })
           }
           if (agent && target && (id === 'model' || id === 'effort')) {
-            const model = picks?.model ?? launchSeed?.model
             rememberChosenModel(
               target,
               agent,
-              { ...(model ? { model } : {}), [id]: encoded },
+              { ...(chosenModel ? { model: chosenModel } : {}), [id]: encoded },
               current.creationId
             )
           }
@@ -70,7 +70,7 @@ export function usePendingNativeChatOptions(
       invokeAction: async () => ({ snapshot }),
       subscribe: () => () => {}
     }),
-    [agent, creating, creationId, demandModelCatalog, launchSeed, picks, snapshot, target]
+    [agent, chosenModel, creating, creationId, demandModelCatalog, snapshot, target]
   )
   const harnessSwitch = usePendingNativeChatHarnessSwitch(entry, target, worktreeId)
   return { surface, snapshot, harnessSwitch }

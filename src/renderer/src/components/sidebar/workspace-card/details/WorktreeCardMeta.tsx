@@ -80,7 +80,7 @@ export function WorktreeCardDetailsHover({
   const linkedItemsFilter =
     linkedItems === 'reviews' || linkedItems === 'tasks' ? linkedItems : undefined
   const showAttachmentCollection = showsAttachmentCollection(
-    { workspace, referenceDetails, issue, linearIssue, jiraIssue, review },
+    { workspace, referenceDetails, issue, linearIssue, jiraIssue, review, comment },
     linkedItems
   )
   const effectiveOpen = workspaceTitleEditing || (!contextMenuOpen && hoverOpen)

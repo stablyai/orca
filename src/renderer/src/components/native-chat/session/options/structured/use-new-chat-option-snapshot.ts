@@ -226,5 +226,5 @@ export function useNewChatOptionSnapshot({
     [locked, launchSeed, picks, state]
   )
   const demandModelCatalog = useCallback(() => setDemand((count) => count + 1), [])
-  return { target, snapshot, demandModelCatalog }
+  return { target, snapshot, demandModelCatalog, chosenModel: picks?.model ?? launchSeed?.model }
 }
