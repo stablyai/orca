@@ -34,7 +34,17 @@ export function approvalCardFrameClasses({
     APPROVAL_CARD_DARK_SURFACE
   )
   return {
-    outer: joined ? '' : stacked ? 'bg-chat-pane' : 'min-h-0 shrink overflow-hidden bg-chat-pane',
+    outer: joined
+      ? ''
+      : stacked
+        ? 'bg-chat-pane'
+        : cn(
+            'min-h-0 overflow-hidden bg-chat-pane',
+            // Where the slot around it scrolls, the card keeps its height so its answers stay reachable.
+            inSheet
+              ? 'shrink-0'
+              : 'shrink [[data-native-chat-dock-fit~=dock]_[data-native-chat-dock]_&]:shrink-0'
+          ),
     gutter: cn(
       'flex w-full',
       joined
