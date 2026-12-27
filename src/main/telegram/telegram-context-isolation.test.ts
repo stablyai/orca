@@ -2,9 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { BotSchema, type Bot } from '../../shared/bot-types'
-import { connectorMessageShownText } from '../../shared/connector-asker-prompt'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { BotSchema, type Bot } from '#shared/bot-types'
+import { connectorMessageShownText } from '#shared/connector-asker-prompt'
 import type {
   ConversationChat,
   ConversationChatHost

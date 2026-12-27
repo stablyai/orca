@@ -27,6 +27,7 @@ import { isForeignLink, readWorktreeLinks } from '../git/worktrees/removal/workt
 import { currentWslMoveOrchestrator } from '../ipc/wsl/wsl-move-orchestrator-start'
 import { isTelemetryEnabled, track } from './client'
 import { wslMoveAutoMoveState } from './wsl-move-auto-move-state'
+import { wslBridgeHoldReasons } from '../wsl/host-lifecycle/wsl-host-setup-failures'
 import { wslBridgeOfflineState } from '../wsl/host-lifecycle/wsl-bridge-offline-rollout'
 import {
   buildWslUsageSnapshot,
@@ -176,6 +177,7 @@ export async function gatherWslUsageSnapshotInput(
     moveRecords: orchestrator?.choicesLoaded ? orchestrator.list() : null,
     autoMoveState: wslMoveAutoMoveState(store.getSettings().telemetry?.installId),
     bridgeOfflineState: wslBridgeOfflineState(),
+    bridgeHoldReasons: wslBridgeHoldReasons(),
     codexAuthDrain: legacyWslAuthDrainOutcomeCounts(),
     unprovenCodexAuth: await countDistrosWithUnprovenLegacyAuth(registrations),
     moveState: await gatherWslUsageMoveState(
