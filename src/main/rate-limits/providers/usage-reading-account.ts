@@ -1,8 +1,8 @@
 import type {
   ProviderRateLimits,
   UsageReadingAccount
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { isCodexUsageSignInRequired } from '#shared/agent-accounts/codex/codex-auth-errors'
 
 /** Names the account slot on a successful reading of its own login; every result names the attempt. */
 export function withUsageReadingAccount(

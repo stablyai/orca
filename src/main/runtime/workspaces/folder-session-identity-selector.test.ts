@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../orca-runtime'
 import { OWNER_RPC_CALLER_SCOPE } from '../rpc/callers/rpc-caller-scope'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 
 const REPO = {
   id: 'repo',

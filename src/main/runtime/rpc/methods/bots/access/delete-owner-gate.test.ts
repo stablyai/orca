@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../../../shared/remote-runtime/cli-agent-caller-capability'
+import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '#shared/remote-runtime/cli-agent-caller-capability'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { DESKTOP_RPC_CALLER, LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import { RpcDispatcher } from '../../../dispatcher'
