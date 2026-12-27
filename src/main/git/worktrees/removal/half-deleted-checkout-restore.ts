@@ -38,11 +38,11 @@ export async function restoreHalfDeletedCheckout(
   }
   try {
     signal.throwIfAborted()
-    const marker = await readCheckoutMarkerState(root, options)
-    if (marker.kind !== 'file' || marker.identity !== expectedMarker) {
-      return NOT_RESTORED_NOTE
-    }
     for (let round = 0; round < SETTLE_ROUNDS; round += 1) {
+      const marker = await readCheckoutMarkerState(root, options)
+      if (marker.kind !== 'file' || marker.identity !== expectedMarker) {
+        return NOT_RESTORED_NOTE
+      }
       const { stdout } = await gitExecFileAsync(['ls-files', '--deleted', '-v', '-z'], execution)
       const rows = stdout.split('\0').filter(Boolean)
       const missing = rows.filter((row) => !isAssumeUnchanged(row))

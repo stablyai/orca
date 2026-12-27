@@ -4,8 +4,10 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -115,5 +117,20 @@ it.each(['--assume-unchanged', '--skip-worktree'])(
 
     expect(existsSync(join(checkout, 'a.txt'))).toBe(false)
     expect(existsSync(join(checkout, 'src', 'b.txt'))).toBe(true)
+  }
+)
+
+// Each step starts Git several times, which is slow on Windows runners.
+it(
+  'writes nothing into another checkout that took over the path while the deletion was failing',
+  { timeout: 60_000 },
+  async () => {
+    const other = join(scratch, 'other')
+    git(repo, 'worktree', 'add', '-q', '-b', 'other', other)
+    held.onFailure = () => renameSync(join(other, '.git'), join(checkout, '.git'))
+
+    await expect(removeWindowsCheckout(repo, checkout, false, {})).rejects.toThrow('addon.node')
+
+    expect(readdirSync(checkout).sort()).toEqual(['.git', 'addon.node'])
   }
 )
