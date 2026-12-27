@@ -205,6 +205,29 @@ describe('agent model catalog off-main persistence', () => {
     }
   )
 
+  const proof = { cliVersion: '2.1.300', ownProgram: true, disabled: [] }
+  it.each<[string, Partial<AgentModelCatalogSuccess>]>([
+    ['nothing', { proof }],
+    ['a permission', { proof: { ...proof, disabled: ['claude-opus-5-6'] } }],
+    ['the account', {}],
+    ['the account, in a half-finished check', { complete: false }]
+  ])('proves a Claude login only as last listed when %s changed, also reopened', async (_, now) => {
+    const dir = tempDir()
+    const proven = ({ store }: Awaited<ReturnType<typeof start>>) => {
+      const entry = store.get('list')
+      return entry && [store.proof(entry), entry.models.map(({ id }) => id)]
+    }
+    const first = await start(dir)
+    first.check({ ...listing(['opus']), proof })
+    first.check({ ...listing(['opus']), ...now })
+    expect(proven(first)).toEqual([now.proof, ['opus']])
+    await first.persistence.close()
+
+    const second = await start(dir)
+    expect(proven(second)).toEqual([now.proof, ['opus']])
+    await second.persistence.close()
+  })
+
   it('reopens with the signed-out reason a half-finished Claude check changed, still due for a check', async () => {
     const dir = tempDir()
     const halfFinished = { ...listing(['opus']), complete: false }

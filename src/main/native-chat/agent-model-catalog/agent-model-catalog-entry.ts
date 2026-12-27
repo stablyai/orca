@@ -19,7 +19,7 @@ export {
 import { withSeenRows, type SeenAgentModelRows } from './agent-model-catalog-seen-rows'
 import * as modelCatalogOwnership from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { fillUnknownModelEfforts } from '../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
-import type { PersonalClaudeLogin } from '../../claude/model-catalog/claude-published-models'
+import type { AgentModelListingProof, PublishedAgentModels } from './agent-model-catalog-published'
 import type { AgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
 import type {
   AgentSessionFastModeSupport,
@@ -45,8 +45,7 @@ export type AgentModelCatalogSuccess = {
   /** The CLI listed fallback models before its providers were available. Retry after backoff. */
   offlineFallback?: true
   configured?: { model?: string; effort?: string; serviceTier?: string }
-  /** Named unlike the listing's field, so a list copied to another scope leaves it behind. */
-  observedLogin?: PersonalClaudeLogin
+  proof?: AgentModelListingProof
   /** Launch-injected rows require independent account-catalog membership. */
   launchOnlyModelId?: string
   relisted?: AgentModelCatalogRelisting
@@ -65,7 +64,6 @@ export type AgentModelCatalogListing = {
   /** Discovery left out no model a chat in its folder can offer, so a chat's repeats add none. */
   listsEveryModel?: true
   complete?: boolean
-  personalLogin?: PersonalClaudeLogin
 }
 
 // Keep wire types independent of the store's Node-only persistence.
@@ -112,6 +110,8 @@ export type AgentModelCatalogEntry = {
   startupFallback?: { retryAt?: number; restarted?: true }
   /** True when the last discovery reported the account/CLI unavailable despite listing models. */
   unavailable?: true
+  /** From the last discovery that read the account; never copied to another scope. */
+  proof?: AgentModelListingProof
   /** In memory only: rows listed in this process that the listings may lack. */
   seen?: SeenAgentModelRows
 }
@@ -120,13 +120,16 @@ export function agentModelCatalogResultFromEntry(
   entry: AgentModelCatalogEntry,
   namesDefault: boolean,
   listingNamesConfiguredModel: boolean,
-  useConfigured = true
+  useConfigured = true,
+  withPublished?: (rows: AgentSessionModelOption[]) => PublishedAgentModels
 ): Exclude<AgentSessionModelCatalogResult, { origin: 'unknown' }> {
-  const models = useConfigured ? entry.models : (entry.discovered?.models ?? entry.models)
+  const rows = useConfigured ? entry.models : (entry.discovered?.models ?? entry.models)
+  const { models, versionFloors }: PublishedAgentModels = withPublished?.(rows) ?? { models: rows }
   return {
     origin: entry.origin,
     models: models.map((m) => (namesDefault ? { ...m } : withoutDefaultModelFlags(m, entry.agent))),
     ...(entry.fastModeSupport ? { fastModeSupport: entry.fastModeSupport } : {}),
+    ...(versionFloors ? { versionFloors } : {}),
     fetchedAt: entry.fetchedAt,
     listingNamesConfiguredModel:
       namesDefault && (listingNamesConfiguredModel || (useConfigured && entry.configured !== null))
@@ -192,20 +195,25 @@ export function agentModelCatalogEntryWithSuccess(
           ? undefined
           : previous?.unavailable
       : previous?.unavailable
+  const proof = source === 'discovery' && accountKnown ? success.proof : previous?.proof
   const entry = buildEntryWithSuccess(previous, identity, success, source, at)
   if (!entry) {
     return null
   }
   if (entry === previous) {
-    if ((previous.unavailable ?? undefined) === unavailable) {
+    if (
+      (previous.unavailable ?? undefined) === unavailable &&
+      JSON.stringify(previous.proof) === JSON.stringify(proof)
+    ) {
       return previous
     }
     const { unavailable: _previousUnavailable, ...rest } = previous
-    return { ...rest, ...(unavailable ? { unavailable } : {}) }
+    return { ...rest, ...(unavailable ? { unavailable } : {}), proof }
   }
   return {
     ...entry,
-    ...(unavailable ? { unavailable } : {})
+    ...(unavailable ? { unavailable } : {}),
+    proof
   }
 }
 
@@ -260,7 +268,6 @@ function buildEntryWithSuccess(
         origin: success.origin,
         at,
         complete: success.complete === true,
-        ...(success.observedLogin ? { personalLogin: success.observedLogin } : {}),
         ...(success.fastModeSupport ? { fastModeSupport: success.fastModeSupport } : {})
       },
       null,

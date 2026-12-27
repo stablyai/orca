@@ -1,5 +1,6 @@
 // The CLI version each model on Orca's list needs, read from Orca's repo.
 
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
@@ -49,18 +50,27 @@ const modelSchema = lazyZodSchema(() =>
 )
 export type AgentCliModelRequirementList = { models: z.infer<typeof modelSchema>[] }
 
-/** One bad row is skipped; a file without a usable row is refused. */
+/** One bad row is skipped; a file that could neither add a model nor ask for a version is refused. */
 function parseList(value: unknown): AgentCliModelRequirementList {
   const rows = z.object({ models: z.array(z.unknown()) }).parse(value).models
   const models = rows.flatMap((row) => modelSchema.safeParse(row).data ?? [])
-  if (models.length === 0) {
+  if (
+    !models.some(({ runsFrom, family, current }) =>
+      runsFrom ? family || current : runsFrom === null && family
+    )
+  ) {
     throw new Error('model list has no usable row')
   }
   return { models }
 }
 
 const BUNDLED_LIST = parseList(bundled)
-let lastInvalidatedSignature = JSON.stringify(BUNDLED_LIST)
+let known = BUNDLED_LIST
+let lastInvalidated = BUNDLED_LIST
+
+/** The list as last read, without asking for it; the same object until its content changes. */
+export const knownModelRequirements = (): AgentCliModelRequirementList => known
+
 async function fetchList(): Promise<AgentCliModelRequirementList> {
   const response = await getMainHttpClient().fetch(LIST_URL, {
     credentials: 'omit',
@@ -71,14 +81,12 @@ async function fetchList(): Promise<AgentCliModelRequirementList> {
     await response.body?.cancel().catch(() => undefined)
     throw new Error(`model list lookup failed (${response.status})`)
   }
-  return parseList(await readFetchResponseJsonWithinLimit(response, LIST_MAX_BYTES))
+  const next = parseList(await readFetchResponseJsonWithinLimit(response, LIST_MAX_BYTES))
+  known = isDeepStrictEqual(next, known) ? known : next
+  return known
 }
 
 const readPublishedList = createAgentCliCachedLookup('model list', fetchList)
-
-/** The list as last read, without asking for it. */
-export const knownModelRequirements = (): AgentCliModelRequirementList =>
-  readPublishedList.last() ?? BUNDLED_LIST
 
 /** The published list, else the one this build shipped with. */
 async function currentList(): Promise<AgentCliModelRequirementList> {
@@ -90,9 +98,8 @@ export async function refreshModelRequirementsOnDemand(): Promise<{
   changed: boolean
 }> {
   const list = (await readPublishedList({ onDemandTtlMs: ON_DEMAND_TTL_MS })) ?? BUNDLED_LIST
-  const signature = JSON.stringify(list)
-  const changed = signature !== lastInvalidatedSignature
-  lastInvalidatedSignature = signature
+  const changed = list !== lastInvalidated
+  lastInvalidated = list
   return { list, changed }
 }
 
@@ -104,12 +111,12 @@ export const splitModelsNeedingCliUpdate = (
 ): { reachable: AgentCliModelRequirement[]; channelLagged: AgentCliModelRequirement[] } => {
   const reachable: AgentCliModelRequirement[] = []
   const channelLagged: AgentCliModelRequirement[] = []
-  for (const { agent: a, id, name, runsFrom, current } of list.models) {
-    if (a === agent && current && runsFrom && compareAppVersions(installed, runsFrom) < 0) {
-      ;(compareAppVersions(latest, runsFrom) >= 0 ? reachable : channelLagged).push({
+  for (const { agent: a, id, name, runsFrom: minVersion, current } of list.models) {
+    if (a === agent && current && minVersion && compareAppVersions(installed, minVersion) < 0) {
+      ;(compareAppVersions(latest, minVersion) >= 0 ? reachable : channelLagged).push({
         id,
         name,
-        minVersion: runsFrom
+        minVersion
       })
     }
   }

@@ -7,7 +7,6 @@ import type { OptInVia } from '../../shared/telemetry/schemas/telemetry-property
 import type { Store } from '../persistence/loading-store/store'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { consumeBurstToken, resetBurstCapsForSession } from './burst-cap'
-import { bindAddedModelFirstUse } from './added-model-first-use'
 import * as sampling from './event-sampling'
 import * as openPerformanceSummary from './open-performance-summary'
 import * as protectedMilestones from './protected-milestones'
@@ -126,7 +125,6 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
     onTelemetryDisabled: syncFirstHookHeardListener
   })
   postHogStart.deferStart(WRITE_KEY, store, scheduleStart, () => void startPostHogClient())
-  bindAddedModelFirstUse(store, isTelemetryEnabled, track)
   openPerformanceSummary.bindOpenPerformanceSummary(store, isTelemetryEnabled, track)
   telemetryAdmissionListeners.notify()
 }

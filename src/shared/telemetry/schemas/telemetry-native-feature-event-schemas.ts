@@ -83,15 +83,6 @@ export const nativeChatSwitchOutcomeSchema = lazyZodSchema(() =>
     })
     .strict()
 )
-/** First settled try of a model listed from Orca's list; once per model on a fixed 5% of installs. */
-export const addedModelFirstUseSchema = lazyZodSchema(() =>
-  z
-    .object({
-      outcome: z.enum(['worked', 'plan', 'version', 'failed']),
-      sample_rate: z.literal(0.05)
-    })
-    .strict()
-)
 export const nativeChatEventSchemas = {
   native_chat_toggled: nativeChatToggledSchema,
   native_chat_message_sent: nativeChatMessageSentSchema,
@@ -99,8 +90,7 @@ export const nativeChatEventSchemas = {
   native_chat_prompt_submitted: nativeChatMessageSentSchema,
   native_chat_picker_item_accepted: nativeChatPickerItemAcceptedSchema,
   native_chat_picker_accepts_daily: nativeChatPickerAcceptsDailySchema,
-  native_chat_switch_outcome: nativeChatSwitchOutcomeSchema,
-  added_model_first_use: addedModelFirstUseSchema
+  native_chat_switch_outcome: nativeChatSwitchOutcomeSchema
 } as const
 
 export const botItemRestoreOutcomeSchema = lazyZodSchema(() =>

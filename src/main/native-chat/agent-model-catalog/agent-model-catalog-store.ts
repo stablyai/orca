@@ -319,6 +319,14 @@ export class AgentModelCatalogStore {
     return agentModelCatalogEntryIsVerified({ dueEntries, failures }, entry, this.now())
   }
 
+  /** What the listing proved, while it stands; an older CLI proves its login without finishing. */
+  proof(entry: AgentModelCatalogEntry): AgentModelCatalogEntry['proof'] {
+    const { dueEntries, failures } = this
+    return agentModelCatalogEntryIsVerified({ dueEntries, failures }, entry, this.now(), true)
+      ? entry.proof
+      : undefined
+  }
+
   pendingListing(
     ...wait: Parameters<AgentModelCatalogListingWaiters['wait']>
   ): ReturnType<AgentModelCatalogListingWaiters['wait']> {

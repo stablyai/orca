@@ -9,6 +9,7 @@ import {
   type AgentModelCatalogEntry,
   type AgentModelCatalogListing
 } from './agent-model-catalog-entry'
+import type { AgentModelListingProof } from './agent-model-catalog-published'
 import { serializedAgentModelCatalogListing } from './agent-model-catalog-listing-key'
 import { configuredDeclarationModels } from './agent-model-catalog-models'
 import { AgentModelCatalogInternPool } from './agent-model-catalog-intern'
@@ -135,8 +136,6 @@ function parseListing(
   if (models.some((model) => model === null)) {
     return null
   }
-  const login = asPlainRecord(row.personalLogin)
-  const cliVersion = text(login?.cliVersion)
   const support = asPlainRecord(row.fastModeSupport)
   const supported = support?.supported
   const supportReason = text(support?.reason)
@@ -156,18 +155,7 @@ function parseListing(
     at: row.at,
     ...(typeof row.listedAt === 'number' ? { listedAt: row.listedAt } : {}),
     ...(row.listsEveryModel === true ? { listsEveryModel: true } : {}),
-    ...(typeof row.complete === 'boolean' ? { complete: row.complete } : {}),
-    ...(login
-      ? {
-          personalLogin: {
-            ...(cliVersion ? { cliVersion } : {}),
-            ...(login.ownProgram === true ? { ownProgram: true as const } : {}),
-            ...(Array.isArray(login.disabled)
-              ? { disabled: login.disabled.filter((id): id is string => typeof id === 'string') }
-              : {})
-          }
-        }
-      : {})
+    ...(typeof row.complete === 'boolean' ? { complete: row.complete } : {})
   }
 }
 
@@ -187,6 +175,18 @@ function parsePersistedConfigured(value: unknown): AgentModelCatalogConfiguredDe
     ...(effort ? { effort } : {}),
     at: configured.at
   }
+}
+
+function parseProof(value: unknown): AgentModelListingProof | undefined {
+  const proof = asPlainRecord(value)
+  const disabled = Array.isArray(proof?.disabled) ? proof.disabled : []
+  return proof
+    ? {
+        cliVersion: text(proof.cliVersion) ?? undefined,
+        ownProgram: proof.ownProgram === true,
+        disabled: disabled.filter((id): id is string => typeof id === 'string')
+      }
+    : undefined
 }
 
 /** Reject incompatible rows rather than trusting persisted schema shapes. */
@@ -237,7 +237,8 @@ export function parseCatalogEntry(
       ...(fallback.restarted === true && { restarted: true })
     }
   }
-  return entry ? { ...entry, models: pool.internModelList(entry.models) } : null
+  const proof = parseProof(row.proof)
+  return entry && { ...entry, proof, models: pool.internModelList(entry.models) }
 }
 
 // Persist source listings/default facts; derive the merged view on load.
@@ -252,7 +253,8 @@ function persistedEntry(entry: AgentModelCatalogEntry): unknown {
     ...(entry.verifiedAt !== undefined ? { verifiedAt: entry.verifiedAt } : {}),
     ...(entry.startupFallback &&
       entry.verifiedAt === undefined && { startupFallback: entry.startupFallback }),
-    ...(entry.unavailable ? { unavailable: true } : {})
+    ...(entry.unavailable ? { unavailable: true } : {}),
+    proof: entry.proof
   }
 }
 

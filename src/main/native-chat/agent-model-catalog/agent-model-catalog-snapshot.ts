@@ -8,7 +8,7 @@ import type { AgentSessionConversationView } from '../../../shared/agent-session
 import type { AgentSessionModelCatalogResult } from '../../../shared/agent-session/agent-session-wire'
 import { agentModelCatalogResultFromEntry } from './agent-model-catalog-entry'
 import { agentModelCatalogDefaultFollowsAccount } from './agent-model-catalog-workspace'
-import { withPublishedModels } from '../../claude/model-catalog/claude-published-models'
+import { publishedAgentModels } from './agent-model-catalog-published'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type {
   AgentModelCatalogReadParams,
@@ -212,23 +212,20 @@ export function projectAgentModelCatalogSnapshot(
   const display =
     listed ?? (bound.exact && !params.verifiedOnly ? deps.store.observation(bound.base) : null)
   const verified = bound.exact && listed !== null && deps.store.verified(listed)
+  // Only this exact scope's own listing speaks for its login and program.
+  const proof = bound.exact && !params.legacy && listed ? deps.store.proof(listed) : undefined
   const result = display
-    ? withPublishedModels(
-        agentModelCatalogResultFromEntry(
-          display,
-          independent &&
-            !params.legacyOptionsDisplay &&
-            // The account's list stands in for this folder's; it names no default here.
-            (display !== listed ||
-              !deps.store.verified(display) ||
-              (!bound.exact && !params.legacy))
-            ? false
-            : verified || bound.keepDefault,
-          deps.listingNamesConfiguredModel?.has(params.agent) === true,
-          !independent || verified
-        ),
-        // Another scope's listing may be another login's, so only this scope's own takes additions.
-        params.legacy ? null : listed
+    ? agentModelCatalogResultFromEntry(
+        display,
+        independent &&
+          !params.legacyOptionsDisplay &&
+          // The account's list stands in for this folder's; it names no default here.
+          (display !== listed || !deps.store.verified(display) || (!bound.exact && !params.legacy))
+          ? false
+          : verified || bound.keepDefault,
+        deps.listingNamesConfiguredModel?.has(params.agent) === true,
+        !independent || verified,
+        proof && ((rows) => publishedAgentModels(params.agent, rows, proof))
       )
     : null
   const heldUnavailable = deps.store.failure(bound.fingerprint)?.unavailable

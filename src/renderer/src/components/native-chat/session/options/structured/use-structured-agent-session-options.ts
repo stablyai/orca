@@ -175,7 +175,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     },
     [pickerOptions, launchSeedOptions, optionStateRef, optionView, setStructuredOption]
   )
-  const { demandModelCatalog, versionFloorsHold } = hostCatalog
+  const { demandModelCatalog, versionFloors } = hostCatalog
   // The updated CLI lists the models it was too old for.
   const cliUpdate = useNativeChatCliUpdate(target, agent, demandModelCatalog)
   // Opening the model picker refreshes this agent's CLI update & 5-min model list on demand.
@@ -187,11 +187,8 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     }
   }, [agent, target])
   const surfaceCliUpdate = useMemo(
-    () =>
-      agent === 'claude' && !versionFloorsHold
-        ? undefined
-        : sessionOptionsCliUpdateFromView(cliUpdate),
-    [agent, cliUpdate, versionFloorsHold]
+    () => sessionOptionsCliUpdateFromView(cliUpdate, versionFloors),
+    [cliUpdate, versionFloors]
   )
   const optionSurface = useMemo<SessionOptionsSurface>(
     () => ({

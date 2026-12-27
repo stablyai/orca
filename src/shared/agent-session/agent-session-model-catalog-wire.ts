@@ -1,3 +1,4 @@
+import type { AgentCliModelRequirement } from '../agent-launch/installation/agent-cli-update'
 import type { AgentSessionUnavailable } from './failures/agent-session-availability'
 import type { AgentSessionModelOption } from './options/model-catalog/agent-session-model-option'
 
@@ -7,6 +8,11 @@ export type AgentSessionFastModeSupport = {
   supported: boolean
   /** Provider-authored or host-normalized reason code; presentation may ignore unknown values. */
   reason?: string
+}
+
+export type AgentSessionModelVersionFloors = {
+  cliVersion: string
+  models: AgentCliModelRequirement[]
 }
 
 /** Read the host catalog store outside session queues. unknown keeps the static seed; older hosts lack this additive read method. */
@@ -38,8 +44,8 @@ export type AgentSessionModelCatalogResult = {
       /** The models are this workspace's: its own config adds or removes some, so the answer serves
        *  no other workspace. Absent from an older host. */
       modelsDifferByWorkspace?: true
-      /** The person's own CLI listed these under a personal login straight at the maker, so a
-       *  picker may name the version a missing model needs. Absent is unknown. */
-      versionFloorsHold?: true
+      /** Models this very listing lacks because the person's own CLI, at `cliVersion`, is too old.
+       *  Absent whenever that isn't proven, and from an older host. */
+      versionFloors?: AgentSessionModelVersionFloors
     }
 )

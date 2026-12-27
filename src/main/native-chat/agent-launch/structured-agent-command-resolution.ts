@@ -98,6 +98,8 @@ export type StructuredAgentCommand = {
   prefixArgs: string[]
   /** The name of the program the user's Command runs, never its arguments; absent for the stock CLI. */
   configuredProgram?: string
+  /** Orca's own copy, used because the host has none of the person's. */
+  managed?: true
 }
 
 async function resolveOverrideAsync(
@@ -174,7 +176,7 @@ function finalizeStockCommand(
       ? managedAgentCommandFor(agent)
       : null
   if (managed) {
-    return { command: managed, prefixArgs: [] }
+    return { command: managed, prefixArgs: [], managed: true }
   }
   if (resolved === null) {
     throw new AgentSessionPreSpawnError(

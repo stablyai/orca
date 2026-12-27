@@ -217,7 +217,13 @@ function writeAgentModelCatalogSuccess(
   accountKnown = settled,
   unchanged = false
 ): AgentModelCatalogEntry | null {
-  const previous = state.entries.get(fingerprint)
+  let previous = state.entries.get(fingerprint)
+  // A finished check that could not read the account proves nothing more about it.
+  if (previous?.proof && settled && !accountKnown && source === 'discovery') {
+    previous = { ...previous, proof: undefined }
+    state.entries.set(fingerprint, previous)
+    state.persistence?.save(() => [...state.entries.values()], [previous])
+  }
   const standing = state.retiredObservations.has(fingerprint) ? undefined : previous
   const independent = independentAgentModelCatalog(agent)
   // A half-finished check says nothing about the saved list; only one that read the account
@@ -290,6 +296,7 @@ function writeAgentModelCatalogSuccess(
   if (
     previous !== entry &&
     (factsChanged ||
+      JSON.stringify(previous?.proof) !== JSON.stringify(entry.proof) ||
       previous?.inputStamp !== entry.inputStamp ||
       previous?.verifiedAt !== entry.verifiedAt ||
       previous?.startupFallback !== entry.startupFallback)

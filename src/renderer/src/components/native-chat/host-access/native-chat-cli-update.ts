@@ -9,6 +9,8 @@ import {
   agentCliManualUpdate,
   isAgentCliUpdateAgent
 } from '../../../../../shared/agent-launch/installation/agent-cli-update'
+import { compareAppVersions } from '../../../../../shared/app-lifecycle/identity/app-version'
+import type { AgentSessionModelVersionFloors } from '../../../../../shared/agent-session/agent-session-model-catalog-wire'
 import type { SessionOptionsCliUpdate } from '../../../../../shared/native-chat/input/native-chat-session-options'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatHostSetup } from './native-chat-host-setup'
@@ -47,15 +49,23 @@ export function useNativeChatCliUpdate(
   )
 }
 
+/** Names models only while the update is about the CLI version that listed them as missing. */
 export function sessionOptionsCliUpdateFromView(
-  cliUpdate: AgentCliUpdateView | null
+  cliUpdate: AgentCliUpdateView | null,
+  floors: AgentSessionModelVersionFloors | undefined
 ): SessionOptionsCliUpdate | undefined {
   if (!cliUpdate) {
     return undefined
   }
-  const { update, run } = cliUpdate
-  const channelLag = cliUpdate.channelLag?.models.length ? cliUpdate.channelLag : null
-  const models = update?.models ?? []
+  const { update, run, channelLag: lag } = cliUpdate
+  const missing = floors?.cliVersion === (update ?? lag)?.installedVersion ? floors?.models : []
+  const within = (latest: string | undefined, reached: boolean) =>
+    latest && missing
+      ? missing.filter((m) => compareAppVersions(latest, m.minVersion) >= 0 === reached)
+      : []
+  const lagged = within(lag?.channelLatestVersion, false)
+  const channelLag = lag && lagged.length ? { ...lag, models: lagged } : null
+  const models = within(update?.latestVersion, true)
   const agent = (models.length ? update?.agent : undefined) ?? channelLag?.agent
   return agent
     ? {

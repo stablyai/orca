@@ -1,10 +1,10 @@
-import { installedManagedAgentCommand } from '../../managed-agent-cli/managed-agent-cli-registry'
 import { claudeModelCatalogInputStamp } from './claude-model-catalog-inputs'
 import { withOrcaClaudeChatEntrypoint } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { ClaudeCliLaunch } from '../cli-capabilities/claude-cli-flag-support'
 import {
   assertStructuredAgentResolutionCurrent,
+  type StructuredAgentCommand,
   type StructuredAgentResolutionOperation
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import {
@@ -13,6 +13,12 @@ import {
 } from '../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
 import { requireLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { runClaudeBackgroundAttempts } from '../../../shared/text-generation/launch/claude-background-run-isolation'
+import {
+  claudeAccountAuthOverridden,
+  claudeStartupAccountOverridden
+} from '../structured/startup/claude-external-auth'
+import { asPlainRecord } from '../../../shared/validation/plain-record'
+import { isValidAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import { listedModels } from '../structured/launch/claude-structured-model-catalog'
 import { readClaudeCatalogObservation } from './claude-model-catalog-observation'
 import { readClaudeControlResponses } from '../sdk-transport/claude-control-responses'
@@ -59,6 +65,41 @@ export type ClaudeModelCatalogProbeDeps = ClaudeEnvDeps &
     /** Test seam; production runs the shared supervised listing. */
     runListing?: typeof runAgentModelCatalogListing
   }
+
+const RESTRICTS_MODELS = ['availableModels', 'deniedModels', 'modelPicker', 'modelOverrides']
+const PERSONAL_PLAN = /^(?:claude )?(?:pro|max)(?:[ _]\d+x)?$/i
+
+/** Undefined unless a personal plan signs straight in to Anthropic with no model list of its own. */
+function personalLoginProof(
+  replies: ReadonlyMap<string, unknown>,
+  env: Record<string, string>,
+  { configuredProgram, managed }: StructuredAgentCommand
+): AgentModelCatalogSuccess['proof'] {
+  const settings = replies.get('orca-model-settings')
+  const init = asPlainRecord(replies.get('orca-signin-discovery'))
+  const plan = asPlainRecord(init?.account)?.subscriptionType
+  const effective = asPlainRecord(asPlainRecord(settings)?.effective)
+  if (
+    // A Command of the person's own may send Claude where Orca can't see.
+    configuredProgram ||
+    typeof plan !== 'string' ||
+    !PERSONAL_PLAN.test(plan.trim()) ||
+    !effective ||
+    RESTRICTS_MODELS.some((key) => effective[key] !== undefined) ||
+    claudeStartupAccountOverridden(init, settings, null) ||
+    claudeAccountAuthOverridden(env) ||
+    [env, asPlainRecord(effective.env)].some((vars) => vars?.ANTHROPIC_CUSTOM_HEADERS)
+  ) {
+    return undefined
+  }
+  const version = init?.claude_code_version
+  const rows = asPlainRecord(replies.get('orca-model-discovery'))?.models
+  const disabled = (Array.isArray(rows) ? rows : [])
+    .map(asPlainRecord)
+    .flatMap((row) => (row?.disabled === true ? [String(row.resolvedModel ?? row.value)] : []))
+  const cliVersion = typeof version === 'string' && isValidAppVersion(version) ? version : undefined
+  return { cliVersion, ownProgram: !managed, disabled }
+}
 
 function listingFailure(error: unknown) {
   if (error instanceof AgentModelCatalogProbeError) {
@@ -185,10 +226,6 @@ export function createClaudeModelCatalogProbe(
       sources
     )
     assertStructuredAgentResolutionCurrent(operation)
-    // A Command that starts Claude through another program may set what Orca can't see.
-    const program = prefixArgs.length
-      ? undefined
-      : { own: command !== installedManagedAgentCommand('claude') }
     // A command line that may name files relative to the chat's folder runs there, reading only
     // user settings so the project's settings never narrow the account's list.
     const listIn = catalogListingDirectory(
@@ -197,6 +234,10 @@ export function createClaudeModelCatalogProbe(
       cwd,
       launchDirectory
     )
+    const observe = (replies: ReadonlyMap<string, unknown>) => ({
+      ...readClaudeCatalogObservation(replies, env, account),
+      proof: personalLoginProof(replies, env, sources)
+    })
     const settingSources = listIn === cwd ? CLAUDE_DEFAULT_SETTING_SOURCES : ['user']
     const args = argsFor(true, settingSources)
     return {
@@ -280,7 +321,7 @@ export function createClaudeModelCatalogProbe(
                     settled.size > previous &&
                     listedModels(replies.get('orca-model-discovery')).length > 0
                   ) {
-                    const observation = readClaudeCatalogObservation(replies, env, account, program)
+                    const observation = observe(replies)
                     publish?.(observation, observation.accountKnown)
                   }
                 },
@@ -306,7 +347,7 @@ export function createClaudeModelCatalogProbe(
           holdListingWithoutOwnLogin(deferred.launch)
           throw deferred.error
         }
-        return readClaudeCatalogObservation(replies, env, account, program)
+        return observe(replies)
       }
     }
   }

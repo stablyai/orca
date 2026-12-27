@@ -10,6 +10,7 @@ import {
   readAgentSessionUnavailable,
   type AgentSessionUnavailable
 } from '../../../../../../../shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionModelVersionFloors } from '../../../../../../../shared/agent-session/agent-session-model-catalog-wire'
 import type { AgentSessionModelCatalogResult } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
@@ -77,8 +78,7 @@ export function useHostModelCatalogUpgrade(args: {
   ) => void
 }): {
   unavailable: AgentSessionUnavailable | null
-  /** Version floors on Orca's list hold for the CLI and login this chat's models came from. */
-  versionFloorsHold: boolean
+  versionFloors: AgentSessionModelVersionFloors | undefined
   demandModelCatalog: () => void
 } {
   const {
@@ -145,7 +145,8 @@ export function useHostModelCatalogUpgrade(args: {
     !(verdict.unavailable?.reason === 'notSignedIn' && verdict.catalogVersion !== catalogVersion)
       ? verdict.unavailable
       : null
-  const [versionFloorsHold, setVersionFloorsHold] = useState(false)
+  const floorsKey = `${waitKey}\u0000${catalogVersion}`
+  const [floors, setFloors] = useState<{ key: string; is: AgentSessionModelVersionFloors }>()
   const [rereads, setRereads] = useState(0)
   const recheck = useCallback(() => setRereads((count) => count + 1), [])
   // Rechecking a refused Command spawns a login shell, so focus and turn edges leave it to picker opens.
@@ -198,9 +199,8 @@ export function useHostModelCatalogUpgrade(args: {
       if (stale) {
         return
       }
-      setVersionFloorsHold(
-        catalog !== null && catalog.origin !== 'unknown' && catalog.versionFloorsHold === true
-      )
+      const missing = catalog && catalog.origin !== 'unknown' ? catalog.versionFloors : undefined
+      setFloors(missing && { key: floorsKey, is: missing })
       const next = readAgentSessionUnavailable(catalog?.unavailable)
       setVerdict((current) => {
         const shown =
@@ -285,6 +285,7 @@ export function useHostModelCatalogUpgrade(args: {
     catalogVersion,
     enabled,
     fence,
+    floorsKey,
     hostCatalogRefreshGeneration,
     newLaunch,
     onListingLanded,
@@ -300,5 +301,6 @@ export function useHostModelCatalogUpgrade(args: {
     waitKey,
     worktree
   ])
-  return { unavailable, versionFloorsHold, demandModelCatalog: recheck }
+  const versionFloors = floors?.key === floorsKey ? floors.is : undefined
+  return { unavailable, versionFloors, demandModelCatalog: recheck }
 }

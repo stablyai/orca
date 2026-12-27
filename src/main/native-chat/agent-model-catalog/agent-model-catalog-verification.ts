@@ -40,12 +40,13 @@ export function agentModelCatalogEntryIsStale(
 export function agentModelCatalogEntryIsVerified(
   state: { dueEntries: ReadonlySet<string>; failures: AgentModelCatalogFailures },
   entry: AgentModelCatalogEntry,
-  now: number
+  now: number,
+  finished = !independentAgentModelCatalog(entry.agent) || entry.discovered?.complete === true
 ): boolean {
   return (
+    finished &&
     !agentModelCatalogEntryIsDoubted(entry, state.dueEntries.has(entry.fingerprint), now) &&
     !entry.unavailable &&
-    (!independentAgentModelCatalog(entry.agent) || entry.discovered?.complete === true) &&
     !state.failures.get(entry.fingerprint)?.unavailable
   )
 }
