@@ -234,7 +234,7 @@ export function createBotHostRead<T>(
     if (named === 'background' && entry.parts instanceof Set) {
       entry.missed = addBotReadAsk(entry.missed, [...entry.parts], max)
       entry.parts = 'background'
-    } else if (entry.parts === 'background' && entry.missed && Array.isArray(named)) {
+    } else if (entry.parts === 'background' && Array.isArray(named)) {
       entry.missed = addBotReadAsk(entry.missed, named, max)
     } else {
       entry.parts = addBotReadAsk(entry.parts, options?.partsOf ? named : null, max)
@@ -307,6 +307,9 @@ export function createBotHostRead<T>(
         return
       }
       const whole = qualifyBotSettledWaiters(entry.settled)
+      if (deferHiddenReturn(entry, whole)) {
+        entry.parts = null
+      }
       if (whole || entry.parts || entry.more.length > 0) {
         void read(key, entry, whole)
       } else if (!isBotReadPending(entry)) {
@@ -372,4 +375,15 @@ export function createBotHostRead<T>(
       return Boolean(entry?.value) && entry?.failure === 'failed'
     }
   }
+}
+
+// A return can wait out the minimum gap. Drop only its trigger, keeping any missed parts.
+function deferHiddenReturn<T>(entry: BotReadEntry<T>, whole: boolean): boolean {
+  return (
+    !whole &&
+    entry.more.length === 0 &&
+    entry.parts === 'background' &&
+    typeof document !== 'undefined' &&
+    document.visibilityState === 'hidden'
+  )
 }
