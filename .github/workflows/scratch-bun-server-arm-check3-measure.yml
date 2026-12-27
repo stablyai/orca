@@ -1,0 +1,45 @@
+# SCRATCH, never merged: the 12 measured jobs of CHECK.md. Starts only when the frozen commit is pushed to the -go branch.
+name: scratch bun server arm check3 measure
+on:
+  push:
+    branches: [nwparker/scratch-bun-server-arm-check3-go]
+permissions:
+  contents: read
+  actions: read
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+jobs:
+  rounds:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 125
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        tens: [0, 1]
+        ones: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/check3, path: src }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: lab, path: ~/dl, run-id: PREPARE_RUN, github-token: '${{ github.token }}' }
+      - name: Check that these are the frozen files and programs
+        run: |
+          set -euo pipefail
+          (cd src/lab/check3 && sha256sum -c FROZEN.sha256)
+          tar -C "$HOME" --zstd -xf ~/dl/lab.tar.zst; cd ~/lab; sha256sum -c --quiet "$GITHUB_WORKSPACE/src/lab/check3/programs.sha256"
+      - name: Measure
+        env: { JOB_N: '${{ matrix.tens }}${{ matrix.ones }}' }
+        run: sudo sync; cd ~/lab && timeout 6600 taskset -c 3 node perf.mjs 20 "result-$JOB_N.jsonl"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'result-${{ matrix.tens }}${{ matrix.ones }}-try${{ github.run_attempt }}',
+            path: '~/lab/result-*.jsonl',
+            retention-days: 30
+          }

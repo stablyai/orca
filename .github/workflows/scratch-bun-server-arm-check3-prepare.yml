@@ -1,0 +1,88 @@
+# SCRATCH, never merged: builds the servers for CHECK.md and runs its shakedown. Measures nothing.
+name: scratch bun server arm check3 prepare
+on:
+  push:
+    branches: [nwparker/scratch-bun-server-arm-check3-prepare]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: scratch-bun-server-arm-check3-prepare
+  cancel-in-progress: true
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  TARGET: linux-arm64-glibc
+  # The commit under test. Nothing from this scratch branch goes into the servers.
+  FEATURE: MERGE_COMMIT
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, ref: '${{ env.FEATURE }}' }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Build the native helpers (same steps as the publish workflow)
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+          [ "$(git rev-parse HEAD)" = "$FEATURE" ]; git diff --exit-code HEAD
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, path: lab-src, sparse-checkout: lab/check3 }
+      - uses: actions/download-artifact@v8
+        with: { name: lab, path: ~/dl, run-id: 52034973670, github-token: '${{ github.token }}' }
+      - name: Build and pack the servers, Bun first and as the publish workflow does
+        env: { ORCAD_OMIT_AGENT_BROWSER: '0' }
+        run: |
+          set -euo pipefail
+          mkdir -p lab; cp -r lab-src/lab/check3 lab/check3; export PACKS=$RUNNER_TEMP/packs; mkdir -p "$PACKS"
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          pack() { # pack <name> <runtime>
+            rm -rf out/orca-server; pnpm build:orcad-template --targets "$TARGET"
+            node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$TARGET" --expected-runtime "$2"
+            mv out/orca-server "$PACKS/$1"
+          }
+          export ORCA_ORCAD_STANDALONE_BUN=1
+          pack bun standalone-bun; [ "$(cat "out/orcad-template/targets/$TARGET/.aot")" = 1 ]
+          unset ORCA_ORCAD_STANDALONE_BUN
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot="$TARGET"
+          pack node node
+          for k in bun node; do ls -l "$PACKS/$k"; tar -tzvf "$PACKS/$k"/*.tar.gz | grep agent-browser; done
+          tar -C "$RUNNER_TEMP" --zstd -xf ~/dl/lab.tar.zst; (cd "$RUNNER_TEMP/lab" && sha256sum -c --quiet programs.sha256)
+          bash lab/check3/slots.sh "$HOME/lab" "$RUNNER_TEMP/lab"
+          cd "$HOME/lab"; find . -type f ! -name programs.sha256 -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > programs.sha256
+          wc -l programs.sha256; sha256sum programs.sha256; grep -E '/(orcad|orcad\.js|perf\.mjs|dialog\.sh|client\.cjs|agent[^/]*\.txt)$' programs.sha256
+      - run: python3 -I lab/check3/check3.py --self-test
+      - run: tar -C "$HOME" --zstd -cf "$HOME/lab.tar.zst" lab && ls -l "$HOME/lab.tar.zst" && sha256sum "$HOME/lab.tar.zst"
+      - uses: actions/upload-artifact@v7
+        with: { name: lab, path: ~/lab.tar.zst, compression-level: 0, retention-days: 30 }
+      - uses: actions/upload-artifact@v7
+        with: { name: programs, path: ~/lab/programs.sha256, retention-days: 30 }
+  shakedown:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/check3, path: src }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: lab, path: ~/dl }
+      - run: tar -C "$HOME" --zstd -xf ~/dl/lab.tar.zst && cd ~/lab && sha256sum -c --quiet programs.sha256 && cmp perf.mjs "$GITHUB_WORKSPACE/src/lab/check3/perf.mjs"
+      - name: Shakedown
+        run: |
+          sudo sync; cd ~/lab; timeout 2100 taskset -c 3 node perf.mjs 4 shakedown.jsonl; code=$?
+          python3 -I "$GITHUB_WORKSPACE/src/lab/check3/check3.py" --shape shakedown.jsonl; shape=$?
+          # Its timings are never printed or kept.
+          rm -f shakedown.jsonl; ls ~/lab
+          [ $code = 0 ] && [ $shape = 0 ]
