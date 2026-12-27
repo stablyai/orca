@@ -30,7 +30,7 @@ import type { MacDaemonTccAttributionHealth } from '../../../daemon/permissions/
 import type { DaemonEndpointIdentity } from '../../../daemon/protocol/daemon-hello-protocol'
 import { sameEndpointIdentity } from '../../../daemon/endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonSessionInfo } from '../../../daemon/protocol/daemon-session-info'
-import type { DaemonAsyncIoStatus } from '../../../../shared/terminal/daemon/daemon-async-io-health'
+import type { DaemonAsyncIoStatus } from '#shared/terminal/daemon/daemon-async-io-health'
 import {
   collectOwnerSessions,
   isConfirmedSession,

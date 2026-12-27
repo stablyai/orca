@@ -1,11 +1,8 @@
 /** Exports a planned move, leaving out only the projects whose saved state can't be. */
-import type {
-  WslMoveRefusal,
-  WslMoveRequest
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { wslMoveSourcePathToLinux } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
-import { CrossStoreLinkedWorkspaceMoveError } from '../../../../shared/worktree/lineage/cross-store-lineage-move-refusal'
+import type { WslMoveRefusal, WslMoveRequest } from '#shared/wsl-move/wsl-move-driver-types'
+import { errorMessage } from '#shared/errors/error-message'
+import { wslMoveSourcePathToLinux } from '#shared/wsl-move/wsl-mapped-drive-paths'
+import { CrossStoreLinkedWorkspaceMoveError } from '#shared/worktree/lineage/cross-store-lineage-move-refusal'
 import {
   ORCAD_MIGRATION_SCROLLBACK_OVER_LIMIT,
   type OrcadMigrationScrollbackDigests

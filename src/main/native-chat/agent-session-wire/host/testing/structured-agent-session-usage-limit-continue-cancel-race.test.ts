@@ -4,8 +4,8 @@ import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-s
 import {
   NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE,
   usageLimitStopWithdrawal
-} from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import { agentSessionMessagePayload } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,

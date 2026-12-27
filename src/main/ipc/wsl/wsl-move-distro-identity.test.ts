@@ -9,7 +9,7 @@ vi.mock('../../wsl/discovery/wsl-distro-registry-id', async (importOriginal) => 
   readWslDistroRegistrations: registrations
 }))
 vi.mock(
-  '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store',
+  '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store',
   async (importOriginal) => ({
     ...(await importOriginal<object>()),
     findWslHostDeployment: savedHost
