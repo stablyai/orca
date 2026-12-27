@@ -13,6 +13,8 @@ it('calls a name due only when every condition its tags state is met', () => {
 // COMPAT(date-later-part): a; revisit 2026-12-01.
 // COMPAT(date-later-part): b; revisit 2027-12-01.
 // COMPAT(date-and-phone): a; remove after 2026-12-01 once phones send c.
+// COMPAT(date-first): a; revisit 2026-12-01; drop with the old folder.
+// COMPAT(date-impossible): a; remove after 2026-11-31.
 // COMPAT(date-today): a; remove after 2026-12-27.
 // COMPAT(two-sentences): a; remove once hosts before v1.4.100 are refused.
 // Delete it one release after the old path is gone.

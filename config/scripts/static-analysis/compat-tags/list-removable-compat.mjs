@@ -45,7 +45,10 @@ function git(root, args, input) {
 
 function capabilitiesIn(root, release, capabilities) {
   const quoted = capabilities.map((capability) => `'${capability}'`)
-  const args = ['grep', '-hoF', '-f', '-', `refs/tags/${release}`, '--', ...CAPABILITY_SOURCES]
+  // The reader's own git settings may add line numbers, columns or colours.
+  const plain = ['--no-line-number', '--no-column', '--no-color', '-hoF']
+  const tag = `refs/tags/${release}`
+  const args = ['grep', ...plain, '-f', '-', tag, '--', ...CAPABILITY_SOURCES]
   const found = new Set(git(root, args, quoted.join('\n')).split('\n'))
   return capabilities.filter((_, index) => found.has(quoted[index]))
 }

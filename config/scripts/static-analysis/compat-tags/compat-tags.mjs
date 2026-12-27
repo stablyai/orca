@@ -6,7 +6,7 @@ const COMMENT_LINE = /^\s*(?:\/\/|\*(?!\/))\s?/
 const CONDITION =
   /(?:(?<=[.:;(]\s*)(?:(?:removed?|deleted?|dropped|drop)(?: it)?(?: (?:one|two|\d+) releases?)? (?:when|once|after|with|at)|keep (?:while|until))\b|\brevisit \d{4}-\d{2}-\d{2}).*?(?=\.(?:\s|$)|\):|$)/gi
 const HOSTS_REFUSED = /^remove once hosts before (v\d+\.\d+\.\d+) are refused$/i
-const DATE = /^(?:remove after (\d{4}-\d{2}-\d{2})$|revisit (\d{4}-\d{2}-\d{2}))/i
+const DATE = /^(?:remove after|revisit) (\d{4}-\d{2}-\d{2})$/i
 
 /** The rest of the comment a tag stands in, up to the next tag, on one line. */
 function noteAfter(text) {
@@ -37,14 +37,18 @@ export function readCompatTags(sources) {
 
 const releaseOrder = new Intl.Collator('en', { numeric: true })
 
+function isCalendarDate(date) {
+  const parsed = new Date(`${date}T00:00:00Z`)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(date)
+}
+
 function isMet(condition, oldestHost, today) {
   const hosts = HOSTS_REFUSED.exec(condition)?.[1]
   if (hosts) {
     return releaseOrder.compare(hosts, oldestHost) <= 0
   }
-  const [, removeAfter, revisit] = DATE.exec(condition) ?? []
-  const date = removeAfter ?? revisit
-  return date !== undefined && date < today
+  const date = DATE.exec(condition)?.[1]
+  return date !== undefined && isCalendarDate(date) && date < today
 }
 
 /** Due only when every condition is met; one in any other form needs a person to judge it. */

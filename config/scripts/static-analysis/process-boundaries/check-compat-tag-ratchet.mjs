@@ -23,7 +23,9 @@ const isLegacyFile = (file) =>
 function findUnstated(sources) {
   return {
     files: [...sources]
-      .filter(([file, text]) => isLegacyFile(file) && !text.includes(TAG))
+      .filter(
+        ([file, text]) => isLegacyFile(file) && readCompatTags(new Map([[file, text]])).size === 0
+      )
       .map(([file]) => file),
     tags: [...readCompatTags(sources).values()]
       .filter(({ conditions }) => conditions.size === 0)
