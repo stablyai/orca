@@ -1,6 +1,7 @@
 import {
   botItemHostWaitingAsk,
-  botItemQuestionPairing
+  botItemQuestionPairing,
+  type BotItemQuestionPairing
 } from '../../../../src/shared/bots/items/bot-item-question-answers'
 import {
   parseBotItemEventId,
@@ -133,12 +134,13 @@ export function retireBotItemAskCardDraft(
   events: readonly BotItemEvent[]
 ): void {
   const named = botItemHostWaitingAsk(item)
+  let pairing: BotItemQuestionPairing | undefined
   const over = (askId: string): boolean =>
     item.status === 'done' ||
     item.status === 'canceled' ||
     (named !== null
       ? (parseBotItemEventId(named) ?? 0) > (parseBotItemEventId(askId) ?? 0)
-      : botItemQuestionPairing(item, events).questions.get(askId)?.waiting === false)
+      : (pairing ??= botItemQuestionPairing(item, events)).questions.get(askId)?.waiting === false)
   retireMobileNativeChatAskFilesUnder(botItemAskPhotosScope(itemKey, ''), over)
   const draft = findDraft(itemKey)
   if (!draft) {
