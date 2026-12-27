@@ -80,7 +80,10 @@ export function globIgnoreToRegExp(pattern: string, caseInsensitive = false): Re
           closed = true
           break
         }
-        cls += normalized[idx] === ']' ? '\\]' : normalized[idx]
+        cls +=
+          normalized[idx] === ']' || normalized[idx] === '\\'
+            ? `\\${normalized[idx]}`
+            : normalized[idx]
         hasMember = true
         idx += 1
       }
