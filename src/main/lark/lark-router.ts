@@ -235,11 +235,10 @@ export class LarkRouter {
       return
     }
     if (await this.deps.isMessageGone?.(event)) {
-      decision.restoreTeammateContext()
       return
     }
     try {
-      await this.deps.onAuthorizedMessage({
+      const routed: LarkRoutedMessage = {
         app,
         bot,
         ...(event.writtenFor
@@ -261,9 +260,13 @@ export class LarkRouter {
         ...(thread
           ? { existingThreadId: thread.threadId, existingRootMessageId: thread.rootMessageId }
           : {}),
-        teammateContext: decision.teammateContext,
+        teammateContext: [],
         ...(onQueued ? { onQueued } : {})
-      })
+      }
+      if (!(await this.deps.answeredByTyping?.(routed))) {
+        routed.teammateContext = decision.takeTeammateContext()
+        await this.deps.onAuthorizedMessage(routed)
+      }
     } catch (error) {
       decision.restoreTeammateContext()
       throw error
