@@ -1,4 +1,4 @@
-import { sidebarRepos } from '../../../../../../shared/project/groups/project-group-membership-overrides'
+import { sidebarRepos } from '#shared/project/groups/project-group-membership-overrides'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo,

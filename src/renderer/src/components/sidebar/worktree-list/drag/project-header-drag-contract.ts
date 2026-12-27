@@ -1,4 +1,4 @@
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type { DragPointerSession } from './drag-pointer-match'
 import type { DragPoint } from './project-group-header-drag-contract'
 import type { RootProjectDrop } from './root-project-order-commit'

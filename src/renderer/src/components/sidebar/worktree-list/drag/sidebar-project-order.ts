@@ -1,4 +1,4 @@
-import { sidebarRepos } from '../../../../../../shared/project/groups/project-group-membership-overrides'
+import { sidebarRepos } from '#shared/project/groups/project-group-membership-overrides'
 import { createContext, startTransition, useCallback, useMemo, useOptimistic } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'

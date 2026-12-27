@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { getDefaultUIState } from '../../../shared/orca-profiles/constants'
+import { getDefaultUIState } from '#shared/orca-profiles/constants'
 import {
   holdWslMoveWindowWritesForCommit,
   setWslMoveReloadableWindows,

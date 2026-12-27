@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { replaceMembership, serializeProjectMoves } from './sidebar-membership'
 
 const repo: Repo = { id: 'api', path: '/api', displayName: 'API', badgeColor: '#000', addedAt: 1 }

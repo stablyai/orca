@@ -1,4 +1,4 @@
-import type { ProjectGroupMembershipOverride } from '../../../../shared/project/groups/project-group-membership-overrides'
+import type { ProjectGroupMembershipOverride } from '#shared/project/groups/project-group-membership-overrides'
 import type {
   FolderWorkspaceCreateInput,
   FolderWorkspaceCreateResult

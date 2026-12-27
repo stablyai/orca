@@ -1,4 +1,4 @@
-import { sidebarRepos } from '../../../../../../shared/project/groups/project-group-membership-overrides'
+import { sidebarRepos } from '#shared/project/groups/project-group-membership-overrides'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'

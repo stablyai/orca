@@ -1,8 +1,8 @@
-import { persistedUIValuesEqual } from '../../../shared/collections/persisted-ui-equality'
+import { persistedUIValuesEqual } from '#shared/collections/persisted-ui-equality'
 import {
   normalizeProjectGroupMembershipOverrides,
   type MembershipWrite
-} from '../../../shared/project/groups/project-group-membership-overrides'
+} from '#shared/project/groups/project-group-membership-overrides'
 import type { Store } from '../loading-store/store'
 import { isWslMoveWindowWriteHeld } from '../moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 

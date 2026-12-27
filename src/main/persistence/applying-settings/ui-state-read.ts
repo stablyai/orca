@@ -22,7 +22,7 @@ import {
   normalizeExecutionHostOrder
 } from '../../../shared/execution-host/execution-host'
 import { normalizeManualRepoOrder } from '../../../shared/repository/manual-repo-order'
-import { normalizeProjectGroupMembershipOverrides } from '../../../shared/project/groups/project-group-membership-overrides'
+import { normalizeProjectGroupMembershipOverrides } from '#shared/project/groups/project-group-membership-overrides'
 import { normalizeBrowserPageZoomLevel } from '../../../shared/browser/site-settings/browser-page-zoom'
 import { normalizeFeatureTipIds } from '../../../shared/feature-education/feature-tips'
 import { normalizeContextualTourIds } from '../../../shared/feature-education/contextual-tours/contextual-tours'

@@ -1,4 +1,4 @@
-import { normalizeProjectGroupMembershipOverrides } from '../../../../../shared/project/groups/project-group-membership-overrides'
+import { normalizeProjectGroupMembershipOverrides } from '#shared/project/groups/project-group-membership-overrides'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import type { AppState } from '../../types'
 import type { ManualRepoOrderEntry } from '../../../../../shared/ui-chrome/ui-chrome-types'

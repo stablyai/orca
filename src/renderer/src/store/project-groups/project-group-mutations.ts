@@ -1,7 +1,7 @@
 import {
   matchesMembership,
   sidebarRepos
-} from '../../../../shared/project/groups/project-group-membership-overrides'
+} from '#shared/project/groups/project-group-membership-overrides'
 import {
   createMembershipWriter,
   replaceMembership,

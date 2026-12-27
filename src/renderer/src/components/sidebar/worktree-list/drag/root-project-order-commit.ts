@@ -2,7 +2,7 @@ import type { AppState } from '@/store/types'
 import {
   sidebarRepos,
   matchesMembership
-} from '../../../../../../shared/project/groups/project-group-membership-overrides'
+} from '#shared/project/groups/project-group-membership-overrides'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { PROJECT_ROOT_ORDER_RUNTIME_CAPABILITY } from '../../../../../../shared/project/groups/project-group-order-capability'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'

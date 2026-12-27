@@ -1,4 +1,4 @@
-import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
+import { persistedUIValuesEqual } from '#shared/collections/persisted-ui-equality'
 import {
   DEFAULT_AGENTS_READ_FILTER,
   normalizeThreadReadFilter
@@ -30,7 +30,7 @@ import { mergeWorkspaceCleanupUIState } from '../../../../../shared/workspace-cl
 import {
   normalizeProjectGroupMembershipOverrides,
   type MembershipWrite
-} from '../../../../../shared/project/groups/project-group-membership-overrides'
+} from '#shared/project/groups/project-group-membership-overrides'
 import { getDefaultUIState } from '../../../../../shared/orca-profiles/constants'
 import { pinnedBotUiState } from './paired-bot-ui-state'
 import { getStoredSettings } from './web-preferences-store'

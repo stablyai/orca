@@ -1,5 +1,5 @@
 import { getLogicalRepoOrderRankById } from '../../../../../../shared/sidebar-list/sections/project-section-order'
-import { getEffectiveProjectGroupManualRank } from '../../../../../../shared/project/groups/project-groups'
+import { getEffectiveProjectGroupManualRank } from '#shared/project/groups/project-groups'
 import {
   applyAllRepoInsertAt,
   getProjectHeaderDragBucketKey,
@@ -13,7 +13,7 @@ import type {
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isSameRepoRow } from '@/store/repos/repo-host-identity'
 import type { ProjectHeaderCrossGroupDrop } from './project-header-cross-group-drop'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import { planRootInsertion, type RootProjectHeaderDrag } from './root-project-header-drop'
 import { mapSidebarDropIndexToSiblingInsertIndex } from './sibling-insert-index'
 

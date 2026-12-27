@@ -1,21 +1,21 @@
 import type { RepoSlice } from '../repos/repo-state'
 import { getRepoRowIdentity } from '../repos/repo-host-identity'
-import { persistedUIValuesEqual } from '../../../../shared/collections/persisted-ui-equality'
+import { persistedUIValuesEqual } from '#shared/collections/persisted-ui-equality'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId
-} from '../../../../shared/execution-host/execution-host'
-import { getNextProjectGroupOrder } from '../../../../shared/project/groups/project-groups'
+} from '#shared/execution-host/execution-host'
+import { getNextProjectGroupOrder } from '#shared/project/groups/project-groups'
 import {
   matchesMembership,
   sidebarRepos,
   type ProjectGroupMembershipOverride
-} from '../../../../shared/project/groups/project-group-membership-overrides'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+} from '#shared/project/groups/project-group-membership-overrides'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import { isProjectGroupJoinableFromCatalog } from './project-group-owner-routing'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 type Edit = (entries: ProjectGroupMembershipOverride[]) => ProjectGroupMembershipOverride[]
 

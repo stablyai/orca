@@ -1,9 +1,10 @@
-import { persistedUIValuesEqual } from '../../../../shared/collections/persisted-ui-equality'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { persistedUIValuesEqual } from '#shared/collections/persisted-ui-equality'
 import type { AppStoreGet, AppStoreSet } from '../types'
 import type { RepoSlice } from '../repos/repo-state'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { matchesMembership } from '../../../../shared/project/groups/project-group-membership-overrides'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { matchesMembership } from '#shared/project/groups/project-group-membership-overrides'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { isSameRepoRow } from '../repos/repo-host-identity'
 import { mergeProjectCompatibilityForHostRepoChange } from '../repos/repo-catalog-identity'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
@@ -91,9 +92,14 @@ export function createProjectMove(
           target.kind === 'local'
             ? await window.api.repos.list()
             : (
-                await callRuntimeRpc<{ repos: Repo[] }>(target, 'repo.list', undefined, {
-                  timeoutMs: 15_000
-                })
+                await callRuntimeRpc<Exclude<RpcResultByMethod['repo.list'], { unchanged: true }>>(
+                  target,
+                  'repo.list',
+                  undefined,
+                  {
+                    timeoutMs: 15_000
+                  }
+                )
               ).repos
         moved =
           rows.find((row) =>

@@ -34,7 +34,7 @@ import type { BotSidebarView } from '../../../../../shared/bots/sidebar/bot-side
 import type { BotChatFold } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import type { BotGroupItemsScope } from '../../../../../shared/bots/groups/bot-group-items-scope'
 import type { BotItemActivityMark } from '../../../../../shared/bots/items/bot-item-activity-marks'
-import type { ProjectGroupMembershipOverride } from '../../../../../shared/project/groups/project-group-membership-overrides'
+import type { ProjectGroupMembershipOverride } from '#shared/project/groups/project-group-membership-overrides'
 
 export type UISlicePreferences = {
   gitGraphFiltersByWorktree?: PersistedUIState['gitGraphFiltersByWorktree']
