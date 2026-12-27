@@ -1,5 +1,5 @@
 import { supersededGrabMode } from '../../../browser/element-grab/browser-grab-mode-admission'
-import type { BrowserSetGrabModeResult } from '../../../../shared/browser/element-grab/browser-grab-types'
+import type { BrowserSetGrabModeResult } from '#shared/browser/element-grab/browser-grab-types'
 import type { BrowserCommandTargetParams } from './browser-command-contracts'
 import {
   PageAdmissionCancelledError,

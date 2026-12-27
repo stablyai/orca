@@ -4353,7 +4353,7 @@
       "idleCompaction": "Context compacted while idle",
       "contextCleared": "Context cleared",
       "automaticSwitchMoved": "Moved to {{account}}",
-      "automaticSwitchOnwardMoved": "{{from}} isn't signed in. Switched to {{to}}",
+      "automaticSwitchOnwardMoved": "{{from}} is signed out. Switched to {{to}}",
       "plan": "Plan",
       "botCreated": "Bot created",
       "permissionDenied": "{{agent}} denied permission. View details.",
@@ -8116,6 +8116,7 @@
       "sent": "Sent “{{answer}}”",
       "answer": "Answer…",
       "changed": "It changed before your answer went. Check it again.",
+      "outsideSandbox": "Runs outside the sandbox",
       "alreadySent": "It was already sent."
     },
     "chat": {
@@ -9192,6 +9193,7 @@
     "whoCanAsk": {
       "cap": "{{count}} people is the most here.",
       "addPeople": "Add people",
+      "ownerOnly": "Only the owner can ask",
       "addFailed": "Couldn’t add {{names}}.",
       "fullBot": "Nobody was added: {{names}} would go past the {{count}} people a bot can have.",
       "fullWorkspace": "Nobody was added: {{names}} would go past the {{count}} people this workspace can have.",
@@ -9876,7 +9878,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Invalid schedule",
-              "ba20c92073": "Custom schedule",
               "a95afb7483": "Hourly at :{{minute}}",
               "280ccd2701": "Daily {{time}}",
               "3f1422adc1": "Weekdays {{time}}",

@@ -1,22 +1,22 @@
-import { BACKEND_DOCUMENT_RPC_LIMITS } from '../../shared/backend/backend-runtime-contract'
+import { BACKEND_DOCUMENT_RPC_LIMITS } from '#shared/backend/backend-runtime-contract'
 import {
   demuxBackendPort,
   isDirectMethod,
   allowsTerminalChannel,
   type BackendStreamFrame
-} from '../../shared/backend/backend-terminal-port-contract'
+} from '#shared/backend/backend-terminal-port-contract'
 import {
   BackendDocumentAdmissionSchema,
   UsageActionSchema,
   UsageProviderSchema,
   type BackendDocumentRetirement,
   type BackendDocumentBinding
-} from '../../shared/backend/backend-service-contract'
+} from '#shared/backend/backend-service-contract'
 import {
   BackendPortRpc,
   type BackendPort,
   type BackendPortRpcOptions
-} from '../../shared/backend/backend-port-rpc'
+} from '#shared/backend/backend-port-rpc'
 
 export type BackendDocumentOperation = (
   binding: BackendDocumentBinding,

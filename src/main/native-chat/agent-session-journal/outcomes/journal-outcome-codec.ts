@@ -11,7 +11,7 @@ import {
 } from './journal-outcome-format-2'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import type { JournalReducerState } from '../projection/journal-reducer'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   admitOutcomeFormat1,
   JOURNAL_OUTCOME_FORMAT_1,

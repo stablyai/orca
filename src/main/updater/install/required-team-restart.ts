@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
 import type { TeamUpdateRules } from '../lifecycle/team-update-rules'
 import { TeamUpdateRestartController } from '../lifecycle/team-update-restart'
 import type { TeamUpdateRestartScope } from '../lifecycle/team-update-restart-record'

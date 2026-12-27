@@ -1,7 +1,7 @@
-import type { projectStructuredAgentSessionStatusState } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import type { AgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { projectStructuredAgentSessionStatusState } from '#shared/agent-session/view/structured-agent-session-projection'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { JournalWriterCommit } from '../writing/journal-writer-changes'
-import type { ConnectorTurnCommand } from '../../../../shared/connectors/connector-turn-activity-line'
+import type { ConnectorTurnCommand } from '#shared/connectors/connector-turn-activity-line'
 
 export type JournalStatusState = ReturnType<typeof projectStructuredAgentSessionStatusState> & {
   /** Why the settled latest request failed, typed; absent unless its verdict is a failure. */
