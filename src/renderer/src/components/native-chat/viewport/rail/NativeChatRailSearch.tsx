@@ -9,6 +9,8 @@ export type RailSearch = {
   query: string
   /** Driven by keys, so the highlighted result shows what hovering it would. */
   keyboard: boolean
+  hovering: boolean
+  onFocus: () => void
   positions: ReadonlyMap<string, number>
   onQuery: (value: string) => void
   onMove: (index: number) => void
@@ -31,8 +33,10 @@ export function NativeChatRailSearch({
   const t = useTranslate()
   const input = useRef<HTMLInputElement | null>(null)
   useLayoutEffect(() => {
-    input.current?.focus({ preventScroll: true })
-  }, [])
+    if (!search.hovering) {
+      input.current?.focus({ preventScroll: true })
+    }
+  }, [search.hovering])
   const label = t('components.native-chat.railFilterPlaceholder', 'Filter your messages')
   const previous = t('components.native-chat.find.previousMatch', 'Previous match')
   const next = t('components.native-chat.find.nextMatch', 'Next match')
@@ -55,6 +59,7 @@ export function NativeChatRailSearch({
         aria-autocomplete="list"
         aria-activedescendant={count ? `${search.panelId}-option-${index}` : undefined}
         onChange={(event) => search.onQuery(event.target.value)}
+        onFocus={search.onFocus}
         onBlur={(event) => {
           if (event.relatedTarget !== null || document.hasFocus()) {
             search.onFocusLeave()

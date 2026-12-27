@@ -1,4 +1,5 @@
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -39,6 +40,10 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   useUiLanguageRevision()
   const { items, focusId, onPreview, previewId } = rail
   const interactive = useNativeChatTranscriptInteractive()
+  const searchOnHover = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatRailSearchOnHover === true
+  )
   const enabled = rail.visible && listEnabled && interactive
   const railRef = useRef<HTMLDivElement | null>(null)
   const focusRequest = useRef<string | null>(null)
@@ -49,6 +54,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     query: string
     selectedId: string
     keyboard: boolean
+    hovering: boolean
   } | null>(null)
   const openerId = search?.openerId ?? null
   const query = search?.query.trim() ?? ''
@@ -154,9 +160,9 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     setTarget({ ...target, reply: rail.previewReply })
     onPreview(null)
   }
-  const startSearch = (id: string, keyboard: boolean): void => {
+  const startSearch = (id: string, keyboard: boolean, hovering = false): void => {
     resetWheel()
-    setSearch({ openerId: id, query: '', selectedId: id, keyboard })
+    setSearch({ openerId: id, query: '', selectedId: id, keyboard, hovering })
   }
   const move = (next: number): void => {
     const item = results[next]
@@ -186,7 +192,13 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     count: results.length,
     pageSize: ticks.length,
     move,
-    onHoverOpen: (item, slot) => show(item, slot, null)
+    onHoverOpen: (item, slot) => {
+      if (searchOnHover && items.length > 3) {
+        startSearch(item.id, false, true)
+      } else {
+        show(item, slot, null)
+      }
+    }
   })
 
   if (!rail.visible) {
@@ -207,7 +219,9 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     endSearch()
   }
   const pick = (item: NativeChatRailItem): void => {
-    if (search) {
+    if (search?.hovering) {
+      endSearch()
+    } else if (search) {
       returnToRail()
     } else {
       close()
@@ -218,7 +232,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   return (
     <div
       className="pointer-events-none absolute inset-0 z-10 [container-type:size]"
-      onPointerLeave={close}
+      onPointerLeave={search?.hovering ? endSearch : close}
       onWheel={browse}
     >
       <div
@@ -392,6 +406,12 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
               panelId,
               query: search.query,
               keyboard: search.keyboard,
+              hovering: search.hovering,
+              onFocus: () => {
+                setSearch((current) =>
+                  current?.hovering ? { ...current, hovering: false } : current
+                )
+              },
               positions,
               onQuery: (query) => {
                 resetWheel()
