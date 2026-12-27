@@ -12,7 +12,8 @@ import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-
 import { launchProcessSpecOnWindowsWorker } from '../../git/command-runner/process-capture/process-spec-worker-launch'
 import {
   canSpawnOnWorkerThread,
-  isWorkerLossError
+  isWorkerLossError,
+  workerDisabled
 } from '../../worker-thread-child-process/worker-thread-child-process'
 
 export type SshResolvedConfig = {
@@ -251,7 +252,7 @@ export async function runSshG(
 
 /** Every connection attempt runs this probe, and CreateProcessW blocks its calling thread. POSIX already launches off main. */
 async function runProbeOnWindowsWorker(probe: ProcessSpec): Promise<ProcessResult> {
-  if (!canSpawnOnWorkerThread()) {
+  if (workerDisabled() || !canSpawnOnWorkerThread()) {
     return runProcess(probe)
   }
   try {
