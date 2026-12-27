@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react'
+import { SquarePen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -9,7 +9,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { openWorkspaceCreationComposerWithTourHandoff } from '../../contextual-tours/workspace-creation-tour-handoff'
 
-/** The plus beside Search: straight to the composer, which also adds projects and hosts. */
+/** The compose button beside Search: straight to the composer, which also adds projects and hosts. */
 export function UnifiedNewButton(): React.JSX.Element {
   const t = useTranslate()
   const keybindings = useAppStoreKey('keybindings')
@@ -42,7 +42,7 @@ export function UnifiedNewButton(): React.JSX.Element {
           {...keepPaneFocusPressProps}
           onClick={openWorkspaceCreationComposerWithTourHandoff}
         >
-          <Plus className="size-3.5" strokeWidth={2.25} />
+          <SquarePen className="size-3.5" strokeWidth={2.25} />
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={6}>
