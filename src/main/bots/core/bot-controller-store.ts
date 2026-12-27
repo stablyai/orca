@@ -19,40 +19,21 @@ import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from '../workspac
 
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
 export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
-type OfferStorage = Pick<
+
+export type BotStore = Pick<
   RuntimeStore,
-  'saveBotOfferDraft' | 'flushPendingOrThrowAsync' | 'getBotsIncludingPending'
->
-
-export type BotStore = Required<
-  Pick<
-    RuntimeStore,
-    | 'getBots'
-    | 'saveBot'
-    | 'removeBot'
-    | 'getProjectGroups'
-    | 'createProjectGroup'
-    | 'getFolderWorkspaces'
-    | 'updateFolderWorkspace'
-  >
+  | 'getBots'
+  | 'getBotsIncludingPending'
+  | 'saveBot'
+  | 'removeBot'
+  | 'saveBotOfferDraft'
+  | 'flushPendingOrThrowAsync'
+  | 'getProjectGroups'
+  | 'createProjectGroup'
+  | 'getFolderWorkspaces'
+  | 'updateFolderWorkspace'
 > &
-  OfferStorage &
-  Pick<RuntimeStore, 'parts'>
-
-export type BotOfferStore = BotStore &
-  Required<OfferStorage> &
   StorePartsPick<{ bots: 'getBotOfferRow' | 'saveBotOfferRow' }>
-
-export function requireBotOfferStore(store: BotStore): asserts store is BotOfferStore {
-  if (
-    !store.parts.bots?.getBotOfferRow ||
-    !store.parts.bots.saveBotOfferRow ||
-    !store.saveBotOfferDraft ||
-    !store.getBotsIncludingPending
-  ) {
-    throw new Error('runtime_unavailable')
-  }
-}
 
 // Its home folder is already made or gone on disk, so the record must not wait out the save debounce: a
 // quit or crash inside it would bring back a deleted bot, or lose a new one's record beside its folder.
@@ -60,12 +41,8 @@ export async function persistBotStore(store: BotStore): Promise<void> {
   await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
 }
 
-function isBotStore(store: RuntimeStore | null): store is RuntimeStore & BotStore {
-  return Boolean(store?.getBots && store.saveBot && store.removeBot)
-}
-
 export function requireBotStore(store: RuntimeStore | null): BotStore {
-  if (!isBotStore(store)) {
+  if (!store) {
     throw new Error('runtime_unavailable')
   }
   return store
@@ -220,7 +197,7 @@ export function saveHomePermissionFollowed(
 }
 
 export function requireStoredBot(store: BotStore, botId: string, includePending = false): Bot {
-  const bots = (includePending && store.getBotsIncludingPending?.()) || store.getBots()
+  const bots = includePending ? store.getBotsIncludingPending() : store.getBots()
   const bot = bots.find((entry) => entry.id === botId)
   if (!bot) {
     throw new Error('bot_not_found')
