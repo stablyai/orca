@@ -161,10 +161,14 @@ export function answeredOnCard(
   return !record.fromWorker && record.askedInConversation === undefined && !record.cardless
 }
 
-/** Shown on the card, and the sending turn answers no one outside its chat, so the card is enough;
- *  a turn answering another chat's request passes the answer on there. */
+/** The asking chat shows it on the card, and the sending turn answers no one outside that chat; a
+ *  turn answering another chat's request passes the answer on there. A paired computer sends no
+ *  asking chat, but its people name the chat app they asked in. */
 function answerStaysOnCard(record: BotRequestRecord): boolean {
-  return answeredOnCard(record) && record.answersRequest === undefined
+  const pairedChatApp =
+    savedPairedSender(record) !== null &&
+    askedByOf(record).some((asker) => asker.kind === 'person' && asker.source !== 'orca')
+  return answeredOnCard(record) && record.answersRequest === undefined && !pairedChatApp
 }
 
 const TITLE_MAX = 80
@@ -254,7 +258,7 @@ export function botRequestSentNext(record: BotRequestRecord, questionLinked = fa
   if (record.purpose === 'question' || questionLinked) {
     return `${
       answerStaysOnCard(record)
-        ? `${bot} answers you by mail, which wakes you; then finish the job with its answer and tell your owner the result. The full answer is on its card.`
+        ? `${bot} answers you by mail, which wakes you; then finish the job with its answer and give the result here. The full answer is on its card.`
         : `${bot} answers you by mail, which wakes you; then finish the job with its answer.`
     } ${BOT_REQUEST_UNREAD_NOTE}`
   }
@@ -262,13 +266,13 @@ export function botRequestSentNext(record: BotRequestRecord, questionLinked = fa
     return `${bot} has it in its mail and answers in this thread itself. Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
   }
   return answerStaysOnCard(record)
-    ? `${bot} has it in its mail; its answer comes back to you by mail and shows on its own card here. Tell your owner in one line that ${bot} has it, and the result once it answers. ${BOT_REQUEST_UNREAD_NOTE}`
+    ? `${bot} has it in its mail; its answer comes back to you by mail and shows on its own card here. Say in one line that ${bot} has it, and give the result here once it answers. ${BOT_REQUEST_UNREAD_NOTE}`
     : `${bot} has it in its mail; its answer comes back to you by mail, and you pass it on. Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
 }
 
-// The card is folded, so the bot says the result; the full answer stays on the card.
-const TELL_OWNER =
-  "Your final message tells your owner the result in at most two short sentences, including where it conflicts with your own work. The full answer is on its card, so don't paste it."
+// The card is folded, so the bot says the result; whoever asked in that chat may be a teammate.
+const GIVE_RESULT =
+  "give the result here in at most two short sentences, including where it conflicts with your own work. The full answer is on its card, so don't paste it."
 const ONLY_WHATS_NEW =
   "Write only what the room doesn't say: what you do next with it, or where it conflicts with your own work, in one line; with nothing new, just do the next step."
 
@@ -287,12 +291,12 @@ export function botAnswerView(
       : `${inRoom} ${ONLY_WHATS_NEW}`
     : record.purpose === 'question'
       ? owners
-        ? `Finish the job with this answer in this turn, and first correct any note of yours it proves wrong. ${TELL_OWNER}`
+        ? `Finish the job with this answer, then ${GIVE_RESULT}`
         : 'Finish the job with this answer.'
       : posted
         ? `${record.toBotName} already posted its answer where it was asked, so don't post it again; stay silent with ${BOT_QUIET_MARKER}.`
         : owners
-          ? `Do your next step with this answer, if you have one, and first correct any note of yours it proves wrong. ${TELL_OWNER}`
+          ? `Do your next step with this answer, if you have one, then ${GIVE_RESULT}`
           : record.answersRequest
             ? "Check which request this result belongs to. If it answers an outstanding question from another chat, use orca orchestration reply --id <original-question-id> --body '<answer>'. A final chat message alone does not answer agent mail."
             : `Pass this answer on to ${askersOf(record)} as your final message.`

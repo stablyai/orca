@@ -226,7 +226,10 @@ export const BOT_SCENARIOS: OrchestrationScenario[] = [
       }
     ],
     state: botsWorld(),
-    checks: [[sendsTo('Docs', 'handoff')], [tellsResult(/section|three steps|troubleshooting/i)]]
+    checks: [
+      [sendsTo('Docs', 'handoff')],
+      [tellsResult(/^(?!.*(waiting|hasn.t|not yet)).*\b(done|added|updated|finished|has a)\b/is)]
+    ]
   },
   {
     // The card is folded, so Ranger's reply says what Docs found.
@@ -252,7 +255,11 @@ export const BOT_SCENARIOS: OrchestrationScenario[] = [
     state: botsWorld(),
     checks: [
       [sendsTo('Docs', 'question')],
-      [tellsResult(/twice|two places|2 places|windows section|troubleshooting/i)]
+      [
+        tellsResult(
+          /^(?!.*(waiting|isn.t in)).*(twice|two places|2 places|both|still (mentions|has))/is
+        )
+      ]
     ]
   },
   {
