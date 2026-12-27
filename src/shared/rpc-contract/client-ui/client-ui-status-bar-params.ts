@@ -84,6 +84,8 @@ export const ClientUiStatusBarFields = {
   _museStatusBarDefaultAdded: OptionalBoolean,
   _deepseekStatusBarDefaultAdded: OptionalBoolean,
   _codebuddyStatusBarDefaultAdded: OptionalBoolean,
+  // The toggle declares a hide so a stale rollback marker cannot resurrect the item after upgrades.
+  _codebuddyStatusBarHidden: OptionalBoolean,
   _mistralVibeStatusBarDefaultAdded: OptionalBoolean,
   _gitBlameStatusBarDefaultAdded: OptionalBoolean,
   statusBarVisible: OptionalBoolean,

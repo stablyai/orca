@@ -199,6 +199,8 @@ export type PersistedUIState = {
   _codebuddyStatusBarDefaultAdded?: boolean
   /** Older hosts filter CodeBuddy out of RPC writes but retain unknown profile fields. */
   _codebuddyStatusBarWasVisible?: boolean
+  /** Explicit CodeBuddy hide declared by the toggle; unknown to older hosts, so their write-backs preserve it. */
+  _codebuddyStatusBarHidden?: boolean
   /** One-shot migration flag for adding the default-on Mistral Vibe status item. */
   _mistralVibeStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on Git blame status item. */

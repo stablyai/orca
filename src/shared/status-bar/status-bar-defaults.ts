@@ -66,7 +66,10 @@ export function applyDefaultOnStatusBarItems(
     | Partial<
         Pick<
           PersistedUIState,
-          'statusBarItems' | '_codebuddyStatusBarWasVisible' | DefaultOnStatusBarFlag
+          | 'statusBarItems'
+          | '_codebuddyStatusBarWasVisible'
+          | '_codebuddyStatusBarHidden'
+          | DefaultOnStatusBarFlag
         >
       >
     | undefined
@@ -77,7 +80,12 @@ export function applyDefaultOnStatusBarItems(
 } {
   let items = migrateStatusBarItems(ui?.statusBarItems)
   let needsSave = false
-  if (ui?._codebuddyStatusBarWasVisible && !items.includes('codebuddy')) {
+  // A declared hide survives old-host list write-backs and must not be undone by the rollback.
+  if (
+    ui?._codebuddyStatusBarWasVisible &&
+    ui?._codebuddyStatusBarHidden !== true &&
+    !items.includes('codebuddy')
+  ) {
     items.push('codebuddy')
     needsSave = true
   }
