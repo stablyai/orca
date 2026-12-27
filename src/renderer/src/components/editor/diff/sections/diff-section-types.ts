@@ -11,6 +11,7 @@ export type DiffSection = {
   status: string
   area?: GitStatusEntry['area']
   oldPath?: string
+  executableBitChange?: GitStatusEntry['executableBitChange']
   added?: number
   removed?: number
   originalContent: string
