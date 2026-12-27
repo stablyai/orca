@@ -1,6 +1,6 @@
 // @protected-copy scope=file
-import { GOOGLE_CREDENTIALS_PAGE } from '../google/google-client-config'
-import { HOST_COPY } from './host-copy'
+import { GOOGLE_CREDENTIALS_PAGE } from './google-client-config'
+import { HOST_COPY } from '../host-copy/host-copy'
 
 /** Desktop and mobile each pass their own translator, so the copy resolves in that surface's catalog. */
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
