@@ -1529,7 +1529,7 @@
       "teamDisabled": "Tu equipo desactivó Computer Use."
     },
     "browserUse": {
-      "teamDisabled": "Tu equipo desactivó Browser Use.",
+      "teamDisabled": "Tu equipo desactivó el uso del navegador por agentes.",
       "importIntoRepo": "Importa inicios de sesión a {{profile}} para que los agentes los usen en pestañas nuevas de este repositorio.",
       "importIntoWorkspace": "Importa inicios de sesión a {{profile}} para que los agentes los usen en pestañas nuevas de este espacio de trabajo.",
       "importIntoNewTabs": "Importa inicios de sesión a {{profile}} para que los agentes los usen en pestañas nuevas.",
@@ -2685,7 +2685,7 @@
         "mixedContentWebSocket": "Esta página HTTPS no puede conectarse a un servidor de Orca ws:// sin cifrar. Abre el cliente web por HTTP o emparéjalo con un endpoint wss://."
       },
       "webPreloadApi": {
-        "aiVaultUnavailableForHost": "El historial de sesiones de Agents no está disponible para este host de ejecución.",
+        "aiVaultUnavailableForHost": "El historial de sesiones de agentes no está disponible para este host de ejecución.",
         "runtimeEnvironmentManuallyDisconnected": "El entorno de ejecución se ha desconectado manualmente.",
         "loopbackPairingBlocked": "Este enlace de acceso apunta de nuevo a este dispositivo.",
         "remotePairingUnreachable": "No se puede acceder a Orca en {{endpoint}}.",
@@ -3907,7 +3907,7 @@
         "93d88d20bf": "Apariencia",
         "2d0659f6f0": "Terminal global, navegador y pestañas Markdown.",
         "65b19f5bde": "Espacio de trabajo flotante",
-        "3d65d3f1b9": "Configura la compatibilidad del emulador móvil para Orca y coding agents.",
+        "3d65d3f1b9": "Configura la compatibilidad con el emulador móvil para Orca y agentes de codificación.",
         "1e761cff2b": "Emulador móvil",
         "e815fd01bd": "Página de inicio, enrutamiento de enlaces y cookies de sesión.",
         "8c197f74a1": "Navegador",
@@ -3932,7 +3932,7 @@
         "6a50cdcd7c": "Voz",
         "0059bd17f3": "Permite que los agentes controlen cualquier app en tu computadora.",
         "b35e92364b": "Computer Use",
-        "cd50cec5d7": "Coordina múltiples coding agents a través de Orca.",
+        "cd50cec5d7": "Coordina varios agentes de codificación a través de Orca.",
         "58a868e8e4": "Orquestación",
         "f70ac54d38": "Cuentas de proveedores de IA",
         "4121f7a0a2": "Administra agentes de IA, define uno predeterminado y personaliza comandos.",
@@ -6272,7 +6272,7 @@
           },
           "QuickLaunchButton": {
             "hostChecking": "Comprobando este host…",
-            "348a04c1ad": "Ajustes de Agents…",
+            "348a04c1ad": "Ajustes de agentes…",
             "ec2adf093e": "Iniciar {{value0}} en un nuevo terminal",
             "e518f544b1": "No se detectaron agentes",
             "8dea9b5cdf": "No hay agentes habilitados",
@@ -6767,7 +6767,7 @@
             "c432278ec7": "Buffers del editor",
             "0bc756efaf": "Cambios de git",
             "e9528a89b3": "Terminales",
-            "a8d9e0de79": "Agents",
+            "a8d9e0de79": "Agentes",
             "d384a4ce9f": "Eliminar decisión",
             "7d7745bb8f": "Se puede eliminar",
             "720870a18e": "Mantener: vinculado",
@@ -7432,7 +7432,7 @@
             "8efeae0b22": "seguimiento",
             "5acbe1fdf2": "tiempo",
             "ef8bbf7739": "PRs",
-            "ce8533f02e": "agents",
+            "ce8533f02e": "agentes",
             "0bba8ca244": "estadísticas",
             "0e2a0b6431": "uso",
             "372debfac0": "estadísticas",
@@ -7667,7 +7667,7 @@
           "titleOne": "Una skill de Orca instalada está desactualizada",
           "updateOne": "Actualizar skill",
           "updateMany": "Actualizar skills",
-          "description": "Actualiza {{value0}} para que los Agents sigan las instrucciones actuales de esta versión de Orca.",
+          "description": "Actualiza {{value0}} para que los agentes sigan las instrucciones actuales de esta versión de Orca.",
           "title_other": "{{count}} skills de Orca instaladas están desactualizadas",
           "title_many": "{{count}} skills de Orca instaladas están desactualizadas",
           "title_one": "{{count}} skills de Orca instaladas están desactualizadas"
@@ -8581,7 +8581,7 @@
           "poppedOut": "Ocultar espacios de trabajo en ventanas aparte"
         },
         "SidebarWorkspaceOptionsMenu": {
-          "95c9754653": "Diseño de actividad del Agent",
+          "95c9754653": "Diseño de la actividad de agentes",
           "3d4b9c4997": "Flotar",
           "ba87080fb7": "Mostrar propiedades",
           "320b675c9a": "Diseño de tarjeta",
@@ -8598,12 +8598,12 @@
           "7b316bdd51": "Manual",
           "7153d07485": "Arrastra los espacios de trabajo para organizarlos dentro de cada grupo.",
           "2170d553cf": "Proyecto",
-          "b759bb87ee": "Agents que necesitan atención, luego actividad más reciente.",
-          "503462f2b4": "Actividad de Agents",
+          "b759bb87ee": "Primero los agentes que necesitan atención; después, los de actividad más reciente.",
+          "503462f2b4": "Actividad de agentes",
           "3728165cdd": "Nombre",
           "2a81e07366": "Lista completa",
           "25105b28cb": "Compacto",
-          "d7084e8bc8": "Actividad de Agents",
+          "d7084e8bc8": "Actividad de agentes",
           "b64d8bcca0": "Puertos",
           "26c71e536c": "Notas",
           "b8dcc6f321": "Enlace PR/MR",
@@ -8711,7 +8711,7 @@
           "runtimeHostDistroStoppedNamed": "La distro de {{hostName}} está detenida. Iníciala para conectar."
         },
         "WorktreeCardAgents": {
-          "1b0a156717": "Agents",
+          "1b0a156717": "Agentes",
           "agentUnavailable": "El agente no está disponible",
           "sendingTarget": "Enviando..."
         },
@@ -9141,27 +9141,27 @@
         },
         "LinearAgentSkillSetupPrompt": {
           "modalTitle": "Habilitar acceso a issues de Linear",
-          "modalPrompt": "Permite que los Agents lean y editen el issue de Linear adjunto.",
+          "modalPrompt": "Permite que los agentes lean y editen el issue de Linear adjunto.",
           "dontShowAgain": "No volver a mostrar",
-          "missingSkill": "Falta el skill de Linear para Agents.",
-          "title": "Configurar skill de Linear para Agents",
-          "remoteCopy": "Esto instala el setup del host; los entornos de Agents remotos pueden necesitar setup propio.",
-          "hostCopy": "Instálalo para handoffs de Agents del host desde trabajo de Linear enlazado.",
-          "dismiss": "Descartar setup del skill de Linear para Agents",
+          "missingSkill": "Falta la habilidad de Linear para agentes.",
+          "title": "Configurar habilidad de Linear para agentes",
+          "remoteCopy": "Esto instala lo necesario en el host; los entornos de agentes remotos pueden necesitar su propia configuración.",
+          "hostCopy": "Instálala para transferir a los agentes del host el trabajo de los issues de Linear vinculados.",
+          "dismiss": "Descartar aviso de la habilidad de Linear para agentes",
           "setup": "Configurar",
           "recheck": "Volver a comprobar",
           "successTitle": "El acceso a issues de Linear está listo",
-          "successDescription": "Los Agents ya pueden leer y actualizar issues de Linear enlazados desde este espacio de trabajo.",
-          "successDescriptionWsl": "Los Agents de WSL ya pueden usar issues de Linear enlazados desde este espacio de trabajo.",
-          "successDescriptionRemote": "Los Agents del host ya pueden usar issues de Linear enlazados. Los entornos de Agents remotos aún pueden necesitar setup propio.",
+          "successDescription": "Los agentes ya pueden leer y actualizar issues de Linear vinculados desde este espacio de trabajo.",
+          "successDescriptionWsl": "Los agentes de WSL ya pueden usar issues de Linear vinculados desde este espacio de trabajo.",
+          "successDescriptionRemote": "Los agentes del host ya pueden usar issues de Linear vinculados. Los entornos de agentes remotos aún pueden necesitar su propia configuración.",
           "successStatus": "Acceso a issues de Linear listo",
           "done": "Listo",
-          "wslCopy": "Instálalo para handoffs de Agents en WSL desde trabajo de Linear enlazado.",
+          "wslCopy": "Instálala para transferir a los agentes de WSL el trabajo de los issues de Linear vinculados.",
           "wslLabel": "WSL predeterminado",
-          "toastMissingSkill": "Falta el skill de Linear",
-          "toastInstallSkillDescription": "Instala el skill de Linear para permitir que tus Agents lean y editen tareas de Linear a través de la CLI de Orca.",
-          "toastRemoteDescription": "{{value0}} Los entornos de Agents remotos pueden necesitar setup propio.",
-          "toastWslDescription": "{{value0}} Este setup se ejecuta en el entorno de Agent WSL seleccionado.",
+          "toastMissingSkill": "Falta la habilidad de Linear",
+          "toastInstallSkillDescription": "Instala la habilidad de Linear para permitir que tus agentes lean y editen tareas de Linear a través de la CLI de Orca.",
+          "toastRemoteDescription": "{{value0}} Los entornos de agentes remotos pueden necesitar su propia configuración.",
+          "toastWslDescription": "{{value0}} Esta configuración se ejecuta en el entorno seleccionado para los agentes de WSL.",
           "modalInstallDescription": "Instala la habilidad de Linear para tus agentes."
         },
         "FolderWorkspaceComposerDialog": {
@@ -10071,7 +10071,7 @@
           "9895ed44de": "Abrir Computer Use"
         },
         "BrowserUseEnableSwitch": {
-          "ce4d6f80d8": "Activar Agent Browser Use"
+          "ce4d6f80d8": "Activar el uso del navegador por agentes"
         },
         "BrowserUseExamples": {
           "1188e56af4": "Copiar prompt de ejemplo",
@@ -10085,13 +10085,13 @@
           "67d9a53f47": "Gestionar perfiles",
           "112f70adc4": "Última importación desde {{value0}}",
           "af8c83ed61": "Importa cookies de Chrome, Edge u otros navegadores para que los agentes puedan reutilizar tus inicios de sesión.",
-          "68ea76eb71": "Instala el skill Browser Use para que los agents puedan operar el navegador de Orca.",
+          "68ea76eb71": "Instala el skill Browser Use para que los agentes puedan operar el navegador de Orca.",
           "96b91c6349": "Deja que los agentes de programación controlen este navegador con tus inicios de sesión.",
           "2ccfc9cff8": "Importar",
           "0462565413": "Reimportar",
           "finishSteps": "Permite que los agentes de programación usen este navegador con tus sesiones iniciadas. Completa los pasos siguientes.",
           "b3e79d1c51": "Importar cookies del navegador",
-          "507fdae102": "Agent Browser Use",
+          "507fdae102": "Uso del navegador por agentes",
           "4451b3c0a6": "Instalar skill Browser Use"
         },
         "BrowserUseSkillStep": {
@@ -10168,7 +10168,7 @@
           "25350d670f": "personalizado"
         },
         "ComputerUsePane": {
-          "1735461723": "Permite a los agents inspeccionar y operar apps de escritorio locales.",
+          "1735461723": "Permite a los agentes inspeccionar y operar apps de escritorio locales.",
           "93255aaf18": "Skill Orca Computer Use",
           "45f8e22c2e": "Abrir",
           "d95d1cfab8": "Actualizar",
@@ -10180,7 +10180,7 @@
           "740766c291": "La configuración de Computer Use ya está completa",
           "697005758f": "Se abrió Privacidad y seguridad de macOS",
           "2168fa5ab0": "No se pudieron cargar los permisos de Computer Use",
-          "0c9a33f468": "Captura ventanas de apps para que los agents puedan inspeccionar el estado visual.",
+          "0c9a33f468": "Captura ventanas de apps para que los agentes puedan inspeccionar el estado visual.",
           "07bbe4c4cb": "Capturas de pantalla",
           "4d03dec2d0": "Lee árboles de interfaz de apps y realiza las acciones solicitadas.",
           "6b5a2cd3a5": "Accesibilidad",
@@ -10715,7 +10715,7 @@
           "ae79504732": "Cómo usarlo",
           "9bedd2a6e5": "Permite a los agentes transferir contexto y coordinar el trabajo a través de Orca.",
           "07641b9768": "Skill de orquestación",
-          "2aacdb0517": "Coordina agentes de programación en handoffs, handoffs de worktree y trabajo de agentes secundarios.",
+          "2aacdb0517": "Coordina agentes de programación en transferencias de trabajo, traspasos de worktrees y trabajo de agentes secundarios.",
           "nestedWorkerDepthTitle": "Límite de anidamiento de trabajadores",
           "nestedWorkerDepthDescription": "Define cuántos niveles de trabajadores pueden ejecutarse. Con 1, solo el coordinador puede iniciar trabajadores.",
           "7bc082f4de": "Copiar comando de instalación",
@@ -12844,7 +12844,7 @@
               "9595354cff": "Configura la compatibilidad con el emulador móvil para Orca y agentes de codificación.",
               "de556a0911": "Disponibilidad del emulador",
               "b8c9f903eb": "Dispositivo emulador predeterminado",
-              "0d6e7dba38": "Control por CLI de Agent",
+              "0d6e7dba38": "Control por CLI para agentes",
               "f8468700d1": "Emulador móvil"
             }
           },
@@ -12965,7 +12965,7 @@
             "fe11c91724": "Volumen de notificaciones",
             "8517a2dd51": "Sonido de notificación",
             "209323590a": "Campana del terminal",
-            "db32fed5aa": "Tarea de Agent completada",
+            "db32fed5aa": "Tarea del agente completada",
             "8eeee85a4f": "Silenciar con foco",
             "c9b2b656e0": "Notificar cuando un agente de programación pida permiso o tenga una pregunta.",
             "b8bf5471d1": "permiso",
@@ -21090,7 +21090,7 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Administrar agents",
+          "19522e25ee": "Administrar agentes",
           "986f946354": "Terminal en blanco",
           "579c768bde": "Ningún agente coincide con tu búsqueda.",
           "48c6a5a9b4": "Buscar agentes...",
@@ -21098,7 +21098,7 @@
           "1b0d6965fa": "Valor predeterminado actual"
         },
         "AgentSettingsDialog": {
-          "50cdb57c03": "Administre agents de IA, establezca un valor predeterminado y personalice comandos.",
+          "50cdb57c03": "Administra agentes de IA, define uno predeterminado y personaliza comandos.",
           "fc0268e4ed": "Agentes"
         }
       },
@@ -21110,7 +21110,7 @@
           "8de7c5beaa": "Terminal no disponible",
           "866083500b": "Arrastra para cambiar el tamaño",
           "443690186e": "Cambiar el tamaño de la lista de hilos de actividad",
-          "7cd632006b": "Ninguna actividad de agente coincide con estos filtros.",
+          "7cd632006b": "Ninguna actividad de agentes coincide con estos filtros.",
           "a2b4437bfb": "{{value0}} actividad",
           "023ff75afe": "Marcar todo como leído",
           "f70e4bec47": "Modo compacto",
@@ -21170,7 +21170,7 @@
         },
         "ActivityTitlebarControls": {
           "d6a8de3934": "agentes",
-          "dc708f3eff": "Agents cercanos",
+          "dc708f3eff": "Cerrar agentes",
           "unreadCount_one": "{{count}} sin leer",
           "unreadCount_other": "{{count}} sin leer",
           "unreadCount_many": "{{count}} sin leer"
