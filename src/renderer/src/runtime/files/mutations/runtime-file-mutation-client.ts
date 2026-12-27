@@ -60,8 +60,8 @@ export async function writeRuntimeFile(
   options?: {
     /**
      * A staged save whose commit reply is lost reads the file back and counts as written when the
-     * host holds the sent text. Only for a writer that settles its own text on success; one that
-     * creates or restores an entry must not take matching content as proof that it wrote it.
+     * host holds the sent text. Not for a restore whose reversal deletes the file: matching text
+     * is no proof that it wrote it.
      */
     recoverLostReply?: boolean
   }

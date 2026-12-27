@@ -45,7 +45,7 @@ export async function writeRemoteFileStaged(
   precondition: FileWriteDiskPrecondition | undefined,
   tooLargeForHost: () => Error,
   beforeSend?: () => void,
-  /** See `writeRuntimeFile`: only a writer that settles its own text may take a read-back as proof. */
+  /** See `writeRuntimeFile`: a matching read-back is not proof for every writer. */
   recoverLostReply = false
 ): Promise<FileWriteResult> {
   const { target } = context
