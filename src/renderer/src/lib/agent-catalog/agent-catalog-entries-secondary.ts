@@ -160,6 +160,15 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'reasonix',
       searchAliases: ['deepseek'],
       homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
+    },
+    {
+      id: 'codely',
+      label: translate('auto.lib.agent.catalog.codely_label', 'Codely'),
+      // Codely is the agentic development CLI of Tuanjie Cowork by the Tuanjie Engine team (Unity China),
+      // focused on game development with a built-in Unity MCP server (`codely serve`).
+      cmd: 'codely',
+      searchAliases: ['tuanjie', 'cowork', 'unity'],
+      homepageUrl: 'https://codely.tuanjie.cn'
     }
   ]
 }
