@@ -74,7 +74,9 @@ export async function downloadVerifiedArchive(
   retryDelaysMs: readonly number[] = RUNTIME_ARCHIVE_RETRY_DELAYS_MS,
   /** Restart from zero on each attempt. */
   onBytes?: (bytes: number) => void,
-  connectTimeoutMs?: number
+  connectTimeoutMs?: number,
+  /** The size the server declared, once each attempt is answered; null when it named none. */
+  onTotalBytes?: (bytes: number | null) => void
 ): Promise<void> {
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -84,7 +86,8 @@ export async function downloadVerifiedArchive(
         fetcher,
         signal,
         onBytes,
-        connectTimeoutMs
+        connectTimeoutMs,
+        onTotalBytes
       )
       return
     } catch (error) {
@@ -109,7 +112,8 @@ async function downloadVerifiedArchiveOnce(
   fetcher: MainHttpClient['fetch'],
   signal?: AbortSignal,
   onBytes?: (bytes: number) => void,
-  connectTimeoutMs?: number
+  connectTimeoutMs?: number,
+  onTotalBytes?: (bytes: number | null) => void
 ): Promise<void> {
   const { label, url } = archive
   const [algorithm, expected] =
@@ -154,6 +158,7 @@ async function downloadVerifiedArchiveOnce(
       await response.body.cancel().catch(() => undefined)
       throw new ReleaseMismatchError(`${label} download exceeded the archive size limit`)
     }
+    onTotalBytes?.(encoding === 'identity' && declaredLength > 0 ? declaredLength : null)
     const handle = await open(destination, 'wx', 0o600).catch(async (error) => {
       await response.body?.cancel().catch(() => undefined)
       throw error
