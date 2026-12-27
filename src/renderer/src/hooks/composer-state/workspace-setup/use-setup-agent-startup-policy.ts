@@ -42,7 +42,8 @@ export function useSetupAgentStartupPolicy({
   }, [repoId, savedPolicy])
 
   const savePolicy = useCallback(
-    async (next: SetupAgentStartupPolicy = policyRef.current): Promise<boolean> => {
+    async (pick?: SetupAgentStartupPolicy): Promise<boolean> => {
+      const next = pick ?? policyRef.current
       const forgetUnsavedPick = (): void => {
         const unsavedPick = unsavedPickRef.current
         if (unsavedPick?.repoId === repoId && unsavedPick.policy === next) {
