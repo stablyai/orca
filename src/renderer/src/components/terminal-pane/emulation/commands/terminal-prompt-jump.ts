@@ -5,42 +5,34 @@ import {
   syncTerminalScrollIntentFromViewport
 } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
 
-const MAX_REMEMBERED = 1_000
+const MAX_COMMANDS = 1_000
+/** Also bounds what one terminal's output can make the window keep; a longer command is matched by its start. */
+const MAX_TEXT_LENGTH = 1_000
 
 /**
- * Shell prompts with the command typed at them, by the prompt's first line: a prompt can take several lines, and an
- * empty one starts with the same line.
+ * Shell prompts with the command typed at them, oldest first, each with the prompt's first line. A prompt can take
+ * several lines, and an empty one starts with the same line, so that line alone does not make a match.
  * Why text, not xterm markers: a tab left hidden is unmounted and later repainted from a snapshot, which keeps the
  * rows but no markers. Shared by all panes, because the same text is a prompt in any of them.
  */
-const shellCommands = new Map<string, Set<string>>()
-
-function dropOldest(remembered: Map<string, unknown> | Set<string>): void {
-  if (remembered.size > MAX_REMEMBERED) {
-    remembered.delete(remembered.keys().next().value ?? '')
-  }
-}
+const firstLineByCommand = new Map<string, string>()
 
 /** Without spaces, because where a long line wraps, and so which spaces end a row, depends on the pane's width. */
-function readRow(buffer: IBuffer, row: number): string {
-  return buffer.getLine(row)?.translateToString(true).replace(/\s+/g, '') ?? ''
+function readRows(buffer: IBuffer, first: number, last: number): string {
+  let text = ''
+  for (let row = first; row <= last && text.length < MAX_TEXT_LENGTH; row += 1) {
+    text += buffer.getLine(row)?.translateToString(true).replace(/\s+/g, '') ?? ''
+  }
+  return text.slice(0, MAX_TEXT_LENGTH)
 }
 
 /** The whole line that starts at this row. */
 function readLine(buffer: IBuffer, row: number): string {
-  let text = readRow(buffer, row)
-  for (let next = row + 1; buffer.getLine(next)?.isWrapped; next += 1) {
-    text += readRow(buffer, next)
+  let last = row
+  while (buffer.getLine(last + 1)?.isWrapped) {
+    last += 1
   }
-  return text
-}
-
-function readRows(buffer: IBuffer, first: number, last: number): string {
-  let text = ''
-  for (let row = first; row <= last; row += 1) {
-    text += readRow(buffer, row)
-  }
-  return text
+  return readRows(buffer, row, last)
 }
 
 function rememberShellCommand(buffer: IBuffer, promptStart: number, emptyPrompt: string): void {
@@ -55,7 +47,7 @@ function rememberShellCommand(buffer: IBuffer, promptStart: number, emptyPrompt:
     }
   }
   // Some prompts begin with a blank row.
-  while (row < cursorRow && !readRow(buffer, row)) {
+  while (row < cursorRow && !readRows(buffer, row, row)) {
     row += 1
   }
   const text = readRows(buffer, row, cursorRow)
@@ -63,28 +55,24 @@ function rememberShellCommand(buffer: IBuffer, promptStart: number, emptyPrompt:
   if (!text || (text === emptyPrompt && buffer.cursorX === 0)) {
     return
   }
-  const firstLine = readLine(buffer, row)
-  const commands = shellCommands.get(firstLine) ?? new Set()
-  commands.delete(text)
-  commands.add(text)
-  dropOldest(commands)
-  shellCommands.delete(firstLine)
-  shellCommands.set(firstLine, commands)
-  dropOldest(shellCommands)
+  firstLineByCommand.delete(text)
+  firstLineByCommand.set(text, readLine(buffer, row))
+  if (firstLineByCommand.size > MAX_COMMANDS) {
+    firstLineByCommand.delete(firstLineByCommand.keys().next().value ?? '')
+  }
 }
 
-function startsShellCommand(buffer: IBuffer, row: number): boolean {
-  const firstLine = readLine(buffer, row)
-  const commands = shellCommands.get(firstLine)
-  if (!commands || commands.has(firstLine)) {
-    return commands !== undefined
+function groupCommandsByFirstLine(): Map<string, string[]> {
+  const commands = new Map<string, string[]>()
+  for (const [command, firstLine] of firstLineByCommand) {
+    const sameStart = commands.get(firstLine)
+    if (sameStart) {
+      sameStart.push(command)
+    } else {
+      commands.set(firstLine, [command])
+    }
   }
-  const longest = Math.max(...Array.from(commands, (command) => command.length))
-  let text = ''
-  for (let next = row; text.length < longest && next < buffer.length; next += 1) {
-    text += readRow(buffer, next)
-  }
-  return Array.from(commands).some((command) => text.startsWith(command))
+  return commands
 }
 
 /** Follows the shell's OSC 133 marks: A begins a prompt, B ends it, and C begins the output of the command typed there. */
@@ -125,22 +113,29 @@ function startsAgentMessage(cell: IBufferCell | undefined): boolean {
   )
 }
 
-function isPromptRow(buffer: IBuffer, row: number, cell: IBufferCell): boolean {
-  const line = buffer.getLine(row)
-  return (
-    line !== undefined &&
-    !line.isWrapped &&
-    (startsAgentMessage(line.getCell(0, cell)) || startsShellCommand(buffer, row))
-  )
-}
-
 /** Puts the nearest prompt above or below the top row there; past the last one, goes to that end of the scrollback. */
 export function scrollToTerminalPrompt(terminal: Terminal, direction: 'previous' | 'next'): void {
   const buffer = terminal.buffer.active
   const cell = buffer.getNullCell()
+  const commands = groupCommandsByFirstLine()
+  const isPrompt = (row: number): boolean => {
+    const line = buffer.getLine(row)
+    if (!line || line.isWrapped) {
+      return false
+    }
+    if (startsAgentMessage(line.getCell(0, cell))) {
+      return true
+    }
+    const candidates = commands.get(readLine(buffer, row))
+    if (!candidates) {
+      return false
+    }
+    const text = readRows(buffer, row, buffer.length - 1)
+    return candidates.some((command) => text.startsWith(command))
+  }
   const step = direction === 'previous' ? -1 : 1
   let row = buffer.viewportY + step
-  while (row > 0 && row < buffer.baseY && !isPromptRow(buffer, row, cell)) {
+  while (row > 0 && row < buffer.baseY && !isPrompt(row)) {
     row += step
   }
   if (row >= buffer.baseY) {
