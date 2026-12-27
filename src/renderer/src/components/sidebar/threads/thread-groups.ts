@@ -23,6 +23,7 @@ export type ThreadListRow =
       group: ThreadGroupDescriptor
       count: number
       collapsed: boolean
+      containsSelected: boolean
       first: boolean
     }
   | {
@@ -97,12 +98,14 @@ export function buildGroupedThreadRows({
   current,
   groupBy,
   collapsedGroups,
+  selectedKey,
   labels
 }: {
   orderedRows: readonly (SidebarThread | string)[]
   current: ReadonlyMap<string, SidebarThread>
   groupBy: ActiveThreadGroupBy
   collapsedGroups: ReadonlySet<string>
+  selectedKey?: string
   labels: { home: string; fallback: string }
 }): ThreadListRow[] {
   const groups: {
@@ -131,6 +134,9 @@ export function buildGroupedThreadRows({
   for (const [index, { group, entries }] of groups.entries()) {
     const collapseKey = threadGroupCollapseKey(groupBy, group.key)
     const collapsed = collapsedGroups.has(collapseKey)
+    const containsSelected = Boolean(
+      collapsed && selectedKey && entries.some((item) => item.key === selectedKey)
+    )
     rows.push({
       kind: 'group-header',
       key: `group:${group.key}`,
@@ -138,6 +144,7 @@ export function buildGroupedThreadRows({
       group,
       count: entries.length,
       collapsed,
+      containsSelected,
       first: index === 0
     })
     if (!collapsed) {

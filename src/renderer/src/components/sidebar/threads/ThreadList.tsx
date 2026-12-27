@@ -40,6 +40,7 @@ export function ThreadList({
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const ref = useComposedRefs(setScroller, listRef)
   const active = useRef<HTMLDivElement>(null)
+  const pendingHeaderFocus = useRef<string | null>(null)
   const [expanded, setExpanded] = useState(false)
   const savedTop = useRef<number | null>(null)
   const count = doneThreads.length + (closed?.doneThreads.length ?? 0)
@@ -60,10 +61,29 @@ export function ThreadList({
             current: openCurrent,
             groupBy,
             collapsedGroups,
+            selectedKey,
             labels: { home: homeLabel, fallback: fallbackLabel }
           }),
-    [openRows, openCurrent, groupBy, collapsedGroups, homeLabel, fallbackLabel]
+    [openRows, openCurrent, groupBy, collapsedGroups, selectedKey, homeLabel, fallbackLabel]
   )
+  useLayoutEffect(() => {
+    const key = pendingHeaderFocus.current
+    if (!key) {
+      return
+    }
+    pendingHeaderFocus.current = null
+    if (document.activeElement !== document.body) {
+      return
+    }
+    for (const button of active.current?.querySelectorAll<HTMLButtonElement>(
+      '[data-thread-group-header]'
+    ) ?? []) {
+      if (button.dataset.threadGroupHeader === key) {
+        button.focus()
+        break
+      }
+    }
+  }, [groupedRows])
   if (!hasDone && expanded) {
     setExpanded(false)
   }
@@ -112,10 +132,17 @@ export function ThreadList({
             <ThreadGroupHeader
               key={row.key}
               group={row.group}
+              collapseKey={row.collapseKey}
               count={row.count}
               collapsed={row.collapsed}
+              containsSelected={row.containsSelected}
               first={row.first}
-              onToggle={() => onToggleGroup?.(row.collapseKey)}
+              onToggle={(button) => {
+                if (document.activeElement === button) {
+                  pendingHeaderFocus.current = row.collapseKey
+                }
+                onToggleGroup?.(row.collapseKey)
+              }}
             />
           )
         }

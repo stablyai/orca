@@ -227,25 +227,33 @@ export const ThreadCard = memo(function ThreadCard({
 
 export function ThreadGroupHeader({
   group,
+  collapseKey,
   count,
   collapsed,
+  containsSelected = false,
   first = false,
   onToggle
 }: {
   group: ThreadGroupDescriptor
+  collapseKey: string
   count: number
   collapsed: boolean
+  containsSelected?: boolean
   first?: boolean
-  onToggle: () => void
+  onToggle: (button: HTMLButtonElement) => void
 }) {
   return (
     <div className={cn(!first && 'pt-1.5')}>
       <button
         type="button"
-        data-thread-group-header=""
+        data-thread-group-header={collapseKey}
+        data-current={containsSelected || undefined}
         aria-expanded={!collapsed}
-        onClick={onToggle}
-        className="hover:bg-worktree-sidebar-accent flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-md px-3 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
+        onClick={(event) => onToggle(event.currentTarget)}
+        className={cn(
+          'hover:bg-worktree-sidebar-accent flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-md px-3 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring',
+          containsSelected && 'bg-worktree-sidebar-accent text-foreground'
+        )}
       >
         {group.kind === 'home' ? (
           <House aria-hidden className="size-3.5 shrink-0" />
