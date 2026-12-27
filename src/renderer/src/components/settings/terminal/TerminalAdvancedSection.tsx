@@ -118,7 +118,8 @@ export function TerminalAdvancedSection({
     return updateSettings({ terminalScrollbackRows: next })
   }
   useSaveNumberBeforeWindowClose({
-    draft: scrollbackRowsDraft,
+    // A preset hides the field but keeps its draft, which must not replace the preset.
+    draft: scrollbackMode === 'custom' ? scrollbackRowsDraft : '',
     value: scrollbackRows,
     min: DESKTOP_TERMINAL_SCROLLBACK_ROWS_MIN,
     max: DESKTOP_TERMINAL_SCROLLBACK_ROWS_MAX,
