@@ -10,6 +10,9 @@ export type ProcessCpuTimes = {
   startTimeId: string
 }
 
+// os.cpus() reads /proc synchronously on Linux, so the count is taken once.
+let maxProcessCpu: number | undefined
+
 /** Sets each row's percent of one core from two readings of the process's own CPU time. */
 export function applyProcessCpuRates(
   rows: readonly { pid: number; cpu: number }[],
@@ -20,7 +23,7 @@ export function applyProcessCpuRates(
   /** True for a process started after the previous reading, so all its CPU time is new. */
   startedSince: (times: ProcessCpuTimes) => boolean = () => false
 ): void {
-  const maxProcessCpu = Math.max(1, os.cpus().length) * 100
+  maxProcessCpu ??= Math.max(1, os.cpus().length) * 100
   for (const row of rows) {
     const now = current.get(row.pid)
     if (!now) {
