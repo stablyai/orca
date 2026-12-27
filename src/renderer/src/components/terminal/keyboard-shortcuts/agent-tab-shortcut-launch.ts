@@ -65,10 +65,16 @@ function launchAgentTab(
 /** Launch a resolved new-agent-tab shortcut in the pane it was pressed in, waiting on detection if needed. */
 export function launchAgentTabShortcut(
   worktreeId: string,
-  { agent, pendingAgent }: Pick<TerminalAgentTabShortcut, 'agent' | 'pendingAgent'>,
+  {
+    agent,
+    pendingAgent,
+    groupId
+  }: Pick<TerminalAgentTabShortcut, 'agent' | 'pendingAgent'> & {
+    groupId?: string
+  },
   isTargetCurrent: () => boolean
 ): void {
-  const context = captureAgentTabLaunchContext(worktreeId)
+  const context = captureAgentTabLaunchContext(worktreeId, groupId)
   if (agent) {
     launchAgentTab(worktreeId, agent, context)
     return
