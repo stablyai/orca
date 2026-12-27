@@ -13,7 +13,7 @@ import { prepareMarkdownCodeSpans } from './rich-markdown-code-spans'
 
 const MAX_LITERAL_BLOCK_CODE_UNITS = 50_000
 // Checking the escapes of a larger copy would take longer than a frame.
-const MAX_LITERAL_COPY_CODE_UNITS = 30_000
+const MAX_LITERAL_COPY_CODE_UNITS = 8_000
 const LITERAL_BLOCK_TYPES = new Set([
   'paragraph',
   'heading',
