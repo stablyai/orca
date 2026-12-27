@@ -33,7 +33,6 @@ import {
   ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS,
   ORCAD_PLUGIN_AUTHORING_ARTIFACTS,
-  ORCAD_PDF_CMAP_ARTIFACTS,
   ORCAD_EMOJI_SHORTCODE_DATASET,
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION_FILENAME,
@@ -52,6 +51,7 @@ import { findOrcadNativeHelper } from './orcad-native-helper-lookup.mjs'
 import { assertSafeOrcadBunOutDir } from './orcad-bun-out-dir-guard.mjs'
 import { stageOrcadMacosSqlite, verifyOrcadSqlite } from './orcad-bundled-sqlite.mjs'
 import { stageOrcadMobileWebBundle } from './orcad-mobile-web-bundle.mjs'
+import { stageOrcadPdfCharacterMaps } from './orcad-pdf-character-maps.mjs'
 import { stageOrcadWindowsCliLauncher } from './orcad-windows-cli-launcher.mjs'
 import { stageOrcadWindowsProcessTree } from './orcad-windows-process-tree.mjs'
 import { stageOrcadWindowsSecurity } from './orcad-windows-security.mjs'
@@ -398,10 +398,7 @@ for (const artifact of ORCAD_PLUGIN_AUTHORING_ARTIFACTS) {
   mkdirSync(dirname(join(outDir, artifact)), { recursive: true })
   copyFileSync(join(ROOT, artifact), join(outDir, artifact))
 }
-for (const artifact of ORCAD_PDF_CMAP_ARTIFACTS) {
-  mkdirSync(dirname(join(outDir, artifact)), { recursive: true })
-  copyFileSync(join(ROOT, 'node_modules', 'pdfjs-dist', artifact), join(outDir, artifact))
-}
+stageOrcadPdfCharacterMaps(ROOT, outDir)
 for (const artifact of ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS) {
   mkdirSync(dirname(join(outDir, artifact)), { recursive: true })
   copyFileSync(join(ROOT, 'native', ...artifact.split('/')), join(outDir, ...artifact.split('/')))

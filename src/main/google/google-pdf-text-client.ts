@@ -25,25 +25,18 @@ function createWorker(): Worker {
 
 /** Many Chinese, Japanese and Korean PDFs only name the map from their codes to characters.
  *  The app ships these maps for its PDF viewer; a server without them reads such text as blank. */
-export function characterMapsUrlForLayout(
-  layout: ReturnType<typeof currentWorkerEntryLayout>
-): string {
+function characterMapsUrl(): string {
+  const layout = currentWorkerEntryLayout(__dirname)
   const checkout = resolveDevCheckoutRoot(layout)
   const directory = checkout
     ? join(checkout, 'node_modules', 'pdfjs-dist', 'cmaps')
-    : !layout.resourcesPath
-      ? join(dirname(resolveWorkerThreadEntryPath(layout, WORKER_FILENAME)), 'cmaps')
-      : join(
-          dirname(resolveWorkerThreadEntryPath(layout, WORKER_FILENAME)),
-          '..',
-          'renderer',
-          'cmaps'
-        )
+    : join(
+        dirname(resolveWorkerThreadEntryPath(layout, WORKER_FILENAME)),
+        '..',
+        'renderer',
+        'cmaps'
+      )
   return `${directory}/`
-}
-
-function characterMapsUrl(): string {
-  return characterMapsUrlForLayout(currentWorkerEntryLayout(__dirname))
 }
 
 let queue: WorkerThreadRequestQueue<PdfTextWorkerRequest, PdfTextWorkerResponse> | null = null
