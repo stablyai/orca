@@ -30,6 +30,8 @@ export const NATIVE_CHAT_VISUAL_PONG_TIMEOUT_MS = 5_000
 const NATIVE_CHAT_VISUAL_MIN_HEIGHT = 80
 const NATIVE_CHAT_VISUAL_MAX_HEIGHT = 4000
 const MAX_LINK_LENGTH = 2048
+const VISUAL_STATE_TYPE = 'orca-visual-state'
+const MAX_STATE_LENGTH = 4096
 
 /** Theme variables a visual may style against: the plugin panel set plus the chart series. */
 export const NATIVE_CHAT_VISUAL_THEME_TOKENS = [
@@ -62,7 +64,7 @@ export const nativeChatVisualGuestTheme = (
   colorScheme: theme.colorScheme
 })
 
-function bootstrapScript(channel: string): string {
+function bootstrapScript(channel: string, initialState?: string | null): string {
   const constants = JSON.stringify({
     channel,
     size: NATIVE_CHAT_VISUAL_SIZE_TYPE,
@@ -71,8 +73,11 @@ function bootstrapScript(channel: string): string {
     ping: NATIVE_CHAT_VISUAL_PING_TYPE,
     pong: NATIVE_CHAT_VISUAL_PONG_TYPE,
     scroll: NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE,
-    maxHeight: NATIVE_CHAT_VISUAL_MAX_HEIGHT
-  })
+    maxHeight: NATIVE_CHAT_VISUAL_MAX_HEIGHT,
+    stateType: VISUAL_STATE_TYPE,
+    maxState: MAX_STATE_LENGTH,
+    initialState
+  }).replaceAll('<', '\\u003c')
   // Check wheel boundaries before default scrolling, then honor visual handlers that cancel the event.
   // A column-reverse scroller's range is [-remaining, 0]; scrollTop may be fractional at either end.
   // The capped class is a one-way latch against classic-scrollbar width oscillation near maxHeight.
@@ -86,6 +91,18 @@ var cspMeta = document.querySelector('meta[http-equiv="Content-Security-Policy"]
 if (cspMeta && cspMeta.parentNode) cspMeta.parentNode.removeChild(cspMeta)
 var C = ${constants}
 var host = window.parent
+if (C.initialState !== undefined) {
+  var saved = C.initialState
+  window.orcaVisualState = {
+    load: function () { return saved },
+    save: function (value) {
+      if (value !== null && (typeof value !== 'string' || value.length > C.maxState)) return false
+      if (value !== saved) send({ type: C.stateType, value: value })
+      saved = value
+      return true
+    }
+  }
+}
 function send(message) {
   message.channel = C.channel
   try { host.postMessage(message, '*') } catch (_) {}
@@ -220,6 +237,8 @@ export function buildNativeChatVisualDocument(args: {
   theme: NativeChatVisualTheme
   /** Only true when no local host images were resolved for this page; defaults false (fail-closed). */
   allowExternalOrigins?: boolean
+  /** Omit for hosts without an inline state owner. Null enables the API with no saved value. */
+  initialState?: string | null
 }): string {
   const scheme = args.theme.colorScheme === 'dark' ? 'dark' : 'light'
   const allowExternal = args.allowExternalOrigins === true
@@ -237,12 +256,13 @@ ${INERT_BASE}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style id="orca-visual-theme">${nativeChatVisualThemeCss(args.theme)}</style>
 <style>${visualBaseCss(true)}</style>
-${scriptOpen}${NATIVE_CHAT_VISUAL_STORAGE_SCRIPT}${bootstrapScript(args.channel)}</script>
+${scriptOpen}${NATIVE_CHAT_VISUAL_STORAGE_SCRIPT}${bootstrapScript(args.channel, args.initialState)}</script>
 </head>
 ${args.html}`
 }
 
 type NativeChatVisualFrameMessage =
+  | { kind: 'state'; value: string | null }
   | { kind: 'size'; height: number }
   | { kind: 'open-link'; url: string }
   /** Forwarded input; the host checks whether the transcript actually moved. */
@@ -260,6 +280,12 @@ export function readNativeChatVisualFrameMessage(
   }
   if (!('channel' in data) || data.channel !== channel || !('type' in data)) {
     return null
+  }
+  if (data.type === VISUAL_STATE_TYPE && 'value' in data) {
+    const value = data.value
+    return value === null || (typeof value === 'string' && value.length <= MAX_STATE_LENGTH)
+      ? { kind: 'state', value }
+      : null
   }
   if (data.type === NATIVE_CHAT_VISUAL_SIZE_TYPE) {
     const height = 'height' in data ? data.height : undefined

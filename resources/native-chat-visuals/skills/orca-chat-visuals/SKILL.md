@@ -19,6 +19,10 @@ clearer.
   project in the workspace.
 - One complete HTML file per visual, directly in that folder, under 512 KB, with a new file name
   each time (e.g. `latency-by-region-7c1e.html`): letters, digits, `.`, `_`, `-`, ending in `.html`.
+- For an interactive selection, read `window.orcaVisualState?.load()` on load and call
+  `window.orcaVisualState?.save(selectedId)` when the selection changes. Use a short string
+  (up to 4096 UTF-16 code units) or `null` to clear. Handle a missing API or value. Desktop
+  keeps this in memory while the same card is retained across chat switches. Never store secrets.
 - Inline your styles, scripts and data. Libraries and fonts may load only from cdn.jsdelivr.net,
   unpkg.com, cdnjs.cloudflare.com, esm.sh, fonts.googleapis.com and fonts.gstatic.com. The page
   can't make network requests.

@@ -97,6 +97,8 @@ export function NativeChatInlineVisual({
 }): React.JSX.Element {
   const t = useTranslate()
   const boxRef = useRef<HTMLDivElement | null>(null)
+  // The card outlives its iframe when the chat is hidden.
+  const savedState = useRef<{ key: string; value: string } | null>(null)
   const [near, setNear] = useState(
     () =>
       peekCachedNativeChatVisual({
@@ -176,6 +178,14 @@ export function NativeChatInlineVisual({
           <div className="bg-chat-canvas p-3">
             <NativeChatVisualFrame
               document={state.document}
+              savedState={savedState}
+              stateKey={JSON.stringify([
+                getRuntimeTargetHostId(owner.target),
+                owner.sessionId,
+                file,
+                state.document.path,
+                state.document.revision
+              ])}
               title={label}
               themeScope={boxRef}
               onRetired={() => setRetired(true)}

@@ -4,7 +4,8 @@ import {
   NATIVE_CHAT_VISUAL_CDN_ORIGINS,
   NATIVE_CHAT_VISUAL_CSP,
   buildNativeChatVisualDocument,
-  nativeChatVisualIsolatedCsp
+  nativeChatVisualIsolatedCsp,
+  readNativeChatVisualFrameMessage
 } from './native-chat-visual-shell'
 
 const THEME = { colorScheme: 'dark' as const, tokens: {} }
@@ -149,4 +150,20 @@ describe('native chat visual CSP isolation (STA-23203)', () => {
     })
     expect(extractCsp(cdnDoc)).toBe(NATIVE_CHAT_VISUAL_CSP)
   })
+})
+
+it('accepts only bounded text or a clear request on the current visual channel', () => {
+  const message = { type: 'orca-visual-state', channel: 'current', value: 'Thursday' }
+  expect(readNativeChatVisualFrameMessage(message, 'current')).toEqual({
+    kind: 'state',
+    value: 'Thursday'
+  })
+  expect(readNativeChatVisualFrameMessage(message, 'previous')).toBeNull()
+  expect(readNativeChatVisualFrameMessage({ ...message, value: null }, 'current')).toEqual({
+    kind: 'state',
+    value: null
+  })
+  for (const value of [{}, 'x'.repeat(4097)]) {
+    expect(readNativeChatVisualFrameMessage({ ...message, value }, 'current')).toBeNull()
+  }
 })

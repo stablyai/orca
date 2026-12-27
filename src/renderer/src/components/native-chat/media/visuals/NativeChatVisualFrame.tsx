@@ -38,12 +38,16 @@ const LINK_COOLDOWN_MS = 5_000
 /** Use an opaque script-only frame and restyle in place; unanswered later loads retire it as a tripwire, not a security boundary. */
 export function NativeChatVisualFrame({
   document: visual,
+  savedState,
+  stateKey,
   title,
   themeScope,
   onRetired,
   onReaderGesture
 }: {
   document: NativeChatVisualDocument
+  savedState: RefObject<{ key: string; value: string } | null>
+  stateKey: string
   title: string
   /** An element already mounted where the frame sits, so the first paint wears that scope's theme. */
   themeScope: RefObject<Element | null>
@@ -87,12 +91,13 @@ export function NativeChatVisualFrame({
       channel,
       srcDoc: buildNativeChatVisualDocument({
         html: visual.html,
+        initialState: savedState.current?.key === stateKey ? savedState.current.value : null,
         channel,
         theme: themeRef.current,
         allowExternalOrigins
       })
     }
-  }, [allowExternalOrigins, visual.html])
+  }, [allowExternalOrigins, visual.html, savedState, stateKey])
 
   // Attach before paint so an early postMessage from srcDoc cannot land before the listener exists.
   useLayoutEffect(() => {
@@ -133,6 +138,10 @@ export function NativeChatVisualFrame({
       }
       const message = readNativeChatVisualFrameMessage(event.data, built.channel)
       if (!message) {
+        return
+      }
+      if (message.kind === 'state') {
+        savedState.current = message.value === null ? null : { key: stateKey, value: message.value }
         return
       }
       if (message.kind === 'size') {
@@ -176,7 +185,7 @@ export function NativeChatVisualFrame({
         clearTimeout(deferred)
       }
     }
-  }, [built.channel])
+  }, [built.channel, savedState, stateKey])
 
   // A frame rebuilt for a new revision, hidden, or unmounted owes no answer.
   useEffect(
