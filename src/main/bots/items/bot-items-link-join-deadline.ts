@@ -152,11 +152,12 @@ export class OwnerDetailWork {
     const { subscribers, controller } = flight
     try {
       const snapshot = await states.readStates(refs, reports, includeReportBody, controller.signal)
-      if (!controller.signal.aborted) {
-        if (flight.generation !== this.generation) {
+      const warming = flight.generation !== this.generation || !subscribers.size
+      if (warming && !controller.signal.aborted) {
+        try {
           await snapshot.keep()
-        } else if (!subscribers.size) {
-          scheduleKeep(snapshot)
+        } catch (error) {
+          console.warn('[bots] items: could not keep linked workers', error)
         }
       }
       subscribers.forEach((_, subscriber) => subscriber.resolve(snapshot))

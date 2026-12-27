@@ -5,6 +5,7 @@ import type { WorkerLineage } from '../../runtime/orchestration/db/dispatch-cont
 import type { BotWorkRuntime } from '../work/bot-work-runtime'
 import type { BotWorkWorker } from '../work/bot-work-types'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { linkedWorkerWrites } from '../../runtime/orchestration/db/worker-status-notice'
 import { readWorkers } from '../work/bot-work-workers-read'
 import {
   DispatchWriteSequenceTracker,
@@ -60,7 +61,7 @@ export class LinkedWorkerStates {
   private writes = 0
   /** Counts deletions or unscoped notices; attributed writes to unrelated dispatches never abort caching. */
   private unscopedWrites = 0
-  private readonly dispatchWrites = new DispatchWriteSequenceTracker()
+  private dispatchWrites = new DispatchWriteSequenceTracker()
   /** Finished workers reads found, kept a slice per turn once their callers replied. */
   private readonly keepQueue: LinkedWorkerKeepQueue
 
@@ -137,6 +138,8 @@ export class LinkedWorkerStates {
     if (db !== this.source) {
       this.forgetAll()
       this.source = db
+      this.dispatchWrites = linkedWorkerWrites.get(db.db) ?? new DispatchWriteSequenceTracker()
+      linkedWorkerWrites.set(db.db, this.dispatchWrites)
     }
     const stamp = this.syncStamp(db)
     const barrier = this.barrierOf(db)
@@ -328,7 +331,7 @@ export class LinkedWorkerStates {
   }
 
   private barrierOf(db: OrchestrationDb, version = linkedWorkerRevision(db)): string | null {
-    return version === null ? null : `${this.unscopedWrites}:${version}:${dockRevision(db)}`
+    return version === null || db !== this.source ? null : `${this.unscopedWrites}:${version}`
   }
 
   private keep(ref: string, kept: Kept): void {

@@ -133,6 +133,16 @@ export class LinkedWorkerKeepQueue {
   }
 
   private async keepLater(): Promise<void> {
+    try {
+      await this.keepSlice()
+    } catch (error) {
+      this.reset()
+      this.draining = false
+      console.warn('[bots] items: could not keep linked workers', error)
+    }
+  }
+
+  private async keepSlice(): Promise<void> {
     const pending = this.pending
     const db = this.currentDb()
     if (!pending || pending.db !== db || this.deps.barrierOf(db) !== pending.barrier) {

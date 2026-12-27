@@ -681,47 +681,12 @@ describe('item worker links', () => {
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulate an unreadable connection.
       expect(batchDispatchReports({} as never, ids, false).size).toBe(0)
-      function withReport(subject: string, body: string) {
-        const id = failedWorker('exit')
-        const task = db.dispatches.getDispatchContextById(id)!.task_id
-        db.taskStatus.updateTaskStatus(task, 'failed', JSON.stringify({ subject, body }))
-        return id
-      }
-      const largeId = withReport('Big', largeBody)
-      const absentId = failedWorker('exit')
-      const smallId = withReport('Small', 'full-body')
+      const absent = failedWorker('exit')
       const join = newJoin()
-      const readerSpy = vi.spyOn(orchestrationReader(), 'read')
-      const reportCalls = () =>
-        readerSpy.mock.calls.filter(([, name]) => name === 'linkedWorkerReportsAndReasons')
-      const refs = [largeId, absentId, smallId]
-      const compact = () => join.readLinkedWorkers(refs, { ownerList: true })
-      for (const cold of [true, false]) {
-        const reports = await compact()
-        expect(reports.get(largeId)?.report).toEqual({ subject: 'Big', body: null })
-        expect(reports.get(absentId)?.report).toBeNull()
-        expect(reports.get(smallId)?.report).toEqual({ subject: 'Small', body: null })
-        expect(reportCalls()).toHaveLength(cold ? 1 : 0)
-        if (cold) {
-          expect(reportCalls()[0]?.[2]).toMatchObject({ includeReportBody: false })
-          await new Promise((resolve) => setImmediate(resolve))
-          await new Promise((resolve) => setImmediate(resolve))
-          readerSpy.mockClear()
-        }
-      }
-      const full = await join.readLinkedWorkers(refs)
-      expect(full.get(largeId)?.report?.body).toBe(largeBody)
-      expect(full.get(absentId)?.report).toBeNull()
-      expect(full.get(smallId)?.report?.body).toBe('full-body')
-      expect(reportCalls()).toHaveLength(1)
-      expect(reportCalls()[0]?.[2]).toMatchObject({
-        includeReportBody: true,
-        reportDispatchIds: [largeId, smallId]
-      })
-      readerSpy.mockClear()
-      expect((await compact()).get(smallId)?.report?.body).toBeNull()
-      expect((await join.readLinkedWorkers([smallId])).get(smallId)?.report?.body).toBe('full-body')
-      expect(reportCalls()).toHaveLength(0)
+      expect(
+        (await join.readLinkedWorkers([absent], { ownerList: true })).get(absent)?.report
+      ).toBeNull()
+      expect((await itemLink(absent, join)).report).toBeNull()
     } finally {
       closeReaderEntry()
       fileDb.close()

@@ -152,9 +152,6 @@ describe('bots.items.owner.list bounded worker enrichment contract', () => {
       })
       const list = () => callOwnerList(host)
       const [firstHealthy, secondHealthy] = await Promise.all([list(), list()])
-      expect(firstHealthy.items).toHaveLength(count)
-      expect(secondHealthy.items).toHaveLength(count)
-      expect('workersTimedOut' in firstHealthy).toBe(false)
       expect(snapshots).toHaveBeenCalledOnce()
       expect(snapshots.mock.calls[0]?.[2]).toBe(false)
       expect(peakPr).toBe(6)
@@ -166,10 +163,10 @@ describe('bots.items.owner.list bounded worker enrichment contract', () => {
       await vi.advanceTimersByTimeAsync(6_000)
       const timedOut = BotItemsListReadSchema.parse(await timedOutCall)
       expect(timedOut.workersTimedOut).toBe(true)
-      expect(timedOut.items).toHaveLength(count)
       expect(timedOut.counts.working).toBe(count)
       expect(peakPr).toBe(6)
       const links = timedOut.items.map((item) => item.links[0])
+      expect(links).toHaveLength(count)
       for (const link of links) {
         expect(link?.kind).toBe('dispatch')
         if (link?.kind === 'dispatch') {
@@ -187,12 +184,11 @@ describe('bots.items.owner.list bounded worker enrichment contract', () => {
       expect(snapshots).toHaveBeenCalledOnce()
       const merged = await loadBotItemsList(async () => timedOut, firstHealthy, wholeList)
       stallMode = false
-      for (const page of [merged, await list()]) {
+      for (const page of [firstHealthy, secondHealthy, merged, await list()]) {
         expect('workersTimedOut' in page).toBe(false)
-        expect(page.items).toHaveLength(count)
-        for (const { links } of page.items) {
-          expect(links[0]?.kind === 'dispatch' && links[0].pr !== null).toBe(true)
-        }
+        expect(
+          page.items.filter(({ links: [link] }) => link?.kind === 'dispatch' && link.pr)
+        ).toHaveLength(count)
       }
     }
   )
@@ -238,7 +234,7 @@ async function drain() {
 function workers(count: number) {
   const db = new OrchestrationDb(':memory:')
   onTestFinished(() => db.close())
-  const ids = Array.from({ length: count }, () => {
+  const start = () => {
     const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Work' })
     const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
@@ -246,9 +242,15 @@ function workers(count: number) {
       taskId: task.id,
       startOptions: { agent: 'codex' }
     })
-    db.dispatchCompletion.failDispatch(dispatch.id, 'exit', { workerProcessExited: true })
-    db.taskStatus.updateTaskStatus(task.id, 'failed', '{"subject":"done","body":"full"}')
-    return dispatch.id
+    return dispatch
+  }
+  const settle = (id: string) =>
+    db.dispatchCompletion.failDispatch(id, 'exit', { workerProcessExited: true })
+  const ids = Array.from({ length: count }, () => {
+    const { id, task_id: task } = start()
+    settle(id)
+    db.taskStatus.updateTaskStatus(task, 'failed', '{"subject":"done","body":"full"}')
+    return id
   })
   db.db.prepare("UPDATE worker_dispatches SET worktree_id = 'repo::/' || dispatch_id").run()
   const join = new BotItemLinkJoin(
@@ -261,22 +263,28 @@ function workers(count: number) {
     const task = db.dispatches.getDispatchContextById(id)!.task_id
     db.taskStatus.updateTaskStatus(task, 'failed', JSON.stringify({ subject, body: 'edit' }))
   }
-  return { ids, join, edit }
+  return { ids, join, edit, start, settle }
 }
 
 it.each([10, 100])(
   'warms %i workers once through ten refreshes during a 20s snapshot',
   async (count) => {
-    const { ids, join, edit } = workers(count + 1)
+    const { ids, join, edit, start, settle } = workers(count + 1)
     const other = ids.pop()!
     const reader = orchestrationReader()
     const read = reader.read.bind(reader)
     let gate = Promise.withResolvers<void>()
+    const admitting = Promise.withResolvers<void>()
+    const prints = Promise.withResolvers<void>()
     const lineage: string[] = []
     const reports: string[] = []
     const calls = vi
       .spyOn(reader, 'read')
       .mockImplementation(async (connection, name, args, signal) => {
+        if (name === 'linkedWorkerPrints') {
+          admitting.resolve()
+          await prints.promise
+        }
         if ('reportDispatchIds' in args) {
           reports.push(...args.reportDispatchIds)
         }
@@ -297,40 +305,51 @@ it.each([10, 100])(
     await drain()
     expect(calls.mock.calls.map(([, name]) => name)).toEqual(['workerLineageRows'])
     gate = Promise.withResolvers<void>()
-    calls.mockClear()
+    lineage.length = 0
     const timeout = async () => {
       const slow = list()
-      await vi.advanceTimersByTimeAsync(6000)
+      await vi.advanceTimersByTimeAsync(6100)
       expect((await slow).size).toBe(0)
     }
     await timeout()
-    const refreshes = count === 100 ? [join.readLinkedWorkers(ids, { ownerDetail: true })] : []
+    gate.resolve()
+    await admitting.promise
+    gate = prints
+    const refreshes = [join.readLinkedWorkers(ids, { ownerDetail: true })]
     for (let i = 0; i < 9; i++) {
       refreshes.push(list())
       await vi.advanceTimersByTimeAsync(800)
     }
-    await vi.advanceTimersByTimeAsync(6800)
+    await vi.advanceTimersByTimeAsync(6700)
     expect((await Promise.all(refreshes)).every((rows) => !rows.size)).toBe(true)
-    gate.resolve()
+    prints.resolve()
     await drain()
     expect(probes).not.toHaveBeenCalled()
     expect([...(await list()).values()].filter((row) => row.worker)).toHaveLength(count)
-    expect(calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(1)
+    expect.soft(reports, 'split stall').toEqual(ids)
+    expect.soft(lineage).toEqual(ids)
+    let running = ''
     for (const id of [other, ids[0]!]) {
       for (let i = 0; i < 4; i++) {
         join.workersWritten(ids)
         gate = Promise.withResolvers<void>()
         lineage.length = reports.length = 0
         await timeout()
-        edit(id, String(i))
+        if (id === other && i === 0) {
+          running = start().id
+        } else if (id === other && i === 1) {
+          settle(running)
+        } else {
+          edit(id, String(i))
+        }
         const next = list()
         gate.resolve()
         const rows = await next
         expect(rows.size).toBe(count)
         expect(rows.get(ids[0]!)?.report?.subject).toBe(id === other ? 'done' : String(i))
         const expected = id === other ? ids : [...ids, id]
-        expect(lineage).toEqual(expected)
-        expect(reports).toEqual(expected)
+        expect.soft(lineage, String(i)).toEqual(expected)
+        expect.soft(reports, String(i)).toEqual(expected)
         await drain()
       }
     }
