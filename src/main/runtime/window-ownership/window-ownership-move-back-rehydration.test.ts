@@ -35,6 +35,7 @@ import { setActiveSink } from '../../observability/tracer'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../orca-runtime'
+import { RemoteServerLayoutManager } from '../workspace-layout/remote-server-layout-client'
 import {
   hasFullTrustWindow,
   registerAppWindow,
@@ -323,7 +324,10 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
         key === SHARED_BOT_FOLDER
           ? workspaceIdentityOf(SHARED_BOT_HOST, key)
           : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key),
-      parts: { tabClose: { closeTerminalSurfaceFromRenderer: async () => {} } }
+      parts: {
+        layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
+        tabClose: { closeTerminalSurfaceFromRenderer: async () => {} }
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
     registerSessionHandlers(
