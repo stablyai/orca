@@ -21,7 +21,7 @@ it.for([
     await showInWindow(terminals[1]!.tabId!)
     getRows.mockClear()
 
-    const handle = await runtime.resolveActiveTerminal(selector)
+    const handle = await runtime.parts.queries.resolveActiveTerminal(selector)
 
     expect(handle).toBe(terminals[1]!.handle)
     expect(getRows).toHaveBeenCalledTimes(0)
@@ -40,6 +40,8 @@ it('resolves a named workspace without iterating workspace snapshots', async ({
   await showInWindow(terminals[1]!.tabId!)
   const scans = vi.spyOn(runtime.mobileSessionTabsByWorktree, Symbol.iterator)
 
-  expect(await runtime.resolveActiveTerminal(`id:${WORKTREE_ID}`)).toBe(terminals[1]!.handle)
+  expect(await runtime.parts.queries.resolveActiveTerminal(`id:${WORKTREE_ID}`)).toBe(
+    terminals[1]!.handle
+  )
   expect(scans).toHaveBeenCalledTimes(0)
 })

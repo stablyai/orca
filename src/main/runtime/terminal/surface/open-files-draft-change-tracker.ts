@@ -1,7 +1,7 @@
 // Tracks per-partition openFilesByWorktree reference identity so non-editor session writes skip WindowLayoutSubscriptionPool.noteDraftWrite.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { ProjectionStore } from './projected-layout-partition'
 
 function isEmptyRecord(value: Readonly<Record<string, unknown>> | undefined): boolean {

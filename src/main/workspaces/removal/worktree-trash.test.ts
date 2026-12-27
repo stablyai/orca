@@ -25,7 +25,7 @@ vi.mock('../../filesystem/asar-transparent-fs', async (importOriginal) => {
   }
 })
 
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   collectWorktreeTrashSweepRoots,
   sweepStaleWorktreeTrash,

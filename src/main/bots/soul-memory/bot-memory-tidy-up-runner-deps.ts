@@ -30,6 +30,8 @@ export type BotTidyUpRunnerDeps = {
   salvage?: Pick<BotSalvageStore, 'recordMoved'>
   /** The files in the bot's memory/ folder, the archive among them, as far as the prompt reads. */
   memoryFiles: (folder: string) => Promise<TidyUpMemoryFile[]>
+  /** The text of the bot's own skills, never one a link reaches. */
+  ownSkills: (folder: string) => Promise<string>
   homeFolder: (bot: Bot) => string
   sessions: Pick<BotAutomationSessions, 'startConversation' | 'release'>
   watchTurns: () => Promise<BotTurnWatch>

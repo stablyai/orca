@@ -1,10 +1,10 @@
-import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
+import { hostSystemDefaultUsageId } from '#shared/agent-accounts/host-system-default-usage'
 import type {
   ClaudeRateLimitResetResult,
   ProviderRateLimits,
   RateLimitState,
   UseClaudeResetGrantRequest
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { ClaudeUsageAccount } from './claude-usage-account'
 import type { FetchCycles } from './fetch-cycles'
