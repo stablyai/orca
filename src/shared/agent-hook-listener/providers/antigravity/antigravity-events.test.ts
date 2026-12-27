@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
 import { AGENT_STATUS_PERSISTED_HYDRATION_MODE } from '../../../agent-status/transport/agent-status-legacy-adapter'
+import type { AgentHookEventPayload } from '../../listener-event'
 import { admitLegacyAgentStatus, createHookListenerState } from '../../listener-state'
 import { normalizeHookPayload } from '../../normalization/normalize-hook-payload'
 import { normalizeAntigravityEvent } from './antigravity-events'
@@ -355,4 +356,98 @@ it('drops /btw side conversations via presence locks while admitting subagents, 
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+it('re-admits same-conversation TuiConversationChanged after exit or relay lag (#87239)', () => {
+  const paneKey = 'tab-resume:11111111-1111-4111-8111-111111111111'
+  const convId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const oldProc = { pid: 5001, platform: 'darwin' as const, startTime: 'Mon Dec 7 02:34:39 2026' }
+  const newProc = { pid: 5002, platform: 'darwin' as const, startTime: 'Mon Dec 7 02:36:10 2026' }
+  const state = createHookListenerState()
+
+  const post = (
+    proc: typeof oldProc | null,
+    bindingStatusByPaneKey?: ReadonlyMap<string, AgentHookEventPayload>
+  ) =>
+    normalizeHookPayload(
+      state,
+      'antigravity',
+      {
+        paneKey,
+        env: 'production',
+        launchToken: 'tok-resume',
+        ...(proc ? { agentProcess: proc } : {}),
+        hook_event_name: 'TuiConversationChanged',
+        payload: { conversation_id: convId, agent_state: 'idle' }
+      },
+      'production',
+      bindingStatusByPaneKey ? { bindingStatusByPaneKey } : undefined
+    )
+
+  const row = (overrides: Partial<AgentHookEventPayload>): AgentHookEventPayload => ({
+    paneKey,
+    connectionId: null,
+    source: 'antigravity',
+    providerSession: { key: 'conversation_id', id: convId },
+    payload: { state: 'done', prompt: 'Earlier prompt', agentType: 'antigravity' },
+    ...overrides
+  })
+  const seed = (overrides: Partial<AgentHookEventPayload>) =>
+    admitLegacyAgentStatus(
+      state,
+      'main-status-hydration',
+      row(overrides),
+      AGENT_STATUS_PERSISTED_HYDRATION_MODE
+    )
+  const expectedResumed = {
+    source: 'antigravity',
+    providerSession: { key: 'conversation_id', id: convId },
+    agentPresence: { agent: 'antigravity', process: newProc, sessionOwner: true },
+    payload: { agentType: 'antigravity', state: 'done', prompt: '', sessionBoundary: true }
+  }
+
+  // Live row keeps its accepted turn on same-conversation TuiConversationChanged.
+  seed({ agentPresence: { agent: 'antigravity', process: oldProc, sessionOwner: true } })
+  expect(post(oldProc)).toBeNull()
+
+  // Dismissed live row stays hidden for same live process or process-less fallback, but admits replacement.
+  seed({
+    providerSessionOnly: true,
+    agentPresence: { agent: 'antigravity', process: oldProc, sessionOwner: true }
+  })
+  expect(post(oldProc)).toBeNull()
+  expect(post(null)).toBeNull()
+  expect(post(newProc)).toMatchObject(expectedResumed)
+
+  // Process-less Windows fallback dismissed row stays hidden on process-less redraw, admits newProc.
+  seed({ providerSessionOnly: true, agentPresence: { agent: 'antigravity' } })
+  expect(post(null)).toBeNull()
+  expect(post(newProc)).toMatchObject(expectedResumed)
+
+  // Retained ended row suppresses late ended oldProc while admitting newProc or process-less fallback.
+  seed({
+    providerSessionOnly: true,
+    agentPresence: { agent: 'antigravity', process: oldProc, ended: true, resumeKept: true }
+  })
+  expect(post(oldProc)).toBeNull()
+  expect(post(newProc)).toMatchObject(expectedResumed)
+  expect(post(null)).toMatchObject({
+    source: 'antigravity',
+    providerSession: { key: 'conversation_id', id: convId },
+    payload: { agentType: 'antigravity', state: 'done', prompt: '', sessionBoundary: true }
+  })
+
+  // Legacy WSL relay lag: a stale live per-provider row must yield to ended or cleared committed rows.
+  seed({ agentPresence: { agent: 'antigravity', process: oldProc, sessionOwner: true } })
+  const endedCommitted = new Map([
+    [
+      paneKey,
+      row({
+        providerSessionOnly: true,
+        agentPresence: { agent: 'antigravity', process: oldProc, ended: true, resumeKept: true }
+      })
+    ]
+  ])
+  expect(post(newProc, endedCommitted)).toMatchObject(expectedResumed)
+  expect(post(newProc, new Map())).toMatchObject(expectedResumed)
 })
