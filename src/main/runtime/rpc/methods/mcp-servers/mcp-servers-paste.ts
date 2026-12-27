@@ -1,7 +1,7 @@
 // mcpServers.previewPaste: what a Custom server paste names, under the names Add would keep, so a
 // client shows "Found 2 servers" and then sends the text itself to mcpServers.add.
-import { botToolDetail, freeBotToolName } from '../../../../../shared/bot-tools'
-import { McpServerPreviewPaste } from '../../../../../shared/rpc-contract/mcp-servers-params'
+import { botToolDetail, freeBotToolName } from '#shared/bot-tools'
+import { McpServerPreviewPaste } from '#shared/rpc-contract/mcp-servers-params'
 import { readHostEntries } from '../../../../mcp-servers/mcp-host-list'
 import { mcpHostListFolder } from '../../../../mcp-servers/mcp-host-list-folder'
 import { mcpServersOfPaste } from '../../../../mcp-servers/mcp-server-paste'
