@@ -42,18 +42,18 @@ export async function captureHistoryCatchUpView<View>(
   signal?: AbortSignal
 ): Promise<View & HistoryCatchUpJournalView> {
   signal?.throwIfAborted()
-  return await history.readInOrder(async () => {
+  const physicalCursor = await history.readInOrder(async () => {
     signal?.throwIfAborted()
-    const physicalCursor = await history.reads.physicalCursor(signal)
-    signal?.throwIfAborted()
-    const view = await read(physicalCursor)
-    signal?.throwIfAborted()
-    const after = await history.reads.physicalCursor(signal)
-    if (physicalCursor.epoch !== after.epoch || physicalCursor.sequence !== after.sequence) {
-      throw new StaleHistoryError()
-    }
-    return { ...view, physicalCursor }
+    return await history.reads.physicalCursor(signal)
   })
+  signal?.throwIfAborted()
+  const view = await read(physicalCursor)
+  signal?.throwIfAborted()
+  const after = await history.reads.physicalCursor(signal)
+  if (physicalCursor.epoch !== after.epoch || physicalCursor.sequence !== after.sequence) {
+    throw new StaleHistoryError()
+  }
+  return { ...view, physicalCursor }
 }
 
 export type HistoryCatchUpContext<View> = {
