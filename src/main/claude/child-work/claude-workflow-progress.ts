@@ -13,7 +13,7 @@ import {
   type AgentChildWorkWorkflowPhase
 } from '../../../shared/agent-status/child-work/agent-status-child-work-workflow'
 import { normalizeChildWorkText } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
-import { claudeLimitLine } from '../structured/journal/claude-limit-line'
+import { isClaudeUsageLimitError } from '../structured/journal/claude-limit-line'
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 
 function entryIndex(value: unknown): number | undefined {
@@ -164,7 +164,7 @@ export function usageLimitedWorkflowAgents(value: unknown): number | undefined {
           entry?.type === 'workflow_agent' &&
           entry.state === 'error' &&
           typeof entry.error === 'string' &&
-          claudeLimitLine(entry.error, Date.now()) !== null
+          isClaudeUsageLimitError(entry.error)
         )
       }).length
     : undefined

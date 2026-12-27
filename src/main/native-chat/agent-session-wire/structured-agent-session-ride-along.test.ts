@@ -138,7 +138,7 @@ it('a refused send leaves the change for the next send', async () => {
 
 afterEach(() => vi.useRealTimers())
 
-it('names the workflow a usage limit cut short when the chat continues, until a later turn succeeds', async () => {
+it('keeps quota-stopped workflows distinct until each is resumed or the chat succeeds', async () => {
   const LIMIT = "You've hit your session limit · resets 6:13pm (Asia/Singapore)"
   vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 })
   const directory = await mkdtemp(join(tmpdir(), 'orca-limited-workflow-'))
@@ -169,7 +169,6 @@ it('names the workflow a usage limit cut short when the chat continues, until a 
     })
     let uuid = 0
     const says = (message: Record<string, unknown>, startsTurn = false) => {
-      vi.setSystemTime(Date.now() + 5_000)
       claude.handle({
         type: 'message',
         sessionId,
@@ -185,72 +184,95 @@ it('names the workflow a usage limit cut short when the chat continues, until a 
     }
     const ask = (text: string) =>
       says({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } }, true)
-    const task = { type: 'system', task_id: 'w1', tool_use_id: 'toolu_1' }
-    const CONTINUE =
-      'Continue where you left off. Retry with the same models you were using, including for subagents.'
-    const continued = async () => {
+    const launch = (id: string, resumeFromRunId?: string) => {
+      const tool = `toolu_${id}`
+      const task = { type: 'system', task_id: id, tool_use_id: tool }
+      says({
+        type: 'assistant',
+        message: {
+          role: 'assistant',
+          content: [
+            {
+              type: 'tool_use',
+              id: tool,
+              name: 'Workflow',
+              input: { scriptPath: `/w/${id}.js`, resumeFromRunId }
+            }
+          ]
+        }
+      })
+      says({
+        ...task,
+        subtype: 'task_started',
+        task_type: 'local_workflow',
+        description: resumeFromRunId ? 'Retry' : 'Audit the routes'
+      })
+      says({
+        type: 'user',
+        message: {
+          role: 'user',
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: tool,
+              content: `Workflow launched in background. Task ID: ${id}\nRun ID: wf_${id}\nTo resume after editing the script, with the same args if this run had any: Workflow({scriptPath: "/w/${id}.js", resumeFromRunId: "wf_${id}"}) — agent() calls return cached results.`
+            }
+          ]
+        }
+      })
+      return task
+    }
+    const limited = (task: ReturnType<typeof launch>, error: string) => {
+      says({
+        ...task,
+        subtype: 'task_progress',
+        workflow_progress: [
+          { type: 'workflow_agent', index: 1, label: 'api', state: 'done' },
+          { type: 'workflow_agent', index: 2, label: 'web', state: 'error', error },
+          { type: 'workflow_agent', index: 3, label: 'cli', state: 'error', error: 'It crashed' }
+        ]
+      })
+      says({ ...task, subtype: 'task_updated', patch: { status: 'completed' } })
+      says({ ...task, subtype: 'task_notification', status: 'completed', summary: 'Completed' })
+      says({ type: 'result', subtype: 'success', is_error: true, result: error })
+    }
+    const continuedRuns = async () => {
       await writes
-      const body = words(CONTINUE)
+      const body = words(
+        'Continue where you left off. Retry with the same models you were using, including for subagents.'
+      )
       const ride = structuredAgentSessionRideAlong(
         { sessionId, journal, record: () => record },
         submission('user'),
         body
       )
       await ride.claim(1, AGENT_JOURNAL_THREAD_SCOPE)
-      return text(ride.outgoing(body).blocks)
+      return [...text(ride.outgoing(body).blocks).matchAll(/resumeFromRunId: "([^"]+)"/g)].map(
+        (match) => match[1]
+      )
     }
 
-    // What Claude Code 2.1.358 sends a chat when the limit stops a workflow's agents.
+    // All frames share a clock tick. Only the launch succeeded, not the reply to the notice.
     ask('audit the routes')
-    says({
-      type: 'assistant',
-      message: {
-        role: 'assistant',
-        content: [{ type: 'tool_use', id: 'toolu_1', name: 'Workflow', input: { script: '…' } }]
-      }
-    })
-    says({
-      ...task,
-      subtype: 'task_started',
-      task_type: 'local_workflow',
-      workflow_name: 'audit',
-      description: 'Audit the routes'
-    })
-    says({
-      type: 'user',
-      message: {
-        role: 'user',
-        content: [
-          {
-            type: 'tool_result',
-            tool_use_id: 'toolu_1',
-            content:
-              'Workflow launched in background. Task ID: w1\nRun ID: wf_1\nTo resume after editing the script, with the same args if this run had any: Workflow({scriptPath: "/w/audit-wf_1.js", resumeFromRunId: "wf_1"}) — agent() calls return cached results.'
-          }
-        ]
-      }
-    })
+    const first = launch('one')
     says({ type: 'result', subtype: 'success', is_error: false, result: 'started' })
-    says({
-      ...task,
-      subtype: 'task_progress',
-      workflow_progress: [
-        { type: 'workflow_agent', index: 1, label: 'api', state: 'done' },
-        { type: 'workflow_agent', index: 2, label: 'web', state: 'error', error: LIMIT },
-        { type: 'workflow_agent', index: 3, label: 'cli', state: 'error', error: 'It crashed' }
-      ]
-    })
-    says({ ...task, subtype: 'task_updated', patch: { status: 'completed' } })
-    says({ ...task, subtype: 'task_notification', status: 'completed', summary: 'Completed' })
-    says({ type: 'result', subtype: 'success', is_error: true, result: LIMIT })
+    limited(first, LIMIT)
+    expect(await continuedRuns()).toEqual(['wf_one'])
 
-    expect(await continued()).toBe(
-      `[Orca: the usage limit also stopped 1 agent of the workflow "Audit the routes", even if its notice says it completed. If its work is still needed, resume that run instead of starting it over, so the agents that finished do not run again: Workflow({scriptPath: "/w/audit-wf_1.js", resumeFromRunId: "wf_1"}), with the same args if it had any.]\n\n${CONTINUE}`
+    ask('audit the other project')
+    limited(
+      launch('two'),
+      'API Error: Request rejected (429) · All available accounts have exhausted a shared session or weekly usage limit.'
     )
+    expect(await continuedRuns()).toEqual(['wf_one', 'wf_two'])
 
-    ask('leave the audit')
+    ask('resume the first audit')
+    limited(launch('three', 'wf_one'), LIMIT)
+    expect(await continuedRuns()).toEqual(['wf_two', 'wf_three'])
+
+    ask('leave the audits')
     says({ type: 'result', subtype: 'success', is_error: false, result: 'fine' })
-    expect(await continued()).toBe(CONTINUE)
+    expect(await continuedRuns()).toEqual([])
   } finally {
     await journal.close()
     await closeTestAgentSessionDatabase(directory)
