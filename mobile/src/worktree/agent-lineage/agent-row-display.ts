@@ -1,3 +1,4 @@
+import { isQuietBotResult } from '../../../../src/shared/bot-quiet-result'
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import { isAgentStatusFresh } from '../../../../src/shared/agent-status/contracts/agent-status-freshness'
 import { agentVerdictDisplayMark } from '../../../../src/shared/agent-status/lifecycle/agent-main-agent-verdict'
@@ -80,7 +81,8 @@ export function agentDisplayForkedLead(
 // Match desktop's compact row: name then message, else message → prompt → state; Stop leads while ending the turn.
 export function agentDisplayLabel(row: RuntimeWorktreeAgentRow, now: number, t: Translate): string {
   const name = row.conversationName?.trim()
-  const message = row.lastAssistantMessage?.trim()
+  const said = row.lastAssistantMessage?.trim()
+  const message = said && !isQuietBotResult(said) ? said : undefined
   if (row.state === 'working' && row.mainAgent?.stopping === true) {
     const stopping = t('worktree.agentRowDisplay.stopping', 'Stopping…')
     return name ? `${stopping} · ${name}` : stopping

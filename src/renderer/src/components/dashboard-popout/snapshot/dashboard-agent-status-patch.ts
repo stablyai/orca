@@ -1,3 +1,4 @@
+import { isQuietBotResult } from '#shared/bot-quiet-result'
 import { agentRowStateDecaysAfter } from '../../../../../shared/agent-status/presentation/agent-row-decay-state'
 import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { interactivePromptLabel } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
@@ -69,7 +70,11 @@ export function patchDashboardSnapshotFromAgentStatus(
     ...(event.agentType ? { agentType: event.agentType } : {}),
     ...(event.prompt ? { task: event.prompt, lastUserMessage: event.prompt } : {}),
     ...(event.lastAssistantMessage !== undefined
-      ? { lastAgentMessage: event.lastAssistantMessage || undefined }
+      ? {
+          lastAgentMessage: isQuietBotResult(event.lastAssistantMessage)
+            ? undefined
+            : event.lastAssistantMessage || undefined
+        }
       : {}),
     ...(event.orchestration?.parentPaneKey
       ? { parentPaneKey: event.orchestration.parentPaneKey }
