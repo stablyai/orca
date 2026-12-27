@@ -24,7 +24,7 @@ import {
 import { TruncatedSidebarLabel } from '@/components/ui/truncated-sidebar-label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
 import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
@@ -34,6 +34,8 @@ import {
 } from '@/components/tab-group/retained-pane/tab-group-body-geometry'
 import { tabGroupBodyAnchorName } from '@/components/tab-group/retained-pane/tab-group-body-anchor'
 import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { isExecutionHostForWorktree } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
+import { findRepoOfWorktree } from '@/store/repos/repo-host-identity'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import {
   EXECUTION_HOST_LABEL_FIELDS,
@@ -120,13 +122,25 @@ function WorkspaceChatSplitPane({
     ],
     (state) => selectKnownWorktreeById(state, entry.worktreeId, host?.id)
   )
-  const projectName = useAppStoreKey('repos', (repos) =>
-    workspace
-      ? getIndexedReposById(repos, workspace.repoId).find(
-          (repo) => getRepoExecutionHostId(repo) === entry.owner
-        )?.displayName
-      : undefined
-  )
+  const projectName = useAppStoreFields(['repos', 'worktreesByRepo'], (state) => {
+    if (!workspace || !host) {
+      return undefined
+    }
+    const repos = getIndexedReposById(state.repos, workspace.repoId)
+    if (host.kind !== 'runtime' || !workspace.runtimeOwnerEnvironmentId) {
+      return repos.find((repo) => getRepoExecutionHostId(repo) === host.id)?.displayName
+    }
+    const project = findRepoOfWorktree(repos, workspace)
+    const ssh = parseExecutionHostId(workspace.hostId)
+    if (
+      project ||
+      ssh?.kind !== 'ssh' ||
+      !isExecutionHostForWorktree(state, entry.worktreeId, host.id, ssh.id)
+    ) {
+      return project?.displayName
+    }
+    return repos.find((repo) => getRepoExecutionHostId(repo) === ssh.id)?.displayName
+  })
   const workspaceName = [projectName, workspace?.displayName || workspace?.branch]
     .filter(Boolean)
     .join(' · ')
@@ -192,9 +206,12 @@ function WorkspaceChatSplitPane({
           <span className="flex w-full min-w-0 flex-col gap-0.5">
             <span className="flex w-full min-w-0 items-center gap-2 text-xs">
               <TruncatedSidebarLabel text={workspaceName} tooltipSide="top" tooltipSideOffset={4} />
-              <span className="ml-auto truncate text-muted-foreground @max-[10rem]/chat-pane:hidden">
-                {hostName}
-              </span>
+              <TruncatedSidebarLabel
+                text={hostName}
+                className="ml-auto @max-[10rem]/chat-pane:hidden"
+                tooltipSide="top"
+                tooltipSideOffset={4}
+              />
             </span>
             <span className="w-full truncate text-xs text-muted-foreground">{chatName}</span>
           </span>
@@ -326,7 +343,7 @@ export function WorkspaceChatSplitLayout({
       className="absolute inset-0 flex min-h-0 flex-col"
       data-workspace-chat-split={split.layout}
     >
-      <div className="flex shrink-0 items-center justify-end gap-1 border-b bg-background px-2 py-1 text-foreground">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 border-b bg-background px-2 py-1 text-foreground">
         {actions.map(({ label, icon: Icon, layout }) => (
           <Tooltip key={layout}>
             <TooltipTrigger asChild>
