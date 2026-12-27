@@ -30,10 +30,13 @@ function namesCreateSurface(
 export function A2uiSurfaceHost({
   messageId,
   source,
+  fenceTheme,
   fallback
 }: {
   messageId: string
   source: string
+  /** The fence's `theme=` parameter, when it carries one: the surface's theme, not the chat's. */
+  fenceTheme?: 'light' | 'dark'
   /** What the base document renderers draw when no surface can come of the fence. */
   fallback: ReactNode
 }): React.JSX.Element | null {
@@ -102,7 +105,7 @@ export function A2uiSurfaceHost({
       created.unsubscribe()
       deleted.unsubscribe()
     }
-  }, [messageId, owner, parsed, processor, source, extensionSurfaceIds])
+  }, [messageId, owner, parsed, processor, source, extensionSurfaceIds, fenceTheme])
 
   if (owner === null || parsed === undefined || parsed.status === 'malformed') {
     return <>{fallback}</>
@@ -112,7 +115,10 @@ export function A2uiSurfaceHost({
   }
   const surfaces = processor?.getSurfaces()
   return (
-    <div ref={containerRef} className={theme.colorScheme === 'dark' ? 'a2ui-dark' : 'a2ui-light'}>
+    <div
+      ref={containerRef}
+      className={(fenceTheme ?? theme.colorScheme) === 'dark' ? 'a2ui-dark' : 'a2ui-light'}
+    >
       {createdIds.map((id) => {
         if (extensionSurfaceIds.has(id)) {
           return (
@@ -120,6 +126,7 @@ export function A2uiSurfaceHost({
               key={id}
               sessionId={owner.sessionId}
               surfaceId={id}
+              fenceTheme={fenceTheme}
               sendAction={sendAction}
             />
           )

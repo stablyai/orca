@@ -10,7 +10,7 @@
  * </head>, so the bundle's rules stay byte-identical and win only where they must.
  */
 const CHAT_OVERRIDES =
-  '<style>body{min-height:0!important}.asw-page{max-width:none;margin:0;padding:2px 0 10px}</style>'
+  '<style>body{min-height:0!important}.asw-page{max-width:none;margin:0;padding:4px 16px 12px}</style>'
 
 let cached: Promise<string> | undefined
 

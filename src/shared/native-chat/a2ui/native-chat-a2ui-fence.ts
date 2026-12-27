@@ -91,7 +91,7 @@ export function extractA2uiFences(text: string): readonly A2uiFenceBlock[] {
   return blocks
 }
 
-/** One fence body's JSON — one envelope object or an array of them — as parsed messages, or why not. */
+/** One fence body's JSON — a bare envelope, an array of them, or one message per line — as parsed messages, or why not. */
 export function parseA2uiFenceSource(source: string): A2uiFenceParse {
   // The hosts parse a mounted fence's body directly, so the cap extractA2uiFences enforces holds
   // here too: an oversized valid envelope stays malformed and the render layer shows code.
@@ -101,22 +101,78 @@ export function parseA2uiFenceSource(source: string): A2uiFenceParse {
       reason: `fence body exceeds ${NATIVE_CHAT_A2UI_MAX_FENCE_LENGTH} characters`
     }
   }
-  let data: unknown
-  try {
-    data = JSON.parse(source)
-  } catch (error) {
-    return { status: 'malformed', reason: failureReason(error) }
-  }
-  const items = Array.isArray(data) ? data : [data]
-  const messages: A2uiWireMessage[] = []
-  for (const item of items) {
-    const result = A2uiMessageSchema.safeParse(item)
-    if (!result.success) {
-      return { status: 'malformed', reason: failureReason(result.error) }
+  // The whole body first: a bare object or a JSON array parses in one shot, as before.
+  const whole = tryParseJson(source)
+  if (whole !== PARSE_FAILED) {
+    const items = Array.isArray(whole) ? whole : [whole]
+    const messages: A2uiWireMessage[] = []
+    for (const item of items) {
+      const result = A2uiMessageSchema.safeParse(item)
+      if (!result.success) {
+        return { status: 'malformed', reason: failureReason(result.error) }
+      }
+      messages.push(result.data)
     }
-    messages.push(result.data)
+    return { status: 'parsed', messages }
+  }
+  // Line by line then: a message may span lines and a reply that streams ends mid-message, so
+  // each line extends a buffer until it parses; every completed buffer is a message. A bad line
+  // costs its own message, not the fence.
+  const messages: A2uiWireMessage[] = []
+  let firstFailure: string | undefined
+  const emitAll = (data: unknown): void => {
+    for (const item of Array.isArray(data) ? data : [data]) {
+      const result = A2uiMessageSchema.safeParse(item)
+      if (result.success) {
+        messages.push(result.data)
+      } else {
+        firstFailure ??= failureReason(result.error)
+      }
+    }
+  }
+  let buffer = ''
+  for (const line of source.split('\n')) {
+    const candidate = buffer === '' ? line : `${buffer}\n${line}`
+    const data = tryParseJson(candidate)
+    if (data !== PARSE_FAILED) {
+      emitAll(data)
+      buffer = ''
+      continue
+    }
+    // The merge failed: a buffer that parses on its own is a whole message the merge broke,
+    // so it emits and the line starts over; a buffer that never parses is poison (prose, a
+    // stray comment) and a line opening a new envelope abandons it instead of dragging the
+    // poison into the next message.
+    const own = buffer === '' ? PARSE_FAILED : tryParseJson(buffer)
+    if (own !== PARSE_FAILED) {
+      emitAll(own)
+      buffer = line
+    } else {
+      buffer = ENVELOPE_OPENERS.test(line.trimStart()) && buffer !== '' ? line : candidate
+    }
+  }
+  // The stream's last line may complete a message with no newline after it.
+  if (buffer !== '') {
+    const tail = tryParseJson(buffer)
+    if (tail !== PARSE_FAILED) {
+      emitAll(tail)
+    }
+  }
+  if (messages.length === 0) {
+    return { status: 'malformed', reason: firstFailure ?? 'no a2ui message on any line' }
   }
   return { status: 'parsed', messages }
+}
+
+const PARSE_FAILED = Symbol('a2ui-fence-parse-failed')
+const ENVELOPE_OPENERS = /[{[]/
+
+function tryParseJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return PARSE_FAILED
+  }
 }
 
 /** The first thing wrong: a union's first member's first issue, or the parse error itself. */

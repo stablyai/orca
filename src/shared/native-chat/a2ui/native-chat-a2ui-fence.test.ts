@@ -278,4 +278,24 @@ describe('a2ui fence parsing', () => {
     const result = parseA2uiFenceSource(oversized)
     expect(result.status).toBe('malformed')
   })
+
+  it('parses one message per line, including a stream caught mid-message', () => {
+    const lines = [
+      JSON.stringify(V1_WIRE[0]),
+      JSON.stringify(V1_WIRE[1]),
+      '{"version":"1.0","updateComponents":{"surfaceId":"order_summary","comp'
+    ]
+    const result = parseA2uiFenceSource(lines.join('\n'))
+    expect(result.status).toBe('parsed')
+    expect(result.status === 'parsed' ? result.messages : []).toEqual([V1_WIRE[0], V1_WIRE[1]])
+  })
+
+  it('costs a bad line its message, not the fence', () => {
+    const source = [
+      JSON.stringify(V1_WIRE[0]),
+      '— as the agent put it —',
+      JSON.stringify(V1_WIRE[1])
+    ].join('\n')
+    expect(expectParsed(source)).toEqual([V1_WIRE[0], V1_WIRE[1]])
+  })
 })

@@ -20,6 +20,27 @@ import {
 } from '@/components/comment-markdown/comment-markdown-code-fence'
 import { NATIVE_CHAT_A2UI_FENCE_LANG } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-fence'
 
+// The info string's parameters ride the code node's meta: `a2ui theme=dark` overrides the chat
+// theme for the surface, on either carrier. The pre unwraps, so the pre path reads it off the
+// code child — the code component never runs there.
+const FENCE_THEME = /(?:^|\s)theme=(light|dark)(?:\s|$)/
+
+function fenceThemeOf(code: Element | undefined): 'light' | 'dark' | undefined {
+  const data = (code as { data?: { meta?: unknown } } | undefined)?.data
+  const meta = code?.properties?.meta ?? data?.meta
+  if (typeof meta !== 'string') {
+    return undefined
+  }
+  const value = FENCE_THEME.exec(meta)?.[1]
+  return value === 'light' || value === 'dark' ? value : undefined
+}
+
+/** The pre unwraps into the surface, so the pre path reaches the code node itself. */
+function codeChildOf(pre: Element | undefined): Element | undefined {
+  const child = pre?.children[0]
+  return child?.type === 'element' ? child : undefined
+}
+
 // The host drags @a2ui/react and web_core's catalog stack; only a rendered fence loads it.
 const A2uiSurfaceHost = lazy(() =>
   import('./A2uiSurfaceHost').then((module) => ({ default: module.A2uiSurfaceHost }))
@@ -71,6 +92,7 @@ function createA2uiExtension(
           <A2uiSurfaceHost
             messageId={messageId}
             source={String(child.props.children ?? '')}
+            fenceTheme={fenceThemeOf(codeChildOf(node))}
             fallback={basePre}
           />
         </Suspense>
@@ -103,6 +125,7 @@ function createA2uiExtension(
           <A2uiSurfaceHost
             messageId={messageId}
             source={String(children ?? '')}
+            fenceTheme={fenceThemeOf(node)}
             fallback={codeBlock}
           />
         </Suspense>
@@ -112,7 +135,11 @@ function createA2uiExtension(
       <CommentMarkdownDocumentCode className={className}>{children}</CommentMarkdownDocumentCode>
     )
   }
-  return { remarkPlugins: [], sanitizeAttributes: {}, components: { pre: Pre, code: Code } }
+  return {
+    remarkPlugins: [],
+    sanitizeAttributes: {},
+    components: { pre: Pre, code: Code }
+  }
 }
 
 /** Keep the message's extension stable so streaming re-parses do not remount a mounted surface. */

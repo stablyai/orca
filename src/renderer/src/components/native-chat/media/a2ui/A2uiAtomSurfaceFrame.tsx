@@ -47,10 +47,13 @@ const ATOMS_FRAME_CSP: McpAppCsp = { resourceDomains: ['https:'], connectDomains
 export function A2uiAtomSurfaceFrame({
   sessionId,
   surfaceId,
+  fenceTheme,
   sendAction
 }: {
   sessionId: string
   surfaceId: string
+  /** The fence's `theme=` parameter: the surface's theme, carried in the host context. */
+  fenceTheme?: 'light' | 'dark'
   sendAction: ((payload: ActionPayload) => void) | undefined
 }): React.JSX.Element {
   const t = useTranslate()
@@ -61,9 +64,9 @@ export function A2uiAtomSurfaceFrame({
   const [size, setSize] = useState({ width: 0, maxHeight: MAX_HEIGHT })
   const hostRef = useRef<McpAppHost | null>(null)
   // The host reads these live, so a theme or size change reaches the frame's session.
-  const current = useRef({ theme, size, sendAction })
+  const current = useRef({ theme, size, sendAction, fenceTheme })
   useLayoutEffect(() => {
-    current.current = { theme, size, sendAction }
+    current.current = { theme, size, sendAction, fenceTheme }
   })
   // Built once per mount: the first theme paints, later ones arrive as context changes.
   const [built] = useState(() => ({ proof: newProof() }))
@@ -96,7 +99,7 @@ export function A2uiAtomSurfaceFrame({
 
   useEffect(() => {
     hostRef.current?.updateHostContext()
-  }, [theme.colorScheme, size.width])
+  }, [theme.colorScheme, size.width, fenceTheme])
 
   const attachFrame = useCallback(
     (frame: HTMLIFrameElement | null): (() => void) | undefined => {
@@ -104,7 +107,9 @@ export function A2uiAtomSurfaceFrame({
         return undefined
       }
       const hostContext = (): McpAppHostContext => ({
-        theme: current.current.theme.colorScheme,
+        // The fence's theme wins: the bundle's v1 decode replaces the payload with its own
+        // {title, theme, blocks}, dropping any top-level theme the payload carried.
+        theme: current.current.fenceTheme ?? current.current.theme.colorScheme,
         styles: { variables: mcpAppStyleVariables(current.current.theme.tokens) },
         displayMode: 'inline',
         availableDisplayModes: ['inline'],
@@ -186,7 +191,11 @@ export function A2uiAtomSurfaceFrame({
         })
 
   return (
-    <div ref={boxRef} className="w-full overflow-hidden" style={{ height }}>
+    <div
+      ref={boxRef}
+      className="w-full overflow-hidden rounded-lg border border-border"
+      style={{ height }}
+    >
       {srcDoc === null ? null : (
         <iframe
           ref={attachFrame}

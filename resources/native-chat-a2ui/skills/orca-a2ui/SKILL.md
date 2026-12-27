@@ -18,9 +18,13 @@ no code executed. Text around the fence renders as normal markdown.
 
 ## The fence
 
-A fenced block with the info word `a2ui`. The body is one JSON object or an array of
-them, version `"1.0"`. One message → the bare object; several messages in one turn →
-an array. Key order inside an object never matters.
+A fenced block whose info string starts with the word `a2ui`. The body carries version
+`"1.0"` envelopes: a bare object, an array of them, or **one message per line** — the form a
+streaming reply uses, since each line is a message the moment it completes and a bad line
+costs its own message, not the fence. Key order inside an object never matters.
+
+The info string can carry `theme=light` or `theme=dark`: that surface's theme, overriding the
+chat's, on either carrier.
 
 ```a2ui
 {

@@ -16,7 +16,8 @@ export const commentMarkdownSanitizeSchema: SanitizeSchema = {
     input: [...(defaultSchema.attributes?.input ?? []), 'type', 'checked', 'disabled'],
     code: [
       ...(defaultSchema.attributes?.code ?? []),
-      ['className', 'language-math', 'math-inline', 'math-display']
+      ['className', 'language-math', 'math-inline', 'math-display'],
+      'meta'
     ],
     span: [
       ...(defaultSchema.attributes?.span ?? []),

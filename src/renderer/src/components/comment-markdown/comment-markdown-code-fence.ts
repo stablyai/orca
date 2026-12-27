@@ -16,7 +16,12 @@ const closingFenceTokens: Extension = {
       const node = this.stack.at(-1)?.type === 'fragment' ? this.stack.at(-2) : undefined
       if (node?.type === 'code' && node.lang) {
         node.data ??= {}
-        node.data.hProperties = { [MARKDOWN_CLOSING_FENCE]: 'true' }
+        // hProperties is the one path that survives to properties (applyData merges it, the
+        // sanitizer drops node data), so the info string's parameters ride it too: meta.
+        node.data.hProperties = {
+          [MARKDOWN_CLOSING_FENCE]: 'true',
+          ...(node.meta ? { meta: node.meta } : {})
+        }
       }
     }
   }

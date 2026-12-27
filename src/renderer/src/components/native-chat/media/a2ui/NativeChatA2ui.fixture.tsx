@@ -139,8 +139,13 @@ const DEPLOY_SURFACE = {
 const ATOMS_SOURCE = [
   'The deploy is rolling out. Drawn by the atoms catalog:',
   '',
-  '```a2ui',
+  '```a2ui theme=light',
   JSON.stringify(DEPLOY_SURFACE),
+  // One message per line: the second lands after the create and moves the bound stat.
+  JSON.stringify({
+    version: '1.0',
+    updateDataModel: { surfaceId: 'deploy_status_77', path: '/deploys', value: '41' }
+  }),
   '```'
 ].join('\n')
 
