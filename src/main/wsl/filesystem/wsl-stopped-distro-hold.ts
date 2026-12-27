@@ -42,12 +42,18 @@ export function holdWslDistroStopped(distro: string): void {
   unsubscribe ??= subscribe()
 }
 
-/** For work that comes round rarely: lists once if an answer is held, which ends it for a distro that runs. */
-export async function recheckHeldWslDistros(): Promise<void> {
+/**
+ * For work that comes round rarely: lists once if an answer is held, which ends it for a distro that
+ * runs. Resolves to whether one ended.
+ */
+export async function recheckHeldWslDistros(): Promise<boolean> {
   const now = Date.now()
-  if ([...holds.values()].some((until) => until > now)) {
-    await readConfirmedRunningWslDistros({ startedAfter: performance.now() })
+  const held = [...holds].flatMap(([distro, until]) => (until > now ? [distro] : []))
+  if (held.length === 0) {
+    return false
   }
+  await readConfirmedRunningWslDistros({ startedAfter: performance.now() })
+  return held.some((distro) => !holds.has(distro))
 }
 
 function subscribe(): () => void {

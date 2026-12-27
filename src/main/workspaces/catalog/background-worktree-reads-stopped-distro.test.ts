@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -6,12 +6,16 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { DaemonProvider } from '../../daemon/providers/lifecycle/daemon-provider-routing'
 import type * as DaemonProviderState from '../../daemon/providers/lifecycle/daemon-provider-state'
 import type * as WorktreeListReader from '../../git/worktrees/catalog/worktree-list-reader'
+import type * as RuntimeGitOptions from '../execution-host/project-runtime-git-options'
 import type * as WslGate from '../../wsl/filesystem/wsl-unc-access-gate'
 
-const git = vi.hoisted((): { listed: number; startedDistro: boolean } => ({
-  listed: 0,
-  startedDistro: false
-}))
+const git = vi.hoisted(
+  (): { listed: number; startedDistro: boolean; runtimeDistroStopped: boolean } => ({
+    listed: 0,
+    startedDistro: false,
+    runtimeDistroStopped: false
+  })
+)
 
 // Git looks into every linked worktree, so a listing that doesn't ask otherwise starts their distro.
 vi.mock('../../git/worktrees/catalog/worktree-list-reader', async (importOriginal) => ({
@@ -27,9 +31,14 @@ vi.mock('../../git/worktrees/catalog/worktree-list-reader', async (importOrigina
 }))
 vi.mock('../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof WslGate>()),
-  wslDistroForPath: (path: string) => (path.includes('stopped') ? 'Ubuntu' : null),
-  blockedWslDistroForPath: async (path: string) =>
-    path.includes('stopped') ? { distro: 'Ubuntu', state: 'stopped' } : null
+  wslDistroForPath: (path: string, wslDistro?: string) =>
+    path.includes('stopped') ? 'Ubuntu' : (wslDistro ?? null),
+  blockedWslDistroForPath: async (path: string, wslDistro?: string) =>
+    path.includes('stopped') || wslDistro ? { distro: 'Ubuntu', state: 'stopped' } : null
+}))
+vi.mock('../execution-host/project-runtime-git-options', async (importOriginal) => ({
+  ...(await importOriginal<typeof RuntimeGitOptions>()),
+  getWorktreeMirrorDistroForRuntime: () => (git.runtimeDistroStopped ? 'Ubuntu' : undefined)
 }))
 vi.mock('../../daemon/providers/lifecycle/daemon-provider-state', async (importOriginal) => ({
   ...(await importOriginal<typeof DaemonProviderState>()),
@@ -67,6 +76,7 @@ const store = {
 afterEach(() => {
   git.listed = 0
   git.startedDistro = false
+  git.runtimeDistroStopped = false
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -79,6 +89,25 @@ it.each([
   await list().catch(() => undefined)
   expect(git.listed).toBeGreaterThan(0)
   expect(git.startedDistro).toBe(false)
+})
+
+it("opens a drive worktree of a project whose Git's distro is stopped, and none inside the distro", async () => {
+  const project = { ...repo, id: 'drive', path: join(root, 'drive') }
+  const inDistro = join(root, 'stopped-share', 'inside')
+  const onDrive = join(root, 'on-drive')
+  for (const [name, path] of [
+    ['a', onDrive],
+    ['b', inDistro]
+  ]) {
+    mkdirSync(join(project.path, '.git', 'worktrees', name), { recursive: true })
+    writeFileSync(join(project.path, '.git', 'worktrees', name, 'gitdir'), `${path}/.git\n`)
+  }
+  git.runtimeDistroStopped = true
+  const driveStore = { ...store, getRepos: () => [project] }
+
+  await expect(resolveRegisteredWorktreePath(onDrive, driveStore)).resolves.toBe(onDrive)
+  await expect(resolveRegisteredWorktreePath(inDistro, driveStore)).rejects.toThrow('Access denied')
+  expect(git.listed).toBe(0)
 })
 
 it('keeps a created worktree whose distro is stopped, and drops one gone from disk', async () => {

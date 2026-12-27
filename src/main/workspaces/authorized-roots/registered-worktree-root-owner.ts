@@ -10,6 +10,8 @@ export type RegisteredOwner = {
   listedWslDistro: string | undefined
   /** `listed` came from a moved project's saved records, not Git. */
   listedFromSaved: boolean
+  /** The last listing was put off because this distro is stopped. */
+  stoppedDistro: string | undefined
   recovered: Set<string>
   aliases: Set<string>
   revision: number
@@ -22,6 +24,7 @@ export function createRegisteredOwner(repoId: string, revision: number): Registe
     listed: null,
     listedWslDistro: undefined,
     listedFromSaved: false,
+    stoppedDistro: undefined,
     recovered: new Set(),
     aliases: new Set(),
     revision,
@@ -32,7 +35,8 @@ export function createRegisteredOwner(repoId: string, revision: number): Registe
 /**
  * Record a rebuild's listing; returns whether it recorded new roots. A deferred listing (stopped distro,
  * failed Git scan) keeps the last roots but marks the owner dirty, even when a full rebuild relisted
- * a clean owner, so the next authorization miss lists it again instead of revoking its worktrees.
+ * a clean owner, so the next authorization miss lists it again instead of revoking its worktrees; roots read from
+ * the drive's own records are added.
  */
 export function applyOwnerListing(
   owner: RegisteredOwner,
@@ -42,11 +46,21 @@ export function applyOwnerListing(
     recovered: Set<string>
     deferred?: true
     saved?: true
+    stoppedDistro?: string
+    driveRoots?: readonly string[]
   }
 ): boolean {
+  owner.stoppedDistro = listing.stoppedDistro
   if (listing.deferred) {
     owner.dirty = true
-    return false
+    const added = (listing.driveRoots ?? []).filter((root) => !owner.listed?.has(root))
+    if (added.length === 0) {
+      return false
+    }
+    owner.listed = new Set([...(owner.listed ?? []), ...added])
+    owner.listedWslDistro = listing.wslDistro
+    owner.listedFromSaved = false
+    return true
   }
   owner.listed = listing.roots
   owner.listedWslDistro = listing.wslDistro
