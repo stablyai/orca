@@ -210,14 +210,16 @@ export function registerRuntimeEnvironmentPassiveHandlers(
   getUserDataPath: () => string,
   readDesktopConnectorAccount: () => string | null = () => null,
   recordAnswer?: RecordRuntimeEnvironmentAnswer,
-  settingsReader?: RemoteServerPolicySettingsReader
+  settingsReader?: RemoteServerPolicySettingsReader,
+  getRemoteLayoutScanRevision?: () => number
 ): void {
   registerPassiveStatusHandler(getUserDataPath)
   registerPassiveCallHandler(
     getUserDataPath,
     readDesktopConnectorAccount,
     recordAnswer,
-    settingsReader
+    settingsReader,
+    getRemoteLayoutScanRevision
   )
 }
 
@@ -267,7 +269,8 @@ function registerPassiveCallHandler(
   getUserDataPath: () => string,
   readDesktopConnectorAccount: () => string | null,
   recordAnswer?: RecordRuntimeEnvironmentAnswer,
-  settingsReader?: RemoteServerPolicySettingsReader
+  settingsReader?: RemoteServerPolicySettingsReader,
+  getRemoteLayoutScanRevision?: () => number
 ): void {
   ipcMain.handle(
     'runtimeEnvironments:call',
@@ -275,9 +278,11 @@ function registerPassiveCallHandler(
       if (isTeammateViewSelector(args.selector)) {
         return answerTeammateViewCall(args, isHostWindowDocument(event))
       }
+      const scanRevision =
+        args.method === 'worktree.detectedList' ? getRemoteLayoutScanRevision?.() : undefined
       const relayed = relayedWslHostCall(getUserDataPath(), args)
       if (relayed) {
-        return relayed
+        return withRemoteLayoutScanRevision(await relayed, scanRevision)
       }
       // Un-scope before answerSharedHostFirst and main-side observers so held sends and records stay raw.
       const rawParams = prepareSharedHostOutboundParams(args.selector, args.method, args.params)
@@ -295,7 +300,25 @@ function registerPassiveCallHandler(
             readDesktopConnectorAccount
           )
       )
-      return scopeSharedHostWindowResponse(args.selector, args.method, response)
+      return withRemoteLayoutScanRevision(
+        scopeSharedHostWindowResponse(args.selector, args.method, response),
+        scanRevision
+      )
     }
   )
+}
+
+function withRemoteLayoutScanRevision(
+  response: RuntimeRpcResponse<unknown>,
+  scanRevision: number | undefined
+): RuntimeRpcResponse<unknown> {
+  if (
+    scanRevision === undefined ||
+    !response.ok ||
+    !response.result ||
+    typeof response.result !== 'object'
+  ) {
+    return response
+  }
+  return { ...response, result: { ...response.result, remoteLayoutScanRevision: scanRevision } }
 }

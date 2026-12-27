@@ -300,6 +300,8 @@ export type DetectedWorktreeListResult = {
   failureKind?: WorktreeScanFailureKind
   /** Which catalog this listing describes; additive, older hosts omit it. */
   catalogVersion?: WorktreeCatalogVersion
+  /** Desktop IPC captures this before dispatching a paired scan. */
+  remoteLayoutScanRevision?: number
   /** The producer's workspaceMetadata position when this listing read metadata; additive, older hosts omit it. */
   workspaceMetadata?: { epoch: string; seq: number }
   /** The repo's WSL distro is stopped or unverifiable, so rows are stored ones; additive, older hosts omit it. */

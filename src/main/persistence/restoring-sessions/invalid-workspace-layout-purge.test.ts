@@ -195,7 +195,7 @@ describe('batched session owner & worktree metadata removal invariants', () => {
     return ipcHandlers.get('worktrees:forgetRemovedForExecutionHost')!
   }
 
-  it('forgets only the removed paired layout when its metadata is already gone', () => {
+  it('forgets a missing paired layout while preserving a replacement saved after the scan began', () => {
     const state = getDefaultPersistedState('/tmp/orca-paired-layout')
     state.repos = [
       {
@@ -209,6 +209,7 @@ describe('batched session owner & worktree metadata removal invariants', () => {
     ]
     const removed = 'repo::/wt/removed'
     const kept = 'repo::/wt/kept'
+    const recreated = 'repo::/wt/recreated'
     const layout = (worktree: string) => ({
       worktree,
       publicationEpoch: 'epoch',
@@ -219,16 +220,35 @@ describe('batched session owner & worktree metadata removal invariants', () => {
       tabs: []
     })
     state.remoteLayoutSnapshots = {
-      one: { workspaces: { [removed]: layout(removed), [kept]: layout(kept) } },
+      one: {
+        workspaces: {
+          [removed]: layout(removed),
+          [kept]: layout(kept),
+          [recreated]: layout(recreated)
+        }
+      },
       two: { workspaces: { [removed]: layout(removed) } }
     }
     const store = createInMemoryStore(state)
+    const snapshots = store.parts.remoteLayoutSnapshots
+    const scanRevision = snapshots.scanRevision
+    const replacement = {
+      ...layout(recreated),
+      publicationEpoch: 'replacement',
+      snapshotVersion: 2
+    }
+    snapshots.setRemoteLayoutSnapshotWorkspace('one', recreated, replacement, 'now')
     Reflect.apply(getForgetRemovedHandler(store), undefined, [
       undefined,
-      { repoId: 'repo', executionHostId: 'runtime:one', worktreeIds: [removed] }
+      {
+        repoId: 'repo',
+        executionHostId: 'runtime:one',
+        worktreeIds: [removed, recreated],
+        remoteLayoutScanRevision: scanRevision
+      }
     ])
     expect(store.parts.remoteLayoutSnapshots.getRemoteLayoutSnapshots()).toEqual({
-      one: { workspaces: { [kept]: layout(kept) } },
+      one: { workspaces: { [kept]: layout(kept), [recreated]: replacement } },
       two: { workspaces: { [removed]: layout(removed) } }
     })
   })

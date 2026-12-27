@@ -36,12 +36,37 @@ function cloneSnapshotRecord<T>(
 }
 
 export class RemoteLayoutSnapshotPersistence {
+  private revision = 0
+  private readonly workspaceRevisions = new WeakMap<RemoteLayoutSnapshotWorkspace, number>()
   private coalesceTimer: ReturnType<typeof setTimeout> | undefined
 
   constructor(
     private readonly runtime: RemoteLayoutSnapshotRuntime,
     private readonly scheduling: WriteSchedulingOperations
   ) {}
+
+  get scanRevision(): number {
+    return this.revision
+  }
+
+  forgetWorkspaceThroughScan(
+    environmentId: string,
+    worktreeId: string,
+    scanRevision: number | undefined
+  ): void {
+    if (
+      scanRevision === undefined ||
+      !Number.isSafeInteger(scanRevision) ||
+      scanRevision < 0 ||
+      scanRevision > this.revision
+    ) {
+      return
+    }
+    const workspace = this.getRemoteLayoutSnapshotWorkspace(environmentId, worktreeId)
+    if (workspace && (this.workspaceRevisions.get(workspace) ?? 0) <= scanRevision) {
+      this.setRemoteLayoutSnapshotWorkspace(environmentId, worktreeId, null, 'now')
+    }
+  }
 
   /** Recorder-only lookup; snapshot values are replaced, never mutated. */
   getRemoteLayoutSnapshot(environmentId: string): RemoteLayoutSnapshot | undefined {
@@ -97,6 +122,16 @@ export class RemoteLayoutSnapshotPersistence {
       return
     }
     const nextSnapshots = cloneSnapshotRecord(snapshots)
+    // A census can replace the environment without changing this workspace.
+    const revision = ++this.revision
+    for (const [worktreeId, workspace] of Object.entries(snapshot.workspaces)) {
+      const previous = this.getRemoteLayoutSnapshotWorkspace(environmentId, worktreeId)
+      const unchanged = previous && JSON.stringify(previous) === JSON.stringify(workspace)
+      this.workspaceRevisions.set(
+        workspace,
+        unchanged ? (this.workspaceRevisions.get(previous) ?? 0) : revision
+      )
+    }
     writeSnapshotEntry(nextSnapshots, environmentId, snapshot)
     this.runtime.state.remoteLayoutSnapshots = nextSnapshots
     this.saveRemoteLayoutSnapshots(save)
@@ -126,6 +161,7 @@ export class RemoteLayoutSnapshotPersistence {
         return
       }
       nextWorkspaces = cloneSnapshotRecord(currentWorkspaces)
+      this.workspaceRevisions.set(workspace, ++this.revision)
       writeSnapshotEntry(nextWorkspaces, worktreeId, workspace)
     }
     const nextSnapshots = cloneSnapshotRecord(snapshots)

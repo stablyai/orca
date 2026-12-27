@@ -49,6 +49,7 @@ export type ForgetRemovedWorktreesForExecutionHostArgs = {
   executionHostId: OffHostExecutionHostId
   /** Ids an authoritative scan of this host proved gone — the only evidence that retires persisted metadata. */
   worktreeIds: readonly string[]
+  remoteLayoutScanRevision?: number
 }
 
 export type ForgetRemovedWorktreesForExecutionHostResult = {

@@ -133,11 +133,10 @@ export function registerHostCatalogHandlers(
         }
         // A paired layout can outlive its metadata row.
         if (parsedHost.kind === 'runtime') {
-          store.parts.remoteLayoutSnapshots.setRemoteLayoutSnapshotWorkspace(
+          store.parts.remoteLayoutSnapshots.forgetWorkspaceThroughScan(
             parsedHost.environmentId,
             worktreeId,
-            null,
-            'now'
+            args.remoteLayoutScanRevision
           )
         }
         if (!meta) {

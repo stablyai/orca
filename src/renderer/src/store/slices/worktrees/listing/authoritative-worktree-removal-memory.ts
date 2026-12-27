@@ -55,7 +55,8 @@ export function resetAuthoritativelyRemovedWorktreeMemoryForTests(): void {
 export function forgetPersistedWorktreeMetaForRemovals(
   repoId: string,
   hostId: ExecutionHostId,
-  worktreeIds: readonly string[]
+  worktreeIds: readonly string[],
+  remoteLayoutScanRevision?: number
 ): void {
   const parsedHost = parseExecutionHostId(hostId)
   if (worktreeIds.length === 0 || (parsedHost?.kind !== 'ssh' && parsedHost?.kind !== 'runtime')) {
@@ -65,11 +66,14 @@ export function forgetPersistedWorktreeMetaForRemovals(
   if (typeof forget !== 'function') {
     return
   }
-  void forget({ repoId, executionHostId: parsedHost.id, worktreeIds: [...worktreeIds] }).catch(
-    (err) => {
-      console.warn(`Failed to forget metadata for removed worktrees in repo ${repoId}:`, err)
-    }
-  )
+  void forget({
+    repoId,
+    executionHostId: parsedHost.id,
+    worktreeIds: [...worktreeIds],
+    ...(remoteLayoutScanRevision !== undefined && { remoteLayoutScanRevision })
+  }).catch((err) => {
+    console.warn(`Failed to forget metadata for removed worktrees in repo ${repoId}:`, err)
+  })
 }
 
 export function getAuthoritativelyRemovedWorktreeIds(
