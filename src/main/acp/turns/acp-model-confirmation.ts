@@ -73,11 +73,21 @@ function unconfirmedModelRejection(
   ...selection: Parameters<typeof unconfirmedSelectionDetail>
 ): SubmissionRejectionFact | null {
   const detail = unconfirmedSelectionDetail(...selection)
-  return detail
-    ? agentSessionFailureFact('providerRejected', {
-        detail: providerDiagnostic(detail, 'person')
-      })
-    : null
+  if (detail) {
+    return agentSessionFailureFact('providerRejected', {
+      detail: providerDiagnostic(detail, 'person')
+    })
+  }
+  // An earlier queued steer may have failed after this selection was prepared.
+  const [session, model] = selection
+  if (
+    model &&
+    session.spec.dialect.requiresExactSelection &&
+    !session.turns?.steerCancel.is('recycling')
+  ) {
+    session.options.needsExplicitModel = false
+  }
+  return null
 }
 
 /** Verifies native selection confirmation still holds right before dispatching a prompt. */
