@@ -55,7 +55,8 @@ export function cloneUsageReadingsSnapshot(
     }
     series[key] = {
       windowMinutes: entry.windowMinutes,
-      points: entry.points.map(([t, u, r]) => [t, u, r] as const)
+      points: entry.points.map(([t, u, r]) => [t, u, r] as const),
+      ...(entry.readSec === undefined ? {} : { readSec: entry.readSec })
     }
   }
   return { version: USAGE_READINGS_VERSION, series }
@@ -93,6 +94,8 @@ export type UsageReadingPoint = readonly [
 export type UsageReadingSeries = {
   windowMinutes: number
   points: UsageReadingPoint[]
+  /** When the last point's number was last read again; absent if not since. */
+  readSec?: number
 }
 
 export type UsageReadingsSnapshot = {
@@ -295,8 +298,16 @@ export function parseUsageReadingsSnapshot(
     if (boundedPoints.length < validPoints.length) {
       sanitized = true
     }
-    if (boundedPoints.length > 0) {
-      series[key] = { windowMinutes: Math.max(1, Math.round(windowMinutes)), points: boundedPoints }
+    const last = boundedPoints.at(-1)
+    if (last) {
+      const { readSec } = rawSeries
+      series[key] = {
+        windowMinutes: Math.max(1, Math.round(windowMinutes)),
+        points: boundedPoints,
+        ...(typeof readSec === 'number' && Number.isFinite(readSec) && readSec > last[0]
+          ? { readSec: Math.floor(readSec) }
+          : {})
+      }
     } else {
       sanitized = true
     }

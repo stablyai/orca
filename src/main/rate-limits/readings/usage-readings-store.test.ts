@@ -167,6 +167,59 @@ describe('UsageReadingsStore', () => {
       service.stop()
     }
   })
+  it('renews the read time of an unchanged number without a disk write, and keeps the quiet stretch flat', async () => {
+    const file = createTempFile()
+    let nowMs = BASE_MS
+    const store = new UsageReadingsStore(file, { now: () => nowMs, debounceMs: 60_000 })
+    const read = (used: number) =>
+      store.recordProviderLimits(
+        'local',
+        makeCodexLimits({
+          updatedAt: nowMs,
+          sessionUsed: used,
+          weeklyUsed: 40,
+          sessionResetsAt: BASE_MS + DAY_MS,
+          weeklyResetsAt: BASE_MS + 4 * DAY_MS,
+          accountId: 'team'
+        })
+      )
+    read(40)
+    await store.flush()
+    const written = readFileSync(file, 'utf8')
+    nowMs += 5 * HOUR_MS
+    expect(read(40)).toBe(false)
+    await store.flush()
+    expect(readFileSync(file, 'utf8')).toBe(written)
+    expect((await store.latestWindow('local', 'codex', 'team', 'session'))?.updatedAt).toBe(nowMs)
+    store.stop()
+
+    const restarted = new UsageReadingsStore(file, { now: () => nowMs })
+    expect((await restarted.latestWindow('local', 'codex', 'team', 'session'))?.updatedAt).toBe(
+      nowMs
+    )
+    nowMs += 60_000
+    restarted.recordProviderLimits(
+      'local',
+      makeCodexLimits({
+        updatedAt: nowMs,
+        sessionUsed: 60,
+        weeklyUsed: 40,
+        sessionResetsAt: BASE_MS + DAY_MS,
+        weeklyResetsAt: BASE_MS + 4 * DAY_MS,
+        accountId: 'team'
+      })
+    )
+    const { series } = await restarted.getSnapshot()
+    const key = buildUsageReadingSeriesKey('local', 'codex', 'team', 'session')
+    const base = BASE_MS / 1000
+    expect(series[key].points.map(([t, used]) => [t - base, used])).toEqual([
+      [0, 40],
+      [18_000, 40],
+      [18_060, 60]
+    ])
+    restarted.stop()
+  })
+
   it('deletes all series for a removed account without affecting other accounts or providers', async () => {
     const filePath = createTempFile()
     const store = new UsageReadingsStore(filePath, { now: () => BASE_MS, debounceMs: 10 })

@@ -2,7 +2,8 @@ import { readFile, stat } from 'node:fs/promises'
 import { clampUsedPercent } from '#shared/agent-usage/display/usage-percentage-display'
 import type {
   AntigravityAccountUsage,
-  ProviderRateLimits
+  ProviderRateLimits,
+  RateLimitWindow
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   buildUsageReadingSeriesKey,
@@ -12,6 +13,7 @@ import {
   hasUsageReadingResetChanged,
   MAX_FUTURE_CLOCK_SKEW_SEC,
   MAX_POINTS_PER_SERIES,
+  normalizeUsageReadingAccountKey,
   thinUsageReadingPoints,
   MAX_SERIES_COUNT,
   parseUsageReadingSeriesKey,
@@ -28,6 +30,8 @@ import { PendingReadingsOps, readingsAccountKey } from './pending-readings-ops'
 const WRITE_DEBOUNCE_MS = 5 * 60_000
 const MAX_READINGS_FILE_BYTES = 2 * 1024 * 1024
 const PRUNE_INTERVAL_SEC = 60 * 60
+
+export type StoredUsageWindow = { window: RateLimitWindow; updatedAt: number }
 
 export type UsageReadingsStoreOptions = {
   debounceMs?: number
@@ -46,6 +50,8 @@ export class UsageReadingsStore {
   private lastSeenSec = Number.NEGATIVE_INFINITY
   private mutationVersion = 0
   private committedVersion = 0
+  /** Read times newer than the file; they wait for the next write instead of causing one. */
+  private hasUnsavedReadTimes = false
   private stopped = false
   private snapshot: UsageReadingsSnapshot = createEmptyUsageReadingsSnapshot()
   private debounceTimer: ReturnType<typeof setTimeout> | null = null
@@ -115,6 +121,30 @@ export class UsageReadingsStore {
     return cloneUsageReadingsSnapshot(this.snapshot, hostId)
   }
 
+  async latestWindow(
+    hostId: string,
+    provider: string,
+    accountId: string | null,
+    windowKey: string
+  ): Promise<StoredUsageWindow | null> {
+    await this.ensureLoaded()
+    const accountKey = normalizeUsageReadingAccountKey(accountId)
+    const series =
+      this.snapshot.series[buildUsageReadingSeriesKey(hostId, provider, accountKey, windowKey)]
+    const last = series?.points.at(-1)
+    return last
+      ? {
+          window: {
+            usedPercent: last[1],
+            windowMinutes: series.windowMinutes,
+            resetsAt: last[2] === null ? null : last[2] * 1000,
+            resetDescription: null
+          },
+          updatedAt: (series.readSec ?? last[0]) * 1000
+        }
+      : null
+  }
+
   async flush(): Promise<void> {
     await this.ensureLoaded()
     this.clearDebounceTimer()
@@ -135,7 +165,7 @@ export class UsageReadingsStore {
       this.mutationVersion += 1
     }
     this.pendingOps.clear()
-    if (this.loaded && this.mutationVersion > this.committedVersion) {
+    if (this.loaded && (this.mutationVersion > this.committedVersion || this.hasUnsavedReadTimes)) {
       this.pruneExpired(Math.floor(this.now() / 1000))
       try {
         this.writer.writeSync(() => JSON.stringify(this.snapshot))
@@ -253,9 +283,18 @@ export class UsageReadingsStore {
         Math.abs(used - last[1]) < 1 &&
         !hasUsageReadingResetChanged(last[2], resetsAtSec)
       ) {
+        if (tSec > (series.readSec ?? last[0])) {
+          series.readSec = tSec
+          this.hasUnsavedReadTimes = true
+        }
         continue
       }
-      if (last && tSec === last[0]) {
+      if (last && series.readSec !== undefined && series.readSec < tSec) {
+        // Where the quiet stretch ended, so the chart does not spread this rise over it.
+        series.points.push([series.readSec, last[1], last[2]])
+      }
+      delete series.readSec
+      if (series.points.at(-1)?.[0] === tSec) {
         series.points[series.points.length - 1] = [tSec, used, resetsAtSec]
       } else {
         series.points.push([tSec, used, resetsAtSec])
@@ -312,7 +351,10 @@ export class UsageReadingsStore {
   private async persistAsync(): Promise<void> {
     const targetVersion = this.mutationVersion
     this.pruneExpired(Math.floor(this.now() / 1000))
-    await this.writer.write(() => JSON.stringify(this.snapshot))
+    await this.writer.write(() => {
+      this.hasUnsavedReadTimes = false
+      return JSON.stringify(this.snapshot)
+    })
     if (!this.stopped) {
       this.committedVersion = Math.max(this.committedVersion, targetVersion)
     }

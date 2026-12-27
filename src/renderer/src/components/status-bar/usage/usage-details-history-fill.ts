@@ -115,7 +115,8 @@ export function hydrateLimitsFromReadings(
     if (!last) {
       continue
     }
-    const [tSec, usedPercent, resetsAtSec] = last
+    const [changedSec, usedPercent, resetsAtSec] = last
+    const tSec = entry.readSec ?? changedSec
     // A window that has already reset no longer describes the account's usage.
     if (resetsAtSec !== null && resetsAtSec * 1000 <= nowMs) {
       if (!lastPeriod || tSec * 1000 > lastPeriod.updatedAt) {
