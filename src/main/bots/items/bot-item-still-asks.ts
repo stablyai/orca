@@ -29,7 +29,7 @@ export function botItemStillAsks(
   const partly = events.some(({ decisions }) => decisions.length > 1)
   const open = partly
     ? `has a question open for your owner; read it with \`orca bot item show ${item.number}\`.`
-    : `asks your owner: ${lines.map((line) => `"${ellipsizeCodeUnits(line, QUOTE_LIMIT)}"`).join(', ')}.`
+    : `asks your owner: ${lines.map((line) => `"${ellipsizeCodeUnits(line, QUOTE_LIMIT)}"`).join(', ')}`
   const done =
     partly || lines.length > 1
       ? 'answered, dropped or handed over every open question'
