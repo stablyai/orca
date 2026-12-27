@@ -34,12 +34,14 @@ import {
   orcadSlotDir,
   resolveOrcadSlotIdentity,
   slotProvenStopped,
-  stopOrcadSlot,
-  stopOrcadSlotKillingStuckBun,
-  ORCAD_SLOT_STOP_WAIT_SECONDS,
   type OrcadSlotIdentity,
   type OrcadSlotOptions
 } from './orcad-recovery-slot'
+import {
+  ORCAD_SLOT_STOP_WAIT_SECONDS,
+  stopOrcadSlot,
+  stopOrcadSlotKillingStuckBun
+} from './orcad-slot-stop'
 import {
   recoverOrcadIncumbent,
   type OrcadIncumbentRecoveryOptions
@@ -189,10 +191,17 @@ export async function restoreAfterRejectedCandidate(
     launchOwnership?: OrcadLaunchOwnership
     /** Spawned POSIX PID so rejection cleanup never stops a later launch in the same slot. */
     launchSpawnedPid?: number | null
+    onIncumbentServing?: () => void
   }
 ): Promise<string> {
-  const { launchedDir, leaveIncumbentStopped, launchOwnership, launchSpawnedPid, ...restore } =
-    input
+  const {
+    launchedDir,
+    leaveIncumbentStopped,
+    launchOwnership,
+    launchSpawnedPid,
+    onIncumbentServing,
+    ...restore
+  } = input
   if (launchOwnership === 'reused') {
     lock.retain()
     return (
@@ -286,6 +295,9 @@ export async function restoreAfterRejectedCandidate(
     lock,
     restore
   )
+  if (failure === null && input.incumbent && !leaveIncumbentStopped) {
+    onIncumbentServing?.()
+  }
   return (
     failure ??
     (input.incumbent && leaveIncumbentStopped

@@ -1,5 +1,5 @@
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
-import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import { useAppStore } from '@/store/index'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import { isLiveLinkOpenGroup as isLiveEditorOpenGroup } from '@/lib/links/placement/link-open-intent'

@@ -6,11 +6,11 @@ import {
   readNativeChatReplyTarget,
   restoreNativeChatReplyTarget,
   settleNativeChatReplySend
-} from '../reply/native-chat-reply-target'
+} from '@/store/native-chat/replies/native-chat-reply-target'
 import {
   nativeChatSendCarriesReply,
   withNativeChatReplyContext
-} from '../reply/native-chat-reply-quote'
+} from '@/store/native-chat/replies/native-chat-reply-quote'
 import {
   admitNativeChatPastedText,
   resolveNativeChatPastedText

@@ -6,7 +6,7 @@ import {
   antigravitySummariesDbPath,
   readBoundedAntigravityIndex
 } from './session-scanner-antigravity-metadata'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   openTranscriptReadStream,
   wslGatedStat
@@ -15,8 +15,8 @@ import {
   NodeFileNotRegularError,
   NodeFileReadTooLargeError,
   readNodeFileWithinLimit
-} from '../../../../shared/file-content/node-bounded-file-reader'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+} from '#shared/file-content/node-bounded-file-reader'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import { parseJsonObject } from '../../parsing/session-json-object'
@@ -26,7 +26,7 @@ import {
   indexAntigravityHistory,
   type AntigravityHistoryIndex
 } from './antigravity-history-prompt'
-import { antigravitySessionOrigin } from '../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { antigravitySessionOrigin } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import {
   antigravityAcpSessionMetadataPath,
   isAntigravitySessionSlotTranscriptPath

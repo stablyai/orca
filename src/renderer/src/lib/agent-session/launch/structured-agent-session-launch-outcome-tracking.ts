@@ -1,4 +1,4 @@
-import { settleStructuredAgentSessionSendsFromJournal } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import { settleStructuredAgentSessionSendsFromJournal } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import { settleStructuredLaunchCreateOptions } from './structured-agent-session-launch-options'
 import { retireStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import { useAppStore } from '@/store/index'

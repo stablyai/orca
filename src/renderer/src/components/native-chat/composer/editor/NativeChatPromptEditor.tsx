@@ -8,6 +8,7 @@ import { NativeChatPastedTextScopeProvider } from './native-chat-pasted-text-sta
 import { writeNativeChatDraftDocument } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 
+import { isHistoryTransaction } from '@tiptap/pm/history'
 import { TextSelection } from '@tiptap/pm/state'
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { shallow } from '@/store/shallow'
@@ -36,7 +37,7 @@ import { syncSideChatPill, withSideChatPillsAsText } from './native-chat-side-ch
 import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
 import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
 
-import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
+import { useNativeChatComposerMount } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import { useNativeChatComposerMarkdown } from './markdown/use-native-chat-composer-markdown'
 import { useNativeChatPromptEditorHandle } from '../../native-chat-prompt-editor-handle'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -175,7 +176,8 @@ function NativePromptEditor({
           scopeKey,
           promptText(current.state.doc),
           withSideChatPillsAsText(current.getJSON()),
-          pastedTextFiles
+          pastedTextFiles,
+          isHistoryTransaction(transaction)
         )
       }
     },

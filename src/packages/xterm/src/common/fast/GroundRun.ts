@@ -5,12 +5,13 @@
 
 import type { IDirtyRowTracker, InputHandler } from '../InputHandler';
 import type { AttributeData } from '../buffer/AttributeData';
-import type { BufferLine } from '../buffer/BufferLine';
+import { type BufferLine, writeAsciiCells } from '../buffer/BufferLine';
 import { EscapeSequenceParser } from '../parser/EscapeSequenceParser';
 import type { IBufferService, ICharsetService, ICoreService, IOptionsService, IUnicodeService } from '../services/Services';
 import type { ICharset } from '../Types';
 import { BgFlags, FgFlags } from '../buffer/Constants';
 import { CHARSETS, DEFAULT_CHARSET } from '../data/Charsets';
+import { KITTY_PLACEHOLDER } from '../KittyPlaceholder';
 
 /** What the parser hands to print(); the run goes on, so print() cleans up after it. */
 function isPrintable(code: number): boolean {
@@ -96,21 +97,6 @@ function widthsForVersion(version: string): Uint8Array {
     $widthsByVersion.set(version, widths);
   }
   return widths;
-}
-
-function writeAsciiCells(cells: Uint32Array, at: number, data: Uint32Array, start: number, end: number, fg: number, bg: number): number {
-  let i = start;
-  for (; i < end; i++) {
-    const code = data[i];
-    if (code < 0x20 || code > 0x7e) {
-      break;
-    }
-    cells[at] = code | 0x400000;
-    cells[at + 1] = fg;
-    cells[at + 2] = bg;
-    at += 3;
-  }
-  return i - start;
 }
 
 /** Handles plain text and common sequences in one loop; xterm's own path makes several calls per character. */
@@ -220,7 +206,8 @@ export class GroundRun {
           width = unicode.wcwidth(code);
           widths[code] = width;
         }
-        if (width === 0) {
+        // print() keeps a pending underline color on Kitty image placeholders.
+        if (width === 0 || (code === KITTY_PLACEHOLDER && !plainReset)) {
           break;
         }
         if (x + width > cols) {

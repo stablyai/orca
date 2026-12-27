@@ -75,6 +75,7 @@ function computeRetryDelay(attempt: number, config: NormalizedRetries): number {
   return Math.min(raw, config.maxTimeout)
 }
 
+// Its own copy: plain Node scripts load this file and cannot resolve an extensionless import.
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms)

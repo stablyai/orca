@@ -78,6 +78,9 @@ export function bindModelRestoreNeededSubscription(
     ) {
       return
     }
+    if (event.reason === 'unhide' && event.droppedInlineImage) {
+      session.hiddenDropEpisodes.noteLostInlineImages()
+    }
     // Why: dropped bytes invalidate cross-chunk carry — a partial OSC-9999 prefix spanning the gap would corrupt the next live chunk.
     session.transport.resetCrossChunkParserState?.()
     // Why gated (rc.7.perf loop): on a visible pane these markers come from our own restore starving ACKs; re-arming per marker kept the fetch loop alive all flood, so defer to one post-flood repaint.

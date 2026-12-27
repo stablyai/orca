@@ -9,8 +9,8 @@ import {
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import * as launches from '@/store/native-chat/drafts/native-chat-launch-draft-checkpoint'
-import { deleteNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-removal'
-import { clearNativeChatPendingAttachments } from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
+import { deleteNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
+import { clearNativeChatPendingAttachments } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import { moveDictationDraft } from '@/store/slices/dictation/dictation-composer-registry'
 import { releaseNativeChatStagedFiles } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 

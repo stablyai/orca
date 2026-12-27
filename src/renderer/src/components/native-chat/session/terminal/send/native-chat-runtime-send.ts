@@ -40,6 +40,7 @@ export type NativeChatSendHandle = {
   /** Actual completion, which can outlive the nominal schedule if the renderer stalls. */
   settled?: Promise<void>
   outcome?: Promise<NativeChatPtySubmissionOutcome>
+  enterSent?: () => boolean
 }
 
 /** Serialize clear/body/delayed Enter per PTY; a CR sharing the paste write can be swallowed. */

@@ -6,10 +6,8 @@ import { useMemo, type Dispatch, type SetStateAction } from 'react'
 import { dispatchStructuredAgentSessionComposerCommand } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import { structuredAgentSessionComposerSnapshot } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { localizeStructuredComposerOutcome } from '@/components/native-chat/composer/submit/structured-composer-command-error-text'
-import {
-  structuredAgentAcceptsImages,
-  useHostStructuredAgent
-} from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { structuredAgentAcceptsImages } from '#shared/agent-session/options/structured-agent-image-support'
+import { useHostStructuredAgent } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import type { NativeChatOptionPickerRequest } from '@/components/native-chat/session/options/controls/native-chat-option-picker-request'
 import type { NativeChatHarnessSwitchControl } from '@/components/native-chat/session/options/structured/use-native-chat-harness-switch'
 import type { NativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/native-chat-structured-composer-transport'
@@ -22,6 +20,8 @@ import type { AgentSessionThreadGoalChange } from '../../../../../../shared/agen
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { useAppStore } from '@/store/index'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 
@@ -93,12 +93,12 @@ export function useNativeChatStructuredComposerTransport(args: {
   controller: ReturnType<typeof useStructuredAgentSession>
   /** The session's fork, run by `/fork` and `/btw`. */
   forks: NativeChatPaneForks
-  /** Sends now, restarts a failed start with the message, or refuses while the chat starts. */
+  /** Sends now, restarts a failed start with the message, or waits for the opening send. */
   sendThroughLaunch: (
     text: string,
     requiresSession: boolean,
     send: () => boolean | 'queued'
-  ) => boolean | 'queued'
+  ) => boolean | 'queued' | Promise<boolean>
   starting: boolean
   transportEnabled: boolean
   worktreeId: string | undefined
@@ -180,12 +180,14 @@ export function useNativeChatStructuredComposerTransport(args: {
           attachments.length > 0 ||
           request[0]?.prepareAttachments !== undefined ||
           Boolean(request[0]?.skills?.length)
-        if (starting && requiresSession) {
-          onError(nativeChatSessionAttachmentNotReadyNotice(props.agent, true))
-          return false
-        }
-        return sendThroughLaunch(text, requiresSession, () =>
-          controller.send(
+        return sendThroughLaunch(text, requiresSession, () => {
+          if (
+            starting &&
+            useAppStore.getState().getTab(props.tabId)?.entityId !== props.sessionId
+          ) {
+            return false
+          }
+          return controller.send(
             text,
             attachments.map(({ path, connectionId }) => ({
               path,
@@ -194,7 +196,7 @@ export function useNativeChatStructuredComposerTransport(args: {
             })),
             ...request
           )
-        )
+        })
       },
       dispatchCommand: (
         text: string,
@@ -261,6 +263,9 @@ export function useNativeChatStructuredComposerTransport(args: {
       sessionId: props.sessionId,
       runtimeEnvironmentId:
         props.target.kind === 'local' ? null : (props.target.environmentId ?? null),
+      ...(starting && props.target.kind === 'environment'
+        ? { attachmentStagingScope: structuredAgentSessionDraftScopeKey(props.sessionId) }
+        : {}),
       ...(!transportEnabled
         ? {
             sessionPending: true,
@@ -283,6 +288,7 @@ export function useNativeChatStructuredComposerTransport(args: {
     optionPickerRequest,
     props.agent,
     props.sessionId,
+    props.tabId,
     props.target,
     sendBlockedReason,
     sendThroughLaunch,

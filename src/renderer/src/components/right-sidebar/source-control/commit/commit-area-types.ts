@@ -34,6 +34,7 @@ export type CommitAreaProps = {
   divergedTwinsNotice?: string | null
   createPrIntentNotice?: CreatePrIntentNotice | null
   isCommitting: boolean
+  isStaging?: boolean
   isFixingCommitFailureWithAI: boolean
   isFixingPushFailureWithAI: boolean
   isCreatingPr?: boolean
@@ -92,6 +93,5 @@ export type CommitNoticesProps = Pick<
   | 'onFixPushFailureWithAI'
 > & {
   commitFailureSummary: string | null
-  commitFailureKindLabel: string | null
   hasCommitFailureDetails: boolean
 }

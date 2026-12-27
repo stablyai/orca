@@ -6,8 +6,8 @@ import {
 } from '#shared/agent-hook-listener/presence/agent-hook-owner-presence'
 import { previewHookPresence } from '#shared/agent-hook-listener/presence/agent-hook-presence-transition'
 import { reconcileCodexStatusEvent } from '#shared/agent-hook-listener/providers/codex/codex-session-start'
+import { reportsOnlyComposerDraft } from '#shared/agent-hook-listener/providers/pi-family/reported-composer-draft'
 import { resolveCancelVerdictLatch } from '#shared/agent-hook-listener/state/agent-hook-cancel-verdict-latch'
-import type { AgentStatusObservationOrigin } from '#shared/agent-status/contracts/agent-status-observation'
 import {
   resolveAgentStatusIdentity,
   shouldSuppressInheritedTerminalStatus
@@ -16,7 +16,8 @@ import { sameAgentStatusTerminalOwner } from '#shared/agent-status/identity/agen
 import {
   attachClaudePermissionToolUseId,
   shouldKeepClaudePermissionVisible,
-  withPairedClaudeWork
+  withPairedClaudeWork,
+  withPermissionSettlement
 } from '../claude/claude-permission-rows'
 import type { AgentEndings } from '../exits/agent-endings'
 import { claimsPaneAfterExit } from '../exits/agent-exit-evidence'
@@ -26,6 +27,7 @@ import { resolvedHookAgentType, resumedAcceptedTurn } from '../panes/pane-agent-
 import type { PaneAgents } from '../panes/pane-agents'
 import type { TerminalPaneHost } from '../panes/terminal-pane-host'
 import type { ProgramStatusFacetStore } from '../program-status/facet-store'
+import type { HeldClaudeStops } from '../program-status/held-claude-stops'
 import { keepProgramBlock } from '../program-status/hook-precedence'
 import type { CliWriterExecutions } from '../rows/cli-writer-executions'
 import type { ConnectionWatermarks } from '../rows/connection-watermarks'
@@ -36,25 +38,14 @@ import type { StatusRowTiming } from '../rows/status-row-timing'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 import type { StatusRowWriter } from '../rows/status-row-writer'
 import { keepCancelledTurn } from '../turns/cancelled-turn'
+import type { ClaudeHelperKills } from '../turns/claude-helper-kills'
 import type { InterruptInference } from '../turns/interrupt-inference'
 import type { PendingHookReads } from '../turns/pending-hook-reads'
 import { isForeignTurnHook } from './foreign-turn-hook'
 import { type IncomingAgentHookEvent, withoutIngestOnlyFields } from './incoming-hook-event'
+import type { StatusApplication } from './status-application'
 
 type Row = EnrichedAgentHookEventPayload
-
-export type StatusApplication = {
-  /** Runs once the pane's status takes the event. */
-  onAccepted?: () => void
-  origin?: AgentStatusObservationOrigin
-  observedAt?: number
-  /** The row this change replaces for subscribers, when it isn't the pane's current one. */
-  mutationBefore?: Row
-  newRun?: boolean
-  retireBinding?: boolean
-  /** The pane's row is an ended agent's: it is `mutationBefore`, and the new row is not built on it. */
-  replacesEndedAgent?: boolean
-}
 
 /** Orca's own word on a row, not its agent's. */
 type Restatement = {
@@ -75,12 +66,14 @@ export class AgentStatusApplier {
       promptSent: Pick<PromptSentTelemetry, 'trackAccepted'>
       cliWriters: Pick<CliWriterExecutions, 'derive'>
       facets: Pick<ProgramStatusFacetStore, 'get' | 'claimPrompt'>
+      heldStops: Pick<HeldClaudeStops, 'follow'>
       agents: Pick<PaneAgents, 'keepsStoppedRow'>
       terminals: Pick<TerminalPaneHost, 'isStopping'>
       exits: Pick<AgentExits, 'of' | 'forget'>
       endings: Pick<AgentEndings, 'noteQuitHook'>
       reconciliation: Pick<EndedAgentReconciliation, 'reconcile'>
       pendingReads: Pick<PendingHookReads, 'cancelReply'>
+      helperKills: Pick<ClaudeHelperKills, 'withShellEndWatch'>
       interrupts: Pick<InterruptInference, 'settleClaudePromptBlocked'>
     }
   ) {}
@@ -124,6 +117,7 @@ export class AgentStatusApplier {
   ): Row | undefined {
     const { onAccepted, origin = 'hook', observedAt, mutationBefore } = application
     const { newRun = false, retireBinding = false, replacesEndedAgent = false } = application
+    const { landHeldStop } = application
     const recordedRow = replacesEndedAgent ? undefined : this.parts.rows.get(incoming.paneKey)
     const sender = incoming.agentPresence?.process
     const rootContext = previewHookPresence(
@@ -267,12 +261,22 @@ export class AgentStatusApplier {
       identity.agentType
     )
     const attachedPayload = attachClaudePermissionToolUseId(previous, identityResolvedPayload)
+    if (reportsOnlyComposerDraft(attachedPayload)) {
+      return this.parts.writer.holdTurn(previous, attachedPayload, rowBefore)
+    }
     // Resolve cancellation before permission holds adopt a replayed main-agent observation.
     const latch = resolveCancelVerdictLatch(previous, attachedPayload, Date.now())
     if (latch.hold) {
       keepCancelledTurn(this.parts.rows.state, previous, attachedPayload)
-      this.parts.commits.commit(rowBefore, previous)
+      return this.parts.writer.holdTurn(previous, attachedPayload, rowBefore)
+    }
+    const heldStop = this.parts.heldStops.follow(previous, latch.event, incoming, landHeldStop)
+    if (heldStop === 'held') {
+      onAccepted?.()
       return previous
+    }
+    if (heldStop === 'landed') {
+      return this.applyEvent(incoming, application, restatement)
     }
     const { effectivePayload, rowOrigin } = keepProgramBlock(
       previous,
@@ -301,7 +305,18 @@ export class AgentStatusApplier {
     if (!identity.inheritedFromActivePane) {
       this.parts.promptSent.trackAccepted(effectivePayload, previous)
     }
-    const pairedPayload = withPairedClaudeWork(previous, effectivePayload)
+    // Acceptance settles which shells run, and pairing compares the watch.
+    const pairedPayload = withPairedClaudeWork(
+      previous,
+      this.parts.helperKills.withShellEndWatch(
+        withPermissionSettlement(
+          this.parts.rows.state,
+          previous,
+          effectivePayload,
+          restatement?.settlesClaudePermission === true
+        )
+      )
+    )
     const enriched = this.parts.cliWriters.derive(
       {
         ...this.parts.rowTiming.attach(pairedPayload, now, observedAt, replacesEndedAgent),

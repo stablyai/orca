@@ -7,6 +7,7 @@ import type {
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslHostCopyParams } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type { WslLivenessUnverifiableReason } from './wsl-orcad-liveness-verdict'
+import type { RuntimeDownload } from '../../node-runtime/pinned-runtime-materializer'
 import type { InstallLockWait } from '../../managed-server/install/remote-install-lock'
 
 /** The WSL host service publishes terminal verdicts proven by the distro; null leaves ownership to orcad, whose reconnect census reports surviving daemon sessions. */
@@ -15,6 +16,7 @@ export type WslOrcadConnectionStatus =
       state: 'connecting'
       /** Another install holds this server version's install lock. */
       installLockWait?: InstallLockWait
+      nodeDownload?: RuntimeDownload
       /** The step a connect publishing "Connecting" is on (no prior status, no bridge yet); main
        *  forwards it as add progress only for a distro that is not a host yet. */
       addStage?: WslHostAddStage
@@ -55,32 +57,37 @@ export type WslOrcadConnectionStatus =
     }
   | { state: 'closed' }
 
-export function wslConnectingStatus(
-  wait: InstallLockWait | null,
-  addStage?: WslHostAddStage
-): WslOrcadConnectionStatus {
-  return {
-    state: 'connecting',
-    ...(wait ? { installLockWait: wait } : {}),
-    ...(addStage ? { addStage } : {})
-  }
-}
+type WslConnectingProgress = Pick<
+  Extract<WslOrcadConnectionStatus, { state: 'connecting' }>,
+  'installLockWait' | 'nodeDownload' | 'addStage'
+>
 
-/** An Add's lock waits and steps, each published with the other's latest; a null wait (lock taken) clears it. */
+/** An Add's lock waits, Node download and steps, each published with the others' latest. */
 export function wslAddProgressReporter(publish: (status: WslOrcadConnectionStatus) => void): {
   onInstallLockWait: (wait: InstallLockWait | null) => void
+  onNodeDownload: (download: RuntimeDownload | null) => void
   onStage: (stage: WslHostAddStage) => void
 } {
-  let wait: InstallLockWait | null = null
-  let stage: WslHostAddStage | undefined
+  let progress: WslConnectingProgress = {}
+  const report = (next: WslConnectingProgress): void => {
+    progress = next
+    publish({ state: 'connecting', ...progress })
+  }
   return {
-    onInstallLockWait: (next) => {
-      wait = next
-      publish(wslConnectingStatus(wait, stage))
+    onInstallLockWait: (wait) => {
+      const { installLockWait: _ended, ...rest } = progress
+      report(wait ? { ...rest, installLockWait: wait } : rest)
     },
-    onStage: (next) => {
-      stage = next
-      publish(wslConnectingStatus(wait, stage))
+    onNodeDownload: (download) => {
+      const { nodeDownload: ended, ...rest } = progress
+      // A cached archive ends a download that never started.
+      if (download || ended) {
+        report(download ? { ...rest, nodeDownload: download } : rest)
+      }
+    },
+    onStage: (addStage) => {
+      const { nodeDownload: _ended, ...rest } = progress
+      report({ ...rest, addStage })
     }
   }
 }

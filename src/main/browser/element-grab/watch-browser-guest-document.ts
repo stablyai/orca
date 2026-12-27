@@ -1,7 +1,7 @@
 import {
   isBrowserGuestViewportMessage,
   type BrowserGuestDocumentEvent
-} from '../../../shared/browser/annotations/browser-guest-document-event'
+} from '#shared/browser/annotations/browser-guest-document-event'
 
 // Scroll reports arrive per frame; a remote viewer needs only the newest per flush.
 const VIEWPORT_FLUSH_MS = 33

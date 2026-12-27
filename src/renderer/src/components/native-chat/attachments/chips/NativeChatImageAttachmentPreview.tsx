@@ -30,7 +30,7 @@ import {
   isAgentInlineImagePath
 } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { isNativeChatPastedImagePath } from '../../../../../../shared/native-chat/attachments/native-chat-image-label'
-import type { NativeChatComposerImageAttachment } from './native-chat-image-attachment'
+import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 import { isAgentSessionAttachmentStorePath } from '../../../../../../shared/agent-session/agent-session-attachments'
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -50,7 +50,7 @@ type Props = {
   hostEnvironmentId?: string
   terminalHost?: NativeChatImageRuntimeContext
   /** The message box draft holding this chip. Set, Annotate puts a marked copy and its notes there;
-   *  outside a chat's message box (an item comment, the browser's annotation strip) it only views. */
+   *  unset (the browser's annotation strip), it only views. */
   notesScopeKey?: string
   /** Absent where the image only shows, as an answer held to send later does. */
   onRemove?: (id: string) => void
