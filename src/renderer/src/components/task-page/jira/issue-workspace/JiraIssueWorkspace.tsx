@@ -27,31 +27,14 @@ import { editedJiraIssueFields } from './jira-issue-workspace-hydration'
 import { enqueueJiraIssueMutation, jiraIssueRequestScope } from './jira-issue-mutation-queue'
 import { useJiraIssueMutationState } from './use-jira-issue-mutation-state'
 import { useJiraIssueWorkspaceData } from './use-jira-issue-workspace-data'
+import { useJiraIssueTitleDraft } from './use-jira-issue-title-draft'
 import { useJiraIssueCommentSubmission } from './use-jira-issue-comment-submission'
 import { appStoreActions } from '@/store/actions'
-import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
-import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 type JiraIssueWorkspaceProps = {
   issue: JiraIssue | null
   onUse: (issue: JiraIssue) => void
   onClose: () => void
   sourceContext?: TaskSourceContext | null
-}
-
-function JiraIssueWorkspaceSaveGuards({
-  requestKey,
-  titleDraft,
-  handleSaveTitle
-}: {
-  requestKey: string | null
-  titleDraft: string
-  handleSaveTitle: () => Promise<void>
-}): null {
-  useSaveOnClose(handleSaveTitle)
-  useSaveBeforeWindowClose(`${requestKey}\0${titleDraft}`, async () => {
-    await handleSaveTitle()
-  })
-  return null
 }
 
 export default function JiraIssueWorkspace({
@@ -94,11 +77,13 @@ export default function JiraIssueWorkspace({
     setLabelsDraft,
     setLabelsSource,
     setPendingField,
-    setTitleDraft,
-    titleDraft,
     unsentComment
   } = useJiraIssueWorkspaceData({ issue, owner, requestKey })
   const displayed = fullIssue ?? issue
+  const { titleDraft, setTitleDraft, titleSaving, sendTitle } = useJiraIssueTitleDraft(
+    requestKey,
+    displayed?.title
+  )
   const siteId = displayed?.siteId ?? undefined
   const metadataKey = JSON.stringify([
     sourceContext ? getTaskSourceCacheScope(sourceContext) : owner,
@@ -119,7 +104,6 @@ export default function JiraIssueWorkspace({
     displayed,
     editedFieldsRef,
     setFullIssue,
-    setTitleDraft,
     setLabelsDraft,
     setLabelsSource,
     onStatusSettled: () => displayed && void loadTransitions(displayed, requestIdRef.current),
@@ -196,6 +180,7 @@ export default function JiraIssueWorkspace({
     labelsDraft,
     labelsSource,
     setTitleDraft,
+    sendTitle,
     setLabelsDraft,
     setLabelsSource,
     mutateIssue
@@ -224,63 +209,55 @@ export default function JiraIssueWorkspace({
         </VisuallyHidden.Root>
 
         {displayed ? (
-          <>
-            {issue ? (
-              <JiraIssueWorkspaceSaveGuards
-                requestKey={requestKey}
-                titleDraft={titleDraft}
-                handleSaveTitle={handleSaveTitle}
-              />
-            ) : null}
-            <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
-              <JiraIssueWorkspaceHeader
-                displayed={displayed}
-                issueLoading={issueLoading}
-                onUse={onUse}
-                onClose={onClose}
-              />
+          <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
+            <JiraIssueWorkspaceHeader
+              displayed={displayed}
+              issueLoading={issueLoading}
+              onUse={onUse}
+              onClose={onClose}
+            />
 
-              <JiraIssueMetadataBar
-                key={metadataKey}
-                displayed={displayed}
-                pendingField={pendingField}
-                transitions={transitions}
-                transitionsLoading={transitionsLoading}
-                transitionsError={transitionsError}
-                reloadTransitions={() => void loadTransitions(displayed, requestIdRef.current)}
-                priorities={priorities}
-                sourceContext={sourceContext}
-                owner={owner}
-                runtimeContextKey={runtimeContextKey}
-                mutateIssue={mutateIssue}
-              />
+            <JiraIssueMetadataBar
+              key={metadataKey}
+              displayed={displayed}
+              pendingField={pendingField}
+              transitions={transitions}
+              transitionsLoading={transitionsLoading}
+              transitionsError={transitionsError}
+              reloadTransitions={() => void loadTransitions(displayed, requestIdRef.current)}
+              priorities={priorities}
+              sourceContext={sourceContext}
+              owner={owner}
+              runtimeContextKey={runtimeContextKey}
+              mutateIssue={mutateIssue}
+            />
 
-              <JiraIssueWorkspaceContent
-                displayed={displayed}
-                imageTarget={owner}
-                titleDraft={titleDraft}
-                setTitleDraft={setTitleDraft}
-                labelsDraft={labelsDraft}
-                setLabelsDraft={setLabelsDraft}
-                handleSaveTitle={handleSaveTitle}
-                handleSaveLabels={handleSaveLabels}
-                pendingField={pendingField}
-                comments={comments}
-                commentsError={commentsError}
-                commentsLoading={commentsLoading}
-                retryComments={() => void loadComments(displayed, requestIdRef.current)}
-                onUse={onUse}
-                actionItems={actionItems}
-              />
+            <JiraIssueWorkspaceContent
+              displayed={displayed}
+              imageTarget={owner}
+              titleDraft={titleDraft}
+              setTitleDraft={setTitleDraft}
+              titleSaving={titleSaving}
+              labelsDraft={labelsDraft}
+              setLabelsDraft={setLabelsDraft}
+              handleSaveTitle={handleSaveTitle}
+              handleSaveLabels={handleSaveLabels}
+              pendingField={pendingField}
+              comments={comments}
+              commentsError={commentsError}
+              commentsLoading={commentsLoading}
+              retryComments={() => void loadComments(displayed, requestIdRef.current)}
+              onUse={onUse}
+              actionItems={actionItems}
+            />
 
-              <JiraIssueCommentComposer
-                commentDraft={unsentComment.body}
-                setCommentDraft={unsentComment.setBody}
-                commentSubmitting={unsentComment.sending}
-                handleSubmitComment={() => void handleSubmitComment()}
-              />
-            </div>
-          </>
+            <JiraIssueCommentComposer
+              commentDraft={unsentComment.body}
+              setCommentDraft={unsentComment.setBody}
+              commentSubmitting={unsentComment.sending}
+              handleSubmitComment={() => void handleSubmitComment()}
+            />
+          </div>
         ) : null}
       </SheetContent>
     </Sheet>

@@ -147,12 +147,7 @@ export function StoreBackedWorkspace({ initial }: { initial: JiraIssue }): React
   }, [])
   return (
     <TooltipProvider>
-      <JiraIssueWorkspace
-        issue={issue}
-        sourceContext={source}
-        onUse={vi.fn()}
-        onClose={() => setIssue(null)}
-      />
+      <JiraIssueWorkspace issue={issue} sourceContext={source} onUse={vi.fn()} onClose={vi.fn()} />
     </TooltipProvider>
   )
 }
@@ -187,13 +182,6 @@ export function saveTitle(from: string, to: string): void {
 }
 
 beforeEach(() => {
-  Object.defineProperty(window, 'api', {
-    configurable: true,
-    value: {
-      app: { onAutomaticUnload: vi.fn(() => () => {}) },
-      ui: { writeClipboardText: vi.fn() }
-    }
-  })
   editState.settings = null
   editState.serverTitle = 'Old title'
   store.patchJiraIssue.mockReset()
