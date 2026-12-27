@@ -1,11 +1,11 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { parseSync, Visitor } from 'rolldown/utils'
 import { sourcesAtBase } from '../../git/pr-diff-base/changed-sources.mjs'
 import {
   isProductTypeScriptPath,
   readTrackedSources
 } from '../ratchet-baseline/ratchet-baseline.mjs'
-import { stripComments } from '../ratchet-baseline/strip-comments.mjs'
 
 // An IPC channel and an RPC method with the same name are one feature with two ways in, which drift apart.
 // 'worktrees:sleep' and 'worktree.sleep' match: case, hyphens and an "s" at the end of the group do not count.
@@ -14,7 +14,8 @@ import { stripComments } from '../ratchet-baseline/strip-comments.mjs'
 
 const PRELOAD = 'src/preload/'
 const METHODS = 'src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts'
-const CHANNEL_CALL = /\b(?:invoke|send)\w*(?:<[^()]*>)?\(\s*(['"`])([\w-]+:[\w:-]+)\1/g
+const SENDER = /^(?:invoke|send)/
+const CHANNEL = /^[\w-]+:[\w:-]+$/
 const METHOD_KEY = /^ {2}'([\w-]+\.[\w.-]+)':/gm
 
 const isNamingSource = (file) =>
@@ -23,6 +24,37 @@ const isNamingSource = (file) =>
 function twinKey(name) {
   const [group, ...rest] = name.toLowerCase().replaceAll('-', '').split(/[:.]/)
   return [group.replace(/s$/, ''), ...rest].join('.')
+}
+
+/** The text of `'x'`, `"x"` or a backtick string without `${}`. */
+function literalText(node) {
+  return node?.type === 'TemplateLiteral' && node.quasis.length === 1
+    ? node.quasis[0].value.cooked
+    : node?.value
+}
+
+/** The channels a file names in calls such as `ipcRenderer.invoke('worktrees:sleep')` or `sendPty('pty:write')`. */
+function channelsCalled(file, text) {
+  if (!/invoke|send/.test(text)) {
+    return []
+  }
+  const { program, errors } = parseSync(file, text)
+  if (errors.length > 0) {
+    throw new Error(
+      `Cannot parse ${file}, so its IPC channels cannot be counted: ${errors[0].message}`
+    )
+  }
+  const channels = []
+  new Visitor({
+    CallExpression({ callee, arguments: [first] }) {
+      const name = callee.type === 'MemberExpression' ? callee.property.name : callee.name
+      const channel = literalText(first)
+      if (SENDER.test(name) && CHANNEL.test(channel)) {
+        channels.push(channel)
+      }
+    }
+  }).visit(program)
+  return channels
 }
 
 /** `'worktrees:sleep = worktree.sleep'` for each channel that has a method of the same name. */
@@ -35,9 +67,7 @@ function findTwins(sources) {
   }
   const channels = [...sources]
     .filter(([file]) => file !== METHODS)
-    .flatMap(([file, text]) =>
-      [...stripComments(text, file).matchAll(CHANNEL_CALL)].map(([, , name]) => name)
-    )
+    .flatMap(([file, text]) => channelsCalled(file, text))
   return [...new Set(channels)]
     .filter((channel) => methods.has(twinKey(channel)))
     .map((channel) => `${channel} = ${methods.get(twinKey(channel))}`)

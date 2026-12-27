@@ -2,6 +2,8 @@ import type { Store } from '../../persistence/loading-store/store'
 import type {
   WorkspacePortKillRequest,
   WorkspacePortKillResult,
+  WorkspacePortPageProbeRequest,
+  WorkspacePortPageProbeResult,
   WorkspacePortScanRequest,
   WorkspacePortScanResult
 } from '../../../shared/workspace/ports/workspace-ports'
@@ -11,6 +13,7 @@ import {
   scanWorkspacePortProbes
 } from '../../ports/workspace-port-ownership'
 import { skippedWorkspacePortScan } from '../../ports/local-workspace-port-scanner'
+import { probeWorkspacePortPage } from '../../ports/workspace-port-page-probe'
 import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 
 export function registerWorkspacePortIpcHandlers(store: Store, ipc: IpcHandleRegistrar): void {
@@ -67,6 +70,14 @@ export function registerWorkspacePortIpcHandlers(store: Store, ipc: IpcHandleReg
       return killWorkspacePort(store, args)
     }
   )
+
+  ipc.handle(
+    'workspacePorts:probePage',
+    async (_event, rawArgs?: unknown): Promise<WorkspacePortPageProbeResult> => {
+      const args = parseProbePageRequest(rawArgs)
+      return args ? probeWorkspacePortPage(args) : { kind: 'not-page' }
+    }
+  )
 }
 
 function parseScanRequest(value: unknown): WorkspacePortScanRequest | undefined {
@@ -95,5 +106,32 @@ function parseKillRequest(value: unknown): WorkspacePortKillRequest | null {
     ...(typeof args.repoId === 'string' && args.repoId.length > 0 ? { repoId: args.repoId } : {}),
     pid,
     port
+  }
+}
+
+function parseProbePageRequest(value: unknown): WorkspacePortPageProbeRequest | null {
+  if (!value || typeof value !== 'object') {
+    return null
+  }
+  const host = 'host' in value ? value.host : undefined
+  const port = 'port' in value ? value.port : undefined
+  if (typeof host !== 'string' || typeof port !== 'number' || !Number.isSafeInteger(port)) {
+    return null
+  }
+  const protocol = 'protocol' in value && value.protocol === 'https' ? 'https' : 'http'
+  const rawPid = 'expectedPid' in value ? value.expectedPid : undefined
+  const expectedPid =
+    typeof rawPid === 'number' && Number.isSafeInteger(rawPid) && rawPid > 0 ? rawPid : undefined
+  const rawSocketId = 'expectedSocketId' in value ? value.expectedSocketId : undefined
+  const expectedSocketId =
+    typeof rawSocketId === 'string' && rawSocketId.length > 0 && rawSocketId.length <= 64
+      ? rawSocketId
+      : undefined
+  return {
+    host,
+    port,
+    protocol,
+    ...(expectedPid !== undefined ? { expectedPid } : {}),
+    ...(expectedSocketId !== undefined ? { expectedSocketId } : {})
   }
 }

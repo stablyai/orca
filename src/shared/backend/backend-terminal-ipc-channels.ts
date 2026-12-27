@@ -67,7 +67,11 @@ export const DAEMON_MANAGEMENT_IPC_CHANNELS = [
   DAEMON_MANAGEMENT_FOLDER_ACCESS_RESET_CHANNEL
 ] as const
 
-export const WORKSPACE_PORT_IPC_CHANNELS = ['workspacePorts:scan', 'workspacePorts:kill'] as const
+export const WORKSPACE_PORT_IPC_CHANNELS = [
+  'workspacePorts:scan',
+  'workspacePorts:kill',
+  'workspacePorts:probePage'
+] as const
 
 export const WORKSPACE_PORT_ADVERTISED_URL_CHANGED_CHANNEL =
   'workspacePorts:advertised-url-changed' as const
