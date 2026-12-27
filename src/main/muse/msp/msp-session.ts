@@ -348,14 +348,18 @@ export class MuseMspSession {
       return false
     }
     const target = turnId ?? this.liveTurnId
-    const withdrawn = this.prompts.withdrawAll('turnEnded', true)
-    if (withdrawn.length > 0) {
-      this.lane.apply(withdrawn)
-    }
     if (!target) {
       return false
     }
-    return interruptMuseMspTurn(this.connection, this._mspSessionId, target)
+    const interrupted = await interruptMuseMspTurn(this.connection, this._mspSessionId, target)
+    if (!interrupted) {
+      return false
+    }
+    const withdrawn = this.prompts.withdrawForTurn(target, 'turnEnded', true)
+    if (withdrawn.length > 0) {
+      this.lane.apply(withdrawn)
+    }
+    return true
   }
 
   answerPrompt(input: Parameters<MuseMspPrompts['answer']>[0]): Promise<void> {

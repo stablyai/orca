@@ -8679,6 +8679,7 @@
           "placementsChecked_other": "{{count}} kurulum konumu kontrol edildi."
         },
         "SkillInstallTargetFields": {
+          "wslHost": "{{distro}} ana makinesi",
           "8e6a972229": "Bu makinede bilinen bir çalışma alanı yok.",
           "7a366323e7": "Klasör",
           "d628c416a2": "Git worktree",
@@ -36922,7 +36923,8 @@
       "pathTooLong": "Yeni yol Windows için çok uzun olur: {{path}}.",
       "targetNotOnDrive": "Bu projenin yeni çalışma alanları bir Windows sürücüsüne gitmez. Önce proje ayarlarında klasörü değiştirin.",
       "noFreeFolder": "Orca bunun için boş bir klasör adı bulamadı.",
-      "checkFailed": "Orca denetimi tamamlayamadı."
+      "checkFailed": "Orca denetimi tamamlayamadı.",
+      "checkFailedGit": "Orca denetimi tamamlayamadı. Git'in mesajı: {{detail}}"
     },
     "closeChatsFirst": "Önce bu sohbetleri kapatın: {{names}}.",
     "untitledChat": "Adsız sohbet",
