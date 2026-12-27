@@ -54,14 +54,24 @@ export function useTabStripActivation({
       const startY = event.clientY
       const releaseTabStripPointerGesture = beginTabStripPointerGesture()
       const focusGuard = createEmbedderWindowFocusGuard()
+      const isDragged = (moveEvent: PointerEvent): boolean =>
+        Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) >=
+        TAB_DRAG_ACTIVATION_DISTANCE_PX
+      // A drag that comes back to its start must not close the tab.
+      let leftClickRange = false
+      const onPointerMove = (moveEvent: PointerEvent): void => {
+        leftClickRange ||= isDragged(moveEvent)
+      }
       const startsClose = onShiftClickRef.current !== undefined && isTabCloseClick(event)
       if (startsClose) {
         // Closing another tab must not take focus from the pane in use.
         window.addEventListener('mousedown', preventFocusMove, { capture: true, once: true })
+        window.addEventListener('pointermove', onPointerMove)
       }
 
       const cleanup = (): void => {
         window.removeEventListener('mousedown', preventFocusMove, { capture: true })
+        window.removeEventListener('pointermove', onPointerMove)
         window.removeEventListener('pointerup', onPointerUp)
         window.removeEventListener('pointercancel', onPointerCancel)
         window.removeEventListener('contextmenu', onPointerCancel)
@@ -71,9 +81,7 @@ export function useTabStripActivation({
         cleanupRef.current = null
       }
       const onPointerUp = (upEvent: PointerEvent): void => {
-        const wasDrag =
-          Math.hypot(upEvent.clientX - startX, upEvent.clientY - startY) >=
-          TAB_DRAG_ACTIVATION_DISTANCE_PX
+        const wasDrag = leftClickRange || isDragged(upEvent)
         cleanup()
         // Use final release coordinates because packaged Chromium can deliver a stale first move after focus.
         if (wasDrag) {
