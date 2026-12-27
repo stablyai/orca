@@ -55,6 +55,10 @@ export function useTerminalKeyboardShortcuts(controller: TerminalActivationContr
     )
     const onKeyDown = (event: KeyboardEvent): void => {
       const detected = doubleTapReader.readKeyDown(event)
+      // An earlier listener already acted on this double tap.
+      if (detected && event.defaultPrevented) {
+        return
+      }
       if (!detected && canSkipPlainKeystroke(event, keybindings, NO_PLUGIN_COMMANDS)) {
         return
       }
