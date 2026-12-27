@@ -1,18 +1,14 @@
 // Text output reads old and new replies through these; `--json` prints the reply as the host sent it.
-// Older replies are also made safe to print: pages choose most of their text, which can carry terminal controls and the Kagi token.
 import {
   toBrowserConsoleResult,
   toBrowserNetworkLogResult
 } from '#shared/browser/automation/agent-browser-output'
-import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
-import { redactKagiSessionTokensInText } from '#shared/browser/navigation/kagi-token-text'
 import type {
   BrowserConsoleEntry,
   BrowserInterceptedRequest,
   BrowserNetworkEntry
 } from '#shared/browser/runtime/runtime-browser-contracts'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { terminalSafe, terminalSafeLine } from '#shared/terminal/output/terminal-safe-text'
 
 /** Hosts that answer the helper's own output also ignore `limit`, so it is applied here. */
 export function readConsoleEntries(
@@ -23,8 +19,8 @@ export function readConsoleEntries(
     return reply.entries
   }
   return toBrowserConsoleResult(reply, limit).entries.map((entry) => ({
-    level: printableField(entry.level),
-    text: printableMessage(entry.text)
+    level: asLine(entry.level),
+    text: asText(entry.text)
   }))
 }
 
@@ -37,9 +33,9 @@ export function readNetworkEntries(
   }
   return toBrowserNetworkLogResult(reply, limit).entries.map((entry) => ({
     status: typeof entry.status === 'number' ? entry.status : undefined,
-    method: printableField(entry.method),
-    url: printableUrl(entry.url),
-    mimeType: entry.mimeType && printableField(entry.mimeType)
+    method: asLine(entry.method),
+    url: asUrl(entry.url),
+    mimeType: entry.mimeType && asLine(entry.mimeType)
   }))
 }
 
@@ -48,7 +44,7 @@ export function readDragEnds(reply: RpcResultByMethod['browser.drag']): {
   to: string
 } {
   return reply.dragged === true
-    ? { from: printableField(reply.source), to: printableField(reply.target) }
+    ? { from: asLine(reply.source), to: asLine(reply.target) }
     : reply.dragged
 }
 
@@ -61,10 +57,10 @@ export function readInterceptedRequests(
       ? request
       : {
           ...request,
-          id: printableField(request.requestId),
-          method: printableField(request.method),
-          url: printableUrl(request.url),
-          resourceType: printableField(request.resourceType)
+          id: asLine(request.requestId),
+          method: asLine(request.method),
+          url: asUrl(request.url),
+          resourceType: asLine(request.resourceType)
         }
   )
 }
@@ -74,17 +70,11 @@ function asText(value: unknown): string {
   return typeof value === 'string' ? value : String(JSON.stringify(value))
 }
 
-function printableField(value: unknown): string {
-  return redactKagiSessionTokensInText(terminalSafeLine(asText(value)))
+function asLine(value: unknown): string {
+  return asText(value).replaceAll(/[\r\n]+/g, ' ')
 }
 
-/** Keeps line breaks, but a bare carriage return would let the message overwrite its own line. */
-function printableMessage(value: unknown): string {
-  return redactKagiSessionTokensInText(terminalSafe(asText(value)).replaceAll(/\r\n?/g, '\n'))
-}
-
-/** Drops what URL parsers skip first, so that it cannot hide the token from the display rule. */
-function printableUrl(value: unknown): string {
-  const url = terminalSafe(asText(value)).replaceAll(/[\t\r\n]/g, '')
-  return redactKagiSessionTokensInText(redactKagiSessionToken(url))
+/** Drops what URL parsers skip first, so that it cannot hide the Kagi token from the display rule. */
+function asUrl(value: unknown): string {
+  return asText(value).replaceAll(/[\t\r\n]/g, '')
 }

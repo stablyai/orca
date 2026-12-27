@@ -12,6 +12,7 @@ import {
 } from '../workspace-selection/selector-ambiguity-recovery'
 import type { RuntimeRpcFailure } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
+import { browserTextForTerminal } from '../browser/browser-text-for-terminal'
 import { readableCliErrorMessage } from './cli-error-explanations'
 import {
   resolveInvokedCliCommand,
@@ -176,7 +177,9 @@ export function reportCliError(error: unknown, json: boolean, context: CliErrorC
     }
     console.error(formatOrchestrationErrorLine(cliErrorCode(error) ?? 'runtime_error', first))
   } else {
-    console.error(formatCliError(error, context))
+    const text = formatCliError(error, context)
+    // A page can word its own errors, such as one thrown by `browser eval`.
+    console.error(context.commandPath?.[0] === 'browser' ? browserTextForTerminal(text) : text)
   }
 }
 

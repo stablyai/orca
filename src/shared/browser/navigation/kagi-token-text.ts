@@ -3,7 +3,9 @@ import { redactKagiSessionToken } from './browser-url'
 const URL_START = String.raw`https:(?:\\?/){2}|(?<![\w.@%/\\-])(?:www\.)?kagi\.com(?=[/?:\\])`
 // Ends only where every URL encoder escapes: stopping at a quote or bracket could cut a query before its token.
 const URL_RUN = new RegExp(String.raw`(?:${URL_START})[^\s"<>#]*`, 'gi')
-const NEXT_URL = new RegExp(`(?=${URL_START})`, 'i')
+const NEXT_URL = new RegExp(String.raw`(?=${URL_START}|(?:http|wss?):(?:\\?/){2})`, 'i')
+// Ends one URL of a list before the next; an escaped line break comes from JSON.
+const LIST_SEPARATOR = /[,;|)\]}]|\\[nrt]/
 // Where the text around a URL goes on after its last parameter, such as `)`, `',` or a final dot.
 const AFTER_LAST_VALUE = /[^\w.~%+/=-]|\.{1,3}$/
 
@@ -15,6 +17,7 @@ export function redactKagiSessionTokensInText(text: string): string {
 /** URLs with nothing between them that surely ends one: a list, or one inside the query of another. */
 function redactUrlRun(run: string): string {
   let inKagiQuery = false
+  let listGoesOn = false
   return run
     .split(NEXT_URL)
     .map((part) => {
@@ -22,11 +25,14 @@ function redactUrlRun(run: string): string {
       const lastValue = Math.max(url.indexOf('?'), url.lastIndexOf('&')) + 1
       const valueLength = url.slice(lastValue).search(AFTER_LAST_VALUE)
       const end = valueLength === -1 ? url.length : lastValue + valueLength
+      // The next URL of a list owns the token in its own query.
+      inKagiQuery &&= !(listGoesOn && url.includes('?'))
       let redacted = redactKagiSessionToken(url.slice(0, end))
       if (inKagiQuery) {
         redacted = redactKagiQueryPart(redacted)
       }
       inKagiQuery ||= isKagiUrlWithQuery(url)
+      listGoesOn = LIST_SEPARATOR.test(url.slice(Math.max(lastValue, url.lastIndexOf('=') + 1)))
       return redacted === url.slice(0, end) ? part : redacted + url.slice(end)
     })
     .join('')
