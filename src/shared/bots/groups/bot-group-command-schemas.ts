@@ -62,12 +62,14 @@ export const BotGroupReorder = lazyZodSchema(() =>
   GroupId.extend({ sidebarOrder: z.number().int().nonnegative() })
 )
 
+export const BOT_GROUP_TEXT_LIMIT = 100_000
+
 export const BotGroupSend = lazyZodSchema(() =>
   Revision.extend({
     threadId: Room.shape.threadId,
     messageId: z.string().uuid(),
     followUps: z.enum(['steer', 'queue']).optional(),
-    text: z.string().trim().max(100_000),
+    text: z.string().trim().max(BOT_GROUP_TEXT_LIMIT),
     images: z
       .array(z.string().min(1).max(4096))
       .max(AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT, 'Group messages take up to 20 images.')

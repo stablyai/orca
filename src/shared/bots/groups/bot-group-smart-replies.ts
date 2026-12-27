@@ -1,9 +1,25 @@
+import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../agent-session/agent-session-attachments'
+import { replaceImageReferences } from '../../native-chat/attachments/native-chat-image-reference'
+import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../../native-chat/input/composer/agent-image-paste'
+import { BOT_GROUP_TEXT_LIMIT } from './bot-group-command-schemas'
 import type { Bot } from '../../bot-types'
 import type { BotGroup, BotGroupMessage } from './bot-group-schema'
 import { remoteMemberKey, roomMentions, botGroupQuotedReplyDraft } from './bot-group-mentions'
 import { isBotGroupPersonPost } from './bot-group-turn-takeovers'
 
 type Member = Pick<Bot, 'id' | 'name' | 'paused'>
+const storePath = new RegExp(`${AGENT_SESSION_ATTACHMENTS_DIR_NAME}[\\\\/]`, 'i')
+const fileReference = /@(?:[\\/~]|[a-zA-Z]:[\\/])/
+
+function hasAttachment(text: string) {
+  return (
+    storePath.test(text) ||
+    fileReference.test(text) ||
+    NATIVE_CHAT_QUOTED_FILE_REFERENCE.test(text) ||
+    replaceImageReferences(text, () => '') !== text
+  )
+}
+
 const FOLLOW_UP_MS = 15 * 60_000
 
 export function smartReplyWindow(messages: readonly BotGroupMessage[]) {
@@ -47,6 +63,14 @@ function recentRecipient(group: BotGroup, messages: readonly BotGroupMessage[], 
   ) {
     return null
   }
+  const exchange = (id: string, reply: string) => ({
+    id,
+    // Keep the local follow-up even when neither excerpt may leave the host.
+    excerpts:
+      last.images?.length || hasAttachment(last.text) || hasAttachment(reply)
+        ? undefined
+        : { question: last.text.slice(0, 400), reply: reply.slice(-400) }
+  })
   const turn = last.turns[0]
   if (
     turn &&
@@ -55,7 +79,7 @@ function recentRecipient(group: BotGroup, messages: readonly BotGroupMessage[], 
     !turn.failure &&
     group.members.some((m) => m.botId === turn.botId && m.sessionId === turn.sessionId)
   ) {
-    return { id: turn.botId, question: last.text, reply: turn.reply ?? '' }
+    return exchange(turn.botId, turn.reply ?? '')
   }
   const ask = last.remoteAsks?.[0]
   if (
@@ -65,11 +89,7 @@ function recentRecipient(group: BotGroup, messages: readonly BotGroupMessage[], 
       (m) => remoteMemberKey(m) === remoteMemberKey(ask) && m.chatSessionId === ask.chatSessionId
     )
   ) {
-    return {
-      id: remoteMemberKey(ask),
-      question: last.text,
-      reply: ask.reply?.kind === 'answer' ? ask.reply.text : ''
-    }
+    return exchange(remoteMemberKey(ask), ask.reply?.kind === 'answer' ? ask.reply.text : '')
   }
   return null
 }
@@ -79,7 +99,8 @@ export function smartReplyPlan(
   bots: readonly Member[],
   messages: readonly BotGroupMessage[],
   draft: string,
-  now: number
+  now: number,
+  localOnly = false
 ) {
   if (group.replyMode.kind !== 'mentions' || !group.replyMode.smart) {
     return null
@@ -92,7 +113,10 @@ export function smartReplyPlan(
   ) {
     return null
   }
-  const members = smartReplyMembers(group, bots)
+  const attachments = localOnly || hasAttachment(text)
+  const members = smartReplyMembers(group, bots).filter(
+    ({ id }) => !attachments || group.members.some((member) => member.botId === id)
+  )
   const lower = text.toLowerCase()
   const scores = members.map(({ name, topics }) => {
     const terms = new Set(
@@ -118,14 +142,8 @@ export function smartReplyPlan(
   return {
     members,
     pick,
-    previous:
-      last && previous
-        ? {
-            name: last.name,
-            question: previous.question.slice(0, 400),
-            reply: previous.reply.slice(-400)
-          }
-        : undefined
+    attachments,
+    previous: last && previous?.excerpts ? { name: last.name, ...previous.excerpts } : undefined
   }
 }
 
@@ -137,7 +155,7 @@ export async function smartReplyText(
   choose: (plan: NonNullable<ReturnType<typeof smartReplyPlan>>) => Promise<string | null>,
   constraints?: { expectedRecipient?: string; localOnly?: boolean }
 ): Promise<string | null> {
-  const plan = smartReplyPlan(group, bots, messages, text, Date.now())
+  const plan = smartReplyPlan(group, bots, messages, text, Date.now(), constraints?.localOnly)
   if (!plan) {
     return text
   }
@@ -145,17 +163,17 @@ export async function smartReplyText(
   if (constraints?.expectedRecipient && plan.pick?.id !== constraints.expectedRecipient) {
     return null
   }
-  let pick = plan.pick
-  if (!pick && plan.members.length > 1) {
-    const id = await choose(plan)
-    pick = plan.members.find((member) => member.id === id)
+  const address = (id: string) => {
+    const sent = botGroupQuotedReplyDraft(id, text, group, bots)
+    return sent && sent !== text && sent.length <= BOT_GROUP_TEXT_LIMIT ? sent : null
   }
-  if (
-    !pick ||
-    (constraints?.localOnly && !group.members.some((member) => member.botId === pick.id))
-  ) {
+  if (plan.pick) {
+    return address(plan.pick.id)
+  }
+  // Check every possible provider choice before disclosing the draft.
+  if (plan.attachments || plan.members.length < 2 || !plan.members.every(({ id }) => address(id))) {
     return null
   }
-  const sent = botGroupQuotedReplyDraft(pick.id, text, group, bots)
-  return sent === text ? null : sent
+  const id = await choose(plan)
+  return id && plan.members.some((member) => member.id === id) ? address(id) : null
 }

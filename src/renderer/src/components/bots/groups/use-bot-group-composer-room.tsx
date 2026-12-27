@@ -18,12 +18,15 @@ import {
   formatBotGroupAudience
 } from '../../../../../shared/bots/groups/bot-group-mentions'
 import { useNativeChatReplyTarget } from '@/store/native-chat/replies/native-chat-reply-target'
+import { nativeChatStructuredPrompt } from '../../native-chat/composer/submit/native-chat-structured-composer-dispatch'
 import type { NativeChatComposerRoom } from '../../native-chat/composer/native-chat-composer-types'
 import type { NativeChatComposerNotice } from '../../native-chat/composer/controls/native-chat-composer-notice'
 import { useNativeChatHostOutage } from '../../native-chat/host-access/use-native-chat-host-outage'
 import { useNativeChatHostOutageNotice } from '../../native-chat/host-access/use-native-chat-host-outage-notice'
-import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import { readNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
+import {
+  readNativeChatComposerDraft,
+  subscribeToNativeChatComposerDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { BotGroupReplyPicker } from './BotGroupReplyPicker'
 
@@ -83,6 +86,10 @@ export function useBotGroupComposerRoom(
     const now = Date.now()
     return followUp && now >= followUp.start && now < followUp.deadline ? followUp.start : null
   })
+  const images = useSyncExternalStore(
+    subscribeDraft,
+    () => readNativeChatComposerDraft(draftScope).images
+  )
   const smart = useCallback(
     (text: string) =>
       group?.hostId === 'local' && !isWebClientLocation() && !replyBotId
@@ -90,15 +97,16 @@ export function useBotGroupComposerRoom(
             group,
             localBots,
             previewStart === null ? [] : messages,
-            text,
-            previewStart ?? 0
+            nativeChatStructuredPrompt(text, images),
+            previewStart ?? 0,
+            images.length > 0
           )
         : null,
-    [previewStart, group, localBots, messages, replyBotId]
+    [previewStart, group, localBots, messages, replyBotId, images]
   )
   // Model and permission controls belong to one bot, so they show only while exactly one would answer.
   const recipientId = useSyncExternalStore(subscribeDraft, () => {
-    const draft = sentDraft(readNativeChatDraftCache(draftScope))
+    const draft = sentDraft(readNativeChatComposerDraft(draftScope).text)
     return group && draft !== null
       ? (smart(draft)?.pick?.id ?? botGroupSingleRecipient(draft, group, localBots))
       : null

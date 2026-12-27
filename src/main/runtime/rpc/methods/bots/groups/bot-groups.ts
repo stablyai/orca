@@ -97,9 +97,17 @@ export const BOT_GROUP_METHODS = [
       if (params.replyMode?.kind === 'mentions' && params.replyMode.smart) {
         throw new Error('Use Smart replies on the hosting desktop to configure topics.')
       }
-      if (params.replyMode && context.caller?.kind !== 'desktop') {
-        const current = groups.store.get(params.groupId).replyMode
-        if (current.kind === 'mentions' && current.smart) {
+      if ((params.replyMode || params.botIds) && context.caller?.kind !== 'desktop') {
+        const { room, sealedKey } = groups.store.smartReplyRoom(params.groupId)
+        const changesRoster =
+          params.botIds &&
+          (params.botIds.length !== room.members.length ||
+            params.botIds.some((id, i) => id !== room.members[i].botId))
+        if (
+          room.replyMode.kind === 'mentions' &&
+          room.replyMode.smart &&
+          (params.replyMode || (sealedKey && changesRoster))
+        ) {
           throw new Error('Change Smart replies on the hosting desktop.')
         }
       }

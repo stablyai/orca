@@ -5,6 +5,8 @@ import {
   BotGroupSmartSettings,
   BotGroupSmartSend
 } from '#shared/bots/groups/bot-group-command-schemas'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { smartReplyText } from '#shared/bots/groups/bot-group-smart-replies'
 import {
   sealProjectSecretString,
@@ -72,8 +74,25 @@ async function chooseGroupMember(key: string, input: unknown): Promise<number | 
   return result.confidence >= 0.8 && index !== -1 ? index : null
 }
 
+// Pausing, renaming or deleting a bot can change routing without a group settings edit.
+function roster(group: BotGroup, bots: readonly Bot[]) {
+  return JSON.stringify([
+    group.id,
+    group.members.map(({ botId }) => {
+      const bot = bots.find(({ id }) => id === botId)
+      return [botId, bot?.name, bot?.paused]
+    }),
+    group.remoteMembers?.map(({ environmentId, botId, chatSessionId, name }) => [
+      environmentId,
+      botId,
+      chatSessionId,
+      name
+    ])
+  ])
+}
+
 class SmartReplyRefusal extends Error {
-  constructor(readonly result: 'unavailable' | null) {
+  constructor(readonly result: 'unavailable' | 'rosterChanged' | null) {
     super('No smart recipient')
   }
 }
@@ -97,7 +116,14 @@ export function registerBotGroupJev(
   ipc.handle('botGroupJev:save', async (event, input: unknown) => {
     const groups = await rooms(event)
     const { groupId, revision, topics, key } = BotGroupSmartSettings.parse(input)
-    const sealed = key == null ? key : await sealProjectSecretString(key)
+    const { room, sealedKey } = groups.store.smartReplyRoom(groupId)
+    // Keys are printable ASCII. A legacy key without a roster requires this desktop save too.
+    const secret =
+      key === undefined && sealedKey ? unsealProjectSecretString(sealedKey).split('\n')[0] : key
+    const sealed =
+      secret == null
+        ? secret
+        : await sealProjectSecretString([secret, roster(room, runtime.bots.list())].join('\n'))
     return groups.update(
       { groupId, revision, replyMode: { kind: 'mentions', smart: topics } },
       sealed
@@ -121,13 +147,20 @@ export function registerBotGroupJev(
                 return null
               }
               try {
-                const index = await chooseGroupMember(unsealProjectSecretString(sealed), {
+                const [key, approved] = unsealProjectSecretString(sealed).split('\n')
+                if (!key || approved !== roster(room, bots)) {
+                  throw new SmartReplyRefusal('rosterChanged')
+                }
+                const index = await chooseGroupMember(key, {
                   message: post.text.slice(0, 1500),
                   previous: plan.previous,
                   members: plan.members.map(({ name, topics }) => ({ name, topics }))
                 })
                 return index === null ? null : plan.members[index].id
-              } catch {
+              } catch (error) {
+                if (error instanceof SmartReplyRefusal) {
+                  throw error
+                }
                 throw new SmartReplyRefusal('unavailable')
               }
             },

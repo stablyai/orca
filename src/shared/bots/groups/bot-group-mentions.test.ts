@@ -5,10 +5,10 @@ import {
   botGroupDraftAudience,
   botGroupReplyMentions
 } from './bot-group-mentions'
-import { smartReplyText } from './bot-group-smart-replies'
+import { smartReplyPlan, smartReplyText } from './bot-group-smart-replies'
 import { botGroupPostReach } from './bot-group-post-reach'
 import { BotFailureError } from '../core/bot-failure-copy'
-import type { BotGroup } from './bot-group-schema'
+import type { BotGroup, BotGroupMessage } from './bot-group-schema'
 
 const bots = [
   { id: 'bot-alice', name: 'Alice' },
@@ -187,7 +187,7 @@ describe('a member @Name glued to Korean, Japanese or Chinese text', () => {
   })
 })
 
-it('preserves explicit addresses and avoids sending incidental word fragments to a bot', async () => {
+describe('smart group replies', () => {
   const room: BotGroup = {
     ...group,
     id: 'crew',
@@ -203,11 +203,94 @@ it('preserves explicit addresses and avoids sending incidental word fragments to
     { ...bots[0], paused: false },
     { ...bots[1], name: 'Art', paused: false }
   ]
-  const route = (text: string) => smartReplyText(room, members, [], text, async () => null)
-  expect(await route('this will start')).toBeNull()
-  expect(await route('Check disk @work')).toBe('@Alice Check disk @work')
-  expect(await route('打开文件夹')).toBe('@Alice 打开文件夹')
-  expect(await route('Ask Art!')).toBe('@Art Ask Art!')
-  expect(await route('@Art check disk')).toBe('@Art check disk')
-  expect(await route('@unknown disk')).toBe('@unknown disk')
+  it('preserves explicit addresses and avoids sending incidental word fragments to a bot', async () => {
+    const route = (text: string) => smartReplyText(room, members, [], text, async () => null)
+    expect(await route('this will start')).toBeNull()
+    expect(await route('Check disk @work')).toBe('@Alice Check disk @work')
+    expect(await route('打开文件夹')).toBe('@Alice 打开文件夹')
+    expect(await route('Ask Art!')).toBe('@Art Ask Art!')
+    expect(await route('@Art check disk')).toBe('@Art check disk')
+    expect(await route('@unknown disk')).toBe('@unknown disk')
+  })
+
+  it('ranks only local candidates for attachments, including in the preview', async () => {
+    const mixed: BotGroup = {
+      ...room,
+      remoteMembers: [
+        {
+          environmentId: 'host',
+          botId: 'atlas',
+          chatSessionId: 'remote',
+          name: 'Atlas',
+          computer: 'Build',
+          joinedAfter: 0,
+          avatar: null,
+          agent: 'claude'
+        }
+      ],
+      replyMode: {
+        kind: 'mentions',
+        smart: { 'bot-alice': 'build', 'remote:host:atlas': 'build, status' }
+      }
+    }
+    const choose = async (): Promise<null> => {
+      throw new Error('unexpected disclosure')
+    }
+    expect(smartReplyPlan(mixed, members, [], 'build status', 0)?.pick?.name).toBe('Atlas')
+    expect(smartReplyPlan(mixed, members, [], 'build status', 0, true)?.pick?.name).toBe('Alice')
+    const file = 'build @/agent-session-attachments/01234567-1234-4567-89ab-123456789012/file'
+    expect(smartReplyPlan(mixed, members, [], file, 0)?.pick?.name).toBe('Alice')
+    expect(
+      await smartReplyText(mixed, members, [], 'build status', choose, {
+        localOnly: true,
+        expectedRecipient: 'bot-alice'
+      })
+    ).toBe('@Alice build status')
+    expect(
+      await smartReplyText(mixed, members, [], 'status', choose, { localOnly: true })
+    ).toBeNull()
+    expect(
+      await smartReplyText(mixed, members, [], '@Atlas build', choose, { localOnly: true })
+    ).toBe('@Atlas build')
+  })
+
+  it('keeps attachment exchanges local without losing the short follow-up', () => {
+    const post: BotGroupMessage = {
+      groupId: 'crew',
+      id: 'post',
+      sequence: 1,
+      createdAt: 100,
+      author: { kind: 'owner' },
+      text: '@Alice status?',
+      turns: [
+        {
+          ...room.members[0],
+          botName: 'Alice',
+          operationId: 'op',
+          agent: 'claude',
+          avatar: null,
+          reply: 'OK'
+        }
+      ]
+    }
+    const plan = (message: BotGroupMessage, now = 900099) =>
+      smartReplyPlan(room, members, [message], 'next?', now)
+    expect(plan(post)?.previous?.reply).toBe('OK')
+    expect(plan(post, 900100)?.pick).toBeUndefined()
+    const path = 'C:\\agent-session-attachments\\01234567-1234-4567-89ab-123456789012\\file'
+    for (const message of [
+      { ...post, images: [{ path, name: 'file', bytes: 5 }] },
+      { ...post, text: post.text + path },
+      { ...post, turns: [{ ...post.turns[0], reply: path }] }
+    ]) {
+      expect(plan(message)?.pick?.id).toBe('bot-alice')
+      expect(plan(message)?.previous).toBeUndefined()
+    }
+  })
+
+  it('withholds a draft if any possible address exceeds the send limit', async () => {
+    const choose = async () => 'bot-bob'
+    expect(await smartReplyText(room, members, [], 'x'.repeat(99994), choose)).toBeNull()
+    expect(await smartReplyText(room, members, [], 'x'.repeat(99993), choose)).toHaveLength(99998)
+  })
 })

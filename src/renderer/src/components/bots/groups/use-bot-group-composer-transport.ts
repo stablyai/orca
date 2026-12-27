@@ -1,6 +1,7 @@
 // The group composer's structured transport: routes sends and attachment uploads to the room's host
 // using a stable member session id, and falls back to text-only on older paired servers.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { BotGroupSmartSend } from '#shared/bots/groups/bot-group-command-schemas'
 import { smartReplyPlan } from '#shared/bots/groups/bot-group-smart-replies'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -64,7 +65,7 @@ export function useBotGroupComposerTransport(props: {
     settings ? (settings.botFollowUps ?? 'steer') : undefined
   )
   const [pendingPost, setPendingPost] = useState<BotGroupPendingPost | null>(null)
-  const unconfirmed = useRef<{ request: string; id: string } | null>(null)
+  const unconfirmed = useRef<{ draft: string; request: BotGroupSmartSend } | null>(null)
   const activeRef = useRef<PendingUploadControl | null>(null)
   const suppressNextSyntheticErrorRef = useRef(false)
 
@@ -117,7 +118,8 @@ export function useBotGroupComposerTransport(props: {
     sendThreadId: string | undefined,
     messageId: string,
     text: string,
-    images: readonly string[]
+    images: readonly string[],
+    draft: string
   ): Promise<BotGroupMessage | null> => {
     try {
       const post = {
@@ -127,28 +129,35 @@ export function useBotGroupComposerTransport(props: {
         messageId,
         followUps
       }
+      // A committed post may itself change the preview. Retry the exact original IPC payload.
+      const desktop = sendGroup.hostId === 'local' && !isWebClientLocation()
+      const retry =
+        desktop && unconfirmed.current?.draft === draft ? unconfirmed.current.request : null
       const plan =
-        sendGroup.hostId === 'local' && !isWebClientLocation()
-          ? smartReplyPlan(sendGroup, bots, props.messages, text, Date.now())
+        desktop && !retry
+          ? smartReplyPlan(sendGroup, bots, props.messages, text, Date.now(), images.length > 0)
           : null
       let message: BotGroupMessage
-      if (plan) {
-        // A preview is a constraint on the host's choice, never a user-authored mention.
-        const request = {
+      if (retry || plan) {
+        const request = retry ?? {
           ...post,
           text,
-          expectedRecipient: props.previewRecipientId ?? plan.pick?.id,
+          expectedRecipient: props.previewRecipientId ?? plan?.pick?.id,
           ...(images.length > 0 ? { images: [...images] } : {})
         }
-        // A failed invocation may have lost its acknowledgement. Reuse its ID on a manual retry.
-        const identity = JSON.stringify({ ...request, messageId: undefined })
-        if (unconfirmed.current?.request === identity) {
-          request.messageId = unconfirmed.current.id
-        }
-        unconfirmed.current = { request: identity, id: request.messageId }
+        unconfirmed.current = { draft, request }
         const result = await window.api.botGroupJev?.send(request)
-        if (unconfirmed.current?.id === request.messageId) {
+        if (unconfirmed.current?.request === request) {
           unconfirmed.current = null
+        }
+        if (result === 'rosterChanged') {
+          onError(
+            t(
+              'bots.groups.smartRosterChanged',
+              'Review the members and save Smart replies again before using Jev, or mention a bot with @.'
+            )
+          )
+          return null
         }
         if (result === 'unavailable') {
           onError(
@@ -160,7 +169,14 @@ export function useBotGroupComposerTransport(props: {
           return null
         }
         if (!result) {
-          onError(t('bots.groups.smartChoose', 'No clear recipient. Mention a bot with @ to send.'))
+          onError(
+            plan?.attachments || request.images?.length
+              ? t(
+                  'bots.groups.smartAttachmentChoose',
+                  'Smart replies can only send attachments to a bot on this computer. Mention a local bot with @.'
+                )
+              : t('bots.groups.smartChoose', 'No clear recipient. Mention a bot with @ to send.')
+          )
           return null
         }
         message = result
@@ -183,14 +199,18 @@ export function useBotGroupComposerTransport(props: {
   }
 
   /** Posts to the room and shows any refusal itself; the composer's send also mutes its follow-up error. */
-  const post = async (text: string, images: string[] = []): Promise<BotGroupMessage | null> => {
+  const post = async (
+    text: string,
+    images: string[] = [],
+    draft = JSON.stringify([group?.hostId, group?.id, threadId, text, images])
+  ): Promise<BotGroupMessage | null> => {
     if (!group || activeRef.current !== null) {
       return null
     }
     const messageId = createBrowserUuid()
     activeRef.current = { id: messageId, decide: null }
     setPendingPost({ id: messageId, text, images })
-    const message = await postToGroup(group, threadId, messageId, text, images)
+    const message = await postToGroup(group, threadId, messageId, text, images, draft)
     clearPending(messageId)
     return message
   }
@@ -272,8 +292,19 @@ export function useBotGroupComposerTransport(props: {
       suppressNextSyntheticErrorRef.current = false
       const images = attachments.map(({ path }) => path)
       const prepareAttachments = request?.prepareAttachments
-      if (!prepareAttachments) {
-        const ok = (await post(text, images)) !== null
+      // Identify the authored attachments before staging gives them new host paths.
+      const draft = JSON.stringify([
+        group.hostId,
+        group.id,
+        threadId,
+        text,
+        attachments.map(({ id, connectionId, path }) => [id, connectionId, path])
+      ])
+      if (!prepareAttachments || unconfirmed.current?.draft === draft) {
+        const ok = (await post(text, images, draft)) !== null
+        if (ok && prepareAttachments) {
+          request.onSettled?.('recorded')
+        }
         suppressNextSyntheticErrorRef.current = !ok
         return ok
       }
@@ -322,7 +353,8 @@ export function useBotGroupComposerTransport(props: {
             sendThreadId,
             messageId,
             outcome.text,
-            outcome.paths
+            outcome.paths,
+            draft
           )
           if (!message) {
             return abortPending(messageId)
