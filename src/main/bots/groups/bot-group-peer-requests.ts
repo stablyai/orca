@@ -30,6 +30,7 @@ import {
   rootOf
 } from './bot-group-mail-root'
 import { botGroupPeerInstruction } from './bot-group-post-label'
+import { parseOrcaSessionAddress } from '../../../shared/agent-session/identity/orca-session-address'
 
 export { recordGroupWorker } from './bot-group-worker-binding'
 
@@ -155,12 +156,26 @@ export function narrowGroupMailBatch<
 }
 
 /** The asker's words from the mail that woke this turn, without status updates. */
-function peerQuestion(mails: MessageRow[]): string | undefined {
+function peerQuestion(mails: MessageRow[], requesterSessionId: string): string | undefined {
   const parts = [
     ...new Set(
       mails
-        .flatMap((mail) => (mail.type === 'status' ? [] : [mail.subject, mail.body]))
-        .map((part) => part.trim())
+        .filter(
+          (mail) =>
+            mail.type !== 'status' &&
+            parseOrcaSessionAddress(mail.from_handle) === requesterSessionId
+        )
+        .flatMap((mail) => {
+          const subject = mail.subject.trim()
+          const body = mail.body.trim()
+          if (!body) {
+            return subject ? [subject] : []
+          }
+          if (!subject || body.startsWith(subject)) {
+            return [body]
+          }
+          return [subject, body]
+        })
         .filter(Boolean)
     )
   ]
@@ -248,7 +263,7 @@ export function reserveGroupMailTurn(
       )
   const requester = asker ? undefined : botOf(first.sourceSessionId)
   const told = mails.every((mail) => mail.type === 'status')
-  const question = told ? undefined : peerQuestion(mails)
+  const question = told ? undefined : peerQuestion(mails, first.sourceSessionId)
   const answerer = roots
     .map((root, index) => mailAnswererSession(groups, mails[index]!, root))
     .find((sessionId) => sessionId !== null && sessionId !== member.sessionId)
