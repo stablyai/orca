@@ -191,7 +191,7 @@ export function agentLaunchSurfaceFactory(
         `id:${worktreeId}`,
         context.callerScope
       )
-      const created = context.runtime.createTerminal(`id:${worktreeId}`, {
+      const created = context.runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
         ...(holder ? { holder } : {}),
         // An agent launch the caller asked for (CLI, window or paired client) is the user's act.
         wslUserAct: true,
@@ -237,11 +237,14 @@ export function agentLaunchSurfaceFactory(
       )
       if (earlyTab?.closedByUser()) {
         // Close a terminal created after its tab was closed before pasting; command-line prompts may already have reached it.
-        await context.runtime.closeTerminal(terminal.handle).catch(() => {})
+        await context.runtime.parts.tabClose.closeTerminal(terminal.handle).catch(() => {})
         throw new AgentLaunchTabClosedError()
       }
-      if (startupDraft && typeof context.runtime.deliverStartupDraft === 'function') {
-        context.runtime.deliverStartupDraft(terminal.handle, { agent, content: startupDraft })
+      if (startupDraft) {
+        context.runtime.parts.startupPrompts.deliverStartupDraft(terminal.handle, {
+          agent,
+          content: startupDraft
+        })
       }
       return {
         handle: terminal.handle,
@@ -268,8 +271,8 @@ export function agentLaunchSurfaceFactory(
       assertActive?.()
       const launchStarting = freshLaunch || runtime.isTerminalLaunchStarting(handle, agent)
       // A stdin-after-start prompt cannot ride a Windows launch line, so it needs the startup path's Windows proof (#10336).
-      if (launchStarting && typeof runtime.deliverStartupFollowup === 'function') {
-        return runtime.deliverStartupFollowup(
+      if (launchStarting) {
+        return runtime.parts.startupPrompts.deliverStartupFollowup(
           handle,
           { agent, prompt: prompt.text },
           {
@@ -284,7 +287,7 @@ export function agentLaunchSurfaceFactory(
         runtime,
         handle,
         agent,
-        freshLaunch,
+        freshLaunch: false,
         terminalCreation,
         text: prompt.text,
         ...(assertActive ? { assertBeforePromptWrite: assertActive } : {}),

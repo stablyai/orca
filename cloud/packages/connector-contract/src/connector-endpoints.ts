@@ -17,6 +17,8 @@ export const CONNECTOR_PATHS = {
   slackGrants: '/v1/connector/slack/grants',
   // `${bots}/<bot id>/shares/<share id>`: PUT `…/offer` answers a teammate's accept; PUT and DELETE
   // `…/devices/<device id>` install and remove a teammate's phone's share credential (share-messages.ts).
+  // `${bots}/<bot id>/teams`: GET its Teams state in each company; POST `…/teams/setup` starts one;
+  // DELETE `…/teams/<company id>` cancels or disconnects it (teams-messages.ts).
   // `${bots}/<bot id>/slack`: GET its Slack state, DELETE its install. POST `…/slack/apps` creates
   // or resumes its Slack app and answers the link that installs it. GET `…/slack/members?q=` lists
   // the installed app's workspace's full members whose names match, for the bot's Who can ask;
@@ -44,6 +46,9 @@ export const CONNECTOR_PATHS = {
   // `…/guilds/<id>/join`; PUT `…/default-bot` and `…/guilds/<id>/default-bot`; GET
   // `…/guilds/<id>/people?q=`; DELETE `…/guilds/<id>` disconnects.
   discord: '/v1/connector/discord',
+  // Will link a Microsoft work account through `…/connect`, as Slack does, once
+  // CONNECTOR_CONNECT_SOURCES lists it.
+  teams: '/v1/connector/teams',
   // GET lists the account's pending access requests; POST `…/redeem` opens one from its link; POST
   // `…/<request id>/decision` closes one.
   accessRequests: '/v1/connector/access-requests',
@@ -91,7 +96,11 @@ export const CONNECTOR_ERROR_CODES = [
   // Account is not connected to the named server.
   'not_connected',
   // Linked user is not a member of the named workspace or server.
-  'not_a_member'
+  'not_a_member',
+  // Account is not enabled for Teams under the active rollout switch.
+  'teams_not_allowed',
+  // Microsoft could not be reached or returned a transient failure.
+  'teams_unavailable'
 ] as const
 export type ConnectorErrorCode = (typeof CONNECTOR_ERROR_CODES)[number]
 
@@ -99,16 +108,17 @@ export type ConnectorErrorCode = (typeof CONNECTOR_ERROR_CODES)[number]
 export const ConnectorErrorResponseSchema = z.object({ error: z.string().min(1) })
 
 // Sources a person links to their Orca account; a source a newer cloud adds is skipped, not refused.
-export const CONNECTOR_LINK_SOURCES = ['slack', 'github', 'linear', 'discord'] as const
+export const CONNECTOR_LINK_SOURCES = ['slack', 'github', 'linear', 'discord', 'teams'] as const
 export type ConnectorLinkSource = (typeof CONNECTOR_LINK_SOURCES)[number]
 
 export const ConnectorLinkSchema = z.object({
   source: z.enum(CONNECTOR_LINK_SOURCES),
   workspaceId: z.string().min(1),
-  // '' for GitHub and Discord, whose linked people are not scoped to a workspace.
+  // '' for GitHub and Discord, whose linked people are not scoped to a workspace, and for Teams.
   workspaceName: z.string(),
   userId: z.string().min(1),
-  // The GitHub login, or the person's display name in Slack, Linear or Discord.
+  // The GitHub login, or the person's display name in Slack, Linear or Discord. '' for Teams: the
+  // cloud keeps no name of theirs or their company's.
   name: z.string(),
   linkedAt: z.number().int().nonnegative()
 })

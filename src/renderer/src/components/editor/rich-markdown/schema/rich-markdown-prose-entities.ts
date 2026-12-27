@@ -10,25 +10,65 @@ const LITERAL_BY_ENTITY: Record<string, string> = { '&amp;': '&', '&lt;': '<', '
 /** Keep typed `&`, `<` and `>` literal where encoding them cannot change how the Markdown parses. */
 export function preserveLiteralProseEntities(editor: Editor): void {
   const manager = editor.markdown!
-  // Depends on @tiptap/markdown's private per-text-node encoder; recheck on upgrade.
+  // Depends on @tiptap/markdown's private text encoder and mark serializer; recheck on upgrade.
   const encode: (text: string, node: JSONContent, parentNode?: JSONContent) => string =
     manager['encodeTextForMarkdown'].bind(manager)
-  manager['encodeTextForMarkdown'] = (
-    text: string,
-    node: JSONContent,
-    parentNode?: JSONContent
-  ): string => {
+  const encodeProse = (text: string, node: JSONContent, parentNode?: JSONContent): string => {
     const encoded = encode(text, node, parentNode)
     // Unchanged output covers code, whose literal entity text must not be decoded.
-    const prose =
-      encoded === text
-        ? encoded
-        : encoded.replace(REDUNDANT_ENTITY, (entity) => LITERAL_BY_ENTITY[entity])
-    return losesMarkedEdgeSpaces(node, parentNode) ? encodeEdgeSpaces(prose) : prose
+    return encoded === text
+      ? encoded
+      : encoded.replace(REDUNDANT_ENTITY, (entity) => LITERAL_BY_ENTITY[entity])
+  }
+  manager['encodeTextForMarkdown'] = (
+    text: string,
+    node: HeldText,
+    parentNode?: JSONContent
+  ): string => {
+    if (!node.heldEdges || !text.trim()) {
+      return encodeProse(text, node, parentNode)
+    }
+    const [start, end] = node.heldEdges
+    const inner = text.slice(start ? 1 : 0, end ? -1 : undefined)
+    return encodeEdgeSpaces(start) + encodeProse(inner, node, parentNode) + encodeEdgeSpaces(end)
+  }
+  const renderNodes: RenderNodes = manager['renderNodesWithMarkBoundaries'].bind(manager)
+  manager['renderNodesWithMarkBoundaries'] = ((nodes, parentNode, separator, level) =>
+    renderNodes(
+      nodes.map((node) => (losesMarkedEdgeSpaces(node, parentNode) ? holdEdgeSpaces(node) : node)),
+      parentNode,
+      separator,
+      level
+    )) satisfies RenderNodes
+}
+
+type RenderNodes = (
+  nodes: JSONContent[],
+  parentNode?: JSONContent,
+  separator?: string,
+  level?: number
+) => string
+type HeldText = JSONContent & { heldEdges?: [start: string, end: string] }
+
+/** Tiptap moves edge spaces out of marks before it encodes text, so a letter stands in for those to keep. */
+function holdEdgeSpaces(node: JSONContent): HeldText {
+  const text = node.text ?? ''
+  const lead = text.slice(0, text.length - text.trimStart().length)
+  const start = OUTERMOST_WIDE_SPACE.test(lead) ? lead : ''
+  const body = text.slice(start.length)
+  const trimmed = body.trimEnd()
+  // Plain spaces after the last wide one still move out of the mark.
+  const end = OUTERMOST_WIDE_SPACE.exec(body.slice(trimmed.length))?.[0] ?? ''
+  const rest = body.slice(trimmed.length + end.length)
+  return {
+    ...node,
+    text: (start && 'x') + trimmed + (end && 'x') + rest,
+    heldEdges: [start, end]
   }
 }
 
 const WIDE_SPACE = /[^\S\t\n\v\f\r ]/g
+const OUTERMOST_WIDE_SPACE = /^\s*[^\S\t\n\v\f\r ]/
 
 /** Write no-break and other non-ASCII spaces at the edges as references where parsing would trim them. */
 export function encodeEdgeSpaces(markdown: string): string {
@@ -40,7 +80,12 @@ export function encodeEdgeSpaces(markdown: string): string {
 /** Tiptap moves edge spaces out of a mark, and drops the mark from text that is only spaces. */
 function losesMarkedEdgeSpaces(node: JSONContent, parentNode?: JSONContent): boolean {
   const marks = node.marks ?? []
-  if (marks.length === 0 || node.text === node.text?.trim() || hasMark(marks, 'code')) {
+  if (
+    !node.text ||
+    marks.length === 0 ||
+    node.text === node.text.trim() ||
+    hasMark(marks, 'code')
+  ) {
     return false
   }
   // A details summary is this node's only direct text, and its renderer escapes every `&` again.
@@ -68,7 +113,7 @@ const ENTITY_REFERENCE = /&(?:#[0-9]+|#[xX][0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]*);/g
 const UNESCAPABLE_SYNTAX = /^[\t\n\f\r $@:./!+]$/
 const ENTITY_FOR_TIPTAP: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;' }
 
-/** Tiptap decodes only `&amp;`, `&lt;`, `&gt;` and `&quot;`; decode every other reference in prose. */
+/** Tiptap decodes only numeric references, `&amp;`, `&lt;`, `&gt;` and `&quot;`; decode every other one in prose. */
 export function decodeProseEntities(text: string): string {
   return text.replace(ENTITY_REFERENCE, decodeProseReference)
 }
@@ -78,7 +123,8 @@ const decodeProseReference = memoizeStringResult((reference: string): string => 
   const decoded = decodeHtmlTextCharacterReferences(reference)
   // An unknown name can still decode a legacy prefix, such as `&copycat;`, which leaves its `;`.
   if (UNESCAPABLE_SYNTAX.test(decoded) || (decoded.length > 1 && decoded.endsWith(';'))) {
-    return reference
+    // Tiptap decodes numeric references too, so it must see these as text.
+    return `&amp;${reference.slice(1)}`
   }
   return ENTITY_FOR_TIPTAP[decoded] ?? decoded
 }, 512)

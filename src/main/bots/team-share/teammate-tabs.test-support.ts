@@ -298,7 +298,7 @@ export async function rig(
     /** A teammate's close of their chat's tab, at the runtime's close entry (`session.tabs.close`
      *  past its read of the caller's list). */
     closeMine: (sessionId: string, options: { expectedTerminalHandle?: string } = {}) =>
-      opened.runtime.closeMobileSessionTab(worktree, `agent-session:${sessionId}`, {
+      opened.runtime.parts.tabClose.closeMobileSessionTab(worktree, `agent-session:${sessionId}`, {
         person: teammateTabListKey(TEAMMATE),
         reason: 'user',
         clientNavigationId: 'mate-desk',

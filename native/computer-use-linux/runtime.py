@@ -79,7 +79,8 @@ CLIPBOARD_PASTE_SETTLE_SECONDS = 0.15
 ATSPI_METHOD_TIMEOUT_MS = 800
 ATSPI_STARTUP_TIMEOUT_MS = 15_000
 GEOMETRY_BUDGET_SECONDS = 3
-MIN_GEOMETRY_TIMEOUT_MS = 50
+BETTER_MATCH_BUDGET_SECONDS = 1
+MIN_READ_TIMEOUT_MS = 50
 
 
 @dataclass
@@ -117,24 +118,24 @@ def desktop_root():
     return Atspi.get_desktop(0)
 
 
-def children(node):
-    count = int(attempt(node.get_child_count, 0) or 0)
+def children(node, read=attempt):
+    count = int(read(node.get_child_count) or 0)
     for index in range(count):
-        child = attempt(lambda i=index: node.get_child_at_index(i))
+        child = read(lambda i=index: node.get_child_at_index(i))
         if child is not None:
             yield index, child
 
 
-def text_attr(node, getter):
-    return str(attempt(getter, "") or "")
+def text_attr(node, getter, read=attempt):
+    return str(read(getter) or "")
 
 
-def name_of(node):
-    return text_attr(node, node.get_name)
+def name_of(node, read=attempt):
+    return text_attr(node, node.get_name, read)
 
 
-def role_of(node):
-    return text_attr(node, node.get_role_name)
+def role_of(node, read=attempt):
+    return text_attr(node, node.get_role_name, read)
 
 
 def pid_of(node):
@@ -149,13 +150,13 @@ def state_set_contains(state_set, state, default=False):
     return bool(state_set is not None and attempt(lambda: state_set.contains(state), default))
 
 
-class GeometryReader:
-    def __init__(self):
-        self.deadline = time.monotonic() + GEOMETRY_BUDGET_SECONDS
+class BudgetedReader:
+    def __init__(self, seconds):
+        self.deadline = time.monotonic() + seconds
 
     def read(self, fn):
         remaining_ms = int((self.deadline - time.monotonic()) * 1000)
-        if remaining_ms < MIN_GEOMETRY_TIMEOUT_MS:
+        if remaining_ms < MIN_READ_TIMEOUT_MS:
             return None
         Atspi.set_timeout(min(ATSPI_METHOD_TIMEOUT_MS, remaining_ms), -1)
         try:
@@ -250,18 +251,18 @@ def x11_window_name(xdotool, window_id):
     return result.stdout.rstrip("\n") if result.returncode == 0 else None
 
 
-def desktop_apps():
-    for _, app in children(desktop_root()):
-        if name_of(app):
+def desktop_apps(read=attempt):
+    for _, app in children(desktop_root(), read):
+        if name_of(app, read):
             yield app
 
 
-def windows_for(app):
+def windows_for(app, read=attempt):
     result = []
-    for index, child in children(app):
-        role = role_of(child).lower()
+    for index, child in children(app, read):
+        role = role_of(child, read).lower()
         standard_role = role in {"frame", "window", "dialog", "alert"}
-        if standard_role or screen_rect(child) is not None:
+        if standard_role or screen_rect(child, read) is not None:
             result.append((index, child))
     return result
 
@@ -508,29 +509,65 @@ def require_idle_keyboard():
     return None if state is None else state[2]
 
 
-def app_matches(app, query):
+def listed_app(pid):
+    """The app with this pid. An app, which may hang, is asked only when several entries share the pid."""
+    apps = [app for _, app in children(desktop_root()) if pid_of(app) == pid]
+    if len(apps) < 2:
+        return apps[0] if apps else None
+    # Why: a Qt app with the GTK theme is listed twice, first as a GTK app without windows.
+    read = BudgetedReader(BETTER_MATCH_BUDGET_SECONDS).read
+    return next((app for app in apps if windows_for(app, read)), apps[0])
+
+
+def match_app(query):
     needle = str(query or "").strip().lower()
     if not needle:
-        return False
-    if needle.startswith("pid:"):
-        requested_pid = parse_positive_pid(needle[4:])
-        return requested_pid is not None and pid_of(app) == requested_pid
-    if needle.isdigit() and int(needle) > 0 and pid_of(app) == int(needle):
-        return True
-    haystacks = [name_of(app).lower()] + [name_of(window).lower() for _, window in windows_for(app)]
-    return any(value == needle or needle in value for value in haystacks)
+        return None
+    by_pid = needle.startswith("pid:")
+    requested_pid = parse_positive_pid(needle[4:] if by_pid else needle)
+    best, best_rank = None, None
+    read = attempt
+    for app in desktop_apps(lambda fn: read(fn)):
+        if requested_pid is not None and pid_of(app) == requested_pid:
+            return app
+        rank = None if by_pid else match_rank(app, needle, read)
+        if rank is not None and (best_rank is None or rank < best_rank):
+            if best is None:
+                # Why: a hung app further down the list must not hold up a match already found.
+                read = BudgetedReader(BETTER_MATCH_BUDGET_SECONDS).read
+            best, best_rank = app, rank
+        if best_rank == 0 and requested_pid is None:
+            break
+    return best
+
+
+def match_rank(app, needle, read):
+    """How well an app fits a name query: lower is better, None is no match."""
+    name = name_of(app, read).lower()
+    titles = [name_of(window, read).lower() for _, window in windows_for(app, read)]
+    # Why: any window title can mention another app, so an exact name always wins; other names need a window to act on.
+    steps = (
+        name == needle and titles,
+        name == needle,
+        needle in name and titles,
+        needle in titles,
+        any(needle in title for title in titles),
+        needle in name,
+    )
+    return next((rank for rank, fits in enumerate(steps) if fits), None)
 
 
 def parse_positive_pid(value):
     return int(value) if value.isdigit() and int(value) > 0 else None
 
 
-def find_app(query):
-    for app in desktop_apps():
-        if app_matches(app, query):
-            reject_blocked_app(app)
-            return app
-    raise RuntimeError(f'appNotFound("{query}")')
+def find_app(query, shown_pid=None):
+    app = listed_app(shown_pid) if shown_pid else match_app(query)
+    if app is None:
+        # Why: once the shown app is gone, the name could pick another app for this input.
+        raise RuntimeError(f'{"windowStale" if shown_pid else "appNotFound"}("{query}")')
+    reject_blocked_app(app)
+    return app
 
 
 def reject_blocked_app(app):
@@ -1472,8 +1509,9 @@ def window_json(app, index, window):
     }
 
 
-def make_snapshot(query, screenshot_request, window_id=None, window_index=None, restore=False, root=None):
-    app = find_app(query)
+def make_snapshot(query, screenshot_request, window_id=None, window_index=None, restore=False, root=None,
+                  shown_pid=None):
+    app = find_app(query, shown_pid)
     window_index, window = choose_window(app, window_id, window_index)
     if restore:
         restore_window(app, window)
@@ -1501,7 +1539,7 @@ def make_snapshot(query, screenshot_request, window_id=None, window_index=None, 
     if screenshot_request is not None and bounds is None and placement.window_coords:
         screenshot = screenshot_failure("GTK 4 screenshot skipped: Orca can't tell where this window sits on screen; "
                                         "use --no-screenshot and trust the tree")
-    geometry = GeometryReader()
+    geometry = BudgetedReader(GEOMETRY_BUDGET_SECONDS)
     for item in records:
         node = geometry_nodes[id(item)]
         rect = placement.frame(node, geometry.read)
@@ -2617,10 +2655,11 @@ def run_operation(operation):
                 operation.get("windowIndex"),
                 bool(operation.get("restoreWindow")),
                 operation.get("root"),
+                operation.get("shownPid"),
             ),
         }
 
-    app = find_app(operation.get("app", ""))
+    app = find_app(operation.get("app", ""), operation.get("shownPid"))
     _, window = choose_window(app, operation.get("windowId"), operation.get("windowIndex"))
     was_active = (has_state(window, Atspi.StateType.ACTIVE), any_window_active(app))
     saved = operation.get("element")
@@ -2736,12 +2775,13 @@ def run_operation(operation):
             screenshot_request,
             operation.get("windowId"),
             operation.get("windowIndex"),
+            shown_pid=operation.get("shownPid"),
         )
     except Exception:
         if operation.get("windowId") is None and operation.get("windowIndex") is None:
             raise
         action.setdefault("verification", {"state": "unverified", "reason": "window_changed"})
-        snapshot = make_snapshot(operation.get("app", ""), screenshot_request, None, None)
+        snapshot = make_snapshot(operation.get("app", ""), screenshot_request, shown_pid=operation.get("shownPid"))
 
     # Why measured: synthetic input needs the window in front, and an app can activate itself after an AT-SPI action.
     took_foreground = ((not was_active[0] and has_state(window, Atspi.StateType.ACTIVE))
