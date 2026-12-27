@@ -21,7 +21,11 @@ import {
   removeEmptyJsonObjectProperty,
   removeJsonProperties
 } from '../agent-configs/json-property-removal'
-import { mcpHostServerNameOfEntry, type McpAgentFileEntry } from './mcp-agent-file-entry'
+import {
+  mcpAgentFileEntryServerId,
+  mcpHostServerNameOfEntry,
+  type McpAgentFileEntry
+} from './mcp-agent-file-entry'
 
 export type McpAgentFileFormat = 'toml' | 'json'
 
@@ -172,6 +176,36 @@ export function withoutOrcaEntries(
     )
     .map(([name]) => name)
   const next = removeJsonProperties(text, [key], ours)
+  return addedTable ? removeEmptyJsonObjectProperty(next, [key]) : next
+}
+
+/** `text` without this Orca's JSON entries, edited or not, for servers the agent no longer gets. */
+export function withoutRetiredOrcaEntries(
+  edit: McpAgentFileEdit,
+  text: string,
+  wanted: ReadonlyMap<string, McpAgentFileEntry>,
+  addedTable: boolean,
+  userDataPath: string
+): string {
+  if (edit.format === 'toml') {
+    return text
+  }
+  const key = SERVERS_KEY[edit.agent]
+  const servers = valueAtKeyPath(parseAgentMcpConfigText(text, 'json'), [key])
+  if (typeof servers !== 'object' || servers === null || Array.isArray(servers)) {
+    return text
+  }
+  const wantedIds = new Set([...wanted.values()].map(({ args }) => mcpAgentFileEntryServerId(args)))
+  const retired = Object.entries(servers)
+    .filter(([name, raw]) => {
+      const server = ownBridge(edit, name, raw, userDataPath)
+      return server !== null && !wantedIds.has(mcpAgentFileEntryServerId(server.args))
+    })
+    .map(([name]) => name)
+  if (retired.length === 0) {
+    return text
+  }
+  const next = removeJsonProperties(text, [key], retired)
   return addedTable ? removeEmptyJsonObjectProperty(next, [key]) : next
 }
 

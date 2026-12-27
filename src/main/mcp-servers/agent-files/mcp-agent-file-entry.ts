@@ -26,6 +26,10 @@ export function mcpAgentFileEntry(
     : { command: instance.launcher, args, env }
 }
 
+/** The id of the host server an entry's bridge command connects to. */
+export const mcpAgentFileEntryServerId = (args: readonly string[]): string | undefined =>
+  args[args.indexOf('connect') + 1]
+
 /**
  * The entry's name: the server's, then this Orca's data folder by name and a short hash of its full
  * path (`linear-orca-3f2a1c`), so two Orcas on one machine never claim one name, even two profiles

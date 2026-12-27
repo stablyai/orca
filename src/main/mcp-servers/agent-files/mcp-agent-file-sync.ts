@@ -49,6 +49,7 @@ import {
   otherOrcasServerNames,
   withOrcaEntries,
   withoutOrcaEntries,
+  withoutRetiredOrcaEntries,
   type McpAgentFileEdit
 } from './mcp-agent-file-text'
 
@@ -218,7 +219,7 @@ async function syncFileOnce(
     [...entries].map(([name, entry]) => [name, mcpAgentFileValue(edit.agent, entry)] as const)
   // Untouched since Orca's last write, the file goes back to exactly what it was; edited since,
   // only Orca's own entries come out and the user's edits stay.
-  const before =
+  const unowned =
     record && base === record.written
       ? record.before
       : base === null
@@ -231,6 +232,17 @@ async function syncFileOnce(
             record?.addedTable ?? false,
             record ? undefined : deps.userDataPath
           )
+  // An edited entry stays only while the agent still gets its server.
+  const before =
+    unowned === null
+      ? null
+      : withoutRetiredOrcaEntries(
+          edit,
+          unowned,
+          wanted,
+          record?.addedTable ?? false,
+          deps.userDataPath
+        )
   const created = base === null || (record?.created ?? false)
   const taken = before === null ? new Set<string>() : mcpAgentFileServerNames(edit, before)
   // A name the user (or another Orca) already uses stays theirs, and so does a server name the user
