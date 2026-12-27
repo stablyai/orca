@@ -9,7 +9,11 @@ import { observeWorker } from './worker-presence-report'
 import { START_BLOCKED_FENCE } from './awaiting-worker-start-report'
 import { WORKER_AGENT_STARTING_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from '../../db/worker-dispatch/restart-cut-worker-start'
-import { SUBMIT_WITHHELD_STAGE, type UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
+import {
+  RESTART_CUT_BEFORE_BRIEF_STAGES,
+  SUBMIT_WITHHELD_STAGE,
+  type UnconfirmedStartEvidence
+} from './unconfirmed-start-evidence'
 import { confirmUnknownWorkerStart } from './worker-working-observation'
 import {
   workerTurnStopDispatchId,
@@ -43,7 +47,7 @@ export type UnconfirmedWorkerStart =
       /** How the brief went in and what followed; see describeUnconfirmedStartEvidence. */
       evidence?: UnconfirmedStartEvidence
     }
-  | { surface: 'chat' }
+  | { surface: 'chat'; evidence?: UnconfirmedStartEvidence }
 
 /** A start Orca could not see begin is told to its coordinator once; a turn seen later supersedes it. */
 export function observeUnconfirmedWorkerStart(
@@ -58,17 +62,19 @@ export function observeUnconfirmedWorkerStart(
   const from =
     chat && isOrcaSessionId(chat)
       ? formatOrcaSessionAddress(canonicalOrcaSessionId(chat))
-      : dispatch?.assignee_handle
-  // An older binary could have handed over a chat brief without recording dispatch_input.
-  const attachedChat =
-    start.surface === 'chat' &&
-    (worker?.stage === 'authority_attached' || worker?.stage === RETAINED_CHAT_BEFORE_BRIEF_STAGE)
+      : (dispatch?.assignee_handle ?? worker?.agent_terminal_handle)
+  const retainedChat =
+    start.surface === 'chat' && worker?.stage === RETAINED_CHAT_BEFORE_BRIEF_STAGE
   if (
     !dispatch ||
     !from ||
     (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
     worker?.state !== 'start_unknown' ||
-    !(attachedChat || BRIEF_HANDED_OVER_STAGES.has(worker.stage)) ||
+    !(
+      retainedChat ||
+      BRIEF_HANDED_OVER_STAGES.has(worker.stage) ||
+      RESTART_CUT_BEFORE_BRIEF_STAGES.has(worker.stage)
+    ) ||
     db.federatedDispatches.getFederatedDispatch(dispatchId)
   ) {
     return
@@ -95,7 +101,7 @@ export function observeUnconfirmedWorkerStart(
         reason: 'start-unconfirmed',
         startSurface: start.surface,
         lastOutput: start.surface === 'terminal' ? start.screen : undefined,
-        ...(start.surface === 'terminal' && start.evidence ? { startEvidence: start.evidence } : {})
+        ...(start.evidence ? { startEvidence: start.evidence } : {})
       }
     },
     deps

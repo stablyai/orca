@@ -31,6 +31,8 @@ export type UnconfirmedStartEvidence = {
   lines: string[]
   /** Orca left the brief unsent because a dialog was on screen; Enter would answer the dialog. */
   withheld?: true
+  /** A restart cut the start before Orca recorded handing the brief over. */
+  cutBeforeBrief?: true
   /** It was the continue prompt a restart resume typed, not the start's brief. */
   continuePrompt?: true
   /** It was a typed notice of new mail to a worker already on its task. */
@@ -57,6 +59,22 @@ export const WITHHELD_AFTER_RESTART_EVIDENCE: UnconfirmedStartEvidence = {
     'Orca typed the brief but did not press Enter: a dialog showed on its screen, or someone typed into its terminal.'
   ],
   withheld: true
+}
+
+/** Stages a start holds from its agent's terminal or chat opening until its brief is handed over. Only a
+ *  restart leaves a start unknown here, and its agent would idle without the task. */
+export const RESTART_CUT_BEFORE_BRIEF_STAGES: ReadonlySet<string> = new Set([
+  'worktree_creating',
+  'worktree_created',
+  'terminal_readying',
+  'setup_settled',
+  'authority_attached'
+])
+
+/** The brief may still have arrived: a launch can carry it, and older binaries typed it unrecorded. */
+export const CUT_BEFORE_BRIEF_EVIDENCE: UnconfirmedStartEvidence = {
+  lines: [],
+  cutBeforeBrief: true
 }
 
 /** What tells a lost Enter, a dialog that took it, and a turn Orca missed apart. */

@@ -9,12 +9,15 @@ import {
   type UnconfirmedWorkerStart
 } from './unconfirmed-worker-start'
 import {
+  CUT_BEFORE_BRIEF_EVIDENCE,
   describeUnconfirmedStartEvidence,
   describeWithheldContinue,
+  RESTART_CUT_BEFORE_BRIEF_STAGES,
   SUBMIT_WITHHELD_STAGE,
   WITHHELD_AFTER_RESTART_EVIDENCE,
   type UnconfirmedStartDelivery
 } from './unconfirmed-start-evidence'
+import { failedWorkerStartHasOutput } from './failed-worker-start-report'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { isTerminalHandle } from '../../../../../shared/terminal/terminal-handle-prefix'
 import type { RuntimeTerminalRead } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -50,12 +53,20 @@ export class UnconfirmedWorkerStartReporter {
     }
     const dispatch = db.dispatches.getDispatchContextById(dispatchId)
     // A chat's Dispatch names its session; only a terminal worker has a screen to read.
-    const handle = dispatch?.assignee_orca_session_id ? null : dispatch?.assignee_handle
+    const handle = dispatch?.assignee_orca_session_id
+      ? null
+      : (dispatch?.assignee_handle ?? worker.agent_terminal_handle)
+    const cut = RESTART_CUT_BEFORE_BRIEF_STAGES.has(worker.stage)
+      ? { evidence: CUT_BEFORE_BRIEF_EVIDENCE }
+      : {}
     const start: UnconfirmedWorkerStart =
       handle && isTerminalHandle(handle) && !isStructuredWorkerHandle(handle)
         ? {
             surface: 'terminal',
-            screen: await this.readScreen(handle),
+            // A reused terminal this start never took shows its user's own work.
+            screen: failedWorkerStartHasOutput(db, worker, dispatch)
+              ? await this.readScreen(handle)
+              : undefined,
             ...(delivery
               ? {
                   evidence: describeUnconfirmedStartEvidence(
@@ -65,9 +76,9 @@ export class UnconfirmedWorkerStartReporter {
                 }
               : worker.stage === SUBMIT_WITHHELD_STAGE
                 ? { evidence: WITHHELD_AFTER_RESTART_EVIDENCE }
-                : {})
+                : cut)
           }
-        : { surface: 'chat' }
+        : { surface: 'chat', ...cut }
     observeUnconfirmedWorkerStart(db, dispatchId, start, this.host.reportDeps)
   }
 
