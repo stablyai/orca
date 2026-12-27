@@ -28,7 +28,8 @@ if ($ExecutionContext.SessionState.LanguageMode -eq "FullLanguage" -and
 ${getPowerShellOmpShellWrapper()}
 ${getPowerShellAgentWrappers()}
 
-    $s = $Global:__OrcaOsc133State = @{
+    & {
+    $__os = $Global:__OrcaOsc133State = @{
         OriginalPrompt = $function:prompt
         OriginalReadLine = $function:PSConsoleHostReadLine
         HasSeenPrompt = $false
@@ -39,58 +40,57 @@ ${getPowerShellAgentWrappers()}
 
     function Global:prompt {
         # Capture FIRST; any other expression can clobber PowerShell's success bit.
-        $e = [int](!$global:?)
+        $__oe = [int](!$global:?)
         Set-StrictMode -Off
-        $o = $Global:__OrcaOsc133State
-        $r = ""
+        $__oo = $Global:__OrcaOsc133State
+        $__or = ""
 
         if ($PWD.Provider.Name -eq 'FileSystem') {
-            $p = $PWD.ProviderPath
+            $__op = $PWD.ProviderPath
             if ([IO.Path]::DirectorySeparatorChar -eq [char]92) {
-                $p = $p.Replace([char]92, [char]47)
-                $p = $p -replace '^//[?.]/UNC/', '//' -replace '^//[?.]/(?=[A-Za-z]:/)', ''
+                $__op = $__op.Replace([char]92, [char]47)
+                $__op = $__op -replace '^//[?.]/UNC/', '//' -replace '^//[?.]/(?=[A-Za-z]:/)', ''
             }
-            if ($p -match '^[A-Za-z]:/') { $p = '/' + $p }
-            $p = ($p.Split('/') | ForEach-Object { [Uri]::EscapeDataString($_) }) -join '/'
-            $r += "$($o.Esc)]7;file://localhost$p$($o.Bel)"
+            if ($__op -match '^[A-Za-z]:/') { $__op = '/' + $__op }
+            $__op = ($__op.Split('/') | ForEach-Object { [Uri]::EscapeDataString($_) }) -join '/'
+            $__or += "$($__oo.Esc)]7;file://localhost$__op$($__oo.Bel)"
         }
 
         # Emit D from prompt, not readline state. Some profile setups bypass
         # PSConsoleHostReadLine; the consumer only needs completion.
-        if ($o.HasSeenPrompt) {
-            $r += "$($o.Esc)]133;D;$e$($o.Bel)"
+        if ($__oo.HasSeenPrompt) {
+            $__or += "$($__oo.Esc)]133;D;$__oe$($__oo.Bel)"
         }
-        $o.HasSeenPrompt = $true
+        $__oo.HasSeenPrompt = $true
 
-        $r += "$($o.Esc)]133;A$($o.Bel)"
+        $__or += "$($__oo.Esc)]133;A$($__oo.Bel)"
         # Preserve the previous success/failure value for prompts that inspect it.
-        if ($e -ne 0) { Write-Error "failure" -ea ignore }
-        $r += $o.OriginalPrompt.Invoke()
-        $r += "$($o.Esc)]133;B$($o.Bel)"
-        $r
+        if ($__oe -ne 0) { Write-Error "failure" -ea ignore }
+        $__or += $__oo.OriginalPrompt.Invoke()
+        $__or += "$($__oo.Esc)]133;B$($__oo.Bel)"
+        $__or
     }
 
     # Local ConPTY delivers real Alt+Left/Right (#29177) and maps Shift+Enter's ESC+CR to Alt+Enter; mirror missing chords.
-    if ($s.HasPSReadLine) {
-        & {
-            $bound = Get-PSReadLineKeyHandler -Bound -ea 0
-            foreach ($pair in ('Alt+LeftArrow', 'Alt+b'), ('Alt+RightArrow', 'Alt+f'), ('Alt+Enter', 'Shift+Enter')) {
-                $source = $bound | Where-Object Key -ceq $pair[1] | Select-Object -First 1
-                if ($source -and -not ($bound | Where-Object Key -eq $pair[0])) {
-                    try { Set-PSReadLineKeyHandler -Chord $pair[0] -Function $source.Function } catch {}
-                }
+    if ($__os.HasPSReadLine) {
+        $bound = Get-PSReadLineKeyHandler -Bound -ea 0
+        foreach ($pair in ('Alt+LeftArrow', 'Alt+b'), ('Alt+RightArrow', 'Alt+f'), ('Alt+Enter', 'Shift+Enter')) {
+            $source = $bound | Where-Object Key -ceq $pair[1] | Select-Object -First 1
+            if ($source -and -not ($bound | Where-Object Key -eq $pair[0])) {
+                try { Set-PSReadLineKeyHandler -Chord $pair[0] -Function $source.Function } catch {}
             }
         }
     }
 
-    if ($s.HasPSReadLine -and $null -ne $s.OriginalReadLine) {
+    if ($__os.HasPSReadLine -and $null -ne $__os.OriginalReadLine) {
         function Global:PSConsoleHostReadLine {
             # Invoke FIRST; an assignment before it resets the $? that PSReadLine reports to predictors.
-            $c = $Global:__OrcaOsc133State.OriginalReadLine.Invoke()
-            $o = $Global:__OrcaOsc133State
-            [Console]::Write("$($o.Esc)]133;C$($o.Bel)")
-            return $c
+            $__oc = $Global:__OrcaOsc133State.OriginalReadLine.Invoke()
+            $__oo = $Global:__OrcaOsc133State
+            [Console]::Write("$($__oo.Esc)]133;C$($__oo.Bel)")
+            return $__oc
         }
+    }
     }
 }
 `
