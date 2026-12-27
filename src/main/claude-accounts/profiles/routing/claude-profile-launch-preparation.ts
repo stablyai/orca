@@ -138,15 +138,12 @@ export class ClaudeProfileSetup {
   /** Reuse in-flight setup per account. */
   setUp(
     profile: ClaudeProfileDescriptor,
-    resumeHooksOnly = false,
-    afterActiveSetup = false
+    resumeHooksOnly = false
   ): Promise<ClaudeProfileSetupReport> {
     const jobs = resumeHooksOnly ? this.releases : this.setups
     const running = jobs.get(profile.accountId)
     if (running) {
-      return afterActiveSetup
-        ? running.catch(() => {}).then(() => this.setUp(profile, resumeHooksOnly))
-        : running
+      return running
     }
     const run = this.runSetup(profile, resumeHooksOnly).finally(() => {
       jobs.delete(profile.accountId)

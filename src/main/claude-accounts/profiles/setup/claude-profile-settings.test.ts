@@ -32,6 +32,7 @@ vi.mock('../claude-profile-paths', async (original) => {
   }
 })
 import { syncClaudeProfileSettings } from './claude-profile-settings'
+import { watchClaudeProfileSettings } from './claude-profile-settings-watch'
 
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
@@ -70,49 +71,6 @@ it('keeps an account edit saved between the sync’s read and its write', async 
     effort: 'high',
     theme: 'dark'
   })
-})
-
-it('keeps the profile settings while the default file is temporarily absent', async () => {
-  const caseDir = mkdtempSync(join(tmpdir(), 'claude-profile-settings-absent-'))
-  const source = join(caseDir, 'default-settings.json')
-  const target = join(caseDir, 'account-settings.json')
-  const record = join(caseDir, 'settings-sync.json')
-  const write = (file: string, value: unknown): void => writeFileSync(file, JSON.stringify(value))
-  try {
-    write(source, { permissions: { deny: ['Read(.env)'] }, theme: 'dark' })
-    expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
-    const synced = readFileSync(target, 'utf8')
-
-    rmSync(source)
-
-    expect(await syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
-    expect(readFileSync(target, 'utf8')).toBe(synced)
-  } finally {
-    rmSync(caseDir, { recursive: true, force: true })
-  }
-})
-
-it('keeps account-local settings when the default file first appears', async () => {
-  const caseDir = mkdtempSync(join(tmpdir(), 'claude-profile-settings-initial-absence-'))
-  const source = join(caseDir, 'default-settings.json')
-  const target = join(caseDir, 'account-settings.json')
-  const record = join(caseDir, 'settings-sync.json')
-  try {
-    expect(await syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
-    expect(readFileSync(record, 'utf8')).toBe('{}\n')
-
-    writeFileSync(target, JSON.stringify({ model: 'sonnet' }))
-    writeFileSync(source, JSON.stringify({ permissions: { deny: ['Read(.env)'] }, theme: 'dark' }))
-
-    expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
-    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
-      model: 'sonnet',
-      permissions: { deny: ['Read(.env)'] },
-      theme: 'dark'
-    })
-  } finally {
-    rmSync(caseDir, { recursive: true, force: true })
-  }
 })
 
 it('skips sign-in keys when copying defaults and keeps the account’s own sign-in values', async () => {
@@ -263,4 +221,89 @@ it('syncs preferences while preserving malformed profile servers', async () => {
     ...preferences,
     mcpServers: { tool, broken: null }
   })
+})
+
+it('refreshes stale deny rules in existing host profiles only', async () => {
+  const dataRoot = join(dir, 'data')
+  const systemHome = join(dir, 'system')
+  const hostHome = join(dataRoot, 'claude-profiles', 'host-account', 'home')
+  const wslHome = join(dataRoot, 'claude-profiles', 'wsl-account', 'home')
+  const orphanHome = join(dataRoot, 'claude-profiles', 'orphan-account', 'home')
+  for (const home of [systemHome, hostHome, wslHome, orphanHome]) {
+    mkdirSync(home, { recursive: true })
+  }
+  const source = join(systemHome, 'settings.json')
+  const target = join(hostHome, 'settings.json')
+  writeFileSync(source, JSON.stringify({ permissions: { deny: [] }, theme: 'dark' }))
+  writeFileSync(target, JSON.stringify({ model: 'opus' }))
+  writeFileSync(join(wslHome, 'settings.json'), JSON.stringify({ model: 'wsl-model' }))
+  writeFileSync(join(orphanHome, 'settings.json'), JSON.stringify({ model: 'orphan-model' }))
+  const ready = Promise.withResolvers<void>()
+  const watch = watchClaudeProfileSettings({
+    ready: ready.promise,
+    source: () => source,
+    accountHomes: () => [hostHome, wslHome, orphanHome],
+    getManagedAccounts: () => [
+      { id: 'host-account' },
+      { id: 'wsl-account', managedAuthRuntime: 'wsl' }
+    ]
+  })
+  try {
+    await watch.refresh()
+    writeFileSync(
+      target,
+      JSON.stringify({ model: 'sonnet', permissions: { deny: [] }, theme: 'dark' })
+    )
+    writeFileSync(source, JSON.stringify({ permissions: { deny: ['Read(.env)'] }, theme: 'dark' }))
+
+    await watch.refresh()
+
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+      model: 'sonnet',
+      permissions: { deny: ['Read(.env)'] },
+      theme: 'dark'
+    })
+    expect(JSON.parse(readFileSync(join(wslHome, 'settings.json'), 'utf8'))).toEqual({
+      model: 'wsl-model'
+    })
+    expect(JSON.parse(readFileSync(join(orphanHome, 'settings.json'), 'utf8'))).toEqual({
+      model: 'orphan-model'
+    })
+  } finally {
+    watch.dispose()
+    ready.resolve()
+  }
+})
+
+it('clears synced keys when the default settings file is deleted', async () => {
+  const dataRoot = join(dir, 'data')
+  const systemHome = join(dir, 'system')
+  const hostHome = join(dataRoot, 'claude-profiles', 'host-account', 'home')
+  mkdirSync(systemHome, { recursive: true })
+  mkdirSync(hostHome, { recursive: true })
+  const source = join(systemHome, 'settings.json')
+  const target = join(hostHome, 'settings.json')
+  writeFileSync(source, JSON.stringify({ permissions: { deny: ['Read(.env)'] }, theme: 'dark' }))
+  const ready = Promise.withResolvers<void>()
+  const watch = watchClaudeProfileSettings({
+    ready: ready.promise,
+    source: () => source,
+    accountHomes: () => [hostHome],
+    getManagedAccounts: () => [{ id: 'host-account' }]
+  })
+  try {
+    await watch.refresh()
+    writeFileSync(
+      target,
+      JSON.stringify({ model: 'sonnet', permissions: { deny: ['Read(.env)'] }, theme: 'dark' })
+    )
+
+    rmSync(source)
+    await watch.refresh()
+
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ model: 'sonnet' })
+  } finally {
+    watch.dispose()
+    ready.resolve()
+  }
 })

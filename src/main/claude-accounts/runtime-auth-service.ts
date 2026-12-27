@@ -20,8 +20,10 @@ import {
   installClaudeWslProfileRouter
 } from './profiles/routing/claude-profile-installed-router'
 import { ClaudeObservedConfigDirs } from './profiles/routing/claude-observed-config-dirs'
-import { ClaudeProfileSettingsRefresher } from './profiles/setup/claude-profile-settings-refresh'
-import { watchClaudeProfileSettings } from './profiles/setup/claude-profile-settings-watch'
+import {
+  watchClaudeProfileSettings,
+  type ClaudeProfileSettingsWatch
+} from './profiles/setup/claude-profile-settings-watch'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-types'
 
@@ -34,9 +36,8 @@ const CLAUDE_ACCOUNT_WRITE = 'claude-account'
 export class ClaudeRuntimeAuthService {
   readonly router: ClaudeProfileRouter
   private readonly wslRouter?: ClaudeWslProfileRouter
-  private readonly stopSettingsWatch: () => void
   private readonly dataRoot = getAppEnvironment().getPath('userData')
-  private readonly profileSettings: ClaudeProfileSettingsRefresher
+  private readonly profileSettingsWatch: ClaudeProfileSettingsWatch
   private mutationQueue: Promise<unknown> = Promise.resolve()
 
   constructor(
@@ -48,16 +49,11 @@ export class ClaudeRuntimeAuthService {
       ...args,
       saveAccounts: (accounts) => store.updateSettings({ claudeManagedAccounts: accounts })
     })
-    this.profileSettings = new ClaudeProfileSettingsRefresher(
-      this.dataRoot,
-      () => store.getSettings().claudeManagedAccounts,
-      this.router
-    )
-    this.stopSettingsWatch = watchClaudeProfileSettings({
+    this.profileSettingsWatch = watchClaudeProfileSettings({
       ready: this.router.envReady,
       source: () => join(this.router.systemDefaultHome(), 'settings.json'),
-      refresh: () => this.profileSettings.refresh(),
-      retry: () => this.profileSettings.retry()
+      accountHomes: () => this.router.accountHomes(),
+      getManagedAccounts: () => store.getSettings().claudeManagedAccounts
     })
     installClaudeProfileRouter(this.router)
     installClaudeObservedConfigDirs(
@@ -73,7 +69,7 @@ export class ClaudeRuntimeAuthService {
   }
 
   dispose(): void {
-    this.stopSettingsWatch()
+    this.profileSettingsWatch.dispose()
   }
 
   prepareForClaudeLaunch(
@@ -197,7 +193,7 @@ export class ClaudeRuntimeAuthService {
   ): Promise<void> {
     const wsl = this.wslRouteFor(target)
     if (!wsl) {
-      await this.profileSettings.removeAccount(accountId, () =>
+      await this.profileSettingsWatch.removeAccount(accountId, () =>
         this.router.removeAccount(accountId)
       )
       return
