@@ -50,7 +50,7 @@ import { structuredAgentSessionHostSupport } from '../session/native-chat/agent-
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileNativeChatSendErrorBanner } from '../session/native-chat/status/MobileNativeChatSendErrorBanner'
 import { useMobileBotGroupDraft } from './use-mobile-bot-group-draft'
-import { useMobileBotGroupSend } from './use-mobile-bot-group-send'
+import { useMobileBotGroupRoomError, useMobileBotGroupSend } from './use-mobile-bot-group-send'
 import { MobileNativeChatInputLockStatus } from '../session/native-chat/composer/field/MobileNativeChatInputLockStatus'
 import type { MobileNativeChatHostOutage } from '../session/native-chat/status/mobile-native-chat-host-outage'
 import {
@@ -109,7 +109,8 @@ export function MobileBotGroupRoom({
   const roomId = threads.threadId ?? groupId
   const composerDraft = useMobileBotGroupDraft(hostId, groupId, roomId, executionHost)
   const { text: draft, edit: setDraft } = composerDraft
-  const [error, setError] = useState<string | null>(null)
+  const roomError = useMobileBotGroupRoomError()
+  const { setError } = roomError
   const [menu, setMenu] = useState<'actions' | 'members' | 'replies' | 'delete' | null>(null)
   const { startThread, startingThread } = useStartBotGroupThread(
     client,
@@ -165,7 +166,8 @@ export function MobileBotGroupRoom({
     photos,
     messages: data?.messages,
     apply,
-    setError
+    setError: roomError.setPostError,
+    clearError: roomError.clearPostError
   })
   const dictation = useMobileBotGroupDictation({
     client,
@@ -286,7 +288,10 @@ export function MobileBotGroupRoom({
           waitingText=""
           hostOutage={outage}
         />
-        <MobileNativeChatSendErrorBanner message={error} onDismiss={() => setError(null)} />
+        <MobileNativeChatSendErrorBanner
+          message={roomError.message}
+          onDismiss={() => setError(null)}
+        />
         <MobileNativeChatHoldSendContext
           value={tools.holdSend(composerDraft, photos.images.length > 0)}
         >
