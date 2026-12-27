@@ -15,6 +15,8 @@ import {
   type GoogleSetupBlocker
 } from '../../shared/google/google-setup-blocker'
 import type { CommandHandler } from '../dispatch/dispatch'
+import { GOOGLE_GMAIL_READONLY_CAPABILITY } from '#shared/google/google-connect-types'
+import { assertHostCapability } from '../accounts/host-sign-in-driver'
 import {
   getOptionalStringFlag,
   getPresentStringFlag,
@@ -174,14 +176,20 @@ export const BOT_GOOGLE_SETUP_HANDLERS: Record<string, CommandHandler> = {
     }
     return write({ action: 'set', ...fields })(context)
   },
-  'bot google-setup answer': (context) => {
+  'bot google-setup answer': async (context) => {
     const values = list(getRequiredStringFlag(context.flags, 'values'))
     if (!values) {
       throw new RuntimeClientError('invalid_argument', '--values needs at least one value.')
     }
-    return write({ action: 'answer', card: getRequiredStringFlag(context.flags, 'card'), values })(
-      context
-    )
+    const card = getRequiredStringFlag(context.flags, 'card')
+    if (card === 'services' && values.includes('gmail-readonly')) {
+      await assertHostCapability(
+        context,
+        GOOGLE_GMAIL_READONLY_CAPABILITY,
+        'Update Orca on the host to use read-only Gmail.'
+      )
+    }
+    return write({ action: 'answer', card, values })(context)
   },
   'bot google-setup done': write({ action: 'done' }),
   'bot google-setup fail': (context) =>

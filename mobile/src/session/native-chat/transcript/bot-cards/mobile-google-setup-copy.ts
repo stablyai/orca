@@ -34,6 +34,8 @@ export function googleChoiceLabel(t: Translate, choice: GoogleServiceChoice): st
   switch (choice) {
     case 'gmail':
       return t('chat.botCards.google.choice.gmail', 'Gmail')
+    case 'gmail-readonly':
+      return t('chat.botCards.google.choice.gmailReadOnly', 'Gmail (read only)')
     case 'calendar':
       return t('chat.botCards.google.choice.calendar', 'Calendar')
     case 'files':

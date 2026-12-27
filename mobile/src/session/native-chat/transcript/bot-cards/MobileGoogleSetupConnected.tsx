@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { GoogleServiceChoice } from '../../../../../../src/shared/google/google-scopes'
+import { GOOGLE_GMAIL_READONLY_CAPABILITY } from '../../../../../../src/shared/google/google-connect-types'
 import { googleReadyChoices } from '../../../../../../src/shared/google/google-setup-card-view'
+import { googleSetupAccount } from '../../../../../../src/shared/google/google-setup-blocker'
 import { BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../../../src/shared/bot-runtime-capabilities'
 import { useBotPanelOpener } from '../../../../bots/items/bot-item-open'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
@@ -14,23 +16,31 @@ import { GOOGLE_LINE_MARK, type MobileGoogleSetupScope } from './MobileGoogleSet
 
 /** Opens this phone's Google sign-in for the setup, as Reconnect does in the bot's settings; null where
  *  the host signs in only on the computer. */
-export function useMobileGoogleSetupSignIn({
-  botId,
-  run
-}: MobileGoogleSetupScope): (() => void) | null {
+export function useMobileGoogleSetupSignIn({ botId, run }: MobileGoogleSetupScope): {
+  signIn: (() => void) | null
+  readOnlyAvailable: boolean
+} {
   const opener = useBotPanelOpener(botId)
   const takesPhone = useRouteCapability(BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY)
-  if (!opener || !takesPhone) {
-    return null
+  const readOnlyAvailable = useRouteCapability(GOOGLE_GMAIL_READONLY_CAPABILITY)
+  // A legacy host can leave an empty list after dropping read-only Gmail.
+  const services: GoogleServiceChoice[] = run.services ?? ['gmail']
+  if (
+    !opener ||
+    !takesPhone ||
+    !services.length ||
+    (!readOnlyAvailable && services.includes('gmail-readonly'))
+  ) {
+    return { signIn: null, readOnlyAvailable }
   }
-  return () =>
+  const signIn = () =>
     opener.open({
       settings: {
         kind: 'google-sign-in',
         // Setup just made this computer's app, so even a saved account signs in through it.
         ask: {
           ...(run.account ? { account: run.account } : {}),
-          services: run.services?.length ? run.services : ['gmail'],
+          services,
           currentApp: true
         },
         from: { kind: 'list' },
@@ -39,6 +49,7 @@ export function useMobileGoogleSetupSignIn({
         ...(run.kind === 'work' ? {} : { newApp: true })
       }
     })
+  return { signIn, readOnlyAvailable }
 }
 
 /** What the bot can now use, by the host's reading of the account; the chosen services until it reads. */
@@ -52,9 +63,11 @@ export function MobileGoogleSetupConnected({
   const { run, client, fontScale } = scope
   const [readState, setReadState] = useState<{
     runId: string
+    runAccount: string | null
     client: RpcClient
     services: GoogleServiceChoice[]
     email: string | null
+    disconnected: boolean
   } | null>(null)
   const runAccount = run.account?.trim() || null
   useEffect(() => {
@@ -65,19 +78,19 @@ export function MobileGoogleSetupConnected({
     void googleStatusRead
       .request(client, {})
       .then((response) => {
-        const accounts = googleStatusRead.interpret(response).accounts ?? []
-        const wanted = runAccount?.toLowerCase()
-        const read = wanted
-          ? accounts.find((entry) => entry.email.toLowerCase() === wanted)
-          : accounts[0]
-        if (live && read) {
-          setReadState({
-            runId: run.id,
-            client,
-            services: googleReadyChoices(read),
-            email: read.email?.trim() || null
-          })
+        const accounts = googleStatusRead.interpret(response).accounts
+        if (!live || !accounts) {
+          return
         }
+        const read = googleSetupAccount({ account: runAccount ?? undefined }, accounts)
+        setReadState({
+          runId: run.id,
+          runAccount,
+          client,
+          services: read ? googleReadyChoices(read) : [],
+          email: read?.email?.trim() || null,
+          disconnected: !read || read.status === 'reconnect'
+        })
       })
       // Unread, it names what was chosen, as the computer's card does.
       .catch(() => {})
@@ -86,11 +99,17 @@ export function MobileGoogleSetupConnected({
     }
   }, [client, runAccount, run.id])
   const current =
-    readState && readState.runId === run.id && readState.client === client ? readState : null
+    readState?.runId === run.id &&
+    readState.runAccount === runAccount &&
+    readState.client === client
+      ? readState
+      : null
   const ready = current ? current.services : (run.services ?? [])
   const account = runAccount || current?.email || null
   const services = ready.length > 0 ? googleServicesList(t, locale, ready) : null
-  const label = t('chat.botCards.google.connected.heading', 'Google connected')
+  const label = current?.disconnected
+    ? t('bots.google.headline.ended', 'Google access ended.')
+    : t('chat.botCards.google.connected.heading', 'Google connected')
   const detail = [account, services].filter(Boolean).join(' · ') || null
   return (
     <MobileNativeChatSettledLine

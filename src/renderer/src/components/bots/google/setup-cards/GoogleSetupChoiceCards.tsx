@@ -13,11 +13,12 @@ import {
   type GoogleSetupCard,
   type GoogleSetupRun
 } from '../../../../../../shared/google/google-setup-run'
-import type { GoogleServiceChoice } from '../../../../../../shared/google/google-scopes'
 import {
   googleSetupAnsweredServices,
   googleSetupChoiceChangeable,
-  googleSetupChoiceLocked
+  googleSetupChoiceLocked,
+  googleSetupServiceDraft,
+  type GoogleSetupServiceDraft
 } from '../../../../../../shared/google/google-setup-card-view'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { importGoogleApp } from '../google-connect-client'
@@ -241,12 +242,12 @@ export function GoogleSetupServicesCard({
   const { reopened, reopen, busy, answer } = useAnswer(bot, 'services', run)
   const answered = googleSetupAnsweredServices(run)
   const locked = googleSetupChoiceLocked(run, answered !== null, reopened)
-  const [kept, setPicked] = useNativeChatViewState<GoogleServiceChoice[] | null>(
+  const [draft, setDraft] = useNativeChatViewState<GoogleSetupServiceDraft | null>(
     `google-setup:${run.id}:services:picked`,
     null,
     KEPT_SETUP_CHOICES
   )
-  const picked = kept ?? answered ?? ['gmail']
+  const { basedOn, choices: picked } = googleSetupServiceDraft(run, draft, ['gmail'])
   const shown = locked && answered ? answered : picked
   return (
     <div>
@@ -255,7 +256,11 @@ export function GoogleSetupServicesCard({
           {t('bots.googleSetup.services.title', 'Which Google services should I use?')}
         </div>
         <fieldset disabled={locked || busy} className="mt-2 disabled:opacity-60">
-          <GoogleServicePicker value={shown} onChange={setPicked} />
+          <GoogleServicePicker
+            target={botTarget(bot)}
+            value={shown}
+            onChange={(choices) => setDraft({ basedOn, choices })}
+          />
         </fieldset>
         <p className="mt-2 text-2xs text-muted-foreground">
           {t(

@@ -6,11 +6,11 @@ import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { GoogleAccountView } from '../../../../../shared/google/google-connect-types'
 import {
-  GOOGLE_CHOICE_SERVICES,
-  GOOGLE_SERVICE_CHOICES,
+  GOOGLE_DEFAULT_CHOICES,
+  googleAccountServiceChoices,
   googleApiEnableUrl,
   type GoogleServiceChoice
-} from '../../../../../shared/google/google-scopes'
+} from '#shared/google/google-scopes'
 import { withGoogleAccount } from '../../../../../shared/google/google-console-setup'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { refreshGoogle } from './google-connect-client'
@@ -22,10 +22,7 @@ const RECHECK_FOR_MS = 10 * 60_000
 
 /** The choices this account signed in with, read from the services it checks. */
 export function googleAccountChoices(account: GoogleAccountView): GoogleServiceChoice[] {
-  const services = new Set(account.services.map((entry) => entry.service))
-  return GOOGLE_SERVICE_CHOICES.filter((choice) =>
-    GOOGLE_CHOICE_SERVICES[choice].some((service) => services.has(service))
-  )
+  return googleAccountServiceChoices(account)
 }
 
 /**
@@ -34,7 +31,7 @@ export function googleAccountChoices(account: GoogleAccountView): GoogleServiceC
  */
 export function googleSignInChoices(account: GoogleAccountView | undefined): GoogleServiceChoice[] {
   const choices = account ? googleAccountChoices(account) : []
-  return choices.length > 0 ? choices : [...GOOGLE_SERVICE_CHOICES]
+  return choices.length > 0 ? choices : [...GOOGLE_DEFAULT_CHOICES]
 }
 
 /** Checks the account's leftovers again every 30 s while shown, for ten minutes. */

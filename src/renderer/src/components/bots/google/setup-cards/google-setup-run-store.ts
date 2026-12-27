@@ -3,7 +3,8 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
+import { botRefKey, botTarget, callBotRpc, type BotRef } from '@/lib/bot-hosts'
+import { requireReadOnlyGmailHost } from '../google-readonly-support'
 import {
   botChangeBotIds,
   type BotChangeScope
@@ -199,6 +200,9 @@ export async function answerGoogleSetup(
   values: string[],
   source: GoogleSetupRun | string
 ): Promise<void> {
+  if (card === 'services' && values.includes('gmail-readonly')) {
+    await requireReadOnlyGmailHost(botTarget(bot))
+  }
   await call(bot, {
     method: 'bots.googleSetup.answer',
     params: {

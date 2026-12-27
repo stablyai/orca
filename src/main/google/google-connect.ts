@@ -10,15 +10,15 @@ import type {
   GoogleSignInStatus
 } from '../../shared/google/google-connect-types'
 import {
-  GOOGLE_SERVICE_CHOICES,
-  googleChoices,
+  GOOGLE_DEFAULT_CHOICES,
+  googleChoicesForSignIn,
   grantedGoogleChoices,
   type GoogleServiceChoice
-} from '../../shared/google/google-scopes'
+} from '#shared/google/google-scopes'
 import { CallerOwnedSignInFlows } from '../runtime/caller-owned-sign-in-flows'
 import { HostCopyError } from '../../shared/host-copy/host-copy-error'
 import {
-  googleAccessToken,
+  refreshGoogleAccount,
   GoogleAccountUnavailableError,
   googleRefusalText
 } from './google-account-tokens'
@@ -26,15 +26,18 @@ import {
   hasGoogleAccount,
   listGoogleAccounts,
   readGoogleAccount,
+  readGoogleGrantForRevocation,
   removeGoogleAccount,
   resolveGoogleClient,
   resolveGoogleDefaultAccount,
-  saveGoogleAccount,
+  saveGoogleReadiness,
   saveGoogleDefaultAccount,
   saveImportedGoogleClient,
   type GoogleAccountRecord
 } from './google-credential-store'
+import { googleReadOnlyClientError } from './google-sign-in-grants'
 import { checkGoogleServices } from './google-readiness'
+import { googleReadinessRecovery } from './google-readiness-recovery'
 import { googleCallbackQuery, googlePromptExpectation } from './google-sign-in-return'
 import {
   GOOGLE_SIGN_IN_TTL_MS,
@@ -57,6 +60,7 @@ export function googleAccountView(record: GoogleAccountRecord): GoogleAccountVie
     ...(record.reason ? { reason: record.reason } : {}),
     ...(record.googleError ? { googleError: googleRefusalText(record.googleError) } : {}),
     services: record.services,
+    ...(record.choices?.includes('gmail-readonly') ? { choices: record.choices } : {}),
     ...(record.checkedAt ? { checkedAt: record.checkedAt } : {}),
     connectedAt: record.connectedAt,
     app: {
@@ -76,6 +80,7 @@ export class GoogleConnect {
   >
   private readonly deps: GoogleSignInDeps
   private keyCheck: { key: string; state: GoogleClientKeyState } | null = null
+  private readonly recoverReadiness: ReturnType<typeof googleReadinessRecovery>
 
   constructor(deps: Partial<GoogleSignInDeps> = {}) {
     this.deps = {
@@ -84,6 +89,7 @@ export class GoogleConnect {
       client: deps.client ?? resolveGoogleClient,
       ...(deps.openBrowser ? { openBrowser: deps.openBrowser } : {})
     }
+    this.recoverReadiness = googleReadinessRecovery(this.deps)
     this.flows = new CallerOwnedSignInFlows(
       async (_route, channel, options) => {
         if (!options) {
@@ -165,8 +171,15 @@ export class GoogleConnect {
     return googleClientFile(client)
   }
 
-  async accounts(): Promise<GoogleAccountView[]> {
-    return (await listGoogleAccounts()).map((entry) =>
+  async accounts(options?: {
+    recoverMissingGmail: true
+    only?: (email: string) => boolean
+  }): Promise<GoogleAccountView[]> {
+    const listed = await listGoogleAccounts()
+    const entries = options?.recoverMissingGmail
+      ? await this.recoverReadiness(listed, options.only)
+      : listed
+    return entries.map((entry) =>
       'record' in entry
         ? googleAccountView(entry.record)
         : {
@@ -195,25 +208,19 @@ export class GoogleConnect {
     const listed = (await listGoogleAccounts()).filter(({ email }) => !only || only(email))
     await Promise.all(
       listed.map(async ({ email }) => {
-        // An unreadable account is listed as Reconnect; googleAccessToken says it isn't connected.
         try {
-          const accessToken = await googleAccessToken(email, deps)
-          const record = await readGoogleAccount(email)
-          if (!record?.refreshToken) {
+          const record = await refreshGoogleAccount(email, deps)
+          if (record.status !== 'connected' || !record.accessToken || !record.refreshToken) {
             return
           }
           const services = await checkGoogleServices({
             http: this.deps.http,
-            accessToken,
+            accessToken: record.accessToken,
             grantedScopes: record.grantedScopes,
             choices: record.choices ?? grantedGoogleChoices(record.grantedScopes),
             ...(record.projectId ? { projectId: record.projectId } : {})
           })
-          // A refresh that ended the grant during the probes wins.
-          await saveGoogleAccount(
-            { ...record, services, checkedAt: this.deps.now() },
-            record.refreshToken
-          )
+          await saveGoogleReadiness(record, services, this.deps.now())
         } catch (error) {
           if (!(error instanceof GoogleAccountUnavailableError)) {
             throw error
@@ -230,21 +237,43 @@ export class GoogleConnect {
    */
   async startSignIn(
     owner: string,
-    request: Omit<GoogleSignInOptions, 'choices'> & { services?: readonly GoogleServiceChoice[] }
+    request: Omit<GoogleSignInOptions, 'choices' | 'gmailExplicit' | 'implicitDefault'> & {
+      services?: readonly GoogleServiceChoice[]
+      fromCli?: boolean
+    }
   ): Promise<GoogleSignInStatus> {
-    const { services, ...rest } = request
-    const existing = rest.loginHint ? await readGoogleAccount(rest.loginHint) : null
+    const { services, fromCli = true, ...requested } = request
+    const implicitDefault = fromCli && !requested.loginHint && services === undefined
+    const defaultEmail = implicitDefault ? await resolveGoogleDefaultAccount() : null
+    const defaultRecord = defaultEmail ? await readGoogleAccount(defaultEmail) : null
+    const defaultChoices = defaultRecord
+      ? (defaultRecord.choices ?? grantedGoogleChoices(defaultRecord.grantedScopes))
+      : []
+    const useDefault = defaultChoices.includes('gmail-readonly')
+    const rest = useDefault ? { ...requested, loginHint: defaultEmail! } : requested
+    const existing = useDefault
+      ? defaultRecord
+      : rest.loginHint
+        ? await readGoogleAccount(rest.loginHint)
+        : null
     const had = existing ? (existing.choices ?? grantedGoogleChoices(existing.grantedScopes)) : []
-    const choices = googleChoices([
-      ...(services ?? (had.length > 0 ? had : GOOGLE_SERVICE_CHOICES)),
-      ...had
-    ])
-    const options: GoogleSignInOptions = { ...rest, choices }
+    if (rest.legacyClient && services?.includes('gmail') && had.includes('gmail-readonly')) {
+      throw googleReadOnlyClientError(rest.legacyClient)
+    }
+    const choices = googleChoicesForSignIn(
+      services ?? (had.length > 0 ? had : GOOGLE_DEFAULT_CHOICES),
+      had
+    )
+    // Add another account copies the default mailbox's services without asking for a Gmail mode.
+    const gmailExplicit =
+      (fromCli || !!requested.loginHint || !!requested.currentApp) &&
+      !!services?.some((choice) => choice === 'gmail' || choice === 'gmail-readonly')
+    const options: GoogleSignInOptions = { ...rest, choices, gmailExplicit, implicitDefault }
     const back =
       options.callerLoopbackPort === undefined ? 'host' : `caller-${options.callerLoopbackPort}`
     // The account and app pick the client, so a start for another one isn't this flow.
     const account = options.loginHint?.toLowerCase() ?? 'new'
-    const route: Route = `${back}:${account}:${options.currentApp ? 'current' : 'own'}:${choices.join(',')}`
+    const route: Route = `${back}:${account}:${options.currentApp ? 'current' : 'own'}:${gmailExplicit}:${implicitDefault}:${options.legacyClient ?? 'current'}:${choices.join(',')}`
     return toWire(this.flows.start(owner, route, options))
   }
 
@@ -280,14 +309,13 @@ export class GoogleConnect {
     if (!(await hasGoogleAccount(email))) {
       throw new Error(`${email} isn't connected on this computer.`)
     }
-    // An account this host can't read is still removed; there is no token here to revoke.
-    const record = await readGoogleAccount(email)
     let revoked: boolean | null = null
     if (revoke) {
-      const token = record?.refreshToken ?? record?.accessToken
-      revoked = token
-        ? await revokeGoogleToken(this.deps.http, token).catch(() => false)
-        : record !== null
+      const grant = await readGoogleGrantForRevocation(email)
+      revoked =
+        'token' in grant
+          ? await revokeGoogleToken(this.deps.http, grant.token).catch(() => false)
+          : grant.ended
     }
     await removeGoogleAccount(email)
     return { removed: email.toLowerCase(), revoked, defaultAccount: await this.defaultAccount() }

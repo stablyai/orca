@@ -6,7 +6,38 @@ export const settingsConnectPanel = defineFixture({
   render: () => (
     <div className="space-y-3 bg-background p-4">
       <p className="text-sm font-medium">Your team’s Google app is added</p>
-      <GoogleServicePicker value={['gmail']} onChange={() => {}} ringClassName="ring-background" />
+      <GoogleServicePicker
+        target={{ kind: 'local' }}
+        value={['gmail']}
+        onChange={() => {}}
+        ringClassName="ring-background"
+      />
+    </div>
+  )
+})
+
+export const readOnly = defineFixture({
+  width: 396,
+  render: () => (
+    <div className="bg-background p-4">
+      <GoogleServicePicker
+        target={{ kind: 'local' }}
+        value={['gmail-readonly', 'calendar']}
+        onChange={() => {}}
+      />
+    </div>
+  )
+})
+
+export const olderServer = defineFixture({
+  width: 396,
+  render: () => (
+    <div className="bg-background p-4">
+      <GoogleServicePicker
+        target={{ kind: 'environment', environmentId: 'fixture-older-server' }}
+        value={['gmail']}
+        onChange={() => {}}
+      />
     </div>
   )
 })

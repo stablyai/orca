@@ -4,13 +4,21 @@ import { inCredentialFileOrder, credentialFileExists } from '../credentials/cred
 // a paired phone or an SSH target.
 import { mkdir, readFile, readdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   GoogleClientConfigSchema,
   type GoogleClientConfig
 } from '../../shared/google/google-client-config'
-import { GOOGLE_SERVICE_CHOICES, GOOGLE_SERVICES } from '../../shared/google/google-scopes'
+import {
+  GOOGLE_SERVICE_CHOICES,
+  GOOGLE_SERVICES,
+  googleChoices,
+  grantedGoogleChoices,
+  hasGmailWriteScope
+} from '#shared/google/google-scopes'
+import { GOOGLE_HOST_COPY } from '#shared/host-copy/google-host-copy'
 import {
   CredentialDecryptionError,
   readStoredCredentialToken,
@@ -28,7 +36,14 @@ const ServiceReadinessSchema = lazyZodSchema(() =>
   })
 )
 
-export const GoogleAccountRecordSchema = lazyZodSchema(() =>
+export const READ_ONLY_GMAIL_RECONNECT = {
+  status: 'reconnect',
+  reason: GOOGLE_HOST_COPY.googleReadOnlyGrantTooBroad,
+  accessToken: null,
+  refreshToken: null
+} as const
+
+const StoredGoogleAccountSchema = lazyZodSchema(() =>
   z.object({
     /** The account's key here (`--account`, and later a trigger rule's account). */
     email: z.string().min(1),
@@ -56,7 +71,28 @@ export const GoogleAccountRecordSchema = lazyZodSchema(() =>
       .optional(),
     services: z.array(ServiceReadinessSchema),
     checkedAt: z.number().optional(),
-    connectedAt: z.number()
+    connectedAt: z.number(),
+    gmailReadOnly: z.literal(true).optional()
+  })
+)
+
+export const GoogleAccountRecordSchema = lazyZodSchema(() =>
+  StoredGoogleAccountSchema.transform(({ gmailReadOnly, ...record }) => {
+    const choices = record.choices
+    const inferred = grantedGoogleChoices(record.grantedScopes)
+    const readOnly =
+      gmailReadOnly ||
+      choices?.includes('gmail-readonly') ||
+      (!choices?.includes('gmail') && inferred.includes('gmail-readonly'))
+    if (!readOnly) {
+      return record
+    }
+    // An older host may have renewed the token without checking its Gmail access.
+    return {
+      ...record,
+      choices: googleChoices(['gmail-readonly', ...(choices ?? inferred)]),
+      ...(hasGmailWriteScope(record.grantedScopes) ? READ_ONLY_GMAIL_RECONNECT : {})
+    }
   })
 )
 
@@ -119,21 +155,100 @@ export async function resolveGoogleClient(): Promise<GoogleClientConfig | null> 
   )
 }
 
+function sameGoogleGrant(before: GoogleAccountRecord, current: GoogleAccountRecord): boolean {
+  return (
+    before.connectedAt === current.connectedAt &&
+    before.status === current.status &&
+    before.client.clientId === current.client.clientId &&
+    isDeepStrictEqual(before.choices, current.choices) &&
+    isDeepStrictEqual(new Set(before.grantedScopes), new Set(current.grantedScopes))
+  )
+}
+
+export function sameGoogleLogin(
+  before: GoogleAccountRecord,
+  current: GoogleAccountRecord
+): boolean {
+  return (
+    before.refreshToken === current.refreshToken &&
+    before.accessToken === current.accessToken &&
+    sameGoogleGrant(before, current)
+  )
+}
+
+/** A token refresh can finish during consent, but a removal or a different grant wins. */
+export function saveGoogleSignIn(
+  record: GoogleAccountRecord,
+  previous: GoogleAccountRecord | null,
+  signal: AbortSignal
+): Promise<boolean> {
+  return storeGoogleAccount(
+    record,
+    (current) => (previous ? !!current && sameGoogleGrant(previous, current) : current === null),
+    signal
+  )
+}
+
 export async function saveGoogleAccount(
   record: GoogleAccountRecord,
-  expectedRefreshToken?: string
+  expected?: GoogleAccountRecord
 ): Promise<void> {
-  return inCredentialFileOrder(`${accountsDir()}.mutation`, async () => {
-    if (
-      expectedRefreshToken !== undefined &&
-      valueOf(await readJson(accountPath(record.email), GoogleAccountRecordSchema))
-        ?.refreshToken !== expectedRefreshToken
-    ) {
-      return
+  await storeGoogleAccount(
+    record,
+    expected && ((current) => !!current && sameGoogleLogin(expected, current))
+  )
+}
+
+export async function saveGoogleReadiness(
+  expected: GoogleAccountRecord,
+  services: GoogleAccountRecord['services'],
+  checkedAt = expected.checkedAt
+): Promise<void> {
+  await storeGoogleAccount({ ...expected, services, checkedAt }, (current) =>
+    isDeepStrictEqual(current, expected)
+  )
+}
+
+async function storeGoogleAccount(
+  record: GoogleAccountRecord,
+  matches?: (current: GoogleAccountRecord | null) => boolean,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const saved = await inCredentialFileOrder(`${accountsDir()}.mutation`, async () => {
+    signal?.throwIfAborted()
+    if (matches) {
+      const current = valueOf(await readJson(accountPath(record.email), GoogleAccountRecordSchema))
+      if (!matches(current)) {
+        return false
+      }
     }
-    await mkdir(accountsDir(), { recursive: true, mode: 0o700 })
-    await writeEncryptedCredential('Google', accountPath(record.email), JSON.stringify(record))
-  }).then(googleAccountWritten)
+    await writeGoogleAccount(record, signal)
+    return true
+  })
+  if (saved) {
+    googleAccountWritten()
+  }
+  return saved
+}
+
+async function writeGoogleAccount(
+  record: GoogleAccountRecord,
+  signal?: AbortSignal
+): Promise<void> {
+  await mkdir(accountsDir(), { recursive: true, mode: 0o700 })
+  const stored = record.choices?.includes('gmail-readonly')
+    ? {
+        ...record,
+        choices: record.choices.filter((choice) => choice !== 'gmail-readonly'),
+        gmailReadOnly: true
+      }
+    : record
+  await writeEncryptedCredential(
+    'Google',
+    accountPath(record.email),
+    JSON.stringify(stored),
+    signal
+  )
 }
 
 /** The saved account; null when there is none or this host can't read it, so a new sign-in replaces it. */
@@ -141,6 +256,17 @@ export async function readGoogleAccount(email: string): Promise<GoogleAccountRec
   return inCredentialFileOrder(`${accountsDir()}.mutation`, async () =>
     valueOf(await readJson(accountPath(email), GoogleAccountRecordSchema))
   )
+}
+
+/** A grant too broad to use is still revocable. Only a provider refusal confirms an ended grant. */
+export async function readGoogleGrantForRevocation(
+  email: string
+): Promise<{ token: string } | { ended: boolean }> {
+  return inCredentialFileOrder(`${accountsDir()}.mutation`, async () => {
+    const record = valueOf(await readJson(accountPath(email), StoredGoogleAccountSchema))
+    const token = record?.refreshToken ?? record?.accessToken
+    return token ? { token } : { ended: !!record?.googleError }
+  })
 }
 
 /** Each saved account, or why this host can't read it (named from its file). */

@@ -16,17 +16,19 @@ import {
   withGoogleAccount
 } from '../../../../../shared/google/google-console-setup'
 import {
-  GOOGLE_SERVICE_CHOICES,
+  GOOGLE_DEFAULT_CHOICES,
   type GoogleServiceChoice
 } from '../../../../../shared/google/google-scopes'
 import { GoogleServicePicker } from './GoogleServicePicker'
 import { googleChoiceLabel } from './google-copy'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /**
  * Add a service: the admin turns the new ones on for the team with one link, then each person signs
  * in once more; Google is asked for everything they had plus the new ones.
  */
 export function GoogleAddServiceDialog({
+  target,
   open,
   onOpenChange,
   have,
@@ -34,6 +36,7 @@ export function GoogleAddServiceDialog({
   account,
   onSignIn
 }: {
+  target: RuntimeClientTarget
   open: boolean
   onOpenChange: (open: boolean) => void
   have: readonly GoogleServiceChoice[]
@@ -44,7 +47,9 @@ export function GoogleAddServiceDialog({
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
-  const offered = GOOGLE_SERVICE_CHOICES.filter((choice) => !have.includes(choice))
+  const offered = GOOGLE_DEFAULT_CHOICES.filter(
+    (choice) => !have.includes(choice) && !(choice === 'gmail' && have.includes('gmail-readonly'))
+  )
   const [picked, setPicked] = useState<GoogleServiceChoice[]>([])
   const names = new Intl.ListFormat(intlLocale, { type: 'conjunction' })
   return (
@@ -65,6 +70,7 @@ export function GoogleAddServiceDialog({
         {offered.length > 0 ? (
           <>
             <GoogleServicePicker
+              target={target}
               value={picked}
               onChange={setPicked}
               offered={offered}

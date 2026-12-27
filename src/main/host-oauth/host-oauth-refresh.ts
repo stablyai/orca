@@ -58,6 +58,8 @@ export type HostOAuthRefresherConfig<TLogin> = {
   read: (id: string) => TLogin | null | Promise<TLogin | null>
   /** Null when the login has nothing to refresh with. */
   grantOf: (login: TLogin) => HostOAuthGrant | null
+  /** A new sign-in may reuse the same refresh token with different permissions. */
+  sameLogin?: (before: TLogin, current: TLogin) => boolean
   /** Gets the login as saved now, never the one read before the request. */
   save: (id: string, login: TLogin, refreshed: HostOAuthRefreshed) => void | Promise<void>
   ended: (id: string, login: TLogin, refusal: HostOAuthRefusal) => void | Promise<void>
@@ -143,7 +145,11 @@ export function createHostOAuthRefresher<TLogin>(
     }
     // A disconnect or a new sign-in during the request wins: only the grant this refresh used is written.
     const current = await config.read(id)
-    if (!current || config.grantOf(current)?.refreshToken !== grant.refreshToken) {
+    if (
+      !current ||
+      config.grantOf(current)?.refreshToken !== grant.refreshToken ||
+      (config.sameLogin && !config.sameLogin(login, current))
+    ) {
       return 'superseded'
     }
     if (response.ok) {

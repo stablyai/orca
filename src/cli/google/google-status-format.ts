@@ -20,7 +20,10 @@ const SERVICE_STATE: Record<GoogleServiceReadiness['state'], string> = {
 
 function serviceLines(account: GoogleAccountView): string[] {
   return account.services.map((service) => {
-    const label = GOOGLE_SERVICE_INFO[service.service].label
+    const label =
+      service.service === 'gmail' && account.choices?.includes('gmail-readonly')
+        ? 'Gmail (read only)'
+        : GOOGLE_SERVICE_INFO[service.service].label
     const extra = service.enableUrl ?? (service.state === 'ready' ? undefined : service.detail)
     return `    ${label}: ${SERVICE_STATE[service.state]}${extra ? ` (${extra})` : ''}`
   })

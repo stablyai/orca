@@ -3,7 +3,7 @@
 // already works for the setup, Orca records it from what it reads, so the run doesn't wait on a Done
 // the person may never see; the bot still can't claim it.
 import type { GoogleStatusView } from '../../shared/google/google-connect-types'
-import { GOOGLE_CHOICE_SERVICES } from '../../shared/google/google-scopes'
+import { GOOGLE_CHOICE_SERVICES, googleAccountServiceChoices } from '#shared/google/google-scopes'
 import {
   googleSetupAccount,
   googleSetupDoneRefusal,
@@ -47,10 +47,12 @@ export function googleSetupStepsFinishedOutside(
     chosen.length > 0 &&
     account.status === 'connected' &&
     !googleSetupKeyBlocker(run, google) &&
-    chosen.every((choice) =>
-      GOOGLE_CHOICE_SERVICES[choice].every((service) =>
-        account.services.some((entry) => entry.service === service && entry.state === 'ready')
-      )
+    chosen.every(
+      (choice) =>
+        googleAccountServiceChoices(account).includes(choice) &&
+        GOOGLE_CHOICE_SERVICES[choice].every((service) =>
+          account.services.some((entry) => entry.service === service && entry.state === 'ready')
+        )
     )
   // An older host names no app: a sign-in since the key was saved went through it.
   const throughKey =

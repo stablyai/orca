@@ -62,7 +62,8 @@ export const BOT_GOOGLE_SETUP_COMMAND_SPECS: CommandSpec[] = [
       'orca bot google-setup set [--account <email>] [--accounts <a,b>] [--kind work|personal] [--project <id>] [--services gmail,calendar,files] [--page <browser page id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'account', 'accounts', 'kind', 'project', 'services', 'page'],
     notes: [
-      'With one Google account signed in on the page, set --account to it. With two or more, set --accounts and the owner picks on a card.'
+      'With one Google account signed in on the page, set --account to it. With two or more, set --accounts and the owner picks on a card.',
+      'For --services, use gmail-readonly for searching and reading mail, or gmail for reading, drafting, sending and managing mail. Keep the access level your owner chose.'
     ]
   },
   {

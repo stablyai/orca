@@ -52,13 +52,14 @@ export const GOOGLE_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ON_THIS_COMPUTER,
       "Opens your browser when Orca here has one. Otherwise it prints a link: sign in on any device, then paste the address of the page that couldn't load back here. Only a sign-in this computer just started is accepted, for 5 minutes.",
-      '--services picks what Google is asked for: gmail, calendar, files (Drive, Docs and Sheets). Without it: what the account already has, else all three. Looking people up by name is always included. Adding a service later keeps the ones already allowed.',
+      '--services picks what Google is asked for: gmail, gmail-readonly, calendar, files (Drive, Docs and Sheets). Choose gmail for reading, drafting, sending and managing mail, or gmail-readonly for searching and reading only. Without it: what the account already has, else gmail, calendar and files. Looking people up by name is always included. Adding a service later keeps the ones already allowed.',
       '--account picks the account on Google’s page, e.g. to reconnect it or add a service. Connecting another account adds it.',
       OWNER_ONLY
     ],
     examples: [
       'orca google connect',
       'orca google connect --services gmail,calendar',
+      'orca google connect --services gmail-readonly',
       'orca google connect --account me@example.com --services files'
     ]
   },

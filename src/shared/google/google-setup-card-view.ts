@@ -2,6 +2,7 @@
 // it's stuck. The computer's cards and the phone's draw from these, so both agree.
 import {
   GOOGLE_CHOICE_SERVICES,
+  googleAccountServiceChoices,
   googleChoices,
   GOOGLE_SERVICE_CHOICES,
   type GoogleServiceChoice
@@ -47,12 +48,30 @@ export function googleSetupAnsweredServices(run: GoogleSetupRun): GoogleServiceC
   return googleChoices(GOOGLE_SERVICE_CHOICES.filter((choice) => values.includes(choice)))
 }
 
+export type GoogleSetupServiceDraft = { basedOn: string; choices: GoogleServiceChoice[] }
+
+/** A CLI selection can precede the first card answer. A newer selection supersedes local edits. */
+export function googleSetupServiceDraft(
+  run: GoogleSetupRun,
+  draft: GoogleSetupServiceDraft | null,
+  defaults: readonly GoogleServiceChoice[]
+): GoogleSetupServiceDraft {
+  const saved = run.services ?? googleSetupAnsweredServices(run) ?? defaults
+  const basedOn = JSON.stringify([run.id, run.answers.services?.at, saved])
+  return draft?.basedOn === basedOn ? draft : { basedOn, choices: googleChoices(saved) }
+}
+
 /** The choices an account can use now: it has each one's services and every one of them is ready. A
  *  service this build doesn't know counts for none. */
 export function googleReadyChoices(account: {
+  status?: string
   services: readonly { service: string; state: string }[]
+  choices?: readonly GoogleServiceChoice[]
 }): GoogleServiceChoice[] {
-  return GOOGLE_SERVICE_CHOICES.filter((choice) => {
+  if (account.status === 'reconnect') {
+    return []
+  }
+  return googleAccountServiceChoices(account).filter((choice) => {
     const entries = account.services.filter((entry) =>
       GOOGLE_CHOICE_SERVICES[choice].some((service) => service === entry.service)
     )
