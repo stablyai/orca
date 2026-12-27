@@ -101,7 +101,8 @@ export function localizeAntigravitySlashCommandDescription(
 export const ANTIGRAVITY_FALLBACK_SLASH_COMMANDS: readonly SlashCommandSuggestion[] =
   Object.entries(ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS).flatMap(([name, byDescription]) => {
     const description = Object.keys(byDescription)[0]
-    if (!description) {
+    // Orca adds its own compact and usage rows where the chat supports them.
+    if (!description || name === 'compact' || name === 'usage') {
       return []
     }
     return [
