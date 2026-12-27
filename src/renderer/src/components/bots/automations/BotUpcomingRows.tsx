@@ -88,7 +88,7 @@ function TidyUpRow({ bot, folded }: { bot: Bot; folded: boolean }): React.JSX.El
           }
         ]
       }}
-      onOpen={() => openBotSettings(bot.id, 'tidy-up')}
+      onOpen={() => openBotSettings(bot, 'tidy-up')}
       actions={
         <>
           <PauseResumeButton item={toggle} />
@@ -99,7 +99,7 @@ function TidyUpRow({ bot, folded }: { bot: Bot; folded: boolean }): React.JSX.El
                 {
                   icon: <Settings />,
                   label: t('bots.upcoming.tidySettings', 'Tidy memory settings'),
-                  onSelect: () => openBotSettings(bot.id, 'tidy-up')
+                  onSelect: () => openBotSettings(bot, 'tidy-up')
                 }
               ]
             ]}

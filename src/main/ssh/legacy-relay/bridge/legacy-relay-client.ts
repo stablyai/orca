@@ -2,7 +2,7 @@
 import { z } from 'zod'
 import type { MultiplexerTransport } from '../../protocol/ssh-multiplexer-transport-writer'
 import { SshChannelMultiplexer } from '../../protocol/ssh-channel-multiplexer'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const PROTOCOL_VERSION = 1
 const OPEN_CLIENT_TIMEOUT_MS = 10_000

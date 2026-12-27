@@ -337,4 +337,27 @@ describe('protected Antigravity account snapshots', () => {
       await expect(store.read()).rejects.toThrow('preserved')
     }
   )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'refuses an unreadable vault folder instead of treating it as empty',
+    async () => {
+      const h = harness()
+      await h.service.addCurrentAccount()
+      h.setNative(credential('b', 2))
+      await h.service.addCurrentAccount()
+      const vaultDir = join(dir, 'accounts')
+      const path = join(vaultDir, 'vault')
+      const store = createEncryptedAntigravityAccountStore(path)
+      await store.write(h.getVault())
+
+      chmodSync(vaultDir, 0o000)
+      try {
+        await expect(store.read()).rejects.toThrow('file access')
+      } finally {
+        chmodSync(vaultDir, 0o700)
+      }
+
+      expect((await store.read()).accounts.map((account) => account.subject)).toEqual(['a', 'b'])
+    }
+  )
 })

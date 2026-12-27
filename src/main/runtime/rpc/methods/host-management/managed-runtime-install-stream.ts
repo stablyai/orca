@@ -2,7 +2,7 @@
 
 import type { RpcContext } from '../../core'
 import { ACP_HOST_BACKEND_SETTING_KEYS } from '../../../../acp/launch/acp-launch-contract'
-import type { ManagedRuntimeInstallState } from '../../../../../shared/agent-launch/installation/managed-runtime-install'
+import type { ManagedRuntimeInstallState } from '#shared/agent-launch/installation/managed-runtime-install'
 import type { ManagedRuntimeInstallation } from '../../../../node-runtime/managed-runtime-installation'
 import type { RevisionClock } from '../../../events/revisioned-state'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
