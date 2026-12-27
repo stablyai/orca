@@ -8,8 +8,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: scratch-bun-server-ui
-  cancel-in-progress: true
+  group: scratch-bun-server-ui-${{ github.sha }}
 jobs:
   plan:
     runs-on: ubuntu-slim

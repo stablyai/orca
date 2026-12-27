@@ -1,4 +1,5 @@
 /* oxlint-disable eslint/curly, eslint/no-unused-vars, eslint/max-lines, eslint/no-useless-escape, unicorn/prefer-array-find -- throwaway lab driver, never merged */
+import { inApp, inServer } from './inside.mjs'
 import fs from 'node:fs'
 import {
   MODE,
@@ -321,9 +322,9 @@ if (FLOOD) {
   await row(G)
   await ui.newTerminal()
   const stalls = []
-  await step('flood: 40 times a million lines', async (n) => {
+  await step('flood: 120 times a million lines', async (n) => {
     n.ms = []
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 120; i++) {
       const t = Date.now()
       try {
         await ui.run('h1', 'seq 1 1000000', 25000)
@@ -347,6 +348,17 @@ if (FLOOD) {
             .map((l) => l.replace(/\s+/g, ' ').slice(0, 260))
         })
         const s = { at: i, first: await look() }
+        s.app = await inApp(p()).catch((e) => e.message)
+        s.server = bunMode ? 'no inspector' : inServer('h1')
+        const heads = (await rpc(ui.id('h1'), 'terminal.list')).terminals
+        s.reads = []
+        for (const t of heads)
+          s.reads.push(
+            await rpc(ui.id('h1'), 'terminal.read', { terminal: t.handle }).then(
+              (r) => [t.handle, r.terminal.tail.slice(-3)],
+              (e) => e.message
+            )
+          )
         await shot(`stall-${i}`)
         await sleep(5000)
         s.later = await look()
@@ -364,7 +376,7 @@ if (FLOOD) {
       }
     }
     n.stalls = stalls.length
-    must(stalls.length === 0, `${stalls.length} of 40 stood still`)
+    must(stalls.length === 0, `${stalls.length} of 120 stood still`)
   })
   await quit()
   process.exit(0)
