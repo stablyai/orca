@@ -1,6 +1,6 @@
 // Activity's source filter: the persisted hidden projects and sessions, shared by every window, and the
-// project chip picked here.
-import { useCallback, useMemo, useState } from 'react'
+// source chip picked here.
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -10,12 +10,18 @@ import type { Bot } from '#shared/bot-types'
 import { withActivitySourceShown } from '#shared/agent-status/presentation/activity-hidden-sources'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import {
+  readActivitySessionRootsVersion,
+  requestActivitySessionRoots,
+  subscribeActivitySessionRoots
+} from './activity-session-roots'
+import {
   activitySourceKeys,
   type ActivitySourceKeys,
   type ActivitySourceOrigin
 } from './activity-source-keys'
 import { activityEntryOrigin, filterActivityBySource } from './activity-source-filter'
-import { namedActivitySourceTree } from './activity-source-label'
+import { activityRowChats, namedActivityRow, namedActivitySourceTree } from './activity-source-rows'
+import { activitySourceChips } from './activity-source-tree'
 
 export function useActivitySourceFilter(
   /** The rows the other filters leave, which the counts are of. */
@@ -29,17 +35,28 @@ export function useActivitySourceFilter(
   const hidden = useMemo(() => new Set(hiddenKeys), [hiddenKeys])
   const repos = useAppStoreKey('repos')
   const groups = useAppStoreKey('projectGroups')
+  const level = useAppStoreKey('activityInboxSourceLevel')
   const [picked, setSelected] = useState<string | null>(null)
+  // A chat's root arriving from its host changes its key.
+  const rootsVersion = useSyncExternalStore(
+    subscribeActivitySessionRoots,
+    readActivitySessionRootsVersion
+  )
+  useEffect(() => requestActivitySessionRoots(activityRowChats(rows)), [rows])
 
-  // One lookup per workspace and bot: every render reads each row's keys several times.
+  // One lookup per origin: every render reads each row's keys several times.
   const cache = useMemo(
-    () => recomputeOn([bots, repos, botLineage], () => new Map<string, ActivitySourceKeys>()),
-    [bots, repos, botLineage]
+    () =>
+      recomputeOn(
+        [bots, repos, groups, botLineage, rootsVersion],
+        () => new Map<string, ActivitySourceKeys>()
+      ),
+    [bots, repos, groups, botLineage, rootsVersion]
   )
   const originKeys = useCallback(
     (origin: ActivitySourceOrigin): ActivitySourceKeys => {
       const known = origin.bot === undefined ? '?' : (origin.bot?.id ?? '')
-      const id = `${origin.hostId ?? ''}\0${origin.worktreeId}\0${known}`
+      const id = `${origin.hostId ?? ''}\0${origin.worktreeId}\0${known}\0${origin.session ?? ''}`
       let keys = cache.get(id)
       if (!keys) {
         keys = activitySourceKeys(useAppStore.getState(), bots, origin)
@@ -49,39 +66,27 @@ export function useActivitySourceFilter(
     },
     [cache, bots]
   )
-  const keysOf = useCallback(
-    (entry: ActivityInboxEntry): ActivitySourceKeys | null => {
-      const origin = activityEntryOrigin(entry)
-      return origin && originKeys(origin)
-    },
-    [originKeys]
-  )
-  const unknownLabel = t('activityInbox.sources.unknown', 'No longer in Orca')
-  const tree = useMemo(() => {
-    const listed = rows.flatMap((row) => (row.gone || row.openedOnly ? [] : (keysOf(row) ?? [])))
-    // A hidden session with no row now still nests under its project.
-    const emptyHidden = hiddenKeys.flatMap((key) =>
-      key.startsWith('workspace:') ? originKeys({ worktreeId: key.slice('workspace:'.length) }) : []
-    )
-    // botLineage also changes with the workspace and folder rows the labels are read from.
-    return recomputeOn([groups, botLineage], () =>
-      namedActivitySourceTree(listed, emptyHidden, hidden, bots, unknownLabel)
-    )
-  }, [rows, keysOf, originKeys, hiddenKeys, hidden, bots, groups, botLineage, unknownLabel])
-
-  const chips = useMemo(
+  const listed = useMemo(
     () =>
-      tree.flatMap((project) => {
-        if (hidden.has(project.key)) {
-          return []
-        }
-        const count = project.sessions.reduce(
-          (left, session) => (hidden.has(session.key) ? left - session.count : left),
-          project.count
-        )
-        return count > 0 ? [{ ...project, count }] : []
+      rows.flatMap((row) => {
+        const origin = row.gone || row.openedOnly ? null : activityEntryOrigin(row)
+        return origin ? [namedActivityRow(originKeys(origin), row, t)] : []
       }),
-    [tree, hidden]
+    [rows, originKeys, t]
+  )
+  const unknown = t('activityInbox.sources.unknown', 'No longer in Orca')
+  const session = t('activityInbox.sources.session', 'Agent session')
+  const tree = useMemo(
+    // botLineage also changes with the workspace and folder rows the labels are read from.
+    () =>
+      recomputeOn([groups, botLineage], () =>
+        namedActivitySourceTree(listed, hidden, level, bots, { unknown, session })
+      ),
+    [listed, hidden, level, bots, groups, botLineage, unknown, session]
+  )
+  const chips = useMemo(
+    () => activitySourceChips(listed, tree, hidden, level),
+    [listed, tree, hidden, level]
   )
   // A pick whose chip is gone is dropped, so it can't narrow again later.
   const selected = chips.some((chip) => chip.key === picked) ? picked : null
@@ -95,12 +100,13 @@ export function useActivitySourceFilter(
         list,
         (row) => {
           const origin = originOf(row)
-          return origin && originKeys(origin)
+          return origin && originKeys(origin).path
         },
         hidden,
+        level,
         selected
       ),
-    [originKeys, hidden, selected]
+    [originKeys, hidden, level, selected]
   )
   const setShown = useCallback(
     (key: string, shown: boolean) =>
@@ -122,6 +128,8 @@ export function useActivitySourceFilter(
     chips,
     chipTotal: chips.reduce((total, chip) => total + chip.count, 0),
     hidden,
+    level,
+    setLevel: appStoreActions.setActivityInboxSourceLevel,
     selected,
     setSelected,
     setShown,

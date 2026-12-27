@@ -34,7 +34,7 @@ function ChipCount({ count }: { count: number }): React.JSX.Element {
   )
 }
 
-/** All, then one chip per project with rows, in one strip that scrolls sideways; none for a single project. */
+/** All, then one chip per source at the chosen level with rows, in one strip that scrolls sideways; none for one. */
 export function ActivityInboxSourceChips({
   filter
 }: {
@@ -60,7 +60,7 @@ export function ActivityInboxSourceChips({
             // Clicking the selected chip again keeps it selected.
             onValueChange={(value) => value && onSelect(value === ALL ? null : value)}
             variant="filter-pill"
-            aria-label={t('activityInbox.sources.chips', 'Projects')}
+            aria-label={t('activityInbox.sources.chips', 'Sources')}
           >
             <ToggleGroupItem value={ALL}>
               {t('activityInbox.statusAll', 'All')}

@@ -1,6 +1,6 @@
 import React from 'react'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
-import type { ActivitySourceNode } from './activity-source-filter'
+import type { ActivitySourceNode } from './activity-source-tree'
 
 /** A source's name, led by its bot's avatar when a bot is the source. */
 export function ActivityInboxSourceFace({

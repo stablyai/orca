@@ -1,3 +1,4 @@
+import type { ActivitySourceLevel } from '#shared/agent-status/presentation/activity-hidden-sources'
 import type { GitHistoryRefs } from '../git/history/git-history-types'
 import type { BotChatFold } from '../bots/chat-tree/bot-chat-tree'
 import type { BotItemActivityMark } from '../bots/items/bot-item-activity-marks'
@@ -149,6 +150,8 @@ export type PersistedUIState = {
   activityInboxStatusFilter?: ActivityInboxStatusFilter
   /** Projects and sessions Activity leaves out, as source keys. */
   activityInboxHiddenSources?: string[]
+  /** How finely Activity lists sources in its Show menu and chips. */
+  activityInboxSourceLevel?: ActivitySourceLevel
   collapsedGroups: string[]
   uiZoomLevel: number
   editorFontZoomLevel: number

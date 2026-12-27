@@ -1,7 +1,11 @@
-// Pure source filter and counts for Activity rows. Rows reach it through their workspace, so any row kind
-// that names a `worktreeId` filters the same way.
-import type { ActivitySourceKeys, ActivitySourceOrigin } from './activity-source-keys'
-import { botSourceOrigin } from './activity-source-keys'
+// Pure source filter for Activity rows. Rows reach it through their workspace and session, so any row
+// kind that names a `worktreeId` filters the same way.
+import {
+  ACTIVITY_SOURCE_LEVELS,
+  type ActivitySourceLevel
+} from '#shared/agent-status/presentation/activity-hidden-sources'
+import { activityChatSessionKey, activitySessionKey } from './activity-session-roots'
+import { botSourceOrigin, type ActivitySourceOrigin } from './activity-source-keys'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 
 export function activityEntryOrigin(entry: ActivityInboxEntry): ActivitySourceOrigin | null {
@@ -10,95 +14,52 @@ export function activityEntryOrigin(entry: ActivityInboxEntry): ActivitySourceOr
       return {
         worktreeId: entry.thread.worktree.id,
         hostId: entry.thread.worktree.hostId,
-        bot: entry.bot
+        bot: entry.bot,
+        session: activitySessionKey(entry.thread.paneKey)
       }
     case 'item':
-      return botSourceOrigin(entry.bot)
+      return { ...botSourceOrigin(entry.bot), session: activityChatSessionKey(entry.item.chat.id) }
     case 'access':
       return entry.bot ? botSourceOrigin(entry.bot) : null
   }
 }
 
-export function isActivitySourceHidden(
-  keys: Pick<ActivitySourceKeys, 'project' | 'session'>,
-  hidden: ReadonlySet<string>
-): boolean {
-  return hidden.has(keys.project) || (keys.session !== null && hidden.has(keys.session))
+/** How fine the key at `index` is, as an index into the levels. */
+export function activitySourceRank(path: readonly string[], index: number): number {
+  const key = path[index]
+  if (key.startsWith('group:')) {
+    return 0
+  }
+  if (key.startsWith('session:')) {
+    return 3
+  }
+  // A workspace with no project stands as its own.
+  const first = index === 0 || path[index - 1].startsWith('group:')
+  return key.startsWith('workspace:') && !first ? 2 : 1
 }
 
-/** Rows of unhidden sources, narrowed to one project when `selected`. A row with no source always shows. */
+/** The source a row counts under at `level`: its finest key that is not finer than the level. */
+export function activityChipKey(path: readonly string[], level: ActivitySourceLevel): string {
+  const limit = ACTIVITY_SOURCE_LEVELS.indexOf(level)
+  return path.findLast((_, index) => activitySourceRank(path, index) <= limit) ?? path[0]
+}
+
+/** Rows with no hidden key, narrowed to one chip when `selected`. A row with no source always shows. */
 export function filterActivityBySource<T>(
   rows: readonly T[],
-  keysOf: (row: T) => ActivitySourceKeys | null,
+  pathOf: (row: T) => readonly string[] | null,
   hidden: ReadonlySet<string>,
+  level: ActivitySourceLevel,
   selected: string | null = null
 ): T[] {
   return rows.filter((row) => {
-    const keys = keysOf(row)
-    if (!keys) {
+    const path = pathOf(row)
+    if (!path) {
       return selected === null
     }
-    return !isActivitySourceHidden(keys, hidden) && (!selected || keys.project === selected)
+    return (
+      !path.some((key) => hidden.has(key)) &&
+      (!selected || activityChipKey(path, level) === selected)
+    )
   })
-}
-
-export type ActivitySourceNode = {
-  key: string
-  label: string
-  count: number
-  bot: ActivitySourceKeys['bot']
-  sessions: { key: string; label: string; count: number }[]
-}
-
-/**
- * Every project and session with a row, plus every hidden one so it can be shown again, each with its row
- * count. Alphabetical, so rows hold still while the list reorders behind the open menu.
- */
-export function activitySourceTree(
-  rows: readonly ActivitySourceKeys[],
-  hiddenRows: readonly ActivitySourceKeys[],
-  hidden: ReadonlySet<string>,
-  label: (key: string, keys: ActivitySourceKeys | null) => string
-): ActivitySourceNode[] {
-  const projects = new Map<string, ActivitySourceNode>()
-  const add = (keys: ActivitySourceKeys, step: number): void => {
-    let project = projects.get(keys.project)
-    if (!project) {
-      project = {
-        key: keys.project,
-        label: label(keys.project, keys),
-        count: 0,
-        bot: keys.bot,
-        sessions: []
-      }
-      projects.set(keys.project, project)
-    }
-    project.count += step
-    if (keys.session === null) {
-      return
-    }
-    let session = project.sessions.find((held) => held.key === keys.session)
-    if (!session) {
-      session = { key: keys.session, label: label(keys.session, keys), count: 0 }
-      project.sessions.push(session)
-    }
-    session.count += step
-  }
-  rows.forEach((keys) => add(keys, 1))
-  hiddenRows.forEach((keys) => add(keys, 0))
-  // A hidden source Orca no longer resolves still needs a row to tick it back.
-  for (const key of hidden) {
-    const listed =
-      projects.has(key) ||
-      Array.from(projects.values()).some((project) => project.sessions.some((s) => s.key === key))
-    if (!listed) {
-      projects.set(key, { key, label: label(key, null), count: 0, bot: null, sessions: [] })
-    }
-  }
-  const byLabel = (a: { label: string }, b: { label: string }): number =>
-    a.label.localeCompare(b.label)
-  return Array.from(projects.values(), (project) => ({
-    ...project,
-    sessions: project.sessions.toSorted(byLabel)
-  })).sort(byLabel)
 }

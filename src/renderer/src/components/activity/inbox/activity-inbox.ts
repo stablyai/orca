@@ -128,8 +128,8 @@ export function hasActivityInboxAgentAttention(
   source: AgentAttentionSource,
   now: number,
   isBotRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null,
-  /** A workspace Activity leaves out lights nothing. */
-  isHiddenRow: ((worktreeId: string) => boolean) | null = null
+  /** A row Activity leaves out lights nothing. */
+  isHiddenRow: ((worktreeId: string, paneKey: string) => boolean) | null = null
 ): boolean {
   const { projection } = source.agentStatusByPaneKey
   const runtimeOrchestration =
@@ -142,7 +142,7 @@ export function hasActivityInboxAgentAttention(
     if (
       paneKey &&
       worktreeId &&
-      !isHiddenRow?.(worktreeId) &&
+      !isHiddenRow?.(worktreeId, paneKey) &&
       !isChildWorkerEntry(source.agentStatusByPaneKey.get(paneKey)) &&
       runtimeOrchestration?.[paneKey] === undefined
     ) {
@@ -165,7 +165,7 @@ export function hasActivityInboxAgentAttention(
       (kind === 'ask' ||
         kind === 'failed' ||
         (kind === 'outcome' && !isBotRow?.(worktreeId, entry))) &&
-      !isHiddenRow?.(worktreeId)
+      !isHiddenRow?.(worktreeId, paneKey)
     ) {
       return true
     }

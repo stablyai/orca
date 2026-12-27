@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { readRequests } from '@/lib/bot-access-requests'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -18,7 +18,16 @@ import {
 } from './activity-inbox'
 import { useLiveAccessRequests } from './use-live-access-requests'
 import { botsWithItemMarkedUnread } from './activity-inbox-bot-item-marks'
-import { hiddenActivityWorkspaces, isHiddenBot } from './activity-source-hidden-rows'
+import { recomputeOn } from '@/lib/recompute-on'
+import {
+  readActivitySessionRootsVersion,
+  subscribeActivitySessionRoots
+} from './activity-session-roots'
+import {
+  hiddenActivityRows,
+  isHiddenBot,
+  requestHiddenChatRoots
+} from './activity-source-hidden-rows'
 
 // Same-turn heartbeats keep the epoch, so they never rerun the scan; turn and freshness changes bump it.
 const createAgentAttentionSelector = () =>
@@ -34,7 +43,9 @@ const createAgentAttentionSelector = () =>
       ptyIdsByTabId: AppState['ptyIdsByTabId'],
       // Empty without bots. Only changes when the set of bot-owned workspaces changes.
       botWorkspaceKey: string,
-      hiddenSources: readonly string[]
+      hiddenSources: readonly string[],
+      // A chat's root arriving can hide its row.
+      _rootsVersion: number
     ) =>
       hasActivityInboxAgentAttention(
         {
@@ -47,7 +58,7 @@ const createAgentAttentionSelector = () =>
         },
         getAgentStatusEpochNow(state.agentStatusEpoch),
         botWorkspaceKey ? (id, entry) => isBotAgentRow(state, readBots(), id, entry) : null,
-        hiddenActivityWorkspaces(state, readBots(), hiddenSources)
+        hiddenActivityRows(state, readBots(), hiddenSources)
       )
   )
 
@@ -89,7 +100,7 @@ export function readActivityInboxAttention(state: AppState): boolean {
       state,
       getAgentStatusEpochNow(state.agentStatusEpoch),
       bots.length ? (id, entry) => isBotAgentRow(state, bots, id, entry) : null,
-      hiddenActivityWorkspaces(state, bots, hidden)
+      hiddenActivityRows(state, bots, hidden)
     ) ||
     (enabled &&
       (hasActivityInboxBotAttention(enabled, hiddenBot) ||
@@ -117,6 +128,18 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
   )
   const hiddenSources = useAppStoreKey('activityInboxHiddenSources')
   const hiddenBot = isHiddenBot(hiddenSources)
+  const rootsVersion = useSyncExternalStore(
+    subscribeActivitySessionRoots,
+    readActivitySessionRootsVersion
+  )
+  const rowOwners = useAppStoreKey('agentStatusByPaneKey', (statuses) =>
+    statuses.projection.rowOwnersRevision()
+  )
+  useEffect(
+    () =>
+      recomputeOn([rowOwners], () => requestHiddenChatRoots(useAppStore.getState(), hiddenSources)),
+    [hiddenSources, rowOwners]
+  )
   const agents = useAppStore((state) =>
     selectAgentAttention(
       state,
@@ -127,7 +150,8 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
       state.agentStatusByPaneKey.projection.rowOwnersRevision(),
       state.ptyIdsByTabId,
       botWorkspaceKey,
-      hiddenSources
+      hiddenSources,
+      rootsVersion
     )
   )
   // Never useBots(): it would start a bots.list. The snapshot notifies only when its lists change.

@@ -5,7 +5,10 @@ import {
   DEFAULT_AGENTS_READ_FILTER
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
-import { normalizeActivityHiddenSources } from '#shared/agent-status/presentation/activity-hidden-sources'
+import {
+  DEFAULT_ACTIVITY_SOURCE_LEVEL,
+  normalizeActivityHiddenSources
+} from '#shared/agent-status/presentation/activity-hidden-sources'
 import { toggleCollapsedGroupSet } from './collapsed-group-toggle'
 import type { AppStoreSet } from '../../types'
 
@@ -87,6 +90,11 @@ export function createAgentsViewPreferenceActions(set: AppStoreSet): Partial<UIS
       const activityInboxHiddenSources = normalizeActivityHiddenSources(keys)
       set({ activityInboxHiddenSources })
       window.api.ui.set({ activityInboxHiddenSources }).catch(console.error)
+    },
+    activityInboxSourceLevel: DEFAULT_ACTIVITY_SOURCE_LEVEL,
+    setActivityInboxSourceLevel: (activityInboxSourceLevel) => {
+      set({ activityInboxSourceLevel })
+      window.api.ui.set({ activityInboxSourceLevel }).catch(console.error)
     }
   }
 }

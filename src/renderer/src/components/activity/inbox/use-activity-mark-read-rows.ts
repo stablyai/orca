@@ -4,6 +4,7 @@ import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { AgentEntry } from './activity-inbox-agent-entries'
 import type { ItemEntry } from './activity-inbox-bot-item-reads'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
+import { activitySessionKey } from './activity-session-roots'
 import { activityEntryOrigin } from './activity-source-filter'
 import type { ActivitySourceOrigin } from './activity-source-keys'
 
@@ -27,7 +28,8 @@ export function useActivityMarkReadRows(
       ...listedAgentEntries.filter((entry) => !entry.todo).map((entry) => entry.thread),
       ...applySources(hiddenUnread, (thread) => ({
         worktreeId: thread.worktree.id,
-        hostId: thread.worktree.hostId
+        hostId: thread.worktree.hostId,
+        session: activitySessionKey(thread.paneKey)
       }))
     ],
     [listedAgentEntries, hiddenUnread, applySources]

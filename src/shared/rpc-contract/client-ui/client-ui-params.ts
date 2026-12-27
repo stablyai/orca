@@ -1,3 +1,4 @@
+import { ACTIVITY_SOURCE_LEVELS } from '#shared/agent-status/presentation/activity-hidden-sources'
 import { GitHistoryRefName } from '../source-control/git-params'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -170,6 +171,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       agentsCollapsedGroups: StringArray.optional(),
       activityInboxStatusFilter: z.enum(ACTIVITY_INBOX_STATUS_FILTER_VALUES).optional(),
       activityInboxHiddenSources: StringArray.optional(),
+      activityInboxSourceLevel: z.enum(ACTIVITY_SOURCE_LEVELS).optional(),
       workspaceHostOrder: z.array(z.string()).optional(),
       automationHostFilter: z
         .union([

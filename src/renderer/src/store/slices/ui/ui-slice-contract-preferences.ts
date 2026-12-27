@@ -1,3 +1,4 @@
+import type { ActivitySourceLevel } from '#shared/agent-status/presentation/activity-hidden-sources'
 import type { SidebarSection } from '../../../../../shared/sidebar-section-order'
 import type { RetainedUpdateTarget } from './retained-update-target'
 import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
@@ -135,6 +136,8 @@ export type UISlicePreferences = {
   setActivityInboxStatusFilter: (v: ActivityInboxStatusFilter) => void
   activityInboxHiddenSources: readonly string[]
   setActivityInboxHiddenSources: (keys: readonly string[]) => void
+  activityInboxSourceLevel: ActivitySourceLevel
+  setActivityInboxSourceLevel: (level: ActivitySourceLevel) => void
   collapsedGroups: Set<string>
   toggleCollapsedGroup: (key: string) => void
   setCollapsedGroups: (keys: Set<string>) => void
