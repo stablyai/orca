@@ -28,7 +28,7 @@ import type { WslDriveProjectDeps } from './wsl-drive-project-windows-git'
 
 export type WslDriveProjectRepairDeps = Pick<WslDriveProjectDeps, 'runWindowsGit'> & {
   getProjects: () => readonly Pick<Project, 'id' | 'sourceRepoIds'>[]
-  getRepos: () => readonly Pick<Repo, 'id' | 'path'>[]
+  getRepos: () => readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[]
   /** Each record under `<commonDir>/worktrees`: its folder (`entry`) and its `gitdir` link. */
   readWorktreeRecords?: (commonDir: string) => Promise<{ entry: string; link: string }[]>
   /** Whether a worktree folder is there, and the `gitdir:` link in its `.git` file. */

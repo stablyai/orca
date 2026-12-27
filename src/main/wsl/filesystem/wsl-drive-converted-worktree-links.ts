@@ -5,6 +5,10 @@
  * absolute, so WSL Git loses them. A record whose folder is gone from a present drive is inert and
  * not listed. Drive files only, never a share.
  */
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
 import { projectRunsWindowsGit } from '../../../shared/execution-host/project-runtime-preference'
 import type { Project } from '../../../shared/project/project-types'
 import type {
@@ -72,7 +76,15 @@ export async function repairWslDriveProjectWorktreesForRuntime(
   request: WslDriveProjectWorktreeRepairRequest
 ): Promise<WslWorktreeRepairResult> {
   try {
-    return await repairWorktreesForRuntime(deps, request)
+    return await repairWorktreesForRuntime(
+      {
+        ...deps,
+        // Another host's `C:\` path would name a folder of this computer.
+        getRepos: () =>
+          deps.getRepos().filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+      },
+      request
+    )
   } catch (error) {
     if (!(error instanceof WorktreeLinksUnreadableError)) {
       throw error

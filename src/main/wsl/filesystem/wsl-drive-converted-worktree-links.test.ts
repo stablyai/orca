@@ -119,6 +119,24 @@ describe('Repair on a project already on Git for Windows', () => {
     expect(files.get(B_RECORD)).toBe('C:/src/b/.git\n')
   })
 
+  it.each([{ isOnWindows: true }, { isOnWindows: false }])(
+    'never writes on this computer for a project on another host (%o)',
+    async (runtime) => {
+      const files = drive()
+      const before = new Map(files)
+      const remote = {
+        ...deps(files),
+        ...runtime,
+        getProjects: () => [{ id: 'p', sourceRepoIds: ['r'] }],
+        getRepos: () => [{ id: 'r', path: 'C:\\src\\app', connectionId: 'ssh-1' }]
+      }
+      await expect(
+        repairWslDriveProjectWorktreesForRuntime(remote, { projectId: 'p', repoId: 'r' })
+      ).resolves.toEqual({ outcome: 'failed', detail: 'repo-not-in-project' })
+      expect(files).toEqual(before)
+    }
+  )
+
   it('repairs a pair on a drive and never touches the link of one inside the distro', async () => {
     const files = drive()
     files.set(A_RECORD, '/home/me/a/.git\n')
