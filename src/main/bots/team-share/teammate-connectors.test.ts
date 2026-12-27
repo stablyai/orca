@@ -382,7 +382,8 @@ it('reads the shared agent’s Telegram and Lark links alone, with no key or err
     await call(TEAMMATE, 'bots.list', {})
   ])
   expect(seen).not.toContain('SECRET')
-  expect(seen).not.toMatch(/7002|cli_other|owners-other-agent/)
+  // Quoted, as a clock reading may hold the same digits.
+  expect(seen).not.toMatch(/7002\\?"|cli_other|owners-other-agent/)
 })
 
 it('holds every connector call a teammate may make to the shared agent', async () => {
