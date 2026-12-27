@@ -88,7 +88,7 @@ const list = {
     } catch (e) { verdict(t, null, e.message); log(e.stack) } finally { writeFileSync(ROUTE, '') } } },
   // #87049: a task folder on C: from two repos; the second repo has six more worktrees inside the distro, made by Git for Windows. Does creating or deleting it start the stopped distro
   async taskfolder(tag, w) {
-    const F = `C:\\tf${w}\\front`, K = `C:\\tf${w}\\back`, slash = (p) => p.replaceAll('\\', '/'); use(q.root); q.hold(D); await sleep(3000); winRepo(F); winRepo(K); log(inside(`mkdir -p ~/${w}`)); for (let i = 1; i <= 6; i++) log(G(K, 'worktree', 'add', '-b', 'dis' + i, `\\\\wsl.localhost\\${D}\\home\\u\\${w}\\dis${i}`))
+    const F = `C:\\tf${w}\\front`, K = `C:\\tf${w}\\back`, slash = (p) => p.replaceAll('\\', '/'); use(q.root); q.hold(D); await sleep(3000); winRepo(F); winRepo(K); log(inside(`mkdir -p ~/${w}`)); for (let i = 1; i <= 6; i++) log(G(K, 'worktree', 'add', '-b', 'aa' + i, `\\\\wsl.localhost\\${D}\\home\\u\\${w}\\aa${i}`))
     const records = () => { const d = join(K, '.git', 'worktrees'); try { return readdirSync(d).map((n) => [n, winText(d, n, 'gitdir').trim()]) } catch (e) { return e.code } }, distro = () => records().filter?.(([, p]) => /wsl\.localhost/i.test(p)).length ?? 0; log('records ' + J(records()))
     const stop = async () => { for (let i = 0; i < 4 && (i === 0 || up()); i++) await step('stop the distro', () => q.stopDistro(D)); if (up()) throw new Error('SETUP: the distro does not stay stopped') }
     /** runs an action with the distro stopped and looks for 60 s after it whether the distro runs; before it 40 s with nothing done */
@@ -101,7 +101,7 @@ const list = {
     let t = c1?.r; if (!t?.id || !t.root) { q.hold(D); await sleep(3000); t = await create(a.id, 'task2')(); log('created with the distro running ' + J(t)) } if (!t?.id || !t.root) throw new Error('SETUP: no task folder ' + J(t))
     const back = (t.members ?? []).map((m) => m.checkoutPath).find((p) => p && !slash(p).toLowerCase().endsWith('/front')), before = distro(); log(`REPORT the task folder: ${J({ root: t.root, companion: back, record: records().filter(([, p]) => slash(p).toLowerCase().includes(slash(back ?? 'none').toLowerCase())), siblings: before })}`); if (!back || !existsSync(back)) throw new Error('SETUP: no companion folder ' + J(t))
     const d = await look('deleting the task folder', () => remove(t.id), true); verdict('deleting the task folder: it is gone, with the companion', d ? d.r?.r?.ok === true && !existsSync(back) : null, { r: d?.r, companion: existsSync(back), root: winFiles(t.root) }); verdict('the six worktrees in the distro are still registered', before === 6 ? distro() === 6 : null, { before, after: distro() })
-    if (c2?.r?.id) await look('deleting the second workspace', () => remove(c2.r.id), false); q.hold(D); await sleep(3000); log('distro folders ' + inside(`ls ~/${w}; cat ~/${w}/dis*/a.txt | sort | uniq -c`)) },
+    if (c2?.r?.id) await look('deleting the second workspace', () => remove(c2.r.id), false); q.hold(D); await sleep(3000); log('distro folders ' + inside(`ls ~/${w}; cat ~/${w}/aa*/a.txt | sort | uniq -c`)) },
   async orphangit(tag, w) { await orphan(tag, w, false) },
   async orphanorca(tag, w) { await orphan(tag, w, true) },
   // everything committed; a new file appears when Git is asked to remove the worktree, Git refuses, then its record goes
