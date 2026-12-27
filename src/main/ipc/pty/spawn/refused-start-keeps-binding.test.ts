@@ -172,7 +172,7 @@ describe('a start of a pane whose terminal is gone', () => {
       folderWorkspace: null
     })
 
-    await runtime.applyLayoutCommand({
+    await runtime.parts.layout.applyLayoutCommand({
       type: 'restartPane',
       workspace: WORKTREE,
       tabId: 't1',

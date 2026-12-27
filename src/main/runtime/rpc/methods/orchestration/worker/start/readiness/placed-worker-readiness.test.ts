@@ -41,16 +41,20 @@ function terminalStart({ reload = false, inStartupTerminal = true } = {}) {
     },
     readRecentTerminalOutput: () => output,
     readLaunchedAgentForeground: async () => 'shell',
-    waitForTerminal: (
-      _handle: string,
-      options: { signal?: AbortSignal; outlivesRenderer?: boolean }
-    ) =>
-      new Promise((_resolve, reject) => {
-        if (reload && !options.outlivesRenderer) {
-          reject(new Error('terminal_handle_stale'))
-        }
-        options.signal?.addEventListener('abort', () => reject(new Error('request_aborted')))
-      }),
+    parts: {
+      input: {
+        waitForTerminal: (
+          _handle: string,
+          options: { signal?: AbortSignal; outlivesRenderer?: boolean }
+        ) =>
+          new Promise((_resolve, reject) => {
+            if (reload && !options.outlivesRenderer) {
+              reject(new Error('terminal_handle_stale'))
+            }
+            options.signal?.addEventListener('abort', () => reject(new Error('request_aborted')))
+          })
+      }
+    },
     readTerminal: () => Promise.reject(new Error('no screen'))
   }
   let stage = 'terminal_readying'

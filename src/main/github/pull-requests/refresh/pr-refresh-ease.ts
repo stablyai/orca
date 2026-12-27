@@ -1,7 +1,7 @@
 import {
   getPRAutoRefreshCadence,
   type PRAutoRefreshCadence
-} from '../../../../shared/source-control/hosted-review/review-refresh-policy'
+} from '#shared/source-control/hosted-review/review-refresh-policy'
 
 let userAway = false
 let machineHot = false

@@ -1,9 +1,9 @@
 // Calendar changes for "starting soon" rules: a sync token says cheaply whether anything changed, and
 // a time-bounded list of the coming day is the schedule rules fire from.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { CalendarEventSummary } from '../../shared/google/google-read-types'
-import { MAX_MINUTES_BEFORE } from '../../shared/automation-google-triggers'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { CalendarEventSummary } from '#shared/google/google-read-types'
+import { MAX_MINUTES_BEFORE } from '#shared/automation-google-triggers'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { CALENDAR, EventSchema, eventSummary } from './google-calendar-read'
 

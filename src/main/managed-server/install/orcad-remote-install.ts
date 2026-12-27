@@ -76,6 +76,7 @@ export async function installOrcadBundle(
       slotDir: remoteDir,
       target: options.target,
       archivePath: options.nodeRuntimeArchive,
+      onHostNodeDownloadEnd: options.onHostNodeDownloadEnd,
       offlineArchivePath: options.nodeRuntimeOfflineArchivePath,
       hostConnectTimeoutSeconds: options.nodeRuntimeHostConnectTimeoutSeconds,
       bundledNodeExecutablePath: options.bundledNodeExecutablePath,

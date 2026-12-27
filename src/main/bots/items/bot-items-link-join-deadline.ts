@@ -1,5 +1,5 @@
-import type { BotItemPullRequest } from '../../../shared/bots/items/bot-items'
-import { awaitWithinDeadline } from '../../../shared/concurrency/promise-timeout-fallback'
+import type { BotItemPullRequest } from '#shared/bots/items/bot-items'
+import { awaitWithinDeadline } from '#shared/concurrency/promise-timeout-fallback'
 import type { BotWorkWorker } from '../work/bot-work-types'
 import { workspaceReader, type BotWorkRuntime } from '../work/bot-work-runtime'
 import type { LinkedWorkerStates, LinkedWorkerState } from './bot-items-linked-worker-states'

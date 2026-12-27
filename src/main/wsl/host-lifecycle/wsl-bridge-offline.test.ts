@@ -3,7 +3,7 @@ import type * as DistroGate from '../discovery/wsl-background-distro-gate'
 
 // The one WSL probe every gated read asks (a `wsl --list --running` behind a cache). The offline
 // decision must come before it, so these tests count it.
-const probe = vi.hoisted(() => vi.fn(async () => 'running' as const))
+const probe = vi.hoisted(() => vi.fn(async (): Promise<'running' | 'stopped'> => 'running'))
 vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroGate>()),
   readWslDistroRunningState: probe
@@ -29,6 +29,9 @@ const {
   wslBridgeOfflineDistroOfPath,
   wslBridgeOfflineProjectRoots
 } = await import('./wsl-bridge-offline')
+
+const { onWslBridgeBackOnline } = await import('./wsl-bridge-back-online')
+const { runAsWslUserAct } = await import('../discovery/wsl-user-act-scope')
 
 const REPO = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app'
 const WORKTREE = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\workspaces\\app-feature'
@@ -67,6 +70,23 @@ describe('the offline end state for leftover bridge projects', () => {
     expect(wslBridgeOffline()).toBe(false)
     allowed = true
     expect(wslBridgeOffline()).toBe(false)
+  })
+
+  it('retries what it refused without the user act that noticed offline had ended', async () => {
+    let allowed = true
+    noteWslBridgeOffline(true, () => allowed)
+    probe.mockResolvedValue('stopped')
+    const retry = Promise.withResolvers<unknown>()
+    const stopListening = onWslBridgeBackOnline(() =>
+      retry.resolve(blockedWslDistroForPath(WORKTREE))
+    )
+    allowed = false
+    await runAsWslUserAct('Ubuntu', async () => {
+      wslBridgeOffline()
+      expect(await retry.promise).toMatchObject({ distro: 'Ubuntu' })
+    })
+    stopListening()
+    probe.mockResolvedValue('running')
   })
 
   describe('gate on', () => {
