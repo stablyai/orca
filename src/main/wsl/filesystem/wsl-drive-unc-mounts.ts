@@ -6,6 +6,7 @@ import { posix } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import {
   fromWindowsWslNameChars,
@@ -28,7 +29,12 @@ const READ_TIMEOUT_MS = 10_000
 export async function readWslDistroDriveMounts(
   distro: string
 ): Promise<WindowsDriveMount[] | null> {
-  const fence = buildPosixStdoutFence('cat /proc/self/mountinfo', 'WSL')
+  const mountInfo = await readInDistro(distro, 'cat /proc/self/mountinfo')
+  return mountInfo === null ? null : parseWindowsDriveMountInfoWithNested(mountInfo)
+}
+
+async function readInDistro(distro: string, command: string): Promise<string | null> {
+  const fence = buildPosixStdoutFence(command, 'WSL')
   const result = await runProcess({
     program: await resolveWslExecutablePathAsync(),
     args: buildWslExecArgs(distro, ['sh', '-c', fence.command]),
@@ -38,8 +44,7 @@ export async function readWslDistroDriveMounts(
     maxOutputBytes: 1_048_576
   })
   signalWslDistroLaunched(distro)
-  const mountInfo = result.timedOut || result.code !== 0 ? null : fence.readStdout(result.stdout)
-  return mountInfo === null ? null : parseWindowsDriveMountInfoWithNested(mountInfo)
+  return result.timedOut || result.code !== 0 ? null : fence.readStdout(result.stdout)
 }
 
 /** The same from a distro seen running just now, else why not; never starts it. Throws when unreadable. */
@@ -55,6 +60,34 @@ export async function readRunningDistroDriveMounts(
     throw new Error('wsl_drive_mounts_unreadable')
   }
   return mounts
+}
+
+const MISSING = 'missing'
+
+/**
+ * Whether a distro seen running has a folder of its own at `linuxPath`; false when nothing is there
+ * or it leads to the drive folder `drivePath`. True when it can't be told. Never starts the distro.
+ */
+export async function isDistroFolder(
+  distro: string,
+  linuxPath: string,
+  drivePath: string,
+  mounts: readonly WindowsDriveMount[]
+): Promise<boolean> {
+  if (
+    (await readWslDistroRunningState(distro, { startedAfter: performance.now() })) !== 'running'
+  ) {
+    throw new Error('wsl_drive_mounts_unreadable')
+  }
+  const path = quotePosixShell(linuxPath)
+  const found = await readInDistro(
+    distro,
+    `if [ -e ${path} ] || [ -L ${path} ]; then cd -- ${path} && pwd -P; else echo ${MISSING}; fi`
+  )
+  return (
+    found === null ||
+    (found.trim() !== MISSING && !linuxPathIsWindowsDriveFolder(found.trim(), drivePath, mounts))
+  )
 }
 
 /** True when the innermost mount holding `path`'s folder is the whole drive `windowsPath` names. */

@@ -28,6 +28,7 @@ import {
 } from '../../wsl/filesystem/drive-letter-kinds'
 import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-verification'
 import {
+  isDistroFolder,
   readRunningDistroDriveMounts,
   windowsDrivePathOf
 } from '../../wsl/filesystem/wsl-drive-unc-mounts'
@@ -85,8 +86,12 @@ export function registerWslDriveProjectHandlers(
     const distro = projectDistro(deps, projectId)
     const mounts = distro ? await readRunningDistroDriveMounts(distro) : null
     const result = await repairWslDriveProjectWorktreesForRuntime(
-      Array.isArray(mounts)
-        ? { ...deps, drivePathOf: (path) => windowsDrivePathOf(path, mounts) }
+      distro && Array.isArray(mounts)
+        ? {
+            ...deps,
+            drivePathOf: (path) => windowsDrivePathOf(path, mounts),
+            isDistroFolder: (...paths) => isDistroFolder(distro, ...paths, mounts)
+          }
         : deps,
       { projectId, repoId }
     )

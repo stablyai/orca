@@ -46,6 +46,7 @@ export function guardedWorktreeLinkPlanDeps(deps: ConvertedWorktreeLinkDeps) {
     runWindowsGit: deps.runWindowsGit,
     readWorktreeRecords: deps.readWorktreeRecords,
     drivePathOf: deps.drivePathOf,
+    isDistroFolder: deps.isDistroFolder,
     checkFolder: (path: string) =>
       mapped(path) ? Promise.resolve({ state: 'unreadable' as const }) : checkFolder(path),
     driveRootExists: (path: string) =>
