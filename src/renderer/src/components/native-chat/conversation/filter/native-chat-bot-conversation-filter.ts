@@ -160,6 +160,15 @@ export type NativeChatConversationFilterResult = {
   hiddenTurnKeys: ReadonlySet<string>
 }
 
+/** A kept row of a hidden turn without that turn's bar, diff or opened-PR cards. */
+function withoutHiddenTurnChrome(slot: NativeChatTranscriptSlot): NativeChatTranscriptSlot {
+  return slot.status !== undefined ||
+    slot.turnDiff !== undefined ||
+    slot.openedPullRequests !== undefined
+    ? { ...slot, status: undefined, turnDiff: undefined, openedPullRequests: undefined }
+    : slot
+}
+
 /** The slots "My conversation" draws. Turns no coordination row opened stay as they are, apart
  *  from coordination rows that landed inside them. */
 export function nativeChatMyConversationSlots(
@@ -250,17 +259,15 @@ export function nativeChatMyConversationSlots(
       continue
     }
     if (slotMessages(slot).some((row) => anchoredMessageIds?.has(row.id))) {
-      kept.push(slot)
+      // The receipt stays on its anchor row, but the hidden turn's bar, diff and PR cards do not.
+      kept.push(withoutHiddenTurnChrome(slot))
+      if (slot.status !== undefined || slot.turnDiff !== undefined) {
+        touched.add(turn)
+      }
       continue
     }
     if (keepsInHiddenTurn(slot, workers)) {
-      kept.push(
-        slot.status !== undefined ||
-          slot.turnDiff !== undefined ||
-          slot.openedPullRequests !== undefined
-          ? { ...slot, status: undefined, turnDiff: undefined, openedPullRequests: undefined }
-          : slot
-      )
+      kept.push(withoutHiddenTurnChrome(slot))
       if (slot.status !== undefined || slot.turnDiff !== undefined) {
         touched.add(turn)
       }

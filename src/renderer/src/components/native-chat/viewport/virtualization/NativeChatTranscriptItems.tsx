@@ -33,6 +33,7 @@ export function NativeChatTranscriptItems({
   transcriptKey,
   slots,
   timedRows,
+  timedRowsUnplacedWhenUndated,
   loadedMessageIds,
   context,
   window,
@@ -45,6 +46,8 @@ export function NativeChatTranscriptItems({
   slots: readonly NativeChatTranscriptSlot[]
   /** Rows from outside the conversation, each drawn after the message it followed in time. */
   timedRows?: readonly NativeChatTimedRow[]
+  /** Whether timed rows may draw at the end when this view has no dated message. */
+  timedRowsUnplacedWhenUndated?: boolean
   loadedMessageIds: ReadonlySet<string>
   context: NativeChatTranscriptRowContext
   window: NativeChatTranscriptWindow
@@ -63,7 +66,7 @@ export function NativeChatTranscriptItems({
     loadedMessageIds,
     context.heldTextSession
   )
-  const placed = useNativeChatTimedRows(slots, timedRows)
+  const placed = useNativeChatTimedRows(slots, timedRows, timedRowsUnplacedWhenUndated)
   const rowContext = useMemo(
     () => (placed ? { ...context, timedRows: placed.afterMessage } : context),
     [context, placed]

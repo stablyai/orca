@@ -21,7 +21,10 @@ const ROW = '\u0001'
 /** Stable while no row changes the message it follows, so streaming text does not redraw every row. */
 export function useNativeChatTimedRows(
   slots: readonly NativeChatTranscriptSlot[],
-  rows: readonly NativeChatTimedRow[] | undefined
+  rows: readonly NativeChatTimedRow[] | undefined,
+  /** False when the unfiltered transcript has dated messages but this view hid all of them: a row
+   *  older than those messages keeps waiting for its history instead of drawing at the end. */
+  unplacedWhenUndated = true
 ): NativeChatTimedRowPlacement | null {
   // A string, so the memo below sees a change only when some row's anchor does.
   // A streamed text revision dates its messages as its base did, so its anchors are its base's.
@@ -55,10 +58,10 @@ export function useNativeChatTimedRows(
         } else {
           afterMessage.set(messageId, [row])
         }
-      } else {
+      } else if (unplacedWhenUndated) {
         unplaced.push(row)
       }
     }
     return { afterMessage, unplaced }
-  }, [anchors, rows])
+  }, [anchors, rows, unplacedWhenUndated])
 }
