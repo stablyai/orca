@@ -1,4 +1,7 @@
-import type { RuntimeTerminalInteractiveWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type {
+  RuntimeTerminalInteractiveWait,
+  RuntimeTerminalShow
+} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { WorkerObservationRuntime } from '../terminal-authority/release/worker-terminal-release-runtime'
 import { OrchestrationError } from '../orchestration-error'
 import { parseWorkerTerminalHostScope } from '../../../../shared/orchestration/workers/worker-terminal-host-scope'
@@ -26,7 +29,7 @@ export async function inspectRemoteAttachment(
   runtime: WorkerObservationRuntime,
   dispatchId: string
 ): Promise<{
-  terminal: Awaited<ReturnType<WorkerObservationRuntime['showTerminal']>> | null
+  terminal: RuntimeTerminalShow | null
   exact: boolean
   status: 'unattached' | 'missing' | 'identity_changed' | 'live' | 'exited' | 'unverifiable'
   /** Set with `unverifiable`; names what we lost contact with. */
@@ -39,7 +42,9 @@ export async function inspectRemoteAttachment(
   if (!attachment?.terminal_handle) {
     return { terminal: null, exact: false, status: 'unattached' }
   }
-  const terminal = await runtime.showTerminal(attachment.terminal_handle).catch(() => null)
+  const terminal = await runtime.parts.queries
+    .showTerminal(attachment.terminal_handle)
+    .catch(() => null)
   if (!terminal) {
     return { terminal: null, exact: false, status: 'missing' }
   }

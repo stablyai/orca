@@ -24,6 +24,10 @@ const historyTreeRemovalRetryTimers = new Map<string, ReturnType<typeof setTimeo
 const wslDistroByTombstone = new Map<string, string>()
 // Stopped distros retain tombstones without holding admission slots.
 const tombstonesAwaitingWslDistro = new Set<string>()
+// A fish history that couldn't be deleted: once out of retries, a refill must not start it over in this run.
+const tombstonesLeftForNextStart = new Set<string>()
+// Waiting fish retries hold no admission slot, or one failing distro blocks every other cleanup.
+const fishRetriesWaiting = new Set<string>()
 
 type HistoryRemovalQueue = { names: string[]; refill: Promise<void> | null }
 // Keep enumerated names so a backlog needs a handful of directory reads, not one per removal.
@@ -41,7 +45,9 @@ function historyRemovalQueueFor(historyRoot: string): HistoryRemovalQueue {
 
 function historyTreeRemovalsAtCapacity(): boolean {
   return (
-    pendingHistoryTreeRemovals.size + historyTreeRemovalRetryTimers.size >=
+    pendingHistoryTreeRemovals.size +
+      historyTreeRemovalRetryTimers.size -
+      fishRetriesWaiting.size >=
     MAX_PENDING_HISTORY_TREE_REMOVALS
   )
 }
@@ -50,7 +56,8 @@ function isHistoryTreeRemovalTracked(dir: string): boolean {
   return (
     pendingHistoryTreeRemovals.has(dir) ||
     historyTreeRemovalRetryTimers.has(dir) ||
-    tombstonesAwaitingWslDistro.has(dir)
+    tombstonesAwaitingWslDistro.has(dir) ||
+    tombstonesLeftForNextStart.has(dir)
   )
 }
 
@@ -159,22 +166,32 @@ function tombstoneHistoryTree(dir: string, historyRoot: string): string | null {
   }
 }
 
-function scheduleHistoryTreeRemovalRetry(dir: string): void {
+async function removeHistoryTreeExceptMeta(dir: string): Promise<void> {
+  const names = await readdir(dir)
+  await Promise.all(
+    names.filter((name) => name !== 'meta.json').map((name) => removeHostTree(join(dir, name)))
+  )
+}
+
+/** False when out of retries. */
+function scheduleHistoryTreeRemovalRetry(dir: string): boolean {
   const attempt = historyTreeRemovalAttempts.get(dir) ?? 0
   const retryDelayMs = HISTORY_TREE_REMOVAL_RETRY_DELAYS_MS[attempt]
   if (retryDelayMs === undefined) {
     // Keep the tombstone on disk for a later startup drain.
     historyTreeRemovalAttempts.delete(dir)
     wslDistroByTombstone.delete(dir)
-    return
+    return false
   }
   historyTreeRemovalAttempts.set(dir, attempt + 1)
   const timer = setTimeout(() => {
     historyTreeRemovalRetryTimers.delete(dir)
+    fishRetriesWaiting.delete(dir)
     scheduleHistoryTreeRemoval(dir)
   }, retryDelayMs)
   timer.unref?.()
   historyTreeRemovalRetryTimers.set(dir, timer)
+  return true
 }
 
 function scheduleHistoryTreeRemoval(dir: string, wslDistro?: string): void {
@@ -193,16 +210,18 @@ function scheduleHistoryTreeRemoval(dir: string, wslDistro?: string): void {
   }
   let removalSucceeded = false
   let awaitingDistro = false
+  let fishFailed = false
   const cleanupDistro = wslDistroByTombstone.get(dir)
   const removal = (async () => {
     if (cleanupDistro) {
       const meta = await readHistoryMetaAsync(dir)
       if (meta?.fishSession) {
-        // Missing fish must not block removal of the other history files.
         const outcome = await deleteWslFishHistoryFile(cleanupDistro, meta.fishSession).catch(
-          (err: unknown) => {
-            console.warn(`[pty:history] Failed to delete WSL fish history: ${errorMessage(err)}`)
-            return undefined
+          async (err: unknown) => {
+            fishFailed = true
+            // Only the record waits for a retry; missing fish must not keep the other history files.
+            await removeHistoryTreeExceptMeta(dir)
+            throw err
           }
         )
         // meta.json is the only record of the guest-side file; retain it while its distro is stopped.
@@ -223,7 +242,10 @@ function scheduleHistoryTreeRemoval(dir: string, wslDistro?: string): void {
     })
     .catch((err: unknown) => {
       console.warn(`[pty:history] Failed to delete history dir: ${errorMessage(err)}`)
-      scheduleHistoryTreeRemovalRetry(dir)
+      const waiting = scheduleHistoryTreeRemovalRetry(dir)
+      if (fishFailed) {
+        ;(waiting ? fishRetriesWaiting : tombstonesLeftForNextStart).add(dir)
+      }
     })
     .finally(() => {
       if (pendingHistoryTreeRemovals.get(dir) === removal) {
@@ -237,7 +259,7 @@ function scheduleHistoryTreeRemoval(dir: string, wslDistro?: string): void {
           }
         })
       }
-      if (removalSucceeded || awaitingDistro) {
+      if (removalSucceeded || awaitingDistro || fishFailed) {
         replenishHistoryTreeRemovals(historyRootForTombstone(dir))
       }
     })
@@ -289,6 +311,8 @@ export function cancelPendingHistoryTreeRemovalRetries(): void {
   historyTreeRemovalAttempts.clear()
   wslDistroByTombstone.clear()
   tombstonesAwaitingWslDistro.clear()
+  tombstonesLeftForNextStart.clear()
+  fishRetriesWaiting.clear()
 }
 
 /** Tests only: await admitted removals; production drains in the background. */
