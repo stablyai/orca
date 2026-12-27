@@ -14,7 +14,7 @@ export function workerModelGuidance(
   ) {
     return undefined
   }
-  const command = `Run \`orca agent models --agent ${agent} --json\` on the worker's host.`
+  const command = `Run \`orca agent models --agent ${agent} --worktree <selector> --json\` with the worker's workspace on its host.`
   if (!catalog || catalog.agent !== agent || catalog.unavailable) {
     return command
   }

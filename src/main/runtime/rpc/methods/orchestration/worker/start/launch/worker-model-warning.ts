@@ -77,6 +77,9 @@ function providerModelRefusal(
   if (EXPLICIT_MODEL_NOT_FOUND.test(text) || SCOPED_MODEL_NOT_FOUND.test(text)) {
     return 'not-found'
   }
+  if (/\b(?:429|50[0234]|overloaded|capacity|temporarily|try again|rate[ -]?limit)\b/i.test(text)) {
+    return undefined
+  }
   const unavailable =
     /\bmodel(?:\s+["'\x60]?([\w./:@-]{1,120})["'\x60]?)??\s+(?:is\s+)?(?:not available|unavailable)\b/i.exec(
       text
