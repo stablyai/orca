@@ -13,10 +13,10 @@ export async function readWorkers(
   dispatchIds: readonly string[],
   /** Filled with each read Dispatch's lineage (its newest Dispatch and resource). */
   lineageOf?: Map<string, WorkerLineage>,
-  signal?: AbortSignal,
-  expired = () => signal?.aborted ?? false
+  signal?: AbortSignal
 ): Promise<Map<string, BotWorkWorker | null>> {
-  if (expired() || dispatchIds.length === 0) {
+  const aborted = () => signal?.aborted
+  if (aborted() || dispatchIds.length === 0) {
     return new Map()
   }
   const db = runtime.getOrchestrationDb()
@@ -30,7 +30,7 @@ export async function readWorkers(
     },
     signal
   )
-  if (expired()) {
+  if (aborted()) {
     return new Map()
   }
   for (const [id, lineage] of lineages) {
@@ -45,7 +45,7 @@ export async function readWorkers(
   const readable = [...new Set([...latestOf.values()].flatMap((latest) => latest?.id ?? []))]
   const { readDispatchWorkers } =
     await import('../../runtime/rpc/methods/orchestration/worker/session-workers-method')
-  if (expired()) {
+  if (aborted()) {
     return new Map()
   }
   const workerReads = await readDispatchWorkers(runtime, readable, {
@@ -53,7 +53,7 @@ export async function readWorkers(
     prefetched,
     signal
   })
-  if (expired()) {
+  if (aborted()) {
     return new Map()
   }
   const reads = new Map(workerReads.map((entry) => [entry.dispatchId, entry]))

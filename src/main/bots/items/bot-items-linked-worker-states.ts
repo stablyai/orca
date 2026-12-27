@@ -127,8 +127,7 @@ export class LinkedWorkerStates {
     unique: readonly string[],
     includeReports = true,
     includeReportBody = true,
-    signal?: AbortSignal,
-    expired = () => signal?.aborted ?? false
+    signal?: AbortSignal
   ): Promise<{
     states: Map<string, LinkedWorkerState | null>
     keep: () => void
@@ -152,7 +151,7 @@ export class LinkedWorkerStates {
       candidates.flatMap(([, kept]) => (kept.checkedAt === stamp ? [] : [kept])),
       signal
     )
-    if (expired()) {
+    if (signal?.aborted) {
       return emptySnapshot()
     }
     const missing = unique.filter((ref) => !candidateRefs.has(ref))
@@ -180,14 +179,14 @@ export class LinkedWorkerStates {
     const lineageOf = new Map<string, WorkerLineage>()
     const workers =
       missing.length > 0
-        ? await readWorkers(this.workRuntime, missing, lineageOf, signal, expired)
+        ? await readWorkers(this.workRuntime, missing, lineageOf, signal)
         : new Map()
-    if (expired()) {
+    if (signal?.aborted) {
       return emptySnapshot()
     }
     let used = hits
     const [changedRefs, checked] = await this.changedSince(db, stamp, hits, signal)
-    if (expired()) {
+    if (signal?.aborted) {
       return emptySnapshot()
     }
     if (changedRefs.size > 0) {
@@ -197,13 +196,12 @@ export class LinkedWorkerStates {
         this.workRuntime,
         partitioned.rereadRefs,
         lineageOf,
-        signal,
-        expired
+        signal
       )) {
         workers.set(ref, worker)
       }
     }
-    if (expired()) {
+    if (signal?.aborted) {
       return emptySnapshot()
     }
     const vals = includeReports ? [...workers.values()] : []
@@ -223,7 +221,7 @@ export class LinkedWorkerStates {
       includeReportBody,
       signal
     )
-    if (expired()) {
+    if (signal?.aborted) {
       return emptySnapshot()
     }
     if (reports.size > 0) {

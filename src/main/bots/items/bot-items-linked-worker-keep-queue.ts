@@ -6,6 +6,7 @@ import {
   type PrintedRows
 } from './bot-items-linked-worker-print-reads'
 import {
+  finishedDispatchIds,
   prepareKeepSlice,
   type Finished,
   type KeptWorkerEntry,
@@ -99,13 +100,14 @@ export class LinkedWorkerKeepQueue {
       const previous = this.pending.items.get(item.ref)
       if (
         item.bodyOmitted &&
-        previous?.readStartSeq === readStartSeq &&
+        previous &&
         !previous.item.bodyOmitted &&
         previous.item.report &&
         previous.item.latestId === item.latestId &&
         previous.item.resource?.id === item.resource?.id &&
         previous.item.worker.state === item.worker.state &&
-        previous.item.report.subject === item.report?.subject
+        previous.item.report.subject === item.report?.subject &&
+        !this.deps.hasWriteSince(finishedDispatchIds(previous.item), previous.readStartSeq)
       ) {
         continue
       }

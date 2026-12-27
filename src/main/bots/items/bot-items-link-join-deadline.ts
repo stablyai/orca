@@ -118,7 +118,7 @@ export class OwnerDetailWork {
             source
           }
     const result = subscribe(flight.subscribers, budget, () => {
-      flight.warm ||= !budget.list && !budget.caller?.aborted
+      flight.warm ||= !budget.caller?.aborted
       if (flight.warm || flight.subscribers.size) {
         return
       }
@@ -150,18 +150,8 @@ export class OwnerDetailWork {
     flight: Flight
   ) {
     const { subscribers, controller } = flight
-    // A busy event loop may deliver the deadline timer after the next reader stage.
-    const expired = () =>
-      controller.signal.aborted ||
-      (!flight.warm && subscribers.values().every((budget) => budget.list && budget.isExpired()))
     try {
-      const snapshot = await states.readStates(
-        refs,
-        reports,
-        includeReportBody,
-        controller.signal,
-        expired
-      )
+      const snapshot = await states.readStates(refs, reports, includeReportBody, controller.signal)
       if (!subscribers.size && !controller.signal.aborted) {
         scheduleKeep(snapshot)
       }

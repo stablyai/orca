@@ -7,7 +7,6 @@ import {
   OrchestrationReaderClient
 } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { BotItemLinkJoin } from './bot-items-link-join'
-import { LinkedWorkerKeepQueue } from './bot-items-linked-worker-keep-queue'
 import { BotItemsListReadSchema, type BotItemsListRead } from '#shared/bots/items/bot-item-schema'
 import { loadBotItemsList } from '#shared/bots/items/bot-items-list-load'
 import type { BotItemPullRequest } from '#shared/bots/items/bot-items'
@@ -249,7 +248,7 @@ describe('bots.items.owner.list bounded worker enrichment contract', () => {
   })
 })
 
-// #87559: expired lists used to start more reader batches and displace complete reports.
+// #87559: repeated timeouts restarted slow reads and overlapping summaries displaced complete reports.
 async function drain() {
   for (let i = 0; i < 3; i++) {
     await new Promise((resolve) => setImmediate(resolve))
@@ -282,7 +281,7 @@ function workers(count: number) {
 }
 
 it.each([10, 100])(
-  'stops after held lineage unless another subscriber needs the %i workers',
+  'warms %i workers once through ten refreshes during a 20s snapshot',
   async (count) => {
     const { ids, join } = workers(count)
     const reader = orchestrationReader()
@@ -296,24 +295,33 @@ it.each([10, 100])(
         }
         return read(connection, name, args, signal)
       })
-    const keep = vi.spyOn(LinkedWorkerKeepQueue.prototype, 'enqueue')
-    const list = () => join.readLinkedWorkers(ids, { ownerList: true })
-    const expired = list()
-    await vi.advanceTimersByTimeAsync(6000)
-    expect((await expired).size).toBe(0)
+    const probes = spyProbes(join).mockResolvedValue(null)
+    const list = (signal?: AbortSignal) => join.readLinkedWorkers(ids, { ownerList: true, signal })
+    const caller = new AbortController()
+    const aborted = list(caller.signal)
+    await drain()
+    caller.abort(new Error('left'))
+    await expect(aborted).rejects.toThrow('left')
     gate.resolve()
     await drain()
-    expect.soft(calls.mock.calls.map(([, name]) => name)).toEqual(['workerLineageRows'])
-    expect.soft(keep).not.toHaveBeenCalled()
+    expect(calls.mock.calls.map(([, name]) => name)).toEqual(['workerLineageRows'])
     gate = Promise.withResolvers<void>()
-    const detail = join.readLinkedWorkers(ids, { ownerDetail: true })
-    const live = list()
-    await vi.advanceTimersByTimeAsync(4000)
-    expect((await detail).size).toBe(0)
+    calls.mockClear()
+    const first = list()
+    await vi.advanceTimersByTimeAsync(6000)
+    expect((await first).size).toBe(0)
+    const refreshes = count === 100 ? [join.readLinkedWorkers(ids, { ownerDetail: true })] : []
+    for (let i = 0; i < 9; i++) {
+      refreshes.push(list())
+      await vi.advanceTimersByTimeAsync(800)
+    }
+    await vi.advanceTimersByTimeAsync(6800)
+    expect((await Promise.all(refreshes)).every((rows) => !rows.size)).toBe(true)
     gate.resolve()
-    expect((await live).size).toBe(count)
     await drain()
-    expect(calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(2)
+    expect(probes).not.toHaveBeenCalled()
+    expect([...(await list()).values()].filter((row) => row.worker)).toHaveLength(count)
+    expect(calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(1)
   }
 )
 
@@ -372,16 +380,33 @@ it.each([10, 100])(
   'keeps complete reports across overlapping compact reads of %i workers',
   async (count) => {
     const calls = vi.spyOn(orchestrationReader(), 'read')
-    for (const order of ['serial', 'parallel', 'compact-first']) {
-      const { db, ids, join } = workers(count)
+    for (const order of ['serial', 'parallel', 'compact-first', 'full-edit', 'compact-notice']) {
+      const { db, ids, join } = workers(count + 1)
+      const other = ids.pop()!
+      const edit = (id: string) =>
+        db.taskStatus.updateTaskStatus(
+          db.dispatches.getDispatchContextById(id)!.task_id,
+          'failed',
+          '{"subject":"done","body":"edit"}'
+        )
       const compact = () => join.readLinkedWorkers(ids, { ownerList: true })
       const full = () => join.readLinkedWorkers(ids)
-      if (order === 'compact-first') {
+      if (order === 'full-edit') {
+        await full()
+        edit(other)
+        await compact()
+      } else if (order === 'compact-notice' || order === 'compact-first') {
         const held = Promise.withResolvers<null>()
         spyProbes(join).mockResolvedValue(null).mockReturnValueOnce(held.promise)
-        const pending = full()
-        await compact()
+        const pending = order === 'compact-first' ? full() : compact()
         await drain()
+        if (order === 'compact-first') {
+          await compact()
+          await drain()
+        } else {
+          join.workersWritten([other])
+          await full()
+        }
         held.resolve(null)
         await pending
       } else if (order === 'parallel') {
@@ -398,12 +423,8 @@ it.each([10, 100])(
         calls.mock.calls.flatMap(([, , args]) =>
           'reportDispatchIds' in args ? args.reportDispatchIds : []
         )
-      expect.soft(fetched().length).toBe(0)
-      db.taskStatus.updateTaskStatus(
-        db.dispatches.getDispatchContextById(ids[0]!)!.task_id,
-        'failed',
-        '{"subject":"done","body":"edit"}'
-      )
+      expect.soft(fetched().length, order).toBe(0)
+      edit(ids[0]!)
       await compact()
       await drain()
       calls.mockClear()
