@@ -14,6 +14,7 @@ import { CONNECTOR_LINK_SOURCES } from '#shared/connectors/connector-links-contr
 import { availableChatAppCommands, refSourceOf } from '#shared/connectors/chat-app-registry'
 import { stampBotLinkOwners } from '#shared/bot-link-owners'
 import { applyBotUpdates, type BotHostUpdates } from '#shared/rpc-contract/bots-params'
+import { botAccountSwitchBlocker } from '../bots/chats/bot-account-switch-blocker'
 import type { RpcContext } from '../runtime/rpc/core'
 import { BOT_TEAMS_METHODS } from '../runtime/rpc/methods/bots/connectors/bots-teams'
 import { ConnectorCloud } from './connector-cloud'
@@ -221,6 +222,70 @@ describe('Teams on this computer', () => {
     fake.release(STATE_PATH)
     expect(await theirs).toEqual({ ok: false, error: 'account_changed' })
     expect(bot.teamsCompanies).toEqual([])
+  })
+
+  it('takes a company’s people off with it when no row is saved or an add lands just after', async () => {
+    fake.features = ['teams']
+    const person = { id: guid(7), name: 'Priya', source: 'teams', workspaceId: ACME }
+    fake.forced.set(`${STATE_PATH}/${ACME}`, { status: 204 })
+    const disconnect = () => call('bots.teams.disconnect', { botId: 'scout', companyId: ACME })
+    // As an older Orca leaves it: the company dropped, its people kept.
+    bot = savedBot({ members: [person] })
+    await disconnect()
+    expect(bot.members).toEqual([])
+    bot = applyBotUpdates(bot, { addMembers: [person] })
+    expect(bot.members).toEqual([])
+  })
+
+  it('takes a saved company off this computer, and frees the account, once Teams is off again', async () => {
+    fake.features = ['slack.teams']
+    const person = { id: guid(7), name: 'Priya', source: 'teams', workspaceId: ACME }
+    const link = { ...company(ACME, 'installed', 5), ownerUserId: 'ada' }
+    bot = savedBot({ teamsCompanies: [link], members: [person] })
+    const blocker = botAccountSwitchBlocker({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the blocker only lists.
+      bots: () => ({ list: () => [bot] }) as never,
+      profileId: () => 'p1',
+      teamsOff: () => cloud.teamsOff()
+    })
+    expect(blocker.refusal('sam', 'ada')).toContain('Scout')
+    expect(await readState()).toEqual({ ok: false, error: 'teams_off' })
+    expect(blocker.refusal('sam', 'ada')).toBeNull()
+    cloud.signOutStarted()
+    expect(blocker.refusal('sam', 'ada')).toBeNull()
+    cloud.signOutFinished()
+
+    const disconnected = await call('bots.teams.disconnect', { botId: 'scout', companyId: ACME })
+    expect(disconnected).toEqual({ ok: true, value: undefined })
+    expect(bot).toMatchObject({ teamsCompanies: [], members: [] })
+    expect(teamsRequests()).toBe(0)
+  })
+
+  it('keeps another company’s news over a disconnect, and no sign-in for a former account', async () => {
+    fake.features = ['teams']
+    bot = savedBot({
+      teamsCompanies: [company(ACME, 'installed', 5), company(GLOBEX, 'review', 5)]
+    })
+    answerState(company(ACME, 'installed', 5), company(GLOBEX, 'published', 9))
+    fake.holdAfter.add(STATE_PATH)
+    const late = readState()
+    await vi.waitFor(() => expect(teamsRequests()).toBe(1))
+    fake.forced.set(`${STATE_PATH}/${ACME}`, { status: 204 })
+    await call('bots.teams.disconnect', { botId: 'scout', companyId: ACME })
+    fake.release(STATE_PATH)
+    const globex = company(GLOBEX, 'published', 9)
+    expect(await late).toEqual({ ok: true, value: { companies: [globex] } })
+    expect(bot.teamsCompanies).toEqual([{ ...globex, ownerUserId: 'ada' }])
+
+    const setUpPath = `${STATE_PATH}/setup`
+    const body = { authorizeUrl: 'https://sign-in.example/ada', expiresAt: 9 }
+    fake.forced.set(setUpPath, { status: 200, body })
+    fake.holdAfter.add(setUpPath)
+    const setUp = call('bots.teams.setUp', { botId: 'scout' })
+    await vi.waitFor(() => expect(teamsRequests()).toBe(3))
+    account = 'sam'
+    fake.release(setUpPath)
+    expect(await setUp).toEqual({ ok: false, error: 'account_changed' })
   })
 
   it('hands a Teams message to the agent, and skips an access request it can’t read alone', async () => {

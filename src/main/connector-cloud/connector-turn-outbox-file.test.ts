@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -40,5 +40,24 @@ describe('ConnectorTurnEndFile persistence', () => {
 
     const reader = new ConnectorTurnEndFile(path, 'acct-1')
     expect(reader.read()).toEqual([event])
+  })
+
+  it('keeps a waiting Teams answer out of the list an older Orca reads whole', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-turn-outbox-'))
+    directories.push(dir)
+    const path = join(dir, 'turn-ends.json')
+    const ended = (source: 'slack' | 'teams', turnId: number): TurnEnded => ({
+      kind: 'turn-ended',
+      conversation: { source, externalId: 'x' },
+      paneKey: `chat:${turnId}`,
+      turnId,
+      at: turnId,
+      stopReason: 'success'
+    })
+    const [teams, slack] = [ended('teams', 1), ended('slack', 2)]
+    new ConnectorTurnEndFile(path, 'acct-1').save([teams, slack])
+    await ConnectorTurnEndFile.settled()
+    expect(JSON.parse(readFileSync(path, 'utf8')).turnEnds).toEqual([slack])
+    expect(new ConnectorTurnEndFile(path, 'acct-1').read()).toEqual([slack, teams])
   })
 })

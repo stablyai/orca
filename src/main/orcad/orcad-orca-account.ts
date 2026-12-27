@@ -38,7 +38,7 @@ export function installOrcadOrcaAccount(
     serveOrcaProfile: (profileId: string) => void
     getConnectorCloud: () => Pick<
       ConnectorCloud,
-      'accountChanged' | 'signOutStarted' | 'signOutFinished' | 'signedIn'
+      'accountChanged' | 'signOutStarted' | 'signOutFinished' | 'signedIn' | 'teamsOff'
     > | null
   },
   relay: Pick<OrcadRelay, 'accountChanged' | 'signOutStarted'>,
@@ -57,7 +57,8 @@ export function installOrcadOrcaAccount(
     },
     accountBoundLinks: botAccountSwitchBlocker({
       bots: () => runtime.bots,
-      profileId: () => profileId
+      profileId: () => profileId,
+      teamsOff: () => runtime.getConnectorCloud()?.teamsOff() ?? false
     }),
     // A sign-out or switch on this server stops its relay and connector at once, as on the desktop.
     hooks: {

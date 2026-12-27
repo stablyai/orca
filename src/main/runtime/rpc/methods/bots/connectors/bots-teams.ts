@@ -1,5 +1,6 @@
 // `bots.teams.*`: a bot's Microsoft Teams app in each company, as this host's own Orca account.
 import { BOT_SLACK_DESKTOP_ERRORS, type BotSlackResult } from '#shared/connector-bot-slack-contract'
+import { botTeamsCompanies, teamsMembersOf } from '#shared/bot-types'
 import { BOT_TEAMS_OFF } from '#shared/connector-bot-teams-contract'
 import { CONNECTOR_CLOUD_TEAMS_FEATURE } from '#shared/connector-cloud-features'
 import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
@@ -7,12 +8,14 @@ import { BotTeamsBot, BotTeamsCompany } from '#shared/rpc-contract/bots-connecto
 import type { BotsCloudClient } from '../../../../../connector-cloud/bots-cloud-client'
 import { defineMethod, type RpcContext } from '../../../core'
 import { withHostCloudClient } from './bots-slack'
-import { recordTeams, teamsDisconnects } from './teams-record'
+import { recordTeams, stillConnected, teamsDisconnects } from './teams-record'
 
-/** Runs `run` only once the cloud's hello answer lists Teams for this account; else no Teams request leaves. */
+/** Runs `run` only once the cloud's hello answer lists Teams for this account; else no Teams request leaves.
+ *  `whenOff` is what is left to do on this computer once it answered without. */
 async function withTeams<T>(
   context: RpcContext,
-  run: (client: BotsCloudClient, accountChanged: () => boolean) => Promise<BotSlackResult<T>>
+  run: (client: BotsCloudClient, accountChanged: () => boolean) => Promise<BotSlackResult<T>>,
+  whenOff?: (accountChanged: () => boolean) => Promise<BotSlackResult<T>>
 ): Promise<BotSlackResult<T>> {
   context.runtime.bots.assertEnabled()
   const cloud = context.runtime.getConnectorCloud()
@@ -27,11 +30,11 @@ async function withTeams<T>(
       if (accountChanged()) {
         return { ok: false, error: CONNECT_ACCOUNT_CHANGED }
       }
-      if (!features?.has(CONNECTOR_CLOUD_TEAMS_FEATURE)) {
-        return {
-          ok: false,
-          error: features ? BOT_TEAMS_OFF : BOT_SLACK_DESKTOP_ERRORS.unreachable
-        }
+      if (!features) {
+        return { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.unreachable }
+      }
+      if (!features.has(CONNECTOR_CLOUD_TEAMS_FEATURE)) {
+        return whenOff?.(accountChanged) ?? { ok: false, error: BOT_TEAMS_OFF }
       }
       return withHostCloudClient(context, (client) => run(client, accountChanged))
     },
@@ -53,14 +56,16 @@ export const BOT_TEAMS_METHODS = [
     params: BotTeamsBot,
     handler: ({ botId }, context) =>
       withTeams(context, async (client, accountChanged) => {
-        const asked = teamsDisconnects(botId)
+        const asked = teamsDisconnects()
         const state = await client.teamsState(botId)
         if (!state.ok) {
           return state
         }
         const seen = state.value.companies
         const saved = await recordTeams(context.runtime, botId, { seen, asked }, accountChanged)
-        return saved ? state : notSaved(accountChanged)
+        return saved
+          ? { ok: true, value: { companies: stillConnected(botId, seen, asked) } }
+          : notSaved(accountChanged)
       })
   }),
   defineMethod({
@@ -69,7 +74,11 @@ export const BOT_TEAMS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotTeamsBot,
-    handler: ({ botId }, context) => withTeams(context, (client) => client.setUpTeams(botId))
+    handler: ({ botId }, context) =>
+      withTeams(context, async (client, accountChanged) => {
+        const setUp = await client.setUpTeams(botId)
+        return accountChanged() ? { ok: false, error: CONNECT_ACCOUNT_CHANGED } : setUp
+      })
   }),
   defineMethod({
     name: 'bots.teams.disconnect',
@@ -77,20 +86,29 @@ export const BOT_TEAMS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotTeamsCompany,
-    handler: ({ botId, companyId }, context) =>
-      withTeams(context, async (client, accountChanged) => {
-        const removed = await client.removeTeams(botId, companyId)
-        // Gone from the cloud already: only this computer still lists it.
-        if (!removed.ok && removed.error !== 'not_connected') {
-          return removed
-        }
-        const saved = await recordTeams(
-          context.runtime,
-          botId,
-          { remove: companyId },
-          accountChanged
-        )
+    handler: ({ botId, companyId }, context) => {
+      const forget = async (accountChanged: () => boolean): Promise<BotSlackResult<undefined>> => {
+        const change = { remove: companyId }
+        const saved = await recordTeams(context.runtime, botId, change, accountChanged)
         return saved ? { ok: true, value: undefined } : notSaved(accountChanged)
-      })
+      }
+      return withTeams(
+        context,
+        async (client, accountChanged) => {
+          const removed = await client.removeTeams(botId, companyId)
+          // Gone from the cloud already: only this computer still lists it.
+          return removed.ok || removed.error === 'not_connected' ? forget(accountChanged) : removed
+        },
+        // Switched off again: what was saved must still come off this computer.
+        async (accountChanged) => {
+          const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
+          const saved =
+            bot &&
+            (botTeamsCompanies(bot).some((link) => link.companyId === companyId) ||
+              teamsMembersOf(bot.members, companyId).length > 0)
+          return saved ? forget(accountChanged) : { ok: false, error: BOT_TEAMS_OFF }
+        }
+      )
+    }
   })
 ]

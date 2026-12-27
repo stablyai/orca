@@ -8,9 +8,18 @@ import {
 } from '#shared/bot-types'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 
-// How often each bot disconnected a company, so a state asked for before one never brings it back.
-const disconnects = new Map<string, number>()
-export const teamsDisconnects = (botId: string): number => disconnects.get(botId) ?? 0
+// Which disconnect took each bot's company off, so a state asked for before it never brings it back.
+let disconnects = 0
+const disconnectedAt = new Map<string, number>()
+export const teamsDisconnects = (): number => disconnects
+
+/** The companies of a state asked for at `asked` that were not disconnected since. */
+export const stillConnected = (
+  botId: string,
+  seen: readonly ConnectorBotTeamsCompany[],
+  asked: number
+): ConnectorBotTeamsCompany[] =>
+  seen.filter(({ companyId }) => (disconnectedAt.get(`${botId}:${companyId}`) ?? 0) <= asked)
 
 type TeamsRecordChange =
   /** `asked`: teamsDisconnects when the state was asked for. */
@@ -50,11 +59,13 @@ export async function recordTeams(
         return null
       }
       if ('seen' in change) {
-        return change.asked === teamsDisconnects(botId) ? withSeen(bot, change.seen) : null
+        return withSeen(bot, stillConnected(botId, change.seen, change.asked))
       }
-      disconnects.set(botId, teamsDisconnects(botId) + 1)
-      const kept = botTeamsCompanies(bot).filter((link) => link.companyId !== change.remove)
-      return kept.length < botTeamsCompanies(bot).length ? { teamsCompanies: kept } : null
+      disconnectedAt.set(`${botId}:${change.remove}`, ++disconnects)
+      // Written even with no such row (an older Orca drops them): its people go with this write.
+      return {
+        teamsCompanies: botTeamsCompanies(bot).filter((link) => link.companyId !== change.remove)
+      }
     })
     return current
   } catch (cause) {

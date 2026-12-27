@@ -14,7 +14,8 @@ export function createDesktopOrcaAccountService(
     openBrowser,
     accountBoundLinks: botAccountSwitchBlocker({
       bots: () => state.core.runtime?.bots ?? null,
-      profileId: () => state.activeOrcaProfile?.profile.id ?? null
+      profileId: () => state.activeOrcaProfile?.profile.id ?? null,
+      teamsOff: () => mainProcessConnectorCloud()?.teamsOff() ?? false
     }),
     hooks: {
       onAuthMutation: () => {

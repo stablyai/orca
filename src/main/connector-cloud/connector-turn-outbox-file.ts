@@ -23,34 +23,47 @@ import { isFileMissing } from '../../shared/errors/errno-code'
 
 type TurnEnded = Extract<ConnectorEvent, { kind: 'turn-ended' }>
 
+const StoredTurnEnd = lazyZodSchema(() =>
+  z.object({
+    kind: z.literal('turn-ended'),
+    conversation: ConnectorConversation,
+    paneKey: z.string().min(1),
+    turnId: z.number(),
+    at: z.number(),
+    stopReason: z.string().min(1).nullable(),
+    lastAssistantMessage: z.string().optional(),
+    origin: z.enum(CONNECTOR_TURN_ORIGINS).optional(),
+    failure: ConnectorFailure.optional().catch(undefined),
+    links: z.array(ConnectorWorkLink).optional().catch(undefined),
+    mirror: z.literal(true).optional().catch(undefined),
+    turnFor: z.enum(['owner', 'someone_else', 'none']).optional().catch(undefined),
+    answerDeliveryId: z.string().min(1).optional().catch(undefined),
+    stateOnly: z.literal(true).optional().catch(undefined),
+    resumes: z.literal(true).optional().catch(undefined)
+  })
+)
+
 // Tagged with the account that produced them, so another account never sends them after a relaunch.
+// Teams' wait apart: an Orca from before Teams refuses the whole list with one in it, Slack's too.
 const StoredOutbox = lazyZodSchema(() =>
   z.object({
     account: z.string().min(1),
-    turnEnds: z.array(
-      z.object({
-        kind: z.literal('turn-ended'),
-        conversation: ConnectorConversation,
-        paneKey: z.string().min(1),
-        turnId: z.number(),
-        at: z.number(),
-        stopReason: z.string().min(1).nullable(),
-        lastAssistantMessage: z.string().optional(),
-        origin: z.enum(CONNECTOR_TURN_ORIGINS).optional(),
-        failure: ConnectorFailure.optional().catch(undefined),
-        links: z.array(ConnectorWorkLink).optional().catch(undefined),
-        mirror: z.literal(true).optional().catch(undefined),
-        turnFor: z.enum(['owner', 'someone_else', 'none']).optional().catch(undefined),
-        answerDeliveryId: z.string().min(1).optional().catch(undefined),
-        stateOnly: z.literal(true).optional().catch(undefined),
-        resumes: z.literal(true).optional().catch(undefined)
-      })
-    )
+    turnEnds: z.array(StoredTurnEnd),
+    teamsTurnEnds: z.array(StoredTurnEnd).optional().catch(undefined)
   })
 )
 
 /** What the file holds; null when there is none. */
 type StoredState = { account: string; turnEnds: readonly TurnEnded[] } | null
+
+const isTeams = (event: TurnEnded): boolean => event.conversation.source === 'teams'
+
+function storedForm({ account, turnEnds }: NonNullable<StoredState>) {
+  const teamsTurnEnds = turnEnds.filter(isTeams)
+  return teamsTurnEnds.length > 0
+    ? { account, turnEnds: turnEnds.filter((event) => !isTeams(event)), teamsTurnEnds }
+    : { account, turnEnds }
+}
 
 const files = new Map<string, TurnOutboxFile>()
 
@@ -96,7 +109,7 @@ class TurnOutboxFile {
         return true
       }
       // Never cut short by a newer save: under steady changes every write still lands, newest next.
-      await writeOwnerOnlyFileDurable(this.path, JSON.stringify(state))
+      await writeOwnerOnlyFileDurable(this.path, JSON.stringify(storedForm(state)))
       return true
     } catch (error) {
       console.warn('[connector] could not save pending turn ends', error)
@@ -169,7 +182,7 @@ export class ConnectorTurnEndFile {
     try {
       const parsed = StoredOutbox.safeParse(JSON.parse(raw))
       return parsed.success && parsed.data.account === this.account
-        ? parsed.data.turnEnds
+        ? [...parsed.data.turnEnds, ...(parsed.data.teamsTurnEnds ?? [])]
         : undefined
     } catch {
       return undefined

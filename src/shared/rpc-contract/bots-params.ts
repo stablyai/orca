@@ -318,8 +318,9 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     const guildIds = rest.discordServers.map((server) => server.guildId)
     next.members = membersStillIn(next.members, 'discord', guildIds)
   }
-  if (rest.teamsCompanies) {
-    const companyIds = rest.teamsCompanies.map((company) => company.companyId)
+  if (next.teamsCompanies) {
+    // On every update, as Slack's: an add that lands after a disconnect lets nobody in later.
+    const companyIds = next.teamsCompanies.map((company) => company.companyId)
     next.members = membersStillIn(next.members, 'teams', companyIds)
   }
   if (rest.telegramBots) {
