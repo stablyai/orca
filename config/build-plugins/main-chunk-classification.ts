@@ -115,7 +115,10 @@ export function classifyMainBuildModule(
       sets.zodLightWorkerIds.has(id) ||
       sets.zodIsolatedWorkerIds.has(id))
   ) {
-    return `${UNPACKED_CHUNK_PREFIX}worker-shared`
+    // Only desktop main requires these; in worker-shared, every small worker would load them.
+    return normalizedId.includes('/src/main/shell-environment/')
+      ? `${UNPACKED_CHUNK_PREFIX}worker-login-shell`
+      : `${UNPACKED_CHUNK_PREFIX}worker-shared`
   }
   if (sets.sessionScannerIds.has(id) && sets.daemonIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`
