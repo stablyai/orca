@@ -21,7 +21,7 @@ With `truncated: true` a second match can be missing: complete `worktree ps` and
 ORCA chat continue-in-terminal --session <orca_session_id:id> --json
 ```
 
-This opens a copy of a supported chat in the same workspace. Keep the chat open. Use `result.handle` for terminal commands. A missing `result.providerSessionId` can mean the agent is still starting. Repeating the command creates another copy.
+This opens a copy of a supported chat in the same workspace. Keep the chat open. Use `result.handle` for terminal commands. `result.providerSessionId` is `null` unless the host confirms the copy ID at launch. Repeating the command creates another copy.
 
 ## Rename
 

@@ -353,7 +353,7 @@ orca chat continue-in-terminal --session <sessionId> --json
 
 `rename` changes the chat tab's name. `continue-in-terminal` opens a copy of the current conversation in a new terminal in the same workspace, leaving the chat open. The chat must be open and its agent must support forking a saved conversation.
 
-Use `result.handle` with terminal commands. `result.providerSessionId` is the copy's provider ID. It can be `null` if the agent hasn't reported it yet. If the handle is pending, find the tab by `result.tabId` in `orca terminal list --json`. Running the command again creates another copy.
+Use `result.handle` with terminal commands. `result.providerSessionId` is the copy's provider ID when the host prepared the copy and confirmed its launch. It is `null` when the agent creates the fork at startup, as Claude and Codex do. A later conversation in the same terminal can have a different ID. If the handle is pending, find the tab by `result.tabId` in `orca terminal list --json`. Running the command again creates another copy.
 
 ## Files
 

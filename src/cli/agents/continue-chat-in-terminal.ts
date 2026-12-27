@@ -10,7 +10,6 @@ import type {
   RuntimeMobileSessionCreateTerminalResult,
   RuntimeMobileSessionTabsResult
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
-import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
@@ -109,25 +108,26 @@ export async function continueChatInTerminal(
   if (
     tab?.type !== 'terminal' ||
     !tab.parentTabId ||
-    (tab.status !== 'pending-handle' && (typeof tab.terminal !== 'string' || !tab.terminal.trim()))
+    (tab.status === 'pending-handle'
+      ? tab.terminal !== null
+      : typeof tab.terminal !== 'string' || !tab.terminal.trim())
   ) {
     throw new RuntimeClientError(
       'invalid_runtime_response',
       'The host returned no usable terminal. Check `orca terminal list` on the same host before retrying.'
     )
   }
-  const { warning, startupCwdFallback } = response.result
-  const identity = await readForkIdentity(
-    client,
-    response.result,
-    worktree,
-    _meta.runtimeId,
-    chat.orcaSessionId
-  )
+  const { warning, startupCwdFallback, forkedProviderSessionId } = response.result
   const result = {
     sourceSessionId: chat.orcaSessionId,
     worktreeId: place.worktreeId,
-    ...identity,
+    handle: await readTerminalHandle(client, tab, worktree, _meta.runtimeId),
+    tabId: tab.parentTabId,
+    // A later session in the same shell can have the same agent, pane and PTY incarnation.
+    providerSessionId:
+      typeof forkedProviderSessionId === 'string' && forkedProviderSessionId.trim()
+        ? forkedProviderSessionId
+        : null,
     ...(warning && { warning }),
     ...(startupCwdFallback && { startupCwdFallback })
   }
@@ -138,7 +138,7 @@ export async function continueChatInTerminal(
         : `Created tab ${tabId}. Its terminal handle is pending.`,
       providerSessionId
         ? `Provider session ${providerSessionId}`
-        : 'The new provider session ID is not yet available.',
+        : 'The host did not provide a confirmed copy ID.',
       ...(warning ? ['The desktop could not show the new tab.'] : []),
       ...(startupCwdFallback
         ? ['The saved folder was unavailable. The terminal opened at the workspace root.']
@@ -147,46 +147,17 @@ export async function continueChatInTerminal(
   )
 }
 
-// Some CLIs assign their fork ID after startup. Never repeat a successful create to discover it.
-async function readForkIdentity(
+// A published tab can precede its handle. Never repeat the create to retrieve it.
+async function readTerminalHandle(
   client: HandlerContext['client'],
-  created: RuntimeMobileSessionCreateTerminalResult,
+  tab: RuntimeMobileSessionCreateTerminalResult['tab'],
   worktree: string,
-  preflightRuntimeId: string,
-  sourceSessionId: string
-) {
-  const initial = created.tab
-  let tab = initial
-  const providerId = () => {
-    if (created.forkedProviderSessionId) {
-      return created.forkedProviderSessionId
-    }
-    const status = tab.agentStatus
-    const pane = typeof status?.paneKey === 'string' && parsePaneKey(status.paneKey)
-    if (
-      !status?.providerSession ||
-      !pane ||
-      pane.tabId !== initial.parentTabId ||
-      pane.leafId !== initial.leafId ||
-      status.resumeRetired ||
-      status.restoredUnconfirmed ||
-      status.terminalResumeEligible === false ||
-      status.executionHost === 'shared' ||
-      tab.launchAttested === false ||
-      status.launchAttested === false ||
-      status.orcaSessionId === sourceSessionId ||
-      (status.terminalHandle && status.terminalHandle !== tab.terminal) ||
-      (initial.launchAgent && status.agentType !== initial.launchAgent)
-    ) {
-      return null
-    }
-    const id = status.providerSession.id
-    return typeof id === 'string' && id.trim() ? id : null
+  preflightRuntimeId: string
+): Promise<string | null> {
+  if (tab.terminal || !tab.incarnationId) {
+    return tab.terminal
   }
   for (const ms of [750, 1750]) {
-    if ((tab.terminal && providerId()) || !initial.incarnationId) {
-      break
-    }
     await delay(ms)
     const snapshot = await client
       .call<RuntimeMobileSessionTabsResult>(
@@ -201,16 +172,21 @@ async function readForkIdentity(
     ) {
       break
     }
-    const current = snapshot.result.tabs.find((entry) => entry?.id === initial.id)
+    const current = snapshot.result.tabs.find((entry) => entry?.id === tab.id)
     if (
       current?.type !== 'terminal' ||
-      current.incarnationId !== initial.incarnationId ||
-      (tab.ptyId && current.ptyId !== tab.ptyId) ||
-      (tab.terminal && current.terminal !== tab.terminal)
+      current.incarnationId !== tab.incarnationId ||
+      (tab.ptyId && current.ptyId !== tab.ptyId)
     ) {
       break
     }
-    tab = current
+    if (
+      current.status === 'ready' &&
+      typeof current.terminal === 'string' &&
+      current.terminal.trim()
+    ) {
+      return current.terminal
+    }
   }
-  return { handle: tab.terminal, tabId: initial.parentTabId, providerSessionId: providerId() }
+  return null
 }

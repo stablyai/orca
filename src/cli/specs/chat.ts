@@ -14,7 +14,7 @@ export const CHAT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       SESSION_HELP,
       'Uses Continue in terminal on the chat’s host. The original stays open. The agent must support forking a saved conversation.',
-      'Use result.handle for terminal commands. The new providerSessionId can be null until the agent reports it. Running this command again creates another copy.'
+      'Use result.handle for terminal commands. The host returns providerSessionId only when it can confirm the copy. Otherwise it is null. Running this command again creates another copy.'
     ],
     examples: [
       'orca chat continue-in-terminal',
