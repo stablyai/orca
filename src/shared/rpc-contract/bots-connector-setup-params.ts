@@ -79,8 +79,21 @@ export const BotGitHubDefaultBot = lazyZodSchema(() =>
 export const BotGitHubUnlink = lazyZodSchema(() => z.object({ userId: GitHubUserId }))
 
 const DiscordSnowflake = lazyZodSchema(() => z.string().regex(DISCORD_SNOWFLAKE_PATTERN))
+/** A teammate takes the shared bot off one place, or (`on`) puts it back in a GitHub org. */
+export const BotConnectionSet = lazyZodSchema(() =>
+  z
+    .object({
+      botId: Id,
+      source: z.enum(['linear', 'github', 'discord']),
+      id: Id,
+      on: z.boolean()
+    })
+    .refine(({ source, on }) => !on || source === 'github', 'Only a GitHub org can be put back.')
+)
+export type BotConnectionChange = Omit<z.infer<typeof BotConnectionSet>, 'botId'>
 export const BotTeamsBot = lazyZodSchema(() => z.object({ botId: Id }))
 export const BotTeamsCompany = lazyZodSchema(() => z.object({ botId: Id, companyId: TeamsId }))
+export const BotTeamsPeople = lazyZodSchema(() => BotTeamsCompany.extend({ query: Query }))
 export const BotDiscordGuild = lazyZodSchema(() => z.object({ guildId: DiscordSnowflake }))
 export const BotDiscordUnlink = lazyZodSchema(() => z.object({ userId: DiscordSnowflake }))
 export const BotDiscordPeople = lazyZodSchema(() =>
@@ -140,6 +153,10 @@ export const ConnectorConnectStart = lazyZodSchema(() =>
 )
 export const BotTeamsSetUp = lazyZodSchema(() =>
   ConnectReturn.extend({ botId: Id, switchAccount: z.boolean().optional() })
+)
+/** `pressed`: what the link of "It's me" in Teams carries; the cloud checks it. */
+export const BotTeamsLinkMe = lazyZodSchema(() =>
+  ConnectReturn.extend({ pressed: z.string().min(1).max(1_024) })
 )
 export const ConnectorConnectWait = lazyZodSchema(() => z.object({ tripId: z.uuid() }))
 export const ConnectorConnectCancel = lazyZodSchema(() => z.object({ source: TripSource }))
