@@ -6,6 +6,7 @@ import { SPLIT_PANE_START_TIMEOUT_MS } from '../terminal/launch/terminal-split-w
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 import { PaneRestartAttempt } from './pane-restart-attempt'
 import type { PaneRestartsDeps } from './pane-restarts-contract'
+import { manualAccountMovesEnabled } from '../agent-session/launch/structured-agent-account-route'
 import { TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS } from './projection/automatic-pane-move'
 import { paneStartRejected, retainManualResume } from './projection/manual-pane-recovery'
 import type { PaneRestartAdmission } from './projection/pane-restart-admission'
@@ -88,7 +89,7 @@ export class InPlacePaneRestarts {
         .capture(pty.worktreeId, new Set([ptyId]))
         .catch(() => null)
       restorable =
-        !!(manual || session.sameAccount) &&
+        !!(manual || (session.sameAccount && manualAccountMovesEnabled(session.agent))) &&
         retainManualResume(resumeRecord, pty, attempt.paneKey, session)
       if (manual && !restorable) {
         return attempt.refuse('resume_conflict')
@@ -196,10 +197,12 @@ export class InPlacePaneRestarts {
       this.admission.restarting.delete(key)
       attempt.releasePane()
       if (attempt.shouldReopen(restorable)) {
-        await restoredPanes.ensureRestoredPaneStarted(paneRef).catch(() =>
+        const reopened = restoredPanes.ensureRestoredPaneStarted(paneRef).catch(() => {
           // A failed background start must leave the next ordinary open free to retry.
           this.deps.records.paneStarts.showRestored(attempt.paneKey, 'clear')
-        )
+          return null
+        })
+        await withTimeout(reopened, SPLIT_PANE_START_TIMEOUT_MS, null)
       }
     }
   }
