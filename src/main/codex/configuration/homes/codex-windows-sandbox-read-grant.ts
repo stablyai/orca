@@ -129,13 +129,25 @@ function sandboxGroupAccount(): string {
  * setup creates the group, the folder is private to the user instead. False: still readable.
  */
 export async function hideCodexSandboxPasswords(secretsDir: string): Promise<boolean> {
-  const result = await runProcess({
-    program: getSystem32ExePath('icacls.exe'),
-    // Inheritance stays on: Codex's own rules alone would not let the user delete the password file.
-    args: [secretsDir, '/deny', `${sandboxGroupAccount()}:(OI)(CI)M`, '/inheritance:e', '/Q'],
-    timeoutMs: 10_000
-  }).catch(() => null)
-  return result?.code === 0 || restrictWindowsDirectoryAsync(secretsDir)
+  const icacls = async (...args: string[]): Promise<string | null> => {
+    const result = await runProcess({
+      program: getSystem32ExePath('icacls.exe'),
+      args: [secretsDir, ...args],
+      timeoutMs: 10_000
+    }).catch(() => null)
+    return result?.code === 0 ? result.stdout.toLowerCase() : null
+  }
+  const rule = `${sandboxGroupAccount()}:(OI)(CI)`
+  const rules = (await icacls()) ?? ''
+  // icacls repeats a rule that is already there.
+  const denied =
+    rules.includes(`${rule}(DENY)(M)`.toLowerCase()) ||
+    (await icacls('/deny', `${rule}M`, '/Q')) !== null
+  if (!denied) {
+    return restrictWindowsDirectoryAsync(secretsDir)
+  }
+  // Codex's own rules alone would not let the user delete the password file.
+  return rules.includes(':(i)') || (await icacls('/inheritance:e', '/Q')) !== null
 }
 
 async function hasSandboxAce(icacls: string, path: string, flags: string): Promise<boolean> {
