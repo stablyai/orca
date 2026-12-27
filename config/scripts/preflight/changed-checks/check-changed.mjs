@@ -20,11 +20,11 @@ import { cmdEscapedLength, runMobileTests } from './check-changed-mobile-tests.m
 import { planChangedChecks } from './check-changed-selection.mjs'
 import {
   BUN_PREFERRED_RATCHETS,
-  isRatchetScript,
   MAIN_BLOCKING_RATCHET_ENV,
   MAIN_BLOCKING_RATCHETS,
   ratchetTreeEnv
 } from '../../static-analysis/ratchet-runner/run-ratchets.mjs'
+import { isRatchetScript } from '../../static-analysis/ratchet-runner/ratchet-script-name.mjs'
 import { resolveOxcCliInvocation } from '../../tool-invocation/oxc-cli-invocation.mjs'
 import { resolvePnpmCliInvocation } from '../../tool-invocation/pnpm-cli-invocation.mjs'
 
@@ -317,6 +317,15 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
       steps: [
         step(node, [
           'config/scripts/preflight/changed-checks/check-changed-code-quality.mjs',
+          mergeBase
+        ])
+      ]
+    })
+    tasks.push({
+      name: 'CI jobs of moved files',
+      steps: [
+        step(node, [
+          'config/scripts/preflight/changed-checks/check-moved-file-ci-jobs.mjs',
           mergeBase
         ])
       ]

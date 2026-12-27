@@ -12,7 +12,7 @@ import {
 } from '../activation/orcad-abandoned-install-locks'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import type { PackedSlotSource } from './orcad-packed-slot-upload'
-import { cachedOrcadSlotInstalled } from './orcad-remote-install-cached-probe'
+import { readCachedOrcadSlotState } from './orcad-remote-install-cached-probe'
 import { sweepReusedLocalInstall, type OrcadLocalInstallOptions } from './orcad-install-artifacts'
 import { sweepLockedRemotePosixStagesCommand } from './orcad-remote-stage-commands'
 import { REMOTE_INSTALL_TIMEOUT_MS } from './remote-deploy-timing'
@@ -40,7 +40,7 @@ export type InstallOrcadBundleOptions = {
   nodeRuntimeOfflineArchivePath?: string
   /** Per-source connect budget for the host's own download fallback. */
   nodeRuntimeHostConnectTimeoutSeconds?: number
-  /** WSL opt-in: reuse a matching stat signature previously hashed to this pin. */
+  /** WSL opt-in: reuse a matching stat signature previously hashed to this pin; SSH always hashes. */
   recordedNodeRuntimeProbe?: boolean
   /** WSL opt-in: wait through to stale takeover instead of giving up at the step timeout. */
   localWslHost?: boolean
@@ -49,24 +49,32 @@ export type InstallOrcadBundleOptions = {
   signal?: AbortSignal
 } & OrcadLocalInstallOptions
 
-/** Check the cached-slot fast path and whether orphaned stages require an opportunistic sweep. */
+/**
+ * Asks for the pinned runtime and the slot in one exec, and whether orphaned stages require an
+ * opportunistic sweep. Every outcome but `unknown` answers for the slot, so it needs no other check
+ * before the lock.
+ */
 export async function checkCachedSlotReuseBeforeLock(
   options: InstallOrcadBundleOptions,
   remoteDir: string,
   isStandaloneSlot: boolean,
   signal?: AbortSignal
-): Promise<'reused' | 'sweep-only' | 'continue'> {
+): Promise<'reused' | 'sweep-only' | 'install-slot' | 'install-both' | 'unknown'> {
   let stages = false
-  if (
-    options.conn.cleanupTransport ||
-    isStandaloneSlot ||
-    !options.recordedNodeRuntimeProbe ||
-    options.requiredArtifacts ||
-    !(await cachedOrcadSlotInstalled({ ...options, signal }, remoteDir, () => {
-      stages = true
-    }))
-  ) {
-    return 'continue'
+  if (options.conn.cleanupTransport || isStandaloneSlot || options.requiredArtifacts) {
+    return 'unknown'
+  }
+  const cached = await readCachedOrcadSlotState({ ...options, signal }, remoteDir, () => {
+    stages = true
+  })
+  if (!cached) {
+    return 'unknown'
+  }
+  if (!cached.slotComplete) {
+    return cached.runtimeReady ? 'install-slot' : 'install-both'
+  }
+  if (!cached.runtimeReady) {
+    return 'unknown'
   }
   return stages ? 'sweep-only' : 'reused'
 }

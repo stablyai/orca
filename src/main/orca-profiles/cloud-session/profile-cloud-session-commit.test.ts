@@ -463,6 +463,11 @@ describe('commitExchangedCloudSession', () => {
     const slack = { appId: 'A0SAMPLE', teamId: 'T0SAMPLE' }
     const discord = { guildId: '100000000000000001', guildName: 'Sample server' }
     const linear = { workspaceId: 'sample-workspace', workspaceName: 'Sample workspace' }
+    const teams = {
+      companyId: '00000000-0000-4000-8000-000000000001',
+      state: 'connected',
+      since: 1
+    }
     const refused = {
       status: 'refused',
       error: "Remove these bots' connectors or move the bots first: Sample helper."
@@ -517,6 +522,7 @@ describe('commitExchangedCloudSession', () => {
       ['Discord', { discordServers: [discord] }, { discordServers: [{ ...discord, ...owned }] }],
       ['Linear', { linearWorkspaces: [linear] }, { linearWorkspaces: [{ ...linear, ...owned }] }],
       ['GitHub', { github: {} }, { github: owned }],
+      ['Teams', { teamsCompanies: [teams] }, { teamsCompanies: [{ ...teams, ...owned }] }],
       [
         'Slack beside Telegram',
         { slackApps: [slack], telegramBots: [telegram] },

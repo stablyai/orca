@@ -31,7 +31,12 @@ const SLACK_DM = { source: 'slack' as const, externalId: 'T01:D01:D01:U01' }
 const DISCORD_THREAD = { source: 'discord' as const, externalId: '800001:800002' }
 const GITHUB_THREAD = { source: 'github' as const, externalId: 'sample/garden#7' }
 const LINEAR_THREAD = { source: 'linear' as const, externalId: 'sample-workspace:issue-1' }
+const TEAMS_THREAD = {
+  source: 'teams' as const,
+  externalId: '00000000-0000-4000-8000-000000000001:sample-thread'
+}
 type Conversation =
+  | typeof TEAMS_THREAD
   | typeof GITHUB_THREAD
   | typeof LINEAR_THREAD
   | typeof THREAD
@@ -495,7 +500,7 @@ it.each([
 )
 
 it.each(
-  [SLACK_DM, DISCORD_THREAD, GITHUB_THREAD, LINEAR_THREAD].flatMap((conversation) =>
+  [SLACK_DM, DISCORD_THREAD, GITHUB_THREAD, LINEAR_THREAD, TEAMS_THREAD].flatMap((conversation) =>
     ['switching', 'signing out and in'].map((change) => ({ conversation, change }))
   )
 )(
