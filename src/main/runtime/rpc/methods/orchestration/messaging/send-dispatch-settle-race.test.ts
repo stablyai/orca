@@ -394,10 +394,13 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     return { parent, question }
   }
 
-  it('hands an unread helper question back to the Run when the parent finishes', async () => {
+  it('returns unanswered helper questions to the Run even after the parent reads them', async () => {
     const { parent, question } = setupNestedQuestion()
     const mailbox = `dispatch:${parent.dispatchId}`
     const id = idOf(resultOf(await question()).message)
+    const read = idOf(resultOf(await question()).message)
+    const explicit = idOf(resultOf(await question(mailbox)).message)
+    h.db.inbox.markAsRead([read], { kind: 'session', sessionId: SESSION_Y })
     resultOf(
       await sendDispatcher.dispatch(
         orchestrationRequest(
@@ -408,9 +411,30 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
       )
     )
     expect(h.db.inbox.getMessageById(id)?.to_handle).toBe(mailbox)
-    resultOf(await sendDispatcher.dispatch(workerDoneRequest(parent)))
-    expect(h.db.inbox.getUnreadMessages(`run:${runId}`).map((m) => m.id)).toContain(id)
-    expect(h.db.inbox.getUnreadMessages(mailbox)).toMatchObject([{ subject: 'For the parent' }])
+    const done = workerDoneRequest(parent)
+    const wake = vi.spyOn(h.runtime.parts.mail, 'notifyMessageArrived')
+    resultOf(await sendDispatcher.dispatch(done))
+    const inbox = h.db.inbox.getUnreadMessages(`run:${runId}`).map((m) => m.id)
+    expect(inbox).toContain(read)
+    expect(inbox).toContain(id)
+    expect(h.db.inbox.getMessageById(explicit)?.to_handle).toBe(mailbox)
+    expect(h.db.inbox.getUnreadMessages(mailbox).map((m) => m.subject)).toContain('For the parent')
+    expect(wake).toHaveBeenCalledWith(`run:${runId}`, 'question')
+    h.db.inbox.markAsRead([id], { kind: 'session', sessionId: SESSION_X })
+    wake.mockClear()
+    resultOf(await sendDispatcher.dispatch(done))
+    expect(wake).toHaveBeenCalledWith(`run:${runId}`, 'question')
+  })
+
+  it('keeps a helper question in its Run when the parent coordinates another Run', async () => {
+    const { question } = setupNestedQuestion()
+    const from = formatOrcaSessionAddress(SESSION_Y)
+    const params = { from, objective: 'Other Run' }
+    const request = orchestrationRequest('orchestration.runCreate', params, {
+      sessionId: SESSION_Y
+    })
+    resultOf(await h.dispatch(request))
+    expect(resultOf(await question()).message).toMatchObject({ to_handle: `run:${runId}` })
   })
 
   it('routes an unaddressed nested question to the parent while it takes mail', async () => {

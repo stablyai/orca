@@ -243,11 +243,19 @@ export const ORCHESTRATION_SEND_METHODS = [
             sender,
             params.run
           )
-          addressedDispatchId = resolved.dispatchId
-          to = deliverable.to
-          redirectedDispatchId = to.startsWith('run:') ? addressedDispatchId : undefined
-          messageRunId = deliverable.runId
-          sendWarnings.push(...deliverable.warnings)
+          if (askingWorker && deliverable.runId !== askingWorker.run_id) {
+            // The parent reads another Run, which cannot hand the question back to this one.
+            addressedDispatchId = undefined
+            to = `run:${askingWorker.run_id}`
+          } else {
+            addressedDispatchId = resolved.dispatchId
+            to = deliverable.to
+            // Only an implicit helper question should follow its parent back to the Run.
+            redirectedDispatchId =
+              askingWorker || to.startsWith('run:') ? addressedDispatchId : undefined
+            messageRunId = deliverable.runId
+            sendWarnings.push(...deliverable.warnings)
+          }
         }
         if (federatedTarget) {
           sendWarnings.push(relayedDeliveryUnknownWarning(to))
