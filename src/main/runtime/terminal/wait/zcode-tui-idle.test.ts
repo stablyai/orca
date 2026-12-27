@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   createRuntime,
   LAUNCH_TOKEN,
@@ -88,7 +88,7 @@ describe('tui-idle on a launched ZCode (#70200)', () => {
     timeoutMs: number,
     eachSecond?: (second: number) => void
   ): Promise<unknown> {
-    const waiting = runtime
+    const waiting = runtime.parts.input
       .waitForTerminal(TERMINAL_HANDLE, { condition: 'tui-idle', timeoutMs })
       .then((result) => result.satisfied)
       .catch((error: Error) => error.message)

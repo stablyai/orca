@@ -41,6 +41,9 @@ type PendingQrEntry = {
 
 const qrSessions = new Map<string, PendingQrEntry>()
 
+export const larkQrBotId = (sessionId: string): string | undefined =>
+  qrSessions.get(sessionId)?.botId
+
 function sweepExpiredQrSessions(now: number = Date.now()): void {
   for (const [id, entry] of qrSessions) {
     if (!entry.completed && now >= entry.session.expiresAt) {

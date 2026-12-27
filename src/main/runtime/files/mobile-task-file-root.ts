@@ -1,9 +1,9 @@
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../../shared/file-access/cross-platform-path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import type { Worktree } from '../../../shared/worktree/types'
+} from '#shared/file-access/cross-platform-path'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
 
 export function mobileTaskFileRoot(
   worktree: Pick<Worktree, 'path' | 'taskFolderRoot' | 'taskFolderMembers'>,
