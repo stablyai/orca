@@ -7,7 +7,7 @@ import {
   type PtyIpcEvent,
   type PtyIpcSurface,
   type PtyRendererDelivery
-} from '../pty-host-bindings'
+} from '../../../runtime/terminal/pty/pty-host-bindings'
 import { createPtyIpcSession, type PtyIpcSession } from '../session'
 import { wirePtyIpcSession } from './wire-session'
 import { installPtyWriteIpcHandlers } from '../ipc/write'

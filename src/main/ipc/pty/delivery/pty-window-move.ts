@@ -1,4 +1,4 @@
-import type { PtyRendererDelivery } from '../pty-host-bindings'
+import type { PtyRendererDelivery } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { PtyIpcSession } from '../session'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'

@@ -1,4 +1,7 @@
-import type { PtyRendererDelivery, PtyWebContents } from '../pty-host-bindings'
+import type {
+  PtyRendererDelivery,
+  PtyWebContents
+} from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { RendererPtyDeliveryAccounting } from '../session'
 
 export type PtyWindowDeliverySlot = {

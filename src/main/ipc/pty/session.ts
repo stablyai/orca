@@ -23,8 +23,11 @@ import {
   type MovePtyToWindowOptions,
   type PtyWindowDeliverySlot
 } from './delivery/pty-window-holder'
-import type { PtyRendererDelivery, PtyWebContents } from './pty-host-bindings'
-import type { PtyWritePayload } from './ipc/write-input'
+import type {
+  PtyRendererDelivery,
+  PtyWebContents
+} from '../../runtime/terminal/pty/pty-host-bindings'
+import type { PtyWritePayload } from './delivery/write-input'
 import type { PtyDataPayload, PtyIpcSessionOptions, SerializeResult } from './session-types'
 
 export type {

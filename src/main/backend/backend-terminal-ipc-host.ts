@@ -16,7 +16,7 @@ import {
   type PtyIpcEvent,
   type PtyIpcSurface,
   type PtyWebContents
-} from '../ipc/pty/pty-host-bindings'
+} from '../runtime/terminal/pty/pty-host-bindings'
 import {
   createRuntimeTerminalFitHandlers,
   type RuntimeTerminalFitHandlers

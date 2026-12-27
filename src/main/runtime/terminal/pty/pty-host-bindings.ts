@@ -1,4 +1,4 @@
-import type { FanoutEventSource } from '../../runtime/events/event-listener-fanout'
+import type { FanoutEventSource } from '../../events/event-listener-fanout'
 
 /** Inject desktop surfaces so the same PTY controller can also serve Node-only hosts. */
 

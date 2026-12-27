@@ -1,6 +1,6 @@
 import { isTerminalInputPaused } from '../../../runtime/terminal/input/terminal-input-admission'
-import type { PtyIpcEvent } from '../pty-host-bindings'
-import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
+import type { PtyIpcEvent } from '../../../runtime/terminal/pty/pty-host-bindings'
+import type { PtyWindowHolderRegistry } from './pty-window-holder'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { isPtyWriteUnavailableError } from '../../../providers/pty/write-unavailable-error'
@@ -12,7 +12,7 @@ import { ptyOwnership } from '../../../providers/pty/ownership-state'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
-import { interactiveOutputCharsByPty, lastInputAtByPty } from '../delivery/visibility-state'
+import { interactiveOutputCharsByPty, lastInputAtByPty } from './visibility-state'
 import {
   isSettledWrite,
   type WriteSettlement

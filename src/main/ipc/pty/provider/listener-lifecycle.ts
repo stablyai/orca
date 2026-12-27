@@ -1,4 +1,4 @@
-import type { PtyWebContents } from '../pty-host-bindings'
+import type { PtyWebContents } from '../../../runtime/terminal/pty/pty-host-bindings'
 
 export let didFinishLoadHandler: (() => void) | null = null
 export let didFinishLoadWebContents: PtyWebContents | null = null

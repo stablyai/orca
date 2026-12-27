@@ -1,4 +1,4 @@
-import type { PtyWebContents } from '../pty-host-bindings'
+import type { PtyWebContents } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
 import { RendererTerminalSerializerReadiness } from './renderer-terminal-serializer-readiness'
 import { paneKeyPtyId } from '../../../pty/pane/key-state'

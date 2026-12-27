@@ -6,11 +6,11 @@ import { keepAbsentPaneBindingForSwap } from './absent-pane-owner'
 import { FakeWindow, fakeInvokeEvent } from '../delivery/pty-window-holder-test-harness'
 import { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 import { mayAttachPty } from '../ipc/attach-pane'
-import { setPtyHostBindings } from '../pty-host-bindings'
+import { setPtyHostBindings } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { reservePaneSpawn, resolvePaneSpawnReservation } from './spawn-reservation'
 import { resolveEarlyPaneSpawnReservationKey } from './spawn-pane-coordinates'
 import { runPtyIpcSpawn } from '../ipc/spawn-run'
-import type { PtySpawnIpcDeps } from '../ipc/spawn-types'
+import type { PtySpawnIpcDeps } from '../spawn/spawn-types'
 
 const pane = {
   worktreeId: 'folder:f-1',

@@ -4,7 +4,7 @@ import { beginPaneAgentLaunch } from '../../../agent-launch/pane-agent-launch-li
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { resolveEarlyPaneKey } from './spawn-begin'
 import type { PtyIpcSpawnState } from './spawn-state'
-import type { PtySpawnIpcArgs } from './spawn-types'
+import type { PtySpawnIpcArgs } from '../spawn/spawn-types'
 
 function withPlannedLaunch(
   args: PtySpawnIpcArgs,

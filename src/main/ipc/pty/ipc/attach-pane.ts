@@ -13,11 +13,14 @@ import { attachViewAfterHiddenStart } from '../pane/attach-only-view'
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { getPtyHostBindings, type PtyIpcEvent } from '../pty-host-bindings'
+import {
+  getPtyHostBindings,
+  type PtyIpcEvent
+} from '../../../runtime/terminal/pty/pty-host-bindings'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { resolveEarlyPaneKey } from '../pane/spawn-pane-coordinates'
 import { runPtyIpcSpawn } from './spawn-run'
-import type { PtySpawnIpcDeps } from './spawn-types'
+import type { PtySpawnIpcDeps } from '../spawn/spawn-types'
 
 const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
 

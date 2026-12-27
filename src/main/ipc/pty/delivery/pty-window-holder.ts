@@ -3,7 +3,7 @@ import {
   type PtyIpcEvent,
   type PtyRendererDelivery,
   type PtyWebContents
-} from '../pty-host-bindings'
+} from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { RendererNavigationDetails } from '../provider/listener-lifecycle'
 import {
   clearSlotTimers,

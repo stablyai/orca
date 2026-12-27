@@ -50,7 +50,7 @@ import { settleSerializeRequest } from './delivery/serialize-requests'
 import { installPtySerializeBufferIpc } from './ipc/serialize-buffer'
 import { installPtyResizeVisibilityIpc } from './ipc/resize-visibility'
 import { adoptStablePane } from './pane/adopt-stable'
-import { getPtyIpc, type PtyRendererDelivery } from './pty-host-bindings'
+import { getPtyIpc, type PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import {
   noCodexResumeLaunch,
   prepareCodexResumeHome,

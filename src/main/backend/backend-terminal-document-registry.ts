@@ -9,7 +9,7 @@ import type {
 } from '../../shared/backend/backend-service-contract'
 import type { BackendStreamFrame } from '../../shared/backend/backend-terminal-port-contract'
 import type { PtyIpcSession } from '../ipc/pty/session'
-import type { PtyRendererDelivery, PtyWebContents } from '../ipc/pty/pty-host-bindings'
+import type { PtyRendererDelivery, PtyWebContents } from '../runtime/terminal/pty/pty-host-bindings'
 import type {
   PtyWindowDeliverySlot,
   MainHeldPtyInputSegment
