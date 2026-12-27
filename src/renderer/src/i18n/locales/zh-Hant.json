@@ -1076,7 +1076,9 @@
       "waitingTitle": "{{project}} 中未儲存的文字正在等待 {{host}}",
       "opensWhenBack": "{{host}} 恢復後會自動開啟。",
       "openHere": "在這裡開啟",
-      "openHereFailed": "部分檔案無法在此開啟。文字仍會保留。"
+      "openHereFailed": "部分檔案無法在此開啟。文字仍會保留。",
+      "keptTitle": "{{workspace}} 目前未列出",
+      "keptUntilListed": "{{files}} 中未儲存的文字已保留，重新列出後會恢復。"
     },
     "richMarkdown": {
       "tooLarge": "檔案大小超過 {{limit}} 的 Markdown 視覺化編輯上限，將改以原始碼模式顯示。",
@@ -23712,7 +23714,7 @@
           "low": "Low",
           "medium": "Medium",
           "high": "High",
-          "xhigh": "極高",
+          "xhigh": "Extra high",
           "max": "Max",
           "ultra": "極致",
           "persistent": "持續",
@@ -23753,7 +23755,7 @@
         "optionValueShort": {
           "minimal": "最小",
           "medium": "Med",
-          "xhigh": "極高"
+          "xhigh": "XHigh"
         },
         "imageUnavailable": "無法預覽",
         "agents": "代理程式",
@@ -27757,7 +27759,7 @@
       "medium": "Medium",
       "minimal": "最小",
       "off": "關閉",
-      "xhigh": "極高"
+      "xhigh": "Extra High"
     },
     "variables": {
       "assistantMessage": "代理程式的初次回應，僅在 Orca 可取得時提供。",

@@ -1,4 +1,4 @@
-import type { AiVaultSessionTitleRequest } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+import type { AiVaultSessionTitleRequest } from '#shared/ai-vault/contracts/ai-vault-session-title'
 import { wslGatedStat } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { antigravitySummariesDbPathFromTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
 import { readLocalAntigravitySummaryTitles } from '../scanners/antigravity/session-scanner-antigravity-summaries-db'

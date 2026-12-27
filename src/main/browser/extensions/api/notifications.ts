@@ -1,11 +1,11 @@
 import { Notification, nativeImage } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   getChromeExtensionOrigin,
   parseChromeExtensionUrl
-} from '../../../../shared/browser/extensions/browser-extension-url'
+} from '#shared/browser/extensions/browser-extension-url'
 import { isBackgroundLaunch } from '../../../window/activation/foreground-activation-policy'
 import {
   closeDesktopNotification,
