@@ -126,7 +126,7 @@ export function ProviderPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const now = useResetCountdownClock(reading ? usageResetTimes(reading) : [])
+  const now = useResetCountdownClock(reading ? usageResetTimes(reading) : [], true, !embedded)
   const p = reading && usageAfterReset(reading, now)
   const signInRequired = p?.status === 'error' && isCodexUsageSignInRequired(p)
   const windowSections = p && !signInRequired ? getWindowSections(p, t) : []
