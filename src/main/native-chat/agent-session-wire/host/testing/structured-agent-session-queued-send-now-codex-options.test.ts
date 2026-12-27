@@ -1,6 +1,8 @@
 import { afterEach, expect, it } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { createStructuredMailboxPointerHost } from '../../../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
+import { setStructuredAgentSessionHost } from '../structured-agent-session-registry'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
@@ -9,13 +11,15 @@ import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
-  hostTestMessage
+  hostTestMessage,
+  hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
 // Codex's steer carries no settings: a message choosing another effort than its turn needs a new one.
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
+  setStructuredAgentSessionHost(null)
   await rig?.dispose()
   rig = undefined
 })
@@ -167,3 +171,79 @@ it('never steers a Plan card into a turn that acts', async () => {
     interactionMode: 'plan'
   })
 })
+
+/** A worker's result mailed to a chat saved on `saved` while its turn runs at standard speed. */
+async function mailDuringTurn(saved: Record<string, string>, approval?: 'full-access') {
+  const running = { model: 'gpt-6.1-sol', effort: 'xhigh', serviceTier: 'default' }
+  const current = await createQueuedMessageTestRig()
+  rig = current
+  setStructuredAgentSessionHost(current.host)
+  current.adapter.captureMessageSteeringInputs = () => ({
+    kind: 'codex',
+    compiler: { active: running, activeInput: running, defaults: running }
+  })
+  const finish = await openTurnFor(current, await current.workingSend({ carried: running }))
+  await current.store.replaceSessionOptions({
+    sessionId: SESSION,
+    fence: 1,
+    options: { ...running, ...saved },
+    now: NOW
+  })
+  if (approval) {
+    current.adapter.runningPermissionMode = () => approval
+  }
+  const dispatched = current.dispatch.mock.calls.length
+  const operationId = hostTestOperationId()
+  await createStructuredMailboxPointerHost().send({
+    sessionId: SESSION,
+    dispatchId: null,
+    operationId,
+    expectedRuntimeFence: 1,
+    body: {
+      ...hostTestMessage('worker_done'),
+      from: {
+        kind: 'agent',
+        senders: [],
+        orchestration: {
+          message: 'mail-notice',
+          mailbox: `orca_session_id:${SESSION}`,
+          dispatchId: null,
+          messages: []
+        }
+      }
+    },
+    stillOwed: () => true
+  })
+  return { current, finish, operationId, dispatched }
+}
+
+it('steers orchestration mail into a turn on another speed than the chat', async () => {
+  const { current, operationId } = await mailDuringTurn({ serviceTier: 'priority' })
+
+  await eventually(async () =>
+    expect(await current.handoff(operationId)).toMatchObject({
+      options: { model: 'gpt-6.1-sol', effort: 'xhigh', serviceTier: 'default' },
+      handedOverAt: expect.any(Number)
+    })
+  )
+})
+
+it.each<{ differs: string; saved: Record<string, string>; approval?: 'full-access' }>([
+  { differs: 'Plan mode', saved: { serviceTier: 'priority', interactionMode: 'plan' } },
+  {
+    differs: 'approval mode',
+    saved: { serviceTier: 'priority' },
+    approval: 'full-access'
+  }
+])(
+  'holds orchestration mail for its own turn on the chat settings when $differs differs',
+  async ({ saved, approval }) => {
+    const { current, finish, operationId, dispatched } = await mailDuringTurn(saved, approval)
+    await expectWaitingCard(current, operationId)
+    expect(current.dispatch.mock.calls).toHaveLength(dispatched)
+
+    await finish()
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(dispatched + 1))
+    expect(current.dispatch.mock.calls[dispatched]![0].executionOptions).toMatchObject(saved)
+  }
+)
