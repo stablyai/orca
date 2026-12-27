@@ -60,11 +60,7 @@ async function shareSetup(home: string, systemHome: string, link: boolean): Prom
     return
   }
   await Promise.all(SETUP_FILES.map(([name]) => ensureDirectory(join(systemHome, name))))
-  const security = await loadWindowsSecurityAsync()
-  if ('error' in security) {
-    throw new Error(security.error)
-  }
-  await denySandboxedReads(security, join(systemHome, SECRETS), join(home, SECRETS))
+  const security = await denySandboxedReads(join(systemHome, SECRETS), join(home, SECRETS))
   for (const path of shared ? [] : SETUP_FILES) {
     const copy = join(systemHome, ...path)
     if (!(await lstatIfPresent(copy))) {
@@ -80,26 +76,26 @@ async function shareSetup(home: string, systemHome: string, link: boolean): Prom
 }
 
 /** Codex sets this rule itself, but a setup run through a link puts it on the link. */
-async function denySandboxedReads(
-  { addon }: WindowsSecurity,
-  secrets: string,
-  homeSecrets: string
-): Promise<void> {
+async function denySandboxedReads(secrets: string, own: string): Promise<WindowsSecurity> {
+  const security = await loadWindowsSecurityAsync()
+  if ('error' in security) {
+    throw new Error(security.error)
+  }
   const denied = (path: string): (string | null)[] =>
-    (addon.getDaclAces(path)?.aces ?? [])
+    (security.addon.getDaclAces(path)?.aces ?? [])
       .filter((ace) => ace.type === ACCESS_DENIED_ACE_TYPE)
       .map((ace) => ace.sid)
   const present = new Set(denied(secrets))
-  const own = (await lstatIfPresent(homeSecrets)) ? denied(homeSecrets) : []
-  const sids = [...new Set([...present, ...own])]
+  const sids = [...new Set([...present, ...((await lstatIfPresent(own)) ? denied(own) : [])])]
   if (sids.length === 0) {
     throw new Error(`sandboxed commands could read ${secrets}`)
   }
   if (sids.length > present.size) {
     // The same rule as Codex's own, beside what the folder inherits.
     const rules = sids.map((sid) => `(D;OICI;0x1301bf;;;${sid})`).join('')
-    await addon.setDaclSddlAsync(secrets, `D:${rules}`)
+    await security.addon.setDaclSddlAsync(secrets, `D:${rules}`)
   }
+  return security
 }
 
 async function linkFolder(home: string, name: string, target: string): Promise<void> {

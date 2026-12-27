@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { parse as parseToml, type TomlTable } from 'smol-toml'
+import { parse as parseToml } from 'smol-toml'
+import { isRecord } from '#shared/validation/record'
 import { getSystem32ExePath } from '../../../windows/windows-command-paths'
 
 // Codex's elevated sandbox runs commands as members of this local group.
@@ -50,12 +51,11 @@ function hasSetupMarker(codexHome: string): boolean {
 
 export async function requestsElevatedSandbox(codexHome: string): Promise<boolean> {
   try {
-    const config = parseToml(await readFile(join(codexHome, 'config.toml'), 'utf8'))
-    const { windows, features } = config as Record<string, TomlTable | undefined>
-    // The feature flag is the older spelling.
-    return windows?.sandbox
-      ? windows.sandbox === 'elevated'
-      : features?.elevated_windows_sandbox === true
+    const { windows, features } = parseToml(await readFile(join(codexHome, 'config.toml'), 'utf8'))
+    if (isRecord(windows) && windows.sandbox) {
+      return windows.sandbox === 'elevated'
+    }
+    return isRecord(features) && features.elevated_windows_sandbox === true
   } catch {
     return false
   }
