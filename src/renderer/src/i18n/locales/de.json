@@ -4392,7 +4392,7 @@
         "wslDefault": "WSL-Standard"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Arbeitsbereich mit temporärer VM konnte nicht aufgeweckt werden"
+        "wakeEphemeralVmFailed": "VM konnte nicht aufgeweckt werden"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Das vom Rezept erstellte Projektstammverzeichnis konnte nicht in der Laufzeitumgebung registriert werden.",

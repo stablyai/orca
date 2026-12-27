@@ -4352,7 +4352,7 @@
         "wslDefault": "WSL varsayılanı"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Geçici VM çalışma alanı uyandırılamadı"
+        "wakeEphemeralVmFailed": "Sanal makine uyandırılamadı"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Tarif ile oluşturulan proje kökü çalışma zamanına kaydedilemedi.",
