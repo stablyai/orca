@@ -4,7 +4,7 @@ import {
   readTrackedSourcesMatching,
   runStrictCheck
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
-import { stripComments } from '../../ratchet-baseline/strip-comments.mjs'
+import { stripCommentsAndLiteralText } from '../../ratchet-baseline/strip-comments.mjs'
 
 // memo() blocks the parent re-render a language switch relies on, so a memoized component in a
 // translating file must subscribe itself or its labels stay in the previous language.
@@ -35,7 +35,7 @@ export function isScannedPath(rel) {
 
 /** Memoized in-file components lacking a language subscription, when the file translates. */
 export function findUnsubscribedMemoComponents(sourceText, file) {
-  const code = stripComments(sourceText, file)
+  const code = stripCommentsAndLiteralText(sourceText, file)
   if (!TRANSLATE_CALL.test(code)) {
     return []
   }

@@ -1,22 +1,38 @@
-import { parseSync } from 'rolldown/utils'
+import { parseSync, Visitor } from 'rolldown/utils'
+
+function parseSource(text, file) {
+  const parsed = parseSync(file, text)
+  if (parsed.errors.length > 0) {
+    throw new Error(`Cannot parse ${file}, so its comments cannot be told from code.`)
+  }
+  return parsed
+}
 
 /** `text` with each comment replaced by a space. Parsed, because a glob in a string looks like a comment. */
 export function stripComments(text, file) {
   if (!text.includes('//') && !text.includes('/*')) {
     return text
   }
-  const { comments, errors } = parseSync(file, text)
-  if (errors.length > 0) {
-    throw new Error(`Cannot parse ${file}, so its comments cannot be told from code.`)
-  }
-  return cutComments(text, comments)
+  return cutSpans(text, parseSource(text, file).comments)
 }
 
-/** `text` with a space for each comment, given where a parser found them. */
-export function cutComments(text, comments) {
+/** Also without the text of templates and JSX, where a call is only shown. */
+export function stripCommentsAndLiteralText(text, file) {
+  const { comments, program } = parseSource(text, file)
+  const spans = [...comments]
+  const add = (node) => spans.push(node)
+  new Visitor({ TemplateElement: add, JSXText: add }).visit(program)
+  return cutSpans(
+    text,
+    spans.sort((a, b) => a.start - b.start)
+  )
+}
+
+/** `text` with a space for each span, given in the order they appear. */
+export function cutSpans(text, spans) {
   let code = ''
   let copied = 0
-  for (const { start, end } of comments) {
+  for (const { start, end } of spans) {
     code += `${text.slice(copied, start)} `
     copied = end
   }

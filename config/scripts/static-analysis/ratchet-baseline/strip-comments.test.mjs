@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { stripComments } from './strip-comments.mjs'
+import { stripComments, stripCommentsAndLiteralText } from './strip-comments.mjs'
 
 describe('stripComments', () => {
   it('drops comments and keeps everything that only looks like one', () => {
@@ -20,6 +20,16 @@ describe('stripComments', () => {
         'const template = `${list  }//kept`',
         'const link = <a>https://kept /* kept */{ }</a>'
       ].join('\n')
+    )
+  })
+
+  it('can drop displayed text too, but never the code or strings around it', () => {
+    const source = [
+      'const script = `// use open(url) ${open(real)}`',
+      'const row = <p title="kept">open(shown){open(real)}</p>'
+    ].join('\n')
+    expect(stripCommentsAndLiteralText(source, 'Example.tsx')).toBe(
+      ['const script =  open(real) ', 'const row = <p title="kept"> {open(real)}</p>'].join('\n')
     )
   })
 

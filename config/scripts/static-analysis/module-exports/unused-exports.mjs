@@ -8,7 +8,7 @@ import { Worker } from 'node:worker_threads'
 import { analysisSignature } from '../clone-result-cache/analysis-signature.mjs'
 import { openCloneResultCache } from '../clone-result-cache/clone-result-cache.mjs'
 import { isVendoredSource } from '../repository-layout/vendored-source.mjs'
-import { cutComments } from '../ratchet-baseline/strip-comments.mjs'
+import { cutSpans } from '../ratchet-baseline/strip-comments.mjs'
 import { ANY_NAME } from './module-export-facts.mjs'
 import { createSourceModuleResolver } from './source-module-resolver.mjs'
 
@@ -235,7 +235,7 @@ export async function findUnusedExports(root) {
     if (candidates.length === 0) {
       continue
     }
-    const text = cutComments(readFileSync(path.join(root, file), 'utf8'), comments)
+    const text = cutSpans(readFileSync(path.join(root, file), 'utf8'), comments)
     unused.push(
       ...candidates
         .filter((entry) => !isReadInOwnFile(text, entry))
