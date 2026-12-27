@@ -153,7 +153,10 @@ export function usePhoneBotItems({
   } | null>(null)
   const reconcileFirst = useEffectEvent((answer: BotItemsListRead) => {
     const previous = queryClient.getQueryData<BotItemsListRead>(queryKey)
-    const reconcile = reconcileBotItemPages(previous?.items, ownPages?.items)
+    const reconcile = reconcileBotItemPages(
+      previous?.items,
+      ownPages ? [...ownPages.baseItems, ...ownPages.items] : []
+    )
     const first = reconcile(answer)
     refresh.current = ownPages ? { items: first.items, reconcile } : null
     return first
