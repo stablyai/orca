@@ -8081,7 +8081,8 @@
             "pooledBurnLabel": "Pooled burn",
             "burnLabel": "Burn",
             "resetMarker": "{{account}} reset {{time}}",
-            "lastSevenDays": "Last 7 days"
+            "lastSevenDays": "Last 7 days",
+            "notChecked": "Not checked"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",

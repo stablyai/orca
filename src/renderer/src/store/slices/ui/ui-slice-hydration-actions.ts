@@ -20,7 +20,7 @@ import { clampMarkdownTocPanelWidth } from '../../../../../shared/editor/markdow
 import { clampNativeChatFontSize } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { clampCombinedDiffFileTreeWidth } from '../../../../../shared/source-control/diff/combined-diff-file-tree-width'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { normalizeUsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
+import { normalizeUsageDetailsView } from '#shared/agent-usage/display/usage-details-view'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import { normalizeBrowserPageZoomLevel } from '../../../../../shared/browser/site-settings/browser-page-zoom'

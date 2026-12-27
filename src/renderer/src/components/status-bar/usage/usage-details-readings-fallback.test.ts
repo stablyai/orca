@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import {
   buildUsageReadingSeriesKey,
   type UsageReadingsSnapshot
-} from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
+} from '#shared/agent-usage/rate-limits/usage-readings-types'
 import {
   buildUsageDetailsSubmenuData,
   hasUsageDetailsChart

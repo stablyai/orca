@@ -1,11 +1,11 @@
 import React, { useId, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import {
   USAGE_TREND_RANGE_MINUTES,
   type UsageWindowTrend
-} from '../../../../../shared/agent-usage/display/usage-trend'
+} from '#shared/agent-usage/display/usage-trend'
 import {
   buildUsageTrendAccountLines,
   USAGE_ACCOUNT_CHART_DOT,

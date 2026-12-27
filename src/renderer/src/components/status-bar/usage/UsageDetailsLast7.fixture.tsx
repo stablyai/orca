@@ -5,12 +5,12 @@ import { Dialog } from '@/components/ui/dialog'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   buildUsageReadingSeriesKey,
   normalizeUsageReadingAccountKey,
   type UsageReadingsSnapshot
-} from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
+} from '#shared/agent-usage/rate-limits/usage-readings-types'
 import { UsageDetailsDialogFrame } from './UsageDetailsDialog'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
 import { buildAccountRowFromLimits, buildUsageDetailsSection } from './usage-details-model'

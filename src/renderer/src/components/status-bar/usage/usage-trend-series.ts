@@ -1,4 +1,4 @@
-import type { UsageWindowTrend } from '../../../../../shared/agent-usage/display/usage-trend'
+import type { UsageWindowTrend } from '#shared/agent-usage/display/usage-trend'
 
 // Five fixed hues, 3:1 or better on Orca's light and dark surfaces and away from the green, yellow and
 // red of usage states; index 0 is the active account.

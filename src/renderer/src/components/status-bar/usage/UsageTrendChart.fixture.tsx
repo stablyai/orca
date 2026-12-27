@@ -2,8 +2,8 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import {
   buildUsageReadingSeriesKey,
   type UsageReadingsSnapshot
-} from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
-import { buildUsageWindowTrend } from '../../../../../shared/agent-usage/display/usage-trend'
+} from '#shared/agent-usage/rate-limits/usage-readings-types'
+import { buildUsageWindowTrend } from '#shared/agent-usage/display/usage-trend'
 import { UsageTrendChart } from './UsageTrendChart'
 
 const NOW = new Date(2026, 11, 14, 12).getTime()

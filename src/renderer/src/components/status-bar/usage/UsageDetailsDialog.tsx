@@ -1,15 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { LOCAL_USAGE_READINGS_HOST_ID } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { LOCAL_USAGE_READINGS_HOST_ID } from '#shared/agent-usage/rate-limits/usage-readings-types'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
+import { getUsageWindowSections } from '#shared/agent-usage/display/usage-provider-windows'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   emptyClaudeAccountsState,
@@ -104,7 +104,7 @@ export function UsageDetailsDialog({
     open,
     true // The header and rows also show ages, such as "Updated 5m ago".
   )
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const codexSyncKey = useMemo(
     () =>
       !settings
@@ -112,7 +112,7 @@ export function UsageDetailsDialog({
         : `${settings.activeCodexManagedAccountId ?? 'system'}:${JSON.stringify(settings.activeCodexManagedAccountIdsByRuntime ?? null)}:${settings.codexManagedAccounts.map((a) => `${a.id}:${a.updatedAt}`).join('|')}:${JSON.stringify(settings.managedAccountDisplayNames?.codex ?? null)}`,
     [settings]
   )
-  const claudeSyncKey = useAppStore((s) => getClaudeAccountRosterSyncKey(s.settings))
+  const claudeSyncKey = useAppStoreKey('settings', getClaudeAccountRosterSyncKey)
 
   const owner = ownerUsage.owner
   const runtimeTarget = owner?.target ?? { kind: 'local' as const }

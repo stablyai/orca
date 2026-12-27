@@ -1,7 +1,7 @@
 import {
   DEFAULT_USAGE_DETAILS_VIEW,
   normalizeUsageDetailsView
-} from '../../../../../shared/agent-usage/display/usage-details-view'
+} from '#shared/agent-usage/display/usage-details-view'
 import type { UISlice } from './ui-slice-contract'
 import type { AppStoreSet } from '../../types'
 

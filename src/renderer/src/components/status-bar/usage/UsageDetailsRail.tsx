@@ -5,8 +5,8 @@ import { cn } from '@/lib/class-names'
 import {
   getDisplayedUsagePercentage,
   type UsagePercentageDisplay
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/display/usage-percentage-display'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { ProviderIcon } from './provider-usage-labels'
 import type { UsageDetailsAgentSection } from './usage-details-model'
 

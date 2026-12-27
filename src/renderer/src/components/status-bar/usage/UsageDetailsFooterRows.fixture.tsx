@@ -8,10 +8,10 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { Dialog } from '@/components/ui/dialog'
 import type { UsageDetailsAgentSection } from './usage-details-model'
-import type { UsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
+import type { UsageDetailsView } from '#shared/agent-usage/display/usage-details-view'
 import { UsageDetailsDialogFrame } from './UsageDetailsDialog'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
 import { buildAccountRowFromLimits, buildUsageDetailsSection } from './usage-details-model'

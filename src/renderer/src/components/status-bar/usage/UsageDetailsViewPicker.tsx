@@ -1,16 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import type { UsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
-import { buildUsageWindowTrend } from '../../../../../shared/agent-usage/display/usage-trend'
-import { computeUsageNextRefill } from '../../../../../shared/agent-usage/display/usage-details-view'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
+import type { UsageDetailsView } from '#shared/agent-usage/display/usage-details-view'
+import { buildUsageWindowTrend } from '#shared/agent-usage/display/usage-trend'
+import { computeUsageNextRefill } from '#shared/agent-usage/display/usage-details-view'
 import {
   LOCAL_USAGE_READINGS_HOST_ID,
   type UsageReadingsSnapshot
-} from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
+} from '#shared/agent-usage/rate-limits/usage-readings-types'
 import { useUsageDetailsPausedAccounts } from './use-usage-details-paused-accounts'
 import { PooledUsageRing } from './PooledUsageRing'
 import { UsageTrendChart } from './UsageTrendChart'
@@ -44,7 +44,7 @@ export function useUsageDetailsChartState(
   pausedEnabled = true
 ) {
   const [readings, setReadings] = useState<UsageReadingsSnapshot | null>(null)
-  const view = useAppStore((s) => s.usageDetailsView)
+  const view = useAppStoreKey('usageDetailsView')
   const setView = appStoreActions.setUsageDetailsView
   const pausedAccounts = useUsageDetailsPausedAccounts(
     readingsHostId === LOCAL_USAGE_READINGS_HOST_ID ? null : readingsHostId,

@@ -1,7 +1,7 @@
 import React, { useId } from 'react'
 import { cn } from '@/lib/class-names'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import type { AccountWindowPool } from '../../../../../shared/agent-usage/display/weekly-account-pool'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
+import type { AccountWindowPool } from '#shared/agent-usage/display/weekly-account-pool'
 import {
   findRingSegmentAtPoint,
   USAGE_ACCOUNT_CHART_STROKE,

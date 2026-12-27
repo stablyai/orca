@@ -1,6 +1,6 @@
 import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { UsageTrendReset } from '../../../../../shared/agent-usage/display/usage-trend'
+import type { UsageTrendReset } from '#shared/agent-usage/display/usage-trend'
 
 /** The hovered marker and where it sits inside the chart container, in CSS pixels. */
 export type UsageTrendResetHover = { index: number; x: number; y: number; width: number }

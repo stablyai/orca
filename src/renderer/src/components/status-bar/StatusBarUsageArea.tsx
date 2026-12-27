@@ -39,7 +39,7 @@ import { usageResetTimes } from '../../../../shared/agent-usage/rate-limits/with
 import { usageAfterReset } from '../../../../shared/agent-usage/display/usage-after-reset'
 import { getAccountOwnerKey } from './accounts/owner-account-rows'
 import { getUsageOwnerHostScope } from './usage/use-owner-usage-rate-limits'
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 import type { StatusBarUsageView } from './usage/status-bar-usage-view'
 

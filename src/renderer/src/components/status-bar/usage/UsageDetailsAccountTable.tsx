@@ -7,7 +7,7 @@ import { cn } from '@/lib/class-names'
 import {
   getDisplayedUsagePercentage,
   type UsagePercentageDisplay
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/display/usage-percentage-display'
 import type { UsageDetailsAccountRow, UsageDetailsAgentSection } from './usage-details-model'
 import { RowFactsTooltipContent } from './UsageDetailsRow'
 import { UsageBar } from './usage-meter'
@@ -76,7 +76,7 @@ function AccountStatusCell({
       <span
         className={cn('shrink-0 text-[11px] text-muted-foreground', compact && 'text-right', dim)}
       >
-        {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'Not checked')}
+        {t('auto.components.status.bar.UsageDetails.notChecked', 'Not checked')}
       </span>
     )
   }

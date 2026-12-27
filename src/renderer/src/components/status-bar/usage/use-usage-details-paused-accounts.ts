@@ -1,13 +1,13 @@
 import { useEffect } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { onAutomaticAccountSwitchChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   hostAcceptsSettingWrite,
   readHostOwnedSetting,
   type AutomaticAccountSwitchProvider
-} from '../../../../../shared/settings/host-owned-settings'
-import type { PausedAccounts } from '../../../../../shared/settings/paused-accounts'
+} from '#shared/settings/host-owned-settings'
+import type { PausedAccounts } from '#shared/settings/paused-accounts'
 import type { UsageDetailsAgentSection } from './usage-details-model'
 import {
   useServerSettingValue,
@@ -43,9 +43,9 @@ export function useUsageDetailsPausedAccounts(
   enabled: boolean
 ): PausedAccounts | null {
   const remoteOwner = enabled ? environmentId : null
-  const localPaused = useAppStore((s) =>
-    enabled && !environmentId && s.settings?.automaticAccountSwitching === true
-      ? (s.settings.pausedAccounts ?? EMPTY_PAUSED_ACCOUNTS)
+  const localPaused = useAppStoreKey('settings', (settings) =>
+    enabled && !environmentId && settings?.automaticAccountSwitching === true
+      ? (settings.pausedAccounts ?? EMPTY_PAUSED_ACCOUNTS)
       : null
   )
   const { setting, retry } = useServerSettingValue({

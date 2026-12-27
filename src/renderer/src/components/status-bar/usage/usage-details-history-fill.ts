@@ -3,13 +3,13 @@ import type {
   ProviderRateLimits,
   RateLimitBucket,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   normalizeUsageReadingAccountKey,
   parseUsageReadingSeriesKey,
   sanitizeUsageReadingKeySegment,
   type UsageReadingsSnapshot
-} from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
+} from '#shared/agent-usage/rate-limits/usage-readings-types'
 import type { UsageDetailsAccountRow } from './usage-details-model'
 import { getUsageRosterRowState } from './usage-roster-row-state'
 

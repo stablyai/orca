@@ -4,7 +4,7 @@ import { cn } from '@/lib/class-names'
 import {
   getDisplayedUsagePercentage,
   type UsagePercentageDisplay
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/display/usage-percentage-display'
 import { formatTimeAgo } from './provider-usage-labels'
 import {
   formatRunOutTimestamp,

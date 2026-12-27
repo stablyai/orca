@@ -2,12 +2,12 @@ import type { Translate } from '@/i18n/use-translate'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
-import { hostSystemDefaultUsageId } from '../../../../../shared/agent-accounts/host-system-default-usage'
-import { getOptionalEmailAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
-import type { UsageReadingsSnapshot } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
+import { isCodexUsageSignInRequired } from '#shared/agent-accounts/codex/codex-auth-errors'
+import { hostSystemDefaultUsageId } from '#shared/agent-accounts/host-system-default-usage'
+import { getOptionalEmailAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
+import type { UsageReadingsSnapshot } from '#shared/agent-usage/rate-limits/usage-readings-types'
 import { isClaudeAccountNotChecked } from '../accounts/AccountUsageGauge'
 import { claudeRowUsageId } from '../accounts/status-bar-runtime-targets'
 import { isOwnerNotSetUpPlaceholder } from './owner-usage-rate-limits'

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { buildUsageWindowTrend } from '../../../../../shared/agent-usage/display/usage-trend'
+import { buildUsageWindowTrend } from '#shared/agent-usage/display/usage-trend'
 import {
   buildUsageReadingSeriesKey,
   type UsageReadingsSnapshot
-} from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
+} from '#shared/agent-usage/rate-limits/usage-readings-types'
 import {
   buildAccountColorOrder,
   buildUsageTrendAccountLines,

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
 import { getPersistedUI } from './ui-state-read'
 import { updatePersistedUI } from './ui-state-update'
 

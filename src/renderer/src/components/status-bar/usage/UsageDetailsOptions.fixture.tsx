@@ -2,15 +2,16 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { Dialog } from '@/components/ui/dialog'
 import type { AppState } from '../../../store/types'
 import { useAppStore } from '../../../store'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { UsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsageDetailsView } from '#shared/agent-usage/display/usage-details-view'
+import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { LOCAL_USAGE_READINGS_HOST_ID } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
+} from '#shared/execution-host/execution-host'
+import { LOCAL_USAGE_READINGS_HOST_ID } from '#shared/agent-usage/rate-limits/usage-readings-types'
 import { UsageDetailsDialogFrame } from './UsageDetailsDialog'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
 import { buildSingleProviderAccountRow, buildUsageDetailsSection } from './usage-details-model'
@@ -75,7 +76,7 @@ function Harness({
   const shownHostId = pickedHostId ?? follow
   const followLabel = useAppStore((s) => selectUsageMachineLabel(s, follow))
   const shownLabel = useAppStore((s) => selectUsageMachineLabel(s, shownHostId))
-  const display = normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const machine: UsageMachineView = {
     pickedHostId,
     followHostId: follow,

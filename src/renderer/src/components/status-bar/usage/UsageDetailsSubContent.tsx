@@ -4,13 +4,13 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import type { UsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
+import type { UsageDetailsView } from '#shared/agent-usage/display/usage-details-view'
 import {
   LOCAL_USAGE_READINGS_HOST_ID,
   type UsageReadingsSnapshot
-} from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
+} from '#shared/agent-usage/rate-limits/usage-readings-types'
 import { ProviderIcon } from './provider-usage-labels'
 import { PooledUsageRing } from './PooledUsageRing'
 import { pickTightestWindowPool, UsageDetailsWindowSegmentedControl } from './UsageDetailsControls'

@@ -2,25 +2,25 @@ import type { Translate } from '@/i18n/use-translate'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   extractUsageReadingWindows,
   resolveUsageReadingAccountKey
-} from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
-import { formatPrepaidBalanceEntry } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
+} from '#shared/agent-usage/rate-limits/usage-readings-types'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
+import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
+import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
+import { formatPrepaidBalanceEntry } from '#shared/agent-usage/display/prepaid-balance-format'
 import {
   computeAccountWindowPool,
   isReadingStale,
   type AccountPoolMember,
   type AccountWindowPool
-} from '../../../../../shared/agent-usage/display/weekly-account-pool'
+} from '#shared/agent-usage/display/weekly-account-pool'
 import {
   estimateWindowRunOut,
   type UsageRunOutEstimate
-} from '../../../../../shared/agent-usage/display/usage-run-out'
+} from '#shared/agent-usage/display/usage-run-out'
 import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
 import { getUsageRosterRowState, isConfirmedSignedOut } from './usage-roster-row-state'
 import { usedSections } from './usage-headline-sections'
