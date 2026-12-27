@@ -59,6 +59,19 @@ describe('removing delivered review notes', () => {
     expect(shown(store)[0].sentAt).toBeUndefined()
   })
 
+  it('keeps a re-queued note unsent when a stale window saves another edit', async () => {
+    const notes = [{ ...note('a'), sentAt: 12 }, note('b')]
+    const stale = createStore(notes)
+    const editor = createStore(notes)
+    await editor.getState().updateDiffComment(OWNER, 'a', 'Temporary revision')
+    await editor.getState().updateDiffComment(OWNER, 'a', 'Sample note a')
+    expect(host.notes[0].sentAt).toBeUndefined()
+    expect(await stale.getState().updateDiffComment(OWNER, 'b', 'Independent edit')).toBe(true)
+    expect(host.notes[0].body).toBe('Sample note a')
+    expect(host.notes[0].sentAt).toBeUndefined()
+    expect(host.notes[1].body).toBe('Independent edit')
+  })
+
   it('retries a local-only receipt on the next successful edit of another note', async () => {
     const first = note('a')
     const store = createStore([first, note('b')])

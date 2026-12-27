@@ -173,8 +173,11 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
         return null
       }
       const next = current.slice()
-      // Why: editing a sent note makes the agent's copy stale, so reset sentAt to re-queue it for the next Send.
-      next[idx] = { ...current[idx], body: trimmed, sentAt: undefined }
+      // Restoring the original text is still a new revision. A stale window must not
+      // reapply an old receipt, even when both edits land in the same millisecond.
+      const previous = current[idx]
+      const updatedAt = Math.max(Date.now(), (previous.updatedAt ?? previous.createdAt) + 1)
+      next[idx] = { ...previous, body: trimmed, updatedAt, sentAt: undefined }
       return next
     })
     if (!result) {
