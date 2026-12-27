@@ -149,10 +149,12 @@ export async function moveOrcaChat(
             chatMove
           }))
         )
-        if (moved.length > 0) {
-          // Lists and phones read the status feed, which still files the chat under the old workspace.
-          host.tabs.rekeyWorkspaceLocations(moved)
+        // An orphan restore that rekeyed the source during the awaits leaves nothing to move.
+        if (moved.length === 0) {
+          return refused('unavailable')
         }
+        // Lists and phones read the status feed, which still files the chat under the old workspace.
+        host.tabs.rekeyWorkspaceLocations(moved)
         return { outcome: 'moved', workspaceId: target.workspaceId, sessionIds: moved }
       }
     )
