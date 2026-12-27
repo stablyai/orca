@@ -534,6 +534,22 @@ it('gives clients of any release each answer as a line of its own, and a mark th
   expect(page.messages[2]).not.toHaveProperty('rootSequence')
 })
 
+it('gives clients of any release a hand-off once, moved to its answer', async () => {
+  const cafe = room()
+  cafe.post('photos', ['juno'])
+  turn('juno', 'j1', 'photos-juno', '@milo please check.')
+  await cafe.ended('juno', 'j1')
+  const before = cafe.groups.read({ groupId: 'room' }).messages
+  const asked = before[1]!.turns[0]!.operationId
+  cafe.post('later', [])
+  turn('milo', 'm1', asked, 'Checked.')
+  await cafe.ended('milo', 'm1')
+  const { messages } = cafe.groups.read({ groupId: 'room' })
+  expect(before.map(({ id }) => id)).toEqual(['photos', 'handoff:photos-juno:milo'])
+  expect(messages.map(({ id }) => id)).toEqual(['photos', 'later', 'handoff:photos-juno:milo'])
+  expect(messages[2]!.turns).toMatchObject([{ operationId: asked, reply: 'Checked.' }])
+})
+
 it.each([
   ['known', 'j1', 'The photos are ready. ^photos'],
   ['not recorded', undefined, 'The photos are ready.']

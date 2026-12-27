@@ -33,7 +33,7 @@ import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
 import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
-import { presentBotGroupPageMessage } from './bot-group-turn-rows'
+import { presentBotGroupPage } from './bot-group-turn-rows'
 
 export type SendBotGroupMessageOptions = {
   /** This host's own window sent: local dropped images are copied into the store. */
@@ -297,7 +297,7 @@ export function readBotGroup(
     groups.store.roomMessages(groupId, threadId, 40, beforeSequence)
   )
   settleDeadGroupMailTurns(groups, messages)
-  const page = presentPageAnswers(messages).map(presentBotGroupPageMessage)
+  const page = presentBotGroupPage(presentPageAnswers(messages))
   let start = page.length
   for (let bytes = 0; start > 0; start -= 1) {
     bytes += Buffer.byteLength(JSON.stringify(page[start - 1])) + 1

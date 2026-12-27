@@ -44,6 +44,29 @@ function presentBotGroupPageTurn({ frozenItems, ...turn }: BotGroupTurn): BotGro
   return next === turn.reply ? turn : { ...turn, reply: next }
 }
 
+/** Whether a hand-off was answered on a later line, which takes this one's place and id. */
+const answeredBelow = ({ author, turns }: BotGroupMessage): boolean =>
+  author.kind === 'bot' &&
+  turns.length > 0 &&
+  turns.every(({ operationId }) => operationId.endsWith(MOVED_GROUP_TURN))
+
+/** A page's lines as clients show them. Clients that don't know moved turns would draw a hand-off
+ *  at both of its places. */
+export function presentBotGroupPage(messages: readonly BotGroupMessage[]): BotGroupMessage[] {
+  const shown = messages.filter((message) => !answeredBelow(message))
+  // Never empty: clients ask for older pages from a page's first line.
+  return (shown.length ? shown : messages).map(presentBotGroupPageMessage)
+}
+
+/** The hand-off's own id on its answer posted below, so a client that shows the line moves it. */
+function pageLineId({ id, requester, parentOperationIds, turns }: BotGroupMessage): string {
+  const [asked] = parentOperationIds ?? []
+  const [turn] = turns
+  return id.startsWith('reply:') && requester && asked && turn
+    ? `handoff:${asked}:${turn.botId}`
+    : id
+}
+
 /** Strip internal flags and archived journals, and bound turn reply previews for a room page. */
 export function presentBotGroupPageMessage({
   mailFollowUp: _mailFollowUp,
@@ -57,6 +80,7 @@ export function presentBotGroupPageMessage({
   } = message
   return {
     ...(message.serves ? standing : message),
+    id: pageLineId(message),
     turns: message.turns.map(presentBotGroupPageTurn)
   }
 }
