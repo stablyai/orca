@@ -68,6 +68,30 @@ jobs:
         run: ./qa/distros.ps1
       - name: Where a WSL pane opens
         run: node qa/pane-cd.mjs
+  stopexit:
+    name: stop-exit
+    if: contains(github.event.head_commit.message, '[stop-exit]')
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      QA_OUT: ${{ github.workspace }}\qa-out\r1
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Runner facts and WSL2 distros
+        run: ./qa/distros.ps1
+      - name: Exit code of a stopped wsl.exe
+        run: node qa/stop-exit.mjs
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: stop-exit-round1
+          path: qa-out/r1
+          retention-days: 3
   mainpack:
     needs: [plan, server]
     if: ${{ !cancelled() && contains(github.event.head_commit.message, '[mainpack]') && needs.server.result == 'success' }}
