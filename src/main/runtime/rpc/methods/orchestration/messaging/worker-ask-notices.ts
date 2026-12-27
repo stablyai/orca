@@ -8,28 +8,8 @@ import type { QuestionNoticeWriter } from '../../../../orchestration/mailbox/que
 import { encodeFederatedControlMessage } from '../../../../orchestration/legacy-remote/federation-control-message'
 import { deliverQuestionAnswer } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
 import { armStrandedDispatchMailCheck } from './send-delivery-hold'
-import { currentRunCoordinatorSessionAddressSql } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
+import { COORDINATOR_HOLDS } from '../../../../orchestration/db/questions/question-threads'
 import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-
-const COORDINATOR_ADDRESSES = `(r.coordinator_handle, ${currentRunCoordinatorSessionAddressSql('r')})`
-
-// A Run's ask is held only by its current coordinator's mail to the asker threaded to that question,
-// here or relayed to a paired computer. A reply ends the hold, as does the Run losing that
-// coordinator (the asker is told then); a waiting ask still returns at its timeout, left pending.
-// A `question` back never holds: an asker waiting in `ask --wait` can't read it until told.
-const COORDINATOR_HOLDS = `SELECT 1 FROM question_threads q
-  JOIN messages asked ON asked.id = q.message_id
-  JOIN runs r ON r.id = q.run_id AND asked.to_handle = 'run:' || r.id
-  WHERE q.message_id = ?1 AND (
-    EXISTS (SELECT 1 FROM messages sent
-      WHERE sent.thread_id = q.message_id AND sent.to_handle = 'dispatch:' || q.dispatch_id
-        AND sent.type <> 'question' AND sent.from_handle IN ${COORDINATOR_ADDRESSES})
-    OR EXISTS (SELECT 1 FROM federation_relay_items sent
-      WHERE sent.dispatch_id = q.dispatch_id AND sent.direction = 'to_worker'
-        AND sent.kind = 'control_message' AND json_valid(sent.payload)
-        AND json_extract(sent.payload, '$.threadId') = q.message_id
-        AND json_extract(sent.payload, '$.type') <> 'question'
-        AND json_extract(sent.payload, '$.from') IN ${COORDINATOR_ADDRESSES}))`
 
 export function workerAskNoticeText(runId: string, why: string): string {
   if (why === 'withdrawn') {

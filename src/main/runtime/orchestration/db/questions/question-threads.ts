@@ -6,7 +6,32 @@ import { reportedCleanly } from '../dispatch-context/answered-worker-continuatio
 import { generateId } from '../generated-id'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
 import { resetRunMailboxAudienceCache } from '../messages/run-mailbox-audience-cache'
+import { currentRunCoordinatorSessionAddressSql } from '../runs/run-coordinator-orca-session'
 import { everyColumnOf } from '../row-column-lists'
+
+const COORDINATOR_ADDRESSES = `(r.coordinator_handle, ${currentRunCoordinatorSessionAddressSql('r')})`
+
+// Both checks below have already matched the recipient Dispatch. Test each message separately:
+// one hold cannot excuse unrelated instructions delivered after the question.
+const LOCAL_COORDINATOR_HOLD = `sent.thread_id = q.message_id
+  AND sent.type <> 'question' AND sent.from_handle IN ${COORDINATOR_ADDRESSES}`
+
+// A Run's ask is held only by its current coordinator's mail to the asker threaded to that question,
+// here or relayed to a paired computer. A reply ends the hold, as does the Run losing that
+// coordinator (the asker is told then); a waiting ask still returns at its timeout, left pending.
+// A `question` back never holds: an asker waiting in `ask --wait` can't read it until told.
+export const COORDINATOR_HOLDS = `SELECT 1 FROM question_threads q
+  JOIN messages asked ON asked.id = q.message_id
+  JOIN runs r ON r.id = q.run_id AND asked.to_handle = 'run:' || r.id
+  WHERE q.message_id = ?1 AND (
+    EXISTS (SELECT 1 FROM messages sent
+      WHERE sent.to_handle = 'dispatch:' || q.dispatch_id AND ${LOCAL_COORDINATOR_HOLD})
+    OR EXISTS (SELECT 1 FROM federation_relay_items sent
+      WHERE sent.dispatch_id = q.dispatch_id AND sent.direction = 'to_worker'
+        AND sent.kind = 'control_message' AND json_valid(sent.payload)
+        AND json_extract(sent.payload, '$.threadId') = q.message_id
+        AND json_extract(sent.payload, '$.type') <> 'question'
+        AND json_extract(sent.payload, '$.from') IN ${COORDINATOR_ADDRESSES}))`
 
 /** Names the asking Dispatch in the id, so settlement finds its notices in whichever mailbox took them. */
 export const peerQuestionNoticeIdPrefix = (dispatchId: string): string =>
@@ -270,7 +295,7 @@ export class QuestionStore extends OrchestrationStore {
     )
   }
 
-  /** Whether the Dispatch's last turn ended on its own pending question: no mail has reached it since it asked. */
+  /** A threaded hold keeps the worker waiting for its answer. Any other later mail ends that rest. */
   awaitsAnswerToLatestQuestion(dispatchId: string): boolean {
     const row = this.db
       .prepare(
@@ -278,8 +303,12 @@ export class QuestionStore extends OrchestrationStore {
          SELECT 1 FROM question_threads q JOIN messages asked ON asked.id = q.message_id
           WHERE q.dispatch_id = ? AND q.status = 'pending'
             AND NOT EXISTS (
-              SELECT 1 FROM messages m
-               WHERE m.to_handle = 'dispatch:' || q.dispatch_id AND m.sequence > asked.sequence
+              SELECT 1 FROM messages sent
+               WHERE sent.to_handle = 'dispatch:' || q.dispatch_id AND sent.sequence > asked.sequence
+                 AND NOT EXISTS (
+                   SELECT 1 FROM runs r WHERE r.id = q.run_id AND asked.to_handle = 'run:' || r.id
+                     AND q.told IS NULL AND ${LOCAL_COORDINATOR_HOLD}
+                 )
             )
        ) OR EXISTS (
          -- Bot questions settle through bot request outcomes, outside question_threads. CROSS JOIN keeps

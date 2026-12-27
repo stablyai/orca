@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { observeWorker } from '../../../../orchestration/workers/turn-stops/worker-presence-report'
 import { getFollowUpDispatch } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import {
   createWorkerReleaseFixture,
@@ -94,6 +95,47 @@ it('hands the late answer to the follow-up already running instead of starting a
       ).toContain(ANSWER)
     )
     expect(followUp && getFollowUpDispatch(db, followUp.id)).toBeUndefined()
+  } finally {
+    db.close()
+  }
+})
+
+it('does not report a missing result when a worker reads a hold and waits again', async () => {
+  const { db, call, dispatchId, questionId, answer, activeRunId } = await askingWorker()
+  try {
+    const to = `dispatch:${dispatchId}`
+    const from = 'term_coord'
+    const target = {
+      kind: 'local' as const,
+      dispatch: db.dispatches.getDispatchContextById(dispatchId)!
+    }
+    const deps = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+    const rest = (fence: string) =>
+      observeWorker(
+        db,
+        target,
+        {
+          presence: 'at-rest',
+          fence,
+          legacyStopKey: fence,
+          rest: { from: 'term_worker', reason: 'finished', lastOutput: undefined }
+        },
+        deps
+      )
+    rest('asked')
+    await call('orchestration.check', { terminal: from, run: activeRunId })
+    await call('orchestration.send', { from, to, threadId: questionId, subject: 'Asking the user' })
+    await call('orchestration.check', { terminal: 'term_worker' })
+    observeWorker(db, target, { presence: 'working' }, deps)
+    rest('waiting')
+    expect(
+      db.inbox.getAllMessages(`run:${activeRunId}`).filter((m) => m.type === 'escalation')
+    ).toEqual([])
+
+    await call('orchestration.send', { from, to, subject: 'Check the logs first' })
+    expect(db.questions.awaitsAnswerToLatestQuestion(dispatchId)).toBe(false)
+    await answer()
+    expect(db.inbox.getAllMessages(to).map(({ body }) => body)).toContain(ANSWER)
   } finally {
     db.close()
   }
