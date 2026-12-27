@@ -57,8 +57,12 @@ it.each([true, false])(
       {} as Store,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the overlay is waited for.
       {
-        remoteServerLayouts: {
-          partitions: { overlay: { ready: async () => {}, isMoveHandedOver: () => true } }
+        parts: {
+          layout: {
+            remoteServerLayouts: {
+              partitions: { overlay: { ready: async () => {}, isMoveHandedOver: () => true } }
+            }
+          }
         }
       } as unknown as OrcaRuntimeService
     )
@@ -104,12 +108,16 @@ it('asks the host to keep a name someone chose there since it listed the workspa
     } as unknown as Store,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the overlay is used.
     {
-      remoteServerLayouts: {
-        partitions: {
-          overlay: {
-            ready: async () => {},
-            isMoveHandedOver: () => false,
-            stageMovedDrafts: () => {}
+      parts: {
+        layout: {
+          remoteServerLayouts: {
+            partitions: {
+              overlay: {
+                ready: async () => {},
+                isMoveHandedOver: () => false,
+                stageMovedDrafts: () => {}
+              }
+            }
           }
         }
       }
@@ -160,12 +168,16 @@ it.each([
     } as unknown as Store,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the overlay is used.
     {
-      remoteServerLayouts: {
-        partitions: {
-          overlay: {
-            ready: async () => {},
-            isMoveHandedOver: () => false,
-            stageMovedDrafts: () => {}
+      parts: {
+        layout: {
+          remoteServerLayouts: {
+            partitions: {
+              overlay: {
+                ready: async () => {},
+                isMoveHandedOver: () => false,
+                stageMovedDrafts: () => {}
+              }
+            }
           }
         }
       }
