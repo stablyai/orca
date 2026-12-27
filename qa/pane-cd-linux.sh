@@ -1,7 +1,7 @@
 #!/bin/bash
 # Where a WSL pane's cd lands on a share mounted at an odd path: $1 = folder with main.sh and fix.sh (the cd command of each version)
 set -u; cmds=$1; bad=0
-sudo apt-get -qq update >/dev/null 2>&1; sudo apt-get -qq install -y samba cifs-utils busybox dash "linux-modules-extra-$(uname -r)"  2>&1 | tail -3; sudo modprobe cifs || echo "no cifs module"
+sudo apt-get -qq update >/dev/null 2>&1; sudo apt-get -qq install -y samba cifs-utils busybox dash  2>&1 | tail -3; sudo modprobe cifs || echo "no cifs module"
 sudo mkdir -p /srv/data/project /srv/other/project /mnt /opt/stub /opt/home; sudo chmod -R 777 /srv/data /srv/other /opt/home
 printf '[global]\nmap to guest = Bad User\n[t]\npath=/srv/data\nguest ok=yes\nread only=no\n[o]\npath=/srv/other\nguest ok=yes\nread only=no\n' | sudo tee /etc/samba/smb.conf >/dev/null; testparm -s 2>&1 | tail -12; sudo systemctl stop smbd; sudo mkdir -p /run/samba; sudo smbd -D; for i in $(seq 20); do ss -ltn | grep -q ':445 ' && break; sleep 1; done; ss -ltn | grep ':445 ' || { echo 'SETUP: smbd is not listening'; sudo tail -20 /var/log/samba/log.smbd; exit 3; }
 printf '#!/bin/sh\necho /mnt/q/\n' | sudo tee /opt/stub/wslpath >/dev/null; sudo chmod 755 /opt/stub/wslpath
