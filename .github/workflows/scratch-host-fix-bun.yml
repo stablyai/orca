@@ -1,0 +1,57 @@
+# SCRATCH, never merged: the Bun part of lab/fixcheck/RULE.md. One trial round per processor, then 8 measured jobs.
+name: scratch host fix bun
+on:
+  push:
+    branches: [nwparker/scratch-host-fix-bun]
+permissions:
+  contents: read
+  actions: read
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  ARMS: bunA,bunB,bunD
+  ROWS: typingFlood,ctrlC,typingQuiet,output50,many
+jobs:
+  trial:
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 110
+    strategy: { fail-fast: false, matrix: { arch: [arm64, x64], n: [0] } }
+    env: { NAME: '${{ matrix.arch }}-${{ matrix.n }}', JOB_N: '${{ matrix.n }}' }
+    steps: &steps
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab, path: src }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with:
+          name: 'lab-${{ matrix.arch }}'
+          path: ~/dl
+          run-id: 52126115207
+          github-token: '${{ github.token }}'
+      - name: Check the programs
+        run: |
+          set -euo pipefail
+          tar -C "$HOME" --zstd -xf ~/dl/lab.tar.zst; cd ~/lab; sha256sum -c --quiet "$GITHUB_WORKSPACE/src/lab/cause/programs-${{ matrix.arch }}.sha256"
+          cp "$GITHUB_WORKSPACE/src/lab/fixcheck/fixperf.mjs" .
+      - name: Run
+        run: |
+          sudo sync; cd ~/lab; rounds=$([ "$JOB_N" = 0 ] && echo 1 || echo 10)
+          timeout 5400 taskset -c 3 node fixperf.mjs $rounds "result-$NAME.jsonl" && code=0 || code=$?
+          python3 -I "$GITHUB_WORKSPACE/src/lab/fixcheck/fixjudge.py" "$ARMS" "$ROWS" $rounds 1 --shape "result-$NAME.jsonl" && shape=0 || shape=$?
+          # The trial's times are never printed or kept.
+          if [ "$JOB_N" = 0 ]; then rm -f result-*.jsonl; fi
+          [ $code = 0 ] && [ $shape = 0 ]
+      - if: always() && matrix.n != 0
+        uses: actions/upload-artifact@v7
+        with:
+          name: 'result-${{ matrix.arch }}-${{ matrix.n }}-try${{ github.run_attempt }}'
+          path: '~/lab/result-*.jsonl'
+          retention-days: 30
+  rounds:
+    needs: trial
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 110
+    strategy: { fail-fast: false, max-parallel: 8, matrix: { arch: [arm64, x64], n: [1, 2, 3, 4] } }
+    env: { NAME: '${{ matrix.arch }}-${{ matrix.n }}', JOB_N: '${{ matrix.n }}' }
+    steps: *steps
