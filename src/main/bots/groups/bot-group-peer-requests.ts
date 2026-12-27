@@ -1,3 +1,4 @@
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import { continuedRequest } from './bot-group-late-answer'
 import {
   botGroupOrcaContinue,
@@ -235,6 +236,22 @@ export function reserveGroupMailTurn(
       )
   const requester = asker ? undefined : botOf(first.sourceSessionId)
   const told = mails.every((mail) => mail.type === 'status')
+  // A notice can batch mail from several members. Only quote the named asker's own question.
+  const ask =
+    requester && !told
+      ? mails.find((mail, index) => {
+          const root = roots[index]
+          return (
+            root?.directQuestion &&
+            root.sourceSessionId === first.sourceSessionId &&
+            root.targetSessionId === member.sessionId &&
+            mail.type === 'question'
+          )
+        })
+      : undefined
+  const question = ask
+    ? ellipsizeCodeUnits((ask.body.trim() || ask.subject.trim()).replace(/\s+/g, ' '), 240)
+    : undefined
   const answerer = roots
     .map((root, index) => mailAnswererSession(groups, mails[index]!, root))
     .find((sessionId) => sessionId !== null && sessionId !== member.sessionId)
@@ -262,7 +279,14 @@ export function reserveGroupMailTurn(
     ...(ownRequest ? {} : continuedRequest(first, source)),
     ...(parentOperationIds.length ? { parentOperationIds } : {}),
     ...(requester
-      ? { requester: { id: requester.id, name: requester.name, ...(told ? { told: true } : {}) } }
+      ? {
+          requester: {
+            id: requester.id,
+            name: requester.name,
+            ...(told ? { told: true } : {}),
+            ...(question ? { question } : {})
+          }
+        }
       : {}),
     ...(answeredBy ? { answeredBy: { id: answeredBy.id, name: answeredBy.name } } : {}),
     turns: [
