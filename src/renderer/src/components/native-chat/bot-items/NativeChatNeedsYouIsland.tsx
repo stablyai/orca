@@ -188,7 +188,7 @@ function Island({
         collisionBoundary={pane}
         collisionPadding={8}
         aria-label={count}
-        className="flex w-90 max-w-(--radix-dropdown-menu-content-available-width) flex-col overflow-hidden rounded-2xl p-1.5 pb-0"
+        className="flex w-90 max-w-(--radix-dropdown-menu-content-available-width) flex-col overflow-hidden"
         onCloseAutoFocus={(event) => {
           const target = typing.current
           if (target instanceof HTMLElement && target.isConnected && target !== document.body) {
@@ -203,11 +203,11 @@ function Island({
             <DropdownMenuItem
               key={ask.uid}
               title={ask.question}
-              className="h-8.5 gap-4 rounded-[10px]"
+              className="h-8.5"
               onSelect={() => go(ask)}
             >
               <span className="min-w-0 flex-1 truncate">{ask.question}</span>
-              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+              <span className="ml-2 shrink-0 text-xs text-muted-foreground tabular-nums">
                 {formatUiShortTimeAgo(ask.askedAt, locale)}
               </span>
             </DropdownMenuItem>
@@ -215,7 +215,7 @@ function Island({
         </div>
         <div
           aria-hidden
-          className="flex h-9 shrink-0 items-center gap-2 px-2.5 text-xs text-muted-foreground"
+          className="flex h-7 shrink-0 items-center gap-2 px-2.5 text-xs text-muted-foreground"
           onClick={() => setPane(null)}
         >
           <span className="size-2 shrink-0 rounded-full bg-agent-question" />

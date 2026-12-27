@@ -1,19 +1,19 @@
-// Activity inbox's per-bot Needs you items read: one shared read per bot between ActivityInbox and the rail's
-// mark pruner, calling `bots.items.owner.list` with `needsYouOnly: true` and `summary: true` so the host skips
+// A bot's Needs you items: one shared read per bot between Activity, the rail's mark pruner and its chat,
+// calling `bots.items.owner.list` with `needsYouOnly: true` and `summary: true` so the host skips
 // non-needs-you open items, Closed pages, counts, item links, worker joins and `.git/HEAD` reads.
 import { useCallback, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '../../../../../../shared/bot-types'
 import type {
   BotChangeKind,
   BotChangeScope
-} from '../../../../../shared/bots/core/bot-change-scope'
-import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../shared/bots/items/bot-items'
-import { mergeNamedBotItems } from '../../../../../shared/bots/items/bot-item-merge'
-import type { BotItemsListRead } from '../../../../../shared/bots/items/bot-item-schema'
-import { botItemsNoticeParts } from '../../../../../shared/bots/items/bot-items-notice-parts'
-import { reuseEqualJson } from '../../../../../shared/reuse-equal-json'
+} from '../../../../../../shared/bots/core/bot-change-scope'
+import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../../shared/bots/items/bot-items'
+import { mergeNamedBotItems } from '../../../../../../shared/bots/items/bot-item-merge'
+import type { BotItemsListRead } from '../../../../../../shared/bots/items/bot-item-schema'
+import { botItemsNoticeParts } from '../../../../../../shared/bots/items/bot-items-notice-parts'
+import { reuseEqualJson } from '../../../../../../shared/reuse-equal-json'
 import {
   createBotHostRead,
   watchBotHostRead,

@@ -1,7 +1,7 @@
 // This chat's questions its host says still wait on the owner, newest first. The bots' shared Needs you
 // lists name the items; each one's own read names which of its asks waits, as its row shows it.
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { useBotNeedsYouLists } from '@/components/activity/inbox/use-bot-needs-you-items'
+import { useBotNeedsYouLists } from '@/components/bots/items/list/use-bot-needs-you-items'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import type { BotRef } from '@/lib/bot-hosts'
 import { useBotForChat, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
