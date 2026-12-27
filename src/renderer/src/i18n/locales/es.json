@@ -2616,7 +2616,7 @@
     "seeMore": "Ver más",
     "taskUrl": {
       "loadingHint": "Cargando {{value0}}…",
-      "createHint": "Crear worktree a partir de este enlace ({{value0}})",
+      "createHint": "Crear worktree a partir de {{value0}}",
       "createGithub": "Crear worktree a partir de {{kindLabel}} {{repo}}#{{number}}",
       "createGitlab": "Crear worktree a partir de {{kindLabel}} {{project}}{{identifier}}",
       "createJira": "Crear worktree a partir del issue de Jira {{issueKey}}",
