@@ -6,7 +6,12 @@ import {
 } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
 import { defineHostQuery } from '../query/host-query'
-import { decodeHostStatusReply, readHostStatusReply } from '../query/host-status-query'
+import { ReadCrossedReconnectError } from '../query/host-query-errors'
+import {
+  decodeHostStatusReply,
+  hostConnectionEpoch,
+  readHostStatusReply
+} from '../query/host-status-query'
 import { relaysToServers } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { relayHostsFeed } from '../worktree/execution-hosts/relay-hosts-feed'
 import { ServerRowSnapshots } from '../worktree/execution-hosts/server-workspaces'
@@ -27,6 +32,7 @@ const homeWslRowSnapshots = new ServerRowSnapshots(true)
 export const homeWslHostsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HomeWslHostList>({
   family: 'relayHosts.homeWslHosts',
   fetch: async (client, _target, _input, previous) => {
+    const epoch = hostConnectionEpoch(client)
     const status = await readHostStatusReply(client)
       .then((reply) => decodeHostStatusReply(reply)?.status ?? null)
       .catch(() => null)
@@ -36,12 +42,24 @@ export const homeWslHostsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, Home
       capabilities.includes(MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY) &&
       capabilities.includes(MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY)
     const feed = cheap ? relayHostsFeed(client) : undefined
-    const listed = feed ? await feed.read() : []
+    let listed = feed ? await feed.read() : []
+    // An idle desktop may never send another notice after a lost reply.
+    if (
+      feed &&
+      listed === null &&
+      client.getState() === 'connected' &&
+      epoch === hostConnectionEpoch(client)
+    ) {
+      listed = await feed.read()
+    }
+    if (epoch !== hostConnectionEpoch(client)) {
+      throw new ReadCrossedReconnectError()
+    }
     const ownInstallationId = status?.hostDescriptor?.installationId
     if (listed === null) {
       return previous && previous.stores.ownInstallationId === ownInstallationId
-        ? previous
-        : { available: [], stores: { ownInstallationId, servers: [] } }
+        ? { ...previous, hasRoster: false }
+        : { hasRoster: false, available: [], stores: { ownInstallationId, servers: [] } }
     }
     // An older desktop re-reads a paired server's whole list per notice, or one too large for a reply,
     // so only its WSL hosts list.
@@ -51,14 +69,13 @@ export const homeWslHostsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, Home
     const hosts = homeWslHosts(listed, servers)
     homeWslRowSnapshots.retain(client, hosts)
     // Even a hidden or empty copy makes a parent installation ambiguous.
+    const allHosts = feed?.getAllSnapshot()
     return {
+      hasRoster: allHosts != null,
       available: hosts,
       stores: {
         ownInstallationId,
-        servers:
-          feed
-            ?.getAllSnapshot()
-            ?.map(({ hostId, installationId }) => ({ hostId, installationId })) ?? []
+        servers: allHosts?.map(({ hostId, installationId }) => ({ hostId, installationId })) ?? []
       }
     }
   },

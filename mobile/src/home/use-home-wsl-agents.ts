@@ -94,6 +94,19 @@ export function useHomeWslAgents(
     [homeHosts, isLive]
   )
   const reads = useQueries({ queries: hostQueries, combine: combineHosts, subscribed })
+  const withStores = useMemo(() => {
+    let merged: Record<string, HostWorktreeInfo> | undefined
+    for (const [hostId, read] of Object.entries(reads)) {
+      const info = worktreeInfo[hostId]
+      if (read?.hasRoster && info?.rows) {
+        if (!merged) {
+          merged = { ...worktreeInfo }
+        }
+        merged[hostId] = { ...info, lineageStores: read.stores }
+      }
+    }
+    return merged ?? worktreeInfo
+  }, [worktreeInfo, reads])
   const picks = useMemo(
     () =>
       pickHomeWslHosts(
@@ -127,7 +140,7 @@ export function useHomeWslAgents(
   const rows = useQueries({ queries: rowQueries, combine: combineRows, subscribed })
   const pairings = useDirectPairingInstallations()
   return useMemo(
-    () => withWslHostAgents(worktreeInfo, picks, rows, { pairings, hostStates }),
-    [worktreeInfo, picks, rows, pairings, hostStates]
+    () => withWslHostAgents(withStores, picks, rows, { pairings, hostStates }),
+    [withStores, picks, rows, pairings, hostStates]
   )
 }

@@ -37,6 +37,7 @@ export const HOME_ROWS_TOO_LARGE = 'too-large'
 export type HomeWslHostRows = WorktreeCatalogRows | typeof HOME_ROWS_TOO_LARGE
 
 export type HomeWslHostList = {
+  hasRoster: boolean
   available: readonly MobileRelayHost[]
   stores: MobileLineageStores
 }
@@ -45,7 +46,6 @@ export type HomeWslHostList = {
 export type HomeWslHostPick = {
   desktopHostId: string
   host: MobileRelayHost
-  stores: MobileLineageStores
 }
 
 /**
@@ -74,14 +74,14 @@ export function pickHomeWslHosts(
         if (installation !== undefined) {
           pickedByInstallation.set(installation, [...picked, picks.length])
         }
-        picks.push({ desktopHostId, host, stores: read.stores })
+        picks.push({ desktopHostId, host })
       } else if (
         alsoAt === undefined &&
         host.wsl !== undefined &&
         picks[at]?.host.wsl === undefined
       ) {
         // Only a host matching one pick takes its place: one matching two could be either copy.
-        picks[at] = { desktopHostId, host, stores: read.stores }
+        picks[at] = { desktopHostId, host }
       }
     }
   }
@@ -120,7 +120,6 @@ function wslHostAgentEntries(
 }
 
 type Added = {
-  lineageStores: MobileLineageStores
   wslWorkspaces?: {
     hostId: MobileRelayHost['hostId']
     rows: readonly Worktree[]
@@ -203,7 +202,7 @@ export function withWslHostAgents(
   const added = new Map<string, Added>()
   const supersededDirectHosts = new Set<string>()
   const directIndex = indexDirectPairings(worktreeInfo, direct)
-  for (const [at, { desktopHostId, host, stores }] of picks.entries()) {
+  for (const [at, { desktopHostId, host }] of picks.entries()) {
     const info = worktreeInfo[desktopHostId]
     const snapshot = rows[at]
     // Only beside the desktop's own live list: an offline desktop shows what it last counted.
@@ -226,7 +225,6 @@ export function withWslHostAgents(
     }
     const ensureAdded = (): Added => {
       const next = added.get(desktopHostId) ?? {
-        lineageStores: stores,
         agents: [...ownAgents],
         totalWorktrees: info.totalWorktrees,
         activeCount: info.activeCount
