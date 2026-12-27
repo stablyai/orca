@@ -134,6 +134,48 @@ it.each([
   ])
 })
 
+it.each([
+  ['persistent runs as the model default', row([...LEVELS, 'ultra'], 'low'), 'persistent', 'low'],
+  ['a level above the model runs as its highest', row(LEVELS_TO_XHIGH, 'low'), 'max', 'xhigh'],
+  ['a level below the model runs as its default', row(LEVELS, 'medium'), 'minimal', 'medium'],
+  ['a level the model has carries over', row(LEVELS, 'medium'), 'high', 'high'],
+  ['no known default sends none', row(LEVELS), 'persistent', undefined],
+  ['an unlisted model keeps the level', null, 'persistent', 'persistent']
+])('after a model switch, %s', async (_name, listed, last, runs) => {
+  const { host, sent } = await codexHost(listed, { model: MODEL }, last)
+  host.appliedTurnOptions.model = host.reportedOptions.model = 'earlier-model'
+
+  const outcome = await dispatchCodexTurn(
+    host,
+    {
+      sessionId: 'session',
+      clientMessageId: 'first',
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] },
+      turnOptions: { model: MODEL }
+    },
+    1000
+  )
+
+  expect(sent[0].params).not.toHaveProperty('effort')
+  expect(sent[0].params?.collaborationMode).toMatchObject({
+    settings: { model: MODEL, reasoning_effort: runs ?? null }
+  })
+  const savedAfter = (options: Record<string, string>) => {
+    const record = { ...agentSessionRecordFixture(), options }
+    return recordAgentSessionRanOptions(record, {
+      sessionId: record.sessionId,
+      fence: record.lease.runtimeFence,
+      model: MODEL,
+      options: 'ranOptions' in outcome ? { ...outcome.ranOptions } : {},
+      models: undefined,
+      now: 3_000
+    }).options?.effort
+  }
+  // A picked level stays saved; a chat that never picked one saves what ran.
+  expect(savedAfter({ model: MODEL, effort: last })).toBe(last)
+  expect(savedAfter({ model: MODEL })).toBe(runs)
+})
+
 it('installs the model default for work that starts without a turn, and remembers the pick', async () => {
   const saved = { model: MODEL, effort: 'minimal' }
   const { host, sent } = await codexHost(row(LEVELS, 'medium'), saved)
