@@ -135,7 +135,7 @@ it('resolves exact continued provider snapshotSeq even while live output advance
 
     // Live output advances during reattach (20 chars before snapshot, 10 more after snapshot).
     runtime.parts.ingestion.onPtyData(ptyId, 'a'.repeat(30), 2)
-    expect(runtime.getPtyOutputSequence(ptyId)).toBe(40)
+    expect(runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(40)
     expect(
       runtime.parts.screens.resolveProviderSnapshotSequence(ptyId, {
         value: 20,
