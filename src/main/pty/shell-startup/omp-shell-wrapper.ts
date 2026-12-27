@@ -141,7 +141,11 @@ if ($env:ORCA_OMP_STATUS_EXTENSION -or -not (Test-Path Function:omp)) {
                 $argv = @($js) + $argv
             }
         }
-        if ($exe) { $argv = @(__OrcaEscapeNativeArgs $exe $argv); & $exe @argv } else {
+        if ($exe) {
+            $argv = @(__OrcaEscapeNativeArgs $exe $argv)
+            # Why: a native command inside a function does not receive the function's pipeline input automatically.
+            if ($MyInvocation.ExpectingInput) { $input | & $exe @argv } else { & $exe @argv }
+        } else {
             $global:LASTEXITCODE = 127
             Write-Error "omp not found, or its batch file cuts multi-line prompts"
         }
