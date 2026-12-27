@@ -8798,7 +8798,8 @@
               "unstoppedPtyLive": "此工作区仍有正在运行的终端，因此 Orca 在删除任何文件前已停止，强制删除会终止这些终端并丢弃其中未提交的工作，",
               "runningAgentSession": "Orca 无法确认此工作区中的智能体会话是否已全部关闭。如仍要删除此工作区，请选择“强制删除”。",
               "runningAgentSessionLive": "此工作区仍有正在运行且 Orca 无法关闭的智能体会话。“强制删除”会丢弃这些会话持有的所有工作。",
-              "submodules": "此工作区包含子模块，Git 只能通过强制删除来移除它，强制删除还会永久删除这些子模块中从未推送的内容：提交、本地分支和贮藏"
+              "submodules": "此工作区包含子模块，Git 只能通过强制删除来移除它，强制删除还会永久删除这些子模块中从未推送的内容：提交、本地分支和贮藏",
+              "unchecked": "Orca 无法检查此工作区是否有未提交的更改或子模块。强制删除会永久移除其文件夹中的所有内容，包括未提交的更改和从未推送的子模块工作。"
             },
             "failure": {
               "archive": {
@@ -8874,7 +8875,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "使用服务器路径从远程运行时添加项目",
           "skippedBatchFolders": "已跳过部分文件夹",
-          "skippedBatchFoldersDescription": "请单独添加已跳过的文件夹，以便逐个查看或确认"
+          "skippedBatchFoldersDescription": "请单独添加已跳过的文件夹，以便逐个查看或确认",
+          "stoppedByHostChange": "由于您选择了其他主机，未添加“{{folder}}”。"
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} 失败",
@@ -27097,6 +27099,7 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} 已是主机",
         "distroStopped": "读取列表后，{{distro}} 已停止。选择“启动并添加”以启动它",
+        "distroStoppedInSetUp": "{{distro}} 在 Orca 设置期间停止了。再次添加即可启动它。",
         "distroUnverifiable": "WSL 没有回应 {{distro}} 是否正在运行。请刷新列表，或从对话框添加，系统会按需启动它",
         "distroListUnavailable": "Windows 没有向 Orca 提供已安装的 WSL 发行版列表。请稍后重试。",
         "wsl1": "{{distro}} 使用 WSL 1，Orca 已不再支持。请在 Windows 终端中使用以下命令将其转换为 WSL 2：{{command}}",
@@ -29057,7 +29060,8 @@
       "lockedWithReason": "已被 Git 锁定（{{reason}}）。请运行 git worktree unlock <worktree-path> 后重试。",
       "lockedNoReason": "已被 Git 锁定。请运行 git worktree unlock <worktree-path> 后重试。",
       "reason": {
-        "submodulesNoForce": "此工作区包含子模块。"
+        "submodulesNoForce": "此工作区包含子模块。",
+        "uncheckedNoForce": "Orca 无法检查此工作区是否有未提交的更改或子模块。"
       },
       "notCheckedCount": "{{count}} 个未检查",
       "notDeletedChildrenChanged": "工作区未删除：打开此对话框期间其子工作区发生了变化。请重试。",
@@ -34734,6 +34738,7 @@
       "actions": "{{name}} 操作",
       "reconnecting": "正在重新连接…",
       "credentialsUnreadable": "无法读取凭据",
+      "credentialsUnreadableOwner": "无法读取 {{host}} 上已保存的凭据。所有者需要在该电脑上重新设置。",
       "failedToStart": "启动失败"
     },
     "errors": {
@@ -35374,6 +35379,7 @@
         "tryItDm": "私信 {{name}}",
         "tryItGroup": "或在 {{name}} 所在的任意群组中 @ 提及",
         "doneNote": "目前只有你能向 {{name}} 提问。你可以随时前往“连接器”添加用户。",
+        "doneNoteTeammate": "目前只有你能在此向 {{name}} 提问。所有者可以在“连接器”中添加用户。",
         "hostAwakeLocal": "{{name}} 会在 {{host}} 处于唤醒状态时监听。凭据加密保存在本机。",
         "hostAwakeServer": "{{name}} 会在 {{host}} 运行时监听。凭据加密保存在 {{host}} 上。",
         "openService": "在 {{service}} 中打开",

@@ -3,7 +3,13 @@ import { isRepoHidden } from '../../../shared/project/catalog/hidden-projects'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { SetupAgentStartupPolicy } from '../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
+import {
+  type RuntimeRepoSelector,
+  hostQualifiedRepoSelector,
+  runtimeRepoSelectorHostId,
+  runtimeRepoSelectorText
+} from '../workspaces/catalog/runtime-repo-selector'
+import { matchTypedOrRealPath } from '../workspaces/catalog/local-checkout-owner'
 import {
   pickRepoSelectorMatch,
   type RepoSelectorHiddenPreference
@@ -96,12 +102,12 @@ export class RuntimeRepositorySettingsController {
   constructor(private readonly deps: RuntimeRepositorySettingsDependencies) {}
 
   async show(repoSelector: RuntimeRepoSelector): Promise<Repo> {
-    return this.resolveRepo(repoSelector)
+    return await this.resolveRepo(repoSelector)
   }
 
   async setBaseRef(repoSelector: string, baseRef: string): Promise<Repo> {
     const store = this.requireStore()
-    const repo = this.resolveRepo(repoSelector)
+    const repo = await this.resolveRepo(repoSelector)
     assertWslMoveRepoWritable(store, repo)
     if (isFolderRepo(repo)) {
       throw new Error('Folder mode does not support base refs.')
@@ -119,7 +125,7 @@ export class RuntimeRepositorySettingsController {
   async setHidden(repoSelector: RuntimeRepoSelector, hidden: boolean): Promise<Repo> {
     const store = this.requireStore()
     // Hide targets the listed copy, unhide the hidden one, when a selector matches both.
-    const repo = this.resolveRepo(repoSelector, hidden ? 'visible' : 'hidden')
+    const repo = await this.resolveRepo(repoSelector, hidden ? 'visible' : 'hidden')
     if (isRepoHidden(repo) === hidden) {
       return repo
     }
@@ -134,7 +140,7 @@ export class RuntimeRepositorySettingsController {
 
   async update(repoSelector: string, updates: RepositoryUpdates): Promise<Repo> {
     const store = this.requireStore()
-    const repo = this.resolveRepo(repoSelector)
+    const repo = await this.resolveRepo(repoSelector)
     assertWslMoveRepoWritable(store, repo)
     const { setupAgentStartupPolicy, ...rowUpdates } = updates
     const sanitizedUpdates = omitUndefined(rowUpdates)
@@ -210,8 +216,8 @@ export class RuntimeRepositorySettingsController {
     if (!store) {
       throw new Error('runtime_unavailable')
     }
-    // Removal is irreversible, so a selector matching several repos never picks one.
-    const repo = typeof target === 'string' ? this.resolveRepo(target, 'none') : target
+    // Removal is irreversible: a selector matching several repos never picks one, nor follows a link.
+    const repo = typeof target === 'string' ? this.findRegisteredRepo(target, 'none') : target
     const assertRemovable = () => {
       if (confirmation && !confirmation.isCurrent()) {
         throw new Error('repo_not_found')
@@ -268,7 +274,24 @@ export class RuntimeRepositorySettingsController {
     return { status: 'applied' }
   }
 
-  private resolveRepo(selector: RuntimeRepoSelector, prefer?: RepoSelectorHiddenPreference): Repo {
+  private resolveRepo(
+    selector: RuntimeRepoSelector,
+    prefer?: RepoSelectorHiddenPreference
+  ): Promise<Repo> {
+    return matchTypedOrRealPath(
+      this.deps.getStore(),
+      runtimeRepoSelectorText(selector),
+      runtimeRepoSelectorHostId(selector),
+      async (typed, hostId) =>
+        this.findRegisteredRepo(hostQualifiedRepoSelector(typed, hostId), prefer)
+    )
+  }
+
+  /** Matches stored paths only, never a link to one. */
+  private findRegisteredRepo(
+    selector: RuntimeRepoSelector,
+    prefer?: RepoSelectorHiddenPreference
+  ): Repo {
     return pickRepoSelectorMatch(selector, this.deps.selectRepos, prefer)
   }
 

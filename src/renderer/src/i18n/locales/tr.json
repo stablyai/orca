@@ -169,6 +169,7 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} zaten ana makine olarak ekli.",
         "distroStopped": "Liste okunduktan sonra {{distro}} durdu. Başlatmak için “Başlat ve ekle” seçeneğini seçin.",
+        "distroStoppedInSetUp": "{{distro}}, Orca onu kurarken durdu. Başlatmak için yeniden ekleyin.",
         "distroUnverifiable": "WSL, {{distro}} dağıtımının çalışıp çalışmadığını yanıtlamadı. Listeyi yenileyin veya iletişim kutusundan ekleyin; gerekirse başlatılır.",
         "distroListUnavailable": "Windows, yüklü WSL dağıtımlarının listesini Orca’ya vermedi. Biraz sonra yeniden deneyin.",
         "wsl1": "{{distro}}, Orca'nın artık desteklemediği WSL 1'i kullanıyor. Windows terminalinde şu komutla WSL 2'ye dönüştürün: {{command}}",
@@ -9972,7 +9973,8 @@
               "unstoppedPtyLive": "Bu çalışma alanında hâlâ çalışan terminaller var, bu nedenle Orca herhangi bir dosya silmeden önce durdu. Zorla Sil bunları sonlandırır ve içerdikleri commit'lenmemiş çalışmaları siler.",
               "runningAgentSession": "Orca, bu çalışma alanındaki tüm ajan oturumlarının kapandığını doğrulayamadı. Yine de kaldırmak için Zorla Sil'i kullanın.",
               "runningAgentSessionLive": "Bu çalışma alanında Orca'nın kapatamadığı hâlâ çalışan ajan oturumları var. Zorla Sil, içerdikleri tüm çalışmaları siler.",
-              "submodules": "Bu çalışma alanı alt modüller içerdiğinden Git onu yalnızca Zorla Sil ile siler. Zorla Sil, bu alt modüllerdeki hiç gönderilmemiş commit'leri, yerel branch'leri ve stash'leri de kalıcı olarak kaldırır."
+              "submodules": "Bu çalışma alanı alt modüller içerdiğinden Git onu yalnızca Zorla Sil ile siler. Zorla Sil, bu alt modüllerdeki hiç gönderilmemiş commit'leri, yerel branch'leri ve stash'leri de kalıcı olarak kaldırır.",
+              "unchecked": "Orca bu çalışma alanında commit edilmemiş değişiklik veya alt modül olup olmadığını denetleyemedi. Zorla Sil, commit edilmemiş değişiklikler ve alt modüllerde hiç push edilmemiş çalışmalar dahil klasöründeki her şeyi kalıcı olarak siler."
             },
             "failure": {
               "archive": {
@@ -10048,7 +10050,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Uzak bir host'tan proje eklemek için bir host yolu kullanın.",
           "skippedBatchFolders": "Bazı klasörler atlandı",
-          "skippedBatchFoldersDescription": "Atlanan klasörleri incelemek veya onaylamak için tek tek ekleyin."
+          "skippedBatchFoldersDescription": "Atlanan klasörleri incelemek veya onaylamak için tek tek ekleyin.",
+          "stoppedByHostChange": "Başka bir ana makine seçtiğiniz için “{{folder}}” eklenmedi."
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} başarısız oldu",
@@ -29095,7 +29098,8 @@
       "lockedWithReason": "Git tarafından kilitli ({{reason}}). git worktree unlock <worktree-path> komutunu çalıştırıp yeniden deneyin.",
       "lockedNoReason": "Git tarafından kilitli. git worktree unlock <worktree-path> komutunu çalıştırıp yeniden deneyin.",
       "reason": {
-        "submodulesNoForce": "Bu çalışma alanında alt modüller var."
+        "submodulesNoForce": "Bu çalışma alanında alt modüller var.",
+        "uncheckedNoForce": "Orca bu çalışma alanında commit edilmemiş değişiklik veya alt modül olup olmadığını denetleyemedi."
       },
       "notCheckedCount": "{{count}} kontrol edilmedi",
       "notDeletedChildrenChanged": "Çalışma alanı silinmedi: bu pencere açıkken alt çalışma alanları değişti. Yeniden deneyin.",
@@ -34583,6 +34587,7 @@
       "actions": "{{name}} işlemleri",
       "reconnecting": "Yeniden bağlanılıyor…",
       "credentialsUnreadable": "Kimlik bilgileri okunamadı",
+      "credentialsUnreadableOwner": "{{host}} üzerindeki kayıtlı kimlik bilgileri okunamadı. Sahibinin o bilgisayarda yeniden kurması gerekiyor.",
       "failedToStart": "Başlatılamadı"
     },
     "firstScreen": {
@@ -35235,6 +35240,7 @@
         "tryItDm": "{{name}} adlı bota doğrudan mesaj gönderin",
         "tryItGroup": "veya {{name}} adlı botun bulunduğu herhangi bir grupta etiketleyin",
         "doneNote": "Şu anda yalnızca siz {{name}} adlı bota soru sorabilirsiniz. İstediğiniz zaman Bağlayıcılar bölümünden kişi ekleyebilirsiniz.",
+        "doneNoteTeammate": "Şu anda burada yalnızca siz {{name}} adlı bota soru sorabilirsiniz. Sahibi, Bağlayıcılar bölümünden kişi ekleyebilir.",
         "hostAwakeLocal": "{{name}}, {{host}} uyanıkken dinler. Kimlik bilgileri bu bilgisayarda şifreli olarak saklanır.",
         "hostAwakeServer": "{{name}}, {{host}} çalışırken dinler. Kimlik bilgileri {{host}} üzerinde şifreli olarak saklanır.",
         "openService": "{{service}} içinde aç",
@@ -37337,7 +37343,8 @@
       "newFolderGone": "{{path}} konumunda yeni klasör kalmadı.",
       "switchBack": "Eski klasörde {{branch}} ile devam etmek için başka bir klasör bu branch'i kullanmadığında orada “git switch {{branch}}” komutunu çalıştırın.",
       "branchOnWindowsGit": "Orca taşımayı geri aldı, ancak bu sırada bir klasör değiştiği için {{branch}} branch'ini {{path}} yoluna geri veremedi.",
-      "noBranchOnWindowsGit": "Orca, bu sırada bir klasör değiştiği için {{path}} taşımasını tamamen geri alamadı."
+      "noBranchOnWindowsGit": "Orca, bu sırada bir klasör değiştiği için {{path}} taşımasını tamamen geri alamadı.",
+      "keptNewFolder": "Orca {{path}} taşımasını geri aldı, ancak içindeki dosyalar eklendiği, değiştirildiği veya kullanımda olduğu için yeni klasörü korudu."
     },
     "first": {
       "distroMissing": "Orca {{distro}} dağıtımını bulamıyor, bu yüzden bu çalışma alanlarını taşıyamıyor: {{paths}}. {{distro}} dağıtımını yeniden kullanılabilir hale getirin. Tamamen gittiyse yukarıdaki “Proje çalışma zamanı” ayarını Windows olarak ayarlayın.",

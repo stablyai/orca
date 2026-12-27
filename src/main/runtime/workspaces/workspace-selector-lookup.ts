@@ -35,7 +35,13 @@ import { isFolderRepo } from '#shared/repository/repo-kind'
 import { storedNameMatcher } from '#shared/text/typed-name-normalization'
 import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
 import type { Repo } from '#shared/repository/repo-types'
-import type { RuntimeRepoSelector } from './catalog/runtime-repo-selector'
+import {
+  type RuntimeRepoSelector,
+  hostQualifiedRepoSelector,
+  runtimeRepoSelectorText,
+  runtimeRepoSelectorHostId
+} from './catalog/runtime-repo-selector'
+import { matchTypedOrRealPath } from './catalog/local-checkout-owner'
 
 export type WorkspaceSelectorLookupHost = {
   getStore(): RuntimeStore | null
@@ -60,6 +66,16 @@ export class WorkspaceSelectorLookup {
     selector: string,
     requiredHostId?: ExecutionHostId,
     /** One batch's owner-repo reads, shared by its lookups. */
+    reads?: ScopedWorktreeReads
+  ): Promise<ResolvedWorktree> {
+    return matchTypedOrRealPath(this.store, selector, requiredHostId, (typed, hostId) =>
+      this.findGitWorktree(typed, hostId, reads)
+    )
+  }
+
+  private async findGitWorktree(
+    selector: string,
+    requiredHostId?: ExecutionHostId,
     reads?: ScopedWorktreeReads
   ): Promise<ResolvedWorktree> {
     try {
@@ -217,12 +233,21 @@ export class WorkspaceSelectorLookup {
     selector: string,
     options: WorkspaceSelectorOptions = {}
   ): Promise<WorkspaceSelectorCandidate> {
+    return matchTypedOrRealPath(this.store, selector, options.requiredHostId, (typed, hostId) =>
+      this.findWorkspace(typed, { ...options, requiredHostId: hostId })
+    )
+  }
+
+  private async findWorkspace(
+    selector: string,
+    options: WorkspaceSelectorOptions
+  ): Promise<WorkspaceSelectorCandidate> {
     const folderId = folderIdOfSelector(selector)
     const { requiredHostId } = options
     if (folderId === undefined && !options.matchFolders) {
       return {
         kind: 'worktree',
-        worktree: await this.resolveGitWorktree(selector, requiredHostId)
+        worktree: await this.findGitWorktree(selector, requiredHostId)
       }
     }
     const catalog = folderCatalogOf(this.store)
@@ -244,7 +269,7 @@ export class WorkspaceSelectorLookup {
     if (folders.length === 0) {
       return {
         kind: 'worktree',
-        worktree: await this.resolveGitWorktree(selector, requiredHostId)
+        worktree: await this.findGitWorktree(selector, requiredHostId)
       }
     }
     const worktrees = this.matchWorktreeCandidates(
@@ -291,6 +316,14 @@ export class WorkspaceSelectorLookup {
     if (!this.store) {
       throw new Error('repo_not_found')
     }
-    return pickRepoSelectorMatch(selector, (text) => this.selectRepos(text))
+    return matchTypedOrRealPath(
+      this.store,
+      runtimeRepoSelectorText(selector),
+      runtimeRepoSelectorHostId(selector),
+      async (typed, hostId) =>
+        pickRepoSelectorMatch(hostQualifiedRepoSelector(typed, hostId), (text) =>
+          this.selectRepos(text)
+        )
+    )
   }
 }

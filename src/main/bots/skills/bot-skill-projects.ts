@@ -37,7 +37,7 @@ export type ScannedSkill = LinkedProjectSkill & { folder: string }
 type ScannedProject = { skillsDir: string; skills: ScannedSkill[] }
 
 /** A file's text, up to the cap; null when it can't be read. */
-async function readCapped(path: string, onUnreadable?: () => void): Promise<string | null> {
+export async function readCapped(path: string, onUnreadable?: () => void): Promise<string | null> {
   try {
     const file = await open(path, 'r')
     try {
