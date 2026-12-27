@@ -1,7 +1,6 @@
 import type { RuntimeNativeChatFileContext } from '../../../shared/native-chat/file-access/native-chat-file-context'
 import { nativeChatPathBase } from '../../../shared/native-chat/file-access/native-chat-path-base'
 import type { RuntimeTerminalPathResolution } from '../../../shared/terminal/runtime-terminal-file-path'
-import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import {
   relativePathInsideRoot,
@@ -10,7 +9,7 @@ import {
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { resolveTerminalAbsolutePath } from './terminal-file-path'
-import { canonicalPathForArtifactComparison } from './artifacts/artifact-integrity'
+import { resolveTerminalArtifactPaths } from './artifacts/artifact-integrity'
 import { requireRuntimeFileProvider, runtimeFileRouteForTarget } from '../files/file-target'
 import { isSafeMobileRelativePath } from '../files/mobile-file-kind'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
@@ -238,8 +237,8 @@ export class RuntimeTerminalPathResolver {
         )
       }
       if (existenceOnly) {
-        const canonicalPath = await canonicalPathForArtifactComparison(absolutePath)
-        const stats = await stat(windowsFsPath(canonicalPath))
+        const { canonicalPath, diskPath } = await resolveTerminalArtifactPaths(absolutePath)
+        const stats = await stat(diskPath)
         if (!stats.isDirectory() && !stats.isFile()) {
           throw new Error(NOT_A_REGULAR_FILE_MESSAGE)
         }

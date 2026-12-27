@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { editorFileReadState } from '@/components/editor/loading/editor-file-read-state'
 import { createEditorTabsStore } from '../editor-slice-test-harness'
 import { mayShareEditorBackingFile } from '../file-ids/editor-file-ids'
 import type { OpenFile } from '../types/open-file'
@@ -42,11 +43,22 @@ it('requires a scoped grant when a tab with an ordinary grant is reopened', () =
     liveTail: true
   })
   const find = () => store.getState().openFiles.find((file) => file.id === id)
-  expect(find()?.terminalArtifactGrantId).toBe('ordinary')
+  const requested = find()
+  expect(requested?.terminalArtifactGrantId).toBe('ordinary')
 
   expect(openEdit(store, path, { hostAuthorizedPath: true })).toBe(id)
   expect(find()).toMatchObject({ hostAuthorizedPath: true, fileContentReloadNonce: 1 })
   expect(find()?.terminalArtifactGrantId).toBeUndefined()
+  expect(
+    editorFileReadState({
+      isNewest: true,
+      live: find(),
+      matchesRequest: (file) => file.filePath === path,
+      requested,
+      requiresLive: true,
+      acquisition: null
+    })
+  ).toBe('owner-changed')
 
   store.getState().setTerminalArtifactGrant(id, 'ordinary-read-finished-late', undefined)
   expect(find()?.terminalArtifactGrantId).toBeUndefined()

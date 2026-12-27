@@ -5,14 +5,17 @@ import type * as AsarTransparentFs from '../../../filesystem/asar-transparent-fs
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TerminalFileGrant } from './file-grants'
-import { hashTerminalArtifactContent } from './artifact-integrity'
+import { hashTerminalArtifactContent, terminalFileStatIdentity } from './artifact-integrity'
 import {
   openLocalTerminalArtifactGrant,
+  readLocalTerminalArtifactFileFromHandle,
   readLocalTerminalArtifactRangeFromHandle
 } from './local-artifact-read'
 import { statLocalTerminalArtifact } from './artifact-stat'
 
-const driveFixture = vi.hoisted((): { path?: string; realPath?: string } => ({}))
+const driveFixture = vi.hoisted(
+  (): { path?: string; realPath?: string; mountedPath?: string; uncPath?: string } => ({})
+)
 const uncFile = String.raw`\\wsl.localhost\Ubuntu\mnt\c\fixtures\notes.txt`
 const driveFile = String.raw`C:\fixtures\notes.txt`
 
@@ -20,8 +23,13 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const fs = await importOriginal<typeof NodeFs>()
   return {
     ...fs,
-    open: (path: string, flags?: number | string) =>
-      fs.open(path === driveFile && driveFixture.path ? driveFixture.path : path, flags)
+    realpath: (path: string) =>
+      path === uncFile && driveFixture.uncPath ? Promise.resolve(path) : fs.realpath(path),
+    open: (path: string, flags?: number | string) => {
+      const fixture =
+        path === driveFile ? driveFixture.path : path === uncFile ? driveFixture.uncPath : undefined
+      return fs.open(fixture ?? path, flags)
+    }
   }
 })
 
@@ -35,6 +43,13 @@ vi.mock('../../../filesystem/asar-transparent-fs', async (importOriginal) => {
         : fs.realpathWithoutArchiveLock(path)
   }
 })
+
+vi.mock('../../../wsl/filesystem/wsl-mounted-drive-path', () => ({
+  wslMountedDrivePath: async (path: string, distro: string) =>
+    path === '/mnt/c/fixtures/notes.txt' && distro === 'Ubuntu'
+      ? (driveFixture.mountedPath ?? null)
+      : null
+}))
 
 const PAGE = 384 * 1024
 
@@ -69,19 +84,24 @@ it('uses the drive path for WSL UNC grant I/O while checking its canonical UNC i
   try {
     const file = join(folder, 'notes.txt')
     await writeFile(file, 'original')
+    const distroFile = join(folder, 'distro-notes.txt')
+    await writeFile(distroFile, 'distinct Linux file')
     driveFixture.path = file
+    driveFixture.uncPath = distroFile
     driveFixture.realPath = driveFile
+    driveFixture.mountedPath = driveFile
     Object.defineProperty(process, 'platform', { ...platform, value: 'win32' })
 
     const artifact = await statLocalTerminalArtifact(uncFile)
     expect(artifact.stats.size).toBe(8)
     const grant = {
       ...(await pinnedGrant(Buffer.from('original'))),
-      absolutePath: uncFile
+      absolutePath: uncFile,
+      statIdentity: terminalFileStatIdentity(artifact.stats)
     }
     const handle = await openLocalTerminalArtifactGrant(grant, constants.O_RDONLY)
     try {
-      expect(await handle.readFile('utf8')).toBe('original')
+      await expect(readLocalTerminalArtifactFileFromHandle(handle, grant)).resolves.toBe('original')
     } finally {
       await handle.close()
     }
@@ -90,8 +110,22 @@ it('uses the drive path for WSL UNC grant I/O while checking its canonical UNC i
     await expect(openLocalTerminalArtifactGrant(grant, constants.O_RDONLY)).rejects.toThrow(
       'terminal_file_grant_stale'
     )
+    driveFixture.mountedPath = undefined
+    const scopedDistroFile = await openLocalTerminalArtifactGrant(grant, constants.O_RDONLY)
+    try {
+      await expect(
+        readLocalTerminalArtifactFileFromHandle(scopedDistroFile, grant)
+      ).rejects.toThrow('terminal_file_grant_stale')
+    } finally {
+      await scopedDistroFile.close()
+    }
+    await expect(statLocalTerminalArtifact(uncFile)).resolves.toMatchObject({
+      stats: { size: 'distinct Linux file'.length }
+    })
   } finally {
     driveFixture.path = undefined
+    driveFixture.uncPath = undefined
+    driveFixture.mountedPath = undefined
     driveFixture.realPath = undefined
     Object.defineProperty(process, 'platform', platform)
     await rm(folder, { recursive: true, force: true })

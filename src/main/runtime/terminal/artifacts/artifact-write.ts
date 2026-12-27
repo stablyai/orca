@@ -1,12 +1,14 @@
 import { chmod, constants, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import type { RuntimeTerminalFileGrants } from './file-grants'
 import { MOBILE_FILE_READ_MAX_BYTES } from '../../files/file-preview-budget'
 import { isMobileBinaryPath } from '../../files/mobile-file-kind'
 import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
-import { openLocalTerminalArtifactGrant } from './local-artifact-read'
+import {
+  assertLocalTerminalArtifactPathStillCanonical,
+  openLocalTerminalArtifactGrant
+} from './local-artifact-read'
 import {
   assertTerminalArtifactContentUnchanged,
   assertTerminalFileGrantFresh,
@@ -60,7 +62,7 @@ export async function writeTerminalArtifactFile(
       } finally {
         await handle.close()
       }
-      const diskPath = windowsFsPath(grant.absolutePath)
+      const diskPath = await assertLocalTerminalArtifactPathStillCanonical(grant.absolutePath)
       const tempPath = join(dirname(diskPath), `.${basename(diskPath)}.${randomUUID()}.tmp`)
       try {
         await writeFile(tempPath, content, { encoding: 'utf-8', flag: 'wx' })
@@ -76,6 +78,11 @@ export async function writeTerminalArtifactFile(
           )
         } finally {
           await freshHandle.close()
+        }
+        if (
+          (await assertLocalTerminalArtifactPathStillCanonical(grant.absolutePath)) !== diskPath
+        ) {
+          throw new Error('terminal_file_grant_stale')
         }
         await rename(tempPath, diskPath)
         const committed = await statLocalTerminalArtifact(grant.absolutePath)
