@@ -112,14 +112,12 @@ export function useArtifactUpdate({
     const controller = new AbortController()
     mutation.current = controller
     setOwner(accountIdentity)
-    try {
-      return await run(controller.signal)
-    } finally {
+    return run(controller.signal).finally(() => {
       if (mutation.current === controller) {
         mutation.current = null
         setOwner(null)
       }
-    }
+    })
   }
 
   const update = async (
@@ -129,56 +127,50 @@ export function useArtifactUpdate({
   ): Promise<void> => {
     const stillCurrent = (): boolean => !signal.aborted && isCurrent(identity)
     const failed = t('auto.components.artifacts.updateFailed', 'Could not update shared content')
-    try {
-      const approved = await confirm({
-        title: t('auto.components.artifacts.updateTitle', 'Update shared content?'),
-        description: t(
-          'auto.components.artifacts.updateDescription',
-          'Anyone with this link will see the saved file. Unsaved changes won’t be included.\n\nSaved file: {{source}}\nPublic link: {{link}}',
-          { source: source.sourceKey, link: source.shareUrl }
-        ),
-        descriptionClassName: 'whitespace-pre-line wrap-anywhere',
-        confirmLabel: t('auto.components.artifacts.updateSharedContent', 'Update shared content'),
-        initialFocus: 'cancel',
-        ignoresOpeningGesture: 'buttons',
-        signal
-      })
-      if (!approved || !stillCurrent()) {
-        return
-      }
-      let result: ArtifactCloudOperation<ArtifactListItem>
-      try {
-        result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.updateSelected', source)
-      } catch {
-        if (stillCurrent()) {
-          toast.error(failed, {
-            description: t(
-              'auto.components.artifacts.updateRetry',
-              'Refresh the list and check that the saved file is still available before trying again.'
-            )
-          })
-        }
-        return
-      }
-      if (!stillCurrent()) {
-        return
-      }
-      if (result.status !== 'ok') {
-        toast.error(failed, {
-          description:
-            result.status === 'unconfigured'
-              ? result.message
-              : t('auto.components.artifacts.updateReconnect', 'Sign in to Orca again and retry.')
-        })
-        return
-      }
-      toast.success(t('auto.components.artifacts.updateSucceeded', 'Shared content updated'))
-      replaceArtifact(identity, result.value)
-    } finally {
-      if (stillCurrent()) {
-        restoreFocus()
-      }
+    const approved = await confirm({
+      title: t('auto.components.artifacts.updateTitle', 'Update shared content?'),
+      description: t(
+        'auto.components.artifacts.updateDescription',
+        'Anyone with this link will see the saved file. Unsaved changes won’t be included.\n\nSaved file: {{source}}\nPublic link: {{link}}',
+        { source: source.sourceKey, link: source.shareUrl }
+      ),
+      descriptionClassName: 'whitespace-pre-line wrap-anywhere',
+      confirmLabel: t('auto.components.artifacts.updateSharedContent', 'Update shared content'),
+      initialFocus: 'cancel',
+      ignoresOpeningGesture: 'buttons',
+      signal
+    })
+    if (!approved || !stillCurrent()) {
+      return
     }
+    let result: ArtifactCloudOperation<ArtifactListItem>
+    try {
+      result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.updateSelected', source)
+    } catch {
+      if (stillCurrent()) {
+        toast.error(failed, {
+          description: t(
+            'auto.components.artifacts.updateRetry',
+            'Refresh the list and check that the saved file is still available before trying again.'
+          )
+        })
+      }
+      return
+    }
+    if (!stillCurrent()) {
+      return
+    }
+    if (result.status !== 'ok') {
+      toast.error(failed, {
+        description:
+          result.status === 'unconfigured'
+            ? result.message
+            : t('auto.components.artifacts.updateReconnect', 'Sign in to Orca again and retry.')
+      })
+      return
+    }
+    toast.success(t('auto.components.artifacts.updateSucceeded', 'Shared content updated'))
+    replaceArtifact(identity, result.value)
   }
 
   const menu: ArtifactUpdateMenu = {
@@ -205,7 +197,13 @@ export function useArtifactUpdate({
       const selection = activeLookup.current
       const source = selection?.source
       if (!blocked && matchesRow(selection, item) && source && isCurrent(selection.identity)) {
-        void runMutation((signal) => update(source, selection.identity, signal))
+        void runMutation((signal) =>
+          update(source, selection.identity, signal).finally(() => {
+            if (!signal.aborted && isCurrent(selection.identity)) {
+              restoreFocus()
+            }
+          })
+        )
       }
     }
   }

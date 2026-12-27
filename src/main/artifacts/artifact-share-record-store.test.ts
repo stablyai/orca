@@ -10,6 +10,7 @@ import {
   saveArtifactShareRecord,
   type ArtifactShareScope
 } from './artifact-share-record-store'
+import { inspectArtifactSource, readConfirmedArtifact } from './artifact-update-source'
 
 const createdPaths: string[] = []
 const scopeA: ArtifactShareScope = {
@@ -63,6 +64,37 @@ describe('artifact share record store', () => {
     await save('/two/report.html', 'third')
     expect(await lookup()).toBeNull()
   })
+
+  it('refuses to publish bytes saved after the user confirmed the source', async () => {
+    const directory = await userDataPath()
+    const path = join(directory, 'report.html')
+    const target = { slug: 'first', shareUrl: 'https://example.invalid/a/first' }
+    const auth = {
+      profileId: 'local-profile',
+      scope: scopeA,
+      assertCurrent() {},
+      assertCanSend() {},
+      rateLimitReplay: { claim: () => false, assertCanReplay() {} }
+    }
+    const authorize = async (file: string) => file
+    await writeFile(path, '<p>reviewed</p>')
+    await saveArtifactShareRecord(
+      auth.profileId,
+      directory,
+      path,
+      { ...scopeA, ...target, editToken: 'test-only' },
+      auth.assertCurrent
+    )
+    const confirmed = await inspectArtifactSource(target, auth, directory, authorize)
+    if (!confirmed) {
+      throw new Error('Expected the saved file to be eligible for update')
+    }
+    const read = () => readConfirmedArtifact(confirmed.source, auth, directory, authorize)
+    expect((await read()).request.content).toBe('<p>reviewed</p>')
+    await writeFile(path, '<p>private draft</p>')
+    await expect(read()).rejects.toThrow('The saved file or shared link changed')
+  })
+
   it('refuses to overwrite an unreadable existing record file', async () => {
     const path = await userDataPath()
     clearArtifactShareRecords('local-profile', path)
