@@ -176,10 +176,11 @@ export function createBotMemoryRecord(
               : next === current || (await fs.replaceText(path, current, next))
           if (wrote) {
             const fromRecord = text === null ? NO_CHANGE : botMemoryChange(text, recorded)
-            // Only for an Undo: an editor save has written the file before its change is made here.
-            const inFile = by.kind === 'undo' ? botMemoryFactKeys(base) : null
+            const inFile = new Set(
+              asked.added.filter((line) => line.alreadyInFile).map(botMemoryLineKey)
+            )
             const added = fromRecord.added.map((line) =>
-              inFile?.has(botMemoryLineKey(line) ?? '') ? { ...line, alreadyInFile: true } : line
+              inFile.has(botMemoryLineKey(line)) ? { ...line, alreadyInFile: true } : line
             )
             made = changeOfBoth(fromFile, { ...fromRecord, added })
             if (owner && bots.get(botId) === owner) {
@@ -282,7 +283,8 @@ export function createBotMemoryRecord(
               [...added, ...removed].map(botMemoryLineKey)
             )
         )
-        const present = new Set([...botMemoryFactKeys(file), ...botMemoryFactKeys(record ?? '')])
+        const inFile = botMemoryFactKeys(file)
+        const present = new Set([...inFile, ...botMemoryFactKeys(record ?? '')])
         const live = row.change.added.filter(
           (line) => present.has(botMemoryLineKey(line) ?? '') && !later.has(botMemoryLineKey(line))
         )
@@ -292,7 +294,14 @@ export function createBotMemoryRecord(
         return {
           added: superseded
             ? []
-            : row.change.removed.filter((line) => !later.has(botMemoryLineKey(line))),
+            : row.change.removed
+                .filter((line) => !later.has(botMemoryLineKey(line)))
+                // Only a Tidy-up's: undoing the Undo of an edit or a Forget takes the old words out again.
+                .map((line) =>
+                  row.by.kind === 'tidy-up' && inFile.has(botMemoryLineKey(line) ?? '')
+                    ? { ...line, alreadyInFile: true }
+                    : line
+                ),
           removed: live.filter((line) => !line.alreadyInFile)
         }
       })

@@ -269,6 +269,17 @@ describe("a bot's memory history", () => {
     expect(only.read()).toBe(copies)
   })
 
+  it('takes the old wording out again when the Undo of a rewording a chat reverted is undone', async () => {
+    const before = `${OLD}- 2026-11-02 deploys at noon\n`
+    const { read, reword, rows, turnEnded, undo, write } = bot(before)
+    await reword('deploys at noon', 'deploys at 1pm')
+    write(before)
+    expect(await undo((await rows())[0].id)).toBe(true)
+    expect(await undo((await rows())[0].id)).toBe(true)
+    await turnEnded()
+    expect(read()).toBe(`${OLD}- 2026-11-02 deploys at 1pm\n`)
+  })
+
   it("deletes rows past 90 days from disk, and every bot's on a host's first use", async () => {
     const { forget, history, later, reopened, stored } = bot(OLD)
     await forget('owner fact')
