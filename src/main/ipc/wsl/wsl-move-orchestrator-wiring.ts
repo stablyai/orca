@@ -57,6 +57,7 @@ import {
 import { withScheduledChatContinues } from './wsl-move-blocking-chats'
 import { wslHostRemovalPending, type WslMoveHostConnectMode } from './wsl-move-host-connect'
 import { isWslMoveHostReady, prepareWslMoveOrchestratorHost } from './wsl-move-orchestrator-host'
+import { holdOnlineForStoppedMoves } from './wsl-move-stopped-hold-online'
 import type { relayedPhoneHold } from './wsl-move-relayed-phones'
 import { wslMoveUserPresence } from './wsl-move-user-away'
 import { checkWslMovedDistro } from './wsl-move-distro-identity'
@@ -98,7 +99,7 @@ function createOrchestrator(
 ): WslMoveOrchestrator {
   const driverDeps = () => driverDepsFor('automatic')
   const userDataPath = app.getPath('userData')
-  const sidecar = createWslMoveOrchestratorStore(userDataPath)
+  const sidecar = holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userDataPath))
   return new WslMoveOrchestrator({
     now: () => Date.now(),
     appVersion: app.getVersion(),

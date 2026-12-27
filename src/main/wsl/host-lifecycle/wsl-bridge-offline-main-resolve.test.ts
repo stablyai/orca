@@ -1,5 +1,5 @@
 // @orca-isolated-worker -- vi.mock replaces the running-distro read.
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -14,8 +14,12 @@ import {
   noteWslHostSetUp,
   noteWslHostAddResult,
   noteWslHostSetupError,
+  noteWslMoveStopped,
   type WslHostSetupAttempt
 } from './wsl-host-setup-failures'
+import type { WslMoveOrchestratorState } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { holdOnlineForStoppedMoves } from '../../ipc/wsl/wsl-move-stopped-hold-online'
+import { createWslMoveOrchestratorStore } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
 import { WslDistroVersion1Error } from '../discovery/wsl-distro-unsupported'
 import { WslOrcadConnectionSupersededError } from '../orcad/wsl-orcad-connection-errors'
 import type * as RegistryId from '../discovery/wsl-distro-registry-id'
@@ -184,6 +188,45 @@ it('drops a failure still being checked when the host comes up, and later lost c
   await noteWslHostSetupError('Ubuntu', NO_NODE, {})
   expect(wslBridgeOfflineState()).toBe('on')
   await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+const moveIn = (state: WslMoveOrchestratorState) =>
+  new Map([['ubuntu', { distro: 'Ubuntu', state, attempts: 0, appVersion: '1', updatedAt: NOW }]])
+
+// The host is up, so only a finished move may end this hold.
+it('stays online for a move Orca stopped trying, until one finishes', async () => {
+  projects = [REPO]
+  const store = createWslMoveOrchestratorStore(userData)
+  store.save(moveIn({ kind: 'parked', reason: 'manifest-too-large' }))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+  // Stopped by an older build: heard when the saved moves load.
+  const moves = holdOnlineForStoppedMoves(store)
+  moves.load()
+  await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
+  await noteWslHostSetUp('Ubuntu')
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+
+  moves.save(moveIn({ kind: 'done', migrationId: 'm' }))
+  await vi.waitFor(() =>
+    expect(readFileSync(join(userData, 'wsl-host-setup-failures.json'), 'utf8')).toBe('{}')
+  )
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+it.each<WslMoveOrchestratorState>([
+  { kind: 'parked', reason: 'declined' },
+  { kind: 'parked', reason: 'not-now', until: NOW + DAY },
+  { kind: 'backoff', nextAttemptAt: NOW, reason: 'wsl_move_host_update_required', retries: 1 }
+])('stays offline for a move in %j', async (state) => {
+  projects = [REPO]
+  await launch()
+  holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData)).save(moveIn(state))
+  // Saved after anything that move could have noted.
+  await noteWslMoveStopped('Debian', 'attempts_exhausted')
   expect(wslBridgeOfflineState()).toBe('on')
 })
 
