@@ -137,14 +137,9 @@ export async function fetchMuseRateLimits(
   try {
     // Muse lives on the login-shell PATH, not Electron's.
     const baseEnv = await resolveEnvironment()
-    let managedMuseEnv: Record<string, string> = {}
-    if (hasAppEnvironment()) {
-      try {
-        managedMuseEnv = getManagedDataAccountService().launchEnvironment('muse')
-      } catch {
-        // Ignore unavailable managed account metadata and probe the system login.
-      }
-    }
+    const managedMuseEnv = hasAppEnvironment()
+      ? getManagedDataAccountService().launchEnvironment('muse')
+      : {}
     const env = { ...baseEnv, ...managedMuseEnv, ...MUSE_PROBE_ENV }
     inheritWindowsDiscoveryPath(baseEnv, env, options.platform ?? process.platform)
     const program = await resolve(TUI_AGENT_CONFIG.muse.detectCmd, {

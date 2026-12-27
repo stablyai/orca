@@ -18,13 +18,29 @@ import {
 import { getWslAccountTarget } from './account-wsl-location'
 import { formatDataAccounts } from './account-list-format'
 
-export async function assertDataAccountsSupported(ctx: HandlerContext): Promise<void> {
+export async function assertDataAccountsSupported(
+  ctx: HandlerContext,
+  provider?: ManagedDataAccountProvider
+): Promise<void> {
   const status = await ctx.client.call<RuntimeStatus>('status.get')
   if (!status.result.capabilities?.includes(DATA_ACCOUNT_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
       'Update or restart this Orca host to manage OpenCode, Devin, and Muse accounts.'
     )
+  }
+  if (provider === 'muse') {
+    // Older hosts advertise DATA_ACCOUNT_RUNTIME_CAPABILITY without Muse in their provider enum.
+    const snapshot =
+      await ctx.client.call<Partial<Record<ManagedDataAccountProvider, ManagedDataAccountsState>>>(
+        'accounts.listData'
+      )
+    if (!snapshot.result.muse) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'Update or restart this Orca host to manage Muse accounts.'
+      )
+    }
   }
 }
 
@@ -67,7 +83,7 @@ export async function addDataAccount(
     )
   }
   const loginOptions = readOpenCodeLoginOptions(ctx, provider)
-  await assertDataAccountsSupported(ctx)
+  await assertDataAccountsSupported(ctx, provider)
   const directory = mkdtempSync(join(tmpdir(), `orca-account-add-${provider}-`))
   const session: InteractiveLoginSession = {
     child: null,

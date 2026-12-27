@@ -10,6 +10,7 @@ import { validateAiVaultSessionDeleteTarget } from '../ai-vault/deletion/session
 import { ManagedDataAccountService } from '../managed-data-accounts/service'
 import { adoptedTranscriptSourceObserver } from '../native-chat/agent-session-journal/history-import/adopted-transcript-source'
 import { buildMuseSessionOpenResult } from './msp/msp-session-lifecycle'
+import { museManagedAccountEnvForDataDir } from './muse-managed-account-env'
 import { MUSE_TRANSCRIPT_IMPORT } from './muse-transcript-import'
 
 const SESSION_ID = '019d8a10-0000-7000-8000-000000000001'
@@ -299,5 +300,26 @@ describe('Muse AI Vault adoption, deletion, and handle replacement', () => {
       /did not save supported credentials/i
     )
     expect(service.list('muse').accounts).toHaveLength(1)
+
+    // A missing directory on an unrelated profile must not degrade Profile A, and a missing Profile A must throw.
+    await writeFile(
+      join(stagedConfig, 'muse', 'auth.json'),
+      JSON.stringify({ schema_version: 1, providers: { meta: { api_key: 'sk-b' } } })
+    )
+    const withSecond = await service.add('muse', stagedData, 'Personal Meta', stagedConfig)
+    const second = withSecond.accounts.find((entry) => entry.id !== account.id)!
+    await rm(join(accountsRoot, 'muse', second.id), { recursive: true, force: true })
+    expect(
+      museManagedAccountEnvForDataDir(selectedEnv.XDG_DATA_HOME, { root: accountsRoot, service })
+    ).toEqual(selectedEnv)
+    expect(() =>
+      museManagedAccountEnvForDataDir(join(accountsRoot, 'muse', second.id, 'data'), {
+        root: accountsRoot,
+        service
+      })
+    ).toThrow()
+    expect(
+      museManagedAccountEnvForDataDir(join(root, 'system-home'), { root: accountsRoot, service })
+    ).toEqual({})
   })
 })
