@@ -48,7 +48,8 @@ export const modelIntegration = (provider: ManagedDataAccountProvider, model: st
 const PROFILE_PROVIDERS: Record<string, ManagedDataAccountProvider> = {
   opencode: 'opencode',
   opencode2: 'opencode',
-  devin: 'devin'
+  devin: 'devin',
+  muse: 'muse'
 }
 
 type SignInListener = (provider: ManagedDataAccountProvider, id: string, signedIn: boolean) => void
