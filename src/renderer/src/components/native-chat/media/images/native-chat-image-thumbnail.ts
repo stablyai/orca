@@ -230,7 +230,7 @@ export function useNativeChatImageThumbnail(
     release: () => void
   } | null>(null)
   const [retained, setRetained] = useState<
-    (ThumbnailHandle & { src: string; identity: string }) | null
+    (ThumbnailHandle & { src: string; identity: string; crop: ThumbnailGeometry['crop'] }) | null
   >(null)
   const { targetWidth, targetHeight, crop } = geometry
 
@@ -277,7 +277,7 @@ export function useNativeChatImageThumbnail(
       }
       const previous = activeHandleRef.current
       activeHandleRef.current = { src, geometryKey, release: handle.release }
-      setRetained({ src, identity: cacheKey ?? src, ...handle })
+      setRetained({ src, identity: cacheKey ?? src, crop, ...handle })
       previous?.release()
     })
     return () => {
@@ -288,6 +288,11 @@ export function useNativeChatImageThumbnail(
 
   if (!eligible) {
     return { src: active ? src : undefined, blocked: false }
+  }
+  // During a preset change keep the placeholder until the full frame is ready.
+  // A larger contain box cannot recover pixels already cut off a cover thumbnail.
+  if (retained?.url && crop === 'contain' && retained.crop !== 'contain') {
+    return { src: undefined, blocked: false }
   }
   if (retained && retained.src === src) {
     if (retained.blocked) {

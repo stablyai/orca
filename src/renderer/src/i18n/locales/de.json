@@ -1160,6 +1160,11 @@
     "refreshingDetails": "Check-Details werden aktualisiert…"
   },
   "settings": {
+    "chatImageLarge": "Groß",
+    "chatImageMedium": "Mittel",
+    "chatImageSquare": "Quadrat",
+    "chatImagePreviewHint": "Mittlere und große Vorschauen zeigen das ganze Bild ohne Zuschnitt.",
+    "chatImagePreviews": "Bildvorschau",
     "sidebarSections": {
       "title": "Bereiche der Seitenleiste",
       "hide": "Diesen Bereich ausblenden",

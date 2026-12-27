@@ -40,6 +40,11 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "chatImageLarge": "大",
+    "chatImageMedium": "中",
+    "chatImageSquare": "正方形",
+    "chatImagePreviewHint": "中と大のプレビューは画像を切り取らずに全体を表示します。",
+    "chatImagePreviews": "画像プレビュー",
     "sidebarSections": {
       "title": "サイドバーのセクション",
       "hide": "このセクションを非表示",

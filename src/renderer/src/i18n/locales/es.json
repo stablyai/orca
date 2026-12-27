@@ -40,6 +40,11 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "chatImageLarge": "Grande",
+    "chatImageMedium": "Mediana",
+    "chatImageSquare": "Cuadrada",
+    "chatImagePreviewHint": "Las vistas medianas y grandes muestran toda la imagen sin recortarla.",
+    "chatImagePreviews": "Vistas previas de imágenes",
     "sidebarSections": {
       "title": "Secciones de la barra lateral",
       "hide": "Ocultar esta sección",

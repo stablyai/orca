@@ -49,7 +49,7 @@ import { NativeChatMovedImageGate } from './NativeChatMovedImageGate'
 import { NativeChatRemoteImageGate } from './NativeChatRemoteImageGate'
 import {
   forgetImageReservation,
-  NATIVE_CHAT_IMAGE_SIZE_CLASS,
+  useNativeChatMarkdownImageSize,
   nativeChatImageReservable,
   normalizeNativeChatImageSrc,
   rememberImageReservation,
@@ -118,6 +118,7 @@ function NativeChatMarkdownImagePreview({
 }: MarkdownImageProps): React.JSX.Element {
   const t = useTranslate()
   const onLinkClick = useNativeChatLinkClick()
+  const imageSize = useNativeChatMarkdownImageSize()
   const owner = useContext(NativeChatMarkdownImageOwnerContext)
   const linkedHref = useContext(NativeChatMarkdownImageLinkContext)
   const [open, setOpen] = useState(false)
@@ -309,7 +310,7 @@ function NativeChatMarkdownImagePreview({
         }
       }}
       triggerLabel={`${t('components.native-chat.composer.viewAttachment', 'View image')}: ${title}`}
-      className={`${NATIVE_CHAT_IMAGE_SIZE_CLASS} rounded-md outline outline-1 outline-border/70`}
+      className={`${imageSize} rounded-md outline outline-1 outline-border/70`}
       onError={() => {
         setFailedSrc(imageSrc)
         setFootprint(undefined)

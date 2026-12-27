@@ -1153,6 +1153,11 @@
     "refreshingDetails": "Kontrol ayrıntıları yenileniyor…"
   },
   "settings": {
+    "chatImageLarge": "Büyük",
+    "chatImageMedium": "Orta",
+    "chatImageSquare": "Kare",
+    "chatImagePreviewHint": "Orta ve büyük önizlemeler görselin tamamını kırpmadan gösterir.",
+    "chatImagePreviews": "Görsel önizlemeleri",
     "pages": {
       "groups": {
         "agents": "Ajanlar",

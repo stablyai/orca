@@ -1264,6 +1264,11 @@
     "refreshingDetails": "Обновление сведений о проверке…"
   },
   "settings": {
+    "chatImageLarge": "Большой",
+    "chatImageMedium": "Средний",
+    "chatImageSquare": "Квадрат",
+    "chatImagePreviewHint": "Средний и большой размеры показывают изображение целиком.",
+    "chatImagePreviews": "Предпросмотр изображений",
     "pages": {
       "groups": {
         "agents": "Агенты",

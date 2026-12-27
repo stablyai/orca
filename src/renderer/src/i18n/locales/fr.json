@@ -697,6 +697,11 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "chatImageLarge": "Grand",
+    "chatImageMedium": "Moyen",
+    "chatImageSquare": "Carré",
+    "chatImagePreviewHint": "Les aperçus moyens et grands affichent l’image entière, sans recadrage.",
+    "chatImagePreviews": "Aperçus des images",
     "sidebarSections": {
       "title": "Sections de la barre latérale",
       "hide": "Masquer cette section",
