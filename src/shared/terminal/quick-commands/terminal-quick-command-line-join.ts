@@ -50,10 +50,19 @@ const QUOTES = new Set<string | undefined>(['"', "'", "$'", '<#'])
 /**
  * The innermost quote, array, `case` or bracket still open at the end of each line.
  * With `commentStarts`, also records where each line's `#` comment starts and skips the comment.
+ * Records where each `((` closed by a touching `))` starts; a second pass with them reads it as arithmetic.
  */
-function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | undefined)[] {
+function findOpenSyntax(
+  lines: string[],
+  commentStarts?: number[],
+  arithmeticStarts = new Set<number>()
+): (string | undefined)[] {
   // Innermost last, so commands in an array element's `$(...)` still get their `;`.
   const open: string[] = []
+  // Paren offsets in the whole script: the opening one by its depth in `open`, the closing one by its opening one.
+  const parenStarts: number[] = []
+  const parenEnds = new Map<number, number>()
+  let lineStart = 0
   let recordedStarts = commentStarts
   return lines.map((line, lineIndex) => {
     const arrayStarts = new Set(
@@ -94,7 +103,8 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
         }
       } else if (char === '$' && (line[index + 1] === '(' || line[index + 1] === '{')) {
         index += 1
-        open.push(line[index])
+        parenStarts[open.length] = lineStart + index
+        open.push(arithmeticStarts.has(lineStart + index) ? '((' : line[index])
       } else if (inside === '"') {
         continue
       } else if (char === "'") {
@@ -122,11 +132,24 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
         index += 1
       } else if (char === '(') {
         // Grouping `(` inside `[[ ... ]]` keeps conditional whitespace rules; `$(` pushed `(` above.
-        open.push(inside === '[[' ? '[[' : arrayStarts.has(index) ? 'array' : '(')
+        parenStarts[open.length] = lineStart + index
+        if (inside === '[[' || inside === '((') {
+          open.push(inside)
+        } else if (arrayStarts.has(index)) {
+          open.push('array')
+        } else {
+          open.push(arithmeticStarts.has(lineStart + index) ? '((' : '(')
+        }
       } else if (char === ')' && inside !== 'case') {
         open.pop()
+        const start = parenStarts[open.length]
+        if (parenEnds.get(start + 1) === lineStart + index - 1) {
+          arithmeticStarts.add(start)
+        }
+        parenEnds.set(start, lineStart + index)
       }
     }
+    lineStart += line.length + 1
     return open.at(-1)
   })
 }
@@ -331,7 +354,13 @@ export function joinShellLines(
   // In fish, `case x in` and `function f` are complete commands.
   const isFish = FISH_END_RE.test(unquotedScript) && !ESAC_RE.test(unquotedScript)
   const opensCase = lines.map((line) => OPENS_CASE_RE.test(line))
-  const openSyntax = isPowerShell ? findWindowsOpenSyntax(lines) : findOpenSyntax(lines)
+  const arithmeticStarts = new Set<number>()
+  if (!isPowerShell) {
+    findOpenSyntax(lines, undefined, arithmeticStarts)
+  }
+  const openSyntax = isPowerShell
+    ? findWindowsOpenSyntax(lines)
+    : findOpenSyntax(lines, undefined, arithmeticStarts)
   const casePatternLines = findCasePatternLines(lines, opensCase)
   return lines
     .map((line, index) => {
@@ -345,6 +374,7 @@ export function joinShellLines(
         (hasThen && ENDS_WITH_ELSE_RE.test(line)) ||
         openSyntax[index] === 'array' ||
         openSyntax[index] === '[[' ||
+        openSyntax[index] === '((' ||
         (!isFish &&
           !QUOTES.has(openSyntax[index]) &&
           (opensCase[index] ||
