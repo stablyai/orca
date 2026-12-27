@@ -7,7 +7,7 @@ import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
-import { botChatFoldKey, botChatOffersDelete } from '#shared/bots/chat-tree/bot-chat-tree'
+import { botChatFoldKey } from '#shared/bots/chat-tree/bot-chat-tree'
 import type { BotRowLineChat } from '#shared/bots/sidebar/bot-row-line'
 import {
   botLiveWorkspaceIds,
@@ -329,7 +329,6 @@ function BotSidebarChat({
 }): React.JSX.Element {
   const t = useTranslate()
   const { chat, foldable, open, lines, paging, steps } = view
-  const showMenu = botChatHasMenu(chat) && (!active || botChatOffersDelete(chat))
   const { toggle, highlight } = useBotChatPress(bot, chat.chatId)
   const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
   const { waiting, running, beside, label } = useBotChatAsks(bot, view, title, others)
@@ -356,12 +355,7 @@ function BotSidebarChat({
       onFocus={folded ? () => onOlderFocus(chat.chatId) : undefined}
       onBlur={folded ? () => onOlderFocus(null) : undefined}
     >
-      <BotChatContextMenu
-        bot={bot}
-        chat={chat}
-        disabled={!showMenu}
-        onOpen={() => pressRow({ detail: 1 })}
-      >
+      <BotChatContextMenu bot={bot} chat={chat} onOpen={() => pressRow({ detail: 1 })}>
         {/* Its label names the slot's kind and state. */}
         <div
           role="button"
@@ -390,7 +384,7 @@ function BotSidebarChat({
             badge={waiting ? <BotNeedsYouBadge count={waiting} /> : null}
             fold={foldable ? { open, name: title, onToggle: () => toggle(open) } : null}
             menu={
-              showMenu ? (
+              botChatHasMenu(chat) ? (
                 <BotChatMoreButton
                   bot={bot}
                   chat={chat}
