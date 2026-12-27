@@ -324,6 +324,7 @@ const RES = ['ok', 'closed_early', 'cancelled', 'replaced', 'timeout', 'refused'
 
 export const CODEX_RESTART_RESULTS = [
   'moved',
+  'moved_without_screen',
   'kept_old_account',
   'not_local',
   'viewer_cannot_follow',

@@ -9023,6 +9023,7 @@
           "incomplete": "Installation did not complete."
         },
         "managedRemoval": {
+          "hostOwns": "The {{distro}} host manages this skill now. Remove it there.",
           "removed": "{{removed}} removed.",
           "removedPreserved_one": "{{removed}} removed · {{count}} modified skill preserved.",
           "removedPreserved_other": "{{removed}} removed · {{count}} modified skills preserved."
@@ -28258,7 +28259,7 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "Orca can’t safely restart Codex with shared history on Windows. Try Restart again, or open a new Codex pane on the selected account.",
+      "sharedWindowsHistory": "Orca can’t safely restart Codex on the selected account. Try Restart again, or open a new Codex pane.",
       "title": "Codex account switched",
       "keepOld": "Keep old",
       "cancel": "Cancel",
