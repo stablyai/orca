@@ -148,6 +148,7 @@ function normalizeLineForAlignment(line: string): string {
     .replace(/\[([^\]]+)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1')
     .replace(/[*_~`]/g, '')
     .replace(/\s+/g, ' ')
+    .replace(/^\| ?| ?\|$/g, '')
     .trim()
   return stripped.length > 0 ? stripped : trimmed
 }
@@ -294,6 +295,10 @@ function mergeLines3Way(
     applyCluster: applyLineEdits,
     toText: (lines) => lines.join(''),
     seqToText: (lines) => lines.join(''),
-    resolveConflict: (b, o, t) => mergeWords3Way(b, o, t, timeLeft)
+    // A deleted line takes its source-only indent along instead of leaving it on the next line.
+    resolveConflict: (b, o, t) =>
+      t === '' && normalizeLineForAlignment(b) === normalizeLineForAlignment(o)
+        ? ''
+        : mergeWords3Way(b, o, t, timeLeft)
   })
 }
