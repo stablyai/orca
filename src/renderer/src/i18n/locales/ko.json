@@ -3273,7 +3273,7 @@
         "wslDefault": "WSL 기본값"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "임시 VM 워크스페이스 활성화 실패"
+        "wakeEphemeralVmFailed": "VM을 깨우지 못했습니다"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "레시피로 생성된 프로젝트 루트를 런타임에 등록하지 못했습니다.",

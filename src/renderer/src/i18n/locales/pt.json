@@ -5625,7 +5625,7 @@
         "wslDefault": "Padrão do WSL"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Falha ao ativar o espaço de trabalho de VM efêmera"
+        "wakeEphemeralVmFailed": "Falha ao despertar a VM"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Falha ao registrar no runtime a raiz do projeto criada pela receita.",

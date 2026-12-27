@@ -4406,7 +4406,7 @@
         "wslDefault": "WSL 預設"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "喚醒臨時虛擬機器工作區失敗"
+        "wakeEphemeralVmFailed": "無法喚醒虛擬機器"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "在執行環境中註冊由環境範本建立的專案根目錄失敗。",

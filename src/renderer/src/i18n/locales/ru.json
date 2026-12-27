@@ -4624,7 +4624,7 @@
         "wslDefault": "WSL по умолчанию"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Не удалось пробудить рабочее пространство временной ВМ"
+        "wakeEphemeralVmFailed": "Не удалось пробудить ВМ"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Не удалось зарегистрировать корень проекта, созданный по рецепту, в среде выполнения.",

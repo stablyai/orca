@@ -3279,7 +3279,7 @@
         "wslDefault": "WSL"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "唤醒临时虚拟机工作区失败"
+        "wakeEphemeralVmFailed": "无法唤醒虚拟机"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "在运行时上注册环境模板创建的项目根目录失败",
