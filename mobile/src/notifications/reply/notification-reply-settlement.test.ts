@@ -3,6 +3,8 @@ import type { NotificationResponse } from 'expo-notifications'
 import { parseAgentSessionOperationTimestamp } from '../../../../src/shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { NOTIFICATION_REPLY_ACTION } from '../../../../src/shared/notifications/notification-reply'
 import { deriveHostFingerprint } from '../payload-identity/push-host-fingerprint'
+import { sendNotificationReply } from './notification-reply-delivery'
+import { handleNotificationReply } from './notification-reply-response'
 
 const sendRequestMock = vi.hoisted(() => vi.fn())
 const closeMock = vi.hoisted(() => vi.fn())
@@ -145,7 +147,6 @@ describe('notification reply chat operation id and Android settlement', () => {
       throw new Error(`Unexpected RPC: ${method}`)
     })
 
-    const { sendNotificationReply } = await import('./notification-reply-delivery')
     await sendNotificationReply(CHAT_PUSH_DATA, 'ship it', 'notification-reply-deadbeef')
 
     expect(sentEnvelopes).toHaveLength(1)
@@ -160,7 +161,6 @@ describe('notification reply chat operation id and Android settlement', () => {
       error: { code: 'agent_session_operation_invalid', message: 'invalid' }
     })
 
-    const { handleNotificationReply } = await import('./notification-reply-response')
     const response = makeReplyResponse('notif-tag-1', 'hello from fold')
 
     await expect(handleNotificationReply(response)).resolves.toBe(true)
