@@ -11,13 +11,18 @@ import type {
 export class ExternalChromiumPageEmulation {
   private readonly pages = new Map<string, { targetId: string; page: PageEmulation }>()
 
+  // agent-browser's reset writes no-preference. Another session cannot restore system defaults.
+  private readonly agentMedia = new Map<string, string | undefined>()
+
   clear(): void {
+    this.agentMedia.clear()
     for (const { page } of this.pages.values()) {
       page.close()
     }
   }
 
   delete(id: string): void {
+    this.agentMedia.delete(id)
     this.pages.get(id)?.page.close()
   }
 
@@ -36,15 +41,25 @@ export class ExternalChromiumPageEmulation {
       current.page.close()
     }
     let page = this.pages.get(tabId)?.page
-    // Separate CDP sessions can restore different media after a reload.
     const legacy =
       method === 'browserSetMedia'
         ? agentBrowserSetMediaArguments(params.colorScheme, params.reducedMotion)
         : undefined
-    if (legacy && !targetId) {
+    const override = legacy?.override ?? BrowserPageEmulation.parse(params.override)
+    const owner = this.agentMedia.get(tabId)
+    if (owner && targetId && owner !== targetId) {
+      this.agentMedia.delete(tabId)
+    }
+    if (legacy && (!targetId || this.agentMedia.has(tabId))) {
+      this.agentMedia.set(tabId, targetId ?? owner)
       return browser.run(legacy.args)
     }
-    const override = legacy?.override ?? BrowserPageEmulation.parse(params.override)
+    if (override.kind === 'media' && this.agentMedia.has(tabId)) {
+      throw new BrowserError(
+        'browser_command_unavailable',
+        'This tab uses agent-browser for media. Open a new tab to emulate forced colors.'
+      )
+    }
     if (!targetId) {
       throw new BrowserError(
         'browser_command_unavailable',
@@ -57,10 +72,22 @@ export class ExternalChromiumPageEmulation {
           this.pages.delete(tabId)
         }
       }
-      const attached = await attachExternalChromiumPageCdp(browser, browser, tabId, {
-        tab,
-        onClose: forget
-      })
+      let attached
+      try {
+        attached = await attachExternalChromiumPageCdp(browser, browser, tabId, {
+          tab,
+          onClose: forget
+        })
+      } catch (error) {
+        if (legacy) {
+          const active = (await browser.readTabs()).find((candidate) => candidate.active)
+          if (active?.tabId === tabId && active.targetId === targetId) {
+            this.agentMedia.set(tabId, targetId)
+            return browser.run(legacy.args)
+          }
+        }
+        throw error
+      }
       page = new PageEmulation(attached.send, () => {
         forget()
         attached.close()

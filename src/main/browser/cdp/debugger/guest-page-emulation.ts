@@ -3,34 +3,66 @@ import type { WebContents } from 'electron'
 import type { BrowserSiteColorScheme } from '#shared/browser/site-settings/browser-site-display'
 import type { BrowserPageEmulation } from '#shared/rpc-contract/browser/browser-params'
 import { PageEmulation, mediaFeatures } from '../commands/browser-page-emulation'
-import {
-  runDebuggerCommandWithTimeout,
-  sendDebuggerCommand
-} from '../screencast/browser-screencast-debugger-command'
+import { runDebuggerCommandWithTimeout } from '../screencast/browser-screencast-debugger-command'
+import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 import { acquireElectronDebugger } from './electron-debugger-lease'
-import { sendGuestCdpCommand } from './guest-cdp-command'
 
 const pages = new WeakMap<WebContents, PageEmulation>()
-
-// Site display and automation both replace Chromium's entire feature list.
 const changes = new WeakMap<WebContents, Promise<void>>()
+type PendingMedia = {
+  media: Extract<BrowserPageEmulation, { kind: 'media' }>
+  restoreSite?: () => Promise<unknown>
+}
+const pendingMedia = new WeakMap<WebContents, PendingMedia>()
 
-export function applyGuestSiteMedia(
+export async function applyGuestSiteMedia(
   guest: WebContents,
   scheme: BrowserSiteColorScheme | undefined,
   released: () => boolean
-) {
-  return runKeyedSerializedOperation(changes, guest, async () => {
-    if (!released() && !guest.isDestroyed()) {
-      await sendDebuggerCommand(guest.debugger, 'Emulation.setEmulatedMedia', {
-        features: mediaFeatures(pages.get(guest)?.media, scheme)
-      })
-    }
+): Promise<void> {
+  if (released() || guest.isDestroyed()) {
+    return
+  }
+  // Navigation needs its scheme before the new document runs, even while a reply is pending.
+  const pending = pendingMedia.get(guest)
+  if (pending) {
+    pending.restoreSite = () => applyGuestSiteMedia(guest, scheme, released)
+  }
+  const reply = guest.debugger.sendCommand('Emulation.setEmulatedMedia', {
+    features: mediaFeatures(pending?.media ?? pages.get(guest)?.media, scheme)
   })
+  await runDebuggerCommandWithTimeout('Emulation.setEmulatedMedia', () => reply)
 }
 
-export function setGuestPageEmulation(guest: WebContents, override: BrowserPageEmulation) {
-  return runKeyedSerializedOperation(changes, guest, () => guestPageEmulation(guest).set(override))
+export async function setGuestPageEmulation(guest: WebContents, override: BrowserPageEmulation) {
+  let expired = false
+  const change = runKeyedSerializedOperation(changes, guest, async () => {
+    if (expired) {
+      return undefined
+    }
+    return readRemoteCliAdmittedPage(guest.id, () => applyOverride(guest, override))
+  })
+  // Bound the caller's wait. A dispatched change still owns its place until Chromium answers.
+  try {
+    return await runDebuggerCommandWithTimeout('page emulation', () => change)
+  } finally {
+    expired = true
+  }
+}
+
+async function applyOverride(guest: WebContents, override: BrowserPageEmulation) {
+  const page = guestPageEmulation(guest)
+  if (override.kind !== 'media') {
+    return page.set(override)
+  }
+  const pending: PendingMedia = { media: override }
+  pendingMedia.set(guest, pending)
+  try {
+    return await page.set(override).finally(() => pendingMedia.delete(guest))
+  } catch (error) {
+    await pending.restoreSite?.().catch(() => {}) // Keep the original debugger error.
+    throw error
+  }
 }
 
 function guestPageEmulation(guest: WebContents): PageEmulation {
@@ -47,11 +79,7 @@ function guestPageEmulation(guest: WebContents): PageEmulation {
       dbg.off('detach', close)
       lease.release()
     }
-    page = new PageEmulation(
-      (method, params) =>
-        runDebuggerCommandWithTimeout(method, () => sendGuestCdpCommand(guest, method, params)),
-      close
-    )
+    page = new PageEmulation((method, params) => dbg.sendCommand(method, params), close)
     guest.once('destroyed', close)
     dbg.once('detach', close)
     pages.set(guest, page)
