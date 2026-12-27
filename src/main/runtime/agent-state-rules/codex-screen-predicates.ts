@@ -9,6 +9,8 @@ const CODEX_HEADER_LINES = 6
 const CODEX_COMPOSER_PROMPT_RE = /^[\u203A\u00BB] /
 // Sent prompts, menu choices and shell mode start like the composer, so only the lowest such row is live.
 const CODEX_PROMPT_ROW_RE = /^(?:\s*[\u203A\u00BB]|!(?:\s|$))/
+// Codex indents everything it draws below its composer; answers, pagers and input views start in column 0.
+const CODEX_COLUMN_ZERO_TEXT_RE = /^\S/
 const LOWERCASE_PLACEHOLDERS = new Set(
   Array.from(CODEX_STOCK_PLACEHOLDERS, (placeholder) => placeholder.toLowerCase())
 )
@@ -56,6 +58,7 @@ export function findCodexReadyComposerRow(screen: string): number | null {
   if (
     composer === -1 ||
     !isEmptyComposerRow(lines[composer]) ||
+    lines.slice(composer + 1).some((line) => CODEX_COLUMN_ZERO_TEXT_RE.test(line)) ||
     hasBusyStatusRowAbove(lines, composer)
   ) {
     return null

@@ -141,18 +141,39 @@ const CODEX_APPROVAL = `${CODEX_HEADER}  Would you like to run the following com
   3. No, and tell Codex what to do differently (esc)
 
   Press enter to confirm or esc to cancel`.replaceAll(/\r?\n/g, '\r\n')
+const CODEX_TRANSCRIPT_VIEW = `/ T R A N S C R I P T / / /
 
-async function codexRestoredAsDone(screen: string | null, repainted?: string) {
+› Explain this codebase
+
+• It is an app.
+
+Browsing · ↑↓/jk scroll · ⌃t details · ↵ rewind · esc back`.replaceAll(/\r?\n/g, '\r\n')
+const CODEX_TEXT_ENTRY_VIEW = `${CODEX_HEADER}› Explain this codebase
+
+• It is an app.
+
+  Custom review instructions
+▌ only the tests
+
+  Press enter to confirm or esc to go back`.replaceAll(/\r?\n/g, '\r\n')
+
+async function codexReattached(
+  savedState: 'done' | null,
+  screen: string | null,
+  repainted?: string
+) {
   vi.useFakeTimers()
   const db = createDatabase('orca-codex-restored-done-mail-')
   const size = { cols: 120, rows: 40 }
-  const savedRow = { ...codexRow(false, Date.now() - 60_000), state: 'done' as const }
+  const savedRow = savedState && { ...codexRow(false, Date.now() - 60_000), state: savedState }
   const { runtime, write, requestRepaint } = await createRuntime(db, {
     foregroundProcess: 'codex',
     size,
-    getAgentStatusSnapshotForPane: (paneKey) => (paneKey === PANE_KEY ? [savedRow] : [])
+    getAgentStatusSnapshotForPane: (paneKey) => (savedRow && paneKey === PANE_KEY ? [savedRow] : [])
   })
-  vi.spyOn(agentHookServer, 'readRestoredAgentStatus').mockResolvedValue({ state: 'done' })
+  vi.spyOn(agentHookServer, 'readRestoredAgentStatus').mockResolvedValue(
+    savedState && { state: savedState }
+  )
   if (repainted) {
     requestRepaint.mockImplementation(async () => {
       runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b[H\x1b[2J${repainted}`, 1)
@@ -176,11 +197,13 @@ it.each([
   { shown: 'command approval', screen: CODEX_APPROVAL },
   { shown: 'unsent draft', screen: CODEX_DRAFT },
   { shown: 'unsent draft at Ultra effort', screen: CODEX_ULTRA_DRAFT },
-  { shown: 'draft under a sent stock prompt', screen: CODEX_DRAFT_UNDER_SENT_PLACEHOLDER }
+  { shown: 'draft under a sent stock prompt', screen: CODEX_DRAFT_UNDER_SENT_PLACEHOLDER },
+  { shown: 'transcript view', screen: CODEX_TRANSCRIPT_VIEW },
+  { shown: 'text entry under a sent stock prompt', screen: CODEX_TEXT_ENTRY_VIEW }
 ])(
   'types no mail into the $shown of a Codex restored as done, and delivers at its empty composer',
   async ({ screen }) => {
-    const { db, runtime, write, message } = await codexRestoredAsDone(screen)
+    const { db, runtime, write, message } = await codexReattached('done', screen)
     try {
       await vi.advanceTimersByTimeAsync(15 * 60_000)
       expect(write).not.toHaveBeenCalled()
@@ -201,11 +224,27 @@ it.each([
   { shown: 'an empty composer with an older placeholder', screen: CODEX_OLD_EMPTY_COMPOSER },
   { shown: 'no screen until it repaints', screen: null, repainted: CODEX_EMPTY_COMPOSER }
 ])('delivers to a Codex restored as done that shows $shown', async ({ screen, repainted }) => {
-  const { db, write, message } = await codexRestoredAsDone(screen, repainted)
+  const { db, write, message } = await codexReattached('done', screen, repainted)
   try {
     await vi.advanceTimersByTimeAsync(10_000)
     expect(pointerCount(write)).toBe(1)
     expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+  } finally {
+    db.close()
+  }
+})
+
+it('types no mail into the transcript view of a Codex reattached without a saved status', async () => {
+  const { db, runtime, write, message } = await codexReattached(
+    null,
+    CODEX_TRANSCRIPT_VIEW,
+    CODEX_TRANSCRIPT_VIEW
+  )
+  try {
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(15 * 60_000)
+    expect(write).not.toHaveBeenCalled()
+    expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
   } finally {
     db.close()
   }
