@@ -13,6 +13,7 @@ import {
   writeToTerminal
 } from '../../../../../shared/terminal/replay/testing/terminal-restore-parity-fixture'
 import { createTerminalOutputCredit } from './terminal-output-credit'
+import { buildResumeGapChunk } from './terminal-stream-replay'
 import { sendTerminalCreditRecoverySnapshot } from './terminal-subscribe-recovery-snapshot'
 import { publishTerminalSubscribeBinarySnapshot } from './terminal-subscribe-binary-snapshot'
 import type { TerminalOutputChunk } from './terminal-stream-types'
@@ -66,7 +67,10 @@ async function publishToPhone({
   const model = new HeadlessEmulator({ cols: 30, rows: 4 })
   await model.write(beforeCut)
   const snapshot = model.getSnapshot({ scrollbackRows: 0 })
-  expect(snapshot.pendingEscapeTailAnsi).toBe(beforeCut.slice(beforeCut.lastIndexOf('\x1b')))
+  const escapeStart = beforeCut.lastIndexOf('\x1b')
+  expect(snapshot.pendingEscapeTailAnsi).toBe(
+    escapeStart === -1 ? undefined : beforeCut.slice(escapeStart)
+  )
   const snapshotChunks: string[] = []
   const live: string[] = []
   const state: TerminalSubscribeBinaryState = {
@@ -163,6 +167,7 @@ async function publishToPhone({
 async function writePhone(phoneWrites: string[]): Promise<{
   phone: ReturnType<typeof createRendererParityTerminal>
   cursorReplies: number
+  replies: string[]
 }> {
   const phone = createRendererParityTerminal({ cols: 30, rows: 4 })
   const replies: string[] = []
@@ -170,7 +175,7 @@ async function writePhone(phoneWrites: string[]): Promise<{
   for (const data of phoneWrites) {
     await writeToTerminal(phone.terminal, data)
   }
-  return { phone, cursorReplies: replies.filter((data) => data.endsWith('R')).length }
+  return { phone, replies, cursorReplies: replies.filter((data) => data.endsWith('R')).length }
 }
 
 async function expectPhoneMatchesDesktop(
@@ -198,6 +203,53 @@ describe('phone terminal snapshot cut inside an escape', () => {
     expect(cursorReplies).toBe(1)
     expect(visibleRows(phone.terminal)[1]).toBe('Error')
     expect(phone.terminal.buffer.active.getLine(1)?.getCell(0)?.getFgColor()).toBe(0xc81e1e)
+  })
+
+  it.each(['\x18', '\x1a'])(
+    'does not replay text between a canceled DCS (%j) and a later ST',
+    async (cancel) => {
+      const beforeCut = `\x1bP$qm${cancel}HELLO\x1b]2;title\x1b\\\x1b[3`
+      const { phone, replies } = await writePhone(
+        await publishToPhone({ beforeCut, afterCut: '1m!', creditRecovery: { skippedUnits: 0 } })
+      )
+      expect(visibleRows(phone.terminal)[0]).toBe('HELLO!')
+      expect(replies).toEqual([])
+    }
+  )
+
+  it.each([
+    ['\x1bP$qm\x1b', '\\done'],
+    ['\x90$q', 'm\x9cdone']
+  ])('answers a DCS split at %j exactly once', async (beforeCut, afterCut) => {
+    const { phone, replies } = await writePhone(
+      await publishToPhone({ beforeCut, afterCut, creditRecovery: { skippedUnits: 0 } })
+    )
+    expect(visibleRows(phone.terminal)[0]).toBe('done')
+    expect(replies).toEqual(['\x1bP1$r0m\x1b\\'])
+  })
+
+  it('keeps a split eight-bit title out of the recovered screen', async () => {
+    const { phone } = await writePhone(
+      await publishToPhone({
+        beforeCut: '\x9d2;ti',
+        afterCut: 'tle\x07done',
+        creditRecovery: { skippedUnits: 0 }
+      })
+    )
+    expect(visibleRows(phone.terminal)[0]).toBe('done')
+  })
+
+  it.each([
+    ['', '\x1bP$qm\x1b[6nHELLO\x1b\\'],
+    ['\x1bPfoo', '\x1b[6nHELLO'],
+    ['\x1b]2;title', '\x9b6nHELLO']
+  ])('keeps the terminator when removing a query after %j on resume', async (before, data) => {
+    const gap = buildResumeGapChunk([
+      { data, seq: before.length + data.length, rawLength: data.length, transformed: false }
+    ])
+    const { phone, replies } = await writePhone([before, gap!.data])
+    expect(visibleRows(phone.terminal)[0]).toBe('HELLO')
+    expect(replies).toEqual([])
   })
 
   it('keeps text visible after a gap that could have contained a title terminator', async () => {

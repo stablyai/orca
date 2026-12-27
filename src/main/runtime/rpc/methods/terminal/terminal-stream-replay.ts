@@ -145,18 +145,24 @@ export function buildResumeGapChunk(output: PublishedTerminalOutput[]): Terminal
     return null
   }
   const joined = output.map((chunk) => chunk.data).join('')
+  const bytes = terminalStreamByteLength(joined)
   const { queries } = scanTerminalReplyQuerySequences(
     joined,
     0,
-    EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+    EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
+    { ascii: bytes === joined.length }
   )
   let data = ''
   let offset = 0
   for (const query of queries) {
-    if (query.data === '\x1b[?2031h' || query.data === '\x1b[?2031l') {
+    const final = query.data.at(-1)
+    if (final === 'h' || final === 'l') {
       continue
     }
-    data += joined.slice(offset, query.startSeq)
+    // The client can still be inside a title or DCS. ESC finishes it, a C1 opener cancels it.
+    if (offset === 0 || offset < query.startSeq) {
+      data += joined.slice(offset, query.startSeq) + (query.data[0] === '\x1b' ? '\x1b\\' : '\x18')
+    }
     offset = query.endSeq
   }
   data += joined.slice(offset)
@@ -164,7 +170,7 @@ export function buildResumeGapChunk(output: PublishedTerminalOutput[]): Terminal
   const cwd = output.findLast((chunk) => chunk.cwd !== undefined)?.cwd
   return {
     data,
-    bytes: terminalStreamByteLength(data),
+    bytes: offset === 0 ? bytes : terminalStreamByteLength(data),
     meta: {
       seq: last.seq,
       rawLength,
