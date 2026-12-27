@@ -3,8 +3,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type {
   KernelFrameEvent,
-  KernelStartResult
-} from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
+  KernelStartResult,
+  PythonEnvironment
+} from '#shared/editor/notebooks/notebook-kernel-types'
 import { BACKEND_CONNECTION_CHANGED } from '../../../../../../shared/backend/backend-service-constants'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -352,6 +353,34 @@ it('keeps the kernel when a Windows rename spells the same folder with other sep
   renameOpenNotebook(from, to)
 
   expect(kernelIdOf(to)).toBe(kernelId)
+})
+
+it('keeps the saved interpreter when a notebook is renamed before its kernel starts', async () => {
+  const from = '/project/analysis.ipynb'
+  const to = '/project/report.ipynb'
+  const environment: PythonEnvironment = { path: '/project/.venv/bin/python', name: '.venv' }
+  const storageKey = 'orca.notebookPythonEnvironments'
+  const previous = localStorage.getItem(storageKey)
+  localStorage.setItem(storageKey, JSON.stringify({ [from]: environment }))
+
+  try {
+    vi.resetModules()
+    const { notebookBinding, renameNotebookSession, store } =
+      await import('@/lib/editor/notebook/ipynb-kernel-store')
+    expect(notebookBinding(from)).toBeUndefined()
+    expect(store.getState().environments).toEqual({ [from]: environment })
+
+    renameNotebookSession(from, to)
+
+    expect(store.getState().environments).toEqual({ [to]: environment })
+    expect(JSON.parse(localStorage.getItem(storageKey) ?? 'null')).toEqual({ [to]: environment })
+  } finally {
+    if (previous === null) {
+      localStorage.removeItem(storageKey)
+    } else {
+      localStorage.setItem(storageKey, previous)
+    }
+  }
 })
 
 it('starts a kernel at the new path when Run lands while the file is being renamed', async () => {
