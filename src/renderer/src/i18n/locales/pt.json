@@ -35320,6 +35320,15 @@
       "handOver": "Passar adiante",
       "menu": "Passar para bot…"
     },
+    "sendTask": {
+      "menu": "Enviar para um bot…",
+      "title": "Enviar para um bot em um novo chat",
+      "note": "O que ele deve fazer?",
+      "send": "Enviar",
+      "moreWorkspaceActions": "Mais ações do espaço de trabalho",
+      "notSent": "Não foi possível enviar isso para {{bot}}. Tente novamente.",
+      "unavailable": "{{bot}} não pode assumir isso agora. Escolha outro bot."
+    },
     "settingsPage": {
       "paused": "Pausado",
       "active": "Ativo",
