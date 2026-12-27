@@ -20,6 +20,7 @@ import type { BotToolServer } from '../../../shared/bot-tools'
 import { botLinearWorkspaces, botSlackApps, type Bot } from '../../../shared/bot-types'
 import {
   BOT_PACKAGE_PURPOSE_MAX,
+  BOT_PACKAGE_SCHEDULES_MAX,
   botPackageResults,
   packagedMascotLook,
   type BotPackageConnector,
@@ -103,9 +104,11 @@ function readAutomations(
   automations: readonly Automation[],
   leftOut: BotShareable['leftOut']
 ): Pick<BotShareable, 'schedules' | 'eventSuggestions'> {
-  const own = automations.filter(
-    (automation) => automation.bot?.botId === bot.id && !automation.once
-  )
+  // One made for a teammate is theirs, not the sharer's to pass on. Those with no event come first, so
+  // the limit drops the schedules whose event still goes out.
+  const own = automations
+    .filter(({ bot: target, once }) => target?.botId === bot.id && !target.home && !once)
+    .sort((left, right) => Number(!!left.on?.length) - Number(!!right.on?.length))
   const schedules: BotShareable['schedules'] = []
   const eventSuggestions: BotShareable['eventSuggestions'] = []
   for (const automation of own) {
@@ -145,6 +148,9 @@ function readAutomations(
         results
       })
     }
+  }
+  for (const { name } of schedules.splice(BOT_PACKAGE_SCHEDULES_MAX)) {
+    leftOut.push({ kind: 'automation', name, why: 'schedule-limit' })
   }
   return { schedules, eventSuggestions }
 }
