@@ -9866,7 +9866,10 @@
       "githubFallback": "Bir GitHub olayı olduğunda",
       "linearFallback": "Bir Linear olayı olduğunda",
       "webhookFallback": "Botun webhook’u çağrıldığında",
-      "anyFallback": "Bir olay olduğunda"
+      "anyFallback": "Bir olay olduğunda",
+      "lark": {
+        "message": "Bir Feishu / Lark mesajı geldiğinde"
+      }
     },
     "chatStartFailed": "Sohbet başlatılamadı",
     "upNext": {
