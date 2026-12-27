@@ -31319,7 +31319,9 @@
       "listDevicesFailed": "Emulator-Geräte konnten nicht aufgelistet werden.",
       "noDevices": "Keine Emulator-Geräte gefunden. In Xcode einen iOS Simulator oder in Android Studio ein Android Virtual Device hinzufügen.",
       "startFailed": "Emulator konnte nicht gestartet werden. Sicherstellen, dass Xcode (iOS) oder Android Studio (Android) eingerichtet ist, dann ein anderes Gerät ausprobieren.",
-      "shutdownFailed": "Emulator konnte nicht heruntergefahren werden. Erneut versuchen oder im Emulator-Manager stoppen."
+      "shutdownFailed": "Emulator konnte nicht heruntergefahren werden. Erneut versuchen oder im Emulator-Manager stoppen.",
+      "retry": "Erneut versuchen",
+      "loading": "Wird geladen…"
     },
     "settings": {
       "availabilityCheckFailed": "Emulator-Verfügbarkeit konnte nicht geprüft werden."
@@ -31337,9 +31339,7 @@
       "missing": "Das gespeicherte Gerät befindet sich nicht mehr auf diesem Computer. Wähle ein anderes Gerät.",
       "unavailable": "Die Laufzeit des gespeicherten Geräts ist nicht verfügbar. Wähle ein anderes Gerät oder installiere dessen Laufzeit.",
       "askPrompt": "Wähle ein Gerät zum Öffnen.",
-      "firstUse": "Wähle dein erstes Gerät. Orca merkt sich erfolgreiche Auswahlen auf diesem Computer.",
-      "missingOnServer": "Das gespeicherte Gerät ist auf {{host}} nicht mehr vorhanden. Wähle ein anderes Gerät aus.",
-      "firstUseOnServer": "Wähle dein erstes Gerät aus. Orca merkt sich erfolgreiche Auswahlen auf {{host}}."
+      "missingOnServer": "Das gespeicherte Gerät ist auf {{host}} nicht mehr vorhanden. Wähle ein anderes Gerät aus."
     },
     "menu": {
       "chooseDevice": "Emulator-Gerät auswählen…"

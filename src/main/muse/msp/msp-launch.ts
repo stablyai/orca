@@ -355,7 +355,9 @@ export function museMspLaunchPart(deps: MuseMspLaunchPartDeps = {}) {
         accountDir: accountHome.path,
         previous,
         resumeSessionId: previous?.handle.nativeId ?? null,
-        resumeCursor: previous?.handle.resumeCursor ?? null,
+        // Never send a legacy `acp` cursor to `muse serve` as an MSP viewCursor.
+        resumeCursor:
+          previous?.handle.transport === 'muse-msp' ? (previous.handle.resumeCursor ?? null) : null,
         permissionMode,
         approvalMode,
         disableApprovalJudge,

@@ -70,10 +70,11 @@ rl.on('line', (line) => {
         ]
       });
       return;
-    case 'session/start':
+    case 'session/start': {
+      const startedId = process.env.FAKE_MUSE_START_SESSION_ID || 'muse-s1';
       reply(msg.id, {
         session: {
-          sessionId: 'muse-s1',
+          sessionId: startedId,
           model: { modelId: 'muse-opus' },
           reasoningEffort: 'medium',
           approvalMode: { effectiveMode: msg.params?.approvalMode || 'onRequest' }
@@ -83,7 +84,7 @@ rl.on('line', (line) => {
       send({
         method: 'item/completed',
         params: {
-          sessionId: 'muse-s1',
+          sessionId: startedId,
           viewCursor: 'cur-2',
           item: {
             itemId: 'cfg-echo',
@@ -96,6 +97,26 @@ rl.on('line', (line) => {
           }
         }
       });
+      return;
+    }
+    case 'session/resume': {
+      if (msg.params?.sessionId === 'muse-missing') {
+        replyError(msg.id, -32011, 'Session not found');
+        return;
+      }
+      reply(msg.id, {
+        session: {
+          sessionId: msg.params?.sessionId || 'muse-s1',
+          model: { modelId: 'muse-opus' },
+          reasoningEffort: 'medium',
+          approvalMode: { effectiveMode: 'onRequest' }
+        },
+        viewCursor: 'cur-resumed-1'
+      });
+      return;
+    }
+    case 'subagent/list':
+      reply(msg.id, { subagents: [] });
       return;
     case 'skill/list':
       reply(msg.id, {

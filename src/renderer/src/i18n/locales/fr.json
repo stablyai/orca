@@ -31957,7 +31957,9 @@
       "listDevicesFailed": "Impossible de lister les appareils d’émulation.",
       "noDevices": "Aucun appareil d’émulation trouvé. Ajoutez un simulateur iOS dans Xcode ou un appareil virtuel Android dans Android Studio.",
       "startFailed": "Impossible de démarrer l’émulateur. Vérifiez que Xcode (iOS) ou Android Studio (Android) est configuré, puis essayez un autre appareil.",
-      "shutdownFailed": "Impossible d’arrêter l’émulateur. Réessayez ou arrêtez-le depuis votre gestionnaire d’émulateurs."
+      "shutdownFailed": "Impossible d’arrêter l’émulateur. Réessayez ou arrêtez-le depuis votre gestionnaire d’émulateurs.",
+      "retry": "Réessayer",
+      "loading": "Chargement…"
     },
     "settings": {
       "availabilityCheckFailed": "Impossible de vérifier la disponibilité de l’émulateur."
@@ -31975,9 +31977,7 @@
       "missing": "L’appareil enregistré ne se trouve plus sur cet ordinateur. Choisissez un autre appareil.",
       "unavailable": "L’environnement d’exécution de l’appareil enregistré est indisponible. Choisissez un autre appareil ou installez son environnement d’exécution.",
       "askPrompt": "Choisissez un appareil à ouvrir.",
-      "firstUse": "Choisissez votre premier appareil. Orca mémorisera les sélections réussies sur cet ordinateur.",
-      "missingOnServer": "L’appareil enregistré n’est plus sur {{host}}. Choisissez un autre appareil.",
-      "firstUseOnServer": "Choisissez votre premier appareil. Orca mémorisera les sélections réussies sur {{host}}."
+      "missingOnServer": "L’appareil enregistré n’est plus sur {{host}}. Choisissez un autre appareil."
     },
     "menu": {
       "chooseDevice": "Choisir un appareil d’émulateur…"
