@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import { Fragment, Mark, type ResolvedPos, type Slice } from '@tiptap/pm/model'
 import { sourceContexts } from '../document/rich-markdown-source-blocks'
+import { rememberRichMarkdownCopy } from './rich-markdown-copied-text'
 
 const PROSE_CONTAINERS = new Set(['detailsContent', 'tableCell', 'tableHeader'])
 
@@ -45,7 +46,9 @@ export function getRichMarkdownSliceSource(
   } else {
     source = closeOpenStart(source, sourceDepth, slice.openStart, $from)
   }
-  return context.serialize(topNodeType.create(null, source)).replace(/^\n+/, '').trimEnd()
+  const text = context.serialize(topNodeType.create(null, source)).replace(/^\n+/, '').trimEnd()
+  rememberRichMarkdownCopy(text, slice.content.textBetween(0, slice.content.size, '\n\n'))
+  return text
 }
 
 /** Numbers a cut list from its first selected item, and refills a first child the cut removed. */

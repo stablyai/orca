@@ -5,19 +5,26 @@ import { afterEach, expect, it } from 'vitest'
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import { getRichMarkdownSliceSource } from './rich-markdown-clipboard-markdown-text'
+import { getRichMarkdownPastedText } from './rich-markdown-copied-text'
 import { handleRichMarkdownCut } from './rich-markdown-cut-handler'
+import { handleRichMarkdownPasteAdmission } from './rich-markdown-paste-admission'
 
 let editor: Editor
 
 function openEditor(content: string): void {
   editor = new Editor({
-    element: document.createElement('div'),
+    element: document.body.appendChild(document.createElement('div')),
     extensions: createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() }),
     content,
     contentType: 'markdown',
     editorProps: {
       clipboardTextSerializer: (slice, view) =>
-        getRichMarkdownSliceSource(editor, slice, view.state.selection.$from)
+        getRichMarkdownSliceSource(editor, slice, view.state.selection.$from),
+      transformPastedText: getRichMarkdownPastedText,
+      handleDOMEvents: {
+        paste: (view, event) =>
+          handleRichMarkdownPasteAdmission({ editor, event, view, filePath: '', worktreeId: null })
+      }
     }
   })
 }
@@ -79,4 +86,40 @@ it.each([
   const clipboardData = new DataTransfer()
   handleRichMarkdownCut(editor.view, new ClipboardEvent('cut', { clipboardData }))
   expect(clipboardData.getData('text/plain')).toBe(expected)
+})
+
+function pasteOverEverything(data: Record<string, string>): string {
+  editor.view.focus()
+  editor.commands.selectAll()
+  const clipboardData = new DataTransfer()
+  for (const [type, value] of Object.entries(data)) {
+    clipboardData.setData(type, value)
+  }
+  editor.view.dom.dispatchEvent(
+    new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true })
+  )
+  return editor.getMarkdown()
+}
+
+it('pastes a large copy as visible text', async () => {
+  const link = `[link](https://a.b/${'c'.repeat(70_000)})`
+  openEditor(`## Title\n\nUse **bold** and ${link}`)
+  editor.commands.selectAll()
+  const { dom, text } = editor.view.serializeForClipboard(editor.state.selection.content())
+  editor.commands.setContent('')
+  const pasted = new Promise((resolve) => editor.once('update', resolve))
+  pasteOverEverything({ 'text/html': dom.innerHTML, 'text/plain': text })
+  await pasted
+  expect(editor.getText()).toBe('Title\n\nUse bold and link')
+})
+
+it.each([
+  ['blocks', MIXED, 'Title\n\nA bold word, npm run a_b and a link.\n\none\n\ntwo'],
+  ['a numbered list', '1. a **b**\n2. c', 'a b\n\nc']
+])('pastes copied %s as visible text when only plain text is used', (_name, content, visible) => {
+  openEditor(content)
+  editor.commands.selectAll()
+  // Windows clipboards return CRLF.
+  pasteOverEverything({ 'text/plain': copiedText().replaceAll('\n', '\r\n') })
+  expect(editor.getText().trim()).toBe(visible)
 })

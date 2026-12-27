@@ -7,6 +7,7 @@ import { handleRichMarkdownCut } from '../clipboard/rich-markdown-cut-handler'
 import { handleRichMarkdownPaste } from '../clipboard/rich-markdown-paste-handler'
 import { handleRichMarkdownPasteAdmission } from '../clipboard/rich-markdown-paste-admission'
 import { getRichMarkdownSliceSource } from '../clipboard/rich-markdown-clipboard-markdown-text'
+import { getRichMarkdownPastedText } from '../clipboard/rich-markdown-copied-text'
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
 import { autoFocusRichEditor } from './rich-markdown-auto-focus'
 import { syncSlashMenu } from '../commands/rich-markdown-slash-commands'
@@ -198,6 +199,8 @@ export function createRichMarkdownEditorConfig(
           slice,
           view.state.selection.$from
         ),
+      // A code block cannot take empty text.
+      transformPastedText: (text) => getRichMarkdownPastedText(text) || text,
       handlePaste: (view, event, slice) =>
         handleRichMarkdownPaste({
           editor: readParams().editorRef.current,

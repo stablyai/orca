@@ -13,6 +13,7 @@ import {
 } from '@/lib/text-input/paste/text-control-paste'
 import { translate } from '@/i18n/i18n'
 import { getRichMarkdownImageResolverContextVersion } from '../images/rich-markdown-image-context'
+import { getRichMarkdownPastedText } from './rich-markdown-copied-text'
 import { trackRichMarkdownLargePasteHistory } from './rich-markdown-large-paste-history'
 import {
   captureRichMarkdownClipboardInsertionOrder,
@@ -252,7 +253,9 @@ export function handleRichMarkdownLargeTextPaste(
     return false
   }
 
-  const text = options.plainTextOverride ?? event.clipboardData?.getData('text/plain') ?? ''
+  const text =
+    options.plainTextOverride ??
+    getRichMarkdownPastedText(event.clipboardData?.getData('text/plain') ?? '')
   const html = options.htmlTextOverride ?? event.clipboardData?.getData('text/html') ?? ''
   const directMaxBytes = options.directMaxBytes ?? RICH_MARKDOWN_PASTE_DIRECT_MAX_BYTES
   const maxBytes = options.maxBytes ?? RICH_MARKDOWN_PASTE_MAX_BYTES
