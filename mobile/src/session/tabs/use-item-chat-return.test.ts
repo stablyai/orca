@@ -42,6 +42,7 @@ const chat = (id: string, sessionId = id): MobileSessionTab => ({
 })
 const TABS = [chat('first'), chat('second'), chat('third')]
 
+type ChatFile = { fileId: string; chatId: string }
 type Screen = ReturnType<typeof useItemChatReturn> & {
   active: string | null
   seq: { current: number }
@@ -52,7 +53,9 @@ type Screen = ReturnType<typeof useItemChatReturn> & {
   /** The tab a list from the host leaves showing. */
   list: (tabId: string | null) => void
   setTabs: (tabs: MobileSessionTab[]) => void
-  setFileChat: (tabId: string | null) => void
+  /** The file showing, and the chat it was opened from. */
+  chatFile: ChatFile | null
+  setChatFile: (chatFile: ChatFile | null) => void
   health: MobileSessionTabsStreamHealth<SessionTabsResult, MobileSessionTab>
   openNativeSession: ReturnType<typeof useMobileStructuredSessionOpening>
   /** `tappedLink` false is a connector's sign-in, which opens the same way. */
@@ -69,7 +72,11 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
   const Session = (): null => {
     const [tabs, setTabs] = useState<MobileSessionTab[]>(TABS)
     const [active, setActive] = useState<string | null>('first')
-    const [fileChat, setFileChat] = useState<string | null>(null)
+    const [chatFile, setChatFile] = useState<ChatFile | null>(null)
+    // As the session screen does once another tab shows.
+    if (chatFile && chatFile.fileId !== active) {
+      setChatFile(null)
+    }
     const activeRef = useRef(active)
     const tabsRef = useRef(tabs)
     useEffect(() => {
@@ -173,7 +180,8 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
     )
     const back = useItemChatReturn(
       { tabState, selection, tabSwitching },
-      tabs.find((tab) => tab.id === fileChat) ?? null
+      (chatFile?.fileId === active && tabs.find((tab) => tab.id === chatFile.chatId)) || null,
+      setChatFile
     )
     screen = {
       ...back,
@@ -188,7 +196,8 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
       },
       list: setActive,
       setTabs,
-      setFileChat,
+      chatFile,
+      setChatFile,
       health,
       openNativeSession,
       openUrl: (url, tappedLink) =>
@@ -297,6 +306,25 @@ it('returns from a tapped link to the tab it was in, whichever way its tab arriv
   expect(screen.active).toBe('first')
   await answer(other, 'browser.tabCreate', { browserPageId: 'named-by-computer' })
   expect([screen.active, screen.holdsBack]).toEqual(['link', true])
+})
+
+it('returns from a link in a file with the way back to its chat, and to the item behind that', async () => {
+  const client = createFakeRpcClient()
+  mount(client)
+  openChat('item', 'second')
+  act(() => {
+    screen.setChatFile({ fileId: 'third', chatId: 'second' })
+    screen.show('third')
+  })
+  const link = await openUrl(client)
+  act(() => screen.receiveTabs([...TABS, link]))
+  expect([screen.active, screen.chatFile, screen.holdsBack]).toEqual(['link', null, true])
+  back()
+  expect([screen.active, screen.chatFile, screen.canReturnToItem]).toEqual([
+    'third',
+    { fileId: 'third', chatId: 'second' },
+    true
+  ])
 })
 
 it('saves no way back once the owner moves on, or for a sign-in opened the same way', async () => {
@@ -479,12 +507,12 @@ it('forgets the item once another tab shows or its chat is gone, but not under a
   mount()
   openChat('item', 'second')
   act(() => {
-    screen.setFileChat('second')
+    screen.setChatFile({ fileId: 'third', chatId: 'second' })
     screen.show('third')
   })
   expect(screen.canReturnToItem).toBe(true)
   act(() => {
-    screen.setFileChat(null)
+    screen.setChatFile(null)
     screen.show('second')
   })
   expect(screen.canReturnToItem).toBe(true)

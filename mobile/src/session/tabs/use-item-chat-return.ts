@@ -11,8 +11,9 @@ type ItemReturn = {
   only: boolean
   reopen: () => void
 }
-/** The tab a step leads back from; only a chat has a session. */
-type ItemChat = { id: string; sessionId?: string }
+/** The tab a step leads back from; only a chat has a session. `fileChatId`: the chat behind the file
+ *  a link was tapped in. */
+type ItemChat = { id: string; sessionId?: string; fileChatId?: string }
 
 type Step = { item: ItemReturn | null; fromTabId: string | null; chat: ItemChat }
 
@@ -38,7 +39,9 @@ function backTarget(steps: readonly Step[], tabs: readonly MobileSessionTab[]): 
 export function useItemChatReturn(
   scope: Pick<MobileSessionGroups, 'tabState' | 'selection' | 'tabSwitching'>,
   /** The chat whose file covers it; Back closes that file first. */
-  fileChat: MobileSessionTab | null
+  fileChat: MobileSessionTab | null,
+  /** Back shows a file again, still opened from this chat. */
+  onFileReturn: (file: { fileId: string; chatId: string }) => void
 ) {
   const { sessionTabs, activeSessionTabId, activeSessionTabIdRef, tabSwitchSeqRef } = scope.tabState
   const { activeSessionTab, pendingSelectionRef, linkTabRef } = scope.selection
@@ -85,6 +88,9 @@ export function useItemChatReturn(
     if (from && from.id !== activeSessionTabId) {
       // Refused, the chat being left stays; under Items that settles once the session shows again.
       scope.tabSwitching.switchSessionTab(from, { fallbackTabId: step.chat.id })
+      if (target.chat.fileChatId) {
+        onFileReturn({ fileId: from.id, chatId: target.chat.fileChatId })
+      }
     }
     target.item?.reopen()
   }
@@ -101,9 +107,10 @@ export function useItemChatReturn(
     },
     [activeSessionTabIdRef, tabSwitchSeqRef]
   )
+  const fileChatId = fileChat?.id
   useLayoutEffect(() => {
-    linkTabRef.current.onShow = (id) => rememberItemChat({ id }, null)
-  }, [linkTabRef, rememberItemChat])
+    linkTabRef.current.onShow = (id) => rememberItemChat({ id, fileChatId }, null)
+  }, [fileChatId, linkTabRef, rememberItemChat])
   return {
     canReturnToItem,
     /** Only a chat on screen may hold native Back: a blank one that froze would have no way out. */
