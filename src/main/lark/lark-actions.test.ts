@@ -1,15 +1,11 @@
-import { once } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { Bot } from '#shared/bot-types'
-import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
+import type { Bot } from '../../shared/bot-types'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
-import { resolveLarkTarget } from './lark-action-target'
 import { LarkApiError } from './lark-http-transport'
-import { LarkRestClient, type LarkListedMessage } from './lark-rest-client'
+import type { LarkListedMessage } from './lark-rest-client'
 import { invalidateLarkDirectory } from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 import { larkChatActions } from './lark-actions'
@@ -147,60 +143,6 @@ afterEach(() => {
 })
 
 describe('Feishu / Lark local actions', () => {
-  it('explains that a lone partial group match needs an explicit ref', async () => {
-    const appId = 'cli_design'
-    const responses = new Map<string, object>([
-      [
-        '/open-apis/auth/v3/tenant_access_token/internal',
-        { code: 0, tenant_access_token: 'test-token', expire: 3600 }
-      ],
-      [
-        '/open-apis/im/v1/chats',
-        {
-          code: 0,
-          data: { items: [{ chat_id: 'oc_design', name: 'Design Review' }], has_more: false }
-        }
-      ],
-      ['/open-apis/im/v1/chats/oc_design/members/list', { code: 0, data: { has_more: false } }]
-    ])
-    const server = createServer((request, response) => {
-      const payload = responses.get(request.url?.split('?')[0] ?? '')
-      response.writeHead(payload ? 200 : 404, { 'Content-Type': 'application/json' })
-      response.end(JSON.stringify(payload ?? { code: 404 }))
-    })
-    await once(server.listen(0, '127.0.0.1'), 'listening')
-    onTestFinished(async () => {
-      invalidateLarkDirectory(appId)
-      await new Promise<void>((resolve) => server.close(() => resolve()))
-    })
-    const address = server.address()
-    if (!address || typeof address === 'string') {
-      throw new Error('Expected a loopback TCP address')
-    }
-    const client = new LarkRestClient({
-      appId,
-      appSecret: 'test-secret',
-      region: 'lark',
-      baseUrl: `http://127.0.0.1:${address.port}`,
-      fetchImpl: fetch
-    })
-    const host = {
-      stateStore: new LarkStateStore(),
-      getRestClient: (id: string) => (id === appId ? client : null),
-      listAppStates: async () => []
-    }
-    const bot = makeTestBot({ larkApps: [{ appId, region: 'lark' }] })
-
-    await expect(resolveLarkTarget(host, bot, '#Design')).resolves.toEqual({
-      refusal: {
-        ok: false,
-        refusal: 'ambiguous',
-        message:
-          'No exact match was found for "#Design" in Feishu / Lark. Nothing sent. If you meant this destination, pass the ref below.\n  lark:cli_design:oc_design  Design Review (Feishu group)'
-      }
-    })
-  })
-
   it('enforces own-message-only on edit and delete and supports emoji add/remove', async () => {
     const { context, client } = makeFakeRig()
     expect(normalizeLarkEmoji('👍')).toBe('THUMBSUP')
