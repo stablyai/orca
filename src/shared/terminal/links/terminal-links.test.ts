@@ -42,6 +42,20 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('keeps a Windows route group and filename in one Markdown file link', () => {
+    const text = String.raw`[page](C:\repo\app\(auth)\page.tsx)`
+    expect(extractTerminalFileLinks(text, true)).toEqual([
+      {
+        pathText: String.raw`C:\repo\app\(auth)\page.tsx`,
+        displayText: String.raw`C:\repo\app\(auth)\page.tsx`,
+        line: null,
+        column: null,
+        startIndex: 7,
+        endIndex: 34
+      }
+    ])
+  })
+
   it('keeps worktree-relative paths for forward-slash Windows UNC paths', () => {
     expect(isPathInsideWorktree('//server/share/repo/src/file.ts', '\\\\server\\share\\repo')).toBe(
       true

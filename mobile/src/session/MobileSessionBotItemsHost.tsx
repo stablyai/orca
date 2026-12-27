@@ -3,7 +3,15 @@ import { itemChatTarget } from '../bots/items/item-chat-target'
 import { openBotChatTab } from './bot-chat-tab-open'
 import { setMobileNativeChatDraftText } from './native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-native-chat-scope-key'
-import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  type ComponentProps
+} from 'react'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { loadMobileNativeChatDrafts } from './native-chat/composer/drafts/mobile-native-chat-draft-persistence'
 import { MobileBotPanel } from '../bots/panel/MobileBotPanel'
@@ -48,7 +56,9 @@ export function MobileSessionBotItemsHost({
 }: {
   controller: MobileSessionBotItemsHostController
 }) {
-  const { routeBot, itemsOnPhone } = controller.bot
+  const { routeBot, itemsOnPhone, openBotPanel } = controller.bot
+  const { itemReturn } = controller.fileActions
+  const { canDockItems } = controller.screenLayout
   const { client, connState } = controller.connection
   const { showToast } = controller.feedback
   const { hostName: controllerHostName } = controller.hostDetails
@@ -121,6 +131,8 @@ export function MobileSessionBotItemsHost({
     openMobileSession,
     openMobileAutomations,
     nativeChatController,
+    openBotPanel,
+    itemReturn,
     pageKey
   }
   const actionsRef = useRef(latest)
@@ -266,11 +278,24 @@ export function MobileSessionBotItemsHost({
         : {})
     })
   }, [])
-  const onOpenItemChat = useCallback(
-    (item: Parameters<typeof itemChatTarget>[0], chatId?: string) => {
+  useEffect(() => {
+    if (canDockItems) {
+      actionsRef.current.itemReturn.endDockedItemChats()
+    }
+  }, [canDockItems])
+  const onOpenItemChat = useCallback<ComponentProps<typeof MobileBotPanel>['onOpenItemChat']>(
+    (item, chatId, from) => {
       const cur = actionsRef.current
       leaveBotItemsPage(cur.pageKey)
-      openBotChatTab(itemChatTarget(item, chatId), cur)
+      const back = from && {
+        only: 'only' in from && from.only === true,
+        reopen: () => actionsRef.current.openBotPanel(from)
+      }
+      openBotChatTab(
+        itemChatTarget(item, chatId),
+        cur,
+        back ? (chat) => cur.itemReturn.rememberItemChat(chat, back) : undefined
+      )
     },
     []
   )
