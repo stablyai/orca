@@ -61,25 +61,44 @@ export function lookAroundIdleItemFacts(items: readonly BotIdleItem[], agent?: B
 /** How every look's prompt opens; older looks are known by it. */
 export const LOOK_AROUND_PROMPT_OPENING = 'Look around: find what is waiting on your owner'
 
+/** Codex's Linux read-only sandbox also blocks the Orca CLI from reaching the runtime. */
+export function lookAroundSandboxEscalationRule(
+  platform: NodeJS.Platform,
+  cli: string,
+  laterCommand: string
+): string | undefined {
+  if (platform === 'win32') {
+    return windowsSandboxCliEscalationRule(cli, laterCommand)
+  }
+  if (platform === 'linux') {
+    return `On Linux, if a sandboxed shell reports that \`${cli}\` was denied permission to connect to Orca (EPERM) or to read Orca runtime metadata, the sandbox cannot reach Orca: re-run that command, and later \`${cli}\` commands including ${laterCommand}, with escalated permissions.`
+  }
+  return undefined
+}
+
 export function lookAroundPrompt(input: {
   focus: string
   history: ReturnType<typeof lookHistory>
   cliCommand?: string
   /** The run's own tool for saving a suggestion, when its agent gets one. */
   suggestTool?: string
+  platform?: NodeJS.Platform
 }): string {
   const cli = input.cliCommand ?? BOT_ORCA_CLI
   const suggestCommand = `\`${cli} bot suggest --title '...' --why '...' --ask '...' [--link <url>]\``
+  const sandboxRule = lookAroundSandboxEscalationRule(
+    input.platform ?? process.platform,
+    cli,
+    `\`${cli} bot suggest\``
+  )
   return [
     `${LOOK_AROUND_PROMPT_OPENING} and suggest up to ${SUGGESTION_LIMITS.perRun} next steps for their Suggestions list.`,
     '',
     'Orca started this background run. This run only reads. Read files, run read-only commands (`gh pr view|list|checks|diff`, `gh issue|run view|list`, `git log|show|diff|status|rev-parse|ls-files`, ' +
       `\`${cli} bot connectors|list|chats\`, \`${cli} bot item list|show\`, \`${cli} bot work list\`, \`${cli} slack find|read|check\`, \`${cli} linear issue|search|list-issues\`, \`${cli} automations list|show\`, \`${cli} repo list\`, \`${cli} worktree ps\`), and suggest. ` +
       'Put the subcommand first (`git -C` and `cd` are refused). You may chain reads with `;`, `&&` or `||` and end one with `2>&1`; pipes, `$(...)` and other redirects are refused. Anything else is refused; do not retry it, suggest it instead. Do not edit MEMORY.md or any other file.',
-    ...(process.platform === 'win32'
-      ? [
-          `${windowsSandboxCliEscalationRule(cli, `\`${cli} bot suggest\``)} Escalation is approved only for these reads and \`${cli} bot suggest\`.`
-        ]
+    ...(sandboxRule
+      ? [`${sandboxRule} Escalation is approved only for these reads and \`${cli} bot suggest\`.`]
       : []),
     '',
     `Look for: ${input.focus.trim() || DEFAULT_FOCUS}`,
