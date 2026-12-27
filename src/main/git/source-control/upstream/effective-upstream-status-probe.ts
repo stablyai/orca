@@ -1,11 +1,11 @@
-import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
 import {
   type EffectiveGitUpstream,
   type GitCommandRunner,
   getGitUpstreamStatusForUpstreamName,
   resolveGitUpstreamStatus
 } from '#shared/git/remotes/git-effective-upstream'
-import { splitRemoteBranchName } from '../../../../shared/git/remotes/git-remote-branch-name'
+import { splitRemoteBranchName } from '#shared/git/remotes/git-remote-branch-name'
 
 import {
   type GitRuntimeOptions,

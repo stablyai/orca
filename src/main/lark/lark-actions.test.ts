@@ -1,11 +1,15 @@
+import { once } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
+import { handleLarkAttach } from './lark-action-attach'
 import { LarkApiError } from './lark-http-transport'
-import type { LarkListedMessage } from './lark-rest-client'
+import { LarkRestClient, type LarkListedMessage } from './lark-rest-client'
 import { invalidateLarkDirectory } from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 import { larkChatActions } from './lark-actions'
@@ -320,6 +324,61 @@ describe('Feishu / Lark local actions', () => {
     )
     expect(emptyClosed).toMatchObject({ ok: false, refusal: 'refused' })
     expect(client.replyMessage).not.toHaveBeenCalled()
+  })
+
+  it('reports a failed file upload after Lark confirms the comment', async () => {
+    let commentPosted = false
+    const server = createServer((req, res) => {
+      req.resume()
+      if (req.url === '/open-apis/auth/v3/tenant_access_token/internal') {
+        res.end(JSON.stringify({ code: 0, tenant_access_token: 'tok_attach', expire: 7200 }))
+      } else if (
+        req.url === '/open-apis/im/v1/messages?receive_id_type=chat_id' &&
+        !commentPosted
+      ) {
+        commentPosted = true
+        res.end(JSON.stringify({ code: 0, data: { message_id: 'om_comment', chat_id: CHAT_ID } }))
+      } else if (req.url === '/open-apis/im/v1/files' && commentPosted) {
+        res.writeHead(503).end()
+      } else {
+        res.writeHead(404).end()
+      }
+    })
+    onTestFinished(() => server[Symbol.asyncDispose]())
+    await once(server.listen(0, '127.0.0.1'), 'listening')
+    const address = server.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('Expected a TCP address')
+    }
+    const client = new LarkRestClient({
+      appId: APP_ID,
+      appSecret: 'sec_attach',
+      region: 'lark',
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      fetchImpl: fetch
+    })
+    const stateStore = new LarkStateStore(':memory:')
+    onTestFinished(() => stateStore.close())
+    const dir = mkdtempSync(join(tmpdir(), 'lark-attach-pdf-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    const filePath = join(dir, 'report.pdf')
+    writeFileSync(filePath, '%PDF-1.4\n%%EOF\n')
+    const bot = makeTestBot({ larkApps: [{ appId: APP_ID, region: 'lark' }] })
+
+    const result = await handleLarkAttach(
+      {
+        stateStore,
+        getRestClient: (id) => (id === APP_ID ? client : null),
+        listAppStates: async () => []
+      },
+      { kind: 'chat', appId: APP_ID, chatId: CHAT_ID },
+      'Ops Group',
+      { filePath, text: 'Here is the report', postId: 'upload-503' },
+      { bot, runtime: {}, wakingTarget: null }
+    )
+
+    expect(client.lastErrors()).toMatchObject([{ path: '/open-apis/im/v1/files', httpStatus: 503 }])
+    expect(result).toMatchObject({ ok: false, refusal: 'refused' })
   })
 
   it('falls back from image to file only on upload/4xx and returns post_uncertain on 5xx/timeout', async () => {

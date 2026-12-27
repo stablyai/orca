@@ -80,7 +80,7 @@ async function publishSnapshot(
   const hydratedFromRenderer =
     state.canSeedHeadlessFromRenderer &&
     needsRenderer() &&
-    (await runtime.maybeHydrateHeadlessFromRenderer?.(ptyId)) === true
+    (await runtime.parts.screens.maybeHydrateHeadlessFromRenderer(ptyId)) === true
   if (state.closed) {
     return
   }
@@ -89,7 +89,7 @@ async function publishSnapshot(
   // Share metadata with publication; re-read displayMode is omitted here and budgeted at its widest.
   const scrollbackFrame = { kind: 'scrollback' } as const
   let serialized = await serializeBudgetedMobileSnapshot(
-    runtime,
+    runtime.parts.screens,
     ptyId,
     mobileSnapshotByteBudget(params.snapshotByteBudget, state.streamId, scrollbackFrame)
   )
@@ -101,7 +101,8 @@ async function publishSnapshot(
     needsRenderer() && !hydratedFromRenderer && serialized?.source !== 'renderer'
   let rendererReady =
     needsRendererScreen &&
-    (await runtime.serializeRendererTerminalBuffer(ptyId, { scrollbackRows: 0 })) !== null
+    (await runtime.parts.screens.serializeRendererTerminalBuffer(ptyId, { scrollbackRows: 0 })) !==
+      null
   if (state.closed) {
     return
   }
@@ -109,7 +110,7 @@ async function publishSnapshot(
     needsRendererScreen &&
     !rendererReady &&
     (rendererMountRequestedBeforePty ||
-      runtime.rendererTerminalSerializer.requestTabMount(params.terminal))
+      runtime.parts.screens.rendererTerminalSerializer.requestTabMount(params.terminal))
   if (mountRequested) {
     const rendererReadyPromise = startRendererMountWait(args, state)
     let deadlineTimer: ReturnType<typeof setTimeout> | null = null
@@ -158,7 +159,7 @@ async function publishSnapshot(
           const seq = item.meta?.seq
           return output && typeof seq === 'number' ? [{ data: output.data, seq }] : []
         })
-        runtime.headlessTerminalRecovery.replaceFromRendererSnapshot(
+        runtime.parts.screens.headlessTerminalRecovery.replaceFromRendererSnapshot(
           ptyId,
           stableRendererSnapshot,
           trailingOutput
@@ -176,7 +177,7 @@ async function publishSnapshot(
       read = await runtime.readTerminal(params.terminal)
     }
     serialized = await serializeBudgetedMobileSnapshot(
-      runtime,
+      runtime.parts.screens,
       ptyId,
       mobileSnapshotByteBudget(params.snapshotByteBudget, state.streamId, {
         kind: 'scrollback',
@@ -251,7 +252,7 @@ async function publishSnapshot(
   while (state.pendingOutputOverflowed && recoveryAttempts < 2) {
     state.pendingOutputOverflowed = false
     recoveryAttempts += 1
-    const recoverySeq = await sendTerminalSubscribeRecoverySnapshot(
+    const recovery = await sendTerminalSubscribeRecoverySnapshot(
       args,
       state,
       'pending-output-overflow'
@@ -259,13 +260,13 @@ async function publishSnapshot(
     if (state.closed) {
       return
     }
-    if (recoverySeq === undefined) {
+    if (!recovery) {
       break
     }
-    const trimmed = trimPendingOutputCoveredBySnapshot(state.pendingOutput, recoverySeq)
+    const trimmed = trimPendingOutputCoveredBySnapshot(state.pendingOutput, recovery.seq)
     state.pendingOutput = trimmed.chunks
     state.pendingOutputBytes = trimmed.bytes
-    snapshotOutputSeq = recoverySeq
+    snapshotOutputSeq = recovery.seq
     escapeTail = '' // The recovery image replaced the screen that ended in this tail.
   }
   streamToken?.ledger?.anchor(initialOutputOverflowed ? undefined : snapshotOutputSeq)

@@ -29,6 +29,7 @@ import { assessUpdateChats } from '../termination/structured-agent-session-updat
 import { createStructuredAgentSessionRewindCheckpoints as createCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
 import { moveAccount, type AccountMove } from './structured-agent-session-manual-account-move'
+import { firstStartFellBackToAsk } from '../startup/structured-agent-session-refused-auto-fallback'
 
 /** Callers use `reads`, `tabs`, `queued` and `mutations` directly; only private collaborators are forwarded. */
 export class StructuredAgentSessionHost {
@@ -154,6 +155,8 @@ export class StructuredAgentSessionHost {
   private now = (): number => this.deps.now?.() ?? Date.now()
 
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
+  firstStartFellBackToAsk = (sessionId: string): boolean =>
+    firstStartFellBackToAsk(this.sessions.get(sessionId) ?? null)
   loadedSessionIds = this.sessions.loadedSessionIds
   startingSessionIds = (): string[] => [
     ...new Set([
