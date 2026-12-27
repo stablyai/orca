@@ -14,6 +14,14 @@ export type BotTurnBoundProject = (botId: string) => Promise<string | null | und
 
 export const NO_BOT_TURN_BOUND_PROJECT: BotTurnBoundProject = async () => undefined
 
+/** Held by an agent whose section is no longer known: it matches no section, and unlike null it
+ *  still gets a bot unbound since then told so. */
+export const UNKNOWN_BOUND_PROJECT = '?'
+
+/** What an agent holds once a compaction, a rewind or a withdrawn send made `held` uncertain. */
+export const uncertainBoundProject = (held: string | null): string | null =>
+  held === null ? null : UNKNOWN_BOUND_PROJECT
+
 /** The receipt key of a section a launch's prompt carried; a bot with none leaves no key. */
 export const boundProjectKey = (section: string | null): string | undefined =>
   section === null ? undefined : fingerprint(section)

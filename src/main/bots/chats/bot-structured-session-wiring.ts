@@ -206,7 +206,9 @@ export function botStructuredSessionWiring(
     botTurnChatApps(botById, deps.imessageBotId),
     async (botId) => {
       const bot = botById(botId)
-      return bot ? buildBotBoundProjectInstructions(bot, deps.store()) : undefined
+      const store = deps.store()
+      // A store that cannot list projects says nothing of the bot's binding.
+      return bot && store.getProjects ? buildBotBoundProjectInstructions(bot, store) : undefined
     }
   )
   // The host's bots at install move their saved values out now, not when each next launches.

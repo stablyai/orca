@@ -15,7 +15,7 @@ import {
   botTurnFingerprint as fingerprint
 } from '../soul-memory/bot-turn-memory-update'
 import { type BotTurnSkills, skillsAfterCompaction } from '../skills/bot-turn-linked-skills'
-import { boundProjectKey } from './bot-turn-bound-project'
+import { boundProjectKey, uncertainBoundProject } from './bot-turn-bound-project'
 import type { BotTurnCarried } from './bot-turn-carried'
 import type { BotTurnMemorySnapshot } from '../soul-memory/bot-turn-memory-receipt'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
@@ -172,7 +172,7 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     soul: null,
     memory: null,
     memoryText: null,
-    project: null,
+    project: uncertainBoundProject(entry.project),
     // An in-flight send can populate even a previously empty list after compaction.
     lists: unknownBotLists(),
     // Orca's rules are held apart from the files.

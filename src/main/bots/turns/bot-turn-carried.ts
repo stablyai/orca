@@ -2,6 +2,7 @@
 import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionUnrunContext } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotTurnNote } from '../items/bot-idle-items-note'
+import { UNKNOWN_BOUND_PROJECT } from './bot-turn-bound-project'
 import type { BotTurnGiven } from './bot-turn-given'
 import { botListKey, unrunBotLists } from './bot-turn-lists'
 
@@ -72,7 +73,7 @@ export function unrunBotTurn(
   const keys: AgentSessionBotContextKeys = {
     ...(lists ? { recentChats: botListKey(lists) } : {}),
     ...(soul ? { soul: UNKNOWN_KEY } : {}),
-    ...(project ? { project: UNKNOWN_KEY } : {}),
+    ...(project ? { project: UNKNOWN_BOUND_PROJECT } : {}),
     ...(sent?.memory ? { memory: UNKNOWN_KEY } : {}),
     ...(sent?.idleItems ? { idleItems: '[]' } : {})
   }
@@ -95,7 +96,7 @@ export function unrunBotTurn(
           }
         : {}),
       ...(newest('skills') ? { skills: null } : {}),
-      ...(project ? { project: null } : {}),
+      ...(project ? { project: UNKNOWN_BOUND_PROJECT } : {}),
       ...(sent?.firstRunRules
         ? { firstRunRulesGiven: carried.some((turn) => turn.firstRunRules) }
         : {}),
