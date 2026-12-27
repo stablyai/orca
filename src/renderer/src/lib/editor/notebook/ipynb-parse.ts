@@ -57,13 +57,33 @@ const CPP_KERNEL_LANGUAGE = /^c\+\+\d*$/
 // Why: the bash kernel reports `bash` and VS Code tags shell cells `shellscript`; Monaco's id is `shell`.
 const SHELL_KERNEL_LANGUAGES = new Set(['bash', 'sh', 'zsh', 'shellscript'])
 
-/** Applies terminal-style `\r` rewrites (progress bars), keeping a trailing `\r` for the next chunk. */
-export function collapseCarriageReturns(text: string): string {
-  if (!text.includes('\r')) {
-    return text
+// oxlint-disable-next-line no-control-regex -- matches the backspace byte spinners erase their last frame with.
+const BACKSPACED_LINE_PATTERN = /(?<![^\n])[^\n\x08]*\x08[^\n]*/g
+
+/** Like Jupyter, a backspace erases the character before it on its line (conda and pip spinners). */
+function eraseBackspacedCharacters(line: string): string {
+  const kept: string[] = []
+  for (const character of line) {
+    if (character !== '\b') {
+      kept.push(character)
+    } else if (kept.at(-1) !== '\r') {
+      // A carriage return already put the cursor at the line start, where a backspace does nothing.
+      kept.pop()
+    }
+  }
+  return kept.join('')
+}
+
+/** Applies terminal-style `\b` and `\r` rewrites (spinners, progress bars), keeping a trailing `\r` for the next chunk. */
+export function collapseStreamRewrites(text: string): string {
+  const erased = text.includes('\b')
+    ? text.replace(BACKSPACED_LINE_PATTERN, eraseBackspacedCharacters)
+    : text
+  if (!erased.includes('\r')) {
+    return erased
   }
   // Why: the lookbehinds keep both passes linear; `^` with `m` would also restart after every U+2028/U+2029.
-  return text.replace(/(?<!\r)\r+\n/g, '\n').replace(/(?<![^\n])[^\n]*\r(?=[^\r\n])/g, '')
+  return erased.replace(/(?<!\r)\r+\n/g, '\n').replace(/(?<![^\n])[^\n]*\r(?=[^\r\n])/g, '')
 }
 
 export function isVisibleIpynbCell(
@@ -161,7 +181,7 @@ export function parseIpynbOutput(rawOutput: unknown): IpynbOutput | null {
     return {
       kind: 'stream',
       name: typeof rawOutput.name === 'string' ? rawOutput.name : 'stdout',
-      text: collapseCarriageReturns(concatIpynbMultilineString(rawOutput.text))
+      text: collapseStreamRewrites(concatIpynbMultilineString(rawOutput.text))
     }
   }
 
