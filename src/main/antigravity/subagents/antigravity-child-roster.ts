@@ -80,7 +80,8 @@ export class AntigravityChildRoster {
       pendingForceStarted: false,
       lastNoticeAt: retired?.lastNoticeAt,
       tail: retired?.tail ?? emptyFileTail(),
-      stepCursor: retired?.stepCursor ?? 0
+      stepCursor: retired?.stepCursor ?? 0,
+      dependents: { openIds: new Set(), endlessSteps: new Set() }
     }
     this.children.set(id, created)
     return created
@@ -167,6 +168,7 @@ export class AntigravityChildRoster {
   }
 
   resetForWork(child: TrackedAntigravityChild): void {
+    child.dependents.openIds.clear()
     child.repliedToParent = false
     child.needsPostReplyDrain = false
     child.turnEnded = false

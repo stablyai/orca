@@ -2595,6 +2595,7 @@
         "permissionFullAccess": "Acceso total",
         "permissionAskDescription": "Pregunta antes de ediciones y comandos que tu configuración no permite",
         "permissionAskSharedDescription": "Pregunta antes de ediciones o comandos que aún no tiene permitidos",
+        "permissionAskMiniMaxDescription": "Edita archivos del proyecto sin preguntar; pregunta antes de otras ediciones y de comandos más arriesgados",
         "permissionAcceptEditsAntigravityDescription": "Aprueba ediciones de archivos; pregunta por lo demás",
         "permissionAcceptEditsDescription": "Aprueba ediciones y comandos de archivos; pregunta por lo demás",
         "permissionAutoDescription": "Revisa las solicitudes de aprobación por ti",
@@ -4492,8 +4493,13 @@
       "commandRefused": "Este comando no se ejecutó.",
       "commandRefusedTryAgain": "Este comando no se ejecutó. Vuelva a intentarlo.",
       "commandUnavailable": "Este comando no está disponible en los chats de {{agent}}, así que no se envió.",
+      "contextFull": "El contexto está lleno.",
+      "contextFullNotFreed": "El contexto está lleno y la compactación no pudo liberar suficiente espacio. Inicie un chat nuevo o acorte los archivos de instrucciones grandes, como CLAUDE.md.",
       "compactionFailed": "La compactación falló.",
       "compactionFailedQuoted": "La compactación falló: {{detail}}.",
+      "compactionTooFewMessages": "La compactación falló: hay muy pocos mensajes anteriores para compactar.",
+      "compactionNotEnoughFreed": "La compactación falló: no pudo liberar suficiente espacio.",
+      "compactionMediaTooLarge": "La compactación falló: las imágenes o los archivos adjuntos son demasiado grandes.",
       "compactionUnconfirmed": "No se confirmó que la compactación haya terminado.",
       "conversationOpenInTerminal": "{{agent}} ya está ejecutando esta conversación en otra terminal. Sal de {{agent}} allí o cierra esa terminal para continuar aquí.",
       "couldNotRestart": "{{agent}} no pudo reiniciarse.",
@@ -9379,6 +9385,9 @@
       "anyFallback": "En un evento",
       "lark": {
         "message": "En un mensaje de Feishu / Lark"
+      },
+      "telegram": {
+        "message": "En un mensaje de Telegram"
       }
     },
     "chatStartFailed": "No se pudo iniciar el chat",

@@ -341,6 +341,10 @@ export class PaneStarter {
     }
   }
 
+  wasReplaced(ptyId: string): boolean {
+    return this.replaced.has(ptyId)
+  }
+
   // A live terminal another workspace owns is never this pane's: it starts fresh instead.
   private isOwnLive(pane: RestoredPane, ptyId: string | null | undefined): ptyId is string {
     return (

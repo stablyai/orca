@@ -12,7 +12,10 @@ import type { RestoredPanesDeps } from './restored-panes-contract'
 
 /** Starts restored panes' terminals in place from main's layout, resuming the agents recorded there. */
 export class RestoredPaneTerminals {
-  constructor(private readonly deps: RestoredPanesDeps) {}
+  constructor(
+    private readonly deps: RestoredPanesDeps,
+    private readonly wasReplaced: (ptyId: string) => boolean
+  ) {}
 
   start(
     pane: RestoredPane,
@@ -41,6 +44,7 @@ export class RestoredPaneTerminals {
       {
         ...trigger,
         sessionId: plan.sessionId,
+        wasReplaced: this.wasReplaced,
         // Main's frames draw its pane; a reveal could reach the window after the user closed the tab.
         presentation: 'background' as const
       }
