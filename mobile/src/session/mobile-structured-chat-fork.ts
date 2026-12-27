@@ -112,18 +112,19 @@ export function mobileChatForkTabPlacement(
 }
 
 /** Creates the fork through the phone's ordinary chat create and selects it; the source is untouched.
- *  Resolves once the outcome is known, so the caller's action stays disabled until then. */
+ *  Resolves once the outcome is known, so the caller's action stays disabled until then: the fork's
+ *  session ID, or null when none is known to have opened. */
 export async function forkMobileStructuredChat(
   scope: MobileStructuredChatForkScope,
   agent: TuiAgent,
   forkFrom: StructuredAgentSessionForkSource
-): Promise<void> {
+): Promise<string | null> {
   const agentName = TUI_AGENT_DISPLAY_NAMES[agent]
   const { client } = scope.connection
   const tabPlacement = mobileChatForkTabPlacement(scope, forkFrom.sessionId)
   if (!client || scope.creation.creatingTerminalRef.current) {
     reportLaunchError(scope, mobileChatForkCopy.busy(agentName))
-    return
+    return null
   }
   const lock = `mobile-fork:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
   scope.creation.creatingTerminalRef.current = lock
@@ -147,13 +148,17 @@ export async function forkMobileStructuredChat(
         }
       )
       void scope.tabReconciliation.fetchSessionTabs()
-    } else if (result.kind === 'unknown') {
+      return result.sessionId
+    }
+    if (result.kind === 'unknown') {
       reportLaunchError(scope, mobileChatForkCopy.unconfirmed(agentName))
     } else {
       reportLaunchError(scope, mobileChatForkCopy.failed(agentName, result.message))
     }
+    return null
   } catch {
     reportLaunchError(scope, mobileChatForkCopy.unconfirmed(agentName))
+    return null
   } finally {
     scope.selection.pendingSelectionRef.current = withoutUnansweredLaunch(
       scope.selection.pendingSelectionRef.current,
