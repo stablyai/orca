@@ -23,6 +23,11 @@ export function openAiCompatibleTranscriptionUrl(baseUrl: string): string {
   }
   const path = pathname.slice(0, end)
   url.pathname = path.endsWith(TRANSCRIPTION_PATH) ? path : `${path}${TRANSCRIPTION_PATH}`
+  // fetch sends neither a fragment nor an empty query marker; normalize both so the same endpoint compares equal.
+  url.hash = ''
+  if (!url.search) {
+    url.search = ''
+  }
   return url.toString()
 }
 
