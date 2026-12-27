@@ -1,12 +1,37 @@
 [
-    {
-        "name": "serve-note-fix",
-        "sha": "8c6c3fa1fc3231ba356c1a51e754c7364a98decd",
-        "plain": true
-    },
-    {
-        "name": "serve-mark-old",
-        "sha": "8cbc3dd36596cd33ea25f8952058b8beb7919422",
-        "plain": true
-    }
+  {
+    "name": "mm-guard",
+    "sha": "91d80899d247b0674e8cb327a2b493dc0f4d3fec",
+    "plain": true
+  },
+  {
+    "name": "mm-guard-main",
+    "sha": "a5433bbcb8aad2a6eb0a56ccc5b27ab3d12215e5",
+    "plain": true
+  },
+  {
+    "name": "mm-mixed",
+    "sha": "91d80899d247b0674e8cb327a2b493dc0f4d3fec",
+    "plain": true
+  },
+  {
+    "name": "mm-off",
+    "sha": "91d80899d247b0674e8cb327a2b493dc0f4d3fec",
+    "plain": true
+  },
+  {
+    "name": "mm-bothplain",
+    "sha": "91d80899d247b0674e8cb327a2b493dc0f4d3fec",
+    "plain": true
+  },
+  {
+    "name": "mm-bothfail",
+    "sha": "91d80899d247b0674e8cb327a2b493dc0f4d3fec",
+    "plain": true
+  },
+  {
+    "name": "mm-rootmixed",
+    "sha": "91d80899d247b0674e8cb327a2b493dc0f4d3fec",
+    "plain": true
+  }
 ]
