@@ -717,7 +717,9 @@
       "harnessSwitched": "Von {{from}} zu {{to}} gewechselt",
       "changedFromCli": "Über die Befehlszeile geändert · {{when}}",
       "changedInChat": "In diesem Chat geändert · {{when}}",
-      "changedAt": "Geändert · {{when}}"
+      "changedAt": "Geändert · {{when}}",
+      "botOfflineSkillsInWsl": "Skills wurden nicht aus Offline-WSL-Projekten geladen: {{projects}}. Kopiere zum Verwenden ihre Skill-Ordner auf dem Computer in die eigenen Skills von {{bot}} in dessen Einstellungen.",
+      "botOfflineSkillsOnDrive": "Skills wurden nicht aus Offline-Projekten auf einem Windows-Laufwerk geladen: {{projects}}. Sieh dir jedes Projekt in der Seitenleiste auf dem Computer an, um zu erfahren, wie du es öffnest, und starte dann einen neuen Chat."
     },
     "ciResultLine": {
       "failingLead": "CI fehlgeschlagen bei",
@@ -10550,6 +10552,9 @@
     "antigravityMultipleSignInRequests": "Antigravity hat mehr als eine Google-Anmeldeanforderung gestartet.",
     "orcaAccountOrgPolicyInvalid": "Dieses Gerät hat eine ungültige Organisationsrichtlinie ({{error}}). Wende dich an deinen IT-Administrator.",
     "orcaAccountOrgNotApproved": "Dieses Gerät wird von deiner Organisation verwaltet. Melde dich mit einem Konto an, das zu einer genehmigten Organisation gehört.",
+    "claudeLoginAlreadyUsed": "Du hast dich als {{login}} angemeldet, aber diese Anmeldung wird bereits von einem anderen Claude-Konto verwendet. Melde dich erneut als {{account}} an.",
+    "claudeLoginMismatch": "Du hast dich als {{login}} angemeldet, nicht als {{account}}. Melde dich erneut als {{account}} an oder füge dieses Konto als neues Konto hinzu.",
+    "claudeAccountAlreadyAdded": "Dieses Claude-Konto ist bereits hinzugefügt.",
     "gitAmInProgress": "Schließe das laufende git am ab oder brich es ab, bevor du committest.",
     "noMergeInProgress": "Derzeit läuft kein Merge.",
     "googleSignInNetwork": "Orca konnte Google von diesem Computer aus nicht erreichen. Prüfe dein VPN, deinen Proxy oder die HTTPS-Inspektion und versuche es erneut.",
