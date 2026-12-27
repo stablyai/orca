@@ -1,5 +1,5 @@
-// An item's status glyph: Planned a dashed ring, In progress a still yellow ring with its right half
-// filled (still, so a list of open items does not spin; the worker chip keeps the spinner), Waiting a
+// An item's status glyph: Planned a dashed ring, In progress a yellow ring with its right half
+// filled (the individual bot's list spins it for confirmed active runs), Waiting a
 // grey ring with its lower half filled, Needs you an orange dot (grey once stale), Done a check,
 // Canceled a slashed circle.
 import { CircleCheck, CircleSlash } from 'lucide-react'

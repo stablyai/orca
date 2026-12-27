@@ -65,8 +65,7 @@ function Row({ item, at = now }: { item: BotItem; at?: number }): React.JSX.Elem
   )
 }
 
-// Status glyphs at one weight: In progress with a running and a finished worker (both still), then the
-// other statuses.
+// Only the first In progress row spins. The second worker has finished.
 export const statusGlyphs = defineFixture({
   width: 340,
   render: () => (

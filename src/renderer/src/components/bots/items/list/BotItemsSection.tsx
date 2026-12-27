@@ -17,9 +17,8 @@ import { BotItemsList } from './BotItemsList'
 import { BotItemsLoading } from './BotItemsLoading'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
 import type { BotItemsSearchResult } from '../../../../../../shared/bots/items/bot-items-search'
-import type { BotItemsShownList } from './use-bot-items-shown-list'
+import type { BotItemsShownList, BotItemsShownReadState } from './use-bot-items-shown-list'
 import type { BotNeedsYouAsks } from '../../needs-you/BotNeedsYouSection'
-import type { BotHostReadState } from '../../hosts/use-bot-host-read'
 
 const NO_GROUPS: BotItemGroups = {
   needs_you: [],
@@ -60,7 +59,7 @@ export function BotItemsSection({
   focusUid: string | null
   onOpen: (item: BotItem) => void
   /** The bot's own item read. */
-  botRead: { state: BotHostReadState; retry: () => void }
+  botRead: BotItemsShownReadState
   /** Orca's asks; they lead Needs you whatever the item read says. */
   asks: BotNeedsYouAsks
   offline: boolean
@@ -185,6 +184,7 @@ export function BotItemsSection({
         onOpen={openItem}
         asks={activeAsks}
         offline={offline}
+        activityUnavailable={!botRead.landed || botRead.refreshFailed}
         focusFallback={focusFallback}
         scroller={scroller}
         personMark={personMark}
