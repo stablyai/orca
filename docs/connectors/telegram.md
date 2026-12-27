@@ -32,7 +32,7 @@ By default, only the Telegram account that created the bot can ask it questions,
 
 When a new group conversation starts, recent messages from people who aren't on **Who can ask** are shown to the agent as labeled context, never as instructions. The same applies to their messages in active forum topics (not ongoing reply chains in ordinary groups), where the agent also sees what people who can ask say to each other. People who aren't on the list can't ask it or steer its work. A `telegram.message` automation is separate: anyone in the group can start it, unless the rule names people. When someone who can ask replies to a message, the agent is shown that message, or the part they quoted, as context too, labeled when its author isn't on **Who can ask**.
 
-Another bot can ask too, in a group only: it must be on **Who can ask** and write `@<bot_username>` in its message; a reply alone doesn't count. It appears in the list once it has written in a shared group. After 6 requests from bots in a row, a person has to write in that conversation before it goes on. Telegram delivers other bots' messages only when **Bot to Bot Communication Mode** is on for your bot: open `@BotFather`'s Mini App, choose the bot, then **Bot Settings**.
+Another bot can ask too, in a group only: it must be on **Who can ask** and write `@<bot_username>` in its message; a reply alone doesn't count. It appears in the list once it has written in a shared group. After 6 requests from bots in a row, a person has to ask in that conversation before it goes on. Telegram delivers other bots' messages only when **Bot to Bot Communication Mode** is on for your bot: open `@BotFather`'s Mini App, choose the bot, then **Bot Settings**.
 
 ## Posting from the CLI
 
