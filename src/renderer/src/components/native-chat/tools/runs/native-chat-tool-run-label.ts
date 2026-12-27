@@ -9,10 +9,10 @@ import type {
   NativeChatBlock,
   NativeChatToolCallBlock
 } from '../../../../../../shared/native-chat/native-chat-types'
-import { nativeChatToolLineLabel } from '../../../../../../shared/native-chat/tools/native-chat-tool-line-label'
-import { describeLatestToolCall } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
-import type { NativeChatToolRunHeader } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-header'
-import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
+import { nativeChatToolLineLabel } from '#shared/native-chat/tools/native-chat-tool-line-label'
+import { describeLatestToolCall } from '#shared/native-chat/tools/native-chat-tool-activity'
+import type { NativeChatToolRunHeader } from '#shared/native-chat/tools/native-chat-tool-run-header'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { Translate } from '@/i18n/use-translate'
 import { nativeChatToolRowVerb } from '../lines/native-chat-tool-line-label'
 

@@ -2,8 +2,8 @@ import { createContext, useContext, useLayoutEffect, useState, type ReactNode } 
 import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
 import { useTranslate } from '@/i18n/use-translate'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
-import type { NativeChatToolCallBlock } from '../../../../../../shared/native-chat/native-chat-types'
-import { formatNativeChatDuration } from '../../../../../../shared/native-chat/transcript/turns/native-chat-duration'
+import type { NativeChatToolCallBlock } from '#shared/native-chat/native-chat-types'
+import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-duration'
 import { useNativeChatElapsedSeconds } from './use-native-chat-elapsed-seconds'
 
 /** A bright copy of a live label's words, seen only in a band sweeping over the muted ones. The label

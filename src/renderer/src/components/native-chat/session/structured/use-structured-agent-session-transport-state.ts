@@ -8,7 +8,7 @@ import { structuredAgentSessionQueueSendsNext } from '../../../../../../shared/a
 import { isStructuredAgentSessionMainAgentWorking } from '../../../../../../shared/agent-session/view/structured-agent-session-main-agent-working'
 import type { StructuredAgentSessionState } from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { StructuredAgentSubagentRoster } from '../../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
-import { codexActivityStands } from '../../../../../../shared/native-chat/tools/native-chat-live-step'
+import { codexActivityStands } from '#shared/native-chat/tools/native-chat-live-step'
 import { selectStructuredAgentTurnActivity } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-activity'
 import {
   offersQueuedCommandStop,

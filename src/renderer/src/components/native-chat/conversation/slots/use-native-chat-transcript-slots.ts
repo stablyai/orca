@@ -7,7 +7,7 @@ import { useContext, useDeferredValue, useMemo, useState } from 'react'
 import type { AgentSessionTurnRetryActivity } from '../../../../../../shared/agent-session/agent-session-wire'
 import { nativeChatLiveLine } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
 import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-live-turn-membership'
-import { nativeChatLiveLineYields } from '../../../../../../shared/native-chat/tools/native-chat-live-step'
+import { nativeChatLiveLineYields } from '#shared/native-chat/tools/native-chat-live-step'
 import {
   NO_LIVE_TURN_ROWS,
   useNativeChatLiveStep,

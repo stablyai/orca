@@ -10,9 +10,9 @@ import { useMemo, useState } from 'react'
 import {
   nativeChatLiveTail,
   type NativeChatLiveTail
-} from '../../../../../../shared/native-chat/tools/native-chat-live-step'
-import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-live-turn-membership'
-import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+} from '#shared/native-chat/tools/native-chat-live-step'
+import { isNativeChatRowInLiveWorkingTurn } from '#shared/native-chat/transcript/turns/native-chat-live-turn-membership'
+import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import type { NativeChatLiveStep } from '../turns/NativeChatLiveClock'
 import {

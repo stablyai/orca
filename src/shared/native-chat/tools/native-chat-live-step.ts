@@ -9,6 +9,7 @@ import type {
 import { CODEX_ASYNC_QUESTION_TOOL } from '../input/questions/codex-async-question-input'
 import { isNativeChatThought } from '../transcript/row-content/native-chat-narration'
 import { deriveNativeChatRowContent } from '../transcript/row-content/native-chat-row-content'
+import { drawsOnlyQuietMarker } from '../transcript/turns/native-chat-quiet-turns'
 import { NATIVE_CHAT_STREAMING_ID } from '../transcript/streaming/native-chat-streaming'
 import type { AgentSessionTurnActivity } from '../../agent-session/agent-session-wire'
 import {
@@ -82,7 +83,8 @@ export function nativeChatLiveTail(
     const last = tools.at(-1)
     const endsOnText =
       hasText && (!last || row.blocks.findLast(({ type }) => type !== 'image-ref')?.type === 'text')
-    if (newest && endsOnText && replyMayGrow(row)) {
+    // A silent turn's marker is its end, so Thinking does not come back under it.
+    if (newest && endsOnText && (replyMayGrow(row) || drawsOnlyQuietMarker(row))) {
       return { kind: 'reply' }
     }
     if (note && !endsOnText) {
