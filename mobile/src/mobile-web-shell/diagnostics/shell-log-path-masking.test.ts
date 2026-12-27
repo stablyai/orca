@@ -18,4 +18,21 @@ describe('shell log path masking', () => {
       'Cannot read properties of undefined'
     )
   })
+
+  it('keeps a spaced folder name that has several words and consecutive spaces masked', () => {
+    expect(maskUserText('open /Users/me/My Project Files/secret.md failed')).toBe(
+      'open [path] failed'
+    )
+    expect(maskUserText('at /Users/Jane Q R/My Proj/a.js and more')).toBe('at [path] and more')
+    expect(maskUserText('read C:\\Users\\John Doe Smith\\secret.txt now')).toBe(
+      'read [path] now'
+    )
+    expect(maskUserText('open /Users/me/My  Project/secret.md failed')).toBe(
+      'open [path] failed'
+    )
+    // A second absolute path after the masked one is still its own masked path.
+    expect(maskUserText('at /Users/Jane Q failed /tmp/x and more')).toBe(
+      'at [path] Q failed [path] and more'
+    )
+  })
 })
