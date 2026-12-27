@@ -106,8 +106,10 @@ export function applyProjectRecordUpdates(
     touchedPortableConfig = true
   }
   if ('tags' in updates) {
+    // Why: tags keep their own timestamp, so a tags-only edit must not make this row's older config look newer.
+    const previousTagsAt = project.tagsUpdatedAt ?? project.configUpdatedAt ?? 0
     project.tags = normalizeProjectTags(updates.tags)
-    touchedPortableConfig = true
+    project.tagsUpdatedAt = Math.max(now, previousTagsAt + 1)
   } else if (
     touchedPortableConfig &&
     project.tags !== undefined &&
@@ -130,9 +132,6 @@ export function applyProjectRecordUpdates(
   }
   if (touchedPortableConfig) {
     project.configUpdatedAt = Math.max(now, (project.configUpdatedAt ?? 0) + 1)
-  }
-  if ('tags' in updates) {
-    project.tagsUpdatedAt = project.configUpdatedAt ?? now
   }
   project.updatedAt = now
 }

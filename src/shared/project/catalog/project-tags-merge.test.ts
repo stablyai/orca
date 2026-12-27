@@ -70,6 +70,30 @@ describe('project tag provenance on write', () => {
     expect(project.tagsUpdatedAt).toBe(40)
   })
 
+  it('leaves config provenance alone on a tags-only edit', () => {
+    const stale = host({ shortCode: 'OLD', tags: ['research'], configUpdatedAt: 10 })
+    const newer = host({ shortCode: 'NEW', configUpdatedAt: 20 })
+    applyProjectRecordUpdates(stale, { tags: ['later'] }, () => {}, 30)
+    expect(stale.configUpdatedAt).toBe(10)
+    expect(stale.tagsUpdatedAt).toBe(30)
+
+    for (const hosts of [
+      [stale, newer],
+      [newer, stale]
+    ]) {
+      const merged = mergeInOrder(hosts)
+      expect(merged.shortCode).toBe('NEW')
+      expect(merged.tags).toEqual(['later'])
+    }
+  })
+
+  it('advances both timestamps when tags and config change together', () => {
+    const project = host({ tags: ['research'], tagsUpdatedAt: 50, configUpdatedAt: 10 })
+    applyProjectRecordUpdates(project, { tags: [], shortCode: 'abc' }, () => {}, 30)
+    expect(project.configUpdatedAt).toBe(30)
+    expect(project.tagsUpdatedAt).toBe(51)
+  })
+
   it('drops tags containing control characters on persistence', () => {
     const project = host({})
     applyProjectRecordUpdates(project, { tags: ['student\tsupervision', 'research'] }, () => {}, 5)
