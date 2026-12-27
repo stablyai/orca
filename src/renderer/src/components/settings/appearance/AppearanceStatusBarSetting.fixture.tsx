@@ -6,7 +6,10 @@ import type {
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { DEFAULT_STATUS_BAR_ITEMS } from '#shared/status-bar/status-bar-defaults'
 import type { StatusBarItem } from '#shared/ui-chrome/ui-chrome-types'
-import { LOCAL_NATIVE_HOST_SCOPE_KEY } from '@/runtime/hosts/preflight/local-preflight-context-key'
+import {
+  LOCAL_NATIVE_HOST_SCOPE_KEY,
+  localAgentInventoryContextKey
+} from '@/runtime/hosts/preflight/local-preflight-context-key'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { useAppStore } from '../../../store/index'
 import type { AppState } from '../../../store/types'
@@ -19,6 +22,7 @@ import {
 } from './AppearanceStatusBarToggles'
 
 const NOW = Date.now()
+const ALL_AGENTS_KEY = localAgentInventoryContextKey(undefined, true)
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
 const CHROME: StatusBarItem[] = ['ssh', 'resource-usage', 'ports', 'git-blame']
@@ -71,7 +75,7 @@ const shot = ({ detectedAgentIds, ...store }: Partial<AppState>, width = 560) =>
     store: {
       detectedAgentIds,
       localDetectedAgentIdsByContext: detectedAgentIds
-        ? { [LOCAL_NATIVE_HOST_SCOPE_KEY]: detectedAgentIds }
+        ? { [LOCAL_NATIVE_HOST_SCOPE_KEY]: detectedAgentIds, [ALL_AGENTS_KEY]: detectedAgentIds }
         : {},
       // Changing the disabled agents drops the seeded list, as in the app; answer the re-check.
       ensureDetectedAgents: async () => {
@@ -80,7 +84,10 @@ const shot = ({ detectedAgentIds, ...store }: Partial<AppState>, width = 560) =>
         }
         useAppStore.setState({
           detectedAgentIds,
-          localDetectedAgentIdsByContext: { [LOCAL_NATIVE_HOST_SCOPE_KEY]: detectedAgentIds },
+          localDetectedAgentIdsByContext: {
+            [LOCAL_NATIVE_HOST_SCOPE_KEY]: detectedAgentIds,
+            [ALL_AGENTS_KEY]: detectedAgentIds
+          },
           isDetectingAgents: false,
           isDetectingLocalAgentsByContext: {}
         })
@@ -121,7 +128,7 @@ export const onlyAiderInstalled = shot({
 export const detecting = shot({
   detectedAgentIds: null,
   isDetectingAgents: true,
-  isDetectingLocalAgentsByContext: { [LOCAL_NATIVE_HOST_SCOPE_KEY]: true },
+  isDetectingLocalAgentsByContext: { [LOCAL_NATIVE_HOST_SCOPE_KEY]: true, [ALL_AGENTS_KEY]: true },
   statusBarItems: ['claude', 'codex', ...CHROME],
   rateLimits: createEmptyRateLimitState()
 })
