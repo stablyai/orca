@@ -2,7 +2,7 @@ import {
   MAX_GITFILE_BYTES,
   parseGitdirMarkerPayload
 } from '#shared/git/metadata/gitdir-marker-payload'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import type {
   CheckoutMarkerState,
   RemoveLocalWorktreeMarkerOptions

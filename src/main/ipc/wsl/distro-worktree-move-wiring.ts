@@ -2,7 +2,7 @@
 import { mkdtemp, rm, stat, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { checkWorktreeFolder } from '../../git/worktrees/removal/worktree-git-file-link'
 import type { Store } from '../../persistence/loading-store/store'
