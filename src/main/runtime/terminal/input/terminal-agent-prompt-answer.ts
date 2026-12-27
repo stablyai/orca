@@ -11,8 +11,15 @@ import type { AgentPromptExpectedBinding } from './agent-prompt-write-options'
 
 export type TerminalAgentPromptAnswerRuntime = Pick<
   OrcaRuntimeService,
-  'getTerminalHandleForPaneKey' | 'getTerminalPromptRequestBinding' | 'sendTerminal'
->
+  'getTerminalHandleForPaneKey'
+> & {
+  parts: {
+    input: Pick<
+      OrcaRuntimeService['parts']['input'],
+      'getTerminalPromptRequestBinding' | 'sendTerminal'
+    >
+  }
+}
 
 export type PanePromptTarget = {
   paneKey: string
@@ -93,7 +100,7 @@ export class TerminalAgentPromptAnswers {
     if (keys === undefined) {
       return { outcome: 'refused', reason: 'option_not_offered' }
     }
-    const written = await writeFencedAgentKeys(runtime, asked.handle, keys, {
+    const written = await writeFencedAgentKeys(runtime.parts.input, asked.handle, keys, {
       signal: answer.signal,
       beforeWrite: answer.beforeWrite,
       fence: (ptyId) => {
@@ -136,7 +143,8 @@ export class TerminalAgentPromptAnswers {
     }
     let binding: AgentPromptExpectedBinding
     try {
-      const { ptyId, processIncarnation } = runtime.getTerminalPromptRequestBinding(handle)
+      const { ptyId, processIncarnation } =
+        runtime.parts.input.getTerminalPromptRequestBinding(handle)
       binding = { ptyId, processIncarnation }
     } catch {
       return null
