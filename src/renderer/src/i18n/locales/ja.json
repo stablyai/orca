@@ -22548,6 +22548,7 @@
         "uploadTooLarge": "{{name}} は大きすぎます（上限 {{limit}}）",
         "uploadMissing": "{{name}} が見つかりません",
         "uploadUnreadable": "{{name}} を読み取れません",
+        "uploadWslOffline": "{{name}} を添付できません: Orca は {{distro}} 内のこのプロジェクトを Windows から開かなくなりました。先にファイルを Windows のフォルダーにコピーしてください。",
         "uploadOldHost": "{{host}} はファイルを受信できません。そのホストの Orca を更新してください。",
         "uploadMoreNotAttached": "ほかに {{count}} 件のファイルを添付できませんでした",
         "botCount_one": "{{count}} 個のボット",
@@ -23209,6 +23210,7 @@
         "unresolved": "このワークスペースで {{value0}} を解決できませんでした",
         "folderUnavailable": "このコンピュータではフォルダー {{value0}} を開けません",
         "orcaBrowserFailed": "Orca ブラウザで {{value0}} を開けませんでした",
+        "movedProjectFile": "{{file}} はここでは開けません: {{project}} は {{distro}} に移動されました。移動先のプロジェクトからファイルを開いてください。",
         "movedProjectUnavailable": "{{project}} は {{distro}} に移動されましたが、Orca はそこで見つけられません。"
       },
       "contextUsage": {
