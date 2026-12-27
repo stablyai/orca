@@ -133,8 +133,13 @@ async function connectOrRejectGssapiOnlyHost(
   gssapiError: unknown
 ): Promise<boolean> {
   let listedConfig = config
-  // A locked key fails before ssh2 dials, so ask a host the Kerberos probe got no answer from for its methods.
-  if (isPassphraseError(firstError) && gssapiError instanceof Error && !isAuthError(gssapiError)) {
+  // A locked key fails before ssh2 dials, so ask for the methods if neither the probe nor an earlier password shows them.
+  if (
+    isPassphraseError(firstError) &&
+    gssapiError instanceof Error &&
+    !isAuthError(gssapiError) &&
+    !host.cachedPassword()
+  ) {
     listedConfig = buildKeylessConfig(host, resolved)
     listedConfig.tryKeyboard = false
     // Any other failure leaves the answer open, so the usual sign-in goes on.
