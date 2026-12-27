@@ -219,6 +219,10 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
         ['components.settings.nativeChat.promptSuggestionsSearchNext', 'next prompt'],
         ['components.settings.nativeChat.promptSuggestionsSearchGhost', 'ghost text'],
         [
+          'components.settings.nativeChat.promptSuggestionKeepTitle',
+          'Remove unused suggestions after'
+        ],
+        [
           'components.settings.nativeChat.promptSuggestionsSearchAgents',
           'ACP Antigravity OpenCode Grok'
         ]

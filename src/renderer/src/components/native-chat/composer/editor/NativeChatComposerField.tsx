@@ -17,10 +17,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 import { imeComposedSegment } from '@/lib/text-input/ime/ime-composed-segment'
-import {
-  acceptNativeChatPromptSuggestion,
-  insertNativeChatPromptSuggestion
-} from './native-chat-prompt-suggestion-accept'
+import { useNativeChatPromptSuggestionAccept } from './native-chat-prompt-suggestion-accept'
+import { NativeChatKeptSuggestions } from '../suggestions/NativeChatKeptSuggestions'
 import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
 import { noteComposerKey } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
@@ -140,26 +138,17 @@ export function NativeChatComposerField({
     !goalMode?.active &&
     placeholderHint == null &&
     suggestion == null
+  const suggestionAccept = useNativeChatPromptSuggestionAccept(
+    draftScopeKey,
+    placeholderSuggestion,
+    textareaRef,
+    imeEnterGesture.isComposing
+  )
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     noteComposerKey(event)
-    if (
-      !imeEnterGesture.ownsKeyDown(event) &&
-      !acceptNativeChatPromptSuggestion(
-        event,
-        placeholderSuggestion,
-        textareaRef.current,
-        imeEnterGesture.isComposing
-      )
-    ) {
+    if (!imeEnterGesture.ownsKeyDown(event) && !suggestionAccept.key(event)) {
       onKeyDown(event)
     }
-  })
-  const acceptSuggestion = useLatestHandler(() => {
-    insertNativeChatPromptSuggestion(
-      placeholderSuggestion,
-      textareaRef.current,
-      imeEnterGesture.isComposing
-    )
   })
   const editorBlur = useLatestHandler(() => {
     const compositionWasActive = imeEnterGesture.isComposing()
@@ -282,6 +271,12 @@ export function NativeChatComposerField({
               <p className="px-1.5 pt-1 text-xs text-chat-foreground-faint">{placeholderHint}</p>
             ) : null}
             <NativeChatReplyStrip scopeKey={draftScopeKey} agent={agent} onDone={focusComposer} />
+            <NativeChatKeptSuggestions
+              scopeKey={docked && !goalMode?.active ? draftScopeKey : null}
+              shownInBox={placeholderSuggestion}
+              inputRef={textareaRef}
+              isComposing={imeEnterGesture.isComposing}
+            />
             {imageAttachments.length > 0 ? (
               <div
                 data-native-chat-composer-attachments=""
@@ -375,7 +370,7 @@ export function NativeChatComposerField({
               {placeholderSuggestion ? (
                 <NativeChatPromptSuggestionBadge
                   suggestion={placeholderSuggestion}
-                  onAccept={acceptSuggestion}
+                  onAccept={suggestionAccept.press}
                 />
               ) : null}
             </div>
