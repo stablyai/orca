@@ -62,12 +62,15 @@ function stillTaken(taken: TakenRows, { sortedHosts, worktreeInfo }: MobileHomeD
     if (paired && !info?.rows) {
       continue
     }
-    const seen = new Map<string, number>()
-    for (const row of paired && info ? listedWorkspaces(info) : []) {
-      const list = info?.wslWorkspaces?.find(({ hostId }) => hostId === row.hostId) ?? info
-      seen.set(getWorktreeRowIdentity(row), list?.deletesSeen ?? 0)
-    }
-    const kept = [...hidden].filter(([row, until]) => (seen.get(row) ?? until) < until)
+    const listed = paired && info ? listedWorkspaces(info) : []
+    const listedOn = new Map(listed.map((row) => [getWorktreeRowIdentity(row), row.hostId]))
+    const wslSeen = new Map<string | undefined, number>(
+      info?.wslWorkspaces?.map((list) => [list.hostId, list.deletesSeen ?? 0])
+    )
+    const kept = [...hidden].filter(
+      ([row, until]) =>
+        listedOn.has(row) && (wslSeen.get(listedOn.get(row)) ?? info?.deletesSeen ?? 0) < until
+    )
     if (kept.length < hidden.size) {
       left = withHidden(left, hostId, kept)
     }
