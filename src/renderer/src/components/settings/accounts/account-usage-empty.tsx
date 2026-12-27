@@ -17,17 +17,24 @@ export function knownLimitsProvider(
 }
 
 /** A limit without a reading keeps its label and place, so rows line up and nothing reads as 0%. */
-export function EmptyAccountLimit({ label }: { label: string }): React.JSX.Element {
+export function EmptyAccountLimit({
+  label,
+  reading = false
+}: {
+  label: string
+  reading?: boolean
+}): React.JSX.Element {
   return (
     <span className="col-span-3 grid min-w-0 grid-cols-subgrid items-center text-left text-muted-foreground">
       <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
       <span aria-hidden="true" className="block h-1 w-full rounded-full bg-foreground/10" />
-      <span className="text-right">—</span>
+      <span className="text-right">{reading ? '…' : '—'}</span>
     </span>
   )
 }
 
-/** The limits of an account Orca has no reading for; `reason` says why on hover. */
+/** The limits of an account Orca has no reading for: "…" while it reads, "—" when there is none.
+ *  `reason` says why on hover; the account's details say it to keyboard and touch. */
 export function EmptyAccountUsage({
   provider,
   reason,
@@ -49,7 +56,7 @@ export function EmptyAccountUsage({
       className={cn(ACCOUNT_USAGE_GRID_CLASS, loading && 'motion-safe:animate-pulse')}
     >
       {labels.map((label) => (
-        <EmptyAccountLimit key={label} label={label} />
+        <EmptyAccountLimit key={label} label={label} reading={loading} />
       ))}
       <span className="sr-only">{reason}</span>
     </span>

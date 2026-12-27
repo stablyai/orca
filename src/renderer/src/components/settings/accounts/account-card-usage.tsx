@@ -127,12 +127,42 @@ function useUsageDisplay(): ReturnType<typeof normalizeUsagePercentageDisplay> {
   return normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
 }
 
+/** Whether Orca is reading a local Claude account it has no numbers for yet. */
+function useAccountReadInFlight(
+  unreadAccountId: string | undefined,
+  reading: ProviderRateLimits | null
+): boolean {
+  return useAppStoreKey('rateLimits', (rateLimits) =>
+    unreadAccountId === undefined || (reading && !isClaudeAccountNotChecked(reading))
+      ? false
+      : rateLimits.inactiveClaudeAccounts.some(
+          (account) => account.accountId === unreadAccountId && account.isFetching
+        )
+  )
+}
+
 export function AccountUsageDetails({
-  limits
+  limits,
+  unreadAccountId
 }: {
   limits: ProviderRateLimits | null
+  /** As on the row, so its details name why it shows no numbers. */
+  unreadAccountId?: string
 }): React.JSX.Element {
+  const t = useTranslate()
   const display = useUsageDisplay()
+  const readInFlight = useAccountReadInFlight(unreadAccountId, limits)
+  if (!limits || readInFlight) {
+    return (
+      <p role="status">
+        {readInFlight
+          ? t('accounts.usageRead.reading', 'Reading usage…')
+          : unreadAccountId === undefined
+            ? t('auto.components.status.bar.UsageRosterPanel.noUsageData', 'No usage data')
+            : t('accounts.usageRead.failed', "Orca couldn't read this account's usage")}
+      </p>
+    )
+  }
   return (
     <ProviderPanel
       p={limits}
@@ -330,13 +360,7 @@ export function AccountCardUsage({
   t?: Translate
 }): React.JSX.Element | null {
   const [now, setNow] = useState(() => Date.now())
-  const accountReadInFlight = useAppStoreKey('rateLimits', (rateLimits) =>
-    unreadAccountId === undefined || (reading && !isClaudeAccountNotChecked(reading))
-      ? false
-      : rateLimits.inactiveClaudeAccounts.some(
-          (account) => account.accountId === unreadAccountId && account.isFetching
-        )
-  )
+  const accountReadInFlight = useAccountReadInFlight(unreadAccountId, reading)
   const canRedeemReset = reset?.canRedeem === true
   const resetNow = useResetExpiryClock(canRedeemReset && reading ? usageResetTimes(reading) : [])
   const offersReset = reading !== null && canOfferReset(reading, { canRedeemReset, now: resetNow })
