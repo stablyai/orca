@@ -45,7 +45,13 @@ export function createOpenUnstagedDiff(
           )
         }
         const id = qualifyEditorContentId(
-          buildDiffEditorFileId(worktreeId, diffSource, relativePath, runtimeEnvironmentId),
+          buildDiffEditorFileId(
+            worktreeId,
+            diffSource,
+            relativePath,
+            runtimeEnvironmentId,
+            options?.stagedInSubmodule
+          ),
           undefined,
           contentOwner.operationProvenance?.generation.route.executionHostId ?? undefined
         )
@@ -63,6 +69,7 @@ export function createOpenUnstagedDiff(
             mode: 'diff' as const,
             diffSource,
             branchOldPath,
+            stagedInSubmodule: options?.stagedInSubmodule,
             conflict: undefined,
             skippedConflicts: undefined,
             conflictReview: undefined,
@@ -84,6 +91,7 @@ export function createOpenUnstagedDiff(
           mode: 'diff',
           diffSource,
           branchOldPath,
+          stagedInSubmodule: options?.stagedInSubmodule,
           conflict: undefined,
           skippedConflicts: undefined,
           conflictReview: undefined,

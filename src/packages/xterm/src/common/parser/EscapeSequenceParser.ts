@@ -690,7 +690,9 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
     // process input string
     for (let i = start; i < length; ++i) {
       code = data[i];
-      if (__HEADLESS_FAST_PATH__ && isFastPathOn && this.currentState === ParserState.GROUND && (code >= 0x20 || code === 0x1b) && this.groundRun) {
+      // Orca: private CSI always requires normal dispatch, including synchronized updates.
+      if (__HEADLESS_FAST_PATH__ && isFastPathOn && this.currentState === ParserState.GROUND && this.groundRun &&
+          (code >= 0x20 || (code === 0x1b && i + 2 < length && (data[i + 1] !== 0x5b || data[i + 2] !== 0x3f)))) {
         const next = this.groundRun(data, i, length);
         if (next > i) {
           i = next - 1;
@@ -717,6 +719,17 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
         if (ch >= 0x3c && ch <= 0x3f) {
           this._collect = ch;
           k++;
+        }
+        if (__HEADLESS_FAST_PATH__ && isFastPathOn) {
+          // resetZdm seeded the first parameter. Four digits cannot saturate it.
+          const end = Math.min(k + 4, length);
+          let value = 0;
+          for (; k < end; k++) {
+            const digit = data[k] - 0x30;
+            if (digit < 0 || digit > 9) break;
+            value = value * 10 + digit;
+          }
+          this._params.params[0] = value;
         }
         let csiDone = false;
         for (; k < length; k++) {

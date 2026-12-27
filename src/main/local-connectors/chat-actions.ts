@@ -32,13 +32,19 @@ export type LocalChatActions = {
   places(bot: Bot, runtime: LocalChatActionRuntime): Promise<BotConnectorWorkspace[]>
   /** Live capability summary intersecting implemented handlers and this bot's live grants. */
   capabilities(bot: Bot, runtime: LocalChatActionRuntime): Promise<LocalChatConnectorState | null>
-  /** What a message rule's in= or from= names, as the value it is matched by. */
+  /** What a message rule's in=, subject= or from= names, as the value it is matched by. */
   triggerRef?(
     runtime: LocalChatActionRuntime,
     bot: Bot,
     role: LocalTriggerRole,
     written: string
   ): Promise<LocalTriggerRef>
+  /** Why the app may keep these places' messages from the bot, or null; no places means anywhere. */
+  hearingNote?(
+    runtime: LocalChatActionRuntime,
+    bot: Bot,
+    places: readonly string[]
+  ): Promise<string | null>
   /** Execute a scoped action verb on this local connector. */
   act(
     input: { verb: ConnectorActionVerb; ref?: string; args: ConnectorActionArgs },
@@ -81,6 +87,7 @@ export function createLazyLocalChatActions(
     capabilities: async (bot, runtime) =>
       isConfigured(bot) ? (await load()).capabilities(bot, runtime) : null,
     act: async (input, context) => (await load()).act(input, context),
+    hearingNote: async (...asked) => (await load()).hearingNote?.(...asked) ?? null,
     triggerRef: async (runtime, bot, role, written) => {
       const find = (await load()).triggerRef
       if (!find) {
