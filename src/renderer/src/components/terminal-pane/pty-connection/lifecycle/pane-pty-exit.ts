@@ -123,7 +123,7 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
       scheduleRuntimeGraphSync()
       return
     }
-    session.resetRendererOrderedSeqForPtyExit(ptyId)
+    session.rendererSequence.resetForPtyExit(ptyId)
     session.predictiveEcho?.reset()
     if (!isUnverifiedExit) {
       session.predictiveEcho?.setForegroundProgram(null)

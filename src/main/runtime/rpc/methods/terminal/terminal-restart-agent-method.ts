@@ -67,7 +67,7 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
         : null
       const paneKey =
         livePaneKey ??
-        (runtime.getTerminalLivenessVerdict(params.terminal)?.status === 'exited'
+        (runtime.parts.registry.getTerminalLivenessVerdict(params.terminal)?.status === 'exited'
           ? runtime.getTerminalPaneKey(params.terminal)
           : null)
       const expectedTerminal: PaneAgentRestartTerminal | null = livePaneKey

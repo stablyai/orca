@@ -100,27 +100,3 @@ export type AgentWorkersDeps = {
   ingestion: Late<PtyOutputIngestion, 'applyTrackedPtyTitle' | 'clearAgentTitleAtShell'>
   restarts: Pick<PaneRestarts, 'beginAgentExit'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const AGENT_WORKERS_API = [
-  'activeWorkspaceContext',
-  'disposeChatWorkerModelWaits',
-  'getExactWorkerProviderSession',
-  'interruptTerminalWorkerAndNudge',
-  'isSetupTerminalRunning',
-  'isWorkerAgentInTurn',
-  'observeWorkerAgentExit',
-  'observeWorkerModelWait',
-  'probeOrchestrationOpenCodeModelLaunchSupport',
-  'releaseUsageLimitStalls',
-  'reportUnconfirmedWorkerStart',
-  'resolveActiveWorktreeContext',
-  'resolveOrchestrationAgentLauncher',
-  'resolveOrchestrationAgentLauncherForTarget',
-  'startsOrchestrationAgentOnNativeHost',
-  'stopLegacyWorkerTerminalRecovery',
-  'terminalWorkerApprovals',
-  'terminalWorkerTurnStops',
-  'validateOrchestrationAgentLauncher',
-  'workerStopInput'
-] as const

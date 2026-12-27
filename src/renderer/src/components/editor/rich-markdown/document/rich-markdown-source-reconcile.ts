@@ -4,7 +4,10 @@ import {
   restoreEol,
   toLf
 } from '../../../../../../shared/editor/saving/editor-line-endings'
-import { matchInsertedListMarkers } from './rich-markdown-list-marker-style'
+import {
+  matchInsertedListMarkers,
+  onlyDropsTrailingListItemSpaces
+} from './rich-markdown-list-marker-style'
 import { createTablePaddingMatcher } from './rich-markdown-table-source-style'
 import { mergeEdits, mergeWords3Way, type BaseEdit } from './rich-markdown-three-way-merge'
 
@@ -94,7 +97,9 @@ export function reconcileSerializedMarkdown({
     if (reparsed === null) {
       return null
     }
-    if (toLf(reparsed) !== editedLf) {
+    const reparsedLf = toLf(reparsed)
+    // Prefer matching the live list boundaries before comparing with the potentially joined canonical reparse.
+    if (reparsedLf !== editedLf && !onlyDropsTrailingListItemSpaces(editedLf, reparsedLf)) {
       reopenedEdit ??= roundTrip(editedLf)
       if (reparsed !== reopenedEdit) {
         return null
@@ -102,7 +107,7 @@ export function reconcileSerializedMarkdown({
     }
     return reconciledLf
   }
-  // An edited item's own marker can fail the proof (a trailing space, say) where its list's passes.
+  // An edited item's own marker can still fail the proof where its list's passes.
   const provedLf =
     provedSource(matchInsertedListMarkers(mergedLf, mergeOurs)) ??
     provedSource(matchInsertedListMarkers(mergedLf, mergeOurs, false)) ??
@@ -143,6 +148,7 @@ function normalizeLineForAlignment(line: string): string {
     .replace(/\[([^\]]+)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1')
     .replace(/[*_~`]/g, '')
     .replace(/\s+/g, ' ')
+    .replace(/^\| ?| ?\|$/g, '')
     .trim()
   return stripped.length > 0 ? stripped : trimmed
 }
@@ -289,6 +295,10 @@ function mergeLines3Way(
     applyCluster: applyLineEdits,
     toText: (lines) => lines.join(''),
     seqToText: (lines) => lines.join(''),
-    resolveConflict: (b, o, t) => mergeWords3Way(b, o, t, timeLeft)
+    // A deleted line takes its source-only indent along instead of leaving it on the next line.
+    resolveConflict: (b, o, t) =>
+      t === '' && normalizeLineForAlignment(b) === normalizeLineForAlignment(o)
+        ? ''
+        : mergeWords3Way(b, o, t, timeLeft)
   })
 }

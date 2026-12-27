@@ -16,6 +16,3 @@ export type PtyExitsDeps = {
   ending: PtyEnding
   restarts: Pick<PaneRestarts, 'forgetPtyAgentSuspension'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const PTY_EXITS_API = ['onPtyExit'] as const

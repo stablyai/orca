@@ -70,9 +70,10 @@ export function bindTerminalPaneStatusLifecycle(
   agentHookServer.setTerminalPaneLifecycle({
     retireSavedRecord: (paneKey, exitedAt) =>
       runtime?.parts.resume.retireExitedPaneResume(paneKey, exitedAt),
-    agentExited: (paneKey, process) => runtime?.observeWorkerAgentExit(paneKey, process),
+    agentExited: (paneKey, process) =>
+      runtime?.parts.workers.observeWorkerAgentExit(paneKey, process),
     modelWaitElapsed: async (paneKey, wait) =>
-      (await runtime?.observeWorkerModelWait(paneKey, wait)) ?? false,
+      (await runtime?.parts.workers.observeWorkerModelWait(paneKey, wait)) ?? false,
     confirmProcessExit: async (paneKey, agent) => {
       if (!runtime) {
         return false
@@ -80,7 +81,7 @@ export function bindTerminalPaneStatusLifecycle(
       try {
         const launchOf = () => {
           const { ptyId } = resolvePanePty(runtime, paneKey)
-          return ptyId ? runtime.getLaunchStatementForPty(ptyId, agent) : null
+          return ptyId ? runtime.parts.launches.getLaunchStatementForPty(ptyId, agent) : null
         }
         // A typed agent holds no launch, and a shell without command marks (cmd.exe) says nothing
         // when it quits, so the proof stands on its own; a launch replaced meanwhile voids it.

@@ -118,7 +118,7 @@ export function MobileSessionActiveContent(props: {
   const { showLoadingState, showEmptyState } = controller.presentation
   const { keyboardLift, activeTerminalKeyboardLift } =
     useMobileSessionContentKeyboardLift(controller)
-  const openUrlInOrca = useOpenUrlInOrca(controller)
+  const openUrlInOrca = useOpenUrlInOrca(controller, true)
   const terminalLinks = useMobileTerminalLinkOpen(controller, openUrlInOrca)
   const hostProfile = useHostProfile(hostId)
   const hostTitle = useHostDisplay(hostProfile).title

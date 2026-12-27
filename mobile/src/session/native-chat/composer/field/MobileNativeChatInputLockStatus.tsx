@@ -2,6 +2,8 @@ import { Pressable, Text, View } from 'react-native'
 import { CloudOff } from 'lucide-react-native'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { useNativeChatFontScale } from '../../preferences/native-chat-text-settings'
+import { chatMetaType } from '../../transcript/messages/mobile-native-chat-message-styles'
 import { stylesSheet } from '../../mobile-native-chat-view-styles'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
 import type { MobileNativeChatHostOutage } from '../../status/mobile-native-chat-host-outage'
@@ -26,6 +28,7 @@ export function MobileNativeChatInputLockStatus({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const type = chatMetaType(useNativeChatFontScale())
   const outage =
     lockReason === 'disconnected' || lockReason === 'unreachable' || hostOutage?.holdsSends
       ? hostOutage
@@ -41,8 +44,13 @@ export function MobileNativeChatInputLockStatus({
   return (
     <View>
       <View style={text ? styles.inputLockStatusRow : undefined}>
-        {text && outage?.holdsSends ? <CloudOff size={15} color={colors.textMuted} /> : null}
-        <Text style={text ? styles.inputLockStatus : undefined} accessibilityLiveRegion="polite">
+        {text && outage?.holdsSends ? (
+          <CloudOff size={type.fontSize} color={colors.textMuted} />
+        ) : null}
+        <Text
+          style={text ? [styles.inputLockStatus, type] : undefined}
+          accessibilityLiveRegion="polite"
+        >
           {text}
         </Text>
         {actions.length === 1 ? <LockStatusAction action={actions[0]} /> : null}
@@ -64,6 +72,7 @@ function LockStatusAction({
   action: MobileNativeChatAgentNoticeAction
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
+  const type = chatMetaType(useNativeChatFontScale())
   return (
     <Pressable
       accessibilityRole="button"
@@ -77,7 +86,7 @@ function LockStatusAction({
         pressed && styles.retryPillPressed
       ]}
     >
-      <Text style={[styles.retryPillLabel, action.primary && styles.primaryPillLabel]}>
+      <Text style={[styles.retryPillLabel, type, action.primary && styles.primaryPillLabel]}>
         {action.label}
       </Text>
     </Pressable>
