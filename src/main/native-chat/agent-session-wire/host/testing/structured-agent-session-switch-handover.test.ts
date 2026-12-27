@@ -349,6 +349,9 @@ describe('OpenCode account removal', () => {
   const id = '7c701342-5a86-4fb3-b1c8-2724337cdcec'
   const system = { kind: 'opencode', locator: { kind: 'unmanaged' } } as const
   async function openChat(model?: string) {
+    const definition = acpStructuredAgentDefinition(acpLaunchSpecFor('opencode')!)
+    const agents = structuredAgentsDeclaringNothing([definition, CODEX_STRUCTURED_AGENT])
+    agents.definition('opencode')!.restingOptions = definition.restingOptions
     const current = await createRig({
       reportsModel: model,
       readOptions: async () => ({
@@ -362,10 +365,7 @@ describe('OpenCode account removal', () => {
         accountHome: { kind: 'opencode', locator: { kind: 'managed', managedProfileId: id } }
       },
       hostDeps: {
-        agents: structuredAgentsDeclaringNothing([
-          acpStructuredAgentDefinition(acpLaunchSpecFor('opencode')!),
-          CODEX_STRUCTURED_AGENT
-        ]),
+        agents,
         resolveSwitchAccountHome: async (agent) => (agent === 'codex' ? codexHome : system)
       }
     })
