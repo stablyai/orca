@@ -15,6 +15,13 @@ import {
   WslDriveProjectBlockers,
   wslDriveProjectBlockerRepairable
 } from './WslDriveProjectBlockers'
+import { WslDriveMoveWorktreesFirst } from './WslDriveMoveWorktreesFirst'
+import {
+  looksInDistro,
+  withoutRepair,
+  withoutWorktrees,
+  worktreesInDistro
+} from './wsl-worktrees-in-distro'
 import { useHoldWslSidebarAsk } from '../wsl-move/wsl-sidebar-ask-order'
 import { SidebarNoticeCard } from '../sidebar/SidebarNoticeCard'
 import {
@@ -61,7 +68,7 @@ export function WslDriveRuntimeProjectAsk({
   // An open review keeps the sidebar slot, so a newly eligible card can't unmount it mid-decision.
   useHoldWslSidebarAsk('wsl-drive-runtime', step.kind !== 'ask')
   const hostId = useWslHostIdForDistro(ask.distro)
-  const { projectId, displayName: name, cloneUrl, hasWslFolder, otherDistro } = ask
+  const { projectId, displayName: name, cloneUrl, hasWslFolder, otherDistro, runsWindowsGit } = ask
   const repoIds = useAppStoreKey(
     'projects',
     (projects) => projects.find((project) => project.id === projectId)?.sourceRepoIds
@@ -156,6 +163,13 @@ export function WslDriveRuntimeProjectAsk({
     )
   }
   const preview = step.kind === 'review' || step.kind === 'converting' ? step.preview : null
+  const toMove = preview ? worktreesInDistro(preview.blockers) : null
+  // On WSL Git, the move also takes those on a drive.
+  const blockers =
+    toMove && !runsWindowsGit
+      ? withoutRepair(preview?.blockers ?? [])
+      : withoutWorktrees(preview?.blockers ?? [], looksInDistro)
+  const needsRepair = blockers.some(wslDriveProjectBlockerRepairable)
   const offersLineEndings = preview?.repos.some(
     (repo) => repo.windowsAutocrlf === 'true' && repo.localAutocrlf === null
   )
@@ -168,21 +182,15 @@ export function WslDriveRuntimeProjectAsk({
       <p className="font-semibold">
         {t('wslDriveRuntimeAsk.project.title', 'Run {{name}} on Windows', { name })}
       </p>
-      <p className="text-muted-foreground">
-        {t(
-          'wslDriveRuntimeAsk.project.why',
-          '{{name}} is on a Windows drive but runs in {{distro}}. Orca is ending support for that, so run it on Windows instead (recommended). Agents may need you to sign in again on Windows.',
-          { name, distro }
-        )}
-      </p>
       <WslDriveRuntimeAskNotes
         name={name}
         distro={distro}
         otherDistro={otherDistro}
         hasWslFolder={hasWslFolder}
+        runsWindowsGit={runsWindowsGit}
         cloneOffer={preview === null ? (hostId ? 'now' : 'later') : null}
       />
-      {preview?.blockers.some(wslDriveProjectBlockerRepairable) ? (
+      {needsRepair ? (
         <p className="text-muted-foreground">
           {t(
             'wslDriveRuntimeAsk.project.repairOneWay',
@@ -190,9 +198,10 @@ export function WslDriveRuntimeProjectAsk({
           )}
         </p>
       ) : null}
-      {preview && preview.blockers.length > 0 ? (
-        <WslDriveProjectBlockers blockers={preview.blockers} onRepair={repairWorktrees} />
+      {blockers.length > 0 ? (
+        <WslDriveProjectBlockers blockers={blockers} onRepair={repairWorktrees} />
       ) : null}
+      {toMove && !needsRepair ? <WslDriveMoveWorktreesFirst distro={distro} {...toMove} /> : null}
       {preview && preview.blockers.length === 0 ? (
         <>
           <p className="text-muted-foreground">

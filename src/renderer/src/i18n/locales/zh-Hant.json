@@ -1076,7 +1076,9 @@
       "waitingTitle": "{{project}} 中未儲存的文字正在等待 {{host}}",
       "opensWhenBack": "{{host}} 恢復後會自動開啟。",
       "openHere": "在這裡開啟",
-      "openHereFailed": "部分檔案無法在此開啟。文字仍會保留。"
+      "openHereFailed": "部分檔案無法在此開啟。文字仍會保留。",
+      "keptTitle": "{{workspace}} 目前未列出",
+      "keptUntilListed": "{{files}} 中未儲存的文字已保留，重新列出後會恢復。"
     },
     "richMarkdown": {
       "tooLarge": "檔案大小超過 {{limit}} 的 Markdown 視覺化編輯上限，將改以原始碼模式顯示。",
@@ -4406,7 +4408,7 @@
         "wslDefault": "WSL 預設"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "喚醒臨時虛擬機器工作區失敗"
+        "wakeEphemeralVmFailed": "無法喚醒虛擬機器"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "在執行環境中註冊由環境範本建立的專案根目錄失敗。",
@@ -16075,6 +16077,7 @@
           "unsavedEditsAfterRestart": "重新啟動 Orca 後，已移動專案中未儲存的變更就會顯示。",
           "launchSessionEnded": "啟動此主機上 Orca 伺服器的 SSH 工作階段已結束，因此這臺 Mac 上的終端機可能已無法存取區域網路。請重新啟動 Orca 伺服器以恢復存取。",
           "behindRolledBack": "正在執行的 Orca 伺服器版本比此應用程式舊；上次更新已回復舊版。請使用「更新伺服器」再試一次。",
+          "behindStartFailed": "正在執行的 Orca 伺服器版本比此應用程式舊；新版本兩次啟動失敗。請使用「更新伺服器」再試一次。",
           "behindNoTemplate": "正在執行的 Orca 伺服器版本無法由此應用程式更新；此建置版本未提供適用於此主機的伺服器。",
           "behindMigrating": "正在執行 Orca 伺服器，將在專案遷移完成後更新。",
           "behindCheckFailed": "正在執行 Orca 伺服器，但 Orca 無法檢查其版本是否比此應用程式舊。",
@@ -23645,7 +23648,7 @@
         "changedInChat": "已在此聊天中變更 · {{when}}",
         "changedAt": "已變更 · {{when}}",
         "automaticSwitchMoved": "已切換至 {{account}}",
-        "automaticSwitchOnwardMoved": "{{from}} 尚未登入。已切換至 {{to}}",
+        "automaticSwitchOnwardMoved": "{{from}} 已登出。已切換至 {{to}}",
         "permissionNextMessage": "{{mode}} 將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
         "permissionOwnNextMessage": "{{agent}} 設定將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
         "codexModelRerouted": "Codex 已切換模型：{{from}} → {{to}}。"
@@ -23742,7 +23745,7 @@
           "low": "Low",
           "medium": "Medium",
           "high": "High",
-          "xhigh": "極高",
+          "xhigh": "Extra high",
           "max": "Max",
           "ultra": "極致",
           "persistent": "持續",
@@ -23783,7 +23786,7 @@
         "optionValueShort": {
           "minimal": "最小",
           "medium": "Med",
-          "xhigh": "極高"
+          "xhigh": "XHigh"
         },
         "imageUnavailable": "無法預覽",
         "agents": "代理程式",
@@ -24076,6 +24079,7 @@
         "copied": "已複製",
         "copy": "複製訊息"
       },
+      "scrollMessageToTop": "將此訊息捲動到頂端",
       "loadingEarlier": "正在載入…",
       "loadEarlier": "載入更早的訊息",
       "loadEarlierFailed": "無法載入較早的訊息。",
@@ -25212,10 +25216,10 @@
         "signedInNextAccount": "已登入。你的下一則訊息會使用 {{nextAccount}}。",
         "notSent": "未傳送：{{agent}} 尚未登入。",
         "notSignedIn": "{{agent}} 尚未登入。",
-        "notSignedInOnAccount": "{{agent}} 尚未使用「{{account}}」帳戶登入。",
-        "notSignedInNextAccount": "{{agent}} 尚未使用「{{account}}」帳戶登入。你的下一則訊息會使用 {{nextAccount}}。",
+        "notSignedInOnAccount": "{{account}} 已登出。",
+        "notSignedInNextAccount": "{{account}} 已登出。你的下一則訊息會使用 {{nextAccount}}。",
         "notSignedInOnHost": "{{agent}} 尚未在 {{host}} 上登入。",
-        "switchedAccountNotSignedIn": "Orca 已將此聊天切換至「{{account}}」帳戶，但該帳戶尚未登入。",
+        "switchedAccountNotSignedIn": "Orca 已將此聊天切換至「{{account}}」帳戶，但該帳戶已登出。",
         "opensAntigravitySettings": "開啟「設定 → 帳戶 → Antigravity」",
         "signIn": "登入",
         "signsInClaudeAccount": "登入此 Claude 帳戶",
@@ -25585,7 +25589,9 @@
         "replyingToYouName": "正在回覆<name>你的訊息</name>"
       },
       "notes": {
-        "add": "新增",
+        "saveNote": "儲存備註",
+        "keep": "保留",
+        "discardAll": "捨棄備註？",
         "addNote": "新增備註",
         "annotate": "標註",
         "annotateUnavailable": "無法在這張圖片上繪製備註。",
@@ -25593,7 +25599,6 @@
         "captureFailed": "無法擷取此畫面。請重新標記以重試。",
         "clear": "清除",
         "close": "關閉",
-        "closeEditor": "關閉編輯器",
         "copied": "已複製為 PNG",
         "copy": "複製圖片",
         "discard": "捨棄",
@@ -27786,7 +27791,7 @@
       "medium": "Medium",
       "minimal": "最小",
       "off": "關閉",
-      "xhigh": "極高"
+      "xhigh": "Extra High"
     },
     "variables": {
       "assistantMessage": "代理程式的初次回應，僅在 Orca 可取得時提供。",
@@ -28873,8 +28878,8 @@
       "notSignedIn": "{{agent}} 用量已用完。請先重新登入你的其他帳戶，Orca 才能切換。",
       "couldNotCheck": "無法檢查其他 {{agent}} 帳戶，因此此對話維持使用目前帳戶。",
       "historyCannotMove": "{{agent}} 用量已用完，但此對話無法切換到其他帳戶繼續。請開始新對話以使用其他帳戶。",
-      "onwardMoved": "{{from}} 尚未登入，已切換至 {{to}}。",
-      "onwardStopped": "{{from}} 尚未登入，且沒有其他可用的 {{agent}} 帳戶。請登入 {{from}} 以繼續。",
+      "onwardMoved": "{{from}} 已登出，已切換至 {{to}}。",
+      "onwardStopped": "{{from}} 已登出，且沒有其他可用的 {{agent}} 帳戶。請登入 {{from}} 以繼續。",
       "staysOnProfile": "此對話會繼續使用 {{from}}。新對話將使用 {{to}}。"
     },
     "pause": {
@@ -34013,7 +34018,6 @@
       "whoAnswers": "預設由誰回覆",
       "peerAsked": "{{from}} 向 {{to}} 提問",
       "peerTold": "{{from}} 告知了 {{to}}",
-      "peerFollowedUp": "{{bot}} 接續處理",
       "peerReadItems": "{{bot}} 已讀取其項目的更新",
       "handoffsPaused": "已在 {{count}} 次移交後暫停。回覆即可繼續。",
       "peerReplyRead": "{{reader}} 已讀取 {{peer}} 的回覆",
@@ -35616,7 +35620,6 @@
       "saveFailed": "無法在這台裝置上儲存固定項目。",
       "removed": "已取消固定 {{name}}",
       "position": "{{name}}，第 {{at}} 個，共 {{count}} 個",
-      "also": "其他固定項目：",
       "last": "最後一個待決定項目"
     },
     "folders": {

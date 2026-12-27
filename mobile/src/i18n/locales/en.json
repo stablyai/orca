@@ -4354,7 +4354,7 @@
       "idleCompaction": "Context compacted while idle",
       "contextCleared": "Context cleared",
       "automaticSwitchMoved": "Moved to {{account}}",
-      "automaticSwitchOnwardMoved": "{{from}} isn't signed in. Switched to {{to}}",
+      "automaticSwitchOnwardMoved": "{{from}} is signed out. Switched to {{to}}",
       "plan": "Plan",
       "botCreated": "Bot created",
       "permissionDenied": "{{agent}} denied permission. View details.",
@@ -8117,6 +8117,7 @@
       "sent": "Sent “{{answer}}”",
       "answer": "Answer…",
       "changed": "It changed before your answer went. Check it again.",
+      "outsideSandbox": "Runs outside the sandbox",
       "alreadySent": "It was already sent."
     },
     "chat": {

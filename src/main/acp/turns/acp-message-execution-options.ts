@@ -203,10 +203,12 @@ export async function prepareAcpMessageOptions(
         const detail = acpPromptErrorDetail(session.spec.dialect, error)
         const rejection = acpAuthenticationRequired(session.spec.dialect, error)
           ? acpSignInRequiredFailure(session.spec.dialect, error)
-          : undefined
+          : key === 'model' && session.spec.dialect.unknownModelOption?.(error)
+            ? agentSessionFailureFact('modelUnavailable')
+            : undefined
         throw withProviderDiagnostic(
           new AgentSessionOptionRejectedError(error, 'optionRejected', rejection),
-          providerDiagnostic(detail, 'person')
+          providerDiagnostic(detail, rejection?.kind === 'modelUnavailable' ? 'log' : 'person')
         )
       }
       throw new AgentSessionOptionRejectedError(error)

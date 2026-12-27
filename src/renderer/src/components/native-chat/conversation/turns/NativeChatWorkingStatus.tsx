@@ -110,6 +110,7 @@ export function NativeChatWorkingStatus({
       <NativeChatTimelineRightSlot
         kind="chevron"
         open={expanded}
+        revealOnHover={false}
         className="ms-0 size-3.5 text-current group-hover/timeline-row:text-current"
       />
     ) : null

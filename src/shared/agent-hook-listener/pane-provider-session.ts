@@ -312,10 +312,11 @@ export function retainHookRootContext(
         ? previous
         : undefined
   const model = incoming.payload.model ? undefined : modelSource?.payload.model
+  const launchToken = previousRoot?.providerSession ? previousRoot.launchToken : undefined
   return providerSession || model
     ? {
         ...incoming,
-        ...(providerSession ? { providerSession } : {}),
+        ...(providerSession ? { providerSession, launchToken } : {}),
         payload: model ? { ...incoming.payload, model } : incoming.payload
       }
     : incoming
