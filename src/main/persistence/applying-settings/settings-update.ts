@@ -62,6 +62,13 @@ export function updateSettings(
   options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
 ): GlobalSettings {
   const sanitizedUpdates = normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(updates))
+  // Each picker writes only its agent. Other windows may have changed the rest since it opened.
+  if (updates.agentPinnedModels) {
+    sanitizedUpdates.agentPinnedModels = {
+      ...operations.state.settings.agentPinnedModels,
+      ...updates.agentPinnedModels
+    }
+  }
   applySidebarIntroUpdate(operations.state.settings, sanitizedUpdates)
   applyProviderAccountOrderUpdate(operations.state.settings, sanitizedUpdates)
   applyAutomaticAccountSwitchSettingsUpdate(operations.state.settings, updates, sanitizedUpdates)

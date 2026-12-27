@@ -49,6 +49,7 @@ export type AgentLaunchSettingsSource = Partial<
     | 'disabledTuiAgents'
     | 'agentCmdOverrides'
     | 'agentLaunchChoices'
+    | 'agentPinnedModels'
     | 'agentDefaultArgs'
     | 'agentDefaultEnv'
     | 'agentPermissionDefault'
@@ -62,6 +63,8 @@ export type AgentLaunchSettings = {
   defaultTuiAgent: GlobalSettings['defaultTuiAgent']
   newWorkspaceSetupOnly?: boolean
   disabledTuiAgents: TuiAgent[]
+  /** Absent from older hosts and while nothing is pinned. */
+  agentPinnedModels?: GlobalSettings['agentPinnedModels']
   agentCmdOverrides: NonNullable<GlobalSettings['agentCmdOverrides']>
   agentDefaultArgs: NonNullable<GlobalSettings['agentDefaultArgs']>
   environmentNames: Partial<Record<TuiAgent, string[]>>
@@ -127,6 +130,7 @@ export function projectAgentLaunchSettings(
     defaultTuiAgent: settings.defaultTuiAgent ?? null,
     newWorkspaceSetupOnly: false,
     disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents),
+    ...(settings.agentPinnedModels ? { agentPinnedModels: settings.agentPinnedModels } : {}),
     agentCmdOverrides: { ...settings.agentCmdOverrides },
     agentDefaultArgs: normalizeTuiAgentArgsRecord(composed.agentDefaultArgs),
     environmentNames: Object.fromEntries(

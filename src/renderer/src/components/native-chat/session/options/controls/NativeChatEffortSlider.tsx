@@ -276,7 +276,9 @@ export function NativeChatEffortSlider({
             data-effort-thumb=""
             className={cn(
               'absolute left-0 top-0.75 size-5.5 rounded-full bg-primary-foreground shadow-sm ring-1 ring-primary/40 outline-ring/50 outline-offset-1',
-              'transition-[box-shadow,outline-color] duration-180 ease-out motion-reduce:transition-none',
+              'transition-[background-color,box-shadow,outline-color,scale] duration-150 ease-out motion-reduce:transition-none',
+              drag?.moved &&
+                'bg-primary-foreground/20 backdrop-blur-[2px] motion-safe:scale-110 reduce-effects:bg-primary-foreground forced-colors:bg-primary-foreground',
               !off &&
                 'group-hover/effort:shadow-md group-hover/effort:ring-primary/65 group-data-[dragging]/effort:shadow-md group-data-[dragging]/effort:ring-primary/65 group-focus-visible/effort:outline-3 group-focus-visible/effort:ring-primary/65'
             )}

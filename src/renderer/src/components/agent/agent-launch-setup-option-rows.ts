@@ -270,16 +270,12 @@ export function agentLaunchSetupModelRows(
   models: readonly AgentPickerModel[],
   currentModel: string | undefined,
   query: string,
-  legacyExpanded: boolean,
-  modelInArguments: boolean
+  expanded: boolean,
+  modelInArguments: boolean,
+  pinned?: readonly string[]
 ) {
   type Row = { id: string; label: string; description?: string; legacy?: boolean; unlisted?: true }
-  const sections = modelPickerSections({
-    models,
-    current: currentModel,
-    query,
-    expanded: legacyExpanded
-  })
+  const sections = modelPickerSections({ models, current: currentModel, query, expanded, pinned })
   const rows: Row[] = [...sections.rows]
   const shownLegacy: Row[] = sections.legacy?.rows ?? []
   // Why one keyed list: when the catalog later lists an unlisted current model, its row keeps

@@ -246,6 +246,7 @@ function SessionOptionPopover(props: {
         }}
       />
       <PopoverContent
+        tone="translucent"
         // Why end: the pill's label changes under an open picker; only its right edge stays put.
         align="end"
         side="top"
@@ -315,6 +316,7 @@ function SessionOptionPopover(props: {
           <>
             {model.kind.type === 'select' && !model.action ? (
               <NativeChatModelCombobox
+                agent={props.agent}
                 choices={model.kind.choices}
                 currentValue={model.fallbackModel ?? model.kind.currentValue}
                 readOnly={!model.settable}
