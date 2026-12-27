@@ -1,41 +1,46 @@
-# SCRATCH, never merged: paired server measurement on synthetic data
-name: scratch bun mac perf
+# SCRATCH, never merged: paired server measurement on synthetic data, by lab/perf/RULE.md
+name: scratch bun mac measure
 on:
   push:
-    branches: [nwparker/scratch-bun-mac-perf]
+    branches: [nwparker/scratch-bun-mac-measure]
 permissions:
   contents: read
   actions: read
-concurrency:
-  group: scratch-bun-mac-perf
-  cancel-in-progress: true
 env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
 jobs:
   rounds:
     strategy:
       fail-fast: false
+      max-parallel: 5
       matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
         os: [macos-15, macos-15-intel]
-        n: [1]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v6
         with: { persist-credentials: false }
       - uses: ./.github/actions/install-node-dependencies
       - uses: actions/download-artifact@v8
         with:
-          name: lab-${{ runner.arch }}
+          name: clean-${{ runner.arch }}
           path: ${{ runner.temp }}
-          run-id: 52024474801
+          run-id: CLEAN_RUN
           github-token: ${{ github.token }}
       - name: Measure
         env:
           JOB_N: ${{ matrix.os }}-${{ matrix.n }}
+          COMMIT: PRODUCT_COMMIT
+          PACKAGE_SHA256: ${{ matrix.os == 'macos-15' && 'SHA_ARM64' || 'SHA_X64' }}
         run: |
-          zstd -dc "$RUNNER_TEMP/lab.tar.zst" | tar -C "$HOME" -xf -; rm "$RUNNER_TEMP/lab.tar.zst"
+          set -euo pipefail
+          zstd -dc "$RUNNER_TEMP/clean.tar.zst" | tar -C "$HOME" -xf -; rm "$RUNNER_TEMP/clean.tar.zst"
+          [ "$(cat ~/lab/COMMIT)" = "$COMMIT" ]; echo "$PACKAGE_SHA256  $(ls ~/lab/rel1/*.zst)" | shasum -a 256 -c -
           bash lab/perf/slots.sh "$(node -p process.arch)" "$HOME/lab"; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; sw_vers
-          cd ~/lab && node perf.mjs 6 "result-$JOB_N.jsonl" nodeA,nodeB,bun
-      # A trial: only the round time, failed operations and orders come out; timings and memory are deleted.
+          cd ~/lab && node perf.mjs 42 "result-$JOB_N.jsonl" nodeA,nodeB,bun
       - if: always()
-        run: python3 lab/perf/trial.py ~/lab/result-*.jsonl; rm -f ~/lab/result-*.jsonl
+        uses: actions/upload-artifact@v7
+        with:
+          name: result-${{ matrix.os }}-${{ matrix.n }}
+          path: ~/lab/result-*.jsonl
+          retention-days: 30

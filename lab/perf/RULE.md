@@ -4,6 +4,14 @@
 
 Synthetic data only. arm64 (macOS 15) and Intel (macOS 15) are judged apart; one may pass without the other.
 
+## What is measured
+
+The programs are built from the exact commit intended to merge, rebased on a main that has the change to the terminal output path (#85346), with nothing added. Both servers carry no test code. Every job checks the commit and the checksum of the Bun package before it starts. The functional checks run on the same source, built apart with a switch to make a server hang.
+
+If main changes the measured paths afterwards, the change is listed in the report. The measurement is not repeated for it.
+
+Approved as commit 6186233e2bc. Since then only this section was added and the running time below was filled in; no margin, row, count or statistic changed.
+
 ## Arms
 
 `nodeA` and `nodeB` (the same Node server) and `bun`. The terminal daemon runs on the same Node in every arm, and the harness refuses to measure if it does not. All servers are up together and one is active at a time. Every round starts every server afresh, so a round is one independent sample. Each round first gives every server the same unmeasured warm-up output.
@@ -56,6 +64,7 @@ Quiet typing is reported without a gate. Everything where Bun is slower or large
 - A job is run again only if its machine died and left no result file, so nobody can have seen its numbers. Such jobs are named in the report.
 - Failed rounds are listed and count against no arm unless one server caused them.
 - One shakedown job of 6 rounds for each chip comes first. Only its round time, failed operations and stored orders are read, not its timings or memory, and its rounds are never counted. If 42 rounds don't fit in one job, the 504 are split over more jobs. A harness fault found later throws away the whole run, whatever its numbers say.
+- The trial took 215 to 229 s a round on arm64 and 282 to 354 s on Intel, so 42 rounds fit in one job. At most 5 jobs run at once.
 - Jobs do not print results; they are read once, when all are in.
 
 ## Chance of failing the control by luck
