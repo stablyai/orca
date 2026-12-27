@@ -10,6 +10,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as recordedOs from '#shared/agent-launch/startup/agent-resume-recorded-os'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getAppEnvironment, setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { isMovedPaneHistorySessionId } from '#shared/orcad-migration/orcad-migration-terminal-history'
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import {
   getDefaultSettings,
@@ -18,6 +20,8 @@ import {
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { TerminalKilledError } from '../../../daemon/providers/adapter/daemon-pty-lifecycle-errors'
+import { movedPaneHistorySessionId } from '../../../persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer'
 import {
   _internals as paneAccountRegistryInternals,
   recordCodexPaneAccount
@@ -59,6 +63,7 @@ const PANE_KEY = `${TAB_ID}:${LEAF_ID}`
 const THREAD_ID = '00000000-0000-4000-8000-000000000786'
 const OLD_PTY = 'pty-old'
 const realPlatform = process.platform
+const registeredIncarnationIds = new Set<string>([OLD_PTY])
 
 // The selected home's index recovery reads its state DB on the foreign SQLite reader worker.
 vi.mock(
@@ -81,7 +86,11 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
-  ptyIncarnationById.delete(OLD_PTY)
+  for (const id of registeredIncarnationIds) {
+    ptyIncarnationById.delete(id)
+  }
+  registeredIncarnationIds.clear()
+  registeredIncarnationIds.add(OLD_PTY)
   paneAccountRegistryInternals.resetCache()
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -127,6 +136,7 @@ function codexSession(
     tabLaunchAgent?: 'codex'
     hookOnly?: boolean
     state?: 'done' | 'working'
+    moved?: true
   }
 ): WorkspaceSessionState {
   const agent = opts?.agent === undefined ? 'codex' : opts.agent
@@ -136,7 +146,7 @@ function codexSession(
       [worktreeId]: [
         {
           id: TAB_ID,
-          ptyId,
+          ptyId: opts?.moved ? null : ptyId,
           worktreeId,
           title: 'Codex',
           customTitle: null,
@@ -152,9 +162,12 @@ function codexSession(
         root: { type: 'leaf', leafId: LEAF_ID },
         activeLeafId: LEAF_ID,
         expandedLeafId: null,
-        ptyIdsByLeafId: { [LEAF_ID]: ptyId }
+        ptyIdsByLeafId: opts?.moved ? {} : { [LEAF_ID]: ptyId }
       }
     },
+    ...(opts?.moved
+      ? { localOnlyScrollbackByTabId: { [TAB_ID]: { [LEAF_ID]: 'moved pane output\r\n' } } }
+      : {}),
     sleepingAgentSessionsByPaneKey:
       agent && !opts?.hookOnly
         ? {
@@ -203,6 +216,7 @@ async function runningCodexPane(
     plainShellTab?: boolean
     endedHookRow?: boolean
     incarnationId?: string
+    moved?: true
     move?: { automaticAccountSwitching: boolean; state?: 'done' | 'working' }
   }
 ) {
@@ -263,7 +277,8 @@ async function runningCodexPane(
     agent,
     tabLaunchAgent,
     hookOnly: options?.hookOnly,
-    state: move?.state
+    state: move?.state,
+    moved: options?.moved
   })
   const bindPane = (ptyId: string | null): void => {
     const layout = session.terminalLayoutsByTabId[TAB_ID]!
@@ -315,6 +330,8 @@ async function runningCodexPane(
   const spawned: { codexHome?: string | null; command?: string; afterOldExit?: boolean } = {}
   let launches = 0
   const killed: string[] = []
+  const killedIds = new Set<string>()
+  const incarnations = new Map<string, string>()
   const stoppedAndWaited: string[] = []
   const exited = new Set<string>()
   const runtime = new OrcaRuntimeService(store, undefined, {
@@ -336,19 +353,23 @@ async function runningCodexPane(
       }
     }
   })
-  runtime.parts.registry.registerPty(OLD_PTY, worktreeId, null, {
-    tabId: TAB_ID,
-    leafId: LEAF_ID,
-    incarnationId: options?.incarnationId ?? 'inc-old'
-  })
-  if (move) {
-    setPtyOwnership(OLD_PTY, LOCAL_EXECUTION_HOST_ID)
-    ptyIncarnationById.set(OLD_PTY, options?.incarnationId ?? 'inc-old')
-    recordCodexPaneAccount(OLD_PTY, {
-      selectionKey: 'host',
-      accountId: 'acc-a',
-      homeRoute: 'account-home'
+  if (!options?.moved) {
+    const oldIncarnation = options?.incarnationId ?? 'inc-old'
+    incarnations.set(OLD_PTY, oldIncarnation)
+    runtime.parts.registry.registerPty(OLD_PTY, worktreeId, null, {
+      tabId: TAB_ID,
+      leafId: LEAF_ID,
+      incarnationId: oldIncarnation
     })
+    if (move) {
+      setPtyOwnership(OLD_PTY, LOCAL_EXECUTION_HOST_ID)
+      ptyIncarnationById.set(OLD_PTY, oldIncarnation)
+      recordCodexPaneAccount(OLD_PTY, {
+        selectionKey: 'host',
+        accountId: 'acc-a',
+        homeRoute: 'account-home'
+      })
+    }
   }
   installPtyRuntimeController({ ...spawnDeps, runtime, shutdownProviderAndDetectExit })
   const controller = runtime.parts.ptyHost.ptyController!
@@ -358,6 +379,7 @@ async function runningCodexPane(
       ? controller.kill
       : (ptyId) => {
           killed.push(ptyId)
+          killedIds.add(ptyId)
           hookRows.clear()
           void runtime.parts.exits.onPtyExit(ptyId, -1)
           return true
@@ -368,11 +390,17 @@ async function runningCodexPane(
       ? controller.stopAndWait
       : async (ptyId) => {
           stoppedAndWaited.push(ptyId)
+          killedIds.add(ptyId)
           exited.add(ptyId)
-          await runtime.parts.exits.onPtyExit(ptyId, 0, 'inc-old', { hostExitConfirmed: true })
+          await runtime.parts.exits.onPtyExit(ptyId, 0, incarnations.get(ptyId) ?? 'inc-old', {
+            hostExitConfirmed: true
+          })
           return true
         },
     spawn: async (spawnArgs) => {
+      if (spawnArgs.sessionId && killedIds.has(spawnArgs.sessionId)) {
+        throw new TerminalKilledError(spawnArgs.sessionId)
+      }
       launches++
       const ctx = createRuntimePtySpawnState(spawnDeps, {
         ...spawnArgs,
@@ -382,7 +410,9 @@ async function runningCodexPane(
         ctx,
         takeRuntimeCodexAccountRestart(ptySpawnPaneFromIds(spawnArgs)?.paneKey)
       )
-      const id = 'pty-new'
+      const id = options?.moved ? (spawnArgs.sessionId ?? `pty-new-${launches}`) : 'pty-new'
+      const incarnationId = options?.moved ? `inc-new-${launches}` : 'inc-new'
+      incarnations.set(id, incarnationId)
       spawned.codexHome = ctx.selectedCodexHomePath
       spawned.command = ctx.launchCommand
       spawned.afterOldExit = exited.has(OLD_PTY)
@@ -390,8 +420,13 @@ async function runningCodexPane(
       runtime.parts.registry.registerPty(id, worktreeId, null, {
         tabId: TAB_ID,
         leafId: LEAF_ID,
-        incarnationId: 'inc-new'
+        incarnationId
       })
+      if (options?.moved) {
+        setPtyOwnership(id, LOCAL_EXECUTION_HOST_ID)
+        ptyIncarnationById.set(id, incarnationId)
+        registeredIncarnationIds.add(id)
+      }
       return { id }
     }
   })
@@ -415,6 +450,7 @@ async function runningCodexPane(
     saved: () => session.sleepingAgentSessionsByPaneKey![PANE_KEY]!,
     restartCommand,
     boundPtyId: () => session.terminalLayoutsByTabId[TAB_ID]?.ptyIdsByLeafId?.[LEAF_ID],
+    ensureStarted: () => runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane),
     applyRestart: () =>
       runtime.parts.layout.splitWorkspaces.applyClient(restartCommand, undefined, undefined)
   }
@@ -527,6 +563,54 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     await endedPane.applyRestart()
     expect(endedPane.launches()).toBe(1)
     expect(endedPane.spawned.command).toBeUndefined()
+  })
+
+  it('restarts a moved Codex pane once under a new id on the chosen account and skips the killed moved id on later starts', async () => {
+    const prevEnv = getAppEnvironment()
+    setAppEnvironment({
+      ...prevEnv,
+      getPath: (name) => (name === 'userData' ? dataDir : prevEnv.getPath(name))
+    })
+    const env = await runningCodexPane(true, 'codex', {
+      moved: true,
+      move: { automaticAccountSwitching: false }
+    })
+    const movedId = movedPaneHistorySessionId(env.worktreeId, PANE_KEY)
+    const initial = await env.ensureStarted()
+    expect(initial?.id).toBe(movedId)
+    expect(isMovedPaneHistorySessionId(movedId)).toBe(true)
+    recordCodexPaneAccount(movedId, {
+      selectionKey: 'host',
+      accountId: 'acc-a',
+      homeRoute: 'account-home'
+    })
+
+    const beforeRestart = env.launches()
+    const reply = await env.applyRestart()
+    expect(reply).toMatchObject({ ok: true, result: { ptyId: expect.any(String) } })
+    const restartedId = reply.ok ? reply.result.ptyId : undefined
+    expect(restartedId).toBeTruthy()
+    expect(restartedId).not.toBe(movedId)
+    expect(isMovedPaneHistorySessionId(restartedId!)).toBe(false)
+    expect(env.launches() - beforeRestart).toBe(1)
+    expect(env.stoppedAndWaited).toEqual([movedId])
+    expect(env.spawned.codexHome).toBe(env.homeB)
+    expect(env.spawned.command).toContain(THREAD_ID)
+
+    recordCodexPaneAccount(restartedId!, {
+      selectionKey: 'host',
+      accountId: 'acc-b',
+      homeRoute: 'account-home'
+    })
+    const beforeSecond = env.launches()
+    expect(await env.applyRestart()).toMatchObject({ ok: true })
+    const secondId = env.boundPtyId()
+    expect(secondId).toBeTruthy()
+    expect(secondId).not.toBe(movedId)
+    expect(secondId).not.toBe(restartedId)
+    expect(isMovedPaneHistorySessionId(secondId!)).toBe(false)
+    expect(env.launches() - beforeSecond).toBe(1)
+    expect(env.spawned.command).toContain(THREAD_ID)
   })
 })
 
