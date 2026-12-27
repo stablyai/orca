@@ -1,7 +1,6 @@
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
 
-// Hidden until the bot preamble teaches them; the owner's panel comes with it.
 const ITEM_NOTES = [
   "Run from a bot's chat: the item belongs to that bot and chat. Numbers are per computer; --environment reads another one.",
   'Each text flag has a -file twin that reads a file or - (stdin), so quotes and backticks need no escaping.'
@@ -14,7 +13,6 @@ export const BOT_ITEM_ASK_BOOLEAN_FLAGS = ['multi'] as const
 export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['bot', 'item', 'add'],
-    hidden: true,
     summary: 'Track a deliverable or a decision for your owner as an item',
     usage:
       'orca bot item add --title <text> [--description <markdown>] [--done-means <text>] [--status planned|in-progress] [--link <ref>]... [--for bot:<name>] [--chat <id>] [--json]',
@@ -40,7 +38,6 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'item', 'set'],
-    hidden: true,
     summary: "Change an item's title, description, done-means or status",
     usage:
       'orca bot item set <id> [--expected-version <n>] [--title <text>] [--description <markdown>] [--done-means <text>] [--status planned|in-progress|waiting|needs-you|done|canceled] [--comment <text> [--file <path>]...] [--ask <question> [--option <label>[ | <detail>]]... [--recommended <n>] [--multi]]... [--note <why>] [--reason <why>] [--force] [--json]',
@@ -82,7 +79,6 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'item', 'comment'],
-    hidden: true,
     summary: 'Add what your owner would want to read later to an item',
     usage: 'orca bot item comment <id> --text <text> [--file <path>]... [--json]',
     allowedFlags: [...WRITE_FLAGS, 'id', 'text', 'text-file', 'file'],
@@ -91,12 +87,11 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ...ITEM_NOTES,
       '--file attaches a file to the comment (repeat it): screenshots show as images your owner can open, other files (logs, PDF, HTML) as files. Up to 20 images and 10 other files, 50 MB each; one unreadable file posts nothing.',
-      "Allowed in any status, closed included. Put worker results here, not in chat. You can also comment on an item you made for another bot with --for: it goes to that item's chat as your request, carrying whom your turn is for."
+      "Allowed in any status, closed included. Put worker results here, not in chat. You can also comment on an item you created for another bot with `orca bot item add --for`: it goes to that item's chat as your request, carrying whom your turn is for."
     ]
   },
   {
     path: ['bot', 'item', 'done'],
-    hidden: true,
     summary: 'Close an item whose done-means is met',
     usage: 'orca bot item done <id> [--note <text>] [--force --reason <text>] [--json]',
     booleanFlags: ['force'],
@@ -109,7 +104,6 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'item', 'cancel'],
-    hidden: true,
     summary: 'Close an item that was dropped, with the reason',
     usage: 'orca bot item cancel <id> --reason <text> [--force] [--json]',
     booleanFlags: ['force'],
@@ -122,7 +116,6 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'item', 'link'],
-    hidden: true,
     summary: 'Link workers, PRs, URLs or files to an item',
     usage: 'orca bot item link <id> <ref>... [--json]',
     allowedFlags: [...WRITE_FLAGS, 'id', 'ref'],
@@ -137,7 +130,6 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'item', 'reassign'],
-    hidden: true,
     summary: 'Reassign an open item to another bot or to your owner',
     usage:
       'orca bot item reassign <id> --to <bot:<name>|owner> [--chat <id>] [--note <text>] [--expected-version <n>] [--json]',
@@ -150,7 +142,6 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'item', 'list'],
-    hidden: true,
     summary: "List a bot's items, newest change first",
     usage:
       'orca bot item list [--bot <name>] [--status <s>[,<s>]] [--all] [--chat <id>|--here] [--link <ref>] [--limit <n>] [--cursor <c>] [--json]',
@@ -175,7 +166,6 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'item', 'show'],
-    hidden: true,
     summary: 'Show one item and its activity',
     usage: 'orca bot item show <id> [--after <eventId>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'after'],

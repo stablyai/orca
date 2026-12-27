@@ -23,6 +23,11 @@ export const ROOT_HELP_GROUP_ROWS: LabeledRow[] = [
     summary: 'Turn plugins on or off for the Orca host'
   },
   {
+    label: 'bot item',
+    section: 'Bots',
+    summary: 'List, read and update bot items'
+  },
+  {
     label: 'slack find|check',
     section: 'Bots',
     summary: 'Find a Slack channel by name or link; check the bot is in it'
