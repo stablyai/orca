@@ -21,11 +21,11 @@ it('leaves held sends alone when publication has no settlements', () => {
   expect(checks).toBe(0)
 })
 
-// #23431: check command ownership at turn boundaries, never for each streaming delta.
+// #87289 reads which inputs a result answers; never do that for each streaming delta.
 it('checks which inputs a result answers once per root result', async () => {
   vi.useFakeTimers()
   try {
-    const answers = vi.spyOn(content, 'claudeTurnEndAnswers')
+    const answers = vi.spyOn(content, 'claudeFrameAnswers')
     for (const count of [300, 3000, 30000]) {
       const h = openClaudeSessionHarness()
       await h.startSession()

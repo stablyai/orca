@@ -10,6 +10,7 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionCommandRun } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { structuredCompactionOutcome } from '../../../native-chat/agent-session-wire/operations/structured-conversation-command-outcome'
 import { claudeText } from '../journal/claude-structured-item-translation'
@@ -21,7 +22,8 @@ import type { ClaudeUsageLimits } from '../journal/claude-usage-limits'
 import type { ClaudeAssistantFailures } from '../journal/claude-assistant-failures'
 import {
   claudeCompactionIdentity,
-  claudeCompactionRow
+  claudeCompactionRow,
+  writeClaudeCompactionRow
 } from '../journal/claude-journal-compactions'
 import { agentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
 
@@ -66,64 +68,72 @@ export function claudeCommandCurrentTurn(start: ClaudeCommandStart): ClaudeCurre
   }
 }
 
-/** Return true for command output that must stay off the reply timeline. */
-export function observeClaudeCommandFrame(
-  command: ClaudeCommandTurn | null,
-  message: Record<string, unknown>
+/** Hidden command replies still carry this attempt's provider failure cause.
+ *  Returns true for command output that must stay off the reply timeline. */
+export function absorbClaudeCommandFrame(
+  ctx: {
+    sink: StructuredAgentSessionEventSink
+    turn: ClaudeOpenTurn
+    usageLimits: Pick<ClaudeUsageLimits, 'assistant'>
+    assistantFailures: Pick<ClaudeAssistantFailures, 'notice'>
+  },
+  message: Record<string, unknown>,
+  at: number,
+  answersSends?: ClaudeTurnAnswers
 ): boolean {
-  if (!command) {
+  const { turn } = ctx
+  const { command } = turn
+  if (!command || !isRootClaudeFrame(message)) {
     return false
   }
-  if (message.type === 'system' && isRootClaudeFrame(message)) {
+  const own = isClaudeCommandAnswer(command, answersSends)
+  if (message.type === 'system') {
     // A success status precedes compaction; only the boundary confirms history replacement.
     if (message.subtype === 'compact_boundary') {
-      command.compacted ??= claudeCompactionIdentity(message)
-      command.compactedRow ??= claudeCompactionRow(message)
-    } else if (message.compact_result === 'failed') {
+      const identity = claudeCompactionIdentity(message)
+      const row = claudeCompactionRow(message)
+      if (own) {
+        command.compacted ??= identity
+        command.compactedRow ??= row
+      } else {
+        writeClaudeCompactionRow(ctx, identity, row, at)
+      }
+    } else if (own && message.compact_result === 'failed') {
       const words = claudeText(message.compact_error)
       const detail = words === null ? undefined : providerDiagnostic(words, 'person')
       command.failed = detail ? { detail } : {}
     }
     return false
   }
-  return (
-    isRootClaudeFrame(message) &&
-    (message.type === 'user' || message.type === 'assistant' || message.type === 'stream_event')
-  )
+  if (own && message.type === 'assistant') {
+    ctx.usageLimits.assistant(message, at, turn)
+    command.notice ??= ctx.assistantFailures.notice(message)
+  }
+  return message.type === 'user' || message.type === 'assistant' || message.type === 'stream_event'
 }
 
-/** Hidden command replies still carry this attempt's provider failure cause. */
-export function absorbClaudeCommandFrame(
-  {
-    turn,
-    usageLimits,
-    assistantFailures
-  }: {
-    turn: ClaudeOpenTurn
-    usageLimits: Pick<ClaudeUsageLimits, 'assistant'>
-    assistantFailures: Pick<ClaudeAssistantFailures, 'notice'>
-  },
-  message: Record<string, unknown>,
-  at: number
-): boolean {
-  const { command } = turn
-  if (!observeClaudeCommandFrame(command, message)) {
-    return false
-  }
-  if (command && claudeCommandAnswers(command, message)) {
-    usageLimits.assistant(message, at, turn)
-    command.notice ??= assistantFailures.notice(message)
-  }
-  return true
-}
-
-/** Frames without an input UUID predate correlation; one naming another input is not this command's. */
-function claudeCommandAnswers(
+/** Another reply ended while the command waits: what was gathered so far belongs to that reply. */
+export function releaseClaudeCommandEvidence(
+  ctx: { sink: StructuredAgentSessionEventSink; turn: ClaudeOpenTurn },
   command: ClaudeCommandTurn,
-  message: Record<string, unknown>
+  at: number
+): void {
+  if (command.compactedRow) {
+    writeClaudeCompactionRow(ctx, command.compacted, command.compactedRow, at)
+  }
+  command.compacted = command.compactedRow = command.failed = command.notice = null
+  ctx.turn.usageLimitEvidence = null
+}
+
+/** A frame that says nothing about its input predates correlation and counts as the command's. */
+function isClaudeCommandAnswer(
+  command: ClaudeCommandTurn,
+  answersSends: ClaudeTurnAnswers | undefined
 ): boolean {
-  const answers = claudeText(message.user_message_uuid)
-  return answers === null || answers === command.sentUuid
+  return (
+    answersSends === undefined ||
+    (answersSends !== 'none' && answersSends.includes(command.sentUuid))
+  )
 }
 
 export function claudeCommandEnd(
@@ -132,7 +142,7 @@ export function claudeCommandEnd(
   completedAt: number,
   answersSends?: ClaudeTurnAnswers
 ): { end: ClaudeTurnEnd; row: AgentJournalItemBody | null } | null {
-  if (answersSends === 'none' || (answersSends && !answersSends.includes(command.sentUuid))) {
+  if (!isClaudeCommandAnswer(command, answersSends)) {
     return null
   }
   // Stopped and finished compactions can both return success; use compaction evidence.

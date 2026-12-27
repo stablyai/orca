@@ -39,7 +39,7 @@ export function resolveClaudeReplayTurn(
   answersSends?: ClaudeTurnAnswers
 ): ClaudeReplayTurnOrigin | null {
   if (message.type === 'command_lifecycle') {
-    session.sendCorrelation = 'lifecycle'
+    session.reportsLifecycle = true
     observeClaudeCommandLifecycle(session, message, onSettledLate)
     return null
   }

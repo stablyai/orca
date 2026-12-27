@@ -28,7 +28,7 @@ import {
   verifyClaudeTargetAuth
 } from '../launch/claude-structured-acquisition-launch'
 import * as journal from '../journal/claude-structured-session-journal-control'
-import { claudeTurnEndAnswers } from '../journal/claude-internal-message-content'
+import { claudeFrameAnswers } from '../journal/claude-internal-message-content'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import * as outcome from '../startup/claude-structured-startup-outcome'
 import { claudeStartupResultError } from '../../sdk-transport/claude-stream-json-exit-error'
@@ -121,9 +121,12 @@ export async function acquireClaudeSession(
         settleClaudeTurnEndWaiters(liveSession)
       }
     }
+    const concernsCommand =
+      message.type === 'result' ||
+      (message.type !== 'stream_event' && liveSession?.translator?.turnCycle.command)
     const answersSends =
-      liveSession && (idle || (message.type === 'result' && isRootClaudeFrame(message)))
-        ? claudeTurnEndAnswers(message, liveSession)
+      liveSession && (idle || (concernsCommand && isRootClaudeFrame(message)))
+        ? claudeFrameAnswers(message, liveSession)
         : undefined
     // Publish the echoed turn before settling its send to avoid transient idle status.
     const settlements: ClaudeLateDispatchOutcome[] = []

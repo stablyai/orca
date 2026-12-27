@@ -108,8 +108,8 @@ export type ClaudeSession = ClaudeHeldSendState & {
   prompts: ClaudePromptRegistry
   /** Bounded identities for dispatches settled without an echo; a late replay still accepts one. */
   retiredDispatchWaiters: ClaudeDispatchWaiter[]
-  /** Evidence observed on this connection. Named results alone do not promise lifecycle frames. */
-  sendCorrelation?: 'named' | 'lifecycle'
+  /** This connection has sent a `command_lifecycle` frame, so an unreported send has not started. */
+  reportsLifecycle?: boolean
   /** Once a retired waiter is evicted, legacy content-only replay matching is unsafe. */
   replayContentFallbackBlocked: boolean
   options: Map<string, string>

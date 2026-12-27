@@ -378,39 +378,45 @@ describe('Claude steer handoff when a steer aborts before assistant output', () 
   })
 })
 
-it('keeps a queued compact through another reply and idle until its own end', async () => {
-  const idle = { type: 'system', subtype: 'session_state_changed', state: 'idle' }
-  const result = { type: 'result', subtype: 'success', uuid: 'other' }
-  const open = async () => {
-    const h = openHarness()
-    await h.startSession()
-    h.emit(1, { type: 'command_lifecycle', command_uuid: 'prior', state: 'completed' })
-    const turn = structuredAgentSessionCommandTurn('cmd')
-    await h.adapter.compact({
-      sessionId: 'chat-1',
-      fence: 1,
-      command: {
-        ...turn,
-        clientMessageId: 'cmd',
-        running: { kind: 'turn', turnId: turn.turnId, state: 'running', startedAt: 2 }
-      }
-    })
-    const uuid = sentUuid(h.sent[0])
-    const lifecycle = (state: string) =>
-      h.emit(state === 'queued' ? 5 : 8, { type: 'command_lifecycle', command_uuid: uuid, state })
-    h.emit(3, result)
-    h.emit(4, idle)
-    expect(h.turnWrites()).toEqual([])
-    expect(h.lateSettlements).toEqual([])
-    lifecycle('queued')
-    h.emit(6, { ...result, uuid: 'peer', origin: { kind: 'peer' } })
-    h.emit(7, idle)
-    expect(h.turnWrites()).toEqual([])
-    expect(h.lateSettlements).toEqual([])
-    expect(h.failureKinds()).toEqual([])
-    return { h, uuid, lifecycle }
+const idle = { type: 'system', subtype: 'session_state_changed', state: 'idle' }
+const result = { type: 'result', subtype: 'success', uuid: 'other' }
+
+/** A queued /compact that has already sat through another reply's result and idle. */
+async function openQueuedCompact(peerFrame?: Record<string, unknown>) {
+  const h = openHarness()
+  await h.startSession()
+  h.emit(1, { type: 'command_lifecycle', command_uuid: 'prior', state: 'completed' })
+  const turn = structuredAgentSessionCommandTurn('cmd')
+  await h.adapter.compact({
+    sessionId: 'chat-1',
+    fence: 1,
+    command: {
+      ...turn,
+      clientMessageId: 'cmd',
+      running: { kind: 'turn', turnId: turn.turnId, state: 'running', startedAt: 2 }
+    }
+  })
+  const uuid = sentUuid(h.sent[0])
+  const lifecycle = (state: string) =>
+    h.emit(state === 'queued' ? 5 : 8, { type: 'command_lifecycle', command_uuid: uuid, state })
+  h.emit(3, result)
+  h.emit(4, idle)
+  expect(h.turnWrites()).toEqual([])
+  expect(h.lateSettlements).toEqual([])
+  lifecycle('queued')
+  if (peerFrame) {
+    h.emit(5, peerFrame)
   }
-  const { h, uuid, lifecycle } = await open()
+  h.emit(6, { ...result, uuid: 'peer', origin: { kind: 'peer' } })
+  h.emit(7, idle)
+  expect(h.turnWrites()).toEqual([])
+  expect(h.lateSettlements).toEqual([])
+  expect(h.failureKinds()).toEqual([])
+  return { h, uuid, lifecycle }
+}
+
+it('keeps a queued compact through another reply and idle until its own end', async () => {
+  const { h, uuid, lifecycle } = await openQueuedCompact()
   lifecycle('started')
   h.emit(9, { type: 'system', subtype: 'compact_boundary', uuid: 'boundary' })
   h.emit(10, { ...result, uuid: 'own', user_message_uuid: 'other', user_message_uuids: [uuid] })
@@ -419,7 +425,7 @@ it('keeps a queued compact through another reply and idle until its own end', as
   expect(h.failureKinds()).toEqual([])
 
   for (const state of ['refused', 'discarded', 'cancelled', 'completed', 'started']) {
-    const attempt = await open()
+    const attempt = await openQueuedCompact()
     if (state === 'cancelled') {
       await attempt.h.adapter.cancelTurn({ sessionId: 'chat-1', turnId: 'compact:cmd', fence: 1 })
     }
@@ -430,4 +436,28 @@ it('keeps a queued compact through another reply and idle until its own end', as
       state
     ).toEqual(['completed'])
   }
+})
+
+const statusTexts = (h: ReturnType<typeof openHarness>) =>
+  [...h.itemsById.values()].flatMap(({ body }) => (body.kind === 'status' ? [body.text] : []))
+
+it('shows why a started compact failed when its error result names no input', async () => {
+  const { h, lifecycle } = await openQueuedCompact()
+  lifecycle('started')
+  h.emit(9, { ...result, subtype: 'error_during_execution', is_error: true, uuid: 'own' })
+  h.emit(10, idle)
+  expect(h.turnWrites().map((t) => t.outcome)).toEqual(['failure'])
+  expect(statusTexts(h)).toEqual(['claude · message:result:error_during_execution'])
+})
+
+it("shows another reply's compaction and the command's own failure apart", async () => {
+  const boundary = { type: 'system', subtype: 'compact_boundary', uuid: 'boundary' }
+  const { h, uuid, lifecycle } = await openQueuedCompact(boundary)
+  expect(statusTexts(h)).toEqual(['Context compacted'])
+  lifecycle('started')
+  h.emit(9, { type: 'system', subtype: 'status', compact_result: 'failed', compact_error: 'boom' })
+  h.emit(10, { ...result, uuid: 'own', user_message_uuids: [uuid] })
+  h.emit(11, idle)
+  expect(h.turnWrites().map((t) => t.outcome)).toEqual(['failure'])
+  expect(statusTexts(h)).toEqual(['Context compacted', 'Compaction failed: boom.'])
 })

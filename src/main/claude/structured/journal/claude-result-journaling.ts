@@ -12,7 +12,11 @@ import { writeClaudeStopReadings, type ClaudeStopCheck } from '../../claude-stop
 import { journalClaudeGoal } from '../../claude-goal-journaling'
 import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 import type { ClaudeContextFacts } from '../../context-usage/claude-context-facts'
-import { claudeCommandEnd, type ClaudeCommandTurn } from '../turns/claude-command-turn'
+import {
+  claudeCommandEnd,
+  releaseClaudeCommandEvidence,
+  type ClaudeCommandTurn
+} from '../turns/claude-command-turn'
 import { writeClaudeAutoCompactionFailure } from './claude-journal-compactions'
 import type { ClaudeMessageJournalContext } from './claude-message-journaling'
 import type { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
@@ -154,6 +158,7 @@ export function journalClaudeResult(
     ? claudeCommandEnd(command, message, observedAt, answersSends)
     : null
   if (command && !commandResult) {
+    releaseClaudeCommandEvidence(ctx, command, observedAt)
     return
   }
   const endsReply = settlesTurn && !command

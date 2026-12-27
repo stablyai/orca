@@ -57,17 +57,26 @@ export function journalClaudeCompaction(
   if (turn.command || !isRootClaudeFrame(message)) {
     return true
   }
-  const identity = claudeCompactionIdentity(message)
+  writeClaudeCompactionRow(
+    { sink, turn },
+    claudeCompactionIdentity(message),
+    claudeCompactionRow(message),
+    observedAt
+  )
+  return true
+}
+
+export function writeClaudeCompactionRow(
+  { sink, turn }: Pick<ClaudeMessageJournalContext, 'sink' | 'turn'>,
+  identity: AgentJournalItemIdentity | null,
+  row: AgentJournalItemBody,
+  observedAt: number
+): void {
   if (identity) {
     // The boundary UUID upserts the same durable row on duplicate delivery or resume.
-    sink.appendItem(identity, claudeCompactionRow(message), {
-      turnScope: turn.turnScope,
-      observedAt,
-      lifecycle: true
-    })
+    sink.appendItem(identity, row, { turnScope: turn.turnScope, observedAt, lifecycle: true })
     sink.publish()
   }
-  return true
 }
 
 type HeldCompactionFailure = {

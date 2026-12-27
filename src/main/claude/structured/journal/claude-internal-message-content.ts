@@ -1,6 +1,7 @@
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { claudeMessageWithoutSyntheticText } from '../../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 import type { ClaudeJournalTranslator } from './claude-journal-translator-contract'
+import { claudeText } from './claude-structured-item-translation'
 import type { ClaudeSession } from '../claude-structured-session-state'
 
 export { claudeMessageWithoutSyntheticText }
@@ -15,34 +16,33 @@ export function claudeResultUserMessageUuids(message: Record<string, unknown>): 
 }
 
 /** Snapshot before replay removes waiters, since journal delivery can be deferred. */
-export function claudeTurnEndAnswers(
+export function claudeFrameAnswers(
   frame: Record<string, unknown>,
   session: ClaudeSession
 ): ClaudeTurnAnswers | undefined {
-  if (frame.type !== 'result') {
-    const command = session.translator?.turnCycle.command
-    const waiter = command && session.dispatchWaiters.find((w) => w.sentUuid === command.sentUuid)
-    return waiter &&
-      (waiter.commandLifecycle === 'queued' ||
-        (waiter.commandLifecycle === undefined && session.sendCorrelation === 'lifecycle'))
-      ? 'none'
-      : undefined
-  }
-
   const inputs = claudeResultUserMessageUuids(frame)
-  const primary = frame.user_message_uuid
-  if (typeof primary === 'string' && primary.length > 0 && !inputs.includes(primary)) {
+  const primary = claudeText(frame.user_message_uuid)
+  if (primary && !inputs.includes(primary)) {
     inputs.push(primary)
   }
   if (inputs.length > 0) {
-    session.sendCorrelation ??= 'named'
     return inputs
   }
-  const origin = asRecord(frame.origin)?.kind
-  return session.sendCorrelation ||
-    (typeof origin === 'string' && origin.length > 0 && origin !== 'human')
-    ? 'none'
-    : undefined
+  const origin = claudeText(asRecord(frame.origin)?.kind)
+  return (origin && origin !== 'human') || holdsUnstartedCommand(session) ? 'none' : undefined
+}
+
+function holdsUnstartedCommand(session: ClaudeSession): boolean {
+  const command = session.translator?.turnCycle.command
+  const waiter = command && session.dispatchWaiters.find((w) => w.sentUuid === command.sentUuid)
+  if (!waiter) {
+    return false
+  }
+  return waiter.commandLifecycle === undefined
+    ? session.reportsLifecycle === true &&
+        // Claude reading a later send means it passed this one over.
+        waiter.dispatchSequence >= session.latestReadDispatchSequence
+    : waiter.commandLifecycle === 'queued'
 }
 
 export function withClaudeConversationContent(
