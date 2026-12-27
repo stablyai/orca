@@ -89,7 +89,6 @@ export function TabHoverCard({
       </TooltipTrigger>
       <TooltipContent
         variant={interactive ? 'tab-preview-interactive' : 'tab-preview'}
-        className="motion-safe:animate-none"
         showArrow={false}
         side="bottom"
         align="start"
