@@ -35,7 +35,7 @@ export type WslDriveProjectRepairDeps = Pick<WslDriveProjectDeps, 'runWindowsGit
   checkFolder?: (worktreeDir: string) => Promise<WorktreeFolderCheck>
   /** The Windows spelling of a path on a drive the distro says it mounts; else null. Default: `/mnt/<x>`. */
   drivePathOf?: (linuxPath: string) => string | null
-  /** Whether the running distro has a folder of its own there, not `drivePath` by another name. */
+  /** Whether the running distro has a folder of its own there, though `drivePath` was worked out. */
   isDistroFolder?: IsDistroFolder
 }
 
@@ -100,13 +100,15 @@ export async function formerDriveWorktree(
 async function driveWorktreeOf(
   { entry, link }: { entry: string; link: string },
   checkFolder: (worktreeDir: string) => Promise<WorktreeFolderCheck>,
-  drivePathOf: (linuxPath: string) => string | null
+  drivePathOf: (linuxPath: string) => string | null,
+  isDistroFolder: IsDistroFolder | undefined
 ): Promise<
   Pick<WslDriveWorktreeRecord, 'drivePath' | 'backlink'> | WslWorktreeRepairBlockedRecord['reason']
 > {
   // A worktree inside the distro has no drive path Git for Windows can name.
-  const drivePath = drivePathOf(link.replace(/\/\.git$/, ''))
-  if (!drivePath) {
+  const linuxPath = link.replace(/\/\.git$/, '')
+  const drivePath = drivePathOf(linuxPath)
+  if (!drivePath || (await isDistroFolder?.(linuxPath, drivePath))) {
     return 'out-of-reach'
   }
   const folder = await checkFolder(drivePath)
@@ -131,7 +133,7 @@ export async function checkWslAuthoredWorktreeRecords(
   const reachable: WslDriveWorktreeRecord[] = []
   const blocked: WslWorktreeRepairBlockedRecord[] = []
   for (const record of await wslRecords(deps, commonDir)) {
-    const found = await driveWorktreeOf(record, checkFolder, drivePathOf)
+    const found = await driveWorktreeOf(record, checkFolder, drivePathOf, deps.isDistroFolder)
     const formerly =
       typeof found === 'string' && deps.isDistroFolder
         ? await formerDriveWorktree(record, checkFolder, deps.isDistroFolder)
@@ -147,15 +149,12 @@ export async function checkWslAuthoredWorktreeRecords(
 }
 
 /** Parts the records inside the distro, which have no drive path, from those that stop a Repair. */
-export function withoutDistroWorktrees(
-  records: readonly WslWorktreeRepairBlockedRecord[],
-  drivePathOf: (linuxPath: string) => string | null = toWindowsWslDrivePath
-): {
+export function withoutDistroWorktrees(records: readonly WslWorktreeRepairBlockedRecord[]): {
   blocked: WslWorktreeRepairBlockedRecord[]
   skipped: string[]
 } {
-  const isInDistro = ({ path }: WslWorktreeRepairBlockedRecord): boolean =>
-    path.startsWith('/') && drivePathOf(path) === null
+  const isInDistro = ({ path, reason }: WslWorktreeRepairBlockedRecord): boolean =>
+    path.startsWith('/') && reason === 'out-of-reach'
   return {
     blocked: records.filter((record) => !isInDistro(record)),
     skipped: records.filter(isInDistro).map(({ path }) => path)
@@ -182,7 +181,7 @@ export async function repairWslDriveProjectWorktrees(
   )
   const checked = await checkWslAuthoredWorktreeRecords(deps, commonDir)
   const { reachable } = checked
-  const { blocked, skipped } = withoutDistroWorktrees(checked.blocked, deps.drivePathOf)
+  const { blocked, skipped } = withoutDistroWorktrees(checked.blocked)
   const left = skipped.length > 0 ? { skipped } : {}
   const paths = reachable.map((record) => record.drivePath)
   if (blocked.length > 0) {

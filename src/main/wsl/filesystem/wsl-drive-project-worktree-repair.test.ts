@@ -206,15 +206,19 @@ describe('repairWslDriveProjectWorktrees', () => {
     ])
   })
 
-  it('leaves the record of a folder the distro has at /mnt now, whatever the old drive folder says', async () => {
-    const { deps, records, runWindowsGit } = fixture([live('wt-a')])
-    expect(
-      await repairWslDriveProjectWorktrees(
-        { ...deps, drivePathOf: () => null, isDistroFolder: async () => true },
-        request
-      )
-    ).toEqual({ outcome: 'repaired', repaired: 0, skipped: ['/mnt/c/src/wt-a'] })
-    expect(repairCalls(runWindowsGit)).toEqual([])
-    expect(records[0].link).toBe('/mnt/c/src/wt-a/.git')
-  })
+  // Its drives are mounted elsewhere, or this one isn't mounted and its path was worked out.
+  it.each([null, 'C:\\src\\wt-a'])(
+    'leaves the record of a folder the distro has itself, whatever an old drive folder says (%s)',
+    async (drivePath) => {
+      const { deps, records, runWindowsGit } = fixture([live('wt-a')])
+      expect(
+        await repairWslDriveProjectWorktrees(
+          { ...deps, drivePathOf: () => drivePath, isDistroFolder: async () => true },
+          request
+        )
+      ).toEqual({ outcome: 'repaired', repaired: 0, skipped: ['/mnt/c/src/wt-a'] })
+      expect(repairCalls(runWindowsGit)).toEqual([])
+      expect(records[0].link).toBe('/mnt/c/src/wt-a/.git')
+    }
+  )
 })

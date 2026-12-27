@@ -234,8 +234,9 @@ async function checkRepo(
       return stopped
     }
     // Repair is for those on a drive; which ones are is known only once the distro runs.
+    const drivePath = await deps.drivePathOf(distro, path)
     if (
-      (await deps.drivePathOf(distro, link)) !== null ||
+      (drivePath !== null && !(await deps.isDistroFolder(distro, path, drivePath))) ||
       (await formerDriveWorktree({ entry, link }, driveFolderCheck(deps), (...paths) =>
         deps.isDistroFolder(distro, ...paths)
       ))

@@ -66,7 +66,8 @@ const MISSING = 'missing'
 
 /**
  * Whether a distro seen running has a folder of its own at `linuxPath`; false when nothing is there
- * or it leads to the drive folder `drivePath`. True when it can't be told. Never starts the distro.
+ * or it is the drive folder `drivePath`. True when it can't be told. Never starts the distro, and
+ * asks only when no mount of the drive answers.
  */
 export async function isDistroFolder(
   distro: string,
@@ -74,15 +75,25 @@ export async function isDistroFolder(
   drivePath: string,
   mounts: readonly WindowsDriveMount[]
 ): Promise<boolean> {
+  if (linuxPathIsWindowsDriveFolder(linuxPath, drivePath, mounts)) {
+    return false
+  }
   if (
     (await readWslDistroRunningState(distro, { startedAfter: performance.now() })) !== 'running'
   ) {
     throw new Error('wsl_drive_mounts_unreadable')
   }
-  const path = quotePosixShell(linuxPath)
+  // `-e` is also false behind a folder that can't be entered: only an enterable parent proves it missing.
   const found = await readInDistro(
     distro,
-    `if [ -e ${path} ] || [ -L ${path} ]; then cd -- ${path} && pwd -P; else echo ${MISSING}; fi`
+    [
+      `path=${quotePosixShell(linuxPath)}`,
+      'near=$path',
+      'while [ ! -e "$near" ] && [ ! -L "$near" ]; do near=${near%/*}; near=${near:-/}; done',
+      'if [ "$near" = "$path" ]; then cd -- "$path" && pwd -P',
+      `elif [ -d "$near" ] && [ -x "$near" ]; then echo ${MISSING}`,
+      'else false; fi'
+    ].join('\n')
   )
   return (
     found === null ||

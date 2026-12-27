@@ -1,6 +1,21 @@
-import { expect, it } from 'vitest'
-import { linuxPathOf, windowsDrivePathOf } from './wsl-drive-unc-mounts'
+import { mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type * as ProcessHost from '@orca/process-host'
+import { expect, it, vi } from 'vitest'
+import { isDistroFolder, linuxPathOf, windowsDrivePathOf } from './wsl-drive-unc-mounts'
 import { parseWindowsDriveMountInfoWithNested } from './wsl-guest-drive-mountinfo'
+
+vi.mock('../discovery/wsl-background-distro-gate', () => ({
+  readWslDistroRunningState: async () => 'running'
+}))
+vi.mock('@orca/process-host', async (importOriginal) => {
+  const real = await importOriginal<typeof ProcessHost>()
+  // This computer's shell stands in for the distro's.
+  const runProcess: typeof real.runProcess = ({ args = [] }) =>
+    real.runProcess({ program: 'sh', args: args.slice(args.indexOf('-c')), timeoutMs: 5_000 })
+  return { ...real, runProcess }
+})
 
 const drive = (id: number, parent: number, mountPoint: string): string =>
   `${id} ${parent} 0:30 / ${mountPoint} rw - 9p C:\\134 rw,aname=drvfs;path=C:\\;uid=1000`
@@ -53,3 +68,20 @@ it.each([
   expect(linuxPathOf('D:\\wt', mounts)).toBe(`${d}/wt`)
   expect(linuxPathOf('C:\\data\\wt', mounts)).toBeNull()
 })
+
+// Taken for missing, the folder's record would be pointed at an old copy on the drive.
+it.skipIf(process.platform === 'win32')(
+  'calls a folder missing only when that is sure',
+  async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-distro-folder-')))
+    try {
+      symlinkSync(join(root, 'loop'), join(root, 'loop'))
+      const isOwn = (path: string) => isDistroFolder('Ubuntu', join(root, path), 'D:\\wt', [])
+      expect(await isOwn('')).toBe(true)
+      expect(await isOwn('loop/wt')).toBe(true)
+      expect(await isOwn("it's gone/wt")).toBe(false)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)
