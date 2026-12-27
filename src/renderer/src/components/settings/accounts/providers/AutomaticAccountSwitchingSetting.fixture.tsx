@@ -144,6 +144,7 @@ function AccountsSwitchFixture({ initialEnabled }: { initialEnabled: boolean }):
           <SettingsSectionStack
             sections={[
               <AutomaticAccountSwitchingSetting
+                rotates={() => true}
                 key="automatic-switch"
                 label="Switch accounts automatically"
                 switching={{

@@ -28820,7 +28820,10 @@
     "automaticSwitch": {
       "saveFailed": "無法儲存自動切換帳戶設定",
       "title": "自動切換帳戶",
-      "codexSystemDefaultNote": "自動切換只會切換至儲存在 Orca 中的帳戶。"
+      "codexSystemDefaultNote": "自動切換只會切換至儲存在 Orca 中的帳戶。",
+      "offForOne": "已對 {{value0}} 關閉",
+      "offForTwo": "已對 {{value0}} 和 {{value1}} 關閉",
+      "offForMany": "已對 {{value0}} 個供應商關閉"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} 用量已用完。你只儲存了一個 {{agent}} 帳戶，因此沒有可切換的其他帳戶。",

@@ -28556,7 +28556,10 @@
     "automaticSwitch": {
       "saveFailed": "アカウントの自動切り替え設定を保存できませんでした",
       "title": "アカウントを自動で切り替え",
-      "codexSystemDefaultNote": "自動切り替えの対象は Orca に保存されたアカウントのみです。"
+      "codexSystemDefaultNote": "自動切り替えの対象は Orca に保存されたアカウントのみです。",
+      "offForOne": "{{value0}} ではオフ",
+      "offForTwo": "{{value0}} と {{value1}} ではオフ",
+      "offForMany": "{{value0}} 個のプロバイダーでオフ"
     },
     "pause": {
       "badge": "一時停止中",

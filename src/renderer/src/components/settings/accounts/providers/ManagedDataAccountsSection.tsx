@@ -142,6 +142,7 @@ export function ManagedDataAccountsSection({
       }
       name={name}
       count={state ? accounts.length : undefined}
+      rotatingCount={accounts.length}
       headerAction={
         <AddAccountDropdown provider={name} onOpenChange={() => setCopied(false)}>
           <div className="w-72 max-w-full space-y-2 px-2 py-2 text-xs text-muted-foreground">

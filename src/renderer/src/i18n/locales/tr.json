@@ -28830,7 +28830,10 @@
     "automaticSwitch": {
       "saveFailed": "Otomatik hesap değiştirme kaydedilemedi",
       "title": "Hesapları otomatik değiştir",
-      "codexSystemDefaultNote": "Otomatik geçiş yalnızca Orca'da kayıtlı hesaplara yapılır."
+      "codexSystemDefaultNote": "Otomatik geçiş yalnızca Orca'da kayıtlı hesaplara yapılır.",
+      "offForOne": "{{value0}} için kapalı",
+      "offForTwo": "{{value0}} ve {{value1}} için kapalı",
+      "offForMany": "{{value0}} sağlayıcı için kapalı"
     },
     "pause": {
       "badge": "Duraklatıldı",

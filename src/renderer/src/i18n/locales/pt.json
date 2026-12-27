@@ -29373,7 +29373,10 @@
     "automaticSwitch": {
       "saveFailed": "Não foi possível salvar a troca automática de contas",
       "title": "Trocar de conta automaticamente",
-      "codexSystemDefaultNote": "A troca automática só muda para contas salvas no Orca."
+      "codexSystemDefaultNote": "A troca automática só muda para contas salvas no Orca.",
+      "offForOne": "Desativada para {{value0}}",
+      "offForTwo": "Desativada para {{value0}} e {{value1}}",
+      "offForMany": "Desativada para {{value0}} provedores"
     },
     "pause": {
       "badge": "Pausada",

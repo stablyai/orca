@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, RefreshCw, Search, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
@@ -10,7 +10,8 @@ import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
 import { useAddAccount } from './add-account'
 import type { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
 import { AccountSwitchingBehavior } from './account-switching-behavior'
-import { PROVIDERS_WITH_SETTINGS, ProviderSettings } from './provider-settings-dialog'
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
+import { ProviderSettings } from './provider-settings-dialog'
 import { AccountQuery } from './account-filter'
 import { ProviderDirectory } from './account-provider'
 import { AccountRowActionButton } from './provider-account-list'
@@ -67,6 +68,12 @@ export function AccountDirectory({
   const [query, setQuery] = useState('')
   const [selection, select] = useState<string | null | undefined>()
   const [all, setAll] = useState(false)
+  const [rotating, setRotating] = useState<Readonly<Record<string, number>>>({})
+  const reportRotating = useCallback(
+    (id: string, count: number) =>
+      setRotating((known) => (known[id] === count ? known : { ...known, [id]: count })),
+    []
+  )
   const root = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const narrow = useIsNarrowerThan(root, 576)
@@ -100,9 +107,11 @@ export function AccountDirectory({
     id === 'accounts-codex' ? codex.row : id === 'accounts-claude' ? claude.row : null
   const add = (id: string) =>
     id === 'accounts-codex' ? codex.button : id === 'accounts-claude' ? claude.button : null
-  const settings = (id: string) => {
-    const provider = PROVIDERS_WITH_SETTINGS.find((entry) => id === `accounts-${entry}`)
-    return provider ? <ProviderSettings provider={provider} model={model} /> : null
+  const settings = (id: string, rotatingCount: number) => {
+    const provider = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.find((entry) => id === `accounts-${entry}`)
+    return provider ? (
+      <ProviderSettings provider={provider} model={model} canRotate={rotatingCount > 1} />
+    ) : null
   }
   const searchingSettings = Boolean(model.searchQuery.trim())
   const filter = searchingSettings ? '' : query.trim()
@@ -153,7 +162,11 @@ export function AccountDirectory({
         )}
       </div>
       {location}
-      <AccountSwitchingBehavior model={model} automaticSwitching={automaticSwitching} />
+      <AccountSwitchingBehavior
+        model={model}
+        automaticSwitching={automaticSwitching}
+        rotates={(provider) => (rotating[`accounts-${provider}`] ?? 0) > 1}
+      />
       {codex.otherHostPrompt}
       {claude.otherHostPrompt}
       {!model.isRemoteAccountScope && !codex.pending && <CodexLoginLinkNotice />}
@@ -207,6 +220,7 @@ export function AccountDirectory({
             all,
             searchingSettings,
             settings,
+            reportRotating,
             add,
             signIn
           }}

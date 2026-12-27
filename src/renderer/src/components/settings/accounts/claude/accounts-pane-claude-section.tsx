@@ -133,6 +133,7 @@ function ClaudeAccounts({
       id="accounts-claude"
       name={name}
       count={summary.count}
+      rotatingCount={summary.rotatingCount}
       current={summary.current}
       limits={systemProblem ? null : summary.limits}
       signInAgain={

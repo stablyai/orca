@@ -28834,7 +28834,10 @@
     "automaticSwitch": {
       "saveFailed": "Automatischer Kontowechsel konnte nicht gespeichert werden",
       "title": "Konten automatisch wechseln",
-      "codexSystemDefaultNote": "Der automatische Wechsel nutzt nur in Orca gespeicherte Konten als Ziel."
+      "codexSystemDefaultNote": "Der automatische Wechsel nutzt nur in Orca gespeicherte Konten als Ziel.",
+      "offForOne": "Aus für {{value0}}",
+      "offForTwo": "Aus für {{value0}} und {{value1}}",
+      "offForMany": "Aus für {{value0}} Anbieter"
     },
     "pause": {
       "badge": "Pausiert",
