@@ -8018,52 +8018,9 @@
             "rateLimitResetsUnsupportedAntigravity_few": "Доступно сбросов: {{count}} · активируйте в Antigravity",
             "rateLimitResetsUnsupportedAntigravity_many": "Доступно сбросов: {{count}} · активируйте в Antigravity",
             "rateLimitResetsUnsupportedAntigravity_other": "Доступно сбросов: {{count}} · активируйте в Antigravity",
-            "resetClaudeLimitTitle": "Сбросить лимит Claude?",
-            "claudeUseSingleKindTooltip": "Будет использован один сброс ({{kind}}). Доступно: {{count}}",
-            "claudeResetKindSessionTitle": "Сброс 5-часового лимита",
-            "claudeResetKindWeeklyTitle": "Сброс недельного лимита",
-            "claudeResetKindFableTitle": "Сброс для Fable",
-            "claudeResetKindFullTitle": "Полный сброс",
-            "claudeResetKindSession_one": "5-часовой лимит",
-            "claudeResetKindSession_few": "5-часовой лимит",
-            "claudeResetKindSession_many": "5-часовой лимит",
-            "claudeResetKindSession_other": "5-часовой лимит",
-            "claudeResetKindWeekly_one": "недельный лимит",
-            "claudeResetKindWeekly_few": "недельный лимит",
-            "claudeResetKindWeekly_many": "недельный лимит",
-            "claudeResetKindWeekly_other": "недельный лимит",
-            "claudeResetKindFable_one": "лимит Fable",
-            "claudeResetKindFable_few": "лимит Fable",
-            "claudeResetKindFable_many": "лимит Fable",
-            "claudeResetKindFable_other": "лимит Fable",
-            "claudeResetKindFull_one": "все лимиты",
-            "claudeResetKindFull_few": "все лимиты",
-            "claudeResetKindFull_many": "все лимиты",
-            "claudeResetKindFull_other": "все лимиты",
-            "claudeResetEffectSession": "сразу восстановит 5-часовой лимит",
-            "claudeResetEffectWeekly": "сразу восстановит недельный лимит",
-            "claudeResetEffectFable": "восстановит часть недельного лимита, израсходованную Fable",
-            "claudeResetEffectFull": "сразу восстановит 5-часовой и недельный лимиты",
-            "claudeResetOptionLeft": "Осталось: {{count}}",
-            "claudeResetOptionLeftUntil": "Осталось: {{count}} · использовать до {{date}}",
-            "claudeConfirmHostReset": "Будет использован один сброс ({{kind}}) для учётной записи {{account}} на сервере {{host}}. Это {{effect}}.",
-            "claudeConfirmHostResetCount": "Будет использован один сброс ({{kind}}) для учётной записи {{account}} на сервере {{host}}. Доступно: {{count}}. Это {{effect}}.",
-            "claudeConfirmAccountReset": "Будет использован один сброс ({{kind}}) для учётной записи {{account}}. Это {{effect}}.",
-            "claudeConfirmAccountResetCount": "Будет использован один сброс ({{kind}}) для учётной записи {{account}}. Доступно: {{count}}. Это {{effect}}.",
-            "claudeConfirmActiveReset": "Будет использован один сброс ({{kind}}) для текущей учётной записи. Это {{effect}}.",
-            "claudeConfirmActiveResetCount": "Будет использован один сброс ({{kind}}) для текущей учётной записи. Доступно: {{count}}. Это {{effect}}.",
             "resetMinuteSuffix": " мин",
             "resetHourSuffix": " ч",
             "resetDaySuffix": " дн.",
-            "claudeRetryResetTooltip": "Сброс не завершён. Повторная попытка не расходует дополнительный сброс.",
-            "claudeUseMultiKindTooltip_one": "Будет использован один сброс. Доступно: {{count}}",
-            "claudeUseMultiKindTooltip_few": "Будет использован один сброс. Доступно: {{count}}",
-            "claudeUseMultiKindTooltip_many": "Будет использован один сброс. Доступно: {{count}}",
-            "claudeUseMultiKindTooltip_other": "Будет использован один сброс. Доступно: {{count}}",
-            "claudeLimitResetsAvailable_one": "Доступно сбросов лимита: {{count}}",
-            "claudeLimitResetsAvailable_few": "Доступно сбросов лимита: {{count}}",
-            "claudeLimitResetsAvailable_many": "Доступно сбросов лимита: {{count}}",
-            "claudeLimitResetsAvailable_other": "Доступно сбросов лимита: {{count}}",
             "mistralVibeUsageMenu": "Использование Mistral Vibe"
           },
           "StatusBarUsageEmptyCta": {
@@ -9465,6 +9422,7 @@
           "incomplete": "Установка не завершена."
         },
         "managedRemoval": {
+          "hostOwns": "Этим навыком теперь управляет хост {{distro}}. Удалите его там.",
           "removed": "Удалено: {{removed}}.",
           "removedPreserved_one": "Удалено: {{removed}} · {{count}} изменённый навык сохранён.",
           "removedPreserved_other": "Удалено: {{removed}} · {{count}} изменённого навыка сохранено.",
@@ -29033,6 +28991,9 @@
     }
   },
   "rendererRecovery": {
+    "restart": "Перезапустить Orca",
+    "restartDetail": "Если повторная попытка не поможет, перезапустите Orca. При этом закроются все окна Orca.",
+    "restartFailed": "Не удалось перезапустить Orca. Повторите попытку или закройте и снова откройте Orca.",
     "reload": "Перезагрузить",
     "copyCommands": "Копировать команды",
     "quit": "Выход",
@@ -29435,7 +29396,7 @@
       "failedDescription": "Включите её в настройках."
     },
     "codexRestart": {
-      "sharedWindowsHistory": "Orca не может безопасно перезапустить Codex с общей историей в Windows. Нажмите «Перезапустить» ещё раз или откройте новую панель Codex с выбранной учётной записью.",
+      "sharedWindowsHistory": "Orca не может безопасно перезапустить Codex с выбранной учётной записью. Нажмите «Перезапустить» ещё раз или откройте новую панель Codex.",
       "title": "Учётная запись Codex изменена",
       "keepOld": "Оставить",
       "cancel": "Отмена",
@@ -32502,9 +32463,7 @@
       "missing": "Сохранённое устройство больше не найдено на этом компьютере. Выберите другое.",
       "unavailable": "Среда выполнения сохранённого устройства недоступна. Выберите другое устройство или установите нужную среду.",
       "askPrompt": "Выберите устройство для запуска.",
-      "firstUse": "Выберите первое устройство. Orca запомнит успешный выбор на этом компьютере.",
-      "missingOnServer": "Сохранённого устройства больше нет на сервере «{{host}}». Выберите другое устройство.",
-      "firstUseOnServer": "Выберите первое устройство. Orca запомнит устройства, которые удалось открыть на сервере «{{host}}»."
+      "missingOnServer": "Сохранённого устройства больше нет на сервере «{{host}}». Выберите другое устройство."
     },
     "errors": {
       "disabled": "Мобильный эмулятор отключён в настройках.",
@@ -32546,7 +32505,9 @@
       "listDevicesFailed": "Не удалось получить список устройств эмулятора.",
       "noDevices": "Устройства эмулятора не найдены. Добавьте симулятор iOS в Xcode или виртуальное устройство Android в Android Studio.",
       "startFailed": "Не удалось запустить эмулятор. Убедитесь, что Xcode (iOS) или Android Studio (Android) настроены, затем попробуйте другое устройство.",
-      "shutdownFailed": "Не удалось выключить эмулятор. Повторите попытку или остановите его через менеджер эмуляторов."
+      "shutdownFailed": "Не удалось выключить эмулятор. Повторите попытку или остановите его через менеджер эмуляторов.",
+      "retry": "Повторить",
+      "loading": "Загрузка…"
     },
     "settings": {
       "availabilityCheckFailed": "Не удалось проверить доступность эмулятора."

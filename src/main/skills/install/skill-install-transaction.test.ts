@@ -74,6 +74,29 @@ describe('skill install transaction', () => {
     )
   })
 
+  it("updates another installer's files only while they are as that installer left them", async () => {
+    const root = await temporaryDirectory()
+    const first = await packageVersion(root, 'version_1', '# First')
+    const second = await packageVersion(root, 'version_2', '# Second')
+    const skillFile = join(root, 'skills', 'test-skill', 'SKILL.md')
+    const takeOver = () =>
+      installLocalSkillPackage(
+        installInput(root, second, {
+          stateDirectory: join(root, 'host-state'),
+          knownDigests: [first.manifest.packageDigest]
+        })
+      )
+    await installLocalSkillPackage(installInput(root, first))
+    const untouched = await readFile(skillFile, 'utf8')
+    await writeFile(skillFile, 'my own words')
+
+    expect((await takeOver()).conflict?.kind).toBe('unowned')
+    expect(await readFile(skillFile, 'utf8')).toBe('my own words')
+    await writeFile(skillFile, untouched)
+    expect((await takeOver()).status).toBe('installed')
+    expect(await readFile(skillFile, 'utf8')).toContain('# Second')
+  })
+
   it('rejects a case-insensitive sibling collision before destination mutation', async () => {
     const root = await temporaryDirectory()
     const archive = await packageVersion(root, 'version_1', '# Cloud')
