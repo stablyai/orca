@@ -2,7 +2,11 @@ import { StringDecoder } from 'node:string_decoder'
 import { errorMessage } from '#shared/errors/error-message'
 import { isAuthError } from '../connection/reconnect/ssh-reconnect-error-classification'
 import type { SshConnection } from '../connection/ssh-connection'
-import type { SystemSshBuildArgsOptions } from '../system-transport/system-ssh-args'
+import { controlSocketExists } from '../system-transport/ssh-control-socket'
+import {
+  getOrcaControlSocketPath,
+  type SystemSshBuildArgsOptions
+} from '../system-transport/system-ssh-args'
 import {
   startSystemSshPortForwardProcess,
   systemSshForwardError
@@ -41,6 +45,8 @@ export function silentSystemSshForwardBuildArgsOptions(
   }
 }
 
+class RefusedSystemSshLoginError extends Error {}
+
 export class SystemSshPortForwardProvider implements SshPortForwardProvider {
   constructor(private readonly buildArgsOptions = systemSshForwardBuildArgsOptions) {}
 
@@ -77,15 +83,18 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
       }
     }
     forward.process.stderr?.on('data', onStderr)
-    await forward.waitForStartup()
+    // A jump host's refusal is not the last line, so read all of it.
+    const loginRefused = (): boolean => isAuthError(new Error(stderr))
+    await forward.waitForStartup().catch((error: unknown) => {
+      throw loginRefused() ? new RefusedSystemSshLoginError(errorMessage(error)) : error
+    })
 
     const entry = forwardEntry(options, forward.localPort)
 
     forward.process.once('exit', (code) => {
       forward.process.stderr?.off('data', onStderr)
       stderr += stderrDecoder.end()
-      // A jump host's refusal is not the last line, so read all of it.
-      const report = isAuthError(new Error(stderr)) ? onLateRefusal : options.onUnexpectedClose
+      const report = loginRefused() ? onLateRefusal : options.onUnexpectedClose
       report?.(entry, {
         kind: 'unexpected-exit',
         detail: systemSshForwardError(code, stderr, forward.localPort).message
@@ -117,8 +126,7 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
     conn: SshConnection,
     options: PortForwardStartOptions
   ): Promise<StartedPortForward> {
-    const master = await findCommandMaster(conn)
-    if (!master) {
+    if (!(await mayShareLogin(conn))) {
       return super.start(conn, options)
     }
     let current: StartedPortForward
@@ -129,7 +137,6 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
       entry: StartedPortForward['entry'],
       reason: PortForwardCloseReason
     ): Promise<void> => {
-      // The master found at the start may be gone or replaced by now.
       const liveMaster = await findCommandMaster(conn)
       if (closed) {
         return
@@ -172,13 +179,18 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
             })
         }
       )
-    } catch {
-      // ssh words a refusal differently for each hop; the live login decides, and a busy port fails there too.
-      return (await joinMaster(master, options)) ?? super.start(conn, options)
+    } catch (error) {
+      if (error instanceof Error && error.cause === 'EADDRINUSE') {
+        throw error
+      }
+      const master =
+        error instanceof RefusedSystemSshLoginError ? await findCommandMaster(conn) : null
+      return (master && (await joinMaster(master, options))) ?? super.start(conn, options)
     }
     return {
       entry: current.entry,
-      isLive: (liveConn) => current.isLive?.(liveConn) !== false,
+      isLive: (liveConn) => !replacing && current.isLive?.(liveConn) !== false,
+      replacing: () => replacing,
       close: async () => {
         closed = true
         await replacing
@@ -194,6 +206,22 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
       }
     }
   }
+}
+
+/** Whether commands may ride a live login, judged without starting ssh. */
+async function mayShareLogin(conn: SshConnection): Promise<boolean> {
+  const target = conn.getTarget()
+  const options = conn.getSystemSshBuildArgsOptions()
+  const ownSocket = getOrcaControlSocketPath(target, options)
+  if (ownSocket) {
+    return controlSocketExists(ownSocket)
+  }
+  // Only ssh can tell which socket the user's own ControlPath names here, so a refusal asks it.
+  return (
+    process.platform !== 'win32' &&
+    target.systemSshConnectionReuse !== false &&
+    Boolean(options.resolvedConfig?.controlPath)
+  )
 }
 
 function findCommandMaster(conn: SshConnection): Promise<LiveControlMaster | null> {

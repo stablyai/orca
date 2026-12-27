@@ -238,6 +238,12 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
     return forward !== undefined && forward.isLive?.(conn) !== false
   }
 
+  /** As `isForwardServing`, but waits for a move to another login. */
+  async isForwardOpen(id: string, conn: TConnection): Promise<boolean> {
+    await this.forwards.get(id)?.replacing?.()
+    return this.isForwardServing(id, conn)
+  }
+
   /** Local ports held by forwards, including ones still starting or closing. */
   heldLocalPorts(): number[] {
     return [

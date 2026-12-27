@@ -23,9 +23,13 @@ export async function findLiveControlMaster(
   options?: SystemSshBuildArgsOptions
 ): Promise<LiveControlMaster | null> {
   const socket = await findControlMasterSocket(target, options)
-  const check = socket && (await askControlMaster(socket, 'check'))
-  const pid = Number(/\(pid=(\d+)\)/.exec(check?.stderr ?? '')?.[1])
+  const pid = socket && (await readMasterPid(socket))
   return socket && pid ? { ...socket, pid } : null
+}
+
+async function readMasterPid(socket: ControlMasterSocket): Promise<number | null> {
+  const check = await askControlMaster(socket, 'check')
+  return Number(/\(pid=(\d+)\)/.exec(check?.stderr ?? '')?.[1]) || null
 }
 
 /** Adds one forward to a master; null when it refuses. */
@@ -37,8 +41,10 @@ export async function startMuxedLocalForward(
 ): Promise<MuxedLocalForward | null> {
   const boundPort = await reserveLocalForwardPort(localPort)
   const forward = ['-L', `127.0.0.1:${boundPort}:${remoteHost}:${remotePort}`]
-  if (!(await askControlMaster(master, 'forward', forward))) {
-    // The master may have added it even though its answer never came.
+  const added = await askControlMaster(master, 'forward', forward)
+  // A reconnect can put another master on this socket at any time; `pid` must be the one that added it.
+  if (!added || (await readMasterPid(master)) !== master.pid) {
+    // Without an answer the master may still have added it.
     await askControlMaster(master, 'cancel', forward)
     return null
   }
