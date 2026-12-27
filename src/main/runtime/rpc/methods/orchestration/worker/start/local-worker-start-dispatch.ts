@@ -25,7 +25,7 @@ import type { WorkerEffect } from './placement/worker-placement-topology'
 /** The agents still to try after this one, and, on a Dispatch started by a switch, where it came from.
  *  A launcher alias counts as the agent it starts, so it is never tried twice. */
 function fallbackStartOptions(
-  runtime: Pick<OrcaRuntimeService, 'resolveOrchestrationAgentLauncher' | 'parts'>,
+  runtime: Pick<OrcaRuntimeService, 'parts'>,
   params: WorkerStartInput,
   agent: string | undefined
 ) {
@@ -51,15 +51,12 @@ function fallbackStartOptions(
   }
 }
 
-function resolvedAgent(
-  runtime: Pick<OrcaRuntimeService, 'resolveOrchestrationAgentLauncher'>,
-  selector: string
-): string {
+function resolvedAgent(runtime: Pick<OrcaRuntimeService, 'parts'>, selector: string): string {
   if (isTuiAgent(selector)) {
     return selector
   }
   try {
-    return runtime.resolveOrchestrationAgentLauncher?.(selector) ?? selector
+    return runtime.parts.workers.resolveOrchestrationAgentLauncher(selector) ?? selector
   } catch {
     return selector
   }
