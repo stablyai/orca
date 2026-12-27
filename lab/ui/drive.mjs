@@ -1,5 +1,5 @@
 /* oxlint-disable eslint/curly, eslint/no-unused-vars, eslint/max-lines, eslint/no-useless-escape, unicorn/prefer-array-find -- throwaway lab driver, never merged */
-import { inApp, inServer, meter, trace } from './inside.mjs'
+import { inApp, inServer, meter, pictures, trace } from './inside.mjs'
 import fs from 'node:fs'
 import {
   MODE,
@@ -743,44 +743,87 @@ if (process.env.FRAMES) {
   await quit()
   process.exit(0)
 }
+/** Key press to drawn letter, timed inside the page, 60 times. */
+const typing = async (n) => {
+  const keys = []
+  await (await ui.term()).click()
+  for (let i = 0; i < 60; i++) {
+    const wait = p().evaluate(
+      () =>
+        new Promise((done) => {
+          const rows = [...document.querySelectorAll('.xterm-screen .xterm-rows')].find(
+            (r) => r.checkVisibility() && r.offsetParent
+          )
+          let t = 0
+          let hidden = false
+          const key = () => {
+            t = performance.now()
+            hidden = getComputedStyle(rows.closest('.xterm-screen')).opacity === '0'
+          }
+          const o = new MutationObserver(() => {
+            if (!t) return
+            o.disconnect()
+            removeEventListener('keydown', key, true)
+            done([performance.now() - t, hidden])
+          })
+          addEventListener('keydown', key, true)
+          o.observe(rows, { childList: true, subtree: true, characterData: true })
+          setTimeout(() => done([-1, hidden]), 3000)
+        })
+    )
+    await sleep(40)
+    await p().keyboard.press('x')
+    const [ms, hidden] = await wait
+    keys.push(Math.round(ms * 10) / 10)
+    n.keysHidden = (n.keysHidden ?? 0) + Number(hidden)
+    await sleep(120)
+  }
+  await p().keyboard.press('Control+u')
+  await sleep(500)
+  return keys
+}
+if (MODE.endsWith('-ab') && process.env.TYPING) {
+  const count = Number(process.env.TYPING)
+  await step(`typing: ${count} starts of the app`, async (n) => {
+    n.arm = process.env.ARM
+    n.host = brief(hostState('h1'))
+    must(n.host.server === want && n.host.daemon === wantDaemon, JSON.stringify(n.host))
+    n.sessions = []
+    for (let i = 0; i < count; i++) {
+      await quit()
+      await start()
+      await until('the project', async () => await row(G).isVisible(), 60000)
+      await sleep(3000)
+      await row(G).click()
+      await ui.newTerminal()
+      await ui.run('h1', 'true')
+      n.sessions.push(await typing(n))
+    }
+    must(n.sessions.length === count && n.keysHidden === 0, 'a session is missing or covered')
+    must(
+      n.sessions.every((k) => k.every((x) => x > 0)),
+      'a key was not drawn'
+    )
+  })
+  await quit()
+  process.exit(0)
+}
 if (MODE.endsWith('-ab')) {
   await row(G)
   await ui.newTerminal()
+  const COUNT = process.env.COUNT === '1'
   const REPEATS = 120
   await step(`paired flood: ${REPEATS} times a million lines`, async (n) => {
     n.arm = process.env.ARM
     n.host = brief(hostState('h1'))
     must(n.host.server === want && n.host.daemon === wantDaemon, JSON.stringify(n.host))
-    // Key press to drawn letter, timed inside the page.
-    n.keys = []
-    await (await ui.term()).click()
-    for (let i = 0; i < 60; i++) {
-      const wait = p().evaluate(
-        () =>
-          new Promise((done) => {
-            const rows = [...document.querySelectorAll('.xterm-rows')].find(
-              (r) => r.checkVisibility() && r.offsetParent
-            )
-            let t = 0
-            const key = () => (t = performance.now())
-            const o = new MutationObserver(() => {
-              if (!t) return
-              o.disconnect()
-              removeEventListener('keydown', key, true)
-              done(performance.now() - t)
-            })
-            addEventListener('keydown', key, true)
-            o.observe(rows, { childList: true, subtree: true, characterData: true })
-            setTimeout(() => done(-1), 3000)
-          })
-      )
-      await sleep(40)
-      await p().keyboard.press('x')
-      n.keys.push(Math.round((await wait) * 10) / 10)
-      await sleep(120)
+    n.keys = await typing(n)
+    if (COUNT) {
+      n.counting = pictures('h1', false)
+      must(n.counting > 0, 'no server connection to count on')
     }
-    await p().keyboard.press('Control+u')
-    await sleep(500)
+    n.otherLayer = 0
+    n.coveredLooks = 0
     n.ms = []
     n.bad = []
     n.meters = []
@@ -801,9 +844,19 @@ if (MODE.endsWith('-ab')) {
         return `after the marker: ${lines.slice(at + 1)}`
       return ''
     }
+    // The verdict is on the layer that the user sees; the terminal under a copied frame is compared beside it.
+    const look = async (id) => {
+      const l = await ui.layers()
+      const wrong = judge(l.seen, id)
+      n.coveredLooks += Number(l.hidden)
+      n.otherLayer += Number(Boolean(wrong) !== Boolean(judge(l.under, id)))
+      return wrong
+    }
+    n.starts = []
     for (let i = 0; i < REPEATS; i++) {
       const id = `f${i}x${Date.now().toString(36)}`
       const t = Date.now()
+      n.starts.push(t)
       await p().evaluate(() => globalThis.__meter.start())
       await ui.type(`seq 1 1000000; echo x > /tmp/${id}; echo done-${id}-$((40+2))`)
       let froze = false
@@ -815,7 +868,7 @@ if (MODE.endsWith('-ab')) {
       const ms = Date.now() - t
       await sleep(600)
       n.meters.push(await p().evaluate(() => globalThis.__meter.stop()))
-      const wrong = judge(await ui.screen(), id)
+      const wrong = await look(id)
       if (!froze) n.ms.push(ms)
       if (froze || wrong) {
         const b = {
@@ -827,7 +880,7 @@ if (MODE.endsWith('-ab')) {
         }
         await shot(`bad-${i}`)
         await sleep(5000)
-        b.later = judge(await ui.screen(), id)
+        b.later = await look(id)
         n.bad.push(b)
         log('BAD', b)
         fs.writeFileSync(`${OUT}/bad.json`, JSON.stringify(n.bad, null, 1))
@@ -836,6 +889,9 @@ if (MODE.endsWith('-ab')) {
       }
     }
     n.serverCpuMs = +cpu() - cpuBefore
+    if (COUNT) {
+      fs.writeFileSync(`${OUT}/pictures.json`, JSON.stringify(pictures('h1', true)))
+    }
     must(
       n.meters.every((m) => m.gap > 0),
       'a run was not measured'

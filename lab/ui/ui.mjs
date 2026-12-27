@@ -239,8 +239,17 @@ export async function type(text, enter = true) {
     await p().keyboard.press('Enter')
   }
 }
-export const screen = async () =>
-  (await (await pane()).locator('.xterm-rows').first().innerText()).replaceAll('\u00a0', ' ')
+/** The layer that the user sees: the copied frame while the app repaints behind it, else the terminal's rows. */
+export const layers = async () =>
+  (await pane()).evaluate((root) => {
+    const screen = root.querySelector('.xterm-screen')
+    const copy = root.querySelector('[data-terminal-replay-frame]')
+    const text = (e) => (e?.innerText ?? '').replaceAll('\u00a0', ' ')
+    const hidden = getComputedStyle(screen).opacity === '0'
+    const under = text(screen.querySelector('.xterm-rows'))
+    return { hidden, under, seen: hidden ? text(copy?.querySelector('.xterm-rows')) : under }
+  })
+export const screen = async () => (await layers()).seen
 export const see = (re, ms = 20000) =>
   until(
     `${re} on the terminal`,

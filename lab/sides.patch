@@ -1,3 +1,86 @@
+diff --git a/src/main/runtime/rpc/methods/terminal/terminal-multiplex-flow-control.test.ts b/src/main/runtime/rpc/methods/terminal/terminal-multiplex-flow-control.test.ts
+index adc72e2c8e0..f0a16a04f2a 100644
+--- a/src/main/runtime/rpc/methods/terminal/terminal-multiplex-flow-control.test.ts
++++ b/src/main/runtime/rpc/methods/terminal/terminal-multiplex-flow-control.test.ts
+@@ -420,3 +420,78 @@ it('does not answer an undelivered query on a new PTY reusing the ID after exit'
+   await runtime.parts.screens.serializeMainTerminalBuffer(ptyId)
+   expect(replies).toEqual([])
+ })
++
++async function floodDuringSnapshotRequest({
++  onSecondFlood,
++  imageInFlight = false
++}: {
++  onSecondFlood?: (stream: TerminalMultiplexStream) => void
++  imageInFlight?: boolean
++} = {}) {
++  const connection = connectionWithSixBytesOfCredit()
++  const { state, runtime, receive } = connection
++  state.ackTotalWindowBytes = 8 * 1024 * 1024
++  const stream = await connection.open(1)
++  stream.supportsOutputPauseDropNotice = true
++  const { screens } = runtime.parts
++  const serialize = screens.serializeAuthoritativeTerminalBuffer.bind(screens)
++  const floods = [numberedLines(0, 3_000), `${numberedLines(3_000, 6_000)}THE END`]
++  const captures = vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer')
++  const imageTaken = Promise.withResolvers<void>()
++  let recovery: Promise<void> | undefined
++  if (imageInFlight) {
++    runtime.parts.ingestion.onPtyData(stream.ptyId, 'before the flood', Date.now())
++    captures.mockImplementationOnce(async (...args) => {
++      const image = await serialize(...args)
++      await imageTaken.promise
++      return image
++    })
++    stream.ackPendingOutputOverflowed = true
++    recovery = state.sendAckRecoverySnapshot(stream)
++  }
++  captures.mockImplementation(async (...args) => {
++    const image = await serialize(...args)
++    const flood = floods.shift()
++    if (flood) {
++      runtime.parts.ingestion.onPtyData(stream.ptyId, flood, Date.now())
++      if (floods.length === 0) {
++        onSecondFlood?.(stream)
++      }
++    }
++    return image
++  })
++  const opcodes: TerminalStreamOpcode[] = []
++  const { sendFrame } = state
++  state.sendFrame = (streamId, opcode, ...rest) => {
++    opcodes.push(opcode)
++    return sendFrame(streamId, opcode, ...rest)
++  }
++  await state.sendRequestedSnapshot(stream, { requestId: 7 })
++  imageTaken.resolve()
++  await recovery
++  receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
++  return { ...connection, opcodes }
++}
++
++it.each([
++  ['a requested image was given up', false],
++  ['an image taken before the drop was still on its way', true]
++])('repaints the end of a flood dropped while %s', async (_when, imageInFlight) => {
++  const { events } = await floodDuringSnapshotRequest({ imageInFlight })
++
++  // The program is silent from here on, so no later output can carry the repaint.
++  await vi.waitFor(() =>
++    expect(events.some((event) => Array.isArray(event) && event[1].includes('THE END'))).toBe(true)
++  )
++})
++
++it('tells a pane hidden meanwhile that the end of its flood was dropped', async () => {
++  const { opcodes } = await floodDuringSnapshotRequest({
++    onSecondFlood: (stream) => {
++      stream.outputPaused = true
++    }
++  })
++
++  // Without the notice the pane reveals the old screen and never asks for a new one.
++  expect(opcodes).toContain(TerminalStreamOpcode.PausedOutputDropped)
++})
 diff --git a/src/main/runtime/rpc/methods/terminal/terminal-multiplex-flow-control.ts b/src/main/runtime/rpc/methods/terminal/terminal-multiplex-flow-control.ts
 index 94836d36843..7c55b48aa77 100644
 --- a/src/main/runtime/rpc/methods/terminal/terminal-multiplex-flow-control.ts
@@ -180,6 +263,153 @@ index 9ae58e119b8..bd986f849b4 100644
          // Why: advance the continuity point so reconciliation neither re-drops drained chunks as duplicates nor misreads the next live chunk as a gap.
          if (typeof chunk.seq === 'number') {
            session.restoredSnapshot.advanceTo(chunk.seq)
+diff --git a/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-foreground-deadline.test.ts b/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-foreground-deadline.test.ts
+index f0513d7b25f..9e8c83af1c2 100644
+--- a/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-foreground-deadline.test.ts
++++ b/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-foreground-deadline.test.ts
+@@ -3,6 +3,10 @@ import { restorePtyModelsAfterPortReplacement } from '../../pty-transport/delive
+ import { TerminalStreamPosition } from '../../pty-transport/delivery/terminal-stream-position'
+ import { bindModelRestoreNeededSubscription } from '../output/model-restore-needed-subscription'
+ import { bindForegroundOutputRefresh } from '../output/foreground-output-refresh'
++import { bindLiveDataCallback } from '../output/live-data-callback'
++import { bindWritePtyOutputToXterm } from '../output/write-pty-output-to-xterm'
++import { ReattachLiveDataDeferral } from '../output/reattach-live-data-deferral'
++import { bindDeferredColdRestoreAndSnapshot } from '../deferred-cold-restore-and-snapshot'
+ import { bindHiddenOutputFloodRepaint } from './hidden-output-flood-repaint'
+ import { bindAbandonHiddenOutputRestore } from './hidden-output-restore-abandon'
+ import { bindHiddenOutputRestoreChunk } from './hidden-output-restore-chunk'
+@@ -14,6 +18,7 @@ import {
+   bindHiddenOutputRestoreReset,
+   initializeHiddenOutputRestoreState
+ } from './hidden-output-restore-state'
++import { bindHiddenOutputRestoreSnapshot } from './hidden-output-restore-snapshot'
+ import { bindSerializeHiddenOutputSnapshot } from './hidden-output-snapshot-serialize'
+ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+ 
+@@ -73,6 +78,57 @@ function createRevealedPane(getMainBufferSnapshot: () => Promise<unknown>, ptyId
+   return { session, writes }
+ }
+ 
++/** The same pane on a remote host, which can also push images of its own. */
++function createRemotePane(getMainBufferSnapshot: () => Promise<unknown>) {
++  const { session, writes } = createRevealedPane(getMainBufferSnapshot, 'remote:host@@terminal')
++  const record = (data: string): void => {
++    // oxlint-disable-next-line no-control-regex -- only the text matters here, not the resets around it.
++    const text = data.replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*\x07|[ -/]*[0-~])|\x18/g, '')
++    if (text) {
++      writes.push(text)
++    }
++  }
++  Object.assign(session.pane.terminal, {
++    cols: 80,
++    rows: 24,
++    write: (_data: string, parsed?: () => void) => parsed?.()
++  })
++  session.reattachDeferral = new ReattachLiveDataDeferral(session)
++  bindDeferredColdRestoreAndSnapshot(session)
++  bindHiddenOutputRestoreSnapshot(session)
++  bindLiveDataCallback(session)
++  bindWritePtyOutputToXterm(session)
++  Object.assign(session, {
++    deps: { ...session.deps, isVisibleRef: { current: true } },
++    paneStartup: null,
++    structuralReplayCoordinator: { run: async (replay: () => Promise<void>) => await replay() },
++    replayWriteQueue: Promise.resolve(),
++    isPaneOnAlternateScreen: () => false,
++    rememberReattachPayloadAgentSignal: vi.fn(),
++    applySnapshotKittyKeyboardModes: vi.fn(),
++    chooseReattachReplayReset: () => '',
++    hasLiveAgentReattachStatusOrTitleSignal: () => false,
++    kittyKeyboardModes: { isAlternateScreen: false, snapshotFlags: 0 },
++    skippedQueryCarry: null,
++    writeReplayEpilogue: async () => {},
++    writeReplayData: record,
++    writeReplayDataAsync: async (data: string) => record(data),
++    writePtyOutputToXterm: record,
++    respondToDiscardedPixelSizeQueries: vi.fn(),
++    agentCompletionCoordinator: { observeOutputActivity: vi.fn() },
++    observeStartupDraftPasteReadiness: vi.fn(),
++    observeLiveMode2031Chunk: vi.fn(),
++    mainSideEffectAuthority: true,
++    takeHiddenStartupRendererQueryPendingForForeground: () => null,
++    metaAfterConsumingCurrentChars: (meta: unknown) => meta,
++    rendererSequence: { record: vi.fn(), observeRegression: vi.fn() },
++    shouldSkipHiddenRendererOutput: () => false,
++    schedulePendingStartupCommandDelivery: vi.fn(),
++    sendFocusedReattachFocusInAfterReplay: vi.fn()
++  })
++  return { session, writes }
++}
++
+ /** Main's buffer-snapshot IPC, where each request is answered only when the test says so. */
+ function createSnapshotRequests() {
+   const answers: ((snapshot: unknown) => void)[] = []
+@@ -145,3 +201,65 @@ it('asks the program for lost inline images once, after the last snapshot', asyn
+   await vi.advanceTimersByTimeAsync(10_000)
+   expect(writes).toEqual(['snapshot:frame', 'snapshot:frame', 'snapshot:frame', 'ask-redraw'])
+ })
++
++it('never writes output an image the host pushed later already shows over that image', async () => {
++  const { session, writes } = createRemotePane(async () => null)
++  session.replayDataCallback('image at 100', { snapshotSeq: 100 })
++  session.dataCallback('older', { seq: 105, rawLength: 5 })
++  session.dataCallback('older newer', { seq: 305, rawLength: 11 })
++  session.replayDataCallback('image at 299', { snapshotSeq: 299 })
++  // The host restarted and counts from zero again: arrival order, not the number, makes this newer.
++  session.dataCallback('restarted', { seq: 9, rawLength: 9 })
++  await vi.advanceTimersByTimeAsync(100)
++  expect(writes).toEqual(['image at 299', ' newer', 'restarted'])
++})
++
++it('keeps an image the host pushed while an older repaint was on its way', async () => {
++  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
++  const { session, writes } = createRemotePane(getMainBufferSnapshot)
++  session.markHiddenOutputRestoreNeeded()
++  session.dataCallback('older', { seq: 105, rawLength: 5 })
++  session.replayDataCallback('image at 300', { snapshotSeq: 300 })
++  await vi.advanceTimersByTimeAsync(10)
++  answer(0)
++  await vi.advanceTimersByTimeAsync(100)
++  expect(session.hiddenRestore.needed).toBe(false)
++  // Held back by the host while it answered, so it starts before the image's end.
++  session.dataCallback('300 live', { seq: 305, rawLength: 8 })
++  expect(writes).toEqual(['image at 300', ' live'])
++})
++
++it('still writes held output when a blank image wipes the one that showed it', async () => {
++  const { session, writes } = createRemotePane(async () => null)
++  session.replayDataCallback('image at 100', { snapshotSeq: 100 })
++  session.dataCallback('kept', { seq: 104, rawLength: 4 })
++  let wiped = false
++  session.structuralReplayCoordinator.run = async (replay) => {
++    await replay()
++    if (!wiped) {
++      wiped = true
++      session.replayDataCallback('', { snapshotSeq: 200 })
++    }
++  }
++  session.replayDataCallback('image at 200', { snapshotSeq: 200 })
++  await vi.advanceTimersByTimeAsync(100)
++  expect(writes.at(-1)).toBe('kept')
++})
++
++it.each([
++  ['shows the rest of a chunk that a repaint covers in part', 'done $ ', ['$ '], 1],
++  ['repaints instead of printing the rest of an escape a repaint cut', 'abc\x1b[31m', [], 2],
++  ['repaints instead of printing half of an emoji a repaint cut', 'done\u{1f600}$ ', [], 2]
++])('%s', async (_name, chunk, shown, repaints) => {
++  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
++  const { session, writes } = createRemotePane(getMainBufferSnapshot)
++  session.markHiddenOutputRestoreNeeded()
++  answer(0)
++  await vi.advanceTimersByTimeAsync(100)
++  writes.length = 0
++  // The repaint shows the stream up to 100, five characters into this chunk.
++  session.dataCallback(chunk, { seq: 95 + chunk.length, rawLength: chunk.length })
++  await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
++  expect(writes).toEqual(shown)
++  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(repaints)
++})
 diff --git a/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-progress.ts b/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-progress.ts
 index 8f13e1e22c0..15a5c3ffee0 100644
 --- a/src/renderer/src/components/terminal-pane/pty-connection/output-restore/hidden-output-restore-progress.ts
@@ -661,3 +891,48 @@ index fa4f0d46605..40e77415174 100644
      truncated: raw.truncated === true,
      unavailable: parseTerminalSnapshotUnavailableReason(raw.unavailable),
      scrollbackRows:
+diff --git a/src/renderer/src/runtime/hosted-terminals/streams/remote-runtime-terminal-frame-drop-resync.test.ts b/src/renderer/src/runtime/hosted-terminals/streams/remote-runtime-terminal-frame-drop-resync.test.ts
+index 3c9e6747f59..508f6f6ab7d 100644
+--- a/src/renderer/src/runtime/hosted-terminals/streams/remote-runtime-terminal-frame-drop-resync.test.ts
++++ b/src/renderer/src/runtime/hosted-terminals/streams/remote-runtime-terminal-frame-drop-resync.test.ts
+@@ -139,6 +139,22 @@ class FakeMultiplexServer {
+     }
+   }
+ 
++  /** The host dropped output for this slow viewer and repaints it unasked. */
++  pushRecovery(): void {
++    this.send(
++      TerminalStreamOpcode.SnapshotStart,
++      encodeTerminalStreamJson({
++        cols: 80,
++        rows: 24,
++        seq: this.cursorUnits,
++        reason: 'ack-pending-overflow'
++      }),
++      0
++    )
++    this.send(TerminalStreamOpcode.SnapshotChunk, encodeTerminalStreamText('PUSHED'), 0)
++    this.send(TerminalStreamOpcode.SnapshotEnd, new Uint8Array(), 0)
++  }
++
+   /** Emit an Output chunk, honoring simulated websocket backpressure. */
+   output(text: string): void {
+     const startSeq = this.cursorUnits
+@@ -349,4 +365,17 @@ describe('remote terminal frame-drop resync', () => {
+       vi.useRealTimers()
+     }
+   })
++
++  it('paints an image the host pushed instead of taking it as the answer to a repaint', async () => {
++    const { snapshots, stream } = await subscribeClient()
++    server.output('aaa')
++    server.holdNextManualSnapshot = true
++    const asked = stream.serializeBufferOutcome!({ scrollbackRows: 100, repaintsPane: true })
++    await Promise.resolve()
++    server.pushRecovery()
++    server.flushHeldManualSnapshot()
++
++    expect((await asked).snapshot?.data).toBe('MANUAL')
++    expect(snapshots.at(-1)).toContain('PUSHED')
++  })
+ })

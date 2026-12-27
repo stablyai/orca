@@ -233,6 +233,55 @@ const { execSync } = require('node:child_process')
   process.exit(0)
 })().catch((e) => { console.log(JSON.stringify({ error: String(e) })); process.exit(0) })
 `
+const COUNTER = `function () {
+  const log = (globalThis.__pictures ??= [])
+  let n = 0
+  for (const o of this) {
+    try { if (!Object.hasOwn(o, 'ackTotalInFlightBytes') || !(o.streams instanceof Map) || typeof o.sendFrame !== 'function' || o.__counted) continue } catch { continue }
+    o.__counted = true; n++
+    const was = o.sendFrame
+    o.sendFrame = function (id, opcode, payload) {
+      if (opcode === 2) {
+        let j = {}
+        try { j = JSON.parse(Buffer.from(payload).toString('utf8')) } catch {}
+        const s = o.streams.get(id)
+        log.push([Date.now(), id, j.reason ?? null, j.requestId ?? null, j.unavailable ?? null, j.seq ?? null, s?.ackRecoveryHistoryOwed ?? null])
+      }
+      return was.apply(this, arguments)
+    }
+  }
+  return n
+}`
+const COUNT = REMOTE.replace(
+  /  console\.log\(JSON\.stringify\(await look[\s\S]*?\n  process\.exit\(0\)/,
+  () => `  if (process.env.READ) {
+    console.log((await send('Runtime.evaluate', { expression: 'JSON.stringify(globalThis.__pictures)', returnByValue: true })).result.value)
+  } else {
+    const r = await send('Runtime.callFunctionOn', { objectId: await all(send, 'Object.prototype'), functionDeclaration: ${JSON.stringify(COUNTER)}, returnByValue: true })
+    console.log(JSON.stringify(r.result.value ?? r))
+  }
+  process.exit(0)`
+)
+/** Logs every picture the Node server sends to the app; `read` returns the log. */
+export function pictures(container, read) {
+  return JSON.parse(
+    execFileSync(
+      'docker',
+      [
+        'exec',
+        '-i',
+        '-u',
+        'root',
+        '-e',
+        `READ=${read ? 1 : ''}`,
+        container,
+        '/opt/labnode/node',
+        '-'
+      ],
+      { input: COUNT, encoding: 'utf8', maxBuffer: 1 << 28, timeout: 60000 }
+    )
+  )
+}
 export function inServer(container) {
   return JSON.parse(
     execFileSync('docker', ['exec', '-i', '-u', 'root', container, '/opt/labnode/node', '-'], {
@@ -244,11 +293,13 @@ export function inServer(container) {
   )
 }
 
+// Two counters over the same frames. The first ones read xterm's rows, as in the two judged runs before; `seen` reads
+// the layer that the user sees (lab/frames-rule.txt).
 const METER = `function () {
-  const s = this, t = s.pane.terminal, rows = t.element.querySelector('.xterm-rows')
+  const s = this, t = s.pane.terminal, screen = t.element.querySelector('.xterm-screen'), rows = screen.querySelector('.xterm-rows')
   const m = (globalThis.__meter = { on: false })
-  m.start = () => Object.assign(m, { on: true, images: 0, pushed: 0, asked: 0, back: 0, blank: 0, gap: 0, gapFed: 0, last: performance.now(), fed: 0, top: 0, seen: false })
-  m.stop = () => { m.on = false; const { images, pushed, asked, back, blank, gap, gapFed } = m; return { images, pushed, asked, back, blank, gap: Math.round(gap), gapFed: Math.round(gapFed) } }
+  m.start = () => Object.assign(m, { on: true, images: 0, pushed: 0, asked: 0, back: 0, blank: 0, gap: 0, gapFed: 0, last: performance.now(), fed: 0, top: 0, seen: false, held: 0, seenBack: 0, seenBlank: 0, seenGap: 0, seenTop: 0, seenText: null, seenAt: 0 })
+  m.stop = () => { m.on = false; const { images, pushed, asked, back, blank, gap, gapFed, held, seenBack, seenBlank, seenGap } = m; return { images, pushed, asked, back, blank, gap: Math.round(gap), gapFed: Math.round(gapFed), held, seenBack, seenBlank, seenGap: Math.round(seenGap) } }
   const wrap = (o, k, f) => { const was = o[k]; o[k] = function (...a) { if (m.on) f(...a); return was.apply(this, a) } }
   wrap(t, 'write', (d) => { m.fed++; if (typeof d === 'string' && d.includes('\\x1b[3J')) m.images++ })
   wrap(s, 'replayDataCallback', () => m.pushed++)
@@ -260,12 +311,27 @@ const METER = `function () {
     if (m.seen) { m.gap = Math.max(m.gap, g); if (m.fed > 1) m.gapFed = Math.max(m.gapFed, g) }
     m.last = now; m.fed = 0
   }).observe(rows, { childList: true, subtree: true, characterData: true })
+  const read = (text) => {
+    const lines = text.split('\\n').map((l) => l.trim()).filter(Boolean)
+    const n = lines.findLast((l) => /^\\d+$/.test(l))
+    return { empty: !lines.length, n: n && !lines.at(-1).includes('done-') ? +n : null }
+  }
   const tick = () => {
     if (m.on) {
-      const lines = rows.innerText.split('\\n').map((l) => l.trim()).filter(Boolean)
-      if (!lines.length) m.blank++
-      const n = lines.findLast((l) => /^\\d+$/.test(l))
-      if (n && !lines.at(-1).includes('done-')) { m.seen = true; if (+n < m.top) m.back++; m.top = +n }
+      const under = rows.innerText, a = read(under)
+      if (a.empty) m.blank++
+      if (a.n !== null) { m.seen = true; if (a.n < m.top) m.back++; m.top = a.n }
+      const hidden = getComputedStyle(screen).opacity === '0'
+      if (hidden) m.held++
+      const text = hidden ? (t.element.querySelector('[data-terminal-replay-frame] .xterm-rows')?.innerText ?? '') : under
+      const b = hidden ? read(text) : a
+      if (b.empty) m.seenBlank++
+      if (b.n !== null) { if (b.n < m.seenTop) m.seenBack++; m.seenTop = b.n }
+      if (text !== m.seenText) {
+        const now = performance.now()
+        if (m.seenTop && m.seenAt) m.seenGap = Math.max(m.seenGap, now - m.seenAt)
+        m.seenText = text; m.seenAt = now
+      }
     }
     requestAnimationFrame(tick)
   }
