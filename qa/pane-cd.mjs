@@ -34,6 +34,12 @@ ps(`New-LocalUser qashare -Password (ConvertTo-SecureString '${pw}' -AsPlainText
 const cifs = (at) => `ip=$(ip route show default | cut -d" " -f3); modprobe cifs; mkdir -p ${at} && mount -i -t cifs //$ip/qashare ${at} -o ip=$ip,unc="\\\\\\\\$ip\\\\qashare",username=qashare,password=${pw},vers=3.0,uid=1000; grep cifs /proc/self/mountinfo`
 root(D, cifs('/mnt/z')); open('cifs at /mnt/z', D, ['Z:\\proj', 'Z:\\deep\\proj'])
 root(D, 'umount /mnt/z'); root(D, cifs('/mnt/z/deep')); open('cifs over a parent inside /mnt/z', D, ['Z:\\deep\\proj']); root(D, 'umount /mnt/z/deep')
+root(D, 'rmdir /mnt/z/deep /mnt/z; ls -ld /mnt/z; true'); root(D, cifs('/media/nas')); root(D, 'ln -s /media/nas /mnt/z')
+open('cifs elsewhere, /mnt/z links to it', D, ['Z:\\proj', 'Z:\\deep\\proj'])
+root(D, cifs('/media/nas/deep')); open('another share deeper behind the link', D, ['Z:\\deep\\proj']); root(D, 'umount /media/nas/deep')
+root(D, 'mkdir -p /srv/x/proj && echo unrelated > /srv/x/proj/who && mount --bind /srv/x /media/nas/deep'); open('Linux folder over a parent behind the link', D, ['Z:\\deep\\proj']); root(D, 'umount /media/nas/deep')
+root(D, 'ln -sfn /media/nas/deep /mnt/z'); open('/mnt/z links to a folder of the share', D, ['Z:\\proj'])
+root(D, 'ln -sfn /srv/x /mnt/z'); open('/mnt/z links to a Linux folder', D, ['Z:\\proj']); root(D, 'rm /mnt/z; umount /media/nas')
 root(D, 'umount -l /mnt/c && mkdir -p /mnt/c/qacd/proj && echo unrelated > /mnt/c/qacd/proj/who; wslpath -u "C:\\\\"'); open('drive not mounted, own folder', D)
 root(M, 'printf "\\n[automount]\\nroot = /\\n" >> /etc/wsl.conf'); stop(M)
 root(M, 'mkdir -p /mnt/c/qacd/proj && echo unrelated > /mnt/c/qacd/proj/who; grep C: /proc/self/mountinfo'); open('drives at /c, own /mnt/c', M, all); root(M, 'mkdir -p /srv/other /mnt/c/mine && echo own > /srv/other/who && echo own > /mnt/c/mine/who'); tab('plain', M, 'drives at /')
