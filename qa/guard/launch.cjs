@@ -36,6 +36,8 @@ function mine(procs, root, run, before) {
   const old = new Set(before.map((p) => `${p.pid}|${p.at}`)); const fresh = procs.filter((p) => !old.has(`${p.pid}|${p.at}`)); const out = fresh.filter((p) => (p.pid === root.pid && Math.abs(p.at - root.at) < 1500) || (p.cl || '').toLowerCase().includes(run.toLowerCase() + '\\'))
   for (let i = 0; i < out.length; i++) for (const p of fresh) if (p.ppid === out[i].pid && p.at >= out[i].at && !out.includes(p)) out.push(p)
   return out }
+/** Options are exact: a mistyped --check must never start the app. */
+const badArgs = (a) => a.filter((x, i) => !(x === '--check' || /^--(user-data-dir|sha|seconds)=./.test(x)) || a.indexOf(x) !== i)
 /** This process and its own parents, by pid and start time. A parent never starts after its child, so a reused pid ends the chain. */
 function self(procs, pid) { const out = []; let p = procs.find((x) => x.pid === pid); while (p && !out.includes(p)) { out.push(p); const c = p; p = procs.find((x) => x.pid === c.ppid && x.pid !== c.pid && x.at > 0 && x.at <= c.at) } return out }
 /** Processes of an earlier run: they name a folder of the box, and are not this launcher or a parent of it. */
@@ -48,10 +50,11 @@ function lookAt(a, b) { const out = []; for (const d of Object.keys(a)) { const 
 const PREFLIGHT = 'main: share refused, owner folder refused, owner folder promise refused, owner folder original-fs refused, program refused, foreign pipe refused, own pipe open, shell refused, app call refused; child: guarded, owner folder refused, program refused'
 /** Reads the guard's own log. Allowed distro calls can only name qamove1*, everything else is a refusal. */
 function readGuard(text) { const l = text.split('\n').filter(Boolean).map((x) => JSON.parse(x)); return { processes: l.filter((x) => x.k === 'guarded').length, profile: l.filter((x) => x.k === 'path' && x.why === 'userData').map((x) => x.what), refused: l.filter((x) => x.k === 'refused'), unguarded: l.filter((x) => x.k === 'child-unguarded').reduce((o, x) => { o[x.why] = (o[x.why] || 0) + 1; return o }, {}) } }
-module.exports = { refusals, appEnv, mine, self, leftovers, changed, lookAt, readGuard, PREFLIGHT }
+module.exports = { refusals, appEnv, badArgs, mine, self, leftovers, changed, lookAt, readGuard, PREFLIGHT }
 
 if (require.main === module) (async () => {
-  const fs = require('fs'), cp = require('child_process'), crypto = require('crypto'), os = require('os'); const arg = (n) => process.argv.slice(2).find((x) => x.startsWith(`--${n}=`))?.slice(n.length + 3)
+  const fs = require('fs'), cp = require('child_process'), crypto = require('crypto'), os = require('os'); const bad = badArgs(process.argv.slice(2)); if (bad.length) { console.error('REFUSED unknown option: ' + bad.join(' ')); process.exit(1) }
+  const checkOnly = process.argv.includes('--check'), arg = (n) => process.argv.slice(2).find((x) => x.startsWith(`--${n}=`))?.slice(n.length + 3)
   const userDataDir = arg('user-data-dir'), sha = arg('sha'), seconds = Number(arg('seconds') ?? 180), run = userDataDir ? path.dirname(userDataDir) : null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const log = (s) => { const l = `${new Date().toISOString()} ${s}`; console.log(l); fs.appendFileSync(Q + '\\launch.log', l + '\n') }
   const ps = (c) => { const r = cp.spawnSync('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', c], { encoding: 'utf8', maxBuffer: 1e8, timeout: 60000, windowsHide: true }); if (r.status !== 0) throw new Error('powershell: ' + String(r.stderr).slice(0, 200)); return r.stdout }
   const procs = () => JSON.parse(ps('Get-CimInstance Win32_Process | % { [pscustomobject]@{pid=$_.ProcessId;ppid=$_.ParentProcessId;name=$_.Name;cl=$_.CommandLine;at=$(if($_.CreationDate){([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds()}else{0})} } | ConvertTo-Json -Compress'))
@@ -62,10 +65,10 @@ if (require.main === module) (async () => {
   const registry = () => Object.fromEntries(Object.entries({ orca: 'Software\\Classes\\orca', Run: 'Software\\Microsoft\\Windows\\CurrentVersion\\Run', Environment: 'Environment' }).map(([k, key]) => [k, crypto.createHash('sha256').update(ps(`$p='HKCU:\\${key}'; if(Test-Path $p){ @(Get-Item $p)+@(Get-ChildItem $p -Recurse) | % { $k=$_; $k.Name; $k.GetValueNames() | sort | % { "$_=$($k.GetValueKind($_)) $($k.GetValue($_,$null,'DoNotExpandEnvironmentNames') -join ',')" } } } else { 'none' }`)).digest('hex')]))
   const folders = () => Object.fromEntries(['AppData\\Roaming', '.claude', '.codex'].map((d) => [d, JSON.parse(ps(`ConvertTo-Json -Compress @(Get-ChildItem '${HOME}\\${d}' -Force -ErrorAction SilentlyContinue | % { [pscustomobject]@{n=$_.Name;t=$_.LastWriteTimeUtc.Ticks} })`) || '[]')]))
   const hash = (f) => { try { return crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex') } catch { return null } }, read = (f) => { try { return fs.readFileSync(f, 'utf8') } catch { return '' } }
-  const want = JSON.parse(read(GUARD + '\\hashes.json') || '{}'), files = ['guard.cjs', 'guard-policy.cjs', 'watch-app.cjs', 'launch.cjs', 'preflight\\main.js', 'preflight\\package.json', 'machine.json']
+  const want = JSON.parse(read(GUARD + '\\hashes.json') || '{}'), files = ['guard.cjs', 'guard-policy.cjs', 'watch-app.cjs', 'launch.cjs', 'preflight\\main.js', 'preflight\\child.js', 'preflight\\package.json', 'machine.json']
   const before = procs(), base = facts(before)
   const no = refusals({ userDataDir, runFolderExists: !!run && fs.existsSync(run), env: process.env, guardHashesOk: files.every((f) => want[f] && want[f] === hash(`${GUARD}\\${f}`)), stubsOk: ['gh', 'glab'].every((c) => want[c + '.exe'] && want[c + '.exe'] === hash(`${Q}\\stub-bin\\${c}.exe`)), sha, head: read(SRC + '\\.git\\HEAD').trim(), buildDone: /DONE\s*$/.test(read(Q + '\\build.log')) && fs.existsSync(SRC + '\\out\\main\\index.js'), freeMb: Number(ps('[int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1024)')), running: running(), owner: base.owner, mine: leftovers(before, process.pid).map((p) => `${p.name} ${p.pid}`), seconds })
-  if (no.length) { for (const x of no) log('REFUSED ' + x); process.exit(1) } if (arg('check') !== undefined) { log('CHECK ONLY: would start'); process.exit(0) }
+  if (no.length) { for (const x of no) log('REFUSED ' + x); process.exit(1) } if (checkOnly) { log('CHECK ONLY: would start'); process.exit(0) }
   for (const d of ['ud', 'home\\AppData\\Roaming', 'home\\AppData\\Local', 'home\\.claude', 'home\\.codex', 'tmp']) fs.mkdirSync(`${run}\\${d}`, { recursive: true }); if (M.autoRunFile) fs.writeFileSync(`${run}\\home\\${M.autoRunFile}`, '@rem\r\n'); fs.writeFileSync(run + '\\home\\.gitconfig', '[user]\n\tname = qa\n\temail = qa@example.invalid\n')
   const env = appEnv(process.env, run)
   // Electron itself must load the guard: a tiny app with no window, same environment.

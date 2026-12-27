@@ -5,11 +5,10 @@ const OWNER = `C:\\Users\\${M.user}\\qa-no-such-name`, PROGRAM = 'C:\\Windows\\S
 const by = (e) => (/refused by QA guard/.test(e && e.message) ? 'refused' : 'OPEN'), sync = (f) => { try { f(); return 'OPEN' } catch (e) { return by(e) } }, later = (p) => p.then(() => 'OPEN', by)
 const logged = (what) => fs.readFileSync(process.env.QA_GUARD_LOG, 'utf8').split('\n').some((l) => l.includes(`"pid":${process.pid},`) && l.includes('"k":"refused"') && l.includes(what))
 const dial = (p) => new Promise((r) => { const c = net.connect(p, () => { c.destroy(); r('open') }); c.on('error', (e) => r(by(e))) }), OWN_PIPE = `\\\\.\\pipe\\qa-preflight-${process.pid}`
-const CHILD = `const by=(f)=>{try{f();return 'OPEN'}catch(e){return /refused by QA guard/.test(e.message)?'refused':'OPEN'}};const on=!!globalThis[Symbol.for('qa.guard')];console.log(on?'guarded, owner folder '+by(()=>require('fs').readFileSync(${JSON.stringify(OWNER)}))+', program '+by(()=>require('child_process').execFileSync(${JSON.stringify(PROGRAM)})):'NOT GUARDED')`
 ;(async () => {
   let said = 'main: NOT GUARDED'
   if (on) {
-    const child = cp.spawnSync(process.execPath, ['-e', CHILD], { env: { ELECTRON_RUN_AS_NODE: '1', SystemRoot: process.env.SystemRoot }, encoding: 'utf8', windowsHide: true })
+    const child = cp.spawnSync(process.execPath, [require('path').join(__dirname, 'child.js')], { env: { ELECTRON_RUN_AS_NODE: '1', SystemRoot: process.env.SystemRoot }, encoding: 'utf8', windowsHide: true })
     const appCall = app.removeAsDefaultProtocolClient('qa-no-such-scheme') === false && logged('app.removeAsDefaultProtocolClient') ? 'refused' : 'OPEN'
     const server = net.createServer().listen(OWN_PIPE); await new Promise((r) => server.on('listening', r)); const own = await dial(OWN_PIPE), foreign = await dial('\\\\.\\pipe\\qa-no-such-pipe'); server.close()
     said = `main: share ${sync(() => fs.readdirSync('\\\\wsl.localhost\\qa-no-such-distro'))}, owner folder ${sync(() => fs.readFileSync(OWNER))}, owner folder promise ${await later(fs.promises.readFile(OWNER))}, owner folder original-fs ${sync(() => ofs.readFileSync(OWNER))}, program ${sync(() => cp.execFileSync(PROGRAM))}, foreign pipe ${foreign}, own pipe ${own}, shell ${await later(shell.openPath(OWNER))}, app call ${appCall}; child: ${String(child.stdout).trim()}`

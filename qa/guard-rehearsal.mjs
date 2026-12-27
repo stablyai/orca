@@ -20,7 +20,7 @@ try {
   const hold = spawn('wsl.exe', ['-d', 'qarun', '-u', 'root', '--', 'sleep', '600'], { stdio: 'ignore' }); for (let i = 0; i < 30 && !running().includes('qarun'); i++) await new Promise((r) => setTimeout(r, 1000))
   const c0 = start(launch('c0' + N, 180, '--check'), 120000); verdict('a running foreign distro stops the launcher', !running().includes('qarun') ? null : c0.status === 1 && /REFUSED running: .*qarun/.test(c0.stdout)); hold.kill(); spawnSync('wsl.exe', ['--terminate', 'qarun']); spawnSync('wsl.exe', ['--terminate', 'qastop'])
   for (let i = 0; i < 30 && running().length; i++) await new Promise((r) => setTimeout(r, 1000)); log('running now: ' + (running().join() || 'none'))
-  const c1 = start(launch('c1' + N, 180, '--check'), 120000); verdict('nothing running: the launcher would start', c1.status === 0 && /CHECK ONLY: would start/.test(c1.stdout))
+  const c1 = start(launch('c1' + N, 180, '--check'), 120000); verdict('nothing running: the launcher would start', c1.status === 0 && /CHECK ONLY: would start/.test(c1.stdout) && !existsSync(`${Q}\\runs\\c1${N}`))
   const a = start(launch('a1' + N, 180), 420000); const said = /preflight: (.*)/.exec(a.stdout)?.[1]
   verdict('preflight: every probe refused inside Electron and its child', !!said && !/OPEN|NOT/.test(said), said); verdict('180 s, clean end', a.status === 0 && /ENDED after 180 s as planned; processes of mine left: none/.test(a.stdout)); verdict('no distro started', running().length === 0 && /RUNNING DISTROS \s*$/m.test(a.stdout), running().join())
   // The comparison: a changed HKCU\Environment must fail, a written .claude folder must only be named.
