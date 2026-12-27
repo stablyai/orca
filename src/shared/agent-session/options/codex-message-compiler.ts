@@ -120,6 +120,19 @@ export function compileCodexMessageOptions(
   return normalizeCodexMessageOptions(input, compiled)
 }
 
+/** A legacy Fast toggle follows the named Fast alias when one is known. */
+function capturedCodexServiceTier(
+  choices: Readonly<Record<string, string | undefined>>,
+  inherited?: string,
+  applied?: string
+): string | undefined {
+  if (choices.serviceTier !== undefined || choices.fastMode === undefined) {
+    return choices.serviceTier
+  }
+  const tier = inherited === 'priority' || inherited === 'fast' ? inherited : applied
+  return codexServiceTierForFastMode(choices.fastMode, tier === 'priority' ? tier : undefined)
+}
+
 /** Compare retained input choices, without reinterpreting them through a later catalog. */
 export function codexMessageInputOptions(
   choices: Readonly<Record<string, string | undefined>>,
@@ -127,19 +140,17 @@ export function codexMessageInputOptions(
   applied: Readonly<Record<string, string>> = {}
 ): Readonly<Record<string, string>> {
   const next = { ...inherited }
-  for (const key of ['model', 'effort', 'personality', 'serviceTier', 'interactionMode'] as const) {
+  for (const key of ['model', 'effort', 'personality', 'interactionMode'] as const) {
     if (choices[key] !== undefined) {
       next[key] = choices[key]
     }
   }
-  if (choices.serviceTier === STANDARD_SERVICE_TIER && choices.serviceTierInput) {
-    next.serviceTier = choices.serviceTierInput
-  } else if (choices.serviceTier === undefined && choices.fastMode !== undefined) {
-    const legacy = codexServiceTierForFastMode(choices.fastMode, undefined)
-    const inheritedTier = inherited.serviceTier
-    const tier =
-      inheritedTier === 'priority' || inheritedTier === 'fast' ? inheritedTier : applied.serviceTier
-    next.serviceTier = legacy === 'fast' && (tier === 'priority' || tier === 'fast') ? tier : legacy
+  const tier = capturedCodexServiceTier(choices, inherited.serviceTier, applied.serviceTier)
+  if (tier !== undefined) {
+    next.serviceTier =
+      choices.serviceTier === STANDARD_SERVICE_TIER && choices.serviceTierInput
+        ? choices.serviceTierInput
+        : tier
   }
   return next
 }
@@ -180,11 +191,12 @@ export function codexExecutionTiersDiffer(
   next: AgentSessionExecutionOptions | undefined,
   running: AgentSessionExecutionOptions | undefined
 ): boolean {
-  return (
-    next?.serviceTier !== undefined &&
-    running?.serviceTier !== undefined &&
-    next.serviceTier !== running.serviceTier
-  )
+  if (!next || !running) {
+    return false
+  }
+  const queued = capturedCodexServiceTier(next, running.serviceTier)
+  const active = capturedCodexServiceTier(running, next.serviceTier)
+  return queued !== undefined && active !== undefined && queued !== active
 }
 
 export function structuredMessageSteeringOptionsDiffer(
