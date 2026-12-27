@@ -1,14 +1,5 @@
-import {
-  HTML_BLOCK_OPEN,
-  indentationWidth,
-  isBlockStart,
-  isThematicBreak,
-  leadingIndentWidth,
-  markerContentColumn,
-  parseListLine,
-  trimQuoteText,
-  type ParsedListItem
-} from './markdown-list-parse'
+import { isThematicBreak, trimQuoteText } from './markdown-list-parse'
+import { quotedItemLines } from './markdown-quote-escape'
 import { headingMarkdown } from './markdown-headings'
 import { codeBlockMarkdown } from './html-code-block-markdown'
 import { alignedSeparator, escapeTableCell } from './markdown-table-rows'
@@ -21,75 +12,35 @@ import type { BlockMarkdownCache } from './block-markdown-cache'
 
 const BLOCK = /^(h[1-6]|blockquote|pre|ul|ol|table|hr)$/i
 
-const startsBlock = (text: string, inParagraph = false) =>
-  isBlockStart(text, inParagraph) || HTML_BLOCK_OPEN.test(text)
-
-// A quote kept as text may hold a list. An indent within 4 columns of the open item's text continues it and is no code.
-function listIndentReader(): (above: string, indent: string) => boolean {
-  const columns: number[] = []
-  let afterEntity = false
-  const innermost = () => columns.at(-1) ?? 0
-  const closeItems = (width: number) => {
-    while (innermost() > width) {
-      columns.pop()
-    }
-  }
-  return (above, indent) => {
-    let inParagraph = false
-    for (const line of above.split(/\r\n?|\n/)) {
-      const text = line.trimStart()
-      const width = leadingIndentWidth(line)
-      const starts: boolean = !afterEntity && startsBlock(text, inParagraph && innermost() <= width)
-      afterEntity = false
-      // A wrapped line may sit left of its item's text without ending it.
-      if (text && (starts || !inParagraph)) {
-        closeItems(width)
-      }
-      const item: ParsedListItem | null =
-        starts && !isThematicBreak(text) && width < innermost() + 4 ? parseListLine(text) : null
-      const column = item && markerContentColumn(line)
-      if (column) {
-        columns.push(column)
-      }
-      inParagraph = item ? !startsBlock(item.text) : Boolean(text) && !starts
-    }
-    const width = indentationWidth(indent)
-    const listOpen = columns.length > 0
-    closeItems(width)
-    if (listOpen && width < innermost() + 4) {
-      return true
-    }
-    // The spelled-out indent makes its line a paragraph outside every item.
-    columns.length = 0
-    afterEntity = true
-    return false
-  }
-}
-
 // A line after a typed blank line opens a paragraph on reload, so its indent is spelled as an entity or it reads as code.
 function paragraphMarkdown(nodes: Iterable<Node>, escapeBlockStarts = true): string {
   const indentOffsets: number[] = []
   let shift = 0
   let read = 0
-  const continuesItem = escapeBlockStarts ? null : listIndentReader()
+  let line = 0
   const markdown = inlineNodesMarkdown(nodes)
-  const text = (escapeBlockStarts ? markdown.trim() : trimQuoteText(markdown))
-    .replace(/(\r\n|\r(?!\n)|\n)[ \t]+(?=\r|\n)/g, '$1')
-    .replace(
-      /((?:\r\n|\r(?!\n)|\n)[^\S\r\n]*(?:\r\n|\r(?!\n)|\n))([ \t]+)(?=[^\r\n]*\S)/g,
-      (match, gap: string, indent: string, offset: number, source: string) => {
-        const above = source.slice(read, offset)
+  const source = (escapeBlockStarts ? markdown.trim() : trimQuoteText(markdown)).replace(
+    /(\r\n|\r(?!\n)|\n)[ \t]+(?=\r|\n)/g,
+    '$1'
+  )
+  const itemLines = escapeBlockStarts ? null : quotedItemLines(source)
+  const text = source.replace(
+    /((?:\r\n|\r(?!\n)|\n)[^\S\r\n]*(?:\r\n|\r(?!\n)|\n))([ \t]+)(?=[^\r\n]*\S)/g,
+    (match, gap: string, indent: string, offset: number) => {
+      if (itemLines) {
+        line += source.slice(read, offset + gap.length).match(/\r\n?|\n/g)!.length
         read = offset + gap.length
-        if (continuesItem?.(above, indent)) {
+        if (itemLines.has(line)) {
           return match
         }
-        const entity = indent[0] === '\t' ? '&#9;' : '&#32;'
-        indentOffsets.push(offset + shift + gap.length)
-        shift += entity.length - 1
-        return `${gap}${entity}${indent.slice(1)}`
       }
-    )
-  return escapeParagraphLines(text, escapeBlockStarts, indentOffsets)
+      const entity = indent[0] === '\t' ? '&#9;' : '&#32;'
+      indentOffsets.push(offset + shift + gap.length)
+      shift += entity.length - 1
+      return `${gap}${entity}${indent.slice(1)}`
+    }
+  )
+  return escapeParagraphLines(text, escapeBlockStarts, indentOffsets, itemLines)
 }
 
 // A paste may nest a list under several spans. Index each wrapper once instead of rescanning its subtree.
