@@ -11,6 +11,7 @@ import { HOST_NOT_WSL_LAUNCHED } from '../../persistence/moving-wsl-projects/orc
 import type { WslMoveOrchestratorStore } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
 import {
   noteWslMovesRead,
+  noteWslMoveStateLost,
   noteWslMoveStopped
 } from '../../wsl/host-lifecycle/wsl-host-setup-failures'
 
@@ -80,6 +81,10 @@ function noteStoppedMoves(records: ReadonlyMap<string, WslMoveOrchestratorRecord
     if (reason) {
       void noteWslMoveStopped(record.distro, reason)
     }
+    const { distro, state } = record
+    if (state.kind === 'parked' && (state.stateLost || state.cause === 'not-asked')) {
+      void noteWslMoveStateLost(distro, state.stateLost === true)
+    }
   }
 }
 
@@ -87,12 +92,15 @@ function noteStoppedMoves(records: ReadonlyMap<string, WslMoveOrchestratorRecord
 export function holdOnlineForStoppedMoves(
   store: WslMoveOrchestratorStore
 ): WslMoveOrchestratorStore {
+  // A damaged file was set aside, and which distros to park isn't known yet.
+  let listing = false
   return {
     load: () => {
       const loaded = store.load()
       const unread = loaded.kind === 'readable' ? [...loaded.unknownKeys] : []
       const distros = unread.map((key) => key.slice(wslMoveJournalKey('').length))
-      void noteWslMovesRead(loaded.kind === 'unreadable' ? 'all' : new Set(distros))
+      listing = loaded.kind === 'readable' && loaded.holdDistrosOnceListed === true
+      void noteWslMovesRead(loaded.kind === 'unreadable' || listing ? 'all' : new Set(distros))
       if (loaded.kind === 'readable') {
         noteStoppedMoves(loaded.records)
       }
@@ -100,6 +108,10 @@ export function holdOnlineForStoppedMoves(
     },
     save: (records, holdDistrosOnceListed) => {
       noteStoppedMoves(records)
+      if (listing && !holdDistrosOnceListed) {
+        listing = false
+        void noteWslMovesRead(new Set())
+      }
       store.save(records, holdDistrosOnceListed)
     }
   }

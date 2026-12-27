@@ -53,6 +53,7 @@ type Hold = { reason: WslBridgeHoldReason } | { reasons: readonly WslMoveLeftRea
 
 /** Kept beside a distro's setup failure: a host that comes up settles only that one. */
 const moveKey = (distro: string): string => `move:${wslDistroHolderKey(distro)}`
+const lostKey = (distro: string): string => `lost:${wslDistroHolderKey(distro)}`
 const leftKey = (distro: string): string => `left:${wslDistroHolderKey(distro)}`
 /** The saved moves as a whole, so every distro's. */
 const ALL_MOVES = 'moves'
@@ -185,7 +186,7 @@ class WslHostSetupFailures {
 
   /** The distros these entries are about that have bridge projects. */
   private projectDistros(entries: readonly string[]): ReadonlySet<string> {
-    const about = new Set(entries.map((key) => key.replace(/^(move|left):/, '')))
+    const about = new Set(entries.map((key) => key.replace(/^(move|left|lost):/, '')))
     if (about.size === 0) {
       return about
     }
@@ -249,7 +250,13 @@ export async function noteWslMoveLeftBehind(
 
 /** Nothing of the distro is left for a move to take. */
 export async function noteWslMoveFinished(distro: string): Promise<void> {
-  await failures?.drop([moveKey(distro), leftKey(distro)])
+  await failures?.drop([moveKey(distro), leftKey(distro), lostKey(distro)])
+}
+
+/** Apart from the others, as only this one ends once the user declines the move themselves. */
+export async function noteWslMoveStateLost(distro: string, lost: boolean): Promise<void> {
+  const key = lostKey(distro)
+  await (lost ? failures?.keep(key, { reason: 'move_state_lost' }) : failures?.drop([key]))
 }
 
 export async function noteWslMovesRead(unread: ReadonlySet<string> | 'all'): Promise<void> {

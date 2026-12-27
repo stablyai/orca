@@ -22,6 +22,8 @@ import type { WslMoveOrchestratorState } from '#shared/wsl-move/wsl-move-orchest
 import type { WslMoveRefusal } from '#shared/wsl-move/wsl-move-driver-types'
 import { notingLeftBehind } from '../../ipc/wsl/wsl-move-left-behind-hold'
 import { holdOnlineForStoppedMoves } from '../../ipc/wsl/wsl-move-stopped-hold-online'
+import { fakePorts } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator.test-support'
+import { WslMoveOrchestrator } from '../../persistence/moving-wsl-projects/wsl-move-orchestrator'
 import { createWslMoveOrchestratorStore } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
 import { WslDistroVersion1Error } from '../discovery/wsl-distro-unsupported'
 import { WslOrcadConnectionSupersededError } from '../orcad/wsl-orcad-connection-errors'
@@ -248,6 +250,31 @@ it.each([
   await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
   await launch()
   expect(wslBridgeOfflineState()).toBe('on')
+})
+
+// Orca parked it, not the user, and nothing moves it by itself.
+it('stays online after a damaged file of moves, until the user declines', async () => {
+  projects = [REPO]
+  wsl.registered = ['Ubuntu']
+  writeFileSync(join(userData, 'wsl-move-orchestrator.json'), 'damaged')
+  await launch()
+  const orchestrator = new WslMoveOrchestrator(
+    fakePorts({
+      ...holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData)),
+      listKnownDistros: async () => ['Ubuntu']
+    })
+  )
+  await orchestrator.trigger('Ubuntu', 'connect')
+  await vi.waitFor(() => expect(wslBridgeHoldReasons()).toEqual(['move_state_lost']))
+  await vi.waitFor(() => expect(savedFailures()).not.toContain('unreadable'))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+
+  await orchestrator.userAction('Ubuntu', 'decline')
+  await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+  orchestrator.dispose()
 })
 
 // The host is up, so only a move that leaves nothing may end this hold.

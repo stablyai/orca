@@ -19,7 +19,9 @@ export const WSL_MOVE_STOPPED_REASON_VALUES = [
   'replaced_distro_failed',
   /** The saved moves can't be read, or a newer build wrote them: automatic steps wait. */
   'move_state_unreadable',
-  'move_state_newer'
+  'move_state_newer',
+  /** Their file was damaged, so Orca parked the distro as if the user had declined. */
+  'move_state_lost'
 ] as const
 
 /** Why a move leaves a project here that has no other way back. */
