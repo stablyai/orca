@@ -130,8 +130,8 @@ export const BOT_TEAMS_METHODS = [
   defineMethod({
     name: 'bots.teams.disconnect',
     permission: 'accounts-admin',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    share: SHARE_BY_BOT,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTeamsCompany,
     handler: ({ botId, companyId }, context) => {
       const forget = async (

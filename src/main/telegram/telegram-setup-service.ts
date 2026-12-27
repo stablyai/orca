@@ -40,6 +40,9 @@ type ActivePairing = {
 export type UpdateBotFn = (botId: string, updater: (saved: Bot) => Partial<Bot>) => Promise<unknown>
 const activePairings = new Map<string, ActivePairing>()
 
+export const telegramPairingBotId = (pairingId: string): string | undefined =>
+  activePairings.get(pairingId)?.botId
+
 export function clearActiveTelegramPairings(): void {
   activePairings.clear()
   initialPhoto.forget()

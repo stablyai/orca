@@ -22,6 +22,8 @@ export function createLocalConnectorRpc<TContext, TService, TCred>(config: {
   isEnabled?: () => boolean
   getHost: (ctx: TContext) => TService | null
   getLifecycle: (ctx: TContext) => LocalConnectorHostHandle<TService> | null | undefined
+  /** Overwriting unreadable credentials drops every agent's, so a teammate may not. */
+  mayOverwriteCredentials: (ctx: TContext) => boolean
   overwriteCredentials: (filePath: string, cred: TCred) => Promise<unknown>
 }) {
   const ensure = async (
@@ -87,7 +89,11 @@ export function createLocalConnectorRpc<TContext, TService, TCred>(config: {
       if (res.status === 'ready') {
         return run(res.host)
       }
-      if (res.status !== 'failed' || res.reason !== LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE) {
+      if (
+        res.status !== 'failed' ||
+        res.reason !== LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE ||
+        !config.mayOverwriteCredentials(ctx)
+      ) {
         return toError(res)
       }
       const lifecycle = config.getLifecycle(ctx)
