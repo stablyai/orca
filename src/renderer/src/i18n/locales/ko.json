@@ -40,6 +40,7 @@
     "refreshingDetails": "체크 세부 정보 새로고침 중…"
   },
   "settings": {
+    "terminalScrollPreview": "여기서 스크롤해 보세요. Alt 또는 Option을 누르면 빠르게 스크롤됩니다.",
     "pages": {
       "groups": {
         "agents": "에이전트",

@@ -40,6 +40,7 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "terminalScrollPreview": "在这里滚动可预览效果。按住 Alt 或 Option 快速滚动。",
     "pages": {
       "groups": {
         "agents": "智能体",

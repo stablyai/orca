@@ -2177,6 +2177,7 @@
     }
   },
   "settings": {
+    "terminalScrollPreview": "Role aqui para testar. Segure Alt ou Option para acelerar.",
     "pages": {
       "groups": {
         "agents": "Agentes",

@@ -2,6 +2,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { RotateCcw } from 'lucide-react'
 import { Button } from '../../ui/button'
 import { Label } from '../../ui/label'
+import { TerminalScrollPreview } from './TerminalScrollPreview'
 import { ScrollSpeedSlider } from './TerminalScrollSpeedSlider'
 import { TerminalPredictiveEchoSetting } from './TerminalPredictiveEchoSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
@@ -175,6 +176,7 @@ export function TerminalInteractionSection({
               }
             />
           </div>
+          <TerminalScrollPreview settings={settings} />
         </div>
       </SearchableSetting>
 
