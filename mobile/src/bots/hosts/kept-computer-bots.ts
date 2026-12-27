@@ -93,9 +93,21 @@ function serializeComputer(pairedHostId: string, kept: KeptComputerBots): string
   })
 }
 
-/** Keeps a paired computer's newest answers for Home; an unchanged record is never written again. */
+/** Keeps a paired computer's newest answers for Home; one whose times alone moved is
+ *  written at most once a minute. */
 export function keepComputerBots(pairedHostId: string, kept: KeptComputerBots): void {
-  keepRecord(pairedHostId, COMPUTER_KEY, serializeComputer(pairedHostId, kept))
+  // The record less its times, which move with every read.
+  const content = {
+    ...kept,
+    answers: kept.answers.map((entry) => ({ ...entry, readAt: 0 })),
+    lastActivity: {}
+  }
+  keepRecord(
+    pairedHostId,
+    COMPUTER_KEY,
+    serializeComputer(pairedHostId, kept),
+    serializeComputer(pairedHostId, content)
+  )
 }
 
 /** Each paired computer's kept answers, or null when it holds none (or none usable, or there is no

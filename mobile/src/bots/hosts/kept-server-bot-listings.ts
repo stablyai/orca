@@ -20,6 +20,8 @@ import type { ListedHostBots } from '../host-bot-listing'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 
 const KEEP_SERVER_BOTS_AFTER_MS = 2_000
+// How long a record whose content is already on the device waits before its newer times are written.
+const KEEP_TIMES_AFTER_MS = 60_000
 
 const KEY_PREFIX = 'bots.serverListing.v1|'
 
@@ -52,6 +54,8 @@ function serialize(listing: ListedHostBots): string {
 
 // What each server's stored record holds, so an unchanged listing is never written again.
 export const stored = new Map<string, string | null>()
+// Each record's last successful write: what it held, and when.
+const written = new Map<string, { content: string | null; at: number }>()
 const pending = new Map<string, string | null>()
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
 
@@ -91,12 +95,13 @@ export const subscribeKeptBotsFence = fenceListeners.subscribe
 
 function dropHost(pairedHostId: string): void {
   const prefix = `${pairedHostId}\n`
-  for (const key of [...stored.keys(), ...pending.keys(), ...timers.keys()]) {
+  for (const key of [...stored.keys(), ...written.keys(), ...pending.keys(), ...timers.keys()]) {
     if (key.startsWith(prefix)) {
       clearTimeout(timers.get(key))
       timers.delete(key)
       pending.delete(key)
       stored.delete(key)
+      written.delete(key)
     }
   }
   fenceListeners.notify()
@@ -168,12 +173,24 @@ export function keepServerBotListing(
   keepRecord(pairedHostId, storeKey(hostId), listing ? serialize(listing) : null)
 }
 
-/** Keeps one record in the paired host's device store after the burst settles; unchanged ones aren't written. */
-export function keepRecord(pairedHostId: string, key: string, value: string | null): void {
+/** Keeps one record in the paired host's device store after the burst settles; unchanged ones aren't written.
+ *  `content` is what makes it worth writing at once: with that already on the device, it waits a minute. */
+export function keepRecord(
+  pairedHostId: string,
+  key: string,
+  value: string | null,
+  content: string | null = value
+): void {
   const at = slot(pairedHostId, key)
   const generation = keptBotsGeneration(pairedHostId)
   pending.set(at, value)
   clearTimeout(timers.get(at))
+  // Measured from the last write, not this call, so steady reads can't put it off for ever.
+  const last = written.get(at)
+  const delay =
+    last?.content === content
+      ? Math.max(KEEP_SERVER_BOTS_AFTER_MS, last.at + KEEP_TIMES_AFTER_MS - Date.now())
+      : KEEP_SERVER_BOTS_AFTER_MS
   timers.set(
     at,
     setTimeout(() => {
@@ -193,17 +210,27 @@ export function keepRecord(pairedHostId: string, key: string, value: string | nu
             ? { written: true }
             : // Unpaired or revoked while the store opened: the write would outlive the wipe.
               keptBotsUsable(pairedHostId, generation)
-              ? store.write(pairedHostId, 'cache', [
-                  { key, value: next === null ? null : encodeDeviceStoreValue(next) }
+              ? // Uncompressed: deflating a long bot list would stall the JS thread.
+                store.write(pairedHostId, 'cache', [
+                  { key, value: next === null ? null : encodeDeviceStoreValue(next, 0) }
                 ])
               : { written: false }
         )
         .then((result) => {
-          if (!result.written && stored.get(at) === next) {
+          if (stored.get(at) !== next) {
+            return
+          }
+          if (result.written) {
+            written.set(at, { content, at: Date.now() })
+          } else {
             stored.delete(at)
+            written.delete(at)
           }
         })
-        .catch(() => stored.delete(at))
-    }, KEEP_SERVER_BOTS_AFTER_MS)
+        .catch(() => {
+          stored.delete(at)
+          written.delete(at)
+        })
+    }, delay)
   )
 }

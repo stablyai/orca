@@ -211,7 +211,10 @@ export function MobileHomeScreen() {
         }
       }
       if (row.kind === 'bot') {
-        openBotHome(row, row.bot, row.offline ? { offline: true } : { paneKey })
+        openBotHome(row, row.bot, {
+          ...(row.offline ? { offline: true } : { paneKey }),
+          current: () => tap === botTap.current
+        })
       } else {
         router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost))
       }
