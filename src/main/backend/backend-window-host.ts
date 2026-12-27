@@ -249,7 +249,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
         own.settleOwners()
         await fifo
       } catch (error) {
-        console.warn('[backend-window-host] finishRestore failed; notifier stays off:', error)
+        console.warn('[backend-window-host] finishRestore failed:', error)
         throw error
       }
       onRestoreFinished?.()

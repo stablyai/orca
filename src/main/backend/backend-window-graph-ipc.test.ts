@@ -63,6 +63,7 @@ import {
 } from '../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { reportProfileStateSaveDelay } from '../startup/profile-startup/profile-state-save-delay'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../window/app-window-registry'
+import { createBackendWindowHostRestore } from '../window/ownership/backend-window-host-restore'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ipc-registration'
@@ -517,6 +518,44 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       runtimeForwarder.dispose()
       terminalHost.dispose()
       coreHost.dispose()
+    }
+  })
+
+  it('still runs finishRestore after a restart when primary closed before startup restore with saved secondaries', async () => {
+    const calls: string[] = []
+    let primaryDestroyed = false
+    const restore = createBackendWindowHostRestore({
+      invoke: async (req) => {
+        calls.push(req.call)
+        return req.call === 'restore' ? { restorable: [] } : null
+      },
+      isQuitting: () => false,
+      clearStaleReaderIfNeeded: () => {}
+    })
+    try {
+      const savedSecondary = [
+        { windowKey: 'ws-saved', kind: 'workspace' as const, bounds: null, display: null }
+      ]
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Restore checks only primaryWindow.isDestroyed().
+      const fakePrimary = { isDestroyed: () => primaryDestroyed } as Parameters<
+        typeof restore.restoreStartupWindows
+      >[0]
+      await restore.restoreStartupWindows(fakePrimary, Promise.resolve(savedSecondary))
+      primaryDestroyed = true
+      restore.onBackendConnectionChanged(true, 'inc-a')
+      for (let i = 0; i < 5; i += 1) {
+        await Promise.resolve()
+      }
+      calls.length = 0
+
+      restore.onBackendConnectionChanged(false)
+      restore.onBackendConnectionChanged(true, 'inc-b')
+      for (let i = 0; i < 5; i += 1) {
+        await Promise.resolve()
+      }
+      expect(calls).toContain('finishRestore')
+    } finally {
+      restore.dispose()
     }
   })
 })
