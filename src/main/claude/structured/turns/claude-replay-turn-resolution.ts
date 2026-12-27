@@ -67,10 +67,7 @@ export function resolveClaudeReplayTurn(
   // Explicit correlation outranks content and queue order across identical prompts and timeout boundaries.
   const userMessageUuid = readClaudeFrameString(message, 'user_message_uuid')
   // Each folded send settles under its own UUID, never a shared result-frame alias.
-  const resultUserMessageUuids =
-    isCompletedCommand && answersSends !== 'none'
-      ? (answersSends ?? claudeResultUserMessageUuids(message))
-      : []
+  const resultUserMessageUuids = isCompletedCommand ? claudeResultUserMessageUuids(message) : []
   for (const member of resultUserMessageUuids) {
     if (member === userMessageUuid) {
       continue
@@ -151,10 +148,7 @@ export function resolveClaudeReplayTurn(
   if (!current?.acceptsResult || session.replayContentFallbackBlocked) {
     return null
   }
-  if (
-    answersSends === 'none' &&
-    current.sentUuid === session.translator?.turnCycle.command?.sentUuid
-  ) {
+  if (answersSends && current.sentUuid === session.translator?.turnCycle.command?.sentUuid) {
     return null
   }
   // A retired waiter that can still match by result or content makes queue order ambiguous.

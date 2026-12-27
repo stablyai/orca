@@ -236,6 +236,7 @@ export function createClaudeJournalTranslator(
         turnActivity.reset()
         if (turn.command && event.answersSends === 'none') {
           releaseClaudeCommandEvidence(deps.sink, turn, usageLimits)
+          turn.command.heldAtIdle = true
         } else {
           claudeResults.settleClaudeIdle(messageContext, at)
         }

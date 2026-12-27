@@ -38,6 +38,8 @@ export type ClaudeCommandTurn = {
   /** The hidden reply's sign-in notice, written only if the command's failure selects it. */
   notice: AgentJournalItemBody | null
   idle?: true
+  /** An idle passed while Claude had not reported this send. */
+  heldAtIdle?: true
 }
 
 export type ClaudeCommandStart = StructuredAgentSessionCommandRun & {
@@ -118,6 +120,17 @@ export function absorbClaudeCommandFrame(
   return true
 }
 
+/** Without the command's own result, the compaction Claude did still gets its row. */
+export function writeClaudeGatheredCompaction(
+  sink: StructuredAgentSessionEventSink,
+  { command, turnScope }: Pick<ClaudeOpenTurn, 'command' | 'turnScope'>
+): void {
+  if (command?.compacted && command.compactedRow) {
+    sink.appendItem(command.compacted, command.compactedRow, { turnScope, lifecycle: true })
+    sink.publish()
+  }
+}
+
 /** Another reply ended while the command waits: what was gathered so far belongs to that reply. */
 export function releaseClaudeCommandEvidence(
   sink: StructuredAgentSessionEventSink,
@@ -128,13 +141,7 @@ export function releaseClaudeCommandEvidence(
   if (!command) {
     return
   }
-  if (command.compacted && command.compactedRow) {
-    sink.appendItem(command.compacted, command.compactedRow, {
-      turnScope: turn.turnScope,
-      lifecycle: true
-    })
-    sink.publish()
-  }
+  writeClaudeGatheredCompaction(sink, turn)
   command.compacted = command.compactedRow = command.failed = command.notice = null
   turn.usageLimitEvidence = null
   usageLimits.forgetAttempt(turn.usageLimitAttempt)

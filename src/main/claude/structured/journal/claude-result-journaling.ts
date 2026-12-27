@@ -15,6 +15,7 @@ import type { ClaudeContextFacts } from '../../context-usage/claude-context-fact
 import {
   claudeCommandEnd,
   releaseClaudeCommandEvidence,
+  writeClaudeGatheredCompaction,
   type ClaudeCommandTurn
 } from '../turns/claude-command-turn'
 import { writeClaudeAutoCompactionFailure } from './claude-journal-compactions'
@@ -158,7 +159,9 @@ export function journalClaudeResult(
     ? claudeCommandEnd(command, message, observedAt, answersSends)
     : null
   if (command && !commandResult) {
-    releaseClaudeCommandEvidence(sink, turn, ctx.usageLimits)
+    if (answersSends === 'none') {
+      releaseClaudeCommandEvidence(sink, turn, ctx.usageLimits)
+    }
     return
   }
   const endsReply = settlesTurn && !command
@@ -264,5 +267,6 @@ export function settleClaudeIdle(
   ) {
     writeClaudeTerminalFailure(sink, identity, refusal)
   }
+  writeClaudeGatheredCompaction(sink, turn)
   turn.settle({ state: 'completed', completedAt: at })
 }

@@ -486,3 +486,22 @@ it("shows a compact's own failure after another reply hit a usage limit", async 
   h.emit(10, { ...result, uuid: 'own', user_message_uuids: [uuid] })
   expect(statusTexts(h)).toEqual(['Compaction failed: boom.'])
 })
+
+it('ends an unreported compact on its own unnamed result', async () => {
+  const { h } = await openUnreportedCompact()
+  h.emit(5, { type: 'system', subtype: 'compact_boundary', uuid: 'boundary' })
+  h.emit(6, { ...result, uuid: 'own' })
+  h.emit(7, idle)
+  expect(h.turnWrites().map((t) => t.outcome)).toEqual(['success'])
+  expect(statusTexts(h)).toEqual(['Context compacted'])
+})
+
+it("keeps a started compact's evidence through a result naming another input", async () => {
+  const { h, uuid, lifecycle } = await openQueuedCompact()
+  lifecycle('started')
+  h.emit(9, { type: 'system', subtype: 'compact_boundary', uuid: 'boundary' })
+  h.emit(10, { ...result, uuid: 'late', user_message_uuid: 'foreign' })
+  h.emit(11, { ...result, uuid: 'own', user_message_uuid: uuid })
+  expect(h.turnWrites().map((t) => t.outcome)).toEqual(['success'])
+  expect(statusTexts(h)).toEqual(['Context compacted'])
+})

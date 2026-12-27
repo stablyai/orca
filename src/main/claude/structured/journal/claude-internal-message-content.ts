@@ -6,6 +6,8 @@ import type { ClaudeSession } from '../claude-structured-session-state'
 
 export { claudeMessageWithoutSyntheticText }
 
+/** The inputs a turn end answers, or `none` while the open command waits unstarted, when what it
+ *  gathered so far is another reply's too. */
 export type ClaudeTurnAnswers = string[] | 'none'
 
 export function claudeResultUserMessageUuids(message: Record<string, unknown>): string[] {
@@ -25,24 +27,24 @@ export function claudeFrameAnswers(
   if (primary && !inputs.includes(primary)) {
     inputs.push(primary)
   }
-  if (inputs.length > 0) {
-    return inputs
-  }
   const origin = readClaudeFrameString(asRecord(frame.origin) ?? {}, 'kind')
-  return (origin && origin !== 'human') || holdsUnstartedCommand(session) ? 'none' : undefined
-}
-
-function holdsUnstartedCommand(session: ClaudeSession): boolean {
+  const answers = inputs.length > 0 || (origin && origin !== 'human') ? inputs : undefined
   const command = session.translator?.turnCycle.command
   const waiter = command && session.dispatchWaiters.find((w) => w.sentUuid === command.sentUuid)
-  if (!waiter) {
-    return false
+  if (!waiter || inputs.includes(command.sentUuid)) {
+    return answers
   }
-  return waiter.commandLifecycle === undefined
-    ? session.reportsLifecycle === true &&
-        // Claude reading a later send means it passed this one over.
-        waiter.dispatchSequence >= session.latestReadDispatchSequence
-    : waiter.commandLifecycle === 'queued'
+  if (waiter.commandLifecycle !== undefined) {
+    return waiter.commandLifecycle === 'queued' ? 'none' : answers
+  }
+  // Claude reading a later send means it passed this one over.
+  const unreported =
+    session.reportsLifecycle === true &&
+    waiter.dispatchSequence >= session.latestReadDispatchSequence
+  // `queued` follows the send at once, so compaction or a second idle without it means it is not coming.
+  const overdue =
+    command.compacted || command.failed || (frame.type !== 'result' && command.heldAtIdle)
+  return unreported && (answers || !overdue) ? 'none' : answers
 }
 
 export function withClaudeConversationContent(
