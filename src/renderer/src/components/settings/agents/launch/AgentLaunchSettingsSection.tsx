@@ -156,8 +156,8 @@ function LocalAgentLaunchSettings({
     })
   const mutate = (mutation: AgentLaunchSettingsMutation): Promise<void> =>
     enqueue(async () => {
-      const before = permissions()
       if (mutation.type === 'launch-choices') {
+        const previous = current()
         const refresh = (onLocalSettingsRead?: (settings: GlobalSettings) => void) =>
           appStoreActions.fetchSettings({
             deferOwnerWorktreeVisibilityDefaults: true,
@@ -167,20 +167,24 @@ function LocalAgentLaunchSettings({
           await callRuntimeRpc(LOCAL_DETECTION_TARGET, 'settings.mutateAgentLaunch', mutation)
         } catch (error) {
           if (mutation.expectedModel !== undefined || mutation.expectedUserArgs !== undefined) {
-            let conflict: ReturnType<typeof launchChoiceConflict> = null
-            let latestArgs = ''
+            let read: GlobalSettings | undefined
             await refresh((fresh) => {
-              conflict = launchChoiceConflict(
-                mutation,
-                fresh.agentLaunchChoices,
-                fresh.agentDefaultArgs
-              )
-              if (conflict === 'arguments') {
-                latestArgs =
-                  normalizeTuiAgentArgsRecord(fresh.agentDefaultArgs)[mutation.agent] ?? ''
-              }
+              read = fresh
             }).catch(failed(mutation.agent))
-            if (conflict) {
+            // A competing refresh can publish first. A failed read alone cannot confirm a conflict.
+            const latest = read ?? current()
+            const { agent } = mutation
+            const conflict = launchChoiceConflict(
+              mutation,
+              latest.agentLaunchChoices,
+              latest.agentDefaultArgs
+            )
+            const changed =
+              conflict === 'arguments'
+                ? previous.agentDefaultArgs?.[agent] !== latest.agentDefaultArgs?.[agent]
+                : previous.agentLaunchChoices?.[agent]?.model !==
+                  latest.agentLaunchChoices?.[agent]?.model
+            if (conflict && (read || changed)) {
               toast.error(
                 conflict === 'arguments'
                   ? t(
@@ -192,7 +196,12 @@ function LocalAgentLaunchSettings({
                       'The model changed. Choose the reasoning effort again.'
                     )
               )
-              throw conflict === 'arguments' ? new AgentLaunchArgumentsChanged(latestArgs) : error
+              if (conflict === 'arguments') {
+                throw new AgentLaunchArgumentsChanged(
+                  normalizeTuiAgentArgsRecord(latest.agentDefaultArgs)[agent] ?? ''
+                )
+              }
+              throw error
             }
           }
           failed(mutation.agent)(error)
@@ -200,6 +209,7 @@ function LocalAgentLaunchSettings({
         await refresh().catch(failed(mutation.agent))
         return
       }
+      const before = permissions()
       const after = await write(
         mutation.type !== 'default' && 'agent' in mutation ? mutation.agent : undefined,
         (latest, platform) => agentLaunchSettingsMutationUpdates(latest, mutation, platform)
