@@ -1,8 +1,9 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { stubBots } from '../../component-fixtures/fixture-bots'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import WorktreeJumpPalette from './WorktreeJumpPalette'
-import { makeFolderWorkspace, makeRepo, makeWorktree } from './worktree-jump-palette-test-fixtures'
+import { makeRepo, makeWorktree } from './worktree-jump-palette-test-fixtures'
 
 const notesGroup: ProjectGroup = {
   id: 'notes',
