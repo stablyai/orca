@@ -1,0 +1,45 @@
+# SCRATCH, never merged: the published, signed Bun terminal daemon with the published Mac app
+name: scratch mac daemon release
+on:
+  push:
+    branches: [nwparker/scratch-mac-daemon-release]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-mac-daemon-release-${{ github.sha }}
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        os: [macos-15, macos-15-intel]
+        part: [release, app, privacy]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+        with: { native-runtime: node }
+      - name: Fetch the two published releases
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -euo pipefail
+          A=$(node -p process.arch); S=$([ $A = arm64 ] && echo -arm64 || true); echo "LAB=$RUNNER_TEMP/lab" >> $GITHUB_ENV
+          for v in 1.4.323 1.4.324; do
+            gh release download v$v --repo stablyai/orca --dir "$RUNNER_TEMP/lab/dl/$v" -p "Orca-$v$S-mac.zip" -p "orca-daemon-runtime-darwin-$A.zst*" -p latest-mac.yml $([ $v = 1.4.324 ] && [ "${{ matrix.part }}" = release ] && echo "-p orca-macos-$A.dmg -p latest-arm64.yml")
+          done
+          ls -lR "$RUNNER_TEMP/lab/dl"
+      - name: Check
+        run: |
+          red=0; case ${{ matrix.part }} in
+          release) for p in identity proof cold; do node lab/macd/run.mjs $p || red=1; done ;;
+          app) for p in fresh update updater downloads; do node lab/macd/app.mjs $p || red=1; done ;;
+          *) node lab/macd/run.mjs ${{ matrix.part }} || red=1 ;; esac; exit $red
+      - if: always()
+        run: rm -rf "$LAB/dl" "$LAB/apps" "$LAB/bun" "$LAB/assets" "$LAB/altered" "$LAB/privacy"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'macd-${{ matrix.os }}-${{ matrix.part }}', path: '${{ runner.temp }}/lab', retention-days: 30 }

@@ -109,7 +109,7 @@ async function lifecycle(): Promise<void> {
   kept.session.release()
 
   // The next update is what returns it to Node, with the same terminal.
-  profile.version = '1.0.2'
+  profile.version = '1.4.325'
   const downgraded = await launch()
   await proveIdentity(downgraded.session, 'node')
   await downgraded.session.openShell('kept')

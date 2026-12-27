@@ -144,7 +144,8 @@ function createObserver({ scratch, proof, sources }) {
       ORCA_PRIVACY_PROBE: probe,
       ORCA_PROOF_ASSETS: process.env.ORCA_PROOF_ASSETS,
       RUNNER_TEMP: scratch,
-      PATH: '/usr/bin:/bin:/usr/sbin:/sbin'
+      PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
+      ELECTRON_RUN_AS_NODE: '1'
     })
     assert.deepEqual(report.firstRunPrivacyLog ?? [], [], `${name}: the first run asks for nothing`)
     assert.deepEqual(report.helpers.retired, [], `${name}: a retired copy leaves no registration`)
