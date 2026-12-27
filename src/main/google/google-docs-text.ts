@@ -68,7 +68,14 @@ const DocumentTabSchema = lazyZodSchema(() =>
       .optional()
       .catch(undefined),
     positionedObjects: z
-      .record(z.string(), z.object({ positionedObjectProperties: EmbeddedObjectSchema.optional() }))
+      .record(
+        z.string(),
+        z.object({
+          positionedObjectProperties: EmbeddedObjectSchema.optional(),
+          suggestedInsertionId: z.string().optional(),
+          suggestedDeletionIds: z.array(z.string()).optional()
+        })
+      )
       .optional()
       .catch(undefined),
     lists: z
@@ -138,10 +145,16 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
     const footnotes = new Map<string, string>()
     // A picture beside the text belongs to the paragraph it is attached to.
     const floatingPictures = (element: Element) =>
-      (element.paragraph?.positionedObjectIds ?? []).map(
-        (id) =>
-          `${pictureLabel(tab.documentTab?.positionedObjects?.[id]?.positionedObjectProperties)} `
-      )
+      (element.paragraph?.positionedObjectIds ?? []).map((id) => {
+        const object = tab.documentTab?.positionedObjects?.[id]
+        const inserted = object?.suggestedInsertionId
+        const textRun = {
+          content: pictureLabel(object?.positionedObjectProperties),
+          suggestedInsertionIds: inserted ? [inserted] : undefined,
+          suggestedDeletionIds: object?.suggestedDeletionIds
+        }
+        return `${renderParagraphElement({ textRun }, suggestions)} `
+      })
     const paragraphText = (element: Element) =>
       (element.paragraph?.elements ?? [])
         .map((part) => {
