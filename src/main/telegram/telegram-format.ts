@@ -11,6 +11,9 @@ export const TELEGRAM_MAX_CAPTION_CHARS = 1024
 export const TELEGRAM_REPLY_DOCUMENT_THRESHOLD_BYTES = 12 * 1024
 export const TELEGRAM_REPLY_DOCUMENT_MAX_CHUNKS = 3
 
+/** `plain` is for an app that draws no Markdown and gets this as bare text. */
+type ReplyLayout = 'telegram' | 'plain'
+
 const SAFE_SCHEME = '(?:https?:|mailto:|tg:)'
 const SAFE_LINK_PROTOCOL = new RegExp(`^${SAFE_SCHEME}`, 'i')
 // `[![CI](badge.svg)](run)`: a linked image, whose alt text is the link's words where images can't show.
@@ -161,8 +164,12 @@ function paragraphEnd(lines: readonly string[], start: number): number {
 }
 
 /** A quote's inside, formatted. Telegram allows no code block in a quote, so the quote closes around it. */
-function formatQuote(quoted: string): string {
-  return markdownToTelegramHtml(quoted, true)
+function formatQuote(quoted: string, layout: ReplyLayout): string {
+  const html = markdownToTelegramHtml(quoted, layout, true)
+  if (layout === 'plain') {
+    return stripTelegramHtml(html).trim() && `<blockquote>${html}</blockquote>`
+  }
+  return html
     .split(/(<pre>.*?<\/pre>)/s)
     .map((part) => part.trim())
     .filter(Boolean)
@@ -170,7 +177,11 @@ function formatQuote(quoted: string): string {
     .join('\n')
 }
 
-export function markdownToTelegramHtml(markdown: string, inQuote = false): string {
+export function markdownToTelegramHtml(
+  markdown: string,
+  layout: ReplyLayout = 'telegram',
+  inQuote = false
+): string {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
   const blocks: string[] = []
   let i = 0
@@ -195,11 +206,14 @@ export function markdownToTelegramHtml(markdown: string, inQuote = false): strin
         bodyLines.push(lines[j] ?? '')
         j += 1
       }
-      // Why: cards are built per body row, so a header-only table would render as nothing.
+      // Why: cards are built from filled body cells, so a table without any keeps its own lines.
       blocks.push(
-        bodyLines.length > 0
-          ? formatTableAsCards(line, bodyLines)
-          : `${formatInlineMarkdown(line)}\n${escapeTelegramHtml(delimiterLine)}`
+        formatTableAsCards(line, bodyLines) ||
+          [
+            formatInlineMarkdown(line),
+            escapeTelegramHtml(delimiterLine),
+            ...bodyLines.map(formatInlineMarkdown)
+          ].join('\n')
       )
       i = j
       continue
@@ -211,7 +225,7 @@ export function markdownToTelegramHtml(markdown: string, inQuote = false): strin
         quoteLines.push((lines[i] ?? '').replace(/^\s*>\s?/, ''))
         i += 1
       }
-      blocks.push(formatQuote(quoteLines.join('\n')))
+      blocks.push(formatQuote(quoteLines.join('\n'), layout))
       continue
     }
     const heading = /^#{1,6}\s+(.+)$/.exec(line)

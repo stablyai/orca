@@ -155,7 +155,7 @@ export function NativeChatEffortControl({
     </NativeChatSessionOptionWriteGroup>
   )
   const ultracodeSlot = ultracode ? (
-    <NativeChatSessionOptionWriteGroup busy={busy}>
+    <NativeChatSessionOptionWriteGroup busy={busy} className="flex items-center">
       <Toggle
         variant="chip"
         size="xs"
