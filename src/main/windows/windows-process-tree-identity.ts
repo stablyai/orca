@@ -101,9 +101,9 @@ export function createWindowsProcessTreeJudge(input: {
   judge: (rootPid: number) => Promise<DescendantTreeVerdict>
   isUnobservable: (rootPid: number | undefined) => boolean
 } {
-  // A pre-EOF snapshot keeps a command identifiable after its shell exits.
-  let tree: WindowsProcessTreeSnapshot | null | undefined
-  let capturedBeforeEof = false
+  // Early identities can extend cleanup, but must never change the forced-close proof.
+  let forcedTree: WindowsProcessTreeSnapshot | null | undefined
+  let beforeEof: WindowsProcessTreeSnapshot | undefined
   // Retains lost expansion certainty across retries if an earlier job termination severed parent chains.
   let expansionLost = false
   const isProcessInJob = input.job
@@ -122,7 +122,17 @@ export function createWindowsProcessTreeJudge(input: {
     log: input.log
   })
 
-  const verifySnapshot = async (rootPid: number): Promise<DescendantTreeVerdict> => {
+  const verifySnapshot = async (
+    rootPid: number,
+    extra?: WindowsProcessTreeSnapshot
+  ): Promise<DescendantTreeVerdict> => {
+    let tree = extra ?? forcedTree
+    const retain = (snapshot: WindowsProcessTreeSnapshot): WindowsProcessTreeSnapshot => {
+      if (!extra) {
+        forcedTree = snapshot
+      }
+      return snapshot
+    }
     const { rootExit } = input
     if (!rootExit) {
       input.job?.terminate()
@@ -134,6 +144,7 @@ export function createWindowsProcessTreeJudge(input: {
         return 'unverifiable'
       }
       tree = await late.captureLate(rootPid, rootExit)
+      forcedTree = tree
       if (!tree) {
         if (late.isRefused(rootPid)) {
           input.job?.terminate()
@@ -141,13 +152,11 @@ export function createWindowsProcessTreeJudge(input: {
         return 'unverifiable'
       }
     }
-    if (input.job?.wasTerminated() === true) {
+    if (!extra && input.job?.wasTerminated() === true) {
       expansionLost = true
     }
     const deadline =
-      capturedBeforeEof && input.exited()
-        ? performance.now() + WINDOWS_CLOSE_SNAPSHOT_MS
-        : undefined
+      extra && input.exited() ? performance.now() + WINDOWS_CLOSE_SNAPSHOT_MS : undefined
     const readRows = () =>
       deadline === undefined
         ? readIdentityTable()
@@ -176,7 +185,7 @@ export function createWindowsProcessTreeJudge(input: {
         isProcessInJob,
         releaseBound
       )
-      tree = expanded.snapshot
+      tree = retain(expanded.snapshot)
       if (!expanded.incomplete) {
         preKillExpanded = true
         break
@@ -215,7 +224,7 @@ export function createWindowsProcessTreeJudge(input: {
     const verifyDeadline = deadline ?? performance.now() + input.forcedExitMs
     while (rawVerdict === 'live') {
       const expanded = expandWindowsProcessTreeMembers(tree, rows, isProcessInJob, releaseBound)
-      tree = expanded.snapshot
+      tree = retain(expanded.snapshot)
       const killedNow = !expanded.incomplete && terminatePendingMembers(tree)
       terminatedAny = killedNow || terminatedAny
       const remaining = verifyDeadline - performance.now()
@@ -232,6 +241,9 @@ export function createWindowsProcessTreeJudge(input: {
       releaseBound = late.readReleaseBound() ?? undefined
       rawVerdict = verdictForWindowsProcessTreeRows(tree, rows, false, releaseBound)
     }
+    if (extra) {
+      return rawVerdict
+    }
     if (input.job?.wasTerminated() === true) {
       expansionLost = true
     }
@@ -245,55 +257,66 @@ export function createWindowsProcessTreeJudge(input: {
       return
     }
     // Delete captures before interrupt. Keep those identities and add commands started before EOF.
-    if (tree && capturedBeforeEof) {
+    if (beforeEof) {
       const rows = await withTimeout(readIdentityTable(), WINDOWS_CLOSE_SNAPSHOT_MS, null)
       if (rows && !input.exited()) {
-        tree = expandWindowsProcessTreeMembers(tree, rows).snapshot
+        beforeEof = expandWindowsProcessTreeMembers(beforeEof, rows).snapshot
       }
-    } else if (tree === undefined) {
+    } else {
       const snapshot = await withTimeout(
-        late.snapshotBeforeKill(rootPid),
+        snapshotWindowsProcessTree(rootPid),
         WINDOWS_CLOSE_SNAPSHOT_MS,
         null
       )
-      if (snapshot) {
-        tree = snapshot
-        capturedBeforeEof = true
+      if (snapshot && !input.exited()) {
+        beforeEof = snapshot
       }
     }
+  }
+
+  const judgeForced = async (rootPid: number): Promise<DescendantTreeVerdict> => {
+    if (input.exited()) {
+      return verifySnapshot(rootPid)
+    }
+    if (input.rootExit && forcedTree === undefined) {
+      // Only before any kill: one would orphan a member's children out of a later snapshot.
+      forcedTree = await late.snapshotBeforeKill(rootPid)
+      if (input.exited()) {
+        return verifySnapshot(rootPid)
+      }
+    }
+    late.markKillAttempted(Boolean(forcedTree))
+    const terminated = await input.terminateTree(rootPid).catch(() => false)
+    if (terminated) {
+      input.onKillDelivered()
+    }
+    try {
+      input.terminateRoot()
+    } catch {
+      // Exact-root cleanup cannot retract successful tree termination.
+    }
+    return terminated ? 'exited' : verifySnapshot(rootPid)
   }
 
   return {
     capture,
     get capturedBeforeEof() {
-      return capturedBeforeEof
+      return !!beforeEof
     },
     isUnobservable: (rootPid) =>
-      late.isUnobservable(rootPid, Boolean(tree), Boolean(input.rootExit)),
+      late.isUnobservable(rootPid, Boolean(forcedTree), Boolean(input.rootExit)),
     async judge(rootPid) {
-      // The root's pid left with it, so only a pre-exit or bounded spawn-identity snapshot reaches its tree.
-      if (input.exited()) {
-        return verifySnapshot(rootPid)
+      if (beforeEof && input.exited() && forcedTree === undefined) {
+        return verifySnapshot(rootPid, beforeEof)
       }
-      if (input.rootExit && tree === undefined) {
-        // Only before any kill: one would orphan a member's children out of a later snapshot.
-        tree = await late.snapshotBeforeKill(rootPid)
-        if (input.exited()) {
-          return verifySnapshot(rootPid)
+      const verdict = await judgeForced(rootPid)
+      if (beforeEof) {
+        const result = await verifySnapshot(rootPid, beforeEof).catch(() => 'unverifiable')
+        if (result !== 'exited') {
+          input.log?.('windows-tree-survivor-unproven', { site: input.site, pid: rootPid, result })
         }
       }
-      late.markKillAttempted(Boolean(tree))
-      const terminated = await input.terminateTree(rootPid).catch(() => false)
-      if (terminated) {
-        input.onKillDelivered()
-      }
-      try {
-        input.terminateRoot()
-      } catch {
-        // Exact-root cleanup cannot retract successful tree termination.
-      }
-      // Even a successful tree kill can miss a command whose shell exited on EOF.
-      return terminated && !capturedBeforeEof ? 'exited' : verifySnapshot(rootPid)
+      return verdict
     }
   }
 }

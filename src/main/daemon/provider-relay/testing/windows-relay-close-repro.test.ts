@@ -314,19 +314,30 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
     }
   )
 
-  it('accepts a voluntary Codex exit and ends the job even when a command resists termination', async () => {
-    const { host, relayId } = await spawnRelay('codex-app-server')
-    osBoundary.exitOnStdinEnd = true
-    osBoundary.outsideJob.add(SLEEP.pid)
-    osBoundary.unkillable.push(SLEEP.pid)
-    osBoundary.spawned!.stdin.prependOnceListener('finish', () => {
-      osBoundary.processTable = [SELF, SLEEP]
-    })
-    expect(await host.close(relayId, undefined)).toBe(true)
-    expect(osBoundary.terminated).toContain(SLEEP.pid)
-    expect(osBoundary.terminatedJobs).toBe(1)
-    await host.dispose()
-  })
+  it.each(['voluntary', 'forced', 'verified fallback'])(
+    'ends the job on %s Codex close even when an escaped command resists termination',
+    async (kind) => {
+      const { host, relayId } = await spawnRelay('codex-app-server')
+      osBoundary.exitOnStdinEnd = kind === 'voluntary'
+      osBoundary.outsideJob.add(SLEEP.pid)
+      osBoundary.unkillable.push(SLEEP.pid)
+      osBoundary.spawned!.stdin.prependOnceListener('finish', () => {
+        osBoundary.processTable = kind === 'voluntary' ? [SELF, SLEEP] : [SELF, ROOT, SLEEP]
+      })
+      osBoundary.taskkill = () => {
+        osBoundary.processTable = [SELF, SLEEP]
+        return kind === 'forced'
+      }
+      expect(
+        kind === 'voluntary'
+          ? await host.close(relayId, undefined)
+          : await forceClose(host, relayId)
+      ).toBe(true)
+      expect(osBoundary.terminated).toContain(SLEEP.pid)
+      expect(osBoundary.terminatedJobs).toBe(1)
+      await host.dispose()
+    }
+  )
 
   it('reaps commands from both sides of the delete interrupt without touching a reused PID', async () => {
     const { host, relayId } = await spawnRelay('codex-app-server')
