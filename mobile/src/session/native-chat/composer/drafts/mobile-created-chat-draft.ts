@@ -11,7 +11,7 @@ import {
   setMobileNativeChatDraftText
 } from './mobile-native-chat-draft-store'
 
-export const MOBILE_DATA_IMAGE_URL_RE = /^data:image\/[a-z0-9.+-]+;base64,/i
+export const MOBILE_DATA_IMAGE_URL_RE = /^data:image\/[a-z0-9.+-]+;base64,./i
 export const isTransferableMobileImageBlock = (b: MobileReturnedMessageBlocks[number]): boolean =>
   b.type === 'image-ref' && Boolean(b.path || (b.url && MOBILE_DATA_IMAGE_URL_RE.test(b.url)))
 
