@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
-import { SlidersHorizontal } from 'lucide-react-native'
+import { ListFilter } from 'lucide-react-native'
 import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
@@ -68,7 +68,7 @@ export function AgentHistoryBottomBar({
         placeholder={t('agentHistory.panel.placeholder', 'Search')}
         bottomInset={bottomInset}
         leading={{
-          icon: SlidersHorizontal,
+          icon: ListFilter,
           accessibilityLabel:
             count === 0
               ? t('agentHistory.filterSheet.title', 'Filter & sort')
