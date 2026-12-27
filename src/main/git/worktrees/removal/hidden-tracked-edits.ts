@@ -50,6 +50,9 @@ export async function listHiddenTrackedEdits(
       let carry = ''
       const { stoppedEarly } = await gitStreamStdout(args, {
         ...execution,
+        // Git lists every tracked file here; only the flagged ones are kept and limited.
+        maxBuffer: Number.MAX_SAFE_INTEGER,
+        maxStderrBuffer: 64 * 1024,
         onStdout: (chunk) => {
           const records = (carry + chunk).split('\0')
           carry = records.pop() ?? ''
