@@ -1,9 +1,14 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import * as Slot from 'radix-ui/slot'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { FullSpentBarContext } from './usage-meter'
 
-const UsageReadingSurfaceContext = createContext<React.RefObject<number> | null>(null)
+type ReadingTiming = {
+  shouldSkipDelay: () => boolean
+  markClosed: () => void
+}
+
+const UsageReadingSurfaceContext = createContext<ReadingTiming | null>(null)
 const READING_DELAY_MS = 100
 const READING_SKIP_MS = 300
 
@@ -19,8 +24,17 @@ export function UsageReadingSurface({
   children: React.ReactNode
 }): React.JSX.Element {
   const skipUntil = useRef(0)
+  const timing = useMemo<ReadingTiming>(
+    () => ({
+      shouldSkipDelay: () => performance.now() < skipUntil.current,
+      markClosed: () => {
+        skipUntil.current = performance.now() + READING_SKIP_MS
+      }
+    }),
+    []
+  )
   return (
-    <UsageReadingSurfaceContext value={skipUntil}>
+    <UsageReadingSurfaceContext value={timing}>
       <FullSpentBarContext value>
         <TooltipProvider delayDuration={READING_DELAY_MS} skipDelayDuration={READING_SKIP_MS}>
           {children}
@@ -44,16 +58,16 @@ export function UsageReadingTooltip({
   account = false,
   ...props
 }: ReadingProps & { account?: boolean }): React.JSX.Element {
-  const skipUntil = useContext(UsageReadingSurfaceContext)
-  if (!skipUntil) {
+  const timing = useContext(UsageReadingSurfaceContext)
+  if (!timing) {
     const { title, children } = props
     return title ? <Slot.Root title={title}>{children}</Slot.Root> : children
   }
   const Reading = account ? AccountReading : ReadingTooltip
-  return <Reading {...props} skipUntil={skipUntil} />
+  return <Reading {...props} timing={timing} />
 }
 
-type SurfaceReadingProps = ReadingProps & { skipUntil: React.RefObject<number> }
+type SurfaceReadingProps = ReadingProps & { timing: ReadingTiming }
 
 /** Only the hovered account reading needs a Radix stack, even in long, multi-window lists. */
 function AccountReading(props: SurfaceReadingProps): React.JSX.Element {
@@ -76,7 +90,7 @@ function AccountReading(props: SurfaceReadingProps): React.JSX.Element {
     <Slot.Root
       onPointerEnter={(event) => {
         if (event.pointerType !== 'touch' && !event.buttons) {
-          setHover(performance.now() < props.skipUntil.current ? 'open' : 'waiting')
+          setHover(props.timing.shouldSkipDelay() ? 'open' : 'waiting')
         }
       }}
       onPointerDown={cancel}
@@ -90,11 +104,11 @@ function AccountReading(props: SurfaceReadingProps): React.JSX.Element {
 function ReadingTooltip({
   read,
   children,
-  skipUntil,
+  timing,
   onLeave
 }: SurfaceReadingProps & { onLeave?: () => void }): React.JSX.Element {
   const close = (): void => {
-    skipUntil.current = performance.now() + READING_SKIP_MS
+    timing.markClosed()
     onLeave?.()
   }
   return (
