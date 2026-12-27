@@ -4,24 +4,14 @@ import type { ComposerGroups } from '../composer-groups'
 import { sparsePresetCacheKey } from '@/store/slices/worktrees/create/sparse-presets'
 import { pickerRepos } from '../../../../../shared/project/catalog/hidden-projects'
 
-export function useDraftTargetSync(
+export function useRepoSelectionDefaults(
   groups: Pick<
     ComposerGroups,
-    | 'composerTargetStore'
-    | 'initialTargetState'
-    | 'runtimeTargetSelection'
-    | 'sourceContextState'
-    | 'workspaceIdentityState'
+    'composerTargetStore' | 'initialTargetState' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ): void {
-  const {
-    eligibleRepos,
-    fetchSparsePresets,
-    persistDraft,
-    projectHostSetups,
-    setNewWorkspaceDraft,
-    sparsePresetsByRepo
-  } = groups.composerTargetStore
+  const { eligibleRepos, fetchSparsePresets, projectHostSetups, sparsePresetsByRepo } =
+    groups.composerTargetStore
   const {
     pendingInitialWorkspaceTarget,
     selectedProjectGroup,
@@ -37,80 +27,7 @@ export function useDraftTargetSync(
     selectedRepoIsGit,
     selectedWorkspaceTarget
   } = groups.runtimeTargetSelection
-  const { agentPrompt, attachmentPaths, linkedWorkItem, name, note, setRepoId, taskSourceContext } =
-    groups.sourceContextState
-  const {
-    baseBranch,
-    baseBranchNamesWorkspace,
-    compareBaseRef,
-    linkedGitLabIssue,
-    linkedGitLabMR,
-    linkedIssue,
-    linkedPR,
-    tuiAgent
-  } = groups.workspaceIdentityState
-
-  useEffect(() => {
-    if (!persistDraft) {
-      return
-    }
-    setNewWorkspaceDraft({
-      repoId: repoId || null,
-      projectId:
-        selectedProjectGroup !== null
-          ? null
-          : selectedWorkspaceTarget.status === 'ready'
-            ? selectedWorkspaceTarget.target.projectId
-            : null,
-      projectGroupId: selectedProjectGroup?.id ?? null,
-      hostId:
-        selectedProjectGroup !== null
-          ? null
-          : selectedWorkspaceTarget.status === 'ready'
-            ? selectedWorkspaceTarget.target.hostId
-            : null,
-      projectHostSetupId:
-        selectedProjectGroup !== null
-          ? null
-          : selectedWorkspaceTarget.status === 'ready'
-            ? selectedWorkspaceTarget.target.projectHostSetupId
-            : null,
-      name,
-      prompt: agentPrompt,
-      note,
-      attachments: attachmentPaths,
-      linkedWorkItem,
-      linkedTaskSourceContext: taskSourceContext,
-      agent: tuiAgent,
-      linkedIssue,
-      linkedPR,
-      linkedGitLabIssue,
-      linkedGitLabMR,
-      ...(baseBranch !== undefined ? { baseBranch, baseBranchNamesWorkspace } : {}),
-      ...(compareBaseRef !== undefined ? { compareBaseRef } : {})
-    })
-  }, [
-    persistDraft,
-    agentPrompt,
-    attachmentPaths,
-    baseBranch,
-    baseBranchNamesWorkspace,
-    compareBaseRef,
-    linkedIssue,
-    linkedPR,
-    linkedGitLabIssue,
-    linkedGitLabMR,
-    linkedWorkItem,
-    note,
-    name,
-    repoId,
-    selectedProjectGroup,
-    selectedWorkspaceTarget,
-    setNewWorkspaceDraft,
-    taskSourceContext,
-    tuiAgent
-  ])
-
+  const { setRepoId } = groups.sourceContextState
   useEffect(() => {
     if (isProjectGroupTarget || pendingInitialWorkspaceTarget || repoId) {
       return

@@ -145,16 +145,18 @@ export class RuntimeAccountController {
     return {
       opencode: service.list('opencode'),
       devin: service.list('devin'),
-      'mistral-vibe': service.list('mistral-vibe')
+      'mistral-vibe': service.list('mistral-vibe'),
+      muse: service.list('muse')
     }
   }
 
   addDataFromHome(
     provider: ManagedDataAccountProvider,
     sourceDataHome: string,
-    label: string
+    label: string,
+    sourceConfigHome?: string
   ): Promise<ManagedDataAccountsState> {
-    return getManagedDataAccountService().add(provider, sourceDataHome, label)
+    return getManagedDataAccountService().add(provider, sourceDataHome, label, sourceConfigHome)
   }
 
   selectData(

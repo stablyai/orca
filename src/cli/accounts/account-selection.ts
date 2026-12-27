@@ -19,13 +19,14 @@ const ACCOUNT_AGENTS = [
   'codex',
   'opencode',
   'devin',
+  'muse',
   'mistral-vibe',
   'antigravity'
 ] as const
 type AccountAgent = (typeof ACCOUNT_AGENTS)[number]
 
 const AGENT_FLAG_HINT =
-  'Use --agent claude|codex|opencode|devin|mistral-vibe|antigravity (mistral is an alias for mistral-vibe).'
+  'Use --agent claude|codex|opencode|devin|muse|mistral-vibe|antigravity (mistral is an alias for mistral-vibe).'
 const ACCOUNT_FLAG_HINT = 'Use --account <id|email|label|system> from `orca account list`.'
 
 /** One saved account and the names `--account` may call it by (email, label, subject). */
@@ -110,7 +111,13 @@ function codexAccounts({ client, cwd, json }: HandlerContext): ProviderAccounts 
 function dataAccounts(ctx: HandlerContext, provider: ManagedDataAccountProvider): ProviderAccounts {
   const { client, json } = ctx
   const label =
-    provider === 'opencode' ? 'OpenCode' : provider === 'devin' ? 'Devin' : 'Mistral Vibe'
+    provider === 'opencode'
+      ? 'OpenCode'
+      : provider === 'devin'
+        ? 'Devin'
+        : provider === 'muse'
+          ? 'Muse'
+          : 'Mistral Vibe'
   const read = async () => {
     await assertDataAccountsSupported(ctx)
     const response =
@@ -152,6 +159,7 @@ function providerAccounts(ctx: HandlerContext, agent: AccountAgent): ProviderAcc
     case 'opencode':
     case 'devin':
     case 'mistral-vibe':
+    case 'muse':
       return dataAccounts(ctx, agent)
     case 'antigravity':
       return antigravityAccounts(ctx)

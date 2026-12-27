@@ -47,15 +47,8 @@ export function useFolderSubmitOrchestration(
     | 'composerNavigationActions'
   >
 ) {
-  const {
-    clearNewWorkspaceDraft,
-    createFolderWorkspace,
-    isSubmissionCancelled,
-    onCreated,
-    persistDraft,
-    settings,
-    telemetrySource
-  } = groups.composerTargetStore
+  const { createFolderWorkspace, isSubmissionCancelled, onCreated, settings, telemetrySource } =
+    groups.composerTargetStore
   const { selectedProjectGroup } = groups.initialTargetState
   const { folderSourceRepos, folderTargetIsRemote, folderTargetRuntimeEnvironmentId } =
     groups.runtimeTargetSelection
@@ -176,11 +169,8 @@ export function useFolderSubmitOrchestration(
             createFolderWorkspace(input, {
               runtimeEnvironmentId: folderTargetRuntimeEnvironmentId
             }),
-          onOpenChange: (open, closeOptions) => {
+          onOpenChange: (open) => {
             if (!open) {
-              if (persistDraft && !closeOptions?.preserveDraft) {
-                clearNewWorkspaceDraft()
-              }
               onCreated?.()
             }
           }
@@ -211,7 +201,6 @@ export function useFolderSubmitOrchestration(
     [
       groupSetup,
       revealSetupChoice,
-      clearNewWorkspaceDraft,
       createFolderWorkspace,
       disabledTuiAgents,
       folderCreateDisabled,
@@ -223,7 +212,6 @@ export function useFolderSubmitOrchestration(
       name,
       note,
       onCreated,
-      persistDraft,
       resolvePendingSmartGitHubSubmit,
       selectedProjectGroup,
       settings,

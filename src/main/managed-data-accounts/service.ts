@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
@@ -32,16 +32,23 @@ export class ManagedDataAccountService {
       removeDirectory
     )
     if (existsSync(root)) {
-      for (const provider of ['opencode', 'devin', 'mistral-vibe'] as const) {
-        void this.mutate(async () => {
-          const registered = new Set(this.list(provider).accounts.map((account) => account.id))
-          await this.profileRemoval.retry(provider, registered)
-        }).catch(() => {
-          console.warn(
-            '[managed-data-accounts] Could not read accounts for private directory cleanup.'
-          )
-        })
-      }
+      void this.mutate(async () => {
+        const entries = (['opencode', 'devin', 'muse', 'mistral-vibe'] as const).flatMap(
+          (provider) => {
+            try {
+              return [[provider, new Set(this.list(provider).accounts.map((a) => a.id))] as const]
+            } catch {
+              console.warn(
+                '[managed-data-accounts] Could not read accounts for private directory cleanup.'
+              )
+              return []
+            }
+          }
+        )
+        await Promise.all(
+          entries.map(([provider, registered]) => this.profileRemoval.retry(provider, registered))
+        )
+      })
     }
   }
 
@@ -56,7 +63,8 @@ export class ManagedDataAccountService {
   add(
     provider: ManagedDataAccountProvider,
     sourceDataHome: string,
-    label: string
+    label: string,
+    sourceConfigHome?: string
   ): Promise<ManagedDataAccountsState> {
     return this.mutate(async () => {
       const state = this.list(provider)
@@ -71,7 +79,13 @@ export class ManagedDataAccountService {
         const integrations = await captureDataAccountCredentials(
           provider,
           sourceDataHome,
-          join(directory, 'data')
+          join(directory, 'data'),
+          provider === 'muse'
+            ? {
+                sourceConfigHome: sourceConfigHome ?? join(dirname(sourceDataHome), 'config'),
+                destinationConfigHome: join(directory, 'config')
+              }
+            : undefined
         )
         return this.persist(provider, {
           accounts: [...state.accounts, { id, label, integrations, createdAt: Date.now() }],
@@ -187,7 +201,14 @@ export class ManagedDataAccountService {
     return {
       XDG_DATA_HOME: join(directory, 'data'),
       XDG_STATE_HOME: join(directory, 'state'),
-      ...(provider === 'opencode' ? { OPENCODE_DB: 'opencode.db', OPENCODE_AUTH_CONTENT: '' } : {})
+      ...(provider === 'opencode' ? { OPENCODE_DB: 'opencode.db', OPENCODE_AUTH_CONTENT: '' } : {}),
+      ...(provider === 'muse'
+        ? {
+            XDG_CONFIG_HOME: join(directory, 'config'),
+            TBH_CREDENTIAL_BACKEND: 'file',
+            META_API_KEY: ''
+          }
+        : {})
     }
   }
 

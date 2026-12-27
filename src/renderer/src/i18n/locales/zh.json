@@ -3774,7 +3774,8 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "此执行主机不支持工作区端口。"
+        "targetUnavailable": "此执行主机不支持工作区端口。",
+        "managementUnsupported": "连接的运行时尚不支持工作区端口管理。"
       }
     },
     "hooks": {
@@ -7661,6 +7662,7 @@
           "placementsChecked_other": "已检查 {{count}} 个安装位置"
         },
         "SkillInstallTargetFields": {
+          "wslHost": "{{distro}} 主机",
           "8e6a972229": "此计算机上没有已知的工作区",
           "7a366323e7": "文件夹",
           "d628c416a2": "Git 工作树",
@@ -35720,6 +35722,10 @@
       "loadFailed": "无法加载待决定的事项。",
       "hiddenByHost": "“主机”筛选器隐藏了 {{name}}。"
     },
+    "offlineSkills": {
+      "inWsl": "未从离线 WSL 项目加载技能：{{projects}}。要使用这些技能，请将其技能文件夹复制到 {{bot}} 设置中它自己的技能。",
+      "onDrive": "未从 Windows 驱动器上的离线项目加载技能：{{projects}}。请在侧边栏中查看每个项目的打开方式，然后开始新对话。"
+    },
     "chatAgentSwitch": {
       "thisChatOnly": "仅限此聊天",
       "defaultStays": "{{name}} 的默认智能体仍为 {{agent}}。如需更改，请在主聊天中切换。"
@@ -36712,6 +36718,9 @@
     "orcaAccountCertificateFailed": "Orca 无法验证登录服务器的证书（{{code}}）。请检查网络或代理设置。",
     "orcaAccountOrgPolicyInvalid": "此设备的组织策略无效（{{error}}）。请联系你的 IT 管理员。",
     "orcaAccountOrgNotApproved": "此设备由你的组织管理。请使用属于已批准组织的账户登录。",
+    "claudeLoginAlreadyUsed": "你登录的是 {{login}}，但另一个 Claude 账户已在使用它。请使用 {{account}} 重新登录。",
+    "claudeLoginMismatch": "你登录的是 {{login}}，而不是 {{account}}。请使用 {{account}} 重新登录，或将其添加为新账户。",
+    "claudeAccountAlreadyAdded": "此 Claude 账户已添加。",
     "gitAmInProgress": "提交前请先完成或中止正在进行的 git am。",
     "noMergeInProgress": "没有正在进行的合并。",
     "rebaseStateChanged": "检查期间变基状态已更改。",
@@ -36740,7 +36749,17 @@
     "googleReadinessUnreachable": "无法连接到 Google。",
     "claudeUnrenderableContent": "Claude 发送了 Orca 暂时无法显示的内容",
     "commandNotStarted": "命令尚未开始。",
-    "piDialogTooLarge": "Pi 请求的对话框过大或超出了可同时打开的对话框上限，因此 Orca 已将其取消。"
+    "piDialogTooLarge": "Pi 请求的对话框过大或超出了可同时打开的对话框上限，因此 Orca 已将其取消。",
+    "workspacePortInvalidTarget": "进程或端口无效。",
+    "workspacePortCannotStopSelf": "Orca 无法停止自己的进程。",
+    "workspacePortOwnershipTimeout": "端口所有权验证超时。请重新扫描后再试。",
+    "workspacePortNotListening": "该端口已不再监听。",
+    "workspacePortLocalOwnedOnly": "此处只能停止归工作区所有的本地进程。",
+    "workspacePortOwnershipChanged": "工作区所有权已更改。停止进程前请重新扫描。",
+    "workspacePortStopFailed": "停止进程失败。",
+    "workspacePortHostMismatch": "此端口出现在与工作区运行主机不同的主机上。请先重新扫描。",
+    "workspacePortSshStopUnsupported": "尚不支持在 SSH 主机上停止进程。",
+    "workspacePortNotOnServer": "此工作区未在此服务器上运行。"
   },
   "ports": {
     "relayedForwards": {
@@ -36949,7 +36968,8 @@
       "pathTooLong": "新路径对 Windows 来说过长：{{path}}",
       "targetNotOnDrive": "此项目的新工作区不会创建在 Windows 驱动器上。请先在项目设置中更改文件夹",
       "noFreeFolder": "Orca 找不到可用的文件夹名称",
-      "checkFailed": "Orca 未能完成对它的检查"
+      "checkFailed": "Orca 未能完成对它的检查",
+      "checkFailedGit": "Orca 未能完成对它的检查。Git 的消息：{{detail}}"
     },
     "closeChatsFirst": "请先关闭这些聊天：{{names}}",
     "untitledChat": "未命名聊天",

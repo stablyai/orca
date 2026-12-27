@@ -57,6 +57,7 @@ type AccountsListSnapshot = {
   opencode?: ManagedDataAccountsState
   devin?: ManagedDataAccountsState
   'mistral-vibe'?: ManagedDataAccountsState
+  muse?: ManagedDataAccountsState
   claude: ClaudeRateLimitAccountsState
   codex: CodexRateLimitAccountsState
   antigravity?: AntigravityAccountState
@@ -248,7 +249,7 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
     if (agentFlag !== undefined && typeof agentFlag !== 'string') {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Missing a value for --agent. Use `--agent claude`, `--agent codex`, `--agent opencode`, `--agent devin`, or `--agent mistral-vibe` (`mistral` is an alias).'
+        'Missing a value for --agent. Use `--agent claude`, `--agent codex`, `--agent opencode`, `--agent devin`, `--agent muse`, or `--agent mistral-vibe` (`mistral` is an alias).'
       )
     }
     const agent = normalizeAccountProvider(agentFlag ?? 'claude')
@@ -257,16 +258,17 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
       agent !== 'codex' &&
       agent !== 'opencode' &&
       agent !== 'devin' &&
+      agent !== 'muse' &&
       agent !== 'mistral-vibe'
     ) {
       throw new RuntimeClientError(
         'invalid_argument',
-        `Unsupported --agent "${agent}". Use "claude", "codex", "opencode", "devin", or "mistral-vibe" ("mistral" is an alias).`
+        `Unsupported --agent "${agent}". Use "claude", "codex", "opencode", "devin", "muse", or "mistral-vibe" ("mistral" is an alias).`
       )
     }
     rejectAccountRemoteSelectionFlags(ctx, 'orca account add')
     rejectOpenCodeLoginFlagsForAgent(ctx, agent)
-    if (agent === 'opencode' || agent === 'devin' || agent === 'mistral-vibe') {
+    if (agent === 'opencode' || agent === 'devin' || agent === 'muse' || agent === 'mistral-vibe') {
       await addDataAccount(ctx, agent, runAgentLoginInTerminal)
       return
     }
@@ -301,6 +303,7 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
         ...(snapshot['mistral-vibe']
           ? [formatDataAccounts('Mistral Vibe', snapshot['mistral-vibe'])]
           : []),
+        ...(snapshot.muse ? [formatDataAccounts('Muse', snapshot.muse)] : []),
         ...(snapshot.antigravity ? [formatAntigravityAccounts(snapshot.antigravity)] : [])
       ].join('\n\n')
     )
