@@ -322,7 +322,11 @@ function ReadyCard({
           <Button
             size="xs"
             variant="ghost"
-            onClick={() => void cancelComposioConnect(bot, app.slug)}
+            onClick={() =>
+              void cancelComposioConnect(bot, app.slug).catch((error: unknown) =>
+                toast.error(botToolErrorMessage(error))
+              )
+            }
           >
             {t('bots.composio.cancel', 'Cancel')}
           </Button>

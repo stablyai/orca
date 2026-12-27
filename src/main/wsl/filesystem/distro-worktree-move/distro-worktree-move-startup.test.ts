@@ -25,6 +25,10 @@ import {
   writeDistroWorktreeMove,
   type DistroWorktreeMove
 } from './distro-worktree-move-journal'
+import {
+  dismissDistroWorktreeMoveNotice,
+  listDistroWorktreeMoveNotices
+} from './distro-worktree-move-notices'
 import type * as renames from '#shared/file-write/windows-retry-file-operations'
 import { shouldShowWorktree } from '#shared/worktree/visibility/worktree-visibility-resolution'
 import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
@@ -271,6 +275,23 @@ it('shows the new folder also after a crash right behind the commit', async () =
   expect(saved().repos[0]?.forgottenWorktreePaths).toEqual([OLD_SHARE, '/home/dev/feat'])
 })
 
+it('tells what a finished move left behind until it is dismissed, also after the next store', async () => {
+  const owner = { profileId: 'p1', projectId: 'p' }
+  writeDistroWorktreeMove(userDataPath, move)
+  expect(listDistroWorktreeMoveNotices(userDataPath, owner)).toEqual([])
+  await nextStart()
+  expect(listDistroWorktreeMoveNotices(userDataPath, { ...owner, projectId: 'q' })).toEqual([])
+  expect(listDistroWorktreeMoveNotices(userDataPath, owner)).toMatchObject([
+    {
+      migrationId: 'm1',
+      worktrees: [{ path: '/home/dev/feat', targetPath: TARGET, onlyInOldFolder: { total: 1 } }]
+    }
+  ])
+  dismissDistroWorktreeMoveNotice(userDataPath, 'm1')
+  recordDistroWorktreeWindowStore(userDataPath, { migrationId: 'm1', storeId: WINDOW_STORES[0]! })
+  expect(listDistroWorktreeMoveNotices(userDataPath, owner)).toEqual([])
+})
+
 it('leaves only the store that failed for the next start', async () => {
   writeDistroWorktreeMove(userDataPath, move)
   await nextStart((id) => {
@@ -307,6 +328,15 @@ it('keeps the project on WSL Git when the worktrees went back', async () => {
   expect(saved()).toEqual(before())
   expect(journal()).toBeUndefined()
   expect(isFenced()).toBe(false)
+})
+
+it('changes nothing saved for a move that was taken back but left a folder', async () => {
+  writeDistroWorktreeMove(userDataPath, { ...move, phase: 'left' })
+  const ran: string[] = []
+  await nextStart((id) => ran.push(id))
+  expect(ran).toEqual([])
+  expect(saved()).toEqual(before())
+  expect(journal()?.phase).toBe('left')
 })
 
 it('opens no terminal in the old or the new folder until saved state follows', () => {
