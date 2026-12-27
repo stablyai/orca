@@ -270,7 +270,11 @@ export class ClaudeWslProfileRouter {
     const saved = findClaudeAccount(this.args.getSettings(), accountId)
     const result = await runGuest(
       distro,
-      { script: saved ? REMOVE_SAVED_PROFILE : 'rm -rf -- "$1"', args: [folder], loginPath: 'none' },
+      {
+        script: saved ? REMOVE_SAVED_PROFILE : 'rm -rf -- "$1"',
+        args: [folder],
+        loginPath: 'none'
+      },
       undefined,
       saved ? 'cleanup' : undefined
     )

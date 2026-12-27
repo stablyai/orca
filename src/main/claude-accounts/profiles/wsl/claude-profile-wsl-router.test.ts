@@ -116,7 +116,7 @@ it('refuses account setup during and after its removal', async () => {
   const rm = Promise.withResolvers<{ code: number; stdout: string }>()
   const events: string[] = []
   guest.run.mockImplementation(async ({ script }: { script: string }) => {
-    if (!script.startsWith('rm -rf')) {
+    if (!script.includes('rm -rf -- "$1"')) {
       return { code: 0, stdout: '' }
     }
     events.push('rm')
