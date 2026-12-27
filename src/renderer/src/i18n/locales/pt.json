@@ -28598,7 +28598,8 @@
         "adoptedTitle": "Reiniciar o serviço do terminal em execução?",
         "adoptedDescription": "O Orca se conectou a um serviço de terminal existente. Reiniciá-lo encerrará todos os terminais e agentes desse serviço, inclusive os que não têm uma aba aberta. O trabalho não salvo será perdido.",
         "killAllSessionsDescription": "Encerra todas as sessões de terminal e seus agentes, inclusive as sem aba aberta. O trabalho não salvo é perdido.",
-        "someSessionsUnchecked": "Não foi possível verificar algumas sessões."
+        "someSessionsUnchecked": "Não foi possível verificar algumas sessões.",
+        "restartDescription": "Reiniciar encerra tudo o que está em execução nos seus terminais abertos, incluindo os agentes. O trabalho não salvo será perdido. Os terminais em hosts remotos não são afetados."
       }
     },
     "sidebar": {
@@ -28970,6 +28971,12 @@
       "runHere": "Executar imediatamente no terminal atual.",
       "insertHere": "Inserir no terminal atual e aguardar até você pressionar Enter.",
       "newTabRun": "A barra de abas sempre executa este comando em um novo terminal."
+    },
+    "unkeptTerminalsBanner": {
+      "title": "Novos terminais são encerrados quando você sai do Orca",
+      "body": "O serviço do terminal deste computador não consegue mantê-los em execução. Reinicie-o para corrigir isso. Reiniciar também encerra seus terminais abertos e agentes.",
+      "restart": "Reiniciar serviço",
+      "dismiss": "Descartar"
     }
   },
   "fileExplorer": {
