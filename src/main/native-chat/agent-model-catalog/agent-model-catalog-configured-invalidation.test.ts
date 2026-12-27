@@ -1,9 +1,14 @@
-import { cp, mkdtemp, rm } from 'node:fs/promises'
+import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { acpModelCatalogInputStamp } from '../../acp/discovery/acp-model-catalog-input-stamp'
 import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
+import { KILO_LAUNCH_SPEC } from '../../kilo/kilo-acp-launch-spec'
+import { KIRO_LAUNCH_SPEC } from '../../kiro/kiro-acp-launch-spec'
+import { MIMO_LAUNCH_SPEC } from '../../mimo/mimo-acp-launch-spec'
+import { QODER_CN_LAUNCH_SPEC } from '../../qoder-cn/qoder-cn-acp-launch-spec'
+import { QWEN_CODE_LAUNCH_SPEC } from '../../qwen-code/qwen-code-acp-launch-spec'
 import { agentSessionRecordFixture } from '../testing/agent-session-record-test-fixture'
 import {
   agentModelCatalogResultFromEntry,
@@ -685,6 +690,46 @@ it('matches command-kind account-scoped ACP input stamps across prewarm and work
   })
   expect(chatFolder).not.toBe(prewarmFolder)
 })
+
+it.each([
+  ['kilo', KILO_LAUNCH_SPEC],
+  ['kiro', KIRO_LAUNCH_SPEC],
+  ['qwen-code', QWEN_CODE_LAUNCH_SPEC],
+  ['mimo-code', MIMO_LAUNCH_SPEC],
+  ['qoder-cn', QODER_CN_LAUNCH_SPEC]
+] as const)(
+  'preserves the chat-learned default for %s across alternating prewarm and workspace reads',
+  async (agent, spec) => {
+    const home = await createTempStateDir()
+    const workspace = await createTempStateDir()
+    await writeFile(join(workspace, 'opencode.json'), '{"model":"project-only"}')
+    await writeFile(join(workspace, 'settings.json'), '{"model":"project-only"}')
+    const store = new AgentModelCatalogStore({ now: () => 1_000_000 })
+    const fp = `${agent}-account`
+    const baseInput = { command: 'fake-cli', prefixArgs: [] as const, env: {}, homePath: home }
+
+    const prewarmStamp = await acpModelCatalogInputStamp(spec, { ...baseInput, workspace: '' })
+    store.observeInputs(fp, prewarmStamp)
+    store.recordSuccess(fp, agent, { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
+    const live = store.recordSuccess(
+      fp,
+      agent,
+      { origin: 'live-session', models: models(['a', 'b']) },
+      'live'
+    )
+    store.recordConfiguredDefault(fp, { modelId: 'b', effort: 'high' }, live?.live)
+
+    const chatStamp = await acpModelCatalogInputStamp(spec, { ...baseInput, workspace })
+    expect(chatStamp).toBe(prewarmStamp)
+    store.observeInputs(fp, chatStamp)
+    expect(store.get(fp)?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+
+    const nextPrewarmStamp = await acpModelCatalogInputStamp(spec, { ...baseInput, workspace: '' })
+    expect(nextPrewarmStamp).toBe(prewarmStamp)
+    store.observeInputs(fp, nextPrewarmStamp)
+    expect(store.get(fp)?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
+  }
+)
 
 it('clears a stale default after restart even when an unstamped discovery saved the row without inputStamp', async () => {
   const dir = await createTempStateDir()
