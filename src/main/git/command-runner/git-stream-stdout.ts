@@ -276,6 +276,7 @@ function streamInSpan(
         }
       })
     try {
+      options.observeQueueWait?.(grant.queueWaitMs)
       if (process.platform === 'darwin' && !workerDisabled()) {
         const budgetMs = timeoutMs !== undefined && timeoutMs > 0 ? timeoutMs : null
         const startedAt = performance.now()

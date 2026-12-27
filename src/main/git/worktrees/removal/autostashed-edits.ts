@@ -8,6 +8,7 @@ import {
 import {
   COMMIT_ID_PATTERN,
   readAdminRefFile,
+  tryReadOrFallback,
   UNRESOLVED_HEAD_REF
 } from '#shared/git/worktrees/git-worktree-ref-reader'
 import { lstatBigInt } from '../../../filesystem/asar-transparent-fs'
@@ -24,7 +25,7 @@ const AUTOSTASH_FILES = ['rebase-merge/autostash', 'rebase-apply/autostash', 'ME
 
 async function readAutostashCommits(
   execution: ReturnType<typeof gitReadOptionsForWorktree>
-): Promise<{ commits: Set<string>; reftable: boolean }> {
+): Promise<{ commits: Set<string>; reftable: boolean; complete: boolean }> {
   const { cwd, signal } = execution
   const root = resolveWorktreeHostPath(cwd, execution) ?? cwd
   const dotGit = join(root, '.git')
@@ -44,16 +45,20 @@ async function readAutostashCommits(
   }
 
   const commits = new Set<string>()
+  let complete = true
   for (const file of AUTOSTASH_FILES) {
-    const ref = await readAdminRefFile(join(gitDir, file), signal)
+    const ref = await tryReadOrFallback(
+      () => readAdminRefFile(join(gitDir, file), signal),
+      signal,
+      { kind: 'unresolved' } as const
+    )
     if (ref.kind === 'unresolved') {
-      throw new Error('Cannot read autostash')
-    }
-    if (ref.kind === 'value') {
+      complete = false
+    } else if (ref.kind === 'value') {
       commits.add(ref.value)
     }
   }
-  return { commits, reftable: head.value === UNRESOLVED_HEAD_REF }
+  return { commits, complete, reftable: head.value === UNRESOLVED_HEAD_REF }
 }
 
 /** Removing the worktree deletes the only reference to edits Git set aside during a rebase or merge. */
@@ -63,76 +68,109 @@ export async function listAutostashedEdits(
   deadlineMs: number,
   limit: number
 ): Promise<{ paths: Set<string>; complete: boolean }> {
+  let expiresAt = performance.now() + deadlineMs
   const execution = {
+    // Git's own timeout starts after admission. Exclude that same wait from the shared budget.
+    observeQueueWait: (ms: number) => {
+      expiresAt += ms
+    },
     ...gitReadOptionsForWorktree(worktreePath, options),
     admissionTier: options.admissionTier ?? 'background'
   } as const
   const paths = new Set<string>()
   try {
-    const start = performance.now()
     const signal = abortSignalWithTimeout(options.signal, deadlineMs)
-    const { commits, reftable } = await waitForPromiseWithSignal(
+    const markers = await waitForPromiseWithSignal(
       readAutostashCommits({ ...execution, signal }),
       signal
     )
-    // Child deadlines start after Git admission, even if waiting for a slot outlasts the file reads.
-    const timeoutMs = Math.max(1, deadlineMs - Math.floor(performance.now() - start))
+    const { commits, reftable } = markers
+    let complete = markers.complete
     if (reftable) {
       // The merge pointer is a root ref instead of a loose file.
-      const { stdout } = await gitExecFileAsync(
-        ['for-each-ref', '--include-root-refs', '--format=%(objectname)', 'MERGE_AUTOSTASH'],
-        { ...execution, timeout: timeoutMs }
+      const ref = await tryReadOrFallback(
+        () =>
+          gitExecFileAsync(
+            ['for-each-ref', '--include-root-refs', '--format=%(objectname)', 'MERGE_AUTOSTASH'],
+            { ...execution, timeout: Math.max(1, Math.ceil(expiresAt - performance.now())) }
+          ),
+        options.signal,
+        null
       )
-      if (stdout.trim()) {
-        commits.add(stdout.trim())
+      if (!ref) {
+        complete = false
+      } else if (ref.stdout.trim()) {
+        commits.add(ref.stdout.trim())
       }
     }
     for (const commit of commits) {
       if (!COMMIT_ID_PATTERN.test(commit)) {
+        complete = false
+        continue
+      }
+      const timeoutMs = Math.ceil(expiresAt - performance.now())
+      if (timeoutMs <= 0 || paths.size >= limit) {
         return { paths, complete: false }
       }
-      let carry = ''
-      let listed = false
-      // -m compares with both HEAD and the index, including edits staged then undone on disk.
-      const result = await gitStreamStdout(
-        [
-          'diff-tree',
-          '-m',
-          '-r',
-          '-z',
-          '--name-only',
-          '--no-renames',
-          '--no-commit-id',
-          '--ignore-submodules=none',
-          commit,
-          '--'
-        ],
-        {
-          ...execution,
-          timeoutMs,
-          onStdout: (chunk) => {
-            const records = (carry + chunk).split('\0')
-            carry = records.pop() ?? ''
-            for (const path of records) {
-              listed = true
-              paths.add(path)
-              if (paths.size >= limit) {
-                return true
-              }
-            }
-            return false
-          }
-        }
+      const listed = await tryReadOrFallback(
+        () => listStashedPaths(execution, commit, paths, limit, timeoutMs),
+        options.signal,
+        false
       )
-      if (!listed || result.stoppedEarly || carry) {
-        return { paths, complete: false }
+      if (!listed) {
+        complete = false
       }
     }
-    return { paths, complete: true }
+    return { paths, complete }
   } catch (error) {
     if (options.signal?.aborted) {
       throw error
     }
     return { paths, complete: false }
   }
+}
+
+async function listStashedPaths(
+  execution: ReturnType<typeof gitReadOptionsForWorktree> & {
+    observeQueueWait: (ms: number) => void
+  },
+  commit: string,
+  paths: Set<string>,
+  limit: number,
+  timeoutMs: number
+): Promise<boolean> {
+  let carry = ''
+  let listed = false
+  // -m compares with both HEAD and the index, including edits staged then undone on disk.
+  const result = await gitStreamStdout(
+    [
+      'diff-tree',
+      '-m',
+      '-r',
+      '-z',
+      '--name-only',
+      '--no-renames',
+      '--no-commit-id',
+      '--ignore-submodules=none',
+      commit,
+      '--'
+    ],
+    {
+      ...execution,
+      timeoutMs,
+      onStdout: (chunk) => {
+        const records = (carry + chunk).split('\0')
+        carry = records.pop() ?? ''
+        for (const path of records) {
+          listed = true
+          paths.add(path)
+          if (paths.size >= limit) {
+            return true
+          }
+        }
+        return false
+      }
+    }
+  )
+  return listed && !result.stoppedEarly && !carry
 }

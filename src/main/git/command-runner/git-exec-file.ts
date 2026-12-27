@@ -247,6 +247,7 @@ async function gitExecFileAsyncUnlocked(
         }
       }
       try {
+        options.observeQueueWait?.(grant.queueWaitMs)
         options.admissionSignal?.throwIfAborted()
         if (options.canStart?.() === false || (await options.beforeStart?.()) === false) {
           throw createAbortError()
