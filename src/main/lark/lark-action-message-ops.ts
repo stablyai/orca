@@ -4,7 +4,7 @@ import type {
   ConnectorActionResponse
 } from '../../shared/connector-action-contract'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
-import { buildAnswerCard, LARK_CARD_MAX_BYTES, serializedCardByteLength } from './lark-cards'
+import { buildAnswerCard, cardFits } from './lark-cards'
 import { normalizeLarkEmoji } from './lark-emoji'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import { recordLarkSentReply } from './lark-topic-history'
@@ -175,7 +175,7 @@ export async function handleLarkEdit(
       return aborted
     }
     if (existing.msgType === 'interactive') {
-      if (serializedCardByteLength(card) > LARK_CARD_MAX_BYTES) {
+      if (!cardFits(card)) {
         return {
           ok: false,
           refusal: 'too_large',
