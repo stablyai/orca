@@ -20,7 +20,7 @@ export type CsvGridInteraction = {
   commit: () => boolean
   cancel: () => void
   save: () => void
-  keyDown: (event: KeyboardEvent<HTMLDivElement>) => void
+  keyDown: (event: KeyboardEvent<HTMLDivElement>, scrollToTop: () => void) => void
   copy: (event: ClipboardEvent<HTMLDivElement>) => void
   paste: (event: ClipboardEvent<HTMLDivElement>) => void
 }

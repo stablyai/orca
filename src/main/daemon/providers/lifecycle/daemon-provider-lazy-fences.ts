@@ -1,4 +1,4 @@
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { hasLiveOrUnprovenDaemonInDir } from '../../endpoint/publication/daemon-live-endpoint-scan'
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
 import type { DaemonSpawner } from '../../launch/daemon-spawner'

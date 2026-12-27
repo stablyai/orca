@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
 
 const session = '584ed236-4030-4c59-b465-5c6c16668b6d'

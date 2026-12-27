@@ -42,7 +42,7 @@ import {
 import {
   recordBunAotStartupFailure,
   startBunAotHelperHealthProbe
-} from '../runtime/bun-aot-runtime-health'
+} from '../bun-runtime/bun-aot-runtime-health'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 
 export function spawnBackendChild(args: {

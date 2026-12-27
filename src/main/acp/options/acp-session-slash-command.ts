@@ -1,4 +1,4 @@
-import type { AgentSessionSlashCommand } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-session-wire'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AvailableCommand } from '../generated/acp-protocol.generated'
 

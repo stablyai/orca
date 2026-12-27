@@ -97,6 +97,7 @@ export function WorkspaceChatSplitGrid({
         ? 1
         : Math.ceil(Math.sqrt(count))
   const rows = Math.ceil(count / columns)
+  const emptyCells = columns * rows - split.panes.length
   const x = tracks(columns, split.dividers?.columns, drag?.axis === 'columns' ? drag : null)
   const y = tracks(rows, split.dividers?.rows, drag?.axis === 'rows' ? drag : null)
 
@@ -251,7 +252,7 @@ export function WorkspaceChatSplitGrid({
       className={
         split.expanded
           ? 'flex min-h-0 flex-1'
-          : 'relative grid min-h-0 flex-1 gap-px bg-[var(--split-divider)]'
+          : 'relative grid min-h-0 flex-1 gap-px bg-[var(--split-divider-setting,var(--split-divider))]'
       }
       style={
         split.expanded
@@ -260,6 +261,13 @@ export function WorkspaceChatSplitGrid({
       }
     >
       {children}
+      {!split.expanded && emptyCells > 0 && (
+        <div
+          aria-hidden="true"
+          className="bg-background"
+          style={{ gridColumn: `span ${emptyCells}` }}
+        />
+      )}
       {!split.expanded && dividers('columns', x)}
       {!split.expanded && dividers('rows', y)}
     </div>

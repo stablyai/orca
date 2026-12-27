@@ -55,11 +55,22 @@ export const ThreadListSchema = lazyZodSchema(() =>
   })
 )
 
+export const DraftListSchema = lazyZodSchema(() =>
+  z.object({
+    drafts: z
+      .array(z.object({ id: z.string(), message: z.object({ id: z.string() }) }))
+      .default([]),
+    nextPageToken: z.string().optional()
+  })
+)
+
 const partHeader = (part: Part | undefined, name: string): string | undefined =>
   part?.headers?.find((entry) => entry.name.toLowerCase() === name.toLowerCase())?.value
 
 export const header = (message: Message, name: string): string | undefined =>
   partHeader(message.payload, name)
+
+export const isDraft = (message: Message): boolean => message.labelIds?.includes('DRAFT') ?? false
 
 export const sentAt = (message: Message): number => Number(message.internalDate ?? 0)
 

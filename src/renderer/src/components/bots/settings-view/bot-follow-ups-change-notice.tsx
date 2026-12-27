@@ -12,8 +12,8 @@ import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-key
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { openBotFollowUpsChangeDialog } from './bot-follow-ups-change-dialog-state'
 import { resolveWorkspaceAgent } from '../../../../../shared/bots/work/workspace-agent-resolution'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-const idle = () => () => {}
 const knownEmpty = () => isBotHostListingHydrated() && readKnownNoBot()
 
 const NOTICE_TOAST_ID = 'bot-follow-ups-change-notice'
@@ -119,7 +119,7 @@ export function useBotFollowUpsChangeNotice(): void {
   )
   const enabled = useBotsEnabled()
   const due = !seen && unchosen && enabled && !isPairedWebClientWindow()
-  const noBots = useSyncExternalStore(due ? subscribeToBotCatalog : idle, knownEmpty)
+  const noBots = useSyncExternalStore(due ? subscribeToBotCatalog : subscribeToNothing, knownEmpty)
   const botPageShown = useBotPageShown(due)
 
   useEffect(() => {
