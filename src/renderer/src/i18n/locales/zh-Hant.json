@@ -30776,6 +30776,11 @@
       "checkAgain": "再次檢查"
     },
     "offline": {
+      "addOnHost": "新增到 {{distro}} 主機…",
+      "workspaceRestart": "WSL 主機已關閉。重新啟動 Orca 即可再次從 Windows 開啟此工作區。你的檔案會保留在原處。",
+      "workspaceFinishRemoval": "Orca 未能完成移除 {{distro}} 主機。請在 WSL 主機設定中再次移除，之後即可在該主機上新增此資料夾。其分頁和聊天會保留在此項目中。",
+      "workspaceAddOnHost": "你也可以在 {{distro}} 主機上新增此資料夾。其分頁和聊天會保留在此項目中。",
+      "workspaceWsl1": "{{distro}} 使用 WSL 1，無法執行 Orca 主機。用 {{command}} 轉換後，即可在其主機上新增此資料夾。其分頁和聊天會保留在此項目中。",
       "title": "離線：在 {{distro}} 中從 Windows 開啟",
       "driveTitle": "離線：透過 {{distro}} 開啟",
       "why": "Orca 不再從 Windows 開啟 WSL 專案。若要繼續使用，請將此專案移到 {{distro}} 主機，或將其從 Orca 中移除。你的檔案會保留在原處。",

@@ -27210,7 +27210,8 @@
         "adoptedTitle": "Redémarrer le service du terminal en cours d’exécution ?",
         "adoptedDescription": "Orca s’est connecté à un service de terminal existant. Le redémarrage de ce service fermera ses terminaux et arrêtera ses agents, y compris ceux sans onglet ouvert. Tout travail non enregistré sera perdu.",
         "killAllSessionsDescription": "Termine chaque session de terminal et ses agents, y compris ceux sans onglet ouvert. Le travail non enregistré est perdu.",
-        "someSessionsUnchecked": "Certaines sessions n’ont pas pu être vérifiées."
+        "someSessionsUnchecked": "Certaines sessions n’ont pas pu être vérifiées.",
+        "restartDescription": "Le redémarrage arrête tous les processus en cours dans vos terminaux ouverts, y compris les agents. Tout travail non enregistré sera perdu. Les terminaux sur les hôtes distants ne sont pas affectés."
       }
     },
     "sidebar": {
@@ -29420,6 +29421,12 @@
       "runHere": "Exécuter immédiatement dans le terminal actuel.",
       "insertHere": "Insérer dans le terminal actuel et attendre que vous appuyiez sur Entrée.",
       "newTabRun": "Depuis la barre d’onglets, cette commande s’exécute toujours dans un nouveau terminal."
+    },
+    "unkeptTerminalsBanner": {
+      "title": "Les nouveaux terminaux se ferment quand vous quittez Orca",
+      "body": "Le service du terminal de cet ordinateur ne peut pas les garder en cours d’exécution. Redémarrez-le pour résoudre ce problème. Le redémarrage ferme aussi vos terminaux ouverts et vos agents.",
+      "restart": "Redémarrer le service",
+      "dismiss": "Ignorer"
     }
   },
   "fileSearch": {
@@ -31413,6 +31420,11 @@
       "checkAgain": "Vérifier à nouveau"
     },
     "offline": {
+      "addOnHost": "Ajouter sur l’hôte {{distro}}…",
+      "workspaceRestart": "Les hôtes WSL sont désactivés. Redémarrez Orca pour rouvrir cet espace de travail depuis Windows. Vos fichiers restent où ils sont.",
+      "workspaceFinishRemoval": "Orca n’a pas pu terminer la suppression de l’hôte {{distro}}. Supprimez-le à nouveau dans les paramètres des hôtes WSL, et vous pourrez y ajouter ce dossier. Ses onglets et discussions restent dans cette entrée.",
+      "workspaceAddOnHost": "Vous pouvez aussi ajouter ce dossier sur l’hôte {{distro}}. Ses onglets et discussions restent dans cette entrée.",
+      "workspaceWsl1": "{{distro}} utilise WSL 1, qui ne peut pas exécuter d’hôte Orca. Convertissez-la avec {{command}} pour pouvoir ajouter ce dossier sur son hôte. Ses onglets et discussions restent dans cette entrée.",
       "title": "Hors ligne : ouvert depuis Windows dans {{distro}}",
       "driveTitle": "Hors ligne : ouvert via {{distro}}",
       "why": "Orca n’ouvre plus les projets WSL depuis Windows. Déplacez ce projet vers l’hôte {{distro}} pour continuer à l’utiliser, ou retirez-le d’Orca. Vos fichiers restent où ils sont.",
