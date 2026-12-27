@@ -174,6 +174,7 @@ export function StatusBarUsageArea({
                       providerCount={rosterProviders.length}
                       display={usagePercentageDisplay}
                       hostLabel={remoteOwner?.label}
+                      barMode={statusBarUsageMode}
                     />
                   ) : null}
                 </button>
@@ -296,6 +297,7 @@ export function StatusBarUsageArea({
               hidden={[]}
               providerCount={rosterProviders.length}
               display={usagePercentageDisplay}
+              barMode={statusBarUsageMode}
             />
           </span>
         </div>

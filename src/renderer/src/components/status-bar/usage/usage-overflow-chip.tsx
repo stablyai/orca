@@ -1,6 +1,7 @@
 import React from 'react'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import type { StatusBarUsageMode } from '#shared/status-bar/status-bar-usage-mode'
 import { useTranslate } from '@/i18n/use-translate'
 import { getStatusBarUsageSections } from '../composition/status-bar-usage-sections'
 import { formatUsageChipTitle } from './usage-chip-title'
@@ -10,16 +11,25 @@ export function UsageOverflowChip({
   hidden,
   providerCount,
   display,
-  hostLabel
+  hostLabel,
+  barMode = 'compact'
 }: {
   hidden: readonly ProviderRateLimits[]
   providerCount: number
   display: UsagePercentageDisplay
   hostLabel?: string
+  barMode?: StatusBarUsageMode
 }): React.JSX.Element {
   const t = useTranslate()
   const names = hidden
-    .map((p) => formatUsageChipTitle(p, getStatusBarUsageSections(p, 'compact', t)[0], display, t))
+    .map((p) =>
+      formatUsageChipTitle(
+        p,
+        getStatusBarUsageSections(p, 'compact', t, undefined, true, barMode === 'compact'),
+        display,
+        t
+      )
+    )
     .join(', ')
   return (
     <span

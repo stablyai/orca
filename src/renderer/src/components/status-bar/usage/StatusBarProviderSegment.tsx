@@ -255,7 +255,6 @@ export function ProviderSegment({
       ? getUsageHeadlineSection(p, t, 'all')
       : getTightestUsageSection(p, t, 'all')
     : null
-  const showLabels = mode === 'verbose' || !compact
   // Why: gate only the clock, never the label, so visibility can't change width and re-trigger itself.
   const now = useResetCountdownClock(
     !p
@@ -267,7 +266,17 @@ export function ProviderSegment({
   )
   const activeNow = countdownActive ? now : undefined
   // Why: measuring copies have no clock, so they measure the widest form a lifting block returns to.
-  const sections = getStatusBarUsageSections(p, mode, t, activeNow, !measuring)
+  const sections = getStatusBarUsageSections(
+    p,
+    mode,
+    t,
+    activeNow,
+    !measuring,
+    barMode === 'compact'
+  )
+  // Why: paired 5h/wk compact values keep their tags even in the narrow bar.
+  const showLabels =
+    mode === 'verbose' || !compact || (barMode === 'compact' && sections.length > 1)
   const groupedBuckets = sections.map((section) => section.window).filter(isGroupedUsagePool)
 
   const compactBar = barMode === 'compact'
@@ -375,7 +384,7 @@ export function ProviderSegment({
   // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
   const compactTitle =
     mode === 'compact' && (tightest || balanceLabel) && !measuring
-      ? [formatUsageChipTitle(p, sections[0], display, t), earlierReading, hostLabel]
+      ? [formatUsageChipTitle(p, sections, display, t), earlierReading, hostLabel]
           .filter(Boolean)
           .join('\n')
       : (!measuring && earlierReading) || undefined

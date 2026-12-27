@@ -20,19 +20,29 @@ import { formatBalanceOnlyLabel } from './format-compact-extra-usage'
  */
 export function formatUsageChipTitle(
   p: ProviderRateLimits,
-  headline: StatusBarUsageSection | undefined,
+  headline: StatusBarUsageSection | readonly StatusBarUsageSection[] | undefined,
   display: UsagePercentageDisplay,
   t: Translate
 ): string {
   const providerName = getProviderDisplayName(p.provider)
-  if (!headline) {
+  const headlines: readonly StatusBarUsageSection[] =
+    headline === undefined ? [] : 'window' in headline ? [headline] : headline
+  if (headlines.length === 0) {
     const balance = formatBalanceOnlyLabel(p, t)
     return balance ? `${providerName} ${balance}` : providerName
   }
-  const name = headline.label
-  const subject =
-    !name || name.startsWith(providerName) ? name || providerName : `${providerName} ${name}`
-  return `${subject} ${formatUsagePercentageLabel(headline.window.usedPercent, display, t)}`
+  return headlines
+    .map((section, index) => {
+      const name = section.label
+      const subject =
+        index === 0
+          ? !name || name.startsWith(providerName)
+            ? name || providerName
+            : `${providerName} ${name}`
+          : name || providerName
+      return `${subject} ${formatUsagePercentageLabel(section.window.usedPercent, display, t)}`
+    })
+    .join(' · ')
 }
 
 /** OpenCode's spend covers every provider it bills, not only Go, so it drops "Go". */

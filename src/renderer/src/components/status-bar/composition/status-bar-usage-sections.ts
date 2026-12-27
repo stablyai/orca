@@ -11,7 +11,11 @@ import type { Translate } from '@/i18n/use-translate'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
 import { formatCompactResetDuration } from '../usage/rate-limit-window-localized-label'
-import { getUsageHeadlineSection, isScopedUsageWindow } from '../usage/usage-headline-sections'
+import {
+  getUsageHeadlineSection,
+  isScopedUsageWindow,
+  shortUsageLabel
+} from '../usage/usage-headline-sections'
 import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { USAGE_WARNING_PERCENT } from '../usage/usage-health-tone'
@@ -46,6 +50,21 @@ function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsag
       label: isTimeWindow ? '' : headline.label,
       labelFirst: isNamedBucket
     }
+  ]
+}
+
+function getCompactSessionAndWeeklySections(
+  p: ProviderRateLimits,
+  t: Translate
+): StatusBarUsageSection[] | null {
+  // Why: bucket providers keep their pool headline; only plain 5h + weekly plans stack both.
+  if (p.buckets?.length || !p.session || !p.weekly) {
+    return null
+  }
+  const label = (window: RateLimitWindow) => shortUsageLabel(p, { label: '', window }, false, t)
+  return [
+    { key: 'session', window: p.session, label: label(p.session) },
+    { key: 'weekly', window: p.weekly, label: label(p.weekly) }
   ]
 }
 
@@ -184,13 +203,17 @@ export function getStatusBarUsageSections(
   mode: StatusBarUsageMode,
   t: Translate = translate,
   now: number = Date.now(),
-  collapseBlocked = true
+  collapseBlocked = true,
+  pairSessionAndWeekly = mode === 'compact'
 ): StatusBarUsageSection[] {
   if (!p || p.status === 'idle' || p.status === 'unavailable') {
     return []
   }
   if (mode === 'compact') {
-    return getHeadlineSections(p, t)
+    return (
+      (pairSessionAndWeekly ? getCompactSessionAndWeeklySections(p, t) : null) ??
+      getHeadlineSections(p, t)
+    )
   }
   if (p.buckets?.length) {
     const rendered = getRenderedStatusBarBuckets(p)
