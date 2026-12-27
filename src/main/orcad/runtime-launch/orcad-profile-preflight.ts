@@ -118,6 +118,10 @@ async function runStartupPreflightChild(directory: string, identity: string): Pr
   })
   if (result.code !== 0 || result.timedOut || result.outputTruncated) {
     const Failure = result.code === ORCAD_EXIT_CONFIGURATION ? OrcadBundledRuntimeError : Error
+    if (result.timedOut) {
+      const diagnostics = result.stderr ? `: ${result.stderr}` : ''
+      throw new Failure(`The bundled Orca runtime readiness check timed out${diagnostics}`)
+    }
     throw new Failure(`The bundled Orca runtime failed readiness: ${result.stderr}`)
   }
   try {

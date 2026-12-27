@@ -1,7 +1,10 @@
 import { readFile, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { setDefaultProcessLauncher } from '@orca/process-host'
+import { ORCAD_SERVER_ENTRY_FILENAME } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+import { preflightBundledOrcadStartup } from './orcad-profile-preflight'
 import {
   consumeOrcadStartupQualification,
   isQualifiableOrcadSlot,
@@ -10,6 +13,8 @@ import {
   recordOrcadStartupQualification
 } from './orcad-startup-qualification'
 import { createQualifiableOrcadSlot } from './testing/qualifiable-orcad-slot-fixture'
+
+const STARTUP_READINESS_TIMEOUT_RE = /^The bundled Orca runtime readiness check timed out$/
 
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -25,6 +30,28 @@ async function rewriteInPlace(path: string): Promise<void> {
 }
 
 describe('startup qualification of a standalone slot', () => {
+  it('identifies a readiness timeout when the startup child writes no diagnostics', async () => {
+    const { slotDir } = await createQualifiableOrcadSlot()
+    const entry = join(slotDir, ORCAD_SERVER_ENTRY_FILENAME)
+    await writeFile(entry, 'setTimeout(() => {}, 5000)\n')
+
+    const argv = process.argv
+    process.argv = [process.execPath, entry]
+    // Shorten the fixture's deadline while keeping the real runner and termination barrier.
+    setDefaultProcessLauncher((spec) => {
+      if (spec.args?.[0] === entry) {
+        spec.timeoutMs = 0
+      }
+      return null
+    })
+    try {
+      await expect(preflightBundledOrcadStartup()).rejects.toThrow(STARTUP_READINESS_TIMEOUT_RE)
+    } finally {
+      setDefaultProcessLauncher(null)
+      process.argv = argv
+    }
+  })
+
   it('admits only a slot directly under the serving profile, or a managed one', async () => {
     const { userDataPath, slotDir } = await createQualifiableOrcadSlot()
     const profile = { ORCA_USER_DATA: userDataPath }
