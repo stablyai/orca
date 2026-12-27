@@ -99,25 +99,36 @@ export type SessionCookieSnapshotUnreadReason =
 
 type CookieKeyringIssue = 'keychain_locked' | 'keychain_unavailable'
 let sidecarKeyring: Promise<CookieKeyringIssue | null> | undefined
+let sidecarFailureAt: number | undefined
 let warnedAboutKeyring = false
 
-// Share the first probe across profiles. An unread tracker still fences saves after a later unlock.
-function sidecarCookieKeyringFailure(): Promise<CookieKeyringIssue | null> | undefined {
+// Share failures within a save window or overlapping reads. New reads and durable saves retry immediately.
+function sidecarCookieKeyringFailure(
+  retryFailure: boolean
+): Promise<CookieKeyringIssue | null> | undefined {
   if (!isBrowserEngineSidecarLaunch() || readLinuxBackend() !== 'gnome_libsecret') {
     return
   }
+  if (retryFailure && sidecarFailureAt !== undefined) {
+    sidecarKeyring = undefined
+    sidecarFailureAt = undefined
+  }
   return (sidecarKeyring ??= (async () => {
-    const { openDefaultCollectionWithoutPrompt } =
-      await import('../../../linux-secret-service/secret-service-unlock')
-    const state = await openDefaultCollectionWithoutPrompt()
+    const state = await import('../../../linux-secret-service/secret-service-unlock')
+      .then(({ openDefaultCollectionWithoutPrompt }) => openDefaultCollectionWithoutPrompt())
+      .catch(() => 'unavailable')
     if (state === 'unlocked') {
       return null
     }
-    sidecarKeyring = undefined
+    sidecarFailureAt = performance.now()
     if (!warnedAboutKeyring) {
       warnedAboutKeyring = true
-      console.warn(BROWSER_SIDECAR_COOKIE_WARNING)
-      process.send?.(BROWSER_SIDECAR_COOKIE_WARNING, () => {})
+      try {
+        console.warn(BROWSER_SIDECAR_COOKIE_WARNING)
+        process.send?.(BROWSER_SIDECAR_COOKIE_WARNING, () => {})
+      } catch {
+        // A failed warning must still leave the unread snapshot protected.
+      }
     }
     return state === 'locked' ? 'keychain_locked' : 'keychain_unavailable'
   })())
@@ -136,6 +147,7 @@ type SessionCookieSnapshotReadOutcome =
 export async function readSessionCookieSnapshotOutcome(
   filePath: string
 ): Promise<SessionCookieSnapshotReadOutcome> {
+  const failedProbe = sidecarFailureAt === undefined ? undefined : sidecarKeyring
   let raw: string
   try {
     raw = await readFile(filePath, 'utf8')
@@ -158,7 +170,7 @@ export async function readSessionCookieSnapshotOutcome(
   ) {
     return { ok: false, reason: 'unsupported_format' }
   }
-  const blocked = await sidecarCookieKeyringFailure()
+  const blocked = await sidecarCookieKeyringFailure(sidecarKeyring === failedProbe)
   if (blocked) {
     return { ok: false, reason: blocked }
   }
@@ -230,10 +242,12 @@ function keychainProbeFailure(): 'keychain_unavailable' | 'keychain_locked' | nu
   }
 }
 
-export async function canSealSessionCookies(): Promise<boolean> {
+export async function canSealSessionCookies(retryDelayMs = 0): Promise<boolean> {
+  const retry =
+    sidecarFailureAt !== undefined && performance.now() - sidecarFailureAt >= retryDelayMs
   return (
     hasSecretStore() &&
-    !(await sidecarCookieKeyringFailure()) &&
+    !(await sidecarCookieKeyringFailure(retry)) &&
     getSecretStore().isEncryptionAvailable()
   )
 }

@@ -25,6 +25,8 @@ export type McpServersState = {
   reload: () => void
   refresh: () => void
   checkProblems: (ids?: readonly string[]) => Promise<Record<string, BotToolProblem> | null>
+  /** Drops what a check found, or is still finding, for a server whose saved values changed. */
+  forgetProblem: (id: string) => void
 }
 
 type HostScopedState = {
@@ -181,6 +183,22 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
     [cancelActiveProblemsCheck, host, hostId]
   )
 
+  const forgetProblem = useCallback(
+    (id: string) => {
+      cancelActiveProblemsCheck()
+      setCheckingProblems(false)
+      setState((prev) => {
+        if (prev.hostId !== hostId || !prev.problems[id]) {
+          return prev
+        }
+        const problems = { ...prev.problems }
+        delete problems[id]
+        return { ...prev, problems }
+      })
+    },
+    [cancelActiveProblemsCheck, hostId]
+  )
+
   const refresh = useCallback(() => {
     setRefreshing(true)
     setState((prev) => ({
@@ -234,7 +252,8 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
     checkingProblems,
     reload,
     refresh,
-    checkProblems
+    checkProblems,
+    forgetProblem
   }
 }
 

@@ -27,27 +27,27 @@ export function scheduleSecretProtectionGapReport({
   if (skipInDevelopment && !options.force) {
     return
   }
+  const reportFailure = (error: unknown): void => {
+    try {
+      ;(options.log ?? console.warn)(
+        `[secrets] could not run the deferred protection report: ${String(error)}`
+      )
+    } catch {
+      // Diagnostics must survive a throwing log sink.
+    }
+  }
   // The headless browser cannot answer a GNOME unlock prompt.
   if (
     !options.force &&
     isBrowserEngineSidecarLaunch() &&
     readLinuxBackend() === 'gnome_libsecret'
   ) {
-    void markSecretProtectionReportSkipped(options)
+    void markSecretProtectionReportSkipped(options).catch(reportFailure)
     return
   }
 
-  // Deferred throws become fatal uncaught exceptions instead of promise rejections (#9441).
   const report = (): void => {
-    void reportSecretProtectionGap(options).catch((error: unknown) => {
-      try {
-        ;(options.log ?? console.warn)(
-          `[secrets] could not run the deferred protection report: ${String(error)}`
-        )
-      } catch {
-        // Diagnostics must survive a throwing log sink.
-      }
-    })
+    void reportSecretProtectionGap(options).catch(reportFailure)
   }
 
   if (deferUntilFirstWindow) {

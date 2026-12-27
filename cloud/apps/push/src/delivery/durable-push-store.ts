@@ -1,9 +1,7 @@
-import { reconcileQueuedDismissal } from './push-queued-dismissal.js'
-import { lockRegistration, placeForNewRow, reapExpiredHeads, seatHead } from './push-queue-heads.js'
+import { acceptNotification } from './push-queue-accept.js'
+import { lockRegistration, reapExpiredHeads, seatHead } from './push-queue-heads.js'
 import { DELIVERY_LEASE_MS, PushQueueClaims, type QueuedPushDelivery } from './push-queue-claim.js'
 import { PushQueueRepair } from './push-queue-repair.js'
-import { createHash, randomUUID } from 'node:crypto'
-import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
 import type { PushNotification, PushSendResult } from '@orca-cloud/push-contract/send-messages'
 import type {
   CloudDatabase as PushDatabase,
@@ -42,101 +40,14 @@ export class DurablePushStore {
     hint?: string
   ): Promise<PushSendResult> {
     const now = this.now()
-    const kind = notification.kind ?? 'alert'
-    const eventId = createHash('sha256')
-      .update(
-        JSON.stringify([host, kind, notification.notificationEpoch, notification.notificationSeq])
-      )
-      .digest('hex')
-    const { sound: _sound, kind: _kind, ...content } = notification
-    const fingerprint = createHash('sha256')
-      .update(JSON.stringify({ kind, ...content }))
-      .digest('hex')
-    return this.database.transaction<PushSendResult>(async (tx) => {
-      await tx.lockQuotaScope(`push-events:${host}`)
-      const [existing] = await tx.query('SELECT * FROM push_events WHERE event_id = ?', [eventId])
-      if (existing && existing.fingerprint !== fingerprint) {
-        return { registrationId, status: 'error' }
-      }
-      const expiresAt = existing
-        ? Number(existing.expires_at)
-        : Math.min(
-            notification.expiresAt ?? Infinity,
-            now + PUSH_LIMITS.notificationTtlSeconds * 1000
-          )
-      if (expiresAt <= now) {
-        return { registrationId, status: 'error' }
-      }
-      if (!existing) {
-        const [count] = await tx.query(
-          'SELECT COUNT(*) AS total FROM push_events WHERE host_fingerprint = ? AND kind = ? AND created_at > ?',
-          [host, kind, now - PUSH_LIMITS.eventQuotaWindowMs]
-        )
-        if (Number(count?.total ?? 0) >= PUSH_LIMITS.hostEventsPerWindow) {
-          return { registrationId, status: 'rate_limited' }
-        }
-        await tx.query(
-          'INSERT INTO push_events(event_id, host_fingerprint, kind, fingerprint, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
-          [eventId, host, kind, fingerprint, now, expiresAt]
-        )
-      }
-      const [recipient] = await tx.query(
-        'SELECT receipt_id FROM push_event_recipients WHERE event_id = ? AND registration_id = ?',
-        [eventId, registrationId]
-      )
-      if (recipient) {
-        const receiptId = hint === 'request' ? recipient.receipt_id : null
-        return {
-          registrationId,
-          status: 'queued',
-          ...(typeof receiptId === 'string' && { receiptId })
-        }
-      }
-      await lockRegistration(tx, registrationId)
-      if (await reconcileQueuedDismissal(tx, host, registrationId, notification, now)) {
-        return { registrationId, status: 'queued' }
-      }
-      const place = await placeForNewRow(tx, registrationId, now)
-      const batchId = randomUUID()
-      const receipt =
-        kind === 'alert' && notification.source === 'agent-task-complete' ? hint : undefined
-      await tx.query(
-        `INSERT INTO push_delivery_batches(batch_id, host_fingerprint, registration_id, kind, payload_json, state, due_at, expires_at, lease_until, attempts, created_at, runnable_at)
-        VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, 0, 0, ?, ?)`,
-        [
-          batchId,
-          host,
-          registrationId,
-          kind,
-          JSON.stringify(receipt ? { ...notification, receipt } : notification),
-          now,
-          expiresAt,
-          now,
-          place === 'alone' ? now : null
-        ]
-      )
-      if (place === 'undecided') {
-        await seatHead(tx, registrationId, now)
-      }
-      await tx.query(
-        'INSERT INTO push_event_recipients(event_id, registration_id, created_at, receipt_id) VALUES (?, ?, ?, ?)',
-        [eventId, registrationId, now, receipt === 'request' ? batchId : null]
-      )
-      return {
-        registrationId,
-        status: 'queued',
-        ...(receipt === 'request' && { receiptId: batchId })
-      }
-    })
+    return this.database.transaction((tx) =>
+      acceptNotification(tx, { host, registrationId, notification, hint, now })
+    )
   }
 
   async claim(canClaim?: () => boolean): Promise<QueuedPushDelivery | null> {
     return this.claims.transaction(async (tx) => {
       if (canClaim && !canClaim()) {
-        return null
-      }
-      // Share the previous revision’s exclusive claim key so it snapshots after our leases commit; drop one release after all workers upgrade.
-      if (!(await tx.tryLockSharedScope('push-worker-claim'))) {
         return null
       }
       return await this.queue.claim(tx, this.now())

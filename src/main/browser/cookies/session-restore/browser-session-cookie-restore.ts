@@ -188,7 +188,7 @@ export async function saveSessionCookies(
   tracker.changedDuringSave = changedDuringSave
   try {
     // Durable saves must check whether the jar actually has anything to seal.
-    if (mode === 'scheduled' && !(await canSealSessionCookies())) {
+    if (mode === 'scheduled' && !(await canSealSessionCookies(SAVE_DELAY_MS))) {
       tracker.captureFailures += 1
       return
     }

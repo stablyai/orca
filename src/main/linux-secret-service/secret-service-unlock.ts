@@ -2,6 +2,7 @@ import { runProcess } from '@orca/process-host'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { DBUS_DAEMON, openSessionBus, type DbusSessionConnection } from './dbus-session-connection'
 import { dbusString, dbusStringArray } from './dbus-wire-types'
+import { NO_SESSION_BUS_ADDRESSES } from './session-bus-environment'
 
 export const SECRET_SERVICE = {
   destination: 'org.freedesktop.secrets',
@@ -13,8 +14,8 @@ const DEFAULT_COLLECTION = '/org/freedesktop/secrets/aliases/default'
 const PROBE_TIMEOUT_MS = 1500
 type CollectionState = 'unlocked' | 'locked' | 'unavailable'
 
-// GLib can use a TCP session bus that our Unix socket client cannot open.
-function probeTcpBus(deadline: number): Promise<CollectionState> {
+// GLib also resolves TCP and autolaunch transports.
+function probeGlibBus(deadline: number): Promise<CollectionState> {
   // A child ignoring SIGTERM can take two more seconds to reap. Do not hold up navigation.
   return withTimeout(callUnlock(deadline, 'gdbus'), deadline - Date.now(), 'unavailable')
 }
@@ -100,16 +101,21 @@ async function callUnlock(
 // A passwordless collection can report Locked until opened. Never invoke the returned Prompt.
 export async function openDefaultCollectionWithoutPrompt(): Promise<CollectionState> {
   const deadline = Date.now() + PROBE_TIMEOUT_MS
-  const address = process.env.DBUS_SESSION_BUS_ADDRESS ?? ''
+  const configured = process.env.DBUS_SESSION_BUS_ADDRESS
+  const address = configured ?? ''
   const tcp = address.search(/(?:^|;)(?:nonce-)?tcp:/)
-  if (tcp === 0) {
-    return probeTcpBus(deadline)
+  if (tcp === 0 || /(?:^|;)autolaunch:/.test(address)) {
+    return probeGlibBus(deadline)
+  }
+  // GLib only falls back to the runtime socket when the address is unset.
+  if (configured !== undefined && NO_SESSION_BUS_ADDRESSES.includes(configured)) {
+    return 'unavailable'
   }
   // A later Unix entry must not certify a different bus from the first one GLib would open.
   const env = tcp < 0 ? process.env : { DBUS_SESSION_BUS_ADDRESS: address.slice(0, tcp + 1) }
   const connection = await openSessionBus(deadline, env).catch(() => null)
   if (!connection) {
-    return tcp > 0 ? probeTcpBus(deadline) : 'unavailable'
+    return tcp > 0 ? probeGlibBus(deadline) : 'unavailable'
   }
   try {
     const [items, prompt] = await connection.call({

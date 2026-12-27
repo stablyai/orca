@@ -48,7 +48,7 @@ type StructuredChatNamingRuntime = {
 
 export function structuredChatNamingDeps(
   getStore: () => {
-    getBots?: () => readonly Bot[]
+    getBots: () => readonly Bot[]
     getSettings: () => Parameters<typeof resolveTextGenerationParams>[0] &
       AgentLaunchProfileSettings &
       ReturnType<StructuredChatNamingDeps['getSettings']> &
@@ -84,13 +84,13 @@ export function structuredChatNamingDeps(
     workerTaskTitle: runtime.workerTaskTitle,
     isWorkerChat: runtime.isWorkerChat,
     isBotHomeChat: (record) => {
-      const bot = botOfHomeWorkspace(getStore().getBots?.() ?? [], record.location.workspaceId)
+      const bot = botOfHomeWorkspace(getStore().getBots(), record.location.workspaceId)
       return bot
         ? botHomeOfSession(bot, record.sessionId, createChatOrcaSessionIdResolver()) !== null
         : false
     },
     isBotHomeName: (record, name) => {
-      const bot = botOfHomeWorkspace(getStore().getBots?.() ?? [], record.location.workspaceId)
+      const bot = botOfHomeWorkspace(getStore().getBots(), record.location.workspaceId)
       return (
         bot !== null &&
         (name === BOT_HOME_NAME ||

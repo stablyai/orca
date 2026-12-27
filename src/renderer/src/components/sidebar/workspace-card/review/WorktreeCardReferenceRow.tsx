@@ -52,6 +52,24 @@ function StateGlyph({
   )
 }
 
+export function WorktreeCardReferenceItem({
+  children,
+  referenceKey
+}: {
+  children: ReactNode
+  referenceKey?: string
+}): React.JSX.Element {
+  return (
+    <div
+      data-worktree-detail-row=""
+      className="space-y-1 py-1.5 first:pt-0.5 last:pb-0.5"
+      data-workspace-hover-reference={referenceKey}
+    >
+      {children}
+    </div>
+  )
+}
+
 export function WorktreeCardReferenceRow({
   review,
   kind,
@@ -86,6 +104,10 @@ export function WorktreeCardReferenceRow({
   const t = useTranslate()
   const ProviderMark = PROVIDER_MARKS[provider]
   const sourceText = [ProviderMark ? null : provider, source].filter(Boolean).join(' · ')
+  // The number alone is not unique: two repositories can both have PR #42.
+  const openLabel = t('workspace.links.openItem', 'Open {{label}}', {
+    label: [label, title === label ? null : title, source].filter(Boolean).join(', ')
+  })
   return (
     <div className="flex min-w-0 items-start gap-2" data-stale={stale || undefined}>
       {stale ? (
@@ -115,9 +137,7 @@ export function WorktreeCardReferenceRow({
             target="_blank"
             rel="noreferrer"
             className="block w-full rounded-sm text-xs font-medium leading-snug underline decoration-muted-foreground/50 underline-offset-2 outline-none hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label={t('workspace.links.openItem', 'Open {{label}}', {
-              label
-            })}
+            aria-label={openLabel}
             onClick={(event) => {
               event.stopPropagation()
               onOpen(url, event)
@@ -132,9 +152,7 @@ export function WorktreeCardReferenceRow({
             type="button"
             className="block w-full rounded-sm text-left text-xs font-medium leading-snug outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
             disabled={!onManage}
-            aria-label={t('workspace.links.openItem', 'Open {{label}}', {
-              label
-            })}
+            aria-label={openLabel}
             onClick={onManage}
             onKeyDown={(event) => event.stopPropagation()}
           >
@@ -146,28 +164,40 @@ export function WorktreeCardReferenceRow({
           onAnimationStart={stale ? handleShimmerAnimationStart : undefined}
           className="@container mt-0.5 flex min-w-0 items-center gap-1 text-2xs text-muted-foreground"
         >
-          {ProviderMark ? (
-            <span className="mr-0.5 inline-flex shrink-0" role="img" aria-label={provider}>
-              <ProviderMark className="size-3" />
-            </span>
-          ) : null}
-          <span className={cn('shrink-0', stale && STALE_REVIEW_SHIMMER)}>{label}</span>
-          {review?.status ? (
-            <ReviewChecksIndicator status={review.status} checksSummary={review.checksSummary} />
-          ) : null}
-          {sourceText ? (
-            <>
-              <span aria-hidden className="shrink-0">
-                ·
-              </span>
-              <span className={cn('min-w-0 shrink-[2] truncate', stale && STALE_REVIEW_SHIMMER)}>
-                {sourceText}
-              </span>
-            </>
-          ) : null}
-          {labels?.length ? <ReferenceLabels labels={labels} /> : null}
+          <div data-worktree-reference-content="" className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-1">
+              {ProviderMark ? (
+                <span className="mr-0.5 inline-flex shrink-0" role="img" aria-label={provider}>
+                  <ProviderMark className="size-3" />
+                </span>
+              ) : null}
+              <span className={cn('shrink-0', stale && STALE_REVIEW_SHIMMER)}>{label}</span>
+              {review?.status ? (
+                <ReviewChecksIndicator
+                  status={review.status}
+                  checksSummary={review.checksSummary}
+                />
+              ) : null}
+              {sourceText ? (
+                <>
+                  <span aria-hidden className="shrink-0">
+                    ·
+                  </span>
+                  <span
+                    className={cn('min-w-0 shrink-[2] truncate', stale && STALE_REVIEW_SHIMMER)}
+                  >
+                    {sourceText}
+                  </span>
+                </>
+              ) : null}
+              {labels?.length ? <ReferenceLabels labels={labels} /> : null}
+            </div>
+          </div>
           {origins || actions ? (
-            <span className="ml-auto flex shrink-0 items-center gap-1">
+            <span
+              data-worktree-detail-actions="row"
+              className="relative flex shrink-0 items-center gap-1.5 empty:hidden"
+            >
               {origins}
               {actions}
             </span>
@@ -187,8 +217,9 @@ function ReferenceLabels({ labels }: { labels: readonly string[] }): React.JSX.E
       <TooltipTrigger asChild>
         <span
           tabIndex={0}
+          data-worktree-reference-labels=""
           aria-label={t('workspace.links.labels', 'Labels: {{labels}}', { labels: list })}
-          className="ml-1 flex min-w-0 shrink items-center gap-1 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-w-min items-center gap-1 rounded-full ps-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Badge
             variant="referenceLabel"
