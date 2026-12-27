@@ -157,6 +157,8 @@ export function NativeChatMediaMarks({
                 suppressClickRef.current = false
                 return
               }
+              // Its words stay closed after it, until the pointer comes back.
+              setPointedId(null)
               onOpen(note.id)
             }}
             onMove={(dx, dy) => onMove(note.id, moveNativeChatNoteMark(note.mark, dx, dy))}

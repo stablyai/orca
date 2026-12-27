@@ -79,7 +79,7 @@ async function drawNotesImageAt(
     const badges = layOutNativeChatNoteBadges(
       notes,
       { width, height },
-      { unit: radius / 10, inside: true }
+      { unit: radius / 10, overhang: 0 }
     )
     for (const { x, y, spot } of badges) {
       context.beginPath()

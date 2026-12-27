@@ -17,19 +17,18 @@ const ROUNDS = 60
 
 /** Places every number so none covers another: a pin's above right of its tip, a box's on its
  *  corner, and those that would touch pushed apart. The same for the viewer and the picture the
- *  agent gets, where `unit` scales the numbers and `inside` keeps them whole within the picture. */
+ *  agent gets, where `unit` scales the numbers. None goes further than `overhang` past the picture's edge: about
+ *  as far as one at the very edge does by itself, so it stays in the window. */
 export function layOutNativeChatNoteBadges(
   notes: readonly Pick<NativeChatMediaNote, 'id' | 'number' | 'mark'>[],
   size: { width: number; height: number },
-  { unit = 1, inside = false }: { unit?: number; inside?: boolean } = {}
+  { unit = 1, overhang = NATIVE_CHAT_NOTE_BADGE_HEIGHT + 4 } = {}
 ): NativeChatNoteBadge[] {
   const half = (NATIVE_CHAT_NOTE_BADGE_HEIGHT / 2 + 1) * unit
   const keepInside = (badge: NativeChatNoteBadge): void => {
-    if (inside) {
-      const side = badge.width / 2 + unit
-      badge.x = Math.max(side, Math.min(size.width - side, badge.x))
-      badge.y = Math.max(half, Math.min(size.height - half, badge.y))
-    }
+    const side = badge.width / 2 + unit - overhang
+    badge.x = Math.max(side, Math.min(size.width - side, badge.x))
+    badge.y = Math.max(half - overhang, Math.min(size.height - half + overhang, badge.y))
   }
   const badges = notes.map(({ id, number, mark }) => {
     const spot = { x: mark.x * size.width, y: mark.y * size.height }
