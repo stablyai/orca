@@ -33,6 +33,7 @@ import {
   rememberPreservedBranchCleanupTarget
 } from './preserved-branch-cleanup'
 import { stopPtysForDestructiveWorktreeRemoval } from './worktree-removal-ownership'
+import { removeUnusedCreatedBranch } from '../unused-created-branch-removal'
 import * as backgroundRemoval from '../worktree-background-removal'
 import {
   clearFailedWorktreeRemovalRecord,
@@ -84,14 +85,22 @@ export async function removeRegisteredLocalWorktree(
       ? (refreshed) => assertNestedWorktreeRemovalApproval([refreshed], [expectedCheckout])
       : undefined
   })
-  const cleanupPushTarget = () =>
-    cleanupUnusedWorktreePushTargetRemote(
+  const cleanupGitLeftovers = async (): Promise<void> => {
+    await removeUnusedCreatedBranch({
+      repoPath: repo.path,
+      worktree: registeredWorktree,
+      createdBranch: removedMeta?.createdBranch,
+      deleteBranch,
+      gitOptions: localWorktreeGitOptions
+    })
+    await cleanupUnusedWorktreePushTargetRemote(
       repo.path,
       args.worktreeId,
       removedMeta,
       context.store,
       localWorktreeGitOptions
     )
+  }
   const purgeRemoved = (withStageSpans: boolean): Promise<void> => {
     clearFailedWorktreeRemovalRecord(args.worktreeId)
     return purgeRemovedLocalWorktree({
@@ -101,7 +110,7 @@ export async function removeRegisteredLocalWorktree(
       canonicalWorktreePath,
       removalHostId,
       deleteBranch,
-      cleanupPushTarget,
+      cleanupGitLeftovers,
       withStageSpans
     })
   }

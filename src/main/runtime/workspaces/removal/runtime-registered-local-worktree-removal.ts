@@ -18,8 +18,8 @@ import {
   runRegisteredArchiveHook,
   prepareRegisteredLocalWorktreeRemoval
 } from '../../../workspaces/removal/registered-local-worktree-preflight'
-import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
-export { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
+import { cleanupRemovedWorktreeGitLeftovers } from './runtime-worktree-push-target-cleanup'
+export { cleanupRemovedWorktreeGitLeftovers } from './runtime-worktree-push-target-cleanup'
 import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
@@ -77,6 +77,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   registeredWorktree: GitWorktreeInfo
   prelistedWorktrees?: readonly GitWorktreeInfo[]
   removedPushTarget: GitPushTarget | undefined
+  removedCreatedBranch?: string
   store: RuntimeStore
   localOptions: LocalProjectWorktreeGitOptions
   hasLocalOptions: boolean
@@ -213,7 +214,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       }
     })
     try {
-      await cleanupRemovedWorktreePushTarget(args)
+      await cleanupRemovedWorktreeGitLeftovers(args, registeredWorktree)
     } finally {
       clearFailedWorktreeRemovalRecord(args.target.id)
       await args.finishRemoval(result, true, registeredWorktree.head)
@@ -301,6 +302,7 @@ export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<
   Parameters<typeof acceptRuntimeRegisteredLocalWorktreeRemoval>[0],
   | 'repo'
   | 'removedPushTarget'
+  | 'removedCreatedBranch'
   | 'store'
   | 'localOptions'
   | 'force'

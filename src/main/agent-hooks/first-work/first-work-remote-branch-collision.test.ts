@@ -66,6 +66,7 @@ async function setUp(
     getCurrentDisplayName: () => undefined,
     canRenameOrcaCreatedBranch: () => true,
     setDisplayName: () => {},
+    setCreatedBranch: () => {},
     setRenameError: () => {},
     resolveWorktreeIdForTab: () => undefined,
     onRenamed: () => {},

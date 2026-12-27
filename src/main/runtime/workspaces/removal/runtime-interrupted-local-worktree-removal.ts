@@ -41,7 +41,7 @@ import {
   removeWorktreeTrashPath,
   renameDirectoryToWorktreeTrash
 } from '../../../workspaces/removal/worktree-trash-rename'
-import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
+import { cleanupRemovedWorktreeGitLeftovers } from './runtime-worktree-push-target-cleanup'
 import type { RuntimeLocalWorktreeRemovalFinishArgs } from './runtime-registered-local-worktree-removal'
 
 /** The background job that finishes one interrupted removal on this host. */
@@ -137,6 +137,7 @@ async function finishInterruptedLocalWorktreeRemoval(
   const finishArgs: RuntimeLocalWorktreeRemovalFinishArgs = {
     store,
     removedPushTarget: args.removedMeta?.pushTarget,
+    removedCreatedBranch: args.removedMeta?.createdBranch,
     closeWatchers: args.closeWatchers,
     preserveBranchHead: args.preserveBranchHead,
     finishRemoval: args.finishRemoval,
@@ -164,7 +165,10 @@ async function finishInterruptedLocalWorktreeRemoval(
       ? await checkoutRegistrationAfterTrash(record, { ...localOptions, signal: args.stopSignal })
       : 'absent'
     if (registration === 'absent') {
-      await cleanupRemovedWorktreePushTarget(finishArgs)
+      await cleanupRemovedWorktreeGitLeftovers(finishArgs, {
+        path: record.worktreePath,
+        branch: record.branch
+      })
       await args.finishRemoval(result, true, record.head)
     }
     return worktreeRemovalOutcome(result, registration)

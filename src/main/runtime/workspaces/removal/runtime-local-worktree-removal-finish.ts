@@ -31,7 +31,7 @@ import { cleanupLocalOrphanedWorktreeDirectory } from '../../../workspaces/remov
 import { recoverPartialLocalWorktreeRemoval } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { recordWorktreeTrashPath } from '../../../workspaces/removal/worktree-removal-table'
 import type { RuntimeLocalWorktreeRemovalFinishArgs } from './runtime-registered-local-worktree-removal'
-import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
+import { cleanupRemovedWorktreeGitLeftovers } from './runtime-worktree-push-target-cleanup'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   assertStoredWorktreeCompanionsClean,
@@ -188,7 +188,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
             deleteBranch: args.deleteBranch,
             hostId: getRepoExecutionHostId(repo)
           })
-          await cleanupRemovedWorktreePushTarget(args)
+          await cleanupRemovedWorktreeGitLeftovers(args, refreshed)
           await args.finishRemoval(undefined, false, refreshed.head)
         }
         completed = true
@@ -206,7 +206,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
         hostId: getRepoExecutionHostId(repo)
       })
       try {
-        await cleanupRemovedWorktreePushTarget(args)
+        await cleanupRemovedWorktreeGitLeftovers(args, refreshed)
       } finally {
         // Awaited so the removal result lands only after the host-state purge (and
         // the Codex pretrust deletion inside it) has finished.

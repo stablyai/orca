@@ -285,6 +285,7 @@ async function runAutoRename(
     return renamed
   }
   const newBranch = renamed
+  deps.setCreatedBranch(worktreeId, newBranch)
   if (taskFolder) {
     // Multi-repo members share one task branch.
     await renameCompanionBranches(

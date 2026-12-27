@@ -82,7 +82,7 @@ export function buildCreatedWorktreeMeta(args: {
     baseRef,
     ...(args.checkoutExistingBranch || request.branchIntent === 'open-existing-v2'
       ? { preserveBranchOnDelete: true }
-      : {}),
+      : { createdBranch: branchName }),
     ...(args.pushTarget
       ? { pushTarget: pushTargetWithLocalBranch(args.pushTarget, branchName) }
       : {}),
