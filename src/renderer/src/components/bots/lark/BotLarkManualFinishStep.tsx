@@ -109,6 +109,8 @@ export function LarkConnectedStep(
     region: LarkRegion
     error: LarkSetupError | null
     isLocal: boolean
+    /** Set up by a teammate: only the bot's owner adds people. */
+    teammate: boolean
   }
 ): React.JSX.Element {
   const t = useTranslate()
@@ -138,11 +140,19 @@ export function LarkConnectedStep(
           { key: 'dm', lead: dmLead, shown: dm, copy: dm },
           { key: 'group', lead: grpLead, shown: grp, copy: grp }
         ]}
-        note={t(
-          'bots.lark.setup.doneNote',
-          'Only you can ask {{name}} right now. Add people anytime in Connectors.',
-          v
-        )}
+        note={
+          p.teammate
+            ? t(
+                'bots.lark.setup.doneNoteTeammate',
+                'Only you can ask {{name}} here right now. The owner can add people in Connectors.',
+                v
+              )
+            : t(
+                'bots.lark.setup.doneNote',
+                'Only you can ask {{name}} right now. Add people anytime in Connectors.',
+                v
+              )
+        }
       />
       <p className="text-xs leading-relaxed text-muted-foreground">{awake}</p>
       <LarkErrorAlert error={p.error} service={p.service} hostLabel={p.hostLabel} manual />

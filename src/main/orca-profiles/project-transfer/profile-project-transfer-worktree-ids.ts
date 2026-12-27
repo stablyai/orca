@@ -1,11 +1,11 @@
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 import { isRepoWorktreeId } from './profile-project-worktree-identity'
 import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 
 /** Include session/UI-only worktrees so transfer cannot strand their state. */
 export function collectTransferWorktreeIds(state: PersistedState, repoId: string): Set<string> {

@@ -28,6 +28,7 @@ import { editedJiraIssueFields } from './jira-issue-workspace-hydration'
 import { enqueueJiraIssueMutation, jiraIssueRequestScope } from './jira-issue-mutation-queue'
 import { useJiraIssueMutationState } from './use-jira-issue-mutation-state'
 import { useJiraIssueWorkspaceData } from './use-jira-issue-workspace-data'
+import { useJiraIssueTitleDraft } from './use-jira-issue-title-draft'
 import { useJiraIssueCommentSubmission } from './use-jira-issue-comment-submission'
 import { appStoreActions } from '@/store/actions'
 type JiraIssueWorkspaceProps = {
@@ -70,22 +71,22 @@ export default function JiraIssueWorkspace({
     issueLoading,
     labelsDraft,
     labelsSource,
+    loadedRequestKeyRef,
     optimisticCommentsRef,
     pendingField,
     priorities,
     requestIdRef,
-    commentDraft,
-    commentSubmitting,
-    setCommentDraft,
-    setCommentSubmitting,
     setFullIssue,
     setLabelsDraft,
     setLabelsSource,
     setPendingField,
-    setTitleDraft,
-    titleDraft
+    unsentComment
   } = useJiraIssueWorkspaceData({ issue, owner, requestKey })
   const displayed = fullIssue ?? issue
+  const { titleDraft, setTitleDraft, titleSaving, sendTitle } = useJiraIssueTitleDraft(
+    requestKey,
+    displayed?.title
+  )
   const siteId = displayed?.siteId ?? undefined
   const metadataKey = JSON.stringify([
     sourceContext ? getTaskSourceCacheScope(sourceContext) : owner,
@@ -93,15 +94,12 @@ export default function JiraIssueWorkspace({
     displayed?.key
   ])
   const handleSubmitComment = useJiraIssueCommentSubmission({
-    commentDraft,
-    commentSubmitting,
     displayed,
+    loadedRequestKeyRef,
     optimisticCommentsRef,
     owner,
-    requestIdRef,
-    setCommentDraft,
-    setCommentSubmitting,
-    setComments
+    setComments,
+    unsentComment
   })
   useJiraIssueMutationState({
     scope: requestKey,
@@ -109,7 +107,6 @@ export default function JiraIssueWorkspace({
     displayed,
     editedFieldsRef,
     setFullIssue,
-    setTitleDraft,
     setLabelsDraft,
     setLabelsSource,
     onStatusSettled: () => displayed && void loadTransitions(displayed, requestIdRef.current),
@@ -186,6 +183,7 @@ export default function JiraIssueWorkspace({
     labelsDraft,
     labelsSource,
     setTitleDraft,
+    sendTitle,
     setLabelsDraft,
     setLabelsSource,
     mutateIssue
@@ -243,6 +241,7 @@ export default function JiraIssueWorkspace({
               imageTarget={owner}
               titleDraft={titleDraft}
               setTitleDraft={setTitleDraft}
+              titleSaving={titleSaving}
               labelsDraft={labelsDraft}
               setLabelsDraft={setLabelsDraft}
               handleSaveTitle={handleSaveTitle}
@@ -258,9 +257,9 @@ export default function JiraIssueWorkspace({
             />
 
             <JiraIssueCommentComposer
-              commentDraft={commentDraft}
-              setCommentDraft={setCommentDraft}
-              commentSubmitting={commentSubmitting}
+              commentDraft={unsentComment.body}
+              setCommentDraft={unsentComment.setBody}
+              commentSubmitting={unsentComment.sending}
               handleSubmitComment={() => void handleSubmitComment()}
             />
           </div>

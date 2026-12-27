@@ -1,3 +1,4 @@
+import { returnToLinkSourceOnClose } from '../navigation/browser-link-source-return'
 import { createBrowserLinkHostMatcher } from '../navigation/browser-link-owner'
 import {
   isExpectedRuntimeBrowserRoute,
@@ -305,6 +306,10 @@ export async function openWorkspaceBrowserTabForLink(
       ...request,
       onLinkOutcome: (result) => {
         outcome = result
+        const sourceTabId = request.linkContext.linkIntent?.sourceTabId
+        if (result.status === 'opened' && sourceTabId) {
+          returnToLinkSourceOnClose(result.result, sourceTabId)
+        }
       }
     })
   } catch (error) {

@@ -20,6 +20,7 @@ function signInEndpoint(target: SshTarget): string {
     configHost,
     host,
     port,
+    target.portPinned,
     username,
     targetIdentityFiles(target),
     proxyCommand,

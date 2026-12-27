@@ -3,7 +3,7 @@ import { ipcMain, webContents } from 'electron'
 import {
   BROWSER_SCREENCAST_VIEWPORT_CHANNEL,
   BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL
-} from '../../../../../shared/browser/runtime/runtime-browser-screencast-contracts'
+} from '#shared/browser/runtime/runtime-browser-screencast-contracts'
 import type { BrowserGuestLookup } from '../registration/browser-guest-directory'
 import type { BrowserViewportEmulation } from './browser-viewport-emulation'
 import type { BrowserViewportRecords } from './browser-viewport-records'

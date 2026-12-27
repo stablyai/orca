@@ -152,6 +152,8 @@ export function TaskPageJiraBoard({
     ) {
       return
     }
+    // A cached transition can move the card out of this lane before dragend fires.
+    setDraggingIssueRefKey(null)
     void onMoveIssue(issue, section)
   }
 
@@ -267,96 +269,16 @@ export function TaskPageJiraBoard({
                           {issue.title}
                         </h3>
                       </div>
-                      {/* The arrow hangs into the space beside the title, so titles wrap as they did. */}
-                      <div
-                        className={cn(
-                          'flex shrink-0 items-center gap-1 md:opacity-0 md:transition-opacity md:group-hover/card:opacity-100 md:group-focus-within/card:opacity-100',
-                          hasReachableBot && '-ml-4 md:has-[[data-state=open]]:opacity-100'
-                        )}
-                      >
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              disabled={updating}
-                              aria-label={t('jira.board.moveIssue', 'Move {{key}}', {
-                                key: issue.key
-                              })}
-                              onClick={(event) => event.stopPropagation()}
-                            >
-                              <MoveRight className="size-3.5" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent>
-                            {sections
-                              .filter((target) => target.key !== section.key)
-                              .map((target) => (
-                                <DropdownMenuItem
-                                  key={target.key}
-                                  onClick={(event) => {
-                                    event.stopPropagation()
-                                    void onMoveIssue(issue, target)
-                                  }}
-                                >
-                                  {target.label}
-                                </DropdownMenuItem>
-                              ))}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                        <IconTaskStartSplit
-                          menu={
-                            hasReachableBot ? (
-                              <SendToBotMenuItem target={jiraSendTarget(issue, 'board')} />
-                            ) : null
-                          }
-                        >
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant={hasReachableBot ? 'ghost-on-accent' : 'ghost'}
-                                size="icon-xs"
-                                onClick={(event) => {
-                                  event.stopPropagation()
-                                  onStartWorkspace(issue)
-                                }}
-                                aria-label={t(
-                                  'auto.components.TaskPage.ff90d0abc7',
-                                  'Start workspace from {{value0}}',
-                                  { value0: issue.key }
-                                )}
-                              >
-                                <ArrowRight className="size-3.5" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent side="bottom" sideOffset={6}>
-                              {t('auto.components.TaskPage.9497f2787c', 'Start workspace')}
-                            </TooltipContent>
-                          </Tooltip>
-                        </IconTaskStartSplit>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                openAppHttpLink(issue.url, { event })
-                              }}
-                              aria-label={t(
-                                'auto.components.TaskPage.4ac8ff2275',
-                                'Open {{value0}} in Jira',
-                                { value0: issue.key }
-                              )}
-                            >
-                              <ExternalLink className="size-3.5" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent side="bottom" sideOffset={6}>
-                            {t('auto.components.TaskPage.eee68073b2', 'Open in Jira')}
-                          </TooltipContent>
-                        </Tooltip>
-                      </div>
+                      <JiraCardActions
+                        issue={issue}
+                        sections={sections}
+                        sectionKey={section.key}
+                        updating={updating}
+                        hasReachableBot={hasReachableBot}
+                        t={t}
+                        onMoveIssue={onMoveIssue}
+                        onStartWorkspace={onStartWorkspace}
+                      />
                     </div>
                     {labels.length > 0 ? (
                       <div className="mt-1.5 flex min-w-0 items-center gap-1">
@@ -405,6 +327,113 @@ export function TaskPageJiraBoard({
           </section>
         )
       })}
+    </div>
+  )
+}
+
+function JiraCardActions({
+  issue,
+  sections,
+  sectionKey,
+  updating,
+  hasReachableBot,
+  t,
+  onMoveIssue,
+  onStartWorkspace
+}: Pick<TaskPageJiraBoardProps, 'onMoveIssue' | 'onStartWorkspace'> & {
+  issue: JiraIssue
+  sections: TaskPageJiraBoardSection[]
+  sectionKey: string
+  updating: boolean
+  hasReachableBot: boolean
+  t: ReturnType<typeof useTranslate>
+}): React.JSX.Element {
+  return (
+    // The arrow hangs into the space beside the title, so titles wrap as they did.
+    <div
+      className={cn(
+        'flex shrink-0 items-center gap-1 md:opacity-0 md:transition-opacity md:group-hover/card:opacity-100 md:group-focus-within/card:opacity-100',
+        hasReachableBot && '-ml-4 md:has-[[data-state=open]]:opacity-100'
+      )}
+    >
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            disabled={updating}
+            aria-label={t('jira.board.moveIssue', 'Move {{key}}', {
+              key: issue.key
+            })}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <MoveRight className="size-3.5" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent>
+          {sections
+            .filter((target) => target.key !== sectionKey)
+            .map((target) => (
+              <DropdownMenuItem
+                key={target.key}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  void onMoveIssue(issue, target)
+                }}
+              >
+                {target.label}
+              </DropdownMenuItem>
+            ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <IconTaskStartSplit
+        menu={
+          hasReachableBot ? <SendToBotMenuItem target={jiraSendTarget(issue, 'board')} /> : null
+        }
+      >
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant={hasReachableBot ? 'ghost-on-accent' : 'ghost'}
+              size="icon-xs"
+              onClick={(event) => {
+                event.stopPropagation()
+                onStartWorkspace(issue)
+              }}
+              aria-label={t(
+                'auto.components.TaskPage.ff90d0abc7',
+                'Start workspace from {{value0}}',
+                { value0: issue.key }
+              )}
+            >
+              <ArrowRight className="size-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={6}>
+            {t('auto.components.TaskPage.9497f2787c', 'Start workspace')}
+          </TooltipContent>
+        </Tooltip>
+      </IconTaskStartSplit>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onClick={(event) => {
+              event.stopPropagation()
+              openAppHttpLink(issue.url, { event })
+            }}
+            aria-label={t('auto.components.TaskPage.4ac8ff2275', 'Open {{value0}} in Jira', {
+              value0: issue.key
+            })}
+          >
+            <ExternalLink className="size-3.5" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={6}>
+          {t('auto.components.TaskPage.eee68073b2', 'Open in Jira')}
+        </TooltipContent>
+      </Tooltip>
     </div>
   )
 }
