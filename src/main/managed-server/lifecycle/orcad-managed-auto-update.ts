@@ -25,7 +25,7 @@ import { orcadForConnect } from './orcad-bun-offer'
 import { withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
 import type { OrcadUpdateDeferCode } from '../activation/orcad-update-plan'
 import { readLocalFullVersion } from '../install/remote-versioned-install'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type ManagedOrcadAutoUpdateOutcome =
   | { outcome: 'skipped'; reason: ManagedOrcadAutoUpdateSkip }

@@ -6,7 +6,7 @@ import {
   PROFILE_STATE_LEGACY_BACKUP_COUNT,
   profileStateLegacyBackupPath
 } from './profile-state-legacy-backup-path'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export function prepareLegacyProfileState(dataFile: string, rawJson: string) {
   try {

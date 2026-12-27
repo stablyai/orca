@@ -3,7 +3,7 @@ import {
   FILESYSTEM_READ_CHANNELS,
   FILESYSTEM_SEARCH_CHANNELS,
   LOCAL_LOG_TAIL_CHANNELS
-} from '../../../../shared/backend/backend-filesystem-ipc-channels'
+} from '#shared/backend/backend-filesystem-ipc-channels'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import type { LazyFilesystemIpcGroupRegistrar } from '../source-control/filesystem-git-ipc-registration'
