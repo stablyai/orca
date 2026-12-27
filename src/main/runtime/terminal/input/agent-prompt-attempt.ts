@@ -275,7 +275,10 @@ export class AgentPromptAttempt {
   }
 
   private send(bytes: string): boolean {
-    const { ptyController } = this.deps.ptyHost
-    return Boolean(ptyController?.write(this.target.ptyId, bytes, this.options.inputKind))
+    const { ptyHost, records } = this.deps
+    const { ptyId } = this.target
+    const written = Boolean(ptyHost.ptyController?.write(ptyId, bytes, this.options.inputKind))
+    records.terminalRunFacts.noteProgramInput(ptyId)
+    return written
   }
 }

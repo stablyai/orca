@@ -37,12 +37,14 @@ const [PTY_IDS_SESSION_FIELD] = SEAM_PTY_IDS_SESSION_FIELDS
 
 export type SessionWriteSubscriberDeps = Omit<
   SessionWriteFlushRunnerDeps,
-  'store' | 'debounceMs' | 'evaluateState'
+  'store' | 'debounceMs' | 'evaluateState' | 'unkeptFields'
 > & {
   store: {
     subscribe: (listener: (state: AppState) => void) => () => void
     getState: () => AppState
   }
+  /** Main dropped an unsaved text it was sent. */
+  hasUnkeptDrafts?: () => boolean
   onPureClientUnfrozen?: (environmentId: string) => void
   onReady?: (controls: {
     flushNow: () => Promise<void>
@@ -60,6 +62,7 @@ export function createSessionWriteSubscriber({
   persist,
   persistKeyed,
   onPersistError,
+  hasUnkeptDrafts,
   onPureClientUnfrozen,
   onReady,
   isWriteHeld,
@@ -231,6 +234,7 @@ export function createSessionWriteSubscriber({
     persist,
     persistKeyed,
     onPersistError,
+    unkeptFields: () => (hasUnkeptDrafts?.() ? ['openFiles'] : []),
     isWriteHeld,
     waitForWriteHold,
     debounceMs,
