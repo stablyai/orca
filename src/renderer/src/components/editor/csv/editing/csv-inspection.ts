@@ -6,6 +6,8 @@ const NUMERIC_COLLATION: Intl.CollatorOptions = { numeric: true }
 const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
 // `$1,200.50`, `-$5`, `$-5`, `12%`. A leading 0 (`0,750`) means the comma is a decimal point.
 const FORMATTED_NUMBER = /^([+-]?)([$€£¥]?)([+-]?)((?:[1-9]\d{0,2}(?:,\d{3})+|\d+)(?:\.\d+)?)(%?)$/
+// Skips a second parse of text such as `Smith, John`.
+const MAYBE_COMMA_NUMBER = /^[-+$€£¥\d.]*,[-+\d.,e%]*$/i
 export type CsvInspectionSort = { column: number; direction: 'ascending' | 'descending' }
 
 function csvNumber(cell: string): { value: number; unit: string } | null {
@@ -19,6 +21,11 @@ function csvNumber(cell: string): { value: number; unit: string } | null {
         unit: currency + percent
       }
     : null
+}
+
+/** `1.250,50` as `1,250.50`. */
+function swapCsvSeparators(cell: string): string {
+  return cell.replace(/[.,]/g, (mark) => (mark === ',' ? '.' : ','))
 }
 
 /** A numeric cell without rounding: `digits` shifted `scale` places right of the point. */
@@ -51,10 +58,25 @@ function compareNumericColumn(
   delimiter?: string
 ): ((a: number, b: number) => number) | null {
   const units = new Set<string>()
-  const values = rows.map((row, index) => {
-    const cell = index === 0 ? '' : (row[column] ?? '').trim()
-    // Files separated by semicolons write decimals with a comma.
-    const number = delimiter === ';' && cell.includes(',') ? null : csvNumber(cell)
+  const written = rows.map((row, index) => (index === 0 ? '' : (row[column] ?? '').trim()))
+  // One cell that is a number only with a decimal comma (`1,25`) settles how the column is written.
+  const parsed: ReturnType<typeof csvNumber>[] = []
+  const decimalComma = written.some((cell, index) => {
+    if (!MAYBE_COMMA_NUMBER.test(cell)) {
+      return false
+    }
+    parsed[index] = csvNumber(cell)
+    return !parsed[index] && csvNumber(swapCsvSeparators(cell))
+  })
+  const cells = decimalComma ? written.map(swapCsvSeparators) : written
+  const values = cells.map((cell, index) => {
+    // In a file separated by semicolons, `1,500` alone could be 1500 or 1.5.
+    const ambiguous = delimiter === ';' && !decimalComma && cell.includes(',')
+    const number = ambiguous
+      ? null
+      : !decimalComma && index in parsed
+        ? parsed[index]
+        : csvNumber(cell)
     if (number?.unit) {
       units.add(number.unit)
     }
@@ -80,7 +102,7 @@ function compareNumericColumn(
         return left < right ? -1 : 1
       }
       // Long amounts can share a double.
-      return compareExactly(rows[a]![column]!, rows[b]![column]!)
+      return compareExactly(cells[a]!, cells[b]!)
     }
     return ranks[a]! - ranks[b]!
   }
