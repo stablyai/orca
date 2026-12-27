@@ -182,7 +182,6 @@ function isUsageLimitAttemptExhausted(
 
 export function resolvePublishedUsageLimitState(args: {
   cut: HostUsageLimitCut & { resetsAt: number }
-  spentHost?: boolean
   hold: ReturnType<UsageLimitAccountHolds['verdict']>
   cancel: Parameters<typeof cancelsCut>[0]
   attempt: UsageLimitContinueAttempt | undefined
@@ -209,17 +208,18 @@ export function resolvePublishedUsageLimitState(args: {
   const canSwitch =
     chainEligible &&
     published?.state === 'scheduled' &&
-    (!published.limitedAccount || args.spentHost)
-  let earlier =
+    (!published.limitedAccount || hold.spentHost)
+  const earlier =
     canSwitch &&
     !hold.unknownReset &&
     args.record?.location.wslDistro === null &&
     args.now !== undefined
-      ? args.auto?.earliestSwitchResetAt?.(args.record, args.now, cut.turnEndedAt)
+      ? args.auto?.earliestSwitchResetAt?.(
+          hold.spentHost ? { ...args.record, launchedAccount: undefined } : args.record,
+          args.now,
+          cut.turnEndedAt
+        )
       : undefined
-  if (canSwitch && args.spentHost && args.now !== undefined && cut.resetsAt > args.now) {
-    earlier = Math.min(earlier ?? cut.resetsAt, cut.resetsAt)
-  }
   return earlier &&
     args.now !== undefined &&
     earlier > args.now &&

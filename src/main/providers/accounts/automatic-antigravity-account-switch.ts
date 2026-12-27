@@ -142,10 +142,14 @@ export async function switchAntigravityAfterLimit(
         settings = await recordAgySwitchOnlyStops(stops, selected, deadlineAt, service, deps)
       }
     }
+    const local = run.due.some(
+      ({ source, trigger }) =>
+        source === selected && sameAccountHome(trigger.home, hostHome) && input.isCurrent(trigger)
+    )
     for (const entry of run.due) {
       const entryDeadlineAt = deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS
       const { trigger, cutId, handle, group } = entry
-      const source = trigger.spentHost?.() ? selected : entry.source
+      const source = trigger.spentHost && !local ? selected : entry.source
       const { cut, home, onward } = trigger
       if (
         source !== snapshot.selectedAccountId ||
@@ -188,8 +192,7 @@ export async function switchAntigravityAfterLimit(
         continue
       }
       const { candidate } = resolution
-      const current = () =>
-        stillValid() && input.isCurrent(trigger) && (!trigger.spentHost || trigger.spentHost())
+      const current = () => stillValid() && input.isCurrent(trigger)
       if (handle && (onward ? onwardState.cause !== 'quota' : cut.switchOnly)) {
         const transcript = await bound(
           findAntigravitySessionTranscript({

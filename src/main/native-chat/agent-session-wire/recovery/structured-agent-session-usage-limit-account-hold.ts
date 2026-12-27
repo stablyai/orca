@@ -200,7 +200,7 @@ export class UsageLimitAccountHolds {
       !cut.signedOut &&
       !cut.switchOnly &&
       this.movesAccount(id, cut) &&
-      (move?.targetHold?.(now) !== undefined || (move?.limitedUntil ?? 0) > now)
+      move?.targetHold?.(now) !== undefined
     )
   }
   moveBlocked = async (id: string, cut: HostUsageLimitCut) =>
