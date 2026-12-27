@@ -145,7 +145,11 @@ function createTightListMatcher(
   const tightLines = new Set<string>()
   for (const match of source.matchAll(/(?<=\S[ \t]*\n)[ \t]+(\d+)[.)][ \t]/g)) {
     tightNumbers.add(match[1])
-    tightLines.add(linesAround(source, match.index, match.index))
+    const lines = linesAround(source, match.index, match.index)
+    // Changing the kind of list around a quote can turn the steps below it into text, so that needs the reparse.
+    if (!lines.startsWith('>')) {
+      tightLines.add(lines)
+    }
   }
   if (tightNumbers.size === 0) {
     return (markdown) => markdown

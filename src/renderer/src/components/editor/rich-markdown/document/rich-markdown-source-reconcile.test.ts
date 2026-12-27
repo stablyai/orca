@@ -234,6 +234,27 @@ describe('reconcileSerializedMarkdown', () => {
     }
   )
 
+  it('keeps steps under a quote a list when the list around them becomes bullets', () => {
+    const originalSource = '1. a\n   > q\n   2. b\n   3. c\n'
+    const editor = createEditor(originalSource)
+    try {
+      const baseCanonical = editor.getMarkdown()
+      editor.commands.setTextSelection(3)
+      editor.commands.toggleBulletList()
+
+      expect(
+        reconcileSerializedMarkdown({
+          originalSource,
+          baseCanonical,
+          edited: editor.getMarkdown(),
+          roundTrip: realRoundTrip
+        })
+      ).toBe('- a\n  > q\n  \n  2. b\n  3. c\n')
+    } finally {
+      editor.destroy()
+    }
+  })
+
   it('keeps a blank line inside fenced code that looks like a nested list in the file', () => {
     const list = '- a\n  2. b\n  3. c\n\n'
     const code = '```\n- a\n\n  2. b\n```'
