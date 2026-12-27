@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { expandLeadingHomePath } from '../../../filesystem/home-path-expansion'
+import { expandLeadingHomePath } from '../../../../shared/file-access/home-path-expansion'
 
 // History source overrides do not select auth, config or hook homes.
 

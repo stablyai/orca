@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { resolveHomeDirOverride } from '../filesystem/home-path-expansion'
+import { resolveHomeDirOverride } from '../../shared/file-access/home-path-expansion'
 import type { ClaudeManagedHookPlan } from '../claude/hooks/claude-managed-hook-events'
 import { ClaudeHookService } from '../claude/hook-service'
 

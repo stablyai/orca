@@ -5,7 +5,7 @@ import {
   type AgentLaunchProfileSettings
 } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
-import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
+import { expandLeadingHomePath } from '../../../shared/file-access/home-path-expansion'
 import { readShellStartupEnvVarsAsync } from '../../pty/shell-startup/shell-startup-env-async'
 
 export type PluginHookAgent = 'opencode' | 'pi' | 'omp' | 'prime-agent'

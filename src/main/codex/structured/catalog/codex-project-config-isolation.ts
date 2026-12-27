@@ -17,7 +17,7 @@ import {
 } from '../../configuration/toml/config-toml-runtime-owned-sections'
 import { readCodexTopLevelString } from '../../configuration/toml/config-toml-top-level-string'
 import { findProjectTrustLevelEntries } from '../../trust/toml/config-toml-project-trust-level'
-import { expandLeadingHomePath } from '../../../filesystem/home-path-expansion'
+import { expandLeadingHomePath } from '../../../../shared/file-access/home-path-expansion'
 import { agentModelCatalogInputStamp } from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 
 const configDigestCache = new BoundedMap<string, string>({ maxEntries: 8 })
