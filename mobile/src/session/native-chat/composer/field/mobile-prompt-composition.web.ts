@@ -171,9 +171,9 @@ export function createPromptComposition() {
       }
     },
     beforeInput(view: EditorView, event: InputEvent) {
+      const typedEnter = enterKey
+      enterKey = false
       if (WEBKIT && (event.inputType === 'insertParagraph' || event.inputType === 'insertText')) {
-        const typedEnter = enterKey
-        enterKey = false
         if (paragraph !== undefined) {
           return
         }
