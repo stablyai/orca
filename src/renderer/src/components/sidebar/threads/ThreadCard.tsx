@@ -62,8 +62,13 @@ function ThreadStatusMark({ state, unread }: { state: ActivityThreadStatusId; un
   if (symbols && (state === 'waiting' || state === 'permission' || state === 'blocked')) {
     return <SidebarNotificationSymbol kind="needs" decorative />
   }
-  if (symbols && state === 'done' && unread) {
-    return <SidebarNotificationSymbol kind="unread" decorative />
+  if (symbols && unread) {
+    return (
+      <>
+        <SidebarNotificationSymbol kind="unread" decorative />
+        {state !== 'done' && <AgentStateDot state={state} title={null} unread={false} />}
+      </>
+    )
   }
   if (state !== 'done') {
     return <AgentStateDot state={state} title={null} unread={unread} />
@@ -219,7 +224,7 @@ export const ThreadCard = memo(function ThreadCard({
             )}
             {/* The empty slot keeps times aligned. */}
             {display.status && (
-              <span aria-hidden className="flex size-2.5 shrink-0">
+              <span aria-hidden className="flex min-w-2.5 shrink-0 items-center gap-1">
                 {showState && <ThreadStatusMark state={state} unread={thread.unread} />}
               </span>
             )}
