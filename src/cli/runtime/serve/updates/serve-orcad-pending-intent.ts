@@ -1,13 +1,12 @@
 /** The server asks for a cutover by leaving an intent and exiting cleanly; anything else that ends it is a failed install the next server must report. */
+import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '#shared/app-lifecycle/launch/single-instance-exit-code'
-import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import {
   orcadPendingActivationPath,
   orcadUpdateNoticePath,
   parseOrcadPendingActivationIntent,
-  parseOrcadUpdateFailureNotice,
   type OrcadPendingActivationIntent,
   type OrcadUpdateFailureNotice
 } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
@@ -68,7 +67,7 @@ export function consumePendingOrcadActivationIntent(userDataPath: string): Promi
 /** The notice lands before the intent goes, so a crash between the two reports the failure again rather than never. */
 export async function refusePendingOrcadActivationIntent(
   userDataPath: string,
-  intent: Pick<OrcadPendingActivationIntent, 'candidateAppVersion'>,
+  intent: OrcadPendingActivationIntent,
   why: string
 ): Promise<void> {
   await writeOrcadUpdateFailureNotice(
@@ -79,67 +78,29 @@ export async function refusePendingOrcadActivationIntent(
   await consumePendingOrcadActivationIntent(userDataPath)
 }
 
-/** A request whose server is gone is stale; while that server lives, its supervisor may still act on it. */
-async function refuseAbandonedIntent(
+/** The next server reads the notice only once, at startup; a reason the failed cutover left itself is more exact and stays. */
+export async function reportInterruptedOrcadUpdate(
   userDataPath: string,
-  intent: OrcadPendingActivationIntent
+  targetVersion: string,
+  message: string
 ): Promise<void> {
-  if (isProcessGone(intent.incumbentPid)) {
-    await refusePendingOrcadActivationIntent(
-      userDataPath,
-      intent,
-      'the server that requested it stopped first.'
-    )
+  if (!existsSync(orcadUpdateNoticePath(userDataPath))) {
+    await writeOrcadUpdateFailureNotice(userDataPath, targetVersion, message)
   }
+  await consumePendingOrcadActivationIntent(userDataPath)
 }
 
-async function readFailureNotice(
-  userDataPath: string
-): Promise<ReturnType<typeof parseOrcadUpdateFailureNotice>> {
-  const raw = await readFile(orcadUpdateNoticePath(userDataPath), 'utf8').catch(() => null)
-  return raw === null ? null : parseOrcadUpdateFailureNotice(raw)
-}
-
-/** Run before a server starts, because a server reads the failure notice only once, at startup. */
-export async function settleOrcadUpdateFailureNotice(
-  userDataPath: string,
-  baseAppVersion: string
-): Promise<void> {
+/** A request whose server is gone is stale; while that server lives, its supervisor may still act on it. */
+export async function reportAbandonedOrcadActivationIntent(userDataPath: string): Promise<void> {
   const raw = await readFile(orcadPendingActivationPath(userDataPath), 'utf8').catch(() => null)
   const intent = raw === null ? null : parseOrcadPendingActivationIntent(raw)
-  if (intent) {
-    await refuseAbandonedIntent(userDataPath, intent)
+  if (intent && isProcessGone(intent.incumbentPid)) {
+    await reportInterruptedOrcadUpdate(
+      userDataPath,
+      intent.candidateAppVersion,
+      `Update to ${intent.candidateAppVersion} was not installed: the server that requested it stopped first.`
+    )
   }
-  const target = (await readFailureNotice(userDataPath))?.targetVersion
-  // A manual install that reached the requested version leaves no failure to report.
-  if (
-    target &&
-    isValidAppVersion(target) &&
-    isValidAppVersion(baseAppVersion) &&
-    compareAppVersions(baseAppVersion, target) >= 0
-  ) {
-    await clearOrcadUpdateFailureNotice(userDataPath)
-  }
-}
-
-/** Reports a cutover that recovery undid, unless that same cutover already left its own, more exact reason. */
-export async function reportUndoneOrcadActivation(
-  userDataPath: string,
-  undone: { candidateAppVersion: string; startedAt: string }
-): Promise<void> {
-  const notice = await readFailureNotice(userDataPath)
-  if (
-    notice?.targetVersion === undone.candidateAppVersion &&
-    Date.parse(notice.failedAt) >= Date.parse(undone.startedAt)
-  ) {
-    await consumePendingOrcadActivationIntent(userDataPath)
-    return
-  }
-  await refusePendingOrcadActivationIntent(
-    userDataPath,
-    undone,
-    'it was interrupted before the new server took over.'
-  )
 }
 
 /** Honors an intent only for the exact server that wrote it and then exited cleanly by itself. */
@@ -169,7 +130,13 @@ export async function claimPendingOrcadActivationIntent(options: {
   }
   if (exit.pid !== intent.incumbentPid) {
     // Another server's request: stale once that server is gone, untouched while it may still act on it.
-    await refuseAbandonedIntent(userDataPath, intent)
+    if (isProcessGone(intent.incumbentPid)) {
+      await refusePendingOrcadActivationIntent(
+        userDataPath,
+        intent,
+        'the server that requested it stopped first.'
+      )
+    }
     return { kind: 'none' }
   }
   if (exit.signal || exit.code !== 0) {

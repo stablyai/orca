@@ -370,13 +370,20 @@ describe.skipIf(process.platform === 'win32')(
       const beforeCutover = await createCandidateProfile()
       await acceptUpdate(beforeCutover, gone)
       expect(await beforeCutover.select()).toMatchObject({ slot: { version: ACTIVE } })
-      expect(await failureNotice(beforeCutover)).toMatchObject(failed)
+      expect(await failureNotice(beforeCutover)).toMatchObject({
+        ...failed,
+        message: 'Update to 1.4.301 was not installed: the server that requested it stopped first.'
+      })
       expect(existsSync(beforeCutover.paths.intent)).toBe(false)
 
       const duringCutover = await createCandidateProfile()
       await strandCutover(duringCutover, { changesState: true })
       expect(await duringCutover.select()).toMatchObject({ slot: { version: ACTIVE } })
-      expect(await failureNotice(duringCutover)).toMatchObject(failed)
+      expect(await failureNotice(duringCutover)).toMatchObject({
+        ...failed,
+        message:
+          'Update to 1.4.301 failed and was rolled back to 1.4.300: the server was stopped during the cutover.'
+      })
 
       const committed = await createCandidateProfile()
       await strandCutover(committed, { committed: 'journal-only' })
@@ -390,44 +397,22 @@ describe.skipIf(process.platform === 'win32')(
       expect(existsSync(stillServing.paths.intent)).toBe(true)
     })
 
-    it('keeps the exact reason a failed cutover already left, and reports nothing once a manual install reached that version', async () => {
-      const explained = await createCandidateProfile()
-      await strandCutover(explained, { changesState: true })
-      await acceptUpdate(explained, await exitedPid())
-      await writeOrcadUpdateFailureNotice(explained.userDataPath, '1.4.301', 'the disk was full')
-      const lines: string[] = []
-      await explained.select(explained.conn, (line) => lines.push(line))
-      expect(lines.join()).not.toContain('Could not record')
-      expect(await failureNotice(explained)).toMatchObject({ message: 'the disk was full' })
-      expect(existsSync(explained.paths.intent)).toBe(false)
-
-      for (const left of ['cutover', 'request', 'notice'] as const) {
-        const installedByHand = await createCandidateProfile()
-        await writeFile(
-          join(installedByHand.appRoot, 'VERSION'),
-          'orca 1.4.301\norcad 0.1.0+111111111111\nnode 22.14.0\ntarget linux-x64-glibc\n'
-        )
-        if (left === 'cutover') {
-          await strandCutover(installedByHand, { changesState: true })
-        }
-        await (left === 'notice'
-          ? writeOrcadUpdateFailureNotice(installedByHand.userDataPath, '1.4.301', 'it failed')
-          : acceptUpdate(installedByHand, await exitedPid()))
-        expect(await installedByHand.select()).toMatchObject({ kind: 'base', reason: 'newer-base' })
-        expect(await failureNotice(installedByHand)).toBeNull()
-        expect(existsSync(installedByHand.paths.intent)).toBe(false)
-      }
+    it('keeps the exact reason a failed cutover already left', async () => {
+      const profile = await createCandidateProfile()
+      await strandCutover(profile, { changesState: true })
+      await acceptUpdate(profile, await exitedPid())
+      await writeOrcadUpdateFailureNotice(profile.userDataPath, '1.4.301', 'the disk was full')
+      await profile.select()
+      expect(await failureNotice(profile)).toMatchObject({ message: 'the disk was full' })
+      expect(existsSync(profile.paths.intent)).toBe(false)
     })
 
     it('still starts the previous server when the failure cannot be written down', async () => {
       const profile = await createCandidateProfile()
       await strandCutover(profile, { changesState: true })
-      await mkdir(profile.paths.notice)
-      const lines: string[] = []
-      expect(await profile.select(profile.conn, (line) => lines.push(line))).toMatchObject({
-        slot: { version: ACTIVE }
-      })
-      expect(lines.join()).toContain('Could not record that a server update failed')
+      await mkdir(`${profile.paths.notice}.${process.pid}.tmp`)
+      expect(await profile.select()).toMatchObject({ slot: { version: ACTIVE } })
+      expect(await failureNotice(profile)).toBeNull()
     })
 
     it('stops a committed candidate that never heard its commit, then boots the committed slot', async () => {

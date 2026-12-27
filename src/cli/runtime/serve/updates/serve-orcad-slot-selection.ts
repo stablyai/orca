@@ -31,8 +31,8 @@ import {
   supervisedOrcadSlotOptions
 } from './serve-orcad-recovery-options'
 import {
-  reportUndoneOrcadActivation,
-  settleOrcadUpdateFailureNotice
+  reportAbandonedOrcadActivationIntent,
+  reportInterruptedOrcadUpdate
 } from './serve-orcad-pending-intent'
 
 export type SupervisedOrcadBoot =
@@ -72,16 +72,6 @@ export function baseOutranksActiveSlot(
   return (compareActiveToBase(base, record) ?? 0) < 0
 }
 
-/** The next server must say that an accepted update failed, but failing to record it must not keep that server down. */
-async function recordUpdateFailure(
-  options: SupervisedOrcadBootOptions,
-  record: () => Promise<void>
-): Promise<void> {
-  await record().catch((error: unknown) =>
-    options.log?.(`[serve] Could not record that a server update failed: ${errorMessage(error)}`)
-  )
-}
-
 /** Reconciles a journal or fence before anything reads the record; only an undo to the base hashes it. */
 async function recoverInterruptedActivation(
   options: SupervisedOrcadBootOptions,
@@ -89,14 +79,17 @@ async function recoverInterruptedActivation(
 ): Promise<SupervisedOrcadBootBlocked | null> {
   const recovery = await recoverInterruptedOrcadActivation({
     ...supervisedOrcadRecoveryOptions(options),
-    onActivationUndone: async ({ candidateAppVersion, startedAt }) => {
+    onActivationUndone: async ({ candidateAppVersion, recordBefore }) => {
+      const restored =
+        (!baseOutranksActiveSlot(base, recordBefore) && recordBefore.activeAppVersion) ||
+        base.appVersion
       if (candidateAppVersion) {
-        await recordUpdateFailure(options, () =>
-          reportUndoneOrcadActivation(options.userDataPath, {
-            candidateAppVersion,
-            startedAt
-          })
-        )
+        // A failed report must not keep the restored server down.
+        await reportInterruptedOrcadUpdate(
+          options.userDataPath,
+          candidateAppVersion,
+          `Update to ${candidateAppVersion} failed and was rolled back to ${restored}: the server was stopped during the cutover.`
+        ).catch(() => undefined)
       }
     },
     fallbackIncumbent: async (recordBefore) => {
@@ -232,9 +225,7 @@ export async function selectSupervisedOrcadBoot(
       diagnostic: `The server's activation state could not be read, so nothing was started and no slot was chosen: ${errorMessage(error)} The record, slots and snapshots were left unchanged; repair or remove the record to recover.`
     }
   }
-  await recordUpdateFailure(options, () =>
-    settleOrcadUpdateFailureNotice(options.userDataPath, base.appVersion)
-  )
+  await reportAbandonedOrcadActivationIntent(options.userDataPath).catch(() => undefined)
   if (!record.active) {
     return { kind: 'base', reason: 'no-active-slot' }
   }
