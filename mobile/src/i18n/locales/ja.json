@@ -4375,7 +4375,7 @@
       "commandRefusedTryAgain": "このコマンドは実行されませんでした。もう一度お試しください。",
       "commandUnavailable": "このコマンドは {{agent}} のチャットでは使用できないため、送信されませんでした。",
       "contextFull": "コンテキストがいっぱいです。",
-      "contextFullNotFreed": "コンテキストがいっぱいで、圧縮しても十分な空きを確保できませんでした。",
+      "contextFullNotFreed": "コンテキストがいっぱいで、圧縮しても十分な空きを確保できませんでした。新しいチャットを開始するか、CLAUDE.md などの大きな指示ファイルを短くしてください。",
       "compactionFailed": "圧縮に失敗しました。",
       "compactionFailedQuoted": "圧縮に失敗しました: {{detail}}。",
       "compactionTooFewMessages": "圧縮に失敗しました: 圧縮できる以前のメッセージが少なすぎます。",

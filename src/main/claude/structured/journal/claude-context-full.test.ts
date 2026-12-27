@@ -39,7 +39,7 @@ function errorsAfterFailedCompaction(compactError: string, result: string): stri
 
 it('says the context is full, as the last error, only when Claude could not compact', () => {
   const full =
-    'Context is full, and compacting could not free enough space. Start a new chat to continue.'
+    'Context is full, and compacting could not free enough space. Start a new chat, or shorten large instruction files such as CLAUDE.md.'
   // One row: a folded turn shows only its last error.
   expect(errorsAfterFailedCompaction('exhausted', 'Prompt is too long')).toEqual([full])
   // One oversized message in a fresh chat: there was nothing to compact.

@@ -4382,7 +4382,7 @@
       "commandRefusedTryAgain": "Dieser Befehl wurde nicht ausgeführt. Erneut versuchen.",
       "commandUnavailable": "{{agent}} unterstützt diesen Befehl in Chats nicht. Er wurde daher nicht gesendet.",
       "contextFull": "Der Kontext ist voll.",
-      "contextFullNotFreed": "Der Kontext ist voll, und die Komprimierung konnte nicht genug Platz schaffen.",
+      "contextFullNotFreed": "Der Kontext ist voll, und die Komprimierung konnte nicht genug Platz schaffen. Starten Sie einen neuen Chat oder kürzen Sie große Anweisungsdateien wie CLAUDE.md.",
       "compactionFailed": "Die Komprimierung ist fehlgeschlagen.",
       "compactionFailedQuoted": "Die Komprimierung ist fehlgeschlagen: {{detail}}.",
       "compactionTooFewMessages": "Die Komprimierung ist fehlgeschlagen: Es gibt zu wenige frühere Nachrichten zum Komprimieren.",

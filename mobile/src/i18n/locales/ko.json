@@ -4373,7 +4373,7 @@
       "commandRefusedTryAgain": "이 명령이 실행되지 않았습니다. 다시 시도하세요.",
       "commandUnavailable": "이 명령은 {{agent}} 채팅에서 사용할 수 없어 전송되지 않았습니다.",
       "contextFull": "컨텍스트가 가득 찼습니다.",
-      "contextFullNotFreed": "컨텍스트가 가득 찼고, 압축으로도 충분한 공간을 확보하지 못했습니다.",
+      "contextFullNotFreed": "컨텍스트가 가득 찼고, 압축으로도 충분한 공간을 확보하지 못했습니다. 새 채팅을 시작하거나 CLAUDE.md 같은 큰 지침 파일을 줄이세요.",
       "compactionFailed": "압축에 실패했습니다.",
       "compactionFailedQuoted": "압축에 실패했습니다: {{detail}}.",
       "compactionTooFewMessages": "압축에 실패했습니다: 압축할 이전 메시지가 너무 적습니다.",

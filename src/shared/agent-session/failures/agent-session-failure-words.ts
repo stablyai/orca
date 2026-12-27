@@ -220,10 +220,10 @@ const FAILURE_SENTENCES = {
   providerResponseFailed: quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted'),
   permissionCheckUnavailable: namingAgent('permissionCheckUnavailable'),
   contextFull: (_context, fact, _surface, say) =>
-    joinSentences([
-      say(fact.detail?.text === 'exhausted' ? 'contextFullNotFreed' : 'contextFull'),
-      say('startNewChat')
-    ]),
+    // Only Claude Code reports `exhausted`, so only its sentence may name CLAUDE.md.
+    fact.detail?.text === 'exhausted'
+      ? say('contextFullNotFreed')
+      : joinSentences([say('contextFull'), say('startNewChat')]),
   providerRejected: quotingForAgent('providerRejected', 'providerRejectedQuoted'),
   pluginInputRequired: (context, fact, _surface, say) =>
     say('pluginInputRequired', {

@@ -22431,7 +22431,7 @@
         "commandRefused": "Este comando no se ejecutó.",
         "commandRefusedTryAgain": "Este comando no se ejecutó. Vuelva a intentarlo.",
         "contextFull": "El contexto está lleno.",
-        "contextFullNotFreed": "El contexto está lleno y la compactación no pudo liberar suficiente espacio.",
+        "contextFullNotFreed": "El contexto está lleno y la compactación no pudo liberar suficiente espacio. Inicie un chat nuevo o acorte los archivos de instrucciones grandes, como CLAUDE.md.",
         "compactionFailed": "La compactación falló.",
         "compactionFailedQuoted": "La compactación falló: {{detail}}.",
         "compactionTooFewMessages": "La compactación falló: hay muy pocos mensajes anteriores para compactar.",

@@ -4502,7 +4502,7 @@
       "commandRefusedTryAgain": "Cette commande n'a pas été exécutée. Réessayez.",
       "commandUnavailable": "Cette commande n'est pas disponible dans les chats {{agent}}, elle n'a donc pas été envoyée.",
       "contextFull": "Le contexte est plein.",
-      "contextFullNotFreed": "Le contexte est plein et la compaction n’a pas pu libérer assez d’espace.",
+      "contextFullNotFreed": "Le contexte est plein et la compaction n’a pas pu libérer assez d’espace. Démarrez un nouveau chat ou raccourcissez les fichiers d’instructions volumineux comme CLAUDE.md.",
       "compactionFailed": "La compaction a échoué.",
       "compactionFailedQuoted": "La compaction a échoué : {{detail}}.",
       "compactionTooFewMessages": "La compaction a échoué : il y a trop peu de messages précédents à compacter.",

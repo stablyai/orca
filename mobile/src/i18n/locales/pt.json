@@ -4500,7 +4500,7 @@
       "commandRefusedTryAgain": "Este comando não foi executado. Tente novamente.",
       "commandUnavailable": "Este comando não está disponível em chats de {{agent}}, por isso não foi enviado.",
       "contextFull": "O contexto está cheio.",
-      "contextFullNotFreed": "O contexto está cheio, e a compactação não conseguiu liberar espaço suficiente.",
+      "contextFullNotFreed": "O contexto está cheio, e a compactação não conseguiu liberar espaço suficiente. Inicie um novo chat ou reduza arquivos de instruções grandes, como CLAUDE.md.",
       "compactionFailed": "Falha na compactação.",
       "compactionFailedQuoted": "Falha na compactação: {{detail}}.",
       "compactionTooFewMessages": "Falha na compactação: há poucas mensagens anteriores para compactar.",

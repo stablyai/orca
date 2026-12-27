@@ -2693,7 +2693,7 @@
         "commandRefusedTryAgain": "This command didn't run. Try it again.",
         "commandUnavailable": "This command isn't available in {{agent}} chats, so it was not sent.",
         "contextFull": "Context is full.",
-        "contextFullNotFreed": "Context is full, and compacting could not free enough space.",
+        "contextFullNotFreed": "Context is full, and compacting could not free enough space. Start a new chat, or shorten large instruction files such as CLAUDE.md.",
         "compactionFailed": "Compaction failed.",
         "compactionFailedQuoted": "Compaction failed: {{detail}}.",
         "compactionTooFewMessages": "Compaction failed: there are too few earlier messages to compact.",

@@ -88,7 +88,7 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
       contextFullNotFreed: (values) =>
         t(
           'session.failure.contextFullNotFreed',
-          'Context is full, and compacting could not free enough space.',
+          'Context is full, and compacting could not free enough space. Start a new chat, or shorten large instruction files such as CLAUDE.md.',
           values
         ),
       compactionFailed: (values) =>
