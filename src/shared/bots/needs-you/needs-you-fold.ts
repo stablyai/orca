@@ -1,4 +1,4 @@
-// Which Needs you rows show: approvals first and never hidden, then the first five, then a footer.
+// Which Needs you rows show: approvals first and never hidden, then the rest up to a limit, then a footer.
 import { shownRowCount, visibleWithOverflow } from '../../list-overflow'
 
 export const NEEDS_YOU_CAP = 5
@@ -10,18 +10,18 @@ export type NeedsYouFold<Row> = {
   visible: string[]
   /** Rows behind the footer; 0 shows no footer. */
   hidden: number
-  /** More rows than the cap would hide, so a footer can fold them, open or not. */
-  folds: boolean
+  /** More rows show than at first, so the footer can fold them back. */
+  stepped: boolean
 }
 
 export function needsYouFold<Row extends { key: string; approval: boolean }>(
   rows: readonly Row[],
   {
-    expanded,
+    limit,
     focusedKey,
     showAll = false
   }: {
-    expanded: boolean
+    limit: number
     focusedKey: string | null
     /** Every row, with no footer: offline, the footer is off with the rest of the panel. */
     showAll?: boolean
@@ -29,13 +29,18 @@ export function needsYouFold<Row extends { key: string; approval: boolean }>(
 ): NeedsYouFold<Row> {
   const approvals = rows.filter((row) => row.approval)
   const ordered = [...approvals, ...rows.filter((row) => !row.approval)]
-  const shown = Math.max(NEEDS_YOU_CAP, approvals.length)
-  const folds = !showAll && shownRowCount(ordered.length, shown) < ordered.length
+  const first = Math.max(NEEDS_YOU_CAP, approvals.length)
+  const shown = shownRowCount(ordered.length, Math.max(limit, first))
   // A row holding keyboard focus stays, so a row sorting above it never hides the control in use.
   const page = visibleWithOverflow(
     ordered,
-    folds && !expanded ? shown : ordered.length,
+    showAll ? ordered.length : shown,
     (row) => row.key === focusedKey
   )
-  return { ordered, visible: page.visible.map((row) => row.key), hidden: page.hiddenCount, folds }
+  return {
+    ordered,
+    visible: page.visible.map((row) => row.key),
+    hidden: page.hiddenCount,
+    stepped: !showAll && shown > shownRowCount(ordered.length, first)
+  }
 }

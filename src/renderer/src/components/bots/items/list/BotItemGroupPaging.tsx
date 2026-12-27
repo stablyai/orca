@@ -1,35 +1,54 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import {
   BOT_ITEM_GROUP_ROWS,
   botItemGroupNextStep,
-  botItemGroupPageStep
-} from '../../../../../../shared/bots/bot-item-groups'
-import { shownRowCount } from '../../../../../../shared/list-overflow'
+  type BotItemGroupId
+} from '#shared/bots/bot-item-groups'
+import { CHAT_TREE_CAPS } from '#shared/bots/chat-tree/bot-chat-tree'
+import { shownRowCount } from '#shared/list-overflow'
 import { botErrorMessage } from '../../core/bot-presentation'
+import {
+  rememberBotItemGroupRows,
+  rememberedBotItemGroupRows
+} from './bot-item-group-paging-memory'
 
-/** How many of a group's rows show, back to the preview once `folded` turns true (in any window). */
+/** How many of a group's rows show: as many as when its panel last showed it, back to the preview once
+ *  `folded` turns true (in any window). */
 export function useBotItemGroupPaging({
-  initialShown,
+  panelKey,
+  id,
+  revealTo,
   loaded,
   total,
   onReadMore,
   folded
 }: {
-  initialShown: number
+  panelKey: string
+  id: BotItemGroupId
+  /** Shows at least this many as the list mounts, so Back's row is among them. */
+  revealTo: number
   loaded: number
   total: number
   onReadMore: (() => Promise<unknown>) | null
   folded: boolean
 }): {
+  shown: number
   listed: number
   moreReady: boolean
-  showMore: () => void
+  /** `from`: the rows showing now, when not `listed`. */
+  showMore: (from?: number) => void
   resetPreview: () => void
 } {
-  const [preview, setPreview] = useState({ shown: initialShown })
+  const [preview, setPreview] = useState(() => ({
+    shown: Math.max(
+      folded ? BOT_ITEM_GROUP_ROWS : rememberedBotItemGroupRows(panelKey, id),
+      revealTo
+    )
+  }))
   const [reading, setReading] = useState(false)
   const [wasFolded, setWasFolded] = useState(folded)
   const resetPreview = (): void => setPreview({ shown: BOT_ITEM_GROUP_ROWS })
@@ -40,37 +59,53 @@ export function useBotItemGroupPaging({
     }
   }
   const { shown } = preview
+  useEffect(() => rememberBotItemGroupRows(panelKey, id, shown), [panelKey, id, shown])
   const listed = Math.min(loaded, shownRowCount(total, shown))
   const moreReady = !reading && (onReadMore !== null || listed < loaded)
-  const showMore = async (): Promise<void> => {
+  const readTo = useLatestHandler(async (next: number): Promise<void> => {
+    let reached = next
+    setReading(true)
+    try {
+      await onReadMore?.()
+    } catch (error) {
+      toast.error(botErrorMessage(error))
+      reached = loaded
+    }
+    setReading(false)
+    // A reset made while the page loaded wins.
+    setPreview((current) => (current === preview ? { shown: reached } : current))
+  })
+  // Closed keeps only its first page while its panel is away: read back down to where it was open. Keyed
+  // by the rows loaded, so a page that adds none ends it.
+  const short = shown > BOT_ITEM_GROUP_ROWS && listed < Math.min(shown, total)
+  const restoreFrom = short && !folded && onReadMore ? loaded : null
+  useEffect(() => {
+    if (restoreFrom !== null) {
+      void readTo(shown)
+    }
+  }, [restoreFrom, readTo, shown])
+  const showMore = (from = listed): void => {
     if (!moreReady) {
       return
     }
-    const next = botItemGroupNextStep({
-      shown,
-      step: botItemGroupPageStep(shown, loaded),
-      loaded,
-      total
-    })
-    if (next.read && onReadMore) {
-      setReading(true)
-      await onReadMore().catch((error: unknown) => toast.error(botErrorMessage(error)))
-      setReading(false)
+    const next = botItemGroupNextStep({ shown: from, step: CHAT_TREE_CAPS.step, loaded, total })
+    if (next.read) {
+      void readTo(next.shown)
+    } else {
+      setPreview({ shown: next.shown })
     }
-    // A reset made while the page loaded wins.
-    setPreview((current) => (current === preview ? { shown: next.shown } : current))
   }
-  return { listed, moreReady, showMore: () => void showMore(), resetPreview }
+  return { shown, listed, moreReady, showMore, resetPreview }
 }
 
+/** A group's footer: Show N more, then Show fewer once more than its first rows show. */
 export function BotItemGroupPaging({
-  closed,
   more,
   moreReady,
   onMore,
   onFewer
 }: {
-  closed: boolean
+  /** Rows not showing. */
   more: number
   moreReady: boolean
   onMore: () => void
@@ -81,18 +116,9 @@ export function BotItemGroupPaging({
   if (more === 0 && !onFewer) {
     return null
   }
-  const moreLabel = t('bots.items.group.showMore', 'Show {{count}} more', { count: more })
-  if (!closed) {
-    return (
-      <button
-        type="button"
-        className="self-start py-0.5 pl-8 pr-2 text-xs text-muted-foreground hover:text-foreground"
-        onClick={onMore}
-      >
-        {moreLabel}
-      </button>
-    )
-  }
+  const moreLabel = t('bots.items.group.showMore', 'Show {{count}} more', {
+    count: shownRowCount(more, CHAT_TREE_CAPS.step)
+  })
   const fewerLabel = onFewer ? t('bots.items.group.showFewer', 'Show fewer') : null
   return (
     <div className="flex flex-wrap gap-x-1 pl-7">

@@ -17,6 +17,7 @@ import { BotNeedsYouSection } from './BotNeedsYouSection'
 import type { BotNeedView } from './use-bot-now'
 
 const now = Date.now()
+const PAGING = { shown: 5, showMore: () => {}, resetPreview: () => {} }
 const min = 60_000
 
 function approval(id: string, title: string, tool?: [string, string]): BotWorkerRow {
@@ -220,6 +221,7 @@ export const signIn = defineFixture({
     <div className="@container flex flex-col bg-sidebar px-2 py-3">
       <BotNeedsYouSection
         bot={fixtureCos}
+        paging={PAGING}
         asks={{ needs: SIGN_IN, stoppedForSignIn: STOPPED, itemOf: () => null }}
       />
     </div>
@@ -253,6 +255,7 @@ export const olderQuestion = defineFixture({
     <div className="@container flex flex-col bg-sidebar px-2 py-3">
       <BotNeedsYouSection
         bot={fixtureCos}
+        paging={PAGING}
         asks={{ needs: [REVIEW_THREAD], stoppedForSignIn: [], itemOf: () => null }}
       />
     </div>
