@@ -9,6 +9,10 @@ import type {
   WorkspaceLineage,
   WorktreeLineage
 } from '../../../../src/shared/worktree/lineage-types'
+import {
+  decodeDeviceStoreValue,
+  encodeDeviceStoreValue
+} from '../../device-store/device-store-value-codec'
 import { keptServerBotStore as deviceStore } from './kept-server-bot-store'
 import { forgetHostBots } from '../core/host-bot-store'
 import { phoneBotSchema } from '../core/host-bots-operations'
@@ -71,6 +75,12 @@ export function keptBotsRevoked(pairedHostId: string): boolean {
   return revokedHosts.has(pairedHostId)
 }
 
+/** A kept record as `keepRecord` was given it; null when the store holds none it can read. */
+export function keptRecordOf(value: string | null | undefined): string | null {
+  const record = value == null ? undefined : decodeDeviceStoreValue(value)
+  return typeof record === 'string' ? record : null
+}
+
 /** Whether this world may still use a paired host's kept bots begun at `generation`. */
 export function keptBotsUsable(pairedHostId: string, generation: number): boolean {
   return !revokedHosts.has(pairedHostId) && keptBotsGeneration(pairedHostId) === generation
@@ -131,7 +141,8 @@ export async function readKeptServerBotListings(
   if (read?.status !== 'ok' || !keptBotsUsable(pairedHostId, generation)) {
     return []
   }
-  return read.values.flatMap((raw, index) => {
+  return read.values.flatMap((value, index) => {
+    const raw = keptRecordOf(value)
     const hostId = hostIds[index]
     if (!stored.has(slot(pairedHostId, storeKey(hostId)))) {
       stored.set(slot(pairedHostId, storeKey(hostId)), raw)
@@ -182,7 +193,9 @@ export function keepRecord(pairedHostId: string, key: string, value: string | nu
             ? { written: true }
             : // Unpaired or revoked while the store opened: the write would outlive the wipe.
               keptBotsUsable(pairedHostId, generation)
-              ? store.write(pairedHostId, 'cache', [{ key, value: next }])
+              ? store.write(pairedHostId, 'cache', [
+                  { key, value: next === null ? null : encodeDeviceStoreValue(next) }
+                ])
               : { written: false }
         )
         .then((result) => {

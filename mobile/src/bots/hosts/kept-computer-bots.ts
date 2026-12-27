@@ -13,6 +13,7 @@ import {
   keepRecord,
   keptBotsGeneration,
   keptBotsUsable,
+  keptRecordOf,
   keptSlot,
   stored
 } from './kept-server-bot-listings'
@@ -121,7 +122,7 @@ export async function readKeptComputerBots(
       if (read?.status !== 'ok' || !keptBotsUsable(pairedHostId, generation)) {
         return null
       }
-      const raw = read.values[0] ?? null
+      const raw = keptRecordOf(read.values[0])
       const at = keptSlot(pairedHostId, COMPUTER_KEY)
       if (!stored.has(at)) {
         stored.set(at, raw)
