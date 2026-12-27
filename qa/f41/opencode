@@ -8,5 +8,7 @@ http.createServer((q,s)=>{let b='';q.on('data',d=>b+=d).on('end',()=>{
  if(q.method==='POST'&&u.pathname==='/session'){const j=JSON.parse(b);return send({id:'ses_1',directory:process.cwd(),permission:j.permission})}
  if(q.method==='POST'&&/message$/.test(u.pathname)){const m=b.match(/run-\d+-\d+/);fs.appendFileSync(log,Date.now()+' '+(m?m[0]:'?')+'\n');const id=JSON.parse(b).messageID;return setTimeout(()=>send({info:{id:'m2',parentID:id},parts:[{type:'text',text:'hello'}]}),1000)}
  if(u.pathname==='/event'||u.pathname==='/global/event'){s.setHeader('content-type','text/event-stream');s.write('data: {"type":"server.connected","payload":{"type":"server.connected"}}\n\n');return}
+ if(u.pathname==='/global/health')return send({healthy:true,version:'1.2.27'})
+ if(u.pathname==='/path')return send({directory:process.cwd()})
  send(true)
 })}).listen(0,'127.0.0.1',function(){console.log('opencode server listening on http://127.0.0.1:'+this.address().port)})

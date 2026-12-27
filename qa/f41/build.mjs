@@ -12,6 +12,6 @@ const stub={name:'stub',setup(b){
  b.onLoad({filter:/wsl-guest-program-host\.ts$/},(a)=>{const t=readFileSync(a.path,'utf8'),k='key: `wsl:${distro.toLowerCase()}`';if(!t.includes(k))throw new Error('no key');return{contents:t.replace(k,'key: `wsl:${distro.toLowerCase()}:${Math.random()}`'),loader:'ts'}})
  b.onResolve({filter:/^@repo\//},(a)=>({path:join(R,a.path.slice(6)+'.ts')}))
 }}
-const common={bundle:true,platform:'node',format:'cjs',minify:true,absWorkingDir:R,tsconfig:R+'/tsconfig.json',external:['electron','*.node'],logLevel:'error',define:{'import.meta.url':'__u'},banner:{js:"const __u=require('url').pathToFileURL(__filename).href;"}}
+const common={bundle:true,conditions:['orca-source'],platform:'node',format:'cjs',minify:true,absWorkingDir:R,tsconfig:R+'/tsconfig.json',external:['electron','*.node'],logLevel:'error',define:{'import.meta.url':'__u'},banner:{js:"const __u=require('url').pathToFileURL(__filename).href;"}}
 await build({...common,entryPoints:[join(H,'driver.ts')],outfile:D+'/driver.cjs',plugins:[stub]})
 await build({...common,entryPoints:[R+'/src/main/opencode/text-tasks/wsl/opencode-wsl-text-task-entry.ts'],outfile:D+'/entry.cjs'})
