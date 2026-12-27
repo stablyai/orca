@@ -108,7 +108,7 @@ it('names only the unanswered questions of a partly answered ask, however long t
   }
   answerFirstLine(asked)
   const { advice } = store.set(uid, { status: 'needs_you' }, AGENT, NOW)
-  expect(advice?.tip).toContain(`waits on your owner: "${GO}". It leaves`)
+  expect(advice?.tip).toContain(`still needs an answer from your owner: "${GO}". The item moves`)
   // `orca bot item show` prints this, on every page.
   const openAsk = { eventId: botItemEventId(asked), questions: [GO] }
   expect(store.showRows(uid, 0, 50).openAsk).toEqual(openAsk)

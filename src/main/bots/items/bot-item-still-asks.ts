@@ -16,5 +16,7 @@ export function botItemStillAsks(
     .map(({ data }) => botItemQuestionShape(data))
     .flatMap(({ body, decisions }) => (decisions.length > 0 ? [] : [body]))
   const quotes = [...openQuestions, ...plain].map(quotedBotItemQuestion).filter(Boolean)
-  return `Item ${item.number} waits on your owner${quotes.length > 0 ? `: ${quotes.join(', ')}` : ''}. It leaves Needs you when none of it is left for them to decide (--status in-progress --comment).`
+  const listed = quotes.length > 0 ? `: ${quotes.join(', ')}` : ''
+  const [answers, those] = quotes.length > 1 ? ['answers', 'all of these'] : ['an answer', 'that']
+  return `Item ${item.number} still needs ${answers} from your owner${listed}. The item moves to In progress (--status in-progress --comment) once your owner has answered ${those}, or has said somebody else decides.`
 }
