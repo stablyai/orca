@@ -62,8 +62,8 @@ Commands and events are declared in `src/wire.rs`, `src/main.rs` (`CommandOp`), 
 
 ```bash
 # Clippy + unit and integration tests (matches the rust-native CI job)
-cargo clippy --manifest-path native/orca-terminal-host/Cargo.toml --all-targets --locked -- -D warnings
-cargo test --manifest-path native/orca-terminal-host/Cargo.toml --locked
+(cd native/orca-terminal-host && cargo clippy --all-targets --locked -- -D warnings)
+(cd native/orca-terminal-host && cargo test --locked)
 
 # Repo wrappers
 pnpm lint:rust

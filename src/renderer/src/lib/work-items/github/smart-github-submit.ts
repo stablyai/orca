@@ -42,7 +42,7 @@ export type SmartGitHubSubmitLookup = {
   repoPath: string
   sourceContext?: TaskSourceContext | null
   intent: SmartGitHubSubmitIntent
-  /** A submit or pasted link may start a stopped WSL distro; typing never does (E9). */
+  /** A submit or pasted link may start a stopped WSL distro; typing never does. */
   wakeWslDistro?: boolean
   workItem: (args: {
     repoPath: string

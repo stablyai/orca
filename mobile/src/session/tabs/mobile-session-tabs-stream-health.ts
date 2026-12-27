@@ -31,9 +31,14 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
     this.applicationRevision = this.readApplicationRevision()
   }
 
-  requestReconciliation(): Promise<void> {
+  requestReconciliation(source?: 'after-activation'): Promise<void> {
     this.syncGeneration()
-    this.requirementRevision += 1
+    if (source === 'after-activation') {
+      // Back needs a fresh list, but its own deadline governs retries on a live stream.
+      this.barrier += 1
+    } else {
+      this.requirementRevision += 1
+    }
     return this.startCurrentRequest()
   }
 
@@ -244,11 +249,12 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the snapshot's shape is the owner's type parameter, which no module-level reader can name.
       const result = sessionTabsListRead.interpret(response) as Result
-      if (owner.barrier !== this.barrier) {
-        return false
-      }
-      if (owner.applicationRevision !== this.readApplicationRevision()) {
-        // Sender metadata orders by its own revision, so apply it even when a stream tick superseded tab state.
+      if (
+        owner.barrier !== this.barrier ||
+        (owner.applicationRevision !== this.readApplicationRevision() &&
+          !this.options.canApplyConcurrentList?.(result))
+      ) {
+        // Sender metadata orders by its own revision even when the tab list is superseded.
         this.options.observeListResult?.(result, owner.listFence)
         return false
       }

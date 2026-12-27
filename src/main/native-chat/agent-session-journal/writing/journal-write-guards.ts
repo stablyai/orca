@@ -36,19 +36,6 @@ export function assertJournalFence(fence: number, highestFence: number): void {
   }
 }
 
-/** Reusing a submission ID would reset settled state and deliver twice. */
-export function assertSubmissionIdUnused(
-  submissions: Pick<ReadonlyMap<string, unknown>, 'has'>,
-  clientMessageId: string
-): void {
-  if (submissions.has(clientMessageId)) {
-    throw new AgentSessionJournalError(
-      'journal_submission_exists',
-      `a submission ${clientMessageId} is already recorded`
-    )
-  }
-}
-
 /** Stored outcome content this build rejects; storage errors never become this, so they stay
  * retryable, as main's replay keeps them. */
 export class JournalOutcomeDecodeError extends Error {

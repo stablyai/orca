@@ -1,5 +1,5 @@
 import { BrowserWindow } from 'electron'
-import { killAllPty } from '../../ipc/pty/provider/kill-all'
+import { killAllPty } from '../../providers/pty/kill-all'
 import { mainProcessState } from '../../startup/main-process-state'
 import {
   freezeWindowOwnershipForQuit,

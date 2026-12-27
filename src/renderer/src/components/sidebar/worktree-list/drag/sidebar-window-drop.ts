@@ -16,7 +16,7 @@ import {
   isMainWindow,
   ownerWindowKeyOfProject
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { readBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
+import { readBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
 import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -50,8 +50,8 @@ import { getSidebarLineageParentsByIdentity } from '../../../../../../shared/sid
 import { rowWorkspaceIdentity } from '../../../../../../shared/window-ownership/lineage-cycle-anchors'
 import { resolveLineageRootsFromParents } from '../../../../../../shared/window-ownership/project-membership-roots'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { buildDesktopWorkspaceRowFactReader } from '../listing/desktop-workspace-row-facts'
-import { buildVisibleWorktreeOptionsFromState } from '../listing/visible-worktree-options-from-state'
+import { buildDesktopWorkspaceRowFactReader } from '@/lib/workspace/sidebar-visibility/desktop-workspace-row-facts'
+import { buildVisibleWorktreeOptionsFromState } from '@/lib/workspace/sidebar-visibility/visible-worktree-options-from-state'
 import { dropWriteRows, type DraggedWorktreeCopies } from './dragged-worktree-copies'
 
 function workspaceDropDeps(state: AppState): readonly unknown[] {

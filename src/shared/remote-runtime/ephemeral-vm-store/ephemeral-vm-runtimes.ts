@@ -91,6 +91,13 @@ export type EphemeralVmCleanupOwner = {
   pairingRevision: number | null
 }
 
+/** Present when a cleanup follows a workspace deletion: the VM stays unless proven empty. */
+export type EphemeralVmWorkspaceDeletion = {
+  workspaceId: string
+  /** Another workspace the desktop shows on the VM, for when the VM's own list cannot be read. */
+  lastSeenWorkspaceId?: string
+}
+
 export type EphemeralVmProvisionedRuntimeRecord = EphemeralVmRuntimeRecord & {
   recipeResult: NonNullable<EphemeralVmRuntimeRecord['recipeResult']>
 }

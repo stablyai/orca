@@ -3,13 +3,9 @@ import { createBrowserPageViewportActions } from './pages/browser-page-viewport-
 import { createBrowserRemotePageHandleActions } from './hosts/browser-remote-page-handle-actions'
 import { createBrowserProfileSwitchActions } from './profiles/browser-profile-switch-actions'
 import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreGet } from '../../types'
 import { deferAsyncActions } from '../../lazy-async-slice-actions'
-import type {
-  BrowserPageCookieImportRoute,
-  BrowserSlice,
-  BrowserSliceGet
-} from './browser-slice-contract'
+import type { BrowserPageCookieImportRoute, BrowserSlice } from './browser-slice-contract'
 import { createBrowserHostActions } from './hosts/browser-host-actions'
 import { createBrowserTabActions } from './tabs/browser-tab-actions'
 import { createBrowserCloseActions } from './cleanup/browser-close-actions'
@@ -28,16 +24,17 @@ import {
 } from './hosts/browser-host-state'
 import { pageCookieImportHostId } from './profiles/browser-page-cookie-import-route'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 // Cookie imports never reject; a chunk that fails to load reports like a failed import.
 function cookieImportLoadFailure(
-  get: BrowserSliceGet,
+  get: AppStoreGet,
   error: unknown,
   pageRoute?: BrowserPageCookieImportRoute | null
 ) {
   const hostId = pageCookieImportHostId(pageRoute) ?? getBrowserSettingsHostId(get())
   return retainCookieImportExecutionHost(
-    { ok: false, reason: error instanceof Error ? error.message : String(error) },
+    { ok: false, reason: errorMessage(error) },
     hostId,
     selectExecutionHostDisplayLabel(get(), hostId),
     'client'

@@ -61,7 +61,9 @@ describe.skipIf(process.platform !== 'win32')('Codex hook delivery through Power
       )
       const env = {
         ...Object.fromEntries(
-          Object.entries(process.env).filter(([key]) => !key.startsWith('ORCA_'))
+          Object.entries(process.env).filter(
+            ([key]) => !key.startsWith('ORCA_') && key !== 'CODEX_THREAD_ID'
+          )
         ),
         ORCA_BACKGROUND_LAUNCH: '1',
         ORCA_AGENT_HOOK_PORT: '1',
@@ -124,3 +126,48 @@ describe.skipIf(process.platform !== 'win32')('Codex hook delivery through Power
     30_000
   )
 })
+
+// A nested Codex's report would make the pane resume that conversation instead of the user's.
+it("reports a pane's own Codex but not one started by its shell command", async () => {
+  const windows = process.platform === 'win32'
+  const root = mkdtempSync(join(tmpdir(), 'orca-codex-nested-'))
+  const script = join(root, windows ? 'codex-hook.cmd' : 'codex-hook.sh')
+  writeFileSync(script, getManagedScript())
+  let posts = 0
+  const server = createServer((request, response) => {
+    posts += 1
+    request.resume().on('end', () => response.writeHead(204).end())
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address()
+  if (!address || typeof address === 'string') {
+    throw new Error('Missing listener port')
+  }
+  const systemRoot = process.env.SystemRoot ?? 'C:\\Windows'
+  const run = (env: NodeJS.ProcessEnv) =>
+    runProcess({
+      program: windows ? join(systemRoot, 'System32', 'cmd.exe') : '/bin/sh',
+      args: windows ? ['/d', '/v:off', '/c', '@"%ORCA_TEST_HOOK%"'] : [script],
+      windowsVerbatimArguments: windows,
+      env: {
+        ...(windows ? { SystemRoot: systemRoot } : { PATH: '/usr/bin:/bin' }),
+        ORCA_TEST_HOOK: script,
+        ORCA_AGENT_HOOK_PORT: String(address.port),
+        ORCA_AGENT_HOOK_TOKEN: 'fixture-token',
+        ORCA_PANE_KEY: 'fixture-pane',
+        ...env
+      },
+      input: '{"session_id":"any"}',
+      timeoutMs: 10_000,
+      terminationBarrier: true
+    })
+  try {
+    expect(await run({})).toMatchObject({ code: 0, timedOut: false })
+    expect(posts).toBe(1)
+    expect(await run({ CODEX_THREAD_ID: 'parent' })).toMatchObject({ code: 0, timedOut: false })
+    expect(posts).toBe(1)
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+    await removeTree(root)
+  }
+}, 30_000)

@@ -5,11 +5,12 @@ import {
   type TerminalArtifactGrantTarget
 } from '../grants/runtime-terminal-artifact-grant'
 import { statRemoteRuntimeFile, type RuntimeRemoteFileAddress } from './runtime-file-range-client'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 /** The host refused to renew the grant; its words say why (moved file, older host). */
 export class HostFileGrantRenewalError extends Error {
   constructor(cause: unknown) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    super(errorMessage(cause), { cause })
   }
 }
 

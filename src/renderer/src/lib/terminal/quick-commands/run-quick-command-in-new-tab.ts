@@ -5,9 +5,11 @@ import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-t
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   flattenTerminalQuickCommand,
+  flattenTerminalQuickCommandForReportedShell,
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
 } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import { quickCommandHostTarget } from './quick-command-host-platform'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 
 export type RunQuickCommandInNewTabArgs = {
@@ -93,9 +95,20 @@ export function runQuickCommandInNewTab({
     return null
   }
   const store = useAppStore.getState()
+  const hostTarget = quickCommandHostTarget(worktreeId)
+  const flattenCommand = hostTarget.isReportedDefaultShell
+    ? flattenTerminalQuickCommandForReportedShell
+    : flattenTerminalQuickCommand
   const tab = store.createTab(worktreeId, targetGroupId, undefined, {
     quickCommandLabel: command.label,
-    pendingStartup: { command: flattenTerminalQuickCommand(command).command }
+    pendingStartup: {
+      // The new tab always runs the command, so comment lines must stay out of it.
+      command: flattenCommand(
+        { ...command, appendEnter: true },
+        hostTarget.hostPlatform,
+        hostTarget.shellFamily
+      ).command
+    }
   })
 
   // Switch to terminal view like the + button; otherwise an editor keeps the new tab invisible.

@@ -1,5 +1,6 @@
 // Hook transitions align desktop/dashboard/mobile stats; OSC titles miss hook-only agents and can mistake spinner TUIs for execution.
 
+import type { StructuredHostStatus } from '../../shared/agent-hook-listener/listener-event'
 import { isAgentTimeAccruing } from '../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import type { AgentStatusPayload } from '../../shared/agent-status/contracts/agent-status-types'
 
@@ -7,6 +8,7 @@ export type AgentSessionStatusEvent = {
   paneKey: string
   worktreeId?: string
   connectionId: string | null
+  structuredHost?: StructuredHostStatus
   /** Identity-only refresh (resume metadata); carries no turn-state transition. */
   providerSessionOnly?: boolean
   /** Relay cache replay rather than a live hook. */
@@ -81,6 +83,11 @@ export class AgentSessionTransitionRecorder {
 
   onStatus(event: AgentSessionStatusEvent): void {
     if (event.providerSessionOnly) {
+      return
+    }
+    // A released chat can retain its last working row and journal clock after execution ends.
+    if (event.structuredHost === 'held' && event.payload.state === 'working') {
+      this.closeAndForget(event.paneKey, event.receivedAt)
       return
     }
     const previous = this.sessions.get(event.paneKey)

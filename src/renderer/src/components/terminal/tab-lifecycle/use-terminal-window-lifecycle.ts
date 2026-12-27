@@ -3,7 +3,10 @@ import { useAppStore } from '../../../store/index'
 import { isIntentionalAppRestartInProgress } from '@/app-shell/updates/updater-beforeunload'
 import { preventUnloadAndScheduleShutdownCheckpointReset } from '@/app-shell/shutdown/shutdown-checkpoint-guard'
 import { setWindowCloseRequestHandler } from '../../../app-shell/shutdown/window-close-request-coordinator'
-import { runAfterEditorFramesFlush } from '../../editor/save/flush/editor-pending-flush'
+import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
+import { filesWithUnsavedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
+import type { PendingWindowClose } from '../workspace-files/use-terminal-editor-close-foundation'
+import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '../../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import {
   collectBrowserWebviewIds,
   destroyWebviewsRemovedFromStore
@@ -16,8 +19,8 @@ export function useTerminalWindowLifecycle(
     | 'activeBrowserTabId'
     | 'activeTabType'
     | 'activeWorktreeBrowserTabIdsKey'
-    | 'proceedToNativeWindowClose'
-    | 'queueEditorCloseRequests'
+    | 'advanceEditorCloseQueue'
+    | 'endWindowClose'
     | 'renderedActiveWorktreeId'
     | 'setActiveBrowserTab'
     | 'setActiveTabType'
@@ -28,8 +31,8 @@ export function useTerminalWindowLifecycle(
     activeBrowserTabId,
     activeTabType,
     activeWorktreeBrowserTabIdsKey,
-    proceedToNativeWindowClose,
-    queueEditorCloseRequests,
+    advanceEditorCloseQueue,
+    endWindowClose,
     renderedActiveWorktreeId,
     setActiveBrowserTab,
     setActiveTabType,
@@ -40,14 +43,17 @@ export function useTerminalWindowLifecycle(
       if (isIntentionalAppRestartInProgress()) {
         return
       }
-      const dirtyFiles = useAppStore.getState().openFiles.filter((file) => file.isDirty)
-      if (dirtyFiles.length > 0) {
+      if (filesWithUnsavedEdits(useAppStore.getState()).length > 0) {
         preventUnloadAndScheduleShutdownCheckpointReset(event, window)
       }
     }
     window.addEventListener('beforeunload', handler)
-    return () => window.removeEventListener('beforeunload', handler)
-  }, [])
+    window.addEventListener(ORCA_RENDERER_UNLOAD_PREVENTED_EVENT, endWindowClose)
+    return () => {
+      window.removeEventListener('beforeunload', handler)
+      window.removeEventListener(ORCA_RENDERER_UNLOAD_PREVENTED_EVENT, endWindowClose)
+    }
+  }, [endWindowClose])
 
   useEffect(() => {
     setWindowCloseRequestHandler(({ isQuitting }) => {
@@ -60,31 +66,21 @@ export function useTerminalWindowLifecycle(
       }
       const state = useAppStore.getState()
       // Claimed before the flush so repeat requests are ignored; a cancel clears it and voids this one.
-      const pendingClose = { isQuitting }
+      const pendingClose: PendingWindowClose = { isQuitting, stateBefore: new Map() }
       windowCloseAfterDirtyRef.current = pendingClose
       // Why: a custom editor frame may still hold debounced edits the dirty check must see.
       runAfterEditorFramesFlush(
         state,
         state.openFiles.map((file) => file.id),
         () => {
-          if (windowCloseAfterDirtyRef.current !== pendingClose) {
-            return
+          if (windowCloseAfterDirtyRef.current === pendingClose) {
+            advanceEditorCloseQueue()
           }
-          const dirtyFiles = useAppStore.getState().openFiles.filter((file) => file.isDirty)
-          if (dirtyFiles.length > 0) {
-            queueEditorCloseRequests(
-              dirtyFiles.map((file) => file.id),
-              pendingClose
-            )
-            return
-          }
-          windowCloseAfterDirtyRef.current = null
-          proceedToNativeWindowClose(isQuitting)
         }
       )
     })
     return () => setWindowCloseRequestHandler(null)
-  }, [proceedToNativeWindowClose, queueEditorCloseRequests, windowCloseAfterDirtyRef])
+  }, [advanceEditorCloseQueue, windowCloseAfterDirtyRef])
 
   // Initialize lazily: eager useRef arguments walk every browser page/tab again on every render.
   const prevBrowserWebviewIdsRef = useRef<Set<string>>(undefined!)

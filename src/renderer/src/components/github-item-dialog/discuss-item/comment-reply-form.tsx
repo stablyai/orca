@@ -1,20 +1,22 @@
 import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import React, { useCallback, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { useMountedRef } from '@/hooks/useMountedRef'
 import { cn } from '@/lib/class-names'
 import { GitHubMarkdownComposer } from '@/components/github/GitHubMarkdownComposer'
+import { useUnsentGitHubText } from '@/components/github/use-unsent-github-text'
 import type { GitHubImageUploadAddress } from '@/components/github/github-image-upload'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function CommentReplyForm({
+  commentId,
   imageUploadAddress,
   className,
   placeholder,
   onCancel,
   onSubmit
 }: {
+  commentId: number
   imageUploadAddress?: GitHubImageUploadAddress
   className?: string
   placeholder: string
@@ -22,32 +24,23 @@ export function CommentReplyForm({
   onSubmit: (body: string) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
-  const [body, setBody] = useState('')
-  const [submitting, setSubmitting] = useState(false)
+  const {
+    body,
+    setBody,
+    sending: submitting,
+    send,
+    discard
+  } = useUnsentGitHubText(`reply:${commentId}`)
   const [uploading, setUploading] = useState(false)
-  const mountedRef = useMountedRef()
 
   const submit = useCallback(async () => {
     const bodyState = getCommentBodySubmitState(body)
     if (bodyState.status !== 'ready' || submitting || uploading) {
       return
     }
-    setSubmitting(true)
-    try {
-      // Raw draft: conversation replies keep leading indentation that opens a Markdown block.
-      const ok = await onSubmit(body)
-      if (!mountedRef.current) {
-        return
-      }
-      if (ok) {
-        setBody('')
-      }
-    } finally {
-      if (mountedRef.current) {
-        setSubmitting(false)
-      }
-    }
-  }, [body, mountedRef, onSubmit, submitting, uploading])
+    // Raw draft: conversation replies keep leading indentation that opens a Markdown block.
+    await send(() => onSubmit(body))
+  }, [body, onSubmit, send, submitting, uploading])
   const field = useCommentField(body)
 
   return (
@@ -68,7 +61,15 @@ export function CommentReplyForm({
         />
       </div>
       <div className="mt-2 flex justify-end gap-2">
-        <Button variant="ghost" size="sm" onClick={onCancel}>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={submitting}
+          onClick={() => {
+            discard()
+            onCancel()
+          }}
+        >
           {t('auto.components.GitHubItemDialog.675bc0d638', 'Cancel')}
         </Button>
         <Button

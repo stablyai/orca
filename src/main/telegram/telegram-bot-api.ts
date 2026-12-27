@@ -20,13 +20,8 @@ import {
 import { buildSetMyProfilePhotoForm } from './telegram-profile-photo-payload'
 
 export {
-  buildTelegramReplyParameters,
-  DEFAULT_TELEGRAM_API_BASE_URL,
-  TELEGRAM_API_BASE_URL_ENV,
   TELEGRAM_MAX_INBOUND_FILE_BYTES,
-  TELEGRAM_UPLOAD_TIMEOUT_MS,
-  resolveTelegramApiBaseUrl,
-  type TelegramReplyParameters
+  TELEGRAM_UPLOAD_TIMEOUT_MS
 } from './telegram-http-transport'
 
 export const TELEGRAM_MAX_OUTBOUND_PHOTO_BYTES = 10 * 1024 * 1024
@@ -146,6 +141,7 @@ export class TelegramBotApiClient {
     explicitReply?: boolean
     replyMarkup?: TelegramInlineKeyboardMarkup
     disableWebPagePreview?: boolean
+    disableNotification?: boolean
     signal?: AbortSignal
   }): Promise<TelegramMessage> {
     return this.transport.callJson(
@@ -155,6 +151,7 @@ export class TelegramBotApiClient {
         text: params.text,
         parse_mode: params.parseMode,
         message_thread_id: params.messageThreadId,
+        disable_notification: params.disableNotification,
         reply_parameters: buildTelegramReplyParameters(params),
         reply_markup: params.replyMarkup,
         link_preview_options: params.disableWebPagePreview ? { is_disabled: true } : undefined

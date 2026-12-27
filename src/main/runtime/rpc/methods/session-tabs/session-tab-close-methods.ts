@@ -1,5 +1,4 @@
 import { withSpan } from '../../../../observability/tracer'
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
@@ -19,6 +18,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
     name: 'session.tabs.close',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: CloseTab,
     handler: async (params, context) => {
       const tabTarget = await resolveSessionTabTarget(params, context, {
@@ -121,6 +121,10 @@ export const SESSION_TAB_CLOSE_METHODS = [
     name: 'session.tabs.closeLifecycle',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'hostList' }
+    },
     params: CloseLifecycleTab,
     handler: async (params, context) => {
       // The caller's own list, as every other session-tab write resolves it.
@@ -188,9 +192,10 @@ export const SESSION_TAB_CLOSE_METHODS = [
     name: 'session.tabs.reopenClosed',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: WorktreeTabSelector,
     handler: async (params, { runtime, pairedDeviceId, clientKind, callerScope }) =>
-      runtime.reopenClosedSessionTab(params.worktree, {
+      runtime.parts.tabEdits.reopenClosedSessionTab(params.worktree, {
         pairedDeviceId,
         clientKind,
         person: callerTabPerson(callerScope)

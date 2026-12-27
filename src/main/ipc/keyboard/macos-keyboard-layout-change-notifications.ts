@@ -32,10 +32,23 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
       }
     }
   }
+  // Input-source notifications are system-wide. Leave renderers invalidated until Orca needs the layout.
+  let pendingRefresh: number | null = null
+  const refreshOnFocus = (): void => {
+    if (pendingRefresh === null || disposed) {
+      return
+    }
+    const current = pendingRefresh
+    pendingRefresh = null
+    broadcast({ phase: 'refresh', generation: current })
+  }
   const refreshAfterCurrentRead = async (nextGeneration: number): Promise<void> => {
     await waitForMacKeyboardLayoutSnapshotIdle()
     if (!disposed && nextGeneration === generation) {
-      broadcast({ phase: 'refresh', generation: nextGeneration })
+      pendingRefresh = nextGeneration
+      if (BrowserWindow.getFocusedWindow()) {
+        refreshOnFocus()
+      }
     }
   }
 
@@ -46,6 +59,7 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
         if (disposed) {
           return
         }
+        pendingRefresh = null
         invalidateMacKeyboardLayoutSnapshot()
         const nextGeneration = ++generation
         broadcast({ phase: 'invalidated', generation: nextGeneration })
@@ -62,6 +76,7 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
       return
     }
     disposed = true
+    app.removeListener('browser-window-focus', refreshOnFocus)
     app.removeListener('will-quit', dispose)
     try {
       systemPreferences.unsubscribeNotification(subscriptionId)
@@ -70,8 +85,7 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
     }
     setMacKeyboardLayoutSnapshotCaching(null)
   }
+  app.on('browser-window-focus', refreshOnFocus)
   app.once('will-quit', dispose)
   return dispose
 }
-
-export const MAC_KEYBOARD_INPUT_SOURCE_CHANGED_NOTIFICATION = INPUT_SOURCE_CHANGED_NOTIFICATION

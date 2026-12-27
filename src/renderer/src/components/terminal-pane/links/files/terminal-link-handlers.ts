@@ -12,9 +12,11 @@ import {
   extractLogicalLineFileLinkReadings
 } from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
-import './terminal-file-open-routing'
 import { shouldOpenTerminalFileWithSystemDefault } from '../../host-files/terminal-file-path-mapping'
-import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
+import {
+  isHtmlFilePath,
+  localHtmlFileDestinations
+} from '@/lib/files/open/local-html-file-destinations'
 import {
   fileLinkTargetExists,
   mayCheckFileLinkTargetUnprompted,

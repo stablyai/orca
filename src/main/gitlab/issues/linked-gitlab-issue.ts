@@ -1,0 +1,84 @@
+import type { GitLabIssueInfo } from '../../../shared/gitlab/gitlab-types'
+import { foldComparableGitLabHost } from '../../../shared/git/remotes/git-remote-host-alias'
+import { parseGitLabIssueOrMRLink } from '../../../shared/new-workspace/gitlab-links'
+import type { WorkspaceAttachment } from '../../../shared/worktree/types'
+import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
+import { getProjectRefForRemote } from '../projects/gitlab-project-ref-resolution'
+import { resolveGitLabRemoteProjectPath } from '../projects/glab-remote-web-origin'
+import type { ProjectRef } from '../projects/project-ref-parser'
+import { getIssue } from './gitlab-issue-queries'
+
+type LinkedGitLabIssue = {
+  issue: GitLabIssueInfo | null
+  project?: string
+}
+
+function comparableHost(project: ProjectRef): string {
+  return foldComparableGitLabHost(project.host.replace(/:\d+$/, ''))
+}
+
+function isSameProject(a: ProjectRef | null, b: ProjectRef | null): boolean {
+  return (
+    a !== null &&
+    b !== null &&
+    comparableHost(a) === comparableHost(b) &&
+    a.path.toLowerCase() === b.path.toLowerCase()
+  )
+}
+
+/** `undefined` when the linked issue belongs to a project that is not a remote of this checkout. */
+export async function getLinkedGitLabIssue(
+  repoPath: string,
+  number: number,
+  linkedItems: readonly (WorkspaceAttachment | null | undefined)[],
+  connectionId?: string | null,
+  localGitOptions: LocalGitExecOptions = {}
+): Promise<LinkedGitLabIssue | undefined> {
+  const knownHosts = await getGlabKnownHosts(connectionId, localGitOptions)
+  const [upstream, origin] = await Promise.all(
+    ['upstream', 'origin'].map((remote) =>
+      getProjectRefForRemote(repoPath, remote, knownHosts, connectionId, localGitOptions)
+    )
+  )
+  const projectOf = (url: string | undefined): ProjectRef | null => {
+    const link = url ? parseGitLabIssueOrMRLink(url) : null
+    return url && link?.type === 'issue' && link.number === number
+      ? resolveGitLabRemoteProjectPath(link.slug, url, connectionId, localGitOptions)
+      : null
+  }
+  const read = (project?: ProjectRef): Promise<GitLabIssueInfo | null> =>
+    getIssue(repoPath, number, connectionId, localGitOptions, project)
+
+  const answers = [{ remote: upstream ?? origin, issue: await read() }]
+  // GitLab answers for a renamed project with its current name, so a remote may have the old one.
+  const answerFrom = (project: ProjectRef | null): (typeof answers)[number] | undefined =>
+    answers.find(
+      ({ remote, issue }) =>
+        isSameProject(remote, project) || isSameProject(projectOf(issue?.url), project)
+    )
+  const linked =
+    linkedItems
+      .map((item) => (item?.provider === 'gitlab' ? projectOf(item.url) : null))
+      .find((project) => project !== null) ?? null
+
+  let answer = linked ? answerFrom(linked) : answers[0]
+  if (linked && !answer && upstream && origin) {
+    answers.push({ remote: origin, issue: await read(origin) })
+    answer = answerFrom(linked)
+  }
+  // The link itself can also be older than its project's rename.
+  if (linked && !answer && origin && comparableHost(linked) === comparableHost(origin)) {
+    answer = answerFrom(projectOf((await read(linked))?.url))
+  }
+  if (!answer) {
+    return undefined
+  }
+  const { issue, remote } = answer
+  if (!remote || !origin || isSameProject(remote, origin)) {
+    return { issue }
+  }
+  // Merge requests open in origin's project, and a project path only works on the same GitLab.
+  return comparableHost(remote) === comparableHost(origin)
+    ? { issue, project: (projectOf(issue?.url) ?? remote).path }
+    : undefined
+}

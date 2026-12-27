@@ -53,7 +53,7 @@ export const NATIVE_CHAT_APPEARANCE_ROOT_CLASS = 'native-chat-appearance bg-chat
 export function nativeChatTranscriptOuterClass(inSheet = false): string {
   // The end keeps room for the worker chip floating over it (0 without one).
   return inSheet
-    ? 'overflow-x-clip px-4 py-3'
+    ? 'overflow-x-clip px-4 pt-4 pb-6'
     : 'native-chat-transcript-inset overflow-x-clip pt-10 pb-[calc(var(--spacing)*8+var(--native-chat-worker-chip-room,0px))]'
 }
 export const NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS =
@@ -313,7 +313,7 @@ export function nativeChatAppearanceStyle(
   }
   const bodyMix = matching ? 100 : nativeChatContrastMix(appearance.contrast, light)
   style['--chat-foreground-mix'] = `${bodyMix}%`
-  // The lift hover, in-progress and the user bubble brighten to; chat bold text stays body-colored.
+  // Hover, in-progress text, user bubbles and bold assistant text share this contrast boost.
   style['--chat-strong-mix'] = `${Math.min(100, bodyMix + 10)}%`
   return style
 }

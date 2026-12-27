@@ -5,7 +5,7 @@ import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
 
-/** The key a tap opening a commit's file notes for this review's first commit read (E9). */
+/** The key a tap opening a commit's file notes, so this review's first commit read may start a stopped WSL distro. */
 export const commitReviewOpenKey = (worktreeId: string, commitOid: string) =>
   userOpenKey('git-commit-review', worktreeId, commitOid)
 
@@ -48,7 +48,7 @@ export async function loadMobileDiffReviewCommitSnapshot(
   client: RpcClient,
   worktreeId: string,
   commitOid: string,
-  /** The screen's reload counter: a noted open or a reload may start a stopped WSL distro (E9). */
+  /** The screen's reload counter: a noted open or a reload may start a stopped WSL distro. */
   reloadNonce = 0
 ): Promise<ReviewScreenState> {
   const reply = await gitCommitCompareRead.request(client, {

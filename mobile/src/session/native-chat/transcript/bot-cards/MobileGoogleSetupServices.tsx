@@ -3,7 +3,7 @@ import {
   GOOGLE_SERVICE_CHOICES,
   type GoogleServiceChoice
 } from '../../../../../../src/shared/google/google-scopes'
-import { MobileGoogleProductIcon } from '../../../../bots/MobileGoogleProductIcon'
+import { MobileGoogleProductIcon } from '../../../../bots/connectors/MobileGoogleProductIcon'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatCardNote } from '../kit/MobileNativeChatCard'
 import { MobileNativeChatCardRow, MobileNativeChatCardRows } from '../kit/MobileNativeChatCardRow'

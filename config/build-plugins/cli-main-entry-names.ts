@@ -10,6 +10,8 @@ export const CLI_MAIN_ENTRY_NAMES = [
   'claude-accounts/runtime-auth/keychain',
   // The CLI checks a relocated runtime socket dir before it sends the auth token.
   'daemon/endpoint/publication/daemon-socket-endpoint-path',
+  // Plugin checks on a Bun server run on the Node server beside it.
+  'daemon/executable-host/linux/orcad-node-partner-daemon',
   'skills/bundled-skill-install/bundled-skill-local-host',
   'skills/bundled-skill-install/bundled-skill-installation',
   'filesystem/macos-tree-clone',

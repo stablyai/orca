@@ -44,6 +44,7 @@ function hostClientContext(
     disconnectHostClient: () => {},
     getState: () => 'connected',
     getKnownState: () => 'connected',
+    hasPendingAcquisition: () => false,
     getExistingClient: (hostId) => (hostId === HOST_ID ? client : null),
     getClientId: () => CLIENT_ID,
     getReconnectAttempt: () => 0,

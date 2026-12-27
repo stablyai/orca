@@ -213,7 +213,11 @@ export function resolveSegmentStep(
   }
   // When literal matching fails, align path resolution with the case-insensitive filter.
   const query = toComposedSearchQuery(segment)
-  const ciExact = baseEntries.find((e) => entryNameMatches(e.name, query, equalsOrNull))
+  // Why: Linux can hold both Unicode spellings of a name; prefer the typed one, but never let a file hide a folder.
+  const ciExact =
+    baseEntries.find((e) => e.isDirectory && e.name.toLowerCase() === query.lower) ??
+    baseEntries.find((e) => e.isDirectory && entryNameMatches(e.name, query, equalsOrNull)) ??
+    baseEntries.find((e) => entryNameMatches(e.name, query, equalsOrNull))
   if (ciExact) {
     if (ciExact.isDirectory) {
       return { type: 'descend', name: ciExact.name }

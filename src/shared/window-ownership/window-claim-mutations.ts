@@ -44,7 +44,7 @@ export type ClaimReconciliationRow = {
   readonly isArchived?: boolean
 }
 
-/** Whether a window left with `kept` closes: tab windows once empty (S4), multi-claim workspace/bot
+/** Whether a window left with `kept` closes: tab windows once empty, multi-claim workspace/bot
  * windows once no non-floating claim remains, project windows once their primary claim drops. */
 export function closesAfterDrop(
   claims: readonly WindowClaim[],
@@ -116,8 +116,8 @@ export function filterWindowClaims(
   return { windows: nextWindows, windowsToClose, affectedWindowKeys }
 }
 
-/** Group claims go only to tab windows of their workspace (S3); sidebar windows hold
- * any combination of bot and non-floating workspace claims plus at most the floating terminal (W11);
+/** Group claims go only to tab windows of their workspace; sidebar windows hold
+ * any combination of bot and non-floating workspace claims plus at most the floating terminal;
  * project windows hold one project. */
 export function admitsClaim(claims: readonly WindowClaim[], claim: WindowClaim): boolean {
   if (claims.length === 0) {
@@ -174,7 +174,7 @@ export function assignWindowClaim(
   if (!normalizedClaim || !admitsClaim(targetEntry?.claims ?? [], normalizedClaim)) {
     return { windows, windowsToClose: [], affectedWindowKeys: [] }
   }
-  // K1 / B7: a workspace claim on a bot's home cannot coexist with the bot claim.
+  // A workspace claim on a bot's home cannot coexist with the bot claim.
   if (
     normalizedClaim.kind === 'workspace' &&
     hasBotClaimOnWorkspace(windows, normalizedClaim.hostId, normalizedClaim.workspaceKey)

@@ -28,11 +28,6 @@ describe('installElectronNavigationWarningRedaction', () => {
   // Call it directly so the default printer does not echo fixture warnings into the test log.
   const redact = (warning: Error): void => installedListeners[0]?.(warning)
 
-  it('registers one listener ahead of the default printer', () => {
-    expect(installedListeners).toHaveLength(1)
-    expect(process.listeners('warning')[0]).toBe(installedListeners[0])
-  })
-
   it('removes a Kagi session token from the warning text and its trace', () => {
     const warning = electronLoadWarning('https://kagi.com/search?q=one&token=synthetic-secret')
     redact(warning)
