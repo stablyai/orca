@@ -257,6 +257,13 @@ export function MobileNativeChatAsk({
       onCollapse()
     })
 
+  const stepLabel = (at: number): string =>
+    prompt.questions[at]?.header || t('chat.ask.step', 'Step {{step}}', { step: at + 1 })
+  const filesNotice =
+    askFiles?.notice &&
+    (askFiles.notice.step === undefined
+      ? askFiles.notice.text
+      : `${stepLabel(askFiles.notice.step)}: ${askFiles.notice.text}`)
   const q = prompt.questions[index]!
   const otherAllowed = allowOther?.[index] !== false
   const otherSelected = (selections[index] ?? []).includes(OTHER)
@@ -313,7 +320,7 @@ export function MobileNativeChatAsk({
               }}
             >
               <Text style={[styles.tabText, i === index && styles.tabTextActive]} numberOfLines={1}>
-                {qq.header || t('chat.ask.step', 'Step {{step}}', { step: i + 1 })}
+                {stepLabel(i)}
               </Text>
               {isAnswered(i) ? (
                 <Check size={11} color={colors.statusGreen} strokeWidth={3} />
@@ -394,9 +401,9 @@ export function MobileNativeChatAsk({
           pending={cancelBusy}
           disabled={hold.sending}
         />
-        {(notice ?? askFiles?.notice ?? hidden.removal) ? (
+        {(notice ?? filesNotice ?? hidden.removal) ? (
           <Text style={styles.notice} accessibilityRole="alert">
-            {notice ?? askFiles?.notice ?? hiddenCharacterRemovalNotice(hidden.removal!, t)}
+            {notice ?? filesNotice ?? hiddenCharacterRemovalNotice(hidden.removal!, t)}
           </Text>
         ) : total > 1 ? (
           <Text style={styles.progress}>

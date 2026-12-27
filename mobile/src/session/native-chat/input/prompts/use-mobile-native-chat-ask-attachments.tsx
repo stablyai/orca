@@ -1,4 +1,4 @@
-import { useCallback, useState, useSyncExternalStore } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   botDraftImagesPicking,
@@ -76,9 +76,14 @@ export function useMobileNativeChatAskAttachments(
   questionCount: number
 ) {
   const key = draftKey(attachTo, question)
-  // Kept with its question, so a pick that ends late leaves nothing on the next one.
-  const [notice, setNotice] = useState<{ key: string; text: string } | null>(null)
-  const showNotice = (text: string): void => setNotice({ key, text })
+  const shownKey = useRef(key)
+  useLayoutEffect(() => {
+    shownKey.current = key
+  }, [key])
+  // Kept with its question; one that comes after the user moved on shows on every step, or the photo is lost unseen.
+  const [notice, setNotice] = useState<{ key: string; text: string; late: boolean } | null>(null)
+  const showNotice = (text: string): void =>
+    setNotice({ key, text, late: shownKey.current !== key })
   // Photos alone go in one comment; adding them past its limit says so.
   const max = attachTo?.photosOnly
     ? AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
@@ -144,6 +149,8 @@ export function useMobileNativeChatAskAttachments(
   if (!attachTo) {
     return null
   }
+  const stepKeys: string[] = JSON.parse(steps)
+  const noticeStep = notice ? stepKeys.indexOf(notice.key) : -1
   const uploading = photos.uploading || files.files.some((file) => !file.path) || filesPicking > 0
   const attachPhotos = (): void => {
     setNotice(null)
@@ -168,7 +175,13 @@ export function useMobileNativeChatAskAttachments(
     holdsSend: holds(held),
     holdsSendNow: () => holds(readSteps()),
     clear,
-    notice: notice?.key === key ? notice.text : null,
+    /** `step` is set when it is about a question other than the one on screen. */
+    notice:
+      notice?.key === key
+        ? { text: notice.text }
+        : notice?.late && noticeStep !== -1
+          ? { text: notice.text, step: noticeStep }
+          : null,
     button: (disabled: boolean) =>
       attachTo.client && (
         <MobileNativeChatAskAttachButton
