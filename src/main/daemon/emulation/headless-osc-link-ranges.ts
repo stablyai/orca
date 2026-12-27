@@ -52,34 +52,36 @@ function collectOscLinkRangesInRows(
   if (!service) {
     return []
   }
-  // Skip the per-cell walk only if neither xterm nor restored metadata holds links.
-  if (hasNoRegisteredOscLinks(service) && restoredLinks.length === 0) {
+  const hasLiveLinks = !hasNoRegisteredOscLinks(service)
+  if (!hasLiveLinks && restoredLinks.length === 0) {
     return []
   }
   const ranges: TerminalOscLinkRange[] = []
-  // Reuse a cell to avoid allocating for every scrollback position.
-  const scratchCell = buffer.getNullCell()
-  for (let row = startRow; row < endRow; row += 1) {
-    const line = buffer.getLine(row)
-    if (!line) {
-      continue
-    }
-    const lineLength = Math.min(terminal.cols, line.length)
-    let currentUrlId = 0
-    let currentStart = -1
-    for (let col = 0; col <= lineLength; col += 1) {
-      const urlId = col < lineLength ? getOscLinkIdAtCell(line, col, scratchCell) : 0
-      if (urlId === currentUrlId) {
+  if (hasLiveLinks) {
+    // Reuse a cell to avoid allocating for every scrollback position.
+    const scratchCell = buffer.getNullCell()
+    for (let row = startRow; row < endRow; row += 1) {
+      const line = buffer.getLine(row)
+      if (!line) {
         continue
       }
-      if (currentUrlId && currentStart >= 0) {
-        const uri = service.getLinkData(currentUrlId)?.uri
-        if (uri) {
-          ranges.push({ row: row - startRow, startCol: currentStart, endCol: col, uri })
+      const lineLength = Math.min(terminal.cols, line.length)
+      let currentUrlId = 0
+      let currentStart = -1
+      for (let col = 0; col <= lineLength; col += 1) {
+        const urlId = col < lineLength ? getOscLinkIdAtCell(line, col, scratchCell) : 0
+        if (urlId === currentUrlId) {
+          continue
         }
+        if (currentUrlId && currentStart >= 0) {
+          const uri = service.getLinkData(currentUrlId)?.uri
+          if (uri) {
+            ranges.push({ row: row - startRow, startCol: currentStart, endCol: col, uri })
+          }
+        }
+        currentUrlId = urlId
+        currentStart = urlId ? col : -1
       }
-      currentUrlId = urlId
-      currentStart = urlId ? col : -1
     }
   }
   for (const link of restoredLinks) {

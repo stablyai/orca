@@ -1,6 +1,6 @@
 // Use the prior terminal-host marker to admit automatic restores; the host owns persistence and clocks.
-import { z } from 'zod'
 import type { AutomaticWorkMode } from './spawn-admission-contract'
+import { isPlainRecord } from '../../../validation/plain-record'
 
 export type BootIdentity = {
   /** Wall-clock boot time, compared with a tolerance; null where it cannot identify a boot. */
@@ -47,19 +47,25 @@ export function decideStartupAutomaticWorkMode(
   return { kind: 'normal' }
 }
 
-const MarkerSchema = z.object({
-  schemaVersion: z.literal(1),
-  boot: z.object({ bootTimeMs: z.number().finite().nullable(), bootId: z.string().nullable() }),
-  state: z.enum(['running', 'clean-exit']),
-  mode: z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('normal') }),
-    z.object({
-      kind: z.literal('paused'),
-      reason: z.enum(['unclean_host_death', 'pressure', 'operator']),
-      since: z.number()
-    })
-  ])
-})
+function parseMode(value: unknown): AutomaticWorkMode | null {
+  if (!isPlainRecord(value)) {
+    return null
+  }
+  if (value.kind === 'normal') {
+    return { kind: 'normal' }
+  }
+  if (
+    value.kind === 'paused' &&
+    (value.reason === 'unclean_host_death' ||
+      value.reason === 'pressure' ||
+      value.reason === 'operator') &&
+    typeof value.since === 'number' &&
+    Number.isFinite(value.since)
+  ) {
+    return { kind: 'paused', reason: value.reason, since: value.since }
+  }
+  return null
+}
 
 /** Unreadable or foreign content reads as "no previous run", never as a pause. */
 export function parseAutomaticWorkRunMarker(text: string): AutomaticWorkRunMarker | null {
@@ -69,6 +75,27 @@ export function parseAutomaticWorkRunMarker(text: string): AutomaticWorkRunMarke
   } catch {
     return null
   }
-  const result = MarkerSchema.safeParse(parsed)
-  return result.success ? result.data : null
+  if (!isPlainRecord(parsed) || parsed.schemaVersion !== 1 || !isPlainRecord(parsed.boot)) {
+    return null
+  }
+  const { bootTimeMs, bootId } = parsed.boot
+  if (
+    (bootTimeMs !== null && (typeof bootTimeMs !== 'number' || !Number.isFinite(bootTimeMs))) ||
+    (bootId !== null && typeof bootId !== 'string')
+  ) {
+    return null
+  }
+  if (parsed.state !== 'running' && parsed.state !== 'clean-exit') {
+    return null
+  }
+  const mode = parseMode(parsed.mode)
+  if (!mode) {
+    return null
+  }
+  return {
+    schemaVersion: 1,
+    boot: { bootTimeMs, bootId },
+    state: parsed.state,
+    mode
+  }
 }

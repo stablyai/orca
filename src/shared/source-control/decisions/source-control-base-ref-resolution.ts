@@ -1,25 +1,40 @@
+import { gitRefTargetsBranchName } from '../../git/remotes/git-remote-branch-name'
 import type { GitUpstreamStatus } from '../../git/status/git-status-types'
+import type { HostedReviewInfo } from '../hosted-review/hosted-review-contracts'
+
+/** The branch's PR or MR, as far as choosing a base needs it. */
+export type SourceControlReviewBase = Pick<HostedReviewInfo, 'state' | 'baseRefName'>
+
+/** A saved base wins; a commit pinned from a review follows that review's base instead. */
+export function reviewSetsSourceControlBaseRef(input: {
+  worktreeBaseRef?: string | null
+  review?: SourceControlReviewBase | null
+}): boolean {
+  if (!input.review?.baseRefName?.trim()) {
+    return false
+  }
+  const worktreeBaseRef = input.worktreeBaseRef?.trim()
+  return worktreeBaseRef
+    ? isFullGitCommitOid(worktreeBaseRef)
+    : input.review.state === 'open' || input.review.state === 'draft'
+}
 
 export function resolveSourceControlBaseRef(input: {
   worktreeBaseRef?: string | null
-  reviewBaseRefName?: string | null
+  review?: SourceControlReviewBase | null
   repoBaseRef?: string | null
   defaultBaseRef?: string | null
 }): string | null {
   const worktreeBaseRef = input.worktreeBaseRef?.trim() || null
-  const hasReviewBaseRefName = Boolean(input.reviewBaseRefName?.trim())
-  const reviewBaseRef = resolveHostedReviewCompareBaseRef(input.reviewBaseRefName, [
-    input.repoBaseRef,
-    input.defaultBaseRef
-  ])
-  if (worktreeBaseRef && isFullGitCommitOid(worktreeBaseRef) && hasReviewBaseRefName) {
+  const reviewBaseRef = resolveReviewBaseRef(input)
+  if (reviewBaseRef || (worktreeBaseRef && reviewSetsSourceControlBaseRef(input))) {
     return reviewBaseRef
   }
   return worktreeBaseRef || input.repoBaseRef?.trim() || input.defaultBaseRef?.trim() || null
 }
 
 // Upstream comparison can differ from the PR/rebase target; fall back to effectiveBaseRef when unavailable.
-export function resolveSourceControlCompareBaseRef(input: {
+function resolveSourceControlCompareBaseRef(input: {
   enabled: boolean
   worktreeBaseRef?: string | null
   repoBaseRef?: string | null
@@ -34,6 +49,35 @@ export function resolveSourceControlCompareBaseRef(input: {
     return pinned
   }
   return input.upstreamName?.trim() || input.fallbackBaseRef?.trim() || null
+}
+
+/** Every base Source Control shows, and the compare base it would use without the review. */
+export function resolveSourceControlBaseRefs(input: {
+  worktreeBaseRef?: string | null
+  review?: SourceControlReviewBase | null
+  repoBaseRef?: string | null
+  defaultBaseRef?: string | null
+  compareAgainstUpstream: boolean
+  upstreamName?: string | null
+}): {
+  effectiveBaseRef: string | null
+  compareBaseRef: string | null
+  savedCompareBaseRef: string | null
+  reviewSetsBaseRef: boolean
+} {
+  const compareWith = (fallbackBaseRef: string | null): string | null =>
+    resolveSourceControlCompareBaseRef({
+      ...input,
+      enabled: input.compareAgainstUpstream,
+      fallbackBaseRef
+    })
+  const effectiveBaseRef = resolveSourceControlBaseRef(input)
+  return {
+    effectiveBaseRef,
+    compareBaseRef: compareWith(effectiveBaseRef),
+    savedCompareBaseRef: compareWith(resolveSourceControlBaseRef({ ...input, review: null })),
+    reviewSetsBaseRef: resolveReviewBaseRef(input) !== null
+  }
 }
 
 // Wait for upstream resolution before clearing a missing base to avoid flicker.
@@ -51,9 +95,10 @@ export function shouldClearBranchCompareForMissingBase(input: {
 export function resolveSourceControlPickerBaseRef(input: {
   pinnedBaseRef?: string | null
   effectiveBaseRef?: string | null
+  reviewSetsBaseRef: boolean
 }): string | undefined {
   const pinnedBaseRef = input.pinnedBaseRef?.trim()
-  if (!pinnedBaseRef) {
+  if (!pinnedBaseRef && !input.reviewSetsBaseRef) {
     return undefined
   }
   return input.effectiveBaseRef?.trim() || pinnedBaseRef
@@ -61,6 +106,17 @@ export function resolveSourceControlPickerBaseRef(input: {
 
 function isFullGitCommitOid(value: string): boolean {
   return /^[0-9a-f]{40}$/i.test(value)
+}
+
+function resolveReviewBaseRef(
+  input: Parameters<typeof resolveSourceControlBaseRef>[0]
+): string | null {
+  return reviewSetsSourceControlBaseRef(input)
+    ? resolveHostedReviewCompareBaseRef(input.review?.baseRefName, [
+        input.repoBaseRef,
+        input.defaultBaseRef
+      ])
+    : null
 }
 
 function resolveHostedReviewCompareBaseRef(
@@ -71,14 +127,9 @@ function resolveHostedReviewCompareBaseRef(
   if (!branch) {
     return null
   }
-  for (const candidate of candidates) {
-    const trimmed = candidate?.trim()
-    if (!trimmed) {
-      continue
-    }
-    if (getCompareBaseCandidateBranchName(trimmed) === branch) {
-      return trimmed
-    }
+  const named = candidates.find((candidate) => gitRefTargetsBranchName(candidate, branch))
+  if (named) {
+    return named.trim()
   }
   for (const candidate of candidates) {
     const rewritten = rewriteCompareBaseBranchFromCandidate(candidate, branch)
@@ -87,21 +138,6 @@ function resolveHostedReviewCompareBaseRef(
     }
   }
   return null
-}
-
-function getCompareBaseCandidateBranchName(candidate: string): string {
-  const remoteRefPrefix = 'refs/remotes/'
-  if (candidate.startsWith(remoteRefPrefix)) {
-    const remoteAndBranch = candidate.slice(remoteRefPrefix.length)
-    const slashIndex = remoteAndBranch.indexOf('/')
-    return slashIndex > 0 ? remoteAndBranch.slice(slashIndex + 1) : remoteAndBranch
-  }
-  const headsRefPrefix = 'refs/heads/'
-  if (candidate.startsWith(headsRefPrefix)) {
-    return candidate.slice(headsRefPrefix.length)
-  }
-  const slashIndex = candidate.indexOf('/')
-  return slashIndex > 0 ? candidate.slice(slashIndex + 1) : candidate
 }
 
 function rewriteCompareBaseBranchFromCandidate(

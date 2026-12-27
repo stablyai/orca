@@ -6,7 +6,7 @@ import {
   createAgentStatusExtensionHarness,
   type AgentStatusExtensionHarness
 } from './agent-status-extension-test-harness'
-import { complete, idle, posts, startAsync } from './agent-status-subagent-event-fixtures'
+import { complete, idle, posts } from './agent-status-subagent-event-fixtures'
 
 const reply = { messages: [{ role: 'assistant', stopReason: 'stop' }] }
 
@@ -35,7 +35,7 @@ function trackStatuses(h: AgentStatusExtensionHarness): () => Status[] {
 async function promptStartingWorker(h: AgentStatusExtensionHarness, id: string): Promise<void> {
   await h.callHook('before_agent_start', { messageType: 'user', prompt: 'start a worker' }, idle)
   await h.callHook('agent_start', {}, idle)
-  startAsync(h, id, 'worker')
+  h.emitPiEvent('subagent:async-started', { id, mode: 'single', agent: 'worker' })
   await h.callHook('agent_end', reply, idle)
   await h.callHook('agent_settled', undefined, idle)
   await vi.advanceTimersByTimeAsync(1_000)

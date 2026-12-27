@@ -1,4 +1,5 @@
 import { stripCredentialsFromMessage } from '../../git/remotes/git-remote-error'
+import { isGitAccessFailure } from '../../git/remotes/git-access-failure'
 import { parseGitRepositoryIdentity } from '../catalog/plugin-marketplace'
 
 export const GIT_AUTH_FAILED_CODE = 'git_auth_failed'
@@ -13,23 +14,6 @@ export type PluginGitAccessFailure = {
   detail: string
   nextSteps: string[]
 }
-
-// Why "not found" counts: GitHub and GitLab answer a private repository without access as missing.
-const ACCESS_PATTERNS = [
-  /could not read (Username|Password)/i,
-  /terminal prompts disabled/i,
-  /Authentication failed/i,
-  /HTTP Basic: Access denied/i,
-  /Invalid username or password/i,
-  /unable to get password/i,
-  /The requested URL returned error: 40[134]/i,
-  /Permission denied \(publickey/i,
-  /Host key verification failed/i,
-  /Could not read from remote repository/i,
-  /Repository not found/i,
-  /repository '[^']*' not found/i,
-  /The project you were looking for could not be found/i
-]
 
 export function pluginGitTransport(url: string): 'https' | 'ssh' {
   return url.startsWith('https://') ? 'https' : 'ssh'
@@ -55,7 +39,7 @@ export function classifyPluginGitAccessFailure(input: {
   executionHost: string
 }): PluginGitAccessFailure | null {
   const detail = stripCredentialsFromMessage(input.error).trim()
-  if (!ACCESS_PATTERNS.some((pattern) => pattern.test(detail))) {
+  if (!isGitAccessFailure(detail)) {
     return null
   }
   const transport = pluginGitTransport(input.url)

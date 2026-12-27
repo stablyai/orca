@@ -1,23 +1,13 @@
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { LinearCollectionResult } from '../../../../../shared/linear/workspace-types'
-import type {
-  LinearFetchOptions,
-  LinearSlice,
-  LinearSliceGet,
-  LinearSliceSet
-} from './linear-slice-contract'
+import type { LinearFetchOptions, LinearSlice } from './linear-slice-contract'
 import { clampLinearIssueListLimit } from '../../../../../shared/linear/issue-read-limits'
 import {
   credentialDecryptionMessage,
   isIntegrationCredentialDecryptionError
 } from '../../../../../shared/secure-storage/integration-credential-errors'
 import { linearListIssues, linearSearchIssues } from '@/runtime/linear/runtime-linear-client'
-import {
-  evictStaleEntries,
-  getSelectedWorkspaceId,
-  linearListCacheKey,
-  linearSearchCacheKey
-} from './linear-cache'
+import { getSelectedWorkspaceId, linearListCacheKey, linearSearchCacheKey } from './linear-cache'
 import { inflightListRequests, inflightSearchRequests } from './linear-slice-request-state'
 import {
   getLinearReadScope,
@@ -25,6 +15,8 @@ import {
   scopedLinearCacheKey
 } from './linear-slice-scope'
 import { openStoreLinearIssueRead } from './linear-issue-read-actions'
+import type { AppStoreGet, AppStoreSet } from '../../types'
+import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 function throwReadError(error: unknown): never {
   console.warn('[linear] issue read failed:', error)
@@ -58,8 +50,8 @@ export function retainFailedWorkspaceIssues(
 }
 
 export function createLinearIssueListActions(
-  set: LinearSliceSet,
-  get: LinearSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<LinearSlice, 'searchLinearIssues' | 'listLinearIssues'> {
   return {
     searchLinearIssues: (query, limit = 20, options?: LinearFetchOptions) => {

@@ -1,7 +1,7 @@
 import type { DashboardCardSubagent } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { nonEmpty } from './dashboard-card-labels'
-import type { DashboardAgentRow } from '../rows/dashboard-agent-row'
-import { dashboardCardDotState } from '../rows/dashboard-row-bucket'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import { dashboardCardDotState } from '@/store/slices/agent-status/projection/dashboard-row-bucket'
 
 /** Nest terminal-less subagents on the card of their spawning parent pane. */
 export function groupSubagentsByParentPaneKey(
@@ -22,7 +22,8 @@ export function groupSubagentsByParentPaneKey(
         nonEmpty(row.entry.orchestration?.displayName) ??
         nonEmpty(row.entry.prompt) ??
         row.agentType,
-      dotState: dashboardCardDotState(row.state)
+      dotState: dashboardCardDotState(row.state),
+      ...(row.childRow?.displayState === 'failed' ? { failed: true as const } : {})
     }
     const existing = byParentPaneKey.get(parentPaneKey)
     if (existing) {

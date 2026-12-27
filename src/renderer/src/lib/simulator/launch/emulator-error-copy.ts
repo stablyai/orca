@@ -16,9 +16,16 @@ const COPY: Record<EmulatorFailureCode, (params: (name: string) => Param) => str
   workspaceChanged: () => translate('emulator.errors.workspaceChanged', EN.workspaceChanged),
   noIosSimulators: () => translate('emulator.errors.noIosSimulators', EN.noIosSimulators),
   simctlUnavailable: () => translate('emulator.errors.simctlUnavailable', EN.simctlUnavailable),
+  simulatorNotResponding: (param) => {
+    const command = param('command')
+    return command === null
+      ? null
+      : translate('emulator.errors.simulatorNotResponding', EN.simulatorNotResponding, { command })
+  },
   simulatorToolsUnavailable: () =>
     translate('emulator.errors.simulatorToolsUnavailable', EN.simulatorToolsUnavailable),
   requiresMacosXcode: () => translate('emulator.errors.requiresMacosXcode', EN.requiresMacosXcode),
+  requiresMacos14: () => translate('emulator.errors.requiresMacos14', EN.requiresMacos14),
   simulatorNotFound: (param) => {
     const udid = param('udid')
     return udid === null
@@ -33,6 +40,8 @@ const COPY: Record<EmulatorFailureCode, (params: (name: string) => Param) => str
     translate('emulator.errors.serveSimEndpointUnreachable', EN.serveSimEndpointUnreachable),
   deviceHubInputBlocked: () =>
     translate('emulator.errors.deviceHubInputBlocked', EN.deviceHubInputBlocked),
+  simulatorChanged: () => translate('emulator.errors.simulatorChanged', EN.simulatorChanged),
+  noAppForUrl: () => translate('emulator.errors.noAppForUrl', EN.noAppForUrl),
   androidSdkMissing: () => translate('emulator.errors.androidSdkMissing', EN.androidSdkMissing),
   adbUnavailable: () => translate('emulator.errors.adbUnavailable', EN.adbUnavailable),
   noAndroidDevices: () => translate('emulator.errors.noAndroidDevices', EN.noAndroidDevices),
@@ -73,7 +82,24 @@ const COPY: Record<EmulatorFailureCode, (params: (name: string) => Param) => str
       : translate('emulator.errors.scrcpyDownloadFailed', EN.scrcpyDownloadFailed, { detail })
   },
   scrcpyServerInvalid: () =>
-    translate('emulator.errors.scrcpyServerInvalid', EN.scrcpyServerInvalid)
+    translate('emulator.errors.scrcpyServerInvalid', EN.scrcpyServerInvalid),
+  foldersUnsupported: () => translate('emulator.errors.foldersUnsupported', EN.foldersUnsupported),
+  uninstallableFile: (param) => {
+    const extension = param('extension')
+    return extension === null
+      ? null
+      : translate('emulator.errors.uninstallableFile', EN.uninstallableFile, { extension })
+  },
+  androidAppOnIos: () => translate('emulator.errors.androidAppOnIos', EN.androidAppOnIos),
+  iosAppOnAndroid: () => translate('emulator.errors.iosAppOnAndroid', EN.iosAppOnAndroid),
+  droppedFileMissing: () => translate('emulator.errors.droppedFileMissing', EN.droppedFileMissing),
+  noFilesStorage: () => translate('emulator.errors.noFilesStorage', EN.noFilesStorage),
+  mediaScanFailed: (param) => {
+    const name = param('name')
+    return name === null
+      ? null
+      : translate('emulator.errors.mediaScanFailed', EN.mediaScanFailed, { name })
+  }
 }
 
 function isEmulatorFailureCode(code: unknown): code is EmulatorFailureCode {

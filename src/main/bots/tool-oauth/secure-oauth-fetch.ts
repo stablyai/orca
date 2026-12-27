@@ -1,16 +1,20 @@
 // The only way Orca's sign-in code reaches an authorization server. Metadata names the endpoints the
 // code, verifier and refresh token are posted to, so every hop is checked here, not just the first.
+import { isIP } from 'node:net'
 import { getMainHttpClient } from '../../network/http-client'
+import { NULL_BODY_STATUSES } from '../../network/readable-web-body'
 import {
   FetchResponseBodyTooLargeError,
   readFetchResponseBytesWithinLimit
 } from '../../../shared/network/fetch-response-body'
+import { resolveEnvProxyForUrl } from '../../../shared/network/websocket/env-proxy-websocket-agent'
+import { isPublicIpAddress } from '../../network/public-ip-address'
 import {
-  hostAddresses,
-  isPublicAddress,
-  systemAddressLookup,
-  type AddressLookup
-} from './oauth-endpoint-address'
+  coalescedProxySessionReadiness,
+  coalescedResolveProxy
+} from '../../network/system-proxy-lookup-cache'
+import { parseSystemProxyRule } from '../../network/system-proxy-pac-rules'
+import { hostAddresses, systemAddressLookup, type AddressLookup } from './oauth-endpoint-address'
 
 export type OAuthFetch = (url: string | URL, init?: RequestInit) => Promise<Response>
 
@@ -36,7 +40,6 @@ const BODY_LIMIT = 1024 * 1024
 const REQUEST_DEADLINE_MS = 20_000
 const MAX_REDIRECTS = 5
 const REDIRECTS = new Set([301, 302, 303, 307, 308])
-const NO_BODY = new Set([101, 204, 205, 304])
 
 const isLoopbackHost = (hostname: string): boolean =>
   hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]'
@@ -55,19 +58,66 @@ export type SecureOAuthFetchOptions = {
   deadlineMs?: number
 }
 
+const isKnownPrivateHost = (url: URL): boolean => {
+  const host = url.hostname.replace(/^\[(.*)\]$/, '$1')
+  // Loopback names stay private when a proxy resolves them to its own loopback.
+  if (/^(.+\.)?localhost\.?$/i.test(host)) {
+    return true
+  }
+  return isIP(host) !== 0 && !isPublicIpAddress(host)
+}
+
+async function isProxiedByClient(url: URL): Promise<boolean> {
+  try {
+    const proxySession = getMainHttpClient().proxySession()
+    if (!proxySession) {
+      return resolveEnvProxyForUrl(url) !== null
+    }
+    const readiness = coalescedProxySessionReadiness(proxySession)
+    if (readiness !== true && !(await readiness)) {
+      return false
+    }
+    const parsed = parseSystemProxyRule(await coalescedResolveProxy(proxySession, url.href))
+    return (
+      !parsed.directFirst &&
+      !parsed.hasDirectFallback &&
+      (parsed.proxies.length > 0 || parsed.hasUnsupportedProxy)
+    )
+  } catch {
+    return false
+  }
+}
+
 export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
   const resolve = options.lookup ?? systemAddressLookup
   const send = options.fetch ?? ((url, init) => getMainHttpClient().fetch(String(url), init))
+  const isProxied = async (url: URL): Promise<boolean> =>
+    !options.fetch && (await isProxiedByClient(url))
   let resourcePublic: Promise<boolean> | null = null
   const checkAddress = async (url: URL): Promise<void> => {
-    resourcePublic ??= hostAddresses(new URL(options.resource), resolve).then(
-      (addresses) => addresses.length > 0 && addresses.every(isPublicAddress),
-      () => {
-        throw new OAuthFetchRefused('lookup-failed', new URL(options.resource).origin)
+    resourcePublic ??= (async () => {
+      const resource = new URL(options.resource)
+      // Proxied hostnames skip local DNS; treat them as public unless the resource is a known private host.
+      if (await isProxied(resource)) {
+        return !isKnownPrivateHost(resource)
       }
-    )
+      return hostAddresses(resource, resolve).then(
+        // Why: any public record makes the app public; otherwise one private record added beside it
+        // would switch off every endpoint check below.
+        (addresses) => addresses.some(isPublicIpAddress),
+        () => {
+          throw new OAuthFetchRefused('lookup-failed', resource.origin)
+        }
+      )
+    })()
     // An app the user runs on a private address commonly signs in on that network too.
     if (!(await resourcePublic)) {
+      return
+    }
+    if (await isProxied(url)) {
+      if (isKnownPrivateHost(url)) {
+        throw new OAuthFetchRefused('private-endpoint', url.origin)
+      }
       return
     }
     let addresses: readonly string[]
@@ -76,7 +126,7 @@ export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
     } catch {
       throw new OAuthFetchRefused('lookup-failed', url.origin)
     }
-    if (addresses.length === 0 || !addresses.every(isPublicAddress)) {
+    if (addresses.length === 0 || !addresses.every(isPublicIpAddress)) {
       throw new OAuthFetchRefused('private-endpoint', url.origin)
     }
   }
@@ -176,7 +226,7 @@ async function bounded(response: Response, origin: string, deadline: AbortSignal
   // The body below is the decoded one, so its encoding and length no longer describe it.
   headers.delete('content-encoding')
   headers.delete('content-length')
-  return new Response(NO_BODY.has(response.status) ? null : new Uint8Array(body), {
+  return new Response(NULL_BODY_STATUSES.has(response.status) ? null : new Uint8Array(body), {
     status: response.status,
     statusText: response.statusText,
     headers

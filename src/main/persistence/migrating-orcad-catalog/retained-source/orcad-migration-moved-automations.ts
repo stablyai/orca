@@ -1,11 +1,12 @@
 /** Moves carry automations disabled, which every server version accepts; re-enable those that ran here once the move commits. */
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { Automation } from '../../../../shared/automations/automation-definition'
 import { isRetainedOrcadMigrationSourceCutover } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
 import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
 import {
   ORCAD_MIGRATION_DESTINATION_UNSUPPORTED,
-  sendSupportedMigrationRequest,
+  migrationRequestsToAnsweringServer,
   type CatalogRequestOptions
 } from '../../../managed-server/migration/catalog/orcad-migration-request'
 import {
@@ -17,14 +18,14 @@ import {
 /** Resolves false when the server answers that it can't; throws when it can't be reached. */
 export type EnableServerAutomation = (automation: Automation) => Promise<boolean>
 
-const enablesInFlight = new Map<string, Promise<number>>()
+const enablesInFlight = new Map<string, Promise<string[]>>()
 
-/** Returns how many moved automations the server refused to re-enable; unreachable ones retry next connect. */
+/** Returns the moved automations the server refused to re-enable; unreachable ones retry next connect. */
 export function enableMovedOrcadAutomations(
   userDataPath: string,
   migrationId: string,
   enable: EnableServerAutomation
-): Promise<number> {
+): Promise<string[]> {
   const pending = enablesInFlight.get(migrationId)
   if (pending) {
     return pending
@@ -41,10 +42,12 @@ export async function enableMovedOrcadAutomationsForTarget(
   userDataPath: string,
   sshTargetId: string,
   enable: EnableServerAutomation
-): Promise<number> {
-  let leftDisabled = 0
+): Promise<string[]> {
+  const leftDisabled: string[] = []
   for (const cutover of listOrcadMigrationCutoverChainForTarget(userDataPath, sshTargetId)) {
-    leftDisabled += await enableMovedOrcadAutomations(userDataPath, cutover.migrationId, enable)
+    leftDisabled.push(
+      ...(await enableMovedOrcadAutomations(userDataPath, cutover.migrationId, enable))
+    )
   }
   return leftDisabled
 }
@@ -53,19 +56,19 @@ async function enableOnce(
   userDataPath: string,
   migrationId: string,
   enable: EnableServerAutomation
-): Promise<number> {
+): Promise<string[]> {
   const cutover = listOrcadMigrationSourceCutovers(userDataPath).find(
     (entry) => entry.migrationId === migrationId
   )
   const ids = cutover?.automationsToEnableOnServer
   if (!cutover || !isRetainedOrcadMigrationSourceCutover(cutover) || !ids?.length) {
-    return 0
+    return []
   }
   const moved = new Map(
     cutover.manifest.payload.dormantState?.automations?.map((entry) => [entry.id, entry])
   )
   const unreachable: string[] = []
-  let leftDisabled = 0
+  const leftDisabled: string[] = []
   for (const id of ids) {
     const automation = moved.get(id)
     if (!automation) {
@@ -73,7 +76,7 @@ async function enableOnce(
     }
     try {
       if (!(await enable(automation))) {
-        leftDisabled += 1
+        leftDisabled.push(id)
       }
     } catch (error) {
       console.warn('[ssh] Could not re-enable a moved automation on its server:', error)
@@ -93,7 +96,9 @@ async function enableOnce(
 }
 
 // The server stores the moved row as sent; any later edit, ours included, changes updatedAt.
-const ServerAutomationSchema = z.object({ automation: z.object({ updatedAt: z.number() }) })
+const ServerAutomationSchema = lazyZodSchema(() =>
+  z.object({ automation: z.object({ updatedAt: z.number() }) })
+)
 
 /** Uses automation.show/update, which servers had before migrations; re-sending dtstart skips occurrences missed during the move. */
 export async function enableRemoteOrcadAutomation(
@@ -105,13 +110,9 @@ export async function enableRemoteOrcadAutomation(
   if (!pairing) {
     throw new Error('orcad_migration_pairing_code_invalid')
   }
+  const request = migrationRequestsToAnsweringServer(pairing, options)
   try {
-    const shown = await sendSupportedMigrationRequest(
-      pairing,
-      'automation.show',
-      { id: automation.id },
-      options
-    )
+    const shown = await request('automation.show', { id: automation.id })
     if (!shown.ok) {
       return false
     }
@@ -123,12 +124,10 @@ export async function enableRemoteOrcadAutomation(
     if (server.data.automation.updatedAt !== automation.updatedAt) {
       return true
     }
-    const updated = await sendSupportedMigrationRequest(
-      pairing,
-      'automation.update',
-      { id: automation.id, updates: { enabled: true, dtstart: automation.dtstart } },
-      options
-    )
+    const updated = await request('automation.update', {
+      id: automation.id,
+      updates: { enabled: true, dtstart: automation.dtstart }
+    })
     return updated.ok
   } catch (error) {
     if (error instanceof Error && error.message === ORCAD_MIGRATION_DESTINATION_UNSUPPORTED) {

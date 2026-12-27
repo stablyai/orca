@@ -1,5 +1,6 @@
 // Which crews a mutation can change: the Dispatches it wrote, and the parties of what it created.
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { OrchestrationDb } from '../db/orchestration-db'
 
 export const dispatchOf = (value: unknown): string | undefined =>
@@ -13,14 +14,15 @@ export const dispatchOf = (value: unknown): string | undefined =>
       : undefined
 
 /** Progress writes change one shown row's stage or liveness, never who a crew shows: patched, not rebuilt. */
-export const progressMutations: ReadonlySet<keyof OrchestrationDb> = new Set([
+const PROGRESS_MUTATIONS = [
   'recordWorkerStage',
+  'recordWorkerProgress',
   'markWorkerDispatchReady',
   'recordAttemptObservation'
-])
+] as const
 
 /** Lifecycle writes about one existing Dispatch (or one remote attachment, keyed by it). */
-export const dispatchMutations: ReadonlySet<keyof OrchestrationDb> = new Set([
+const DISPATCH_MUTATIONS = [
   'reconcileFederatedWorkerStart',
   'reconcileMissingWorkerTerminal',
   'failWorkerStart',
@@ -39,13 +41,14 @@ export const dispatchMutations: ReadonlySet<keyof OrchestrationDb> = new Set([
   'settleRemoteAttachmentStop',
   'markRemoteAttachmentStopUnknown',
   'requestRemoteAttachmentTerminalRelease',
+  'settleDeadRemoteAttachmentTerminalRelease',
   'settleRemoteAttachmentInRelayTransaction'
-])
+] as const
 
 /** Task and Dispatch writes whose every crew-visible effect the worker status notice names: the
  *  Dispatches they wrote, and the parties of the ones they created. Anything they write that no
  *  notice names (a Task with no Dispatch) is a row no crew shows. */
-export const noticedMutations: ReadonlySet<keyof OrchestrationDb> = new Set([
+const NOTICED_MUTATIONS = [
   'createDispatchContext',
   'createStartingWorkerDispatch',
   'prepareStartingWorkerAuthority',
@@ -59,7 +62,48 @@ export const noticedMutations: ReadonlySet<keyof OrchestrationDb> = new Set([
   'createWorkerTerminalResourceStatement',
   'transferWorkerTerminalResourceStatement',
   'rekeyWorkerTerminalResourcePaneKey'
-])
+] as const
+
+/** Mail and question writes: they change what a crew's rows say, not who it shows. */
+const TRAFFIC_MUTATIONS = [
+  'routeDirectMessagePage',
+  'routeUnreadDispatchMailboxToRunMailbox',
+  'routeForeignDirectMessagesToOwnedMailboxes',
+  'registerFederatedQuestion',
+  'answerRemoteQuestion',
+  'convertLifecycleMessageToRejection',
+  'createQuestion',
+  'answerQuestion',
+  'closeQuestionsForDispatch',
+  'createGate',
+  'resolveGate',
+  'timeoutGate'
+] as const
+
+/** Writes that name no one: every crew re-reads who it shows. */
+type TopologyMutation =
+  | 'createRemoteDispatchAttachment'
+  | 'prepareRemoteAttachmentAuthority'
+  | 'retainWorkerLaunchObservation'
+  | 'createRun'
+  | 'settleDeadWorkerTerminalReleases'
+  | 'resetAll'
+  | 'resetTasks'
+  | 'resetMessages'
+
+export type CrewMutation =
+  | (
+      | typeof PROGRESS_MUTATIONS
+      | typeof DISPATCH_MUTATIONS
+      | typeof NOTICED_MUTATIONS
+      | typeof TRAFFIC_MUTATIONS
+    )[number]
+  | TopologyMutation
+
+export const progressMutations: ReadonlySet<CrewMutation> = new Set(PROGRESS_MUTATIONS)
+export const dispatchMutations: ReadonlySet<CrewMutation> = new Set(DISPATCH_MUTATIONS)
+export const noticedMutations: ReadonlySet<CrewMutation> = new Set(NOTICED_MUTATIONS)
+export const trafficMutations: ReadonlySet<CrewMutation> = new Set(TRAFFIC_MUTATIONS)
 
 type DispatchWrites = { dispatchIds: Set<string>; created: Set<string> }
 
@@ -93,16 +137,18 @@ export function collectDispatchWrites<T>(
   }
 }
 
-const party = z.string().nullish()
-const CreatedDispatchParties = z.object({
-  run_id: z.string(),
-  creator_orca_session_id: party,
-  creator_handle: party,
-  creator_pane_key: party,
-  assignee_orca_session_id: party,
-  assignee_handle: party,
-  assignee_pane_key: party
-})
+const party = lazyZodSchema(() => z.string().nullish())
+const CreatedDispatchParties = lazyZodSchema(() =>
+  z.object({
+    run_id: z.string(),
+    creator_orca_session_id: party,
+    creator_handle: party,
+    creator_pane_key: party,
+    assignee_orca_session_id: party,
+    assignee_handle: party,
+    assignee_pane_key: party
+  })
+)
 
 /** New Dispatches' Runs (as `run:<id>`) and their creators and assignees: one keyed read per create,
  *  so a crew that shows none of them skips the rebuild. */
@@ -127,11 +173,13 @@ export function createdDispatchParties(db: OrchestrationDb, ids: Set<string>): S
   return parties
 }
 
-const RunCoordinator = z.object({
-  coordinatorHandle: party,
-  coordinatorPaneKey: party,
-  coordinatorOrcaSessionId: party
-})
+const RunCoordinator = lazyZodSchema(() =>
+  z.object({
+    coordinatorHandle: party,
+    coordinatorPaneKey: party,
+    coordinatorOrcaSessionId: party
+  })
+)
 
 /** A new Run names only its coordinator; the crew showing that party reads it. */
 export function runCoordinatorParties(params: unknown): Set<string> | null {

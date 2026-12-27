@@ -31,6 +31,7 @@ export type BrowserHostPageInitializationInput = {
   workspaceId: string
   expected: RuntimeBrowserClientPlacement
   url: string
+  deferred?: boolean
   pageHostGeneration?: number
   previous?: BrowserClientHostedPageInventory
   creationTimeoutMs?: number

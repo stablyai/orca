@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo } from 'react'
 import { LocateFixed } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { ProjectChip } from '@/components/repo/project-chip'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
@@ -31,14 +32,14 @@ export function ActivityThreadHoverCardSummary({
   canJumpToWorkspace
 }: {
   thread: AgentPaneThread
-  settings: GlobalSettings | null | undefined
+  settings: Pick<GlobalSettings, 'hostSettingOverrides'> | null | undefined
   onJumpToWorkspace?: (event: React.MouseEvent) => void
   canJumpToWorkspace?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { worktree, repo } = thread
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const executionHostId = getWorktreeExecutionHostId(worktree, repo ?? undefined)
   const parsedHost = parseExecutionHostId(executionHostId)
   const hostLabelOverrides = useMemo(() => getHostDisplayLabelOverrides(settings), [settings])

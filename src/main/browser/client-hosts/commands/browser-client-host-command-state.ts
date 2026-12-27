@@ -25,6 +25,7 @@ export type CommandHandler = (
 
 export type CommandRecord = {
   event: BrowserClientHostCommandEvent
+  retainedUrlDigest?: string
   status: 'queued' | 'running' | 'cancelling' | 'settled'
   promise: Promise<BrowserClientHostCommandResult>
   resolve: (result: BrowserClientHostCommandResult) => void
@@ -194,6 +195,25 @@ export function removeActiveCommandRecord(page: PageState, record: CommandRecord
   }
   page.queue.splice(index, 1)
   return true
+}
+
+export function findOldestRetiredPageBefore(
+  pages: ReadonlyMap<string, PageState>,
+  incomingGeneration: number
+): PageState | undefined {
+  let oldest: PageState | undefined
+  for (const page of pages.values()) {
+    if (
+      page.retired &&
+      !page.retiring &&
+      page.queue.length === 0 &&
+      page.generation < incomingGeneration &&
+      (!oldest || page.generation < oldest.generation)
+    ) {
+      oldest = page
+    }
+  }
+  return oldest
 }
 
 function positiveCommandLimit(value: number | undefined, fallback: number): number {

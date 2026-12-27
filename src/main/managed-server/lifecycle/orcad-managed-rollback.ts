@@ -16,6 +16,7 @@ import { readRemoteOrcadBuildHash } from '../install/orcad-remote-build-hash'
 import { rollbackOrcad } from '../install/orcad-remote-rollback'
 import { collectManagedTerminalCensus } from './orcad-terminal-census-client'
 import { updateTerminalCounts } from '../activation/orcad-fenced-stop'
+import { rollbackLiveChatRefusal } from './orcad-rollback-admission'
 import { findIncompleteManagedOrcadMigration } from './orcad-managed-migration-status'
 import { latestOrcadMigrationInto } from '../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-rollback-mark'
 import { refreshMaintainedOrcadPairing } from './orcad-maintenance-pairing-refresh'
@@ -50,12 +51,15 @@ export async function rollbackManagedOrcadEnvironment(
       }
       const slot = managedOrcadSlot(context, deployment.remotePort, args.signal)
       const targetDir = managedOrcadInstallDir(context, target)
-      const targetBuildHash = await readRemoteOrcadBuildHash(slot, targetDir)
       const { countFirst, ...recount } = updateTerminalCounts((options) =>
         collectManagedTerminalCensus(userDataPath, environment, record, undefined, options)
       )
       // Recount under lock before rollback stop; this initial census closes no admission.
       const census = await countFirst()
+      const chats = rollbackLiveChatRefusal(census)
+      if (chats) {
+        return chats
+      }
       // Require idle because this client cannot prove the older build's daemon protocol attaches to live terminals.
       if (census.liveSessions !== 0) {
         return {
@@ -66,10 +70,11 @@ export async function rollbackManagedOrcadEnvironment(
               : 'orcad_rollback_terminals_running',
           reason:
             census.liveSessions === null
-              ? 'The server did not answer how many terminals it runs. Retry when it answers.'
-              : 'Close the terminals running on this server before rolling it back.'
+              ? 'The server could not count its terminals and kept chats. Retry when it answers.'
+              : 'Close any terminals or kept chats on this server before rolling it back.'
         }
       }
+      const targetBuildHash = await readRemoteOrcadBuildHash(slot, targetDir)
       const result = await rollbackOrcad({
         ...slot,
         record,

@@ -24,8 +24,6 @@ type BrowserClientPageReconciliationContext = {
   failedPages: Map<string, BrowserClientHostedPageInventory>
   routeWebContents: BrowserClientPageLifecycleRegistry
   assertAvailable: () => void
-  createPage: (event: BrowserClientHostCommandEvent, signal: AbortSignal) => Promise<void>
-  navigate: (event: BrowserClientHostCommandEvent, signal: AbortSignal) => Promise<void>
   retirePage: (browserPageId: string, pageHostGeneration: number) => Promise<boolean>
   cleanupPage: (
     page: BrowserClientRetainedPage,
@@ -44,7 +42,6 @@ export function executeBrowserClientPageReconciliationCommand(
     case 'closePage':
       return closeReconciledPage(context, event, signal)
     case 'restorePage':
-      return restorePage(context, event, signal)
     case 'switchProfile':
     case 'createPage':
     case 'navigate':
@@ -166,35 +163,6 @@ async function closeReconciledPage(
   }
 }
 
-async function restorePage(
-  context: BrowserClientPageReconciliationContext,
-  event: BrowserClientHostCommandEvent,
-  signal: AbortSignal
-): Promise<void> {
-  if (event.command.type !== 'restorePage') {
-    throw new BrowserClientPageCommandError('browser_client_page_command_invalid')
-  }
-  await context.createPage(reconciliationCreateEvent(event), signal)
-  if (!event.command.url) {
-    return
-  }
-  try {
-    await context.navigate(
-      { ...event, command: { type: 'navigate', url: event.command.url } },
-      signal
-    )
-  } catch (error) {
-    try {
-      await context.retirePage(event.browserPageId, event.pageHostGeneration)
-    } catch (cleanupError) {
-      throw new BrowserClientPageCommandError('browser_client_page_cleanup_failed', {
-        cause: new AggregateError([error, cleanupError], 'Browser page restore failed')
-      })
-    }
-    throw error
-  }
-}
-
 async function failClosedRekeyedPage(
   context: BrowserClientPageReconciliationContext,
   page: BrowserClientRetainedPage,
@@ -217,7 +185,7 @@ async function failClosedRekeyedPage(
   throw error
 }
 
-function reconciliationCreateEvent(
+export function reconciliationCreateEvent(
   event: BrowserClientHostCommandEvent
 ): BrowserClientHostCommandEvent {
   if (event.command.type !== 'reclaimPage' && event.command.type !== 'restorePage') {
@@ -237,7 +205,7 @@ function reconciliationCreateEvent(
   }
 }
 
-function createReconciliationInventory(
+export function createReconciliationInventory(
   event: BrowserClientHostCommandEvent,
   state: BrowserClientHostedPageInventory['state'],
   currentUrl?: string

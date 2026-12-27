@@ -18,16 +18,16 @@ import {
   type CombinedDiffFileTreeMode
 } from '../resolve-changes/combined-diff-section-identity'
 import type { CombinedDiffTreeNode } from './combined-diff-file-tree-row'
-import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
 const UNCOMMITTED_AREA_ORDER: readonly GitStagingArea[] = ['unstaged', 'staged', 'untracked']
-function uncommittedAreaLabel(area: GitStagingArea, t: Translate = translate): string {
+
+export function uncommittedAreaLabel(area: GitStagingArea, t: Translate): string {
   switch (area) {
     case 'unstaged':
       return t('auto.components.right.sidebar.SourceControl.d4ef4bafc5', 'Changes')
     case 'staged':
-      return t('auto.components.right.sidebar.SourceControl.48a003c1b1', 'Staged Changes')
+      return t('auto.components.right.sidebar.SourceControl.48a003c1b1', 'Staged')
     case 'untracked':
       return t('auto.components.editor.CombinedDiffViewer.untrackedFiles', 'Untracked Files')
   }
@@ -35,7 +35,6 @@ function uncommittedAreaLabel(area: GitStagingArea, t: Translate = translate): s
 
 export type CombinedDiffTreeGroup = {
   area: GitStagingArea
-  label: string
   roots: CombinedDiffTreeNode[]
 }
 
@@ -48,8 +47,7 @@ export type CombinedDiffTreeVisibility = {
 export type { CombinedDiffTreeNode }
 
 export function buildCombinedDiffUncommittedTreeGroups(
-  entries: readonly CombinedDiffFileTreeEntry[],
-  t?: Translate
+  entries: readonly CombinedDiffFileTreeEntry[]
 ): CombinedDiffTreeGroup[] {
   return UNCOMMITTED_AREA_ORDER.map((area) => {
     const areaEntries = entries.filter(
@@ -62,7 +60,6 @@ export function buildCombinedDiffUncommittedTreeGroups(
     const roots = compactSourceControlTree(buildGitStatusSourceControlTree(area, areaEntries))
     return {
       area,
-      label: uncommittedAreaLabel(area, t),
       roots: roots as CombinedDiffTreeNode[]
     }
   }).filter((group): group is CombinedDiffTreeGroup => group !== null)
@@ -180,4 +177,32 @@ export function getViewedCombinedDiffTreeVisibility({
     visit(compacted)
   }
   return { rows, visibleFileCount, visibleFileCounts }
+}
+
+/** Null `hiddenSectionKeys` flattens every file; a set hides the files whose section keys it holds. */
+export function resolveCombinedDiffTreeView({
+  roots,
+  collapsedDirectoryKeys,
+  mode,
+  hiddenSectionKeys
+}: {
+  roots: readonly CombinedDiffTreeNode[]
+  collapsedDirectoryKeys: ReadonlySet<string>
+  mode: CombinedDiffFileTreeMode
+  hiddenSectionKeys: ReadonlySet<string> | null
+}): {
+  rows: CombinedDiffTreeNode[]
+  visibleFileCounts?: ReadonlyMap<string, number>
+  count: number
+} {
+  if (hiddenSectionKeys === null) {
+    return { rows: flattenCombinedDiffTreeRoots(roots, collapsedDirectoryKeys), count: 0 }
+  }
+  const { rows, visibleFileCounts, visibleFileCount } = getViewedCombinedDiffTreeVisibility({
+    roots,
+    collapsedDirectoryKeys,
+    mode,
+    viewedSectionKeys: hiddenSectionKeys
+  })
+  return { rows, visibleFileCounts, count: visibleFileCount }
 }

@@ -3,9 +3,11 @@ import { toast } from 'sonner'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 import { isConfirmedFileNotFoundError } from '../../../../../shared/file-write/file-write-disk-precondition'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
 import type { Bot } from '../../../../../shared/bot-types'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { type BotHome, readBotHomeFile, writeBotHomeFile } from './bot-home-files'
 
 export type BotHomeFileWrite = 'saved' | 'changed-on-disk' | 'failed'
@@ -76,7 +78,7 @@ export function useBotHomeFile(listedHome: BotHome, relativePath: string): BotHo
         setReadError(null)
       }
     } catch (error) {
-      setReadError(error instanceof Error ? error.message : String(error))
+      setReadError(readIpcErrorDetail(error) ?? errorMessage(error))
     }
   }, [home, relativePath])
 
@@ -104,9 +106,12 @@ export function useBotHomeFile(listedHome: BotHome, relativePath: string): BotHo
           await refresh()
           return 'changed-on-disk'
         } catch (error) {
-          toast.error(translate('settings.bots.fileSaveFailed', "Couldn't save the file"), {
-            description: error instanceof Error ? error.message : String(error)
-          })
+          const description =
+            readIpcErrorDetail(error) ?? (error instanceof Error ? undefined : String(error))
+          toast.error(
+            translate('settings.bots.fileSaveFailed', "Couldn't save the file"),
+            description ? { description } : undefined
+          )
           return 'failed'
         }
       }

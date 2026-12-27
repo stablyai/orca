@@ -21,15 +21,13 @@ import { BrowserPasswordLoginTracker } from './browser-password-login-tracker'
 import { toBrowserPasswordOrigin } from './browser-password-origin'
 import {
   BROWSER_PASSWORDS_RENDERER_EVENTS,
+  closeBrowserPasswordSavePrompt,
   closeBrowserPasswordSavePromptsForGuest,
   offerBrowserPasswordSave
 } from './browser-password-save-prompts'
-import { confirmBrowserPasswordFill } from './browser-password-reauth'
 import {
   browserPasswordSettings,
-  browserPasswordVaultForGuest as vaultForGuest,
-  setBrowserPasswordSettingsSource,
-  type BrowserPasswordSettings
+  browserPasswordVaultForGuest as vaultForGuest
 } from './browser-password-vault-access'
 import {
   readBrowserPasswordCapture,
@@ -56,23 +54,27 @@ const guests = new Map<number, GuestState>()
 const pendingFills = new Map<string, PendingFill>()
 let guestHandlersInstalled = false
 
-export function configureBrowserPasswords(readSettings: () => BrowserPasswordSettings): void {
-  setBrowserPasswordSettingsSource(readSettings)
-  installGuestHandlers()
-}
-
 /** Starts password detection for a browsing guest; documents opt in on every dom-ready. */
-export function attachBrowserPasswordGuest(guest: WebContents): void {
+export function attachBrowserPasswordGuest(guest: WebContents, domReadyAlreadyFired = false): void {
+  installGuestHandlers()
   if (guests.has(guest.id)) {
     return
   }
+  let lastOfferedPromptId: string | null = null
   const state: GuestState = {
     guest,
     tracker: new BrowserPasswordLoginTracker({
       onLoginSucceeded: (login) => {
         const target = vaultForGuest(guest)
-        if (target && browserPasswordSettings().offerToSave) {
-          offerBrowserPasswordSave({ guestId: guest.id, ...target, login })
+        lastOfferedPromptId =
+          target && browserPasswordSettings().offerToSave
+            ? offerBrowserPasswordSave({ guestId: guest.id, ...target, login })
+            : null
+      },
+      onLoginRetracted: () => {
+        if (lastOfferedPromptId) {
+          closeBrowserPasswordSavePrompt(lastOfferedPromptId)
+          lastOfferedPromptId = null
         }
       },
       schedule: (delayMs, run) => {
@@ -87,13 +89,17 @@ export function attachBrowserPasswordGuest(guest: WebContents): void {
   guests.set(guest.id, state)
 
   attachBrowserPasswordPickerKeyboard(guest, state)
-  guest.on('dom-ready', () => {
+  const onDomReady = (): void => {
     state.tracker.documentReady()
     if (vaultForGuest(guest)) {
       const enable: BrowserPasswordGuestEnable = { reportPageForms: state.tracker.wantsPageForms() }
       guest.send(BROWSER_PASSWORDS_TO_GUEST_CHANNELS.enable, enable)
     }
-  })
+  }
+  guest.on('dom-ready', onDomReady)
+  if (domReadyAlreadyFired) {
+    onDomReady()
+  }
   guest.on('did-start-navigation', (details) => {
     if (!details.isMainFrame || details.isSameDocument) {
       return
@@ -102,14 +108,12 @@ export function attachBrowserPasswordGuest(guest: WebContents): void {
     // Address-bar, back/forward and Orca reloads carry no initiating frame; page navigations do.
     state.tracker.navigationStarted(details.initiator != null)
   })
-  guest.on('did-fail-load', (_event, _code, _description, _url, isMainFrame) => {
-    if (isMainFrame) {
+  guest.on('did-fail-load', (_e, _c, _d, _u, isMain) => {
+    if (isMain) {
       state.tracker.navigationFailed()
     }
   })
-  guest.on('did-navigate', (_event, _url, httpResponseCode) => {
-    state.tracker.navigated(httpResponseCode)
-  })
+  guest.on('did-navigate', (_e, _u, code) => state.tracker.navigated(code))
   guest.once('destroyed', () => {
     state.tracker.dispose()
     guests.delete(guest.id)
@@ -135,41 +139,35 @@ function installGuestHandlers(): void {
   }
   guestHandlersInstalled = true
   const channels = BROWSER_PASSWORDS_GUEST_CHANNELS
-  ipcMain.on(channels.typed, (event, payload: unknown) => {
-    const context = guestMessageContext(event)
-    const capture = readBrowserPasswordCapture(payload)
-    if (context && capture) {
-      context.state.tracker.typed(context.origin, capture)
-    }
-  })
-  ipcMain.on(channels.submitted, (event, payload: unknown) => {
-    const context = guestMessageContext(event)
-    const submitted = readBrowserPasswordSubmitted(payload)
-    if (context && submitted) {
-      context.state.tracker.submitted(context.origin, submitted)
-    }
-  })
-  ipcMain.on(channels.formGone, (event, payload: unknown) => {
-    const context = guestMessageContext(event)
-    const formSignature = readBrowserPasswordToken(payload, 'formSignature')
-    if (context && formSignature) {
-      context.state.tracker.formGone(formSignature)
-    }
-  })
-  ipcMain.on(channels.pageForms, (event, payload: unknown) => {
-    const context = guestMessageContext(event)
-    const forms = readBrowserPasswordFormSummaries(payload)
-    if (context && forms) {
-      context.state.tracker.pageForms(forms)
-    }
-  })
-  ipcMain.on(channels.fieldFocused, (event, payload: unknown) => {
-    const context = guestMessageContext(event)
-    const focused = readBrowserPasswordFieldFocused(payload)
-    if (context && focused) {
-      showSuggestions(context.state, context.origin, focused)
-    }
-  })
+  const onGuest = <T>(
+    channel: string,
+    read: (payload: unknown) => T | null,
+    handle: (context: { state: GuestState; origin: string }, value: T) => void
+  ): void => {
+    ipcMain.on(channel, (event, payload: unknown) => {
+      const context = guestMessageContext(event)
+      const value = read(payload)
+      if (context && value) {
+        handle(context, value)
+      }
+    })
+  }
+  onGuest(channels.typed, readBrowserPasswordCapture, (ctx, capture) =>
+    ctx.state.tracker.typed(ctx.origin, capture)
+  )
+  onGuest(channels.submitted, readBrowserPasswordSubmitted, (ctx, submitted) =>
+    ctx.state.tracker.submitted(ctx.origin, submitted)
+  )
+  const readSig = (payload: unknown): string | null =>
+    readBrowserPasswordToken(payload, 'formSignature')
+  onGuest(channels.formGone, readSig, (ctx, sig) => ctx.state.tracker.formGone(sig))
+  onGuest(channels.formReturned, readSig, (ctx, sig) => ctx.state.tracker.formReturned(sig))
+  onGuest(channels.pageForms, readBrowserPasswordFormSummaries, (ctx, forms) =>
+    ctx.state.tracker.pageForms(forms)
+  )
+  onGuest(channels.fieldFocused, readBrowserPasswordFieldFocused, (ctx, focused) =>
+    showSuggestions(ctx.state, ctx.origin, focused)
+  )
   ipcMain.on(channels.fieldBlurred, (event, payload: unknown) => {
     const context = guestMessageContext(event)
     const fieldToken = readBrowserPasswordToken(payload, 'fieldToken')
@@ -184,11 +182,9 @@ function installGuestHandlers(): void {
       clearFocus(context.state)
     }
   })
-  ipcMain.on(channels.fillResult, (event, payload: unknown) => {
-    const context = guestMessageContext(event)
-    const result = readBrowserPasswordFillResult(payload)
-    const pending = result ? pendingFills.get(result.requestId) : undefined
-    if (context && result && pending) {
+  onGuest(channels.fillResult, readBrowserPasswordFillResult, (_ctx, result) => {
+    const pending = pendingFills.get(result.requestId)
+    if (pending) {
       pendingFills.delete(result.requestId)
       clearTimeout(pending.timer)
       pending.resolve(result)
@@ -275,8 +271,11 @@ export async function fillBrowserPassword(input: {
   const entry = matches?.ok
     ? [...matches.value.exact, ...matches.value.sameSite].find((item) => item.id === input.entryId)
     : undefined
-  if (entry && !(await confirmBrowserPasswordFill())) {
-    return { ok: false, reason: 'unavailable' }
+  if (entry) {
+    const { confirmBrowserPasswordFill } = await import('./browser-password-reauth')
+    if (!(await confirmBrowserPasswordFill())) {
+      return { ok: false, reason: 'unavailable' }
+    }
   }
   // Why again after Touch ID: the page can navigate while the prompt is up, and the password must
   // reach only the frame and origin it was matched for, never whatever document replaced it.

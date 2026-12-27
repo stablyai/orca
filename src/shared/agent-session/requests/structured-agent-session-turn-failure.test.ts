@@ -1,78 +1,150 @@
-import { describe, expect, it } from 'vitest'
-import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
+import { expect, it } from 'vitest'
+import { agentSessionFailureFact } from '../failures/agent-session-failure'
 import { agentSessionFailureWords } from '../failures/agent-session-failure-words'
-import { structuredAgentSessionTurnFailureLine } from './structured-agent-session-turn-failure'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalStatusItem
+} from '../journal/agent-session-journal-types'
+import {
+  structuredAgentSessionTurnFailureDetail,
+  structuredAgentSessionTurnFailureLine
+} from './structured-agent-session-turn-failure'
 
-const providerFrame = {
-  provider: 'claude',
-  kind: 'message:result:success',
-  payload: { head: '', digest: '', byteLength: 0, truncated: false }
+const EMPTY_PAYLOAD = { head: '', byteLength: 0, digest: '', truncated: false }
+
+function turnStatus(body: AgentJournalStatusItem): AgentJournalRenderItem[] {
+  return [
+    {
+      itemId: 'err-1',
+      revision: 1,
+      sequence: 1,
+      observedAt: 0,
+      turnScope: { kind: 'turn', turnItemId: 'turn-1' },
+      body
+    }
+  ]
 }
 
-function row(
-  body: AgentJournalRenderItem['body'],
-  overrides: Partial<AgentJournalRenderItem> = {}
-): AgentJournalRenderItem {
-  return {
-    itemId: `row-${Math.random()}`,
-    revision: 1,
-    sequence: 3,
-    observedAt: 3,
-    turnScope: { kind: 'turn', turnItemId: 'run-turn' },
-    body,
-    ...overrides
-  }
-}
-
-describe('structuredAgentSessionTurnFailureLine', () => {
-  it("keeps the provider's own error from the turn's root row", () => {
-    const items = [
-      row({
-        kind: 'status',
-        tone: 'error',
-        text: 'API Error: 503 All accounts are temporarily unavailable.',
-        providerFrame
-      })
-    ]
-    expect(structuredAgentSessionTurnFailureLine(items, 'run-turn')).toBe(
-      'API Error: 503 All accounts are temporarily unavailable.'
-    )
-    expect(structuredAgentSessionTurnFailureLine(items, 'other-turn')).toBeUndefined()
-  })
-
-  it('words a typed failure and skips child rows, retry progress and unattributed errors', () => {
-    const limit = row({
-      kind: 'status',
-      ...agentSessionFailureWords({ kind: 'usageLimitReached' }, { surface: 'row' })
-    })
-    const ignored = [
-      row(
-        { kind: 'status', tone: 'error', text: 'child failed', providerFrame },
-        { agentId: 'child' }
-      ),
-      row({
-        kind: 'status',
-        ...agentSessionFailureWords({ kind: 'providerRetrying' }, { surface: 'row' })
+it("gives a failed turn's provider words on one redacted, bounded line, apart from its sentence", () => {
+  const items = turnStatus({
+    kind: 'status',
+    tone: 'error',
+    ...agentSessionFailureWords(
+      agentSessionFailureFact('providerResponseFailed', {
+        detail: {
+          text: 'Request failed:\n  OPENAI_API_KEY=sk-live123 at /Users/ada/work/app.ts',
+          audience: 'log'
+        }
       }),
-      row({ kind: 'status', tone: 'error', text: 'Error without a provider frame' })
-    ]
-    expect(structuredAgentSessionTurnFailureLine([limit, ...ignored], 'run-turn')).toBe(
-      'The agent hit its usage limit.'
+      { agentName: 'Codex', provider: 'codex', surface: 'row' }
     )
-    expect(structuredAgentSessionTurnFailureLine(ignored, 'run-turn')).toBeUndefined()
   })
+  expect(structuredAgentSessionTurnFailureDetail(items, 'turn-1')).toBe(
+    'Request failed: OPENAI_API_KEY=[redacted] at [redacted-path]'
+  )
+  expect(structuredAgentSessionTurnFailureLine(items, 'turn-1')).not.toContain('Request failed')
 
-  it('redacts secrets and keeps only the first line', () => {
-    const items = [
-      row({
-        kind: 'status',
-        tone: 'error',
-        text: 'API error: api_key=private-value\n    at /private/source.ts:42',
-        providerFrame
-      })
-    ]
-    expect(structuredAgentSessionTurnFailureLine(items, 'run-turn')).toBe(
-      'API error: api_key=[redacted]'
-    )
+  const longFrame = turnStatus({
+    kind: 'status',
+    tone: 'error',
+    providerFrame: { provider: 'codex', kind: 'error', payload: EMPTY_PAYLOAD },
+    text: 'x'.repeat(900)
   })
+  expect(structuredAgentSessionTurnFailureDetail(longFrame, 'turn-1')).toBe(`${'x'.repeat(512)}...`)
+
+  const leadingNewline = turnStatus({
+    kind: 'status',
+    tone: 'error',
+    providerFrame: { provider: 'codex', kind: 'error', payload: EMPTY_PAYLOAD },
+    text: '\nProvider error'
+  })
+  expect(structuredAgentSessionTurnFailureLine(leadingNewline, 'turn-1')).toBe('Provider error')
+  expect(structuredAgentSessionTurnFailureDetail(leadingNewline, 'turn-1')).toBe('Provider error')
+
+  const blankTextWithFrame = turnStatus({
+    kind: 'status',
+    tone: 'error',
+    providerFrame: {
+      provider: 'codex',
+      kind: 'notification:error',
+      payload: {
+        head: JSON.stringify({ error: { message: 'Upstream gateway error' } }),
+        byteLength: 42,
+        digest: 'abc',
+        truncated: false
+      }
+    },
+    text: '   '
+  })
+  expect(structuredAgentSessionTurnFailureLine(blankTextWithFrame, 'turn-1')).toBe(
+    'Upstream gateway error'
+  )
+  expect(structuredAgentSessionTurnFailureDetail(blankTextWithFrame, 'turn-1')).toBe(
+    'Upstream gateway error'
+  )
+})
+
+it('extracts readable error text from truncated providerFrame JSON while ignoring malformed untruncated JSON', () => {
+  const frameItems = (head: string, truncated: boolean): AgentJournalRenderItem[] =>
+    turnStatus({
+      kind: 'status',
+      tone: 'error',
+      providerFrame: {
+        provider: 'codex',
+        kind: 'notification:error',
+        payload: {
+          head,
+          byteLength: head.length + (truncated ? 1024 : 0),
+          digest: 'abc',
+          truncated
+        }
+      },
+      ...agentSessionFailureWords(agentSessionFailureFact('providerResponseFailed'), {
+        agentName: 'Codex',
+        provider: 'codex',
+        surface: 'row'
+      })
+    })
+
+  const oversized = `{"message":"${'x'.repeat(17_000)}`
+  expect(structuredAgentSessionTurnFailureDetail(frameItems(oversized, true), 'turn-1')).toBe(
+    `${'x'.repeat(512)}...`
+  )
+
+  const nested =
+    '{"threadId":"t1","meta":["\\"message\\":\\"fake\\""],"error":{"message":"Selected model is at capacity'
+  expect(structuredAgentSessionTurnFailureDetail(frameItems(nested, true), 'turn-1')).toBe(
+    'Selected model is at capacity'
+  )
+
+  const escaped =
+    '{"error":{"message":"Provider said \\"quota exceeded\\"","additionalDetails":"Blocked \\"policy\\"\\nRetry\\u0021\\'
+  expect(structuredAgentSessionTurnFailureDetail(frameItems(escaped, true), 'turn-1')).toBe(
+    'Blocked "policy" Retry!'
+  )
+
+  const turnNested =
+    '{"threadId":"t1","turn":{"id":"turn-1","status":"failed","error":{"message":"Turn error over limit'
+  expect(structuredAgentSessionTurnFailureDetail(frameItems(turnNested, true), 'turn-1')).toBe(
+    'Turn error over limit'
+  )
+
+  const longPathBeforeSecret = JSON.stringify({
+    error: {
+      message: `failed at /home/ada/${'a/'.repeat(1000)} PASSWORD="first second secret"`,
+      extra: 'x'.repeat(14_000)
+    }
+  }).slice(0, 16_000)
+  expect(
+    structuredAgentSessionTurnFailureDetail(frameItems(longPathBeforeSecret, true), 'turn-1')
+  ).toBe('failed at [redacted-path] PASSWORD=[redacted]')
+
+  const truncatedCredential = '{"message":"failed: PASSWORD=\\"first second secr'
+  expect(
+    structuredAgentSessionTurnFailureDetail(frameItems(truncatedCredential, true), 'turn-1')
+  ).toBe('failed: PASSWORD=[redacted]')
+
+  expect(
+    structuredAgentSessionTurnFailureDetail(frameItems(nested, false), 'turn-1')
+  ).toBeUndefined()
 })

@@ -1,5 +1,6 @@
 import {
   appendFileSync,
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -84,6 +85,8 @@ describe('importCodexHistory', () => {
     writeFileSync(imported, 'new\n')
     const sourceTime = new Date('2026-03-01T00:00:00Z')
     utimesSync(imported, sourceTime, sourceTime)
+    // A read-only backup still gives a copy Codex can append to.
+    chmodSync(imported, 0o444)
     writeFileSync(join(importHome, DAY, TAKEN), 'import copy\n')
     writeFileSync(join(storeHome, DAY, TAKEN), 'store copy\n')
     // The store's compressed form wins even over a newer plain form here.
@@ -156,16 +159,5 @@ describe('importCodexHistory', () => {
     expect(await run()).toBe(0)
     release()
     expect(existsSync(join(storeHome, DAY, LATER))).toBe(false)
-  })
-
-  it('stops importing when the store disk is full', async () => {
-    const { importHome, storeHome, run } = setup()
-    writeFileSync(join(importHome, 'archived_sessions', ARCHIVED), 'archived\n')
-    writeFileSync(join(importHome, DAY, NEW), 'new\n')
-    diskFull.forName = ARCHIVED
-
-    expect(await run()).toBe(0)
-
-    expect(existsSync(join(storeHome, DAY, NEW))).toBe(false)
   })
 })

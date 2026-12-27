@@ -21,13 +21,16 @@ export default function RunTargetField({
   committed,
   isRecipe,
   hostId,
+  icon,
   label,
   detail,
   listId,
   hasArmedRow,
   inputRef,
+  errorId,
   onKeyDown,
-  truncateMiddle = false
+  truncateMiddle = false,
+  disabled = false
 }: {
   fieldName?: string
   query: string
@@ -38,17 +41,25 @@ export default function RunTargetField({
   committed: boolean
   isRecipe: boolean
   hostId: ExecutionHostId | null
+  /** The picked row's own icon, e.g. a WSL distro's penguin; else the host's. */
+  icon?: React.ReactNode
   label: string
   detail: string
   listId: string
   hasArmedRow: boolean
   inputRef: React.RefObject<HTMLInputElement | null>
+  errorId?: string
   onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void
   /** A long label loses its middle rather than its end. */
   truncateMiddle?: boolean
+  disabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [tooltipOpen, setTooltipOpen] = useState(false)
+  // Opening the list ends a tooltip, so closing it (Escape) doesn't bring the tooltip back unasked.
+  if (open && tooltipOpen) {
+    setTooltipOpen(false)
+  }
   // The visible name is drawn over the search input and hidden from assistive tech, so the committed
   // target is its description: it holds whatever is typed or highlighted, until a row is picked.
   const committedId = useId()
@@ -59,15 +70,24 @@ export default function RunTargetField({
           <div
             data-run-target-combobox-root="true"
             onClick={() => {
+              if (disabled) {
+                return
+              }
               inputRef.current?.focus()
               onOpenRequest()
             }}
-            className={COMBOBOX_FIELD_SHELL}
+            className={cn(
+              COMBOBOX_FIELD_SHELL,
+              'has-aria-invalid:border-destructive has-aria-invalid:ring-destructive/20 dark:has-aria-invalid:ring-destructive/40',
+              disabled && 'pointer-events-none opacity-50'
+            )}
           >
             <span className="flex w-4 shrink-0 items-center justify-center">
               {committed ? (
                 isRecipe ? (
                   <Cloud className="size-3.5 shrink-0 text-muted-foreground" />
+                ) : icon ? (
+                  icon
                 ) : hostId ? (
                   <HostRowIcon hostId={hostId} />
                 ) : null
@@ -83,6 +103,7 @@ export default function RunTargetField({
                 ref={inputRef}
                 type="text"
                 role="combobox"
+                disabled={disabled}
                 data-run-target-combobox-root="true"
                 aria-label={
                   fieldName ?? t('auto.components.new.workspace.RunTargetCombobox.label', 'Run on')
@@ -91,7 +112,10 @@ export default function RunTargetField({
                 aria-controls={listId}
                 aria-autocomplete="list"
                 aria-activedescendant={open && hasArmedRow ? `${listId}-armed` : undefined}
-                aria-describedby={label ? committedId : undefined}
+                aria-invalid={errorId ? true : undefined}
+                aria-describedby={
+                  [label ? committedId : undefined, errorId].filter(Boolean).join(' ') || undefined
+                }
                 value={query}
                 placeholder={
                   committed
@@ -99,7 +123,7 @@ export default function RunTargetField({
                     : t('auto.components.NewWorkspaceComposerCard.chooseRunTarget', 'Choose target')
                 }
                 onChange={(event) => onQueryChange(event.target.value)}
-                onFocus={onOpenRequest}
+                onFocus={errorId ? undefined : onOpenRequest}
                 onKeyDown={onKeyDown}
                 className={cn(
                   'w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground',
@@ -122,6 +146,7 @@ export default function RunTargetField({
             <button
               type="button"
               tabIndex={-1}
+              disabled={disabled}
               aria-label={t(
                 'auto.components.new.workspace.RunTargetCombobox.browse',
                 'Browse run targets'

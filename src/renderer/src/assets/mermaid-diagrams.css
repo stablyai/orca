@@ -1,0 +1,43 @@
+.mermaid-block svg {
+  max-width: 100%;
+  height: auto;
+}
+/* Diagrams read their colours through these, so a theme switch recolours them without redrawing. */
+.pele {
+  --pele-bg: var(--background);
+  --pele-fg: var(--foreground);
+  --pele-muted: var(--muted-foreground);
+  --pele-line: var(--muted-foreground);
+  --pele-surface: var(--secondary);
+  --pele-surface-alt: var(--accent);
+  --pele-border: color-mix(in srgb, var(--foreground) 28%, transparent);
+  --pele-accent: var(--chart-2);
+  --pele-critical: var(--destructive);
+}
+/* Edge labels and slice outlines are filled with the surface behind the diagram. */
+.native-chat-markdown .pele {
+  --pele-bg: var(--chat-canvas);
+}
+.mermaid-error {
+  color: var(--color-warning, #d29922);
+  font-size: 0.85em;
+  margin-bottom: 0.5em;
+}
+/* Center full-file mermaid SVG with padding from the viewport edges. */
+.mermaid-viewer {
+  background: var(--color-background, transparent);
+}
+.mermaid-viewer-canvas {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 100%;
+  padding: 32px 24px;
+}
+.mermaid-viewer-canvas .mermaid-block {
+  width: 100%;
+}
+.mermaid-viewer-canvas .mermaid-block svg {
+  width: 100%;
+  height: auto;
+}

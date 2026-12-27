@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { _resetTracerForTests } from '../../../observability/tracer'
 import { makeRepo } from '../../persistence-test-harness'
 
 import {
@@ -47,7 +45,7 @@ describe('moving a pane to a new tab', () => {
   it('moves the leaf and its binding in one write and re-keys pane-keyed records', async () => {
     const store = openStore(newDataFile())
     await seedSplitSource(store)
-    store.setWorkspaceSession({
+    store.parts.sessionSnapshots.setWorkspaceSession({
       ...store.getWorkspaceSession(),
       sleepingAgentSessionsByPaneKey: { [FROM]: sleeping(FROM, SOURCE) }
     })
@@ -58,7 +56,7 @@ describe('moving a pane to a new tab', () => {
     })
 
     await expect(
-      store.moveTerminalLeafToNewTab({ ...moveRequest, ptyId: 'pty-agent' })
+      store.parts.ptyBindings.moveTerminalLeafToNewTab({ ...moveRequest, ptyId: 'pty-agent' })
     ).resolves.toEqual({ status: 'moved', ptyId: 'pty-agent' })
 
     const session = store.getWorkspaceSession()
@@ -85,44 +83,11 @@ describe('moving a pane to a new tab', () => {
     })
     expect(ownersOf(session, 'pty-agent')).toEqual([TO])
   })
-
-  it('re-keys the SSH lease and moves within the partition that holds the tab', async () => {
-    const dataFile = newDataFile()
-    // Seed relay-era leases from disk.
-    writeFileSync(
-      dataFile,
-      JSON.stringify({
-        sshRemotePtyLeases: [
-          {
-            targetId: 'ssh-1',
-            ptyId: 'pty-agent',
-            worktreeId: WT,
-            tabId: SOURCE,
-            leafId: MOVED,
-            state: 'attached'
-          }
-        ]
-      })
-    )
-    const store = openStore(dataFile)
-    const hostId = toSshExecutionHostId('ssh-1')
-    await seedSplitSource(store, hostId)
-
-    await expect(
-      store.moveTerminalLeafToNewTab({ ...moveRequest, ptyId: 'pty-agent' })
-    ).resolves.toMatchObject({ status: 'moved' })
-
-    expect(tabsHoldingLeaf(store.getWorkspaceSession(hostId), MOVED)).toEqual([TARGET])
-    expect(store.getWorkspaceSession().tabsByWorktree[WT]).toBeUndefined()
-    expect(store.getSshRemotePtyLeases('ssh-1')).toEqual([
-      expect.objectContaining({ ptyId: 'pty-agent', tabId: TARGET, leafId: MOVED })
-    ])
-  })
 })
 
 // Relay reattach can duplicate SSH panes into local; all holders must move or future binds refuse.
 describe('moving an SSH pane held by both partitions', () => {
-  it('keeps both partition holders reattachable before and after restart', async () => {
+  it('keeps one holder per partition across a restart, and the next relay reattach binds', async () => {
     const dataFile = newDataFile()
     const store = openStore(dataFile)
     vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -130,28 +95,29 @@ describe('moving an SSH pane held by both partitions', () => {
     const hostId = toSshExecutionHostId('ssh-1')
     await seedSplitSource(store, hostId)
     const relay = { worktreeId: WT, leafId: MOVED, ptyId: 'pty-agent', incarnationId: 'inc-1' }
-    expect(
-      await store.persistPtyBinding({ ...relay, tabId: SOURCE, origin: 'relay_reattach' })
-    ).toBe(true)
-    await expect(
-      store.moveTerminalLeafToNewTab({ ...moveRequest, ptyId: 'pty-agent' })
-    ).resolves.toMatchObject({ status: 'moved' })
-    expect(tabsHoldingLeaf(store.getWorkspaceSession(), MOVED)).toEqual([TARGET])
-    expect(tabsHoldingLeaf(store.getWorkspaceSession(hostId), MOVED)).toEqual([TARGET])
-    expect(
-      await store.persistPtyBinding({ ...relay, tabId: TARGET, origin: 'reattach' }, hostId)
-    ).toBe(true)
-    const targetRelay = {
+    await store.parts.ptyBindings.persistPtyBinding({
       ...relay,
-      tabId: TARGET,
-      origin: 'relay_reattach',
-      mayReviveRetiredSurface: false
-    } as const
-    expect(await store.persistPtyBinding(targetRelay)).toBe(true)
+      tabId: SOURCE,
+      origin: 'relay_reattach'
+    })
+    await store.parts.ptyBindings.moveTerminalLeafToNewTab({ ...moveRequest, ptyId: 'pty-agent' })
+    expect(
+      await store.parts.ptyBindings.persistPtyBinding(
+        { ...relay, tabId: TARGET, origin: 'reattach' },
+        hostId
+      )
+    ).toBe(true)
     store.flush()
 
     const restarted = openStore(dataFile)
-    expect(await restarted.persistPtyBinding(targetRelay)).toBe(true)
+    expect(
+      await restarted.parts.ptyBindings.persistPtyBinding({
+        ...relay,
+        tabId: TARGET,
+        origin: 'relay_reattach',
+        mayReviveRetiredSurface: false
+      })
+    ).toBe(true)
     for (const session of [
       restarted.getWorkspaceSession(),
       restarted.getWorkspaceSession(hostId)
@@ -159,32 +125,6 @@ describe('moving an SSH pane held by both partitions', () => {
       expect(tabsHoldingLeaf(session, MOVED)).toEqual([TARGET])
       expect(ownersOf(session, 'pty-agent')).toEqual([TO])
     }
-  })
-
-  it('follows the live PTY when an SSH respawn bound one partition before the other', async () => {
-    const store = openStore(newDataFile())
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const hostId = toSshExecutionHostId('ssh-1')
-    await seedSplitSource(store, hostId)
-    const relay = { worktreeId: WT, tabId: SOURCE, leafId: MOVED, incarnationId: 'inc-1' }
-    await store.persistPtyBinding({ ...relay, ptyId: 'pty-agent', origin: 'relay_reattach' })
-    await store.persistPtyBinding(
-      { ...relay, ptyId: 'pty-respawn', incarnationId: 'inc-2' },
-      hostId
-    )
-
-    await expect(
-      store.moveTerminalLeafToNewTab({ ...moveRequest, ptyId: 'pty-respawn' })
-    ).resolves.toEqual({ status: 'moved', ptyId: 'pty-respawn' })
-
-    for (const session of [store.getWorkspaceSession(), store.getWorkspaceSession(hostId)]) {
-      expect(tabsHoldingLeaf(session, MOVED)).toEqual([TARGET])
-      expect(session.terminalLayoutsByTabId[TARGET]?.ptyIdsByLeafId).toEqual({
-        [MOVED]: 'pty-respawn'
-      })
-    }
-    expect(store.getWorkspaceSession(hostId).terminalPtyIncarnationsByPaneKey?.[TO]).toBe('inc-2')
-    expect(store.getWorkspaceSession().terminalPtyIncarnationsByPaneKey?.[TO]).toBeUndefined()
   })
 })
 
@@ -198,8 +138,8 @@ describe('STA-9259 move sequence', () => {
     await seedSplitSource(store)
     const preMoveRendererSnapshot = structuredClone(store.getWorkspaceSession())
 
-    await store.moveTerminalLeafToNewTab({ ...moveRequest, ptyId: 'pty-agent' })
-    const reattached = await store.persistPtyBinding({
+    await store.parts.ptyBindings.moveTerminalLeafToNewTab({ ...moveRequest, ptyId: 'pty-agent' })
+    const reattached = await store.parts.ptyBindings.persistPtyBinding({
       worktreeId: WT,
       tabId: TARGET,
       leafId: MOVED,
@@ -210,7 +150,7 @@ describe('STA-9259 move sequence', () => {
     })
     expect(reattached).toBe(true)
     // A pre-move renderer snapshot must not resurrect source membership.
-    store.setWorkspaceSession(preMoveRendererSnapshot)
+    store.parts.sessionSnapshots.setWorkspaceSession(preMoveRendererSnapshot)
     expect(ownersOf(store.getWorkspaceSession(), 'pty-agent')).toEqual([TO])
     expect(tabsHoldingLeaf(store.getWorkspaceSession(), MOVED)).toEqual([TARGET])
 

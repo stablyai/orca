@@ -22,7 +22,7 @@ import { ProviderSegment } from './StatusBarProviderSegment'
 import { UsageRosterPanel } from './UsageRosterPanel'
 import { ProviderPanel } from './provider-usage-panel'
 import { UsageDisplayToggle } from './usage-meter'
-import { useAppStore } from '../../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 
 const NOW = Date.now()
@@ -86,7 +86,6 @@ function roster(preset: Preset, claudeExtra?: Partial<ProviderRateLimits>): Prov
       weekly: win(92, 10_080, 6 * DAY + 11 * HOUR)
     },
     { ...claudeFor(preset), ...claudeExtra },
-    { ...base('antigravity'), status: 'unavailable' },
     { ...base('opencode-go'), session: win(0, 300, 4 * HOUR + 58 * MIN) }
   ]
 }
@@ -95,7 +94,7 @@ const noop = (): void => {}
 
 // Why read the store: the header toggle flips the persisted setting, like the real status bar.
 function useFixtureDisplay(): UsagePercentageDisplay {
-  return normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
+  return normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
 }
 
 // Why: previews follow the live setting so flipping the Used/Left switch updates every number.
@@ -148,7 +147,6 @@ function RosterHarness({
             providers={providers}
             display={display}
             statusBarUsageMode={mode}
-            onStatusBarUsageModeChange={noop}
             isRefreshing={false}
             onRefresh={noop}
             onOpenProvider={noop}

@@ -14,7 +14,7 @@ import { journalPendingSubmissionResolutions } from '../../agent-session-journal
 import { DISPATCH_DOUBT_PROVIDER_EXITED } from '../../agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import type { JournalLifecycleMutationInput } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
 import type { ResolveDispatchInput } from '../../agent-session-journal/journal-store-contracts'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { UnopenedSendJournal } from '../delivery/structured-agent-session-unopened-send-withdrawal'
 import type { TurnVerdictJournal } from './structured-agent-session-stale-turn-verdict'
 import { lostLiveWorkJournalBody } from '../../agent-session-journal/item-lifecycle/journal-subagent-liveness'
@@ -116,7 +116,8 @@ function staleMutations(
   for (const item of items) {
     // Honor existing personal Stop; only running turns need new evidence.
     const end = runningCallEnd(item.turnScope, (id) => journal.itemBody(id), verdictFor(item).state)
-    const terminal = endedUnseenMessageBody(item.body) ?? terminalAgentJournalBody(item.body, end)
+    const terminal =
+      endedUnseenMessageBody(item.body) ?? terminalAgentJournalBody(item.body, end, 'restarted')
     const body = lostLiveWorkJournalBody(terminal ?? item.body) ?? terminal
     if (body) {
       mutations.push({

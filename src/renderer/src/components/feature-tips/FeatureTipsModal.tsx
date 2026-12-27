@@ -5,11 +5,11 @@ import {
   ORCHESTRATION_ENABLED_STORAGE_KEY,
   ORCHESTRATION_SETUP_DISMISSED_STORAGE_KEY,
   notifyOrchestrationSetupStateChanged
-} from '@/components/orchestration/setup/orchestration-setup-state'
-import { useAppStore } from '@/store/index'
+} from '@/lib/skills/orchestration-setup-state'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ChatUiHereTipDialog } from './ChatUiHereTipDialog'
 import { BotsTeammateTipDialog } from './BotsTeammateTipDialog'
-import { NewBotDialog } from '../bots/NewBotDialog'
+import { NewBotDialog } from '../bots/create/NewBotDialog'
 import { useBotsEnabled, useHasBot } from '@/lib/bot-catalog'
 import {
   setAgentDefaultSurfaceFromFeatureTip,
@@ -34,21 +34,22 @@ import { formatCliUserFacingDetail } from '@/lib/cli/cli-user-facing-detail'
 import { SessionSearchTipDialog } from './SessionSearchTipDialog'
 import { useSessionSearchTipSetup } from './use-session-search-tip-setup'
 import { VoiceDictationTipDialog } from './VoiceDictationTipDialog'
+import { appStoreActions } from '@/store/actions'
 
 export default function FeatureTipsModal(): JSX.Element | null {
   const t = useTranslate()
-  const activeModal = useAppStore((s) => s.activeModal)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const settings = useAppStore((s) => s.settings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
-  const seenTipIds = useAppStore((s) => s.featureTipsSeenIds)
-  const featureInteractions = useAppStore((s) => s.featureInteractions)
-  const chatUiLaunchTipVariant = useAppStore((s) => s.chatUiLaunchTipVariant) ?? 'none'
-  const markFeatureTipsSeen = useAppStore((s) => s.markFeatureTipsSeen)
-  const modalData = useAppStore((s) => s.modalData)
-  const showAiVaultSearch = useAppStore((s) => s.showAiVaultSearch)
+  const activeModal = useAppStoreKey('activeModal')
+  const closeModal = appStoreActions.closeModal
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettings
+  const seenTipIds = useAppStoreKey('featureTipsSeenIds')
+  const featureInteractions = useAppStoreKey('featureInteractions')
+  const chatUiLaunchTipVariant = useAppStoreKey('chatUiLaunchTipVariant') ?? 'none'
+  const markFeatureTipsSeen = appStoreActions.markFeatureTipsSeen
+  const modalData = useAppStoreKey('modalData')
+  const showAiVaultSearch = appStoreActions.showAiVaultSearch
   const mountedRef = useMountedRef()
   const activeModalRef = useRef(activeModal)
   const setupRequestIdRef = useRef(0)
@@ -57,7 +58,8 @@ export default function FeatureTipsModal(): JSX.Element | null {
   // Outlives the tip, which closes as the New bot dialog opens.
   const [newBotOpen, setNewBotOpen] = useState(false)
   const isOpen = activeModal === 'feature-tips'
-  const hasBot = useHasBot(useBotsEnabled() && !isWebClientLocation())
+  const botsEnabled = useBotsEnabled()
+  const hasBot = useHasBot(botsEnabled && !isWebClientLocation())
   const rawTip = getFeatureTipForModal({
     cliInstalled: true,
     hasBot,
@@ -66,7 +68,8 @@ export default function FeatureTipsModal(): JSX.Element | null {
     featureInteractions,
     chatUiLaunchTipVariant,
     settings,
-    webClient: isWebClientLocation()
+    webClient: isWebClientLocation(),
+    botsEnabled
   })
   const currentTip = rawTip ? localizeFeatureTip(rawTip) : null
   const sessionSearchSetup = useSessionSearchTipSetup({

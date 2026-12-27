@@ -1,6 +1,8 @@
 import { execFile, type ExecFileException, type ExecFileOptions } from 'node:child_process'
 import { isIP } from 'node:net'
+import { dirname } from 'node:path'
 import { classifyRemotePairingHostname } from '../../../shared/remote-runtime/pairing/remote-pairing-address'
+import { nodeModeEnv } from '../../../shared/runtime/install-sibling-require'
 import type {
   LocalNetworkConnectionTestFailure,
   LocalNetworkConnectionTestResult
@@ -79,8 +81,7 @@ function normalizeTargetHost(rawHost: unknown): string | null {
   if (isIP(addressWithoutZone) === 0) {
     return kind === 'loopback' ? null : host
   }
-  const isLinkLocalIpv4 = addressWithoutZone.startsWith('169.254.')
-  return kind === 'lan' || isLinkLocalIpv4 ? host : null
+  return kind === 'lan' ? host : null
 }
 
 function normalizeTargetPort(rawPort: unknown): number | null {
@@ -144,7 +145,8 @@ export function testLocalNetworkConnection(
       process.execPath,
       ['-e', CONNECT_SCRIPT, host, String(port)],
       {
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+        cwd: dirname(process.execPath),
+        env: nodeModeEnv(process.env),
         timeout: CHILD_TIMEOUT_MS,
         windowsHide: true,
         maxBuffer: 1024

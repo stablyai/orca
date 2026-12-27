@@ -1,65 +1,114 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { parseLinuxProcStat, readPosixProcessRow } from './provider-process-row-read'
-import { setLibprocAddonForTests } from '../../shared/process-observation/darwin/libproc-addon'
-import { resetNativeReadsForTests } from '../../shared/process-observation/darwin/libproc-native-reads'
+import * as ps from '#shared/process-observation/darwin/libproc-process-table'
+import { sweepOrphanedProviderGroup } from './provider-group-orphan-guard'
+import { readPosixProcessRow, type ProviderProcessRow } from './provider-process-row-read'
 
-// Pin the exact-birth helper fallback to a failed read so fail-closed results are deterministic.
-vi.mock('./provider-exec-process-row', () => ({
-  readProviderExecProcessRow: vi.fn(async () => 'unverifiable')
-}))
+const MATCHING_ROW = '4242 1 4242 Thu Sep  3 16:02:01 2026\n'
+const IDENTITY_ROW: ProviderProcessRow = {
+  pid: 4242,
+  ppid: 1,
+  pgid: 4242,
+  startedAt: '2026-09-03T16:02:01.000Z',
+  startResolution: 'second'
+}
 
 afterEach(() => {
-  setLibprocAddonForTests(undefined)
-  resetNativeReadsForTests()
-  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
 })
 
-it('keeps recorded UTC seconds after native recovery without discarding precise identity', async () => {
-  vi.stubEnv('TZ', 'Pacific/Honolulu')
-  const row = {
-    pid: 4242,
-    ppid: 777,
-    pgid: 4242,
-    tpgid: 0,
-    tdev: -1,
-    status: 2,
-    flags: 0,
-    sessionLeader: true,
-    startSec: 1700000000,
-    startUsec: 123456,
-    comm: 'node'
-  }
-  setLibprocAddonForTests({ readProcessTable: async () => [row] })
-  await expect(readPosixProcessRow(4242, 'second', 'darwin')).resolves.toEqual({
-    pid: 4242,
-    ppid: 777,
-    pgid: 4242,
-    startedAt: '2023-11-14T22:13:20.000Z',
-    startResolution: 'second'
-  })
-  await expect(readPosixProcessRow(4242, 'microsecond', 'darwin')).resolves.toEqual({
-    pid: 4242,
-    ppid: 777,
-    pgid: 4242,
-    startedAt: 'microsecond:1700000000:123456',
-    startResolution: 'microsecond'
-  })
-  resetNativeReadsForTests()
-  setLibprocAddonForTests({ readProcessTable: async () => [{ ...row, startUsec: undefined }] })
-  await expect(readPosixProcessRow(4242, 'microsecond', 'darwin')).resolves.toBe('unverifiable')
-  setLibprocAddonForTests(null)
-  await expect(readPosixProcessRow(4242, 'microsecond', 'darwin')).resolves.toBe('unverifiable')
-})
+describe('readPosixProcessRow', () => {
+  it('refuses to kill from a timed-out, signalled, truncated, or non-zero ps read while keeping clean reads', async () => {
+    const runPs = vi.spyOn(ps, 'runPsInProcess')
+    const readProcessRow = (pid: number, resolution?: ProviderProcessRow['startResolution']) =>
+      readPosixProcessRow(pid, resolution, 'darwin')
+    const identity = { pgid: 4242, leader: IDENTITY_ROW, watcher: IDENTITY_ROW }
 
-describe('parseLinuxProcStat', () => {
-  it('reads parent, group and start ticks past a comm with spaces and parentheses', () => {
-    const fields = ['S', '41', '4242', '4242', ...Array<string>(15).fill('0'), '987654', '0']
-    expect(parseLinuxProcStat(4242, `4242 (open (code) serve) ${fields.join(' ')}`)).toEqual({
-      pid: 4242,
-      ppid: 41,
-      pgid: 4242,
-      startedAt: 'clock-tick:987654',
-      startResolution: 'clock-tick'
+    runPs.mockResolvedValue({
+      code: null,
+      signal: 'SIGTERM',
+      stdout: MATCHING_ROW,
+      stderr: '',
+      timedOut: true,
+      outputTruncated: false
     })
+    const timedOutSignals: (NodeJS.Signals | 0)[] = []
+    expect(
+      await sweepOrphanedProviderGroup(identity, {
+        readProcessRow,
+        signalGroup: (_pgid, signal) => {
+          timedOutSignals.push(signal)
+        }
+      })
+    ).toBe('refused')
+    expect(timedOutSignals).toEqual([0])
+
+    runPs.mockResolvedValueOnce({
+      code: null,
+      signal: 'SIGTERM',
+      stdout: MATCHING_ROW,
+      stderr: '',
+      timedOut: false,
+      outputTruncated: false
+    })
+    expect(await readProcessRow(4242, 'second')).toBe('unverifiable')
+
+    runPs.mockResolvedValueOnce({
+      code: 0,
+      signal: null,
+      stdout: MATCHING_ROW,
+      stderr: '',
+      timedOut: false,
+      outputTruncated: true
+    })
+    expect(await readProcessRow(4242, 'second')).toBe('unverifiable')
+
+    runPs.mockResolvedValueOnce({
+      code: 1,
+      signal: null,
+      stdout: MATCHING_ROW,
+      stderr: '',
+      timedOut: false,
+      outputTruncated: false
+    })
+    expect(await readProcessRow(4242, 'second')).toBe('unverifiable')
+
+    runPs.mockResolvedValueOnce({
+      code: 1,
+      signal: null,
+      stdout: '',
+      stderr: '',
+      timedOut: false,
+      outputTruncated: true
+    })
+    expect(await readProcessRow(4242, 'second')).toBe('unverifiable')
+
+    runPs.mockResolvedValueOnce({
+      code: 1,
+      signal: null,
+      stdout: '',
+      stderr: '',
+      timedOut: false,
+      outputTruncated: false
+    })
+    expect(await readProcessRow(4242, 'second')).toBeNull()
+
+    runPs.mockResolvedValueOnce({
+      code: 0,
+      signal: null,
+      stdout: MATCHING_ROW,
+      stderr: '',
+      timedOut: false,
+      outputTruncated: false
+    })
+    const cleanSignals: (NodeJS.Signals | 0)[] = []
+    expect(
+      await sweepOrphanedProviderGroup(identity, {
+        readProcessRow,
+        signalGroup: (_pgid, signal) => {
+          cleanSignals.push(signal)
+        }
+      })
+    ).toBe('killed')
+    expect(cleanSignals).toEqual([0, 'SIGKILL'])
   })
 })

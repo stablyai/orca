@@ -28,6 +28,7 @@ const speechModelSchema = z.looseObject({
   status: salvagedOptional('status', z.enum(SPEECH_MODEL_STATUSES)),
   sizeBytes: salvagedOptional('sizeBytes', z.number().nullable()),
   progress: salvagedOptional('progress', z.number().nullable()),
+  restoring: salvagedOptional('restoring', z.boolean()),
   recommended: z.unknown().optional()
 })
 

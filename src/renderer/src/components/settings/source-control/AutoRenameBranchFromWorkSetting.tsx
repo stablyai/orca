@@ -12,16 +12,18 @@ import {
   setSourceControlActionDefault
 } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
 import { SourceControlActionVariableChips } from '../../source-control/SourceControlActionVariableChips'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible'
+import { Collapse } from '../../ui/collapse'
+import { Collapsible, CollapsibleTrigger } from '../../ui/collapsible'
 import { Label } from '../../ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
 import { Switch } from '../../ui/switch'
 import {
   AUTO_RENAME_BRANCH_TEMPLATE_SETTING_ID,
-  getAutoRenameBranchAdvancedSearchEntries
+  getAutoRenameBranchAdvancedSearchEntries,
+  getAutoRenameBranchParentSearchEntry
 } from './auto-rename-branch-search'
 import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -65,7 +67,7 @@ export function AutoRenameBranchFromWorkSetting({
   settingsSearchQuery
 }: AutoRenameBranchFromWorkSettingProps): React.JSX.Element {
   const t = useTranslate()
-  const storeSearchQuery = useAppStore((state) => state.settingsSearchQuery)
+  const storeSearchQuery = useAppStoreKey('settingsSearchQuery')
   const searchQuery = settingsSearchQuery ?? storeSearchQuery
   const config = readSourceControlSettings(settings)
   const [optionsOpen, setOptionsOpen] = useState(false)
@@ -127,24 +129,13 @@ export function AutoRenameBranchFromWorkSetting({
     <SearchableSetting
       title={t(
         'auto.components.settings.AutoRenameBranchFromWorkSetting.ef787db0e3',
-        'Auto-rename branch & worktree'
+        'Automatically rename branches and worktrees'
       )}
       description={t(
         'auto.components.settings.AutoRenameBranchFromWorkSetting.6a051586d2',
         'Rename the auto-generated branch based on the work once an agent starts.'
       )}
-      keywords={[
-        'branch',
-        'rename',
-        'auto',
-        'creature name',
-        'agent',
-        'prompt',
-        'command',
-        'template',
-        'worktree',
-        'slug'
-      ]}
+      keywords={getAutoRenameBranchParentSearchEntry().keywords}
       forceVisible={forceVisible || branchNamePromptDirty || advancedSearchOpen}
       className="space-y-3 py-3"
     >
@@ -153,27 +144,27 @@ export function AutoRenameBranchFromWorkSetting({
           <Label>
             {t(
               'auto.components.settings.AutoRenameBranchFromWorkSetting.ef787db0e3',
-              'Auto-rename branch & worktree'
+              'Automatically rename branches and worktrees'
             )}
           </Label>
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.AutoRenameBranchFromWorkSetting.12ea4a408d',
-              'When an agent starts working in a new workspace, Orca renames its auto-generated branch (e.g.'
+              'When an agent starts, rename the generated branch (e.g.'
             )}{' '}
             <code>
               {t('auto.components.settings.AutoRenameBranchFromWorkSetting.1626524572', 'Nautilus')}
             </code>
             {t(
               'auto.components.settings.AutoRenameBranchFromWorkSetting.d9b65054ef',
-              ') to a short name summarizing the task. Only branches Orca named itself are renamed, and never after they have been pushed.'
+              ') to match the task. Pushed and manually named branches stay unchanged.'
             )}
           </p>
         </div>
         <Switch
           aria-label={t(
             'auto.components.settings.AutoRenameBranchFromWorkSetting.ef787db0e3',
-            'Auto-rename branch & worktree'
+            'Automatically rename branches and worktrees'
           )}
           checked={settings.autoRenameBranchFromWork}
           onCheckedChange={(checked) =>
@@ -199,7 +190,7 @@ export function AutoRenameBranchFromWorkSetting({
           </Button>
         </CollapsibleTrigger>
         {/* Mounted while closed so a settings jump can find and reveal the template. */}
-        <CollapsibleContent forceMount className="data-[state=closed]:hidden">
+        <Collapse open={advancedOpen} keepMounted>
           <div className="mt-2 space-y-3 rounded-md border border-border/60 bg-muted/20 px-3 py-3">
             <div id={AUTO_RENAME_BRANCH_TEMPLATE_SETTING_ID} className="space-y-2">
               <div className="space-y-0.5">
@@ -214,7 +205,7 @@ export function AutoRenameBranchFromWorkSetting({
                     i18n={i18n}
                     defaults={t(
                       'auto.components.settings.AutoRenameBranchFromWorkSetting.commandTemplateDescription',
-                      "Use <basePrompt>{basePrompt}</basePrompt> to include Orca's <promptLink>built-in branch-name prompt</promptLink>. You can also reference <firstPrompt>{firstPrompt}</firstPrompt> and <assistantMessage>{assistantMessage}</assistantMessage>. Orca generates only the final segment, like <example>fix-login-flow</example>; your branch prefix setting still applies."
+                      'Include the <promptLink>built-in prompt</promptLink> with <basePrompt>{basePrompt}</basePrompt>. Use <firstPrompt>{firstPrompt}</firstPrompt> and <assistantMessage>{assistantMessage}</assistantMessage> for context. Orca adds your prefix to the generated name (e.g. <example>fix-login-flow</example>).'
                     )}
                     components={{
                       basePrompt: <code className="font-mono" />,
@@ -295,7 +286,7 @@ export function AutoRenameBranchFromWorkSetting({
               </div>
             </div>
           </div>
-        </CollapsibleContent>
+        </Collapse>
       </Collapsible>
     </SearchableSetting>
   )

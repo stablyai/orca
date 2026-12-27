@@ -1,5 +1,7 @@
 import { createRemoteRefProbeCache } from '../git/remotes/remote-ref-probe-cache'
 import { isAzureDevOpsOrganizationName } from '../../shared/git/remotes/azure-devops-organization-name'
+import { normalizeAzureDevOpsApiBaseUrl } from './azure-devops-api-request'
+import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
 
 export type AzureDevOpsRepoRef = {
   host: string
@@ -16,24 +18,6 @@ type LocalGitExecOptions = {
 
 const repoRefProbeCache = createRemoteRefProbeCache(parseAzureDevOpsRepoRef)
 
-/** @internal - exposed for tests only */
-export function _resetAzureDevOpsRepoRefCache(): void {
-  repoRefProbeCache.clear()
-}
-
-/** @internal - exposed for tests only */
-export function _getAzureDevOpsRepoRefCacheSize(): number {
-  return repoRefProbeCache.size()
-}
-
-function decodeSegment(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
-  }
-}
-
 function encodeSegment(value: string): string {
   return encodeURIComponent(value)
 }
@@ -45,7 +29,7 @@ function splitPath(path: string): string[] {
     .split('/')
     .map((part) => part.trim())
     .filter(Boolean)
-    .map(decodeSegment)
+    .map(decodeURIComponentOrOriginal)
 }
 
 function joinUrl(origin: string, segments: readonly string[]): string {
@@ -54,9 +38,8 @@ function joinUrl(origin: string, segments: readonly string[]): string {
 }
 
 function parseGitHttpPath(
-  pathname: string
+  parts: readonly string[]
 ): { prefix: string[]; project: string; repository: string } | null {
-  const parts = splitPath(pathname)
   const gitIndex = parts.findIndex((part) => part.toLowerCase() === '_git')
   if (gitIndex < 1 || gitIndex + 1 >= parts.length) {
     return null
@@ -71,6 +54,14 @@ function parseGitHttpPath(
     project,
     repository
   }
+}
+
+// Azure's cloud clone URLs omit the project when the repository has the same name.
+function restoreOmittedProject(parts: string[], projectIndex: number): string[] {
+  const repository = parts[projectIndex + 1]
+  return repository && parts[projectIndex].toLowerCase() === '_git'
+    ? parts.toSpliced(projectIndex, 0, repository)
+    : parts
 }
 
 function makeCloudRef(
@@ -107,7 +98,7 @@ function makeServerRef(
 }
 
 function parseDevAzureUrl(url: URL): AzureDevOpsRepoRef | null {
-  const parsed = parseGitHttpPath(url.pathname)
+  const parsed = parseGitHttpPath(restoreOmittedProject(splitPath(url.pathname), 1))
   const organization = parsed?.prefix[0]
   if (!parsed || !organization) {
     return null
@@ -116,7 +107,9 @@ function parseDevAzureUrl(url: URL): AzureDevOpsRepoRef | null {
 }
 
 function parseVisualStudioUrl(url: URL): AzureDevOpsRepoRef | null {
-  const parsed = parseGitHttpPath(url.pathname)
+  const parts = splitPath(url.pathname)
+  const projectIndex = parts[0]?.toLowerCase() === 'defaultcollection' ? 1 : 0
+  const parsed = parseGitHttpPath(restoreOmittedProject(parts, projectIndex))
   const suffix = '.visualstudio.com'
   const host = url.hostname.toLowerCase()
   if (!parsed || !host.endsWith(suffix)) {
@@ -202,9 +195,23 @@ export function parseAzureDevOpsRepoRef(remoteUrl: string): AzureDevOpsRepoRef |
       return parseVisualStudioUrl(url)
     }
 
-    const parsed = parseGitHttpPath(url.pathname)
-    if (!parsed || !['http:', 'https:'].includes(url.protocol.toLowerCase())) {
+    const parsed = parseGitHttpPath(splitPath(url.pathname))
+    if (!parsed) {
       return null
+    }
+    if (url.protocol === 'ssh:' || url.protocol === 'git+ssh:') {
+      // The SSH host and port serve neither the API nor web pages; only the configured collection does.
+      const configured = process.env.ORCA_AZURE_DEVOPS_API_BASE_URL?.trim()
+      if (!configured || !host || !parsed.prefix.length) {
+        return null
+      }
+      const base = new URL(normalizeAzureDevOpsApiBaseUrl(configured))
+      if (base.protocol !== 'https:' && base.protocol !== 'http:') {
+        return null
+      }
+      const { prefix, project, repository } = parsed
+      const ref = makeServerRef(host, base.origin, prefix, project, repository)
+      return base.href === joinUrl(base.origin, prefix) || base.href === ref.apiBaseUrl ? ref : null
     }
     // Self-hosted Azure remotes are identified by the _git path, not the hostname.
     return makeServerRef(host, url.origin, parsed.prefix, parsed.project, parsed.repository)

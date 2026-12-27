@@ -1,46 +1,46 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CallerOwnedSignInChannel } from './caller-owned-sign-in-contract'
 import { CallerOwnedSignInFlows } from './caller-owned-sign-in-flows'
 
-type Prompt = { state: string }
+type Prompt = { url: string }
 
-function flows() {
-  return new CallerOwnedSignInFlows<'p', Prompt, string, { got: string }, string>(
-    async (_provider, channel, state) => {
-      channel.onPrompt({ state: state ?? '' })
-      return { got: await channel.nextCode() }
-    },
-    {
-      acceptsPrompt: () => true,
-      acceptsCode: (prompt) => prompt !== undefined,
-      describeFailure: (message) => ({ error: message }),
-      busyMessage: 'busy',
-      // Each flow checks a code against its own prompt.
-      readCode: (prompt, code) => {
-        if (!code.startsWith(`${prompt?.state}:`)) {
-          throw new Error('not this sign-in')
-        }
-        return code.slice(code.indexOf(':') + 1)
-      }
-    }
+// Aborted like a real login: the run rejects once the flow ends it.
+function runUntilAborted(channel: CallerOwnedSignInChannel<Prompt, string>): Promise<object> {
+  return new Promise((_, reject) =>
+    channel.signal.addEventListener('abort', () => reject(new Error('cancelled')))
   )
 }
 
-describe('caller-owned sign-in flows', () => {
-  it("checks a code against its own flow's prompt and refuses another flow's without spending", async () => {
-    const signIns = flows()
-    const first = signIns.start('a', 'p', 'one')
-    await signIns.wait('a', first.flowId, 0)
-    await signIns.cancel('a', first.flowId)
+describe('CallerOwnedSignInFlows owner take-over', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
 
-    const second = signIns.start('b', 'p', 'two')
-    const waiting = await signIns.wait('b', second.flowId, 0)
-    expect(waiting.prompt).toEqual({ state: 'two' })
-    expect(() => signIns.submitCode('b', second.flowId, 'one:code')).toThrow('not this sign-in')
-    signIns.submitCode('b', second.flowId, 'two:code')
-    let status = await signIns.wait('b', second.flowId, waiting.revision)
-    while (status.phase === 'verifying') {
-      status = await signIns.wait('b', second.flowId, status.revision)
-    }
-    expect(status).toMatchObject({ phase: 'signedIn', got: 'code' })
+  function flowsWithTakeOver(): CallerOwnedSignInFlows<'claude', Prompt, string, object, string> {
+    return new CallerOwnedSignInFlows<'claude', Prompt, string, object, string>(
+      (_provider, channel) => runUntilAborted(channel),
+      {
+        acceptsPrompt: () => true,
+        acceptsCode: () => true,
+        describeFailure: (error) => ({ error }),
+        busyMessage: 'busy',
+        startKey: (accountId) => accountId,
+        ownerSilenceMs: 600_000,
+        ownerTakesOverAfterMs: 60_000
+      }
+    )
+  }
+
+  it('lets an owner that stopped asking replace its own flow, but never another owner or a live one', async () => {
+    const flows = flowsWithTakeOver()
+    const lost = flows.start('phone', 'claude', 'account-a')
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(() => flows.start('phone', 'claude', 'account-b')).toThrow('busy')
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(() => flows.start('desktop', 'claude', 'account-b')).toThrow('busy')
+
+    const replacement = flows.start('phone', 'claude', 'account-b')
+    expect(replacement.flowId).not.toBe(lost.flowId)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(flows.activeFlow()).toEqual({ owner: 'phone', flowId: replacement.flowId })
   })
 })

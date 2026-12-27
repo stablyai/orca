@@ -6,7 +6,7 @@ import {
   ConnectorSlackMirrorStatus
 } from '../../../../../shared/rpc-contract/connectors/connector-params'
 import { defineMethod } from '../../core'
-import { ownerOnly } from '../bots-caller-gates'
+import { ownerOnly } from '../bots/access/caller-gates'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { SlackMirror } from '../../../../external-conversations/slack-mirror'
 
@@ -24,6 +24,9 @@ export const CONNECTOR_SLACK_MIRROR_METHODS = [
   defineMethod({
     name: 'connector.slackMirror.set',
     permission: 'workspace',
+    share: 'not-shared',
+    // A bot chat's Slack thread switch and posts live on the bot's host.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ConnectorSlackMirrorSet,
     handler: (params, context) => {
       ownerOnly(context, REFUSAL)
@@ -33,6 +36,8 @@ export const CONNECTOR_SLACK_MIRROR_METHODS = [
   defineMethod({
     name: 'connector.slackMirror.post',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ConnectorSlackMirrorPost,
     handler: async (params, context) => {
       ownerOnly(context, REFUSAL)
@@ -50,6 +55,8 @@ export const CONNECTOR_SLACK_MIRROR_METHODS = [
   defineMethod({
     name: 'connector.slackMirror.status',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ConnectorSlackMirrorStatus,
     handler: async (params, context) => {
       ownerOnly(context, REFUSAL)

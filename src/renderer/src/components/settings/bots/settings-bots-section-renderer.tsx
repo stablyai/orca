@@ -2,13 +2,14 @@ import { useEffect } from 'react'
 import { useBots } from '@/lib/bot-catalog'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import {
+  SettingsHostScopePicker,
+  shouldShowSettingsHostScopePicker
+} from '../host-scope/SettingsHostScopePicker'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import type { SettingsRenderContext } from '../page/settings-render-context'
 import { BotSettingsView } from '../../bots/settings-view/BotSettingsView'
-import {
-  readBotSettingsPlace,
-  setBotSettingsPlace
-} from '../../bots/settings-view/bot-settings-place'
+import { readBotSettingsPlace, setBotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
 import { BotsSettingsPane } from './BotsSettingsPane'
 import { BOTS_SETTINGS_SECTION_ID, botIdFromSettingsSectionId } from './bot-settings-section-ids'
 
@@ -54,7 +55,24 @@ export function renderBotsSettingsSections(context: SettingsRenderContext): Reac
           searchEntries={navigation.getSectionSearchEntries(section.id)}
         >
           {view.isSectionMounted(section.id) ? (
-            <BotsSettingsPane settings={model.settings} updateSettings={model.updateSettings} />
+            <BotsSettingsPane
+              settings={model.settings}
+              updateSettings={model.updateSettings}
+              updateCleanupSettings={model.updateSettingsOrThrow}
+              cleanupHostScope={model.settingsHostScope}
+              cleanupHostPicker={
+                shouldShowSettingsHostScopePicker(
+                  model.settingsHostScope,
+                  model.runtimeEnvironments
+                ) ? (
+                  <SettingsHostScopePicker
+                    scope={model.settingsHostScope}
+                    environments={model.runtimeEnvironments}
+                    onChoose={model.setSettingsHostChoice}
+                  />
+                ) : undefined
+              }
+            />
           ) : null}
         </SettingsSection>
       )

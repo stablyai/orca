@@ -8,7 +8,7 @@
 import type { Stats } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { toWindowsWslUncPath, wslUncPathToLinux } from '../../../../shared/file-access/wsl-paths'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   toWslDistroUncPath,
@@ -18,6 +18,8 @@ import {
 import { isForeignLink } from '../../../git/worktrees/removal/worktree-prune-guard'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
 import type { WslMoveScopeRefusal } from './wsl-move-scope'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 export type WslMoveWindowsGitVerdict =
   | 'ok'
@@ -34,21 +36,13 @@ const RECORD_READS_AT_ONCE = 8
 
 const isWindowsLink = (link: string): boolean => isForeignLink(link, true)
 
-function errorCode(error: unknown): unknown {
-  return error instanceof Error && 'code' in error ? error.code : undefined
-}
-
-function isMissing(error: unknown): boolean {
-  return errorCode(error) === 'ENOENT'
-}
-
 /** A worktree record's link; null for an entry Git itself ignores or prunes (no `gitdir`). */
 async function recordLink(entry: string, signal: AbortSignal | undefined): Promise<string | null> {
   try {
     return (await readFile(join(entry, 'gitdir'), { encoding: 'utf8', signal })).trim()
   } catch (error) {
     // A stray file in `worktrees/` (ENOTDIR) or an entry with no `gitdir` (ENOENT).
-    if (isMissing(error) || errorCode(error) === 'ENOTDIR') {
+    if (isDefinitiveAbsence(error)) {
       return null
     }
     throw error
@@ -57,7 +51,7 @@ async function recordLink(entry: string, signal: AbortSignal | undefined): Promi
 
 async function statOrNull(path: string): Promise<Stats | null> {
   return stat(path).catch((error: unknown) => {
-    if (isMissing(error)) {
+    if (isFileMissing(error)) {
       return null
     }
     throw error
@@ -99,7 +93,7 @@ async function commonDirOf(
     (text) => text.trim(),
     (error: unknown) => {
       // No `commondir`: a separate Git folder, which is its own common directory.
-      if (isMissing(error)) {
+      if (isFileMissing(error)) {
         return ''
       }
       throw error
@@ -125,7 +119,7 @@ export async function windowsGitWorktreeVerdict(
   }
   const admin = join(found.commonDir, 'worktrees')
   const entries = await readdir(admin).catch((error: unknown) => {
-    if (isMissing(error)) {
+    if (isFileMissing(error)) {
       return []
     }
     throw error
@@ -145,6 +139,37 @@ export async function windowsGitWorktreeVerdict(
   return 'ok'
 }
 
+/** A worktree record: its id under `<commonDir>/worktrees` and the link Git wrote there. */
+export type WslMoveWorktreeRecord = { id: string; link: string }
+
+/**
+ * The repo's worktree records with Windows links, live or stale, for the Repair action; read the
+ * same way as the verdict. `commonDir` is in the spelling this process reads. 'windows-git-dir'
+ * when the repo's own `.git` file names a Windows path.
+ */
+export async function windowsGitWorktreeRecords(
+  repoPath: string,
+  distro: string
+): Promise<{ commonDir: string; records: WslMoveWorktreeRecord[] } | 'windows-git-dir'> {
+  const found = await commonDirOf(repoPath, distro, undefined)
+  if (found === null || found === 'windows-git-dir') {
+    return found ?? { commonDir: '', records: [] }
+  }
+  const admin = join(found.commonDir, 'worktrees')
+  const ids = await readdir(admin).catch((error: unknown) => {
+    if (isFileMissing(error)) {
+      return []
+    }
+    throw error
+  })
+  const links = await Promise.all(ids.map((id) => recordLink(join(admin, id), undefined)))
+  const records = ids.flatMap((id, index) => {
+    const link = links[index]
+    return link !== null && isWindowsLink(link) ? [{ id, link }] : []
+  })
+  return { commonDir: found.commonDir, records }
+}
+
 /** Stops waiting at the timeout, and aborts the reads that support it; a hung stat is left. */
 async function verdictWithin(
   check: (signal: AbortSignal) => Promise<WslMoveWindowsGitVerdict>,
@@ -162,7 +187,11 @@ async function verdictWithin(
   return Promise.race([verdict, timeout]).finally(() => clearTimeout(timer))
 }
 
-/** The local mapped-drive repos the host's Git can't take, each with why; read via the share. */
+/**
+ * The local repos of the distro the host's Git can't take, each with why: those on a mapped drive
+ * and those saved by their share path (`\\wsl.localhost\…`), whose worktrees Git for Windows
+ * may well have made too. Read via the share, so the caller must know the distro is running.
+ */
 export async function findWindowsGitRefusals(
   repos: readonly Repo[],
   distro: string,
@@ -174,11 +203,14 @@ export async function findWindowsGitRefusals(
   ) => Promise<WslMoveWindowsGitVerdict>,
   timeoutMs = GIT_RECORDS_TIMEOUT_MS
 ): Promise<Map<string, WslMoveScopeRefusal>> {
-  const onMappedDrive = repos.filter(
-    (repo) => isLocalWslMoveRow(repo) && wslMappedDriveOf(repo.path, mappedDrives) !== null
+  const inDistro = repos.filter(
+    (repo) =>
+      isLocalWslMoveRow(repo) &&
+      (wslMappedDriveOf(repo.path, mappedDrives) !== null ||
+        wslUncPathToLinux(repo.path, distro) !== null)
   )
   const verdicts = await Promise.all(
-    onMappedDrive.map(async (repo) => {
+    inDistro.map(async (repo) => {
       const sharePath = toWslDistroUncPath(repo.path, mappedDrives)
       return [
         repo.id,

@@ -10,7 +10,7 @@ const { TERMINAL_METHODS } = await jiti.import(
   `${SRC}main/runtime/rpc/methods/terminal/terminal.ts`
 )
 const { createSubscriptionRegistryDouble } = await jiti.import(
-  `${SRC}main/runtime/rpc/subscription-registry-test-double.ts`
+  `${SRC}main/runtime/rpc/testing/subscription-registry-test-double.ts`
 )
 const {
   TerminalStreamOpcode,
@@ -63,13 +63,11 @@ async function run({
     isSoleRemoteTerminalQueryOwner: () => false,
     answerYieldedTerminalQueries: noop,
     resolveLiveLeafForHandle: () => ({ ptyId: 'pty-1' }),
-    requestRendererTerminalTabMount: () => true,
+    rendererTerminalSerializer: { requestTabMount: () => true },
     updateRemoteDesktopViewer: async () => true,
     unregisterRemoteDesktopViewer: async () => true,
     unregisterRemoteDesktopViewers: async () => true,
-    isPtyResizeDrivenRemotely: () => false,
     getRemoteDesktopFitHold: () => ({ mode: 'desktop-fit', cols: 120, rows: 40 }),
-    isRemoteDesktopViewerOwner: () => false,
     getPtyOutputSequence: () => 0,
     isTerminalAlternateScreen: () => alternateScreen,
     readTerminal: async () => ({ tail: [], truncated: false }),

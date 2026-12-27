@@ -1,125 +1,130 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-
-const { ghExecFileAsyncMock } = vi.hoisted(() => ({ ghExecFileAsyncMock: vi.fn() }))
-
-vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  ghExecFileAsync: ghExecFileAsyncMock
-}))
-
-vi.mock('../api/rate-limit', () => ({
-  repositoryRateLimitGuard: vi.fn(() => ({ blocked: false })),
-  noteRepositoryRateLimitSpend: vi.fn()
-}))
-
+import { expect, it, vi } from 'vitest'
+import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { listAccessibleProjects } from './project-view-discovery'
-import { _resetProjectViewCachesForTests } from './project-view-cache'
 
-// Stands in for gh answering on its own default host when Orca passes no --hostname.
-function mockGh(defaultHost: string): void {
-  ghExecFileAsyncMock.mockImplementation(async (args: string[], options: { host?: string }) => {
-    const host = options.host ?? defaultHost
-    const viewer = args.some((arg) => arg.includes('organizations'))
-      ? { organizations: { nodes: [] } }
-      : {
-          login: 'kelora',
-          url: `https://${host}/kelora`,
-          projectsV2: {
-            nodes: [
-              {
-                id: 'PVT_1',
-                number: 1,
-                title: 'Roadmap',
-                url: `https://${host}/users/kelora/projects/1`,
-                owner: { __typename: 'User', login: 'kelora' }
-              }
-            ]
-          }
+vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', () => ({
+  ghExecFileAsync: vi.fn()
+}))
+
+const orgNode = (login: string, id: string, number: number, title: string) => ({
+  login,
+  projectsV2: {
+    pageInfo: { hasNextPage: false, endCursor: null },
+    nodes: [{ id, number, title, url: `https://github.com/orgs/${login}/projects/${number}` }]
+  }
+})
+
+it('recovers authorized org projects on SAML SSO null-bubbling and breaks on a later full org error', async () => {
+  const viewer = JSON.stringify({
+    data: {
+      viewer: {
+        login: 'octocat',
+        url: 'https://github.com/octocat',
+        projectsV2: {
+          pageInfo: { hasNextPage: false, endCursor: null },
+          nodes: [
+            {
+              id: 'PVT_viewer',
+              number: 1,
+              title: 'Personal',
+              url: 'https://github.com/users/octocat/projects/1',
+              owner: { __typename: 'User', login: 'octocat' }
+            }
+          ]
         }
-    return { stdout: JSON.stringify({ data: { viewer } }), stderr: '' }
-  })
-}
-
-function mockGhScopeFailure(failOrgQuery = false): void {
-  const scopeError = Object.assign(new Error('gh failed'), {
-    stderr: "GraphQL: Your token has not been granted the required scopes: ['read:project']",
-    stdout: ''
-  })
-  ghExecFileAsyncMock.mockImplementation(async (args: string[]) => {
-    const orgQuery = args.some((arg) => arg.includes('organizations'))
-    if (orgQuery !== failOrgQuery) {
-      return {
-        stdout: JSON.stringify({
-          data: { viewer: { login: 'kelora', url: 'https://ghe.example.com/kelora' } }
-        }),
-        stderr: ''
       }
     }
-    throw scopeError
   })
-}
-
-const HOSTLESS_SCOPE_MESSAGE =
-  'GitHub project access needs additional scopes. Run `gh auth refresh -s project -s read:org -s repo`.'
-
-function ghCalls(): { command: string; host: unknown }[] {
-  return ghExecFileAsyncMock.mock.calls.map(([args, options]) => ({
-    command: args[0],
-    host: options.host
-  }))
-}
-
-describe('listAccessibleProjects', () => {
-  beforeEach(() => {
-    ghExecFileAsyncMock.mockReset()
-    _resetProjectViewCachesForTests()
+  const samlMessage = 'Resource protected by organization SAML enforcement.'
+  const partialPage1 = JSON.stringify({
+    data: {
+      viewer: {
+        organizations: {
+          pageInfo: { hasNextPage: true, endCursor: 'cursor-1' },
+          nodes: [orgNode('allowed-org', 'PVT_org', 4, 'Roadmap'), null]
+        }
+      }
+    },
+    errors: [
+      {
+        type: 'FORBIDDEN',
+        path: ['viewer', 'organizations', 'nodes', 1, 'projectsV2'],
+        message: samlMessage
+      }
+    ]
   })
-
-  it("browses gh's default host when no host is pinned", async () => {
-    mockGh('ghe.example.com')
-
-    const result = await listAccessibleProjects({})
-
-    expect(result).toMatchObject({ ok: true, projects: [{ host: 'ghe.example.com' }] })
-    // No auth probe and no --hostname: gh resolves GH_HOST or its only login itself.
-    expect(ghCalls()).toEqual([
-      { command: 'api', host: undefined },
-      { command: 'api', host: undefined }
-    ])
+  const page2 = JSON.stringify({
+    data: {
+      viewer: {
+        organizations: {
+          pageInfo: { hasNextPage: true, endCursor: 'cursor-2' },
+          nodes: [orgNode('second-org', 'PVT_org_2', 5, 'Infra')]
+        }
+      }
+    }
   })
-
-  it('leaves the host out of unpinned sign-in guidance without probing gh auth', async () => {
-    mockGhScopeFailure()
-
-    const result = await listAccessibleProjects({})
-
-    expect(result).toEqual({
-      ok: false,
-      error: { type: 'scope_missing', message: HOSTLESS_SCOPE_MESSAGE }
-    })
-    expect(ghCalls()).toEqual([{ command: 'api', host: undefined }])
+  const page3FullError = JSON.stringify({
+    data: { viewer: { organizations: null } },
+    errors: [
+      { type: 'INSUFFICIENT_SCOPES', path: ['viewer', 'organizations'], message: 'Missing scope.' }
+    ]
   })
-
-  it('leaves the host out of an unpinned organization-discovery failure', async () => {
-    mockGhScopeFailure(true)
-
-    const result = await listAccessibleProjects({})
-
-    expect(result).toMatchObject({
-      ok: true,
-      partialFailures: [{ owner: '*', message: HOSTLESS_SCOPE_MESSAGE }]
-    })
+  const page4Sentinel = JSON.stringify({
+    data: {
+      viewer: {
+        organizations: {
+          pageInfo: { hasNextPage: false, endCursor: null },
+          nodes: [orgNode('after-break-org', 'PVT_after_break', 9, 'After break')]
+        }
+      }
+    }
   })
 
-  it('keeps an explicitly pinned host', async () => {
-    mockGh('ghe.example.com')
+  vi.mocked(ghExecFileAsync)
+    .mockResolvedValueOnce({ stdout: viewer, stderr: '' })
+    .mockRejectedValueOnce(
+      Object.assign(new Error(samlMessage), { stdout: partialPage1, stderr: `gh: ${samlMessage}` })
+    )
+    .mockResolvedValueOnce({ stdout: page2, stderr: '' })
+    .mockRejectedValueOnce(
+      Object.assign(new Error('Missing scope.'), { stdout: page3FullError, stderr: '' })
+    )
+    .mockResolvedValueOnce({ stdout: page4Sentinel, stderr: '' })
 
-    const result = await listAccessibleProjects({ host: 'github.com' })
-
-    expect(result).toMatchObject({ ok: true, projects: [{ host: 'github.com' }] })
-    expect(ghCalls()).toEqual([
-      { command: 'api', host: 'github.com' },
-      { command: 'api', host: 'github.com' }
-    ])
+  expect(await listAccessibleProjects({ host: 'github.com' })).toEqual({
+    ok: true,
+    projects: [
+      {
+        id: 'PVT_viewer',
+        host: 'github.com',
+        owner: 'octocat',
+        ownerType: 'user',
+        number: 1,
+        title: 'Personal',
+        url: 'https://github.com/users/octocat/projects/1',
+        source: 'viewer'
+      },
+      {
+        id: 'PVT_org',
+        host: 'github.com',
+        owner: 'allowed-org',
+        ownerType: 'organization',
+        number: 4,
+        title: 'Roadmap',
+        url: 'https://github.com/orgs/allowed-org/projects/4',
+        source: 'org:allowed-org'
+      },
+      {
+        id: 'PVT_org_2',
+        host: 'github.com',
+        owner: 'second-org',
+        ownerType: 'organization',
+        number: 5,
+        title: 'Infra',
+        url: 'https://github.com/orgs/second-org/projects/5',
+        source: 'org:second-org'
+      }
+    ],
+    partialFailures: [{ owner: '*', message: samlMessage }]
   })
 })

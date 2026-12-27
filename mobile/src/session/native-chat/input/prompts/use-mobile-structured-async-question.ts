@@ -1,7 +1,8 @@
 import { useCallback } from 'react'
 import {
   formatAskAnswer,
-  type AskAnswerSelection
+  type AskAnswerSelection,
+  type NativeChatAnswerSendHooks
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import { nativeChatAnswerSendIntent } from '../../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
@@ -30,7 +31,7 @@ export function useMobileStructuredAsyncQuestion(args: {
     | ((
         prompt: AskPrompt,
         selections: AskAnswerSelection[],
-        onCreated?: (id: string) => void
+        hooks?: NativeChatAnswerSendHooks
       ) => Promise<boolean>)
     | null
 } {
@@ -42,16 +43,30 @@ export function useMobileStructuredAsyncQuestion(args: {
   const sendWithOutcome = structured?.sendWithOutcome
   const sendFollowUp = structured?.sendFollowUp
   const answer = useCallback(
-    async (prompt: AskPrompt, selections: AskAnswerSelection[], onCreated?: (id: string) => void) =>
-      sendWithOutcome !== undefined &&
-      (await sendWithOutcome(
+    async (
+      prompt: AskPrompt,
+      selections: AskAnswerSelection[],
+      hooks?: NativeChatAnswerSendHooks
+    ): Promise<boolean> => {
+      if (sendWithOutcome === undefined) {
+        return false
+      }
+      const outcome = await sendWithOutcome(
         formatAskAnswer(prompt, selections),
         undefined,
         undefined,
         undefined,
         undefined,
-        { ...nativeChatAnswerSendIntent(sendFollowUp), ...(onCreated ? { onCreated } : {}) }
-      )) !== 'rejected',
+        {
+          ...nativeChatAnswerSendIntent(sendFollowUp),
+          ...(hooks ? { onCreated: hooks.onCreated } : {})
+        }
+      )
+      if (outcome === 'unknown') {
+        hooks?.onUnconfirmed()
+      }
+      return outcome !== 'rejected'
+    },
     [sendWithOutcome, sendFollowUp]
   )
   return { ask, answer: structured ? answer : null }

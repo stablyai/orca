@@ -11,11 +11,11 @@ import type {
   AddProjectMenuAction,
   AddRepoDialogEntryRequest
 } from '../dialog/add-repo-dialog-types'
-import { pickWslHostFolder } from '../host-selection/add-repo-wsl-host-folder-picker'
+import { pickWslHostFolder } from '@/runtime/hosts/wsl/add-repo-wsl-host-folder-picker'
 
 let nextEntryRequestId = 1
 
-function allocateEntryRequestId(): number {
+export function allocateEntryRequestId(): number {
   return nextEntryRequestId++
 }
 

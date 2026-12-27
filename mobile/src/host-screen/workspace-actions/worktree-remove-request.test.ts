@@ -5,21 +5,33 @@ import {
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { requestWorktreeRemove } from './worktree-remove-request'
 
-it('removes a folder row through folderWorkspace.delete, since no git selector names it', async () => {
+async function outcomeOf(result: unknown) {
   const client = createFakeRpcClient()
-  const removing = requestWorktreeRemove(
+  const outcome = requestWorktreeRemove(
     client,
-    { worktreeId: 'folder:notes' },
+    { worktreeId: 'repo::/w/feature' },
     { runHooks: false }
   )
-  await Promise.resolve()
+  client.requests[0].resolve(rpcSuccess('1', result))
+  return await outcome
+}
 
-  expect(client.requests.map((request) => [request.method, request.args[1]])).toEqual([
-    [
-      'folderWorkspace.delete',
-      { folderWorkspaceId: 'notes', requireUniqueId: true, runHooks: false }
-    ]
-  ])
-  client.requests[0].resolve(rpcSuccess('1', { deleted: true }))
-  await expect(removing).resolves.toEqual({ accepted: true })
+it('tells a kept workspace from an accepted delete, and never fails a delete over an unknown reply', async () => {
+  const kept = { removed: false, replacementCheckoutAtPath: true }
+  expect(await outcomeOf(kept)).toEqual({ accepted: false, kept: 'listed' })
+  expect(await outcomeOf({ ...kept, replacementCheckoutUnconfirmed: true })).toEqual({
+    accepted: false,
+    kept: 'unconfirmed'
+  })
+  // Still deleting in the background is not kept; older hosts and odd replies are plain acceptances.
+  for (const accepted of [
+    { removed: true },
+    { removed: false, removing: true },
+    { removed: true, replacementCheckoutAtPath: 'yes', replacementCheckoutUnconfirmed: true },
+    {},
+    null,
+    undefined
+  ]) {
+    expect(await outcomeOf(accepted)).toEqual({ accepted: true })
+  }
 })

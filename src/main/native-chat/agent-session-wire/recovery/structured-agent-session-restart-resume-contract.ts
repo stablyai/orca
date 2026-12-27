@@ -10,7 +10,8 @@ import type {
 } from './structured-agent-session-restart-resume-set'
 
 export type StructuredAgentSessionRestartCut = {
-  cause: AgentSessionOrcaStopCause
+  /** A reboot reads as the crash it is to this run: nothing recorded an offer before it. */
+  cause: Exclude<AgentSessionOrcaStopCause, 'reboot'>
   turnId: string
   /** The turn was asking its person: the prompt's item when known. */
   waitingOnPerson?: true
@@ -18,6 +19,8 @@ export type StructuredAgentSessionRestartCut = {
   exitUnproven?: true
   /** Orca handed the cut back to the agent but never saw it taken: it may be running. */
   continuationUnconfirmed?: true
+  /** The lead's turn had finished; only its background work was cut. */
+  leadDone?: true
 }
 
 export type RestartContinuationOptions = {
@@ -49,6 +52,7 @@ export type StructuredAgentSessionRestartResume = {
   passOverAutomatic: (recordedBy: number) => Promise<void>
   /** Every chat's offered cut, from one read of the offers. */
   offeredCuts: () => Promise<ReadonlyMap<string, StructuredAgentSessionRestartCut>>
+  stoppedTurn?: (sessionId: string) => Promise<string | undefined>
   /** The cut a restart left in this chat: its offer (from `offered` when read already), else the
    *  journal's own stop row. */
   cutOf: (

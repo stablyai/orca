@@ -11,9 +11,12 @@ export function setupGuestEscapeForwarding(args: {
   const { guest, resolveTarget, hasActiveGrabOp } = args
   const handler = (event: Electron.Event, input: Electron.Input): void => {
     if (
+      event.defaultPrevented ||
       input.type !== 'keyDown' ||
       input.key !== 'Escape' ||
       input.isAutoRepeat ||
+      // Esc during IME composition only ends the composition.
+      input.isComposing ||
       input.meta ||
       input.control ||
       input.alt ||

@@ -47,3 +47,81 @@ export function ownedEditorFileId(
   const runtimeKey = runtimeEnvironmentId?.trim() || 'local'
   return `editor:${encodeURIComponent(worktreeId)}:${encodeURIComponent(runtimeKey)}:${encodeURIComponent(filePath)}`
 }
+
+/** Decode an `ownedEditorFileId` (`editor:<worktreeId>:<runtimeKey>:<filePath>`). */
+export function parseOwnedEditorFileId(
+  fileId: string
+): { worktreeId: string; runtimeKey: string; filePath: string } | null {
+  if (!fileId.startsWith('editor:')) {
+    return null
+  }
+  const parts = fileId.slice('editor:'.length).split(':')
+  if (parts.length !== 3) {
+    return null
+  }
+  try {
+    const [worktreeId, runtimeKey, filePath] = parts.map(decodeURIComponent)
+    return worktreeId ? { worktreeId, runtimeKey, filePath } : null
+  } catch {
+    return null
+  }
+}
+
+/** A diff tab's ID; a window and main mint the same one so either open reuses the tab. */
+export function diffEditorFileId(
+  worktreeId: string,
+  diffSource: string,
+  relativePath: string,
+  runtimeEnvironmentId: string | null | undefined
+): string {
+  const runtimeKey = runtimeEnvironmentId?.trim()
+  return runtimeKey
+    ? `editor-diff:${encodeURIComponent(worktreeId)}:${encodeURIComponent(runtimeKey)}:${encodeURIComponent(diffSource)}:${encodeURIComponent(relativePath)}`
+    : `${worktreeId}::diff::${diffSource}::${relativePath}`
+}
+
+const SINGLE_FILE_DIFF_SOURCES: ReadonlySet<string> = new Set(['staged', 'unstaged'])
+
+/** A staged or unstaged single-file diff id's parts, from either form `diffEditorFileId` mints; null
+ *  for any other id (branch and commit diffs, owner-qualified ids), which no owner rewrite may touch. */
+export function parseDiffEditorFileId(
+  fileId: string,
+  worktreeId: string
+): { diffSource: string; relativePath: string } | null {
+  if (fileId.includes('::owner::')) {
+    return null
+  }
+  const legacy = `${worktreeId}::diff::`
+  if (fileId.startsWith(legacy)) {
+    const rest = fileId.slice(legacy.length)
+    const at = rest.indexOf('::')
+    const diffSource = rest.slice(0, at)
+    return at > 0 && SINGLE_FILE_DIFF_SOURCES.has(diffSource)
+      ? { diffSource, relativePath: rest.slice(at + 2) }
+      : null
+  }
+  const parts = fileId.split(':')
+  if (parts.length !== 5 || parts[0] !== 'editor-diff') {
+    return null
+  }
+  try {
+    const [, worktree, , diffSource, relativePath] = parts.map(decodeURIComponent)
+    return worktree === worktreeId && SINGLE_FILE_DIFF_SOURCES.has(diffSource!)
+      ? { diffSource: diffSource!, relativePath: relativePath! }
+      : null
+  } catch {
+    return null
+  }
+}
+
+/** The same diff's id under another owner (a paired desktop's environment, or none on its server). */
+export function reownedDiffEditorFileId(
+  fileId: string,
+  worktreeId: string,
+  runtimeEnvironmentId: string | null | undefined
+): string {
+  const parsed = parseDiffEditorFileId(fileId, worktreeId)
+  return parsed
+    ? diffEditorFileId(worktreeId, parsed.diffSource, parsed.relativePath, runtimeEnvironmentId)
+    : fileId
+}

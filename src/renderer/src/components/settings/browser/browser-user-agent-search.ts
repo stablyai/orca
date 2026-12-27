@@ -1,32 +1,29 @@
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import type { Translate } from '@/i18n/use-translate'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 export const getBrowserUserAgentSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate('settings.browser.userAgent.title', 'Browser identity'),
-  description: translate(
-    'settings.browser.userAgent.description',
-    'Choose the user agent for every browser profile and page. Changes take effect after a restart.'
-  ),
-  keywords: [
-    ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
-    ...translateSearchKeyword(
-      'auto.components.settings.browser.search.userAgent.identity',
-      'identity'
-    ),
-    ...translateSearchKeyword(
+  description: getBrowserUserAgentDescription(translate),
+  keywords: searchKeywords([
+    ['auto.components.settings.browser.search.2d2d995c58', 'browser'],
+    ['auto.components.settings.browser.search.userAgent.identity', 'identity'],
+    [
       'auto.components.settings.browser.search.userAgent.userAgent',
-      'user agent'
-    ),
-    ...translateSearchKeyword('auto.components.settings.browser.search.userAgent.native', 'native'),
-    ...translateSearchKeyword(
-      'auto.components.settings.browser.search.userAgent.cleaned',
-      'cleaned'
-    ),
-    ...translateSearchKeyword(
-      'auto.components.settings.browser.search.userAgent.restart',
-      'restart'
-    )
-  ]
+      'user agent',
+      { aliases: ['user-agent'] }
+    ],
+    ['auto.components.settings.browser.search.userAgent.native', 'native'],
+    ['auto.components.settings.browser.search.userAgent.cleaned', 'cleaned'],
+    ['auto.components.settings.browser.search.userAgent.restart', 'restart']
+  ])
 }))
+
+export function getBrowserUserAgentDescription(t: Translate): string {
+  return t(
+    'settings.browser.userAgent.descriptionPageKinds',
+    'Set the user agent for pages rendered here, including SSH and remote pages set to This device. Restart to apply.'
+  )
+}

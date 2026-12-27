@@ -112,7 +112,8 @@ export function gitLabPipelineJobOutcome(job: {
   allowFailure?: boolean
 }): Pick<PRCheckDetail, 'status' | 'conclusion' | 'gitlabAllowedFailure'> {
   const status = job.status ?? ''
-  const allowedFailure = status.toLowerCase() === 'failed' && job.allowFailure === true
+  // GitLab passes a pipeline "with warnings" when an allowed job failed or was canceled.
+  const allowedFailure = job.allowFailure === true && /^(?:failed|canceled)$/i.test(status)
   return {
     status: mapGitLabPipelineJobStatusToCheckStatus(status),
     conclusion: allowedFailure ? 'neutral' : mapGitLabPipelineJobStatusToConclusion(status),
@@ -127,6 +128,11 @@ export function gitLabPipelineJobsToPRChecks(jobs: GitLabPipelineJob[]): PRCheck
     url: job.webUrl || null,
     ...checkRunTimes(job.startedAt, job.finishedAt),
     // Truthiness, not != null: the runtime RPC schema requires a positive int.
-    ...(job.id ? { gitlabJobId: job.id } : {})
+    ...(job.id
+      ? {
+          gitlabJobId: job.id,
+          ...(job.projectRef ? { gitlabJobProjectRef: job.projectRef } : {})
+        }
+      : {})
   }))
 }

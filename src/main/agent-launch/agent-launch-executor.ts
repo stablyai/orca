@@ -15,13 +15,13 @@ import {
   ignoredStructuredLaunchInputsWarning
 } from './agent-launch-warnings'
 import {
-  argvLaunchPrompt,
   launchPromptCreateInputs,
   deliverTerminalLaunchPrompt,
   HANDED_TO_TERMINAL,
   promptReceipt,
   settledAtCreation,
-  settleLaunchPromptDisposal
+  settleLaunchPromptDisposal,
+  terminalPromptCreateInputs
 } from './agent-launch-prompt-delivery'
 import { isDefinitiveAgentSessionCreateRefusal } from '../../shared/agent-session/failures/agent-session-definitive-refusal'
 import {
@@ -159,7 +159,7 @@ export async function openAgentLaunch(
         : await resolveAgentLaunchModeOnHost(
             runtime,
             preflight,
-            placed.worktreeId,
+            { worktreeId: placed.worktreeId },
             intent.agent,
             vocabulary,
             settlement
@@ -282,8 +282,7 @@ async function createSurface(
       ...(intent.chatOptions ? { chatOptions: intent.chatOptions } : {}),
       ...(intent.sessionId ? { sessionId: intent.sessionId } : {}),
       ...(reservedTabId ? { tabId: reservedTabId } : {}),
-      ...launchPromptCreateInputs(intent, execution.signal),
-      ...(intent.prompt ? {} : { withoutPrompt: true as const })
+      ...launchPromptCreateInputs(intent, execution.signal)
     })
     return {
       outcome: {
@@ -300,18 +299,20 @@ async function createSurface(
 }
 
 async function createTerminalSurface(
-  execution: AgentLaunchSurfaceExecution,
+  { intent, surfaces, signal }: AgentLaunchSurfaceExecution,
   workspace: { worktreeId: string; connectionId?: string | null }
 ): Promise<CreatedSurface> {
-  const { intent, surfaces } = execution
-  const startupPrompt = argvLaunchPrompt(intent)
+  assertTerminalLaunchAdmissible(intent, 'terminal')
+  const prompt = terminalPromptCreateInputs(intent)
   const terminal = await surfaces.createTerminalAgent({
     worktreeId: workspace.worktreeId,
     agent: intent.agent,
-    ...(startupPrompt ? { startupPrompt } : {}),
+    ...prompt,
     ...terminalLaunchInputs(intent),
-    viewMode: 'terminal'
+    viewMode: 'terminal',
+    ...(signal ? { signal } : {})
   })
+  const carried = Boolean(prompt.startupPrompt && terminal.promptRodeLaunchCommand)
   return {
     outcome: {
       kind: 'terminal',
@@ -320,6 +321,6 @@ async function createTerminalSurface(
     },
     terminalCreation: terminal.terminalCreation,
     ...(terminal.warning ? { warning: terminal.warning } : {}),
-    ...(startupPrompt && terminal.promptRodeLaunchCommand ? { promptRodeLaunchCommand: true } : {})
+    ...(carried ? { promptRodeLaunchCommand: true } : {})
   }
 }

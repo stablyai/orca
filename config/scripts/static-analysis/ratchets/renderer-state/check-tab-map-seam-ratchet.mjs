@@ -17,11 +17,11 @@ const STATUS = `${R}components/native-chat/session/status/`
  */
 export const CONSUMERS = new Map([
   [
-    `${STATUS}structured-agent-session-tabs.ts`,
+    `${R}runtime/native-chat/tab-inventory/structured-agent-session-tabs.ts`,
     {
       coldPaths: new Set(['rebuildFromSnapshot']),
       helpers: { rebuildFromSnapshot: ['advance'] },
-      imports: new Set(['structuredAgentSessionPaneKey', 'isStructuredTab', 'readTabMapChanges'])
+      imports: new Set(['chatPaneKey', 'isStructuredTab', 'readTabMapChanges', 'readTabRowChanges'])
     }
   ],
   [
@@ -46,6 +46,8 @@ export const CONSUMERS = new Map([
         'structuredAgentSessionStatusFeedKey',
         'getStructuredAgentSessionTabs',
         'getStructuredAgentSessionTabsInWorkspace',
+        // An index lookup per closed conversation, never a tab-map walk.
+        'structuredTabsShowingConversation',
         'readTabMapChanges',
         'createTabOwnerCache',
         'ownerInputChanged',
@@ -69,7 +71,7 @@ export const CONSUMERS = new Map([
     {
       coldPaths: new Set(),
       helpers: { getStructuredAgentSessionTabs: [] },
-      imports: new Set(['structuredAgentSessionPaneKey'])
+      imports: new Set(['chatPaneKey'])
     }
   ]
 ])

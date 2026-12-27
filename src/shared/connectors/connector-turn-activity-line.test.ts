@@ -1,38 +1,85 @@
 import { describe, expect, it } from 'vitest'
-import { connectorTurnActivityLine } from './connector-turn-activity-line'
+import {
+  ACTIVITY_STEP_LEFT_OUT,
+  connectorTurnActivityLine,
+  connectorTurnActivityStepTitle,
+  connectorTurnCommand
+} from './connector-turn-activity-line'
+import { describeToolInput } from '../native-chat/tools/native-chat-tool-summary'
+
+const INVENTED_USER = 'morgan'
 
 describe('connectorTurnActivityLine', () => {
+  const lineFor = (name: string, input: Record<string, unknown>) =>
+    connectorTurnActivityLine(name, describeToolInput(input), connectorTurnCommand(name, input))
+      ?.text
+
   it.each([
-    ['exec_command', '', 'Running a command'],
-    ['apply_patch', 'a.ts', 'Editing a.ts'],
-    ['WebSearch', 'slack streaming api', 'Searching the web for slack streaming api'],
-    ['mcp__linear__create_issue', '{"title":"x"}', 'Using linear (create issue)'],
-    ['Grep', '', 'Using Grep'],
-    ['SomeNewTool', 'whatever', 'Using SomeNewTool']
-  ])('%s %j reads %j', (name, input, line) => {
-    expect(connectorTurnActivityLine(name, input)).toBe(line)
+    // Agents that describe a command.
+    ['run_terminal_command', { command: 'make all', description: 'Build it' }, 'Build it'],
+    ['bash', { command: 'make all', description: 'Build it' }, 'Build it'],
+    ['run_shell_command', { command: 'make all', description: 'Build it' }, 'Build it'],
+    // Agents that title the call with its command.
+    ['`make all`', { command: 'make all', description: 'Build it' }, 'Build it'],
+    ['make', { command: 'make' }, 'Running a command'],
+    // Codex says why it needs approval, not what a command is for.
+    ['shell', { command: 'make all', justification: 'May I build?' }, 'Running a command'],
+    ['exec_command', { cmd: 'make all' }, 'Running a command'],
+    // Codex names a call by what its command does; only a target of its own is shown.
+    ['list', { command: 'ls -la private' }, 'Running a command'],
+    ['read', { command: 'cat src/a.ts', path: 'src/a.ts' }, 'Reading src/a.ts'],
+    ['search', { command: 'rg example', query: 'example' }, 'Searching'],
+    // Not a shell line.
+    ['Monitor', { command: 'make all', description: 'Watch it' }, 'Using Monitor'],
+    ['mcp__My Server__run', { command: 'make all' }, 'Using My Server (run)']
+  ])('never shows the command of %s %j', (name, input, expected) => {
+    expect(lineFor(name, input)).toBe(expected)
   })
 
-  it('says nothing without a tool', () => {
-    expect(connectorTurnActivityLine(undefined, 'x')).toBeUndefined()
-    expect(connectorTurnActivityLine('  ', 'x')).toBeUndefined()
+  it.each([
+    null,
+    {},
+    { cwd: '/repo' },
+    { args: ['--user', 'morgan'] },
+    { CommandLine: 'example-tool --user morgan' }
+  ])('never shows a command used as the title, whatever the input (%j)', (input) => {
+    for (const title of [
+      'example-tool --user morgan',
+      '`example-tool --user morgan`',
+      './example-tool',
+      '/opt/bin/example-tool'
+    ]) {
+      const line = connectorTurnActivityLine(
+        title,
+        describeToolInput(input) || undefined,
+        connectorTurnCommand(title, input)
+      )?.text
+      expect(line).toBe('Using a tool')
+    }
   })
 
-  it('leaves out an input that looks like it holds a secret', () => {
-    expect(
-      connectorTurnActivityLine(
-        'Bash',
-        'curl -H "Authorization: Bearer abc123def456" https://x.dev'
-      )
-    ).toBe('Running a command')
-    expect(connectorTurnActivityLine('Bash', 'export API_KEY=sk-ant-abcdefgh12345678')).toBe(
-      'Running a command'
+  it.each([
+    ['/Users/morgan/bin/my-tool', undefined, 'Using a tool'],
+    ['C:\\Users\\morgan\\bin\\lint.exe', undefined, 'Using a tool'],
+    ['/Users/morgan', undefined, 'Using a tool'],
+    ['API_KEY=sk-1234567890abcdef', undefined, 'Using a tool'],
+    ['mcp__/Users/morgan/srv__run_check', undefined, 'Using srv (run check)'],
+    ['mcp__API_KEY=sk-1234567890abcdef__run', undefined, 'Using a tool'],
+    ['constructor', 'demo.ts', 'Using constructor']
+  ])(
+    'shortens local paths and hides secrets in tool names (%s)',
+    (toolName, toolInput, expected) => {
+      const line = connectorTurnActivityLine(toolName, toolInput)?.text
+      expect(line).toBe(expected)
+      expect(line).not.toContain(INVENTED_USER)
+    }
+  )
+})
+
+describe('connectorTurnActivityStepTitle', () => {
+  it('still hides steps that look like secrets', () => {
+    expect(connectorTurnActivityStepTitle('Set API_KEY=sk-1234567890abcdef')).toBe(
+      ACTIVITY_STEP_LEFT_OUT
     )
-  })
-
-  it('keeps one line within the limit', () => {
-    const line = connectorTurnActivityLine('Bash', `echo ${'a'.repeat(300)}\nsecond line`)
-    expect(line).toHaveLength(120)
-    expect(line?.endsWith('…')).toBe(true)
   })
 })

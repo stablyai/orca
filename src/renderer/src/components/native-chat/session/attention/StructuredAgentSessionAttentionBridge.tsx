@@ -1,18 +1,24 @@
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useShallow } from '@/store/shallow'
 import {
   registerAgentSubjectReadCapture,
   subscribeAgentSubjectReads,
   sameStructuredReadTarget,
   type StructuredSubjectRead
 } from '@/attention/agent-subject-read-actions'
-import { findStructuredAgentSessionReadOwner } from '../structured/read/structured-agent-session-read-owner-registry'
+import { findStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import { structuredAttentionReadObservation } from './structured-attention-read-observation'
 import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { alertsOnViewedPrompts } from '../../../../../../shared/notifications/notification-source-gate'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
-  structuredAgentSessionOwnerForTab,
+  resolveStructuredAgentSessionOwner,
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { getStructuredAgentSessionTurnCompletionFeed } from '@/runtime/native-chat/status/structured-agent-session-turn-completion-feed'
@@ -21,31 +27,30 @@ import { acknowledgeStructuredAgentSessionAttention } from '@/runtime/native-cha
 import type { AgentJournalCursor } from '../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionExecutionLocation } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
-import { structuredAgentSessionPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   dispatchStructuredPromptAttention,
   dispatchStructuredTurnCompletionAttention
 } from './structured-attention-dispatch'
-import {
-  getStructuredAgentSessionTabs,
-  type StructuredTab
-} from '../status/structured-agent-session-tabs'
+import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
+import { createAttentionTabsSelector } from './structured-attention-tabs'
+import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   readBotBackgroundSessionTabs,
   subscribeBotBackgroundSessionTabs
-} from '../../../bots/bot-background-sessions'
+} from '../../../bots/chats/bot-background-sessions'
+import { useSharedBotTablessAttention } from './shared-bot-tabless-attention'
 
 /** Subscribe per open tab: attention needs that tab’s surface/liveness, and reading it retires its host-pushed phone alerts. */
-function StructuredAgentSessionAttention({
-  tab
+const StructuredAgentSessionAttention = memo(function StructuredAgentSessionAttention({
+  tab,
+  owner
 }: {
   tab: StructuredTab
+  owner: ExecutionHostId | null
 }): React.JSX.Element | null {
-  // The same owner the chat pane and status bridge read, so all of them follow one host.
-  const owner = useAppStore((state) => structuredAgentSessionOwnerForTab(state, tab))
   const target = useMemo(() => structuredAgentSessionTargetForHost(owner), [owner])
   return target ? <StructuredAgentSessionOwnedAttention tab={tab} target={target} /> : null
-}
+})
 
 function StructuredAgentSessionOwnedAttention({
   tab,
@@ -56,17 +61,22 @@ function StructuredAgentSessionOwnedAttention({
 }): null {
   const feed = useMemo(() => getStructuredAgentSessionTurnCompletionFeed(target), [target])
   useEffect(() => feed.activate(), [feed])
-  const paneKey = structuredAgentSessionPaneKey(tab.id, tab.entityId)
+  const paneKey = chatPaneKey(tab.entityId)
   const readFrontier = useRef<StructuredSubjectRead | undefined>(undefined)
+  // Only a mark-read silences a prompt the user is viewing when focus suppression is off.
+  const explicitFrontier = useRef<StructuredSubjectRead | undefined>(undefined)
+  // Whether a prompt was handed over while focus suppression was off, so main may keep its banner.
+  const mayKeepPromptBanner = useRef(false)
   // Where the newest edge this tab was handed sits in the journal: what lit its row.
   const surfaced = useRef<AgentJournalCursor | undefined>(undefined)
   // A remote prompt this desktop relayed to its phones, until the host says none is pending.
   const relayedPrompt = useRef<
-    { scope: AgentSessionExecutionLocation; raisedAt: number } | undefined
+    | { scope: AgentSessionExecutionLocation; raisedAt: number; journalCursor?: AgentJournalCursor }
+    | undefined
   >(undefined)
   const settleRelayedPrompt = useRef<() => void>(() => {})
   useEffect(() => {
-    let lastAttempt: { observationKey: string } | undefined
+    let lastAttempt: { observationKey: string; explicit: boolean } | undefined
     const stopCapture = registerAgentSubjectReadCapture(paneKey, (intent) => {
       const state = findStructuredAgentSessionReadOwner(tab.entityId, target)?.getSnapshot().state
       const viewed = state?.cursor
@@ -88,9 +98,12 @@ function StructuredAgentSessionOwnedAttention({
         target,
         sessionId: tab.entityId,
         observedCursor: { ...boundary.cursor },
-        observationKey: boundary.observationKey
+        observationKey: boundary.observationKey,
+        ...(intent === 'explicit' ? { intent } : {})
       }
     })
+    const executionHost =
+      target.kind === 'environment' ? toRuntimeExecutionHostId(target.environmentId) : undefined
     const stopRead = subscribeAgentSubjectReads((_reads, readsBySubjectKey) => {
       const read = readsBySubjectKey.get(paneKey)?.structured
       if (
@@ -100,20 +113,18 @@ function StructuredAgentSessionOwnedAttention({
       ) {
         return
       }
-      const previous = readFrontier.current?.observedCursor
-      if (
-        previous?.epoch !== read.observedCursor.epoch ||
-        previous.sequence < read.observedCursor.sequence
-      ) {
-        readFrontier.current = {
-          ...read,
-          observedCursor: { ...read.observedCursor }
-        }
+      advanceReadFrontier(readFrontier, read)
+      if (read.intent === 'explicit') {
+        advanceReadFrontier(explicitFrontier, read)
       }
-      if (read.observationKey === lastAttempt?.observationKey) {
+      // A mark-read after a view of the same state still has a kept prompt banner to retire.
+      if (
+        read.observationKey === lastAttempt?.observationKey &&
+        (lastAttempt.explicit || read.intent !== 'explicit' || !mayKeepPromptBanner.current)
+      ) {
         return
       }
-      const attempt = { observationKey: read.observationKey }
+      const attempt = { observationKey: read.observationKey, explicit: read.intent === 'explicit' }
       lastAttempt = attempt
       const localRetirement = (async (): Promise<boolean> => {
         try {
@@ -125,9 +136,8 @@ function StructuredAgentSessionOwnedAttention({
                 paneKey,
                 sessionId: read.sessionId,
                 observedCursor: read.observedCursor,
-                ...(target.kind === 'environment'
-                  ? { executionHost: toRuntimeExecutionHostId(target.environmentId) }
-                  : {})
+                ...(read.intent ? { intent: read.intent } : {}),
+                ...(executionHost ? { executionHost } : {})
               }
             ]
           )
@@ -150,7 +160,15 @@ function StructuredAgentSessionOwnedAttention({
     return () => {
       stopRead()
       stopCapture()
+      // A closed chat keeps no prompt banner its viewer held: no settle reaches it after unmount.
+      if (mayKeepPromptBanner.current) {
+        void window.api?.notifications?.structuredChatClosed?.(paneKey)?.catch((error: unknown) => {
+          console.warn('[structured-session-attention] closed chat retirement failed', error)
+        })
+      }
       readFrontier.current = undefined
+      explicitFrontier.current = undefined
+      mayKeepPromptBanner.current = false
       surfaced.current = undefined
     }
   }, [paneKey, tab.entityId, target])
@@ -165,18 +183,27 @@ function StructuredAgentSessionOwnedAttention({
         if (edge.type === 'prompt') {
           if (edge.prompt.sessionId === tab.entityId) {
             if (target.kind === 'environment') {
+              const owedCursor = relayedPrompt.current?.journalCursor
+              const journalCursor =
+                cursor && (!owedCursor || isLaterCursor(cursor, owedCursor)) ? cursor : owedCursor
               relayedPrompt.current = {
                 scope: edge.prompt.scope,
-                raisedAt: Math.max(edge.prompt.raisedAt, relayedPrompt.current?.raisedAt ?? 0)
+                raisedAt: Math.max(edge.prompt.raisedAt, relayedPrompt.current?.raisedAt ?? 0),
+                // Bounds the settle to prompts this tab knew of, so a later one keeps its banner.
+                ...(journalCursor ? { journalCursor: { ...journalCursor } } : {})
               }
             }
-            dispatchStructuredPromptAttention(tab, edge.prompt, target, () => {
-              const read = readFrontier.current
-              return read?.sessionId === tab.entityId &&
-                sameStructuredReadTarget(read.target, target)
+            if (alertsOnViewedPrompts(useAppStore.getState().settings?.notifications)) {
+              mayKeepPromptBanner.current = true
+            }
+            const ownRead = (read: StructuredSubjectRead | undefined) =>
+              read?.sessionId === tab.entityId && sameStructuredReadTarget(read.target, target)
                 ? read
                 : undefined
-            })
+            dispatchStructuredPromptAttention(tab, edge.prompt, target, () => ({
+              latest: ownRead(readFrontier.current),
+              explicit: ownRead(explicitFrontier.current)
+            }))
             // Its own resolution may already be mirrored; the relay above is already in main.
             settleRelayedPrompt.current()
           }
@@ -214,7 +241,8 @@ function StructuredAgentSessionOwnedAttention({
         window.api?.notifications?.settleStructuredPrompts?.(
           owed.scope,
           tab.entityId,
-          toRuntimeExecutionHostId(target.environmentId)
+          toRuntimeExecutionHostId(target.environmentId),
+          owed.journalCursor
         )
       )
         .then(
@@ -248,26 +276,79 @@ function StructuredAgentSessionOwnedAttention({
   return null
 }
 
+function advanceReadFrontier(
+  frontier: { current: StructuredSubjectRead | undefined },
+  read: StructuredSubjectRead
+): void {
+  const previous = frontier.current?.observedCursor
+  if (!previous || isLaterCursor(read.observedCursor, previous)) {
+    frontier.current = { ...read, observedCursor: { ...read.observedCursor } }
+  }
+}
+
 /** Another epoch counts as later: rewinds re-mint the journal, and only edges are live news. */
 function isLaterCursor(candidate: AgentJournalCursor, current: AgentJournalCursor): boolean {
   return candidate.epoch !== current.epoch || candidate.sequence > current.sequence
 }
 
-export function StructuredAgentSessionAttentionBridge(): React.JSX.Element {
-  const tabs = useAppStore(
-    useShallow((state) => getStructuredAgentSessionTabs(state.unifiedTabsByWorktree))
-  )
+export function StructuredAgentSessionAttentionBridge(): React.JSX.Element | null {
+  const [selectTabs] = useState(createAttentionTabsSelector)
+  const tabs = useAppStoreKey('unifiedTabsByWorktree', selectTabs)
   const background = useSyncExternalStore(
     subscribeBotBackgroundSessionTabs,
     readBotBackgroundSessionTabs,
     readBotBackgroundSessionTabs
   )
+  const sessions = useMemo(() => {
+    // A tab and a bot's background session can share one read capture.
+    const seen = new Set<string>()
+    return [...tabs, ...background].filter((tab) => {
+      if (seen.has(tab.entityId)) {
+        return false
+      }
+      seen.add(tab.entityId)
+      return true
+    })
+  }, [tabs, background])
+  useSharedBotTablessAttention()
+  return sessions.length ? <SessionAttentionTargets sessions={sessions} /> : null
+}
+
+function SessionAttentionTargets({
+  sessions
+}: {
+  sessions: readonly StructuredTab[]
+}): React.JSX.Element {
+  const unstamped = useMemo(
+    () => [
+      ...new Set(sessions.filter((tab) => tab.executionHostId == null).map((tab) => tab.worktreeId))
+    ],
+    [sessions]
+  )
+  const owners = useLegacyOwners(unstamped)
   return (
     <>
-      {/* A bot's thread or run has no tab until it is opened, and still notifies. */}
-      {[...background, ...tabs].map((tab) => (
-        <StructuredAgentSessionAttention key={`${tab.id}:${tab.entityId}`} tab={tab} />
+      {sessions.map((tab) => (
+        <StructuredAgentSessionAttention
+          key={`${tab.id}:${tab.entityId}`}
+          tab={tab}
+          owner={tab.executionHostId ?? owners?.get(tab.worktreeId) ?? null}
+        />
       ))}
     </>
+  )
+}
+
+// Pass only IDs. The store's subscription can outlive the tabs it first resolved.
+function useLegacyOwners(
+  ids: readonly string[]
+): ReadonlyMap<string, ExecutionHostId | null> | null {
+  return useAppStoreFields(
+    workspaceOwnerKeys,
+    useShallow((state) =>
+      ids.length === 0
+        ? null
+        : new Map(ids.map((id) => [id, resolveStructuredAgentSessionOwner(state, id)] as const))
+    )
   )
 }

@@ -1,5 +1,5 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { installConnectorHost } from '../connector-cloud/connector-host-install'
+import { requireLoadedBotSubsystems } from '../runtime/construction/bot-subsystems-slot'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../backend/service-composition'
@@ -11,7 +11,8 @@ export function installOrcadConnector(
   registerCleanup: (cleanup: BackendServiceCleanup) => void
 ): { connect: () => void } {
   let stopping = false
-  const host = installConnectorHost({
+  // orcad loads the bot subsystems before it builds its runtime.
+  const host = requireLoadedBotSubsystems().installConnectorHost({
     runtime,
     store,
     userDataPath: getAppEnvironment().getPath('userData'),
@@ -22,10 +23,12 @@ export function installOrcadConnector(
     // orcad applies no persisted proxy, so it connects once its RPC is up. Call it after RPC and
     // automations register their cleanups: cleanups run newest first, so the fence comes before both.
     connect: () => {
-      registerCleanup(() => {
+      registerCleanup(async () => {
         stopping = true
         runtime.getConnectorCloud()?.fence()
         host.stop()
+        // Records of which Slack drawing each bot shows get one bounded last try before exit.
+        await runtime.bots.slackIcons.shownRecords.finalSave()
       })
       runtime.getConnectorCloud()?.connect()
     }

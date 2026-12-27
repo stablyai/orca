@@ -9,16 +9,10 @@ import type {
   AiVaultSort
 } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 
-import {
-  buildMobileAgentHistoryCard,
-  type MobileAgentHistoryCard
-} from './agent-history-session-card'
-
-// SectionList requires data field; naming it cards renders no rows.
 export type MobileAgentHistorySection = {
   key: string
   label: string
-  data: MobileAgentHistoryCard[]
+  data: AiVaultSession[]
 }
 
 // Host scopePaths only widen discovery, so narrow Workspace/Project by cwd prefix client-side (desktop's scope paths); All stays unfiltered.
@@ -30,8 +24,6 @@ export function buildMobileAgentHistorySections(
     sort: AiVaultSort
     scope: AiVaultScope
     scopeFilterPaths: readonly string[]
-    activeWorktreePath: string | null
-    now: number
   }
 ): MobileAgentHistorySection[] {
   // Until worktree.ps supplies prefixes, leave scoped tabs unfiltered rather than flash empty; memo reruns when paths arrive.
@@ -49,8 +41,6 @@ export function buildMobileAgentHistorySections(
   return groups.map((group) => ({
     key: group.key,
     label: group.label,
-    data: group.sessions.map((session) =>
-      buildMobileAgentHistoryCard(session, options.activeWorktreePath, options.now)
-    )
+    data: group.sessions
   }))
 }

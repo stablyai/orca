@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { BotMemoryHistoryView } from '../../../../../shared/bots/bot-memory-history'
+import type { BotMemoryHistoryView } from '../../../../../shared/bots/soul-memory/bot-memory-history'
 import { BotMemoryPanel } from './BotMemoryPanel'
 
 const MEMORY = [
@@ -69,6 +69,14 @@ const ROWS: BotMemoryHistoryView[] = [
     undoable: true
   },
   {
+    id: 'r7',
+    at: at(1, 13, 20),
+    by: { kind: 'owner', via: 'cli' },
+    chat: null,
+    change: { added: [], removed: [line('- 2026-10-18 Standup is at 9:30')] },
+    undoable: true
+  },
+  {
     id: 'r6',
     at: at(1, 11, 2),
     by: { kind: 'owner' },
@@ -113,4 +121,22 @@ export const history = defineFixture({
     row?.click()
     row?.focus()
   }
+})
+
+const UNDASHED = {
+  disk: [
+    '# Memory',
+    '',
+    '2026-11-06 Releases go out on Tuesdays',
+    'Release notes never mention the build origin',
+    '- 2026-11-01 Times in Eastern',
+    ''
+  ].join('\n'),
+  refresh: async () => {}
+}
+
+/** Lines written without a dash are facts like any other. */
+export const undashed = defineFixture({
+  width: 640,
+  render: () => <BotMemoryPanel bot={{ hostId: 'local', id: 'release-manager' }} file={UNDASHED} />
 })

@@ -68,7 +68,14 @@ export function holdBrowserSessionWebRequest<E extends BrowserSessionWebRequestE
   const hold = Symbol(event)
   holders.set(event, hold)
   const install: Installers[E] = installers[event]
-  install(session.webRequest, filter, listener)
+  try {
+    install(session.webRequest, filter, listener)
+  } catch (error) {
+    if (holders.get(event) === hold) {
+      holders.delete(event)
+    }
+    throw error
+  }
   return () => {
     if (holders.get(event) !== hold) {
       return
@@ -76,4 +83,11 @@ export function holdBrowserSessionWebRequest<E extends BrowserSessionWebRequestE
     holders.delete(event)
     install(session.webRequest, undefined, null)
   }
+}
+
+export function isBrowserSessionWebRequestHeld(
+  session: Session,
+  event: BrowserSessionWebRequestEvent
+): boolean {
+  return holdersBySession.get(session)?.has(event) ?? false
 }

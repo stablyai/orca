@@ -1,12 +1,8 @@
 // The bounded read behind a connector conversation's working state: only its workers that may still
 // run, read off the runtime's thread, then projected with the runtime's liveness evidence.
 import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
-import type { SessionPartyReader } from '../../../../orchestration/addressing/session-party-reader'
-import { structuredWorkerProcessIncarnation } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
-import type {
-  ChatPartyRows,
-  ConnectorWorkerCandidate
-} from '../../../../orchestration/db/connector-workers/connector-worker-candidates'
+import { prefetchedSessionParties } from '../../../../orchestration/addressing/session-party-reader'
+import type { ConnectorWorkerCandidate } from '../../../../orchestration/db/connector-workers/connector-worker-candidates'
 import {
   ORCHESTRATION_FLEET_PAGE_MAX,
   type FleetDurableWorker
@@ -18,20 +14,22 @@ import { projectWorkerAttentionInput } from '../../../../orchestration/db/worker
 import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecycle/chat-assignee'
 import { resolveStructuredWorkerIdentity } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { resolveStructuredWorkerForDispatch } from '../structured-workers/orchestration-structured-worker-lifecycle'
+import { ensureSessionWorkerRecords } from './observation/session-worker-observation'
 import {
   hasPendingQuestion,
   projectDispatchFleet,
   readDispatchFleetEvidence,
   sessionWorkerActivity,
-  sessionWorkerState,
   withStructuredLiveness,
   type SessionWorkersRuntime
 } from './session-workers-method'
+import { sessionWorkerBackgroundWait } from './session-worker-background-wait'
+import { sessionWorkerState } from './session-worker-state'
 
 /** What a connector conversation's activity needs of each worker that may still run. */
 export type SessionWorkerActivityFacts = Pick<
   OrchestrationSessionWorker,
-  'state' | 'activity' | 'pendingQuestion'
+  'state' | 'activity' | 'pendingQuestion' | 'backgroundWait'
 >
 
 /**
@@ -59,8 +57,10 @@ export async function readConnectorWorkerActivity(
     return bySession
   }
   const now = Date.now()
-  const evidence = readDispatchFleetEvidence(runtime)
-  const parties = prefetchedParties(db, chatParties)
+  const candidateRows = candidates.map((candidate) => candidate.row)
+  await ensureSessionWorkerRecords(runtime, candidateRows)
+  const evidence = readDispatchFleetEvidence(runtime, candidateRows)
+  const parties = prefetchedSessionParties(db, chatParties)
   const sessionOf = new Map(
     candidates.map((candidate) => [candidate.row.dispatchId, candidate.sessionId])
   )
@@ -94,6 +94,10 @@ export async function readConnectorWorkerActivity(
       }
       const worker = await withStructuredLiveness(runtime, db, projected, durable)
       const state = sessionWorkerState(worker, durable)
+      const chatSessionId =
+        state === 'working' && worker.liveness.verdict === 'live'
+          ? workerChatSessionId(db, worker.dispatchId, durable)
+          : null
       facts.push({
         state,
         // Only a live worker's activity is read, and only its chat's row needs the structured identity.
@@ -101,13 +105,12 @@ export async function readConnectorWorkerActivity(
           state === 'working'
             ? sessionWorkerActivity(
                 worker,
-                worker.liveness.verdict === 'live' && worker.stage.activity === 'unknown'
-                  ? workerChatSessionId(db, worker.dispatchId, durable)
-                  : null,
+                worker.stage.activity === 'unknown' ? chatSessionId : null,
                 chatStatusRows
               )
             : 'unknown',
-        pendingQuestion: hasPendingQuestion(worker)
+        pendingQuestion: hasPendingQuestion(worker),
+        ...sessionWorkerBackgroundWait(worker, state, chatSessionId, chatStatusRows)
       })
     }
   }
@@ -170,29 +173,4 @@ function identityKeys(row: ConnectorWorkerCandidate['row']): string[] {
   }
   const handle = `handle:${identity.terminalHandle}`
   return identity.kind === 'pane_and_terminal' ? [handle, `pane:${identity.paneKey}`] : [handle]
-}
-
-/** The chats' party rows as the reader read them; a session it did not read asks the database. */
-function prefetchedParties(
-  db: OrchestrationDb,
-  rows: readonly ChatPartyRows[]
-): SessionPartyReader {
-  const bySession = new Map(rows.map((row) => [row.sessionId, row]))
-  const byProcess = new Map(
-    rows.map((row) => [structuredWorkerProcessIncarnation(row.sessionId), row])
-  )
-  return {
-    getWorkerTerminalResourceByProcessIncarnation: (process) => {
-      const read = byProcess.get(process)
-      return read
-        ? (read.resource ?? undefined)
-        : db.getWorkerTerminalResourceByProcessIncarnation(process)
-    },
-    hasRecordedStructuredWorkerSession: (session, process) => {
-      const read = bySession.get(session)
-      return read && byProcess.get(process) === read
-        ? read.recordedWorker
-        : db.hasRecordedStructuredWorkerSession(session, process)
-    }
-  }
 }

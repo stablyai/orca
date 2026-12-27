@@ -1,20 +1,27 @@
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { StyleSheet, ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
-import { SectionHeader } from '../../components/list/ListGroup'
-import { colors, radii, spacing, typography, pressedStyle } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import {
+  layout,
+  paletteForScheme,
+  radii,
+  spacing,
+  type,
+  typography,
+  pressedStyle,
+  type MobileColorScheme
+} from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { MobileCommitsListItem } from './mobile-git-history'
 
 type RowAction = { busy: boolean; disabled: boolean; onPress: () => void }
-type LabeledRowAction = RowAction & { label: string }
 type CommitItem = Extract<MobileCommitsListItem, { kind: 'commit' }>
 type BaseItem = Extract<MobileCommitsListItem, { kind: 'base' }>
 
 // Zero sides are dropped, like desktop's diff stats.
 export function CommitLineStat({ added, removed }: { added: number; removed: number }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   if (added === 0 && removed === 0) {
     return null
   }
@@ -27,40 +34,9 @@ export function CommitLineStat({ added, removed }: { added: number; removed: num
   )
 }
 
-export function CommitsSectionHeader({
-  title,
-  push
-}: {
-  title: string
-  push: LabeledRowAction | null
-}) {
-  return (
-    <SectionHeader
-      title={title}
-      trailing={
-        push === null ? undefined : push.busy ? (
-          <ActivityIndicator size="small" color={colors.textSecondary} />
-        ) : (
-          <Pressable
-            accessibilityRole="button"
-            disabled={push.disabled}
-            onPress={push.onPress}
-            style={({ pressed }) => [
-              styles.sectionAction,
-              push.disabled && styles.disabled,
-              pressed && pressedStyle
-            ]}
-          >
-            <Text style={styles.sectionActionText}>{push.label}</Text>
-          </Pressable>
-        )
-      }
-    />
-  )
-}
-
 export function BranchBaseRow({ item, update }: { item: BaseItem; update: RowAction | null }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const baseRef = item.baseRefName
   return (
@@ -106,7 +82,13 @@ export function BranchBaseRow({ item, update }: { item: BaseItem; update: RowAct
 }
 
 // A plain element builder, not a component, so the list's renderItem returns the pressable row itself.
-export function renderCommitRow(item: CommitItem, onPress: (id: string) => void) {
+export function renderCommitRow(
+  item: CommitItem,
+  onPress: (id: string) => void,
+  scheme: MobileColorScheme
+) {
+  const styles = stylesSheet.resolve(scheme)
+  const colors = paletteForScheme(scheme)
   const { row } = item
   return (
     <Pressable
@@ -126,7 +108,12 @@ export function renderCommitRow(item: CommitItem, onPress: (id: string) => void)
             {row.subject}
           </Text>
           <Text style={styles.meta} numberOfLines={1}>
-            {[row.shortId, row.author, row.relativeTime].filter(Boolean).join(' · ')}
+            {/* Only the SHA is code; the author and time read as text. */}
+            <Text style={styles.sha}>{row.shortId}</Text>
+            {[row.author, row.relativeTime]
+              .filter(Boolean)
+              .map((part) => ` · ${part}`)
+              .join('')}
           </Text>
         </View>
         <CommitLineStat added={row.insertions} removed={row.deletions} />
@@ -146,7 +133,7 @@ function Timeline({
   lineBelow: boolean
   marker: 'hollow' | 'filled' | 'base'
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   return (
     <View style={styles.timeline}>
       <View style={[styles.line, !lineAbove && styles.lineHidden]} />
@@ -165,16 +152,18 @@ function Timeline({
 }
 
 const DOT = 10
+// ListRow's leading slot: the dot sits centred in it and the subject starts 12 pt after.
+const SLOT = 24
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   row: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    paddingLeft: spacing.lg,
-    paddingRight: spacing.lg,
-    minHeight: 56
+    gap: spacing.md,
+    paddingHorizontal: layout.screenInset,
+    minHeight: 60
   },
-  rowPressed: { backgroundColor: colors.bgRaised },
+  rowPressed: { backgroundColor: colors.translucentFill },
   rowMain: {
     flex: 1,
     minWidth: 0,
@@ -183,20 +172,15 @@ const styles = themedStyleSheet(() => ({
     gap: spacing.sm,
     paddingVertical: spacing.sm
   },
-  rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.borderSubtle },
+  rowDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.separator },
   rowText: { flex: 1, minWidth: 0 },
-  subject: { color: colors.textPrimary, fontSize: typography.bodySize },
-  meta: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    fontFamily: typography.monoFamily,
-    marginTop: 2
-  },
-  timeline: { width: DOT + spacing.md, alignItems: 'flex-start' },
+  subject: { ...type.rowTitle, fontWeight: '500', color: colors.textPrimary },
+  meta: { ...type.rowSubtitle, color: colors.textSecondary },
+  sha: { fontFamily: type.codeDense.fontFamily, fontSize: type.codeDense.fontSize },
+  timeline: { width: SLOT, alignItems: 'center' },
   line: {
     flex: 1,
     width: 1,
-    marginLeft: DOT / 2,
     backgroundColor: colors.translucentFill
   },
   lineHidden: { backgroundColor: 'transparent' },
@@ -220,8 +204,6 @@ const styles = themedStyleSheet(() => ({
     borderWidth: 1.5,
     borderColor: colors.textMuted
   },
-  sectionAction: { paddingVertical: spacing.xs, paddingLeft: spacing.sm },
-  sectionActionText: { color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
   disabled: { opacity: 0.4 },
   pillButton: {
     alignSelf: 'center',
@@ -230,7 +212,7 @@ const styles = themedStyleSheet(() => ({
     borderRadius: radii.pill,
     backgroundColor: colors.bgRaised
   },
-  pillButtonText: { color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
+  pillButtonText: { ...type.buttonCompact, color: colors.textPrimary },
   stat: { fontSize: typography.metaSize, fontFamily: typography.monoFamily },
   added: { color: colors.gitDecorationAdded },
   removed: { color: colors.gitDecorationDeleted }

@@ -19,7 +19,7 @@ import {
 import {
   hasUnsavedImportLedger,
   readImportLedger,
-  writeImportLedger,
+  createImportLedgerCheckpoint,
   type ImportedFolder,
   type ImportedSource
 } from './codex-history-import-ledger'
@@ -53,6 +53,13 @@ type FolderResult = ImportedFolder & {
   stopped: boolean
   /** Ends the pass: the store can't take a copy. */
   halt?: 'no-hard-links' | 'failed'
+}
+
+function noteHandled(source: ImportedSource, handled: Set<string>, key: string): void {
+  if (!handled.has(key)) {
+    handled.add(key)
+    source.handled.push(key)
+  }
 }
 
 async function importFolder(
@@ -91,7 +98,7 @@ async function importFolder(
   }
   for (const [key, keyForms] of forms) {
     if (seedOnly) {
-      handled.add(key)
+      noteHandled(source, handled, key)
       continue
     }
     // One the user deleted stays deleted whichever form Codex leaves here.
@@ -111,7 +118,7 @@ async function importFolder(
       targetNames.has(rolloutTwinPath(key)) ||
       (await store.holds(otherFolder, key))
     ) {
-      handled.add(key)
+      noteHandled(source, handled, key)
       continue
     }
     const name = await pickImportForm(path, key, keyForms)
@@ -143,7 +150,7 @@ async function importFolder(
       continue
     }
     copied += published === 'copied' ? 1 : 0
-    handled.add(key)
+    noteHandled(source, handled, key)
     targetNames.add(name)
   }
   const after = (await stat(path, { bigint: true })).mtimeNs
@@ -190,16 +197,19 @@ export async function importCodexHistory(args: CodexHistoryImportArgs): Promise<
         }
   ledger.sources[sourceKey] = source
   const seedOnly = source.seeding === true
-  let unread = false
+  const listing = await listDayFolders(args.importHome)
+  // Days under an unreadable year or month wait for a later pass.
+  let unread = !listing.complete
   const handled = new Set(source.handled)
-  const folders = [ARCHIVED, ...(await listDayFolders(args.importHome))]
+  source.handled = [...handled]
+  const folders = [ARCHIVED, ...listing.days]
   const store = new StoreNames(args.storeHome, args.runId)
   let copied = 0
   let unsaved = 0
   let stopped = false
+  const writeCheckpoint = createImportLedgerCheckpoint(args.ledgerPath, ledger, sourceKey)
   const save = async (): Promise<void> => {
-    source.handled = [...handled]
-    await writeImportLedger(args.ledgerPath, ledger)
+    await writeCheckpoint()
     unsaved = 0
   }
   try {

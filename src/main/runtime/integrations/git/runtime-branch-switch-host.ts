@@ -12,6 +12,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { findAgentSwitchBlocker, type AgentSwitchRow } from './branch-switch-agent-blocker'
 import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
 import type { RuntimeGitCommandHost } from './runtime-git-command-target'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 
 type ConnectedPty = { ptyId: string; worktreeId: string; connected: boolean }
 
@@ -40,14 +41,14 @@ export function storeBackedBranchSwitchSources(
   return {
     savedTabIds: (workspaceIds) => {
       const store = getStore()
-      return (store?.getWorkspaceSessionHostIds?.() ?? []).flatMap((hostId) => {
-        const tabsByWorktree = store?.getWorkspaceSession?.(hostId)?.tabsByWorktree ?? {}
+      return (store?.getWorkspaceSessionHostIds() ?? []).flatMap((hostId) => {
+        const tabsByWorktree = store?.getWorkspaceSession(hostId).tabsByWorktree ?? {}
         return [...workspaceIds].flatMap((id) => (tabsByWorktree[id] ?? []).map((tab) => tab.id))
       })
     },
     folderWorkspacePaths: () =>
       new Map(
-        (getStore()?.getFolderWorkspaces?.() ?? []).map((folder) => [folder.id, folder.folderPath])
+        (getStore()?.getFolderWorkspaces() ?? []).map((folder) => [folder.id, folder.folderPath])
       )
   }
 }
@@ -83,7 +84,7 @@ function buildTerminalLiveness<P extends ConnectedPty>(
   const tabIds = new Set<string>()
   const handles = new Set<string>()
   for (const pty of sources.ptys()) {
-    const path = pty.connected ? workspacePathOf(pty.worktreeId) : undefined
+    const path = pty.connected ? workspacePathOf(physicalWorkspaceOf(pty.worktreeId)) : undefined
     if (path === undefined || !isPathInsideOrEqual(checkoutPath, path)) {
       continue
     }
@@ -141,8 +142,7 @@ export function createBranchSwitchHost<P extends ConnectedPty>(
         }
         // Read the row this write targets; the unqualified getter may return a same-id twin's.
         const meta =
-          store.getWorktreeMetaForHost?.(target.id, target.hostId) ??
-          store.getWorktreeMeta(target.id)
+          store.getWorktreeMetaForHost(target.id, target.hostId) ?? store.getWorktreeMeta(target.id)
         const hasBranchScopedLinks =
           meta !== undefined &&
           (HOSTED_REVIEW_LINK_KEYS.some((key) => meta[key] != null) ||

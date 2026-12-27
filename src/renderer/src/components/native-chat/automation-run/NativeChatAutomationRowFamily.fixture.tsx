@@ -1,8 +1,8 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { EVENT_ONLY_SCHEDULE } from '../../../../../shared/automation-event-triggers'
 import type { AutomationRunMessage } from '../../../../../shared/automations/automation-run-message'
-import type { BotAutomationFacts } from '../../../../../shared/bots/bot-automation-rows'
-import { makeAutomationResultNote } from '../../../../../shared/bots/bot-automation-result-note'
+import type { BotAutomationFacts } from '../../../../../shared/bots/automations/bot-automation-rows'
+import { makeAutomationResultNote } from '../../../../../shared/bots/automations/bot-automation-result-note'
 import { NativeChatAutomationResultRow } from './NativeChatAutomationResultRow'
 import { NativeChatAutomationRunRow } from './NativeChatAutomationRunRow'
 import { NativeChatAutomationSavedRow } from './NativeChatAutomationSavedRow'
@@ -178,6 +178,25 @@ export const openedWait = defineFixture({
   render: () => (
     <div className="bg-chat-canvas p-4">
       <NativeChatWaitRow messageId="open-w" automation={NORA} once={NORA_BY} timestamp={AT} />
+    </div>
+  ),
+  interact: async (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[aria-expanded]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+})
+
+// A plain reminder (a time and no event): its Then line says only when it runs.
+export const openedReminder = defineFixture({
+  width: 640,
+  render: () => (
+    <div className="bg-chat-canvas p-4">
+      <NativeChatWaitRow
+        messageId="open-r"
+        automation={REMINDER}
+        once={REMINDER_BY}
+        timestamp={AT}
+      />
     </div>
   ),
   interact: async (frame) => {

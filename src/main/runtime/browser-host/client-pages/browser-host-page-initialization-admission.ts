@@ -64,7 +64,7 @@ export function admitInitialization(
   }
   const requested = !input.replace && currentInitializationRequest(record, state)
   if (requested) {
-    input = { ...input, url: requested.input.url }
+    input = { ...input, url: requested.input.url, deferred: requested.input.deferred }
   }
   if (record) {
     owner.join(state, record)

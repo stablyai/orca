@@ -3,6 +3,10 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import { reportSessionSearchBackgroundError, traceSessionSearch } from '../session-search-trace'
+import {
+  reclaimSessionSearchFreePages,
+  recordSessionSearchDeletedRows
+} from './session-search-index-compaction'
 
 const SCANNED_KEY = 'tool_purge_scanned_rowid'
 const FLOOR_KEY = 'tool_purge_floor_rowid'
@@ -129,14 +133,14 @@ export class SessionSearchToolPurge {
       const before = readIndexGeneration(this.db)
       const full = this.db.prepare('DELETE FROM messages_fts WHERE rowid = ?')
       const message = this.db.prepare("DELETE FROM messages WHERE id = ? AND role = 'tool'")
-      let deleted = 0
-      for (const { id } of ids) {
-        // A foreign writer may have replaced a row after the deferred scan.
-        if (message.run(Number(id)).changes) {
-          full.run(Number(id))
-          deleted++
-        }
+      // A foreign writer may have replaced a row after the deferred scan. FTS rows go last: every
+      // delete from messages makes FTS5 write out what it has pending.
+      const removed = ids.filter(({ id }) => message.run(Number(id)).changes)
+      for (const { id } of removed) {
+        full.run(Number(id))
       }
+      const deleted = removed.length
+      recordSessionSearchDeletedRows(this.db, deleted)
       if (deleted) {
         this.db.exec(`INSERT INTO meta(key, value) VALUES ('index_generation', '1')
           ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1`)
@@ -166,15 +170,6 @@ export class SessionSearchToolPurge {
       pages = 64
     }
     // Reclaim pages freed by merging only after the final merge step has yielded.
-    let free = this.closed() ? 0 : Number(this.db.pragma('freelist_count', { simple: true }))
-    while (free > 0 && !this.closed()) {
-      traceSessionSearch('vacuum', () => this.db.pragma('incremental_vacuum(2000)'))
-      const remaining = Number(this.db.pragma('freelist_count', { simple: true }))
-      await yieldToEventLoop()
-      if (remaining >= free) {
-        break
-      }
-      free = remaining
-    }
+    await reclaimSessionSearchFreePages(this.db, this.closed)
   }
 }

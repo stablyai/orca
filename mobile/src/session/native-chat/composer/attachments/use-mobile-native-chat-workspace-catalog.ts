@@ -9,7 +9,10 @@ export function useMobileNativeChatWorkspaceCatalog(
     hostId: string
     client: RpcClient | null
     worktreeId: string
-    agentSessionHostSupport?: StructuredAgentSessionHostSupport | null
+    agentSessionHostSupport?: Pick<
+      StructuredAgentSessionHostSupport,
+      'discoverWorkspaceSkills' | 'discoverCompactSkills'
+    > | null
   },
   agent: string | null
 ): ReturnType<typeof useMobileNativeChatFileSearch> & ReturnType<typeof useMobileNativeChatSkills> {
@@ -20,7 +23,8 @@ export function useMobileNativeChatWorkspaceCatalog(
     client,
     worktreeId,
     agent,
-    supported: scope.agentSessionHostSupport?.discoverWorkspaceSkills === true
+    supported: scope.agentSessionHostSupport?.discoverWorkspaceSkills === true,
+    compact: scope.agentSessionHostSupport?.discoverCompactSkills === true
   })
   return { ...files, ...skills }
 }

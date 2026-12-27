@@ -1,7 +1,8 @@
 import { useAppStore } from '@/store'
 import { unfoldProjectsSectionForReveal } from './reveal-ancestors'
-import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
-import { activePaneIsCoveredByNativeChat } from '@/components/terminal-pane/chat/native-chat-covered-pane'
+import { clearSidebarListPointerFocus } from './list-pointer-focus'
+import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
+import { activePaneIsCoveredByNativeChat } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
 import {
   findRegisteredTerminalTab,
   focusRuntimeTerminalSurface
@@ -37,6 +38,7 @@ export function focusProjects(list: () => HTMLElement | null): void {
   const focus = (): void => {
     const element = list()
     element?.focus()
+    clearSidebarListPointerFocus(element)
     // A terminal that finishes mounting after this shortcut must not take the keys back.
     element?.setAttribute('data-keyboard-navigation', '')
   }

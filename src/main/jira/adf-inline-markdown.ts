@@ -62,8 +62,10 @@ function inlineTokens(
       case 'jiraAutolink':
         tokens.push({ value: node.value, url: node.url })
         break
+      // Jira's parser has no math syntax; shared chat-math types still add inlineMath to mdast.
       case 'jiraMedia':
       case 'html':
+      case 'inlineMath':
         tokens.push({ value: node.value })
         break
       case 'inlineCode':

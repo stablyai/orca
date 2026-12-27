@@ -1,19 +1,19 @@
-import { useTranslation } from 'react-i18next'
 import { useTranslate } from '@/i18n/use-translate'
-import { openBotAutomation } from '@/components/bots/bot-automation-open'
-import { useBotForWorkspace } from '@/components/bots/bot-workspace'
-import { useBotActivity } from '@/components/bots/use-bot-activity'
+import { openBotAutomation } from '@/components/bots/automations/bot-automation-open'
+import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
+import { useBotActivity } from '@/components/bots/work/use-bot-activity'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   AUTOMATION_RESULT_NOTE_COPY as COPY,
   type AutomationResultNote
-} from '../../../../../shared/bots/bot-automation-result-note'
+} from '../../../../../shared/bots/automations/bot-automation-result-note'
 import {
   automationRowMark,
   type AutomationRowMark
 } from '../../../../../shared/automations/automation-chat-row'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
-import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
 import { useAutomationRunWording } from './automation-run-wording'
 import { RUN_LINK_BUTTON } from './automation-run-link-button'
@@ -25,7 +25,7 @@ const NO_RULES = { dtstart: Number.MAX_SAFE_INTEGER, rrule: '' }
 /** Its automation's mark while the bot still has it; else what the note recorded. */
 function useResultMark(note: AutomationResultNote): AutomationRowMark {
   const owner = useNativeChatVisualOwner()
-  const bot = useBotForWorkspace(owner?.worktreeId ?? null)
+  const bot = useBotForChat(owner)
   const row = useBotActivity(bot).automations.find(
     (entry) => entry.automation.id === note.automationId
   )
@@ -45,7 +45,7 @@ export function NativeChatAutomationResultRow({
   cleared?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
+  const owner = useNativeChatVisualOwner()
   const { say } = useAutomationRunWording(NO_RULES)
   const { open, setOpen } = useNativeChatDisclosure(`automation-result:${note.runId}`, false)
   const finished = note.outcome === 'finished'
@@ -86,7 +86,13 @@ export function NativeChatAutomationResultRow({
           <button
             type="button"
             className={RUN_LINK_BUTTON}
-            onClick={() => openBotAutomation(note.automationId, note.runId)}
+            onClick={() =>
+              openBotAutomation(
+                getRuntimeTargetHostId(owner?.target ?? { kind: 'local' }),
+                note.automationId,
+                note.runId
+              )
+            }
           >
             {t('components.native-chat.automationResult.openRun', COPY.openRun)}
           </button>

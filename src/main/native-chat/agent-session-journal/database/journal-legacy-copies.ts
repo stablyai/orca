@@ -1,8 +1,6 @@
 import type Database from '../../../sqlite/sync-database'
-import { runJournalTransaction } from './journal-database'
 import {
   journalLegacyCopySourceKey,
-  journalLegacyFailureKey,
   journalLegacyPendingCopyKey,
   recordJournalLegacyChatRevision,
   settleJournalLegacyCopy
@@ -10,10 +8,12 @@ import {
 import {
   continuedCopyId,
   deleteMeta,
-  holdsPendingCopy,
   JOURNAL_LEGACY_COPY_DUE,
+  metaKeys,
   revisionHoldsHistory,
-  writeMeta
+  strandedCopies,
+  writeMeta,
+  recordJournalLegacyFailure
 } from './journal-legacy-reconcile-marks'
 
 /**
@@ -22,31 +22,33 @@ import {
  */
 export type JournalLegacyForcedCopy = { stranded?: string }
 
+/** Chats that get a copy whatever their revision shows: due a copy, or stranded. */
+export function journalLegacyForcedCopies(
+  db: Database.Database
+): Map<string, JournalLegacyForcedCopy> {
+  const forced = new Map<string, JournalLegacyForcedCopy>(
+    metaKeys(db, JOURNAL_LEGACY_COPY_DUE).map((id) => [id, {}])
+  )
+  for (const [id, copy] of strandedCopies(db)) {
+    forced.set(id, { stranded: copy })
+  }
+  return forced
+}
+
 /** Adds the original's record as this id, with its tab, catalog row and claims. */
 type Adopt = (as: string) => void
 
 /**
  * The original's version of a converted chat it moved past becomes a second chat beside it. Only
- * its record is made here; its history converts from the original chat when opened or idle. With
- * no revision to compare (files copied before revisions were kept), a background compare decides.
+ * its record is made here in the caller's transaction; history converts when opened or idle.
  */
 export function keepContinuedChat(
   db: Database.Database,
   id: string,
   revision: string,
-  shown: string | undefined,
-  adopt: Adopt,
-  pass: { baselines: [string, string][]; compares: [string, string][] }
+  adopt: Adopt
 ): void {
-  if (shown === undefined && revisionHoldsHistory(revision)) {
-    pass.compares.push([id, revision])
-    return
-  }
-  if (holdsPendingCopy(db, id)) {
-    pass.baselines.push([id, revision])
-    return
-  }
-  runJournalTransaction(db, () => keepCopy(db, id, revision, adopt))
+  keepCopy(db, id, revision, adopt)
 }
 
 /** Background conversion skips a copy whose history failed to convert; opening it still retries. */
@@ -60,7 +62,7 @@ export function recordJournalLegacyCopyFailure(
       .prepare('SELECT 1 FROM agent_session_store_meta WHERE key=?')
       .get(journalLegacyCopySourceKey(copyId))
   ) {
-    writeMeta(db, journalLegacyFailureKey(copyId), JSON.stringify({ revision: null, error }))
+    recordJournalLegacyFailure(db, { sessionId: copyId, revision: undefined, error })
   }
 }
 

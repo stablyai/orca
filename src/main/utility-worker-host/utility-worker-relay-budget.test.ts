@@ -1,87 +1,193 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { UtilityWorkerRelayBudget } from './utility-worker-relay-budget'
+import {
+  UTILITY_WORKER_RELAY_HOLD_LIMIT_MS,
+  UtilityWorkerRelayBudget
+} from './utility-worker-relay-budget'
+import type { UtilityWorkerHostRequest } from './utility-worker-host-protocol'
 
-const MB = 2 ** 20
-
-/** Each worker's first message (its ready) goes at once; start them so later replies can be held. */
-function budgetOf(limit: number, workers: number[], now = () => 0) {
-  const sent: string[] = []
-  const expired: number[] = []
-  let seq = 0
-  const budget = new UtilityWorkerRelayBudget(
-    (id, bytes, replySeq) => {
-      sent.push(`${id}:${bytes.byteLength}`)
-      seq = replySeq ?? seq
-    },
-    (id) => expired.push(id),
-    now
-  )
-  budget.setLimit(limit)
-  for (const id of workers) {
-    budget.offer(id, new Uint8Array(1))
-    budget.ack(seq)
+const electronMock = await vi.hoisted(async () => {
+  const { EventEmitter } = await import('node:events')
+  class FakePort extends EventEmitter {
+    peer?: FakePort
+    closed = false
+    start(): void {}
+    close(): void {
+      if (this.closed) {
+        return
+      }
+      this.closed = true
+      this.peer?.emit('close')
+    }
+    postMessage(data: unknown): void {
+      if (!this.closed) {
+        this.peer?.emit('message', { data })
+      }
+    }
   }
-  sent.length = 0
-  return { budget, sent, expired, lastSeq: () => seq }
-}
-
-afterEach(() => {
-  vi.useRealTimers()
+  class FakeUtilityChild extends EventEmitter {
+    posted: UtilityWorkerHostRequest[] = []
+    killed = false
+    stderr = new EventEmitter()
+    postMessage(message: UtilityWorkerHostRequest): void {
+      this.posted.push(message)
+    }
+    kill(): boolean {
+      this.killed = true
+      return true
+    }
+  }
+  const children: FakeUtilityChild[] = []
+  const portPairs: { port1: FakePort; port2: FakePort }[] = []
+  return {
+    FakePort,
+    FakeUtilityChild,
+    children,
+    portPairs,
+    appEmitter: new EventEmitter()
+  }
 })
 
-describe('UtilityWorkerRelayBudget', () => {
-  it('holds replies past the budget until main acks earlier ones', () => {
-    const { budget, sent, lastSeq } = budgetOf(4 * MB, [1, 2])
-    budget.offer(1, new Uint8Array(3 * MB))
-    budget.offer(2, new Uint8Array(3 * MB))
-    expect(sent).toEqual([`1:${3 * MB}`])
-    const first = lastSeq()
-    budget.ack(first)
-    budget.ack(first)
-    expect(sent).toEqual([`1:${3 * MB}`, `2:${3 * MB}`])
+vi.mock('electron', () => ({
+  app: electronMock.appEmitter,
+  utilityProcess: {
+    fork: () => {
+      const child = new electronMock.FakeUtilityChild()
+      electronMock.children.push(child)
+      return child
+    }
+  },
+  MessageChannelMain: class {
+    port1 = new electronMock.FakePort()
+    port2 = new electronMock.FakePort()
+    constructor() {
+      this.port1.peer = this.port2
+      this.port2.peer = this.port1
+      electronMock.portPairs.push({ port1: this.port1, port2: this.port2 })
+    }
+  }
+}))
+
+afterEach(() => {
+  electronMock.children.length = 0
+  electronMock.portPairs.length = 0
+  electronMock.appEmitter.removeAllListeners()
+})
+
+describe('UtilityWorkerRelayBudget batched ack accounting', () => {
+  it('returns the relay budget to exact 0 after 1,000 replies acked in batches and singles', () => {
+    const relayed: { id: number; bytes: number; seq: number | undefined }[] = []
+    const expired: number[] = []
+    const budget = new UtilityWorkerRelayBudget(
+      (id, bytes, seq) => relayed.push({ id, bytes: bytes.byteLength, seq }),
+      (id) => expired.push(id)
+    )
+    budget.setLimit(128)
+
+    const totalReplies = 1_000
+    const batchSize = 10
+    let ackCursor = 0
+    for (let i = 0; i < totalReplies; i += 1) {
+      budget.offer(1, new Uint8Array(64))
+      if (relayed.length - ackCursor >= 2) {
+        const batch: number[] = []
+        while (ackCursor < relayed.length && batch.length < batchSize) {
+          const seq = relayed[ackCursor++]!.seq
+          if (seq !== undefined) {
+            batch.push(seq)
+          }
+        }
+        // Mix single acks, batched acks, and duplicate/unknown seqs.
+        if (i % 25 === 0 && batch.length > 0) {
+          for (const seq of batch) {
+            budget.ack(seq)
+          }
+        } else {
+          budget.ackBatch([...batch, batch[0] ?? 999_999, 999_999])
+        }
+      }
+    }
+    // Ack all remaining relayed replies in one final batch.
+    const remaining: number[] = []
+    while (ackCursor < relayed.length) {
+      const seq = relayed[ackCursor++]!.seq
+      if (seq !== undefined) {
+        remaining.push(seq)
+      }
+    }
+    budget.ackBatch(remaining)
+
+    expect(expired).toEqual([])
+    expect(relayed).toHaveLength(totalReplies)
+
+    // Prove outstanding === 0: a full-budget (128 B) reply relays immediately; a second 64 B reply
+    // waits until that 128 B reply is acked, then relays immediately.
+    budget.offer(1, new Uint8Array(128))
+    expect(relayed).toHaveLength(totalReplies + 1)
+    const fullSeq = relayed.at(-1)!.seq!
+    budget.offer(1, new Uint8Array(64))
+    expect(relayed).toHaveLength(totalReplies + 1)
+    budget.ackBatch([fullSeq])
+    expect(relayed).toHaveLength(totalReplies + 2)
   })
 
-  it('sends a reply larger than the whole budget only when nothing else is outstanding', () => {
-    const { budget, sent, lastSeq } = budgetOf(4 * MB, [1])
-    budget.offer(1, new Uint8Array(1 * MB))
-    budget.offer(1, new Uint8Array(9 * MB))
-    expect(sent).toEqual([`1:${MB}`])
-    budget.ack(lastSeq())
-    expect(sent).toEqual([`1:${MB}`, `1:${9 * MB}`])
-  })
-
-  it("sends a new worker's first message while other replies wait for room", () => {
-    const { budget, sent } = budgetOf(4 * MB, [1])
-    budget.offer(1, new Uint8Array(4 * MB))
-    budget.offer(1, new Uint8Array(1))
-    budget.offer(2, new Uint8Array(16))
-    expect(sent).toEqual([`1:${4 * MB}`, '2:16'])
-  })
-
-  it("keeps a worker's exit behind its own held replies, not behind another worker's", () => {
-    const { budget, sent, lastSeq } = budgetOf(4 * MB, [1, 2, 3])
-    budget.offer(1, new Uint8Array(4 * MB))
-    budget.offer(2, new Uint8Array(1))
-    budget.after(2, () => sent.push('2:exit'))
-    budget.after(3, () => sent.push('3:exit'))
-    expect(sent).toEqual([`1:${4 * MB}`, '3:exit'])
-    budget.ack(lastSeq())
-    expect(sent).toEqual([`1:${4 * MB}`, '3:exit', '2:1', '2:exit'])
-  })
-
-  it('fails the worker whose reply waited too long and drops what it posts afterwards', () => {
+  it('meters per-worker budgets independently from unbudgeted siblings and expires missed acks', () => {
     vi.useFakeTimers()
-    let clock = 0
-    const { budget, sent, expired, lastSeq } = budgetOf(4 * MB, [1, 2], () => clock)
-    budget.offer(1, new Uint8Array(4 * MB))
-    budget.offer(2, new Uint8Array(1 * MB))
-    budget.after(2, () => expired.push(-2))
-    clock = 60_000
-    vi.advanceTimersByTime(60_000)
-    // The failure reaches main before the exit the worker queued behind its reply.
-    expect(expired).toEqual([2, -2])
-    budget.offer(2, new Uint8Array(1))
-    budget.ack(lastSeq())
-    expect(sent).toEqual([`1:${4 * MB}`])
+    try {
+      let nowMs = 0
+      const relayed: { id: number; bytes: number; seq: number | undefined }[] = []
+      const expired: number[] = []
+      const budget = new UtilityWorkerRelayBudget(
+        (id, bytes, seq) => relayed.push({ id, bytes: bytes.byteLength, seq }),
+        (id) => expired.push(id),
+        () => nowMs
+      )
+
+      budget.setWorkerLimit(1, 128)
+      budget.setWorkerLimit(3, 128)
+
+      // Worker 1 fills its own 128 B budget; its second reply waits for an ack.
+      budget.offer(1, new Uint8Array(128))
+      budget.offer(1, new Uint8Array(64))
+      expect(relayed).toEqual([{ id: 1, bytes: 128, seq: 1 }])
+
+      // Unbudgeted sibling worker 2 relays immediately without a seq/ack cycle.
+      budget.offer(2, new Uint8Array(512))
+      budget.offer(2, new Uint8Array(512))
+      expect(relayed.slice(1)).toEqual([
+        { id: 2, bytes: 512, seq: undefined },
+        { id: 2, bytes: 512, seq: undefined }
+      ])
+
+      // Another per-worker budgeted sibling (worker 3) is not blocked behind worker 1.
+      budget.offer(3, new Uint8Array(64))
+      budget.offer(3, new Uint8Array(64))
+      expect(relayed.slice(3)).toEqual([
+        { id: 3, bytes: 64, seq: 2 },
+        { id: 3, bytes: 64, seq: 3 }
+      ])
+
+      // Acking worker 1 releases its held reply; acking both returns worker 1 to 0 outstanding.
+      budget.ack(1)
+      expect(relayed.at(-1)).toEqual({ id: 1, bytes: 64, seq: 4 })
+      budget.ackBatch([4, 2, 3])
+
+      // Missed-ack path: worker 1 fills its budget and never gets acked; hold limit expires it
+      // and flushes its follower without affecting unbudgeted worker 2.
+      budget.offer(1, new Uint8Array(128))
+      budget.offer(1, new Uint8Array(64))
+      let exitedAfterDrop = false
+      budget.after(1, () => {
+        exitedAfterDrop = true
+      })
+      nowMs = UTILITY_WORKER_RELAY_HOLD_LIMIT_MS
+      vi.advanceTimersByTime(UTILITY_WORKER_RELAY_HOLD_LIMIT_MS)
+      expect(expired).toEqual([1])
+      expect(exitedAfterDrop).toBe(true)
+
+      budget.offer(2, new Uint8Array(256))
+      expect(relayed.at(-1)).toEqual({ id: 2, bytes: 256, seq: undefined })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

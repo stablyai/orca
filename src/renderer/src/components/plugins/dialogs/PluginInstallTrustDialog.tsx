@@ -1,10 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import {
-  settlePluginInstallTrust,
-  usePluginInstallTrustStore
-} from '@/store/plugins/installation/plugin-install-trust-request'
 import { Button } from '../../ui/button'
 import {
   Dialog,
@@ -14,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../ui/dialog'
-import type { PluginInstallTrustPrompt } from '../presentation/plugin-install-trust'
+import type { PluginInstallTrustPrompt } from '@/store/plugins/installation/plugin-install-trust'
 
 function trustTitle(prompt: PluginInstallTrustPrompt, t: Translate = translate): string {
   if (prompt.kind === 'local-folder' || prompt.kind === 'dev-folder') {
@@ -176,18 +172,5 @@ export function PluginInstallTrustDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  )
-}
-
-/** Shows the install waiting for review, including language packs during onboarding. */
-export function PluginInstallTrustDialogHost(): React.JSX.Element {
-  const pending = usePluginInstallTrustStore((state) => state.pending)
-  useEffect(() => () => settlePluginInstallTrust(false), [])
-  return (
-    <PluginInstallTrustDialog
-      prompt={pending?.prompt ?? null}
-      onCancel={() => settlePluginInstallTrust(false)}
-      onConfirm={() => settlePluginInstallTrust(true)}
-    />
   )
 }

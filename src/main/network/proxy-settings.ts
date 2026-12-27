@@ -1,49 +1,22 @@
-import {
-  getProxyBypassRulesFromEnvironment,
-  getProxyUrlFromEnvironment,
-  normalizeProxyBypassRules,
-  normalizeProxyUrl,
-  type NetworkProxySettings
-} from '../../shared/network/network-proxy'
-import {
-  clearElectronProxyCredentialsForSession,
-  haveSameElectronProxyCredentials,
-  resetElectronProxyCredentialsForTests,
-  separateElectronProxyCredentials,
-  setElectronProxyCredentialsForSession,
-  type ElectronProxyCredentials
-} from './electron-proxy-credentials'
+import type { NetworkProxySettings } from '../../shared/network/network-proxy'
+import { clearElectronProxyCredentialsForSession } from './electron-proxy-credentials'
 import { runBoundedProxyApplication } from './bounded-proxy-application'
+import { notifyProxySessionReadinessChanged } from './proxy-session-readiness-listeners'
 import { defaultProxySession, type ProxySession } from './electron-default-proxy-session'
 import { resolveProxyPolicyWithoutSession, type ProxyApplyResult } from './proxy-policy-resolution'
+import {
+  applySessionProxyResult,
+  assertProxySessionNotRetired,
+  proxyMemoKey,
+  releaseSessionProxyPin,
+  resolveAndApplySessionProxy,
+  type ProxyApplyOptions,
+  type SessionProxyApplicationState
+} from './proxy-session-apply'
 
-const PROXY_PROBE_URL = 'https://api.anthropic.com/'
-type SessionProxyApplicationState = {
-  appliedKey: string | null
-  settledKey: string | null
-  appliedResult: Extract<ProxyApplyResult, { source: 'settings' | 'env' }> | null
-  credentials: ElectronProxyCredentials | null
-  tail: Promise<unknown>
-  readiness: 'ready' | 'pending' | 'failed'
-  retired: boolean
-}
-let sessionProxyApplications = new WeakMap<ProxySession, SessionProxyApplicationState>()
+type ElectronProxyOptions = ProxyApplyOptions & { proxySession?: ProxySession }
 
-function proxyMemoKey(result: ProxyApplyResult): string {
-  return result.source === 'settings' || result.source === 'env'
-    ? `${result.source}\0${result.proxyRules}\0${result.proxyBypassRules ?? ''}`
-    : result.source
-}
-
-export function resetProxyApplicationForTests(): void {
-  sessionProxyApplications = new WeakMap()
-  resetElectronProxyCredentialsForTests()
-}
-
-export function resetSessionProxyApplicationForTests(proxySession: ProxySession): void {
-  sessionProxyApplications.delete(proxySession)
-  clearElectronProxyCredentialsForSession(proxySession)
-}
+const sessionProxyApplications = new WeakMap<ProxySession, SessionProxyApplicationState>()
 
 export function clearProxySessionCredentials(proxySession: ProxySession): void {
   const state = sessionProxyApplications.get(proxySession)
@@ -75,21 +48,44 @@ export async function awaitProxySessionApplication(proxySession: ProxySession): 
   }
 }
 
+/** Readiness without waiting: true only once the newest policy applied (or none is tracked). */
+export function isProxySessionApplicationReady(proxySession: ProxySession): boolean {
+  const state = sessionProxyApplications.get(proxySession)
+  return !state || (!state.retired && state.readiness === 'ready')
+}
+
 export function getProxySessionApplicationReadiness(
   proxySession: ProxySession
 ): boolean | Promise<boolean> {
   const state = sessionProxyApplications.get(proxySession)
-  if (!state) {
+  if (!state || (!state.retired && state.readiness === 'ready')) {
     return true
   }
   if (state.retired || state.readiness === 'failed') {
     return false
   }
-  if (state.readiness === 'ready') {
-    return true
-  }
   return awaitProxySessionApplication(proxySession)
 }
+
+/** True once settled in system mode with no app/env proxy and baseline probe DIRECT; callers must still probe target origins for selective OS PAC/bypass rules. */
+export function isProxySessionDirect(proxySession: ProxySession): boolean {
+  const state = sessionProxyApplications.get(proxySession)
+  return (
+    state !== undefined &&
+    !state.retired &&
+    state.readiness === 'ready' &&
+    state.settledSource === 'none'
+  )
+}
+
+/** True when proxySession is pinned to an app/env fixed_servers override rather than OS system policy. */
+export function isProxySessionPinnedOverride(proxySession: ProxySession): boolean {
+  const state = sessionProxyApplications.get(proxySession)
+  return state !== undefined && !state.retired && state.appliedKey !== null
+}
+
+export const proxySessionPolicyGeneration = (proxySession: ProxySession): unknown =>
+  sessionProxyApplications.get(proxySession)?.tail
 
 export async function releaseProxySessionApplication(
   proxySession: ProxySession,
@@ -100,15 +96,22 @@ export async function releaseProxySessionApplication(
     async (state) => {
       await releaseSessionProxyPin(proxySession, state)
       clearElectronProxyCredentialsForSession(proxySession)
-      return { source: 'none' }
+      return null
     },
     allowRetired
   )
 }
 
+export function isProxySessionRetired(proxySession: ProxySession): boolean {
+  return sessionProxyApplications.get(proxySession)?.retired === true
+}
+
 export async function retireProxySessionApplication(proxySession: ProxySession): Promise<void> {
   const state = getSessionProxyApplicationState(proxySession)
   state.retired = true
+  state.settledSource = null
+  clearProxySessionCredentials(proxySession)
+  notifyProxySessionReadinessChanged(proxySession)
   try {
     await releaseProxySessionApplication(proxySession, true)
   } finally {
@@ -123,6 +126,7 @@ function getSessionProxyApplicationState(proxySession: ProxySession): SessionPro
       appliedKey: null,
       settledKey: null,
       appliedResult: null,
+      settledSource: null,
       credentials: null,
       tail: Promise.resolve(),
       readiness: 'ready',
@@ -133,29 +137,40 @@ function getSessionProxyApplicationState(proxySession: ProxySession): SessionPro
   return state
 }
 
-async function enqueueSessionProxyApplication(
+async function enqueueSessionProxyApplication<T extends ProxyApplyResult | null>(
   proxySession: ProxySession,
-  apply: (state: SessionProxyApplicationState) => Promise<ProxyApplyResult>,
+  apply: (state: SessionProxyApplicationState) => Promise<T>,
   allowRetired = false
-): Promise<ProxyApplyResult> {
+): Promise<T> {
   const state = getSessionProxyApplicationState(proxySession)
-  if (state.retired && !allowRetired) {
-    throw new Error('Proxy session is retired')
+  if (!allowRetired) {
+    assertProxySessionNotRetired(state)
   }
   const operation = state.tail
     .catch(() => {})
-    .then(() => runBoundedProxyApplication(() => apply(state)))
+    .then(() => {
+      if (!allowRetired) {
+        assertProxySessionNotRetired(state)
+      }
+      return runBoundedProxyApplication(() => apply(state))
+    })
   state.tail = operation
   state.readiness = 'pending'
+  state.settledSource = null
+  notifyProxySessionReadinessChanged(proxySession)
   void operation.then(
-    () => {
+    (result) => {
       if (state.tail === operation) {
         state.readiness = 'ready'
+        state.settledSource = result?.source ?? null
+        notifyProxySessionReadinessChanged(proxySession)
       }
     },
     () => {
       if (state.tail === operation) {
         state.readiness = 'failed'
+        state.settledSource = null
+        notifyProxySessionReadinessChanged(proxySession)
       }
     }
   )
@@ -165,127 +180,15 @@ async function enqueueSessionProxyApplication(
 export function applyProxySettingsToSession(
   proxySession: ProxySession,
   settings: NetworkProxySettings,
-  options: { env?: Record<string, string | undefined>; probeUrl?: string } = {}
+  options: ProxyApplyOptions = {}
 ): Promise<ProxyApplyResult> {
   return enqueueSessionProxyApplication(proxySession, (state) =>
     resolveAndApplySessionProxy(proxySession, state, settings, options)
   )
 }
 
-async function resolveAndApplySessionProxy(
-  proxySession: ProxySession,
-  state: SessionProxyApplicationState,
-  settings: NetworkProxySettings,
-  options: { env?: Record<string, string | undefined>; probeUrl?: string }
-): Promise<ProxyApplyResult> {
-  const env = options.env ?? process.env
-  const configured = normalizeProxyUrl(settings.httpProxyUrl)
-  if (configured.ok && configured.value) {
-    const { proxyRules, credentials } = separateElectronProxyCredentials(configured.value)
-    const bypassRules = normalizeProxyBypassRules(settings.httpProxyBypassRules)
-    const result: ProxyApplyResult = {
-      source: 'settings',
-      proxyRules,
-      ...(bypassRules ? { proxyBypassRules: bypassRules } : {})
-    }
-    return applySessionProxyResult(proxySession, state, result, credentials)
-  }
-
-  const envProxy = getProxyUrlFromEnvironment(env)
-  if (envProxy.ok && envProxy.value) {
-    const { proxyRules, credentials } = separateElectronProxyCredentials(envProxy.value)
-    const bypassRules = normalizeProxyBypassRules(getProxyBypassRulesFromEnvironment(env))
-    const result: Extract<ProxyApplyResult, { source: 'env' }> = {
-      source: 'env',
-      proxyRules,
-      ...(bypassRules ? { proxyBypassRules: bypassRules } : {})
-    }
-    if (
-      state.settledKey === proxyMemoKey(result) &&
-      haveSameElectronProxyCredentials(state.credentials, credentials)
-    ) {
-      return result
-    }
-  }
-
-  // Release our pin before probing or it would answer instead of system policy.
-  await releaseSessionProxyPin(proxySession, state)
-  if ((await proxySession.resolveProxy(options.probeUrl ?? PROXY_PROBE_URL)) !== 'DIRECT') {
-    return { source: 'system' }
-  }
-  if (!envProxy.ok) {
-    return { source: configured.ok ? 'invalid-env' : 'invalid-settings' }
-  }
-  if (!envProxy.value) {
-    return { source: configured.ok ? 'none' : 'invalid-settings' }
-  }
-
-  const { proxyRules, credentials } = separateElectronProxyCredentials(envProxy.value)
-  const bypassRules = normalizeProxyBypassRules(getProxyBypassRulesFromEnvironment(env))
-  return applySessionProxyResult(
-    proxySession,
-    state,
-    {
-      source: 'env',
-      proxyRules,
-      ...(bypassRules ? { proxyBypassRules: bypassRules } : {})
-    },
-    credentials
-  )
-}
-
-async function releaseSessionProxyPin(
-  proxySession: ProxySession,
-  state: SessionProxyApplicationState
-): Promise<void> {
-  if (state.appliedKey === null) {
-    return
-  }
-  await proxySession.setProxy({ mode: 'system' })
-  // Retain the pin marker until stale pooled connections close so retries cannot skip cleanup.
-  state.settledKey = null
-  state.credentials = null
-  setElectronProxyCredentialsForSession(proxySession, null)
-  await proxySession.closeAllConnections?.()
-  state.appliedKey = null
-  state.appliedResult = null
-}
-
-async function applySessionProxyResult(
-  proxySession: ProxySession,
-  state: SessionProxyApplicationState,
-  result: Extract<ProxyApplyResult, { source: 'settings' | 'env' }>,
-  credentials: ElectronProxyCredentials | null
-): Promise<ProxyApplyResult> {
-  const key = proxyMemoKey(result)
-  if (
-    state.settledKey === key &&
-    haveSameElectronProxyCredentials(state.credentials, credentials)
-  ) {
-    return result
-  }
-  await proxySession.setProxy({
-    mode: 'fixed_servers',
-    proxyRules: result.proxyRules,
-    ...(result.proxyBypassRules ? { proxyBypassRules: result.proxyBypassRules } : {})
-  })
-  state.appliedKey = key
-  state.settledKey = null
-  state.appliedResult = result
-  state.credentials = credentials
-  setElectronProxyCredentialsForSession(proxySession, credentials)
-  await proxySession.closeAllConnections?.()
-  state.settledKey = key
-  return result
-}
-
 export async function ensureElectronProxyFromEnvironment(
-  options: {
-    proxySession?: ProxySession
-    env?: Record<string, string | undefined>
-    force?: boolean
-    probeUrl?: string
-  } = {}
+  options: ElectronProxyOptions & { force?: boolean } = {}
 ): Promise<ProxyApplyResult> {
   const proxySession = options.proxySession ?? defaultProxySession()
   if (!proxySession) {
@@ -304,11 +207,7 @@ export async function ensureElectronProxyFromEnvironment(
 
 export function applyElectronProxySettings(
   settings: NetworkProxySettings,
-  options: {
-    proxySession?: ProxySession
-    env?: Record<string, string | undefined>
-    probeUrl?: string
-  } = {}
+  options: ElectronProxyOptions = {}
 ): Promise<ProxyApplyResult> {
   const proxySession = options.proxySession ?? defaultProxySession()
   if (!proxySession) {

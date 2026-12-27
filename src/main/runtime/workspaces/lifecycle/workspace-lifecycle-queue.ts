@@ -7,6 +7,7 @@ import type { WorkspaceCreationsSnapshot } from '../../../../shared/sidebar-list
 import {
   WORKSPACE_DELETED_ERROR,
   attemptLifecycleCommand,
+  boundToSubmitter,
   type LifecycleAttempt,
   type LifecycleCommand,
   type LifecycleMembership
@@ -159,12 +160,12 @@ export class WorkspaceLifecycleQueue {
       if (command.kind !== 'delete') {
         return Promise.reject(new Error(WORKSPACE_DELETED_ERROR))
       }
-      if (pendingDelete.reply && pending?.key === command.delete?.key) {
+      if (pendingDelete.reply && pending?.key != null && pending.key === command.delete?.key) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an equal delete shares the pending delete's reply, as a removal in flight always has.
         return pendingDelete.reply as Promise<T>
       }
-      // A forced delete replaces an unforced one still waiting (behind a pause); never a running one.
-      if (!command.delete?.force || pendingDelete.state === 'running') {
+      // A forced delete replaces an unforced one still waiting (behind a pause); never a running or already-forced one.
+      if (!command.delete?.force || pending?.force || pendingDelete.state === 'running') {
         const label = command.delete?.label ?? key
         return Promise.reject(new Error(`Worktree deletion already in progress: ${label}`))
       }
@@ -177,7 +178,7 @@ export class WorkspaceLifecycleQueue {
       settle = (result) => (result.threw ? reject(result.error) : resolve(result.value))
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: widened only to be stored; run's result is handed back to this command's own caller.
-    const stored = command as LifecycleCommand<unknown>
+    const stored = boundToSubmitter(command) as LifecycleCommand<unknown>
     const entry: Entry = {
       kind: command.kind,
       seq,

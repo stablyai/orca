@@ -66,10 +66,12 @@ function describeSkippedHosts(
 export function AiVaultPanelSearch({
   search,
   noAgents,
+  listed,
   children
 }: {
   search: ReturnType<typeof useAiVaultPanelSearch>
   noAgents: boolean
+  listed: boolean
   children: ReactNode
 }) {
   const t = useTranslate()
@@ -145,19 +147,26 @@ export function AiVaultPanelSearch({
       'sessionSearch.panel.changed',
       'The index changed while searching. Search again for current results.'
     )
-  } else if (response?.kind === 'results') {
-    if (
-      response.truncated.candidates ||
-      response.truncated.query ||
-      response.truncated.snippets > 0
-    ) {
-      message = t(
-        'sessionSearch.panel.truncated',
-        'Some results or matching text were limited. Narrow your search for more precise results.'
-      )
-    }
+  } else if (
+    response?.kind === 'results' &&
+    (response.truncated.candidates || response.truncated.query || response.truncated.snippets > 0)
+  ) {
+    message = t(
+      'sessionSearch.panel.truncated',
+      'Some results or matching text were limited. Narrow your search for more precise results.'
+    )
   }
-  if (response?.kind === 'results' && search.hits.length === 0 && !message) {
+  if (
+    !message &&
+    listed &&
+    ((search.hits.length === 0 && search.replyEmpty) || search.replyHasNoText)
+  ) {
+    // Listed rows without hits are local title matches; the notice holds while the next query is pending.
+    message = t(
+      'sessionSearch.panel.titleMatchesOnly',
+      'No full-text matches. Showing sessions whose title or details match.'
+    )
+  } else if (!message && !listed && response?.kind === 'results') {
     message = t('sessionSearch.panel.noMatchesToShow', 'No matching sessions to show.')
   }
   const skippedHosts =

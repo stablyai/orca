@@ -7,6 +7,8 @@ export const USAGE_ANALYTICS_METHODS = [
   defineMethod({
     name: 'usage.call',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: UsageCallParams,
     handler: async (params) => invokeHostUsageAnalytics(params)
   })

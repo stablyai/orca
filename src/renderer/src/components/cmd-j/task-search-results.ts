@@ -24,6 +24,10 @@ export type CmdJTaskSearchResult = {
   sourceContext: TaskSourceContext
   initialRepoId: string | null
   hostLabel: string
+  /** The repo a repo-backed result was read in; absent for account sources (Linear, Jira). */
+  repoPath?: string
+  /** The query is this Jira issue's number, so the result ranks first and is never cut. */
+  matchesIssueNumber?: boolean
 }
 
 export function isCmdJTaskSearchQuery(query: string): boolean {
@@ -40,7 +44,8 @@ export function makeCmdJTaskSearchResult(
   task: CmdJTask,
   sourceContext: TaskSourceContext,
   initialRepoId: string | null,
-  hostLabel: string
+  hostLabel: string,
+  repoPath?: string
 ): CmdJTaskSearchResult {
   const identifier =
     task.provider === 'linear'
@@ -62,7 +67,8 @@ export function makeCmdJTaskSearchResult(
     status,
     sourceContext,
     initialRepoId,
-    hostLabel
+    hostLabel,
+    ...(repoPath ? { repoPath } : {})
   }
 }
 
@@ -75,7 +81,11 @@ export function mergeCmdJTaskSearchResults(
       results.set(result.id, result)
     }
   }
-  return [...results.values()]
-    .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id))
-    .slice(0, 30)
+  const sorted = [...results.values()].sort(
+    (a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id)
+  )
+  return [
+    ...sorted.filter((result) => result.matchesIssueNumber),
+    ...sorted.filter((result) => !result.matchesIssueNumber).slice(0, 30)
+  ]
 }

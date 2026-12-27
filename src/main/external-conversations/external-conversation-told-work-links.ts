@@ -5,7 +5,7 @@ import type { ExternalConversationLink } from '../../shared/connectors/external-
  *  sources show none, so their turn ends never wait on the lookup. */
 export class ToldWorkLinks {
   // The pull request links each chat's conversation was told of.
-  private readonly told = new Map<string, Set<string>>()
+  private told = new Map<string, Set<string>>()
 
   constructor(
     private readonly read: (link: ExternalConversationLink) => Promise<ConnectorWorkLink[]>
@@ -15,14 +15,20 @@ export class ToldWorkLinks {
     if (!link.bot || link.source !== 'linear') {
       return []
     }
-    const told = this.told.get(paneKey) ?? new Set<string>()
-    this.told.set(paneKey, told)
-    const links = (await this.read(link).catch(() => [])).filter(({ url }) => !told.has(url))
+    // Capture the current watch before awaiting so a late result cannot repopulate a new one.
+    const history = this.told
+    const available = await this.read(link).catch(() => [])
+    if (available.length === 0) {
+      return []
+    }
+    const told = history.get(paneKey) ?? new Set<string>()
+    history.set(paneKey, told)
+    const links = available.filter(({ url }) => !told.has(url))
     links.forEach(({ url }) => told.add(url))
     return links
   }
 
   clear(): void {
-    this.told.clear()
+    this.told = new Map()
   }
 }

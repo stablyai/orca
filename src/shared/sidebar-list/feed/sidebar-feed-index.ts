@@ -1,4 +1,5 @@
 import {
+  getRepoExecutionHostId,
   getSshTargetIdForExecutionHost,
   getWorktreeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -7,11 +8,7 @@ import {
 } from '../../execution-host/execution-host'
 import { buildExecutionHostRegistry } from '../../execution-host/execution-host-registry'
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
-import {
-  getRepoHostIdentity,
-  getRepoHostIdentityForParts,
-  type HostScopedRepoKey
-} from '../../repository/repo-host-identity'
+import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-workspace-worktree'
 import type { Repo } from '../../repository/repo-types'
 import {
   getWorktreeHostIdentity,
@@ -27,6 +24,8 @@ import {
   type SidebarFeedWorkspace
 } from './sidebar-feed-worktrees'
 import { sortWorktreesByStamps } from '../sorting/smart-sort'
+import { getFolderWorkspaceSortRow } from '../folders/folder-workspace-order'
+import { recencyRankedDoneRows, type StatusLaneView } from '../sorting/done-lane-recency'
 import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
 import type { PairedServerWorkspaceRow } from '../feed-facts/paired-server-rows'
 import type { WorkspaceRow } from '../feed-facts/workspace-rows'
@@ -133,15 +132,12 @@ export type SidebarFeedIndex = {
 /** Prefer the row host’s registration; missing same-ID registrations use repoMap fallback like the window. */
 function repoOfWorktree(
   repoMap: ReadonlyMap<string, Repo>,
-  reposByKey: ReadonlyMap<HostScopedRepoKey, Repo>,
+  reposByHost: ReadonlyMap<ExecutionHostId, ReadonlyMap<string, Repo>>,
   worktree: Pick<Worktree, 'repoId' | 'hostId'>
 ): Repo | undefined {
   // An unqualified row is a local one whose metadata names no host (workspace-rows.ts).
   const hostId = worktree.hostId ?? LOCAL_EXECUTION_HOST_ID
-  return (
-    reposByKey.get(getRepoHostIdentityForParts(worktree.repoId, hostId)) ??
-    repoMap.get(worktree.repoId)
-  )
+  return reposByHost.get(hostId)?.get(worktree.repoId) ?? repoMap.get(worktree.repoId)
 }
 
 /** Each row's own host's registration, for lists whose repoMap keeps one registration per id. */
@@ -159,8 +155,27 @@ export function createHostScopedRepoOf(
   repos: readonly Repo[],
   repoMap: ReadonlyMap<string, Repo>
 ): SidebarFeedIndex['repoOf'] {
-  const reposByKey = new Map(repos.map((repo) => [getRepoHostIdentity(repo), repo]))
-  return (worktree) => repoOfWorktree(repoMap, reposByKey, worktree)
+  let needsHostMap = false
+  for (const repo of repos) {
+    if (repoMap.get(repo.id) !== repo) {
+      needsHostMap = true
+      break
+    }
+  }
+  if (!needsHostMap) {
+    return (worktree) => repoMap.get(worktree.repoId)
+  }
+  const reposByHost = new Map<ExecutionHostId, Map<string, Repo>>()
+  for (const repo of repos) {
+    const hostId = getRepoExecutionHostId(repo)
+    let byId = reposByHost.get(hostId)
+    if (!byId) {
+      byId = new Map()
+      reposByHost.set(hostId, byId)
+    }
+    byId.set(repo.id, repo)
+  }
+  return (worktree) => repoOfWorktree(repoMap, reposByHost, worktree)
 }
 
 export function indexSidebarFeed(
@@ -186,17 +201,53 @@ export function rankSidebarFeedWorktrees(
   sortBy: SortBy
 ): HostScopedWorktreeKey[] {
   return sortWorktreesByStamps(
-    index.worktrees.filter((worktree) => !worktree.isArchived),
+    [
+      ...index.worktrees.filter((worktree) => !worktree.isArchived),
+      ...index.folderWorkspaces.map(getFolderWorkspaceSortRow)
+    ],
     sortBy,
     index.repoMap
   ).map(getWorktreeHostIdentity)
 }
 
-/** Keep prior Recent stamps for existing rows during project recency hold; new rows retain live stamps. */
-export function withHeldProjectRecency(
-  live: SidebarFeedIndex,
-  heldFrom: SidebarFeedIndex
-): SidebarFeedIndex {
+/** The Done lane's own order, apart from the rank above; see planSidebarRows' doneLaneOrder. */
+export function rankSidebarFeedDoneLane(
+  index: SidebarFeedIndex,
+  view: StatusLaneView
+): HostScopedWorktreeKey[] {
+  return sortWorktreesByStamps(
+    recencyRankedDoneRows(index.worktrees, view),
+    'recent',
+    index.repoMap
+  ).map(getWorktreeHostIdentity)
+}
+
+/** The rows whose stamps rank projects and groups under Recent order. */
+export type ProjectRecencyRows = Pick<SidebarFeedIndex, 'worktrees'> & {
+  folderWorkspaces?: readonly FolderWorkspace[]
+}
+
+/** Rows that arrive during a hold join it at their first-seen stamps, so later activity can't move them. */
+export function withHeldArrivals<T extends ProjectRecencyRows>(heldFrom: T, live: T): T {
+  const known = new Set(heldFrom.worktrees.map(getWorktreeHostIdentity))
+  const arrivals = live.worktrees.filter(
+    (worktree) => !known.has(getWorktreeHostIdentity(worktree))
+  )
+  const knownFolders = new Set(heldFrom.folderWorkspaces?.map(getFolderWorkspaceHostIdentity))
+  const folderArrivals = (live.folderWorkspaces ?? []).filter(
+    (folder) => !knownFolders.has(getFolderWorkspaceHostIdentity(folder))
+  )
+  return arrivals.length === 0 && folderArrivals.length === 0
+    ? heldFrom
+    : {
+        ...heldFrom,
+        worktrees: [...heldFrom.worktrees, ...arrivals],
+        folderWorkspaces: [...(heldFrom.folderWorkspaces ?? []), ...folderArrivals]
+      }
+}
+
+/** Keep the held snapshot's Recent stamps during project recency hold; rows outside it retain live stamps. */
+export function withHeldProjectRecency<T extends ProjectRecencyRows>(live: T, heldFrom: T): T {
   const heldAt = new Map(
     heldFrom.worktrees.map((worktree) => [
       getWorktreeHostIdentity(worktree),
@@ -212,5 +263,20 @@ export function withHeldProjectRecency(
     changed = true
     return { ...worktree, lastActivityAt }
   })
-  return changed ? { ...live, worktrees } : live
+  const heldFolderAt = new Map(
+    heldFrom.folderWorkspaces?.map((folder) => [
+      getFolderWorkspaceHostIdentity(folder),
+      folder.lastActivityAt
+    ])
+  )
+  const folderWorkspaces = live.folderWorkspaces?.map((folder) => {
+    const lastActivityAt =
+      heldFolderAt.get(getFolderWorkspaceHostIdentity(folder)) ?? folder.lastActivityAt
+    if (lastActivityAt === folder.lastActivityAt) {
+      return folder
+    }
+    changed = true
+    return { ...folder, lastActivityAt }
+  })
+  return changed ? { ...live, worktrees, ...(folderWorkspaces && { folderWorkspaces }) } : live
 }
