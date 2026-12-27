@@ -34,7 +34,7 @@ import { salvageCandidateTest } from './bot-memory-salvage'
 import { BotTidyUpSlots, TidyUpReads } from './bot-tidy-up-slots'
 import { readTidyUpHome } from './bot-memory-tidy-up-home-reads'
 import { abandonedTidyUps } from './bot-memory-tidy-up-abandoned'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import { UnsettledBotSessions } from '../chats/bot-unsettled-sessions'
 import {
   type Applying,

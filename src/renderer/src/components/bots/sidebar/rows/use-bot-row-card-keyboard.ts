@@ -2,7 +2,7 @@
 // replies and its PR and issue chips), Tab from the row goes into them, and Tab or Shift+Tab past either
 // end comes back.
 import { useCallback, useRef } from 'react'
-import { plainTab } from '../../items/bot-item-row-tab-stops'
+import { plainTab } from '../../items/list/bot-item-row-tab-stops'
 import type { useBotRowCardPlacement } from './use-bot-row-card-placement'
 
 const CONTROLS = 'button:not(:disabled), a[href]'

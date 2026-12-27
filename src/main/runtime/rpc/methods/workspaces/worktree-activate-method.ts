@@ -5,6 +5,10 @@ import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-run
 export const WORKTREE_ACTIVATE_METHOD = defineMethod({
   name: 'worktree.activate',
   ...notShared('workspace'),
+  callers: {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'callerNavigation' }
+  },
   params: WorktreeActivate,
   handler: async (params, { runtime, clientKind, callerScope, plugin, signal }) =>
     runtime.activateManagedWorktree(params.worktree, {

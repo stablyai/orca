@@ -22,10 +22,14 @@ export type CoordinatorRuntime = {
   ): Promise<{
     terminals: { handle: string; worktreeId: string; connected: boolean; writable: boolean }[]
   }>
-  createTerminal(
-    worktreeSelector?: string,
-    opts?: { command?: string; title?: string }
-  ): Promise<{ handle: string; worktreeId: string }>
+  parts: {
+    launches: {
+      createTerminal(
+        worktreeSelector?: string,
+        opts?: { command?: string; title?: string }
+      ): Promise<{ handle: string; worktreeId: string }>
+    }
+  }
   waitForTerminal(
     handle: string,
     options?: { condition?: string; timeoutMs?: number }

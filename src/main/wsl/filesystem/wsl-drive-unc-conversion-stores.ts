@@ -3,18 +3,21 @@
  * profile names the drive paths and recorded in the journal's ledger. Each is idempotent: a step
  * that crashed before its ledger entry finds its own earlier work and changes nothing.
  */
-import { existsSync, readdirSync, readFileSync, renameSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { PTY_SESSION_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { JournalSqlOwner } from '../../native-chat/agent-session-journal/journal-sql-owner'
 import { getHistorySessionDirName } from '../../daemon/history/storage/history-paths'
-import {
-  durableWriteTempPath,
-  syncDirectoryDurablySync,
-  writeFileDurableSync
-} from '../../filesystem/durable-file-write'
+import { durableWriteTempPath, writeFileDurableSync } from '../../filesystem/durable-file-write'
 import { rewriteWslMoveOrchestrationHistoryFile } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-orchestration-history-rewrite'
+import { readTerminalHistoryMetaFromDir } from '../../daemon/history/storage/terminal-history-metadata'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { splitWorktreeId } from '#shared/worktree/id'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { MovedFolders } from '#shared/wsl-move/moved-folder-path'
 import { hashWorktreeId } from '../../pty/history/terminal-history-id'
+import { errorMessage } from '#shared/errors/error-message'
+import { moveHistoryFolders, type HistoryFolderMove } from './history-folder-move'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export type WslDriveUncConversionStorePaths = {
@@ -29,7 +32,11 @@ export type WslDriveUncConversionStorePaths = {
 export type WslDriveUncConversionStore = {
   id: string
   /** Durable when it returns. */
-  run: (worktreeIds: ReadonlyMap<string, string>) => void | Promise<void>
+  run: (
+    worktreeIds: ReadonlyMap<string, string>,
+    /** Only when the files went to another folder; a conversion only spells the same one anew. */
+    movedFolders?: MovedFolders
+  ) => void | Promise<void>
 }
 
 export const WSL_DRIVE_UNC_MAIN_STORE_IDS = [
@@ -46,11 +53,11 @@ export function wslDriveUncConversionStores(
   return [
     {
       id: 'terminal-history',
-      run: (ids) => renameTerminalSessions(paths.daemonHistoryDir, ids)
+      run: (ids, moved) => renameTerminalSessions(paths.daemonHistoryDir, ids, moved)
     },
     {
       id: 'shell-history',
-      run: (ids) => paths.shellHistoryRoots.forEach((root) => renameShellHistories(root, ids))
+      run: (ids) => renameShellHistories(paths.shellHistoryRoots, ids)
     },
     {
       id: 'orchestration-history',
@@ -67,54 +74,116 @@ export function wslDriveUncConversionStores(
   ]
 }
 
+/** Each store not in the ledger yet, none needs another; what fails is left for the next startup. */
+export async function runRekeyStores(
+  deps: { stores: readonly WslDriveUncConversionStore[]; onProgress?: () => void },
+  record: {
+    worktreeIds: readonly [string, string][]
+    rewrittenStores: readonly string[]
+    movedFolders?: MovedFolders
+  },
+  save: (rewrittenStores: string[]) => void
+): Promise<{ store: string; detail: string } | null> {
+  const worktreeIds = new Map(record.worktreeIds)
+  const rewritten = [...record.rewrittenStores]
+  const failed: { store: string; detail: string }[] = []
+  for (const store of deps.stores) {
+    if (rewritten.includes(store.id)) {
+      continue
+    }
+    deps.onProgress?.()
+    try {
+      await store.run(worktreeIds, record.movedFolders)
+    } catch (error) {
+      failed.push({ store: store.id, detail: errorMessage(error) })
+      continue
+    }
+    rewritten.push(store.id)
+    save([...rewritten])
+  }
+  return failed.length > 0
+    ? {
+        store: failed.map(({ store }) => store).join(', '),
+        detail: failed.map(({ detail }) => detail).join('; ')
+      }
+    : null
+}
+
 /**
  * A slept pane's session id embeds its worktree id, and the pane wakes by reattaching to that id:
  * its folder (checkpoint, output log) follows the id, so wake restores its scrollback and folder.
  * The folder holds no id of its own (meta.json is cwd, size and times).
  */
-function renameTerminalSessions(dir: string, ids: ReadonlyMap<string, string>): void {
+async function renameTerminalSessions(
+  dir: string,
+  ids: ReadonlyMap<string, string>,
+  movedFolders: MovedFolders | undefined
+): Promise<void> {
   if (!existsSync(dir)) {
     return
   }
-  let renamed = false
-  for (const name of readdirSync(dir)) {
+  const folderOf = (worktreeId: string): string | undefined =>
+    parseWslUncPath(splitWorktreeId(worktreeId)?.worktreePath ?? '')?.linuxPath
+  // Its id names no folder, so it isn't among `ids`.
+  const workspaceFolder = (key: string): string | undefined =>
+    movedFolders?.moved.find(
+      ({ folderWorkspaceId: id }) => id !== undefined && folderWorkspaceKey(id) === key
+    )?.from
+  const moves = readdirSync(dir).flatMap((name): HistoryFolderMove[] => {
     const sessionId = safeDecode(name)
     const at = sessionId?.lastIndexOf(PTY_SESSION_ID_SEPARATOR) ?? -1
-    const owner = sessionId && at > 0 ? ids.get(sessionId.slice(0, at)) : undefined
-    if (!sessionId || !owner) {
-      continue
+    if (!sessionId || at <= 0) {
+      return []
     }
-    const target = join(dir, getHistorySessionDirName(`${owner}${sessionId.slice(at)}`))
-    // Already there: a resumed run, or a session the woken pane started since.
-    if (!existsSync(target)) {
-      renameSync(join(dir, name), target)
-      renamed = true
-    }
+    const oldOwner = sessionId.slice(0, at)
+    const owner = ids.get(oldOwner)
+    const from = join(dir, name)
+    const oldFolder = movedFolders && (owner ? folderOf(oldOwner) : workspaceFolder(oldOwner))
+    return [
+      {
+        from,
+        to: owner ? join(dir, getHistorySessionDirName(`${owner}${sessionId.slice(at)}`)) : from,
+        edit: (folder) => {
+          if (movedFolders && oldFolder) {
+            noteMovedFolders(folder, oldFolder, movedFolders)
+          }
+        }
+      }
+    ]
+  })
+  await moveHistoryFolders(moves)
+}
+
+/** Checkpoint, log and meta each name the shell's folder, so the reader maps whichever it takes. */
+function noteMovedFolders(dir: string, oldFolder: string, folders: MovedFolders): void {
+  const meta = readTerminalHistoryMetaFromDir(dir)
+  const moved = folders.moved.filter(({ from }) => `${oldFolder}/`.startsWith(`${from}/`))
+  if (!meta || moved.length === 0) {
+    return
   }
-  if (renamed) {
-    syncDirectoryDurablySync(dir)
-  }
+  // Only what this terminal needs: meta.json is unreadable above its size limit.
+  const stayed = folders.stayed.filter((path) =>
+    moved.some(({ from }) => path.startsWith(`${from}/`))
+  )
+  const path = join(dir, 'meta.json')
+  const payload = JSON.stringify({ ...meta, movedFolders: { ...folders, moved, stayed } })
+  writeFileDurableSync(durableWriteTempPath(path), path, payload, 0o600)
 }
 
 /** Bash and zsh history follows the hashed id; fish keeps its own file by session name. */
-function renameShellHistories(root: string, ids: ReadonlyMap<string, string>): void {
-  if (!existsSync(root)) {
-    return
-  }
-  let renamed = false
-  for (const [oldId, newId] of ids) {
-    const from = join(root, hashWorktreeId(oldId))
-    const to = join(root, hashWorktreeId(newId))
-    if (existsSync(from) && !existsSync(to)) {
-      renameSync(from, to)
-      renamed = true
-    }
-    // The history sweep keeps a folder whose meta names a live worktree.
-    rewriteShellHistoryMeta(to, oldId, newId)
-  }
-  if (renamed) {
-    syncDirectoryDurablySync(root)
-  }
+async function renameShellHistories(
+  roots: readonly string[],
+  ids: ReadonlyMap<string, string>
+): Promise<void> {
+  const moves = roots.flatMap((root) =>
+    [...ids].map(([oldId, newId]): HistoryFolderMove => ({
+      from: join(root, hashWorktreeId(oldId)),
+      to: join(root, hashWorktreeId(newId)),
+      // The history sweep keeps a folder whose meta names a live worktree, moved or not.
+      edit: (folder) => rewriteShellHistoryMeta(folder, oldId, newId)
+    }))
+  )
+  await moveHistoryFolders(moves)
 }
 
 function rewriteShellHistoryMeta(dir: string, oldId: string, newId: string): void {

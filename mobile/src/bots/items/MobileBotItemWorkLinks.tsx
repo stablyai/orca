@@ -1,5 +1,5 @@
 // An item's PRs and issues as the phone shows them where its question is read: a line of links under its
-// Needs you row's question and on its question card, and the refs in Activity's linked lines. Underlined
+// Needs you card's question and on its question card, and the refs in Activity's linked lines. Underlined
 // text, never a pill, so none reads as an answer. A tap opens the browser.
 import {
   Platform,

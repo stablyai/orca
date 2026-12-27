@@ -68,7 +68,7 @@ export function browserExtensionPermissionWarning(
 
 const HOST_PATTERN_REGEX = /^([^:]+):\/\/([^/]*)/
 
-/** `*://*.example.com/*` → `example.com`; null when the pattern covers every site. */
+/** `*://*.example.com/*` → `*.example.com`; null when the pattern covers every site. */
 export function browserExtensionHostLabel(pattern: string): string | null {
   if (pattern === '<all_urls>') {
     return null
@@ -84,7 +84,12 @@ export function browserExtensionHostLabel(pattern: string): string | null {
   if (match[2] === '*' || match[2] === '') {
     return null
   }
-  return match[2].replace(/^\*\./, '')
+  return match[2]
+}
+
+/** `*.example.com` covers `example.com`; any other subdomain asks again. */
+function wildcardLabelCovers(label: string, labels: ReadonlySet<string>): boolean {
+  return !label.startsWith('*.') && labels.has(`*.${label}`)
 }
 
 export type BrowserExtensionHostWarning =
@@ -102,9 +107,10 @@ export function browserExtensionHostWarning(
   if (labels.includes(null)) {
     return { kind: 'allSites' }
   }
+  const unique = new Set(labels.filter((label): label is string => label !== null))
   return {
     kind: 'sites',
-    hosts: [...new Set(labels.filter((label): label is string => label !== null))]
+    hosts: [...unique].filter((label) => !wildcardLabelCovers(label, unique))
   }
 }
 
@@ -132,12 +138,16 @@ export function newBrowserExtensionWarnings(
     return warning !== null && !permissionWarningCovered(warning, grantedWarnings)
   })
   const grantedHosts = browserExtensionHostWarning(granted.hostPermissions)
+  const grantedLabels = new Set(grantedHosts?.kind === 'sites' ? grantedHosts.hosts : [])
   const hostPermissions =
     grantedHosts?.kind === 'allSites'
       ? []
       : candidate.hostPermissions.filter((pattern) => {
           const label = browserExtensionHostLabel(pattern)
-          return label === null || !grantedHosts?.hosts.includes(label)
+          return (
+            label === null ||
+            !(grantedLabels.has(label) || wildcardLabelCovers(label, grantedLabels))
+          )
         })
   return { permissions, hostPermissions }
 }

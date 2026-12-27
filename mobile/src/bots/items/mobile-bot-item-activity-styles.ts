@@ -16,6 +16,14 @@ export const styles = themedStyleSheet((colors) => ({
     fontWeight: '500',
     color: colors.textSecondary
   },
+  // As tall as the Show earlier button it stands in for, on the rows' text edges.
+  earlierFailed: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: LIST_ROW_PADDING,
+    paddingRight: LIST_ROW_PADDING - spacing.xs
+  },
+  earlierFailedText: { flex: 1, minWidth: 0, fontSize: 13, color: colors.textSecondary },
   foldedAsk: {
     flexDirection: 'row',
     alignItems: 'center',

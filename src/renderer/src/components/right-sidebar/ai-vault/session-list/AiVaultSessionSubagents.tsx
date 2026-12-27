@@ -4,6 +4,7 @@ import { Bot, ChevronRight, FileJson, Play } from 'lucide-react'
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
+import { SessionMessageCount } from './ai-vault-session-row-display'
 import {
   SubagentExpansionProvider,
   subagentTranscriptKey,
@@ -214,7 +215,8 @@ function SubagentSessionLine({
           </span>
         ) : null}
         <span
-          className="min-w-0 flex-1 truncate text-[12px] leading-[1.35] text-foreground/90"
+          dir="auto"
+          className="min-w-0 flex-1 truncate text-start text-[12px] leading-[1.35] text-foreground/90"
           title={session.title}
         >
           {session.title}
@@ -265,13 +267,7 @@ function SubagentSessionLine({
             {session.subagent.agentType}
           </Badge>
         ) : null}
-        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-          {t(
-            'auto.components.right.sidebar.AiVaultSessionSubagents.messageCount',
-            '{{value0}} msgs',
-            { value0: session.messageCount }
-          )}
-        </span>
+        <SessionMessageCount count={session.messageCount} />
       </div>
     </div>
   )

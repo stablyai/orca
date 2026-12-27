@@ -140,11 +140,11 @@ export function createHostSwitchHandoverHooks(
         await flushPendingModelChange(input, sessionId, session, record)
         return 'ready'
       }
-      if (derived && !(await isIndependentTargetlessTurn(session, submission))) {
+      const ctx = getContext()
+      if (derived && !(await isIndependentTargetlessTurn(ctx, sessionId, session, submission))) {
         return 'ready'
       }
       let target: StructuredAgentSessionTargetSelection | undefined = candidate
-      const ctx = getContext()
       const retry = (): 'stop' => {
         lookups.delete(sessionId)
         wakeIfCurrent(sessionId, session)

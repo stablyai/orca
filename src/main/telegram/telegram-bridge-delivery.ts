@@ -3,7 +3,7 @@ import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slic
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
-import { canActOnLocalConversation } from '../local-connectors/sender-role'
+import { canActOnLocalConversation, refusedText } from '../local-connectors/sender-role'
 import type { StopTarget } from '../local-connectors/turn-ui'
 import {
   isPrivateTelegramChatId,
@@ -42,7 +42,8 @@ function callbackExternalId(botId: string, msg: TelegramMessage, store?: Telegra
   if (isPrivateTelegramChatId(chatId)) {
     return telegramConversationExternalId({ telegramBotId: botId, chatId, kind: 'dm' })
   }
-  if (msg.message_thread_id !== undefined) {
+  const chain = store?.findThreadByReply(botId, chatId, msg.message_id)?.conversationId ?? null
+  if (!chain && msg.message_thread_id !== undefined) {
     return (
       store?.findThreadByTopic(botId, chatId, msg.message_thread_id)?.conversationId ??
       telegramConversationExternalId({
@@ -53,7 +54,7 @@ function callbackExternalId(botId: string, msg: TelegramMessage, store?: Telegra
       })
     )
   }
-  return store?.findThreadByReply(botId, chatId, msg.message_id)?.conversationId ?? null
+  return chain
 }
 
 export async function resolveTelegramCallback(params: {
@@ -78,7 +79,7 @@ export async function resolveTelegramCallback(params: {
   )
   if (cb.action === 'stop') {
     if (!allowed) {
-      await answer('Only the owner or invited people can stop this.', true)
+      await answer(refusedText('stop this'), true)
       return
     }
     const target = resolveStop(cb.token)
@@ -92,7 +93,7 @@ export async function resolveTelegramCallback(params: {
     return
   }
   if (!allowed) {
-    await answer('Only the owner or invited people can answer this.', true)
+    await answer(refusedText('answer'), true)
     return
   }
   const pending = prompts.find(cb.token)
@@ -210,11 +211,11 @@ export async function deliverTelegramAnswer(p: {
     : `
 
 <i>${escapeTelegramHtml(p.botName)}${dur}</i>`
-  const chunks = chunkTelegramHtml(
-    `${markdownToTelegramHtml(p.markdown)}${footer}`,
-    TELEGRAM_MAX_MESSAGE_CHARS
-  )
-  const messageThreadId = p.target.kind === 'topic' ? p.target.threadId : undefined
+  const formatted = markdownToTelegramHtml(p.markdown)
+  // Why: Markdown can format to nothing (a bare `>`), and a reply never sent must not count as sent.
+  const body = stripTelegramHtml(formatted).trim() ? formatted : escapeTelegramHtml(p.markdown)
+  const chunks = chunkTelegramHtml(`${body}${footer}`, TELEGRAM_MAX_MESSAGE_CHARS)
+  const messageThreadId = p.target.threadId
   let chatId = p.target.chatId
   let replyId =
     p.replyToMessageId ?? (p.target.kind === 'chain' ? p.target.rootMessageId : undefined)

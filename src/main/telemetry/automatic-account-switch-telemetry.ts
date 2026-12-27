@@ -107,7 +107,7 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
     })
     return
   }
-  const firstSkip = result && 'reasons' in result ? result.reasons[0] : undefined
+  const firstSkip = result?.reasons[0]
   // Only profile-store agents stay on a profile, and their provider is not reported.
   if (firstSkip && firstSkip.reason !== 'stays-on-profile') {
     trackAutomaticAccountSwitchAttempt({
@@ -115,6 +115,9 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
       surface: args.surface,
       outcome: 'skipped',
       skip_reason: firstSkip.reason,
+      ...(firstSkip.reason === 'all-cooling-down' && result?.cooldownRoom
+        ? { cooldown_room: result.cooldownRoom }
+        : {}),
       onward: Boolean(firstSkip.cut.onward || (firstSkip.hop !== undefined && firstSkip.hop > 0)),
       hop: clampAutomaticSwitchHop(firstSkip.hop),
       runtime: args.runtime
@@ -163,7 +166,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
   surface: AutomaticAccountSwitchSurface
   hop: number | undefined
   result: AutomaticAccountSwitchContinuedResult
-  reason?: 'person_or_newer_work' | 'continue_failed'
+  reason?: 'person_or_newer_work' | 'continue_failed' | 'foreground_unknown' | 'foreground_other'
   recoverMs?: number
 }): void {
   const provider = toAutomaticSwitchTelemetryProvider(args.provider)
@@ -190,7 +193,9 @@ export function trackAutomaticAccountSwitchContinued(args: {
 export function trackTerminalSwitchContinued(
   provider: string,
   result: AutomaticAccountSwitchResult | undefined,
-  outcome: { outcome: 'moved'; continued: boolean } | { outcome: 'unmoved' | 'superseded' },
+  outcome:
+    | { outcome: 'moved'; continued: boolean }
+    | { outcome: 'unmoved' | 'superseded'; reason?: 'foreground_unknown' | 'foreground_other' },
   recoverMs: number
 ): void {
   const movedResult = result && !('reasons' in result) ? result : undefined
@@ -203,6 +208,7 @@ export function trackTerminalSwitchContinued(
     surface: 'terminal',
     hop: movedResult?.hop ?? 0,
     result: continued ? 'turn_started' : 'not_continued',
+    ...(outcome.outcome === 'unmoved' && outcome.reason && { reason: outcome.reason }),
     ...(continued ? { recoverMs } : {})
   })
 }

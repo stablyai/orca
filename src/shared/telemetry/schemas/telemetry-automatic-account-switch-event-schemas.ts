@@ -54,6 +54,13 @@ export type AutomaticAccountSwitchReason = (typeof switchReasons)[number]
 export const automaticAccountSwitchSkipReasonSchema = lazyZodSchema(() =>
   z.enum(AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS)
 )
+export const AUTOMATIC_ACCOUNT_SWITCH_COOLDOWN_ROOMS = [
+  'later_cycle',
+  'unnamed_mark',
+  'other'
+] as const
+export type AutomaticAccountSwitchCooldownRoom =
+  (typeof AUTOMATIC_ACCOUNT_SWITCH_COOLDOWN_ROOMS)[number]
 export const AUTOMATIC_ACCOUNT_SWITCH_FAILURE_CLASSES = [
   'threw',
   'select_failed',
@@ -111,6 +118,7 @@ export const automaticAccountSwitchAttemptSchema = lazyZodSchema(() =>
       previous: z.enum([...switchReasons, 'moved']).optional(),
       outcome: automaticAccountSwitchOutcomeSchema,
       skip_reason: automaticAccountSwitchSkipReasonSchema.optional(),
+      cooldown_room: z.enum(AUTOMATIC_ACCOUNT_SWITCH_COOLDOWN_ROOMS).optional(),
       failure_class: automaticAccountSwitchFailureClassSchema.optional(),
       onward: z.boolean(),
       hop: z.number().int().min(0).max(5),
@@ -126,6 +134,10 @@ export const automaticAccountSwitchAttemptSchema = lazyZodSchema(() =>
         message: 'skip_reason is required if and only if outcome is skipped',
         path: ['skip_reason']
       }
+    )
+    .refine(
+      (p) => !p.cooldown_room || (p.outcome === 'skipped' && p.skip_reason === 'all-cooling-down'),
+      { message: 'cooldown_room is only valid for all-cooling-down skips', path: ['cooldown_room'] }
     )
     .refine(
       (payload) =>
@@ -146,11 +158,18 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
       provider: automaticAccountSwitchProviderSchema,
       surface: automaticAccountSwitchSurfaceSchema,
       hop: z.number().int().min(0).max(5),
-      reason: z.enum(['person_or_newer_work', 'continue_failed']).optional(),
+      reason: z
+        .enum(['person_or_newer_work', 'continue_failed', 'foreground_unknown', 'foreground_other'])
+        .optional(),
       result: automaticAccountSwitchContinuedResultSchema,
       recover_ms_bucket: automaticAccountSwitchRecoverMsBucketSchema.optional()
     })
     .strict()
+    .refine(
+      (payload) =>
+        (payload.reason !== 'foreground_unknown' && payload.reason !== 'foreground_other') ||
+        (payload.result === 'not_continued' && payload.surface === 'terminal')
+    )
     .refine(
       (payload) =>
         payload.result === 'turn_started' || payload.result === 'turn_completed'
@@ -169,6 +188,7 @@ export const automaticAccountSwitchLimitReachedSchema = lazyZodSchema(() =>
       provider: automaticAccountSwitchProviderSchema,
       surface: automaticAccountSwitchSurfaceSchema,
       runtime: automaticAccountSwitchRuntimeSchema,
+      repeat_account: z.literal(true).optional(),
       automatic_switching_enabled: z.boolean()
     })
     .strict()
@@ -246,5 +266,14 @@ export const automaticAccountSwitchEventSchemas = {
   automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
   automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
   native_chat_reset_continue: nativeChatResetContinueSchema,
+  native_chat_early_continue: lazyZodSchema(() =>
+    z
+      .object({
+        provider: z.enum([...NATIVE_CHAT_AGENTS, 'other']),
+        named: z.boolean(),
+        result: z.enum(['sent', 'refused'])
+      })
+      .strict()
+  ),
   account_sign_in_result: accountSignInResultSchema
 } as const

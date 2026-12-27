@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Image as ImageIcon, ImageOff } from 'lucide-react'
 import { useNativeChatImageExport } from './native-chat-image-drag'
 import { cn } from '../../../../lib/class-names'
@@ -41,6 +41,7 @@ export function NativeChatImageTile({
   runtimeContext,
   stagedScope,
   onOpen,
+  unavailable,
   preview,
   onRemoteImageLoaded,
   swapVersion,
@@ -52,6 +53,8 @@ export function NativeChatImageTile({
   runtimeContext: RuntimeFileOperationArgs | null | undefined
   stagedScope?: string | null
   onOpen: () => void
+  /** Drawn instead of the tile when the image has no preview. */
+  unavailable?: ReactNode
   preview?: TilePreview
   onRemoteImageLoaded?: (url: string) => void
   swapVersion?: (block: ImageRef) => void
@@ -83,6 +86,7 @@ export function NativeChatImageTile({
             runtimeContext={runtimeContext}
             stagedScope={stagedScope}
             onOpen={onOpen}
+            unavailable={unavailable}
             preview={preview}
             className={className}
             imageClassName={imageClassName}
@@ -97,6 +101,7 @@ export function NativeChatImageTile({
       runtimeContext={runtimeContext}
       stagedScope={stagedScope}
       onOpen={onOpen}
+      unavailable={unavailable}
       preview={preview}
       swapVersion={swapVersion}
       className={className}
@@ -105,11 +110,26 @@ export function NativeChatImageTile({
   )
 }
 
+/** What to draw instead of the tile, or null. Kept until a preview shows, so scrolling away and back
+ *  never swaps it for a tile. */
+function useUnavailableFallback(
+  unavailable: ReactNode,
+  { hasSource, hasPreview, failed }: { hasSource: boolean; hasPreview: boolean; failed: boolean }
+): ReactNode {
+  const [fellBack, setFellBack] = useState(false)
+  const next = !hasPreview && (failed || fellBack)
+  if (next !== fellBack) {
+    setFellBack(next)
+  }
+  return !hasPreview && (!hasSource || next) ? unavailable : null
+}
+
 function NativeChatImageTileContent({
   block,
   runtimeContext,
   stagedScope,
   onOpen,
+  unavailable,
   preview,
   swapVersion,
   className = 'size-20',
@@ -119,6 +139,8 @@ function NativeChatImageTileContent({
   runtimeContext: RuntimeFileOperationArgs | null | undefined
   stagedScope?: string | null
   onOpen: () => void
+  /** Drawn instead of the tile when the image has no preview. */
+  unavailable?: ReactNode
   preview?: TilePreview
   swapVersion?: (block: ImageRef) => void
   className?: string
@@ -226,6 +248,11 @@ function NativeChatImageTileContent({
   // A failed read may just be cache pressure. The viewer gets its own attempt when selected.
   const rejected = thumbnail.blocked || displaySrc === thumbnailErrorSrc
   const verdict = rejected ? null : showPreview ? displaySrc : undefined
+  const fallback = useUnavailableFallback(unavailable, {
+    hasSource: Boolean(source),
+    hasPreview: Boolean(showPreview),
+    failed: failed || rejected
+  })
   useLayoutEffect(() => {
     if (register && key && verdict !== undefined) {
       return register(key, verdict)
@@ -233,6 +260,13 @@ function NativeChatImageTileContent({
     return undefined
   }, [key, register, verdict])
 
+  if (fallback) {
+    return (
+      <div ref={ref} className="min-w-0 max-w-full">
+        {fallback}
+      </div>
+    )
+  }
   if (!source) {
     return (
       <div ref={ref} className="min-w-0">
