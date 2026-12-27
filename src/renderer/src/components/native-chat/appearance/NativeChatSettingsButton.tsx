@@ -50,7 +50,7 @@ function NativeChatSettingsMenuItems(): React.JSX.Element {
     nativeChatAppearance,
     windowNativeChatFontSize
   )
-  const { width } = resolveNativeChatAppearanceSettings(effectiveAppearance)
+  const { width, wideWidth } = resolveNativeChatAppearanceSettings(effectiveAppearance)
   const { fontSize, matching } = resolveNativeChatFontSizes({
     nativeChatAppearance: effectiveAppearance,
     terminalFontSize
@@ -103,7 +103,16 @@ function NativeChatSettingsMenuItems(): React.JSX.Element {
         <p className="px-2 py-1 text-2xs text-muted-foreground">{chatTerminalControlledHint(t)}</p>
       ) : null}
       <DropdownMenuSeparator />
-      <DropdownMenuLabel>{t('settings.appearance.chat.width', 'Width')}</DropdownMenuLabel>
+      <DropdownMenuLabel>
+        <span className="flex items-center justify-between gap-4">
+          <span>{t('settings.appearance.chat.width', 'Width')}</span>
+          {width === 'wide' ? (
+            <span className="font-normal tabular-nums text-muted-foreground">
+              {wideWidth} {t('settings.appearance.chat.pixels', 'px')}
+            </span>
+          ) : null}
+        </span>
+      </DropdownMenuLabel>
       <DropdownMenuRadioGroup value={width}>
         {getChatWidthOptions(t).map((option) => (
           <DropdownMenuRadioItem
