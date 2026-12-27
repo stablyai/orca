@@ -3,7 +3,7 @@
 
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
 import { withoutOtherDesktopsOwnTabs } from '../frames/other-desktop-browser-tabs'
-import { withoutWslMovedChatCopies } from '@/store/repos/wsl-moved-host-chat-copies'
+import { withoutWslMovedChatCopies } from './wsl-moved-host-chat-copies'
 import { createServerHandleWaits } from './server-handle-wait'
 import {
   filterUnknownServerTabKinds,
