@@ -34,8 +34,8 @@ Register the CLI under [Settings → General → Orca CLI](/docs/settings). On m
 ## SSH connects but remote terminals fail
 
 - On first connect to an SSH host or a WSL distro, Orca installs its managed server and the Node.js version it needs there, downloading on this computer or on the host if that fails. If your network blocks nodejs.org, use **Use a Node.js mirror…** on the error (or set **Settings → Advanced → Network → Node.js Download Mirror** to a copy of `nodejs.org/dist`), or download the file named in the error on another machine and copy it to the path the error gives on this computer, then connect again.
-- **Settings → SSH Hosts** says which server a host runs, and **Settings → Orca on your SSH hosts** can update, roll back, or recover it. See [SSH worktrees → Managed Orca server](/docs/ssh#managed-orca-server).
-- A host the managed server cannot run on no longer falls back to the old SSH runtime: **Settings → SSH Hosts** explains why, and the connect fails with that reason. Use an older Orca version to keep connecting to that host.
+- **Settings → Remote hosts** says which server a host runs, and **Settings → Orca on your SSH hosts** can update, roll back, or recover it. See [SSH worktrees → Managed Orca server](/docs/ssh#managed-orca-server).
+- A host the managed server cannot run on no longer falls back to the old SSH runtime: **Settings → Remote hosts** explains why, and the connect fails with that reason. Use an older Orca version to keep connecting to that host.
 - Terminals carried over from v1.4.224 keep accepting input and output, but they do not have the `orca` CLI. Open a new terminal on the same host for `orca` commands.
 - On Linux hosts without a matching prebuilt `node-pty` binary, install a C/C++ toolchain (`make`, `g++`/`clang++`, `python3`) and reconnect so Orca can build native modules (see [SSH worktrees](/docs/ssh)).
 
@@ -52,7 +52,7 @@ Folder download needs recursive SFTP transfer. File download may still work on s
 ## Kerberos login fails
 
 - Ensure `klist` shows a valid ticket for the host realm.
-- Confirm `GSSAPIAuthentication yes` for that Host in OpenSSH config, then re-import or re-test the target in Settings → SSH.
+- Confirm `GSSAPIAuthentication yes` for that Host in OpenSSH config, then re-import or re-test the target in Settings → Remote hosts.
 
 ## Browser says `browser_no_tab`
 
