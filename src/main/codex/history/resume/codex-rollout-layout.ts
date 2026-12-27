@@ -6,7 +6,7 @@ import {
 
 // Only the dated live tree and the flat archive beside it may establish credential provenance.
 const ROLLOUT_RELATIVE_PATH = /^\d{4}\/\d{2}\/\d{2}\/rollout-[^/:]+\.jsonl(?:\.zst)?$/
-const ARCHIVED_ROLLOUT_NAME = /^rollout-[^/\\:]+\.jsonl(?:\.zst)?$/
+export const ARCHIVED_ROLLOUT_NAME = /^rollout-[^/\\:]+\.jsonl(?:\.zst)?$/
 const ROLLOUT_LAYOUTS = [
   { folder: 'sessions', layout: ROLLOUT_RELATIVE_PATH },
   { folder: 'archived_sessions', layout: ARCHIVED_ROLLOUT_NAME }
@@ -57,7 +57,7 @@ export function codexHomeRolloutRelativePath(codexHome: string, filePath: string
 /** Every home's live tree before any archive, which only holds chats with no live copy. */
 export function rolloutRoots(homes: readonly string[]) {
   return ROLLOUT_LAYOUTS.flatMap(({ folder, layout }) =>
-    homes.map((homePath) => ({ homePath, sessionsRoot: join(homePath, folder), layout }))
+    homes.map((homePath) => ({ homePath, folder, sessionsRoot: join(homePath, folder), layout }))
   )
 }
 

@@ -4,25 +4,25 @@ import { localProvider, setLocalPtyProvider } from '../../../providers/pty/regis
 import { shutdownProviderAndDetectExit } from '../../../ipc/pty/provider/shutdown-detect'
 import { installPtyRuntimeController } from '../../../ipc/pty/runtime/controller'
 import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
-import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as recordedOs from '#shared/agent-launch/startup/agent-resume-recorded-os'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getAppEnvironment, setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { isMovedPaneHistorySessionId } from '#shared/orcad-migration/orcad-migration-terminal-history'
 import { LAYOUT_CACHE_ORACLE_ENV } from '#shared/workspace-layout/layout-cache-oracle-diff'
-import { getDefaultSettings, getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { TerminalKilledError } from '../../../daemon/providers/adapter/daemon-pty-lifecycle-errors'
 import { movedPaneHistorySessionId } from '../../../persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer'
 import {
   _internals as paneAccountRegistryInternals,
   recordCodexPaneAccount
 } from '../../../codex/configuration/homes/codex-pane-account-registry'
+import * as sessionFileListing from '../../../codex/history/rollouts/codex-session-file-listing'
 import * as writerLocks from '../../../codex/history/shared-store/codex-thread-writer-locks'
 import {
   CODEX_WINDOWS_RESTART_KEPT_RUNNING,
@@ -49,15 +49,16 @@ import type { WindowLayoutCommand } from '../layout/runtime-layout-apply'
 import type { RestoredPane } from '../recovery/restored-pane-start'
 
 import {
+  LEAF_ID,
+  PANE_KEY,
+  TAB_ID,
   THREAD_ID,
+  codexSession,
   codexSpawnDeps,
   codexAccountHomes,
   addAccountC
 } from './restart-pane-selected-account.test-fixture'
 
-const TAB_ID = 'tab_codex_restart'
-const LEAF_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
-const PANE_KEY = `${TAB_ID}:${LEAF_ID}`
 const OLD_PTY = 'pty-old'
 const realPlatform = process.platform
 const registeredIncarnationIds = new Set<string>([OLD_PTY])
@@ -94,67 +95,6 @@ afterEach(async () => {
   vi.unstubAllEnvs()
   await rm(dataDir, { recursive: true, force: true })
 })
-
-function codexSession(
-  worktreeId: string,
-  ptyId: string,
-  rolloutPathA: string,
-  opts?: {
-    agent?: 'codex' | null
-    tabLaunchAgent?: 'codex'
-    hookOnly?: boolean
-    state?: 'done' | 'working'
-    moved?: true
-  }
-): WorkspaceSessionState {
-  const agent = opts?.agent === undefined ? 'codex' : opts.agent
-  return {
-    ...getDefaultWorkspaceSession(),
-    tabsByWorktree: {
-      [worktreeId]: [
-        {
-          id: TAB_ID,
-          ptyId: opts?.moved ? null : ptyId,
-          worktreeId,
-          title: 'Codex',
-          customTitle: null,
-          color: null,
-          sortOrder: 0,
-          createdAt: 1,
-          ...(opts?.tabLaunchAgent ? { launchAgent: opts.tabLaunchAgent } : {})
-        }
-      ]
-    },
-    terminalLayoutsByTabId: {
-      [TAB_ID]: {
-        root: { type: 'leaf', leafId: LEAF_ID },
-        activeLeafId: LEAF_ID,
-        expandedLeafId: null,
-        ptyIdsByLeafId: opts?.moved ? {} : { [LEAF_ID]: ptyId }
-      }
-    },
-    ...(opts?.moved
-      ? { localOnlyScrollbackByTabId: { [TAB_ID]: { [LEAF_ID]: 'moved pane output\r\n' } } }
-      : {}),
-    sleepingAgentSessionsByPaneKey:
-      agent && !opts?.hookOnly
-        ? {
-            [PANE_KEY]: {
-              worktreeId,
-              tabId: TAB_ID,
-              paneKey: PANE_KEY,
-              agent,
-              origin: 'live',
-              prompt: '',
-              state: opts?.state ?? 'done',
-              capturedAt: 1,
-              updatedAt: 1,
-              providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: rolloutPathA }
-            }
-          }
-        : {}
-  }
-}
 
 /** A running Codex pane after a manual switch from A to B; its spawns run the real preflight. */
 async function runningCodexPane(
@@ -513,8 +453,31 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     posix.each([false, true])(`pathless resume on B (${p}, auto %s)`, async (automatic) => {
       const env = await startOn(p, automatic)
       delete env.saved().providerSession.transcriptPath
+      const listedBeforeStop: boolean[] = []
+      const original = sessionFileListing.listCodexSessionRolloutFilesIncrementally
+      const listing = vi
+        .spyOn(sessionFileListing, 'listCodexSessionRolloutFilesIncrementally')
+        .mockImplementation((...args) => {
+          listedBeforeStop.push(env.stoppedAndWaited.length === 0)
+          return original(...args)
+        })
       await expectMoved(env)
+      expect(listing).toHaveBeenCalledTimes(1)
+      expect(listedBeforeStop).toEqual([true])
     })
+    posix.each([false, true])(
+      `moves archived conversation from same home to B (${p}, auto %s)`,
+      async (automatic) => {
+        const env = await startOn(p, automatic)
+        const session = env.saved().providerSession
+        const fileName = basename(session.transcriptPath!)
+        const archive = join(env.homeA, 'archived_sessions')
+        await mkdir(archive)
+        await rename(session.transcriptPath!, join(archive, fileName))
+        await expectMoved(env)
+        await expect(stat(join(env.homeB, 'archived_sessions', fileName))).resolves.toBeDefined()
+      }
+    )
     posix.each(['archived', 'exhausted'])(`keeps A before stop on %s (${p})`, async (cause) => {
       const env = await startOn(p, cause !== 'archived')
       const session = env.saved().providerSession
@@ -531,15 +494,34 @@ describe('main restarting a Codex pane after a manual account switch', () => {
       expect(env.boundPtyId()).toBe(OLD_PTY)
       expect([env.killed, env.stoppedAndWaited, env.launches()]).toEqual([[], [], 0])
     })
-    posix(`fails startup for a missing ID after exit (${p})`, async () => {
-      const env = await startOn(p, true)
-      const session = env.saved().providerSession
-      delete session.transcriptPath
-      session.id = '00000000-0000-4000-8000-000000000999'
-      expect(await env.applyRestart()).toMatchObject(failedReply)
-      expect(env.stoppedAndWaited).toEqual([OLD_PTY])
-      expect(env.spawned.command).toBeUndefined()
-    })
+    posix.each([false, true])(
+      `keeps A before stop when saved file carries another ID (${p}, auto %s)`,
+      async (automatic) => {
+        const env = await startOn(p, automatic)
+        const session = env.saved().providerSession
+        const otherFile = join(
+          dirname(session.transcriptPath!),
+          'rollout-2026-12-16T00-00-00-00000000-0000-4000-8000-000000000999.jsonl'
+        )
+        await writeFile(otherFile, '{"type":"session_meta"}\n')
+        session.transcriptPath = otherFile
+        expect(await env.applyRestart()).toMatchObject(keptReply)
+        expect(env.boundPtyId()).toBe(OLD_PTY)
+        expect([env.killed, env.stoppedAndWaited, env.launches()]).toEqual([[], [], 0])
+      }
+    )
+    posix.each([false, true])(
+      `keeps A before stop for a pathless missing ID (${p}, auto %s)`,
+      async (automatic) => {
+        const env = await startOn(p, automatic)
+        const session = env.saved().providerSession
+        delete session.transcriptPath
+        session.id = '00000000-0000-4000-8000-000000000999'
+        expect(await env.applyRestart()).toMatchObject(keptReply)
+        expect(env.boundPtyId()).toBe(OLD_PTY)
+        expect([env.killed, env.stoppedAndWaited, env.launches()]).toEqual([[], [], 0])
+      }
+    )
     posix.each(['A', 'C'])(`switches from spent B to %s (${p})`, async (target) => {
       const env = await startOn(p, true)
       const home = target === 'A' ? env.homeA : await addAccountC(dataDir, env.settings)
@@ -561,7 +543,11 @@ describe('main restarting a Codex pane after a manual account switch', () => {
         }
         return stop(id)
       }
-      await expectMoved(env, env.homeA, mode === 'recovery' ? true : undefined)
+      await expectMoved(
+        env,
+        mode === 'recovery' ? env.homeA : env.homeB,
+        mode === 'recovery' ? true : undefined
+      )
     })
     posix(`returns readable code and starts no second Codex on failed start (${p})`, async () => {
       const env = await startOn(p, false)

@@ -7,6 +7,7 @@ import {
 import { listCodexSessionRolloutFilesIncrementally } from '../rollouts/codex-session-file-listing'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 import {
+  ARCHIVED_ROLLOUT_NAME,
   claimsCodexRolloutLayout,
   rolloutRoots,
   rolloutTail,
@@ -55,22 +56,34 @@ async function resolveTrustedCodexSessionResume(args: {
     return null
   }
 
-  for (const { homePath, sessionsRoot, layout } of rolloutRoots(args.trustedCodexHomes)) {
+  const fileIsRegular = args.fileIsRegular ?? isRegularFile
+  const accept = async (homePath: string, rootPath: string, path: string, layout: RegExp) => {
+    if (args.fileIsRegular) {
+      return { homePath, transcriptPath: path }
+    }
+    const root = await realpath(rootPath).catch(() => null)
+    return root && (await resolvePhysicalRollout(path, root, layout))
+      ? { homePath, transcriptPath: path }
+      : null
+  }
+
+  for (const { homePath, folder, sessionsRoot, layout } of rolloutRoots(args.trustedCodexHomes)) {
     if (!rolloutTail(sessionsRoot, persistedPath, layout)) {
       continue
     }
-    const transcriptPath = await resolveExistingRolloutPath(
-      persistedPath,
-      args.fileIsRegular ?? isRegularFile
-    )
+    const transcriptPath = await resolveExistingRolloutPath(persistedPath, fileIsRegular)
     if (transcriptPath) {
-      if (args.fileIsRegular) {
-        return { homePath, transcriptPath }
+      return accept(homePath, sessionsRoot, transcriptPath, layout)
+    }
+    if (folder === 'sessions') {
+      const archiveRoot = join(homePath, 'archived_sessions')
+      const candidate = join(archiveRoot, getRuntimePathBasename(persistedPath))
+      const archived =
+        rolloutTail(archiveRoot, candidate, ARCHIVED_ROLLOUT_NAME) &&
+        (await resolveExistingRolloutPath(candidate, fileIsRegular))
+      if (archived) {
+        return accept(homePath, archiveRoot, archived, ARCHIVED_ROLLOUT_NAME)
       }
-      const root = await realpath(sessionsRoot).catch(() => null)
-      return root && (await resolvePhysicalRollout(transcriptPath, root, layout))
-        ? { homePath, transcriptPath }
-        : null
     }
   }
   return args.fileIsRegular

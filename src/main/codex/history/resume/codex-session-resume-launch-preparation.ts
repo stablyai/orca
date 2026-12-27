@@ -137,15 +137,17 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       sharedRuntimeCodexHomePath: getOrcaManagedCodexHomePath(),
       resolveVerifiedResumeHome: async (sessionSource) => {
         const posixRestart = process.platform !== 'win32' ? args.accountRestart : undefined
+        if (args.accountRestart) {
+          const rollout = parseCodexRolloutThreadId(sessionSource.transcriptPath)
+          if (rollout?.threadId !== args.providerSession.id.toLowerCase()) {
+            throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
+          }
+        }
         if (args.accountRestart && !posixRestart) {
           if (automaticSwitching && isHomeBlocked(targetHome)) {
             throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
           }
           const { ptyId, homeRoute, stop } = args.accountRestart
-          const rollout = parseCodexRolloutThreadId(sessionSource.transcriptPath)
-          if (rollout?.threadId !== args.providerSession.id.toLowerCase()) {
-            throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
-          }
           const originalHomes =
             homeRoute === 'real-home'
               ? [systemHomePath]
