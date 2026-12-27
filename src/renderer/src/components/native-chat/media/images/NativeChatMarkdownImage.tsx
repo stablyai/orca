@@ -22,7 +22,8 @@ import {
 } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import {
   NativeChatMarkdownImageOwnerContext,
-  nativeChatImageFileLinkContext
+  nativeChatTranscriptFileLinkContext,
+  nativeChatTranscriptFilesContext
 } from './native-chat-markdown-image-owner'
 import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
 import { useNativeChatImageOriginal } from './native-chat-image-original'
@@ -43,6 +44,7 @@ import { useNativeChatMediaHref } from './use-native-chat-media-href'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
 import { classifyRemoteChatImageUrl } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
 import { NativeChatMarkdownImageLinkContext } from './native-chat-markdown-image-link-context'
+import { NativeChatMovedImageGate } from './NativeChatMovedImageGate'
 import { NativeChatRemoteImageGate } from './NativeChatRemoteImageGate'
 import {
   forgetImageReservation,
@@ -76,13 +78,9 @@ export function NativeChatMarkdownImage(props: MarkdownImageProps): React.JSX.El
     return <GitHubUserAttachmentImage src={props.src} alt={props.alt} />
   }
   const remote = classifyRemoteChatImageUrl(src)
-  const identity = owner?.runtimeContext
-    ? getLocalImageCacheKey(
-        props.src,
-        owner.runtimeContext.connectionId,
-        owner.runtimeContext,
-        IMAGE_ACCESS
-      )
+  const filesContext = nativeChatTranscriptFilesContext(owner)
+  const identity = filesContext
+    ? getLocalImageCacheKey(props.src, filesContext.connectionId, filesContext, IMAGE_ACCESS)
     : 'unresolved'
   const previewKey = [owner?.sessionId, identity, src]
   if (props.reservation) {
@@ -105,7 +103,11 @@ export function NativeChatMarkdownImage(props: MarkdownImageProps): React.JSX.El
       />
     )
   }
-  return preview
+  return (
+    <NativeChatMovedImageGate src={src} alt={props.alt}>
+      {preview}
+    </NativeChatMovedImageGate>
+  )
 }
 
 function NativeChatMarkdownImagePreview({
@@ -131,8 +133,8 @@ function NativeChatMarkdownImagePreview({
   const [menuOpen, setMenuOpen] = useState(false)
   const [failedSrc, setFailedSrc] = useState<string>()
   const handingOff = useRef(false)
-  const runtimeContext = owner?.runtimeContext ?? null
-  const fileLinkContext = nativeChatImageFileLinkContext(owner)
+  const runtimeContext = nativeChatTranscriptFilesContext(owner)
+  const fileLinkContext = nativeChatTranscriptFileLinkContext(owner)
   const route = routeNativeChatHref(src)
   const originalImageHref =
     route.kind === 'file' ? createNativeChatFileHref(route.pathText, 'literal') : src
@@ -238,7 +240,9 @@ function NativeChatMarkdownImagePreview({
     setOpen(false)
     setMenuOpen(false)
   }
-  const canOfferActions = Boolean(fileLinkContext && (target || /^https?:/i.test(src ?? '')))
+  const canOfferActions = Boolean(
+    fileLinkContext && (target || (!fileLinkContext.wslMove && /^https?:/i.test(src ?? '')))
+  )
   const galleryMessageId = useContext(NativeChatGalleryMessageContext)
   const gallerySource: NativeChatGalleryImageSource | null =
     (external || attachment) && src

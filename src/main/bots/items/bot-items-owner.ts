@@ -121,7 +121,7 @@ export class BotItemsOwner {
             ? question
             : this.botQuestion(answeringId)
       const answers = answering ? botItemEventId(answering.id) : undefined
-      // A question a conversation's turn asked is answered there too (bots-items-mail.ts reads it).
+      // A question a conversation's turn asked is answered there too (rpc/methods/bots/items/items-mail.ts reads it).
       const askedIn = answering?.data.askedInConversation
       const eventId = this.writeOwnerComment(
         item,
@@ -199,10 +199,17 @@ export class BotItemsOwner {
       ...(plain ? { plain: true } : {}),
       ...(skills.length > 0 ? { skills } : {}),
       ...(askedInConversation === undefined ? {} : { askedInConversation }),
-      ...(skipped.length > 0 ? { skipped } : {}),
-      ...chatQuestionsAnswered(this.db, item.uid, answers)
+      ...(skipped.length > 0 ? { skipped } : {})
     }
-    return this.transactions.appendEvent(item.uid, 'commented', actor, data, true, now)
+    const settled = chatQuestionsAnswered(this.db, item.uid, data)
+    return this.transactions.appendEvent(
+      item.uid,
+      'commented',
+      actor,
+      { ...data, ...settled },
+      true,
+      now
+    )
   }
 
   /** One status for every item named, each its own event, in one transaction. */

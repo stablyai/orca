@@ -52,18 +52,19 @@ export function captureGitHubImageUpload(
     assertGitHubImage(file.type, file.size)
     if (!supported) {
       const probe = call<RuntimeStatus>('status.get', undefined, signal)
+        // Retry only a failed check; a host without the capability refuses the whole batch.
+        .catch((error) => {
+          if (supported === probe) {
+            supported = undefined
+          }
+          throw error
+        })
         .then((status) => {
           if (!status.capabilities?.includes(GITHUB_IMAGE_ATTACHMENT_CAPABILITY)) {
             throw new Error(
               'This Orca server cannot upload images yet. Update it, or use an image URL.'
             )
           }
-        })
-        .catch((error) => {
-          if (supported === probe) {
-            supported = undefined
-          }
-          throw error
         })
       supported = probe
     }

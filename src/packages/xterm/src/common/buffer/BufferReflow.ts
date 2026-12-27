@@ -126,7 +126,8 @@ export function reflowLargerCreateNewLayout(lines: CircularList<IBufferLine>, to
       // Tell markers that there was a deletion
       lines.onDeleteEmitter.fire({
         index: i - countRemovedSoFar,
-        amount: countToRemove
+        amount: countToRemove,
+        reflow: true // Orca
       });
 
       i += countToRemove - 1;

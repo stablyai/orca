@@ -211,6 +211,47 @@ describe('cross-drive backup refusal', () => {
   })
 })
 
+describe('a copy the skills updater installed from the main branch', () => {
+  it('is not offered a downgrade until someone edits it', async () => {
+    const home = await makeSkillHome()
+    const published = `---\nname: ${NAME}\ndescription: Published\n---\n\nPublished body\n`
+    const input = serviceInput(home, { agents: ['claude'], installedOnly: true })
+    const planned = async (text: string) => {
+      await writeCopy(home.shared, text)
+      const plan = await previewBundledSkillInstall(input)
+      return { reason: plan.skills[0].ops[0].reason, asks: bundledSkillNudgeEntries(plan).length }
+    }
+    const lock = (source: string) =>
+      writeFile(
+        home.lock,
+        JSON.stringify({
+          version: 3,
+          skills: {
+            [NAME]: {
+              source,
+              sourceType: 'github',
+              skillPath: `skills/${NAME}/SKILL.md`,
+              // From `git mktree` over a folder holding only `published`.
+              skillFolderHash: '495709f940134162aa929a039a409c9bbc73fc96'
+            }
+          }
+        })
+      )
+    expect(await planned(published)).toEqual({ reason: 'edited', asks: 1 })
+    await lock('someone/orca-fork')
+    expect(await planned(published)).toEqual({ reason: 'edited', asks: 1 })
+    await lock('stablyai/orca')
+    expect(await planned(published)).toEqual({ reason: 'other-build', asks: 0 })
+    expect(await planned(published.replaceAll('\n', '\r\n'))).toEqual({
+      reason: 'other-build',
+      asks: 0
+    })
+    expect(await planned(`${published}mine\n`)).toEqual({ reason: 'edited', asks: 1 })
+    await writeFile(home.lock, '{"skills":')
+    expect(await planned(published)).toEqual({ reason: 'edited', asks: 1 })
+  })
+})
+
 describe('the disk changing under a plan', () => {
   it('writes nothing when the folder changed after the preview', async () => {
     const home = await makeSkillHome()

@@ -216,7 +216,8 @@ export function useEditorPanelContentState({
   })
 
   useEditorPanelFileLoadRetry({
-    activeFile: isVisible ? activeFile : null,
+    activeFile,
+    isVisible,
     fileContents,
     fileLoadRetryAttemptsRef,
     loadFileContent,

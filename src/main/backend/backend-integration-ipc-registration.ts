@@ -3,9 +3,9 @@ import {
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
 import {
-  BACKEND_GITHUB_PR_MUTATION_CHANNELS,
   GITHUB_ACCOUNT_CHANNELS,
   GITHUB_ISSUE_MUTATION_CHANNELS,
+  GITHUB_PR_MUTATION_CHANNELS,
   GITHUB_PR_READ_CHANNELS,
   GITHUB_PR_REVIEW_CHANNELS,
   GITHUB_PROJECT_VIEW_CHANNELS,
@@ -78,7 +78,7 @@ export function registerBackendIntegrationIpcHandlers(
       await import('../ipc/source-control/github-pr-review-handlers')
     registerGitHubPRReviewHandlers(store, ipc)
   })
-  registerLazyBackendIpcGroup(registrar, BACKEND_GITHUB_PR_MUTATION_CHANNELS, async (ipc) => {
+  registerLazyBackendIpcGroup(registrar, GITHUB_PR_MUTATION_CHANNELS, async (ipc) => {
     const { registerGitHubPRMutationHandlers } =
       await import('../ipc/source-control/github-pr-mutation-handlers')
     registerGitHubPRMutationHandlers(store, ipc)

@@ -8,6 +8,9 @@ import {
 } from './pr-refresh-candidate-policy'
 import { timedPRRefreshCadence } from './pr-refresh-ease'
 
+// Unselected rows of one interval come due together, so one request can read several of them.
+const SHARED_DUE_STEP_MS = 30_000
+
 /** When a visible row's automatic follow-up is due under the current cadence: its validated
  *  interval after its data, now when it has none yet, or null when there is no timer for it (Off,
  *  or data even Default does not poll). Creation, retiming and the check before a start all use it. */
@@ -20,7 +23,9 @@ export function automaticDueAt(candidate: GitHubPRRefreshCandidate): number | nu
   if (!Number.isFinite(interval)) {
     return null
   }
-  return candidate.cachedFetchedAt == null || hasStaleHead(candidate)
-    ? Date.now()
-    : candidate.cachedFetchedAt + interval
+  if (candidate.cachedFetchedAt == null || hasStaleHead(candidate)) {
+    return Date.now()
+  }
+  const dueAt = candidate.cachedFetchedAt + interval
+  return candidate.isSelected ? dueAt : Math.ceil(dueAt / SHARED_DUE_STEP_MS) * SHARED_DUE_STEP_MS
 }

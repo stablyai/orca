@@ -17,6 +17,7 @@ import {
   readGitCommandFailureText
 } from '../../../../shared/git/commands/git-command-failure-text'
 import { gitFailureLine, withCheckoutLock } from './branch-switch'
+import { runSequencerCommand } from './sequencer-command'
 import { isShallowCloneBoundary } from './shallow-clone-boundary'
 import {
   gitOptionsForWorktree,
@@ -294,12 +295,7 @@ export async function recoverSequencer(
       )
     }
     const execution = gitOptionsForWorktree(worktreePath, options)
-    return runWithGitReadCacheInvalidation(() =>
-      gitExecFileAsync([operation, `--${action}`], {
-        ...execution,
-        ...(action === 'continue' ? { env: { ...process.env, GIT_EDITOR: 'true' } } : {})
-      })
-    )
+    return runWithGitReadCacheInvalidation(() => runSequencerCommand(operation, action, execution))
       .then(() => undefined)
       .catch(async (error: unknown) => {
         const empty =

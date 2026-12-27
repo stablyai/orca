@@ -11,6 +11,8 @@ import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-sta
 
 /** Delay after failed attempt n; the attempt after the last delay parks if it fails. */
 export const WSL_MOVE_ORCHESTRATOR_BACKOFF_MS = [30 * 60_000, 6 * 60 * 60_000] as const
+/** A first pause that failed and was undone is often a passing clash with something just opened. */
+export const WSL_MOVE_ORCHESTRATOR_FIRST_UNDONE_RETRY_MS = 2 * 60_000
 export const WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS = WSL_MOVE_ORCHESTRATOR_BACKOFF_MS.length + 1
 /** Delay after the nth failure in a row that paused nothing; the last repeats, never parks. */
 export const WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS = [
@@ -93,11 +95,12 @@ function uncountedWait(
 
 export function failedAttempt(
   record: WslMoveOrchestratorRecord,
-  { reason, error, detail }: { reason: string; error?: string; detail?: string },
+  failure: { reason: string; error?: string; detail?: string; undone?: true },
   now: number,
   appVersion: string,
   paused: boolean
 ): WslMoveOrchestratorRecord {
+  const { reason, error, detail } = failure
   if (UNCOUNTED_FAILURES.has(reason)) {
     return uncountedWait(record, reason, now)
   }
@@ -142,7 +145,10 @@ export function failedAttempt(
       counted
     )
   }
-  const delay = WSL_MOVE_ORCHESTRATOR_BACKOFF_MS[attempts - 1]
+  const delay =
+    attempts === 1 && failure.undone
+      ? WSL_MOVE_ORCHESTRATOR_FIRST_UNDONE_RETRY_MS
+      : WSL_MOVE_ORCHESTRATOR_BACKOFF_MS[attempts - 1]
   return withWslMoveOrchestratorState(
     record,
     { kind: 'backoff', nextAttemptAt: now + delay, reason, ...(detail ? { detail } : {}) },

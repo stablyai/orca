@@ -32,8 +32,8 @@ async function finishedRunBesideAnotherTerminal({
     throw new Error('the fixture bound no terminals')
   }
   const { ptyId, paneKey } = runTerminal
-  runtime.attachWindow(1)
-  await runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
+  runtime.parts.graph.attachWindow(1)
+  await runtime.parts.graph.syncWindowGraph(1, { tabs: [], leaves: [] })
   runtime.terminalRunFacts.recordSpawnCommit({ id: ptyId, incarnationId: 'run-incarnation' })
   rows.push({
     paneKey,

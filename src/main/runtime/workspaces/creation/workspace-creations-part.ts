@@ -49,7 +49,12 @@ export class WorkspaceCreationsPart implements WorkspaceCreations {
         this.deps.catalog.folderWorkspaceToResolvedWorktree(workspace),
       resolveLaunchScope: (...args) =>
         this.deps.catalog.resolveTerminalWorkspaceLaunchScope(...args),
-      readSetupTrust: () => readUnattendedSetupTrustContext(this.deps.host.service),
+      readSetupTrust: () =>
+        readUnattendedSetupTrustContext({
+          getCommittedTrustedOrcaHooks: () => this.deps.commands.getCommittedTrustedOrcaHooks(),
+          getUIState: () => this.deps.commands.getUIState(),
+          listRepos: () => this.deps.catalog.listRepos()
+        }),
       waitForSetup: (handle, signal) => this.waitForSetupTerminalCompletion(handle, signal)
     },
     this.createdWorktreeTerminals
@@ -95,8 +100,16 @@ export class WorkspaceCreationsPart implements WorkspaceCreations {
   }
 
   /** Repeats of a create that worked share its answer; a failed one is forgotten, so a retry starts afresh. */
-  dedupeWorktreeCreate<T>(options: WorktreeCreateDedupeOptions, run: () => Promise<T>): Promise<T> {
-    return this.worktreeCreateIdempotency.run(options, run)
+  dedupeWorktreeCreate<T>(
+    options: WorktreeCreateDedupeOptions,
+    run: () => Promise<T>,
+    worktreeIdOf?: (result: T) => string
+  ): Promise<T> {
+    return this.worktreeCreateIdempotency.run(options, run, worktreeIdOf)
+  }
+
+  forgetWorktreeCreate(worktreeId: string): void {
+    this.worktreeCreateIdempotency.forgetWorktree(worktreeId)
   }
 
   finishGroupFolderCreation(

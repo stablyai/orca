@@ -170,7 +170,9 @@ export function useMobileSourceControlRunners(params: Params) {
   )
 
   const runGitSync = useCallback(
-    async (actionId: string) => await runGitWorkflow(actionId, runGitSyncSteps),
+    async (actionId: string) =>
+      // A stopped Sync has fetched and compared; the button then shows the step it named.
+      await runGitWorkflow(actionId, runGitSyncSteps, { refreshOnError: true }),
     [runGitSyncSteps, runGitWorkflow]
   )
 
