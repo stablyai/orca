@@ -29,19 +29,27 @@ export type AgentDraftPtyInputWriter = (data: string) => boolean | Promise<boole
 export type AgentDraftPtyInputBatchWriter = (
   chunks: readonly string[]
 ) => boolean | Promise<boolean>
+export type AgentDraftPasteGuard = () => boolean | Promise<boolean>
 
 export async function sendAgentDraftPasteContent(
   ptyId: string,
   content: string,
   inputKind: TerminalInputKind,
   writePty?: AgentDraftPtyInputWriter,
-  writePtyBatch?: AgentDraftPtyInputBatchWriter
+  writePtyBatch?: AgentDraftPtyInputBatchWriter,
+  beforeFirstWrite?: AgentDraftPasteGuard
 ): Promise<boolean> {
   return await runTerminalPtyInputTransaction(
     ptyId,
     async () =>
-      (await sendAgentDraftPasteContentNow(ptyId, content, inputKind, writePty, writePtyBatch)) !==
-      null
+      (await sendAgentDraftPasteContentNow(
+        ptyId,
+        content,
+        inputKind,
+        writePty,
+        writePtyBatch,
+        beforeFirstWrite
+      )) !== null
   )
 }
 
@@ -52,7 +60,8 @@ export async function sendAgentDraftPasteContentNow(
   content: string,
   inputKind: TerminalInputKind,
   writePty?: AgentDraftPtyInputWriter,
-  writePtyBatch?: AgentDraftPtyInputBatchWriter
+  writePtyBatch?: AgentDraftPtyInputBatchWriter,
+  beforeFirstWrite?: AgentDraftPasteGuard
 ): Promise<number | null> {
   if (content.length > AGENT_DRAFT_PASTE_MAX_BYTES) {
     return null
@@ -63,6 +72,9 @@ export async function sendAgentDraftPasteContentNow(
     stopAfterBytes: AGENT_DRAFT_PASTE_DIRECT_MAX_BYTES
   })
   if (!directMeasurement.exceededLimit) {
+    if (!(await allowFirstWrite(beforeFirstWrite))) {
+      return null
+    }
     const accepted = await writeAgentDraftPtyInput(
       ptyId,
       wrapTerminalBracketedPasteText(terminalContent),
@@ -77,7 +89,7 @@ export async function sendAgentDraftPasteContentNow(
     terminalContent,
     AGENT_DRAFT_PASTE_MAX_BYTES
   )
-  if (byteLength === null) {
+  if (byteLength === null || !(await allowFirstWrite(beforeFirstWrite))) {
     return null
   }
   const accepted = await writeAgentDraftPasteChunks(
@@ -88,6 +100,17 @@ export async function sendAgentDraftPasteContentNow(
     writePtyBatch
   )
   return accepted ? byteLength : null
+}
+
+async function allowFirstWrite(guard?: AgentDraftPasteGuard): Promise<boolean> {
+  if (!guard) {
+    return true
+  }
+  try {
+    return (await guard()) !== false
+  } catch {
+    return false
+  }
 }
 
 async function writeAgentDraftPasteChunks(

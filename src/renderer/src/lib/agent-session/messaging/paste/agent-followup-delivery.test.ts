@@ -71,45 +71,51 @@ describe('Step Code foreground verification in follow-up delivery and ready wait
     expect(pasteDraftToAgentPtyWhenReadyMock).not.toHaveBeenCalled()
   })
 
-  it('delivers follow-up paste only while Step Code foreground identity remains verified', async () => {
-    inspectRuntimeTerminalProcessMock.mockResolvedValueOnce({
-      foregroundProcess: 'step',
-      verifiedForegroundAgent: 'step',
-      hasChildProcesses: true
-    })
-    // Before paste fires, Step Code exited and Smallstep took the foreground.
-    inspectRuntimeTerminalProcessMock.mockResolvedValueOnce({
-      foregroundProcess: 'step',
-      verifiedForegroundAgent: null,
-      hasChildProcesses: true
-    })
-    pasteDraftToAgentPtyWhenReadyMock.mockImplementation(
-      async (args: { beforePaste?: () => Promise<boolean> }) => {
-        const stillOwned = await args.beforePaste?.()
-        return stillOwned === true
-      }
-    )
-
-    const switchedResult = await sendFollowupPromptWhenAgentReady({
-      ptyId: 'pty-1',
-      agent: 'step',
-      prompt: 'hello step'
-    })
-    expect(switchedResult).toBe(false)
-    expect(pasteDraftToAgentPtyWhenReadyMock).toHaveBeenCalledTimes(1)
-
-    // When both readiness and pre-paste checks verify Step Code, delivery succeeds.
+  it('delivers Step follow-up without a duplicate pre-paste ownership probe', async () => {
     inspectRuntimeTerminalProcessMock.mockResolvedValue({
       foregroundProcess: 'step',
       verifiedForegroundAgent: 'step',
       hasChildProcesses: true
     })
-    const verifiedResult = await sendFollowupPromptWhenAgentReady({
-      ptyId: 'pty-1',
-      agent: 'step',
-      prompt: 'hello verified step'
-    })
-    expect(verifiedResult).toBe(true)
+    pasteDraftToAgentPtyWhenReadyMock.mockResolvedValue(true)
+
+    await expect(
+      sendFollowupPromptWhenAgentReady({
+        ptyId: 'pty-1',
+        agent: 'step',
+        prompt: 'hello verified step'
+      })
+    ).resolves.toBe(true)
+    expect(inspectRuntimeTerminalProcessMock).toHaveBeenCalledTimes(1)
+    expect(pasteDraftToAgentPtyWhenReadyMock).toHaveBeenCalledTimes(1)
+    expect(pasteDraftToAgentPtyWhenReadyMock.mock.calls[0]?.[0]).not.toHaveProperty('beforePaste')
+  })
+
+  it('keeps the post-readiness fence for unprobed follow-up agents', async () => {
+    inspectRuntimeTerminalProcessMock
+      .mockResolvedValueOnce({ foregroundProcess: 'claude', hasChildProcesses: true })
+      // The agent exited during readiness; the fence rejects the paste.
+      .mockResolvedValueOnce({ foregroundProcess: 'zsh', hasChildProcesses: true })
+      .mockResolvedValue({ foregroundProcess: 'claude', hasChildProcesses: true })
+    pasteDraftToAgentPtyWhenReadyMock.mockImplementation(
+      async (args: { beforePaste?: () => Promise<boolean> }) =>
+        (await args.beforePaste?.()) === true
+    )
+
+    await expect(
+      sendFollowupPromptWhenAgentReady({
+        ptyId: 'pty-1',
+        agent: 'claude',
+        prompt: 'hello claude'
+      })
+    ).resolves.toBe(false)
+    await expect(
+      sendFollowupPromptWhenAgentReady({
+        ptyId: 'pty-1',
+        agent: 'claude',
+        prompt: 'hello verified claude'
+      })
+    ).resolves.toBe(true)
   })
 
   it('does not accept Smallstep via foreground-match or child-process fallback in waitForAgentReady', async () => {
@@ -133,5 +139,19 @@ describe('Step Code foreground verification in follow-up delivery and ready wait
       ready: true,
       reason: 'foreground-match'
     })
+  })
+
+  it('does not let an idle title bypass Step Code foreground verification', async () => {
+    storeState.runtimePaneTitlesByTabId = { 'tab-1': { '1': '✳ Claude Code' } }
+    inspectRuntimeTerminalProcessMock.mockResolvedValue({
+      foregroundProcess: 'step',
+      verifiedForegroundAgent: null,
+      hasChildProcesses: true
+    })
+
+    const pending = waitForAgentReady('tab-1', 'step', { timeoutMs: 1_000 })
+    await vi.advanceTimersByTimeAsync(1_500)
+
+    await expect(pending).resolves.toEqual({ ready: false, reason: 'timeout' })
   })
 })

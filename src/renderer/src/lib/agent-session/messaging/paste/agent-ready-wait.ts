@@ -56,6 +56,7 @@ export async function waitForAgentReady(
   opts?: { timeoutMs?: number }
 ): Promise<AgentReadyResult> {
   const timeoutMs = opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const requiresVerification = requiresVerifiedForegroundAgent(agent)
   const deadline = Date.now() + timeoutMs
   let attempt = 0
 
@@ -65,7 +66,7 @@ export async function waitForAgentReady(
     }
     attempt += 1
 
-    if (titleSuggestsReady(tabId)) {
+    if (!requiresVerification && titleSuggestsReady(tabId)) {
       return { ready: true, reason: 'title-idle' }
     }
 
@@ -86,7 +87,7 @@ export async function waitForAgentReady(
         attempt >= 4 &&
         !isShellProcess(foreground) &&
         process.hasChildProcesses &&
-        !requiresVerifiedForegroundAgent(agent)
+        !requiresVerification
       ) {
         return { ready: true, reason: 'child-process' }
       }
