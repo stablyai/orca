@@ -25,6 +25,7 @@ import {
   withStaticWebAccessibleResources
 } from './browser-extension-web-accessible-resources'
 import { getBrowserExtensionInstallStore } from './browser-extension-install-store'
+import { parseBrowserExtensionManifest } from './browser-extension-json'
 import { resolveInsideExtensionDirectory } from './browser-extension-manifest'
 import { getBrowserExtensionWorkerToken } from '../api-runtime/browser-extension-worker-api-host'
 import {
@@ -65,14 +66,6 @@ function unpackedManifestKey(sourceDirectory: string): string {
   return createHash('sha256')
     .update(`orca-unpacked:${resolve(sourceDirectory)}`)
     .digest('base64')
-}
-
-function parseManifest(text: string): Record<string, unknown> {
-  const parsed: unknown = JSON.parse(text.replace(/^﻿/, ''))
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('manifest.json is not an object')
-  }
-  return Object.fromEntries(Object.entries(parsed))
 }
 
 async function writeAtomically(path: string, content: string | Buffer): Promise<void> {
@@ -144,7 +137,7 @@ async function readOriginalManifest(
         )
       : null
   const originalText = backup ?? (await readFile(join(directory, 'manifest.json'), 'utf8'))
-  return { originalText, original: parseManifest(originalText) }
+  return { originalText, original: parseBrowserExtensionManifest(originalText) }
 }
 
 function manifestKey(
@@ -162,7 +155,9 @@ function manifestKey(
 
 /** The id an unpacked folder will load under, read without copying or loading anything. */
 export async function browserExtensionIdForUnpackedFolder(directory: string): Promise<string> {
-  const original = parseManifest(await readFile(join(directory, 'manifest.json'), 'utf8'))
+  const original = parseBrowserExtensionManifest(
+    await readFile(join(directory, 'manifest.json'), 'utf8')
+  )
   return chromeExtensionIdFromKey(manifestKey(original, { source: 'unpacked', path: directory }))
 }
 

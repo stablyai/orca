@@ -3,10 +3,7 @@ import {
   projectGroupHookTrustKey
 } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import {
-  approvedOrcaHookContentHashes,
-  isOrcaHookRepoTrusted
-} from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+import { approvedOrcaHookContentHashes } from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import type { AppState } from '@/store/types'
 import {
   getRepoExecutionHostId,
@@ -65,7 +62,7 @@ export async function confirmWorkspaceSetupDecision<T extends SetupDecision | un
     (!ownerHostId || ownerHostId === 'local') &&
     state.repos.some((repo) => repo.id === repoId && getRepoExecutionHostId(repo) === 'local') &&
     (trust.value.projectSetupApproved ||
-      isOrcaHookRepoTrusted(state.trustedOrcaHooks, state.repos, repoId))
+      approvedOrcaHookContentHashes(state.trustedOrcaHooks, repoId, 'setup').length > 0)
   ) {
     // Send no approval. The bundled host checks committed trust against the created workspace.
     const hashes = approvedOrcaHookContentHashes(state.trustedOrcaHooks, repoId, 'setup')

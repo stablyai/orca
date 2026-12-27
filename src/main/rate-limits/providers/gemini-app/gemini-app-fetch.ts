@@ -1,10 +1,7 @@
 import { session } from 'electron'
-import {
-  GEMINI_APP_USAGE_PAGE,
-  type GeminiAppUsage
-} from '../../../../shared/agent-usage/gemini-app-usage'
+import { GEMINI_APP_USAGE_PAGE, type GeminiAppUsage } from '#shared/agent-usage/gemini-app-usage'
 import { openHiddenHelperWindow } from '../../../browser/hidden-helper-window'
-import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
+import { getLoadedBrowserHub } from '../../../browser/hub/browser-hub-loader'
 import { parseGeminiAppUsage, type UsageCard } from './gemini-app-page'
 
 const readCard = String.raw`(() => {
@@ -52,6 +49,11 @@ const readCard = String.raw`(() => {
 })()`
 
 export function defaultUsageSession(): Electron.Session | null {
+  const hub = getLoadedBrowserHub()
+  if (!hub) {
+    return null
+  }
+  const { browserSessionRegistry } = hub
   const profile = browserSessionRegistry.getDefaultProfile()
   if (
     !profile ||

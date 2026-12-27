@@ -83,6 +83,25 @@ export async function* splitTranscriptStreamLines(
   }
 }
 
+/** Splits only on LF: readline also breaks on U+2028/U+2029, which JSON strings hold unescaped. */
+export async function* readTranscriptLines(
+  stream: AsyncIterable<Buffer | string>
+): AsyncGenerator<string> {
+  let lines: string[] = []
+  const framer = createTranscriptLineFramer((line, _byteLength, terminated) => {
+    if (terminated || line) {
+      lines.push(line.endsWith('\r') ? line.slice(0, -1) : line)
+    }
+  })
+  for await (const chunk of stream) {
+    framer.write(chunk)
+    yield* lines
+    lines = []
+  }
+  framer.end()
+  yield* lines
+}
+
 /** Frame chunks synchronously so native decoding avoids a promise per record. */
 function createTranscriptLineFramer(
   emit: (line: string, byteLength: number, terminated: boolean) => void,

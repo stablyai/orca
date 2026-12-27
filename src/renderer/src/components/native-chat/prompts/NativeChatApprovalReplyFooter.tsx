@@ -8,9 +8,9 @@ import {
   nativeChatEnterAction,
   nativeChatSendShortcut
 } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
-import { isMacPlatform } from '../pane/routing/native-chat-shortcut'
+import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-decline'
-import { replacesComposerMidDraft } from './native-chat-prompt-card-draft-handoff'
+import { replacesComposerMidDraft } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-decline-words'
 
 /** An approval card's footer: a reply line beside the answers, under a hairline across the card.

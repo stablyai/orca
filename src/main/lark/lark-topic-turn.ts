@@ -27,16 +27,18 @@ export function clearLarkTopicState(appId?: string): void {
   loggedHistoryFailure.delete(appId)
 }
 
+/** Runs `work` after the key's earlier work ended, or called `release` to let the next start. */
 export async function runSerializedByKey<T>(
   queues: Map<string, Promise<void>>,
   key: string,
-  work: () => Promise<T>
+  work: (release: () => void) => Promise<T>
 ): Promise<T> {
   const prev = queues.get(key)
-  const run = (prev ? prev.catch(() => undefined) : Promise.resolve()).then(work)
-  const settled = run.then(
-    () => undefined,
-    () => undefined
+  const { promise: settled, resolve: release } = Promise.withResolvers<void>()
+  const run = (prev ? prev.catch(() => undefined) : Promise.resolve()).then(() => work(release))
+  void run.then(
+    () => release(),
+    () => release()
   )
   queues.set(key, settled)
   try {
@@ -66,14 +68,16 @@ export async function openOrReuseLarkContainer(params: {
   let statusMessageId: string | undefined
   let replyToMessageId: string | undefined
   let rootMessageId: string | undefined
+  let unopened = false
   if (routed.isGroup && routed.existingThreadId) {
     containerId = routed.existingThreadId
     rootMessageId = replyToMessageId = routed.existingRootMessageId ?? messageId
   } else if (routed.isGroup) {
     const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled)
     ;({ threadId: containerId, statusMessageId } = opened)
-    // A thread Lark minted here is rooted at this message, not at the quoted rootId.
-    const mintedThread = !threadId && containerId !== messageId
+    // A thread Lark minted here, or will once a quota pause ends, is rooted at this message, not at the quoted rootId.
+    const mintedThread = !threadId && (containerId !== messageId || !statusMessageId)
+    unopened = !threadId && !statusMessageId
     rootMessageId = mintedThread ? messageId : (rootId ?? messageId)
     replyToMessageId = messageId
   } else if (threadId) {
@@ -88,6 +92,7 @@ export async function openOrReuseLarkContainer(params: {
       latestMessageId: messageId,
       chatId,
       botId: routed.bot.id,
+      ...(unopened ? { unopened } : {}),
       ...(routed.isGroup ? {} : { direct: true }),
       now
     })
@@ -287,7 +292,7 @@ export async function deliverLarkTopicTurn(params: {
       ? buildConnectorAsker({ ...routed, role }, topicTurn)
       : refused('conversation_cancelled')
   }
-  const delivery = await deliverLocalMessage(
+  const delivering = deliverLocalMessage(
     seam,
     host,
     { source: 'lark', externalId },
@@ -296,5 +301,6 @@ export async function deliverLarkTopicTurn(params: {
     false,
     prepare
   )
-  return { delivery, markAccepted: () => topicTurn?.markAccepted() }
+  params.routed.onQueued?.()
+  return { delivery: await delivering, markAccepted: () => topicTurn?.markAccepted() }
 }

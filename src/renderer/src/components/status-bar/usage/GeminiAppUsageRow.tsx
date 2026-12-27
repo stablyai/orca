@@ -6,9 +6,9 @@ import {
   GEMINI_APP_USAGE_PAGE,
   geminiAppExpired,
   type GeminiAppUsage
-} from '../../../../../shared/agent-usage/gemini-app-usage'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+} from '#shared/agent-usage/gemini-app-usage'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
+import { formatResetDuration } from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { formatBareUsagePercentage, formatUsagePercentageLabel } from './usage-percentage-label'
 import { useResetCountdownClock } from './useResetCountdownClock'
 

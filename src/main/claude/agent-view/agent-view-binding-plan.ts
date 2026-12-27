@@ -7,7 +7,7 @@ import {
 } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
-export function withClaudeAgentViewShortcut(config: HooksConfig): HooksConfig | null {
+function withClaudeAgentViewShortcut(config: HooksConfig): HooksConfig | null {
   const bindings = config.bindings ?? []
   if (
     !Array.isArray(bindings) ||
@@ -109,10 +109,6 @@ export function planOwnedBindingRemoval(
     return [{ ...block, bindings: remaining }]
   })
   return { config: removals.length === 0 ? config : { ...config, bindings }, removals }
-}
-
-export function withoutOwnedBinding(config: HooksConfig, marker: HooksConfig): HooksConfig {
-  return planOwnedBindingRemoval(config, marker).config
 }
 
 export function planClaudeAgentViewInstall(

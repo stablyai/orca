@@ -279,6 +279,7 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
     ...statusOnly('    if (isOmpRuntime() && !lifecycleState.ownsPane) return'),
     ...statusOnly('    lifecycleState.lastChildEventAt = Date.now()'),
     "    if (status === 'started') {",
+    ...statusOnly(...piOnly('      forgetUserTurnOnNewChild(id)')),
     '      lifecycleState.active.add(id)',
     // Use labels/step keys because pi-subagents redacts task prompts; keys and OMP's named ids distinguish same-agent siblings.
     `      if (!subagentDetails.has(id)) subagentDetails.set(id, { ${kind === 'pi' ? 'nativePublished: false, ' : ''}agentType: readLabel(record.agent), description: readLabel(record.description) ?? readLabel(record.workflowKey) ?? (isOmpRuntime() ? id : undefined), startedAt: Date.now(), workflow: record.mode === 'workflow', parent: readLabel(record.parentWorkflowRunId), registration })`,

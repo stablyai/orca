@@ -11,7 +11,7 @@ export type PromptCardRetirement =
   | { kind: 'closed' }
 
 export type PromptCardOps<C> = {
-  /** Null when shown without buttons; rejects when nothing was shown. */
+  /** Null when shown as a note that never closes; rejects when nothing was shown. */
   post: (prompt: ConnectorPrompt) => Promise<C | null>
   retire: (cards: readonly C[], why: PromptCardRetirement) => Promise<void>
   /** Called once `post` returned a live button card (not retired mid-post). */
@@ -22,7 +22,7 @@ type Slot<C> = {
   externalId: string
   promptId: string
   survivesTurnEnd: boolean
-  /** Null while posting, or when the post showed no buttons (a note, a text fallback). */
+  /** Null while posting, or when the post left no card to close (a note, a text fallback). */
   card: C | null
   retired: PromptCardRetirement | null
 }
@@ -107,10 +107,11 @@ export class ConnectorPromptCards<C> {
       throw error
     }
     if (card && slot.retired) {
+      this.markSettled(this.cardKey(card))
       await ops.retire([card], slot.retired)
     } else {
       slot.card = card
-      if (card) {
+      if (card && event.prompt.kind !== 'unsupported') {
         ops.onShown?.(promptId)
       }
     }

@@ -3,6 +3,7 @@ import {
   acpCutKeyNames,
   applyInheritedCuts,
   CONTINUED_ID,
+  endedTurnCuts,
   moveBoundedSessionCuts,
   recordBoundedCut,
   type AcpRelayItem as Item
@@ -58,6 +59,7 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
   /** Messages another one followed, by their start: one resuming is held from that start again if
    *  no ack passed it, else it is cut (its start may be acked). */
   private readonly superseded = new Map<string, Item & { seq: number }>()
+  private readonly streams = [this.messages, this.cutMessages, this.pausedCuts, this.superseded]
   /** How far acks may have reached: past this, a line may not replay again. */
   private ackable = 0
   /** Ended messages with lines past `ackable`: a replay from there shows them without their
@@ -67,19 +69,23 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
   readonly namesEveryAck = true
   /** A reattach answers the open from kept lines, never waiting on the agent. */
   readonly keepsHeldReplay = true
-  /** Messages of agent-started turns the app ended: a late chunk of one is dropped, as live. */
+  /** Messages of the agent-started turn the app last ended: it shows a late chunk of one on a row of
+   *  its own, so one is only ever cut, until the agent answers a prompt (busy, it refuses them). */
   private endedByTurn = new Set<string>()
   private wakeAck: (() => void) | null = null
   /** The running prompt's answer, where it was read: its turn ends only after later lines were. */
   private answeredAt: number | null = null
   /** The running prompts' request ids, whose answer lines end their turn (ids never repeat). */
   promptIds: ReadonlySet<number> | null = null
+  readUpdate = acpSessionUpdateFields
   /** An earlier cut named fewer than it split: this attach's cuts say so too. */
   private carriedOverflow = false
   /** Child sessions open at that cut: their unnamed messages may resume past the prompt's end. */
   private readonly overflowChildren = new Set<string>()
   /** Per session, the message its latest chunk named: only a new one ends the others. */
   private readonly current = new Map<string | undefined, string>()
+  /** The message this attach streamed last, outside child sessions. */
+  private latest: string | undefined
 
   /** `running`: a prompt runs across this attach (a dropped stream), so its turn holds from here. */
   constructor(running: boolean) {
@@ -92,7 +98,7 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
       this.turnPending = false
       this.turnStart = seq
     }
-    const update = acpSessionUpdateFields(line)
+    const update = this.readUpdate(line)
     const kind = update?.sessionUpdate
     if (!update || !kind) {
       // The running prompt's own answer, a result or an error.
@@ -120,9 +126,7 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
         this.numbered = true
       } else {
         this.givesIds = true
-        if (this.endedByTurn.has(id)) {
-          return
-        }
+        this.latest = update.child ? this.latest : id
         // Another message started: earlier ones of its session pause. One resuming its id after a
         // call or another message is held whole again, or cut once acks passed its start.
         if (this.current.get(session) !== id) {
@@ -135,6 +139,9 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
         if (paused) {
           this.pausedCuts.delete(id)
           this.cutMessages.set(id, paused)
+        }
+        if (this.endedByTurn.has(id)) {
+          this.open(this.cutMessages, id, { session, child: update.child === true })
         }
         const earlier = this.superseded.get(id)
         if (earlier) {
@@ -179,10 +186,7 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
    *  the calls and messages already read from that replay stay open. */
   startTurn(adopted: boolean): void {
     if (!adopted) {
-      // The agent turn a prompt follows stays the latest closed one until the prompt's own end.
-      const ended = this.endedByTurn
       this.endTurn()
-      this.endedByTurn = ended
     }
     this.turnStart = adopted ? this.firstSeq : null
     this.turnPending = this.turnStart === null
@@ -261,6 +265,7 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
         isKnown: (id) =>
           this.messages.has(id) || this.cutMessages.has(id) || this.pausedCuts.has(id),
         pausedCuts: this.pausedCuts,
+        resumable: this.endedByTurn,
         overflowChildren: this.overflowChildren,
         retire: (id, item) => this.retire(id, item)
       }) || this.carriedOverflow
@@ -279,19 +284,15 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
     this.wakeAck = ack
   }
 
-  /** The app ended an agent-started turn: its messages stream no more, and acks may pass them.
-   *  Like the app, which drops a late chunk only of its latest closed turn, only its ids are kept. */
+  /** The app ended an agent-started turn: its messages hold no more, and acks may pass them. The
+   *  one last streaming may go on, also after a restart, so it stays cut meanwhile. */
   endAgentTurn(): void {
-    const ended = new Set<string>()
-    for (const open of [this.messages, this.cutMessages, this.pausedCuts, this.superseded]) {
-      for (const [id, item] of open) {
-        if (!item.child && ended.size < MAX_OPEN_ITEMS) {
-          ended.add(id)
-        }
-      }
-    }
+    const latest = this.latest === undefined ? this.endedByTurn : new Set([this.latest])
+    const ended = endedTurnCuts(this.streams, latest, MAX_OPEN_ITEMS)
+    this.endedByTurn = new Set()
     this.endTurn()
-    this.endedByTurn = ended
+    this.endedByTurn = ended.ids
+    ended.resumable.forEach((item, id) => this.pausedCuts.set(id, item))
     this.wakeAck?.()
   }
 
@@ -302,8 +303,10 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
 
   /** Answered or failed: its calls Orca backgrounds are restated from their saved rows instead.
    *  `answered`: ended by an answer the app reads after it (a promise's turn), so what the agent
-   *  began after the last answer line belongs to its next turn and stays. */
-  endTurn(answered = false): void {
+   *  began after the last answer line belongs to its next turn and stays. `taken`: not refused, so
+   *  the agent's own earlier turn is over too. */
+  endTurn(answered = false, taken = false): void {
+    this.endedByTurn = taken ? new Set() : this.endedByTurn
     const after = answered ? this.answeredAt : null
     const next = (seq?: number) => after !== null && seq !== undefined && seq > after
     for (const [id, call] of this.calls) {
@@ -312,10 +315,11 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
       }
     }
     // A subagent's message goes on past its parent's prompt, until its own next message or status.
-    for (const open of [this.messages, this.cutMessages, this.pausedCuts, this.superseded]) {
+    for (const open of this.streams) {
       for (const [id, item] of open) {
         if (
           !item.child &&
+          !this.endedByTurn.has(id) &&
           !next('seq' in item && typeof item.seq === 'number' ? item.seq : item.last)
         ) {
           open.delete(id)
@@ -325,7 +329,6 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
     }
     this.pastBoundary.clear()
     this.current.clear()
-    this.endedByTurn = new Set()
     // An earlier cut's unnamed messages can resume no more once its prompt ended, but a child's can.
     const cuts = [...this.cutMessages.values(), ...this.pausedCuts.values()]
     this.carriedOverflow &&= this.overflowChildren.size > 0 || cuts.some((item) => item.child)
@@ -363,7 +366,7 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
       return
     }
     this.current.delete(session)
-    for (const open of [this.messages, this.cutMessages, this.pausedCuts, this.superseded]) {
+    for (const open of this.streams) {
       for (const [id, item] of open) {
         if (item.session === session) {
           open.delete(id)

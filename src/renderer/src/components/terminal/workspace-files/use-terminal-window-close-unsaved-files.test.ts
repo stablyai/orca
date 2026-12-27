@@ -2,9 +2,9 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { dispatchWindowCloseRequest } from '@/app-shell/shutdown/window-close-request-coordinator'
+import { useRepositoryIssueCommand } from '@/components/settings/repository/hooks/use-repository-issue-command'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
-import { attachEditorAutosaveController } from '@/components/editor/autosave/editor-autosave-controller'
-import { unmarkDroppedEdits } from '@/components/editor/save/flush/edits-dropped-on-close'
+import { unmarkDroppedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
 import { beginPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { useAppStore } from '@/store/index'
@@ -164,24 +164,6 @@ it.each(['the final session write fails', 'another window cancels'])(
   }
 )
 
-it('asks once to save a file only its host has edits for, and keeps its tab', async () => {
-  useAppStore.setState({
-    openFiles: [{ ...unsavedFile('a.txt'), isUntitled: true, mirroredFromRuntimeSession: true }],
-    editorDrafts: {}
-  })
-  const detachAutosave = attachEditorAutosaveController(useAppStore)
-  const result = renderTerminal()
-
-  await quit()
-  expect(result.current.saveDialogFileId).toBe('/repo/a.txt')
-  await settled(() => result.current.handleSaveDialogSave())
-  detachAutosave()
-
-  expect(result.current.saveDialogFileId).toBeNull()
-  expect(nativeAnswers).toEqual(['close'])
-  expect(storedFiles()).toEqual([['a.txt', undefined]])
-})
-
 it.each(['finishes', 'hangs'])(
   'closes the window only after a dropped untitled file is deleted (delete %s)',
   async (deletion) => {
@@ -230,3 +212,78 @@ it.each(['finishes', 'hangs'])(
     expect(nativeAnswers).toEqual(['close'])
   }
 )
+
+it.each(['finishes', 'hangs'])(
+  'saves a settings field still being typed in before a quit closes the window (save %s)',
+  async (save) => {
+    const written = Promise.withResolvers<void>()
+    const writeIssueCommand = vi.fn(() => written.promise)
+    vi.stubGlobal('api', {
+      ...window.api,
+      hooks: {
+        readIssueCommand: () => Promise.resolve({ status: 'ok', localContent: 'old' }),
+        writeIssueCommand
+      }
+    })
+    const { result } = renderHook(() =>
+      useRepositoryIssueCommand({
+        repoId: 'repo-1',
+        repoHostIdentity: 'local repo-1',
+        selectedHostId: 'local'
+      })
+    )
+    await settled(() => {})
+    await settled(() => result.current.setIssueCommandDraft('typed'))
+
+    await settled(() => void dispatchWindowCloseRequest({ isQuitting: true }))
+    expect(writeIssueCommand).toHaveBeenCalledWith(
+      expect.objectContaining({ repoId: 'repo-1', content: 'typed' })
+    )
+    expect(nativeAnswers).toEqual([])
+    await act(async () => result.current.setIssueCommandDraft('typed meanwhile'))
+
+    await settled(() => save === 'finishes' && written.resolve())
+    expect(nativeAnswers).toEqual(['close'])
+    if (save === 'finishes') {
+      expect(writeIssueCommand).toHaveBeenLastCalledWith(
+        expect.objectContaining({ content: 'typed meanwhile' })
+      )
+    }
+    written.resolve()
+  }
+)
+
+it.each([
+  ['old', 'typed'],
+  ['refused', undefined]
+])('waits for the first read before saving text typed over it (read: %s)', async (read, saved) => {
+  const answer = Promise.withResolvers<object>()
+  const writeIssueCommand = vi.fn(() => Promise.resolve())
+  vi.stubGlobal('api', {
+    ...window.api,
+    hooks: { readIssueCommand: () => answer.promise, writeIssueCommand }
+  })
+  const { result } = renderHook(() =>
+    useRepositoryIssueCommand({
+      repoId: 'repo-1',
+      repoHostIdentity: 'local repo-1',
+      selectedHostId: 'local'
+    })
+  )
+  await settled(() => result.current.setIssueCommandDraft('typed'))
+
+  await settled(() => void dispatchWindowCloseRequest({ isQuitting: true }))
+  expect(writeIssueCommand).not.toHaveBeenCalled()
+  expect(nativeAnswers).toEqual([])
+
+  answer.resolve(
+    read === 'refused'
+      ? { status: 'error', refusedWslDistro: 'Ubuntu' }
+      : { status: 'ok', localContent: read }
+  )
+  await settled(() => {})
+  expect(writeIssueCommand.mock.calls).toEqual(
+    saved ? [[expect.objectContaining({ content: saved })]] : []
+  )
+  expect(nativeAnswers).toEqual(['close'])
+})

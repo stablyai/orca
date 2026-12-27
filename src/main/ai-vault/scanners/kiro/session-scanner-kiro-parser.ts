@@ -21,6 +21,7 @@ import {
   extractContentText,
   normalizeTitleText
 } from '../../parsing/session-scanner-text-normalization'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 // Kiro CLI chat uses flat metadata/transcript pairs; ACP V3 and task subdirectories have separate stores.
 const KIRO_SESSION_FILE_PATTERN =
@@ -158,17 +159,9 @@ export async function parseKiroSessionFile(
     }
   } catch (error) {
     // Metadata precedes the first turn, so a missing transcript is a valid empty session; other errors propagate.
-    if (error instanceof WslTranscriptFsError || !isMissingPathError(error)) {
+    if (error instanceof WslTranscriptFsError || !isDefinitiveAbsence(error)) {
       throw error
     }
   }
   return finalizeSession(accumulator, platform)
-}
-
-function isMissingPathError(error: unknown): boolean {
-  const code =
-    error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
-      ? error.code
-      : null
-  return code === 'ENOENT' || code === 'ENOTDIR'
 }

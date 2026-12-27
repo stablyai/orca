@@ -43,14 +43,14 @@ import type {
   Repo
 } from '../../../shared/repository/repo-types'
 import type { WslMovedProject } from '../../../shared/wsl-move/wsl-moved-project'
-import type { HostRepoCatalogSnapshot } from '../../../shared/execution-host/host-repo-catalog-snapshot'
+import type { HostRepoCatalogSeed } from '../../../shared/execution-host/host-repo-catalog-snapshot'
 
 export type RepositoryApi = {
   list: () => Promise<Repo[]>
   /** Local projects a WSL host now owns: read-only, listed only for their existing chats. */
   listWslMoved: () => Promise<WslMovedProject[]>
   /** Saved WSL host project lists by environment id; desktop-only, never contacts a host. */
-  listHostCatalogSnapshots: () => Promise<Record<string, HostRepoCatalogSnapshot>>
+  listHostCatalogSnapshots: () => Promise<Record<string, HostRepoCatalogSeed>>
   add: (args: {
     path: string
     kind?: 'git' | 'folder'

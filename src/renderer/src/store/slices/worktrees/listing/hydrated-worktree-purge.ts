@@ -19,6 +19,7 @@ import {
   repoCatalogCoversWorktree
 } from '../../../../../../shared/worktree/id'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { hasLiveRepoCatalogApplied } from '../../../repos/saved-host-catalog-rows'
 import { findWslMovedProjectForWorkspace } from '../../../repos/wsl-moved-projects'
 import {
   selectDetectedWorktreesByRepo,
@@ -27,6 +28,8 @@ import {
 import { worktreeListingRefusal } from './detected-worktree-refresh-admission'
 import { worktreeCatalogVersionKey } from './worktree-catalog-version-state'
 import type { WorktreeRefreshResult } from './worktree-refresh-result'
+import { strandMissingWorkspaceTexts } from '../teardown/missing-workspace-unsaved-texts'
+import { flushPurgedWorkspaceEdits } from '../teardown/removed-workspace-unsaved-files'
 import {
   getPerWorktreeRecords,
   HOST_QUALIFIED_PER_WORKTREE_RECORD_KEYS
@@ -53,6 +56,33 @@ function hasUncoveredContestedOwner(
     return false
   }
   return !coveredOwners.has(worktreeCatalogVersionKey(getRepoIdFromWorktreeId(worktreeId), hostId))
+}
+
+/** Null while a restored project's host has not listed live, so its absence means nothing yet. */
+function repoIdsTheirHostsStoppedListing(
+  get: AppStoreGet,
+  coveredOwners: ReadonlySet<string>
+): ReadonlySet<string> | null {
+  const unlistedRepoIds = new Set<string>()
+  for (const [key, hostId] of Object.entries(
+    get().restoredRuntimeHostIdByWorkspaceSessionKey ?? {}
+  )) {
+    const scope = parseWorkspaceKey(key)
+    if (scope?.type === 'folder') {
+      continue
+    }
+    const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : key
+    const repoId = getRepoIdFromWorktreeId(worktreeId)
+    if (coveredOwners.has(worktreeCatalogVersionKey(repoId, hostId))) {
+      continue
+    }
+    if (!hasLiveRepoCatalogApplied(get, hostId)) {
+      return null
+    }
+    // Why skip, not abort: no listing will ever cover a project its host stopped listing. Its state stays; the list may be a teammate's.
+    unlistedRepoIds.add(repoId)
+  }
+  return unlistedRepoIds
 }
 
 export function purgeHydratedWorktrees(
@@ -88,19 +118,9 @@ export function purgeHydratedWorktrees(
   ) {
     return
   }
-  for (const [key, hostId] of Object.entries(
-    state.restoredRuntimeHostIdByWorkspaceSessionKey ?? {}
-  )) {
-    const scope = parseWorkspaceKey(key)
-    if (scope?.type === 'folder') {
-      continue
-    }
-    const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : key
-    if (
-      !coveredOwners.has(worktreeCatalogVersionKey(getRepoIdFromWorktreeId(worktreeId), hostId))
-    ) {
-      return
-    }
+  const unlistedRepoIds = repoIdsTheirHostsStoppedListing(get, coveredOwners)
+  if (!unlistedRepoIds) {
+    return
   }
   const validIds = new Set<string>([FLOATING_TERMINAL_WORKTREE_ID])
   for (const workspace of selectFolderWorkspaces(state) ?? []) {
@@ -176,6 +196,7 @@ export function purgeHydratedWorktrees(
       )
     if (
       validIds.has(worktreeId) ||
+      unlistedRepoIds.has(getRepoIdFromWorktreeId(worktreeId)) ||
       outsideFolderCatalog ||
       // Why: a WSL-moved project may keep its chats under the `worktree:` alias.
       validIds.has(worktreeWorkspaceKey(worktreeId)) ||
@@ -225,6 +246,11 @@ export function purgeHydratedWorktrees(
       `[worktree-purge] ${state.hasHydratedWorktreePurge ? 'post-listing' : 'hydration-time'} purge removing stale state for ${stale.length} worktree(s):`,
       stale
     )
+    flushPurgedWorkspaceEdits(
+      get(),
+      stale.map((id) => ({ id }))
+    )
+    set((s) => strandMissingWorkspaceTexts(s, stale))
     runAsAutomaticDeselection(() => get().purgeWorktreeTerminalState(stale))
   }
   if (!state.hasHydratedWorktreePurge) {

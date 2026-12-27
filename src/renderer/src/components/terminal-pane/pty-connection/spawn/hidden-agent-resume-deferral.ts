@@ -3,12 +3,15 @@ import { takeSleepingAgentWakeRequest } from '@/lib/agent-session/resume/sleepin
 import {
   holdPaneResumeUntilShown,
   releasePaneResumeHold
-} from '@/components/terminal-pane/session-restore/spawn-deferral/pane-spawn-deferral-registry'
+} from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
 import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
+import { runRequestedPaneWake } from './deferred-spawn-release'
 import { pendingSpawnByPaneKey } from './pending-pane-spawn'
 import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import type { HibernatedWakeTarget } from '../lifecycle/hibernated-pane-wake'
+import type { DeferredSessionReattachConnectSession } from '../reattach/deferred-session-reattach-connect-session'
+import type { PaneStartGate, PaneSessionBase } from '../pane-session-field-groups'
+import type { HibernatedWakeTarget, HibernatedPaneWake } from '../lifecycle/hibernated-pane-wake'
 
 export type HiddenAgentResumeDeferral = {
   hiddenAgentResumeReleased: boolean
@@ -17,24 +20,34 @@ export type HiddenAgentResumeDeferral = {
   hiddenAgentResumeHoldKey?: string
 }
 
+export type DeferHiddenAgentResumeSession = PaneSessionBase &
+  HiddenAgentResumeDeferral &
+  HibernatedPaneWake &
+  Pick<
+    ConnectPanePtySession,
+    | 'executionHostId'
+    | 'wakeHibernatedAgentPane'
+    | 'transportConnectInFlightSince'
+    | 'pendingSpawnKey'
+  >
+
 /** Defer hidden restores through the hibernation wake until reveal; visible panes and explicit background wakes run immediately (#7145). */
 export function deferHiddenAgentResume(
-  session: ConnectPanePtySession,
+  session: DeferHiddenAgentResumeSession,
   startup: ColdRestoreAgentResumeStartup | null,
   wake?: () => Promise<string | null>
-): boolean {
+): boolean | 'requested' {
   const recordEntry = startup?.sleepingRecordEntry
-  if (
-    !recordEntry ||
-    session.disposed ||
-    session.deps.isVisibleRef.current ||
-    session.hiddenAgentResumeReleased
-  ) {
+  if (!recordEntry || session.disposed || session.hiddenAgentResumeReleased) {
     return false
   }
-  if (takeSleepingAgentWakeRequest(recordEntry.record)) {
+  const requested = takeSleepingAgentWakeRequest(recordEntry.record, false, session.executionHostId)
+  if (requested) {
     // Why: later fallbacks in this same connect must not hold what the background wake released.
     session.hiddenAgentResumeReleased = true
+    return requested === 'sweep' ? false : 'requested'
+  }
+  if (session.deps.isVisibleRef.current) {
     return false
   }
   // Only the deferred connect omits `wake`, after it has installed this one.
@@ -83,7 +96,7 @@ export function deferHiddenAgentResume(
 }
 
 /** Drops the pane's hold, at its wake or disposal; a later in-session sleep is not a held resume. */
-export function releaseHiddenAgentResumeHold(session: ConnectPanePtySession): void {
+export function releaseHiddenAgentResumeHold(session: HiddenAgentResumeDeferral): void {
   session.hiddenAgentResumeHeldTarget = null
   if (session.hiddenAgentResumeHold && session.hiddenAgentResumeHoldKey) {
     releasePaneResumeHold(session.hiddenAgentResumeHoldKey, session.hiddenAgentResumeHold)
@@ -91,7 +104,9 @@ export function releaseHiddenAgentResumeHold(session: ConnectPanePtySession): vo
 }
 
 /** A pane whose process ended is asleep again: a background wake's release and any held resume are over. */
-export function noteHiddenAgentResumePtyEnded(session: ConnectPanePtySession): void {
+export function noteHiddenAgentResumePtyEnded(
+  session: HiddenAgentResumeDeferral & Pick<ConnectPanePtySession, 'hibernatedWakeTarget'>
+): void {
   session.hiddenAgentResumeReleased = false
   // Why: while the held wake is still armed nothing it started has run, so this exit is not its process.
   if (session.hibernatedWakeTarget !== session.hiddenAgentResumeHeldTarget) {
@@ -99,9 +114,14 @@ export function noteHiddenAgentResumePtyEnded(session: ConnectPanePtySession): v
   }
 }
 
+export type HiddenAgentResumeDeferralSession = DeferredSessionReattachConnectSession &
+  DeferHiddenAgentResumeSession &
+  PaneStartGate &
+  Pick<ConnectPanePtySession, 'deferredSpawn'>
+
 /** Wait for reveal only when the host proves a hidden session gone; live and unverifiable sessions still reattach. */
 export function startDeferredSessionReattachUnlessHiddenAgentResume(
-  session: ConnectPanePtySession,
+  session: HiddenAgentResumeDeferralSession,
   sessionId: string
 ): void {
   const reattach = (): void => startDeferredSessionReattach(session, sessionId)
@@ -132,13 +152,18 @@ export function startDeferredSessionReattachUnlessHiddenAgentResume(
         isLive === false &&
         deferHiddenAgentResume(session, session.buildColdRestoreAgentResumeStartup(), () => {
           // Why: hidden, the gone session's reattach starts nothing, so a background wake resumes the agent itself.
-          if (!session.deps.isVisibleRef.current && session.wakeHibernatedAgentPane) {
+          if (
+            (!session.deps.isVisibleRef.current || session.requestedPaneWake) &&
+            session.wakeHibernatedAgentPane
+          ) {
             return session.wakeHibernatedAgentPane()
           }
           reattach()
           return Promise.resolve(sessionId)
         })
-      if (!deferred) {
+      if (deferred === 'requested' && session.wakeHibernatedAgentPane) {
+        void runRequestedPaneWake(session, session.wakeHibernatedAgentPane)
+      } else if (deferred !== true) {
         reattach()
       }
     })

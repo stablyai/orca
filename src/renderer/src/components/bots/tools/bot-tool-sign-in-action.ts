@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { BotAgent } from '../../../../../shared/bot-types'
 import type { BotOwnTool, BotToolProblem } from '../../../../../shared/bot-tools'
+import { botToolSignInFailureWords } from '../../../../../shared/bot-tool-sign-in'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -17,9 +18,10 @@ import {
 import {
   botToolSignInFace,
   type BotToolSignInFace
-} from '../../../../../shared/bots/bot-tool-sign-in-face'
+} from '../../../../../shared/bots/tools/bot-tool-sign-in-face'
 import {
   botToolErrorMessage,
+  botToolSignInFailure,
   useBotToolCliLoopbackRelayed,
   useBotToolHostSignIn,
   connectBotTool,
@@ -135,13 +137,20 @@ export function useBotToolSignInAction(
     tool,
     awaitsList ? undefined : problem,
     started || awaitsList,
-    failure,
+    failure?.code,
     awaitsList || hosted?.state === 'finishing'
   )
   const owned = Boolean(tool.signIn)
   const run = (destination?: ConnectorBrowser): void => {
     setBusy(true)
     void connectBotTool(bot, tool.name, owned, destination)
+      .then(() => {
+        // The connect resolves with this failure, and the row alone would look untouched.
+        const failed = botToolSignInFailure(bot, tool.name)
+        if (failed?.code === 'no-keyring' || failed?.privateOrigin) {
+          toast.error(botToolSignInFailureWords(failed, hostName ?? '', t))
+        }
+      })
       .catch((error: unknown) => toast.error(botToolErrorMessage(error)))
       .finally(() => setBusy(false))
   }

@@ -14,7 +14,7 @@ import {
 } from '../../native-chat-room-context'
 import type { NativeChatBotChatPicker } from '../../native-chat-mention-chats'
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
-import { botMentionToken } from '../../../../../../shared/bots/bot-mention-context'
+import { botMentionToken } from '../../../../../../shared/bots/turns/bot-mention-context'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 

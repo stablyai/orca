@@ -10,12 +10,15 @@ import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useStructuredChatPaneActions } from './use-structured-chat-pane-actions'
 import { NativeChatResumeInCliButton } from './NativeChatResumeInCliButton'
 import { NativeChatPaneSplitButton } from './NativeChatPaneSplitButton'
-import { useBotForChatTab } from '../../../bots/bot-workspace'
+import { useBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { BotHomeBanner } from '../../../bots/home-chat/BotHomeBanner'
-import { botHomeOfSession, botSharePersonName } from '../../../../../../shared/bots/bot-home-of'
+import {
+  botHomeOfSession,
+  botSharePersonName
+} from '../../../../../../shared/bots/chats/bot-home-of'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { isHostedBotChatTab } from '../../../../../../shared/bots/bot-home-tab'
+import { isHostedBotChatTab } from '../../../../../../shared/bots/chats/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
 import { NativeChatSettingsButton } from '../../appearance/NativeChatSettingsButton'
@@ -73,7 +76,7 @@ export function NativeChatPaneHeader({
   const light = colorScheme ? colorScheme === 'light' : !documentDark
   const handOffLabel = t(
     'components.agentSessionContinuation.handOffToAnotherAgent',
-    'Hand off to agent'
+    'Hand Off to Agent'
   )
   // Whose Home this chat is: on a shared agent the Home slot is the viewer's own.
   const homeOf = hostedChat && homeRule && bot ? botHomeOfSession(bot, nativeChat.sessionId) : null

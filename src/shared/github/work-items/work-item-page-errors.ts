@@ -1,6 +1,12 @@
 import type { ClassifiedError } from '../../errors/classified-error'
 import { GITHUB_SEARCH_RESULT_WINDOW_ERROR_PATTERN } from './work-items-query-bounds'
 
+/** True when retrying could give more rows; a repository the account can't see has none to give. */
+export function isWorkItemPageIncomplete(errors: unknown): boolean {
+  return getWorkItemPageErrorTypes(errors).length > 0
+}
+
+/** Errors that hide rows; an issues-side `not_found` is a settled answer, not one of them. */
 export function getWorkItemPageErrorTypes(errors: unknown): ClassifiedError['type'][] {
   if (errors === undefined || errors === null) {
     return []
@@ -30,8 +36,9 @@ export function getWorkItemPageErrorTypes(errors: unknown): ClassifiedError['typ
             ? 'validation_error'
             : 'unknown'
         ]
-      case 'permission_denied':
       case 'not_found':
+        return source === 'issues' ? [] : [error.type]
+      case 'permission_denied':
       case 'issues_disabled':
       case 'rate_limited':
       case 'network_error':

@@ -175,6 +175,7 @@ export async function gcStandaloneOrcadSlots(options: {
     host,
     remoteHome: userDataPath,
     currentDirAbsPath: options.installRoot,
+    userDataDir: userDataPath,
     record,
     extraPinnedVersions,
     nodeRuntimePins,

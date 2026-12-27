@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { geminiAppExpired } from '../../../../shared/agent-usage/gemini-app-usage'
+import { geminiAppExpired } from '#shared/agent-usage/gemini-app-usage'
 import { parseGeminiAppUsage, type UsageCard } from './gemini-app-page'
 
 const card: UsageCard = {

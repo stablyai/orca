@@ -38,8 +38,7 @@ export function registerLazyRateLimitHandlers(
     registerLazyIpcHandleGroup(
       ['rateLimits:watchGeminiApp', 'rateLimits:unwatchGeminiApp', 'rateLimits:readGeminiAppUsage'],
       async (ipc) => {
-        const { registerGeminiAppMonitor } =
-          await import('../rate-limits/providers/gemini-app/gemini-app-monitor')
+        const { registerGeminiAppMonitor } = await import('./accounts/gemini-app-monitor')
         registerGeminiAppMonitor(ipc, store)
       }
     )

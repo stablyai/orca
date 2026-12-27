@@ -1,4 +1,3 @@
-import '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
 import {
   AGENT_SESSION_CONTINUATION_CONTEXT_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY,
@@ -16,14 +15,11 @@ import {
   AGENT_SESSION_CREATE_OPTIONS_MODE_RUNTIME_CAPABILITY,
   AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY
 } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
-import '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 import {
   readLocalRuntimeCapabilitiesOrUnknown,
   ensureLocalRuntimeCapabilities
 } from '../../hosts/capabilities/local-runtime-capabilities'
-import '../../rpc/subscriptions/runtime-rpc-subscribe'
-import '../requests/structured-agent-session-request-timeouts'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import type { StructuredAgentSessionHostCapabilityState } from '../../../../../shared/agent-session/capabilities/structured-agent-session-host-capability'

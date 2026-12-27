@@ -6,7 +6,7 @@ import { cn } from '@/lib/class-names'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import { formatCompactExtraUsage } from './format-compact-extra-usage'
 import { ProviderIcon } from './provider-usage-labels'
 import { UsageRefreshButton } from './UsageRefreshButton'
@@ -17,8 +17,9 @@ import {
   isSpendWithoutLimit,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
 import { createPoolGroupLabelIndex } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
-import { formatPlanLabel } from './usage-roster-formatting'
+import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
 import { getUsageRowProviderName } from './usage-chip-title'
 import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster-row-state'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
@@ -178,7 +179,8 @@ export function UsageRow({
             {action ? <span className="ml-auto shrink-0">{action}</span> : null}
           </>
         ) : (
-          <span className="ml-auto flex shrink-0 items-center gap-2">
+          // Why the huge shrink: the window name gives way before the provider name truncates.
+          <span className="ml-auto flex shrink-9999 items-center gap-2 whitespace-nowrap">
             {action}
             <span className={pulseClass}>
               <UsageRosterRowSummary p={p} display={display} now={now} />
@@ -272,10 +274,14 @@ export function UsageRosterPanel({
       return typeof retryAtMs === 'number' && Number.isFinite(retryAtMs)
         ? [...resets, retryAtMs]
         : resets
-    })
+    }),
+    true,
+    true // Submenus also show ages, such as "Last read 5m ago".
   )
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
-  const sorted = sortUsageRosterProviders(providers)
+  const sorted = sortUsageRosterProviders(
+    providers.map((provider) => usageAfterReset(provider, now))
+  )
 
   const refreshContext = React.useMemo(
     () =>
@@ -318,6 +324,8 @@ export function UsageRosterPanel({
       <div className="border-t border-border/70" />
       {extraRow}
       {sorted.map((p) => {
+        // Why: actions follow the raw reading; a passed reset changes only the numbers drawn.
+        const reading = providers.find(({ provider }) => provider === p.provider) ?? p
         const hasAnyWindow = hasUsageData(p)
         const state = getUsageRosterRowState(p, hasAnyWindow, t, statusBarUsageMode)
         const showSignInAction =
@@ -328,7 +336,7 @@ export function UsageRosterPanel({
           actionsAvailable &&
           !showSignInAction &&
           Boolean(onRefreshProvider) &&
-          needsUsageRefresh(p, now)
+          needsUsageRefresh(reading, now)
         const buildRow = (action?: React.ReactNode): React.ReactNode => (
           <UsageRow
             noteId={noteId}
@@ -355,7 +363,7 @@ export function UsageRosterPanel({
             </DropdownMenuItem>
           )
         }
-        const custom = actionsAvailable ? renderRow?.(p, rowNode, buildRow) : null
+        const custom = actionsAvailable ? renderRow?.(reading, rowNode, buildRow) : null
         if (custom) {
           return (
             <UsageProviderRefreshContext.Provider key={p.provider} value={refreshContext}>

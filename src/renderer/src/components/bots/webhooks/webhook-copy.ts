@@ -17,7 +17,7 @@ import {
   webhookHostReady,
   webhookStatusFact,
   type WebhookStatusFact
-} from '../../../../../shared/bots/webhook-card-view'
+} from '../../../../../shared/bots/connectors/webhook-card-view'
 
 /** "results to Chat": where the automation sends its results, never assumed. */
 export function webhookResultsTo(resultsTo: AutomationBotResultsTo): string {

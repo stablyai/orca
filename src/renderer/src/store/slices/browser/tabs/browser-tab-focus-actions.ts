@@ -41,7 +41,7 @@ export function createBrowserTabFocusActions(
       if (!entryToRestore) {
         return null
       }
-      /** The restored record; a layout-owner build's, before main's frame drew it, as proposed. */
+      /** The restored record; as proposed until main's frame draws it. */
       const restoredRecord = (restored: BrowserWorkspace): BrowserWorkspace | null =>
         get().browserTabsByWorktree[worktreeId]?.find((tab) => tab.id === restored.id) ??
         (hasPendingEntityTab(worktreeId, restored.id) ? restored : null)
@@ -61,7 +61,7 @@ export function createBrowserTabFocusActions(
           targetGroupId: entryToRestore.position?.groupId
         })
         const position = entryToRestore.position
-        // A layout-owner build's tab moves once main's frame drew it.
+        // The tab moves once main's frame drew it.
         afterPendingEntityTabs(worktreeId, restored.id, () =>
           restoreRecentlyClosedTabPosition(get, worktreeId, restored.id, position)
         )
@@ -95,7 +95,7 @@ export function createBrowserTabFocusActions(
 
         restoreRecentlyClosedTabPosition(get, worktreeId, restored.id, position)
       }
-      // A layout-owner build adds the pages once main drew the tab, and selects once it added them.
+      // Add the pages once main drew the tab, and select once it added them.
       afterPendingEntityTabs(worktreeId, restored.id, () => {
         for (const p of restPages) {
           get().createBrowserPage(restored.id, p.url, {

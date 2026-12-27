@@ -1,7 +1,6 @@
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { LinearFetchOptions, LinearSlice } from './linear-slice-contract'
 import { patchLinearIssueCollectionCache } from './linear-cache'
-import './linear-issue-read'
 import { publishLinearIssuePatch } from './linear-issue-read-lifecycle'
 import { getLinearReadScope, canPublishLinearScopeCache } from './linear-slice-scope'
 import type { AppStoreGet, AppStoreSet } from '../../types'

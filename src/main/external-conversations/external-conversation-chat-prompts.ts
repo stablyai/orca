@@ -11,6 +11,7 @@ import {
 } from '../../shared/connectors/connector-cloud-contract'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import { approvalJournalOwnOption } from '../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
 import {
   answerAsyncQuestion,
@@ -25,9 +26,11 @@ import {
   envelope,
   type ConversationChat,
   type ConversationChatHost,
-  currentChat
+  currentChat,
+  liveLinkAgent
 } from './external-conversation-chat'
 import { refused, type Delivery } from './external-conversation-types'
+import { fitOptionMeanings, optionMeanings } from './external-conversation-option-meanings'
 import { connectorWireId } from './external-conversation-wire-id'
 
 /** The first pending prompt as of the chat's last status publish. */
@@ -66,17 +69,20 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
     return undefined
   }
   const questions = agentSessionPromptQuestions(item.body)
-  const text = questions
-    .map((question, index) =>
-      [
-        question.header,
-        `${questions.length > 1 ? `${index + 1}. ` : ''}${question.question}`,
-        ...question.options.map((option) => option.label)
-      ]
-        .filter(Boolean)
-        .join('\n')
-    )
-    .join('\n\n')
+  const text = fitOptionMeanings((room) =>
+    questions
+      .map((question, index) => {
+        const meanings = optionMeanings(question.options, room)
+        return [
+          question.header,
+          `${questions.length > 1 ? `${index + 1}. ` : ''}${question.question}`,
+          ...(meanings.length > 0 ? meanings : question.options.map((option) => option.label))
+        ]
+          .filter(Boolean)
+          .join('\n')
+      })
+      .join('\n\n')
+  )
   let result = ''
   let bytes = 0
   for (const char of text) {
@@ -88,6 +94,9 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
   }
   return result || undefined
 }
+
+// Orca words these agents' approval options itself; any other agent words its own, even as "Allow".
+const ORCA_WORDED_AGENTS = new Set(['claude', 'codex', 'pi'])
 
 // Options travel by position: a journal option id can be longer than the wire's ids allow.
 const optionWireId = (index: number): string => String(index + 1)
@@ -108,7 +117,15 @@ export function pendingChatPrompt(
     return {
       kind: 'question',
       promptId,
-      question: question.question,
+      // Buttons show only labels. GitHub's comment lists the meanings itself.
+      question:
+        link.source === 'github'
+          ? question.question
+          : fitOptionMeanings((room) =>
+              [question.question, optionMeanings(question.options, room).join('\n')]
+                .filter(Boolean)
+                .join('\n\n')
+            ),
       ...(question.header ? { header: question.header } : {}),
       options: question.options.map(({ label, description }, index) => ({
         id: optionWireId(index),
@@ -127,6 +144,10 @@ export function pendingChatPrompt(
         : {})
     }
   }
+  const agent = liveLinkAgent(
+    (sessionId) => chat?.deps?.store?.getConversation(sessionId)?.provider,
+    link
+  )
   const summary = formatConnectorApprovalSummary(body, tool, {
     markdown: link.source !== 'telegram' && link.source !== 'imessage'
   })
@@ -135,11 +156,11 @@ export function pendingChatPrompt(
     promptId,
     tool,
     ...(summary ? { summary } : {}),
-    options: body.options.map(({ id, label, description }) => ({
-      id,
-      label,
-      ...(description ? { description } : {})
-    }))
+    options: body.options.map((option) => {
+      const { id, label, description } = option
+      const own = ORCA_WORDED_AGENTS.has(agent) ? approvalJournalOwnOption(option) : undefined
+      return { id, label, ...(description ? { description } : {}), ...(own ? { own } : {}) }
+    })
   }
 }
 
@@ -208,7 +229,7 @@ export async function answerChatPrompt(
     return refused(mutation ? refusalOf(answer.signal) : 'agent_not_reachable')
   }
   try {
-    const result = await chat.respondToPrompt(callerFor(link), {
+    const result = await chat.mutations.respondToPrompt(callerFor(link), {
       ...fields,
       kind,
       envelope: mutation

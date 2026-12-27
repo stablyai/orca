@@ -8,17 +8,20 @@ import { structuredAgentSessionChildOwesWakeUp } from '../recovery/structured-ag
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 
 type ProviderSwitchStoreContext = {
-  deps: Pick<StructuredAgentSessionMutationContext['deps'], 'store'>
+  deps: Pick<StructuredAgentSessionMutationContext['deps'], 'store' | 'agents'>
 }
 type ProviderSwitchChildWorkContext = Pick<StructuredAgentSessionMutationContext, 'readChildWork'> &
   ProviderSwitchStoreContext
 
-/** An exited agent cannot run the wake-up turn its settled child work waits for. */
+/** An exited agent, or one that never wakes itself, cannot run the turn its settled child work waits for. */
 export function wakeUpChildWork(
   context: ProviderSwitchChildWorkContext,
   sessionId: string,
   session: StructuredAgentSessionHostSession
 ): AgentChildWorkView[] | undefined {
+  if (context.deps.agents.definition(session.params.provider)?.wakesOnBackgroundExit === 'none') {
+    return undefined
+  }
   const record = session.child === null ? context.deps.store.getRecord(sessionId) : null
   return record && agentSessionLeaseOwnerVerdict(record.lease) === 'exited'
     ? undefined

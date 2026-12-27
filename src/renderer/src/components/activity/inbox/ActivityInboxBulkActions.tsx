@@ -1,5 +1,5 @@
 import React from 'react'
-import { Check, X } from 'lucide-react'
+import { Check, ListX } from 'lucide-react'
 import { MarkUnreadIcon } from '@/components/icons/MarkUnreadIcon'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -23,8 +23,14 @@ export function ActivityInboxBulkActions({
   const t = useTranslate()
   return (
     <>
+      {/* Below 252px the longest translation would cut its trailing number, so only the number shows. */}
       <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
-        {t('activityInbox.pickedCount', '{{count}} selected', { count: pickedCount })}
+        <span className="@max-[252px]:sr-only">
+          {t('activityInbox.pickedCount', '{{count}} selected', { count: pickedCount })}
+        </span>
+        <span className="hidden tabular-nums @max-[252px]:inline" aria-hidden="true">
+          {pickedCount}
+        </span>
       </span>
       <BulkIconButton
         label={t('activityInbox.markRead', 'Mark as read')}
@@ -40,16 +46,13 @@ export function ActivityInboxBulkActions({
       >
         <MarkUnreadIcon className="size-3" />
       </BulkIconButton>
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
+      <BulkIconButton
+        label={t('activityInbox.clear', 'Clear')}
         disabled={!pickedHasClearable}
         onClick={() => onBulk('clear')}
       >
-        <X className="size-3" />
-        <span className="@max-[232px]:sr-only">{t('activityInbox.clear', 'Clear')}</span>
-      </Button>
+        <ListX className="size-3" />
+      </BulkIconButton>
     </>
   )
 }
@@ -69,7 +72,7 @@ function BulkIconButton({
     <Tooltip>
       <TooltipTrigger asChild>
         {/* Why a span: a disabled button fires no pointer events, so its tooltip would never show. */}
-        <span className="inline-flex">
+        <span className="inline-flex shrink-0">
           <Button
             type="button"
             variant="outline"

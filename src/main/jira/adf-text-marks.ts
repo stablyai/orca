@@ -264,5 +264,7 @@ export function renderAdfInline(
   inTable = false,
   heading = false
 ): string {
-  return renderInlineMarkdown(adfInlineNodes(value, renderMedia, inTable), inTable, heading)
+  // A Markdown heading ends at its first newline, so its line breaks are `<br>`, as in tables.
+  const nodes = adfInlineNodes(value, renderMedia, inTable || heading)
+  return renderInlineMarkdown(nodes, inTable, heading)
 }

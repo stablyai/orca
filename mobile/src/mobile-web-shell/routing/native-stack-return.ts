@@ -3,7 +3,11 @@ import {
   parseMobileSessionAccessTarget,
   parseMobileSessionItemTarget
 } from '../../session/mobile-session-item-target'
-import { nextPaneIntent, SESSION_PANE_INTENT_PARAM } from '../../session/session-pane-intent'
+import {
+  nextPaneIntent,
+  replaceBotRequest,
+  SESSION_PANE_INTENT_PARAM
+} from '../../session/session-pane-intent'
 import { decodeURIComponentOrOriginal } from '../../../../src/shared/text/lenient-uri-decoding'
 
 export type NativeStackState = Readonly<{
@@ -152,7 +156,14 @@ export function nativeStackReturn(
 export type NativeSessionReturn = NativeStackReturn &
   Readonly<{
     routeKey: string
-    params: { paneKey: string; botItem: string | undefined; paneIntent: string }
+    params: {
+      paneKey: string
+      botItem: string | undefined
+      paneIntent: string
+      expectedBotRuntimeId?: string
+      expectedBotSourceId?: string
+      openIntent?: string
+    }
   }>
 
 const SESSION_HREF = /^\/h\/[^/?#]+\/session\/[^/?#]+(?:[?#]|$)/
@@ -162,20 +173,26 @@ export function nativeSessionReturn(
   state: NativeStackState,
   href: string
 ): NativeSessionReturn | null {
-  const paneKey = hrefQuery(href).get('paneKey')
+  const target = hrefParts(href)
+  const { query } = target
+  const paneKey = query.get('paneKey')
   if (!paneKey || !SESSION_HREF.test(href)) {
     return null
   }
   // A newer request without a valid item clears any earlier one the entry still holds.
-  const botItem = hrefQuery(href).get('botItem') ?? undefined
+  const botItem = query.get('botItem') ?? undefined
   // A page's own pane href is a new request even when it names no intent.
-  const paneIntent = hrefQuery(href).get(SESSION_PANE_INTENT_PARAM) ?? nextPaneIntent()
-  const wanted = sessionKey(hrefParts(href))
-  const match = matchWithin(
-    state,
-    [],
-    (candidate) => candidate !== null && sessionKey(candidate) === wanted
-  )
+  const paneIntent = query.get(SESSION_PANE_INTENT_PARAM) || nextPaneIntent()
+  const expectedBotRuntimeId = query.get('expectedBotRuntimeId') ?? ''
+  const wanted = sessionKey(target)
+  let previous: string | null = null
+  const match = matchWithin(state, [], (candidate) => {
+    if (!candidate || sessionKey(candidate) !== wanted) {
+      return false
+    }
+    previous = candidate.query.get('expectedBotRuntimeId')
+    return true
+  })
   if (!match?.target || !match.source || !match.routeKey) {
     return null
   }
@@ -185,6 +202,16 @@ export function nativeSessionReturn(
     count: match.count,
     routeKey: match.routeKey,
     params: {
+      ...replaceBotRequest(
+        previous,
+        expectedBotRuntimeId
+          ? {
+              expectedBotRuntimeId,
+              expectedBotSourceId: query.get('expectedBotSourceId') ?? '',
+              openIntent: query.get('openIntent') || paneIntent
+            }
+          : {}
+      ),
       paneKey,
       botItem:
         parseMobileSessionItemTarget(botItem) || parseMobileSessionAccessTarget(botItem)

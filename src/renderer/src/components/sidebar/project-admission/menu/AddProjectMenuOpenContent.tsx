@@ -10,6 +10,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { syncSshConfigTargetsPassively } from '@/runtime/hosts/ssh/ssh-config-passive-sync'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { AddRemoteHostMode } from '../../host-admission/ssh/AddRemoteHostDialog'
 import type {
   AddProjectMenuAction,
@@ -99,7 +100,7 @@ export function AddProjectMenuOpenContent({
       onBeforeLaunchAction?.()
       // Why: the menu is already closed, so a native picker failure needs a visible error.
       launchAddProjectMenuAction({ action, hostId: targetHostId, onOpenEntryRequest }).catch(
-        (err: unknown) => toast.error(err instanceof Error ? err.message : String(err))
+        (err: unknown) => toast.error(errorMessage(err))
       )
     },
     [hostSelection.selectedHostId, onBeforeLaunchAction, onCloseMenu, onOpenEntryRequest]

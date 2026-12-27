@@ -41,7 +41,9 @@ export function pairedServerRowsSnapshot(
         hostId,
         freshness: entry.inContact && entry.confirmed ? 'live' : 'unverifiable',
         host: shown.get(entry.environmentId) ?? null,
-        rows: (entry.rows ?? []).flatMap((row) => normalizePairedServerRow(hostId, row) ?? [])
+        rows: (entry.rows ?? entry.priorRows ?? []).flatMap(
+          (row) => normalizePairedServerRow(hostId, row) ?? []
+        )
       }
     })
   }

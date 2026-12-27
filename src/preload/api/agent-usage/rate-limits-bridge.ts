@@ -1,4 +1,4 @@
-import type { GeminiAppUsage } from '../../../shared/agent-usage/gemini-app-usage'
+import type { GeminiAppUsage } from '#shared/agent-usage/gemini-app-usage'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
@@ -6,6 +6,7 @@ import type {
   AntigravityTargetUsageRead,
   ClaudeRateLimitResetResult,
   CodexRateLimitResetResult,
+  HeldTargetUsageLogins,
   RateLimitRuntimeTarget,
   RateLimitState,
   RuntimeTargetUsageProvider,
@@ -64,9 +65,16 @@ export const rateLimitsApi = {
   readUsageForRuntimeTarget: (
     target: RateLimitRuntimeTarget,
     providers: TargetUsageReadProvider[],
-    explicit?: boolean
+    explicit?: boolean,
+    heldLogins?: HeldTargetUsageLogins
   ): Promise<RuntimeTargetUsageRead | null> =>
-    ipcRenderer.invoke('rateLimits:readUsageForRuntimeTarget', target, providers, explicit),
+    ipcRenderer.invoke(
+      'rateLimits:readUsageForRuntimeTarget',
+      target,
+      providers,
+      explicit,
+      heldLogins
+    ),
   readAntigravityUsageForTarget: (
     target: RateLimitRuntimeTarget,
     explicit?: boolean

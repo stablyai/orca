@@ -32,7 +32,6 @@ type BrowserClientPageCreationDependencies = BrowserClientPageAuthorityIdentity 
   routeWebContents: BrowserClientPageLifecycleRegistry
   guestBinding: BrowserClientPageGuestBinding
   retainFailedCleanup?: (cleanup: () => Promise<void>) => void
-  initialMetadataRevision?: number
   /** Leaves the guest without a first load, the only state Chromium restores a history into. */
   restoresHistory?: boolean
 }
@@ -100,7 +99,6 @@ export async function createReservedBrowserClientPage(
     const page = browserClientPageIdentity(event, routeSession.partition)
     mountAttempted = true
     const mounted = await renderer.mountPage(page, signal, {
-      metadataRevision: dependencies.initialMetadataRevision,
       restoresHistory: dependencies.restoresHistory
     })
     registration = {
@@ -146,10 +144,7 @@ export async function createReservedBrowserClientPage(
       route,
       routeSession,
       retiring: null,
-      reconciling: false,
-      ...(dependencies.initialMetadataRevision
-        ? { metadataRevision: dependencies.initialMetadataRevision }
-        : {})
+      reconciling: false
     }
     commit(retainedPage)
     return retainedPage

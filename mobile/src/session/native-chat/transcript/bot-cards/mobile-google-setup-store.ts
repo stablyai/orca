@@ -11,7 +11,7 @@ import {
   type GoogleSetupCard,
   type GoogleSetupRun
 } from '../../../../../../src/shared/google/google-setup-run'
-import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
+import { startHostBotRefresh } from '../../../../bots/core/host-bot-refresh'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { googleSetupAnswer, googleSetupRead } from './mobile-bot-card-operations'
 import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'

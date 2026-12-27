@@ -1,4 +1,4 @@
-import type { GeminiAppUsage } from '../../../../shared/agent-usage/gemini-app-usage'
+import type { GeminiAppUsage } from '#shared/agent-usage/gemini-app-usage'
 
 export type UsageCard = {
   language: string

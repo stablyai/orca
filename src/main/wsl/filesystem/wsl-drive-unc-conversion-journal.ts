@@ -1,5 +1,5 @@
 /**
- * The journal of a UNC Windows-drive project conversion (D1c): `wsl-drive-unc-conversions/<id>.json`
+ * The journal of a UNC Windows-drive project conversion: `wsl-drive-unc-conversions/<id>.json`
  * beside the profile. Written once the scope's panes are asleep, and read at the next startup,
  * before the profile loads, which runs the conversion. Its own directory, so an older build never
  * reads it as a move.

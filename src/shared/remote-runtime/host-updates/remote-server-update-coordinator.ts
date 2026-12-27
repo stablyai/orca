@@ -31,18 +31,14 @@ import {
   pollRemoteServerUpdater,
   RemoteServerUpdaterStatusError
 } from './remote-server-updater-polling'
+import { errorMessage } from '../../errors/error-message'
 
 export type {
   RemoteServerUpdateEntry,
   RemoteServerUpdatePhase,
-  RemoteServerUpdateRunOptions,
-  RemoteServerUpdateTiming,
   RemoteServerUpdateTransport
 } from './remote-server-update-entry'
-export {
-  DEFAULT_REMOTE_SERVER_UPDATE_TIMING,
-  isRemoteServerBatchUpdatable
-} from './remote-server-update-entry'
+export { isRemoteServerBatchUpdatable } from './remote-server-update-entry'
 export { checkingRemoteServerUpdateEntry }
 
 export async function inspectRemoteServerUpdate(
@@ -60,7 +56,7 @@ export async function inspectRemoteServerUpdate(
     return {
       ...base,
       phase: 'offline',
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   }
 

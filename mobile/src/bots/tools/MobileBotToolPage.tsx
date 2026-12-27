@@ -2,13 +2,13 @@
 // sign-in from the phone, Edit, and Remove (asked first: on a phone it is one stray tap away).
 import { useState, type ReactNode } from 'react'
 import { Text } from 'react-native'
-import { BOT_MCP_APPS } from '../../../../src/shared/bots/bot-mcp-apps'
+import { BOT_MCP_APPS } from '../../../../src/shared/bots/connectors/bot-mcp-apps'
 import {
   botToolProblemOwnWords,
   botToolProblemText,
   type BotToolProblem
 } from '../../../../src/shared/bot-tools'
-import { botToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
+import { botToolSignInFace } from '../../../../src/shared/bots/tools/bot-tool-sign-in-face'
 import { LIST_ROW_PADDING, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
@@ -19,7 +19,7 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botAgentLabel } from '../mobile-bot-sheet-copy'
+import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
 import { botToolRemove, type PhoneOwnTool } from './bot-tool-operations'
 import { MobileBotToolSignInPage } from './MobileBotToolSignInPage'
 import {
@@ -29,7 +29,8 @@ import {
   type ToolsBot
 } from './bot-tool-words'
 import { useBotToolPhoneSignIn } from './use-bot-tool-phone-sign-in'
-import { botMcpAppLine } from '../../../../src/shared/bots/bot-app-lines'
+import { botMcpAppLine } from '../../../../src/shared/bots/connectors/bot-app-lines'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 
 export function MobileBotToolPage(props: {
@@ -136,7 +137,7 @@ export function MobileBotToolPage(props: {
               })
               .catch((caught: unknown) => {
                 setBusy(false)
-                setError(caught instanceof Error ? caught.message : String(caught))
+                setError(errorMessage(caught))
               })
           }}
         />

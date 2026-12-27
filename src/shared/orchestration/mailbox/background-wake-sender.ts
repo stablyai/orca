@@ -1,4 +1,4 @@
-import { BOT_ITEM_MAIL_SENDER } from '../../bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../bots/items/bot-item-mail-sender'
 
 export const AUTOMATION_RUN_OWNER_NOTICE_SENDER = 'orca:automations'
 export const BOT_SIDE_CHAT_NOTICE_SENDER = 'orca:side-chat'

@@ -1,5 +1,5 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
-import { LocalConnectorAdmission, localConnectorContextItem } from '../local-connectors/admission'
+import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { localSenderRole } from '../local-connectors/sender-role'
 import type { Bot } from '../../shared/bot-types'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
@@ -22,6 +22,12 @@ import {
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { telegramTextWithLinks } from './telegram-linked-text'
 import { hasTelegramAttachments } from './telegram-media'
+import {
+  claimTelegramMessage,
+  claimTelegramUpdate,
+  releaseTelegramUpdate
+} from './telegram-message-claims'
+import type { TelegramUnaskedMessage } from './telegram-message-triggers'
 import { quotedTelegramContext } from './telegram-quoted-message'
 import type { TelegramRecentContext } from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
@@ -44,13 +50,13 @@ export class TelegramRouter {
       claimOwner?: (telegramBotId: string, from: TelegramUser, text: string) => Promise<boolean>
       onChatMigrated?: (oldId: string, newId: string) => void
       now?: () => number
+      onUnaskedMessage?: (heard: TelegramUnaskedMessage) => Promise<void>
+      /** Whether a chat on this host answers the conversation. */
+      hasChat?: (externalId: string) => boolean
     }
   ) {
     this.admission = new LocalConnectorAdmission('telegram', { now: deps.now })
   }
-
-  clearTeammateContext = (telegramBotId: string): void =>
-    this.admission.clearTeammateContext(telegramBotId)
 
   async routeUpdate(
     cred: TelegramBotCredential,
@@ -61,7 +67,7 @@ export class TelegramRouter {
     if (
       !bot ||
       (bot.paused && (!update.message || !cred.ownerUserId)) ||
-      !(await this.deps.stateStore.claimMessage(cred.telegramBotId, `u:${update.update_id}`, now))
+      !(await claimTelegramUpdate(this.deps.stateStore, cred.telegramBotId, update, now))
     ) {
       return IGNORE
     }
@@ -85,12 +91,8 @@ export class TelegramRouter {
       : this.routeMessage(botRef, bot, update.message, now)
   }
 
-  /** Undoes this update's claims after its handler failed, so the poller's retry is not ignored. */
-  release(telegramBotId: string, update: TelegramUpdate): Promise<void> {
-    const msg = update.message
-    const keys = [`u:${update.update_id}`, ...(msg ? [`m:${msg.chat.id}:${msg.message_id}`] : [])]
-    return this.deps.stateStore.releaseMessages(telegramBotId, keys)
-  }
+  release = (telegramBotId: string, update: TelegramUpdate): Promise<void> =>
+    releaseTelegramUpdate(this.deps.stateStore, telegramBotId, update)
 
   private async routeMessage(
     botRef: TelegramBotRef,
@@ -116,7 +118,7 @@ export class TelegramRouter {
     const author = { id: String(from.id), name: displayNameOf(from), fromBot: from.is_bot }
     if (
       this.admission.isIgnoredSender(author, botId) ||
-      !(await this.deps.stateStore.claimMessage(botId, `m:${msg.chat.id}:${msg.message_id}`, now))
+      !(await claimTelegramMessage(this.deps.stateStore, botId, msg, now))
     ) {
       return IGNORE
     }
@@ -199,14 +201,10 @@ export class TelegramRouter {
       msg.chat.is_forum && msg.is_topic_message === true && msg.message_thread_id !== 1
         ? msg.message_thread_id || undefined
         : undefined
-    const isTopic = topicId !== undefined
     const reply = getRealReply(msg)
-    const bound =
-      isTopic && topicId !== undefined
-        ? this.deps.stateStore.findThreadByTopic(botId, msg.chat.id, topicId)
-        : reply
-          ? this.deps.stateStore.findThreadByReply(botId, msg.chat.id, reply.message_id)
-          : null
+    const bound = this.openThreadOf(botId, msg.chat.id, topicId, reply?.message_id)
+    // A run answers in a reply chain, inside a topic too.
+    const isTopic = topicId !== undefined && bound?.kind !== 'chain'
     // A paused bot keeps nothing, so no paused message reaches a later request's context.
     if (!bot.paused) {
       this.deps.recentContext.pushMessage(botId, topicId, msg, author, bound?.rootMessageId)
@@ -230,8 +228,7 @@ export class TelegramRouter {
         text: text || null,
         hasContent: Boolean(rawText || hasMedia),
         mentioned: isBotAddressed(msg, botId, botRef.botUsername),
-        addressedToOther: isTopic && addressesOther(msg, botId, botRef.botUsername),
-        bufferTeammate: isTopic
+        addressedToOther: isTopic && addressesOther(msg, botId, botRef.botUsername)
       },
       now
     )
@@ -242,22 +239,22 @@ export class TelegramRouter {
       if (decision.kind === 'ignore' && decision.muted && bound?.kind === 'chain') {
         await this.deps.stateStore.addMessageToThread(botId, bound.conversationId, g.itemIds, now)
       }
+      if (decision.kind === 'ignore' && !decision.muted) {
+        await this.deps.onUnaskedMessage?.({ botRef, bot, message: msg, text, topicId })
+      }
       return IGNORE
     }
-    try {
-      await this.deps.stateStore.bindThread(botId, g.thread)
-    } catch (error) {
-      decision.restoreTeammateContext()
-      throw error
-    }
+    await this.deps.stateStore.bindThread(botId, g.thread)
     const quoted = quotedTelegramContext(
       botRef,
       bot,
       msg,
       decision.reopenedLeftThread ? null : bound
     )
+    // A quote never says how to download its files, so a message with files is handed over as well.
+    const whole = !msg.quote && reply && !hasTelegramAttachments(reply)
     const recent =
-      !bound || decision.reopenedLeftThread
+      !bound || isTopic || decision.reopenedLeftThread
         ? this.deps.recentContext.readContextItems(
             botId,
             msg.chat.id,
@@ -265,8 +262,10 @@ export class TelegramRouter {
             msg.message_id,
             bot,
             botRef.ownerUserId,
-            decision.reopenedLeftThread ? (bound?.lastHandledMessageId ?? 0) : undefined,
-            bound?.rootMessageId
+            bound || decision.reopenedLeftThread ? (bound?.lastHandledMessageId ?? 0) : undefined,
+            bound?.rootMessageId,
+            isTopic && !decision.reopenedLeftThread,
+            whole && quoted.length > 0 ? reply.message_id : undefined
           )
         : []
     return {
@@ -282,12 +281,20 @@ export class TelegramRouter {
       role: decision.role,
       isDm: false,
       isNewThread: !bound,
-      context: [
-        ...recent,
-        ...decision.teammateContext.map((line) => localConnectorContextItem(line, null)),
-        ...quoted
-      ]
+      context: [...recent, ...quoted]
     }
+  }
+
+  /** The thread a group message continues; a run that failed to start leaves its thread to people. */
+  private openThreadOf(botId: string, chatId: number, topicId?: number, replyId?: number) {
+    const { stateStore, hasChat } = this.deps
+    const chain =
+      replyId === undefined ? null : stateStore.findThreadByReply(botId, chatId, replyId)
+    return chain && !(chain.openedByRun && !hasChat?.(chain.conversationId))
+      ? chain
+      : topicId === undefined
+        ? null
+        : stateStore.findThreadByTopic(botId, chatId, topicId)
   }
 
   /** Until someone claims it, the bot answers no one; only its pair code in a DM is read. */

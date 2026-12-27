@@ -20,17 +20,17 @@ import { botGitHubCalls } from '@/lib/bot-connector-host-calls'
 import { cancelConnectorConnect } from '@/lib/connector-connect-state'
 import { useResumeAfterConnect } from '@/lib/use-resume-after-connect'
 import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
-import { BotHostSignInButton } from '../BotHostSignInButton'
+import { BotHostSignInButton } from '../hosts/BotHostSignInButton'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   type ConnectorGitHubInstallation,
   gitHubLinkedAccounts
 } from '../../../../../shared/connector-bot-github-contract'
-import { signedOutHere } from '../bot-host-copy'
+import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import {
   OrcaCloudSignInDialogBody,
   OrcaCloudSignInGate,

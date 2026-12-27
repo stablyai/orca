@@ -1,9 +1,12 @@
 // The Connect card a bot asks for with `orca bot connectors --offer`: connects in one click, and reads
 // Connected however the connector got added, with the action that adds access to it.
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useCardBot } from '@/lib/bot-catalog'
+import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { slackTeamState, useBotSlack } from '@/lib/bot-slack-state'
 import { connectorDescription } from '../bots/connectors/bot-connector-descriptions'
@@ -13,6 +16,7 @@ import {
   connectorAddAccessLabel,
   connectorAdded
 } from '../bots/connectors/bot-connectors'
+import { ConnectorPageBrowserPicker } from '../bots/connectors/ConnectorPageBrowserPicker'
 import { useConnectorSetup } from '../bots/connectors/ConnectorSetupDialogs'
 import { botLinearWorkspaces, botSlackApps, type Bot } from '../../../../shared/bot-types'
 import {
@@ -21,7 +25,7 @@ import {
   type ConnectorOffer,
   type ConnectorOfferSource,
   type LinkedOfferSource
-} from '../../../../shared/bots/bot-connector-offer'
+} from '../../../../shared/bots/connectors/bot-connector-offer'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
   NativeChatCardActions,
@@ -37,7 +41,7 @@ import {
   BotConnectorsHostNotice,
   useServerNoticeState
 } from '../bots/connectors/BotConnectorsHostNotice'
-import { useBotHostLabel } from '../bots/use-bot-host-label'
+import { useBotHostLabel } from '../bots/hosts/use-bot-host-label'
 import { GhSignedOutLine, useGhSignedOutHost } from '../bots/github/GhSignedOutLine'
 
 type OfferProps = {
@@ -133,7 +137,47 @@ function OfferCard({
     : t('components.native-chat.connectorOffer.connectService', 'Connect {{service}}', {
         service: label
       })
-  const footer = connected ? (
+  const title = workspace ? `${label} · ${workspace}` : label
+  // Its sign-in starts right from the card, so the card asks which browser opens it.
+  const onGitHub = offer.source === 'github' && bot.github !== null
+  const addButton = !onGitHub ? null : (
+    <div
+      className={cn(
+        'flex self-stretch py-0! [&_button]:h-auto [&_button]:min-h-8 @max-[280px]/card:[&_.lucide-external-link]:hidden',
+        connected ? 'min-w-0' : 'min-w-max'
+      )}
+    >
+      <ConnectorPageBrowserPicker
+        bot={bot}
+        service={label}
+        label={
+          connected ? (
+            <>
+              <span className="@max-[340px]/card:hidden">{connectorAddAccessLabel('github')}</span>
+              <span className="hidden @max-[340px]/card:inline">
+                {t('components.native-chat.connectorOffer.addOrg', 'Add org')}
+              </span>
+            </>
+          ) : (
+            actionLabel
+          )
+        }
+        size="sm"
+        variant={connected ? 'outline' : 'default'}
+        choices={connectorBrowserChoices('loopback', { hostId: bot.hostId, pairedFallback: true })}
+        onChoose={(destination) =>
+          setup.start('github', { workspace: connected ? undefined : workspace, destination })
+        }
+      />
+    </div>
+  )
+  const footer = addButton ? (
+    connected ? (
+      <NativeChatCardActions>{addButton}</NativeChatCardActions>
+    ) : (
+      <NativeChatOfferActions offer={answering}>{addButton}</NativeChatOfferActions>
+    )
+  ) : connected ? (
     // Connected still adds access: GitHub repositories or organizations, or another workspace.
     offer.source === 'google' ? undefined : (
       <NativeChatCardActions>
@@ -156,7 +200,32 @@ function OfferCard({
           <BotAppBrandLogo app={connector ?? { id: offer.source }} />
         </span>
       }
-      heading={t('components.native-chat.connectorOffer.heading', 'Connect a service')}
+      label={title}
+      heading={
+        onGitHub ? (
+          <span className="text-sm font-semibold text-foreground">
+            {footnote && !connected ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span
+                    tabIndex={0}
+                    className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {title}
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>
+                  {footnote}
+                </TooltipContent>
+              </Tooltip>
+            ) : (
+              title
+            )}
+          </span>
+        ) : (
+          t('components.native-chat.connectorOffer.heading', 'Connect a service')
+        )
+      }
       status={
         paused ? (
           <NativeChatCardStatus tone="warning">
@@ -168,7 +237,7 @@ function OfferCard({
           </NativeChatCardStatus>
         ) : null
       }
-      title={workspace ? `${label} · ${workspace}` : label}
+      title={onGitHub ? undefined : title}
       footer={footer}
     >
       {paused ? (
@@ -177,15 +246,19 @@ function OfferCard({
         (note ??
         (names.length > 0 ? (
           <p className="text-xs text-muted-foreground">
-            {t('components.native-chat.connectorOffer.connectedIn', 'Connected in {{places}}', {
-              places: names.join(', ')
-            })}
+            {onGitHub
+              ? names.join(', ')
+              : t('components.native-chat.connectorOffer.connectedIn', 'Connected in {{places}}', {
+                  places: names.join(', ')
+                })}
           </p>
         ) : null))
       ) : (
         <>
           <p className="mt-0.5">{connectorDescription(offer.source)}</p>
-          {footnote ? <p className="mt-0.5 text-xs text-muted-foreground">{footnote}</p> : null}
+          {footnote && !onGitHub ? (
+            <p className="mt-0.5 text-xs text-muted-foreground">{footnote}</p>
+          ) : null}
         </>
       )}
       {setup.dialogs}

@@ -25,11 +25,15 @@ const keys = new Set<string>([
   'CLAUDE_CODE_SESSION_ACCESS_TOKEN',
   'CLAUDE_CODE_CLIENT_KEY'
 ])
-const nameOf = (name: string) => (process.platform === 'win32' ? name.toUpperCase() : name)
+const nameOf = (name: string, platform = process.platform) =>
+  platform === 'win32' ? name.toUpperCase() : name
 
-function hasClaudeCredential(env: Record<string, unknown>): boolean {
+export function hasClaudeCredential(
+  env: Record<string, unknown>,
+  platform = process.platform
+): boolean {
   return Object.entries(env).some(([name, value]) => {
-    const key = nameOf(name)
+    const key = nameOf(name, platform)
     if (!present(value)) {
       return false
     }
@@ -44,7 +48,7 @@ function hasClaudeCredential(env: Record<string, unknown>): boolean {
     return (
       keys.has(key) ||
       (key.startsWith('CLAUDE_CODE_USE_') &&
-        Object.values(claudeLaunchExternalAuth({ [key]: String(value) })).some(Boolean))
+        Object.values(claudeLaunchExternalAuth({ [key]: String(value) }, platform)).some(Boolean))
     )
   })
 }

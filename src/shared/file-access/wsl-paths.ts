@@ -168,10 +168,10 @@ export function isDrvfsLinuxPath(linuxPath: string): boolean {
   return DRVFS_LINUX_PATH.test(linuxPath)
 }
 
-// Rule D7: a repo on a Windows drive reached through the distro stays a Windows project.
+// A repo on a Windows drive reached through the distro stays a Windows project.
 const WINDOWS_DRIVE_MOUNT = /^\/mnt\/[a-z](\/|$)/i
 
-/** A `\\wsl.localhost` path's distro; `drive` when it is a Windows drive seen through it (D7). */
+/** A `\\wsl.localhost` path's distro; `drive` when it is a Windows drive seen through it. */
 export type WslUncPathSubject = { distro: string; drive: boolean }
 
 export function wslUncPathSubject(path: string): WslUncPathSubject | null {

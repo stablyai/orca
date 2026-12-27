@@ -1,0 +1,104 @@
+diff --git a/dev/lib/initialize/text.js b/dev/lib/initialize/text.js
+index 7192e70a0972e808d779999e57153bf3ed7bfc3a..c8437c79481e691ae964628ee0c73862cb7657db 100644
+--- a/dev/lib/initialize/text.js
++++ b/dev/lib/initialize/text.js
+@@ -113,29 +113,30 @@ function createResolver(extraResolver) {
+ 
+   /** @type {Resolver} */
+   function resolveAllText(events, context) {
+-    let index = -1
+-    /** @type {number | undefined} */
+-    let enter
++    let index = 0
++    let size = 0
+ 
+     // A rather boring computation (to merge adjacent `data` events) which
+     // improves mm performance by 29%.
+-    while (++index <= events.length) {
+-      if (enter === undefined) {
+-        if (events[index] && events[index][1].type === types.data) {
+-          enter = index
+-          index++
+-        }
+-      } else if (!events[index] || events[index][1].type !== types.data) {
+-        // Don’t do anything if there is one data token.
+-        if (index !== enter + 2) {
+-          events[enter][1].end = events[index - 1][1].end
+-          events.splice(enter + 2, index - enter - 2)
+-          index = enter + 2
+-        }
++    // Compacts in place: a splice per merge is quadratic in long paragraphs.
++    while (index < events.length) {
++      const enter = index
++      if (events[index++][1].type !== types.data) {
++        events[size++] = events[enter]
++        continue
++      }
++      while (index < events.length && events[index][1].type === types.data) {
++        index++
++      }
+ 
+-        enter = undefined
++      // Don’t do anything if there is one data token.
++      if (index !== enter + 2) {
++        events[enter][1].end = events[index - 1][1].end
+       }
++      events[size++] = events[enter]
++      events[size++] = events[enter + 1]
+     }
++    events.length = size
+ 
+     return extraResolver ? extraResolver(events, context) : events
+   }
+diff --git a/lib/initialize/text.js b/lib/initialize/text.js
+index b9383cb721b95c68bd0e684da6cbf441ed82b8eb..e3410fc7933e8dedeaef4c21de632a877bc15ac7 100644
+--- a/lib/initialize/text.js
++++ b/lib/initialize/text.js
+@@ -104,28 +104,30 @@ function createResolver(extraResolver) {
+ 
+   /** @type {Resolver} */
+   function resolveAllText(events, context) {
+-    let index = -1;
+-    /** @type {number | undefined} */
+-    let enter;
++    let index = 0;
++    let size = 0;
+ 
+     // A rather boring computation (to merge adjacent `data` events) which
+     // improves mm performance by 29%.
+-    while (++index <= events.length) {
+-      if (enter === undefined) {
+-        if (events[index] && events[index][1].type === "data") {
+-          enter = index;
+-          index++;
+-        }
+-      } else if (!events[index] || events[index][1].type !== "data") {
+-        // Don’t do anything if there is one data token.
+-        if (index !== enter + 2) {
+-          events[enter][1].end = events[index - 1][1].end;
+-          events.splice(enter + 2, index - enter - 2);
+-          index = enter + 2;
+-        }
+-        enter = undefined;
++    // Compacts in place: a splice per merge is quadratic in long paragraphs.
++    while (index < events.length) {
++      const enter = index;
++      if (events[index++][1].type !== "data") {
++        events[size++] = events[enter];
++        continue;
++      }
++      while (index < events.length && events[index][1].type === "data") {
++        index++;
++      }
++
++      // Don’t do anything if there is one data token.
++      if (index !== enter + 2) {
++        events[enter][1].end = events[index - 1][1].end;
+       }
++      events[size++] = events[enter];
++      events[size++] = events[enter + 1];
+     }
++    events.length = size;
+     return extraResolver ? extraResolver(events, context) : events;
+   }
+ }

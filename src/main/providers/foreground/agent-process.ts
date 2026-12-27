@@ -30,8 +30,6 @@ import {
   type WindowsProcessIdentityRow
 } from '../../windows/windows-process-table'
 
-import './agent-process-batch'
-
 export type AgentForegroundProcessResolution = {
   available: boolean
   processName: string | null
