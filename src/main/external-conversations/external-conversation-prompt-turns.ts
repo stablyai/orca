@@ -1,10 +1,10 @@
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { PendingPrompt } from '#shared/agent-status/contracts/agent-pending-prompt'
 import type {
   ConnectorPrompt,
   ConnectorPromptAudience
-} from '../../shared/connectors/connector-cloud-contract'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+} from '#shared/connectors/connector-cloud-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { ConversationEvent } from './external-conversation-events'
 import type { LinkedConversation } from './external-conversation-links'
 import { conversationPane } from './external-conversation-types'

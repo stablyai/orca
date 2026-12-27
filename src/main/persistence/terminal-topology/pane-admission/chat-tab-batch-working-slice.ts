@@ -1,17 +1,17 @@
 // Working-copy helpers for applying multi-step chat-tab batches on per-step slices in O(K + N).
 
-import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
-import { workspaceKeys } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { workspaceMembership } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
+import { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
+import { workspaceKeys } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { workspaceMembership } from '#shared/workspace-layout/persistence/workspace-layout-load-slice'
 import {
   cachedSessionRefsForSession,
   memoizedWorkspaceRefs,
   tieWorkspacesWithRefs
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
-import type { WorkspaceLayoutLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { SessionRefsIndex } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-ties'
+import type { WorkspaceLayoutLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { SessionRefsIndex } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type {
   PartitionHeldLayout,
   WorkspaceHeldLayout
@@ -19,7 +19,7 @@ import type {
 import type { BatchedChatTabCommand } from './chat-tab-batch-admission'
 import { layoutCommandSliceIds } from './layout-command-slice'
 import { commandRefs, loadPaneCommandSliceWithRefs } from './pane-admission-slice-load'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type FastBatchState = {
   hostId: WorkspaceSessionPartitionId

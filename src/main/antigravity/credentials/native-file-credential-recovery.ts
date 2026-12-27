@@ -1,8 +1,8 @@
 import { chmod, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
-import { bestEffortFsyncDirectory } from '../../../shared/secure-storage/secure-file-async-write'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { bestEffortFsyncDirectory } from '#shared/secure-storage/secure-file-async-write'
 import type { AntigravityNativeCredential } from './native-credential-codec'
 import {
   archiveWithoutOverwrite,

@@ -1,4 +1,4 @@
-import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
 import type { CodexAuthIdentity } from './codex-auth-identity'
 
 type Login = Pick<

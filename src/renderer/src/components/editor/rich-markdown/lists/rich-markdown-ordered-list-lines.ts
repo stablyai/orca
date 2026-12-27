@@ -38,6 +38,21 @@ export function matchOrderedListItem(line: string): OrderedListItemLine | null {
   }
 }
 
+export function expandColumns(text: string, startColumn = 0): number {
+  let column = startColumn
+  for (const char of text) {
+    column = char === '\t' ? column + 4 - (column % 4) : column + 1
+  }
+  return column
+}
+
+// Marked's rule: tabs expand to 4-column stops; a gap wider than 4 means marker + 1.
+export function getItemContentIndent(marker: string, gap: string): number {
+  const markerEnd = expandColumns(marker)
+  const contentStart = expandColumns(gap, markerEnd)
+  return contentStart - markerEnd > 4 ? markerEnd + 1 : contentStart
+}
+
 export function interruptsLazyContinuation(line: string): boolean {
   return paragraphInterrupters.some((pattern) => pattern.test(line))
 }

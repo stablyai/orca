@@ -29,7 +29,8 @@ export const telegramPeopleFound = ({ people }: ConnectorTelegramPeopleResult): 
   members: people.map((person) => ({
     id: person.userId,
     name: person.name,
-    ...(person.username ? { handle: `@${person.username.replace(/^@+/, '')}` } : {})
+    ...(person.username ? { handle: `@${person.username.replace(/^@+/, '')}` } : {}),
+    ...(person.app ? { app: true as const } : {})
   })),
   complete: true
 })

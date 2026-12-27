@@ -98,6 +98,7 @@ export class LarkHostService {
       asAsker: (event) => this.bridge.asAsker(event),
       isMessageGone: (event) =>
         isLateLarkMessageGone(this.clients.get(event.appId), event, (deps.now ?? Date.now)()),
+      answeredByTyping: (routed) => this.bridge.answeredByTyping(routed),
       onAuthorizedMessage: (routed) => {
         this.recheck(routed.app)
         return this.bridge.dispatchInbound(routed)
@@ -230,7 +231,11 @@ export class LarkHostService {
     const { appId, appSecret, region } = credential
     const baseUrl = this.deps.domainOverride
     const login = { appId, appSecret, region }
-    const client = new LarkRestClient({ ...login, ...(baseUrl ? { baseUrl } : {}) })
+    const client = new LarkRestClient({
+      ...login,
+      ...(baseUrl ? { baseUrl } : {}),
+      onQuotaChange: this.deps.onStateChanged
+    })
     this.clearRetryTimer(appId)
     this.appsCache.set(appId, credential)
     this.replies.bind(appId, credential.installationId)

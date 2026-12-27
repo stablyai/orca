@@ -285,7 +285,7 @@ export function createWorkerTerminalBinder(args: {
       return
     }
     if (args.reusedProcess) {
-      args.runtime.assertTerminalPromptBinding(terminalHandle, args.reusedProcess)
+      args.runtime.parts.input.assertTerminalPromptBinding(terminalHandle, args.reusedProcess)
     }
     if (args.retained) {
       args.retained.assertStarting(dispatchId)

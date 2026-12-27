@@ -88,7 +88,7 @@ export async function linearAddIssueComment(
 ): Promise<LinearCommentResult> {
   const target = getLinearRuntimeTarget(settings)
   return target.kind === 'environment'
-    ? callRuntimeRpc(
+    ? callRememberedRuntimeWrite<LinearCommentResult>(
         target,
         'linear.addIssueComment',
         { issueId, body, workspaceId: workspaceId ?? undefined },
