@@ -2,18 +2,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/dispatch-row-writer'
-import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { codexProviderHandle } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { codexProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type {
   AgentJournalPlainStatusItem,
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { compactDispatchPromptForStatus } from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { compactDispatchPromptForStatus } from '#shared/orchestration/workers/orca-dispatch-status-prompt'
 import { chooseSessionDispatchPreamble, type HeldPreambleHost } from './held-dispatch-preamble'
 import {
   buildDispatchPreamble,

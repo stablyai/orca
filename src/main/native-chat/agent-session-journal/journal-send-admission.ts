@@ -1,10 +1,10 @@
 import type { AgentSessionSendResult } from '../../../shared/agent-session/agent-session-wire'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import {
   refuse,
   type AgentSessionWireRefusal
-} from '../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type { JournalSubmissionInput } from './journal-store-contracts'
 import { sameJournalCursor } from './replay/journal-cursor'
 

@@ -3,7 +3,7 @@
  *  anything it cannot read, sends the full preamble again. */
 
 import { createHash } from 'node:crypto'
-import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { JournalSqlReads } from '../../../../native-chat/agent-session-journal/journal-sql-reads-types'
 import { sameJournalCursor } from '../../../../native-chat/agent-session-journal/replay/journal-cursor'
