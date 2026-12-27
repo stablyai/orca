@@ -9994,7 +9994,9 @@
                 "label": "Run Vibe to refresh",
                 "message": "Run vibe in a terminal on the computer running Orca and wait for it to start, then retry usage."
               }
-            }
+            },
+            "codebuddySigninExpiredLabel": "Sign-in expired",
+            "codebuddyRefreshLabel": "Run CodeBuddy to refresh"
           },
           "StatusBar": {
             "c676918adc": "System default"
