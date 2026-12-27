@@ -181,10 +181,10 @@ $privateFirewallEnabled = $true
 $matchingRuleScopes = @()
 $blockingRuleDetected = $false
 try {
-  $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-  $policyStore = if ($isAdmin) { 'ActiveStore' } else { 'RSOP' }
   $privateProfile = Get-NetFirewallProfile -PolicyStore ActiveStore -Name Private -ErrorAction Stop
   $privateFirewallEnabled = [bool]$privateProfile.Enabled
+  $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+  $policyStore = if ($isAdmin) { 'ActiveStore' } else { 'RSOP' }
   $applicationFilters = @()
   try {
     $applicationFilters = @(Get-NetFirewallApplicationFilter -PolicyStore $policyStore -Program $targetProgram -ErrorAction Stop)
