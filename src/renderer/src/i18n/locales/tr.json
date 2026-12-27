@@ -16463,7 +16463,8 @@
           "installs": "Yüklemeler",
           "hashCopied": "İçerik özeti kopyalandı",
           "hashCopyFailed": "Özet kopyalanamadı.",
-          "readme": "README dosyasını {{value0}} üzerinde okuyun"
+          "readme": "README dosyasını {{value0}} üzerinde okuyun",
+          "webPage": "orca.dev'de görüntüle"
         },
         "PluginDetailPage": {
           "back": "Eklentiler",

@@ -15556,7 +15556,8 @@
           "hashCopied": "コンテンツハッシュをコピーしました",
           "hashCopyFailed": "ハッシュをコピーできませんでした。",
           "readme": "{{value0}} で README を読む",
-          "installs": "インストール数"
+          "installs": "インストール数",
+          "webPage": "orca.dev で見る"
         },
         "PluginListEmptyStates": {
           "noFilterMatches": "これらのフィルターに一致するプラグインはありません",

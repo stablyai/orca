@@ -16429,7 +16429,8 @@
           "hashCopied": "Empreinte du contenu copiée",
           "hashCopyFailed": "Impossible de copier l’empreinte.",
           "readme": "Lire le README sur {{value0}}",
-          "installs": "Installations"
+          "installs": "Installations",
+          "webPage": "Voir sur orca.dev"
         },
         "PluginListEmptyStates": {
           "noFilterMatches": "Aucun plugin ne correspond à ces filtres",

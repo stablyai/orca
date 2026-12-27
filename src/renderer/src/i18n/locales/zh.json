@@ -15564,7 +15564,8 @@
           "hashCopied": "已复制内容哈希",
           "hashCopyFailed": "无法复制哈希",
           "readme": "在 {{value0}} 上阅读 README",
-          "installs": "安装次数"
+          "installs": "安装次数",
+          "webPage": "在 orca.dev 上查看"
         },
         "PluginListEmptyStates": {
           "noFilterMatches": "没有与这些筛选条件匹配的插件",

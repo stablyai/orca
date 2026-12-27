@@ -16541,7 +16541,8 @@
           "installs": "Installationen",
           "hashCopied": "Inhalts-Hash kopiert",
           "hashCopyFailed": "Der Hash konnte nicht kopiert werden.",
-          "readme": "README auf {{value0}} lesen"
+          "readme": "README auf {{value0}} lesen",
+          "webPage": "Auf orca.dev ansehen"
         },
         "PluginDetailPage": {
           "back": "Plugins",
