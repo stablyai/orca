@@ -263,7 +263,8 @@ export class ConnectorWakeChannel {
             }
           }
         },
-        this.deps.socketFactory
+        this.deps.socketFactory,
+        this.deps.random
       )
       return socket
     } catch (error) {
@@ -316,8 +317,8 @@ export class ConnectorWakeChannel {
     if (!end.opened) {
       this.failures++
     }
-    // Only a socket that lasted resets the backoff, so one that drops at once can't loop tightly.
-    if (end.opened && now - this.openedAt >= CONNECTOR_WAKE_KEEPALIVE_INTERVAL_MS) {
+    // Only a socket that outlived its first keepalive resets the backoff, so a bad link can't loop tightly.
+    if (end.opened && now - this.openedAt >= 2 * CONNECTOR_WAKE_KEEPALIVE_INTERVAL_MS) {
       this.attempt = 0
     }
     const cap = Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** this.attempt++)

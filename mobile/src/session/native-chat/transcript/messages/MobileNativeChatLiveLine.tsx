@@ -12,7 +12,7 @@ import {
 } from 'lucide-react-native'
 import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import { formatMobileNativeChatActiveTurnLabel } from './native-chat-turn-status-copy'
-import { MobileNativeChatDivider } from '../MobileNativeChatDivider'
+import { MobileNativeChatCompactionMarker } from '../MobileNativeChatDivider'
 import { describeNativeChatActiveTurnLabel } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
@@ -96,7 +96,7 @@ export function MobileNativeChatLiveLine({
   if (resolved.source === 'compacting') {
     return (
       <View style={[styles.body, apart]}>
-        <MobileNativeChatDivider label={label} fontScale={fontScale} state="running" />
+        <MobileNativeChatCompactionMarker label={label} fontScale={fontScale} state="running" />
       </View>
     )
   }

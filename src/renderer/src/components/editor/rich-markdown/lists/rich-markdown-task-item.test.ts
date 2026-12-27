@@ -40,12 +40,12 @@ it('makes a task of the bullet a checkbox is typed in, keeping its children and 
   }
 })
 
-it('keeps the typed text in a bullet nested under one that starts with a heading', () => {
+it('makes a task of a bullet nested under one that starts with a heading, keeping the heading', () => {
   const editor = createEditor('- # Release\n  - Tag')
   try {
     editor.commands.setTextSelection(editor.state.doc.content.size - 'Tag'.length - 5)
     type(editor, '[ ] ')
-    expect(editor.getMarkdown().trimEnd()).toBe('- # Release\n  - \\[ \\] Tag')
+    expect(editor.getMarkdown().trimEnd()).toBe('- \n  # Release\n  - [ ] Tag')
   } finally {
     editor.destroy()
   }
