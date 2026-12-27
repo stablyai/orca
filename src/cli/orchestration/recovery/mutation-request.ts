@@ -51,7 +51,8 @@ export async function callOrchestrationMutation<TResult>(
         lost ||
         (error instanceof RuntimeClientError &&
           (error.code === 'runtime_unavailable' ||
-            (error.code === 'remote_runtime_unavailable' && isRequestUnsent(error))))
+            (isRequestUnsent(error) &&
+              (error.code === 'remote_runtime_unavailable' || error.code === 'runtime_timeout'))))
       const sent = !replayOnly && carriesRequestId(error) && !isRequestUnsent(error)
       replyLost ||= lost
       if (sent) {

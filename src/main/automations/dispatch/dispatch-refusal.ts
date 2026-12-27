@@ -1,5 +1,9 @@
 // Skip coalescing requires a fixed, byte-identical sentence for each refusal reason.
 import { wslSetVersion2Command } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
@@ -60,6 +64,9 @@ export async function describeStoppedWslDistroRefusal(
   store: Store,
   target: Extract<AutomationRunTargetResult, { ok: true }>
 ): Promise<AutomationRunFailure | null> {
+  if (!runsOnThisComputer(target)) {
+    return null
+  }
   let wslDistro: string | undefined
   try {
     // A bot target has no project runtime; its folder path alone names a UNC distro.
@@ -76,18 +83,30 @@ export async function describeStoppedWslDistroRefusal(
 }
 
 /** No start lifts an offline bridge project, so the copy names Move or Remove. */
-function wslBridgeOfflineFailure(at: { distro: string; drive?: boolean }): AutomationRunFailure {
-  const { distro, drive } = at
-  return drive
-    ? automationRunFailure('wslBridgeOfflineDrive', { distro })
+function wslBridgeOfflineFailure(at: {
+  distro: string
+  drive?: boolean
+  driveProject?: boolean
+}): AutomationRunFailure {
+  const { distro, drive, driveProject } = at
+  if (drive) {
+    return automationRunFailure('wslBridgeOfflineDrive', { distro })
+  }
+  return driveProject
+    ? automationRunFailure('wslBridgeOfflineDriveWorkspace', { distro })
     : automationRunFailure('wslBridgeOffline', { distro, command: wslSetVersion2Command(distro) })
+}
+
+/** A Windows SSH host can have the same share path as a project of this computer. */
+function runsOnThisComputer(target: Extract<AutomationRunTargetResult, { ok: true }>): boolean {
+  return !('repo' in target) || getRepoExecutionHostId(target.repo) === LOCAL_EXECUTION_HOST_ID
 }
 
 /** Run now may start a stopped distro, but nothing opens an offline bridge project. */
 export function describeOfflineWslRefusal(
   target: Extract<AutomationRunTargetResult, { ok: true }>
 ): AutomationRunFailure | null {
-  const offline = wslBridgeOfflineSubjectOfPath(target.cwd)
+  const offline = runsOnThisComputer(target) ? wslBridgeOfflineSubjectOfPath(target.cwd) : null
   return offline ? wslBridgeOfflineFailure(offline) : null
 }
 

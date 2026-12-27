@@ -38,6 +38,19 @@ function saturatedSim(): TailSim {
 }
 
 describe('terminal tail sentinel index carried window', () => {
+  it.each(['', `draft\n${ESC}[A${ESC}[2K`])(
+    'keeps separators inside a prompt split across PTY reads after %j',
+    (prefix) => {
+      const sim = newSim()
+      feed(sim, `${prefix}Build\t`)
+      feed(sim, 'paused. Press ')
+      feed(sim, 'Enter to continue   \n')
+
+      expect(sim.lines.toArray()).toEqual(['Build\tpaused. Press Enter to continue'])
+      expect(getTerminalTailSentinelMatches(sim.lines)).toEqual([0])
+    }
+  )
+
   it('finds a match a redraw writes into rows the carried prefix does not cover', () => {
     const sim = saturatedSim()
     expect(tailMayContainBlockedSignal(sim.lines)).toBe(false)

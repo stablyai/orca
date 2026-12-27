@@ -94,6 +94,12 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     installCommand: 'curl -fsSL https://mimo.xiaomi.com/install | bash',
     windowsInstallScript: 'https://mimo.xiaomi.com/install.ps1'
   },
+  {
+    agent: 'minimax-code',
+    loginCommand: ['mcode', 'login'],
+    installCommand:
+      'npm install -g @minimax-ai/code --allow-scripts=@minimax-ai/code,better-sqlite3'
+  },
   { agent: 'muse', loginCommand: ['muse', 'login'] },
   { agent: 'gemini', loginCommand: ['gemini'], slashCommand: '/auth' },
   {

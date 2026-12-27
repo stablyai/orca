@@ -96,10 +96,13 @@ export async function writeAtomicOrcadRemoteRecord(
       )
       return
     }
+    const partial = quotePosixShell(partialPath)
+    // Why: an unflushed rename can survive a power cut without its contents; a host whose dd can't flush still publishes.
+    // The write stays out of a pipe, which would hide its failure and publish a cut-off record.
     await execOrcadRemote(
       target,
-      `umask 077; printf %s ${quotePosixShell(contents)} > ${quotePosixShell(partialPath)} && ` +
-        `mv -f ${quotePosixShell(partialPath)} ${quotePosixShell(path)}`
+      `umask 077; printf %s ${quotePosixShell(contents)} > ${partial} && ` +
+        `{ dd if=/dev/null of=${partial} conv=notrunc,fsync 2>/dev/null; mv -f ${partial} ${quotePosixShell(path)}; }`
     )
   } catch (error) {
     // Unconfirmed writes may still be running; preserve their partial file.

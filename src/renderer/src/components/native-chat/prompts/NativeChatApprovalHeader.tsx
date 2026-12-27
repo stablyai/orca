@@ -42,7 +42,7 @@ export function NativeChatApprovalHeader({
       <div className="min-w-0 flex-1">
         <p
           className={cn(
-            'scrollbar-sleek max-h-[4lh] overflow-y-auto text-pretty wrap-anywhere text-sm',
+            'scrollbar-sleek scrollbar-sleek-persistent max-h-[4lh] overflow-y-auto text-pretty wrap-anywhere text-sm',
             quiet
               ? 'font-medium leading-relaxed text-chat-foreground'
               : 'font-semibold text-foreground'

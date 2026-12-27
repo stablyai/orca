@@ -33,7 +33,7 @@ export class OscLinkService implements IOscLinkService {
 
     // Links with no id will only ever be registered a single time
     if (data.id === undefined) {
-      const marker = buffer.addMarker(buffer.ybase + buffer.y);
+      const marker = buffer.addMarker(buffer.ybase + buffer.y, true);
       const entry: IOscLinkEntryNoId = {
         data,
         id: this._nextId++,
@@ -54,7 +54,7 @@ export class OscLinkService implements IOscLinkService {
     }
 
     // Create the link
-    const marker = buffer.addMarker(buffer.ybase + buffer.y);
+    const marker = buffer.addMarker(buffer.ybase + buffer.y, true);
     const entry: IOscLinkEntryWithId = {
       id: this._nextId++,
       key: this._getEntryIdKey(castData),
@@ -73,7 +73,7 @@ export class OscLinkService implements IOscLinkService {
       return;
     }
     if (entry.lines.every(e => e.line !== y)) {
-      const marker = this._bufferService.buffer.addMarker(y);
+      const marker = this._bufferService.buffer.addMarker(y, true);
       entry.lines.push(marker);
       marker.onDispose(() => this._removeMarkerFromLink(entry, marker));
     }
