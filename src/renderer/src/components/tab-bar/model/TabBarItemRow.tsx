@@ -59,8 +59,6 @@ type TabBarItemRowProps = {
   hasTabsToRight: boolean
   isActive: boolean
   isExpanded: boolean
-  /** Live agent from the status projection so mid-chat harness switches update the tab icon without mutating layout. */
-  liveAgent?: string
   /** Display-only disambiguated label for colliding plain-shell tabs in this worktree. */
   displayTitleOverride?: string
   /** Underlying folder title for `displayTitleOverride`, kept as a primitive for memo equality. */
@@ -89,7 +87,6 @@ function TabBarItemRow({
   hasTabsToRight,
   isActive,
   isExpanded,
-  liveAgent,
   displayTitleOverride,
   displayTitleBase,
   dropIndicator,
@@ -127,7 +124,6 @@ function TabBarItemRow({
   // Only the viewer's own Home is retitled here; a teammate's comes titled from the host's records.
   const { chatNaming, conversationName, namingFailure, preWork } = useStructuredChatTabPresentation(
     chatTabItem,
-    liveAgent,
     liveTabLabel,
     isBotChat,
     ownHome ? t('bots.tabs.homeTitle', 'Home') : undefined,
@@ -238,7 +234,7 @@ function TabBarItemRow({
   }
   if (effectiveItem.type === 'agent-session') {
     const chatTab = effectiveItem.data
-    const effectiveAgent = preWork?.agent ?? liveAgent ?? chatTab.agentSessionAgent
+    const effectiveAgent = preWork?.agent
     const nativeChat = { sessionId: chatTab.entityId, agent: effectiveAgent }
     const showsUserName = chatNaming.userNamed && conversationName !== null
     const customLabel = showsUserName ? null : chatTab.customLabel
