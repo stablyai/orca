@@ -6,7 +6,7 @@ import {
   botFailure,
   botFailureEnglish,
   type BotFailure
-} from '../../../shared/bots/bot-failure-copy'
+} from '../../../shared/bots/core/bot-failure-copy'
 import { isAbsolute } from 'node:path'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { isAgentInlineImagePath } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
@@ -24,7 +24,7 @@ import {
   copyLocalAttachmentToStore,
   hasAttachmentStoreReference,
   type BotAttachmentStore
-} from '../bot-attachment-images'
+} from '../chats/bot-attachment-images'
 import { BotItemError } from './bot-item-error'
 import { botItemCommentAttachmentBody } from './bot-item-comment-attachment-body'
 import type { AdmittedCommentClaim } from './bot-item-comment-admitted-claims'

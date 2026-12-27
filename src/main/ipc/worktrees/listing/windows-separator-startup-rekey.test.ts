@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
@@ -14,11 +22,24 @@ import {
 import type { Store } from '../../../persistence/loading-store/store'
 import { terminalTab } from '../../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import { rekeyWindowsSeparatorWorktreesAtStartup } from '../../../workspaces/catalog/windows-separator-startup'
+import type * as DurableFileWrite from '../../../filesystem/durable-file-write'
 import { hashWorktreeId } from '../../../pty/history/terminal-history-id'
 import { buildDetectedGitWorktrees } from './ssh-worktree-fallback'
 import { panesBoundToAnotherWorkspace } from '../../../runtime/terminal/recovery/foreign-pane-bindings'
 import { restoredPaneStartPlan } from '../../../runtime/terminal/recovery/restored-pane-start'
 import { worktreePtyOwnership } from '../../../providers/pty/worktree-ownership'
+
+const duringMerge = vi.hoisted(() => ({ run: (): void => {} }))
+vi.mock('../../../filesystem/durable-file-write', async (importActual) => {
+  const actual = await importActual<typeof DurableFileWrite>()
+  return {
+    ...actual,
+    writeTempFileDurable: async (...args: Parameters<typeof actual.writeTempFileDurable>) => {
+      duringMerge.run()
+      await actual.writeTempFileDurable(...args)
+    }
+  }
+})
 
 // An old WSL bridge keyed the main checkout `C:\…`; listings now say `C:/…` (#57602 upgrade QA).
 const backslashId = 'repo-1::C:\\Users\\dev\\gitproj'
@@ -33,6 +54,7 @@ beforeEach(() => {
   testState.dir = mkdtempSync(join(tmpdir(), 'orca-separator-startup-'))
 })
 afterEach(async () => {
+  duringMerge.run = () => {}
   vi.useRealTimers()
   await closeTestStores()
   rmSync(testState.dir, { recursive: true, force: true })
@@ -42,7 +64,7 @@ async function upgradedStore(repoFields: Record<string, unknown> = {}): Promise<
   const written = createStore()
   written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\gitproj', ...repoFields }))
   written.setWorktreeMeta(local(backslashId), { displayName: 'renamed-main', lastActivityAt: 100 })
-  written.setWorkspaceSession({
+  written.parts.sessionSnapshots.setWorkspaceSession({
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: { [backslashId]: tabs(backslashId, 4) }
   })
@@ -81,6 +103,37 @@ it('re-keys stored backslash ids with their tabs before the renderer hydrates', 
   expect(main?.displayName).toBe('renamed-main')
 })
 
+it('keeps every history line a surviving shell or a crash leaves beside the merge', async () => {
+  const store = await upgradedStore()
+  const root = join(testState.dir, 'terminal-history')
+  const history = (id: string) => join(root, hashWorktreeId(id), 'bash_history')
+  for (const [id, lines] of [
+    [backslashId, 'old\n'],
+    [forwardId, 'new\n']
+  ]) {
+    mkdirSync(join(root, hashWorktreeId(id)), { recursive: true })
+    writeFileSync(history(id), lines)
+  }
+  const start = () => rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [root])
+
+  duringMerge.run = () => appendFileSync(history(backslashId), 'late\n')
+  await start()
+  expect(readFileSync(history(forwardId), 'utf8')).toBe('old\nnew\n')
+  expect(readFileSync(history(backslashId), 'utf8')).toBe('late\n')
+
+  // A crash here: the lines are taken, not yet merged.
+  duringMerge.run = () => {
+    throw new Error('crash')
+  }
+  await start()
+  appendFileSync(history(backslashId), 'later\n')
+  duringMerge.run = () => {}
+  await start()
+  const lines = readFileSync(history(forwardId), 'utf8').trim().split('\n')
+  expect(lines.toSorted()).toEqual(['late', 'later', 'new', 'old'])
+  expect(existsSync(history(backslashId))).toBe(false)
+})
+
 // A folder project's id is its repo.path; no Git listing will ever spell it `C:/`.
 it('never re-keys a folder project or its folder workspaces', async () => {
   const written = createStore()
@@ -102,7 +155,7 @@ it('appends the old tabs after the C:/ ones and keeps a live C:/ active tab', as
   const written = createStore()
   written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\gitproj' }))
   written.setWorktreeMeta(local(backslashId), { displayName: 'renamed-main', lastActivityAt: 100 })
-  written.setWorkspaceSession({
+  written.parts.sessionSnapshots.setWorkspaceSession({
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: {
       [forwardId]: [terminalTab('tab-d', forwardId, null, 'pty-d')],
@@ -189,11 +242,11 @@ it('still refuses when another host partition holds saved tab rows for the old i
   const written = createStore()
   written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\gitproj' }))
   written.setWorktreeMeta(local(backslashId), { displayName: 'renamed-main', lastActivityAt: 200 })
-  written.setWorkspaceSession({
+  written.parts.sessionSnapshots.setWorkspaceSession({
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: { [backslashId]: tabs(backslashId, 4) }
   })
-  written.setWorkspaceSession(
+  written.parts.sessionSnapshots.setWorkspaceSession(
     {
       ...getDefaultWorkspaceSession(),
       tabsByWorktree: { [backslashId]: tabs(backslashId, 1) }
@@ -220,7 +273,7 @@ it('keeps a re-keyed pane bound to the live terminal minted under the old spelli
   const written = createStore()
   written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\gitproj' }))
   written.setWorktreeMeta(local(backslashId), { displayName: 'renamed-main', lastActivityAt: 100 })
-  written.setWorkspaceSession({
+  written.parts.sessionSnapshots.setWorkspaceSession({
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: { [backslashId]: [terminalTab('tab-0', backslashId, null, ptyId)] },
     terminalLayoutsByTabId: {
@@ -255,7 +308,7 @@ it.each([
   written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Work\\repo' }))
   written.setWorktreeMeta(local(oldId), { displayName: 'old', lastActivityAt: 100 })
   written.setWorktreeMeta(local(otherId), { displayName: 'other', lastActivityAt: 200 })
-  written.setWorkspaceSession({
+  written.parts.sessionSnapshots.setWorkspaceSession({
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: {
       [oldId]: tabs(oldId, 2),

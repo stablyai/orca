@@ -19,7 +19,7 @@ import { closeWebRuntimeSessionTab } from '../../web-session-tabs-sync/actions/w
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { RuntimeWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
 import { restoredEditorReowns } from './server-layout-restored-editors'
-import { migrateRestoredEditorFileOwner } from '@/components/editor/file-ownership/migrate-restored-editor-file-owner'
+import { migrateRestoredEditorFileOwner } from '@/lib/editor/file-operations/migrate-restored-editor-file-owner'
 
 type EditorOpen = Extract<WindowLayoutCommand, { type: 'openEditorTab' }>
 type HandedOver = Pick<DesktopTabHandover, 'tabId' | 'entityId' | 'closesByLayout'>
@@ -79,6 +79,8 @@ function desktopOnlyHandovers(
 export type ServerEditorHandover = {
   /** Whether a workspace not yet gated may gate now; if not, hands its desktop-only tabs over. */
   admits: (key: string) => boolean
+  /** Asked before and kept on the mirror, with no answer still to come. */
+  keepsOnMirror: (key: string) => boolean
   /** A workspace waits on a restored file with no route yet: closing or moving it may free the gate. */
   waitsOnFiles: () => boolean
   /** True while any workspace still has pending desktop-only tab handovers, reowns, or refusals. */
@@ -303,6 +305,7 @@ export function createServerEditorHandover(options: {
       }
       return false
     },
+    keepsOnMirror: (key) => notGateable.has(key) || awaitingRoute.has(key),
     waitsOnFiles: () => awaitingRoute.size > 0,
     hasPending: () => waiting.size > 0 || notGateable.size > 0 || awaitingRoute.size > 0,
     close: () => {

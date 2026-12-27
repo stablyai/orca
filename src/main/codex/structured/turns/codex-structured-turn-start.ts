@@ -9,7 +9,7 @@ import {
 import { steerCodexTurn } from './codex-structured-turn-steer'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import { turnInputFor } from './codex-structured-message-options'
+import { prepareCodexKickoffTurn, turnInputFor } from './codex-structured-message-options'
 import { reportedCodexPermissionMode } from '../threads/codex-structured-thread-open'
 import { admitCodexTurnPermission } from './codex-structured-turn-permission'
 import {
@@ -21,7 +21,7 @@ import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-ses
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
-import { codexRunningOrOpeningTurn, codexStopTarget } from './codex-structured-turn-open-wait'
+import { codexStopTarget } from './codex-structured-turn-open-wait'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
 
 type TargetedTurnInput = CodexTurnInput & { liveTurnId?: string }
@@ -52,14 +52,7 @@ export async function startCodexTurn(
     host.dispatchEchoes.disarm(input.clientMessageId)
     refuseLiveInput()
   }
-  let runningTurnId: string | null
-  try {
-    runningTurnId = await codexRunningOrOpeningTurn(host, input.signal)
-  } catch (error) {
-    host.dispatchEchoes.disarm(input.clientMessageId)
-    checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
-    throw error
-  }
+  const { runningTurnId, kickoffModels } = await prepareCodexKickoffTurn(host, input)
   let steered = steerable(runningTurnId) ? await steerCodexTurn(host, runningTurnId, input) : null
   // Retry steering once if another turn opened during the refused request.
   const runningSince = steered ? undefined : [...(host.activeTurnIds ?? [])].at(-1)
@@ -108,7 +101,7 @@ export async function startCodexTurn(
     requested = {
       interactionMode: 'default',
       ...compileCodexMessageOptions(
-        captureCodexMessageCompilerInputs(host),
+        captureCodexMessageCompilerInputs(host, kickoffModels),
         input.turnOptions ?? Object.fromEntries(host.options)
       )
     }

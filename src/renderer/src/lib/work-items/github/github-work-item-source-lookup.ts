@@ -55,6 +55,8 @@ type GitHubWorkItemByOwnerRepoLookupArgs = GitHubWorkItemLookupArgs & {
   /** One light call for hover cards; older hosts ignore it. */
   preview?: boolean
   speculative?: AbortSignal
+  /** For callers that use neither merge settings nor the stack; older hosts ignore it. */
+  omitMergeSettings?: boolean
   accepts?: () => boolean
   rpcOptions?: Parameters<typeof callRuntimeRpc>[3]
 }
@@ -152,6 +154,7 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
   }
   assertPrefetchHost(args.speculative, target, contract?.sourceRpcOptions)
   const speculative = args.speculative ? true : undefined
+  const contractOptions = args.checkContract ? contract?.rpcOptions : contract?.sourceRpcOptions
   const item = await readPreviewAnswer<Omit<GitHubWorkItem, 'repoId'> | null>(
     args.speculative,
     target.kind === 'environment'
@@ -165,17 +168,15 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
             ...(args.host ? { host: args.host } : {}),
             number: args.number,
             type: args.type,
-            ...(args.preview ? { preview: true, speculative } : {})
+            ...(args.preview ? { preview: true, speculative } : {}),
+            ...(args.omitMergeSettings ? { omitMergeSettings: true } : {})
           },
           {
             timeoutMs: 30_000,
-            ...(args.checkContract ? contract?.rpcOptions : contract?.sourceRpcOptions),
+            ...contractOptions,
             ...args.rpcOptions,
             ...(args.speculative ? { background: true } : {}),
             beforeSend: () => {
-              const contractOptions = args.checkContract
-                ? contract?.rpcOptions
-                : contract?.sourceRpcOptions
               contractOptions?.beforeSend?.()
               args.rpcOptions?.beforeSend?.()
               assertPrefetchWanted(args.speculative)
@@ -195,6 +196,7 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
           number: args.number,
           type: args.type,
           ...(args.preview ? { preview: true, speculative } : {}),
+          ...(args.omitMergeSettings ? { omitMergeSettings: true } : {}),
           ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
         })
   )

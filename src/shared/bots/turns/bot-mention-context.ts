@@ -8,8 +8,8 @@ import {
   botSendTarget,
   type BotRosterServer
 } from '../../bot-roster'
-import type { BotChatRow, BotChatUnreachable } from '../bot-chat-row'
-import { isBotGroupMemberSession } from '../bot-group'
+import type { BotChatRow, BotChatUnreachable } from '../chats/bot-chat-row'
+import { isBotGroupMemberSession } from '../groups/bot-group'
 
 /** A chat pick's link scheme; an older Orca matches only `bot:`, so it never reads one as the bot alone. */
 export const BOT_CHAT_MENTION_PREFIX = 'bot-chat:'

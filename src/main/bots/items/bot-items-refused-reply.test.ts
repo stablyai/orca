@@ -11,7 +11,7 @@ import {
   parseBotItemEventId,
   type BotItemEvent
 } from '../../../shared/bots/items/bot-items'
-import type { BotItemBotActor, BotItemOwnerActor } from '../bot-items-input'
+import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
 
 const NOW = 1_800_000_000_000

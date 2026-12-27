@@ -7,6 +7,7 @@ import { githubHostExecOptions } from '../../repositories/github-repository-host
 import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
 import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
 import {
+  COMMIT_ID_SET_RETENTION,
   type MergedReviewCommitMembership as MergedPRCommitMembership,
   MergedReviewMembershipMemo
 } from '../../../source-control/merged-review-membership-memo'
@@ -71,7 +72,11 @@ export async function getMergedPRHeadRelationship(args: {
           return 'contained'
         }
         if (entries.length < COMMIT_PULLS_PAGE_SIZE) {
-          return await wasForcePushedAwayFromPR(args.ownerRepo, args.prNumber, oid, ghOptions)
+          const history = await readForcePushHistory(args.ownerRepo, args.prNumber, ghOptions)
+          if (history.earlierHeadOids.has(oid)) {
+            return 'associated'
+          }
+          return history.isComplete ? 'not-contained' : 'unknown'
         }
       }
       return 'unknown'
@@ -83,6 +88,8 @@ export async function getMergedPRHeadRelationship(args: {
 }
 
 const FORCE_PUSH_EVENTS_LIMIT = 100
+type ForcePushHistory = { earlierHeadOids: ReadonlySet<string>; isComplete: boolean }
+const forcePushHistoryMemo = new MergedReviewMembershipMemo<ForcePushHistory>()
 
 const forcePushTimelineSchema = lazyZodSchema(() =>
   z.object({
@@ -107,14 +114,13 @@ const forcePushTimelineSchema = lazyZodSchema(() =>
 
 // A rebase pushed from another checkout drops this commit's PR association; the PR's force-push
 // history still names it, so the checkout provably held this PR's head.
-async function wasForcePushedAwayFromPR(
+async function readForcePushHistory(
   ownerRepo: OwnerRepo,
   prNumber: number,
-  oid: string,
   ghOptions: GitHubRepoExecOptions
-): Promise<MergedPRHeadRelationship> {
+): Promise<ForcePushHistory> {
   if (repositoryRateLimitGuard(ownerRepo, 'graphql', ghOptions).blocked) {
-    return 'unknown'
+    throw new Error('GitHub API budget is exhausted')
   }
   noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
   const { stdout } = await ghExecFileAsync(
@@ -132,16 +138,78 @@ async function wasForcePushedAwayFromPR(
     ],
     ghOptions
   )
-  const parsed = forcePushTimelineSchema.safeParse(JSON.parse(stdout))
-  const timeline = parsed.success ? parsed.data.data.repository?.pullRequest?.timelineItems : null
+  const { data } = forcePushTimelineSchema.parse(JSON.parse(stdout))
+  const timeline = data.repository?.pullRequest?.timelineItems
   if (!timeline) {
-    return 'unknown'
+    throw new Error('GitHub returned no pull request timeline')
   }
-  if (timeline.nodes.some((node) => node?.beforeCommit?.oid.toLowerCase() === oid)) {
-    return 'associated'
+  const oids = timeline.nodes.map((node) => node?.beforeCommit?.oid.toLowerCase())
+  return {
+    earlierHeadOids: new Set(oids.filter((oid) => oid !== undefined)),
+    isComplete: !timeline.pageInfo.hasPreviousPage && oids.every(Boolean)
   }
-  return timeline.pageInfo.hasPreviousPage ||
-    timeline.nodes.some((node) => !node?.beforeCommit?.oid)
-    ? 'unknown'
-    : 'not-contained'
+}
+
+// GitHub lists at most 250 commits of one PR.
+const PR_COMMITS_LIST_LIMIT = 250
+const PR_COMMITS_PAGE_SIZE = 100
+const PR_COMMITS_MAX_PAGES = 3
+const prCommitIdsMemo = new MergedReviewMembershipMemo<ReadonlySet<string>>(COMMIT_ID_SET_RETENTION)
+const prCommitsSchema = lazyZodSchema(() => z.array(z.object({ sha: z.string() })))
+
+/** Reads the closed PR's own history: GitHub's commit-to-PR lookup may omit closed PRs. */
+export async function closedPRExcludesHead(args: {
+  ownerRepo: OwnerRepo
+  prNumber: number
+  prHeadOid: string
+  headOid: string
+  ghOptions: GitHubRepoExecOptions
+  userRefresh?: boolean
+}): Promise<boolean> {
+  const { owner, repo } = args.ownerRepo
+  const prHeadOid = args.prHeadOid.toLowerCase()
+  const headOid = args.headOid.toLowerCase()
+  const ghOptions = { ...args.ghOptions, ...githubHostExecOptions(args.ownerRepo) }
+  const loadCommitIds = async (): Promise<ReadonlySet<string>> => {
+    const ids = new Set<string>()
+    for (let page = 1; page <= PR_COMMITS_MAX_PAGES; page += 1) {
+      if (repositoryRateLimitGuard(args.ownerRepo, 'core', ghOptions).blocked) {
+        throw new Error('GitHub API budget is exhausted')
+      }
+      noteRepositoryRateLimitSpend(args.ownerRepo, 'core', 1, ghOptions)
+      const { stdout } = await ghExecFileAsync(
+        [
+          'api',
+          `repos/${owner}/${repo}/pulls/${args.prNumber}/commits?per_page=${PR_COMMITS_PAGE_SIZE}&page=${page}`
+        ],
+        ghOptions
+      )
+      const commits = prCommitsSchema.parse(JSON.parse(stdout))
+      for (const { sha } of commits) {
+        ids.add(sha.toLowerCase())
+      }
+      if (commits.length < PR_COMMITS_PAGE_SIZE) {
+        break
+      }
+    }
+    return ids
+  }
+  const memoKey = `${githubReadExecutionScope(ghOptions)}\0${githubRepoIdentityKey(args.ownerRepo)}#${args.prNumber}@${prHeadOid}`
+  const memoOptions = { refreshFailed: args.userRefresh }
+  try {
+    const ids = await prCommitIdsMemo.read(memoKey, loadCommitIds, memoOptions)
+    // A full list, or one without the PR's own head, may be cut short and proves nothing.
+    if (ids.size >= PR_COMMITS_LIST_LIMIT || !ids.has(prHeadOid) || ids.has(headOid)) {
+      return false
+    }
+    // The list omits heads that were force-pushed away.
+    const history = await forcePushHistoryMemo.read(
+      memoKey,
+      () => readForcePushHistory(args.ownerRepo, args.prNumber, ghOptions),
+      memoOptions
+    )
+    return history.isComplete && !history.earlierHeadOids.has(headOid)
+  } catch {
+    return false
+  }
 }

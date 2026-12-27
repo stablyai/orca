@@ -1,4 +1,4 @@
-import type { BotGroup } from '../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../shared/bots/groups/bot-group'
 
 // The group store's tables, and what keeps their records whole across builds.
 

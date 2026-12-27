@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { botOwnSkillFolders, botOwnSkillsView, linkBotOwnSkills } from './bot-own-skills'
 import { MAX_SKILL_COPY_DEPTH, SKILL_COPY_LIMITS } from './bot-skill-copy-tree'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { useBotToolCredentialsRoot } from '../tools/bot-tool-credentials'
 import { readBotShareable } from '../sharing/bot-share-sources'
 

@@ -26,7 +26,7 @@ function seedOwnedWorkerResource(
     hostScope?: string
   }
 ) {
-  return db.createWorkerTerminalResourceStatement({
+  return db.workerTerminals.createWorkerTerminalResourceStatement({
     dispatchId: params.dispatchId,
     worktreeId: 'wt-1',
     terminalHandle: params.terminalHandle,
@@ -47,8 +47,8 @@ describe('WorkerAutoReleaseActivity', () => {
       const paneC = 'tab-c:33333333-3333-4333-8333-333333333333'
 
       // Prime the empty armed-pane cache before any worker is armed.
-      expect(db.hasAnyArmedWorkerTerminalAutoRelease()).toBe(false)
-      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneA)).toBe(false)
+      expect(db.terminalAutoRelease.hasAnyArmedWorkerTerminalAutoRelease()).toBe(false)
+      expect(db.terminalAutoRelease.hasArmedWorkerTerminalAutoReleaseForPane(paneA)).toBe(false)
       activity.observePane(moved(paneA, 'done', 'working'))
 
       const resource = seedOwnedWorkerResource(db, {
@@ -56,33 +56,42 @@ describe('WorkerAutoReleaseActivity', () => {
         paneKey: paneA,
         terminalHandle: 'term-1'
       })
-      db.armWorkerTerminalAutoReleaseStatement('ctx-1', 1_000_000)
+      db.terminalAutoRelease.armWorkerTerminalAutoReleaseStatement('ctx-1', 1_000_000)
 
-      expect(db.hasAnyArmedWorkerTerminalAutoRelease()).toBe(true)
-      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneA)).toBe(true)
-      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneB)).toBe(false)
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).not.toBeNull()
+      expect(db.terminalAutoRelease.hasAnyArmedWorkerTerminalAutoRelease()).toBe(true)
+      expect(db.terminalAutoRelease.hasArmedWorkerTerminalAutoReleaseForPane(paneA)).toBe(true)
+      expect(db.terminalAutoRelease.hasArmedWorkerTerminalAutoReleaseForPane(paneB)).toBe(false)
+      expect(
+        db.workerTerminals.getWorkerTerminalResource(resource.id)?.auto_release_at
+      ).not.toBeNull()
 
       // Entering a turn suspends the countdown; finishing restarts it.
       activity.observePane(moved(paneA, 'done', 'working'))
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).toBeNull()
+      expect(db.workerTerminals.getWorkerTerminalResource(resource.id)?.auto_release_at).toBeNull()
       activity.observePane(moved(paneA, 'working', 'done'))
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).not.toBeNull()
+      expect(
+        db.workerTerminals.getWorkerTerminalResource(resource.id)?.auto_release_at
+      ).not.toBeNull()
 
       // Rekeying invalidates the cache so the new pane key controls the countdown.
-      db.rekeyWorkerTerminalResourcePaneKey({ fromPaneKey: paneA, toPaneKey: paneB })
-      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneA)).toBe(false)
-      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneB)).toBe(true)
+      db.workerTerminals.rekeyWorkerTerminalResourcePaneKey({
+        fromPaneKey: paneA,
+        toPaneKey: paneB
+      })
+      expect(db.terminalAutoRelease.hasArmedWorkerTerminalAutoReleaseForPane(paneA)).toBe(false)
+      expect(db.terminalAutoRelease.hasArmedWorkerTerminalAutoReleaseForPane(paneB)).toBe(true)
       activity.observePane(moved(paneB, 'done', 'working'))
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).toBeNull()
+      expect(db.workerTerminals.getWorkerTerminalResource(resource.id)?.auto_release_at).toBeNull()
 
       // Raw SQL updates also invalidate the cache through the TEMP resource trigger.
       db.db
         .prepare('UPDATE worker_terminal_resources SET pane_key = ? WHERE id = ?')
         .run(paneC, resource.id)
-      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneC)).toBe(true)
+      expect(db.terminalAutoRelease.hasArmedWorkerTerminalAutoReleaseForPane(paneC)).toBe(true)
       activity.observePane(moved(paneC, 'working', 'done'))
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).not.toBeNull()
+      expect(
+        db.workerTerminals.getWorkerTerminalResource(resource.id)?.auto_release_at
+      ).not.toBeNull()
     } finally {
       db.close()
     }
@@ -98,21 +107,26 @@ describe('WorkerAutoReleaseActivity', () => {
         paneKey: paneA,
         terminalHandle: 'term-rollback-1'
       })
-      db.armWorkerTerminalAutoReleaseStatement('ctx-rollback-1', 1_000_000)
-      db.suspendWorkerTerminalAutoRelease(paneA)
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).toBeNull()
+      db.terminalAutoRelease.armWorkerTerminalAutoReleaseStatement('ctx-rollback-1', 1_000_000)
+      db.terminalAutoRelease.suspendWorkerTerminalAutoRelease(paneA)
+      expect(db.workerTerminals.getWorkerTerminalResource(resource.id)?.auto_release_at).toBeNull()
 
       // Mutate and read armed membership inside a transaction, then roll back.
       db.db.exec('BEGIN IMMEDIATE')
-      db.rekeyWorkerTerminalResourcePaneKey({ fromPaneKey: paneA, toPaneKey: paneB })
-      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneB)).toBe(true)
+      db.workerTerminals.rekeyWorkerTerminalResourcePaneKey({
+        fromPaneKey: paneA,
+        toPaneKey: paneB
+      })
+      expect(db.terminalAutoRelease.hasArmedWorkerTerminalAutoReleaseForPane(paneB)).toBe(true)
       db.db.exec('ROLLBACK')
 
       // Pane A is still armed after rollback and must restart its countdown.
-      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneA)).toBe(true)
-      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneB)).toBe(false)
-      db.restartWorkerTerminalAutoRelease(paneA, 2_000_000)
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).not.toBeNull()
+      expect(db.terminalAutoRelease.hasArmedWorkerTerminalAutoReleaseForPane(paneA)).toBe(true)
+      expect(db.terminalAutoRelease.hasArmedWorkerTerminalAutoReleaseForPane(paneB)).toBe(false)
+      db.terminalAutoRelease.restartWorkerTerminalAutoRelease(paneA, 2_000_000)
+      expect(
+        db.workerTerminals.getWorkerTerminalResource(resource.id)?.auto_release_at
+      ).not.toBeNull()
     } finally {
       db.close()
     }

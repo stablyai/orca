@@ -34,7 +34,7 @@ export function sessionMailboxes(db: OrchestrationDb, handles: readonly string[]
   const ids = handles.map((handle) => handle.slice(ORCA_SESSION_ADDRESS_PREFIX.length))
   const runs = ids.flatMap((id) =>
     isOrcaSessionId(id)
-      ? db
+      ? db.runs
           .runsBoundToCoordinator({ orcaSessionId: id, paneKey: null, terminalHandle: null })
           .map((run) => `run:${run.id}`)
       : []

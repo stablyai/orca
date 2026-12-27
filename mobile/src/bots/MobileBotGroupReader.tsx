@@ -3,8 +3,8 @@ import {
   botGroupOperationAdmitted,
   createBotGroupJournalIndexer,
   type BotGroupLiveReader
-} from '../../../src/shared/bots/bot-group'
-import { botGroupTakesOverOf } from '../../../src/shared/bots/bot-group-turn-takeovers'
+} from '../../../src/shared/bots/groups/bot-group'
+import { botGroupTakesOverOf } from '../../../src/shared/bots/groups/bot-group-turn-takeovers'
 import { createKeyedUpdateListeners } from '../host-screen/identity/updates/keyed-update-listeners'
 import { useAppActive } from '../hooks/use-now'
 import type { StructuredMobileSession } from '../session/native-chat/agent-session/mobile-structured-agent-session-contract'

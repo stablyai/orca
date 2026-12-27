@@ -13,9 +13,11 @@ import type { SourceControlOperationTarget } from '../listing/operation-target'
 import type { SourceControlFileListing } from '../listing/use-file-listing'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
+import type { SourceControlLinkedReviews } from '../review/use-linked-reviews'
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import { refreshSourceControlAfterRemoteAction, resolveRemoteActionError } from './remote-refresh'
 import { orcaRebaseMarkerFromResult } from './orca-rebase-marker'
+import { recordFailedRemoteAction } from './settle-worktree-notices'
 import type { SourceControlStatusRefresh } from './use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
@@ -41,7 +43,6 @@ export type RunRemoteActionResult =
 /** Store slices own failure toasts; swallow remote-action errors here. */
 export function useSourceControlRemoteActionRunner({
   activeRepoTarget,
-  activeWorktree,
   activeWorktreeId,
   head,
   displayedUpstream,
@@ -57,11 +58,11 @@ export function useSourceControlRemoteActionRunner({
   refreshActiveGitStatusAfterMutation,
   refreshBranchCompareRef,
   refreshGitHistoryRef,
+  reviewPushTarget,
   syncBranch,
   worktreePath
 }: {
   activeRepoTarget: SourceControlWorktreeContext['activeRepoTarget']
-  activeWorktree: SourceControlWorktreeContext['activeWorktree']
   activeWorktreeId: string | null
   head: string | null
   displayedUpstream: SourceControlWorktreeContext['remoteStatus']
@@ -77,6 +78,7 @@ export function useSourceControlRemoteActionRunner({
   refreshActiveGitStatusAfterMutation: SourceControlStatusRefresh['refreshActiveGitStatusAfterMutation']
   refreshBranchCompareRef: React.RefObject<() => Promise<void>>
   refreshGitHistoryRef: React.RefObject<() => Promise<void>>
+  reviewPushTarget: SourceControlLinkedReviews['reviewPushTarget']
   syncBranch: SourceControlStoreActions['syncBranch']
   worktreePath: string | null
 }) {
@@ -99,7 +101,7 @@ export function useSourceControlRemoteActionRunner({
               worktreeId: activeWorktreeId,
               worktreePath,
               connectionId: sourceControlConnectionId(scope, activeWorktreeId),
-              pushTarget: activeWorktree?.pushTarget
+              pushTarget: reviewPushTarget
             }
           : null)
       if (!target) {
@@ -263,7 +265,7 @@ export function useSourceControlRemoteActionRunner({
               entriesSnapshotTotalCount: recoveryEntrySnapshot.totalCount,
               sequence
             }
-            operationStore.setState({ remoteActionError: actionError })
+            recordFailedRemoteAction(operationStore, target.worktreeId, actionError)
             return { status: 'failed', error: actionError }
           }
         },
@@ -283,7 +285,6 @@ export function useSourceControlRemoteActionRunner({
       scope,
       memberReview,
       activeRepoTarget,
-      activeWorktree?.pushTarget,
       activeWorktreeId,
       head,
       displayedUpstream,
@@ -301,6 +302,7 @@ export function useSourceControlRemoteActionRunner({
       refreshActiveGitStatusAfterMutation,
       refreshBranchCompareRef,
       refreshGitHistoryRef,
+      reviewPushTarget,
       syncBranch,
       worktreePath
     ]

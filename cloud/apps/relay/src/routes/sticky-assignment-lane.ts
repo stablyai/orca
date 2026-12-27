@@ -6,7 +6,10 @@ import type { RelayAppOperations } from './relay-app-operations.js'
 
 export function createStickyAssignmentLane(
   config: RelayConfig,
-  operations: Pick<RelayAppOperations, 'recordAssignmentRejectionReason' | 'recordAdmissionServiceMs' | 'recordStickySlot'>
+  operations: Pick<
+    RelayAppOperations,
+    'recordAssignmentRejectionReason' | 'recordAdmissionServiceMs' | 'recordStickySlot'
+  >
 ) {
   // Verify hinted reconnects against durable assignments in a separate bounded lane so placement backlogs cannot starve recovery.
   const stickyRetryAfterSeconds = config.publicStickyRetryAfterSeconds ?? 2

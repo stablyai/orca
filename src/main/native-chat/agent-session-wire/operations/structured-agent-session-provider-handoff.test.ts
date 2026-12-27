@@ -2,7 +2,7 @@ import { expect, it, onTestFinished } from 'vitest'
 import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
 import { structuredAgentSessionImmediatePermission } from '../options/structured-agent-session-launch-permission'
 import { structuredAgentSessionOptionOverridesRefusal } from '../options/structured-agent-session-option-intent'
-import { createConfiguredPermissionMode } from '../../../bots/bot-provider-switch-sync'
+import { createConfiguredPermissionMode } from '../../../bots/chats/bot-provider-switch-sync'
 import { agentSessionRecordFixture } from '../../testing/agent-session-record-test-fixture'
 import { queuedPickPermissionMode } from './structured-agent-session-provider-handoff'
 
