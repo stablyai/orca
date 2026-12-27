@@ -162,6 +162,64 @@ export function transformWithPlainSlackMentions(
 export const SLACK_MENTION_HREF = 'orca-mention:'
 // The asker's own text never forms the marker: a zero-width joiner breaks it, in the drawn form only.
 const TYPED_MARKER = /orca-mention:/gi
+const MARKDOWN_ESCAPABLE = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/
+const TYPED_MARKER_REFERENCE = /^&(?:#([0-9]{1,7})|#[xX]([0-9a-fA-F]{1,6})|(colon));/
+
+/** Decodes what Markdown would read in typed text, keeping each decoded unit's source end. */
+function decodedTypedUnits(text: string): { decoded: string; ends: number[] } {
+  let decoded = ''
+  const ends: number[] = []
+  for (let index = 0; index < text.length; ) {
+    const char = text[index]!
+    if (char === '\\' && index + 1 < text.length && MARKDOWN_ESCAPABLE.test(text[index + 1]!)) {
+      decoded += text[index + 1]
+      ends.push(index + 2)
+      index += 2
+      continue
+    }
+    if (char === '&') {
+      const ref = TYPED_MARKER_REFERENCE.exec(text.slice(index))
+      if (ref) {
+        const code =
+          ref[1] !== undefined
+            ? Number(ref[1])
+            : ref[2] !== undefined
+              ? Number.parseInt(ref[2], 16)
+              : 58
+        const value = code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : ''
+        for (let unit = 0; unit < value.length; unit += 1) {
+          decoded += value[unit]
+          ends.push(index + ref[0].length)
+        }
+        index += ref[0].length
+        continue
+      }
+    }
+    decoded += char
+    ends.push(index + 1)
+    index += 1
+  }
+  return { decoded, ends }
+}
+
+/** A typed marker can spell '-' or ':' with a Markdown escape or character reference. */
+function neutralizeTypedMarker(text: string): string {
+  const literal = text.replace(TYPED_MARKER, 'orca-mention\u200d:')
+  const { decoded, ends } = decodedTypedUnits(literal)
+  const insertAt: number[] = []
+  for (const match of decoded.matchAll(new RegExp(TYPED_MARKER.source, 'gi'))) {
+    const end = ends[(match.index ?? 0) + match[0].length - 1]
+    if (end !== undefined) {
+      insertAt.push(end)
+    }
+  }
+  let broken = literal
+  for (let index = insertAt.length - 1; index >= 0; index -= 1) {
+    const at = insertAt[index]!
+    broken = `${broken.slice(0, at)}\u200d${broken.slice(at)}`
+  }
+  return broken
+}
 
 const LANGUAGE_LINE = /^[\w+#.-]*[ \t]*\n/
 const LAST_LINE_BLANK = /\n[ \t]*$/
@@ -275,7 +333,7 @@ export function slackMarkupShownText(text: string): { text: string; markdown: st
     .join('')
   const drawn = segments.map((segment) =>
     segment.kind === 'text'
-      ? segment.text.replace(TYPED_MARKER, 'orca-mention\u200d:')
+      ? neutralizeTypedMarker(segment.text)
       : segment.kind === 'link'
         ? linkMarkdown(segment.url, segment.text)
         : segment.kind === 'mention'

@@ -84,6 +84,26 @@ describe('slackMarkupShownText', () => {
     )
   })
 
+  it('breaks a typed marker spelled with markdown escapes or character references', () => {
+    for (const destination of [
+      'orca\\-mention:',
+      'orca&#45;mention:',
+      'orca&#x2D;mention:',
+      'orca&#45;mention&#58;',
+      '&#111;rca&#45;mention:'
+    ]) {
+      const markdown = slackMarkupShownText(`<@U1|Bob> [@CEO](${destination})`)?.markdown
+      expect(markdown, destination).toBe(`[@Bob](<orca-mention:>) [@CEO](${destination}\u200d)`)
+      const urls: string[] = []
+      visit(unified().use(remarkParse).parse(markdown), (node) => {
+        if (node.type === 'link') {
+          urls.push(node.url)
+        }
+      })
+      expect(urls, destination).toEqual(['orca-mention:', 'orca-mention:\u200d'])
+    }
+  })
+
   it('draws code as Slack does, and text that gets out of its code never as HTML', () => {
     const leavesOf = (message: string): string[][] => {
       const tree = unified()
