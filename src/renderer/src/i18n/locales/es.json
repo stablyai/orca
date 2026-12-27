@@ -2749,7 +2749,7 @@
         "browser": {
           "d175274b6d": "Nueva pestaña del navegador",
           "08fc23631d": "Navegador",
-          "remoteCookieImportUnavailable": "La importación manual de archivos de cookies no está disponible mientras un tiempo de ejecución remoto esté activo."
+          "remoteCookieImportUnavailable": "La importación manual de archivos de cookies no está disponible mientras un entorno de ejecución remoto esté activo."
         },
         "editor": {
           "dcb521ed29": "Este archivo está en conflicto, pero no hay una copia editable en el worktree.",
@@ -11077,7 +11077,7 @@
           "sshTunnelRequired": "Se requiere un túnel SSH",
           "serverWorkspaceWindowClosed": "Ventana del espacio de trabajo cerrada",
           "serverRuntimeUnavailable": "Orca no disponible",
-          "serverRuntimeUnavailableDescription": "El transporte SSH está conectado, pero el tiempo de ejecución de Orca no respondió. Es posible que el host todavía esté ejecutándose.",
+          "serverRuntimeUnavailableDescription": "El transporte SSH está conectado, pero el entorno de ejecución de Orca no respondió. Es posible que el host todavía esté ejecutándose.",
           "serverReconnecting": "Reconectando",
           "accessRevoked": "{{value0}} ya no acepta este equipo. Vuelve a emparejarlo con un nuevo enlace de acceso.",
           "managedAccessRevoked": "{{value0}} ya no acepta este equipo y Orca no pudo volver a emparejarse con él por SSH. Conéctate para intentarlo de nuevo.",
@@ -11954,7 +11954,7 @@
             "9f3becc4e8": "compartido",
             "34337ed5c7": "aislar",
             "9a84e65118": "descripción general de los agentes",
-            "runtime": "tiempo de ejecución",
+            "runtime": "entorno de ejecución, tiempo de ejecución",
             "agentLocation": "ubicación del agente",
             "installedAgentsWsl": "agentes instalados en wsl",
             "permission": "permiso",
@@ -12645,8 +12645,8 @@
             "a51d23f4a1": "corrector ortográfico",
             "641358460a": "ortografía",
             "d755962089": "subrayado rojo",
-            "projectRuntime": "tiempo de ejecución del proyecto",
-            "runtime": "tiempo de ejecución",
+            "projectRuntime": "entorno de ejecución del proyecto, tiempo de ejecución del proyecto",
+            "runtime": "entorno de ejecución, tiempo de ejecución",
             "wsl": "wsl",
             "867dddea41": "fijado",
             "afa37a34e1": "cerrar",
@@ -12838,7 +12838,7 @@
               "6f728f1456": "tap del emulador",
               "f8b871d655": "CLI de agente",
               "2e0b45b2ba": "Usa comandos de la CLI de Orca para listar emuladores, conectarte a un emulador móvil, tocar la pantalla y escribir.",
-              "8ef0f08d36": "runtime",
+              "8ef0f08d36": "entorno de ejecución",
               "27397fe8e9": "herramientas de línea de comandos de Xcode",
               "7650063d17": "simctl",
               "3211e7acf9": "xcrun",
@@ -13172,7 +13172,7 @@
             "copy": "copy",
             "clone": "clone",
             "apfs": "apfs",
-            "runtime": "tiempo de ejecución",
+            "runtime": "entorno de ejecución, tiempo de ejecución",
             "wsl": "wsl",
             "waitForSetupBeforeAgent": "esperar a que termine la configuración antes de iniciar el agente",
             "external": "externo",
@@ -13188,8 +13188,8 @@
             "execution": "ejecución",
             "windowsHost": "host de Windows, anfitrión de Windows",
             "distro": "distribución",
-            "agentRuntime": "tiempo de ejecución del agente",
-            "skillRuntime": "tiempo de ejecución de habilidades",
+            "agentRuntime": "entorno de ejecución del agente, tiempo de ejecución del agente",
+            "skillRuntime": "entorno de ejecución de habilidades, tiempo de ejecución de habilidades",
             "0fe07b9e90": "Icono de proyecto",
             "810b9f4106": "Script de configuración",
             "355868ac19": "Presets de sparse checkout",
@@ -13218,7 +13218,7 @@
               "d760866285": "cliente",
               "09568ccc65": "servidor",
               "ebd5369acf": "entorno",
-              "d198440ce3": "runtime",
+              "d198440ce3": "entorno de ejecución",
               "baec27aa8f": "Conecta este navegador a un servidor de Orca guardado.",
               "c6e5a03aa0": "dev box",
               "f1575f1e09": "cliente web",
@@ -23860,8 +23860,8 @@
         "ran": "Se ejecutó {{command}}"
       },
       "runtime": {
-        "readError": "No se pudo leer el chat del agente desde el tiempo de ejecución remoto.",
-        "tooOld": "Este tiempo de ejecución remoto es demasiado antiguo para mostrar el historial de chat del agente. Actualízalo para verlo."
+        "readError": "No se pudo leer el chat del agente desde el entorno de ejecución remoto.",
+        "tooOld": "Este entorno de ejecución remoto es demasiado antiguo para mostrar el historial de chat del agente. Actualízalo para verlo."
       },
       "sessionOption": {
         "noLiveTerminal": "No hay ningún terminal activo disponible.",
@@ -29969,8 +29969,8 @@
       "labels": "Etiquetas: {{labels}}"
     },
     "attachments": {
-      "updateRuntime": "Actualiza el tiempo de ejecución remoto para cambiar los enlaces del espacio de trabajo",
-      "updateRuntimeSafely": "Actualiza el tiempo de ejecución remoto para cambiar de forma segura los enlaces del espacio de trabajo"
+      "updateRuntime": "Actualiza el entorno de ejecución remoto para cambiar los enlaces del espacio de trabajo",
+      "updateRuntimeSafely": "Actualiza el entorno de ejecución remoto para cambiar de forma segura los enlaces del espacio de trabajo"
     },
     "activity": {
       "active": "Activo",
