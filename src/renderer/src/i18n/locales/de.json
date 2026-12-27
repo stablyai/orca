@@ -16440,11 +16440,11 @@
         },
         "PluginUpdateAllDialog": {
           "previewError": "Dieses Update konnte nicht gelesen werden",
-          "failed": "{{value0}} konnte nicht aktualisiert werden. Die anderen wurden aktualisiert.",
+          "failed": "Das Update für {{value0}} konnte nicht durchgeführt werden. Die anderen wurden aktualisiert.",
           "cancel": "Abbrechen",
           "updateOne": "1 Plugin aktualisieren",
           "updateMany": "{{value0}} Plugins aktualisieren",
-          "failedAll": "{{value0}} konnte nicht aktualisiert werden. Es wurde nichts aktualisiert.",
+          "failedAll": "Das Update für {{value0}} konnte nicht durchgeführt werden. Es wurde nichts aktualisiert.",
           "close": "Schließen",
           "retry": "Erneut versuchen",
           "updated": "Aktualisiert",
@@ -16474,7 +16474,7 @@
         },
         "PluginUpdateReview": {
           "title": "Update für {{value0}} prüfen",
-          "approve": "Genehmigen & aktualisieren",
+          "approve": "Genehmigen und aktualisieren",
           "uncompared": "Orca konnte diese Version nicht mit der genehmigten vergleichen. Prüfe vor dem Update, worauf sie zugreifen kann.",
           "newInVersion": "Neu in dieser Version:",
           "titleMany": "{{value0}} Updates prüfen",
@@ -16599,7 +16599,7 @@
           "noOtherAccess": "Kein weiterer Zugriff",
           "replacesShortcut": "{{value0}} ({{value1}}) ersetzt dein Tastenkürzel für {{value2}}.",
           "updatesKeepApproval": "Updates fragen nur bei neuem Zugriff erneut",
-          "editsFileTypes": "Öffnet und bearbeitet {{value0}}-Dateien in Orca. Es kann die geöffneten Dateien lesen.",
+          "editsFileTypes": "Öffnet und bearbeitet Dateien ({{value0}}) in Orca. Es kann die geöffneten Dateien lesen.",
           "install": "Installieren und aktivieren",
           "keepOff": "Ausgeschaltet lassen",
           "replacesAction": "{{value0}} wird anstelle von Orcas {{value1}} ausgeführt. Du kannst das auf der Plugin-Seite wieder umstellen.",
@@ -16609,10 +16609,10 @@
             "terminals": "Terminals",
             "automations": "Automatisierungen",
             "history": "Verlauf",
-            "appearance": "Erscheinungsbild",
+            "appearance": "Darstellung",
             "notifications": "Benachrichtigungen",
             "ownData": "Eigene Daten",
-            "files": "{{value0}} Dateien"
+            "files": "Dateien ({{value0}})"
           },
           "fullAccessTitle": "Vollzugriff, wie bei jeder installierten App",
           "fullAccessSummary": "Führt eigenen Code aus. Kann deine Dateien lesen, gespeicherte Anmeldungen, SSH-Schlüssel und das Netzwerk nutzen, andere Programme ausführen und Orca einschließlich deiner Terminals und Agenten steuern. Updates können den Code ändern.",
@@ -16716,7 +16716,7 @@
           "approveAll": "Alle genehmigen und aktualisieren",
           "approveOne": "Genehmigen und aktualisieren",
           "details": "Details",
-          "failed": "{{value0}} konnte nicht aktualisiert werden",
+          "failed": "Das Update für {{value0}} konnte nicht durchgeführt werden",
           "morePlugins": "und {{value0}} weitere Plugins",
           "uncompared": "Orca konnte es nicht mit der genehmigten Version vergleichen.",
           "held": "{{value0}} hat sich nach deiner Prüfung geändert und wartet daher in Einstellungen → Plugins auf deine Prüfung."
@@ -16815,7 +16815,7 @@
         },
         "PluginSettingsOverview": {
           "offTitle": "Plugins sind deaktiviert",
-          "offAutomations": "Von Plugins erstellte Automatisierungen werden pausiert und bleiben auch nach dem erneuten Aktivieren der Plugins pausiert."
+          "offAutomations": "Von Plugins erstellte Automatisierungen sind pausiert und bleiben auch nach dem erneuten Aktivieren der Plugins pausiert."
         },
         "pluginContributions": {
           "dark": "Dunkel",
@@ -16874,7 +16874,7 @@
           "cantLoad": "Kann nicht geladen werden",
           "off": "Aus",
           "running": "Läuft",
-          "on": "An",
+          "on": "Ein",
           "blocked": "Blockiert"
         },
         "PluginContributionActionNewFile": {
