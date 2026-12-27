@@ -226,13 +226,19 @@ export function beginMobileNativeChatOfflineSend(
 
 /** A sent message leaves; one that didn't go stays in its place, paused. */
 export function settleMobileNativeChatOfflineSend(scope: string, id: string, sent: boolean): void {
-  write(scope, (current) =>
-    sent
-      ? current.filter((send) => send.id !== id)
-      : current.map(({ sending: _sending, ...send }) =>
-          send.id === id ? { ...send, paused: 'failed' as const } : send
-        )
-  )
+  write(scope, (current) => {
+    const queued = current.find((send) => send.id === id)
+    if (!queued) {
+      return current
+    }
+    if (sent) {
+      return current.filter((send) => send !== queued)
+    }
+    const { sending: _sending, ...failed } = queued
+    return current.map((send) =>
+      send === queued ? { ...failed, paused: 'failed' as const } : send
+    )
+  })
 }
 
 /** Messages saved before Orca closed come back paused: nothing goes out later without a tap. */
