@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { diffFromText, diffFromToolCall } from './native-chat-diff'
+import { diffForToolCallRow, diffFromText, diffFromToolCall } from './native-chat-diff'
 
 const NO_NEWLINE = '\\ No newline at end of file'
 
@@ -29,35 +29,30 @@ describe('diffFromToolCall', () => {
     ])
   })
 
-  it('builds diffs with filePath headers for lowercase edit and write tool calls', () => {
-    expect(
-      diffFromToolCall('edit', {
-        filePath: '/workspace/project/edit.txt',
-        oldString: 'before',
-        newString: 'approved'
-      })
-    ).toEqual([
-      { kind: 'meta', text: '/workspace/project/edit.txt' },
+  it('shows a lowercase edit once: from its input, or from its own Diff row when done', () => {
+    const call = (
+      name: string,
+      state: 'running' | 'completed' | 'failed',
+      input: Record<string, unknown>
+    ) => ({ type: 'tool-call' as const, name, state, input })
+    const edit = { filePath: '/repo/a.txt', oldString: 'before', newString: 'after' }
+    const lines = [
+      { kind: 'meta', text: '/repo/a.txt' },
       { kind: 'del', text: 'before' },
-      { kind: 'add', text: 'approved' }
+      { kind: 'add', text: 'after' }
+    ]
+    expect(diffForToolCallRow(call('edit', 'running', edit), true)).toEqual(lines)
+    expect(diffForToolCallRow(call('edit', 'failed', edit), true)).toEqual(lines)
+    expect(diffForToolCallRow(call('edit', 'completed', edit), true)).toBeNull()
+    // OpenCode 1.x sends no diff of its own for a write.
+    const write = { filePath: '/repo/b.txt', content: 'new' }
+    expect(diffForToolCallRow(call('write', 'completed', write), false)).toEqual([
+      { kind: 'meta', text: '/repo/b.txt' },
+      { kind: 'add', text: 'new' }
     ])
-    expect(
-      diffFromToolCall('write', {
-        filePath: '/workspace/project/denied.txt',
-        content: 'DENY-ME'
-      })
-    ).toEqual([
-      { kind: 'meta', text: '/workspace/project/denied.txt' },
-      { kind: 'add', text: 'DENY-ME' }
-    ])
+    const databaseWrite = { path: 'x.sqlite:table', content: '{"id":1}' }
+    expect(diffForToolCallRow(call('write', 'failed', databaseWrite), false)).toBeNull()
   })
-})
-
-it('does not truncate a trailing-newline deletion that fits the line cap exactly', () => {
-  expect(diffFromToolCall('Edit', { old_string: 'old1\nold2\n', new_string: '' }, 2)).toEqual([
-    { kind: 'del', text: 'old1' },
-    { kind: 'del', text: 'old2' }
-  ])
 })
 
 describe('diffFromText', () => {

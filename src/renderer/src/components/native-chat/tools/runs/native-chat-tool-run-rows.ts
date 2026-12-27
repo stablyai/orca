@@ -5,6 +5,7 @@ import type {
 } from '../../../../../../shared/native-chat/native-chat-types'
 import { pairNativeChatToolResults } from '../../../../../../shared/native-chat/tools/native-chat-tool-pairing'
 import { nativeChatToolLineIdentity } from '../../../../../../shared/native-chat/tools/native-chat-tool-line-identity'
+import { callsWithDiffRow } from '../../../../../../shared/native-chat/tools/native-chat-companion-diff'
 import { buildEditCards } from '../../../../../../shared/native-chat/tools/native-chat-edit-cards'
 import type { NativeChatEditFile } from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
 import {
@@ -30,6 +31,7 @@ export type NativeChatToolRunRow =
       focusable: true
       block: NativeChatBlock
       result: NativeChatToolResultBlock | undefined
+      hasDiffRow: boolean
       lineIdentity: string
     }
 
@@ -65,6 +67,7 @@ export function buildNativeChatToolRunRows({
   })
   const { editCards, consumedResults } = buildEditCards(blocks)
   const { resultByCall, pairedResults } = pairNativeChatToolResults(headerBlocks)
+  const shownAsDiff = callsWithDiffRow(headerBlocks)
   const seen = new Map<string, number>()
   const rows: NativeChatToolRunRow[] = []
   const pushAsides = (elements: readonly React.JSX.Element[] | undefined): void => {
@@ -115,6 +118,7 @@ export function buildNativeChatToolRunRows({
       focusable: true,
       block,
       result: block.type === 'tool-call' ? resultByCall.get(block) : undefined,
+      hasDiffRow: shownAsDiff.has(block),
       lineIdentity
     })
   }

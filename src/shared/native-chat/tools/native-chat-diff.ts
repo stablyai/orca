@@ -1,6 +1,7 @@
 import { countLinesLikeSplit } from '../../source-control/diff/large-diff-render-limit'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { isPlainRecord } from '../../validation/plain-record'
+import type { NativeChatToolCallBlock } from '../native-chat-types'
 
 export type NativeChatDiffLineKind = 'add' | 'del' | 'context' | 'meta'
 
@@ -25,6 +26,19 @@ export const EDIT_TOOL_NAMES = new Set([
   'multi_replace_file_content',
   'edit_file'
 ])
+
+/** OMP also calls its database and archive writes `write`, with the target under `path`. */
+const FILE_PATH_EDIT_TOOL_NAMES = new Set(['edit', 'write'])
+
+/** Whether a call's input holds a file change `diffFromToolCall` can show. */
+export function carriesFileEdit(name: string, input: unknown): boolean {
+  return (
+    EDIT_TOOL_NAMES.has(name) &&
+    (!FILE_PATH_EDIT_TOOL_NAMES.has(name) ||
+      (isPlainRecord(input) && typeof input.filePath === 'string'))
+  )
+}
+
 const MAX_DIFF_CHARS = 32_000
 const DEFAULT_MAX_DIFF_LINES = 120
 const DIFF_TRUNCATED_LINE: NativeChatDiffLine = {
@@ -193,7 +207,7 @@ export function diffFromToolCall(
   input: unknown,
   maxLines = DEFAULT_MAX_DIFF_LINES
 ): NativeChatDiffLine[] | null {
-  if (!EDIT_TOOL_NAMES.has(name) || !isPlainRecord(input)) {
+  if (!carriesFileEdit(name, input) || !isPlainRecord(input)) {
     return null
   }
   const patchText = patchTextFromToolInput(input, maxLines)
@@ -239,6 +253,16 @@ export function diffFromToolCall(
   return truncated || combined.length > maxLines
     ? [...combined.slice(0, maxLines - 1), DIFF_TRUNCATED_LINE]
     : combined
+}
+
+/** The diff a call's row opens to; none once a Diff row shows the finished edit. */
+export function diffForToolCallRow(
+  call: NativeChatToolCallBlock,
+  hasDiffRow: boolean
+): NativeChatDiffLine[] | null {
+  return hasDiffRow && call.state === 'completed' && FILE_PATH_EDIT_TOOL_NAMES.has(call.name)
+    ? null
+    : diffFromToolCall(call.name, call.input)
 }
 
 export function diffFromText(
