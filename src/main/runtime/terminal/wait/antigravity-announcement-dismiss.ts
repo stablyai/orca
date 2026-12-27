@@ -2,6 +2,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { TerminalInputPart } from '../input/terminal-input-part'
+import type { TerminalOutputPart } from '../output/terminal-output-part'
 import { hasAntigravityAnnouncementBanner } from './antigravity-readiness-screen'
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 
@@ -11,8 +12,11 @@ const POST_ESC_OUTPUT_WAIT_MS = 750
 const POST_ESC_REPAINT_SETTLE_MS = 150
 
 export type LaunchTuiIdleRuntime = Pick<OrcaRuntimeService, 'readTerminal'> &
-  Partial<Pick<OrcaRuntimeService, 'subscribeToTerminalData' | 'getTerminalPtyIdForHandle'>> & {
-    parts: { input: Pick<TerminalInputPart, 'waitForTerminal' | 'sendTerminal'> }
+  Partial<Pick<OrcaRuntimeService, 'getTerminalPtyIdForHandle'>> & {
+    parts: {
+      input: Pick<TerminalInputPart, 'waitForTerminal' | 'sendTerminal'>
+      output: Pick<TerminalOutputPart, 'subscribeToTerminalData'>
+    }
     readLaunchedAgentForeground?: (
       ptyId: string,
       agent: TuiAgent
@@ -105,7 +109,7 @@ export async function dismissStartupNotices(
       return result
     }
     const waitBudget = Math.min(POST_ESC_OUTPUT_WAIT_MS, Math.max(1, deadline - Date.now()))
-    const repaint = waitForOutputOrDelay(runtime, ptyId, waitBudget, signal)
+    const repaint = waitForOutputOrDelay(runtime.parts.output, ptyId, waitBudget, signal)
     const sent = await runtime.parts.input
       .sendTerminal(
         handle,
@@ -131,7 +135,7 @@ export async function dismissStartupNotices(
 }
 
 export function waitForOutputOrDelay(
-  runtime: Partial<Pick<OrcaRuntimeService, 'subscribeToTerminalData'>>,
+  output: Pick<TerminalOutputPart, 'subscribeToTerminalData'>,
   ptyId: string | null,
   maxWaitMs: number,
   signal?: AbortSignal
@@ -161,8 +165,8 @@ export function waitForOutputOrDelay(
     cancel = finish
     const hardTimer = setTimeout(finish, maxWaitMs)
     signal?.addEventListener('abort', finish, { once: true })
-    if (ptyId && runtime.subscribeToTerminalData) {
-      unsubscribe = runtime.subscribeToTerminalData(ptyId, () => {
+    if (ptyId) {
+      unsubscribe = output.subscribeToTerminalData(ptyId, () => {
         if (settleTimer) {
           clearTimeout(settleTimer)
         }

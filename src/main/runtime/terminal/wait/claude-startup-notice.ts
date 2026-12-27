@@ -110,8 +110,12 @@ async function waitForClaudeToDraw(
   if (signal?.aborted || remainingMs <= 0) {
     return false
   }
-  await waitForOutputOrDelay(runtime, ptyId, Math.min(NOT_DRAWN_RECHECK_MS, remainingMs), signal)
-    .done
+  await waitForOutputOrDelay(
+    runtime.parts.output,
+    ptyId,
+    Math.min(NOT_DRAWN_RECHECK_MS, remainingMs),
+    signal
+  ).done
   return !signal?.aborted && deadline - Date.now() > 0
 }
 

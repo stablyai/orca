@@ -16,6 +16,7 @@ import { draftPasteReadySignalHasMarker } from '../../../../shared/agent-launch/
 import { nameOnlyIdleNeedsCorroboration } from './tui-idle-evidence'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { AgentResumePart } from '../../agent-session/lifecycle/agent-resume-part'
+import type { TerminalOutputPart } from '../output/terminal-output-part'
 import type { StartupPromptsPart } from '../../workspaces/startup/startup-prompts-part'
 import {
   failOnLaunchedAgentExit,
@@ -37,13 +38,11 @@ export function getLaunchedAgentReadinessLane(agent: TuiAgent): LaunchedAgentRea
 
 export type LaunchedAgentReadinessRuntime = LaunchTuiIdleRuntime & {
   parts: {
+    output: Pick<TerminalOutputPart, 'readExitedLaunchOutput' | 'readRecentTerminalOutput'>
     startupPrompts: Pick<StartupPromptsPart, 'waitForFreshWorkerComposer'>
     resume: Pick<AgentResumePart, 'wakeSleptAgentHandle'>
   }
-} & Partial<
-    Pick<OrcaRuntimeService, 'getPtyLivenessVerdict' | 'readExitedLaunchOutput'> &
-      LaunchedAgentExitRuntime
-  >
+} & Partial<Pick<OrcaRuntimeService, 'getPtyLivenessVerdict' | 'readLaunchedAgentForeground'>>
 
 export type TerminalReadinessCreation = Pick<
   RuntimeTerminalCreate,
@@ -87,7 +86,7 @@ function readinessFailure(
     id: ptyId,
     incarnationId: creation.incarnationId
   })
-  const output = runtime.readExitedLaunchOutput?.(ptyId, creation.incarnationId)
+  const output = runtime.parts.output.readExitedLaunchOutput(ptyId, creation.incarnationId)
   if (!output || !(failure instanceof Error)) {
     return failure
   }
@@ -102,11 +101,7 @@ function readinessFailure(
 function observesLaunchedAgentExit(
   runtime: LaunchedAgentReadinessRuntime
 ): runtime is LaunchedAgentReadinessRuntime & LaunchedAgentExitRuntime {
-  return (
-    runtime.readLaunchedAgentForeground !== undefined &&
-    runtime.subscribeToTerminalData !== undefined &&
-    runtime.readRecentTerminalOutput !== undefined
-  )
+  return runtime.readLaunchedAgentForeground !== undefined
 }
 
 export function waitWatchingForAgentExit<T>(

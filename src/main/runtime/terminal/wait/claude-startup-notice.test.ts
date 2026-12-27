@@ -61,7 +61,8 @@ it('keeps waiting while the pane shows only the launch line, then starts at the 
           accepted: true,
           bytesWritten: 0
         }))
-      }
+      },
+      output: { subscribeToTerminalData: () => () => {} }
     }
   }
   const wait = vi.fn(async () => {

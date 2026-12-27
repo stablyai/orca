@@ -1,5 +1,5 @@
-import type { HostMachine } from '../../../../shared/execution-host/host-machine-line'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import type { HostMachine } from '#shared/execution-host/host-machine-line'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Firmware placeholders vendors leave in DMI/CIM model fields.
 const PLACEHOLDER_MODEL =
