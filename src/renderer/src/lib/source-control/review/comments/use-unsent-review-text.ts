@@ -100,6 +100,10 @@ export function useHasUnsentReviewText(key: string): boolean {
   return useSyncExternalStore(useSubscribe(key), () => unsentTexts.has(key))
 }
 
+export function hasUnsentReviewText(key: string): boolean {
+  return unsentTexts.has(key)
+}
+
 /** One text box; its unsent text outlives the box. `edited` is false until something is typed. */
 export function useUnsentReviewText(key: string) {
   const text = useSyncExternalStore(useSubscribe(key), () => read(key))

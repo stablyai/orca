@@ -68,7 +68,7 @@ export function DiffCommentCard({
     setBody: setUnsentEdit,
     send,
     discard: discardEdit
-  } = useUnsentReviewText(`note-edit:${editKey}`)
+  } = useUnsentReviewText(editKey)
   const editing = startedEdit || edited
   const draft = edited ? unsentEdit : body
   const cardRef = useRef<HTMLDivElement | null>(null)

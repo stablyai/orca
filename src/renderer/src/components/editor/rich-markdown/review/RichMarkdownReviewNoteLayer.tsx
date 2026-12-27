@@ -1,4 +1,5 @@
 import {
+  diffCommentEditKey,
   diffCommentOwnerKey,
   type DiffCommentOwner
 } from '@/store/slices/diff-comments/diff-comment-owner'
@@ -80,7 +81,7 @@ export function RichMarkdownReviewNoteLayer({
           }}
         >
           <DiffCommentCard
-            editKey={`${owner ? diffCommentOwnerKey(owner) : ''}:${comment.id}`}
+            editKey={diffCommentEditKey(owner, comment.id)}
             lineNumber={comment.lineNumber}
             startLine={comment.startLine}
             label={null}
