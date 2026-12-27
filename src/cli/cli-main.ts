@@ -101,8 +101,9 @@ export async function runCliMain(
   const onCallersOrca = runsOnCallersOrca(parsed.commandPath, parsed.flags)
 
   try {
-    if (parsed.invalidGlobalSwitch || parsed.commandPath.length === 0) {
-      validateCommandAndFlags(COMMAND_SPECS, parsed)
+    const helpArgs = helpPath?.length === 0 ? { ...parsed, commandPath: helpPath } : parsed
+    if (helpArgs.invalidGlobalSwitch || helpArgs.commandPath.length === 0) {
+      validateCommandAndFlags(COMMAND_SPECS, helpArgs)
     }
     if (helpPath !== null || parsed.commandPath.length === 0) {
       printHelp(COMMAND_SPECS, helpPath ?? [])
