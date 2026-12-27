@@ -60,7 +60,7 @@ const NEVER_HOLDS: ReadonlySet<WslHostFailureReason> = new Set([
 ])
 
 /** Why the host can't take its projects; a reason only a newer build knows holds as well. */
-type Hold = { reason: WslBridgeHoldReason } | { reasons: readonly WslMoveLeftReason[] }
+type Hold = { reason: WslBridgeHoldReason } | { reasons: readonly unknown[] }
 
 export type WslHostSetupAttempt = {
   /** An Add: no host is saved yet, even if its server came up. */
@@ -188,6 +188,11 @@ class WslHostSetupFailures {
     await this.save()
   }
 
+  async addReason(key: string, reason: WslBridgeHoldReason): Promise<void> {
+    await this.loaded
+    await this.keep(key, { reasons: [...new Set([...reasonsOf(this.failed.get(key)), reason])] })
+  }
+
   async dropReason(key: string, passed: WslBridgeHoldReason): Promise<void> {
     await this.loaded
     const reasons = reasonsOf(this.failed.get(key))
@@ -293,9 +298,15 @@ export async function noteWslMoveOpenWork(
   await (reason ? failures?.keep(key, { reason }) : failures?.drop([key]))
 }
 
-/** Git answers again: the project that stayed for it moves now. */
-export async function noteWslMoveGitReadable(distro: string): Promise<void> {
+/** Beside what an earlier move left, which a check alone may not end. */
+export async function noteWslMoveGivenBack(distro: string): Promise<void> {
+  await failures?.addReason(leftKey(distro), 'left_given_back')
+}
+
+/** A check leaves nothing behind: what stayed for Git, or was given back, moves with a click now. */
+export async function noteWslMoveReady(distro: string): Promise<void> {
   await failures?.dropReason(leftKey(distro), 'left_git_unreadable')
+  await failures?.dropReason(leftKey(distro), 'left_given_back')
 }
 
 /** Apart from the others, as only this one ends once the user declines the move themselves. */
