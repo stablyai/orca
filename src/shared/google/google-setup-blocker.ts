@@ -1,6 +1,6 @@
 // Where a bot's Google setup is stuck, and the one thing the owner can press to move it on. The setup
 // cards draw it and `orca bot google-setup show` prints it, so the bot names only buttons that exist.
-import type { GoogleAccountView, GoogleStatusView } from './google-connect-types'
+import type { GoogleStatusView } from './google-connect-types'
 import { googleChoicesInState, type GoogleServiceChoice } from './google-scopes'
 import {
   currentGoogleSetupStep,
@@ -65,16 +65,17 @@ const finished = (run: GoogleSetupRun, step: GoogleSetupStep): boolean => {
 }
 
 /** The account the setup connected: the one it was for, or (an imported app names none) the latest. */
-export function googleSetupAccount(
+export function googleSetupAccount<T extends { email: string; connectedAt?: number }>(
   run: Pick<GoogleSetupRun, 'account'>,
-  accounts: readonly GoogleAccountView[]
-): GoogleAccountView | null {
-  const wanted = run.account?.toLowerCase()
+  accounts: readonly T[]
+): T | null {
+  const wanted = run.account?.trim().toLowerCase()
   if (wanted) {
     return accounts.find((entry) => entry.email.toLowerCase() === wanted) ?? null
   }
-  return accounts.reduce<GoogleAccountView | null>(
-    (latest, entry) => (!latest || entry.connectedAt > latest.connectedAt ? entry : latest),
+  return accounts.reduce<T | null>(
+    (latest, entry) =>
+      !latest || (entry.connectedAt ?? 0) > (latest.connectedAt ?? 0) ? entry : latest,
     null
   )
 }

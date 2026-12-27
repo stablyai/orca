@@ -12,6 +12,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget, type BotRef } from '@/lib/bot-hosts'
 import { googleAccountApp } from '../../../../../../shared/google/google-account-app'
+import { googleSetupAccount } from '#shared/google/google-setup-blocker'
 import type { GoogleSetupRun } from '../../../../../../shared/google/google-setup-run'
 import {
   googleReadyChoices,
@@ -216,8 +217,7 @@ export function GoogleSetupConnectedCard({
   const host = useGoogleHost(botTarget(bot))
   const signIn = useGoogleSignIn(botTarget(bot), `setup-ready:${run.id}`)
   const google = host.status === 'ready' ? host.google : null
-  const account =
-    google?.accounts.find((entry) => entry.email === run.account) ?? google?.accounts[0] ?? null
+  const account = googleSetupAccount(run, google?.accounts ?? [])
   const rows = account ? googleReadinessRows(account).filter((row) => row.key !== 'contacts') : []
   const ready = account ? googleReadyChoices(account) : (run.services ?? [])
   const app = account ? googleAccountApp(account, google?.client ?? null) : null

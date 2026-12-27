@@ -173,19 +173,18 @@ export function googleChoicesInState(
   state: string
 ): GoogleServiceChoice[] {
   const accountChoices = googleAccountServiceChoices(account)
-  return choices.filter((choice) =>
-    GOOGLE_CHOICE_SERVICES[choice].some((service) =>
-      account.services.some(
-        (entry) =>
-          entry.service === service &&
-          (entry.state === state ||
-            (state === 'needs-permission' &&
-              service === 'gmail' &&
-              entry.state === 'ready' &&
-              !accountChoices.includes(choice)))
-      )
+  return choices.filter((choice) => {
+    if (
+      state === 'needs-permission' &&
+      (choice === 'gmail' || choice === 'gmail-readonly') &&
+      !accountChoices.includes(choice)
+    ) {
+      return true
+    }
+    return GOOGLE_CHOICE_SERVICES[choice].some((service) =>
+      account.services.some((entry) => entry.service === service && entry.state === state)
     )
-  )
+  })
 }
 
 /** The Console page that turns one API on, in the client's project when Orca knows it. */

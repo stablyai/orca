@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { GoogleServiceChoice } from '../../../../../../src/shared/google/google-scopes'
 import { GOOGLE_GMAIL_READONLY_CAPABILITY } from '../../../../../../src/shared/google/google-connect-types'
 import { googleReadyChoices } from '../../../../../../src/shared/google/google-setup-card-view'
+import { googleSetupAccount } from '../../../../../../src/shared/google/google-setup-blocker'
 import { BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../../../src/shared/bot-runtime-capabilities'
 import { useBotPanelOpener } from '../../../../bots/items/bot-item-open'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
@@ -69,10 +70,7 @@ export function MobileGoogleSetupConnected({
       .request(client, {})
       .then((response) => {
         const accounts = googleStatusRead.interpret(response).accounts ?? []
-        const wanted = runAccount?.toLowerCase()
-        const read = wanted
-          ? accounts.find((entry) => entry.email.toLowerCase() === wanted)
-          : accounts[0]
+        const read = googleSetupAccount({ account: runAccount ?? undefined }, accounts)
         if (live && read) {
           setReadState({
             runId: run.id,

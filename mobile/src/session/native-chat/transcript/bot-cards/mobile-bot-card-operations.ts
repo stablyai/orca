@@ -123,6 +123,7 @@ export const googleStatusRead = bindDeferredRpcOperation(
           .array(
             z.looseObject({
               email: z.string(),
+              connectedAt: z.number().optional().catch(undefined),
               // `reconnect`: Google ended this sign-in.
               status: z.string().optional(),
               // Google's own words for why it ended the sign-in.

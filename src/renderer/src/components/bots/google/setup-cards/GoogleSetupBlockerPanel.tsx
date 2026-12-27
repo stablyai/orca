@@ -96,7 +96,7 @@ export function GoogleSetupBlockerPanel({
       case 'import-key':
         return file.pick()
       case 'allow':
-        return signInThen(action.services, run.account)
+        return signInThen(action.services, run.account ?? googleSetupAccount(run, accounts)?.email)
       case 'sign-in-again':
         return signInThen(run.services, action.email)
       case 'turn-on': {
