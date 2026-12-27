@@ -98,12 +98,7 @@ export async function restoreReplacementModel(
   if (targetEffort !== undefined) {
     // The switched model's live menu decides; the listed efforts only stand in without one.
     const offered = options.offersEffort(targetEffort)
-    // A `model#variant` never resumes without its variant.
-    const needsVariant = split !== null && launch.spec.dialect.chatModelSplitsVariant
-    if (
-      options.refusesEffort(targetEffort) ||
-      (!offered && (listedRefusesEffort || needsVariant))
-    ) {
+    if (options.refusesEffort(targetEffort) || (!offered && listedRefusesEffort)) {
       throw unavailable()
     }
     if (offered && options.read().current.effort !== targetEffort) {
