@@ -288,6 +288,7 @@ export class ManagedWorktreeCreation {
       ...(defaultTabs ? { defaultTabs } : {}),
       ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
       ...(terminalResult.warning ? { warning: terminalResult.warning } : {}),
+      ...(localCreate.staleBase ? { staleBase: localCreate.staleBase } : {}),
       ...(localCreate.baseFallback ? { baseFallback: localCreate.baseFallback } : {}),
       ...(addResult.localBaseRefRefresh
         ? { localBaseRefRefresh: addResult.localBaseRefRefresh }

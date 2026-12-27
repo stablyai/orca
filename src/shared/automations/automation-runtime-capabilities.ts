@@ -39,3 +39,6 @@ export const AUTOMATION_RUNTIME_CLIENT_CAPABILITIES = [
 /** A client that reads automation rules on messages in the host's own chat apps. */
 export const AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY =
   'automations.chat-app-messages.v1' as const
+/** The client reads Telegram message rules too. */
+export const AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY =
+  'automations.telegram-messages.v1' as const
