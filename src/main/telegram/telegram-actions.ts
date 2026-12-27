@@ -153,11 +153,11 @@ async function listGroups(
           isGroupMember(client, chatId, botId).catch(() => undefined)
         ])
         const name = inlineUntrusted(chat?.title ?? '', 64) || String(chatId)
-        if (chat === null || inGroup === false) {
+        if (chat === null || (chat && inGroup === false)) {
           left.push(name)
           return []
         }
-        unanswered ||= chat === undefined
+        unanswered ||= !chat?.title
         const label = `${name} (Telegram group${tag ? ` · ${tag}` : ''})`
         return [{ botId, client, chatId, kind: 'group', name, label, seen: true, lastSeenAt: 0 }]
       })
