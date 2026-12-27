@@ -2,5 +2,5 @@
   "builds": false,
   "reuse": 52127716525,
   "linux": [],
-  "win": ["dialog324node dialog325node dialog324bun dialog325bun"]
+  "win": ["dialog324node dialog325node dialog324bun dialog325bun "]
 }

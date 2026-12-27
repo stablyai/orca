@@ -149,6 +149,19 @@ export const newProfile = (arm, settings = {}) => {
         telemetry: { optedIn: false, installId: randomUUID(), existedBeforeTelemetryRelease: false }
       },
       onboarding: { flowVersion: 4, closedAt: 1, outcome: 'completed', lastCompletedStep: 5 },
+      ui: {
+        featureTipsSeenIds: [
+          'chat-ui-here',
+          'chat-ui-here-rollout-v1',
+          'chat-ui-here-v2',
+          'bots-teammate',
+          'voice-dictation',
+          'orca-cli',
+          'cmd-j-palette',
+          'agent-session-search'
+        ],
+        contextualToursAutoEligible: false
+      },
       repos: []
     })
   )

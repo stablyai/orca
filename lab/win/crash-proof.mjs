@@ -98,7 +98,7 @@ const restartDialog = async (o) => {
       ])
       fs.mkdirSync('C:\\wd3\\out', { recursive: true })
       fs.writeFileSync(
-        join('C:\\wd3\\out', `dialog-${o.kind}-${o.round}-${name}.png`),
+        join('C:\\wd3\\out', `dialog-${L.appVersion()}-${o.kind}-${o.round}-${name}.png`),
         Buffer.from(data, 'base64')
       )
     } finally {
