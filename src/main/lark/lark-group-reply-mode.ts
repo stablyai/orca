@@ -98,11 +98,16 @@ export function persistOpenedGroupThread(params: {
     now
   } = params
   const replyMode = effectiveLarkGroupReplyMode(requestedMode, openedThreadId)
+  // A thread Lark minted here, or will once a quota pause ends, is rooted at this message.
+  const mintedThread = !eventThreadId && (openedThreadId !== messageId || !openedStatusId)
+  const unopened = replyMode !== 'main_chat' && !eventThreadId && !openedStatusId
   const rootMessageId =
-    replyMode === 'main_chat' || (!eventThreadId && openedThreadId !== messageId)
-      ? messageId
-      : (eventRootId ?? messageId)
+    replyMode === 'main_chat' || mintedThread ? messageId : (eventRootId ?? messageId)
+  const quotaFlags: Partial<LarkThreadRecord> & { unopened?: boolean } = unopened
+    ? { unopened: true }
+    : {}
   stateStore.upsertThread({
+    ...quotaFlags,
     appId,
     threadId: openedThreadId,
     rootMessageId,
@@ -209,6 +214,9 @@ export async function openOrReuseLarkContainerCore<TClient>(
   return { containerId, statusMessageId, replyToMessageId, replyMode, existingThread }
 }
 
+const isOpenGroupParent = (entry: (LarkThreadRecord & { unopened?: boolean }) | null): boolean =>
+  Boolean(entry && !entry.threadId.startsWith('omt_') && !entry.unopened)
+
 /**
  * Resolves the tracked group conversation for an inbound event using threadId, unthreaded parentId,
  * then non-omt rootId fallback so queue serialization and route binding use identical rules.
@@ -221,15 +229,18 @@ export function findGroupThreadForEvent(
   let thread = event.threadId ? stateStore.findThread(appId, { threadId: event.threadId }) : null
   if (!thread && !event.threadId && event.parentId) {
     const byParent = stateStore.findThread(appId, { replyMessageId: event.parentId })
-    if (byParent && !byParent.threadId.startsWith('omt_')) {
+    if (isOpenGroupParent(byParent)) {
       thread = byParent
     }
   }
   // Only plain-reply fallbacks (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
   // A main_chat record only matches main-chat follow-ups so replies inside an existing thread stay in-thread.
+  // Over quota none was opened yet, so only a message inside the later topic belongs to it.
   if (!thread && event.rootId) {
-    const matchesByRoot = (entry: LarkThreadRecord): boolean =>
-      !entry.threadId.startsWith('omt_') && !(event.threadId && entry.replyMode === 'main_chat')
+    const matchesByRoot = (entry: LarkThreadRecord & { unopened?: boolean }): boolean =>
+      !entry.threadId.startsWith('omt_') &&
+      !(event.threadId && entry.replyMode === 'main_chat') &&
+      (!entry.unopened || event.threadId !== undefined)
     const byRoot = stateStore.findThread(appId, { rootMessageId: event.rootId })
     if (byRoot) {
       thread = matchesByRoot(byRoot)
@@ -247,21 +258,22 @@ export function resolveLarkGroupThread(
   deps: { stateStore: LarkStateStore },
   appId: string,
   event: Pick<LarkInboundMessageEvent, 'threadId' | 'parentId' | 'rootId'>,
-  fallbackThread: LarkThreadRecord | null
+  fallbackThread: (LarkThreadRecord & { unopened?: boolean }) | null
 ): LarkThreadRecord | null {
   if (event.threadId && fallbackThread?.threadId === event.threadId) {
     return fallbackThread
   }
   if (!event.threadId && event.parentId) {
     const byParent = deps.stateStore.findThread(appId, { replyMessageId: event.parentId })
-    if (byParent && !byParent.threadId.startsWith('omt_')) {
+    if (isOpenGroupParent(byParent)) {
       return byParent
     }
   }
   if (
     fallbackThread &&
     !fallbackThread.threadId.startsWith('omt_') &&
-    !(event.threadId && fallbackThread.replyMode === 'main_chat')
+    !(event.threadId && fallbackThread.replyMode === 'main_chat') &&
+    (!fallbackThread.unopened || event.threadId !== undefined)
   ) {
     return fallbackThread
   }

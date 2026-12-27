@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LARK_SEEN_MESSAGE_TTL_MS, LarkStateStore } from './lark-state-store'
-import { openOrReuseLarkContainer } from './lark-topic-turn'
+import { openOrReuseLarkGroupContainer } from './lark-group-container'
+import {
+  findGroupThreadForEvent,
+  persistOpenedGroupThread,
+  resolveLarkGroupThread
+} from './lark-group-reply-mode'
 import { makeTestBot } from './__tests__/lark-test-bot'
 
 describe('LarkStateStore', () => {
@@ -329,7 +334,7 @@ describe('LarkStateStore', () => {
       replyMessage: vi.fn(async () => ({ messageId: 'om_card_race', threadId: 'omt_race_1' })),
       patchCardMessage: vi.fn(async () => undefined)
     }
-    const opened = await openOrReuseLarkContainer({
+    const opened = await openOrReuseLarkGroupContainer({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal mock client for openLarkGroupThread.
       client: client as never,
       routed: {
@@ -362,5 +367,34 @@ describe('LarkStateStore', () => {
     expect(store.findThread('cli_a1b2c3d4e5f60001', { threadId: 'omt_race_1' })?.replyMode).toBe(
       'thread'
     )
+  })
+
+  it('roots unopened over-quota thread openings at the asking message and ignores unthreaded quotes until a topic arrives', () => {
+    const store = makeStore()
+    const appId = 'cli_a1b2c3d4e5f60001'
+    persistOpenedGroupThread({
+      stateStore: store,
+      appId,
+      botId: 'bot-quota',
+      chatId: 'oc_grp_quota',
+      messageId: 'om_over',
+      eventRootId: 'om_quoted',
+      requestedMode: 'thread',
+      openedThreadId: 'om_over',
+      openedStatusId: undefined,
+      now: 1_700_000_000_000
+    })
+    const stored = store.findThread(appId, { threadId: 'om_over' })
+    expect(stored?.rootMessageId).toBe('om_over')
+
+    const asideEvent = { parentId: 'om_over', rootId: 'om_over' }
+    expect(findGroupThreadForEvent(store, appId, asideEvent)).toBeNull()
+    expect(resolveLarkGroupThread({ stateStore: store }, appId, asideEvent, stored)).toBeNull()
+
+    const mintedReply = { threadId: 'omt_minted', rootId: 'om_over' }
+    expect(findGroupThreadForEvent(store, appId, mintedReply)?.threadId).toBe('om_over')
+    expect(
+      resolveLarkGroupThread({ stateStore: store }, appId, mintedReply, stored)?.threadId
+    ).toBe('om_over')
   })
 })

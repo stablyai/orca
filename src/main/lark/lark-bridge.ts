@@ -9,6 +9,7 @@ import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { dispatchLarkActivityPatch } from './lark-activity-patch'
 import { addLarkPickupReaction, notifyLarkDispatchFailed } from './lark-bridge-delivery'
 import type { LarkBridgeDeps } from './lark-bridge-types'
+import { openOrReuseLarkGroupContainer } from './lark-group-container'
 import { LarkConversationTurns, type LarkRun } from './lark-conversation-turns'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { isLarkSendPermissionError } from './lark-send-permission'
@@ -29,11 +30,7 @@ import {
   openLarkMessageTurn,
   type LarkTurnUi
 } from './lark-status-cards'
-import {
-  clearLarkTopicState,
-  deliverLarkTopicTurn,
-  openOrReuseLarkContainer
-} from './lark-topic-turn'
+import { clearLarkTopicState, deliverLarkTopicTurn } from './lark-topic-turn'
 
 const DEFAULT_PATCH_THROTTLE_MS = 3_000
 
@@ -169,7 +166,7 @@ export class LarkBridge {
     this.ackReactions.track(appId, messageId, addLarkPickupReaction(client, appId, messageId))
 
     const { containerId, statusMessageId, replyToMessageId, replyMode, existingThread } =
-      await openOrReuseLarkContainer({
+      await openOrReuseLarkGroupContainer({
         client,
         routed,
         stateStore: this.deps.stateStore,

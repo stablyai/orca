@@ -218,26 +218,22 @@ export async function openLarkGroupThread(
       canStop: true,
       stopValue: { action: 'stop', externalId }
     })
-  const res =
+  const threadDisabled =
     replyMode === 'main_chat' && !routed.event.threadId
-      ? await client.replyMessage({
-          messageId: routed.event.messageId,
-          msgType: 'interactive',
-          content: buildInitialCard(provisionalExternalId),
-          replyInThread: false
-        })
-      : await replyPreferringThread(
-          (replyInThread) =>
-            client.replyMessage({
-              messageId: routed.event.messageId,
-              msgType: 'interactive',
-              content: buildInitialCard(provisionalExternalId),
-              replyInThread
-            }),
-          replyInThreadDisabled,
-          routed.app.appId,
-          routed.event.chatId
-        )
+      ? new Set([chatKey(routed.app.appId, routed.event.chatId)])
+      : replyInThreadDisabled
+  const res = await replyPreferringThread(
+    (replyInThread) =>
+      client.replyMessage({
+        messageId: routed.event.messageId,
+        msgType: 'interactive',
+        content: buildInitialCard(provisionalExternalId),
+        replyInThread
+      }),
+    threadDisabled,
+    routed.app.appId,
+    routed.event.chatId
+  )
   const threadId = routed.event.threadId ?? res.threadId ?? routed.event.messageId
   const statusMessageId = res.messageId || undefined
   onOpened?.(threadId, statusMessageId)
