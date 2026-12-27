@@ -62,7 +62,11 @@ function row(levels: string[], defaultReasoningEffort?: string) {
 it('keeps Standard on the wire if the model list disappears while a Fast chat is queued', async () => {
   const saved = { model: MODEL, serviceTier: 'priority' }
   const { host, sent } = await codexHost(null, saved)
-  const options = readAgentSessionExecutionOptions({ ...saved, serviceTierFallback: 'default' })!
+  const options = readAgentSessionExecutionOptions({
+    model: MODEL,
+    serviceTier: 'default',
+    serviceTierInput: 'priority'
+  })!
   await startCodexTurn(host, {
     clientMessageId: 'queued',
     body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] },

@@ -7,12 +7,16 @@ import {
   type AgentSessionWireRefusal
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { unpickedFastModeIsOff } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { STANDARD_SERVICE_TIER } from '#shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import { structuredAgentSessionOptionOverridesRefusal } from './structured-agent-session-option-intent'
 
 /** Capture send-specific choices or saved defaults once under the acceptance lane. */
 export function captureStructuredExecutionOptions(
-  ctx: Pick<AgentSessionTurnContext, 'agents' | 'agent' | 'persistedOptions'>,
+  ctx: Pick<
+    AgentSessionTurnContext,
+    'sessionId' | 'adapter' | 'agents' | 'agent' | 'persistedOptions'
+  >,
   supplied?: Readonly<Record<string, string>>,
   selection?: Readonly<Record<string, string>>
 ): { options: AgentSessionExecutionOptions } | { refusal: AgentSessionWireRefusal } {
@@ -33,8 +37,22 @@ export function captureStructuredExecutionOptions(
   ) {
     candidate.fastMode = 'false'
   }
+  // Host sends and /compact have no picker snapshot. Use the live child's in-memory projection.
+  if (
+    ctx.agent === 'codex' &&
+    selection === undefined &&
+    supplied?.serviceTier === undefined &&
+    supplied?.fastMode === undefined &&
+    saved.serviceTier &&
+    saved.serviceTier !== STANDARD_SERVICE_TIER &&
+    ctx.adapter.projectOptions?.(ctx.sessionId, candidate)?.options.serviceTier ===
+      STANDARD_SERVICE_TIER
+  ) {
+    candidate.serviceTierInput = saved.serviceTier
+    candidate.serviceTier = STANDARD_SERVICE_TIER
+  }
   const options = readAgentSessionExecutionOptions(candidate)
-  if (!options || (options.serviceTierFallback && !options.serviceTier)) {
+  if (!options || (options.serviceTierInput && options.serviceTier !== STANDARD_SERVICE_TIER)) {
     return {
       refusal: refuse(
         'agent_session_operation_invalid',
@@ -48,7 +66,7 @@ export function captureStructuredExecutionOptions(
     ctx.agent,
     Object.fromEntries(
       Object.entries(options).filter(
-        ([key]) => ctx.agent !== 'codex' || (key !== 'fastMode' && key !== 'serviceTierFallback')
+        ([key]) => ctx.agent !== 'codex' || (key !== 'fastMode' && key !== 'serviceTierInput')
       )
     )
   )

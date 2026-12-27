@@ -291,8 +291,7 @@ export function structuredAgentSessionMessageSelection(
     view.acceptedInputSources?.serviceTier === 'saved' &&
     selection.serviceTier === STANDARD_SERVICE_TIER
   ) {
-    selection.serviceTierFallback = STANDARD_SERVICE_TIER
-    selection.serviceTier = view.savedServiceTier
+    selection.serviceTierInput = view.savedServiceTier
   }
   return selection
 }

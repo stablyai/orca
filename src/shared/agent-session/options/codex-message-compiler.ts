@@ -113,9 +113,7 @@ export function compileCodexMessageOptions(
       compiled[key] = choices[key]
     }
   }
-  if (choices.serviceTierFallback === STANDARD_SERVICE_TIER && compiled.serviceTier) {
-    compiled.serviceTier = STANDARD_SERVICE_TIER
-  } else if (choices.serviceTier === undefined && choices.fastMode !== undefined) {
+  if (choices.serviceTier === undefined && choices.fastMode !== undefined) {
     const model = input.models.find((entry) => entry.id === (compiled.model ?? input.active.model))
     compiled.serviceTier = codexServiceTierForFastMode(choices.fastMode, model?.fastServiceTier)
   }
@@ -134,7 +132,9 @@ export function codexMessageInputOptions(
       next[key] = choices[key]
     }
   }
-  if (choices.serviceTier === undefined && choices.fastMode !== undefined) {
+  if (choices.serviceTier === STANDARD_SERVICE_TIER && choices.serviceTierInput) {
+    next.serviceTier = choices.serviceTierInput
+  } else if (choices.serviceTier === undefined && choices.fastMode !== undefined) {
     const legacy = codexServiceTierForFastMode(choices.fastMode, undefined)
     const inheritedTier = inherited.serviceTier
     const tier =
@@ -154,10 +154,17 @@ export function codexRunningTurnOptions(
     return null
   }
   const { activeInput, defaults } = input.compiler
-  return ((options ?? defaults).interactionMode ?? 'default') ===
+  if (
+    ((options ?? defaults).interactionMode ?? 'default') !==
     (activeInput.interactionMode ?? 'default')
-    ? { ...options, ...activeInput }
-    : null
+  ) {
+    return null
+  }
+  const joined = { ...options, ...activeInput }
+  if (activeInput.serviceTier !== undefined) {
+    delete joined.serviceTierInput
+  }
+  return joined
 }
 
 export function structuredMessageSteeringOptionsDiffer(
