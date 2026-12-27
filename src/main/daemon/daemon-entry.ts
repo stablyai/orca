@@ -1,7 +1,7 @@
 import { bootstrapHostProcess } from '../pty/host-env/host-process-bootstrap'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { startDaemon, type DaemonHandle } from './server/daemon-main'
 import { createPtySubprocess } from './pty-subprocess/pty-subprocess'
@@ -298,7 +298,11 @@ async function main(): Promise<void> {
   shutdownDeadline.exitIfStarted()
   deathWatch?.start()
 
-  if ('bun' in process.versions && launchNonce) {
+  if (
+    'bun' in process.versions &&
+    launchNonce &&
+    !readdirSync(runtimeDir).includes('scratch-no-run-record')
+  ) {
     bunRun = startBunDaemonRun(runtimeDir, {
       ...readyIdentity,
       bootId,

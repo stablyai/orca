@@ -1,8 +1,10 @@
 // Runs inside a self-signed Orca.app stand-in and drives the real launcher; see run-launchd-daemon-proof.mjs.
 import { getLastMacDaemonForkReason } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-fork-reason'
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { getDaemonRuntimeDir } from '../../../../src/main/daemon/launch/daemon-launch-paths'
 import { getMacDaemonBundleRoot } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
 import { claimReadyMacDaemonJitCopy } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-jit-copy'
 import { START_TIME_TOLERANCE_MS } from '../../../../src/main/daemon/endpoint/identity/daemon-process-start-time'
@@ -14,6 +16,7 @@ import { recordPrivacy } from './launchd-privacy-proof'
 import {
   check,
   codeIdentity,
+  isAlive,
   memoryMb,
   run,
   runtimeOf,
@@ -207,6 +210,81 @@ async function measureColdLaunch(runtime: Runtime): Promise<void> {
   )
 }
 
+/** SCRATCH: how often a daemon that was asked to stop stays alive, and where it hangs. */
+async function repeatExits(): Promise<void> {
+  const arms = [
+    { runtime: 'bun-jit', by: 'SIGTERM', settleMs: 0, record: true },
+    { runtime: 'bun-jit', by: 'SIGTERM', settleMs: 0, record: false },
+    { runtime: 'bun-jit', by: 'rpc', settleMs: 0, record: true },
+    { runtime: 'bun-jit', by: 'rpc', settleMs: 0, record: false },
+    { runtime: 'bun-jit', by: 'SIGTERM', settleMs: 2500, record: true },
+    { runtime: 'bun-jit', by: 'SIGTERM', settleMs: 2500, record: false },
+    { runtime: 'node', by: 'SIGTERM', settleMs: 0, record: true }
+  ] as const
+  const rows = arms.map((arm) => ({ ...arm, done: 0, ms: [] as number[], hung: 0 }))
+  freshProfile('exit-repeat')
+  await prepareCopy('bun-jit')
+  await prepareCopy('node')
+  const flag = join(getDaemonRuntimeDir(), 'scratch-no-run-record')
+  let samples = 0
+  const endAt = performance.now() + 45 * 60_000
+  for (let i = 0; i < 100 && performance.now() < endAt; i++) {
+    for (const row of rows) {
+      if (row.settleMs > 0 && i >= 50) {
+        continue
+      }
+      selectRuntime(row.runtime)
+      mkdirSync(getDaemonRuntimeDir(), { recursive: true })
+      rmSync(flag, { force: true })
+      if (!row.record) {
+        writeFileSync(flag, '')
+      }
+      const { session } = await launch()
+      const { pid } = session
+      const real = runtimeOf(pid)
+      if (real !== row.runtime) {
+        throw new Error(`wanted ${row.runtime}, got ${real}`)
+      }
+      await delay(row.settleMs)
+      const askedAt = performance.now()
+      if (row.by === 'rpc') {
+        await session.client.request('shutdown', { killSessions: true }).catch(() => {})
+      } else {
+        process.kill(pid, 'SIGTERM')
+      }
+      session.release()
+      while (isAlive(pid) && performance.now() - askedAt < 8_000) {
+        await delay(20)
+      }
+      row.done++
+      row.ms.push(Math.round(performance.now() - askedAt))
+      if (isAlive(pid)) {
+        row.hung++
+        console.log(`[exit] HUNG ${JSON.stringify({ i, ...row, ms: undefined, pid })}`)
+        spawnSync('/bin/ps', ['-o', 'pid,ppid,stat,wchan,etime,command', '-p', String(pid)], {
+          stdio: 'inherit'
+        })
+        if (samples++ < 4) {
+          const out = spawnSync('sudo', ['/usr/bin/sample', String(pid), '2'], { encoding: 'utf8' })
+          console.log(out.stdout.slice(0, 14_000), out.stderr)
+        }
+        process.kill(pid, 'SIGKILL')
+        for (let k = 0; k < 50 && isAlive(pid); k++) {
+          await delay(100)
+        }
+        console.log(`[exit] alive after SIGKILL: ${isAlive(pid)}`)
+      }
+    }
+  }
+  for (const row of rows) {
+    const sorted = row.ms.toSorted((a, b) => a - b)
+    console.log(
+      `[exit] ${row.runtime} ${row.by} settle=${row.settleMs} record=${row.record}: hung ${row.hung} of ${row.done}, median ${sorted[sorted.length >> 1]} ms, max ${sorted.at(-1)} ms`
+    )
+  }
+  report.exits = rows
+}
+
 async function main(): Promise<void> {
   if (phase === 'privacy-node') {
     await recordPrivacy('node')
@@ -224,6 +302,8 @@ async function main(): Promise<void> {
     await proveOneCrash('SIGKILL')
   } else if (phase === 'crash-segv') {
     await proveOneCrash('SIGSEGV')
+  } else if (phase === 'exit-repeat') {
+    await repeatExits()
   } else if (phase === 'cold-node') {
     await measureColdLaunch('node')
   } else if (phase === 'cold-bun-jit') {
