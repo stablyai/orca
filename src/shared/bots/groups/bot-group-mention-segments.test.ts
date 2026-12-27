@@ -42,3 +42,11 @@ it('leaves disabled broadcasts plain while preserving single and duplicate liter
     }
   }
 })
+
+it('highlights a mention written right after CJK text', () => {
+  expect(botGroupMentionSegments('请@小明看一下', ['小明'])).toEqual([
+    { text: '请', mention: false },
+    { text: '@小明', mention: true, match: 'member' },
+    { text: '看一下', mention: false }
+  ])
+})

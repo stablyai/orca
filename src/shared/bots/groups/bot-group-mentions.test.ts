@@ -175,6 +175,14 @@ describe('a member @Name glued to Korean, Japanese or Chinese text', () => {
     [['Sage'], '@Sage님 @Nobody님 확인', ['Sage'], ['Sage']],
     [['Sage'], '@Sage ， @Nobody', refused, ['Sage']],
     [['Sage'], '@Sagebrush에게', refused, []],
+    // CJK runs onto the next word, so an @ right after CJK letters addresses the member.
+    [['小明'], '请@小明看一下', ['小明'], ['小明']],
+    [['小明', '小红'], '请@小明和@小红一起看', ['小明', '小红'], ['小明', '小红']],
+    [['小明'], '接口已经改好，请@小明继续。', ['小明'], ['小明']],
+    [['Sage'], '@Sage：@Nobody', refused, ['Sage']],
+    // Latin letters (and e-mail words) still keep @ plain.
+    [['Alice'], 'mail me@Alice.example', [], []],
+    [['Alice'], 'привет@Alice', [], []],
     [['Sage'], '@Sage(리뷰)', refused, ['Sage']],
     [['Sage'], '@Sage，@Nobody', refused, ['Sage']]
   ])('with members %j, %s sends to %j and hands a reply to %j', (names, text, send, reply) => {
