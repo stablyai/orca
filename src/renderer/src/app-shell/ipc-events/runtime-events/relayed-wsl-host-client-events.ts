@@ -12,7 +12,6 @@ import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/se
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store/index'
 import { noteRelayedHostCatchUp } from '@/runtime/rpc/calls/runtime-rpc-background-read'
-import { emitAutomationsChangedWindowEvent } from '@/components/automations/events/automations-changed-window-event'
 import { emitPairedBotsStreamCameBack } from '@/lib/bot-host-listing'
 import type {
   RuntimeEnvironmentStoreSyncState,
@@ -57,7 +56,6 @@ export function catchUpHostAfterGap(
 ): void {
   requestProjectRefresh(environmentId)
   emitPairedBotsStreamCameBack(environmentId)
-  emitAutomationsChangedWindowEvent({ environmentId })
   useAppStore.getState().recheckAgentCliUpdates({ kind: 'environment', environmentId })
 }
 

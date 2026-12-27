@@ -42,6 +42,7 @@ import {
 } from '@/store/host-catalog/endpoint-catalog-adoption'
 import { createRuntimeClientEventsSync } from './runtime-client-events-sync'
 import { createRuntimeProjectCatalogRefreshScheduler } from '@/app-shell/ipc-events/workspace-catalog/runtime-project-catalog-refresh'
+import { createRuntimeProjectRefreshScheduler } from '@/hooks/ipc-events/workspace-catalog/runtime-project-refresh-scheduler'
 import {
   buildRuntimeClientEventEnvironmentKey,
   createRuntimeEnvironmentStoreSyncSubscriber,
@@ -239,7 +240,14 @@ export function registerRuntimeClientIpcBridge(
   if (stopCatalogChanged) {
     unsubs.push(stopCatalogChanged)
   }
-  const catchUpAfterGap = (id: string): void => catchUpHostAfterGap(id, requestProjectRefresh)
+  // Automation notices sent while a server was away are lost. One reconnect asks more than once.
+  const automationsCatchUp = createRuntimeProjectRefreshScheduler({
+    refresh: async (environmentId) => emitAutomationsChangedWindowEvent({ environmentId })
+  })
+  const catchUpAfterGap = (id: string): void => {
+    catchUpHostAfterGap(id, requestProjectRefresh)
+    automationsCatchUp.request(id)
+  }
   const followRelayedStream = createRelayedStreamFollower(catchUpAfterGap)
   const runtimeClientEventsSync = createRuntimeClientEventsSync({
     getDesiredEnvironmentIds: () => getRuntimeClientEventEnvironmentIds(readSyncState()),
@@ -293,7 +301,7 @@ export function registerRuntimeClientIpcBridge(
   const refreshOnceAdmitted = (id: string): void =>
     followRelayedStream.afterAdmission(id, () => {
       requestProjectRefresh(id)
-      emitAutomationsChangedWindowEvent({ environmentId: id })
+      automationsCatchUp.request(id)
     })
   runtimeClientEventEnvironmentIds.forEach(refreshOnceAdmitted)
   const reachableRuntimeEnvironmentIds = getReachableRuntimeEnvironmentIds(
@@ -319,7 +327,11 @@ export function registerRuntimeClientIpcBridge(
   unsubs.push(syncStreamsOnRelayedWslHostLists(readSyncState, handleRuntimeEnvironmentStoreWrite))
   // Subscribe before streams start; replay invalidation can synchronously publish SSH buckets needing exactly one replacement subscription.
   runtimeClientEventsSync.sync()
-  unsubs.push(runtimeClientEventsSync.stop, runtimeProjectRefreshScheduler.stop)
+  unsubs.push(
+    runtimeClientEventsSync.stop,
+    runtimeProjectRefreshScheduler.stop,
+    automationsCatchUp.stop
+  )
 
   return unsubscribeRuntimeEnvironmentStore
 }
