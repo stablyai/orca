@@ -57,7 +57,7 @@ function mount(only: boolean) {
       activeSessionTabIdRef: { current: chat.id },
       tabSwitchSeqRef: { current: 0 }
     },
-    selection: { activeSessionTab: chat },
+    selection: { activeSessionTab: chat, linkTabRef: { current: { pageId: null, onShow: null } } },
     tabSwitching: {},
     feedback: {},
     nativeChat: { nativeChatSendError: {} },
