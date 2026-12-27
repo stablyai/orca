@@ -244,8 +244,8 @@ export function restoreMobileNativeChatOfflineSends(
     if (saved.length === 0) {
       return current
     }
-    // Sent before anything queued while they loaded, so they go first.
-    const first = Math.min(nextSeq, ...current.map((send) => send.seq).filter(Number.isFinite))
+    // Live sends start at zero, even in a reopened tab this queue may move to.
+    const first = Math.min(0, ...current.map((send) => send.seq).filter(Number.isFinite))
     const restored = saved.map((send, index) => ({
       ...send,
       images: restoredImages(send.images),
