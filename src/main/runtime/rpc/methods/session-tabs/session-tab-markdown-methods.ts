@@ -17,7 +17,10 @@ export const SESSION_TAB_MARKDOWN_METHODS = [
     params: ReadMarkdownTab,
     handler: async (params, context) => {
       const tabTarget = await resolveSessionTabTarget(params, context)
-      return context.runtime.mobileMarkdownTabs.read(tabTarget.selector, params.tabId)
+      return context.runtime.parts.commands.mobileMarkdownTabs.read(
+        tabTarget.selector,
+        params.tabId
+      )
     }
   }),
   defineMethod({
@@ -31,7 +34,7 @@ export const SESSION_TAB_MARKDOWN_METHODS = [
     params: SaveMarkdownTab,
     handler: async (params, context) => {
       const tabTarget = await resolveSessionTabTarget(params, context)
-      return context.runtime.mobileMarkdownTabs.save(
+      return context.runtime.parts.commands.mobileMarkdownTabs.save(
         tabTarget.selector,
         params.tabId,
         params.baseVersion,

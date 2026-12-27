@@ -173,13 +173,23 @@ export async function deliverTurn(
     const original =
       (message.mentioned && message.rootRequestId && groups.store.message(message.rootRequestId)) ||
       message
+    const group = groups.store.get(message.groupId)
     const body = message.command
       ? structuredAgentSessionCompactBody(message.command.instructions)
       : botGroupTurnBody({
           message,
           original,
           botName: turn.botName,
-          roomName: botGroupRoomTitle(groups.store.get(message.groupId), message.threadId),
+          roomName: botGroupRoomTitle(group, message.threadId),
+          peerNames: groups.runtime.bots
+            .list()
+            .filter(
+              (bot) =>
+                bot.id !== turn.botId &&
+                !bot.paused &&
+                group.members.some((member) => member.botId === bot.id)
+            )
+            .map((bot) => bot.name),
           context,
           run,
           cliCommand: botSessionCliCommand(turn.sessionId)
