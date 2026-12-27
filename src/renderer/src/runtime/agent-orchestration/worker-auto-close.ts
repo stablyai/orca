@@ -7,7 +7,7 @@ import {
   readLocalRuntimeCapabilitiesOrUnknown
 } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { selectVisibleAgentOrchestration } from '@/runtime/agent-orchestration/visible-agent-orchestration'
-import { selectWorktreeAgentOrchestration } from '@/components/sidebar/workspace-card/activity/worktree-agent-orchestration-index'
+import { selectWorktreeAgentOrchestration } from '@/runtime/agent-orchestration/worktree-agent-orchestration-index'
 import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'

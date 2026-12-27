@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GoogleStatusView } from '../../../shared/google/google-connect-types'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { botShareGoogleStatus } from './bot-share-connector-views'
 
 // Every value a teammate must not read says SECRET, including a field no view knows yet.

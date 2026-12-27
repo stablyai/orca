@@ -1,6 +1,6 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { acquireWebviewsDragPassthrough } from '../../host-guest/drag/webview-drag-passthrough'
+import { acquireWebviewsDragPassthrough } from '@/lib/browser/guest/webview-drag-passthrough'
 import type { AnnotatePalettePosition } from './annotate-palette-position-store'
 import { clampPaletteOffset, paletteMeasuredLayout, type PaletteLayout } from './palette-placement'
 import {

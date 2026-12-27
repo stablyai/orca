@@ -6,6 +6,8 @@ export type AgentProcessIdentity = {
   pid: number
   platform: 'darwin' | 'linux' | 'win32'
   startTime: string
+  /** Linux PID namespace (`pid:[inode]`) the hook reported `pid` from; never recorded. */
+  pidNamespace?: string
 }
 
 export const MAX_PRIOR_OWNER_SESSIONS = 16
@@ -62,7 +64,10 @@ export function readAgentProcessIdentity(value: unknown): AgentProcessIdentity |
   ) {
     return undefined
   }
-  return { pid, platform, startTime }
+  const pidNamespace = 'pidNamespace' in value ? value.pidNamespace : undefined
+  return typeof pidNamespace === 'string' && /^pid:\[\d{1,20}\]$/.test(pidNamespace)
+    ? { pid, platform, startTime, pidNamespace }
+    : { pid, platform, startTime }
 }
 
 // Only installed Claude and Antigravity commands capture the agent process before the managed shell.

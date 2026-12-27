@@ -1,7 +1,8 @@
 import type { AgentHookEventPayload } from '../listener-event'
 import {
   isSameAgentProcess,
-  transitionProcesslessOwnerSession
+  transitionProcesslessOwnerSession,
+  type AgentProcessPresence
 } from '../../agent-status/process/agent-process-presence'
 import { sameAgentStatusTerminalOwner } from '../../agent-status/identity/agent-status-terminal-owner'
 import { hasSeparateHookSessionAdmission, readHookSessionContext } from '../pane-provider-session'
@@ -170,7 +171,23 @@ function readLiveOwner(
     : undefined
 }
 
-/** A pane has one owning agent; only the owner's own proven process can end it. */
+/** Whether an end hook without a process comes from an owner without one, such as an agent in a sandbox. */
+function endsProcesslessOwner(
+  owner: AgentProcessPresence,
+  incoming: AgentHookEventPayload
+): boolean {
+  const session = incoming.providerSession?.id
+  return (
+    !owner.process &&
+    !incoming.agentPresence?.process &&
+    owner.agent === incoming.agentPresence?.agent &&
+    session !== undefined &&
+    session === owner.session
+  )
+}
+
+/** A pane has one owning agent; only the owner's own proven process, or its session when it has no
+ *  process, can end it. */
 function transitionHookPresence(
   incoming: AgentHookEventPayload,
   previous: AgentHookEventPayload | undefined,
@@ -193,7 +210,7 @@ function transitionHookPresence(
   // Suspension blocks a replacement, never the owner's own process resuming.
   if (owner && (exit || fromOwner || !owner.suspended)) {
     if (exit) {
-      return fromOwner
+      return fromOwner || endsProcesslessOwner(owner, incoming)
         ? {
             ...incoming,
             payload: previous?.payload ?? incoming.payload,
@@ -217,8 +234,9 @@ function transitionHookPresence(
         agentPresence: { ...kept, ...incoming.agentPresence, ...(session ? { session } : {}) }
       }
     }
-    // Without a recorded process, a /clear from any owned session advances it and keeps prior sessions;
-    // a main-session return to a prior owned session rotates it back without adopting any unproved process.
+    // Without a recorded process, only an explicit continuation (Claude /clear or /resume)
+    // replacing the owning session advances it and keeps prior sessions; a main-session return
+    // to a prior owned session rotates it back without adopting any unproved process.
     const replacedSession =
       continuesFromSession ??
       (previous?.payload.agentType === owner.agent ? previous.providerSession?.id : undefined)

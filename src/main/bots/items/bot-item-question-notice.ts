@@ -13,7 +13,7 @@ import type { RuntimeMobileNotificationController } from '../../runtime/push/not
 import type { BotOwnerNoticeDeps } from '../automations/bot-could-not-finish'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemEventRecord } from './bot-items-schema'
-import { botOwnerNoticeText } from '../bot-owner-notice-copy'
+import { botOwnerNoticeText } from '../core/bot-owner-notice-copy'
 
 export function askingMove(write: readonly BotItemEventRecord[]): BotItemEventRecord | undefined {
   return write.findLast((event) => event.kind === 'status' && event.data.to === 'needs_you')

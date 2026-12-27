@@ -1,7 +1,10 @@
 // Frames a host sends on its control socket: handshake steps, pongs, keepalives, token refreshes
 // and credential commands.
 import { RELAY_CLOSE_CODE } from '../../../../packages/relay-contract/src/close-codes'
-import { AuthRefreshSchema, RELAY_CLIENT_KEEPALIVE_ACK_FRAME } from '../../../../packages/relay-contract/src/control-messages'
+import {
+  AuthRefreshSchema,
+  RELAY_CLIENT_KEEPALIVE_ACK_FRAME
+} from '../../../../packages/relay-contract/src/control-messages'
 import { CONTROL_MAX_FRAME_BYTES, MESSAGE_TOO_BIG, frameOver } from '../bytes'
 import type { Env } from '../env'
 import { verifyRelayJwt } from '../jwt'
@@ -21,7 +24,10 @@ type FrameNeeds = {
 }
 
 export class ControlFrames {
-  constructor(private readonly env: Env, private readonly needs: FrameNeeds) {}
+  constructor(
+    private readonly env: Env,
+    private readonly needs: FrameNeeds
+  ) {}
 
   async receive(ws: WebSocket, a: ControlAttachment, message: string | ArrayBuffer): Promise<void> {
     const { sockets, handshake, commands } = this.needs
@@ -38,7 +44,9 @@ export class ControlFrames {
       sockets.attach(ws, a)
     }
     if (typeof message !== 'string') {
-      if (a.phase !== 'active') { sockets.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'binary hello') }
+      if (a.phase !== 'active') {
+        sockets.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'binary hello')
+      }
       return
     }
     let parsed: Record<string, unknown>
@@ -49,12 +57,20 @@ export class ControlFrames {
       return
     }
     const { type, ...body } = parsed
-    if (a.phase === 'hello') { return handshake.onHello(ws, a, type, body) }
+    if (a.phase === 'hello') {
+      return handshake.onHello(ws, a, type, body)
+    }
     // The client waits for the challenge; nothing else is valid until then.
-    if (a.phase === 'checking') { return }
-    if (a.phase === 'proof') { return handshake.onProof(ws, a, type, body) }
+    if (a.phase === 'checking') {
+      return
+    }
+    if (a.phase === 'proof') {
+      return handshake.onProof(ws, a, type, body)
+    }
     if (type === 'pong') {
-      if (typeof body.t === 'number') { metric(this.env, 'pong_rtt_ms', now - body.t, '', [], '', a.place) }
+      if (typeof body.t === 'number') {
+        metric(this.env, 'pong_rtt_ms', now - body.t, '', [], '', a.place)
+      }
       return
     }
     // Normally answered by the runtime (host-relay.ts); a frame that differs only in spacing
@@ -63,7 +79,9 @@ export class ControlFrames {
       ws.send(RELAY_CLIENT_KEEPALIVE_ACK_FRAME)
       return
     }
-    if (type === 'auth-refresh') { return this.refreshAuthorization(ws, body) }
+    if (type === 'auth-refresh') {
+      return this.refreshAuthorization(ws, body)
+    }
     return commands.run(ws, a, type, body)
   }
 
@@ -77,7 +95,9 @@ export class ControlFrames {
     const verified = await verifyRelayJwt(this.env, parsed.data.relayJwt)
     // Re-read after the await: the attachment may have moved on (pongs, pings) meanwhile.
     const current = sockets.attachment(ws)
-    if (!current || current.k !== 'control') { return }
+    if (!current || current.k !== 'control') {
+      return
+    }
     // Keys unavailable (cold isolate, auth unreachable) says nothing about the token: keep the
     // socket and its current claims unchanged; the next refresh retries. The mark lets the alarm
     // hold it past exp + grace, bounded (KEYS_UNAVAILABLE_AUTH_GRACE_MS), instead of closing a
@@ -90,7 +110,15 @@ export class ControlFrames {
     }
     const claims = verified.ok ? verified.claims : null
     if (!claims || !sameIdentity(claims, current.claims)) {
-      metric(this.env, 'auth_refresh', 1, claims ? 'identity_changed' : 'invalid', [], '', current.place)
+      metric(
+        this.env,
+        'auth_refresh',
+        1,
+        claims ? 'identity_changed' : 'invalid',
+        [],
+        '',
+        current.place
+      )
       rejectRefresh(current)
       sockets.attach(ws, current)
       sockets.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'refresh identity changed')
@@ -99,7 +127,15 @@ export class ControlFrames {
     const extended = claims.exp > current.claims.exp
     // A judged refresh ends any keys-outage hold: an unextended token expires as it would have.
     if (authHold(current)) {
-      metric(this.env, 'auth_expired_held', Math.round((Date.now() - current.claims.exp) / 1000), extended ? 'rescued' : 'ended', [], sockets.keepalive(current) ? 'keepalive' : 'legacy', current.place)
+      metric(
+        this.env,
+        'auth_expired_held',
+        Math.round((Date.now() - current.claims.exp) / 1000),
+        extended ? 'rescued' : 'ended',
+        [],
+        sockets.keepalive(current) ? 'keepalive' : 'legacy',
+        current.place
+      )
     }
     acceptRefresh(current, claims, extended)
     metric(this.env, 'auth_refresh', 1, extended ? 'extended' : 'unchanged', [], '', current.place)

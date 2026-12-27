@@ -22,6 +22,8 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import { useMobileMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
+import { useMobileMarkdownPreviewLinks } from '../markdown/mobile-markdown-preview-file-links'
+import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
 import type { MobileFilePreviewRouteParams } from './mobile-file-preview-route'
 import {
   refreshTerminalArtifactSourceAfterGrantFailure,
@@ -69,6 +71,12 @@ export function MobileFilePreviewBody({
     pushPreviewRoute: router.push,
     onOpenFailed: onOpenFileFailed
   })
+  const markdownLinks = useMobileMarkdownPreviewLinks(
+    options.client,
+    linkParams,
+    options.connected,
+    preview.status === 'ready' && preview.kind === 'markdown' ? preview.content : ''
+  )
   if (preview.status === 'loading') {
     return <MobileStateView loading title={preview.message} />
   }
@@ -135,18 +143,20 @@ export function MobileFilePreviewBody({
     return options.editable ? (
       <EditablePreviewSource {...options} />
     ) : (
-      <MobileFileMarkdownPreview
-        mode={options.previewMode}
-        relativePath={options.relativePath}
-        client={options.client}
-        connected={options.connected}
-        worktreeId={options.worktreeId}
-        content={preview.content}
-        truncated={preview.truncated}
-        byteLength={preview.byteLength}
-        initialLine={options.lineColumn?.line}
-        onOpenFile={openFile}
-      />
+      <MobileMarkdownLinksContext value={markdownLinks}>
+        <MobileFileMarkdownPreview
+          mode={options.previewMode}
+          relativePath={options.relativePath}
+          client={options.client}
+          connected={options.connected}
+          worktreeId={options.worktreeId}
+          content={preview.content}
+          truncated={preview.truncated}
+          byteLength={preview.byteLength}
+          initialLine={options.lineColumn?.line}
+          onOpenFile={openFile}
+        />
+      </MobileMarkdownLinksContext>
     )
   }
   if ((preview.kind === 'svg' || preview.kind === 'html') && !preview.truncated) {

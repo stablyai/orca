@@ -18,7 +18,11 @@ import {
 import type { Repo } from '../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { isForeignLink } from '../../git/worktrees/removal/worktree-prune-guard'
+import {
+  isForeignLink,
+  WorktreeLinksUnreadableError
+} from '../../git/worktrees/removal/worktree-prune-guard'
+import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import { convertedWslAuthoredWorktreePaths } from './wsl-drive-converted-worktree-links'
 import type {
   WslDriveProjectConversionResult,
@@ -100,11 +104,26 @@ export async function previewWslDriveProjectWindowsGit(
   // From the saved preference, as Repair decides it: a missing distro's runtime names no Git.
   const converted = projectRunsWindowsGit(project)
   for (const repo of repos) {
-    const wslAuthored = converted
-      ? await convertedWslAuthoredWorktreePaths(deps, repo.path)
-      : await wslAuthoredWorktreePaths(deps, repo.path)
-    if (wslAuthored.length > 0) {
-      preview.blockers.push({ kind: 'wsl-authored-worktrees', repoId: repo.id, paths: wslAuthored })
+    try {
+      const wslAuthored = converted
+        ? await convertedWslAuthoredWorktreePaths(deps, repo.path)
+        : await wslAuthoredWorktreePaths(deps, repo.path)
+      if (wslAuthored.length > 0) {
+        preview.blockers.push({
+          kind: 'wsl-authored-worktrees',
+          repoId: repo.id,
+          paths: wslAuthored
+        })
+      }
+    } catch (error) {
+      if (!(error instanceof WorktreeLinksUnreadableError)) {
+        throw error
+      }
+      preview.blockers.push({
+        kind: 'worktree-links-unreadable',
+        repoId: repo.id,
+        path: error.adminPath
+      })
     }
     preview.repos.push(await readRepoLineEndings(deps.runWindowsGit, repo))
   }
@@ -228,7 +247,19 @@ export async function wslAuthoredWorktreePaths(
   repoPath: string
 ): Promise<string[]> {
   const commonDir = (await deps.runWindowsGit(['rev-parse', '--git-common-dir'], repoPath)).trim()
-  const links = await deps.readWorktreeLinks(win32.resolve(repoPath, commonDir))
+  const resolvedCommonDir = win32.resolve(repoPath, commonDir)
+  let links: string[]
+  try {
+    links = await deps.readWorktreeLinks(resolvedCommonDir)
+  } catch (error) {
+    // Only filesystem/IO read failures carry an error code; let programming bugs propagate.
+    if (getErrorCode(error) === undefined) {
+      throw error
+    }
+    throw new WorktreeLinksUnreadableError(win32.join(resolvedCommonDir, 'worktrees'), {
+      cause: error
+    })
+  }
   return links
     .filter((link) => isForeignLink(link, false))
     .map((link) => link.replace(/\/\.git$/, ''))

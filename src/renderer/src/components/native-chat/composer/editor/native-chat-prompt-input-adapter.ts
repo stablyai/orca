@@ -3,8 +3,8 @@ import { closeHistory } from '@tiptap/pm/history'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { Slice, type Node } from '@tiptap/pm/model'
 import type { RefObject } from 'react'
-import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
-import { readNativeChatDraftSnapshot } from '../../drafts/native-chat-draft-views'
+import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import { readNativeChatDraftSnapshot } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { insertAgentReferences } from './native-chat-agent-reference'
 import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
 import {
@@ -27,7 +27,10 @@ import {
   promptTextOffset,
   promptTextPosition
 } from './native-chat-prompt-document'
-import { openingPromptContent, promptTextContent } from './native-chat-prompt-document-text'
+import {
+  openingPromptContent,
+  promptTextContent
+} from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import {
   pillLeadingSideChatCommand,
   sideChatEnabled,

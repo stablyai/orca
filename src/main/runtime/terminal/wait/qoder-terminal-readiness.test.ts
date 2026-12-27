@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
+import { createDraftPasteReadyScanner } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import { isQoderComposerReady } from './qoder-terminal-readiness'
 
 const RULE = '─'.repeat(78)
@@ -71,4 +74,32 @@ describe('isQoderComposerReady', () => {
     const rows = [...qoderScreen(SUGGESTION), " 2. No, don't trust and exit"]
     expect(await readiness(rows, [7, 4])).toBe(false)
   })
+})
+
+describe('qoder-composer-prompt paste signal', () => {
+  const pasteReady = (startup: string): boolean => {
+    const scanner = createDraftPasteReadyScanner('qoder-composer-prompt')
+    const shell = scanner.observe('\x1b[?2004h% qodercli\r\n')
+    expect(shell).toEqual({ ready: false, armQuietTimer: false })
+    return scanner.observe(`\x1b[?2004l${startup}`).ready
+  }
+  const capture = (name: string): string =>
+    readFileSync(join(__dirname, `../../__fixtures__/${name}.txt`), 'utf8')
+
+  it('waits for the input box, not the shell prompt that precedes it (#26487)', () => {
+    const ready = capture('qoder-ready')
+    const placeholder = ready.indexOf('@path/to/file')
+    const hint = ready.indexOf('shortcuts')
+    expect(pasteReady(ready.slice(0, hint))).toBe(false)
+    expect(pasteReady(ready.slice(0, hint + 'shortcuts'.length))).toBe(true)
+    expect(pasteReady(`\x1b[?2004h${ready.slice(placeholder, placeholder + 13)}`)).toBe(true)
+  })
+
+  // A paste followed by Enter would answer these menus.
+  it.each(['qoder-trust-dialog', 'qoder-no-account', 'qoder-cn-startup', 'qoder-cn-signin'])(
+    'holds the prompt back from %s',
+    (name) => {
+      expect(pasteReady(capture(name))).toBe(false)
+    }
+  )
 })

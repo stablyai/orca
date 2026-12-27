@@ -141,7 +141,7 @@ export class OrcadSourceExportPersistence {
     return readOrcadMigrationSourceScrollbackChunk({
       state: runtime.state,
       descriptor,
-      retained: runtime.migrationScrollback.refs.has(ref),
+      retained: runtime.migrationScrollback.has(ref),
       offset,
       length: ORCAD_MIGRATION_SCROLLBACK_CHUNK_BYTES,
       storage: runtime.terminalScrollbackSnapshotStorage

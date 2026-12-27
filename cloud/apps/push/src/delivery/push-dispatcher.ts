@@ -35,7 +35,9 @@ export class PushDispatcher {
   ): Promise<(PushProviderOutcome & { recipient?: string }) | { status: 'covered' }> {
     const delivery = buildPushDelivery(queued)
     const device = await this.options.devices.findById(delivery.registrationId)
-    if (!device || device.dead) return { status: 'dead', reason: 'registration_unavailable' }
+    if (!device || device.dead) {
+      return { status: 'dead', reason: 'registration_unavailable' }
+    }
     const { receipt } = queued.notification
     if (
       receipt &&

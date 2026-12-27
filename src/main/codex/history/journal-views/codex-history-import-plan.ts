@@ -13,9 +13,10 @@ import type { JournalSqlReads } from '../../../native-chat/agent-session-journal
 import { createJournalHistoryItems } from '../../../native-chat/agent-session-journal/history/journal-history-items'
 import * as helperRows from './codex-history-helper-import'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
-import { readCodexHistoryItems } from './codex-history-item-keys'
+import { historyTurnIdentity, readCodexHistoryItems } from './codex-history-item-keys'
 import { continuedOutsideRecordId } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { terminalHistoryStatus, type HistoryAnchor } from './codex-history-source-facts'
+import { codexHistoryTurnOpener, skipsDelegatedPrompt } from './codex-history-turn-opener'
 import { createCodexHistoryTurnBatch } from './codex-history-turn-batch'
 import { createCodexHistoryObservations } from './codex-history-observations'
 import { withSavedTurnTiming } from './codex-history-workspace'
@@ -24,10 +25,7 @@ import {
   historicalTurnLifecycle
 } from '../../structured/journal/codex-structured-journal-translation-restore'
 import { agentJournalTurnBody as codexTurnLifecycleBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import {
-  codexTurnLifecycleIdentity,
-  reviseCodexTurnRow
-} from '../../structured/journal/codex-structured-journal-translation-turns'
+import { reviseCodexTurnRow } from '../../structured/journal/codex-structured-journal-translation-turns'
 import { codexCompactionKey } from '../../structured/journal/codex-structured-journal-compactions'
 import { readCodexSubagentAnnouncements } from '../../structured/background-work/codex-subagent-activity'
 import {
@@ -39,6 +37,7 @@ import {
 export function createCodexHistoryImportPlan(input: {
   sessionId: string
   threadId: string
+  unfinishedImport?: string
   epoch: string
   signal?: AbortSignal
   reads: Pick<JournalSqlReads, 'historyItems' | 'codexReplies'>
@@ -77,7 +76,7 @@ export function createCodexHistoryImportPlan(input: {
     if (!turn || turn.hidden) {
       return observations.release()
     }
-    const identity = codexTurnLifecycleIdentity(input.sessionId, turn.id)
+    const identity = historyTurnIdentity(input, turn.id)
     const helperScope = helper?.turnScope(turn.source.startedAt)
     const scope: AgentJournalTurnScope = helperScope ?? { kind: 'turn', turnItemId: turn.key }
     const live = input.liveTurns === true && turn.reported === 'inProgress'
@@ -91,8 +90,9 @@ export function createCodexHistoryImportPlan(input: {
     const spawned = helper ? null : new Set<string>()
     let compacted = false
     const outside =
-      ![...turn.items.values()].some(({ native }) => native) ||
-      [...turn.items.values()].some(({ item, native }) => item.type === 'userMessage' && !native)
+      input.unfinishedImport !== turn.id &&
+      (![...turn.items.values()].some(({ native }) => native) ||
+        [...turn.items.values()].some(({ item, native }) => item.type === 'userMessage' && !native))
     const append = (
       identity: AgentJournalItemIdentity,
       given: AgentJournalItemBody,
@@ -178,10 +178,9 @@ export function createCodexHistoryImportPlan(input: {
     }
     // A helper's turns have no rows of their own: only its items are written.
     if (!helper) {
-      const prompt = [...turn.items.values()].find(({ item }) => item.type === 'userMessage')
-      if (prompt) {
-        lifecycle.userItemId =
-          prompt.native ?? journal.canonicalItemId(agentJournalItemKey(prompt.identity))
+      const opener = codexHistoryTurnOpener(turn, journal)
+      if (opener) {
+        lifecycle.userItemId = opener
       } else {
         delete lifecycle.userItemId
       }
@@ -213,7 +212,7 @@ export function createCodexHistoryImportPlan(input: {
     }
     for (const observation of turn.items.values()) {
       input.check()
-      if (observation.native) {
+      if (observation.native || skipsDelegatedPrompt(turn, observation)) {
         continue
       }
       const item = observation.item

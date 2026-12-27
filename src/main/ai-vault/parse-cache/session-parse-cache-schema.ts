@@ -1,5 +1,5 @@
 // Bump for row-layout or cached-semantic changes; each version keeps its own database file.
-export const SESSION_PARSE_CACHE_SCHEMA_VERSION = 10
+export const SESSION_PARSE_CACHE_SCHEMA_VERSION = 11
 
 export const SESSION_PARSE_CACHE_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -47,6 +47,7 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
     `instr(rows.session, '"agent":"cursor"') > 0 AND instr(rows.session, '"title":"<') > 0`
   ],
   ['orca_journal_context_clear_rows_version', "rows.path GLOB '*#orca-journal:*'"],
+  ['orca_journal_task_folder_cwd_rows_version', "rows.path GLOB '*#orca-journal:*'"],
   [
     'opencode_cache_tokens_rows_version',
     `instr(rows.session, '"agent":"opencode"') > 0 OR instr(rows.session, '"agent":"opencode2"') > 0 OR instr(rows.session, '"agent":"zcode"') > 0`

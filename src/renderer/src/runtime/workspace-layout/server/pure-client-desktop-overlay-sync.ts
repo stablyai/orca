@@ -9,7 +9,7 @@ import type {
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import { drawsServerWorkspaceFrames } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { trackDraftChanges } from './ended-editor-drafts'
-import { knowsStoredText, noteTextsHadAtDisconnect } from './stored-texts-known-here'
+import { hadTextOf, noteTextsHadAtDisconnect } from './stored-texts-known-here'
 import {
   diffBrowserOverlayEntries,
   diffDraftOverlayEntries,
@@ -26,6 +26,18 @@ export type PureClientDesktopOverlaySyncOptions = {
   readonly readStateForUnload?: () => AppState | null
   readonly sendPatch?: (environmentId: string, patch: PureClientDesktopOverlayPatch) => unknown
 }
+
+/** An edit saved or discarded within the delay: main must hear of it, or a moved text fills that file. */
+function endsUnsentEdit(pending: AppState, state: AppState): boolean {
+  if (state.openFiles === pending.openFiles && state.editorDrafts === pending.editorDrafts) {
+    return false
+  }
+  const stillUnsaved = new Set(unsavedFileIds(state))
+  return unsavedFileIds(pending).some((id) => !stillUnsaved.has(id))
+}
+
+const unsavedFileIds = ({ openFiles, editorDrafts }: AppState): string[] =>
+  openFiles.flatMap(({ id, isDirty }) => (isDirty && editorDrafts[id] !== undefined ? [id] : []))
 
 export function createPureClientDesktopOverlaySync(
   environmentId: string,
@@ -80,29 +92,6 @@ export function createPureClientDesktopOverlaySync(
     }
   }
 
-  /** At every change, not at the send: a tab closed right after Save or Don't Save is gone by then, and a missing workspace can be back. */
-  const noteDraftChanges = (state: AppState): void => {
-    if (state.groupsByWorktree !== lastSeenGroups) {
-      goneWorkspaces(state, environmentId, sentDrafts, sentPages).forEach((key) =>
-        workspacesGone.add(key)
-      )
-    }
-    if (
-      lastSeenOpenFiles &&
-      lastSeenDrafts &&
-      (state.openFiles !== lastSeenOpenFiles || state.editorDrafts !== lastSeenDrafts)
-    ) {
-      trackDraftChanges(
-        lastSeenOpenFiles,
-        lastSeenDrafts,
-        state,
-        environmentId,
-        endedDrafts,
-        startedDrafts
-      )
-    }
-  }
-
   const flushState = (state: AppState): void => {
     clearTimer()
     pendingState = null
@@ -120,7 +109,7 @@ export function createPureClientDesktopOverlaySync(
         state,
         environmentId,
         sentDrafts,
-        (tabKey) => !initializedSent && knowsStoredText(environmentId, tabKey),
+        (tabKey) => !initializedSent && hadTextOf(environmentId, tabKey),
         endedDrafts,
         startedDrafts
       )
@@ -187,6 +176,33 @@ export function createPureClientDesktopOverlaySync(
     )
   }
 
+  /** At every change, not at the send: a tab closed right after Save or Don't Save is gone by then, and a missing workspace can be back. */
+  const noteDraftChanges = (state: AppState): void => {
+    if (pendingState && endsUnsentEdit(pendingState, state)) {
+      flushState(pendingState)
+    }
+    // After that send, which would take these along and forget them.
+    if (state.groupsByWorktree !== lastSeenGroups) {
+      goneWorkspaces(state, environmentId, sentDrafts, sentPages).forEach((key) =>
+        workspacesGone.add(key)
+      )
+    }
+    if (
+      lastSeenOpenFiles &&
+      lastSeenDrafts &&
+      (state.openFiles !== lastSeenOpenFiles || state.editorDrafts !== lastSeenDrafts)
+    ) {
+      trackDraftChanges(
+        lastSeenOpenFiles,
+        lastSeenDrafts,
+        state,
+        environmentId,
+        endedDrafts,
+        startedDrafts
+      )
+    }
+  }
+
   const flush = async (state: AppState): Promise<boolean> => {
     if (
       pendingState !== null ||
@@ -247,6 +263,13 @@ export function createPureClientDesktopOverlaySync(
       ) {
         return
       }
+      if (
+        pendingState?.groupsByWorktree === lastSeenGroups &&
+        Object.keys(lastSeenGroups ?? {}).some((key) => !state.groupsByWorktree[key])
+      ) {
+        // The workspace leaves with texts typed since the last send.
+        flushState(pendingState)
+      }
       noteDraftChanges(state)
       lastSeenPages = state.browserPagesByWorkspace
       lastSeenHandles = state.remoteBrowserPageHandlesByPageId
@@ -280,7 +303,7 @@ export function createPureClientDesktopOverlaySync(
         void flush(flushBeforeDispose)
       }
       if (initializedSent) {
-        noteTextsHadAtDisconnect(environmentId, sentDrafts.keys())
+        noteTextsHadAtDisconnect(environmentId, sentDrafts)
       }
       clearTimer()
       pendingState = null

@@ -1,23 +1,24 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { createContext, useContext, useState, useMemo, type ReactNode } from 'react'
-import { NativeChatFileCard, nativeChatFileType } from '../../files/NativeChatFileCard'
+import { NativeChatFileCard } from '../../files/NativeChatFileCard'
 import {
   isNativeChatStagedFileInScope,
   useIsNativeChatStagedFileInScope,
   useNativeChatStagedScopePaths
-} from '../../drafts/native-chat-draft-attachment-staging'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
   uploadProgressPercent,
   useNativeChatStagedUploadState
-} from '../../drafts/native-chat-staged-uploads'
+} from '@/store/native-chat/drafts/native-chat-staged-uploads'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import {
   nativeChatAttachmentDisplay,
   chatTextAttachmentName,
   isAbsoluteChatPath,
   isAttachmentCardPath,
-  isChatAttachmentStorePath
+  isChatAttachmentStorePath,
+  nativeChatFileType
 } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { isDropStagingPath } from '../../../../../../shared/file-import/drop-staging-ignore'
 import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
@@ -28,7 +29,7 @@ import {
 import type { NativeChatFileOpener } from '../../links/actions/use-native-chat-file-link-click'
 import { NativeChatAttachmentPreview } from '../files/NativeChatAttachmentPreview'
 import { NativeChatMarkdownImageOwnerContext } from '../images/native-chat-markdown-image-owner'
-import { useNativeChatVisualOwner } from '../visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { handleChatAttachmentClick, isChatAttachmentHtmlPage } from './native-chat-attachment-click'
 import { isPairedStagedAttachmentTarget } from './native-chat-text-attachment-read'
 
@@ -142,12 +143,15 @@ function StructuredAttachmentScope({
   )
 }
 
-function AttachmentButton({
+export function AttachmentButton({
   path,
+  sentName,
   runtimeContext,
   stagedScope
 }: {
   path: string
+  /** The file's own name, where the stored copy's was changed to suit the disk. */
+  sentName?: string
   runtimeContext?: RuntimeFileOperationArgs | null
   stagedScope?: string | null
 }) {
@@ -167,10 +171,12 @@ function AttachmentButton({
   const uploadState = useNativeChatStagedUploadState(path)
   const uploadProgress = uploadProgressPercent(uploadState)
   const uploadFailed = uploadState?.status === 'failed'
-  const name = chatTextAttachmentName(
-    path,
-    t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
-  )
+  const name =
+    sentName ??
+    chatTextAttachmentName(
+      path,
+      t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
+    )
   const activeOpen = visible && !(open === 'staged' && !staged) ? open : null
   if (open && !activeOpen) {
     setOpen(null)
@@ -213,7 +219,7 @@ function AttachmentButton({
         meta={
           uploadProgress !== undefined
             ? `${t('components.native-chat.composer.uploadingLabel', 'Uploading')} ${uploadProgress}%`
-            : nativeChatFileType(path)
+            : nativeChatFileType(sentName ?? path)
         }
         uploadState={uploadState}
         action={

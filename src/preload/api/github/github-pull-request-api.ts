@@ -169,7 +169,7 @@ export type GithubPullRequestApi = {
       /** The PR head the user reviewed; the merge is refused if GitHub's head moved past it. */
       expectedHeadSha?: string | null
     }
-  ) => Promise<{ ok: true } | { ok: false; error: string }>
+  ) => Promise<{ ok: true; queued?: boolean } | { ok: false; error: string }>
   setPRAutoMerge: (
     args: GitHubRepoSelectorArgs & {
       prNumber: number
