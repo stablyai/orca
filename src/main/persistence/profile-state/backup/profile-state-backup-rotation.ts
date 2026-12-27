@@ -122,7 +122,7 @@ export class ProfileStateBackupRotation {
           }
           for (const suffix of ['-wal', '-shm', '-journal']) {
             const sidecar = await lstat(`${backup.path}${suffix}`).catch((error: unknown) => {
-              if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+              if (isFileMissing(error)) {
                 return undefined
               }
               throw error
@@ -133,7 +133,7 @@ export class ProfileStateBackupRotation {
           }
           return backup
         } catch (error) {
-          if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+          if (isFileMissing(error)) {
             return undefined
           }
           throw error
