@@ -68,3 +68,65 @@ it('keeps a paired server’s last project list for the next offline start', () 
   // The WSL move cleanup must not read a paired server as a WSL host.
   expect(listHostRepoCatalogSnapshots(store, [paired])).toEqual({})
 })
+
+it('retains a projectGroup.list answer received before the first repo.list without seeding early', () => {
+  const saved: Record<string, HostRepoCatalogSnapshot> = {}
+  const store: HostRepoCatalogSnapshotStore = {
+    getHostRepoCatalogSnapshots: () => saved,
+    setHostRepoCatalogSnapshot: (environmentId, snapshot) => {
+      if (snapshot) {
+        saved[environmentId] = snapshot
+      }
+    }
+  }
+  const paired = { id: 'env-early-group' }
+  const answer = (method: string, result: unknown) =>
+    recordHostRepoCatalogAnswer(store, paired, method, {
+      id: '1',
+      ok: true,
+      result,
+      _meta: { runtimeId: 'runtime-1' }
+    })
+
+  answer('projectGroup.list', {
+    groups: [
+      {
+        id: 'root-group',
+        name: 'remote-mac',
+        parentPath: '/srv/remote-mac',
+        parentGroupId: null,
+        createdFrom: 'folder-scan',
+        tabOrder: 0,
+        isCollapsed: true,
+        color: null,
+        createdAt: 1,
+        updatedAt: 1
+      }
+    ]
+  })
+
+  // Before the first repo.list arrives, nothing is persisted or seeded (so open projects are never marked removed).
+  expect(saved).toEqual({})
+  expect(listHostRepoCatalogSeeds(store, [paired])).toEqual({})
+
+  answer('repo.list', {
+    repos: [
+      {
+        id: 'kept',
+        path: '/srv/kept',
+        displayName: 'kept',
+        projectGroupId: 'root-group',
+        projectGroupOrder: 1
+      }
+    ]
+  })
+
+  const seed = listHostRepoCatalogSeeds(store, [paired])['env-early-group']
+  expect(seed?.repos.map(({ id, projectGroupId }) => ({ id, projectGroupId }))).toEqual([
+    { id: 'kept', projectGroupId: 'root-group' }
+  ])
+  expect(seed?.projectGroups?.map(({ id, isCollapsed }) => ({ id, isCollapsed }))).toEqual([
+    { id: 'root-group', isCollapsed: true }
+  ])
+  expect(seed?.openWorkspacesOnly).toBe(true)
+})
