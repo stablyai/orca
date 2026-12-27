@@ -110,7 +110,10 @@ export class OrchestrationMutationExecutor {
           return await invoke()
         }
         // A slept agent resumes in place first, so the prompt binds to its woken process.
-        await this.runtime.wakeSleptAgentHandle((params as { terminal: string }).terminal, {})
+        await this.runtime.parts.resume.wakeSleptAgentHandle(
+          (params as { terminal: string }).terminal,
+          {}
+        )
         newPromptBindingHash = hashCanonical(
           this.runtime.getTerminalPromptRequestBinding((params as { terminal: string }).terminal)
         )

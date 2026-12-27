@@ -3,6 +3,7 @@ import {
   digestPayload
 } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { optionAnswerWithDescription } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-option-answer'
+import { readRecord } from '../../app-server/codex-item-field-readers'
 import { AGENT_SESSION_ID_MAX_LENGTH } from '../../../../shared/agent-session/agent-session-wire'
 
 export const CODEX_JOURNAL_PROMPT_ID_COMPONENT_MAX_BYTES = 256
@@ -50,6 +51,10 @@ export function codexPromptRegistryEntryBytes(prompt: CodexPromptRegistryEntryBo
     bytes += Buffer.byteLength(decision, 'utf8')
   }
   return bytes + (prompt.formBytes ?? 0)
+}
+
+export function codexPromptFormBytes(params: unknown): number {
+  return Buffer.byteLength(JSON.stringify(readRecord(params).requestedSchema), 'utf8')
 }
 
 /** Stable per-app-server elicitation fence when running over a kept daemon relay. */

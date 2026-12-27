@@ -148,11 +148,14 @@ export function finish(
 
 function returnToComposer(
   entry: StructuredAgentSessionPendingSend,
-  expiredUploadIds?: ReadonlySet<string>
+  expiredUploadIds?: ReadonlySet<string>,
+  lostSendTarget?: RuntimeClientTarget
 ): boolean {
   try {
     const target =
-      runtimes.get(entry.clientMessageId)?.target ?? reservations.get(entry.clientMessageId)?.target
+      lostSendTarget ??
+      runtimes.get(entry.clientMessageId)?.target ??
+      reservations.get(entry.clientMessageId)?.target
     return handBackStructuredAgentSessionMessage(
       entry.sessionId,
       entry.clientMessageId,
@@ -171,7 +174,8 @@ function returnToComposer(
 export function handBack(
   entry: StructuredAgentSessionPendingSend,
   notice: readonly AgentSessionWriteNoticePart[] | null,
-  expiredUploadIds?: ReadonlySet<string>
+  expiredUploadIds?: ReadonlySet<string>,
+  lostSendTarget?: RuntimeClientTarget
 ): void {
   try {
     if (entry.callerKeepsText) {
@@ -179,7 +183,8 @@ export function handBack(
     }
     const parts: readonly AgentSessionWriteNoticePart[] | null = returnToComposer(
       entry,
-      expiredUploadIds
+      expiredUploadIds,
+      lostSendTarget
     )
       ? notice
       : [...(notice ?? []), 'messageNotSaved']

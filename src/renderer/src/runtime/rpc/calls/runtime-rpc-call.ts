@@ -31,7 +31,7 @@ import {
   relistRelayedWslHostAfterWake
 } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 
-type RuntimeRpcCallOptions = {
+export type RuntimeRpcCallOptions = {
   /** Bounds a paired host's call and the LOCAL_DEADLINE_READS; other local calls ignore it. */
   timeoutMs?: number
   /** Reply budget once the host is reachable; timeoutMs still bounds compatibility and connect. */

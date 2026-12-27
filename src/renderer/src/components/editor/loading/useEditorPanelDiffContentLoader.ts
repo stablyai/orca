@@ -194,7 +194,7 @@ export function useEditorPanelDiffContentLoader({
                           filePath: taskFolderMember?.relativePath ?? file.relativePath,
                           staged: effectiveDiffSource === 'staged',
                           compareAgainstHead,
-                          ...(effectiveDiffSource === 'staged' && file.branchOldPath
+                          ...(!compareAgainstHead && file.branchOldPath
                             ? { oldPath: file.branchOldPath }
                             : {})
                         },
@@ -228,7 +228,7 @@ export function useEditorPanelDiffContentLoader({
               stampCleanTabDiskBaseline(
                 file.id,
                 { content: result.modifiedContent, isBinary: false },
-                result.modifiedUtf8DiskSignature
+                result.modifiedHasUtf16Bom ? undefined : result.modifiedUtf8DiskSignature
               )
             }
           } catch (err) {

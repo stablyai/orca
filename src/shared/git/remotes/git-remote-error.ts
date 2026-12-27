@@ -132,12 +132,27 @@ const DIAGNOSTIC_LINE_MAX_CHARS = 500
 function extractDiagnosticLine(message: string): string {
   // Why: one line only; the full blob risks leaking local paths/env to the UI.
   const stderr = stderrTail(message)
-  const line = (findDiagnosticLine(stderr) ?? lastNonEmptyLine(stderr) ?? '')
-    .replace(WRAPPED_CLAUSE_TAIL_PATTERN, '')
-    .trimEnd()
+  return boundDiagnosticLine(findDiagnosticLine(stderr) ?? lastNonEmptyLine(stderr) ?? '')
+}
+
+function boundDiagnosticLine(diagnostic: string): string {
+  const line = diagnostic.replace(WRAPPED_CLAUSE_TAIL_PATTERN, '').trimEnd()
   return line.length > DIAGNOSTIC_LINE_MAX_CHARS
     ? `${sliceAtCodeUnitLimit(line, DIAGNOSTIC_LINE_MAX_CHARS).trimEnd()}...`
     : line
+}
+
+// Why: over HTTPS Git's closing fatal: line gives only a status; the server's refusal is on remote: lines.
+const SERVER_MESSAGE_LINE_PATTERN = /^remote:[ \t=]*[^\s=].*/m
+
+/** The one line of a failed fetch's output that says why, in Git's or the server's own words. */
+export function gitFetchFailureReason(message: string): string {
+  const output = stderrTail(stripCredentialsFromMessage(stripAnsiEscapeSequences(message)))
+  return boundDiagnosticLine(
+    output.match(SERVER_MESSAGE_LINE_PATTERN)?.[0] ??
+      findDiagnosticLine(output) ??
+      output.split('\n', 1)[0]
+  )
 }
 
 // Why: a window that starts mid-line would offer a fragment as the cause.
@@ -332,4 +347,12 @@ export function isNoUpstreamError(error: unknown): boolean {
   }
   const message = error.message
   return FATAL_PREFIX_PATTERN.test(message) && NO_UPSTREAM_PHRASE_PATTERN.test(message)
+}
+
+/** The branch has an upstream, but no fetch rule of this clone covers it. */
+export function isUnmappedUpstreamError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    /(^|\n)fatal: upstream branch .* not stored as a remote-tracking branch/i.test(error.message)
+  )
 }

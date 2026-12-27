@@ -16,9 +16,9 @@ import { applyAgentWorkspaceTrustToSpawn } from '../../../agent-launch/trust/age
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import { getWslContextFromWorktreeId } from '../../../providers/local-pty/local-pty-launch-context'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import { getStartupTerminalIngressIntent } from '../host-env/terminal-startup-color-query-replies'
-import { promoteAgentTeamsShimPath } from '../host-env/path'
-import { resolveConfiguredTerminalShellArgs } from '../host-env/configured-terminal-shell-args'
+import { getStartupTerminalIngressIntent } from '../../../pty/host-env/terminal-startup-color-query-replies'
+import { promoteAgentTeamsShimPath } from '../../../pty/host-env/path'
+import { resolveConfiguredTerminalShellArgs } from '../../../pty/host-env/configured-terminal-shell-args'
 import { applyTerminalImageEnvironment } from './terminal-image-environment'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
@@ -29,7 +29,7 @@ import { keepClaudePluginUpdates } from './claude-plugin-update-env'
 import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
 import { withClaudeOwnFolderResume } from './claude-own-folder-resume'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
-import type { PtySpawnIpcArgs } from '../ipc/spawn-types'
+import type { PtySpawnIpcArgs } from './spawn-types'
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
 

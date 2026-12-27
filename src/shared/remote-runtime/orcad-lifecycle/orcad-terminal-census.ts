@@ -93,6 +93,8 @@ export const OrcadTerminalCensusParamsSchema = lazyZodSchema(() =>
     releaseFinishedAutomationTerminals: z.literal(true).optional(),
     /** Inspect chat safety without detaching providers, including during the fenced recount. */
     assessChatRestart: z.literal(true).optional(),
+    /** A running turn blocks even if it could resume after the restart; older servers ignore this. */
+    keepRunningTurns: z.literal(true).optional(),
     /** A stop that counts all chats instead of assessing individual turns also pauses direct sends. */
     pauseChatSends: z.literal(true).optional(),
     /** Fence new terminals before the final census/stop; 0 reopens. Older servers ignore this optional request. */

@@ -52,7 +52,7 @@ export async function discoverFiles(args: {
   agent: AiVaultAgent
   issues: AiVaultScanIssue[]
   extensions: string[]
-  filePredicate?: (path: string) => boolean
+  filePredicate?: (path: string, rootDir: string) => boolean
   selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
   contentDependencyPath?: (path: string) => string | undefined | Promise<string | undefined>
   directoryPredicate?: (name: string, depth: number) => boolean
@@ -66,7 +66,7 @@ export async function discoverFiles(args: {
   statCache?: SessionDiscoveryStatCache
   signal?: AbortSignal
 }): Promise<SessionFileDiscovery> {
-  const selectFiles = args.selectFiles
+  const { filePredicate, selectFiles } = args
   const files = new SessionNewestFiles(args.limit)
   const collectedForSelect: FileWithMtime[] | null = selectFiles ? [] : null
   const scopeFiles: FileWithMtime[] | undefined = args.keepScopeFiles ? [] : undefined
@@ -217,7 +217,7 @@ export async function discoverFiles(args: {
         args.issues,
         {
           extensions: new Set(args.extensions),
-          filePredicate: args.filePredicate,
+          filePredicate: filePredicate && ((path) => filePredicate(path, args.rootDir)),
           directoryPredicate: args.directoryPredicate,
           signal: args.signal,
           readDirectory

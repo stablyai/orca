@@ -67,30 +67,32 @@ export class KittyImageStorage implements IDisposable {
     };
     this._storage.onImageDeleted = this._wrappedOnImageDeleted;
     this._storage.onRenderLine = this._renderPlaceholderLine;
+    this._storage.onCollectVisibleImages = this._collectVisiblePlaceholders;
   }
 
   // Reserved placeholder text stays in the buffer but never draws as a glyph.
   public hidePlaceholderGlyphs(terminal: ITerminalExt): void {
-    const buffer = terminal._core.buffer;
     let cell: CellData | undefined;
-    const start = terminal.buffer.active.viewportY;
-    for (let row = start; row < start + terminal.rows; ++row) {
-      const line = buffer.lines.get(row);
-      if (!line) continue;
+    // Awaited cells are printed on the live screen, which a scrolled-up viewport does not show.
+    for (const line of this._storage.getShownLines(this._storage.isAwaitingCells)) {
+      let hasNewCells = false;
       for (let col = 0; col < terminal.cols; ++col) {
         if (line.getFg(col) & FgFlags.INVISIBLE) continue;
         if (line.getCodePoint(col) !== PLACEHOLDER_CHAR
           && (!line.isCombined(col) || line.getString(col).codePointAt(0) !== PLACEHOLDER_CHAR)) continue;
         cell ??= new CellData();
+        hasNewCells = true;
         line.loadCell(col, cell);
         cell.fg |= FgFlags.INVISIBLE;
         line.setCell(col, cell);
       }
+      if (hasNewCells) this._storage.settleAwaitingCells(line, terminal.cols);
     }
   }
 
   public reset(): void {
     this._nextImageId = 1;
+    this.releaseBitmaps();
     this._images.clear();
     this._physicalPlacements.clear();
     this._storageIdToKittyId.clear();
@@ -105,6 +107,9 @@ export class KittyImageStorage implements IDisposable {
     }
     if (this._storage.onRenderLine === this._renderPlaceholderLine) {
       this._storage.onRenderLine = undefined;
+    }
+    if (this._storage.onCollectVisibleImages === this._collectVisiblePlaceholders) {
+      this._storage.onCollectVisibleImages = undefined;
     }
   }
 
@@ -121,19 +126,27 @@ export class KittyImageStorage implements IDisposable {
     // Encoded images awaiting placement are outside ImageStorage's pixel budget.
     // Unplaced payloads are evicted first so a new upload cannot erase a visible
     // image while abandoned blobs still hold budget; placed ones go only when
-    // that is not enough, because the byte cap is a hard bound. The new image is
-    // always stored, so an oversized one overshoots by at most one payload
-    // (itself bounded by kittySizeLimit) rather than being dropped after an OK ack.
+    // that is not enough, starting with getOffScreenImages, because the byte
+    // cap is a hard bound. The new image is always stored, so an oversized one
+    // overshoots by at most one payload (itself bounded by kittySizeLimit) rather
+    // than being dropped after an OK ack.
     const byteLimit = this._storage.getLimit() * 1000000;
-    this._images.delete(imageId);
+    this._forgetImage(imageId);
     let retainedBytes = 0;
     for (const image of this._images.values()) retainedBytes += image.data.size;
-    for (const evictPlaced of [false, true]) {
-      for (const [oldestId, image] of this._images) {
-        if (retainedBytes + imageData.data.size <= byteLimit) break;
-        if (this._isPlaced(oldestId) !== evictPlaced) continue;
-        retainedBytes -= image.data.size;
-        this.deleteById(oldestId);
+    if (retainedBytes + imageData.data.size > byteLimit) {
+      const offScreen = this._storage.getOffScreenImages();
+      const evictionRank = (kittyId: number): number => {
+        if (!this._isPlaced(kittyId)) return 0;
+        return this._storageIdsOf(kittyId).every(id => offScreen.has(id)) ? 1 : 2;
+      };
+      for (const rank of [0, 1, 2]) {
+        for (const [oldestId, image] of this._images) {
+          if (retainedBytes + imageData.data.size <= byteLimit) break;
+          if (evictionRank(oldestId) !== rank) continue;
+          retainedBytes -= image.data.size;
+          this.deleteById(oldestId);
+        }
       }
     }
 
@@ -163,6 +176,33 @@ export class KittyImageStorage implements IDisposable {
     for (const [storageId, id] of [...this._physicalPlacements.get(kittyId) ?? []]) {
       if (!placementId || id === placementId) this._storage.deleteImage(storageId);
     }
+  }
+
+  private _forgetImage(kittyId: number): void {
+    const image = this._images.get(kittyId);
+    if (image) this._releaseBitmap(image);
+    this._images.delete(kittyId);
+  }
+
+  /** Orca: keep a decoded image for its next placements. Older ones go once all of them exceed the storage limit. */
+  public keepBitmap(image: IKittyImageData, bitmap: ImageBitmap): void {
+    image.bitmap = bitmap;
+    let room = this._storage.getLimit() * 1000000 - bitmap.width * bitmap.height * 4;
+    for (const other of [...this._images.values()].reverse()) {
+      if (other === image || !other.bitmap) continue;
+      room -= other.bitmap.width * other.bitmap.height * 4;
+      if (room < 0) this._releaseBitmap(other);
+    }
+  }
+
+  /** Placements hold their own pixels, so this only costs a new decode for the next one. */
+  public releaseBitmaps(): void {
+    for (const image of this._images.values()) this._releaseBitmap(image);
+  }
+
+  private _releaseBitmap(image: IKittyImageData): void {
+    image.bitmap?.close();
+    image.bitmap = undefined;
   }
 
   public getImage(kittyId: number): IKittyImageData | undefined {
@@ -213,12 +253,17 @@ export class KittyImageStorage implements IDisposable {
   public deleteById(kittyId: number, placementId?: number): void {
     this.deletePlacementsById(kittyId, placementId);
     if (!this._isPlaced(kittyId)) {
-      this._images.delete(kittyId);
+      this._forgetImage(kittyId);
     }
   }
 
   private _isPlaced(kittyId: number): boolean {
     return this._virtualPlacements.has(kittyId) || this._physicalPlacements.has(kittyId);
+  }
+
+  private _storageIdsOf(kittyId: number): number[] {
+    const virtual = [...this._virtualPlacements.get(kittyId)?.values() ?? []].map(({ storageId }) => storageId);
+    return [...virtual, ...this._physicalPlacements.get(kittyId)?.keys() ?? []];
   }
 
   /** Placements in scrollback stay. */
@@ -228,7 +273,7 @@ export class KittyImageStorage implements IDisposable {
 
   public deleteUnplacedImages(): void {
     for (const kittyId of [...this._images.keys()]) {
-      if (!this._isPlaced(kittyId)) this._images.delete(kittyId);
+      if (!this._isPlaced(kittyId)) this._forgetImage(kittyId);
     }
   }
 
@@ -246,14 +291,25 @@ export class KittyImageStorage implements IDisposable {
         break;
       }
       if (!this._isPlaced(kittyId)) {
-        this._images.delete(kittyId);
+        this._forgetImage(kittyId);
         this._virtualPlacements.delete(kittyId);
       }
     }
   }
 
-  // Omitted diacritics inherit only from a consecutive matching placeholder.
   private readonly _renderPlaceholderLine = (line: IBufferLine, row: number, cols: number): void => {
+    this._visitPlaceholderRuns(line, cols, (cell, startCol, count) => this._drawPlaceholderRun(cell, startCol, count, row));
+  };
+
+  private readonly _collectVisiblePlaceholders = (line: IBufferLine, cols: number, ids: Set<number>): void => {
+    this._visitPlaceholderRuns(line, cols, cell => {
+      const placement = this._placementForRun(cell);
+      if (placement) ids.add(placement.storageId);
+    });
+  };
+
+  // Omitted diacritics inherit only from a consecutive matching placeholder.
+  private _visitPlaceholderRuns(line: IBufferLine, cols: number, visit: (cell: IPlaceholderCell, startCol: number, count: number) => void): void {
     if (this._virtualPlacements.size === 0) {
       return;
     }
@@ -273,7 +329,7 @@ export class KittyImageStorage implements IDisposable {
         cell.location.highByte = Math.max(previous.location.highByte, 1);
       } else {
         if (runLength > 0 && previous !== undefined) {
-          this._drawPlaceholderRun(previous, col - runLength, runLength, row);
+          visit(previous, col - runLength, runLength);
         }
         runLength = 0;
         if (cell !== undefined) {
@@ -285,7 +341,7 @@ export class KittyImageStorage implements IDisposable {
       }
       previous = cell ?? previous;
     }
-  };
+  }
 
   private _placeholderCell(line: IBufferLine, col: number): IPlaceholderCell | undefined {
     if (!line.isCombined(col) && line.getCodePoint(col) !== PLACEHOLDER_CHAR) {
@@ -320,9 +376,13 @@ export class KittyImageStorage implements IDisposable {
     return { imageId, placementId, location };
   }
 
-  private _drawPlaceholderRun(cell: IPlaceholderCell, startCol: number, count: number, row: number): void {
+  private _placementForRun(cell: IPlaceholderCell): IVirtualPlacement | undefined {
     const imageId = (cell.imageId | ((cell.location.highByte - 1) << 24)) >>> 0;
-    const placement = this._virtualPlacementFor(imageId, cell.placementId);
+    return this._virtualPlacementFor(imageId, cell.placementId);
+  }
+
+  private _drawPlaceholderRun(cell: IPlaceholderCell, startCol: number, count: number, row: number): void {
+    const placement = this._placementForRun(cell);
     const spec = placement && this._storage.getImageSpec(placement.storageId);
     // `column` is 1-based and holds the last cell of the run.
     const gridRow = cell.location.row - 1;

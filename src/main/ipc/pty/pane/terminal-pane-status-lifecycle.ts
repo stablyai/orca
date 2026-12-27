@@ -35,15 +35,44 @@ function terminalTabLookupFor(session: WorkspaceSessionState): TerminalTabLookup
   return lookup
 }
 
+export function isTerminalPanePlaced(
+  store: Pick<Store, 'getWorkspaceSession'> | undefined,
+  row: { paneKey: string; worktreeId?: string; connectionId?: string | null }
+): boolean | undefined {
+  if (!store || !row.worktreeId) {
+    return undefined
+  }
+  const parsed = parsePaneKey(row.paneKey)
+  if (!parsed) {
+    return false
+  }
+  const session = store.getWorkspaceSession(
+    paneSessionPartition(
+      row.worktreeId,
+      isLocalHookConnectionId(row.connectionId ?? null) ? null : row.connectionId
+    )
+  )
+  const root = session.terminalLayoutsByTabId?.[parsed.tabId]?.root
+  if (root && !collectLeafIds(root).includes(parsed.leafId)) {
+    return false
+  }
+  // By tab, not row.worktreeId: a workspace whose id changed keeps its tabs, its rows keep the old id.
+  if (!terminalTabLookupFor(session).get(parsed.tabId)) {
+    return false
+  }
+  return root ? true : undefined
+}
+
 export function bindTerminalPaneStatusLifecycle(
   runtime: OrcaRuntimeService | undefined,
   store: Store | undefined
 ): void {
   agentHookServer.setTerminalPaneLifecycle({
-    retireSavedRecord: (paneKey, exitedAt) => runtime?.retireExitedPaneResume(paneKey, exitedAt),
-    agentExited: (paneKey) => runtime?.observeWorkerAgentExit(paneKey),
+    retireSavedRecord: (paneKey, exitedAt) =>
+      runtime?.parts.resume.retireExitedPaneResume(paneKey, exitedAt),
+    agentExited: (paneKey) => runtime?.parts.workers.observeWorkerAgentExit(paneKey),
     modelWaitElapsed: async (paneKey, wait) =>
-      (await runtime?.observeWorkerModelWait(paneKey, wait)) ?? false,
+      (await runtime?.parts.workers.observeWorkerModelWait(paneKey, wait)) ?? false,
     confirmProcessExit: async (paneKey, agent) => {
       if (!runtime) {
         return false
@@ -51,7 +80,7 @@ export function bindTerminalPaneStatusLifecycle(
       try {
         const launchOf = () => {
           const { ptyId } = resolvePanePty(runtime, paneKey)
-          return ptyId ? runtime.getLaunchStatementForPty(ptyId, agent) : null
+          return ptyId ? runtime.parts.launches.getLaunchStatementForPty(ptyId, agent) : null
         }
         // A typed agent holds no launch, and a shell without command marks (cmd.exe) says nothing
         // when it quits, so the proof stands on its own; a launch replaced meanwhile voids it.
@@ -78,7 +107,7 @@ export function bindTerminalPaneStatusLifecycle(
         if (!worktreeId) {
           return undefined
         }
-        return runtime?.getWorkspaceSessionForWorktree(worktreeId)
+        return runtime?.parts.sessions.getWorkspaceSessionForWorktree(worktreeId)
           ?.sleepingAgentSessionsByPaneKey?.[paneKey]
       } catch {
         return undefined
@@ -118,27 +147,7 @@ export function bindTerminalPaneStatusLifecycle(
     },
     isReversibleStop: (ptyId, incarnationId) =>
       runtime?.intentionalPtyStops.claimExit(ptyId, incarnationId).includes('reversible') ?? false,
-    isPlaced: (row) => {
-      if (!store || !row.worktreeId) {
-        return undefined
-      }
-      const parsed = parsePaneKey(row.paneKey)
-      if (!parsed) {
-        return false
-      }
-      const session = store.getWorkspaceSession(
-        paneSessionPartition(
-          row.worktreeId,
-          isLocalHookConnectionId(row.connectionId ?? null) ? null : row.connectionId
-        )
-      )
-      // By tab, not row.worktreeId: a workspace whose id changed keeps its tabs, its rows keep the old id.
-      if (!terminalTabLookupFor(session).get(parsed.tabId)) {
-        return false
-      }
-      const root = session.terminalLayoutsByTabId?.[parsed.tabId]?.root
-      return root ? collectLeafIds(root).includes(parsed.leafId) : undefined
-    }
+    isPlaced: (row) => isTerminalPanePlaced(store, row)
   })
   agentHookServer.pruneUnplacedPanes()
 }

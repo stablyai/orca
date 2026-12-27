@@ -7,7 +7,7 @@ import {
 } from '../../agent-session-journal/writing/command-receipt-transaction'
 
 export async function withdrawUnrecordedSend(
-  host: Pick<StructuredAgentSessionHost, 'deps' | 'sendAnswer'>,
+  host: Pick<StructuredAgentSessionHost, 'deps' | 'reads'>,
   sessionId: string,
   operationId: string,
   callerKey: string
@@ -15,7 +15,7 @@ export async function withdrawUnrecordedSend(
   if (parseAgentSessionOperationTimestamp(operationId) === null) {
     return false
   }
-  const answer = await host.sendAnswer(sessionId, operationId)
+  const answer = await host.reads.sendAnswer(sessionId, operationId)
   if (answer.kind !== 'absent') {
     return answer.kind === 'refused' || answer.kind === 'withdrawn' || answer.kind === 'rejected'
   }

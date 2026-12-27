@@ -58,5 +58,9 @@ describe('extractCompleteRendererQueryData', () => {
       '\x1b[6n\x1b[6n\x1b['
     )
     expect(extractCompleteRendererQueryData('\x1b[6n', 0)).toBe('')
+    // A program can wait on the device query for good, so cursor queries must not use up its place.
+    expect(extractCompleteRendererQueryData(`${'\x1b[6n'.repeat(4)}\x1b[c`, 16)).toBe(
+      '\x1b[c\x1b[6n\x1b[6n\x1b[6n\x1b'
+    )
   })
 })

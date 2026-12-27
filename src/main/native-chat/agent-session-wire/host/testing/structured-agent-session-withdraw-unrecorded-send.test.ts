@@ -32,8 +32,8 @@ it('allows only one of restoring an interrupted send and admitting its delayed r
     expect(await withdraw(retry.id)).toBe(false)
     const late = await rig.host.send(QUEUED_RIG_CALLER, { ...request, userSend: true })
     expect(late).toMatchObject({ ok: false, refusal: { code: 'agent_session_operation_conflict' } })
-    expect(await rig.host.sendAnswer(sessionId, original)).toEqual({ kind: 'refused' })
-    expect(await rig.host.sendAnswer(sessionId, retry.id)).toEqual({ kind: 'accepted' })
+    expect(await rig.host.reads.sendAnswer(sessionId, original)).toEqual({ kind: 'refused' })
+    expect(await rig.host.reads.sendAnswer(sessionId, retry.id)).toEqual({ kind: 'accepted' })
     expect(await rig.submission(original)).toBeUndefined()
   } finally {
     await rig.dispose()

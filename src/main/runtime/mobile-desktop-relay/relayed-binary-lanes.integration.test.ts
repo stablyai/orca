@@ -31,6 +31,7 @@ const ECHO_LANE = defineStreamingMethod({
   name: 'test.echoLane',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: null,
   handler: async (_params, { registerBinaryStreamHandler, sendBinary, signal }, emit) => {
     echoLaneStarts += 1
@@ -47,6 +48,7 @@ const UPDATER_CHECK = defineMethod({
   name: 'updater.check',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'execution-host', teammate: 'refused' },
   params: null,
   handler: () => ({ checked: 'by-host' })
 })

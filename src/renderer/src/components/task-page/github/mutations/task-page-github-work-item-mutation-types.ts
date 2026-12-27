@@ -40,6 +40,7 @@ export type TaskPageGitHubWorkItemMutationRunner = {
     sourceContext?: TaskSourceContext | null
     mutate: () => Promise<{
       ok?: boolean
+      queued?: boolean
       error?:
         | string
         | {
