@@ -1,7 +1,6 @@
 // What a running turn is doing at its live end, read from its newest rows.
 
 import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
-import { isStructuredAgentSessionStopNote } from '../../agent-session/view/structured-agent-session-stop-note-identity'
 import { isAgentSessionReplyBoundary } from '../../agent-session/journal/agent-session-reply-boundary'
 import type {
   NativeChatBlock,
@@ -23,11 +22,11 @@ import { openStatelessCalls, pairToolBlocks } from './native-chat-tool-pairs'
 /** `reply`: words that may still grow are the newest thing. `running`: a call is, of the subagent
  *  `agentId` if any. `quiet`: neither, one pause since the step `id` ended or, with none before them,
  *  since its first thought; `startedAt` is the host's time for that, when it sent one. `thoughts` are
- *  that pause's rows, oldest first: the live line stands for them all. `stopped`: a Stop reached it. */
+ *  that pause's rows, oldest first: the live line stands for them all. */
 export type NativeChatLiveTail =
   | { kind: 'reply' }
   | { kind: 'running'; id: string; call: NativeChatToolCallBlock; agentId: string | null }
-  | { kind: 'quiet'; id?: string; startedAt?: number; thoughts: readonly number[]; stopped?: true }
+  | { kind: 'quiet'; id?: string; startedAt?: number; thoughts: readonly number[] }
 
 /** A transcript holds only whole messages; a journal's reply grows until its agent ends it. */
 function replyMayGrow(row: NativeChatMessage): boolean {
@@ -45,7 +44,6 @@ export function nativeChatLiveTail(
   let agentId: string | null = null
   const thoughts: number[] = []
   let newest = true
-  let stopped: true | undefined
   // Only a call with no state of its own runs until its result arrives, here or in a later row.
   const unresolved: NativeChatBlock[] = []
   for (let index = rows.length - 1; index >= 0; index -= 1) {
@@ -54,16 +52,13 @@ export function nativeChatLiveTail(
       lastStep ??= { id: row.id }
       break
     }
-    // A system note, or a message the agent has not taken, ends nothing. Only a refused Stop's says a failure.
+    // A system note, or a message the agent has not taken, ends nothing.
     if (
       row.role === 'system' ||
       row.unsent ||
       row.pendingSend === 'queued' ||
       row.deliveryState !== undefined
     ) {
-      if (isStructuredAgentSessionStopNote(row.id) && inLiveTurn(index)) {
-        stopped = row.blocks.some((block) => 'failure' in block) ? undefined : true
-      }
       continue
     }
     // Codex can finish a note while the reply above it still grows: read on through text.
@@ -129,7 +124,7 @@ export function nativeChatLiveTail(
   }
   const first = rows[thoughts[0] ?? -1]
   lastStep ??= first && { id: first.id, startedAt: first.timestamp ?? undefined }
-  return { kind: 'quiet', ...lastStep, thoughts, stopped }
+  return { kind: 'quiet', ...lastStep, thoughts }
 }
 
 /** Codex's own pause, as its host words it. */

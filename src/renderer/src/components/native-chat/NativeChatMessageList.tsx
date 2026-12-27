@@ -59,6 +59,7 @@ import { useNativeChatTurnOpenedPullRequests } from './tools/pull-requests/use-n
 import { NativeChatPullRequestChangeContext } from './tools/pull-requests/NativeChatOpenedPullRequestCard'
 import { useNativeChatTranscriptTail } from './conversation/slots/native-chat-transcript-tail-row'
 import { useRereadWorkersOnNewRows } from './native-chat-workers-context'
+import { NativeChatLiveStepScope } from './conversation/turns/NativeChatLiveClock'
 import { NativeChatBotHomeScope } from './NativeChatBotHomeScope'
 
 const NO_SLOTS: readonly NativeChatTranscriptSlot[] = []
@@ -83,7 +84,7 @@ export function NativeChatMessageList({
   timedRows,
   awaitingInput = null,
   turnActivity,
-  stopping = false,
+  stopping: stopRequested = false,
   runtimeContext,
   botHome,
   turnBot,
@@ -168,6 +169,8 @@ export function NativeChatMessageList({
     reading: historyRetention.reading
   })
   const displayWorking = working || holdingWork
+  // The host's status can clear just before the turn's end arrives; the Stop its rows record holds.
+  const stopping = stopRequested || (working && hostWork?.stopTaken === true)
   // Only unshown prompts need a waiting tail row; prompt cards explain their own wait.
   const tail = useNativeChatTranscriptTail(displayWorking, awaitingInput, {
     shown,
@@ -182,7 +185,6 @@ export function NativeChatMessageList({
   const transcript = useNativeChatTranscriptSlots({
     agentName: session.agent,
     transcriptKey,
-    watching: working && session.readCurrent === true,
     journalItems,
     hostClockOffsetMs: hostWork?.hostClockOffsetMs,
     timedRows,
@@ -354,7 +356,7 @@ export function NativeChatMessageList({
   })
   const rowContext = useMemo(() => ({ ...sharedRowContext, barLine }), [sharedRowContext, barLine])
 
-  return (
+  const list = (
     <NativeChatBotHomeScope kickoff={botHome} isVisible={isVisible}>
       <NativeChatPullRequestChangeContext.Provider value={openedPullRequests.latestChangeKey}>
         <div className="relative flex min-h-0 flex-1 flex-col bg-chat-pane">
@@ -389,7 +391,6 @@ export function NativeChatMessageList({
               <NativeChatTranscriptColumn
                 ref={measureContent}
                 botFindUnfolded={botChat ? unfoldedForFind : undefined}
-                liveStep={liveStep}
               >
                 <NativeChatBotFindUnfoldedContext value={botChat ? unfoldedForFind : undefined}>
                   {scope.lead}
@@ -432,4 +433,5 @@ export function NativeChatMessageList({
       </NativeChatPullRequestChangeContext.Provider>
     </NativeChatBotHomeScope>
   )
+  return <NativeChatLiveStepScope step={liveStep}>{list}</NativeChatLiveStepScope>
 }

@@ -30,6 +30,7 @@ export type StructuredAgentSessionHostWork = {
   working?: boolean
   /** Client minus host clock, for starts the host stamped in the running turn. */
   hostClockOffsetMs?: number
+  stopTaken?: boolean
 }
 
 export function useStructuredAgentSessionTransportState(
@@ -91,14 +92,15 @@ export function useStructuredAgentSessionTransportState(
       ),
     [agent, isMonitoring, isWorking, nextQueuedMessageId, state.queuedMessages]
   )
-  const { hostClockOffsetMs } = turnTiming
+  const { hostClockOffsetMs, stopTaken } = turnTiming
   const hostWork = useMemo<StructuredAgentSessionHostWork>(
     () => ({
       ...(actionablePromptIds ? { actionablePromptIds } : {}),
       ...(hostWorking !== undefined ? { working: hostWorking } : {}),
-      ...(hostClockOffsetMs !== undefined ? { hostClockOffsetMs } : {})
+      ...(hostClockOffsetMs !== undefined ? { hostClockOffsetMs } : {}),
+      stopTaken
     }),
-    [actionablePromptIds, hostWorking, hostClockOffsetMs]
+    [actionablePromptIds, hostWorking, hostClockOffsetMs, stopTaken]
   )
   return {
     journalItems,

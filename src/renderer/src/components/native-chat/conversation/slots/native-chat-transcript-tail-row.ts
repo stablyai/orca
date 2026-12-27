@@ -157,8 +157,6 @@ type LiveStepSource = {
   hostClockOffsetMs?: number
   /** A retry, compaction or other named activity takes the quiet line, whose clock starts after it. */
   heldUp: boolean
-  /** The turn runs and this chat is caught up with it. */
-  watching: boolean
 }
 
 /** The host's time for the step on the turn's latched clock, else when this chat first saw it. Outside
@@ -166,18 +164,16 @@ type LiveStepSource = {
 function seeStep(
   seen: SeenStep | null,
   tail: NativeChatLiveTail,
-  { transcriptKey, liveTurnKey, journalItems, hostClockOffsetMs, heldUp, watching }: LiveStepSource
+  { transcriptKey, liveTurnKey, journalItems, hostClockOffsetMs, heldUp }: LiveStepSource
 ): SeenStep {
   const turnKey = `${transcriptKey}:${liveTurnKey ?? ''}`
   const holdKey = `${turnKey}:held`
-  const id = tail.kind === 'reply' ? '' : (tail.id ?? (watching ? 'watched' : ''))
+  const id = tail.kind === 'reply' ? '' : (tail.id ?? '')
   const key = tail.kind === 'quiet' && heldUp ? holdKey : `${turnKey}:${tail.kind}:${id}`
   if (seen?.key === key) {
     return seen
   }
-  // A first thought shows well after its host start, so whoever watched the wait counts from now.
-  const waited = seen?.key === holdKey || seen?.key === `${turnKey}:quiet:watched`
-  let hostStart = tail.kind === 'quiet' && !waited ? tail.startedAt : undefined
+  let hostStart = tail.kind === 'quiet' && seen?.key !== holdKey ? tail.startedAt : undefined
   if (tail.kind === 'running') {
     hostStart = journalItems?.findLast(
       (item) =>
