@@ -6841,7 +6841,8 @@
       "noFilterMatches": "没有符合筛选条件的工作区",
       "reopen": "重新打开以更新",
       "reopenDetail": "此页面尚无法识别此主机的工作区列表格式",
-      "loading": "正在加载工作区…"
+      "loading": "正在加载工作区…",
+      "computerOffline": "此电脑已离线"
     },
     "workspaceListSections": {
       "all": "全部",
@@ -10707,6 +10708,20 @@
       "placeholder": "邮箱",
       "title": "输入你的工作邮箱",
       "unknownCompany": "此邮箱未设置公司登录"
+    },
+    "signedOut": {
+      "title": "你已退出登录",
+      "message": "重新登录即可查看你的电脑。",
+      "line": "你已被退出 Orca。",
+      "signIn": "登录"
+    },
+    "computers": {
+      "unreachable": "无法连接 Orca",
+      "unreachableDetail": "请检查网络连接。",
+      "tryAgain": "重试",
+      "companyRule": "无法打开 {{name}}",
+      "companyRuleDetail": "你的公司不允许从手机打开它。",
+      "online": "在线"
     }
   },
   "github": {

@@ -89,7 +89,8 @@ const ListedComputerSchema = lazyZodSchema(() =>
     publicKey: PublicKey,
     unavailable: Reason.optional(),
     online: z.boolean(),
-    lastActiveAt: Time
+    // Unreadable, it must not cost the row.
+    lastActiveAt: Time.optional().catch(undefined)
   })
 )
 

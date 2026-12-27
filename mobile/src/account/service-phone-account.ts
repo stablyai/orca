@@ -36,6 +36,8 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
   let state: PhoneAccountState = 'unknown'
   /** Whether the service takes phone sign-ins: undefined until first asked, null when it couldn't say. */
   let open: boolean | null | undefined
+  /** Not stored, so the next start of the app says nothing of it. */
+  let signedOutByService = false
   let signingIn = false
   let returned: Returned | null = null
   /** The return whose outcome `takeReturn` has already given, as a root remount asks again. */
@@ -50,6 +52,7 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
       state = {
         methods: METHODS,
         account,
+        signedOutByService: signedOutByService && !account,
         lastProblem: lastProblem && signInProblemOf(lastProblem)
       }
     } else {
@@ -146,6 +149,7 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
       return session
     }
     if (kept) {
+      signedOutByService = false
       void reportEnded()
       return 'signed-in'
     }
@@ -175,6 +179,7 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     await store.change({ session: after === 'ended' ? null : after }).catch(() => {})
     if (after === 'ended') {
       open = true
+      signedOutByService = true
       show()
     }
   }
@@ -212,6 +217,7 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
   }
 
   async function signOut(gone = false): Promise<void> {
+    signedOutByService = false
     const { session } = store.current
     if (session) {
       open = true

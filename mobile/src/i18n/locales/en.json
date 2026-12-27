@@ -1513,7 +1513,8 @@
       "tapPlusToStart": "Tap + to start one",
       "reopen": "Reopen to update",
       "reopenDetail": "This host lists workspaces in a way this page does not know yet.",
-      "loading": "Loading workspaces…"
+      "loading": "Loading workspaces…",
+      "computerOffline": "This computer is offline"
     },
     "serverHostHealth": {
       "startOnComputer": "Start on computer",
@@ -10707,6 +10708,20 @@
       "placeholder": "Email",
       "title": "Enter your work email",
       "unknownCompany": "This email isn’t set up for company sign-in."
+    },
+    "signedOut": {
+      "title": "You are signed out",
+      "message": "Sign in again to see your computers.",
+      "line": "You were signed out of Orca.",
+      "signIn": "Sign in"
+    },
+    "computers": {
+      "unreachable": "Can’t reach Orca",
+      "unreachableDetail": "Check your internet connection.",
+      "tryAgain": "Try again",
+      "companyRule": "Can’t open {{name}}",
+      "companyRuleDetail": "Your company doesn’t allow opening it from a phone.",
+      "online": "Online"
     }
   },
   "github": {

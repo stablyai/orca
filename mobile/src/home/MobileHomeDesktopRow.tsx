@@ -66,7 +66,8 @@ export function MobileHomeDesktopRow(props: {
   credentialStatus?: HostCatalogEntry['credentialStatus']
   state: ConnectionState
   verdict: ConnectionVerdict
-  path: MobileConnectionPath
+  /** None where the phone holds no connection. */
+  path: MobileConnectionPath | undefined
   // The row owns fresh/stale/unavailable wording so callers cannot hide retained counts again (STA-3123).
   worktreeInfo?: HostWorktreeInfo
   /** Agents on this computer waiting on the user. */
@@ -162,7 +163,7 @@ export function MobileHomeDesktopRow(props: {
     display.machineLine ?? display.descriptorLine,
     statusLabel,
     seen,
-    connected ? mobileConnectionPathAccessibilityLabel(props.path, t) : null,
+    connected && props.path ? mobileConnectionPathAccessibilityLabel(props.path, t) : null,
     connected ? worktreeSummary.accessibility : null,
     needsYouLabel,
     ...details.map((line) => line.text)

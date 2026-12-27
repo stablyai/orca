@@ -286,6 +286,7 @@ it('stays signed out when the sign-out comes during a refresh', async () => {
   service.beforeRefreshAnswer = () => account.signOut()
   expect(await account.freshToken()).toEqual({ status: 'signed-out' })
   expect(await settled(account)).toBe('signed out')
+  expect(account.getState()).toMatchObject({ signedOutByService: false })
   await vi.waitFor(() => expect(service.ended).toBe(true))
   await vi.waitFor(() => expect(device.keychain.size).toBe(0))
   expect(await settled(await startApp())).toBe('signed out')
@@ -324,6 +325,8 @@ it('stays signed in while the service cannot be reached, and ends only on its wo
   expect(await account.freshToken()).toEqual({ status: 'signed-out' })
   expect(account.heldSession()).toBeNull()
   expect(await settled(account)).toBe('signed out')
+  expect(account.getState()).toMatchObject({ signedOutByService: true })
+  expect((await startApp()).getState()).not.toMatchObject({ signedOutByService: true })
 })
 
 it('does not take an unreadable keychain for signed out', async () => {

@@ -54,6 +54,20 @@
       "placeholder": "이메일",
       "title": "회사 이메일을 입력하세요",
       "unknownCompany": "이 이메일은 회사 로그인용으로 설정되어 있지 않습니다."
+    },
+    "signedOut": {
+      "title": "로그아웃되었습니다",
+      "message": "컴퓨터를 보려면 다시 로그인하세요.",
+      "line": "Orca에서 로그아웃되었습니다.",
+      "signIn": "로그인"
+    },
+    "computers": {
+      "unreachable": "Orca에 연결할 수 없습니다",
+      "unreachableDetail": "인터넷 연결을 확인하세요.",
+      "tryAgain": "다시 시도",
+      "companyRule": "{{name}}을(를) 열 수 없습니다",
+      "companyRuleDetail": "회사에서 휴대폰으로 여는 것을 허용하지 않습니다.",
+      "online": "온라인"
     }
   },
   "accounts": {
@@ -6901,7 +6915,8 @@
       "noFilterMatches": "필터에 맞는 워크스페이스가 없습니다.",
       "reopen": "업데이트하려면 다시 여세요",
       "reopenDetail": "이 페이지는 아직 이 호스트의 워크스페이스 목록 형식을 지원하지 않습니다.",
-      "loading": "워크스페이스를 불러오는 중…"
+      "loading": "워크스페이스를 불러오는 중…",
+      "computerOffline": "이 컴퓨터가 오프라인입니다"
     },
     "workspaceListSections": {
       "all": "모두",

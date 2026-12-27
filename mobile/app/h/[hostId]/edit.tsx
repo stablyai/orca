@@ -4,6 +4,7 @@ import { Alert, View, ActivityIndicator, KeyboardAvoidingView, ScrollView } from
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Check, CircleAlert } from 'lucide-react-native'
+import { useIsAccountComputer } from '../../../src/account/computers/use-account-computers'
 import { spacing } from '../../../src/theme/mobile-theme'
 import { MobileStateView } from '../../../src/components/feedback/MobileStateView'
 import { NavBarButton } from '../../../src/components/nav-bar/NavBarButton'
@@ -62,6 +63,7 @@ export default function EditHostScreen() {
   const [saving, setSaving] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const hostTitle = useHostDisplay(host).title
+  const onAccount = useIsAccountComputer(host)
   // Ref blocks re-entry before async setSaving rerenders.
   const savingRef = useRef(false)
   const routeRevision = useRef(0)
@@ -311,15 +313,17 @@ export default function EditHostScreen() {
               openUpdate={update === 'orca'}
             />
 
-            <SettingsSection>
-              <ListRow
-                key="remove"
-                title={t('host.edit.removeComputer', 'Remove computer')}
-                destructive
-                disabled={saving}
-                onPress={() => setConfirmRemove(true)}
-              />
-            </SettingsSection>
+            {onAccount ? null : (
+              <SettingsSection>
+                <ListRow
+                  key="remove"
+                  title={t('host.edit.removeComputer', 'Remove computer')}
+                  destructive
+                  disabled={saving}
+                  onPress={() => setConfirmRemove(true)}
+                />
+              </SettingsSection>
+            )}
           </ScrollView>
         </KeyboardAvoidingView>
       )}

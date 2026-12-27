@@ -275,6 +275,23 @@ it('opens a computer with this sign-in’s key and pass, and asks only once', as
   expect(cloud.asks).toHaveLength(1)
 })
 
+it('pairs again with a computer that refuses the phone, and keeps the entry it had', async () => {
+  const app = await signedInApp()
+  const opened = await app.open(STUDIO)
+  const again = () => app.phoneComputers.open(STUDIO, new AbortController().signal, true)
+  cloud.answer = () => ({ v: 1, state: 'refused', reason: 'company_rule' })
+  expect(await again()).toEqual({ status: 'company-rule' })
+  cloud.answer = codeFor(STUDIO.publicKey)
+  const before = computer.pairings
+  expect(await again()).toEqual(opened)
+  expect(computer.pairings).toBeGreaterThan(before)
+  computer.beforeAnswer = async () => {
+    throw new Error('refused')
+  }
+  expect(await again()).toEqual({ status: 'failed' })
+  expect(app.stored()).toEqual([STUDIO.publicKey])
+})
+
 it('refuses a code that is not from the computer that was tapped', async () => {
   const app = await signedInApp()
   cloud.answer = codeFor(OFFICE.publicKey)
@@ -732,4 +749,26 @@ it('lists the new account’s computers while the old list is still on its way',
   release()
   await Promise.all([old, fresh])
   expect(app.phoneComputers.getState()).toEqual({ computers: [STUDIO, OFFICE], list: 'listed' })
+})
+
+it('changes nothing on the phone in a release, where phone sign-in is switched off', async () => {
+  vi.stubGlobal('__DEV__', false)
+  vi.resetModules()
+  const asked = vi.fn(answer)
+  vi.stubGlobal('fetch', asked)
+  const { phoneAccount } = await import('../phone-account')
+  const { phoneComputers } = await import('./phone-computers')
+  const { isAccountComputer, withAccountComputers } = await import('./account-computers')
+  phoneAccount.start()
+  phoneComputers.start(async () => {})
+  await phoneComputers.refresh()
+  await scan(OFFICE.publicKey)
+  const { loadHostCatalog } = await import('../../host-catalog/host-store')
+  const paired = await loadHostCatalog()
+  const state = phoneComputers.getState()
+  expect(paired).toHaveLength(1)
+  expect(withAccountComputers(paired, state, phoneAccount.signInKey())).toBe(paired)
+  expect(isAccountComputer(paired[0]!, state)).toBe(false)
+  expect(phoneAccount.getState()).toBe('off')
+  expect(asked).not.toHaveBeenCalled()
 })
