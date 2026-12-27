@@ -4,10 +4,8 @@ import {
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot
 } from '../../../shared/settings/host-owned-settings'
-import { effectiveProviderCooldowns } from '../../../shared/settings/account-fallback-cooldowns'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { readAgySwitchBackups } from '../../antigravity/accounts/agy-quota-group'
-import { storedAntigravityReading } from '../../antigravity/accounts/native-account-usage-schema'
 import { antigravityChatSignIn } from '../../antigravity/chat/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../antigravity/chat/antigravity-chat-sign-in'
 import { findAntigravitySessionTranscript } from '../../antigravity/transcripts/antigravity-transcript-import'
@@ -127,13 +125,9 @@ export async function switchAntigravityAfterLimit(
       input.isCurrent,
       deps
     )
-    const backupReadings = snapshot.backups.map(({ account }) => ({
-      accountId: account.id,
-      rateLimits: storedAntigravityReading(account, hostTarget)
-    }))
     const pickCandidate = quotaCuts.createAgyCandidatePicker(
       snapshot.backups,
-      effectiveProviderCooldowns(settings, 'antigravity', backupReadings, now),
+      settings,
       hostTarget,
       now,
       STALE_THRESHOLD_MS,

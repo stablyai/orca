@@ -6,10 +6,14 @@ import {
   readHandledSwitchRoot,
   readAutomaticAccountSwitchHandledCuts
 } from '../../../shared/settings/host-owned-settings'
-import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
+import { cooldownHolds } from '#shared/settings/account-fallback-cooldowns'
+import {
+  bucketAppliesToDemand,
+  deriveAccountQuotaDemand
+} from '#shared/agent-accounts/next-account-in-order'
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
 import {
   agyReadingVetoesGroup,
-  isAgyAccountCoolingDown,
   parseEligibleAgySwitchCut,
   type AgyQuotaGroup
 } from '../../antigravity/accounts/agy-quota-group'
@@ -160,18 +164,19 @@ export type AgySwitchCandidateResolution =
 
 export function createAgyCandidatePicker(
   backups: readonly { account: StoredAntigravityAccount }[],
-  cooldowns: Readonly<Record<string, number>> | undefined,
+  settings: AccountSwitchSettings,
   target: RateLimitRuntimeTarget,
   now: number,
   staleMs: number,
   isCurrent: () => boolean
 ) {
+  const marks = codec.indexProviderCooldowns('antigravity', settings.accountCooldowns?.antigravity)
   const cache = new Map<string, AgySwitchCandidateResolution>()
   return (group: AgyQuotaGroup, visited?: ReadonlySet<string>) => {
     const key = visited?.size ? `${group}|${JSON.stringify([...visited])}` : group
     let picked = cache.get(key)
     if (!picked) {
-      picked = resolveAgySwitchCandidate(backups, cooldowns, group, target, now, staleMs, {
+      picked = resolveAgySwitchCandidate(backups, settings, marks, group, target, now, staleMs, {
         isCurrent,
         visited
       })
@@ -183,15 +188,17 @@ export function createAgyCandidatePicker(
   }
 }
 
-export function resolveAgySwitchCandidate(
+function resolveAgySwitchCandidate(
   backups: readonly { account: StoredAntigravityAccount }[],
-  cooldowns: Readonly<Record<string, number>> | undefined,
+  settings: AccountSwitchSettings,
+  marks: codec.ProviderCooldownIndex,
   group: AgyQuotaGroup,
   target: RateLimitRuntimeTarget,
   now: number,
   staleMs: number,
   options?: { isCurrent?: () => boolean; visited?: ReadonlySet<string> }
 ): AgySwitchCandidateResolution | undefined {
+  const demand = deriveAccountQuotaDemand({ provider: 'antigravity', group })
   const flags = { coolingDown: false }
   for (const { account } of backups) {
     if (options?.isCurrent && !options.isCurrent()) {
@@ -201,12 +208,18 @@ export function resolveAgySwitchCandidate(
       continue
     }
     const stored = storedAntigravityReading(account, target)
+    const payer = codec.hostCooldownPayer('antigravity', account.id)
+    const saved = payer && marks.get(codec.cooldownPayerMapKey(payer))
     const freshReading =
       stored?.status === 'ok' && stored.error === null && now - stored.updatedAt <= staleMs
         ? stored
         : null
     if (
-      isAgyAccountCoolingDown(cooldowns, account.id, group, now) ||
+      saved?.some(
+        ({ key, bucket }) =>
+          bucketAppliesToDemand('antigravity', bucket, demand) &&
+          cooldownHolds(settings, 'antigravity', key, stored, now)
+      ) ||
       agyReadingVetoesGroup(freshReading, group, now, staleMs)
     ) {
       flags.coolingDown = true

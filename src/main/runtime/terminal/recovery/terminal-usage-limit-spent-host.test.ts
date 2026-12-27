@@ -28,6 +28,7 @@ import type {
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
+import * as shellEnvironment from '../../agent-session/environment/structured-agent-shell-environment'
 import { switchTargetHold } from '../../agent-session/installation/switch-target-hold'
 import { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import {
@@ -596,6 +597,7 @@ it.each([
 )
 
 it('continues an Antigravity terminal once on A after an early quota return, including after reopen with old stop', async () => {
+  vi.spyOn(shellEnvironment, 'hostShellEnvironmentRevision').mockReturnValue(0)
   const day = 24 * HOUR
   const end = NOW + 4 * day
   const refusedAt = NOW - 48 * HOUR
@@ -689,6 +691,7 @@ it('continues an Antigravity terminal once on A after an early quota return, inc
 })
 
 it('keeps burst Antigravity terminal refusals under 60 s blocked until a reading after 61 s, then re-blocks at 70 s', async () => {
+  vi.spyOn(shellEnvironment, 'hostShellEnvironmentRevision').mockReturnValue(0)
   let now = NOW
   const setNow = (at: number) => {
     now = at

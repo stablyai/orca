@@ -152,7 +152,7 @@ export const effectiveProviderCooldowns = (
   indexed?: IndexedUsage
 ) => {
   const raw = s.accountCooldowns?.[p]
-  if (!raw || (p !== 'claude' && p !== 'codex' && p !== 'antigravity')) {
+  if (!source || !raw || (p !== 'claude' && p !== 'codex' && p !== 'antigravity')) {
     return raw
   }
   const fb = s.accountFallbackCooldowns?.[p]
@@ -236,6 +236,7 @@ export function applyManagedCooldownUpdates(
       }
     }
   }
+  let aliases: Map<string | undefined, string[]> | undefined
   let changed = alwaysReturn
   for (const [updates, isGuess] of [
     [explicit, false],
@@ -245,14 +246,6 @@ export function applyManagedCooldownUpdates(
       if ((isGuess && k in explicit) || !isActive(u, now)) {
         continue
       }
-      const sig = keySig(p, k)
-      const eq = sig ? Object.keys(nextC).filter((ek) => ek !== k && keySig(p, ek) === sig) : []
-      if (isGuess && eq.some((ek) => nextM[ek] !== nextC[ek] || nextC[ek] >= u)) {
-        continue
-      }
-      eq.forEach(
-        (ek) => nextM[ek] === nextC[ek] && (changed = delete nextC[ek] && delete nextM[ek])
-      )
       const prior = nextC[k]
       const wasGuess = nextM[k] === prior
       const replace =
@@ -264,6 +257,19 @@ export function applyManagedCooldownUpdates(
         p === 'antigravity' && nextM[k] !== undefined && mark - nextM[k] < AGY_REFUSAL_COALESCE_MS
       if (prior === end && (nextM[k] === mark || agySoon)) {
         continue
+      }
+      const sig = keySig(p, k)
+      aliases ??= Map.groupBy(Object.keys(nextC), (key) => keySig(p, key))
+      const keys = sig ? aliases.get(sig) : undefined
+      const eq = keys?.filter((ek) => ek !== k && Object.hasOwn(nextC, ek)) ?? []
+      if (isGuess && eq.some((ek) => nextM[ek] !== nextC[ek] || nextC[ek] >= u)) {
+        continue
+      }
+      eq.forEach(
+        (ek) => nextM[ek] === nextC[ek] && (changed = delete nextC[ek] && delete nextM[ek])
+      )
+      if (sig && !keys?.includes(k)) {
+        aliases.set(sig, [...(keys ?? []), k])
       }
       nextC[k] = end
       nextM[k] = mark
