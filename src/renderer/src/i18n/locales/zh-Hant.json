@@ -26095,6 +26095,8 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "將後續訊息加入佇列",
+        "effortButtonsTitle": "顯示推理強度按鈕",
+        "effortButtonsCopy": "用文字按鈕取代滑桿，列出各模型支援的強度等級。",
         "scrollToLatestOnSendTitle": "傳送時捲動到最新訊息",
         "scrollToLatestOnSendCopy": "傳送訊息時跟隨回覆，即使你已向上捲動。",
         "scrollToLatestOnSendSearchPosition": "位置",

@@ -72,6 +72,7 @@ export function ChatBehaviorSetting({
     entries.claudeArtifactTool,
     entries.sendShortcut,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
+    entries.effortButtons,
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
     entries.linkPreviews,
@@ -257,6 +258,22 @@ export function ChatBehaviorSetting({
           />
         </SearchableSetting>
       ) : null}
+      <SearchableSetting
+        {...entries.effortButtons}
+        id={entries.effortButtons.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.effortButtons.title}
+          description={entries.effortButtons.description}
+          checked={settings.nativeChatEffortButtons === true}
+          ariaLabel={entries.effortButtons.title}
+          onChange={() =>
+            updateSettings({ nativeChatEffortButtons: !settings.nativeChatEffortButtons })
+          }
+        />
+      </SearchableSetting>
       <SearchableSetting
         {...entries.scrollToLatestOnSend}
         id={entries.scrollToLatestOnSend.targetSectionId}

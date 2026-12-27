@@ -27051,6 +27051,8 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "Ставить следующие сообщения в очередь",
+        "effortButtonsTitle": "Показывать кнопки глубины рассуждения",
+        "effortButtonsCopy": "Заменить ползунок кнопками с названиями уровней, доступных для каждой модели.",
         "scrollToLatestOnSendTitle": "Прокручивать к последнему сообщению при отправке",
         "scrollToLatestOnSendCopy": "Следовать за ответом после отправки сообщения, даже если вы прокрутили вверх.",
         "scrollToLatestOnSendSearchPosition": "позиция",

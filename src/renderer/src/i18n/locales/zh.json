@@ -24982,6 +24982,8 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "将后续消息加入队列",
+        "effortButtonsTitle": "显示推理强度按钮",
+        "effortButtonsCopy": "用带文字的按钮替代滑块，列出每个模型支持的强度等级。",
         "scrollToLatestOnSendTitle": "发送时滚动到最新消息",
         "scrollToLatestOnSendCopy": "发送消息时跟随回复，即使你已向上滚动。",
         "scrollToLatestOnSendSearchPosition": "位置",

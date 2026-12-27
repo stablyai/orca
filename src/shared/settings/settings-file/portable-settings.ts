@@ -239,6 +239,7 @@ const PORTABLE_SETTINGS = {
   nativeChatInlineVisuals: setting('chat.inlineVisuals', bool),
   nativeChatLinkPreviews: setting('links.previews', bool),
   nativeChatLinkBareGitHubReferences: setting('chat.linkIssueNumbers', bool),
+  nativeChatEffortButtons: setting('chat.effortButtons', bool),
   nativeChatOpenedPullRequests: setting('chat.showOpenedPullRequests', bool),
   nativeChatComposerSpellcheck: setting('chat.spellcheck', bool),
   nativeChatPromptSuggestions: setting('chat.promptSuggestions', bool),

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Zap } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Toggle } from '@/components/ui/toggle'
 import {
   isReadOnlySessionOptionValue,
@@ -71,13 +72,14 @@ export function NativeChatEffortChipPlaceholder({
   )
 }
 
-/** Effort as a stepped slider, with Ultracode as its own chip. */
+/** Effort levels share one selection model. Ultracode remains a separate chip. */
 export function NativeChatEffortControl({
   descriptor,
   gone,
   busy,
   reason,
   part,
+  buttons,
   onSet
 }: {
   descriptor: SessionOptionDescriptor
@@ -86,6 +88,7 @@ export function NativeChatEffortControl({
   reason: string | null
   /** Each part renders in its own slot, so focus order follows the footer left to right. */
   part: 'slider' | 'ultracode'
+  buttons: boolean
   onSet: (value: string) => void
 }): React.JSX.Element | null {
   const choices = descriptor.kind.type === 'select' ? descriptor.kind.choices : []
@@ -124,29 +127,62 @@ export function NativeChatEffortControl({
         label: nativeChatSessionChoiceShortLabel(choice, say, descriptor.id),
         name: nativeChatSessionChoiceLabel(choice, say, descriptor.id)
       }))
+  const unsetLabel = unsetChoice
+    ? nativeChatSessionChoiceLabel(unsetChoice, say, descriptor.id)
+    : agentDefault || !stops.length || gone
+      ? undefined
+      : say('notSet')
   const slider = (
     <NativeChatSessionOptionWriteGroup busy={busy} className="flex min-w-0 flex-1">
-      <NativeChatEffortSlider
-        stops={sliderStops}
-        value={level}
-        onValueChange={onSet}
-        ariaLabel={nativeChatSessionOptionLabel(descriptor, say)}
-        emptyReason={reason ?? noEffortReason()}
-        labelSizers={effortLabelSizers(sliderStops.map((stop) => stop.label))}
-        unsetLabel={
-          unsetChoice
-            ? nativeChatSessionChoiceLabel(unsetChoice, say, descriptor.id)
-            : agentDefault
-              ? undefined
-              : stops.length && !gone
-                ? say('notSet')
-                : undefined
-        }
-        unsetText={agentDefault ? effortDefault() : undefined}
-        disabled={off}
-        dimmed={ultracodeOn}
-        busy={busy}
-      />
+      {buttons && sliderStops.length ? (
+        <ToggleGroup
+          type="single"
+          variant="segmented"
+          size="xs"
+          density="compact"
+          spacing={0.5}
+          role="radiogroup"
+          aria-label={nativeChatSessionOptionLabel(descriptor, say)}
+          value={ultracodeOn ? '' : (level ?? '')}
+          disabled={off}
+          onValueChange={(next) => {
+            if (next && !busy) {
+              onSet(next)
+            }
+          }}
+          className="min-w-0 flex-wrap"
+        >
+          {!ultracodeOn && !stops.some((stop) => stop.value === level) && (
+            <span className="truncate text-xs text-muted-foreground">
+              {agentDefault ? effortDefault() : unsetLabel}
+            </span>
+          )}
+          {sliderStops.map((stop) => (
+            <ToggleGroupItem
+              key={stop.value}
+              value={stop.value}
+              aria-label={stop.name}
+              className="max-w-full"
+            >
+              <span className="truncate">{stop.label}</span>
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      ) : (
+        <NativeChatEffortSlider
+          stops={sliderStops}
+          value={level}
+          onValueChange={onSet}
+          ariaLabel={nativeChatSessionOptionLabel(descriptor, say)}
+          emptyReason={reason ?? noEffortReason()}
+          labelSizers={effortLabelSizers(sliderStops.map((stop) => stop.label))}
+          unsetLabel={unsetLabel}
+          unsetText={agentDefault ? effortDefault() : undefined}
+          disabled={off}
+          dimmed={ultracodeOn}
+          busy={busy}
+        />
+      )}
     </NativeChatSessionOptionWriteGroup>
   )
   const ultracodeSlot = ultracode ? (

@@ -1,4 +1,5 @@
 import { Fragment, useId, useLayoutEffect, useRef } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Zap } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
@@ -271,6 +272,10 @@ export function NativeChatSessionOptionRows({
   divided = true,
   layout = 'menu'
 }: NativeChatSessionOptionRowsProps): React.JSX.Element {
+  const effortButtons = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatEffortButtons === true
+  )
   const shown = useRef(options)
   const rows = withEarlierRows(shown.current, options)
   // Why after commit: a render React throws away must not leave a row behind.
@@ -318,6 +323,7 @@ export function NativeChatSessionOptionRows({
       busy={pendingIds.has(descriptor.id)}
       reason={nativeChatSessionOptionDisabledReason(descriptor.disabledReason, say)}
       part={part}
+      buttons={effortButtons}
       onSet={(value) => onSet(descriptor, value)}
     />
   )
@@ -366,10 +372,12 @@ export function NativeChatSessionOptionRows({
       )}
       {/* The chips sit over an unseen Fast + Ultracode pair, so the track keeps one length for every agent. */}
       <div className="grid shrink-0 [&>*]:col-start-1 [&>*]:row-start-1">
-        <div className="flex gap-1.5">
-          <NativeChatEffortChipPlaceholder kind="fast" />
-          <NativeChatEffortChipPlaceholder kind="ultracode" />
-        </div>
+        {!effortButtons && (
+          <div className="flex gap-1.5">
+            <NativeChatEffortChipPlaceholder kind="fast" />
+            <NativeChatEffortChipPlaceholder kind="ultracode" />
+          </div>
+        )}
         <div className="flex items-center justify-end gap-1.5">
           {effortRows.map((descriptor) => (
             <Fragment key={`${descriptor.id}:ultracode`}>

@@ -27239,6 +27239,8 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "Colocar mensagens de acompanhamento na fila",
+        "effortButtonsTitle": "Mostrar botões de esforço de raciocínio",
+        "effortButtonsCopy": "Substitui o controle deslizante por botões com os níveis aceitos por cada modelo.",
         "scrollToLatestOnSendTitle": "Rolar até o mais recente ao enviar",
         "scrollToLatestOnSendCopy": "Acompanhe a resposta ao enviar uma mensagem, mesmo se você tiver rolado para cima.",
         "scrollToLatestOnSendSearchPosition": "posição",

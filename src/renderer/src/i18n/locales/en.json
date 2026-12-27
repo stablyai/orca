@@ -26125,6 +26125,8 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "Queue follow-ups",
+        "effortButtonsTitle": "Show reasoning effort buttons",
+        "effortButtonsCopy": "Replace the slider with labeled buttons for the levels each model supports.",
         "scrollToLatestOnSendTitle": "Scroll to latest when sending",
         "scrollToLatestOnSendCopy": "Follow the reply when you send a message, even if you’ve scrolled up.",
         "scrollToLatestOnSendSearchPosition": "position",

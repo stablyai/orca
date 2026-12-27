@@ -24924,6 +24924,8 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "フォローアップをキューに入れる",
+        "effortButtonsTitle": "推論の強度をボタンで表示",
+        "effortButtonsCopy": "スライダーを、モデルが対応する各レベルの名前を示すボタンに置き換えます。",
         "scrollToLatestOnSendTitle": "送信時に最新までスクロール",
         "scrollToLatestOnSendCopy": "上にスクロールしていても、メッセージを送信すると返信を追従します。",
         "scrollToLatestOnSendSearchPosition": "位置",
