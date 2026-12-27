@@ -76,3 +76,15 @@ export async function resolveWorktreeCommonGitDirectory(
     return null
   }
 }
+
+const CORE_BARE_ON = /^[ \t]*bare[ \t]*(=[ \t]*(true|yes|on|1)[ \t]*)?\r?$/im
+
+/** Git moves `core.bare` to config.worktree when per-worktree config is enabled, e.g. by sparse-checkout. */
+export async function isBareGitDirectory(gitDir: string): Promise<boolean> {
+  const configs = await Promise.all(
+    ['config', 'config.worktree'].map((name) =>
+      readFile(resolveRuntimePath(gitDir, name), 'utf8').catch(() => '')
+    )
+  )
+  return configs.some((config) => CORE_BARE_ON.test(config))
+}
