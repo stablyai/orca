@@ -222,7 +222,7 @@ export class ManagedWorktreeRemoval {
           isArchive: Boolean(options.archive),
           requireMissingCheckout: options.requireMissingCheckout,
           acquireWatcherRemoval: this.host.fileWatchers.acquireRemoval,
-          // Git prunes a missing checkout's registration before this teardown; a veto there would strand it.
+          beforePrune: options.beforePtyStop,
           stopPtys: options.requireMissingCheckout
             ? this.host.ptyStopFor(removalTarget.id, { ...options, beforePtyStop: undefined })
             : stopPtys,
