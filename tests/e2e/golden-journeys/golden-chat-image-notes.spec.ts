@@ -604,8 +604,10 @@ test('@golden the notes list is never in a frame read from a chat video', async 
   await chat.getByRole('textbox').click()
   await page.keyboard.type(`reply: Here is [the clip](${VIDEO})`)
   await chat.getByRole('button', { name: 'Send', exact: true }).click()
-  const clip = chat.getByText('the clip', { exact: true }).last()
-  await clip.click(SLOW)
+  // One link in what was sent, one in the reply. With the modifier it opens without its menu.
+  const clips = chat.getByText('the clip', { exact: true })
+  await expect(clips).toHaveCount(2, SLOW)
+  await clips.last().click({ modifiers: ['ControlOrMeta'] })
 
   await watchImageSaves(electronApp)
   const { viewer, picture, newNote, button, pin } = notesViewer(page)
@@ -637,7 +639,9 @@ test('@golden the notes list is never in a frame read from a chat video', async 
   await expect(button('Pause')).toBeVisible()
   await picture.click({ position: { x: 200, y: 150 } })
   await expect.poll(held, SLOW).toBe(1)
+  // Checked after each: together they would open and close it.
   await openedBy.click()
+  await expect(list).toBeHidden()
   await page.keyboard.press('Shift+C')
   await expect(list).toBeHidden()
   await electronApp.evaluate(({ ipcMain }) => void ipcMain.emit('notes-test:read-on'))
