@@ -12,6 +12,10 @@ import {
   extractLogicalLineFileLinkReadings
 } from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
+import {
+  buildTableCellLogicalLines,
+  findTableCellFileLinksOnRow
+} from './terminal-table-cell-file-links'
 import { shouldOpenTerminalFileWithSystemDefault } from '../../host-files/terminal-file-path-mapping'
 import {
   isHtmlFilePath,
@@ -23,8 +27,10 @@ import {
   resolveFileLinkTarget
 } from './terminal-file-link-target'
 import { probeRepoRootFileLinkHost } from './terminal-file-link-repo-root'
-import { rangeForParsedLinkFromRow } from '#shared/terminal/links/terminal-link-row-range'
-import type { WrappedLogicalLine } from '../../../../../../shared/terminal/links/wrapped-terminal-link-ranges'
+import {
+  rangeForParsedFileLink,
+  type WrappedLogicalLine
+} from '../../../../../../shared/terminal/links/wrapped-terminal-link-ranges'
 import {
   getTerminalHtmlFileOpenHint,
   getTerminalOrcaFileOpenHint,
@@ -185,12 +191,15 @@ export function createFilePathLinkProvider(
           ...[...links, ...guesses].map((parsed) => ({ parsed, fromRepoRoot: false })),
           ...repoRootGuesses.map((parsed) => ({ parsed, fromRepoRoot: true }))
         ].flatMap(({ parsed, fromRepoRoot }) => {
-          const range = rangeForParsedLinkFromRow(logicalLine, parsed, bufferLineNumber)
+          const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
           return range && range.start.y <= bufferLineNumber && range.end.y >= bufferLineNumber
             ? [{ logicalLine, parsed, range, fromRepoRoot }]
             : []
         })
       })
+      for (const link of findTableCellFileLinksOnRow(buffer, bufferLineNumber, windowsHost)) {
+        rowLinks.push({ ...link, fromRepoRoot: false })
+      }
       if (rowLinks.length === 0) {
         callback(undefined)
         return
@@ -201,24 +210,11 @@ export function createFilePathLinkProvider(
       const terminalHandle = deps.getRuntimeTerminalHandleForPane?.(paneId) ?? null
       const repoRootHost = probeRepoRootFileLinkHost(
         linkHost,
-        rowLinks.filter(({ fromRepoRoot }) => fromRepoRoot),
+        rowLinks.flatMap(({ parsed, fromRepoRoot }) => (fromRepoRoot ? [parsed] : [])),
         pathExistsCache,
         pathExists,
         terminalHandle
       )
-      const checks = new Map<string, { fromTableCell: boolean; exists: Promise<boolean> }>()
-      const targetExists = (target: FileLinkTarget, fromTableCell: boolean): Promise<boolean> => {
-        const shared = checks.get(target.cacheKey)
-        // Why: a table cell's batched answer is narrower than the check other readings need.
-        if (shared && (fromTableCell || !shared.fromTableCell)) {
-          return shared.exists
-        }
-        const exists = fileLinkTargetExists(target, pathExistsCache, pathExists, terminalHandle, {
-          fromTableCell
-        })
-        checks.set(target.cacheKey, { fromTableCell, exists })
-        return exists
-      }
       // A rejected wrapped-path guess must not hide verified sibling paths.
       void Promise.allSettled(
         rowLinks.map(async ({ logicalLine, parsed, range, fromRepoRoot }) => {
@@ -229,7 +225,7 @@ export function createFilePathLinkProvider(
           if (!target || !mayCheckFileLinkTargetUnprompted(target, linkHost)) {
             return null
           }
-          if (!(await targetExists(target, logicalLine.rowScopedLinks === true))) {
+          if (!(await fileLinkTargetExists(target, pathExistsCache, pathExists, terminalHandle))) {
             return null
           }
           return {
@@ -251,19 +247,17 @@ export function createFilePathLinkProvider(
       )
         .then((settledLinks) => {
           const latestFingerprints = new Set(
-            buildCandidateLogicalLinesForBufferPosition(buffer, bufferLineNumber).map(
-              (logicalLine) => logicalLine.fingerprint
-            )
+            [
+              ...buildCandidateLogicalLinesForBufferPosition(buffer, bufferLineNumber),
+              ...buildTableCellLogicalLines(buffer, bufferLineNumber)
+            ].map((logicalLine) => logicalLine.fingerprint)
           )
           const providedLinks = settledLinks.flatMap((result) =>
             result.status === 'fulfilled' && result.value !== null ? [result.value] : []
           )
-          // Why filter first: a stale reading must not displace a current one it overlaps.
-          const links = preferLongestNonOverlappingLinks(
-            providedLinks.filter(({ logicalLine }) =>
-              latestFingerprints.has(logicalLine.fingerprint)
-            )
-          ).map(({ link }) => link)
+          const links = preferLongestNonOverlappingLinks(providedLinks)
+            .filter(({ logicalLine }) => latestFingerprints.has(logicalLine.fingerprint))
+            .map(({ link }) => link)
           if (providedLinks.length > 0 && links.length === 0) {
             return
           }

@@ -2,12 +2,10 @@ import { readTerminalPathExistence } from './terminal-path-exists-cache'
 import type { TerminalPathExistsCache } from './terminal-path-exists-cache'
 import {
   findTerminalFileLinksAtBufferPosition,
-  findTerminalHttpLinkAtBufferPosition,
-  findSoftWrappedTerminalHttpLinkAtBufferPosition,
-  type TerminalFileLinkAtBufferPosition
-} from '#shared/terminal/links/terminal-link-buffer-hit-testing'
-import { rangeForParsedFileLink } from '#shared/terminal/links/wrapped-terminal-link-ranges'
+  findSoftWrappedTerminalHttpLinkAtBufferPosition
+} from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
 import { terminalLogicalLinkHasOscLink } from '../../../../../../shared/terminal/links/terminal-osc-link-cells'
+import { findTableCellFileLinksOnRow } from './terminal-table-cell-file-links'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import { getTerminalFileContext } from '../../host-files/terminal-file-path-mapping'
 import type { TerminalFileContext } from '../../host-files/terminal-file-path-mapping'
@@ -47,7 +45,6 @@ type ClickedFileLink = FileLinkTarget & {
   hasOscLink: boolean
   /** Opens only once the host has found its file. */
   guess: boolean
-  fromTableCell: boolean
 }
 
 // Why: a slow probe from an earlier click must not open its file after a later click.
@@ -66,11 +63,12 @@ export function openFilePathLinkAtBufferPosition(
     homePath: deps.terminalHomePath,
     homeOnHost: true
   }
+  const windowsHost = isWindowsFileLinkHost(deps.startupCwd, deps.worktreePath)
   const readings = findTerminalFileLinksAtBufferPosition(
     buffer,
     position,
     terminalColumns,
-    isWindowsFileLinkHost(deps.startupCwd, deps.worktreePath)
+    windowsHost
   )
   // Why: a URL's own fragments parse as paths, but a ',' or ';' path glued on (CSV) stays a file, as before.
   if (
@@ -82,12 +80,13 @@ export function openFilePathLinkAtBufferPosition(
   // Why the cache: hovering the row asked which folders hold `.git`; a click cannot wait for it.
   const repoRootHost =
     readings.repoRootGuesses.length > 0 ? repoRootFileLinkHost(host, deps.pathExistsCache) : null
-  const onHttpLink =
-    findTerminalHttpLinkAtBufferPosition(buffer, position, terminalColumns) !== null
+  const tableCellLinks = findTableCellFileLinksOnRow(buffer, position.y, windowsHost)
+    .filter(({ range }) => position.x >= range.start.x && position.x <= range.end.x)
+    .map(({ parsed, logicalLine }) => ({ ...parsed, logicalLine }))
   const links: ClickedFileLink[] = []
   for (const [parsed, guess, resolveHost] of [
     ...readings.links.map((link) => [link, false, host] as const),
-    ...readings.guesses.map((link) => [link, true, host] as const),
+    ...[...readings.guesses, ...tableCellLinks].map((link) => [link, true, host] as const),
     ...(repoRootHost
       ? readings.repoRootGuesses.map((link) => [link, true, repoRootHost] as const)
       : [])
@@ -97,23 +96,19 @@ export function openFilePathLinkAtBufferPosition(
       target && deps.pathExistsCache
         ? readTerminalPathExistence(deps.pathExistsCache, target.cacheKey)
         : undefined
-    // Why: a guess or a join of table rows on an external share can never be confirmed.
+    // Why: a guess the host may not be asked about (an external share) can never be confirmed.
     if (
       !target ||
-      ((guess || joinsTableRows(parsed)) &&
-        cachedExists !== true &&
-        !mayCheckFileLinkTargetUnprompted(target, host))
+      (guess && cachedExists !== true && !mayCheckFileLinkTargetUnprompted(target, host))
     ) {
       continue
     }
-    const hasOscLink = terminalLogicalLinkHasOscLink(
-      buffer,
-      parsed.logicalLine,
-      parsed.startIndex,
-      parsed.endIndex
-    )
-    // Why: joined table rows can read a wrapped URL's tail as a path; the URL keeps the click.
-    if (joinsTableRows(parsed) && cachedExists !== true && (onHttpLink || hasOscLink)) {
+    // Why: hovering checks these joins; one it has not confirmed must not change what a click does.
+    if (
+      tableCellLinks.some((link) => link === parsed) &&
+      cachedExists !== true &&
+      !target.isKnownWorktreeRoot
+    ) {
       continue
     }
     links.push({
@@ -121,8 +116,12 @@ export function openFilePathLinkAtBufferPosition(
       pathText: parsed.pathText,
       cachedExists,
       guess,
-      fromTableCell: parsed.logicalLine.rowScopedLinks === true,
-      hasOscLink
+      hasOscLink: terminalLogicalLinkHasOscLink(
+        buffer,
+        parsed.logicalLine,
+        parsed.startIndex,
+        parsed.endIndex
+      )
     })
   }
 
@@ -160,13 +159,8 @@ export function openFilePathLinkAtBufferPosition(
     link.cachedExists === true ||
     link.isKnownWorktreeRoot ||
     (link.cachedExists === undefined && !mayCheckFileLinkTargetUnprompted(link, host))
-  // Why: a path also read outside the table keeps that reading's own host check.
-  const tableCellsLast = [
-    ...links.filter((link) => !link.fromTableCell),
-    ...links.filter((link) => link.fromTableCell)
-  ]
-  const unique = tableCellsLast.filter(
-    (link, index) => tableCellsLast.findIndex((other) => other.cacheKey === link.cacheKey) === index
+  const unique = links.filter(
+    (link, index) => links.findIndex((other) => other.cacheKey === link.cacheKey) === index
   )
   const best = longestPath(unique.filter(settled))
   // Why longer only: a cached `foo.ts` must not win over an unchecked hard-wrapped `foo.ts.map`.
@@ -207,17 +201,6 @@ export function openFilePathLinkAtBufferPosition(
   return true
 }
 
-function joinsTableRows({
-  logicalLine,
-  startIndex,
-  endIndex
-}: TerminalFileLinkAtBufferPosition): boolean {
-  const range = logicalLine.rowScopedLinks
-    ? rangeForParsedFileLink(logicalLine, startIndex, endIndex)
-    : null
-  return range !== null && range.start.y !== range.end.y
-}
-
 function fileHostFingerprint(context: TerminalFileContext): string {
   const environmentId = runtimeTargetEnvironmentId(context.target)
   return JSON.stringify([context, environmentId && getRuntimeEnvironmentRevision(environmentId)])
@@ -232,7 +215,7 @@ async function probeClickedFileLinks(
   const exists = await Promise.all(
     links.map((link) =>
       // Why: a guess the host cannot answer must not hide a sibling.
-      fileLinkTargetExists(link, cache, pathExists, deps.terminalHandle, link).catch(() => false)
+      fileLinkTargetExists(link, cache, pathExists, deps.terminalHandle).catch(() => false)
     )
   )
   return links.filter((_, index) => exists[index])

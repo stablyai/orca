@@ -2,67 +2,72 @@ import type { IBufferLine } from '@xterm/xterm'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
 import { openDetectedFilePath } from './terminal-file-open-routing'
+import {
+  writeTerminalPathExistence,
+  type TerminalPathExistsCache
+} from './terminal-path-exists-cache'
+import { findTableCellFileLinksOnRow } from './terminal-table-cell-file-links'
 
 vi.mock('./terminal-file-open-routing', () => ({ openDetectedFilePath: vi.fn() }))
 
-function tableBuffer(cells: string[]) {
-  const width = Math.max(...cells.map((cell) => cell.length))
-  const lines = cells.map((cell) => {
-    const text = `│ ${cell.padEnd(width)} │ x │`
-    return {
-      isWrapped: false,
-      length: text.length,
-      getCell: () => undefined,
-      translateToString: (
-        _trimRight?: boolean,
-        start = 0,
-        end = text.length,
-        outColumns?: number[]
-      ) => {
-        outColumns?.splice(
-          0,
-          Infinity,
-          ...Array.from({ length: end - start + 1 }, (_, index) => start + index)
-        )
-        return text.slice(start, end)
-      }
-    } satisfies IBufferLine
-  })
-  return { getLine: (y: number) => lines[y] }
+function bufferOf(rows: string[]) {
+  const lines = rows.map((text): IBufferLine => ({
+    isWrapped: false,
+    length: text.length,
+    getCell: () => undefined,
+    translateToString: (_trimRight, start = 0, end = text.length) => text.slice(start, end)
+  }))
+  return { getLine: (y: number): IBufferLine | undefined => lines[y] }
 }
+
+const table = bufferOf([
+  '│ docs/reports/generated-weekly-summary-of-open │ Items still open after review  │',
+  '│ -items.md (draft)                             │ and their current owners       │'
+])
+const joinedPath = 'docs/reports/generated-weekly-summary-of-open-items.md'
+
+const pathsOnRow = (buffer: ReturnType<typeof bufferOf>, y: number) =>
+  findTableCellFileLinksOnRow(buffer, y, false).map(({ parsed, range }) => [
+    parsed.pathText,
+    range.start.x,
+    range.end.x
+  ])
 
 beforeEach(() => vi.clearAllMocks())
 
-it.each([
-  { cells: ['\\\\server\\share\\a.txt', 'see notes'], y: 1, opened: '//server/share/a.txt' },
-  {
-    cells: ['\\\\server\\share\\a.txt', '\\\\server\\share\\b.txt'],
-    y: 1,
-    opened: '//server/share/a.txt'
-  },
-  {
-    cells: ['\\\\server\\share\\a.txt', '\\\\server\\share\\b.txt'],
-    y: 2,
-    opened: '//server/share/b.txt'
-  },
-  {
-    cells: ['\\\\wsl.localhost\\Ubuntu\\home\\me\\a.txt', 'updated'],
-    y: 1,
-    opened: '//wsl.localhost/Ubuntu/home/me/a.txt'
-  }
-])(
-  'opens the share path on the clicked row, not one glued to the next: $cells row $y',
-  (example) => {
-    const handled = openFilePathLinkAtBufferPosition(
-      tableBuffer(example.cells),
-      { x: 6, y: example.y },
-      80,
-      { startupCwd: 'C:\\repo', worktreeId: 'wt', worktreePath: 'C:\\repo' }
-    )
+it('joins a wrapped path from each of its rows, on its own cells only', () => {
+  expect(pathsOnRow(table, 1)).toEqual([[joinedPath, 3, 47]])
+  expect(pathsOnRow(table, 2)).toEqual([[joinedPath, 3, 11]])
+})
 
-    expect(handled).toBe(true)
-    expect(vi.mocked(openDetectedFilePath).mock.calls.map(([path]) => path)).toEqual([
-      example.opened
-    ])
-  }
-)
+it('joins at most five rows', () => {
+  const wrapped = (rows: number) =>
+    bufferOf(['│ docs/aaa │ x │', ...Array(rows - 2).fill('│ aaaaaaaa │ x │'), '│ a.md     │ x │'])
+  expect(pathsOnRow(wrapped(5), 1)).toHaveLength(1)
+  expect(pathsOnRow(wrapped(5), 5)).toHaveLength(1)
+  expect(pathsOnRow(wrapped(6), 3)).toEqual([])
+})
+
+it('opens the joined path only once its file is confirmed', async () => {
+  const pathExistsCache: TerminalPathExistsCache = new Map()
+  const click = (y: number): boolean =>
+    openFilePathLinkAtBufferPosition(table, { x: 6, y }, 90, {
+      startupCwd: '/repo',
+      worktreeId: 'wt',
+      worktreePath: '/repo',
+      pathExistsCache
+    })
+  const opened = () => vi.mocked(openDetectedFilePath).mock.calls.map(([path]) => path)
+
+  await new Promise<void>((resolve) => {
+    vi.mocked(openDetectedFilePath).mockImplementationOnce(() => resolve())
+    click(1)
+  })
+  expect(opened()).toEqual(['/repo/docs/reports/generated-weekly-summary-of-open'])
+
+  writeTerminalPathExistence(pathExistsCache, `active\0/repo/${joinedPath}`, true)
+  vi.clearAllMocks()
+  click(1)
+  click(2)
+  expect(opened()).toEqual([`/repo/${joinedPath}`, `/repo/${joinedPath}`])
+})
