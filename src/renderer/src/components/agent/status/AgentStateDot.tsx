@@ -20,9 +20,16 @@ import type { AgentListStatus } from '../../../../../shared/agent-status/present
 
 export type AgentDotState = AgentListStatus
 
+// The ring fills the box like the check and question glyphs; smaller it read as a blob.
+const SIZES = {
+  sm: { box: 'h-2.5 w-2.5', inner: 'size-1.5', spinnerPx: 10, icon: 'size-2.5' },
+  md: { box: 'h-3 w-3', inner: 'size-2', spinnerPx: 12, icon: 'size-3' },
+  lg: { box: 'h-3.5 w-3.5', inner: 'size-2', spinnerPx: 12, icon: 'size-3.5' }
+}
+
 type Props = {
   state: AgentDotState
-  size?: 'sm' | 'md'
+  size?: keyof typeof SIZES
   className?: string
   /** Overrides the hover tooltip; null suppresses it for an existing tooltip. */
   title?: string | null
@@ -72,11 +79,7 @@ export const AgentStateDot = React.memo(function AgentStateDot({
   unread = false
 }: Props): React.JSX.Element {
   const t = useTranslate()
-  const box = size === 'md' ? 'h-3 w-3' : 'h-2.5 w-2.5'
-  const inner = size === 'md' ? 'size-2' : 'size-1.5'
-  // The ring fills the box like the check and question glyphs; smaller it read as a blob.
-  const spinnerPx = size === 'md' ? 12 : 10
-  const icon = size === 'md' ? 'size-3' : 'size-2.5'
+  const { box, inner, spinnerPx, icon } = SIZES[size]
   const ring = progressRing(state, progress)
   const announceUnread = unread && state === 'done'
   // Pass t: React Compiler caches these on their inputs, so module translate() would keep the old language.

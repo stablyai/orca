@@ -64,6 +64,11 @@
   display: none;
 }
 
+/* With no project this chip is the only one, and an invitation rather than a setting. */
+[data-start-page-chips] input[data-project-combobox-root]::placeholder {
+  color: var(--foreground);
+}
+
 /* The chosen name sets the chip's width; typing over it widens the field instead. */
 [data-start-page-chips]
   :is([data-project-combobox-root], [data-run-target-combobox-root]):not(input)

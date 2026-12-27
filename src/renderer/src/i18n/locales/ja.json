@@ -36614,7 +36614,9 @@
     "projectName": "プロジェクト名",
     "agentIcon": "Agent アイコン",
     "timestamp": "最終アクティビティの時刻",
-    "status": "ステータス表示"
+    "status": "ステータス表示",
+    "limited": "制限中",
+    "unconfirmed": "未確認"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL ディストリビューション '{{distro}}' は実行されていません。",

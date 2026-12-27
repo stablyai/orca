@@ -1,33 +1,36 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 
-const COLUMN_CLASS_NAME =
-  'pointer-events-none flex h-6.5 shrink-0 items-center justify-center text-muted-foreground'
+/** `cards` sits among the workspace cards, on their columns; the thread list draws the other two. */
+type Layout = 'cards' | 'compact' | 'detailed'
 
-/** The box and columns every row of the thread list shares. They are the workspace list's own: the
- *  state sits under the project's icon, the agent under the project's name, then the words. */
+const LAYOUT_CLASS_NAMES: Record<Layout, string> = {
+  cards: 'ml-1 pr-3.5 pl-1.25',
+  // Both start under a heading's icon and end where its count does.
+  compact: 'px-2.25',
+  detailed: 'px-2.25 py-1.75'
+}
+
+/** The box every row of the thread list shares: one button under its words. */
 export function ThreadRowFrame({
   label,
   title,
+  layout = 'cards',
   selected = false,
   revealed = false,
   onOpen,
-  state,
-  mark,
-  agent,
+  lead,
   children
 }: {
   label: string
   title: string
+  layout?: Layout
   selected?: boolean
   /** "Reveal current" just pointed at it. */
   revealed?: boolean
   onOpen: () => void
-  /** Undefined leaves a column out; null keeps it, empty. */
-  state?: ReactNode
-  /** The project, where neither a heading nor a second line names it. */
-  mark?: ReactNode
-  agent?: ReactNode
+  /** Under the heading's icon. Undefined leaves the column out; null keeps it, empty. */
+  lead?: ReactNode
   children: ReactNode
 }): React.JSX.Element {
   return (
@@ -37,7 +40,8 @@ export function ThreadRowFrame({
       // The Minimal card's borderless hover and selected fills, whatever card style is chosen.
       data-worktree-card-v2=""
       className={cn(
-        'group/compact-agent-row relative ml-1 flex gap-1.5 rounded-lg border border-transparent pr-3.5 pl-1.25',
+        'group/compact-agent-row relative flex gap-1.5 rounded-lg border border-transparent',
+        LAYOUT_CLASS_NAMES[layout],
         !selected && 'worktree-sidebar-card-hover',
         revealed && 'scroll-to-current-workspace-reveal-highlight'
       )}
@@ -51,26 +55,12 @@ export function ThreadRowFrame({
         onClick={onOpen}
         className="absolute inset-0 cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
       />
-      {state === undefined ? null : (
-        <span aria-hidden className={cn(COLUMN_CLASS_NAME, 'w-4')}>
-          {state}
-        </span>
-      )}
-      {mark === undefined ? null : (
-        <span aria-hidden className={cn(COLUMN_CLASS_NAME, 'w-4')}>
-          {mark}
-        </span>
-      )}
-      {agent === undefined ? null : (
+      {lead === undefined ? null : (
         <span
           aria-hidden
-          // First in the row it takes the width of the heading's icon, which keeps titles under the name.
-          className={cn(
-            COLUMN_CLASS_NAME,
-            state === undefined && mark === undefined ? 'w-4' : 'w-3.5'
-          )}
+          className="pointer-events-none flex h-6.5 w-4 shrink-0 items-center justify-center text-muted-foreground"
         >
-          {agent}
+          {lead}
         </span>
       )}
       <div className="pointer-events-none min-w-0 flex-1">{children}</div>

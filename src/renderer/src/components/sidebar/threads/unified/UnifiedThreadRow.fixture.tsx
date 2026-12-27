@@ -1,0 +1,134 @@
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { unifiedSidebarView, type UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
+import { useAppStore } from '@/store'
+import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { getWorktreeCardReviewCacheKeys } from '../../workspace-card/review/worktree-card-review-resolution'
+import type { SidebarThread } from '../thread-record'
+import { NO_PROJECT_THREAD, OPEN_THREADS, REPOS } from './unified-thread-list-fixture-data'
+import { UnifiedThreadRow } from './UnifiedThreadRow'
+import { NO_UNIFIED_THREADS, useUnifiedThreads } from './unified-threads-store'
+
+const byId = (id: string): SidebarThread => {
+  const found = OPEN_THREADS.find((thread) => thread.tab.id === id)
+  if (!found) {
+    throw new Error(`No fixture thread ${id}`)
+  }
+  return found
+}
+const settled = byId('guide')
+
+function ended(
+  id: string,
+  paneTitle: string,
+  mainAgent: Omit<NonNullable<AgentStatusEntry['mainAgent']>, 'state' | 'stateStartedAt'>
+): SidebarThread {
+  const { paneEntry } = settled
+  return {
+    ...settled,
+    paneKey: id,
+    paneTitle,
+    paneEntry: paneEntry && {
+      ...paneEntry,
+      mainAgent: { state: 'done', stateStartedAt: paneEntry.stateStartedAt, ...mainAgent }
+    }
+  }
+}
+
+/** One thread for each thing a row's corner can say. */
+const STATES: SidebarThread[] = [
+  byId('totals'),
+  {
+    ...byId('totals'),
+    paneKey: 'monitoring',
+    paneTitle: 'Wait for CI',
+    currentAgentState: 'monitoring'
+  },
+  byId('runner'),
+  byId('currency'),
+  ended('limited', 'Rewrite the install guide for Windows', {
+    outcome: 'failure',
+    failure: { error: 'rate_limit', message: 'You’ve hit your session limit · resets 3pm' }
+  }),
+  byId('lockfile'),
+  ended('stopped', 'Rename the settings tabs', { outcome: 'cancellation' }),
+  ended('unconfirmed', 'Sort the imports', { outcome: 'unconfirmed' }),
+  {
+    ...settled,
+    paneKey: 'far',
+    paneTitle: 'Profile_the_build_with_a_very_long_unbroken_name_that_cannot_wrap_at_a_space',
+    worktree: { ...settled.worktree, hostId: 'ssh:build-server' }
+  },
+  {
+    ...byId('runner'),
+    paneKey: 'folder',
+    paneTitle: 'Tidy the notes',
+    worktree: { ...settled.worktree, displayName: 'orca', branch: '', isMainWorktree: true }
+  },
+  { ...NO_PROJECT_THREAD, paneKey: 'home', currentAgentState: 'waiting' },
+  settled
+]
+
+const rows = (saved: Partial<UnifiedSidebarView>, width: number) =>
+  defineFixture({
+    width,
+    setup: () => {
+      const { worktree, repo } = byId('totals')
+      const review = repo && getWorktreeCardReviewCacheKeys(worktree, repo, null)
+      useAppStore.setState({
+        repos: REPOS,
+        hostedReviewCache: review
+          ? {
+              [review.hostedReviewCacheKey]: {
+                fetchedAt: Date.now(),
+                linkedReviewHintKey: '',
+                data: {
+                  provider: 'github',
+                  number: 43922,
+                  title: 'Fix the totals',
+                  state: 'open',
+                  url: 'https://example.com/pull/43922',
+                  status: 'success',
+                  updatedAt: new Date().toISOString(),
+                  mergeable: 'MERGEABLE'
+                }
+              }
+            }
+          : {}
+      })
+      useUnifiedThreads.setState({
+        ...NO_UNIFIED_THREADS,
+        threadPanes: new Set(STATES.map((thread) => thread.paneKey))
+      })
+    },
+    render: () => {
+      const view = unifiedSidebarView({
+        ...getDefaultSettings('/home/test'),
+        experimentalUnifiedSidebar: true,
+        unifiedSidebarView: saved
+      })
+      return view ? (
+        <div className="bg-worktree-sidebar p-1 text-worktree-sidebar-foreground">
+          {STATES.map((thread) => (
+            <UnifiedThreadRow
+              key={thread.paneKey}
+              thread={thread}
+              archived={false}
+              namesHomeHosts={false}
+              actions={{ open: () => {}, archive: () => {}, restore: () => {}, remove: () => {} }}
+              selected={thread === settled}
+              revealed={false}
+              view={view}
+            />
+          ))}
+        </div>
+      ) : null
+    }
+  })
+
+export const detailed = rows({}, 280)
+export const detailedNarrow = rows({}, 212)
+export const flat = rows({ threadGroupBy: 'none' }, 280)
+export const withoutProjectName = rows({ projectName: false }, 212)
+export const withoutWorkspaceName = rows({ workspaceName: false }, 212)
+export const compact = rows({ threadRows: 'compact' }, 280)

@@ -101,7 +101,7 @@ export const AgentLaunchPicker = memo(
     triggerIcon?: ReactNode
     /** Model already resolved by the owning settings page, for the trigger summary only. */
     defaultModelLabel?: string
-    /** 'chip' is borderless and muted, as the start page's other choices. */
+    /** 'chip' is the chat toolbar's model pill, for a box that becomes a chat. */
     inline?: boolean | 'chip'
     draftScope?: object
     worktreeId?: string
@@ -306,7 +306,9 @@ export const AgentLaunchPicker = memo(
         }
       : null
     const defaultChoice =
-      triggerLabel !== undefined ? null : (agent ?? (onSelectBlankTerminal ? 'blank' : null))
+      triggerLabel !== undefined && inline !== 'chip'
+        ? null
+        : (agent ?? (onSelectBlankTerminal ? 'blank' : null))
     return (
       <div className={inline ? 'min-w-0 max-w-full' : 'min-w-0 space-y-2'}>
         <DropdownMenu open={open} onOpenChange={setOpen} modal={!inline}>
@@ -317,7 +319,10 @@ export const AgentLaunchPicker = memo(
             disabled={disabled}
             open={open}
             settled={settled || !!getPendingEntries}
-            icon={triggerIcon ?? (agent ? <AgentVariantIcon agent={agent} size={14} /> : null)}
+            icon={
+              triggerIcon ??
+              (agent ? <AgentVariantIcon agent={agent} size={inline === 'chip' ? 12 : 14} /> : null)
+            }
             label={shownLabel}
             detail={triggerLabel ? triggerDetail : agent ? summary : undefined}
             muted={Boolean(triggerIcon)}
@@ -336,7 +341,7 @@ export const AgentLaunchPicker = memo(
           />
           <DropdownMenuContent
             {...{ portalContainer, onCloseAutoFocus }}
-            align={inline && !isSwitcher ? 'end' : 'start'}
+            align={inline === 'chip' || (inline && !isSwitcher) ? 'end' : 'start'}
             collisionBoundary={placement?.boundary}
             sideOffset={AGENT_LAUNCH_PICKER_SIDE_OFFSET}
             collisionPadding={tabbed ? AGENT_LAUNCH_PICKER_COLLISION_PADDING : undefined}

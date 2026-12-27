@@ -25,8 +25,6 @@ import {
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { useMarkedSidebarRows } from './use-marked-sidebar-rows'
 import { useNoProjectRows } from './use-no-project-rows'
-import { withStartPageDraftRows } from './start-page-draft-rows'
-import { useListedDrafts } from './use-listed-drafts'
 import { selectWorktreeListReviewCacheInputs } from './review-cache-inputs'
 import type { WorktreeListProps } from './WorktreeListGate'
 import { SidebarWorktreeListDialogs } from '../rows/ProjectGroupDialogs'
@@ -182,13 +180,10 @@ const WorktreeList = React.memo(function WorktreeList({
     hidePoppedOut: filterState.hidePoppedOutWorkspaces,
     projectWindowScope
   })
-  // A project's own window ignores the filter.
-  const drafts = useListedDrafts(!projectWindowScope)
   const { sectionRows, projectCollapseKeys, listedFolders } = useNoProjectRows({
     enabled: !projectWindowScope && settings?.experimentalUnifiedSidebar === true,
     marked,
     folderWorkspaces: visibleScope.visibleFolderWorkspacesForRows,
-    drafts,
     collapsedGroups: effectiveCollapsedGroups,
     hostOptions: rowModel.hostOptions
   })
@@ -253,30 +248,9 @@ const WorktreeList = React.memo(function WorktreeList({
     },
     [announceProjectCollapse, toggleGroup]
   )
-  const listedRows = useMemo(
-    () =>
-      withStartPageDraftRows(sectionRows, drafts, {
-        groupBy,
-        collapsedGroups: effectiveCollapsedGroups,
-        repoIdsBySection: visibleProjectRepoIdsBySection,
-        repoMap,
-        projectGroups,
-        defaultHostId
-      }),
-    [
-      sectionRows,
-      drafts,
-      groupBy,
-      effectiveCollapsedGroups,
-      visibleProjectRepoIdsBySection,
-      repoMap,
-      projectGroups,
-      defaultHostId
-    ]
-  )
   // Clear Filters must outrank empty project headers when filtering hides every workspace.
   const showEmptyState =
-    projectWindowScope?.kind === 'pending' || listedRows.length === 0 || filtersHideAllRows
+    projectWindowScope?.kind === 'pending' || sectionRows.length === 0 || filtersHideAllRows
   const viewportContentRef = useWorktreeViewportPending(showEmptyState, onViewportPendingChange)
   if (showEmptyState) {
     return (
@@ -322,7 +296,7 @@ const WorktreeList = React.memo(function WorktreeList({
         settings={settings}
         // Wake moves status headers; preserve viewport identity across those changes.
         key={`group:${groupBy}:host:${filterState.visibleWorkspaceHostIds?.join(',') ?? 'all'}:lineage`}
-        rows={listedRows}
+        rows={sectionRows}
         hostOptions={rowModel.hostOptions}
         occurrencePlan={rowModel.occurrencePlan}
         visibleProjectRepoIdsBySection={visibleProjectRepoIdsBySection}

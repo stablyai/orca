@@ -1,4 +1,5 @@
 import {
+  selectGroupIdBehindStartPage,
   selectStartPageGroupId,
   type CreationSurfaceState
 } from '@/lib/workspace/creation/worktree-creation-surface'
@@ -31,6 +32,11 @@ export function useCreationSurface<T>(
 export function useStartPageGroupId(): string | null {
   const open = useAppStoreKey('startPages', (pages) => shownStartPage(pages) !== undefined)
   return useCreationSurface(open, selectStartPageGroupId, null)
+}
+
+/** The group whose new tabs come to the front over the page. */
+export function useGroupIdBehindStartPage(enabled: boolean): string | null {
+  return useCreationSurface(enabled, selectGroupIdBehindStartPage, null)
 }
 
 /** The group's panes keep running at their size, but are out of sight and of the keyboard's reach. */

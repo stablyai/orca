@@ -37113,7 +37113,9 @@
     "projectName": "Nome do projeto",
     "agentIcon": "Ícone do agente",
     "timestamp": "Horário da última atividade",
-    "status": "Indicador de status"
+    "status": "Indicador de status",
+    "limited": "Limitado",
+    "unconfirmed": "Não confirmado"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "A distribuição WSL '{{distro}}' não está em execução.",

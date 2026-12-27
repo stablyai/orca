@@ -42,7 +42,7 @@ function readEntry(name: string, key: string): SavedStartPage | null {
   const { lockProject: _lockProject, ...resume } = value.resume
   return {
     key,
-    createdAt: typeof value.createdAt === 'number' ? value.createdAt : 0,
+    openedAt: typeof value.openedAt === 'number' ? value.openedAt : 0,
     draft: {
       text,
       repoId: typeof repoId === 'string' ? repoId : null,
@@ -55,14 +55,14 @@ function readEntry(name: string, key: string): SavedStartPage | null {
 
 function writeEntry(name: string, page: StartPageState): void {
   try {
-    localStorage.setItem(name, JSON.stringify({ ...page.draft, createdAt: page.createdAt }))
+    localStorage.setItem(name, JSON.stringify({ ...page.draft, openedAt: page.openedAt }))
   } catch (error) {
     console.warn('[start-page] a draft could not be saved; it lasts until Orca quits', error)
   }
 }
 
 const isWorthSaving = (page: StartPageState | undefined): page is StartPageState =>
-  page !== undefined && page.draft.text !== '' && !page.discarded
+  page !== undefined && page.draft.text !== ''
 
 /** Saves this window's pages as they change. Returns what ends that and writes the last changes. */
 function savePages(prefix: string): () => void {
@@ -100,7 +100,9 @@ function savePages(prefix: string): () => void {
         ownStartPage(page.key)
       }
       // One that just appeared and rests came from its entry.
-      const isChanged = old ? old.draft !== page.draft || old.discarded : !page.resting
+      const isChanged = old
+        ? old.draft !== page.draft || old.openedAt !== page.openedAt
+        : !page.resting
       if (isChanged && isWorthSaving(page)) {
         unsaved.add(page.key)
       }
@@ -116,21 +118,16 @@ function savePages(prefix: string): () => void {
       flush()
     }
   }
-  const onLeave = (): void => {
-    // Nothing can undo a discard any more.
-    known.filter((page) => page.discarded).forEach(({ id }) => appStoreActions.closeStartPage(id))
-    flush()
-  }
   sync()
   const unsubscribe = subscribeAppStoreKeys(['startPages'], sync)
   document.addEventListener('visibilitychange', onHide)
   window.addEventListener('beforeunload', flush)
-  window.addEventListener('pagehide', onLeave)
+  window.addEventListener('pagehide', flush)
   return () => {
     unsubscribe()
     document.removeEventListener('visibilitychange', onHide)
     window.removeEventListener('beforeunload', flush)
-    window.removeEventListener('pagehide', onLeave)
+    window.removeEventListener('pagehide', flush)
     flush()
   }
 }
@@ -152,7 +149,7 @@ async function restorePages(prefix: string, isStopped: () => boolean): Promise<v
   }
 }
 
-/** A task whose page is gone, such as one discarded right before a crash. */
+/** A task whose page is gone, such as one closed right before a crash. */
 function isOrphan(key: string): boolean {
   return (
     !openPages().some((page) => page.key === key) &&
@@ -189,7 +186,7 @@ function putPagesAway(): void {
 
 let keptProfileId: string | null = null
 
-/** Keeps drafts for the next run; the main window brings back the last run's as Draft rows. */
+/** Keeps drafts for the next run; the main window brings back the last run's. */
 export function keepStartPages(profileId: string): () => void {
   if (keptProfileId !== null && keptProfileId !== profileId) {
     putPagesAway()

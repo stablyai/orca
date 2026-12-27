@@ -1,8 +1,11 @@
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { START_PAGE_DRAFT_SCOPE_PREFIX } from '../../../../../shared/native-chat/input/drafts/draft-namespace'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { showsThreadListOnly } from '../../../../../shared/settings/unified-sidebar-view'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 import type { AppState } from '../../types'
 
-/** What the form reports about a draft, for its sidebar row. */
+/** What the form reports about a draft. */
 export type StartPageDraft = {
   /** The task or, without one, the name; blank while nothing is typed. */
   text: string
@@ -24,27 +27,25 @@ export type StartPageState = {
   id: number
   /** Names the page across restarts, and its text among the chat drafts. */
   key: string
-  /** When it was first opened, which is the order of the Draft rows. */
-  createdAt: number
+  /** When it was last opened: New brings back the latest draft. */
+  openedAt: number
   /** The create dialog's own opening data. */
   data: Record<string, unknown>
-  /** At most one page is shown; the others wait as Draft rows in the sidebar. */
+  /** At most one page is shown; the others wait for New to bring them back. */
   shown: boolean
   returnTo: AppState['activeView']
   /** The tab group it opened in: it lies over that one, whichever group is focused later. */
   groupId: string | null
+  /** Opened from the thread list: it takes the whole main area, not a tab in one group. */
+  fullPage: boolean
   draft: StartPageDraft
   /** Counts openings, so pressing New on an open page can focus it again. */
   opened: number
-  /** It has a Draft row, which stays in place while the page is open. */
-  listed?: true
-  /** Thrown away, but still mounted while the toast offers Undo. */
-  discarded?: true
-  /** Kept from an earlier run: only a Draft row until it is opened. */
+  /** Kept from an earlier run: not mounted until it is opened. */
   resting?: true
 }
 
-export type SavedStartPage = Pick<StartPageState, 'key' | 'createdAt' | 'draft'>
+export type SavedStartPage = Pick<StartPageState, 'key' | 'openedAt' | 'draft'>
 
 export type StartPages = readonly StartPageState[]
 
@@ -59,7 +60,7 @@ export function startPageDraftScope(page: Pick<StartPageState, 'key'>): string {
 
 type StartPageOpening = Pick<
   AppState,
-  'activeView' | 'activeWorktreeId' | 'activeGroupIdByWorktree'
+  'activeView' | 'activeWorktreeId' | 'activeGroupIdByWorktree' | 'settings'
 >
 
 export function shownStartPage(pages: StartPages): StartPageState | undefined {
@@ -84,8 +85,8 @@ function focusedGroupId(state: StartPageOpening): string | null {
   return (state.activeWorktreeId && state.activeGroupIdByWorktree[state.activeWorktreeId]) || null
 }
 
-export function hasDraftRow(page: StartPageState): boolean {
-  return page.listed === true && !page.discarded
+function opensFullPage(state: StartPageOpening): boolean {
+  return !isSecondaryAppWindow() && showsThreadListOnly(state.settings)
 }
 
 export function findStartPage(pages: StartPages, scope: string): StartPageState | undefined {
@@ -110,7 +111,6 @@ export function parkStartPage(
       : {
           ...page,
           shown: false,
-          listed: true,
           ...(data ? { data, draft: { ...page.draft, resume: data }, resting: true } : {})
         }
   )
@@ -126,10 +126,55 @@ function isPlainOpening(page: StartPageState, data: Record<string, unknown>): bo
   )
 }
 
+/** Openers with any other data ask for something of their own, so they start a new page. */
+const NEW_BUTTON_KEYS: ReadonlySet<string> = new Set([
+  'telemetrySource',
+  'startsWorkspace',
+  'initialRepoId',
+  'initialProjectGroupId',
+  'initialWorkspaceTarget',
+  'lockProject'
+])
+
+function targetHostId({ initialWorkspaceTarget }: Record<string, unknown>): unknown {
+  return isPlainRecord(initialWorkspaceTarget) ? initialWorkspaceTarget.hostId : undefined
+}
+
+/** The latest draft New brings back; a project's own New brings back only that project's. */
+function findDraftToReopen(
+  pages: StartPages,
+  data: Record<string, unknown>,
+  { pendingWorktreeCreations }: Pick<AppState, 'pendingWorktreeCreations'>
+): StartPageState | undefined {
+  if (
+    Object.entries(data).some(([key, value]) => value !== undefined && !NEW_BUTTON_KEYS.has(key))
+  ) {
+    return undefined
+  }
+  const { initialRepoId: repoId, initialProjectGroupId: groupId } = data
+  const hostId = targetHostId(data)
+  // Its workspace is being made; should that fail, it is a draft again.
+  const inCreation = new Set(
+    Object.values(pendingWorktreeCreations).flatMap(({ status, request }) =>
+      status === 'creating' && request.startPageDraft ? [request.startPageDraft.scope] : []
+    )
+  )
+  return pages
+    .filter(
+      (page) =>
+        page.draft.text !== '' &&
+        !inCreation.has(startPageDraftScope(page)) &&
+        (!groupId || page.draft.projectGroupId === groupId) &&
+        (!repoId || (page.draft.projectGroupId === null && page.draft.repoId === repoId)) &&
+        (!hostId || targetHostId(page.draft.resume) === hostId)
+    )
+    .toSorted((a, b) => Number(b.shown) - Number(a.shown) || b.openedAt - a.openedAt)[0]
+}
+
 export function openStartPage(
   pages: StartPages,
   data: Record<string, unknown>,
-  state: StartPageOpening
+  state: StartPageOpening & Pick<AppState, 'pendingWorktreeCreations'>
 ): StartPages {
   const { activeView } = state
   const shown = shownStartPage(pages)
@@ -139,17 +184,22 @@ export function openStartPage(
       page === shown ? { ...page, returnTo, opened: page.opened + 1 } : page
     )
   }
+  const draft = findDraftToReopen(pages, data, state)
+  if (draft) {
+    return showStartPage(pages, draft.id, state)
+  }
   const id = ++lastStartPageId
   return [
     ...leaveStartPage(pages),
     {
       id,
       key: createNonSecureContextUuid(),
-      createdAt: Date.now(),
+      openedAt: Date.now(),
       data,
       shown: true,
       returnTo,
       groupId: focusedGroupId(state),
+      fullPage: opensFullPage(state),
       draft: NO_DRAFT,
       opened: 1
     }
@@ -167,8 +217,10 @@ export function showStartPage(pages: StartPages, id: number, state: StartPageOpe
     return {
       ...awake,
       shown: true,
+      openedAt: Date.now(),
       returnTo: page.shown && activeView === 'terminal' ? page.returnTo : activeView,
       groupId: page.shown ? page.groupId : focusedGroupId(state),
+      fullPage: page.shown ? page.fullPage : opensFullPage(state),
       opened: page.opened + 1
     }
   })
@@ -178,17 +230,17 @@ export function restoreStartPages(pages: StartPages, saved: readonly SavedStartP
   const known = new Set(pages.map(({ key }) => key))
   const restored = saved
     .filter(({ key }) => !known.has(key))
-    .map(({ key, createdAt, draft }): StartPageState => ({
+    .map(({ key, openedAt, draft }): StartPageState => ({
       id: ++lastStartPageId,
       key,
-      createdAt,
+      openedAt,
       data: draft.resume,
       shown: false,
       returnTo: 'terminal',
       groupId: null,
+      fullPage: false,
       draft,
       opened: 0,
-      listed: true,
       resting: true
     }))
   return restored.length > 0 ? [...restored, ...pages] : pages

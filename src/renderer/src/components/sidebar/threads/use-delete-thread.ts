@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { shownThreadTitle } from './unified/thread-list-title'
 import { createThreadOwnerChangeCheck } from './start-thread'
 import type { SavedThread, SidebarThread, useThreadHistory } from './thread-history'
 
@@ -63,7 +64,9 @@ async function confirmAndDeleteThread(
       return
     }
     const confirmed = await confirm({
-      title: t('threads.deleteTitle', 'Delete thread “{{title}}”?', { title: thread.paneTitle }),
+      title: t('threads.deleteTitle', 'Delete thread “{{title}}”?', {
+        title: shownThreadTitle(thread.paneTitle, t)
+      }),
       description: historyOnly
         ? t(
             'threads.deleteClosed',

@@ -70,12 +70,6 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
     restoreStartPages: (saved) => change((pages) => restoreStartPages(pages, saved)),
     reportStartPageDraft: (id, draft) =>
       change((pages) => updateStartPage(pages, id, (page) => ({ ...page, draft }))),
-    setStartPageDiscarded: (id, discarded) =>
-      change((pages) =>
-        updateStartPage(pages, id, ({ discarded: _was, ...page }) =>
-          discarded ? { ...page, shown: false, discarded } : page
-        )
-      ),
     closeStartPage: (id) => {
       if (id !== 'all') {
         change((pages) => updateStartPage(pages, id, () => null))

@@ -22,6 +22,7 @@ export function ComposerAgentPicker({
   onSetDefaultAgent,
   onOpenAgentSettings,
   onPicked,
+  modelPill,
   inline = false
 }: Pick<
   NewWorkspaceComposerCardProps,
@@ -40,6 +41,8 @@ export function ComposerAgentPicker({
   Partial<Pick<NewWorkspaceComposerCardProps, 'onOpenAgentSettings'>> & {
     /** Takes the focus once the menu closes, instead of the field itself. */
     onPicked?: () => void
+    /** The model and options a new chat starts with, in place of the agent's name. */
+    modelPill?: { model: string; options: string }
   } & Pick<ComponentProps<typeof AgentLaunchPicker>, 'inline'>): React.JSX.Element {
   const t = useTranslate()
   const pendingAgents = React.useMemo(
@@ -77,6 +80,9 @@ export function ComposerAgentPicker({
   const picker = (
     <AgentLaunchPicker
       inline={inline}
+      variant={inline === 'chip' ? 'switcher' : undefined}
+      triggerLabel={modelPill?.model}
+      triggerDetail={modelPill?.options}
       model={agentSurfaceRows?.model ?? { state: 'loading', placeholderCount: 2 }}
       agent={quickAgent}
       value={agentPickerDraft}

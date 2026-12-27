@@ -6,6 +6,7 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { NativeChatComposer } from '../native-chat/composer/NativeChatComposer'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatStructuredComposerTransport } from '../native-chat/composer/submit/native-chat-structured-composer-transport'
+import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { NativeChatComposerNotice } from '../native-chat/composer/controls/native-chat-composer-notice'
 import { useNativeChatComposerError } from '../native-chat/composer/controls/use-native-chat-composer-notice'
 import { nativeChatLaunchPromptDraftScopeKey } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
@@ -45,7 +46,11 @@ export function agentLaunchPromptScopeKey(entry: AgentPickerEntry): string {
 type LaunchPromptProps = {
   composerRef: Ref<NativeChatComposerHandle>
   disabled?: boolean
-  onLaunch: (prompt: string) => boolean | void | Promise<boolean>
+  /** Images come only to a page's box; `[Image #N]` in the prompt is the Nth of them. */
+  onLaunch: (
+    prompt: string,
+    images: readonly NativeChatComposerDraftImage[]
+  ) => boolean | void | Promise<boolean>
 }
 
 /** The chat composer as a launch's first prompt: sending it is the launch, so nothing reaches a session. */
@@ -53,6 +58,7 @@ export function LaunchPromptComposer({
   scopeKey,
   agent,
   worktreeId,
+  holdsFiles = false,
   placeholder,
   toolbar,
   composerRef,
@@ -63,6 +69,8 @@ export function LaunchPromptComposer({
   agent: TuiAgent
   /** Whose files and skills the prompt can name. */
   worktreeId: string | undefined
+  /** Attaches files to the draft while no workspace on this machine is known yet. */
+  holdsFiles?: boolean
   placeholder: string
   toolbar?: NativeChatLaunchToolbar
 }): React.JSX.Element {
@@ -78,7 +86,8 @@ export function LaunchPromptComposer({
       capturePresentation: () => () => true,
       // Commands go to the agent in its first prompt, as typed.
       dispatchCommand: async () => ({ handled: false, accepted: false, error: null }),
-      send: (text, _attachments, request) => {
+      send: (typed, attachments, request) => {
+        const text = typed.trim() ? typed : attachments.map((_, i) => `[Image #${i + 1}]`).join(' ')
         // Launches carry text only; name the exact selected files instead of losing skill identity.
         const skills = request?.skills ?? []
         const prompt = skills.length
@@ -86,15 +95,23 @@ export function LaunchPromptComposer({
               .map(({ name, path }) => `${name}: ${formatNativeChatFileReference(path)}`)
               .join('\n')}`
           : text
-        const result = onLaunch(prompt)
+        const result = onLaunch(
+          prompt,
+          attachments.map(({ id, path, connectionId }) => ({
+            id,
+            path,
+            ...(connectionId ? { connectionId } : {})
+          }))
+        )
         keptByPage.current = onPage && result === false
         return result instanceof Promise ? result : result !== false
       },
       optionsSurface: NO_OPTIONS_SURFACE,
       optionSnapshot: [],
-      // A launch carries text: an attached image goes by its path, as for agents without image input.
-      acceptsImages: false,
+      // A launch card carries text: an attached image goes by its path, as for agents without image input.
+      acceptsImages: onPage,
       ...(worktreeId ? { worktreeId } : {}),
+      ...(holdsFiles ? { attachmentStagingScope: scopeKey } : {}),
       onError: (message, detail) => {
         if (keptByPage.current) {
           keptByPage.current = false
@@ -108,7 +125,7 @@ export function LaunchPromptComposer({
       // A paired server holds no session for this prompt to upload a file into yet.
       ...(runtimeEnvironmentId ? { sessionPending: true } : {})
     }),
-    [onLaunch, onPage, reportComposerError, runtimeEnvironmentId, scopeKey, worktreeId]
+    [holdsFiles, onLaunch, onPage, reportComposerError, runtimeEnvironmentId, scopeKey, worktreeId]
   )
   const notices = useMemo(
     (): NativeChatComposerNotice[] =>
@@ -119,7 +136,7 @@ export function LaunchPromptComposer({
     () => ({
       onEmptySubmit: () => {
         const submitted = readNativeChatComposerDraft(scopeKey)
-        if (onLaunch('') !== false) {
+        if (onLaunch('', []) !== false) {
           clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)
         }
       },

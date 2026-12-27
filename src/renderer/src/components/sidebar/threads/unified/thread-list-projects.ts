@@ -1,5 +1,4 @@
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
-import type { StartPageState } from '@/store/slices/ui/start-page-state'
 import { groupedBy } from '../../../../../../shared/collections/grouped-by'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -32,7 +31,6 @@ import type { SidebarThread } from '../thread-record'
 
 export type ThreadListContent = {
   threads: readonly SidebarThread[]
-  drafts: readonly StartPageState[]
   /** Workspaces that have no thread in the list. */
   workspaces: readonly Worktree[]
 }
@@ -67,30 +65,22 @@ type AddHeading = (
   under: readonly SidebarThread[]
 ) => boolean
 
-function draftRepoId({ draft }: StartPageState): string | null {
-  return draft.projectGroupId ? folderWorkspaceRepoId(draft.projectGroupId) : draft.repoId
-}
-
 /** Arranges what the thread list holds in the workspace cards' own project tree: the same groups,
  *  order, names and depth. */
 export function arrangeThreadListProjects(
-  { threads, drafts, workspaces }: ThreadListContent,
+  { threads, workspaces }: ThreadListContent,
   catalog: ThreadListCatalog
 ): {
-  /** Drafts whose project is not listed. */
-  unlistedDrafts: StartPageState[]
   noProject: ThreadListContent
   walk: (add: AddHeading) => void
 } {
   const { repos, repoMap, projectGroups, projectOrderBy } = catalog
   const threadsByRepo = groupedBy(threads, (thread) => thread.worktree.repoId)
-  const draftsByRepo = groupedBy(drafts, draftRepoId)
   const workspacesByRepo = groupedBy(workspaces, (worktree) => worktree.repoId)
   const contentOf = (repoIds: Iterable<string>): ThreadListContent => {
     const ids = [...repoIds]
     return {
       threads: ids.flatMap((id) => threadsByRepo.get(id) ?? []),
-      drafts: ids.flatMap((id) => draftsByRepo.get(id) ?? []),
       workspaces: ids.flatMap((id) => workspacesByRepo.get(id) ?? [])
     }
   }
@@ -201,13 +191,8 @@ export function arrangeThreadListProjects(
     ...sections.flatMap(([, { repoIds }]) => [...repoIds])
   ])
   return {
-    unlistedDrafts: drafts.filter((page) => {
-      const repoId = draftRepoId(page)
-      return repoId !== null && !listed.has(repoId)
-    }),
     noProject: {
       threads: threads.filter(({ worktree: { repoId } }) => !listed.has(repoId)),
-      drafts: draftsByRepo.get(null) ?? [],
       workspaces: workspaces.filter(isThreadHomeWorktree)
     },
     walk

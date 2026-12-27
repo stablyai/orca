@@ -28,7 +28,6 @@ import {
   threadMatchesActivityScope,
   type ActivityScopeFilter
 } from '../../../activity/thread-list/activity-scope-filter'
-import { useListedDrafts } from '../../worktree-list/listing/use-listed-drafts'
 import { useListedThreadHomes } from '../../worktree-list/listing/use-no-project-rows'
 import type { SidebarThread } from '../thread-record'
 import { useUnifiedThreads } from './unified-threads-store'
@@ -73,7 +72,6 @@ export function useListedThreads() {
   const closed = useUnifiedThreads((state) => state.closed)
   const terminals = useUnifiedThreads((state) => state.terminals)
   const archived = useUnifiedThreads((state) => state.archived)
-  const drafts = useListedDrafts()
   const openable = useOpenableWorkspaces()
   const repos = useAppStoreKey('repos')
   const repoMap = useRepoMap()
@@ -136,7 +134,6 @@ export function useListedThreads() {
   )
   return {
     ...listed,
-    drafts,
     currentWorkspace,
     activeId,
     activeHostId,

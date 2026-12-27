@@ -12,6 +12,7 @@ import { useThreadsEngine } from '../use-threads-engine'
 import { unifiedSidebarView } from '../../../../../../shared/settings/unified-sidebar-view'
 import { plainTerminalThreads } from './plain-terminal-threads'
 import { isThreadRunning } from './thread-archive-rule'
+import { shownThreadTitle } from './thread-list-title'
 import { useUnarchiveReopened } from './use-unarchive-reopened'
 import {
   NO_UNIFIED_THREADS,
@@ -142,7 +143,7 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
           if (saved && latest.current.profile === profile) {
             appStoreActions.acknowledgeAgents([paneKey], undefined, 'explicit')
             toast(t('threads.archivedToast', 'Thread archived'), {
-              description: record?.title,
+              description: record && shownThreadTitle(record.title, t),
               action: {
                 label: t('common.undo', 'Undo'),
                 onClick: () => {

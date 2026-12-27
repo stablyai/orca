@@ -6,7 +6,7 @@ import type {
   KeybindingPlatform
 } from '../../../../shared/keybindings/types'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
-import { selectStartPageGroupId } from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectGroupIdBehindStartPage } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store'
 import { handleEmptyFloatingWorkspacePanelCloseShortcut } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { closeStartPageTab } from './start-page-focus'
@@ -50,7 +50,7 @@ export function handleStartPageTabKeyDown(
     return false
   }
   if (
-    selectStartPageGroupId(state) === null ||
+    selectGroupIdBehindStartPage(state) === null ||
     !OTHER_TAB_ACTION_IDS.some(matches) ||
     isModalBackdropShown()
   ) {

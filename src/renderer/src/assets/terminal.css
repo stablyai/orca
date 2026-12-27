@@ -257,9 +257,8 @@
   pointer-events: none;
   border: 1.5px solid color-mix(in srgb, var(--terminal-pane-locate) 68%, transparent);
   border-radius: 2px;
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--terminal-pane-locate) 34%, transparent),
-    0 0 18px color-mix(in srgb, var(--terminal-pane-locate) 36%, transparent);
+  /* Inset because panes clip an outer halo. */
+  box-shadow: inset 0 0 28px color-mix(in srgb, var(--terminal-pane-locate) 45%, transparent);
   animation: pane-focus-rim-flash 1.5s ease-out forwards;
 }
 
@@ -271,13 +270,11 @@
 
 @keyframes pane-focus-rim-flash {
   0% {
-    opacity: 1;
-  }
-  24% {
-    opacity: 0.42;
-  }
-  46% {
     opacity: 0;
+  }
+  6%,
+  45% {
+    opacity: 1;
   }
   100% {
     opacity: 0;
@@ -286,7 +283,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .pane-focus-rim-flash::before {
-    animation: none;
+    animation-timing-function: step-end;
   }
 }
 

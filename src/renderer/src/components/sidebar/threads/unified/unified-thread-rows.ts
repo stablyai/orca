@@ -1,4 +1,3 @@
-import type { StartPageState } from '@/store/slices/ui/start-page-state'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { agentListStatusNeedsYou } from '../../../../../../shared/agent-status/presentation/agent-list-status'
@@ -25,10 +24,8 @@ type ThreadListLine =
   /** The space above a heading, apart from it so a pinned heading sits flush. */
   | { kind: 'gap'; key: string }
   | { kind: 'thread'; key: string; thread: SidebarThread; archived: boolean }
-  | { kind: 'draft'; key: string; page: StartPageState }
-  /** Opens the rest of a project's threads, or its workspaces that have none. */
-  | { kind: 'more'; key: string; of: 'threads' | 'workspaces'; count: number; open: boolean }
-  | { kind: 'workspace'; key: string; worktree: Worktree; current: boolean }
+  | { kind: 'more'; key: string; open: boolean }
+  | { kind: 'workspace'; key: string; worktree: Worktree }
 
 /** `depth` is its heading's. */
 export type ThreadListRow = ThreadListHeader | (ThreadListLine & { depth: number })
@@ -82,7 +79,7 @@ export function buildThreadListRows(
     archived: readonly SidebarThread[]
     archivedLabel: string
     noProjectLabel: string
-    view: Pick<UnifiedSidebarView, 'threadGroupBy' | 'threadSortBy' | 'emptyWorkspaces'>
+    view: Pick<UnifiedSidebarView, 'threadGroupBy' | 'threadSortBy'>
     folded: ReadonlySet<string>
     /** Keys of the "more" rows the user opened. */
     opened: ReadonlySet<string>
@@ -102,32 +99,10 @@ export function buildThreadListRows(
       addLine({ kind: 'thread', key: thread.paneKey, thread, archived })
     }
   }
-  const addDrafts = (drafts: readonly StartPageState[]): void => {
-    for (const page of drafts) {
-      addLine({ kind: 'draft', key: `draft:${page.id}`, page })
-    }
-  }
-  const addWorkspaces = (groupKey: string, workspaces: readonly Worktree[]): void => {
-    const addWorkspace = (worktree: Worktree, current: boolean) =>
-      addLine({ kind: 'workspace', key: workspaceRowKey(worktree), worktree, current })
-    const current = workspaces.find((worktree) => worktree === args.currentWorkspace)
-    if (current) {
-      addWorkspace(current, true)
-    }
-    // Every project has a main checkout; its heading already stands for it.
-    const rest = view.emptyWorkspaces
-      ? workspaces.filter(
-          (worktree) => worktree !== current && !(byProject && worktree.isMainWorktree)
-        )
-      : []
-    if (rest.length === 0) {
-      return
-    }
-    const key = `${groupKey}:empty`
-    const open = args.opened.has(key)
-    addLine({ kind: 'more', key, of: 'workspaces', count: rest.length, open })
-    if (open) {
-      rest.forEach((worktree) => addWorkspace(worktree, false))
+  const addCurrentWorkspace = (workspaces: readonly Worktree[]): void => {
+    const worktree = args.currentWorkspace
+    if (worktree && workspaces.includes(worktree)) {
+      addLine({ kind: 'workspace', key: workspaceRowKey(worktree), worktree })
     }
   }
   const addHeader = (header: Omit<ThreadListHeader, 'kind'>): void => {
@@ -139,7 +114,7 @@ export function buildThreadListRows(
   }
   const addGroup = (
     heading: ThreadListHeading,
-    { threads, drafts, workspaces }: ThreadListContent,
+    { threads, workspaces }: ThreadListContent,
     under = threads
   ): boolean => {
     const folded = args.folded.has(heading.key)
@@ -147,34 +122,28 @@ export function buildThreadListRows(
     if (folded) {
       return false
     }
-    addDrafts(drafts)
     const moreKey = `${heading.key}:more`
     const capped = capThreads(threads, args.frontKey)
     const open = args.opened.has(moreKey)
     addThreads(open ? threads : capped)
-    const count = threads.length - capped.length
-    if (count > 0) {
-      addLine({ kind: 'more', key: moreKey, of: 'threads', count, open })
+    if (threads.length > capped.length) {
+      addLine({ kind: 'more', key: moreKey, open })
     }
-    addWorkspaces(heading.key, workspaces)
+    addCurrentWorkspace(workspaces)
     return true
   }
 
   const threads = sortThreads(args.threads, view.threadSortBy)
   if (!byProject) {
-    addDrafts(args.drafts)
     addThreads(threads)
-    addWorkspaces('threads:none', args.workspaces)
+    addCurrentWorkspace(args.workspaces)
   } else {
-    const content = { threads, drafts: args.drafts, workspaces: args.workspaces }
-    const { unlistedDrafts, noProject, walk } = arrangeThreadListProjects(content, args.catalog)
-    addDrafts(unlistedDrafts)
+    const content = { threads, workspaces: args.workspaces }
+    const { noProject, walk } = arrangeThreadListProjects(content, args.catalog)
     walk(addGroup)
     const { workspaces } = noProject
     if (
       noProject.threads.length > 0 ||
-      noProject.drafts.length > 0 ||
-      (view.emptyWorkspaces && workspaces.length > 0) ||
       workspaces.some((worktree) => worktree === args.currentWorkspace)
     ) {
       addGroup({ key: 'threads:no-project', label: args.noProjectLabel, depth: 0 }, noProject)

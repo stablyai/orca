@@ -13,10 +13,12 @@ import { getReviewStatusLabel } from '../../workspace-card/review/worktree-revie
 /** The pull request of a thread's workspace; the empty mark still asks for its first load. */
 export function ThreadReviewMark({
   worktree,
-  repo
+  repo,
+  numbered
 }: {
   worktree: Worktree
   repo: Repo
+  numbered: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const keys = useMemo(() => getWorktreeCardReviewCacheKeys(worktree, repo, null), [repo, worktree])
@@ -26,10 +28,12 @@ export function ThreadReviewMark({
   return (
     <span
       data-review-worktree={worktree.id}
-      className="flex shrink-0 items-center"
+      // Kept without a review, for its first load; it must not leave a gap.
+      className="flex h-5 shrink-0 items-center gap-0.5 empty:-ml-1.5 text-xs text-muted-foreground tabular-nums"
       title={prDisplay ? getReviewStatusLabel(prDisplay, t) : undefined}
     >
       {prDisplay ? <ReviewIcon review={prDisplay} className="size-3.5" aria-hidden /> : null}
+      {numbered ? prDisplay?.number : null}
     </span>
   )
 }

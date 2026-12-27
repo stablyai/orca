@@ -455,8 +455,7 @@
       "newWorkspace": "New workspace…",
       "remoteComputer": "Remote computer",
       "newBot": "New bot…",
-      "show": "Show",
-      "emptyWorkspaces": "Workspaces with no threads"
+      "show": "Show"
     }
   },
   "app": {
@@ -36693,6 +36692,7 @@
     "error": "Could not start thread",
     "reopenError": "Could not reopen thread",
     "new": "New thread",
+    "newChat": "New chat",
     "title": "Threads",
     "expand": "Expand threads",
     "collapse": "Collapse threads",
@@ -36746,12 +36746,10 @@
     "archivedToast": "Thread archived",
     "running": "Running",
     "fewer": "Show fewer",
-    "more": "{{count}} more",
-    "emptyWorkspaces_one": "{{count}} workspace with no threads",
-    "emptyWorkspaces_other": "{{count}} workspaces with no threads",
+    "showMore": "Show more",
     "moreInHistory": "{{count}} more in Session History",
-    "draft": "Draft",
-    "discardDraft": "Discard draft"
+    "limited": "Limited",
+    "unconfirmed": "Unconfirmed"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL distro '{{distro}}' is not running.",
@@ -36799,7 +36797,6 @@
     "undo": "Undo"
   },
   "startPage": {
-    "fromBranch": "from {{branch}}",
     "openTerminal": "Open terminal",
     "openAgent": "Open {{agent}}",
     "createWorkspace": "Create workspace",
@@ -36811,6 +36808,8 @@
     "newWorkspace": "New workspace",
     "where": "Where: {{place}}",
     "inFolderHint": "Work directly in the project folder",
+    "newWorktree": "New worktree",
+    "newWorktreeHint": "Its own branch and copy of the files",
     "newWorkspaceHint": "A git worktree: its own branch and copy of the files",
     "newFolderWorkspaceHint": "Another set of threads and tabs on this folder",
     "fromSource": "From an issue, PR or branch",
@@ -36826,19 +36825,27 @@
     "unsavedPreset": "Unsaved preset changes. Save or cancel in Options to create.",
     "nameLabel": "Workspace name or source",
     "noProject": "No project",
-    "noProjectHint": "Not tied to a folder",
     "allSources": "All",
     "command": "Command to run",
     "commandPlaceholder": "Command to run (optional)",
     "disconnected": "{{name}} is disconnected.",
     "useNewWorkspace": "Use a new workspace",
+    "useNewWorktree": "Use a new worktree",
     "threadWorking": "Another thread is working here.",
     "branchInUse": "A workspace already has {{branch}}.",
     "taskPlaceholder": "Describe a task, / for skills, @ for files",
     "taskPlaceholderFiles": "Describe a task, @ for files",
-    "draftDiscarded": "Draft discarded",
-    "undo": "Undo",
-    "baseBranchLookupFailedHelp": "Try again, or pick the branch to start from under the task.",
-    "missingBaseBranchHelp": "Create an initial commit (for example on main), or pick the branch to start from under the task, then try again."
+    "baseBranchLookupFailedHelp": "Try again, or pick another branch to start from in Options.",
+    "missingBaseBranchHelp": "Create an initial commit (for example on main), or pick another branch to start from in Options, then try again.",
+    "projectOrFolder": "Project or folder",
+    "clearProject": "Work without a project",
+    "closeOptions": "Close options",
+    "startFrom": "Start from",
+    "whereSearch": "Workspace, #1234, branch or new name",
+    "whereSearchFolder": "Workspace or new name",
+    "runElsewhere": "Run on another machine",
+    "namedPlace": "{{place}} “{{name}}”",
+    "findSource": "Find “{{query}}” in issues, PRs and branches",
+    "taskPlaceholderSources": "Describe a task, / for skills, @ for files, # for issues"
   }
 }

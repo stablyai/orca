@@ -6,7 +6,6 @@ import { THREAD_HOME_GROUP_PREFIX } from '../../../../../../shared/folder-worksp
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { StartPageState } from '@/store/slices/ui/start-page-state'
 import { makeWorktree } from '../../worktree-card-slot-fixture-seeds'
 import { closedThread } from '../closed-thread'
 import type { SidebarThread } from '../thread-record'
@@ -212,22 +211,4 @@ export const TERMINAL: SidebarThread = {
 export const ARCHIVED = [
   thread('spike', 'Old checkout spike', 'claude', 'done', 3000, checkout),
   thread('cleanup', 'Old shop cleanup', 'codex', 'done', 4000, retry)
-]
-
-const draft = (id: number, text: string, repoId: string | null): StartPageState => ({
-  id,
-  key: `fixture-${id}`,
-  createdAt: id,
-  listed: true,
-  data: {},
-  shown: false,
-  returnTo: 'terminal',
-  groupId: null,
-  draft: { text, repoId, projectGroupId: null, resume: {} },
-  opened: 1
-})
-
-export const DRAFTS = [
-  draft(101, 'Ask about the vendor API limits before we pick one', null),
-  draft(102, 'Cart badge flickers when the page reloads', 'orca')
 ]

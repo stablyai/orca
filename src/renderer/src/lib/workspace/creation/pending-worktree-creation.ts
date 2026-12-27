@@ -149,6 +149,8 @@ export type WorktreeCreationRequest = {
   // Seed the first terminal only when backend did not launch it; null for blank shells.
   startupPlan: AgentStartupPlan | null
   quickPrompt: string
+  /** Images sent with quickPrompt; only a chat launch carries them. */
+  promptImages?: readonly NativeChatComposerDraftImage[]
   /** Launch context delivered only as an unsent TUI-input draft (argv prefill or
    *  startup paste); completion seeds the chat-composer copy from it. */
   launchDraftPrompt?: string

@@ -1,5 +1,5 @@
 import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
-import { selectStartPageGroupId } from '@/lib/workspace/creation/worktree-creation-surface'
+import { isGroupUnderStartPage } from '@/lib/workspace/creation/worktree-creation-surface'
 import type { TabsSlice } from './tabs-slice-contract'
 import { findTabAndWorktree, findTabByEntityInGroup } from './tab-group-state'
 import { recordRecentTabActivation } from './tab-selection-history'
@@ -218,7 +218,8 @@ export function createTabsFocusActions(
       if (
         opts?.recordFocus !== false &&
         !isAutomaticWorkspaceOpen() &&
-        outcome.activated?.groupId === selectStartPageGroupId(get())
+        outcome.activated &&
+        isGroupUnderStartPage(get(), outcome.activated.worktreeId, outcome.activated.groupId)
       ) {
         get().leaveStartPage()
       }

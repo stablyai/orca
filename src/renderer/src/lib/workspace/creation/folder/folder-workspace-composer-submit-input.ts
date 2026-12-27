@@ -5,6 +5,7 @@ import type { AgentLaunchInputViews } from '../../../../../../shared/agent-launc
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
+import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 
 import type {
@@ -27,6 +28,8 @@ export type SubmitFolderWorkspaceCreateParams = {
   note: string
   /** `note` is a prompt typed for the agent: it is sent, and a linked item adds no unsent draft. */
   noteIsPrompt?: boolean
+  /** Images sent with that prompt, for a launch that opens a chat. */
+  promptImages?: WorktreeCreationRequest['promptImages']
   quickAgent: TuiAgent | null
   launchChoice?: AgentLaunchChoice
   legacyLaunchInputs?: AgentLaunchInputViews

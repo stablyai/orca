@@ -1,4 +1,4 @@
-import { ChevronDown, SlidersHorizontal } from 'lucide-react'
+import { SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { NativeChatModelPillLabel } from './NativeChatModelPillLabel'
 
 export function NativeChatSessionOptionPickerTrigger({
   triggerRef,
@@ -56,28 +57,18 @@ export function NativeChatSessionOptionPickerTrigger({
               props.onKeyDown(event)
             }}
           >
-            {/* Why: -mx-0.5 keeps the px-1.5 inset a direct svg child used to give xs buttons. */}
-            <span data-composer-label className="-mx-0.5 flex min-w-0 items-center gap-1">
-              {props.agentIcon && isTuiAgent(props.agentIcon) ? (
-                <span
-                  data-agent-icon={props.agentIcon}
-                  aria-hidden
-                  className="inline-flex shrink-0"
-                >
-                  <AgentVariantIcon agent={props.agentIcon} size={12} />
-                </span>
-              ) : null}
-              <span className="truncate text-chat-foreground">{props.modelLabel}</span>
-              {props.optionsLabel ? <span className="shrink-0">{props.optionsLabel}</span> : null}
-              <ChevronDown className="size-3 shrink-0" />
-            </span>
-            <span
-              data-composer-compact-icon
-              aria-hidden
-              className="-mx-0.5 hidden size-3.5 shrink-0"
-            >
-              <span className="grid size-full place-items-center">
-                {!props.compactAgentIcon ? (
+            <NativeChatModelPillLabel
+              icon={
+                props.agentIcon && isTuiAgent(props.agentIcon) ? (
+                  <span data-agent-icon={props.agentIcon} className="inline-flex">
+                    <AgentVariantIcon agent={props.agentIcon} size={12} />
+                  </span>
+                ) : null
+              }
+              modelLabel={props.modelLabel}
+              optionsLabel={props.optionsLabel}
+              compactIcon={
+                !props.compactAgentIcon ? (
                   <SlidersHorizontal className="size-3.5" />
                 ) : isTuiAgent(props.compactAgentIcon) ? (
                   <AgentVariantIcon agent={props.compactAgentIcon} size={14} className="size-3.5" />
@@ -87,9 +78,9 @@ export function NativeChatSessionOptionPickerTrigger({
                     size={14}
                     className="size-3.5"
                   />
-                )}
-              </span>
-            </span>
+                )
+              }
+            />
           </Button>
         </PopoverTrigger>
       </TooltipTrigger>

@@ -7,6 +7,7 @@ import {
   adoptAgentSessionLaunchVerdict,
   type AgentSessionLaunchPlan
 } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
+import { imageSendAttachments } from '@/lib/agent-session/launch/prompt/launch-prompt-images'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -71,6 +72,9 @@ export async function planFolderWorkspaceLaunch(
           executionHostId: getRepoExecutionHostId(projectGroup)
         },
         prompt: draftPrompt ?? note,
+        ...(params.promptImages?.length
+          ? { promptAttachments: imageSendAttachments(params.promptImages) }
+          : {}),
         promptDelivery: draftPrompt ? ('draft' as const) : ('auto-submit' as const)
       }
     : null

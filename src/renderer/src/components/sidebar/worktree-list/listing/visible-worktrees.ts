@@ -217,7 +217,6 @@ function computeUnmountedWorkspaceRows(
         ...rows,
         ...buildNoProjectRows({
           homes,
-          draftCount: 0,
           label: '',
           collapsedGroups: collapsedGroups ?? state.collapsedGroups,
           hostOptions: []

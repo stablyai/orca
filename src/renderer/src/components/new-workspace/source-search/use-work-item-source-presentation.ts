@@ -143,7 +143,8 @@ export function useWorkItemSourcePresentation(
       resultLimit: mode === 'jira' ? RESULT_LIMIT * 2 : RESULT_LIMIT,
       value
     })
-    return foundation.typedTextEnabled
+    // A search that was asked for offers what it finds; the text is already the name.
+    return foundation.typedTextEnabled && !(foundation.listsBranches && mode === 'smart')
       ? results
       : results.filter((row) => !isTypedTextSourceRow(row))
   }, [

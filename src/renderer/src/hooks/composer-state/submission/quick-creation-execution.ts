@@ -252,6 +252,7 @@ export function useQuickCreationExecution(
         note: trimmedNote,
         startupPlan: quickStartup.startupPlan,
         quickPrompt,
+        promptImages: agent === null ? undefined : options?.promptImages,
         launchDraftPrompt: quickDraftPrompt,
         promptDelivery,
         quickTelemetry: quickStartup.telemetry,

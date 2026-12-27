@@ -1,11 +1,9 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useShallow } from '@/store/shallow'
-import type { StartPageState } from '@/store/slices/ui/start-page-state'
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { isThreadHomeRequestOrGroup } from '../../../../../../shared/folder-workspaces/thread-home'
-import { isProjectlessDraft } from './start-page-draft-rows'
 import type { useMarkedSidebarRows } from './use-marked-sidebar-rows'
 import {
   buildNoProjectRows,
@@ -57,12 +55,11 @@ export function useListedThreadHomes(enabled = true): readonly FolderWorkspace[]
   )
 }
 
-/** Ends the card list with "No project" while such a thread or draft exists. */
+/** Ends the card list with "No project" while such a thread exists. */
 export function useNoProjectRows({
   enabled,
   marked: { markedSectionRows, projectCollapseKeys },
   folderWorkspaces,
-  drafts,
   collapsedGroups,
   hostOptions
 }: {
@@ -70,11 +67,9 @@ export function useNoProjectRows({
   enabled: boolean
   marked: ReturnType<typeof useMarkedSidebarRows>
   folderWorkspaces: readonly FolderWorkspace[]
-  drafts: readonly StartPageState[]
 } & Pick<Parameters<typeof buildNoProjectRows>[0], 'collapsedGroups' | 'hostOptions'>) {
   const t = useTranslate()
   const homes = useListedThreadHomes(enabled)
-  const draftCount = drafts.filter(isProjectlessDraft).length
   const label = t('startPage.noProject', 'No project')
   return useMemo(() => {
     if (!enabled) {
@@ -85,9 +80,7 @@ export function useNoProjectRows({
       }
     }
     const rows =
-      homes.length + draftCount > 0
-        ? buildNoProjectRows({ homes, draftCount, label, collapsedGroups, hostOptions })
-        : []
+      homes.length > 0 ? buildNoProjectRows({ homes, label, collapsedGroups, hostOptions }) : []
     return {
       sectionRows: rows.length > 0 ? [...markedSectionRows, ...rows] : markedSectionRows,
       projectCollapseKeys:
@@ -102,7 +95,6 @@ export function useNoProjectRows({
   }, [
     enabled,
     homes,
-    draftCount,
     markedSectionRows,
     projectCollapseKeys,
     folderWorkspaces,

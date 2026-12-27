@@ -251,9 +251,16 @@ export default function NewWorkspaceComposerCard(
       shouldShowRunTargetPicker={
         shouldShowRunTargetPicker &&
         props.projectLocked !== true &&
-        startPage?.noProject?.selected !== true
+        startPage?.noProject?.selected !== true &&
+        startPage?.runTarget.shown !== false
       }
-      handleProjectHostSetupChange={(setupId) => onProjectHostSetupChange?.(setupId)}
+      handleProjectHostSetupChange={(setupId) => {
+        onProjectHostSetupChange?.(setupId)
+        if (startPage) {
+          startPage.runTarget.onPicked()
+          focusNameInput()
+        }
+      }}
       handleAddSshHost={() => handleRemoteHostModeChange('ssh')}
       handleAddRemoteServer={() => handleRemoteHostModeChange('server')}
       handleAddWslDistro={(distro) => {

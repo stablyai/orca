@@ -1,6 +1,6 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import React, { useCallback, useMemo, useRef, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, X } from 'lucide-react'
 import { isWithinAddProjectMenu } from '@/components/sidebar/project-admission/menu/add-project-menu-dom'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
@@ -24,11 +24,11 @@ import {
 
 type ProjectComboboxProps = {
   options: readonly NewWorkspaceProjectOption[]
-  /** A choice that is no project: always after the ranked ones. */
-  lastOption?: NewWorkspaceProjectOption
   value: string | null
   onValueChange: (projectId: string) => void
   onValueSelected?: (projectId: string) => void
+  /** Offers going without a project, as a × where the arrow would be. */
+  onClear?: () => void
   onAddProject?: () => void
   onManageProjects?: () => void
   addProjectMenu?: ProjectComboboxAddProjectMenu
@@ -55,10 +55,10 @@ function preventInsideControlDismiss(event: {
 /** Use one search field and one shared pointer/keyboard cursor; pin Add project so empty/long lists keep it reachable. */
 export default function ProjectCombobox({
   options,
-  lastOption,
   value,
   onValueChange,
   onValueSelected,
+  onClear,
   onAddProject,
   onManageProjects,
   addProjectMenu,
@@ -76,8 +76,8 @@ export default function ProjectCombobox({
   const hasAddProjectRow = Boolean(onAddProject || addProjectMenu)
   const hasManageProjectsRow = Boolean(onManageProjects)
   const sectionsFor = useCallback(
-    (query: string) => projectComboboxSections(options, lastOption, query, recentIds),
-    [lastOption, options, recentIds]
+    (query: string) => projectComboboxSections(options, query, recentIds),
+    [options, recentIds]
   )
   // Derive keys from the displayed sections: folder grouping changes raw rank order, so keyboard selection must follow what users see.
   const deriveRowKeys = useCallback(
@@ -120,8 +120,7 @@ export default function ProjectCombobox({
 
   const sections = useMemo(() => sectionsFor(query), [query, sectionsFor])
   const ambiguous = useMemo(() => getAmbiguousProjectOptionIds(options), [options])
-  const selected =
-    [...options, ...(lastOption ? [lastOption] : [])].find((option) => option.id === value) ?? null
+  const selected = options.find((option) => option.id === value) ?? null
   const committed = selected !== null && query.length === 0
 
   const commit = useCallback(
@@ -274,25 +273,43 @@ export default function ProjectCombobox({
                   </div>
                 ) : null}
               </div>
-              <button
-                type="button"
-                tabIndex={-1}
-                aria-label={t(
-                  'auto.components.new.workspace.ProjectCombobox.browse',
-                  'Browse projects'
-                )}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  inputRef.current?.focus()
-                  setOpen(!open)
-                }}
-                className="-mr-1 flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
-              >
-                <ChevronDown
-                  className={cn('size-3.5 transition-transform', open && 'rotate-180')}
-                />
-              </button>
+              {onClear && committed ? (
+                <button
+                  type="button"
+                  data-project-clear=""
+                  aria-label={t('startPage.clearProject', 'Work without a project')}
+                  title={t('startPage.clearProject', 'Work without a project')}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    close()
+                    onClear()
+                  }}
+                  className="-mr-1 flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                >
+                  <X className="size-3" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label={t(
+                    'auto.components.new.workspace.ProjectCombobox.browse',
+                    'Browse projects'
+                  )}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    inputRef.current?.focus()
+                    setOpen(!open)
+                  }}
+                  className="-mr-1 flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+                >
+                  <ChevronDown
+                    className={cn('size-3.5 transition-transform', open && 'rotate-180')}
+                  />
+                </button>
+              )}
             </div>
           </TooltipTrigger>
         </PopoverAnchor>

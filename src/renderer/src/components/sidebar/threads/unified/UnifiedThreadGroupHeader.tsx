@@ -33,12 +33,15 @@ export function UnifiedThreadGroupHeader({
   projectGroups,
   projectActions,
   groupDialogs,
+  large,
   onToggleAll
 }: {
   row: ThreadListHeader
   projectGroups: readonly ProjectGroup[]
   projectActions: RepoHeaderProjectActions
   groupDialogs: ProjectGroupDialogs
+  /** Over detailed rows, whose titles are larger. */
+  large: boolean
   onToggleAll: (() => void) | null
 }): React.JSX.Element {
   const { repo, projectGroup } = row
@@ -99,22 +102,23 @@ export function UnifiedThreadGroupHeader({
                 'can-hover:group-hover:pr-12 can-hover:group-has-[:focus-visible]:pr-12 can-hover:group-has-[button[aria-expanded=true]]:pr-12'
             )}
           >
-            <span className="min-w-0 truncate text-[13px] leading-4 font-semibold">
+            <span
+              className={cn(
+                'min-w-0 truncate font-semibold',
+                large ? 'text-sm leading-5' : 'text-[13px] leading-4'
+              )}
+            >
               {row.label}
             </span>
             <SectionHeaderCollapseAffordance collapsed={row.folded} besideTitle onToggle={toggle} />
-            {row.mark ? (
-              <span className="flex size-4 shrink-0 items-center justify-center">
-                <ThreadMarkGlyph mark={row.mark} />
-              </span>
-            ) : null}
           </div>
-          {row.count === undefined ? null : (
-            // Ends where the rows' times end.
-            <span className="mr-1.75 text-3xs leading-none tabular-nums text-muted-foreground/85">
+          {row.mark || row.count !== undefined ? (
+            // Ends where the rows' corners end.
+            <span className="mr-0.5 flex shrink-0 items-center gap-1.5 text-3xs leading-none tabular-nums text-muted-foreground/85">
+              {row.mark ? <ThreadMarkGlyph mark={row.mark} /> : null}
               {row.count}
             </span>
-          )}
+          ) : null}
           {repo ? (
             <ProjectHeaderActions>
               <RepoHeaderRepoButtons

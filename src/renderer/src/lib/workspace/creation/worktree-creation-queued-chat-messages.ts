@@ -20,6 +20,7 @@ import {
   releaseNativeChatComposerSubmission,
   type DraftSubmission
 } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import { imageSendAttachments } from '@/lib/agent-session/launch/prompt/launch-prompt-images'
 import { getStructuredAgentSessionLaunchOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 import type { PendingQueuedChatMessage, PendingWorktreeCreation } from './pending-worktree-creation'
 
@@ -58,16 +59,6 @@ export type PendingCreationQueuedChatDelivery = {
   }) => Promise<boolean>
 }
 
-function sendAttachments(
-  images: NonNullable<PendingQueuedChatMessage['attachments']>
-): StructuredAgentSessionAttachment[] {
-  return images.map(({ path, connectionId }) => ({
-    path,
-    previewUri: '',
-    ...(connectionId ? { connectionId } : {})
-  }))
-}
-
 /** Whether the agent always takes a message mid-turn without cancelling that turn. Only Claude and
  *  Codex, which inject on every session, and only where their host does not list them otherwise;
  *  other agents may settle steering once their session starts, and without it a mid-turn send
@@ -93,7 +84,7 @@ export function capturePendingCreationQueuedChatMessages(
 ): PendingCreationQueuedChatDelivery {
   const messages = pending?.queuedChatMessages ?? []
   const inputs = messages.map((message): QueuedInput => {
-    const attachments = sendAttachments(message.attachments ?? [])
+    const attachments = imageSendAttachments(message.attachments ?? [])
     return {
       id: message.id,
       text: message.text,
@@ -103,7 +94,8 @@ export function capturePendingCreationQueuedChatMessages(
     }
   })
   const delivery: PendingCreationQueuedChatDelivery = {
-    heldAttachments: pending?.heldChatAttachments && sendAttachments(pending.heldChatAttachments),
+    heldAttachments:
+      pending?.heldChatAttachments && imageSendAttachments(pending.heldChatAttachments),
     count: inputs.length,
     deliverToTab: (tabId, firstMessage) => {
       if (tabId === null) {

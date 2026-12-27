@@ -6,6 +6,8 @@ import type { ComposerSubmitOutcome } from '@/hooks/composer-state/workspace-tar
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { translate } from '@/i18n/i18n'
+import { imageSendAttachments } from '@/lib/agent-session/launch/prompt/launch-prompt-images'
+import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { startThread } from '@/components/sidebar/threads/start-thread'
 import { threadMark } from '@/components/sidebar/threads/unified/thread-mark'
 import { useUnifiedThreads } from '@/components/sidebar/threads/unified/unified-threads-store'
@@ -55,6 +57,8 @@ export type StartPagePlacementArgs = {
   /** The places a draft had, for each project it looked at. */
   resumedPlaces: Readonly<Record<string, string | null>> | undefined
   prompt: string
+  /** Images `prompt` points at, where a chat takes them. */
+  promptImages: readonly NativeChatComposerDraftImage[]
   terminalCommand: string
   agent: TuiAgent | null
   choice: AgentLaunchChoice | undefined
@@ -66,7 +70,8 @@ export type StartPagePlacementArgs = {
 
 /** Where the start page opens: a thread that has a place already, or a new workspace. */
 export function useStartPagePlacement(args: StartPagePlacementArgs) {
-  const { enabled, projectless, cardProps, startsWorkspace, prompt, agent, choice } = args
+  const { enabled, projectless, cardProps, startsWorkspace, prompt, promptImages, agent, choice } =
+    args
   const { terminalCommand, readPickerInputs, onClose, isCancelled } = args
   const { repoId, selectedRepoExecutionHostId: hostId, projectOptions } = cardProps
   // A disposable environment and a project group always make their own workspace.
@@ -141,6 +146,9 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
         ...(agent && prompt.trim()
           ? {
               prompt,
+              ...(promptImages.length
+                ? { promptAttachments: imageSendAttachments(promptImages) }
+                : {}),
               // These agents read a prompt only once they have started.
               promptDelivery:
                 TUI_AGENT_CONFIG[agent].promptInjectionMode === 'stdin-after-start'
@@ -165,6 +173,7 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
     terminalCommand,
     onClose,
     prompt,
+    promptImages,
     choice,
     readPickerInputs
   ])

@@ -4,8 +4,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { openWorkspaceCreationComposerWithTourHandoff } from '../../contextual-tours/workspace-creation-tour-handoff'
+import { showsThreadListOnly } from '../../../../../shared/settings/unified-sidebar-view'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
 
 /** View options and New, beside Search: they act on the whole sidebar, not on one section. */
@@ -23,9 +25,15 @@ export function UnifiedSearchRowActions({
       rows.every((row) => row.isMainWorktree || row.isArchived)
     )
   )
-  const label = startsThreads
-    ? t('threads.new', 'New thread')
-    : t('auto.components.sidebar.SidebarHeader.92154beb7e', 'New workspace')
+  const threadListOnly = useAppStoreKey(
+    'settings',
+    (settings) => !isSecondaryAppWindow() && showsThreadListOnly(settings)
+  )
+  const label = threadListOnly
+    ? t('threads.newChat', 'New chat')
+    : startsThreads
+      ? t('threads.new', 'New thread')
+      : t('auto.components.sidebar.SidebarHeader.92154beb7e', 'New workspace')
   const Icon = startsThreads ? SquarePen : Plus
   return (
     <div className="flex shrink-0 items-center gap-0.5">

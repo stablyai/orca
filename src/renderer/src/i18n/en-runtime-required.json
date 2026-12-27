@@ -4295,10 +4295,6 @@
       "count_other": "{{count}} running terminals"
     }
   },
-  "threads": {
-    "emptyWorkspaces_one": "{{count}} workspace with no threads",
-    "emptyWorkspaces_other": "{{count}} workspaces with no threads"
-  },
   "updates": {
     "failure": {
       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",

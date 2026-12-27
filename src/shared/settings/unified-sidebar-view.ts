@@ -19,8 +19,6 @@ export type UnifiedSidebarView = ThreadRowParts & {
   plainTerminals: boolean
   /** Shows the pull request of a thread's workspace. */
   reviews: boolean
-  /** Lists workspaces that have no thread. */
-  emptyWorkspaces: boolean
 }
 
 const DEFAULT_UNIFIED_SIDEBAR_VIEW: UnifiedSidebarView = {
@@ -30,7 +28,6 @@ const DEFAULT_UNIFIED_SIDEBAR_VIEW: UnifiedSidebarView = {
   threadRows: 'detailed',
   plainTerminals: false,
   reviews: true,
-  emptyWorkspaces: true,
   workspaceName: true,
   projectName: true,
   agentIcon: true,

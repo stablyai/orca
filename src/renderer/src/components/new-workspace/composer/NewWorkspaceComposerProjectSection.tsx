@@ -8,7 +8,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import ProjectCombobox from '@/components/new-workspace/project-selection/ProjectCombobox'
 import { ProjectOptionMark } from '../project-selection/ProjectComboboxRow'
 import { COMBOBOX_FIELD_SHELL } from '../type-ahead/type-ahead-combobox-styles'
-import { NO_PROJECT_OPTION_ID, noProjectOption } from '../project-selection/no-project-option'
 import type { ProjectComboboxAddProjectMenu } from '../project-selection/ProjectComboboxAddProjectOption'
 import WorkspaceRunTargetCombobox from '../run-target/WorkspaceRunTargetCombobox'
 import {
@@ -49,7 +48,7 @@ type NewWorkspaceComposerProjectSectionProps = Pick<
   | 'onManageHosts'
 > & {
   disabled?: boolean
-  /** The start page's chips: its messages go under all of them, and "No project" joins the list. */
+  /** The start page's chips: its messages go under all of them, and × leaves the project. */
   startPage?: Pick<StartPageComposerProps, 'noProject'>
   projectDescriptionId: string
   onAddProject: () => void
@@ -143,7 +142,6 @@ export function NewWorkspaceComposerProjectSection({
     [defaultAddProjectHostId, handleOpenRemoteHostDialog, onAddProjectEntryRequest]
   )
   const noProject = startPage?.noProject
-  const lastOption = useMemo(() => (noProject ? noProjectOption(t) : undefined), [noProject, t])
   const selectedProjectOptionId = getSelectedNewWorkspaceProjectOptionId(
     projectOptions,
     selectedProjectId,
@@ -228,10 +226,17 @@ export function NewWorkspaceComposerProjectSection({
             ) : (
               <ProjectCombobox
                 options={projectOptions}
-                lastOption={lastOption}
-                value={noProject?.selected ? NO_PROJECT_OPTION_ID : selectedProjectOptionId}
+                value={noProject?.selected ? null : selectedProjectOptionId}
                 onValueChange={onProjectChange}
                 onValueSelected={focusNameInput}
+                onClear={
+                  noProject
+                    ? () => {
+                        noProject.onSelect()
+                        focusNameInput()
+                      }
+                    : undefined
+                }
                 onAddProject={comboboxAddProjectMenu ? undefined : onAddProject}
                 onManageProjects={() => {
                   onManageProjects(
@@ -243,6 +248,7 @@ export function NewWorkspaceComposerProjectSection({
                 addProjectMenu={comboboxAddProjectMenu}
                 placeholder={
                   projectPlaceholder ??
+                  (noProject ? t('startPage.projectOrFolder', 'Project or folder') : undefined) ??
                   t('auto.components.NewWorkspaceComposerCard.dccd26d4e4', 'Choose project')
                 }
                 triggerClassName="h-9 w-full border-input text-sm focus:border-ring focus:ring-[3px] focus:ring-ring/50"

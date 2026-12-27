@@ -176,6 +176,7 @@ export function useFolderSubmitOrchestration(
           linkedWorkItem: submitLinkedWorkItem,
           linkedTaskSourceContext: taskSourceContext,
           ...folderPrompt(submitLinkedWorkItem, note, agentPrompt),
+          promptImages: options?.promptImages,
           quickAgent: agent,
           launchChoice: options?.launchChoice,
           launchInputs: options?.launchInputs,
