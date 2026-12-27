@@ -83,7 +83,10 @@ export function stampQuestionTakes(
   db: OrchestrationDb,
   ids: readonly string[],
   taker: MailTaker,
-  { inTurn = false }: { inTurn?: boolean } = {}
+  {
+    inTurn = false,
+    notify = noteQuestionEdge
+  }: { inTurn?: boolean; notify?: typeof noteQuestionEdge } = {}
 ): void {
   if (ids.length === 0) {
     return
@@ -107,7 +110,7 @@ export function stampQuestionTakes(
     }
   }
   if (taken.length > 0) {
-    noteQuestionEdge({ kind: 'take', taker: key, ids: taken, inTurn })
+    notify({ kind: 'take', taker: key, ids: taken, inTurn })
   }
 }
 

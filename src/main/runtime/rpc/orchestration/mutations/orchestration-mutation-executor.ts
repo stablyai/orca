@@ -293,7 +293,8 @@ export class OrchestrationMutationExecutor {
       return complete(result, resumedPendingMutation, recordedResult?.storedReceipt).publicReceipt
     } catch (error) {
       if (
-        !recordedResult &&
+        // A refusal can roll back after recording. The delete only matches a still-pending row.
+        (!recordedResult || method === 'orchestration.ask') &&
         (!(isPromptMutation || CHECKPOINT_RESUMED_METHODS.has(method)) || !effectPossible) &&
         !(error instanceof OrchestrationError && error.code === 'operation_unknown')
       ) {

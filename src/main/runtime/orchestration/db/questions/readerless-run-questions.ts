@@ -1,5 +1,6 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import type { RunRow } from '../orchestration-records'
+import type { QuestionEdge } from '../messages/question-edges'
 import { stampQuestionTakes } from '../messages/mail-taker'
 import { noteRunQuestionTakers } from './run-question-takers'
 import { runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
@@ -14,18 +15,18 @@ function readerless(run: RunRow, retiredChat?: string): boolean {
 }
 
 /** Worker asks in a Run no one reads are dropped as a take, left unread so a later coordinator can
- *  still answer them; the question reconciler tells their workers. Returns whether any
- *  questions were passed to the reconciler. */
+ *  still answer them; the question reconciler tells their workers. */
 export function dropReaderlessRunQuestions(
   db: OrchestrationDb,
   runId: string,
-  retiredChat?: string
-): boolean {
+  retiredChat?: string,
+  notify?: (edge: QuestionEdge) => void
+): void {
   const run = db.runs.getRun(runId)
   if (!run || !readerless(run, retiredChat)) {
-    return false
+    return
   }
-  const notified = noteRunQuestionTakers(db, runId)
+  noteRunQuestionTakers(db, runId, notify)
   const ids = db.db
     .prepare(
       `SELECT q.message_id FROM question_threads q JOIN messages m ON m.id = q.message_id
@@ -38,7 +39,6 @@ export function dropReaderlessRunQuestions(
     .all(runId, `run:${runId}`)
     .flatMap(({ message_id }) => (typeof message_id === 'string' ? [message_id] : []))
   if (ids.length > 0) {
-    stampQuestionTakes(db, ids, { kind: 'dropped', why: 'no-reader' })
+    stampQuestionTakes(db, ids, { kind: 'dropped', why: 'no-reader' }, { notify })
   }
-  return notified || ids.length > 0
 }

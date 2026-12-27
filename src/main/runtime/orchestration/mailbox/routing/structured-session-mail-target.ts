@@ -120,6 +120,10 @@ export function runHasNoQuestionReader(
   if (!record) {
     return !store.isSessionUnreadable?.(sessionId)
   }
+  // A standalone coordinator can return to its retained chat and read the Run mailbox.
+  if (!handle) {
+    return false
+  }
   const reach = structuredSessionMailReach(store, record, db)
   return reach.kind === 'ended' && reach.reason === 'closed'
 }

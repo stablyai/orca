@@ -1,3 +1,7 @@
+import {
+  noteQuestionEdge,
+  type QuestionEdge
+} from '../../../../orchestration/db/messages/question-edges'
 import { dropReaderlessRunQuestions } from '../../../../orchestration/db/questions/readerless-run-questions'
 import { runHasNoQuestionReader } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { deletedCoordinatorChat } from './deleted-coordinator-chat'
@@ -182,7 +186,8 @@ export const ORCHESTRATION_ASK_METHODS = [
         }
         // An explicit Run or coordinator target still reaches the Run; otherwise the asker's creator.
         const to = params.to && params.to !== reportTo ? `run:${run.id}` : reportTo
-        const reconcile = () => dropReaderlessRunQuestions(db, run.id, deletedCoordinatorChat(run))
+        const reconcile = (notify?: typeof noteQuestionEdge) =>
+          dropReaderlessRunQuestions(db, run.id, deletedCoordinatorChat(run), notify)
         if (
           !workingDispatch &&
           to === `run:${run.id}` &&
@@ -192,18 +197,29 @@ export const ORCHESTRATION_ASK_METHODS = [
             code: 'recipient_unreachable',
             message: `No coordinator can read your question in Run ${run.id}. No question was sent. If another agent sent you more work, ask it with orca orchestration reply --id <message_id> --body '<question>' using that message's ID.`
           }
-          // A refused ask can still be the first to discover that earlier questions lost their reader.
-          const reconciled = db.questions.inOneWrite(() => {
-            if (!reconcile()) {
-              return false
+          // Notify the takers of earlier questions only after the refusal commits.
+          const edges: QuestionEdge[] = []
+          db.questions.inOneWrite(() => {
+            reconcile((edge) => edges.push(edge))
+            if (edges.length === 0) {
+              return
             }
-            recordMutationReceipt?.({ accepted: false, refusal })
-            return true
+            // Older runtimes replay the receipt as a result. Their CLI must still report failure.
+            recordMutationReceipt?.({
+              accepted: false,
+              refusal,
+              answer: null,
+              messageId: null,
+              timedOut: false,
+              cancelled: true,
+              notice: refusal.message
+            })
           })
+          edges.forEach(noteQuestionEdge)
           throw new OrchestrationError(
             refusal.code,
             refusal.message,
-            reconciled ? undefined : { effectsApplied: false }
+            edges.length ? undefined : { effectsApplied: false }
           )
         }
         const created = db.questions.createQuestion({
