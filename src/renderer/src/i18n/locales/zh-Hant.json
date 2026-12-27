@@ -35681,6 +35681,10 @@
       "loadFailed": "無法載入待決定的項目。",
       "hiddenByHost": "「主機」篩選條件會隱藏 {{name}}。"
     },
+    "offlineSkills": {
+      "inWsl": "未從離線 WSL 專案載入技能：{{projects}}。若要使用它們，請將其中的技能資料夾複製到 {{bot}} 設定中的專有技能。",
+      "onDrive": "未從 Windows 磁碟機上的離線專案載入技能：{{projects}}。請在側邊欄查看每個專案的開啟方式，然後開始新的對話。"
+    },
     "chatAgentSwitch": {
       "thisChatOnly": "僅限此聊天",
       "defaultStays": "{{name}} 的預設代理程式仍為 {{agent}}。若要變更，請在主聊天中切換。"
