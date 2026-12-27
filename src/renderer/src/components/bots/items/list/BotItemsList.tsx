@@ -30,6 +30,7 @@ import { BotNeedsYouSection, type BotNeedsYouAsks } from '../../needs-you/BotNee
 import { botNeedsYouCount } from '../../../../../../shared/bots/needs-you/bot-now'
 import { NEEDS_YOU_CAP } from '../../../../../../shared/bots/needs-you/needs-you-fold'
 import { shownRowCount } from '../../../../../../shared/list-overflow'
+import { supportsVersionedItemStatus } from './bot-item-bulk-writes'
 import { BotItemRow, type BotItemRowAction } from './BotItemRow'
 import { useBotItemStatusNotes } from '../status/BotItemStatusNoteDialog'
 import { BotItemSelectionPill } from './BotItemSelectionPill'
@@ -142,18 +143,27 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
     setAnchor(item.uid)
   })
 
-  const move = async (items: readonly BotItem[], to: BotItemStatus, reason?: string) => {
+  const move = async (target: readonly BotItem[] | BotItem, to: BotItemStatus, reason?: string) => {
     try {
-      await Promise.all(
-        botItemsByBot(items, botOf).map(([ref, mine]) =>
-          setBotItemsStatus(
-            ref,
-            mine.map((item) => item.uid),
-            to,
-            reason
-          )
-        )
-      )
+      const writes =
+        'uid' in target
+          ? [
+              setBotItemsStatus(
+                botOf(target),
+                { item: target.uid, expectedVersion: target.version },
+                to,
+                reason
+              )
+            ]
+          : botItemsByBot(target, botOf).map(([ref, mine]) =>
+              setBotItemsStatus(
+                ref,
+                mine.map((item) => item.uid),
+                to,
+                reason
+              )
+            )
+      await Promise.all(writes)
       setSelected(new Set())
     } catch (error) {
       toast.error(botErrorMessage(error))
@@ -165,7 +175,9 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const [moving, setMoving] = useState<ReadonlySet<string>>(new Set())
   const moveRow = (item: BotItem, to: BotItemStatus): void => {
     setMoving((previous) => new Set(previous).add(item.uid))
-    void move([item], to).finally(() => {
+    const guarded =
+      to === 'working' || (to === 'canceled' && supportsVersionedItemStatus(botOf(item)))
+    void move(guarded ? item : [item], to).finally(() => {
       setMoving((previous) => {
         const next = new Set(previous)
         next.delete(item.uid)

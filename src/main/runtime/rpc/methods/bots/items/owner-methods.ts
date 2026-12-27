@@ -128,15 +128,17 @@ const STATUS = defineMethod({
   handler: async (params, context) => {
     const actor = ownerActor(context)
     const { botItems } = context.runtime
+    const target = params.items
     const { items, uids, inactiveWorkLinks } = await readOwnerStatusCloseInputs(
       botItems,
-      params,
+      { ...params, items: Array.isArray(target) ? target : [target.item] },
       assertItemsOfBot
     )
     const result = await botItems.store().ownerStatus(
       {
         uids,
         to: params.status,
+        ...(!Array.isArray(target) ? { expectedVersion: target.expectedVersion } : {}),
         ...(params.reason !== undefined ? { reason: params.reason } : {}),
         ...(params.note !== undefined ? { note: params.note } : {}),
         ...(params.comment !== undefined ? { comment: params.comment } : {}),

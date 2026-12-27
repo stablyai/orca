@@ -103,6 +103,10 @@ export const ITEM_WAIT_ENDED_CAPABILITY = 'items.wait-ended.v1' as const
 export const BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY =
   'bots.chat-tree-connector-origins.v1' as const
 
+// Accepts a versioned single-item target on bots.items.owner.status. Older hosts accept only arrays.
+export const BOTS_ITEM_OWNER_STATUS_VERSION_CAPABILITY =
+  'bots.item-owner-status-version.v1' as const
+
 // Host cancels an item for the owner with no reason (bots.items.owner.status `canceled`); an older host
 // refuses one, so a client sends it a plain reason (botItemStatusFields).
 export const BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY = 'bots.item-cancel-no-reason.v1' as const
@@ -211,6 +215,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_ITEM_WAITING_CAPABILITY,
   BOTS_ITEM_REASSIGN_CAPABILITY,
   BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY,
+  BOTS_ITEM_OWNER_STATUS_VERSION_CAPABILITY,
   BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY,
   BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY,
   BOTS_SHARE_WORKSPACES_CAPABILITY,

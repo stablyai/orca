@@ -24,6 +24,7 @@ import { BotRowHoverCard } from '../../panel/BotPanelRow'
 import { BotSearchMarkedText } from '../../sidebar/rows/BotSearchResultRow'
 import { BotItemHoverCard } from './BotItemHoverCard'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
+import { supportsVersionedItemStatus } from './bot-item-bulk-writes'
 import { BotItemRowFace } from './BotItemRowFace'
 import { BotItemStatusIcon } from '../status/BotItemStatusIcon'
 import { BOT_ITEM_ROW_ACTION_OVERLAY, BOT_ITEM_ROW_FOCUS_RING } from './bot-item-row-hover-actions'
@@ -145,6 +146,18 @@ export type BotItemRowAction =
   | { kind: 'cancel' }
   | { kind: 'dismiss' }
 
+function rowQuickAction(
+  bot: Bot,
+  item: BotItem,
+  questionVisible: boolean
+): 'dismiss' | 'done' | null {
+  // Done would discard an unanswered decision, even on a snoozed or stale row.
+  if (item.status !== 'needs_you' || !item.question?.decisions?.length) {
+    return 'done'
+  }
+  return questionVisible && supportsVersionedItemStatus(bot) ? 'dismiss' : null
+}
+
 function BotItemRowView({
   bot,
   item,
@@ -169,8 +182,6 @@ function BotItemRowView({
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const closed = item.status === 'done' || item.status === 'canceled'
-  // Done here would discard the unanswered question; the item's own view can still close it.
-  const asksOwner = item.status === 'needs_you' && Boolean(item.question?.decisions?.length)
   const snoozeLabel = t('bots.items.snooze.menu', 'Snooze')
   const cancelLabel = t('bots.items.row.cancel', 'Cancel item')
   const question = !stale && !snoozed && item.status === 'needs_you' ? item.question : null
@@ -188,7 +199,7 @@ function BotItemRowView({
       : wait
         ? wait.text
         : (item.descriptionSnippet ?? '')
-  const quickAction = asksOwner ? (question ? 'dismiss' : null) : 'done'
+  const quickAction = rowQuickAction(bot, item, Boolean(question))
   const quickLabel =
     quickAction === 'dismiss'
       ? t('bots.items.row.dismissQuestion', 'Dismiss question and move to In progress')

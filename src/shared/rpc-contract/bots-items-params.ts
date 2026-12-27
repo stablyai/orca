@@ -235,7 +235,11 @@ export const BotItemsOwnerComment = lazyZodSchema(() =>
 export const BotItemsOwnerStatus = lazyZodSchema(() =>
   z.object({
     ...Owner,
-    items: z.array(z.string().min(1)).min(1, 'Name the items').max(200),
+    // A separate shape makes older hosts reject the write instead of stripping the version.
+    items: z.union([
+      z.array(z.string().min(1)).min(1, 'Name the items').max(200),
+      z.object({ item: Item, expectedVersion: z.number().int().positive() })
+    ]),
     status: z.enum(BOT_ITEM_STATUSES),
     reason: OptionalString,
     comment: OptionalString,

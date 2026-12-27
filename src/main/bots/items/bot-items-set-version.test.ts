@@ -38,6 +38,12 @@ it('keeps an owner answer, item history, and outgoing mail intact when an older 
       { expectedVersion: item.version, status: 'needs_you', comment: 'Review the new design?' },
       otherChat
     )
+    expect(() =>
+      store.ownerStatus(
+        { uids: [uid], to: 'working', expectedVersion: observedVersion },
+        { kind: 'owner' }
+      )
+    ).toThrow(expect.objectContaining({ code: 'item_changed' }))
     expect(store.get(uid)).toMatchObject({ status: 'needs_you' })
     expect(store.owedMail(mail.through ?? 0).mails).toMatchObject([
       {
