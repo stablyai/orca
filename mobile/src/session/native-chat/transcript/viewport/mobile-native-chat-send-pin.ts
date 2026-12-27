@@ -256,10 +256,12 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
 
   /** Room with no message to stand under would show as an empty screen. */
   const dropGoneRoom = (s: S): boolean => {
+    if (!room?.answered || !deps.resting()) {
+      return false
+    }
     const cur = deps.latest()
     // Ask the list, not the page: a row far from the reader is not drawn, yet still in the chat.
-    const left = userRowCount(cur) < (room?.count ?? 0) && !cur.keys.includes(pinnedRow() ?? '')
-    if (!room?.answered || !left || !deps.resting()) {
+    if (userRowCount(cur) >= room.count || cur.keys.includes(pinnedRow() ?? '')) {
       return false
     }
     const gliding = ease?.kind === 'row'
