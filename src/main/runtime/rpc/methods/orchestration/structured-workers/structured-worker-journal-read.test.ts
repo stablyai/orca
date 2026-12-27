@@ -298,6 +298,33 @@ describe('structured worker journal tailing and cursor continuation', () => {
     }
   })
 
+  it.each([0, 1, 2])(
+    'retains a standalone truncation marker %i bytes after a saved reminder',
+    async (gap) => {
+      const close = '</system-reminder>'
+      const end = JOURNAL_RUNNING_PREVIEW_LIMITS.inlineHeadBytes - gap - close.length
+      const text = `${'<system-reminder>'.padEnd(end, 'r')}${close}\n\nreal user request`
+      const body = boundLegacyImportBody(
+        { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+        JOURNAL_RUNNING_PREVIEW_LIMITS
+      )
+      installJournalHost({
+        items: [{ ...journalMessage(0), itemId: 'legacy:claude:session:prompt', body }]
+      })
+      const tail = await readLive()
+      expect(tail.transcript.messages[0].blocks).toEqual([
+        { type: 'text', text: expect.stringMatching(/^\[Orca: output truncated .*\]$/) }
+      ])
+      const idle = await readLive(tail.cursor)
+      expect(idle.transcript.messages).toEqual([])
+      expect(idle.cursor).toBe(tail.cursor)
+      for (const page of [tail, idle]) {
+        expect(page.contentComplete).toBe(false)
+        expect(page.clipping).toEqual(['transcript_payload'])
+      }
+    }
+  )
+
   it('recognizes writer previews across JSON and UTF-8 boundaries', () => {
     for (const value of [{ text: '界' }, ['a'], '😀', 'hello world', -12.34, true, false, null]) {
       const size = Buffer.byteLength(JSON.stringify(value))

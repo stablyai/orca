@@ -68,7 +68,8 @@ function clippedJournalItem(item: AgentJournalRenderItem): boolean {
   return message.blocks.some((block) => {
     if (block.type === 'text') {
       // Legacy imports keep assistant prose whole, including quoted markers.
-      return body.role !== 'assistant' && marked(block.text)
+      // Removing a saved reminder can trim the newline before a marker that fills the block.
+      return body.role !== 'assistant' && marked(`\n${block.text}`)
     }
     if (block.type === 'tool-call') {
       return isBoundedToolInput(block.input)
