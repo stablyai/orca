@@ -27,6 +27,7 @@ function createDeferred<T = void>(): Deferred<T> {
 
 type FakeProxySession = Session & {
   appliedConfigs: { mode?: string; proxyRules?: string; proxyBypassRules?: string }[]
+  firstProxyStarted: Promise<void>
   pendingSetProxy: Deferred[]
   hasBeforeRequestListener: () => boolean
   probeRequest: () => { settled: boolean; response: Electron.CallbackResponse | null }
@@ -36,8 +37,10 @@ function createFakeProxySession(): FakeProxySession {
   let beforeRequestListener: BeforeRequestListener | null = null
   const appliedConfigs: { mode?: string; proxyRules?: string; proxyBypassRules?: string }[] = []
   const pendingSetProxy: Deferred[] = []
+  const firstProxyStarted = createDeferred()
 
   const fakeSession = {
+    firstProxyStarted: firstProxyStarted.promise,
     appliedConfigs,
     pendingSetProxy,
     hasBeforeRequestListener: () => beforeRequestListener !== null,
@@ -71,6 +74,7 @@ function createFakeProxySession(): FakeProxySession {
       appliedConfigs.push(config)
       const deferred = createDeferred()
       pendingSetProxy.push(deferred)
+      firstProxyStarted.resolve()
       return deferred.promise
     }),
     closeAllConnections: vi.fn(async () => {}),
@@ -281,6 +285,18 @@ describe('settings:set proxy transition barrier', () => {
     }
   }
 
+  async function waitForFirstProxyTransition() {
+    // The first settings:set can still be loading its handlers after vi.waitFor's default timeout.
+    await Promise.all([
+      defaultSession.firstProxyStarted,
+      browserSession.firstProxyStarted,
+      updaterSession.firstProxyStarted
+    ])
+    expect(defaultSession.pendingSetProxy).toHaveLength(1)
+    expect(browserSession.pendingSetProxy).toHaveLength(1)
+    expect(updaterSession.pendingSetProxy).toHaveLength(1)
+  }
+
   it('does not commit settings when the lazy handler import rejects, so a same-value retry applies', async () => {
     const storeHarness = createFakeStore()
     vi.doMock('./settings-set-handler', () => {
@@ -297,11 +313,7 @@ describe('settings:set proxy transition barrier', () => {
     vi.doUnmock('./settings-set-handler')
 
     const retryPromise = invokeSettingsSet({ httpProxyUrl: proxyUrl })
-    await vi.waitFor(() => {
-      expect(defaultSession.pendingSetProxy).toHaveLength(1)
-      expect(browserSession.pendingSetProxy).toHaveLength(1)
-      expect(updaterSession.pendingSetProxy).toHaveLength(1)
-    })
+    await waitForFirstProxyTransition()
 
     const defaultProbe = defaultSession.probeRequest()
     const browserProbe = browserSession.probeRequest()
@@ -331,11 +343,7 @@ describe('settings:set proxy transition barrier', () => {
 
     const first = invokeSettingsSet({ httpProxyUrl: 'http://proxy-1.example:8080' })
     const second = invokeSettingsSet({ httpProxyUrl: 'http://proxy-2.example:8080' })
-    await vi.waitFor(() => {
-      expect(defaultSession.pendingSetProxy).toHaveLength(1)
-      expect(browserSession.pendingSetProxy).toHaveLength(1)
-      expect(updaterSession.pendingSetProxy).toHaveLength(1)
-    })
+    await waitForFirstProxyTransition()
 
     const defaultProbe = defaultSession.probeRequest()
     const browserProbe = browserSession.probeRequest()
