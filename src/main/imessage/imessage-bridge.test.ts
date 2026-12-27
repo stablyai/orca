@@ -32,7 +32,7 @@ it.each([
   [true, false],
   [false, false]
 ])(
-  'keeps refused approvals ordered unless Stop discards the backlog, dedicated=%s stop=%s',
+  'keeps refused requests and approvals ordered unless Stop discards the backlog, dedicated=%s stop=%s',
   async (dedicated, stop) => {
     const { reader, writer, restart, add } = fixture()
     disconnect(reader.state, reader.connection, reader.target)
@@ -100,6 +100,9 @@ it.each([
           return { conversation, initial: { outcome: 'accepted' } }
         },
         send: async (_host, _key, _id, msg) => {
+          if (!reachable && msg.text === 'first request') {
+            return { outcome: 'refused', reason: 'agent_not_reachable' }
+          }
           turns.push(msg.text)
           return { outcome: 'accepted' }
         },
@@ -202,10 +205,23 @@ it.each([
     add('progress\n2\n1 build\nremaining', 0, now)
     await bridge.poll()
     expect(turns).toEqual(['question', 'progress\n2\n1 build\nremaining'])
+
+    reachable = false
+    add('first request', 0, now)
+    add('second request', 0, now)
+    if (stop) {
+      add('Stop', 0, now)
+    }
+    await bridge.poll()
+    reachable = true
+    await bridge.poll()
+    expect(turns.slice(2)).toEqual(stop ? [] : ['first request', 'second request'])
+
+    const beforeDisconnect = turns.length
     await bridge.disconnect()
     add('after disconnect', 0, now)
     await bridge.poll()
-    expect(turns).toHaveLength(2)
+    expect(turns).toHaveLength(beforeDisconnect)
     expect(await commands()({ kind: 'open' })).toEqual({})
   }
 )

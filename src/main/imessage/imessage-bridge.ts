@@ -173,6 +173,14 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       })
       if (result.outcome !== 'accepted') {
         console.warn('[imessage] admission failed', result.outcome, result.reason)
+        if (
+          result.outcome === 'refused' &&
+          (result.reason === 'agent_not_reachable' ||
+            result.reason === 'disk_full' ||
+            result.reason === 'delivery_backlog_full')
+        ) {
+          return 'retry'
+        }
         return
       }
     }
