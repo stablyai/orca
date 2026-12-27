@@ -14,7 +14,10 @@ import {
   type WslDriveUncConversionStore
 } from '../wsl-drive-unc-conversion-stores'
 import { applyWslDriveUncWorktreeLinks, type WorktreeLinkIo } from '../wsl-drive-unc-worktree-links'
-import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
+import {
+  alignWslDriveProjectLineEndings,
+  type WindowsGitRunner
+} from '../wsl-drive-project-windows-git'
 import {
   listDistroWorktreeMoves,
   writeDistroWorktreeMove,
@@ -88,6 +91,31 @@ export async function finishDistroWorktreeMoves(
   }
 }
 
+/** 'failed' is what the notice tells; the move itself goes on. */
+async function writeLineEndings(
+  git: WindowsGitRunner,
+  { lineEndings, projectId }: DistroWorktreeMove,
+  { state }: DistroWorktreesRekey
+): Promise<'failed' | null> {
+  if (lineEndings !== 'asked') {
+    return null
+  }
+  try {
+    await alignWslDriveProjectLineEndings(
+      {
+        getProjects: () => state.projects,
+        getRepos: () => state.repos,
+        runWindowsGit: git
+      },
+      projectId
+    )
+    return null
+  } catch (error) {
+    console.warn('[distro-worktree-move] Could not align line endings:', errorMessage(error))
+    return 'failed'
+  }
+}
+
 async function followBranch(
   deps: Parameters<typeof finishDistroWorktreeMoves>[0],
   journaled: DistroWorktreeMove
@@ -122,7 +150,8 @@ async function followBranch(
     )
     // One it can't write now, such as on a missing drive, is left to Repair in the project's settings.
     await applyWslDriveUncWorktreeLinks(move.driveLinks ?? [], deps.worktreeLinkIo)
-    update({ phase: 'profile-rewritten' })
+    const lineEndings = rekeyed && (await writeLineEndings(deps.git, move, rekeyed))
+    update({ phase: 'profile-rewritten', lineEndings: lineEndings ?? undefined })
   }
   const failed = await runRekeyStores(
     deps,
