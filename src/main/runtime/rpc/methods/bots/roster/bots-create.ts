@@ -1,11 +1,17 @@
 // `bots.create`: the owner's New bot, in Orca (desktop or phone). A bot only proposes one
 // (`bots.createOffer`); creating from its card records the new bot against that card.
 import type { Bot } from '../../../../../../shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { BotCreate, type BotCreateParams } from '../../../../../../shared/rpc-contract/bots-params'
 import { botFirstKickoff } from '../../../../../../shared/bots/create/bot-import'
-import { botMadeForWorkspacesKickoff } from '../../../../../../shared/bots/workspaces/bot-made-for-workspaces'
+import {
+  botMadeForWorkspacesKickoff,
+  type HandedWorkspace
+} from '../../../../../../shared/bots/workspaces/bot-made-for-workspaces'
+import { isCliBotCreateAllowed } from '../../../../../bots/bot-cli-create'
 import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
-import { ownerOnly } from '../access/caller-gates'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { botCreateCaller } from '../access/caller-gates'
 import { createBotFromShare } from '../../../../../bots/sharing/bot-share-create'
 import {
   botTemplateCreation,
@@ -27,24 +33,47 @@ export const BOT_CREATE_METHOD = defineMethod({
     )
 })
 
+/** Verify caller-supplied handOff ids belong to this local host and use the host's workspace names. */
+export async function resolveLocalCliHandOffWorkspaces(
+  runtime: Pick<OrcaRuntimeService, 'showManagedWorktree'>,
+  handOff: readonly HandedWorkspace[] | undefined
+): Promise<HandedWorkspace[] | undefined> {
+  if (!handOff?.length) {
+    return undefined
+  }
+  const verified: HandedWorkspace[] = []
+  for (const entry of handOff) {
+    let worktree: { id: string; displayName?: string }
+    try {
+      worktree = await runtime.showManagedWorktree(`id:${entry.id}`, LOCAL_EXECUTION_HOST_ID)
+    } catch (error) {
+      if (error instanceof InvalidArgumentError) {
+        throw error
+      }
+      throw new InvalidArgumentError(`Unknown local workspace for handOff: ${entry.id}`)
+    }
+    const id = String(worktree.id)
+    if (!verified.some((item) => item.id === id)) {
+      verified.push({ id, name: String(worktree.displayName || id) })
+    }
+  }
+  return verified
+}
+
 async function createOwnerBot(
-  {
-    handOff,
-    takingOver,
-    fromOffer,
-    fromShare,
-    fromTemplate,
-    ...params
-  }: Omit<BotCreateParams, 'clientWriteId'>,
+  input: Omit<BotCreateParams, 'clientWriteId'>,
   context: RpcContext
 ): Promise<{ bot: Bot }> {
   const { runtime } = context
   runtime.bots.assertEnabled()
-  // A bot proposes new bots (`bot create --offer`); only its owner creates one, in Orca.
-  ownerOnly(
-    context,
-    'A bot can’t create a bot. Propose one with `orca bot create --offer`; your owner creates it from the card.'
-  )
+  // A bot proposes new bots (`bot create --offer`); only its owner creates one, in Orca, unless the
+  // host allows local CLI creation (Settings › Bots or `orca serve --allow-cli-bot-create`).
+  botCreateCaller(context, input, isCliBotCreateAllowed(runtime.requireStore().getSettings()))
+  const { handOff, takingOver, fromOffer, fromShare, fromTemplate, ...params } = input
+  const verifiedHandOff =
+    context.caller?.kind === 'local-cli'
+      ? await resolveLocalCliHandOffWorkspaces(runtime, handOff)
+      : handOff
   let bot: Bot
   if (fromShare) {
     bot = await createBotFromShare(botShareCreateDeps(runtime), { ...params, fromShare })
@@ -88,7 +117,7 @@ async function createOwnerBot(
   const first = runtimeBotChats(runtime).sendToChat(
     bot.id,
     'owner',
-    handOff ? botMadeForWorkspacesKickoff(handOff) : botFirstKickoff(bot),
+    verifiedHandOff?.length ? botMadeForWorkspacesKickoff(verifiedHandOff) : botFirstKickoff(bot),
     'bot-created'
   )
   first.catch((error: unknown) => console.warn('[bots] first-run kickoff failed:', error))
