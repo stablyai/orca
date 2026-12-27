@@ -112,7 +112,8 @@ export async function redeemConnectorFallback(
     return { ok: false, error: EXPIRED }
   }
   const redeemed = await client.redeemConnect(source, result)
-  if (redeemed.ok) {
+  // A newer trip may have begun meanwhile: its return stays.
+  if (redeemed.ok && fallbacks.get(source) === fallback) {
     fallbacks.delete(source)
   }
   return await keptLogin(redeemed, fallback.loginKey, keepLogin)

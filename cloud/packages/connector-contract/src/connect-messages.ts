@@ -70,7 +70,7 @@ export const ConnectorConnectRedeemSchema = z.object({
     email: z.string().optional()
   }),
   // Linear and Slack: the workspace (Slack: the team) the person signed in to; a Linear one's label
-  // always includes linear.app/<urlKey>. `domain` (Teams): the company's, which only the machine keeps.
+  // always includes linear.app/<urlKey>. `domain` (Teams): the company's, for the owner; the cloud never stores it.
   workspace: z
     .object({
       id: z.string().min(1),

@@ -477,6 +477,18 @@ describe('a Teams setup’s sign-in', () => {
     expect(fake.requestsTo(REDEEM)).toHaveLength(4)
   })
 
+  it('keeps a newer setup’s return when an older one is redeemed late', async () => {
+    const redeem = () => call('bots.connect.redeem', { source: 'teams', result: RESULT })
+    await setUp({ returnTo: 'client' })
+    fake.holdAfter.add(REDEEM)
+    const older = redeem()
+    await vi.waitFor(() => expect(fake.requestsTo(REDEEM)).toHaveLength(1))
+    await setUp({ returnTo: 'client' })
+    fake.release(REDEEM)
+    expect(await older).toEqual({ ok: true, value: LINKED })
+    expect(await redeem()).toEqual({ ok: true, value: LINKED })
+  })
+
   it('keeps that the company’s admin said yes over a restart', async () => {
     answerState(company(ACME, 'allowed', 5))
     await readState()
