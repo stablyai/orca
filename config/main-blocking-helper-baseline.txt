@@ -1125,6 +1125,7 @@
 1 src/main/runtime/orchestration/db/orchestration-connection.ts # moved from orchestration-db.ts
 4 src/main/runtime/orchestration/db/orchestration-database.ts # legacyLiveBytes: once per clean desktop quit, one page-1 pragma statement on the runtime's own connection (~0.05 ms)
 24 src/main/runtime/orchestration/db/orchestration-db.ts # sets aside a corrupt database file once at open, installs unread_worker_report_dispatches and open_bot_requests side tables and triggers, runs one-shot paired_server_access carryover migration once at database open, installs cache revision triggers, and runs one-shot ensurePostMigrationColumns and ensureRuntimeIndexesAndTriggers moved out into schema/ensure-runtime-schema-indexes.ts
+1 src/main/runtime/orchestration/db/owner-messages/owner-answer-reveal.ts # owner answer shown to its asker: one indexed lookup per answer mail a check or chat card shows
 10 src/main/runtime/orchestration/db/owner-messages/owner-answer-withdrawal.ts # owner answer and its withdrawal: indexed writes per owner click, launch end, Run handover or terminal listing; never on a timer
 1 src/main/runtime/orchestration/db/owner-messages/owner-question-answers.ts # owner answer and its withdrawal: indexed writes per owner click, launch end or Run handover; never on a timer
 1 src/main/runtime/orchestration/db/owner-messages/owner-question-columns.ts # one-shot schema upgrade when the database opens
@@ -1277,16 +1278,19 @@
 5 src/main/runtime/orchestration/mailbox/senders/runtime-orchestration-sender-names.ts
 4 src/main/runtime/orchestration/mailbox/senders/sender-dispatch-launch.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 2 src/main/runtime/orchestration/mailbox/senders/sender-reported-dispatch.ts
+1 src/main/runtime/orchestration/mailbox/structured-mail/structured-mail-batch.ts # owner answer shown to its asker: one indexed lookup per answer mail a check or chat card shows
 2 src/main/runtime/orchestration/mailbox/structured-mail/structured-mail-coalesce.ts
 2 src/main/runtime/orchestration/mailbox/structured-mail/structured-mail-custody.ts
 1 src/main/runtime/orchestration/mailbox/structured-mail/structured-mail-sender-evidence.ts
 2 src/main/runtime/orchestration/mailbox/structured-mail/structured-mail-sender-source.ts
+1 src/main/runtime/orchestration/mailbox/structured-mail/structured-mail-source.ts # owner answer shown to its asker: one indexed lookup per answer mail a check or chat card shows
 1 src/main/runtime/orchestration/mailbox/structured-pointer/structured-mail-working-hold.ts
 3 src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery.ts
 2 src/main/runtime/orchestration/mailbox/terminal-pointer/mailbox-pointer-eligibility.ts
 1 src/main/runtime/orchestration/mailbox/terminal-pointer/pointer-terminal-access.ts
+2 src/main/runtime/orchestration/owner-answers/owner-answer-askers.ts # answers of askers that ended: indexed reads after a terminal listing; never on a timer
 1 src/main/runtime/orchestration/restored-worker-mail-startup.ts
-1 src/main/runtime/orchestration/runtime-orchestration-part.ts
+2 src/main/runtime/orchestration/runtime-orchestration-part.ts # answers of askers that ended: indexed reads after a terminal listing; never on a timer
 2 src/main/runtime/orchestration/structured-mail-owner-narrowing.ts
 3 src/main/runtime/orchestration/terminal-authority/release/in-process-worker-exit-evidence.ts
 3 src/main/runtime/orchestration/terminal-authority/release/stopped-worker-terminal-release.ts
@@ -1393,7 +1397,7 @@
 2 src/main/runtime/rpc/methods/orchestration/messaging/check-direct.ts
 3 src/main/runtime/rpc/methods/orchestration/messaging/check-mail-audience.ts
 2 src/main/runtime/rpc/methods/orchestration/messaging/check-mail-reconciliation.ts
-6 src/main/runtime/rpc/methods/orchestration/messaging/check-methods.ts
+7 src/main/runtime/rpc/methods/orchestration/messaging/check-methods.ts # owner answer shown to its asker: one indexed lookup per answer mail a check or chat card shows
 2 src/main/runtime/rpc/methods/orchestration/messaging/check-own-direct-mail.ts
 2 src/main/runtime/rpc/methods/orchestration/messaging/check-run.ts
 1 src/main/runtime/rpc/methods/orchestration/messaging/check-worker.ts
@@ -1460,6 +1464,7 @@
 3 src/main/runtime/rpc/methods/orchestration/worker/worker-stop.ts
 3 src/main/runtime/rpc/methods/orchestration/worker/worker-transcript.ts
 1 src/main/runtime/rpc/methods/owner-messages/owner-question-answer-delivery.ts # answer and its mail in one transaction per owner click
+1 src/main/runtime/rpc/methods/owner-messages/owner-question-answer-reveal.ts # owner answer shown to its asker: one indexed lookup per answer mail a check or chat card shows
 6 src/main/runtime/rpc/methods/paired-server-asks/paired-server-asks-methods.ts
 1 src/main/runtime/rpc/methods/structured-sessions/conversation/structured-agent-session-delete-method.ts
 1 src/main/runtime/rpc/methods/terminal/session-terminal-scrollback.ts
