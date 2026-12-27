@@ -22,7 +22,8 @@ export type TriggerPeopleSearch = (
 ) => Promise<Person[] | null>
 
 const PERSON_ID: Record<AutomationCloudEventTrigger['source'], RegExp> = {
-  slack: /^[UWB][A-Z0-9]{2,}$/,
+  // Full-length ids only (as LEGACY_PLACE_PATTERNS.slack): short caps words like BILL or WEI are names.
+  slack: /^[UWB][A-Z0-9]{8,}$/,
   github: /^\d+$/,
   linear: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 }
@@ -228,10 +229,15 @@ async function person(
   if (!search) {
     throw new Error(TRIGGER_PEOPLE_UNSUPPORTED)
   }
-  if (PERSON_ID[source].test(written)) {
-    return { id: written }
+  const trimmed = written.trim()
+  if (PERSON_ID[source].test(trimmed)) {
+    return { id: trimmed }
   }
-  const query = written.replace(/^@/, '').trim()
+  const query = trimmed.replace(/^@/, '').trim()
+  // GitHub logins can be all digits, so @12345 stays a login lookup; a Slack or Linear id is never a name.
+  if (source !== 'github' && PERSON_ID[source].test(query)) {
+    return { id: query }
+  }
   const found = await search(source, query)
   if (found === null) {
     throw new Error(`Orca Cloud couldn't look up "${written}" right now. Try again in a moment.`)
