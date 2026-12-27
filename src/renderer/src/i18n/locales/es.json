@@ -26307,7 +26307,7 @@
       "removeConfirm": "Quitar",
       "removeDescription": "Los chats de {{agent}} en curso se detienen. Su historial se conserva.",
       "removeKeep": "Cancelar",
-      "removeTitle": "¿Quitar el runtime de {{agent}} descargado de {{host}}?",
+      "removeTitle": "¿Quitar el entorno de ejecución de {{agent}} descargado de {{host}}?",
       "removing": "Quitando…",
       "retry": "Reintentar instalación",
       "thisComputer": "este equipo",
