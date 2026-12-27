@@ -11,12 +11,27 @@ import { ApnsAuthenticationToken } from '../apns-authentication-token.js'
 import type { FcmTokenGrant } from '../fcm-access-token.js'
 import type { PushEdgeLink } from './push-edge-link.js'
 
+// Shorter than the edge waits for the whole answer, so a hanging Google still leaves it Apple's token.
+const FCM_TOKEN_TIMEOUT_MS = 5000
+
 type PushEdgeRoutes = {
   link: PushEdgeLink
   apns: ApnsCredentials | undefined
   fcmToken: FcmTokenGrant
   onCounters: (counters: EdgeCounters) => void
   now: () => number
+}
+
+async function orNull<T>(grant: Promise<T>): Promise<T | null> {
+  let timer: NodeJS.Timeout | undefined
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), FCM_TOKEN_TIMEOUT_MS)
+  })
+  try {
+    return await Promise.race([grant.catch(() => null), timeout])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 // Called only by the push edge. The provider keys stay here: the edge gets an Apple token good for
@@ -47,7 +62,7 @@ export function pushEdgeRoutes({
     const token = apns && new ApnsAuthenticationToken(apns, () => issuedAt).value()
     return context.json({
       apns: token ? { token, issuedAt } : null,
-      fcm: await fcmToken({ forceRefresh: request.data.rejected === 'fcm' })
+      fcm: await orNull(fcmToken({ forceRefresh: request.data.rejected === 'fcm' }))
     } satisfies EdgeProviderTokens)
   })
   routes.post('/receipts/covers', async (context) => {

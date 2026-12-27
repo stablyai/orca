@@ -64,13 +64,14 @@ export async function createPushServerHarness(
   const apnsRequests: ApnsRequest[] = []
   const fcmRequests: FcmRequest[] = []
   const fcmTokenRequests: unknown[] = []
+  let fcmTokenGrant = async () => ({ token: 'send-only-token', expiresAt: clock + 3_600_000 })
   let apnsResponse: ApnsResponse = { status: 200, body: '' }
   let fcmResponse: FcmResponse = { status: 200, body: '{}' }
   const server = createPushServer({ ...testPushConfig(), edge: options.edge }, database, {
     edgeFetch: options.edgeFetch,
     fcmTokenGrant: async (request) => {
       fcmTokenRequests.push(request)
-      return { token: 'send-only-token', expiresAt: clock + 3_600_000 }
+      return await fcmTokenGrant()
     },
     now: () => clock,
     apnsTransport: async (request) => {
@@ -119,6 +120,9 @@ export async function createPushServerHarness(
     apnsRequests,
     fcmRequests,
     fcmTokenRequests,
+    setFcmTokenGrant: (grant: typeof fcmTokenGrant): void => {
+      fcmTokenGrant = grant
+    },
     post,
     issueChallenge,
     answer,
