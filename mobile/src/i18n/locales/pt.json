@@ -149,6 +149,7 @@
       "showDetails": "Mostrar detalhes",
       "loading": "Carregando sessões do agente…",
       "showAllAgents": "Mostrar todos os agentes",
+      "showAllSessions": "Mostrar todos os tipos de sessão",
       "needsNewerOrca": "O histórico de sessões de agente requer uma versão mais recente."
     },
     "resumeTarget": {
@@ -161,6 +162,8 @@
     },
     "sessionHistoryList": {
       "messages_many": "{{count}} mensagens",
+      "orcaWorker": "Worker do Orca",
+      "subagent": "Subagente",
       "messages_one": "{{count}} mensagem",
       "messages_other": "{{count}} mensagens",
       "resumeSession": "Retomar sessão de agente",
@@ -197,6 +200,10 @@
       "agents": "Agentes"
     },
     "filterSheet": {
+      "sessionType": "Tipo de sessão",
+      "allSessions": "Todas as sessões",
+      "mainSessions": "Somente sessões principais",
+      "subagents": "Somente subagentes",
       "title": "Filtrar e ordenar",
       "activeLabel": "Filtrar e ordenar, ativos: {{count}}",
       "reset": "Redefinir",
@@ -800,7 +807,11 @@
       "couldNotSend": "Não foi possível enviar",
       "couldNotSendRetryAfterTurn": "Não foi possível enviar · Tente novamente após este turno",
       "sendFailedWaitForAgent": "Não foi possível enviar — toque em Enviar para tentar novamente quando o agente terminar",
-      "stoppedBeforeSent": "Interrompida antes do envio"
+      "stoppedBeforeSent": "Interrompida antes do envio",
+      "stopCommands": "Parar todos os comandos para mudar para {{agent}}",
+      "stopCommandsTitle": "Parar todos os comandos em segundo plano de {{from}} para que este chat mude para {{agent}}?",
+      "stopCommandsWarning": "Isso inclui todos os comandos que estão em execução enquanto o Codex processa a solicitação, inclusive os que forem iniciados depois que você confirmar. Os servidores de desenvolvimento podem parar e não reiniciam sozinhos. Sua mensagem permanece na fila.",
+      "stopCommandsConfirm": "Parar todos os comandos"
     },
     "offlineQueue": {
       "failed": "Não foi possível enviar — toque em Enviar para tentar de novo",
@@ -8809,6 +8820,7 @@
       "sent": "“{{answer}}” enviado",
       "answer": "Responder…",
       "changed": "Mudou antes de sua resposta ser enviada. Confira de novo.",
+      "outsideSandbox": "É executado fora do sandbox",
       "alreadySent": "Já foi enviado.",
       "questionWithCount": "{{question}} · {{count}} perguntas"
     },

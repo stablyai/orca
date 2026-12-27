@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -44,6 +44,8 @@ import { listCleanupGitWorktrees } from '../cleanup/scan/workspace-cleanup-workt
 import { hydrateLocalPtyRegistryAtBoot } from '../../memory/hydrate-local-pty-registry'
 import type { Store } from '../../persistence/loading-store/store'
 import { pruneCreatedWorktreeRoots } from '../authorized-roots/registered-worktree-root-probes'
+import { resolveAuthorizedPath } from '../../filesystem/access/filesystem-auth'
+import { authorizePastStoppedDistro } from '../../ipc/filesystem/reads/stopped-distro-unchecked-path'
 import { resolveRegisteredWorktreePath } from '../authorized-roots/registered-worktree-roots-cache'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-background-listing-')))
@@ -89,4 +91,38 @@ it('keeps a created worktree whose distro is stopped, and drops one gone from di
     wslDistro: undefined
   })
   expect([...kept]).toEqual([stopped])
+})
+
+it('names the stopped distro for a worktree it hides, but not for a link that leads out of an allowed one', async () => {
+  const project = { ...repo, id: 'stopped', path: join(root, 'stopped-project') }
+  const allowed = join(root, 'workspaces')
+  const hidden = join(root, 'hidden')
+  const outside = join(root, 'outside')
+  const link = join(allowed, 'one', 'linked')
+  for (const folder of [join(allowed, 'one'), hidden, outside]) {
+    mkdirSync(folder, { recursive: true })
+  }
+  symlinkSync(outside, link, 'junction')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: path authorization reads only these store members.
+  const stoppedStore = {
+    ...store,
+    getRepos: () => [project],
+    getFolderWorkspaces: () => [{ folderPath: allowed, projectGroupId: '' }],
+    getAllWorktreeMeta: () => ({
+      [`stopped::${join(allowed, 'one')}`]: {},
+      [`stopped::${hidden}`]: {}
+    })
+  } as unknown as Store
+  const open = (path: string) =>
+    authorizePastStoppedDistro(
+      path,
+      stoppedStore,
+      () => resolveAuthorizedPath(path, stoppedStore),
+      {
+        userAct: true
+      }
+    )
+
+  await expect(open(link)).rejects.toThrow('Access denied: path resolves outside')
+  await expect(open(hidden)).rejects.toThrow("WSL distro 'Ubuntu' is not running")
 })

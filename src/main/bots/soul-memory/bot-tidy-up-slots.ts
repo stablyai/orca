@@ -1,5 +1,5 @@
 // The few tidy-ups that run at once across bots; the rest wait their turn, Tidy now first.
-import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { awakeClock, type BackgroundRunPower } from '../automations/bot-background-run'
 import { isHostShuttingDown } from '../../host/host-shutdown-state'
 

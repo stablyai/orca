@@ -1,6 +1,6 @@
 import { access } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
+import { isBunCompiledExecutable } from '#shared/runtime/bun-compiled-executable'
 import { resolveBundledBunAotWorkerPath } from '../worker-threads/worker-thread-entry-path'
 
 // Electron-free: the OpenCode scanner reaches this from plain-Node processes too.

@@ -57,10 +57,11 @@ export function buildAgentStatusWindowPush(
           }
         }
   }
-  const launchConfig = runtime?.parts.launches.getLaunchStatementForPaneKey(
-    paneKey,
-    payload.agentType
-  )
+  const launchConfig = runtime?.parts.launches.getLaunchStatementForPaneKey(paneKey, {
+    agentType: payload.agentType,
+    launchToken: row.launchToken,
+    providerSession: row.providerSession
+  })
   const base = toAgentStatusIpcPayload(row)
   if (row.providerSessionOnly) {
     return row.agentPresence?.ended
