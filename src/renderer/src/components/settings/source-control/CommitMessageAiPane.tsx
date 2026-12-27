@@ -1,6 +1,8 @@
 import { useMemo, useRef } from 'react'
 import type React from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type {
   SourceControlAiSettingsPatch,
   SourceControlAiSettings
@@ -40,6 +42,8 @@ type CommitMessageAiPaneProps = {
   onCustomPromptDirtyChange?: (dirty: boolean) => void
   customPromptDiscardSignal?: number
   settingsSearchQuery?: string
+  /** The host selected in Settings, whose models the action recipes choose from. */
+  hostScope?: SettingsHostScope
 }
 
 function readSettings(settings: GlobalSettings): SourceControlAiSettings {
@@ -52,9 +56,13 @@ export function CommitMessageAiPane({
   writeSourceControlAiSettings,
   onCustomPromptDirtyChange,
   customPromptDiscardSignal,
-  settingsSearchQuery
+  settingsSearchQuery,
+  hostScope
 }: CommitMessageAiPaneProps): React.JSX.Element {
   const t = useTranslate()
+  const remoteEnvironmentId = hostScope
+    ? (runtimeTargetEnvironmentId(hostScope.target) ?? undefined)
+    : undefined
   const storeSearchQuery = useAppStoreKey('settingsSearchQuery')
   const searchQuery = settingsSearchQuery ?? storeSearchQuery
   const config = readSettings(settings)
@@ -185,6 +193,7 @@ export function CommitMessageAiPane({
       onCustomPromptDirtyChange={onCustomPromptDirtyChange}
       searchQuery={searchQuery}
       writeConfig={writeConfig}
+      remoteEnvironmentId={remoteEnvironmentId}
     />
   )
 
