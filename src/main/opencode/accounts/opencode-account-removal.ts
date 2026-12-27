@@ -53,15 +53,12 @@ export async function stopOpenCodeChats(
   if (!host) {
     return
   }
-  const loaded = new Set([...host.loadedSessionIds(), ...host.startingSessionIds()])
   const active = (r: AgentSessionRecord) =>
     profileId(r) === id &&
     (r.lease.ownerProcess ||
       r.lease.claimStatus !== 'released' ||
-      host.reads.agentStarting(r.sessionId))
-  const matches = host.deps.store
-    .listRecords()
-    .filter((r) => active(r) || (loaded.has(r.sessionId) && profileId(r) === id))
+      host.reads.agentRunning(r.sessionId))
+  const matches = host.deps.store.listRecords().filter(active)
   const failed = await stopStructuredChats(
     host,
     matches.map((r) => r.sessionId),

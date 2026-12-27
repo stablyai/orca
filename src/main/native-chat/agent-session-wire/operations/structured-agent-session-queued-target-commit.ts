@@ -1,7 +1,4 @@
-import {
-  openCodeContinuationStartFailed,
-  watchOpenCodeContinuation
-} from '../../../telemetry/native-chat-switch-outcome'
+import { watchOpenCodeContinuation } from '../../../telemetry/native-chat-switch-outcome'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import * as ps from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -325,11 +322,6 @@ export function createHostSwitchHandoverHooks(
         clientMessageId: submission.clientMessageId,
         source: dynamic ? 'default-follow' : undefined,
         ...(changedBy && { changedBy })
-      }).catch((error: unknown) => {
-        if (recovering) {
-          openCodeContinuationStartFailed()
-        }
-        throw error
       })
       if (updated && recovering) {
         watchOpenCodeContinuation(updated, submission.clientMessageId)
