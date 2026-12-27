@@ -8,6 +8,7 @@ import { NativeChatPastedTextScopeProvider } from './native-chat-pasted-text-sta
 import { writeNativeChatDraftDocument } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 
+import { isHistoryTransaction } from '@tiptap/pm/history'
 import { TextSelection } from '@tiptap/pm/state'
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { shallow } from '@/store/shallow'
@@ -175,7 +176,8 @@ function NativePromptEditor({
           scopeKey,
           promptText(current.state.doc),
           withSideChatPillsAsText(current.getJSON()),
-          pastedTextFiles
+          pastedTextFiles,
+          isHistoryTransaction(transaction)
         )
       }
     },

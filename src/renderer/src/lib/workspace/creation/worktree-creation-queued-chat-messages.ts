@@ -22,20 +22,18 @@ import {
   type DraftSubmission
 } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { getStructuredAgentSessionLaunchOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
-import type { ChatAttachmentSpan } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
-import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
-import type { AgentJournalSkillRef } from '#shared/agent-session/journal/agent-session-journal-types'
-import type { PendingWorktreeCreation } from './pending-worktree-creation'
+import {
+  MAX_BLOCKS,
+  MAX_SKILL_REFS,
+  structuredAgentSessionBlocksTooLarge
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import {
+  pendingCreationHeldChatMessage,
+  type PendingQueuedChatMessage,
+  type PendingWorktreeCreation
+} from './pending-worktree-creation'
 
 const SLOT_POLL_MS = 200
-
-export type PendingQueuedChatMessage = {
-  id: string
-  text: string
-  attachments?: readonly NativeChatComposerDraftImage[]
-  pickedAudio?: readonly ChatAttachmentSpan[]
-  skills?: readonly AgentJournalSkillRef[]
-}
 
 type QueuedInput = {
   codexAudio: boolean
@@ -48,7 +46,6 @@ type QueuedInput = {
 }
 
 export type PendingCreationQueuedChatDelivery = {
-  count: number
   /** Lets go of the staged files when the messages will not be delivered. */
   release: () => void
   /** The first message's images, as its send takes them. */
@@ -80,6 +77,58 @@ function sendAttachments(
     previewUri: '',
     ...(connectionId ? { connectionId } : {})
   }))
+}
+
+export function batchPendingChatMessages(
+  pending: PendingWorktreeCreation | undefined
+): PendingWorktreeCreation | undefined {
+  const queued = pending?.queuedChatMessages
+  if (!pending || !queued?.length) {
+    return pending
+  }
+  const first = pendingCreationHeldChatMessage(pending)
+  if (first === null) {
+    return pending
+  }
+  let text = first
+  const audio = [...(pending.heldChatAudio ?? [])]
+  for (const message of queued) {
+    if (message.text) {
+      if (text) {
+        text += '\n\n'
+      }
+      const offset = text.length
+      for (const span of message.pickedAudio ?? []) {
+        audio.push({ ...span, start: offset + span.start, end: offset + span.end })
+      }
+      text += message.text
+    }
+  }
+  const attachments = [
+    ...(pending.heldChatAttachments ?? []),
+    ...queued.flatMap((message) => message.attachments ?? [])
+  ]
+  const skills = [
+    ...(pending.heldChatSkills ?? []),
+    ...queued.flatMap((message) => message.skills ?? [])
+  ]
+  // Keep separate delivery when one send would exceed the host's limits.
+  const { blocks } = structuredAgentSessionSendBody(text, sendAttachments(attachments), [], audio)
+  if (
+    skills.length > MAX_SKILL_REFS ||
+    blocks.length > MAX_BLOCKS ||
+    structuredAgentSessionBlocksTooLarge(blocks)
+  ) {
+    return pending
+  }
+  return {
+    ...pending,
+    heldChatMessage: text,
+    heldChatAudio: audio.length ? audio : undefined,
+    heldChatAttachments: attachments.length ? attachments : undefined,
+    heldChatSkills: skills.length ? skills : undefined,
+    queuedChatMessages: undefined
+  }
 }
 
 /** Whether the agent always takes a message mid-turn without cancelling that turn. Only Claude and
@@ -124,7 +173,6 @@ export function capturePendingCreationQueuedChatMessages(
   })
   const delivery: PendingCreationQueuedChatDelivery = {
     heldAttachments: pending?.heldChatAttachments && sendAttachments(pending.heldChatAttachments),
-    count: inputs.length,
     deliverToTab: (tabId, firstMessage) => {
       if (tabId === null) {
         // No chat opened: the pending creation keeps the messages and their files for Retry.
@@ -268,18 +316,19 @@ async function sendWhenSlotFree(
   chat: { sessionId: string; target: RuntimeClientTarget; queues: boolean; isLive: () => boolean }
 ): Promise<ReturnType<typeof sendStructuredAgentSessionMessage> | 'closed'> {
   const runtimeEnvironmentId = chat.target.kind === 'environment' ? chat.target.environmentId : null
+  const outgoing = runtimeEnvironmentId ? input : input.files.localInput(input)
   const prepareAttachments: StructuredAgentSessionAttachmentPreparation = (
     message,
     _isCurrent,
     controls
   ) =>
     input.files.prepare(
-      message,
+      { ...message, text: input.text },
       { sessionId: chat.sessionId, runtimeEnvironmentId },
       { ...controls, codexAudio: input.codexAudio }
     )
   prepareAttachments.committedAudio = input.files.committedAudio
-  prepareAttachments.pickedAudio = input.pickedAudio
+  prepareAttachments.pickedAudio = outgoing.pickedAudio
   const deadline = Date.now() + STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS
   for (;;) {
     if (!chat.isLive()) {
@@ -288,12 +337,12 @@ async function sendWhenSlotFree(
     const sent = sendStructuredAgentSessionMessage({
       sessionId: chat.sessionId,
       target: chat.target,
-      text: input.text,
+      text: outgoing.text,
       attachments: input.attachments,
       ...(input.skills?.length ? { skills: input.skills } : {}),
       ...(chat.queues ? { delivery: 'queue-if-active' as const } : {}),
       // Files dropped before the chat existed upload to its host first.
-      ...(runtimeEnvironmentId || input.codexAudio ? { prepareAttachments } : {})
+      ...(runtimeEnvironmentId || input.pickedAudio?.length ? { prepareAttachments } : {})
     })
     if (sent || Date.now() >= deadline) {
       return sent

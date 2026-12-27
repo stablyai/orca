@@ -109,9 +109,10 @@ export function stageComposerInput(
   const input = { text: nativeChatStructuredPrompt(text, attachments), attachments }
   const audio = pickedAudioFiles(document, input.text, transport.sessionId)
   return {
-    stagedInput: transport.attachmentStagingScope
-      ? undefined
-      : captureComposerFiles(scope, document, input, transport, codexAudio, audio),
+    stagedInput:
+      transport.attachmentStagingScope && !transport.sessionPending
+        ? undefined
+        : captureComposerFiles(scope, document, input, transport, codexAudio, audio),
     audioRefs: codexAudio
       ? [...audio.picked, ...audio.restored].sort((a, b) => a.start - b.start)
       : [],
@@ -194,10 +195,11 @@ export async function dispatchNativeChatStructuredComposerText(
     }
   }
   const request = { ...(skills.length > 0 ? { skills } : {}), ...sendIntent }
+  const sendText = transport.preserveImageReferences ? draftText : prompt
   const admission =
     Object.keys(request).length > 0
-      ? transport.send(prompt, attachments, request)
-      : transport.send(prompt, attachments)
+      ? transport.send(sendText, attachments, request)
+      : transport.send(sendText, attachments)
   if (admission instanceof Promise) {
     onPending?.()
   }

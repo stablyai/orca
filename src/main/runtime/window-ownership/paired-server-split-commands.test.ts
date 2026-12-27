@@ -77,7 +77,7 @@ async function twoWindowsOnOneServerWorkspace() {
   const sent: LayoutCommand[] = []
   const respond = (result: object): void =>
     upstream?.onResponse({ id: 'sub', ok: true, result, _meta: { runtimeId: 'server' } })
-  dispose = runtime.remoteServerLayouts.attachTransport({
+  dispose = runtime.parts.layout.remoteServerLayouts.attachTransport({
     getInitialStatuses: () => [status(true)],
     getStatus: () => status(true),
     onStatusChanged: (listener) => {
@@ -131,8 +131,10 @@ async function twoWindowsOnOneServerWorkspace() {
     group: groupOf(serverTabs[1]!),
     ownerOfGroup: (groupId: string) => groups.ownerOfGroup(REMOTE_WS, groupId),
     loseLayoutSupport: () => onStatus(status(false)),
-    send: (from: string | undefined, command: Parameters<typeof runtime.applyLayoutCommand>[0]) =>
-      runtime.splitWorkspaces.applyClient(command, from, undefined)
+    send: (
+      from: string | undefined,
+      command: Parameters<typeof runtime.parts.layout.applyLayoutCommand>[0]
+    ) => runtime.parts.layout.splitWorkspaces.applyClient(command, from, undefined)
   }
 }
 

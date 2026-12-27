@@ -1,4 +1,4 @@
-import { formatNativeChatFileReference } from '../../native-chat/input/composer/agent-image-paste'
+import { matchesNativeChatFileReference } from '../../native-chat/input/composer/agent-image-paste'
 import type {
   ChatAttachmentSpan,
   ChatAttachmentPart
@@ -170,7 +170,7 @@ export function structuredAgentSessionSendBody(
     if (
       start < cursor ||
       stored.slice(start, end) !== token ||
-      token !== formatNativeChatFileReference(path) ||
+      !matchesNativeChatFileReference(token, path) ||
       seen.has(path)
     ) {
       continue

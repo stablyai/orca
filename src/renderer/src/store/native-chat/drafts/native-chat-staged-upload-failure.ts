@@ -6,7 +6,10 @@ import {
   CODEX_AUDIO_FILE,
   type AgentSessionAttachmentPathUploadResult as PathResult
 } from '#shared/agent-session/agent-session-attachments'
-import { formatNativeChatFileReference } from '../../../../../shared/native-chat/input/composer/agent-image-paste'
+import {
+  formatNativeChatFileReference,
+  quoteNativeChatFileReference
+} from '../../../../../shared/native-chat/input/composer/agent-image-paste'
 import {
   nativeChatTextAttachmentParts,
   type ChatAttachmentSpan
@@ -103,7 +106,8 @@ export function rewriteUploadedStagedInput<
   }
 >(
   input: T,
-  uploaded: ReadonlyMap<string, string>,
+  // A null destination formats a local file in place, preserving its selection on hand-back.
+  uploaded: ReadonlyMap<string, string | null>,
   pickedAudio?: readonly ChatAttachmentSpan[],
   codexAudio = false
 ): PreparedStagedInput<T> {
@@ -113,12 +117,13 @@ export function rewriteUploadedStagedInput<
   const picked = new Map(pickedAudio?.map((span) => [span.start, span.path]))
   let offset = 0
   let text = ''
-  for (const part of nativeChatTextAttachmentParts(
+  const parts = nativeChatTextAttachmentParts(
     input.text,
     true,
     (path) =>
       uploaded.has(path) || Boolean((restored.size || picked.size) && CODEX_AUDIO_FILE.test(path))
-  )) {
+  )
+  for (const [index, part] of parts.entries()) {
     const { path } = part
     const start = text.length
     const retained = path && restored.get(offset) === path
@@ -127,7 +132,10 @@ export function rewriteUploadedStagedInput<
       path && (!pickedAudio || !CODEX_AUDIO_FILE.test(path) || selected)
         ? uploaded.get(path)
         : undefined
-    const token = remote ? formatNativeChatFileReference(remote) : part.text
+    const format = /^\S/.test(parts[index + 1]?.text ?? '')
+      ? quoteNativeChatFileReference
+      : formatNativeChatFileReference
+    const token = path && remote !== undefined ? format(remote ?? path) : part.text
     text += token
     offset += part.text.length
     if (path && (retained || (codexAudio && remote && CODEX_AUDIO_FILE.test(remote)))) {

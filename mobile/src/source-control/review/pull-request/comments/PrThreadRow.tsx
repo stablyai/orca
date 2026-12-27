@@ -55,6 +55,8 @@ export type PrThreadActions = {
   isDeleteBusy: (commentId: number) => boolean
   // Where a reply to a comment waits until it is posted.
   draftKey: (replyTo: number) => string | null
+  // The person's own new comments and replies, oldest first.
+  postedIds: readonly number[]
   // Repo slug for the slug-addressed edit/delete RPCs; gates the affordances when absent.
   prRepo: PRCommentRepoSlug | null
 }

@@ -23,7 +23,12 @@ export type AttachmentInsertion = {
   focusIfUnchanged: () => void
   besideText: (insert: () => void) => void
   reserve: () => AttachmentInsertion
-  insert: (paths: string[], placements?: AttachmentInsertion[]) => boolean
+  /** `staged`: one flag per path. A drop can mix files to upload with files already on the host. */
+  insert: (
+    paths: string[],
+    placements?: AttachmentInsertion[],
+    staged?: readonly boolean[]
+  ) => boolean
   image: (id: string) => boolean
 }
 
@@ -61,7 +66,7 @@ export type NativeChatComposerInput = Pick<
   /** Deletes every chip of one image, as when its thumbnail goes. */
   removeImageReferences?: (attachmentId: string) => void
   /** Inserts each file at the caret as a pill; its text stays the `@path` reference. */
-  insertFileReferences?: (paths: string[]) => void
+  insertFileReferences?: (paths: string[], staged?: readonly boolean[]) => void
   /** One user paste transaction; ordinary history retains the replaced rich selection. */
   stagePastedText?: (token: string) => void
   /** One undo step; false, changing nothing, when a range would cut into a pill. */

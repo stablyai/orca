@@ -28,7 +28,7 @@ import {
   nativeChatAttachmentSpans,
   type ChatAttachmentSpan
 } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
-import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
+import { matchesNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
 
 function audioDocument(
   paragraphs: JSONContent[],
@@ -53,7 +53,7 @@ function audioDocument(
         node.type === FILE_REFERENCE_NODE &&
         typeof path === 'string' &&
         CODEX_AUDIO_FILE.test(path) &&
-        token === formatNativeChatFileReference(path)
+        matchesNativeChatFileReference(token, path)
       ) {
         if (pickedFile === true) {
           pills.set(source.length, 'picked')

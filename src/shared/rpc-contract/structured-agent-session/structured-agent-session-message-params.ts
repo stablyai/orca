@@ -1,5 +1,5 @@
 import { CODEX_AUDIO_FILE } from '../../agent-session/agent-session-attachments'
-import { formatNativeChatFileReference } from '../../native-chat/input/composer/agent-image-paste'
+import { matchesNativeChatFileReference } from '../../native-chat/input/composer/agent-image-paste'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isAgentSessionOptions } from '../../agent-session/lifecycle/agent-session-record'
@@ -48,7 +48,7 @@ export const SendBlock = lazyZodSchema(() =>
       })
       .strict()
       .refine(
-        (block) => !block.audioPath || block.text === formatNativeChatFileReference(block.audioPath)
+        (block) => !block.audioPath || matchesNativeChatFileReference(block.text, block.audioPath)
       ),
     SendImageRefBlock
   ])
