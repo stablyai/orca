@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
+import '@/components/terminal-pane/terminal-styles'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
