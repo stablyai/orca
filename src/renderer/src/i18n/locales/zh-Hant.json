@@ -1088,7 +1088,11 @@
       "openHere": "在這裡開啟",
       "openHereFailed": "部分檔案無法在此開啟。文字仍會保留。",
       "keptTitle": "{{workspace}} 目前未列出",
-      "keptUntilListed": "{{files}} 中未儲存的文字已保留，重新列出後會恢復。"
+      "keptUntilListed": "{{files}} 中未儲存的文字已保留，重新列出後會恢復。",
+      "onlyInWindow": "關閉此視窗前，請複製 {{files}} 中未儲存的文字",
+      "copyText": "複製文字",
+      "copied": "已複製",
+      "copyFailed": "無法複製文字"
     },
     "richMarkdown": {
       "tooLarge": "檔案大小超過 {{limit}} 的 Markdown 視覺化編輯上限，將改以原始碼模式顯示。",

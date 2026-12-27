@@ -22,6 +22,7 @@ import {
 import { reopenClosedUnsavedFiles } from './closed-unsaved-files-toast'
 import { recoveredDraftPlace, siblingOfGoneWorkspace } from './gone-workspace-drafts'
 import { showTextsLeftInKeptWorktrees } from './kept-worktree-text-notice'
+import { warnOfTextsOnlyInWindow } from './kept-worktree-text-warning'
 import { showTextsOpenedOutOfView } from './text-opened-out-of-view-notice'
 
 const STORAGE_KEY = 'orca:kept-worktree-text-copies'
@@ -63,6 +64,7 @@ async function copyTexts(
   noteListedAgain(copied, listedAgain)
   if (!useAppStore.getState().workspaceSessionReady || keptIds.length === 0) {
     if (keptIds.length === 0) {
+      warnOfTextsOnlyInWindow(() => false)
       await showTextsLeftInKeptWorktrees([])
     }
     return
@@ -122,13 +124,19 @@ async function copyTexts(
     openedIn
   )
   // A start can save nothing until its session is read completely.
-  if (!shouldPersistWorkspaceSession(useAppStore.getState())) {
-    return
+  if (shouldPersistWorkspaceSession(useAppStore.getState())) {
+    if (unremembered.size > 0) {
+      await rememberCopies(copied, unremembered)
+    }
+    await showTextsLeftInKeptWorktrees(uncopied.filter((draft) => !openedIn.has(draft)))
   }
-  if (unremembered.size > 0) {
-    await rememberCopies(copied, unremembered)
-  }
-  await showTextsLeftInKeptWorktrees(uncopied.filter((draft) => !openedIn.has(draft)))
+  // Last, so that no other notice covers it.
+  warnOfTextsOnlyInWindow(
+    (file, text) =>
+      !file.runtimeEnvironmentId &&
+      text !== undefined &&
+      copied.get(fileKey(file))?.text === fingerprintString(text)
+  )
 }
 
 /** Already open from a start that ended before it was remembered: another copy at every such start would pile up. */
@@ -189,7 +197,8 @@ async function isGone(filePath: string): Promise<boolean> {
 /** The copied text's fingerprint and the file its copy opened as. */
 type Copy = { text: string; path?: string }
 const worktreeIdOfKey = (key: string): string => key.slice(0, key.indexOf('\0'))
-const fileKey = (draft: PersistedOpenFile): string => `${draft.worktreeId}\0${draft.filePath}`
+const fileKey = (file: Pick<PersistedOpenFile, 'worktreeId' | 'filePath'>): string =>
+  `${file.worktreeId}\0${file.filePath}`
 const textKey = (draft: PersistedOpenFile): string =>
   fingerprintString(draft.dirtyDraftContent ?? '')
 

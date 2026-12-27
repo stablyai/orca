@@ -27684,7 +27684,11 @@
       "openHere": "Abrir aquí",
       "openHereFailed": "No se pudieron abrir algunos archivos aquí. El texto se conserva.",
       "keptTitle": "{{workspace}} no aparece en la lista en este momento",
-      "keptUntilListed": "Tu texto sin guardar en {{files}} se conserva y volverá cuando aparezca de nuevo en la lista."
+      "keptUntilListed": "Tu texto sin guardar en {{files}} se conserva y volverá cuando aparezca de nuevo en la lista.",
+      "onlyInWindow": "Copia tu texto sin guardar en {{files}} antes de cerrar esta ventana",
+      "copyText": "Copiar texto",
+      "copied": "Copiado",
+      "copyFailed": "No se pudo copiar el texto"
     },
     "markdownPreview": {
       "tooLarge": "El archivo supera el límite de vista previa de {{limit}}. Abre el archivo para ver su código fuente.",

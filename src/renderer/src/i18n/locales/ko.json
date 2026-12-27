@@ -27291,7 +27291,11 @@
       "openHere": "여기서 열기",
       "openHereFailed": "일부 파일을 여기에서 열지 못했습니다. 텍스트는 그대로 보관됩니다.",
       "keptTitle": "{{workspace}}이(가) 현재 목록에 없습니다",
-      "keptUntilListed": "{{files}}의 저장하지 않은 텍스트는 보관되며, 목록에 다시 나타나면 돌아옵니다."
+      "keptUntilListed": "{{files}}의 저장하지 않은 텍스트는 보관되며, 목록에 다시 나타나면 돌아옵니다.",
+      "onlyInWindow": "이 창을 닫기 전에 {{files}}의 저장하지 않은 텍스트를 복사하세요",
+      "copyText": "텍스트 복사",
+      "copied": "복사됨",
+      "copyFailed": "텍스트를 복사할 수 없습니다"
     },
     "richMarkdown": {
       "tooLarge": "파일이 {{limit}} 리치 편집 한도보다 큽니다. 대신 소스 모드를 표시합니다.",

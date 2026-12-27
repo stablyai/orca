@@ -27341,7 +27341,11 @@
       "openHere": "在此处打开",
       "openHereFailed": "部分文件无法在此处打开。文本仍会保留。",
       "keptTitle": "{{workspace}} 目前未列出",
-      "keptUntilListed": "{{files}} 中未保存的文本已保留，重新列出后会恢复。"
+      "keptUntilListed": "{{files}} 中未保存的文本已保留，重新列出后会恢复。",
+      "onlyInWindow": "关闭此窗口前，请复制 {{files}} 中未保存的文本",
+      "copyText": "复制文本",
+      "copied": "已复制",
+      "copyFailed": "无法复制文本"
     },
     "richMarkdown": {
       "tooLarge": "文件大小超过富文本编辑的 {{limit}} 上限，已改用源码模式显示",

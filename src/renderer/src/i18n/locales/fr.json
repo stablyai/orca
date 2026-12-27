@@ -27980,7 +27980,11 @@
       "openHere": "Ouvrir ici",
       "openHereFailed": "Certains fichiers n’ont pas pu être ouverts ici. Le texte est conservé.",
       "keptTitle": "{{workspace}} n’est pas listé pour le moment",
-      "keptUntilListed": "Votre texte non enregistré dans {{files}} est conservé et reviendra lorsqu’il sera de nouveau listé."
+      "keptUntilListed": "Votre texte non enregistré dans {{files}} est conservé et reviendra lorsqu’il sera de nouveau listé.",
+      "onlyInWindow": "Copiez votre texte non enregistré dans {{files}} avant de fermer cette fenêtre",
+      "copyText": "Copier le texte",
+      "copied": "Copié",
+      "copyFailed": "Impossible de copier le texte"
     },
     "richMarkdown": {
       "tooLarge": "Le fichier est plus volumineux que la limite de modification enrichie {{limit}}. Afficher le mode source à la place.",

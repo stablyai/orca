@@ -1102,7 +1102,11 @@
       "openHere": "Open here",
       "openHereFailed": "Some files couldn't be opened here. The text is still kept.",
       "keptTitle": "{{workspace}} isn't listed right now",
-      "keptUntilListed": "Your unsaved text in {{files}} is kept and comes back when it is listed again."
+      "keptUntilListed": "Your unsaved text in {{files}} is kept and comes back when it is listed again.",
+      "onlyInWindow": "Copy your unsaved text in {{files}} before you close this window",
+      "copyText": "Copy text",
+      "copied": "Copied",
+      "copyFailed": "Couldn't copy the text"
     },
     "richMarkdown": {
       "tooLarge": "File is larger than the {{limit}} rich editing limit. Showing source mode instead.",

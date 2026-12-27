@@ -1088,7 +1088,11 @@
       "openHere": "Hier öffnen",
       "openHereFailed": "Einige Dateien konnten hier nicht geöffnet werden. Der Text bleibt erhalten.",
       "keptTitle": "{{workspace}} wird gerade nicht aufgelistet",
-      "keptUntilListed": "Dein nicht gespeicherter Text in {{files}} bleibt erhalten und ist wieder da, sobald der Arbeitsbereich wieder aufgelistet wird."
+      "keptUntilListed": "Dein nicht gespeicherter Text in {{files}} bleibt erhalten und ist wieder da, sobald der Arbeitsbereich wieder aufgelistet wird.",
+      "onlyInWindow": "Kopiere deinen nicht gespeicherten Text in {{files}}, bevor du dieses Fenster schließt",
+      "copyText": "Text kopieren",
+      "copied": "Kopiert",
+      "copyFailed": "Der Text konnte nicht kopiert werden"
     },
     "richMarkdown": {
       "tooLarge": "Die Datei überschreitet die Grenze von {{limit}} für die visuelle Bearbeitung. Stattdessen wird der Quelltextmodus angezeigt.",
