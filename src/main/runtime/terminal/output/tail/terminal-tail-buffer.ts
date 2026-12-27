@@ -68,7 +68,11 @@ export function appendNormalizedToTailBuffer(
     boundedPreviousPartialLine.length > 0
       ? `${boundedPreviousPartialLine}${normalizedChunk}`
       : normalizedChunk
-  if (!previousRedrawCursor || previousRedrawCursor.column === boundedPreviousPartialLine.length) {
+  if (
+    !previousRedrawCursor ||
+    (previousRedrawCursor.rowFromEnd === 0 &&
+      previousRedrawCursor.column === boundedPreviousPartialLine.length)
+  ) {
     const brokenChunk = breakZshUnfinishedLines(combinedChunk)
     if (brokenChunk !== combinedChunk) {
       return appendNormalizedToTailBuffer(
