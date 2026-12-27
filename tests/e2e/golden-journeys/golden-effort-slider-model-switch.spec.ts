@@ -127,6 +127,7 @@ test('Effort slider and Fast stay put when switching between models', async ({
       nativeChatProviders: { claude: true },
       defaultTuiAgent: 'claude',
       claudeCodeThemeSyncOffer: 'settled',
+      checkAgentCliUpdates: false,
       agentCmdOverrides: { claude: wrapperPath }
     })
     state.setSidebarOpen(false)
