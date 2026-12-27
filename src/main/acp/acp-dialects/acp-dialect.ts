@@ -384,6 +384,8 @@ export type AcpDialect = AcpDialectBase & {
   invalidOptionValue?(key: string, value: string): string | undefined
   /** Model rejection that may come from a degraded startup model list and warrants one fresh process. */
   staleModelOptionError?(error: AcpAgentError, value: string): boolean
+  /** The agent explicitly rejected a model write as unknown. A short startup list is not enough. */
+  unknownModelOption?(error: AcpAgentError): boolean
   /** The agent refused to reopen this session from `cwd` because it keeps it in another folder. */
   sessionInOtherFolder?(error: AcpAgentError, sessionId: string, cwd: string): boolean
   /** Reopen refusal (such as an already-active session) that must fail instead of starting a replacement chat. */
