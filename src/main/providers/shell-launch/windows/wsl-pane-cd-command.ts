@@ -10,7 +10,8 @@ const HOME_FALLBACK = 'cd "$HOME" 2>/dev/null || cd /'
  * Shell function: whether the folder just entered is on Windows drive `letter`. A distro can have a
  * folder of its own there or mount one over it. The kernel names the folder's mount through an open
  * file; where it doesn't (WSL 1), the folder counts as the drive's. Behind a symlink any drive will do.
- * A share mounted at the drive's own folder (`$1`) counts too: WSL never mounts network drives itself.
+ * A share mounted at the drive's own folder (`$1`), or behind a link there, counts too: WSL never
+ * mounts network drives itself.
  */
 function onDriveFunction(letter: string): string {
   return `orca_on_drive() {
@@ -20,7 +21,11 @@ function onDriveFunction(letter: string): string {
   while read -r orca_id orca_parent orca_device orca_root orca_point orca_rest; do
     [ "$orca_id" = "$orca_mount" ] || continue
     orca_rest=\${orca_rest#* - }
-    case "$orca_rest" in "cifs "*|"smb3 "*) [ "$orca_point" = "$1" ]; return ;; esac
+    case "$orca_rest" in "cifs "*|"smb3 "*)
+      orca_real=$(cd "$1" && pwd -P)
+      [ "$orca_real" = "$1" ] || case "$orca_real/" in "$orca_point"/*) return 0 ;; esac
+      [ "$orca_point" = "$1" ]; return ;;
+    esac
     case "$orca_rest" in "drvfs "*|"virtiofs "*|"9p "*aname=drvfs*) ;; *) return 1 ;; esac
     [ "$(pwd -P)" = "$PWD" ] || return 0
     [ "$orca_root" = / ] || return 1
