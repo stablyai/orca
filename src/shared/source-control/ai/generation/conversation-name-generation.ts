@@ -124,7 +124,7 @@ function unwrapTitle(name: string): string {
     const nested =
       /[=\p{Ps}]/u.test(before) &&
       (/^[\p{L}\p{N}]/u.test(inner.slice(first + open.length)) ||
-        (/[^\s,，]/u.test(inner.charAt(first + open.length)) &&
+        (/[^\s,\uFF0C]/u.test(inner.charAt(first + open.length)) &&
           (/[\p{L}\p{N}]/u.test(inner.charAt(last - 1)) ||
             inner.startsWith(open, first + open.length))))
     if (first === last || nested || /\s/u.test(before + after)) {
@@ -132,10 +132,10 @@ function unwrapTitle(name: string): string {
     }
     // Leave empty terms in comparisons such as "" vs "null".
     if (first === 0) {
-      return /[\s,，]/u.test(inner[open.length]) ? name : inner
+      return /[\s,\uFF0C]/u.test(inner[open.length]) ? name : inner
     }
     if (last + open.length === inner.length) {
-      return /[\s,，]/u.test(inner[last - 1]) ? name : inner
+      return /[\s,\uFF0C]/u.test(inner[last - 1]) ? name : inner
     }
     if (embeddedMarks(inner, open, first, last)) {
       return inner
