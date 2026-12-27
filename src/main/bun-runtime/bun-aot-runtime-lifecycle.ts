@@ -49,7 +49,7 @@ export function setBunAotRuntimePrestageHandler(handler: PrestageHandler | null)
   activePrestageHandler = handler
 }
 
-/** Optional updates fetch runtimes after the app download finishes. Required updates start both together. */
+/** Wait for package acceptance because even a required update can become cancellable mid-transfer. */
 export async function prestageBunAotRuntimeForUpdate(nextVersion: string): Promise<void> {
   await Promise.all([activePrestageHandler?.(nextVersion), prestageDaemonJitRuntime(nextVersion)])
 }

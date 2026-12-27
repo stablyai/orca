@@ -1,6 +1,5 @@
 import { app } from 'electron'
 import type { CancellationToken } from 'electron-updater'
-import { prestageBunAotRuntimeForUpdate } from '../../bun-runtime/bun-aot-runtime-lifecycle'
 import { errorMessage } from '../../../shared/errors/error-message'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
@@ -238,10 +237,6 @@ export class UpdateDownloads {
         if (teamRules.hold(version) || token.cancelled) {
           return
         }
-        // Optional updates fetch runtimes only after the package is accepted.
-        if (teamRules.requires(version)) {
-          void prestageBunAotRuntimeForUpdate(version)
-        }
         prepareElectronUpdaterProxySession()
         await feed.autoUpdater().downloadUpdate(token)
       } catch (err) {
@@ -266,12 +261,16 @@ export class UpdateDownloads {
             status.current.state === 'downloading' &&
             macStaging.version === null
           ) {
-            status.send({
-              state: 'available',
-              version,
-              changelog,
-              releaseUrl: available.releaseUrl ?? undefined
-            })
+            // Recheck team policy without restarting an optional automatic download.
+            this.publishOffer(
+              {
+                state: 'available',
+                version,
+                changelog,
+                releaseUrl: available.releaseUrl ?? undefined
+              },
+              { eligible: false, backgroundCheck: false }
+            )
           }
         }
       }
