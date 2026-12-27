@@ -3,7 +3,7 @@ import type React from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { AppFontFamilyControl } from './fonts/AppFontFamilyControl'
-import { SettingsRow } from '../form-controls/SettingsFormControls'
+import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { getThemeEntries, getTypographyEntries } from './appearance-search'
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { useTranslate } from '@/i18n/use-translate'
@@ -13,6 +13,7 @@ import { AppearanceLanguageSetting } from './AppearanceLanguageSetting'
 import { AppearanceThemeSlotSettings } from './AppearanceThemeSlotSettings'
 import { AppearanceZoomSetting } from './AppearanceZoomSetting'
 import { PluginIconThemeSetting } from './PluginIconThemeSetting'
+import { getNotchHudEntries } from './appearance-notch-hud-search'
 
 type AppearanceInterfaceSectionProps = {
   settings: GlobalSettings
@@ -39,6 +40,7 @@ export function AppearanceInterfaceSection({
   const themeEntry = getThemeEntries()[0]
   const themeLabel = t('auto.components.settings.AppearancePane.932ff1fbff', 'Theme')
   const typographyEntry = getTypographyEntries()[0]
+  const notchHudEntry = getNotchHudEntries({ showNotchHud: true })[0]
 
   return (
     <>
@@ -100,6 +102,28 @@ export function AppearanceInterfaceSection({
           }
         />
       </SearchableSetting>
+
+      {isDesktopMac ? (
+        <SearchableSetting
+          title={t('settings.appearance.notchHud.show', 'Show notch activity')}
+          description={t(
+            'settings.appearance.notchHud.description',
+            'Show active agent icons and ambient status glow at the Mac notch. Click to inspect live progress and usage.'
+          )}
+          keywords={notchHudEntry?.keywords}
+          forceVisible={forceVisiblePrimary}
+        >
+          <SettingsSwitchRow
+            label={t('settings.appearance.notchHud.show', 'Show notch activity')}
+            description={t(
+              'settings.appearance.notchHud.description',
+              'Show active agent icons and ambient status glow at the Mac notch. Click to inspect live progress and usage.'
+            )}
+            checked={settings.showNotchHud !== false}
+            onChange={() => updateSettings({ showNotchHud: settings.showNotchHud === false })}
+          />
+        </SearchableSetting>
+      ) : null}
 
       <AppearanceInterfaceAdvancedSettings
         settings={settings}

@@ -30,6 +30,7 @@ import {
   getZoomEntries
 } from './appearance-search'
 import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
+import { getNotchHudEntries } from './appearance-notch-hud-search'
 import {
   getSidebarEntries,
   getLeftSidebarAppearanceEntry,
@@ -142,7 +143,8 @@ export function AppearancePane({
     ...getTitlebarEntries(),
     ...getReduceVisualEffectsEntries(),
     ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
-    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
+    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac }),
+    ...getNotchHudEntries({ showNotchHud: isDesktopMac })
   ]
   const terminalSearchEntries = [
     { title: terminalTitle },

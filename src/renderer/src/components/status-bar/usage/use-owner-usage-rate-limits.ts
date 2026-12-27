@@ -126,7 +126,8 @@ export type OwnerUsageRateLimits = {
 /** Read provider usage from the focused workspace’s account owner (or a picked machine's), including that host’s own remote snapshot. */
 export function useOwnerUsageRateLimits(
   local: RateLimitState,
-  overrideHostId: ExecutionHostId | null = null
+  overrideHostId: ExecutionHostId | null = null,
+  refreshOnOwnerReturn = true
 ): OwnerUsageRateLimits {
   // Why: route by the focused workspace's owner, never by the Active Server setting.
   const owner = useActiveAccountOwner(LOCAL_TARGET, overrideHostId)
@@ -139,12 +140,12 @@ export function useOwnerUsageRateLimits(
   useEffect(() => {
     const returnedToLocal = isOwnerReturnToLocal(previousOwner.current, owner)
     previousOwner.current = owner
-    if (returnedToLocal) {
+    if (returnedToLocal && refreshOnOwnerReturn) {
       void window.api.rateLimits
         .refreshOnOwnerReturn()
         .catch((error) => console.warn('[usage] owner-return refresh failed', error))
     }
-  }, [owner])
+  }, [owner, refreshOnOwnerReturn])
 
   return useAccountOwnerUsage(owner, local, visibleHostLabel)
 }

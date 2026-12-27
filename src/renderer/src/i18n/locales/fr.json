@@ -1039,6 +1039,16 @@
         "selectedSource": "Thèmes Warp sélectionnés",
         "singleTheme": "Thème Warp",
         "themesLabel": "Thèmes Warp"
+      },
+      "notchHud": {
+        "show": "Afficher l’activité sur l’encoche",
+        "description": "Affiche les icônes des agents actifs et un halo d’état autour de l’encoche du Mac. Cliquez pour voir la progression et l’utilisation.",
+        "notch": "encoche",
+        "activity": "activité",
+        "hud": "HUD",
+        "usage": "utilisation",
+        "agents": "agents",
+        "dynamicIsland": "dynamic island"
       }
     },
     "browser": {
@@ -37338,5 +37348,29 @@
   "resetUndo": {
     "message": "{{setting}} : valeur par défaut rétablie",
     "undo": "Annuler"
+  },
+  "notchHud": {
+    "panel": {
+      "runningNow": "En cours",
+      "activeSessions_one": "{{count}} session active",
+      "activeSessions_other": "{{count}} sessions actives",
+      "activeSessions_many": "{{count}} sessions actives",
+      "workspaces_one": "{{count}} espace de travail",
+      "workspaces_other": "{{count}} espaces de travail",
+      "workspaces_many": "{{count}} espaces de travail",
+      "bots_one": "{{count}} bot",
+      "bots_other": "{{count}} bots",
+      "bots_many": "{{count}} bots",
+      "noActiveSessions": "Aucune session d’agent active pour le moment",
+      "showAllSessions": "Afficher les {{count}} sessions",
+      "showAllAgents": "Afficher les {{count}} agents",
+      "showLess": "Réduire",
+      "openOrca": "Ouvrir Orca",
+      "notchSettings": "Réglages de l’encoche",
+      "botBadge": "Bot",
+      "done": "Terminé",
+      "allActivity": "Toute l’activité",
+      "taskComplete": "Tâche terminée."
+    }
   }
 }
