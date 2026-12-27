@@ -3272,7 +3272,7 @@
         "wslDefault": "WSL のデフォルト"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "一時的なVMワークスペースの起動に失敗しました"
+        "wakeEphemeralVmFailed": "VM を復帰できませんでした"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "レシピによって作成されたプロジェクトルートをランタイムに登録できませんでした。",
@@ -24380,7 +24380,9 @@
         "replyingToYouName": "<name>自分のメッセージ</name>に返信中"
       },
       "notes": {
-        "add": "追加",
+        "saveNote": "メモを保存",
+        "keep": "残す",
+        "discardAll": "メモを破棄しますか？",
         "addNote": "メモを追加",
         "annotate": "注釈",
         "annotateUnavailable": "この画像にはメモを描けません。",
@@ -24389,7 +24391,6 @@
         "captureFailed": "このフレームをキャプチャできませんでした。もう一度ピン留めしてやり直してください。",
         "clear": "クリア",
         "close": "閉じる",
-        "closeEditor": "エディターを閉じる",
         "copied": "PNG としてコピーしました",
         "copy": "画像をコピー",
         "discard": "破棄",
