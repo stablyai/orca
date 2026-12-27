@@ -4,6 +4,7 @@ import {
 } from '#shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionDispatchInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
+import type { AcpStructuredChild } from '../session/children/acp-structured-child'
 import {
   acpEffortOption,
   acpSelectByCategory,
@@ -16,8 +17,10 @@ export function hermesWorkerSelection(
   {
     spec,
     options,
+    continuesChat,
     hasActiveWorkerDispatch
-  }: Pick<AcpStructuredSession, 'spec' | 'options' | 'hasActiveWorkerDispatch'>,
+  }: Pick<AcpStructuredSession, 'spec' | 'options' | 'hasActiveWorkerDispatch'> &
+    Pick<AcpStructuredChild, 'continuesChat'>,
   { body, executionOptions }: Pick<StructuredAgentSessionDispatchInput, 'body' | 'executionOptions'>
 ) {
   if (spec.agent !== 'hermes' || !executionOptions?.model) {
@@ -30,13 +33,15 @@ export function hermesWorkerSelection(
   const provider = current.slice(0, providerEnd + 1)
   const listed = select && acpSelectChoices(select)
   const exact = listed?.some(({ value }) => value === requested)
-  // A follow-up can capture the bare seed before the admitted task's picker ID is saved.
+  const bare = !exact || !requested.includes(':')
+  // Only a new chat's task may resolve a bare seed; anything later can capture it before the
+  // admitted task's picker ID is saved.
   if (
-    body.from?.orchestration?.message !== 'task' &&
+    (body.from?.orchestration?.message !== 'task' || (continuesChat && bare)) &&
     (!provider || current !== provider + requested || options.appliedInput.get('model') !== current)
   ) {
     // A replacement child cannot resolve an unsaved bare seed against its own provider.
-    if ((!exact || !requested.includes(':')) && hasActiveWorkerDispatch?.()) {
+    if (bare && hasActiveWorkerDispatch?.()) {
       throw modelConfirmationRejected(
         'Hermes could not confirm the worker model. Choose a listed model and try again'
       )
