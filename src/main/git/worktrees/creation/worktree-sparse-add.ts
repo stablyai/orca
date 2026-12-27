@@ -1,7 +1,10 @@
-import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { retryOnGitLockContention } from '../../../../shared/git/commands/git-lock-contention'
+import { gitConfigWrite } from './worktree-config-write'
 import { addWorktreeDeferringLocalBaseUpdate } from './worktree-add'
+import { trackReusedBranchRemoteBase } from './worktree-add-base-config'
+import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import type {
   AddWorktreeOptions,
   AddWorktreeResult,
@@ -10,6 +13,7 @@ import type {
 } from '../worktree-operation-options'
 import { gitExecOptions } from '../worktree-operation-options'
 import { removeWorktree } from '../removal/worktree-removal'
+import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-sparse-checkout-cache'
 
 export async function addSparseWorktree(
   repoPath: string,
@@ -34,20 +38,27 @@ export async function addSparseWorktree(
     )
     addResult = added.result
     created = true
-    // --no-checkout wrote no files; these materialization steps need Windows long-path support.
-    const longPathArgs = windowsLongPathGitArgs(worktreePath)
     const [checkoutWorkersArgs] = await Promise.all([
       checkoutWorkersGitArgs(worktreePath, options),
+      // Why: init is a multi-step config migration that skips itself once begun, so it is never retried.
       gitExecFileAsync(['sparse-checkout', 'init', '--cone'], gitExecOptions(worktreePath, options))
     ])
-    await gitExecFileAsync([...longPathArgs, 'sparse-checkout', 'set', '--', ...directories], {
+    await retryOnGitLockContention(() =>
+      gitExecFileAsync(['sparse-checkout', 'set', '--', ...directories], {
+        ...gitExecOptions(worktreePath, options),
+        admissionClass: 'checkout'
+      })
+    )
+    invalidateSparseCheckoutState(repoPath, worktreePath)
+    await gitExecFileAsync([...checkoutWorkersArgs, 'checkout', branch], {
       ...gitExecOptions(worktreePath, options),
       admissionClass: 'checkout'
     })
-    await gitExecFileAsync([...checkoutWorkersArgs, ...longPathArgs, 'checkout', branch], {
-      ...gitExecOptions(worktreePath, options),
-      admissionClass: 'checkout'
-    })
+    if (options.checkoutExistingBranch) {
+      await runWithGitReadCacheInvalidation(() =>
+        trackReusedBranchRemoteBase(worktreePath, branch, options)
+      )
+    }
     added.updateCheckedOutLocalBase?.()
     return addResult
   } catch (error) {
@@ -86,8 +97,10 @@ async function unsetWorktreeCreationBase(
   options: GitWorktreeExecOptions = {}
 ): Promise<void> {
   try {
-    await gitExecFileAsync(['config', '--local', '--unset-all', `branch.${branch}.base`], {
-      ...gitExecOptions(worktreePath, options)
-    })
+    await gitConfigWrite(
+      ['config', '--local', '--unset-all', `branch.${branch}.base`],
+      worktreePath,
+      options
+    )
   } catch {}
 }

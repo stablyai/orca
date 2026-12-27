@@ -1,77 +1,78 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../journal/agent-session-journal-types'
-import type { AgentSessionHistoryPage } from '../../agent-session-wire'
 import {
   EMPTY_STRUCTURED_AGENT_SESSION,
-  reduceStructuredAgentSession
+  reduceStructuredAgentSession,
+  type StructuredAgentSessionState
 } from './structured-agent-session-reducer'
 
-function item(id: string, sequence: number): AgentJournalRenderItem {
-  return {
-    itemId: id,
-    revision: 1,
+it('keeps settled sends when a page confirms a different send mid-batch', () => {
+  const cursor = (sequence: number) => ({ epoch: 'e', sequence })
+  const prompt = (itemId: string, sequence: number): AgentJournalRenderItem => ({
+    itemId,
     sequence,
+    revision: 0,
     observedAt: sequence,
-    body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: id }] }
-  }
-}
-
-function hydrationPage(
-  items: AgentJournalRenderItem[],
-  submissions: AgentJournalSubmission[] = []
-): AgentSessionHistoryPage {
-  const oldest = items[0]?.sequence ?? 0
-  const newest = items.at(-1)?.sequence ?? 0
-  return {
-    sessionId: 'session-a',
-    epoch: 'epoch-a',
-    direction: 'tail',
-    items,
-    removedItemIds: [],
-    submissions,
-    window: {
-      oldest: items[0] ? { epoch: 'epoch-a', sequence: oldest } : null,
-      newest: items.at(-1) ? { epoch: 'epoch-a', sequence: newest } : null,
-      nextCursor: { epoch: 'epoch-a', sequence: oldest }
-    },
-    liveCursor: { epoch: 'epoch-a', sequence: newest },
-    hasOlder: false,
-    hasNewer: false
-  }
-}
-
-describe('structured agent session reducer', () => {
-  it("orders one journal write's items by their place in it, whatever order they arrive in", () => {
-    const at = (id: string, sequence: number, sequenceIndex: number): AgentJournalRenderItem => ({
-      ...item(id, sequence),
-      ...(sequenceIndex > 0 ? { sequenceIndex } : {})
-    })
-    const paged = reduceStructuredAgentSession(EMPTY_STRUCTURED_AGENT_SESSION, {
-      type: 'history-page',
-      page: hydrationPage([
-        item('before', 4),
-        at('third', 5, 2),
-        at('first', 5, 0),
-        at('second', 5, 1)
-      ])
-    })
-    expect(paged.items.map(({ itemId }) => itemId)).toEqual(['before', 'first', 'second', 'third'])
-    const live = reduceStructuredAgentSession(paged, {
-      type: 'event',
-      event: {
-        type: 'batch',
-        sessionId: 'session-a',
-        batch: {
-          cursor: { epoch: 'epoch-a', sequence: 6 },
-          items: [at('next-b', 6, 1), at('next-a', 6, 0)],
-          removedItemIds: [],
-          submissions: []
-        }
-      }
-    })
-    expect(live.items.map(({ itemId }) => itemId).slice(-2)).toEqual(['next-a', 'next-b'])
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: itemId }] }
   })
+  const pending = (clientMessageId: string, submittedAt: number): AgentJournalSubmission => ({
+    clientMessageId,
+    submittedAt,
+    fence: 1,
+    payloadFingerprint: clientMessageId,
+    dispatchState: 'pending',
+    providerItemId: null,
+    reason: null,
+    resolvedAt: null
+  })
+  const first = pending('a', 1)
+  const second = pending('b', 2)
+  const third = pending('c', 3)
+  // A split batch can carry dispatches ahead of its cursor until the final frame arrives.
+  const live: StructuredAgentSessionState = {
+    ...EMPTY_STRUCTURED_AGENT_SESSION,
+    epoch: 'e',
+    cursor: cursor(4),
+    hasOlder: true,
+    items: [prompt('anchor', 4), prompt('orca:b', 7)],
+    submissions: [
+      { ...first, dispatchState: 'accepted', providerItemId: 'provider-a', resolvedAt: 6 },
+      { ...second, dispatchState: 'rejected', reason: 'declined', resolvedAt: 7 },
+      third
+    ]
+  }
+  const next = reduceStructuredAgentSession(live, {
+    type: 'older-page',
+    requestedCursor: cursor(4),
+    page: {
+      sessionId: 's',
+      epoch: 'e',
+      direction: 'before',
+      liveCursor: cursor(5),
+      items: [prompt('orca:a', 1), prompt('orca:b', 2), prompt('orca:c', 3)],
+      removedItemIds: [],
+      submissions: [
+        first,
+        second,
+        { ...third, dispatchState: 'accepted', providerItemId: 'provider-c', resolvedAt: 5 }
+      ],
+      window: { oldest: cursor(1), newest: cursor(3), nextCursor: cursor(1) },
+      hasOlder: false,
+      hasNewer: true
+    }
+  })
+  expect(next.submissions).toMatchObject([
+    { clientMessageId: 'a', dispatchState: 'accepted', providerItemId: 'provider-a' },
+    { clientMessageId: 'b', dispatchState: 'rejected' },
+    { clientMessageId: 'c', dispatchState: 'accepted', providerItemId: 'provider-c' }
+  ])
+  expect(next.items.map((item) => [item.itemId, item.sequence])).toEqual([
+    ['orca:a', 1],
+    ['orca:c', 3],
+    ['anchor', 4],
+    ['orca:b', 7]
+  ])
 })

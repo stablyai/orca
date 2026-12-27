@@ -1,3 +1,4 @@
+import { releaseMemoryAfterHeavyOutput } from '../emulation/quiet-output-memory-release'
 import { DaemonServer } from './daemon-server'
 import type { DaemonServerOptions } from './daemon-server-options'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
@@ -15,6 +16,7 @@ export type DaemonStartOptions = {
   entryPath?: string
   appVersion?: string
   spawnerExecPath?: string
+  providerSpawn?: boolean
   /** Direct-construction seam for versioned protocol fixtures; never CLI/env configured. */
   protocolVersion?: number
   spawnSubprocess: DaemonServerOptions['spawnSubprocess']
@@ -28,6 +30,7 @@ export type DaemonStartOptions = {
   onIdleShutdown?: () => void
   onRpcShutdown?: () => void
   onShutdownRequested?: () => void
+  onParkWithoutExit?: () => void
   initialAdoptionTestConfig?: DaemonServerOptions['initialAdoptionTestConfig']
 }
 
@@ -42,6 +45,7 @@ export type DaemonHandle = {
 }
 
 export async function startDaemon(opts: DaemonStartOptions): Promise<DaemonHandle> {
+  releaseMemoryAfterHeavyOutput()
   // Directly started test daemons must not join the real host count.
   const hostTerminalLedgerDir =
     opts.hostTerminalLedgerDir ?? (opts.pidPath ? defaultHostTerminalLedgerDir() : null)
@@ -58,6 +62,7 @@ export async function startDaemon(opts: DaemonStartOptions): Promise<DaemonHandl
     ...(opts.appVersion ? { appVersion: opts.appVersion } : {}),
     ...(opts.spawnerExecPath ? { spawnerExecPath: opts.spawnerExecPath } : {}),
     ...(opts.protocolVersion !== undefined ? { protocolVersion: opts.protocolVersion } : {}),
+    providerSpawn: opts.providerSpawn,
     spawnSubprocess: opts.spawnSubprocess,
     ...(opts.preparePtySpawn ? { preparePtySpawn: opts.preparePtySpawn } : {}),
     ...(opts.onPtySessionExit ? { onPtySessionExit: opts.onPtySessionExit } : {}),
@@ -78,6 +83,7 @@ export async function startDaemon(opts: DaemonStartOptions): Promise<DaemonHandl
     ...(opts.onIdleShutdown ? { onIdleShutdown: opts.onIdleShutdown } : {}),
     ...(opts.onRpcShutdown ? { onRpcShutdown: opts.onRpcShutdown } : {}),
     ...(opts.onShutdownRequested ? { onShutdownRequested: opts.onShutdownRequested } : {}),
+    ...(opts.onParkWithoutExit ? { onParkWithoutExit: opts.onParkWithoutExit } : {}),
     ...(opts.initialAdoptionTestConfig
       ? { initialAdoptionTestConfig: opts.initialAdoptionTestConfig }
       : {})

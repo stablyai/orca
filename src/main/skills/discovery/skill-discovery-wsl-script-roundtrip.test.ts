@@ -1,16 +1,22 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { link, mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { buildWslSkillDiscoveryCommand } from './skill-discovery-wsl'
-import { parseWslSkillDiscoveryOutput } from './skill-discovery-wsl-observation'
+import {
+  parseWslSkillDiscoveryOutput,
+  readWslSkillDiscoveryObservation
+} from './skill-discovery-wsl-observation'
 
 const run = promisify(execFile)
+// dash where present (Linux CI's /bin/sh, and on macOS): a Bash-only script fails here.
+const posixSh = existsSync('/bin/dash') ? '/bin/dash' : '/bin/sh'
 
-// Run the generated Bash producer through the real parser so hand-built fixtures cannot hide protocol drift. macOS lacks GNU stat -c; missing mtime is allowed here.
+// Run the generated sh producer through the real parser so hand-built fixtures cannot hide protocol drift. macOS lacks GNU stat -c; missing mtime is allowed here.
 function root(id: string, path: string): SkillScanRoot {
   return { id, label: id, path, sourceKind: 'home', providers: ['claude'], owner: 'claude' }
 }
@@ -29,13 +35,27 @@ describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-
       join(presentRoot, 'plan', 'SKILL.md'),
       '---\nname: planner\ndescription: Plan the work.\n---\n'
     )
-    const roots = [root('present', presentRoot), root('missing', join(base, 'absent'))]
+    // A second root linking the same library gets each file's text once and still parses it.
+    const linkedRoot = join(base, 'linked')
+    await symlink(presentRoot, linkedRoot)
+    const roots = [
+      root('present', presentRoot),
+      root('missing', join(base, 'absent')),
+      root('linked', linkedRoot)
+    ]
 
-    const { stdout } = await run('bash', ['-c', buildWslSkillDiscoveryCommand(roots)], {
+    const { stdout } = await run(posixSh, ['-c', buildWslSkillDiscoveryCommand(roots)], {
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024
     })
     const result = parseWslSkillDiscoveryOutput(stdout, roots, 42)
+    const reviewText = Buffer.from(
+      '---\nname: code-review\ndescription: Review code changes.\n---\n'
+    ).toString('base64')
+    // Without `stat -c` (macOS) every copy is sent.
+    if (process.platform === 'linux') {
+      expect(stdout.split(reviewText).length - 1).toBe(1)
+    }
 
     expect(result.skills.map((skill) => skill.name).sort()).toEqual(['code-review', 'planner'])
     expect(result.skills.map((skill) => skill.description).sort()).toEqual([
@@ -44,10 +64,51 @@ describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-
     ])
     expect(result.sources.find((source) => source.id === 'present')?.exists).toBe(true)
     expect(result.sources.find((source) => source.id === 'missing')?.exists).toBe(false)
+    expect(result.sources.find((source) => source.id === 'linked')?.exists).toBe(true)
+    // The linked root's rows (sent without text) keep the first copy's summary.
+    const linkedRows = readWslSkillDiscoveryObservation(stdout, roots, 42).rows.filter(
+      (row) => row.skill.rootPath === linkedRoot
+    )
+    expect(linkedRows.map((row) => [row.skill.name, row.skill.description]).sort()).toEqual([
+      ['code-review', 'Review code changes.'],
+      ['planner', 'Plan the work.']
+    ])
     for (const skill of result.skills) {
       expect(skill.skillFilePath.endsWith('/SKILL.md')).toBe(true)
       expect(skill.directoryPath).toBe(skill.skillFilePath.slice(0, -'/SKILL.md'.length))
     }
     expect(result.scannedAt).toBe(42)
   })
+
+  it.skipIf(process.platform !== 'linux')(
+    'sends text once per canonical path, without grep, and never drops a hard link',
+    async () => {
+      const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-links-'))
+      const tools = join(base, 'bin')
+      await mkdir(tools)
+      for (const tool of 'find realpath stat head base64 tr cat mktemp rm'.split(' ')) {
+        const { stdout } = await run(posixSh, ['-c', `command -v ${tool}`])
+        await symlink(stdout.trim(), join(tools, tool))
+      }
+      const library = join(base, 'skills')
+      const linked = join(base, 'linked')
+      const copies = join(base, 'copies')
+      const folder = join(library, 'quote\' "$HOME" `id` [*]\\  x')
+      await mkdir(folder, { recursive: true })
+      await mkdir(join(copies, 'hard-link'), { recursive: true })
+      const text = '---\nname: shared\n---\n'
+      await writeFile(join(folder, 'SKILL.md'), text)
+      await link(join(folder, 'SKILL.md'), join(copies, 'hard-link', 'SKILL.md'))
+      await symlink(library, linked)
+      const roots = [root('library', library), root('linked', linked), root('copies', copies)]
+
+      const { stdout } = await run(posixSh, ['-c', buildWslSkillDiscoveryCommand(roots)], {
+        env: { ...process.env, PATH: tools }
+      })
+      const rows = readWslSkillDiscoveryObservation(stdout, roots, 42).rows
+      expect(rows.map((row) => row.skill.name)).toEqual(['shared', 'shared', 'shared'])
+      const sent = stdout.split(Buffer.from(text).toString('base64')).length - 1
+      expect(sent).toBe(2)
+    }
+  )
 })

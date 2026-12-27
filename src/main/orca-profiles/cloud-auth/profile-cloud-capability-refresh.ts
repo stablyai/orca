@@ -1,7 +1,11 @@
 import type { RefreshCurrentOrcaProfileAuthResult } from '../../../shared/orca-profiles/orca-profiles'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { getOrcaCloudAuthConfig, isOrcaCloudDevAuthEnabled } from './profile-cloud-auth-config'
 import { getOrcaProfileAuthStatusFromProfile } from './profile-cloud-auth-status'
-import { refreshOrcaCloudCapabilities } from './profile-cloud-client'
+import {
+  refreshOrcaCloudCapabilities,
+  uploadDesktopReportAfterCapabilityRefresh
+} from './profile-cloud-client'
 import { ensureActiveOrcaProfile } from '../profile-index-store'
 import { refreshDevOrcaCloudProfile } from './profile-cloud-dev-service'
 import {
@@ -15,7 +19,8 @@ export async function refreshCurrentOrcaProfileAuth(
   userDataPath: string
 ): Promise<RefreshCurrentOrcaProfileAuthResult> {
   const active = ensureActiveOrcaProfile(userDataPath)
-  const auth = () => getOrcaProfileAuthStatusFromProfile(active, userDataPath)
+  const auth = () =>
+    getOrcaProfileAuthStatusFromProfile(ensureActiveOrcaProfile(userDataPath), userDataPath)
   if (!active.profile.cloud) {
     return { status: 'local', auth: auth() }
   }
@@ -42,16 +47,23 @@ export async function refreshCurrentOrcaProfileAuth(
       configState.config,
       active,
       userDataPath,
-      (session) => {
+      async (session) => {
+        if (
+          session.identity &&
+          (session.identity.userId !== cloud.userId ||
+            session.identity.cloudProfileId !== cloud.cloudProfileId)
+        ) {
+          throw new Error('orca_cloud_identity_changed_during_capability_refresh')
+        }
         // Take the ticket after refresh because refreshing may relink the session.
         ticket = takeCloudSessionTicket(active.profile.id, userDataPath)
-        return refreshOrcaCloudCapabilities(configState.config, session)
+        return { session, refresh: await refreshOrcaCloudCapabilities(configState.config, session) }
       }
     )
     if (operation.status !== 'ok' || !ticket) {
       return { status: 'reconnect-required', auth: auth() }
     }
-    const refresh = operation.value
+    const { refresh, session } = operation.value
     if (
       refresh.cloud &&
       (refresh.cloud.userId !== cloud.userId ||
@@ -63,12 +75,17 @@ export async function refreshCurrentOrcaProfileAuth(
     if (!list) {
       return { status: 'reconnect-required', auth: auth() }
     }
+    if (list.activeProfileId === active.profile.id) {
+      // Reporting is separate so inventory outages do not affect sign-in or policy refresh.
+      void uploadDesktopReportAfterCapabilityRefresh(
+        configState.config,
+        session,
+        refresh.capabilities
+      ).catch(() => undefined)
+    }
     return {
       status: 'refreshed',
-      auth: getOrcaProfileAuthStatusFromProfile(
-        ensureActiveOrcaProfile(userDataPath),
-        userDataPath
-      ),
+      auth: auth(),
       activeProfileId: list.activeProfileId,
       profiles: list.profiles
     }
@@ -76,7 +93,7 @@ export async function refreshCurrentOrcaProfileAuth(
     return {
       status: 'failed',
       auth: auth(),
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   }
 }

@@ -16,6 +16,16 @@ function sortedLogins(users: readonly { login: string | null | undefined }[] | u
     .join('\u0000')
 }
 
+function sortedLabelColors(colors: Readonly<Record<string, string>> | undefined): string {
+  if (!colors) {
+    return ''
+  }
+  return Object.entries(colors)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, color]) => `${name}:${color}`)
+    .join('\u0000')
+}
+
 export function taskPageWorkItemStatusSignature(item: GitHubWorkItem): string {
   return JSON.stringify([
     item.type,
@@ -27,6 +37,7 @@ export function taskPageWorkItemStatusSignature(item: GitHubWorkItem): string {
     item.branchName ?? null,
     item.baseRefName ?? null,
     sortedStrings(item.labels),
+    sortedLabelColors(item.labelColors),
     sortedLogins(item.assignees),
     sortedLogins(item.reviewRequests),
     item.reviewDecision ?? null,
@@ -37,11 +48,13 @@ export function taskPageWorkItemStatusSignature(item: GitHubWorkItem): string {
     item.checksSummary?.passed ?? null,
     item.checksSummary?.scope ?? null,
     item.checksSummary?.pending ?? null,
+    item.checksSummary?.actionRequired ?? null,
     item.checksSummary?.neutral ?? null,
     item.mergeable ?? null,
     item.autoMergeEnabled ?? null,
     item.autoMergeAllowed ?? null,
     item.mergeQueueRequired ?? null,
+    item.viewerCanMerge ?? null,
     item.mergeStateStatus ?? null,
     item.updatedAt
   ])

@@ -1,76 +1,132 @@
+/** A function is read whenever a permit frees, so a queued waiter can be promoted. */
+type Priority = number | (() => number)
+
 type Waiter = {
-  priority: number
+  priority: Priority
+  sequence: number
   resolve: (release: () => void) => void
   signal?: AbortSignal
   onAbort?: () => void
+  previous?: Waiter
+  next?: Waiter
 }
+type Bucket = { first?: Waiter; last?: Waiter }
 
 export class PrioritySemaphore {
   private available: number
-  private waiters: Waiter[] = []
+  private readonly buckets = new Map<number, Bucket>()
+  private readonly dynamic = new Set<Waiter>()
+  private sequence = 0
+  private queued = 0
 
   constructor(concurrency: number) {
     this.available = concurrency
   }
 
-  acquire(priority: number, signal?: AbortSignal): Promise<() => void> {
+  get pendingCount(): number {
+    return this.queued
+  }
+
+  acquire(priority: Priority, signal?: AbortSignal): Promise<() => void> {
     if (signal?.aborted) {
       return Promise.reject(signal.reason)
     }
     if (this.available > 0) {
       this.available--
-      let released = false
-      return Promise.resolve(() => {
-        if (released) {
-          return
-        }
-        released = true
-        this.release()
-      })
+      return Promise.resolve(this.permit())
     }
-
     return new Promise<() => void>((resolve, reject) => {
-      const waiter: Waiter = { priority, resolve, signal }
+      const waiter: Waiter = { priority, sequence: this.sequence++, resolve, signal }
+      if (typeof priority === 'number') {
+        let bucket = this.buckets.get(priority)
+        if (!bucket) {
+          bucket = {}
+          this.buckets.set(priority, bucket)
+        }
+        waiter.previous = bucket.last
+        if (bucket.last) {
+          bucket.last.next = waiter
+        } else {
+          bucket.first = waiter
+        }
+        bucket.last = waiter
+      } else {
+        this.dynamic.add(waiter)
+      }
+      this.queued++
       if (signal) {
         waiter.onAbort = () => {
-          const index = this.waiters.indexOf(waiter)
-          if (index === -1) {
-            return
-          }
-          this.waiters.splice(index, 1)
+          this.remove(waiter)
           reject(signal.reason)
         }
         signal.addEventListener('abort', waiter.onAbort, { once: true })
       }
-      this.waiters.push(waiter)
     })
   }
 
-  private release(): void {
-    if (this.waiters.length === 0) {
-      this.available++
-      return
-    }
-
-    // Lower numeric priority wins; equal priorities stay FIFO.
-    let bestIdx = 0
-    for (let i = 1; i < this.waiters.length; i++) {
-      if (this.waiters[i].priority < this.waiters[bestIdx].priority) {
-        bestIdx = i
+  private permit(): () => void {
+    let released = false
+    return () => {
+      if (!released) {
+        released = true
+        this.release()
       }
     }
+  }
 
-    const waiter = this.waiters.splice(bestIdx, 1)[0]
+  private remove(waiter: Waiter): void {
+    if (typeof waiter.priority === 'number') {
+      const bucket = this.buckets.get(waiter.priority)
+      if (bucket) {
+        if (waiter.previous) {
+          waiter.previous.next = waiter.next
+        } else {
+          bucket.first = waiter.next
+        }
+        if (waiter.next) {
+          waiter.next.previous = waiter.previous
+        } else {
+          bucket.last = waiter.previous
+        }
+        if (!bucket.first) {
+          this.buckets.delete(waiter.priority)
+        }
+      }
+    } else {
+      this.dynamic.delete(waiter)
+    }
+    waiter.previous = waiter.next = undefined
     if (waiter.signal && waiter.onAbort) {
       waiter.signal.removeEventListener('abort', waiter.onAbort)
     }
-    let released = false
-    waiter.resolve(() => {
-      if (released) {
-        return
+    this.queued--
+  }
+
+  private release(): void {
+    let best: Waiter | undefined
+    let bestRank = Infinity
+    const consider = (waiter: Waiter, rank: number): void => {
+      if (!best || rank < bestRank || (rank === bestRank && waiter.sequence < best.sequence)) {
+        best = waiter
+        bestRank = rank
       }
-      released = true
-      this.release()
-    })
+    }
+    // Fixed priorities compare bucket heads, never every equal-priority waiter.
+    for (const [priority, bucket] of this.buckets) {
+      if (bucket.first) {
+        consider(bucket.first, priority)
+      }
+    }
+    for (const waiter of this.dynamic) {
+      if (typeof waiter.priority === 'function') {
+        consider(waiter, waiter.priority())
+      }
+    }
+    if (!best) {
+      this.available++
+      return
+    }
+    this.remove(best)
+    best.resolve(this.permit())
   }
 }

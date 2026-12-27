@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   agentSessionContextClearOutstanding,
-  agentSessionTranscriptRows,
   latestAgentSessionContextClearSequence
 } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-context-clear'
+import {
+  noteStreamedTextDerivation,
+  rowsBesideStreamedText,
+  streamedRowsFromFloor
+} from '../../../../../../src/shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { StructuredAgentSessionOptimisticMessage } from '../../../../../../src/shared/agent-session/view/structured-agent-session-message-projection'
 import { createStructuredAgentSessionMessageProjection } from '../../../../../../src/shared/agent-session/view/structured-agent-session-message-stream'
@@ -12,9 +16,18 @@ import { withNativeChatCutTurnNotices } from '../../../../../../src/shared/nativ
 import { omitNativeChatThreadGoalRows } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
 import { createStructuredQuestionProjection } from '../../../../../../src/shared/native-chat/transcript/messages/structured-agent-question-projection'
 import { projectStructuredAgentStartItem } from '../../../../../../src/shared/native-chat/transcript/messages/structured-agent-start-projection'
+import {
+  projectAutomationRunNotStartedItem,
+  projectAutomationSavedItem,
+  projectBotItemNoteItem
+} from '../../../../../../src/shared/structured-automation-saved-projection'
 
 const mobileStructuredTranscript = createStructuredQuestionProjection(
-  projectStructuredAgentStartItem
+  (item) =>
+    projectAutomationRunNotStartedItem(item) ??
+    projectAutomationSavedItem(item) ??
+    projectBotItemNoteItem(item) ??
+    projectStructuredAgentStartItem(item)
 )
 
 /** The chat's transcript rows, its messages with this phone's sends in flight, and the prompts they resolved.
@@ -45,10 +58,8 @@ export function useMobileStructuredTranscript(
   // A rewind's new epoch restarts sequences, so the press's rows are not in it.
   const clearSentTail =
     clearSent?.sessionKey === sessionKey && clearSent.epoch === state.epoch ? clearSent.tail : null
-  const latestClear = useMemo(
-    () => latestAgentSessionContextClearSequence(state.items),
-    [state.items]
-  )
+  const structure = rowsBesideStreamedText(state.items)
+  const latestClear = useMemo(() => latestAgentSessionContextClearSequence(structure), [structure])
   const clearing = agentSessionContextClearOutstanding(state.items, latestClear, clearSentTail)
   // Retire a press that hides nothing (its divider landed, or its rows left), so a later trim cannot re-arm it.
   if (clearSent?.sessionKey === sessionKey && !clearing) {
@@ -57,7 +68,7 @@ export function useMobileStructuredTranscript(
   const floor = clearing ? clearSentTail + 1 : latestClear
   const transcriptItems = useMemo(
     () =>
-      withNativeChatCutTurnNotices(agentSessionTranscriptRows(state.items, floor), {
+      withNativeChatCutTurnNotices(streamedRowsFromFloor(state.items, floor), {
         agentName: agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined
       }),
     [agent, floor, state.items]
@@ -67,12 +78,16 @@ export function useMobileStructuredTranscript(
     []
   )
   const questionTranscript = useMemo(() => mobileStructuredTranscript.stream(), [])
-  const messages = useMemo(
-    () =>
-      // The goal strip on the composer shows goal state, as on desktop.
-      omitNativeChatThreadGoalRows(projectMessages(transcriptItems, optimistic, state.submissions)),
-    [transcriptItems, optimistic, state.submissions, projectMessages]
-  )
+  const messages = useMemo(() => {
+    const projected = projectMessages(transcriptItems, optimistic, state.submissions)
+    return noteStreamedTextDerivation(
+      projectMessages,
+      projected,
+      [],
+      // The composer has a separate goal strip.
+      omitNativeChatThreadGoalRows(projected)
+    )
+  }, [transcriptItems, optimistic, state.submissions, projectMessages])
   return {
     clearing,
     onClearSent,

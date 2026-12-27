@@ -1,10 +1,10 @@
-import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
+import { agentModelCatalogEntry, type AgentModelCatalogEntry } from './agent-model-catalog-entry'
 import type { AgentModelCatalogFailures } from './agent-model-catalog-failures'
 import type { AgentModelCatalogListingWaiters } from './agent-model-catalog-listing-waiters'
 import { retireAgentModelCatalogListing, type InFlightListing } from './agent-model-catalog-lister'
 
 export class AgentModelCatalogInputs {
-  private readonly inputStamps = new Map<string, string>()
+  private readonly inputStamps = new Map<string, string | null>()
 
   constructor(
     private readonly state: {
@@ -16,19 +16,30 @@ export class AgentModelCatalogInputs {
       listingWaiters: AgentModelCatalogListingWaiters
       agents: () => Iterable<string>
       retireAgent: (agent: string) => void
+      invalidateVerification: (fingerprint: string) => void
       cap: number
     }
   ) {}
 
-  observeInputs(fingerprint: string, stamp: string): void {
-    const previous = this.inputStamps.get(fingerprint)
+  stampFor(fingerprint: string): string | null | undefined {
+    return this.inputStamps.get(fingerprint)
+  }
+
+  /** Hydrate a persisted stamp without triggering scope expiration on startup. */
+  hydrateStamp(fingerprint: string, stamp: string | null): void {
     this.inputStamps.delete(fingerprint)
     this.inputStamps.set(fingerprint, stamp)
-    if (previous !== stamp && (previous !== undefined || this.state.entries.has(fingerprint))) {
-      this.expireScope(fingerprint)
-    }
     if (this.inputStamps.size > this.state.cap) {
       this.inputStamps.delete(this.inputStamps.keys().next().value!)
+    }
+  }
+
+  observeInputs(fingerprint: string, stamp: string | undefined): void {
+    const previous = this.inputStamps.get(fingerprint)
+    const observed = stamp ?? null
+    this.hydrateStamp(fingerprint, observed)
+    if (previous !== observed && (previous !== undefined || this.state.entries.has(fingerprint))) {
+      this.expireScope(fingerprint)
     }
   }
 
@@ -51,6 +62,42 @@ export class AgentModelCatalogInputs {
     for (const key of this.state.partialAttempts.keys()) {
       if (key.startsWith(prefix)) {
         this.state.partialAttempts.delete(key)
+      }
+    }
+  }
+
+  relistScope(fingerprint: string): void {
+    if (!this.state.refreshes.get(fingerprint)?.current()) {
+      this.expireScope(fingerprint)
+    }
+  }
+
+  /** With `before`, the listings running at the switch: one started after it is the new account's. */
+  forgetSeenRows(fingerprints: readonly string[], before?: ReadonlySet<InFlightListing>): void {
+    for (const fingerprint of fingerprints) {
+      const entry = this.state.entries.get(fingerprint)
+      if (entry) {
+        const { agent, discovered, live, configured, inputStamp, unavailable, verifiedAt } = entry
+        const unseen = agentModelCatalogEntry(
+          agent,
+          fingerprint,
+          discovered,
+          live,
+          configured,
+          inputStamp,
+          unavailable,
+          verifiedAt
+        )
+        if (unseen) {
+          this.state.entries.set(fingerprint, unseen)
+        }
+      }
+      // Also a first listing still running under the previous login: what it finds is dropped.
+      const flight = this.state.refreshes.get(fingerprint)
+      if (!before || !flight || before.has(flight)) {
+        this.expireScope(fingerprint)
+        this.state.invalidateVerification(fingerprint)
+        this.state.failures.clearUnavailable(fingerprint, 'notSignedIn')
       }
     }
   }

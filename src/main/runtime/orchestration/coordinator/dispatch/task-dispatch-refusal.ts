@@ -47,7 +47,7 @@ function toError(receipt: DispatchRefusalReceipt): OrchestrationError {
   return new OrchestrationError(receipt.code, receipt.message, receipt.data)
 }
 
-function unmetTaskDependencies(db: OrchestrationDb, task: TaskRow): string[] {
+export function unmetTaskDependencies(db: OrchestrationDb, task: TaskRow): string[] {
   let deps: unknown
   try {
     deps = JSON.parse(task.deps)
@@ -58,6 +58,6 @@ function unmetTaskDependencies(db: OrchestrationDb, task: TaskRow): string[] {
     return []
   }
   return deps.filter(
-    (dep): dep is string => typeof dep === 'string' && db.getTask(dep)?.status !== 'completed'
+    (dep): dep is string => typeof dep === 'string' && db.tasks.getTask(dep)?.status !== 'completed'
   )
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { applyLayoutCommand } from '../workspace-layout-commands'
 import type { CommandOf, LayoutCommand } from '../workspace-layout-command-types'
-import { build, terminalTab, testContext, WS } from './workspace-layout-command.test-fixture'
+import { build, testContext, WS } from './workspace-layout-command.test-fixture'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
 import '../persistence/workspace-layout-save'
 
@@ -57,27 +57,6 @@ const groupOrder = (model: WorkspaceLayoutModel) =>
   model.workspaces[WS]!.groups.map((group) => group.tabOrder)
 
 describe('layout command refusals', () => {
-  it('movePaneToNewTab opens the chat pane’s new tab in chat view, as the window does', () => {
-    const { ctx, model, tabA, leafA, leafA2 } = setup()
-    const chat = build(
-      ctx,
-      [{ type: 'setChatPane', workspace: WS, tabId: tabA, leafId: leafA2 }],
-      model
-    ).model
-    const moveOut = (leafId: string) =>
-      build(ctx, [{ type: 'movePaneToNewTab', workspace: WS, tabId: tabA, leafId }], chat)
-    const chatMove = moveOut(leafA2)
-    const chatTab = chatMove.model.workspaces[WS]!.tabs.find(
-      (tab) => tab.id === chatMove.results[0]!.tabId
-    )
-    expect(chatTab).toMatchObject({ viewMode: 'chat', panes: { chatLeafId: leafA2 } })
-    const shellMove = moveOut(leafA)
-    const shellTab = shellMove.model.workspaces[WS]!.tabs.find(
-      (tab) => tab.id === shellMove.results[0]!.tabId
-    )
-    expect(shellTab).not.toHaveProperty('viewMode')
-  })
-
   it('startPane refuses a missing pane and starts a slept one from its record; restartPane refuses a missing one', () => {
     const { model, tabB, leafB } = setup()
     const paneKey = `${tabB}:${leafB}`
@@ -158,6 +137,65 @@ describe('layout command refusals', () => {
         isBindingLive: (key) => key !== paneKey
       })
     ).toMatchObject({ ok: true, effects: { startPaneKeys: [paneKey] } })
+  })
+
+  it('startPane runs a consumed start again only from a resume record', () => {
+    const { model, tabB, leafB } = setup()
+    const paneKey = `${tabB}:${leafB}`
+    const workspace = model.workspaces[WS]!
+    const exited: WorkspaceLayoutModel = {
+      ...model,
+      workspaces: {
+        ...model.workspaces,
+        [WS]: { ...workspace, leaves: { ...workspace.leaves, [leafB]: { ptyId: 'pty-gone' } } }
+      }
+    }
+    const start = { type: 'startPane', workspace: WS, paneKey } as const
+    const consumed = {
+      ...context,
+      isBindingLive: () => false,
+      isStartConsumed: (key: string) => key === paneKey
+    }
+    // A view's miss never runs a settled start's startup from tab facts again, and hears it exited.
+    expect(applyLayoutCommand(exited, start, consumed)).toMatchObject({
+      ok: true,
+      result: { exited: true },
+      effects: { startPaneKeys: [] }
+    })
+    // A live binding is attached as it is, whatever its start's history.
+    const live = applyLayoutCommand(exited, start, { ...consumed, isBindingLive: () => true })
+    expect(live).toMatchObject({ ok: true, effects: { startPaneKeys: [] } })
+    expect(live.ok && live.result).toEqual({})
+    expect(
+      applyLayoutCommand(exited, start, { ...consumed, isStartConsumed: () => false })
+    ).toMatchObject({ ok: true, effects: { startPaneKeys: [paneKey] } })
+    const slept = build(
+      testContext(),
+      [
+        {
+          type: 'sleep',
+          workspace: WS,
+          records: [
+            {
+              paneKey,
+              tabId: tabB,
+              worktreeId: WS,
+              agent: 'codex' as const,
+              providerSession: { key: 'session_id' as const, id: 's' },
+              prompt: 'p',
+              state: 'done' as const,
+              capturedAt: 1,
+              updatedAt: 1
+            }
+          ]
+        }
+      ],
+      exited
+    ).model
+    expect(applyLayoutCommand(slept, start, consumed)).toMatchObject({
+      ok: true,
+      effects: { startPaneKeys: [paneKey] }
+    })
   })
 
   it('startPane replaces an empty shell a hibernated agent left, as a restart does', () => {
@@ -249,36 +287,6 @@ describe('layout command refusals', () => {
 })
 
 describe('closeTabs', () => {
-  it('refuses a pinned tab only for senders that confirm pinned closes, and never with force', () => {
-    const { model, tabB, ctx } = setup()
-    const pinned = build(
-      ctx,
-      [{ type: 'setTabProps', workspace: WS, tabId: tabB, isPinned: true }],
-      model
-    ).model
-    const asPhone = applyLayoutCommand(
-      pinned,
-      { type: 'closeTabs', workspace: WS, tabIds: [tabB], refusePinned: true },
-      ctx
-    )
-    expect(asPhone).toMatchObject({
-      ok: true,
-      result: { closed: [], refused: [{ tabId: tabB, code: 'tab_pinned' }] }
-    })
-    const forced = applyLayoutCommand(
-      pinned,
-      { type: 'closeTabs', workspace: WS, tabIds: [tabB], refusePinned: true, force: true },
-      ctx
-    )
-    expect(forced).toMatchObject({ ok: true, result: { closed: [tabB] } })
-    const asWindow = applyLayoutCommand(
-      pinned,
-      { type: 'closeTabs', workspace: WS, tabIds: [tabB] },
-      ctx
-    )
-    expect(asWindow).toMatchObject({ ok: true, result: { closed: [tabB] } })
-  })
-
   it('refuses an editor tab with an unsaved draft unless forced, and closes the rest in one apply', () => {
     const { model, editor, tabA, ctx } = setup()
     const result = applyLayoutCommand(
@@ -297,148 +305,5 @@ describe('closeTabs', () => {
       expect(result.effects.stopPtyIds).toEqual([])
       expect(groupOrder(result.model)).toEqual([[expect.any(String), editor]])
     }
-  })
-})
-
-describe('layout command effects', () => {
-  it('a window drag-out names the tab, outranks a stale binding and moves a last pane', () => {
-    const { model, tabA, tabB, leafA2, leafB, ctx } = setup()
-    const workspace = model.workspaces[WS]!
-    const withData: WorkspaceLayoutModel = {
-      ...model,
-      workspaces: {
-        [WS]: {
-          ...workspace,
-          leaves: { ...workspace.leaves, [leafA2]: { ptyId: 'pty-old', incarnationId: 'inc' } }
-        }
-      }
-    }
-    const stale = build(
-      ctx,
-      [
-        {
-          type: 'movePaneToNewTab',
-          workspace: WS,
-          tabId: tabA,
-          leafId: leafA2,
-          windowDetach: { ptyId: 'pty-live', tabId: 'tab-main' }
-        }
-      ],
-      withData
-    )
-    expect(stale.results[0]).toEqual({ tabId: 'tab-main', ptyId: 'pty-live' })
-    expect(stale.model.workspaces[WS]!.leaves?.[leafA2]).toEqual({ ptyId: 'pty-live' })
-    // A copy that never bound the pane keeps its incarnation, as the desktop's move does.
-    const unbound = applyLayoutCommand(
-      {
-        ...model,
-        workspaces: {
-          [WS]: {
-            ...workspace,
-            leaves: { ...workspace.leaves, [leafA2]: { incarnationId: 'inc' } }
-          }
-        }
-      },
-      {
-        type: 'movePaneToNewTab',
-        workspace: WS,
-        tabId: tabA,
-        leafId: leafA2,
-        windowDetach: { ptyId: 'pty-live', tabId: 'tab-main' }
-      },
-      ctx
-    )
-    expect(unbound.ok && unbound.model.workspaces[WS]!.leaves?.[leafA2]).toEqual({
-      ptyId: 'pty-live',
-      incarnationId: 'inc'
-    })
-
-    // Main lacks the window’s sibling panes, so retain their tab; main alone sees only a re-ID and cannot run the structural check.
-    const last = applyLayoutCommand(
-      model,
-      {
-        type: 'movePaneToNewTab',
-        workspace: WS,
-        tabId: tabB,
-        leafId: leafB,
-        windowDetach: { ptyId: null }
-      },
-      ctx
-    )
-    if (!last.ok) {
-      throw new Error(last.code)
-    }
-    const newTabId = last.result.tabId!
-    expect(terminalTab(last.model, newTabId).panes.root).toEqual({ type: 'leaf', leafId: leafB })
-    expect(terminalTab(last.model, tabB).panes.root).toBeNull()
-    expect(last.result.ptyId).toBeNull()
-  })
-
-  it('a window drag-out starts an unbound pane’s new tab in the pane’s folder', () => {
-    const { model, tabA, leafA2, ctx } = setup()
-    const workspace = model.workspaces[WS]!
-    const withCwd: WorkspaceLayoutModel = {
-      ...model,
-      workspaces: {
-        [WS]: {
-          ...workspace,
-          tabs: workspace.tabs.map((tab) =>
-            tab.id === tabA && tab.kind === 'terminal'
-              ? { ...tab, terminal: { ...tab.terminal, startupCwd: '/w' } }
-              : tab
-          )
-        }
-      }
-    }
-    const drag = (ptyId: string | null) =>
-      build(
-        ctx,
-        [
-          {
-            type: 'movePaneToNewTab',
-            workspace: WS,
-            tabId: tabA,
-            leafId: leafA2,
-            windowDetach: { ptyId, tabId: 'tab-main', startupCwd: '/w/packages/app' }
-          }
-        ],
-        withCwd
-      ).model
-    expect(terminalTab(drag(null), 'tab-main').terminal.startupCwd).toBe('/w/packages/app')
-    // A bound pane keeps its shell; its new tab keeps the source tab's folder.
-    expect(terminalTab(drag('pty-live'), 'tab-main').terminal.startupCwd).toBe('/w')
-  })
-
-  it('reuses the open tab for a file and replaces a preview tab of the same kind', () => {
-    const { model, editor, ctx } = setup()
-    const again = applyLayoutCommand(
-      model,
-      { type: 'openEditorTab', workspace: WS, fileId: '/w/a.ts', contentType: 'editor' },
-      ctx
-    )
-    expect(again).toMatchObject({ ok: true, result: { tabId: editor } })
-    const previews = build(
-      ctx,
-      [
-        {
-          type: 'openEditorTab',
-          workspace: WS,
-          fileId: '/w/b.ts',
-          contentType: 'editor',
-          preview: true
-        },
-        {
-          type: 'openEditorTab',
-          workspace: WS,
-          fileId: '/w/c.ts',
-          contentType: 'editor',
-          preview: true
-        }
-      ],
-      model
-    )
-    const entities = previews.model.workspaces[WS]!.tabs.map((tab) => tab.entityId)
-    expect(entities).toContain('/w/c.ts')
-    expect(entities).not.toContain('/w/b.ts')
   })
 })

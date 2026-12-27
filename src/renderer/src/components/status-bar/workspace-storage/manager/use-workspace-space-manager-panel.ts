@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
 import {
@@ -6,12 +6,16 @@ import {
   type WorktreeRemovalTarget
 } from '../../../../../../shared/worktree/removal/removal'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useAppStore } from '../../../../store/index'
 import { getWorktreeOnHostFromState } from '../../../../store/workspaces/selection/worktree-on-host-selector'
 import { runWorktreeBatchDelete } from '../../../sidebar/workspace-actions/deletion/delete-worktree-flow'
-import { dismissDeleteWorktreeFailureToast } from '../../../sidebar/workspace-actions/deletion/delete-worktree-failure-toast'
+import { dismissDeleteWorktreeFailureToast } from '../../../sidebar/workspace-actions/deletion/delete-worktree-toast'
 import { showWorkspaceListChangedToast } from '../../../sidebar/worktree-list/listing/stale-workspace-list-toast'
-import { toWorktreeDeleteIdentities } from '../../../sidebar/workspace-actions/deletion/worktree-delete-request'
+import {
+  isSameWorktreeInstance,
+  toWorktreeDeleteIdentities
+} from '../../../sidebar/workspace-actions/deletion/worktree-delete-request'
 import { translate } from '@/i18n/i18n'
 import type { WorkspaceSpaceSortKey } from './workspace-space-presentation'
 import { useWorkspaceSpaceManagerBindings } from './use-workspace-space-manager-bindings'
@@ -19,7 +23,7 @@ import { useWorkspaceSpaceDecisionProjection } from '../decisions/use-workspace-
 import { useWorkspaceSpaceGitRefreshAction } from '../decisions/use-workspace-space-git-refresh-action'
 import { useWorkspaceSpaceManagerProjection } from './use-workspace-space-manager-projection'
 import { getWorkspaceSpaceWorktreeIdentity } from './workspace-space-delete-selection'
-import { blockRemovalForUnsavedFiles } from '../../../sidebar/workspace-actions/deletion/removal-unsaved-files'
+import { blockRemovalForUnsavedFilesInAnyWindow } from '../../../sidebar/workspace-actions/deletion/removal-unsaved-files'
 
 export function useWorkspaceSpaceManagerPanel() {
   const bindings = useWorkspaceSpaceManagerBindings()
@@ -192,22 +196,33 @@ export function useWorkspaceSpaceManagerPanel() {
     [handleDeletedWorktrees]
   )
 
+  const forceDeleteChecksRef = useRef(new Set<string>())
   const forceDeleteWorktree = useCallback(
-    (worktree: WorkspaceSpaceWorktree): void => {
+    async (worktree: WorkspaceSpaceWorktree): Promise<void> => {
+      const identity = getWorkspaceSpaceWorktreeIdentity(worktree)
+      if (forceDeleteChecksRef.current.has(identity)) {
+        return
+      }
       // Keep bulk deletion non-force; resolve retry toast identity through the store row’s host.
-      const storeRow = getWorktreeOnHostFromState(
-        useAppStore.getState(),
-        worktree.worktreeId,
-        worktree.executionHostId ?? undefined
-      )
-      // Why: this retry has no list of its own, so edits made since the first attempt refuse it.
-      if (
-        blockRemovalForUnsavedFiles(
-          useAppStore.getState,
-          [{ id: worktree.worktreeId, hostId: worktree.executionHostId ?? undefined }],
-          worktree.displayName
+      const currentRow = () =>
+        getWorktreeOnHostFromState(
+          useAppStore.getState(),
+          worktree.worktreeId,
+          worktree.executionHostId ?? undefined
         )
-      ) {
+      const storeRow = currentRow()
+      forceDeleteChecksRef.current.add(identity)
+      // Why: this retry has no list of its own, so edits made since the first attempt refuse it.
+      const blocked = await blockRemovalForUnsavedFilesInAnyWindow(
+        useAppStore.getState,
+        [{ id: worktree.worktreeId, hostId: worktree.executionHostId ?? undefined }],
+        worktree.displayName
+      ).finally(() => forceDeleteChecksRef.current.delete(identity))
+      if (blocked) {
+        return
+      }
+      if (!isSameWorktreeInstance(currentRow()?.instanceId, storeRow?.instanceId)) {
+        showWorkspaceListChangedToast()
         return
       }
       // Why (#11960): explicit force recovery, so it may also waive PTY-stop proof.
@@ -230,6 +245,9 @@ export function useWorkspaceSpaceManagerPanel() {
           if (storeRow) {
             dismissDeleteWorktreeFailureToast(toWorktreeRemovalTarget(storeRow))
           }
+          if (result.replacementCheckoutAtPath) {
+            return
+          }
           handleDeletedWorktrees([
             { id: worktree.worktreeId, executionHostId: worktree.executionHostId ?? null }
           ])
@@ -240,7 +258,7 @@ export function useWorkspaceSpaceManagerPanel() {
               'auto.components.status.bar.WorkspaceSpaceManagerPanel.2965415393',
               'Force delete failed'
             ),
-            { description: error instanceof Error ? error.message : String(error) }
+            { description: errorMessage(error) }
           )
         })
     },

@@ -1,9 +1,8 @@
-import type {
-  NativeChatMessage,
-  NativeChatTurnLifecycle
-} from '../../../shared/native-chat/native-chat-types'
+import type { NativeChatLineDecoder } from '../transcript-decoding/transcript-decoded-line'
+import type { NativeChatTurnLifecycle } from '../../../shared/native-chat/native-chat-types'
 import {
   boundaryFingerprint,
+  createCompressedFailureGuard,
   readTranscriptFileVersion,
   transcriptFileReplacement,
   transcriptFileVersionChanged,
@@ -34,11 +33,12 @@ import { trackActiveNativeChatWatcher } from './transcript-watcher-count'
 
 export async function installTranscriptWatcher(
   filePath: string,
-  decode: (line: string, fallbackId: string) => NativeChatMessage | null,
+  decode: NativeChatLineDecoder,
   args: SubscribeNativeChatTranscriptArgs,
   signal?: AbortSignal
 ): Promise<NativeChatTranscriptSubscription | null> {
   const isWslPath = isWslTranscriptWatcherPath(filePath)
+  const zst = createCompressedFailureGuard(filePath)
   if (!(await transcriptWatcherPathIsInstallable(filePath, signal))) {
     return null
   }
@@ -106,6 +106,7 @@ export async function installTranscriptWatcher(
   }
 
   async function finishSuccessfulDrain(startVersion: TranscriptFileVersion): Promise<void> {
+    zst.clear()
     const completedVersion = await readTranscriptFileVersion(filePath, gateAbort.signal)
     if (transcriptFileVersionChanged(completedVersion, startVersion)) {
       // Writes racing this drain need another pass even at new EOF; timestamp-only rewrites may replace content.
@@ -129,6 +130,9 @@ export async function installTranscriptWatcher(
 
   async function drainOnce(): Promise<void> {
     const current = await readTranscriptFileVersion(filePath, gateAbort.signal)
+    if (zst.begin(current)) {
+      return
+    }
     const currentBoundary = await boundaryFingerprint(filePath, state.offset, gateAbort.signal)
     if (closed) {
       return
@@ -137,7 +141,8 @@ export async function installTranscriptWatcher(
       current,
       watchedVersion,
       state,
-      currentBoundary
+      currentBoundary,
+      zst.active && !initialDrain
     )
     if (identityChanged) {
       nativeWatcher.invalidate()
@@ -147,49 +152,31 @@ export async function installTranscriptWatcher(
     }
     watchedVersion ??= current
 
-    const replacementSnapshot =
-      // Zero is a valid bounded window; do not fall back to an unbounded incremental read.
-      contentReplaced && !initialDrain && onReplace && initialLimit !== undefined
-        ? await readSnapshot(initialLimit)
-        : null
-    if (closed) {
-      return
+    const emitSnap = async (
+      limit: number,
+      emit: (s: Awaited<ReturnType<typeof readSnapshot>>) => void
+    ) => {
+      const s = await readSnapshot(limit)
+      if (!closed) {
+        state.offset = state.pendingStart = s.consumedTo
+        state.latestTimestamp = s.latestTimestamp ?? Number.NEGATIVE_INFINITY
+        emit(s)
+      }
     }
-    if (replacementSnapshot && onReplace) {
-      state.offset = replacementSnapshot.consumedTo
-      state.pendingStart = state.offset
-      state.latestTimestamp = replacementSnapshot.latestTimestamp ?? Number.NEGATIVE_INFINITY
-      onReplace(
-        replacementSnapshot.messages,
-        replacementSnapshot.hasMore,
-        replacementSnapshot.beforeOffset,
-        replacementSnapshot.lifecycle
+    const wantsSnap = initialLimit !== undefined || zst.active
+    const snapLimit = initialLimit ?? Number.MAX_SAFE_INTEGER
+    if (contentReplaced && !initialDrain && onReplace && wantsSnap) {
+      await emitSnap(snapLimit, (s) =>
+        onReplace(s.messages, s.hasMore, s.beforeOffset, s.lifecycle)
       )
-      await finishSuccessfulDrain(current)
-      return
-    }
-
-    const initialSnapshot =
-      initialDrain && onInitialSnapshot && initialLimit !== undefined
-        ? await readSnapshot(initialLimit)
-        : null
-    if (closed) {
-      return
-    }
-    if (initialDrain && onInitialSnapshot) {
-      initialDrain = false
-      if (initialSnapshot) {
-        state.offset = initialSnapshot.consumedTo
-        state.pendingStart = state.offset
-        state.latestTimestamp = initialSnapshot.latestTimestamp ?? Number.NEGATIVE_INFINITY
-        onInitialSnapshot(
-          initialSnapshot.messages,
-          initialSnapshot.hasMore,
-          initialSnapshot.beforeOffset,
-          undefined,
-          initialSnapshot.lifecycle
-        )
+    } else if (initialDrain && onInitialSnapshot) {
+      if (wantsSnap) {
+        await emitSnap(snapLimit, (s) => {
+          initialDrain = false
+          onInitialSnapshot(s.messages, s.hasMore, s.beforeOffset, undefined, s.lifecycle)
+        })
       } else {
+        initialDrain = false
         let lifecycle: NativeChatTurnLifecycle | undefined
         const messages = await readIncrementalTranscriptMessages(
           filePath,
@@ -208,11 +195,20 @@ export async function installTranscriptWatcher(
         }
         onInitialSnapshot(messages, false, 0, undefined, lifecycle)
       }
-    } else {
+    } else if (zst.active && (initialDrain || contentReplaced)) {
+      await emitSnap(Number.MAX_SAFE_INTEGER, (s) => {
+        initialDrain = false
+        if (s.messages.length > 0 || s.lifecycle) {
+          onAppend(s.messages, s.lifecycle)
+        }
+      })
+    } else if (!zst.active) {
       initialDrain = false
       await readAndEmitAppends()
     }
-    await finishSuccessfulDrain(current)
+    if (!closed) {
+      await finishSuccessfulDrain(current)
+    }
   }
 
   async function drain(runningChecked = false): Promise<void> {
@@ -236,6 +232,7 @@ export async function installTranscriptWatcher(
         try {
           await drainOnce()
         } catch (error) {
+          const skipRetry = zst.recordFailure(error)
           // Recreated files detach fs.watch: retry with capped backoff until replacement or teardown.
           // Report one initial error but retain initialDrain so recovery can replace it with a real snapshot.
           initialErrorEmitted ||=
@@ -243,9 +240,9 @@ export async function installTranscriptWatcher(
             initialDrain &&
             emitTranscriptUnavailableSnapshot(
               onInitialSnapshot,
-              error instanceof WslTranscriptFsError ? error.message : 'Transcript unavailable'
+              error instanceof WslTranscriptFsError ? error.message : undefined
             )
-          if (!isWslPath) {
+          if (!isWslPath && !skipRetry) {
             scheduleRotationRetry()
           }
           break
@@ -262,7 +259,7 @@ export async function installTranscriptWatcher(
     }
     try {
       const current = await readTranscriptFileVersion(filePath, gateAbort.signal)
-      if (closed) {
+      if (closed || zst.shouldSkip(current)) {
         return
       }
       const versionChanged =

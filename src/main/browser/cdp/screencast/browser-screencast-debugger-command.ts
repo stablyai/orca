@@ -1,19 +1,24 @@
 import type { WebContents } from 'electron'
 
-const DEBUGGER_COMMAND_TIMEOUT_MS = 8_000
+export const DEBUGGER_COMMAND_TIMEOUT_MS = 8_000
 
 export function sendDebuggerCommand(
   dbg: WebContents['debugger'],
   method: string,
-  params: Record<string, unknown> = {}
+  params: Record<string, unknown> = {},
+  timeoutMs = DEBUGGER_COMMAND_TIMEOUT_MS
 ): Promise<unknown> {
-  return runDebuggerCommandWithTimeout(method, () => dbg.sendCommand(method, params))
+  return runDebuggerCommandWithTimeout(method, () => dbg.sendCommand(method, params), timeoutMs)
 }
 
 export async function runDebuggerCommandWithTimeout(
   method: string,
-  send: () => Promise<unknown>
+  send: () => Promise<unknown>,
+  timeoutMs = DEBUGGER_COMMAND_TIMEOUT_MS
 ): Promise<unknown> {
+  if (timeoutMs <= 0) {
+    throw new Error(`Timed out while running ${method}.`)
+  }
   let timeout: ReturnType<typeof setTimeout> | null = null
   try {
     return await Promise.race([
@@ -21,7 +26,7 @@ export async function runDebuggerCommandWithTimeout(
       new Promise<never>((_, reject) => {
         timeout = setTimeout(() => {
           reject(new Error(`Timed out while running ${method}.`))
-        }, DEBUGGER_COMMAND_TIMEOUT_MS)
+        }, timeoutMs)
       })
     ])
   } finally {

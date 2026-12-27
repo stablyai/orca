@@ -9,10 +9,12 @@ import { createUpdaterQuitAbortRelay } from '../../shared/app-lifecycle/shutdown
 import {
   formatShutdownCheckpointFailureReason,
   ORCA_NATIVE_UNLOAD_FAILED_EVENT,
+  ORCA_RENDERER_UNLOAD_PREVENTED_EVENT,
   publishShutdownCheckpointFailureReason
 } from '../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import {
   ORCA_APP_RESTART_ABORTED_EVENT,
+  ORCA_AUTOMATIC_UPDATE_PREPARE_EVENT,
   ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT
 } from '../../shared/updater/updater-renderer-events'
 export async function awaitBeforeUnloadCheckpoint(): Promise<void> {
@@ -69,33 +71,105 @@ export async function invokeRendererRequestedReload(): Promise<void> {
   await ipcRenderer.invoke('app:reload')
 }
 
+/** `save` resolves false to keep the document. */
+const automaticUnloadSaves = new Set<() => Promise<boolean>>()
+
+export function onAutomaticUnload(save: () => Promise<boolean>): () => void {
+  automaticUnloadSaves.add(save)
+  return () => {
+    automaticUnloadSaves.delete(save)
+  }
+}
+
+async function saveBeforeAutomaticUnload(): Promise<void> {
+  const saved = await Promise.all(Array.from(automaticUnloadSaves, (save) => save()))
+  if (saved.includes(false)) {
+    throw new Error('An unsaved draft needs an answer before this window can unload.')
+  }
+}
+
 const nativeUnloadRequests = new Set<string>()
 let preparedNativeUnload: string | undefined
+let updateInputHold: { requestId: string; release: () => void } | undefined
+
+function holdUpdateInput(requestId: string): void {
+  const body = document.body
+  if (body) {
+    const previous = body.inert
+    body.inert = true
+    updateInputHold = {
+      requestId,
+      release: () => {
+        body.inert = previous
+      }
+    }
+  }
+}
+
+function releaseUpdateInput(requestId: string): void {
+  if (updateInputHold?.requestId === requestId) {
+    updateInputHold.release()
+    updateInputHold = undefined
+  }
+}
+
+// A vetoed unload keeps this document, so it must accept input again.
+window.addEventListener(ORCA_RENDERER_UNLOAD_PREVENTED_EVENT, () => {
+  if (updateInputHold) {
+    releaseUpdateInput(updateInputHold.requestId)
+  }
+})
 
 // Main asks before menu, shortcut, DevTools and in-app reloads; prepare exactly like the renderer's own restart.
-ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown) => {
+ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose: unknown) => {
   if (typeof requestId !== 'string') {
     return
   }
   // Acknowledge before preparing so main can tell a frozen renderer from a slow save.
   ipcRenderer.send('app:native-unload-received', requestId)
+  const automatic = purpose === 'update' || purpose === 'recovery'
+  if (automatic) {
+    if (
+      !window.dispatchEvent(new Event(ORCA_AUTOMATIC_UPDATE_PREPARE_EVENT, { cancelable: true }))
+    ) {
+      ipcRenderer.send('app:native-unload-prepared', { requestId, ok: false })
+      return
+    }
+    // Keep local input from creating state after the final checkpoint.
+    holdUpdateInput(requestId)
+  }
   nativeUnloadRequests.add(requestId)
-  void prepareAndInvokeAppRestart(
-    window,
-    async () => {
-      if (nativeUnloadRequests.delete(requestId)) {
-        preparedNativeUnload = requestId
-        ipcRenderer.send('app:native-unload-prepared', { requestId, ok: true })
+  const prepare = async (): Promise<void> => {
+    if (automatic) {
+      // Before the restart-started event, after which these saves are skipped.
+      await saveBeforeAutomaticUnload()
+      if (!nativeUnloadRequests.has(requestId)) {
+        return
       }
-    },
-    awaitBeforeUnloadCheckpoint
-  ).catch((error: unknown) => {
+    }
+    await prepareAndInvokeAppRestart(
+      window,
+      async () => {
+        if (nativeUnloadRequests.delete(requestId)) {
+          preparedNativeUnload = requestId
+          ipcRenderer.send('app:native-unload-prepared', { requestId, ok: true })
+        }
+      },
+      awaitBeforeUnloadCheckpoint,
+      undefined,
+      () => !nativeUnloadRequests.has(requestId)
+    )
+  }
+  void prepare().catch((error: unknown) => {
+    releaseUpdateInput(requestId)
     if (!nativeUnloadRequests.delete(requestId)) {
       return
     }
     // Preparation consumed the staging reason; republish so the toast names why the reload stopped.
-    publishShutdownCheckpointFailureReason(formatShutdownCheckpointFailureReason(error))
-    window.dispatchEvent(new Event(ORCA_NATIVE_UNLOAD_FAILED_EVENT))
+    if (!automatic) {
+      publishShutdownCheckpointFailureReason(formatShutdownCheckpointFailureReason(error))
+      window.dispatchEvent(new Event(ORCA_NATIVE_UNLOAD_FAILED_EVENT))
+    }
     ipcRenderer.send('app:native-unload-prepared', { requestId, ok: false })
   })
 })
@@ -105,6 +179,7 @@ ipcRenderer.on('app:native-unload-canceled', (_event, requestId: unknown) => {
   if (typeof requestId !== 'string') {
     return
   }
+  releaseUpdateInput(requestId)
   const pending = nativeUnloadRequests.delete(requestId)
   if (pending || preparedNativeUnload === requestId) {
     preparedNativeUnload = undefined

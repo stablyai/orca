@@ -3,12 +3,18 @@ import type { CreateWorktreeResult } from '../../../../shared/worktree/create-ty
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
 import { buildObservedSetupCommand } from '../../orchestration/workers/launch/setup-completion-signal'
 import { buildSetupRunnerCommand } from '../../../../shared/agent-launch/startup/setup-runner-command'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { DefaultTerminalTab } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
 
 type TerminalResult = { handle: string }
-export type WorktreeProvisionTerminalOptions = {
-  /** The pane main already wrote (layout-owner build): the terminal starts in it. */
+type TerminalSurfacing = Pick<
+  TerminalCreateOptions,
+  'surfaceOwner' | 'wslUserAct' | 'terminalImageViewerSupported' | 'signal'
+>
+
+export type WorktreeProvisionTerminalOptions = TerminalSurfacing & {
+  /** The pane main already wrote: the terminal starts in it. */
   tabId?: string
   leafId?: string
   cwd?: string
@@ -16,10 +22,7 @@ export type WorktreeProvisionTerminalOptions = {
   command?: string
   env?: Record<string, string>
   activate?: boolean
-  surfaceOwner?: false
   keepPaneOnStartFailure?: true
-  /** The worktree's create was the user's act (E9). */
-  wslUserAct?: true
 }
 
 export type WorktreeTerminalProvisioningHost = {
@@ -38,16 +41,13 @@ export type WorktreeTerminalProvisioningHost = {
     worktreeId: string,
     tabs: DefaultTerminalTab[]
   ) => Promise<readonly { tabId: string }[] | null>
+  /** Setup opens before the agent its caller will add; that agent's tab still goes first. */
+  expectAgentTab?: (worktreeId: string) => void
   getPtyId: (handle: string) => string | undefined
   recordSetupCompletionToken: (ptyId: string, token: string) => void
 }
 
-// What every terminal of this create shares: who surfaces it, and whether the create was the user's act (E9).
-type TerminalSurfacing = { surfaceOwner?: false; wslUserAct?: true }
-
-export type WorktreeTerminalProvisioningArgs = {
-  /** The create was the user's act: its terminals may start a stopped WSL distro. */
-  wslUserAct?: true
+export type WorktreeTerminalProvisioningArgs = TerminalSurfacing & {
   worktreeSelector: string
   worktreeId: string
   worktreePath: string
@@ -63,8 +63,7 @@ export type WorktreeTerminalProvisioningArgs = {
   setupCommandPlatform: 'windows' | 'posix'
   observeSetupCompletion?: boolean
   // Why: setup and startup must use the same wrapper when startup waits for setup.
-  wrappedSetupCommand?: string
-  surfaceOwner?: false
+  wrappedSetup?: { command: string; completionToken?: string }
 }
 
 export async function createWorktreeDefaultTabTerminals(
@@ -84,12 +83,13 @@ export async function createWorktreeDefaultTabTerminals(
   if (startupHandle && first) {
     await dressAsDefaultTab(host, worktreeId, startupHandle, first)
   }
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && host.applyDefaultTabs && !besideExisting) {
+  // The startup terminal's binding already marked the tabs applied; the layout would add none.
+  if (host.applyDefaultTabs && !besideExisting && !startupHandle) {
     return startDefaultTabsInLayout(
       host,
       host.applyDefaultTabs,
       { selector, worktreeId, defaultTabs, surfacing },
-      startupHandle ? rest : defaultTabs.tabs
+      defaultTabs.tabs
     )
   }
   const handles: string[] = []
@@ -203,7 +203,11 @@ export async function provisionWorktreeTerminals(
   }
   const surfacing: TerminalSurfacing = {
     ...(args.surfaceOwner === false ? { surfaceOwner: false as const } : {}),
-    ...(args.wslUserAct ? { wslUserAct: true as const } : {})
+    ...(args.wslUserAct ? { wslUserAct: true as const } : {}),
+    ...(args.signal ? { signal: args.signal } : {}),
+    ...(args.terminalImageViewerSupported !== undefined
+      ? { terminalImageViewerSupported: args.terminalImageViewerSupported }
+      : {})
   }
   let setupSpawned = false
   let setupTerminalHandle: string | null = null
@@ -236,18 +240,23 @@ export async function provisionWorktreeTerminals(
       await host.createTerminal(args.worktreeSelector, surfacing)
     }
     if (args.setup) {
-      const completionToken =
-        args.observeSetupCompletion && !args.wrappedSetupCommand ? randomUUID() : null
-      const observed = completionToken
-        ? buildObservedSetupCommand(
-            args.setup.runnerScriptPath,
-            args.setupCommandPlatform,
-            completionToken,
-            args.setup.shell
-          )
-        : null
+      // A wrapped setup prints the token its wrapper was built with.
+      const completionToken = !args.observeSetupCompletion
+        ? null
+        : args.wrappedSetup
+          ? (args.wrappedSetup.completionToken ?? null)
+          : randomUUID()
+      const observed =
+        completionToken && !args.wrappedSetup
+          ? buildObservedSetupCommand(
+              args.setup.runnerScriptPath,
+              args.setupCommandPlatform,
+              completionToken,
+              args.setup.shell
+            )
+          : null
       const command =
-        args.wrappedSetupCommand ??
+        args.wrappedSetup?.command ??
         observed?.command ??
         buildSetupRunnerCommand(
           args.setup.runnerScriptPath,
@@ -255,13 +264,21 @@ export async function provisionWorktreeTerminals(
           args.setup.shell
         )
       const env = { ...args.setup.envVars, ...observed?.env }
+      if (
+        args.callerProvidesSurface &&
+        !args.hasStartupTerminal &&
+        !args.startupNeedsTerminal &&
+        primaryHandle === null
+      ) {
+        host.expectAgentTab?.(args.worktreeId)
+      }
       const setupTerminal = await host.createTerminal(args.worktreeSelector, {
         ...(args.setup.cwd ? { cwd: args.setup.cwd } : {}),
         title: host.getSetupTerminalTitle?.() ?? 'Setup',
         command,
         env,
         // Keep failed setup in its pane to show the failure.
-        ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { keepPaneOnStartFailure: true as const } : {}),
+        keepPaneOnStartFailure: true as const,
         ...surfacing
       })
       setupTerminalHandle = setupTerminal.handle
@@ -273,7 +290,7 @@ export async function provisionWorktreeTerminals(
     }
   } catch (error) {
     failed = true
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     console.warn(
       `[worktree-create] Failed to create setup/default terminals for ${args.worktreePath}: ${message}`
     )

@@ -1,12 +1,12 @@
 import { lstatSync, readdirSync, realpathSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import {
-  hasCode,
   profileStateAccessPaths,
   publishAccessOwner,
   reclaimExitedOwner
 } from './profile-state-access-owner'
 import { ProfileStateAccessError } from './profile-state-access-error'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 export type ProfileStateRuntimeAdmission = {
   assertActive(): void
@@ -49,7 +49,7 @@ export function assertProfileStateMaintenance(
         throw new ProfileStateAccessError('Profile state recovery cannot replace a symbolic link')
       }
     } catch (error) {
-      if (!hasCode(error, 'ENOENT')) {
+      if (!isFileMissing(error)) {
         throw error
       }
     }

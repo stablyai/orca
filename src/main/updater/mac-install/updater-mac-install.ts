@@ -1,11 +1,14 @@
 import { app, autoUpdater as nativeUpdater } from 'electron'
+import { access, constants } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { macCoordinationRoot } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { deferredMacQuitCancelled } from '../updater-service-slot'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { commitServeSupervisorParkOnQuit } from '../lifecycle/serve-supervisor-install-park'
+import { prepareThisProcessShipItStaging, shipItRequestPath } from './shipit-leftover-recovery'
 
-const MAC_INSTALL_READY_TIMEOUT_MS = 15000
+const MAC_QUIT_READY_TIMEOUT_MS = 15000
 
 export function registerMacUpdaterEvents({
   getCurrentStatus,
@@ -14,7 +17,9 @@ export function registerMacUpdaterEvents({
   getKnownReleaseUrl,
   performQuitAndInstall,
   commitStagedMacInstall,
+  finishMacStaging,
   failMacStaging,
+  isAwaitingMacStaging,
   shouldDeferMacQuitForInstall,
   sendStatus
 }: {
@@ -24,20 +29,32 @@ export function registerMacUpdaterEvents({
   getKnownReleaseUrl: () => string | undefined
   performQuitAndInstall: () => void | Promise<void>
   commitStagedMacInstall: () => void
+  finishMacStaging: () => string | null
   failMacStaging: (error: unknown) => void
+  isAwaitingMacStaging: () => boolean
   shouldDeferMacQuitForInstall: () => boolean
   sendStatus: (status: UpdateStatus) => void
 }): void {
   if (process.platform === 'darwin') {
     nativeUpdater.on('error', failMacStaging)
+    // Restart can reuse an update prepared before a later download cleared readiness.
+    nativeUpdater.on('before-quit-for-update', () => {
+      macInstallerReady ??= shipItHoldsUpdate ? { version: getPendingInstallVersion() } : null
+    })
     nativeUpdater.on('update-downloaded', () => {
+      // Interactive staging owns the feed until a native result, even after the UI times out.
+      const stagingVersion =
+        finishMacStaging() ?? (isAwaitingMacStaging() ? getPendingInstallVersion() : null)
+      if (shouldDeferMacQuitForInstall() && stagingVersion === null) {
+        return
+      }
       // Commit before MacUpdater's later listener calls app.quit.
       commitStagedMacInstall()
       const hasInstallableVersion = hasInstallableDownloadedVersion()
-      handleMacInstallerReady(hasInstallableVersion, performQuitAndInstall, () => {
+      handleMacInstallerReady(stagingVersion, hasInstallableVersion, performQuitAndInstall, () => {
         sendStatus({
           state: 'downloaded',
-          version: getPendingInstallVersion(),
+          version: stagingVersion ?? getPendingInstallVersion(),
           releaseUrl: getKnownReleaseUrl()
         })
       })
@@ -45,7 +62,7 @@ export function registerMacUpdaterEvents({
     // will-quit is past every quit veto; prepend so quit teardown sees the commit it must wait for.
     // Squirrel installs whatever it staged once this process exits.
     app.prependListener('will-quit', () => {
-      if (shouldDeferMacQuitForInstall() && squirrelReady) {
+      if (shouldDeferMacQuitForInstall() && isMacInstallerReady()) {
         void commitServeSupervisorParkOnQuit(process.execPath, macCoordinationRoot(homedir()))
       }
     })
@@ -56,8 +73,10 @@ export function registerMacUpdaterEvents({
     if (!shouldDeferMacQuitForInstall()) {
       return
     }
+    quitDeferred = false
     // A second quit must not tear down services during install preflight.
     if (macInstallPreflightInProgress) {
+      quitDeferred = true
       event.preventDefault()
       return
     }
@@ -77,6 +96,7 @@ export function registerMacUpdaterEvents({
         'quit'
       )
     ) {
+      quitDeferred = true
       recordUpdaterLifecycle('macos_before_quit_deferred', {
         version: getPendingInstallVersion()
       })
@@ -85,8 +105,10 @@ export function registerMacUpdaterEvents({
   })
 }
 
-let squirrelReady = false
+let macInstallerReady: { version: string | null } | null = null
+let shipItHoldsUpdate = false
 let macInstallPreflightInProgress = false
+let quitDeferred = false
 
 export function setMacInstallPreflightInProgress(value: boolean): void {
   macInstallPreflightInProgress = value
@@ -100,12 +122,12 @@ let requestedActionAfterSquirrelReady: 'quit' | 'install' | null = null
 let quitAndInstallInFlight = false
 // Timeout recovery must allow both quit passes.
 let bypassMacInstallGuardUntilNextAttempt = false
-let pendingInstallTimeout: ReturnType<typeof setTimeout> | null = null
+let pendingQuitTimeout: ReturnType<typeof setTimeout> | null = null
 
-function clearPendingInstallTimeout(): void {
-  if (pendingInstallTimeout) {
-    clearTimeout(pendingInstallTimeout)
-    pendingInstallTimeout = null
+function clearPendingQuitTimeout(): void {
+  if (pendingQuitTimeout) {
+    clearTimeout(pendingQuitTimeout)
+    pendingQuitTimeout = null
   }
 }
 
@@ -114,23 +136,56 @@ export function resetMacInstallState(): void {
   requestedActionAfterSquirrelReady = null
   quitAndInstallInFlight = false
   bypassMacInstallGuardUntilNextAttempt = false
-  clearPendingInstallTimeout()
+  clearPendingQuitTimeout()
+  cancelDeferredMacQuit()
+}
+
+function cancelDeferredMacQuit(): void {
+  if (!quitDeferred) {
+    return
+  }
+  quitDeferred = false
+  try {
+    deferredMacQuitCancelled.notify()
+  } catch (error) {
+    console.warn(
+      '[updater] Could not resume after a cancelled quit:',
+      error instanceof Error ? error.name : typeof error
+    )
+  }
 }
 
 export function beginMacUpdateDownload(): void {
   resetMacInstallState()
-  squirrelReady = false
+  macInstallerReady = null
+}
+
+export async function prepareRestart(): Promise<void> {
+  const shipItRunning = await prepareThisProcessShipItStaging()
+  const failure = await access(shipItRequestPath(), constants.R_OK).catch((error) => error)
+  shipItHoldsUpdate = shipItRunning === true && failure === undefined
 }
 
 export function markMacQuitAndInstallInFlight(): void {
   requestedActionAfterSquirrelReady = null
   quitAndInstallInFlight = true
   bypassMacInstallGuardUntilNextAttempt = false
-  clearPendingInstallTimeout()
+  clearPendingQuitTimeout()
 }
 
 function shouldBypassMacInstallGuard(): boolean {
   return bypassMacInstallGuardUntilNextAttempt
+}
+
+/** Drops a restart still waiting for Squirrel, so a late result cannot restart the app by surprise. */
+export function abandonDeferredMacInstall(): void {
+  if (requestedActionAfterSquirrelReady === 'install') {
+    // A quit asked for during the wait still has its own time limit running.
+    requestedActionAfterSquirrelReady = pendingQuitTimeout ? 'quit' : null
+    if (!pendingQuitTimeout) {
+      cancelDeferredMacQuit()
+    }
+  }
 }
 
 export function isMacInstallRequested(): boolean {
@@ -141,15 +196,17 @@ export function isMacQuitAndInstallInFlight(): boolean {
   return quitAndInstallInFlight
 }
 
-export function isMacInstallerReady(): boolean {
-  return squirrelReady
+export function isMacInstallerReady(version?: string): boolean {
+  return (
+    macInstallerReady !== null && (version === undefined || version === macInstallerReady.version)
+  )
 }
 
 export function isWaitingForMacInstallerReadiness(
   currentStatus: UpdateStatus,
   hasNewerDownloadedVersion: boolean
 ): boolean {
-  if (process.platform !== 'darwin' || squirrelReady || !hasNewerDownloadedVersion) {
+  if (process.platform !== 'darwin' || isMacInstallerReady() || !hasNewerDownloadedVersion) {
     return false
   }
 
@@ -176,40 +233,46 @@ export function deferMacQuitUntilInstallerReady(
   }
   sendStatus({ state: 'downloading', percent: 100, version: getPendingInstallVersion() })
 
-  if (pendingInstallTimeout) {
+  if (intent === 'install') {
+    // Quitting here would never reopen the app; MacStagingWatch ends a wait that takes too long.
+    clearPendingQuitTimeout()
+    return true
+  }
+  if (pendingQuitTimeout) {
     return true
   }
 
-  pendingInstallTimeout = setTimeout(() => {
-    pendingInstallTimeout = null
+  pendingQuitTimeout = setTimeout(() => {
+    pendingQuitTimeout = null
     if (!requestedActionAfterSquirrelReady || quitAndInstallInFlight) {
       return
     }
 
     recordUpdaterLifecycle(
       'macos_install_guard_timeout',
-      { timeoutMs: MAC_INSTALL_READY_TIMEOUT_MS },
+      { timeoutMs: MAC_QUIT_READY_TIMEOUT_MS },
       {
         level: 'warn',
-        message: `macOS installer was not ready after ${MAC_INSTALL_READY_TIMEOUT_MS}ms; allowing quit without install`
+        message: `macOS installer was not ready after ${MAC_QUIT_READY_TIMEOUT_MS}ms; allowing quit without install`
       }
     )
     requestedActionAfterSquirrelReady = null
     // Native readiness may never arrive; let the user quit rather than trapping the app.
     bypassMacInstallGuardUntilNextAttempt = true
     app.quit()
-  }, MAC_INSTALL_READY_TIMEOUT_MS)
+  }, MAC_QUIT_READY_TIMEOUT_MS)
 
   return true
 }
 
-export function handleMacInstallerReady(
+function handleMacInstallerReady(
+  version: string | null,
   hasNewerDownloadedVersion: boolean,
   onReadyToInstall: () => void | Promise<void>,
   onReadyToReportDownloaded: () => void
 ): void {
-  squirrelReady = true
-  clearPendingInstallTimeout()
+  macInstallerReady = { version }
+  clearPendingQuitTimeout()
   recordUpdaterLifecycle('macos_installer_ready', {
     deferredInstallRequested: requestedActionAfterSquirrelReady === 'install',
     deferredQuitRequested: requestedActionAfterSquirrelReady === 'quit',
@@ -227,8 +290,8 @@ export function handleMacInstallerReady(
     void Promise.resolve()
       .then(() => onReadyToInstall())
       .catch((error) => {
-        requestedActionAfterSquirrelReady = null
         setMacInstallPreflightInProgress(false)
+        abandonDeferredMacInstall()
         recordUpdaterLifecycle(
           'macos_deferred_install_handoff_failed',
           { errorType: error instanceof Error ? error.name : typeof error },
@@ -238,7 +301,7 @@ export function handleMacInstallerReady(
     return
   }
 
-  requestedActionAfterSquirrelReady = null
+  abandonDeferredMacInstall()
   if (hasNewerDownloadedVersion) {
     onReadyToReportDownloaded()
   }

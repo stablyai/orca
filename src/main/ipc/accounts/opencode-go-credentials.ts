@@ -1,19 +1,20 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   clearOpenCodeGoApiKey,
   hasOpenCodeGoApiKey,
   saveOpenCodeGoApiKey
 } from '../../opencode/accounts/opencode-go-api-key-store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
-import { refreshAfterCredentialChange } from './credential-change-rate-limit-refresh'
+import { refreshAfterCredentialChange } from '../../rate-limits/service/credential-change-rate-limit-refresh'
 
 type CredentialRateLimits = Pick<
   RateLimitService,
   'invalidateOpenCodeGoCredentialState' | 'refresh'
 >
 
-function getOpenCodeGoCredentialsStatus(): { apiKeyConfigured: boolean } {
-  return { apiKeyConfigured: hasOpenCodeGoApiKey() }
+async function getOpenCodeGoCredentialsStatus(): Promise<{ apiKeyConfigured: boolean }> {
+  return { apiKeyConfigured: await hasOpenCodeGoApiKey() }
 }
 
 function refreshAfterOpenCodeGoCredentialChange(
@@ -28,19 +29,20 @@ function refreshAfterOpenCodeGoCredentialChange(
 }
 
 export function registerOpenCodeGoCredentialsHandlers(
-  rateLimits: CredentialRateLimits | null
+  rateLimits: CredentialRateLimits | null,
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  ipcMain.handle('opencodeGoCredentials:getStatus', () => getOpenCodeGoCredentialsStatus())
-  ipcMain.handle('opencodeGoCredentials:saveApiKey', (_event, key: unknown) => {
+  ipc.handle('opencodeGoCredentials:getStatus', () => getOpenCodeGoCredentialsStatus())
+  ipc.handle('opencodeGoCredentials:saveApiKey', async (_event, key: unknown) => {
     if (typeof key !== 'string') {
       throw new Error('OpenCode Go API key must be a string')
     }
-    saveOpenCodeGoApiKey(key)
+    await saveOpenCodeGoApiKey(key)
     refreshAfterOpenCodeGoCredentialChange(rateLimits, false)
     return getOpenCodeGoCredentialsStatus()
   })
-  ipcMain.handle('opencodeGoCredentials:clearApiKey', () => {
-    clearOpenCodeGoApiKey()
+  ipc.handle('opencodeGoCredentials:clearApiKey', async () => {
+    await clearOpenCodeGoApiKey()
     refreshAfterOpenCodeGoCredentialChange(rateLimits, true)
     return getOpenCodeGoCredentialsStatus()
   })

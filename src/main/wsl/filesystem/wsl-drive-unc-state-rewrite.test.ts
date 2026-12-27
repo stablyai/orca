@@ -67,14 +67,30 @@ describe('rewriteWslDriveUncState', () => {
     expect(() => convert(before, ['repo-a'])).toThrow('wsl_drive_unc_project_split')
   })
 
-  it('refuses when a converted key lands on one with different user data, naming the key', () => {
+  it('converts a project whose other repo is on another host, leaving that repo as it was', () => {
     const before = persisted(heavyWslMoverProfile(unc))
-    const oldId = `repo-a::${unc.at('/home/dev/app')}`
-    const newId = `repo-a::${drive.at('/home/dev/app')}`
-    before.worktreeMeta[newId] = { ...before.worktreeMeta[oldId], displayName: 'other' }
-    expect(() => convert(before, ['repo-a', 'repo-b'])).toThrow(
-      new WslDriveUncKeyCollisionError(newId)
+    before.projects = [{ ...before.projects[0], sourceRepoIds: ['repo-a', 'repo-b'] }]
+    before.repos = before.repos.map((row) =>
+      row.id === 'repo-b' ? { ...row, connectionId: 'ssh-1' } : row
     )
+    const remoteKeys = Object.keys(before.workspaceSession.tabsByWorktree).filter((key) =>
+      key.startsWith('repo-b::')
+    )
+    const { state } = convert(before, ['repo-a'])
+    expect(state.projects[0]?.localWindowsRuntimePreference).toEqual({
+      kind: 'wsl',
+      distro: WSL_MOVER_DISTRO,
+      git: 'windows-host'
+    })
+    expect(state.repos.find((row) => row.id === 'repo-b')).toEqual(
+      before.repos.find((row) => row.id === 'repo-b')
+    )
+    expect(remoteKeys).not.toEqual([])
+    for (const key of remoteKeys) {
+      expect(state.workspaceSession.tabsByWorktree[key]).toEqual(
+        before.workspaceSession.tabsByWorktree[key]
+      )
+    }
   })
 
   it('drops the drive-keyed row startup discovery wrote for the saved UNC worktree', () => {
@@ -159,4 +175,69 @@ describe('rewriteWslDriveUncState', () => {
       [`repo-c::${unc.at('/home/dev/other')}`]: unc.at('/home/dev/other/src')
     })
   })
+
+  it('leaves an SSH project path alone when it shares the converted repo id', () => {
+    const before = persisted(heavyWslMoverProfile(unc))
+    before.repos = [
+      repo('repo-shared', unc.at('/home/dev/desktop')),
+      { ...repo('repo-shared', unc.at('/home/dev/remote')), connectionId: 'ssh-1' }
+    ]
+    const { state } = convert(before, ['repo-shared'])
+    expect(state.repos.map(({ path }) => path)).toEqual([
+      drive.at('/home/dev/desktop'),
+      unc.at('/home/dev/remote')
+    ])
+  })
+
+  describe('a folder group whose members convert in separate passes', () => {
+    const parentAfter = (state: PersistedState) => state.projectGroups[0]?.parentPath
+
+    it.each([
+      ['on the distro drive', { path: unc.at('/work/c') }],
+      ['inside the distro', { path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\c' }],
+      ['on another host', { path: 'C:\\work\\c', connectionId: 'ssh-1' }]
+    ])('stays while a member is %s', (_where, member) => {
+      const before = folderGroupProfile()
+      before.repos.push({ ...repo('repo-c', ''), ...member, projectGroupId: 'group-1' })
+      const { state } = convert(convert(before, ['repo-a']).state, [], ['folder-b'])
+      expect(parentAfter(state)).toBe('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\work')
+    })
+  })
 })
+
+function folderGroupProfile(): PersistedState {
+  const row = { createdAt: 0, updatedAt: 0 }
+  return {
+    ...getDefaultPersistedState('/home/me'),
+    repos: [{ ...repo('repo-a', unc.at('/work/a')), projectGroupId: 'group-1' }],
+    folderWorkspaces: [
+      {
+        ...row,
+        id: 'folder-b',
+        projectGroupId: 'group-1',
+        name: 'b',
+        folderPath: unc.at('/work/b'),
+        linkedTask: null,
+        comment: '',
+        isArchived: false,
+        isUnread: false,
+        isPinned: false,
+        sortOrder: 0,
+        lastActivityAt: 0
+      }
+    ],
+    projectGroups: [
+      {
+        ...row,
+        id: 'group-1',
+        name: 'work',
+        parentPath: unc.at('/work'),
+        parentGroupId: null,
+        createdFrom: 'folder-scan',
+        tabOrder: 0,
+        isCollapsed: false,
+        color: null
+      }
+    ]
+  }
+}

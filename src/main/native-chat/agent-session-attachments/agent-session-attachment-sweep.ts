@@ -1,21 +1,36 @@
-// Claim checks and deletion marks arbitrate with sends in the same journal database.
-// Retain claimed uploads while any recorded chat holds them; resume interrupted deletions on later sweeps.
-
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { AGENT_SESSION_ATTACHMENT_PART_FILE } from './agent-session-attachment-references'
-import { removeQuietly, type AgentSessionAttachmentStore } from './agent-session-attachment-store'
+import type { JournalUploadCustody } from '../agent-session-journal/database/journal-legacy-custody'
+import {
+  isAgentSessionAttachmentPartFile,
+  isAgentSessionAttachmentUploadId
+} from './agent-session-attachment-references'
+import { type AgentSessionAttachmentStore, removeQuietly } from './agent-session-attachment-store'
 
-export const ABANDONED_PART_MAX_AGE_MS = 60 * 60 * 1000
 export const UNCLAIMED_ATTACHMENT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
+const ABANDONED_PART_MAX_AGE_MS = 60 * 60 * 1000
+
+type CustodyDecision = JournalUploadCustody | Promise<JournalUploadCustody>
 
 export type AgentSessionAttachmentSweepFacts = {
-  listBeingSwept: () => readonly string[] | Promise<readonly string[]>
-  markForSweep: (uploadId: string, now: number) => boolean | Promise<boolean>
+  legacyCustodyKnown: () => boolean | Promise<boolean>
+  endLegacyCustody: (unknown: boolean) => void | Promise<void>
+  candidate: (uploadId: string, now: number, mark: boolean) => CustodyDecision
+  resume: (uploadId: string) => CustodyDecision
+  listBeingSwept: (stopped?: () => boolean) => string[] | Promise<string[]>
   finishSweep: (uploadId: string) => void | Promise<void>
-  pruneClaims: () => void | Promise<void>
+  pruneClaims: (
+    stopped: () => boolean,
+    admitCustody?: () => Promise<boolean>
+  ) => boolean | Promise<boolean>
+  /** Item mail uploads have no durable item mail recipient to claim them. */
+  retention?: {
+    /** Null means a store that can retain uploads could not be read; keep every upload. */
+    uploads: () => Promise<ReadonlySet<string> | null>
+  }
   onUploadRemoved?: (uploadDir: string) => void
+  onLegacyCustodyUnknown?: () => void
 }
 
 export type AgentSessionAttachmentSweepResult = { removed: string[] }
@@ -23,43 +38,175 @@ export type AgentSessionAttachmentSweepResult = { removed: string[] }
 export async function sweepAgentSessionAttachments(
   store: AgentSessionAttachmentStore,
   facts: AgentSessionAttachmentSweepFacts,
-  now = Date.now()
+  now = Date.now(),
+  stopped: () => boolean = () => false,
+  signal?: AbortSignal
 ): Promise<AgentSessionAttachmentSweepResult> {
   const removed: string[] = []
-  const remove = async (uploadDir: string): Promise<void> => {
-    await removeQuietly(uploadDir)
-    facts.onUploadRemoved?.(uploadDir)
+  if (stopped() || signal?.aborted) {
+    return { removed }
   }
-  for (const uploadId of await facts.listBeingSwept()) {
-    await remove(join(store.rootDir, uploadId))
-    await facts.finishSweep(uploadId)
-  }
-  for (const uploadId of await listDirectories(store.rootDir)) {
-    if (store.isUploadInFlight(uploadId)) {
-      continue
+  let unknown = false
+  const hold = () => {
+    unknown = true
+    if (!stopped()) {
+      facts.onLegacyCustodyUnknown?.()
     }
-    const uploadDir = join(store.rootDir, uploadId)
-    const stored = (await readdir(uploadDir)).some(
-      (entry) => entry !== AGENT_SESSION_ATTACHMENT_PART_FILE
-    )
-    const ageMs = now - (await modifiedAt(uploadDir))
-    if (!stored) {
-      if (ageMs > ABANDONED_PART_MAX_AGE_MS) {
-        await remove(uploadDir)
-        removed.push(uploadDir)
+    return { removed }
+  }
+  let custodyAdmitted = false
+  let custodyKnown: boolean | undefined
+  let closing: Promise<void> | undefined
+  const close = () => {
+    if (!custodyAdmitted) {
+      return Promise.resolve()
+    }
+    return (closing ??= Promise.resolve(facts.endLegacyCustody(unknown)))
+  }
+  const stop = () => void close()
+  signal?.addEventListener('abort', stop, { once: true })
+  const admitCustody = async (): Promise<boolean> => {
+    if (custodyKnown !== undefined) {
+      return custodyKnown
+    }
+    custodyAdmitted = true
+    custodyKnown = await facts.legacyCustodyKnown()
+    return custodyKnown
+  }
+  try {
+    let retained: ReadonlySet<string> | null | undefined
+    const retainedUploads = async (): Promise<ReadonlySet<string> | null> => {
+      if (retained === undefined) {
+        try {
+          retained = facts.retention ? await facts.retention.uploads() : new Set<string>()
+        } catch {
+          retained = null
+        }
       }
-      continue
+      return retained
     }
-    // Whichever lands first wins: claims retain uploads, sweep marks reject later claims.
-    if (ageMs <= UNCLAIMED_ATTACHMENT_MAX_AGE_MS || !(await facts.markForSweep(uploadId, now))) {
-      continue
+    const remove = async (uploadDir: string): Promise<void> => {
+      await removeQuietly(uploadDir)
+      facts.onUploadRemoved?.(uploadDir)
     }
-    await remove(uploadDir)
-    await facts.finishSweep(uploadId)
-    removed.push(uploadDir)
+
+    for (const uploadId of await facts.listBeingSwept(stopped)) {
+      if (stopped()) {
+        return { removed }
+      }
+      if (!isAgentSessionAttachmentUploadId(uploadId)) {
+        continue
+      }
+      if (!(await admitCustody())) {
+        return hold()
+      }
+      if (stopped()) {
+        return { removed }
+      }
+      const kept = await retainedUploads()
+      if (stopped()) {
+        return { removed }
+      }
+      if (kept === null) {
+        continue
+      }
+      if (kept.has(uploadId)) {
+        await facts.finishSweep(uploadId)
+        continue
+      }
+      const custody = await facts.resume(uploadId)
+      if (custody === 'unknown') {
+        return hold()
+      }
+      if (stopped()) {
+        return { removed }
+      }
+      if (custody === 'protected') {
+        await facts.finishSweep(uploadId)
+        continue
+      }
+      if (store.isUploadInFlight(uploadId)) {
+        continue
+      }
+      await remove(join(store.rootDir, uploadId))
+      await facts.finishSweep(uploadId)
+    }
+
+    for (const dirname of await listDirectories(store.rootDir)) {
+      if (stopped()) {
+        return { removed }
+      }
+      const uploadId = dirname.toLowerCase()
+      if (!isAgentSessionAttachmentUploadId(uploadId) || store.isUploadInFlight(uploadId)) {
+        continue
+      }
+      const uploadDir = join(store.rootDir, dirname)
+      const stored = (await readdir(uploadDir)).some(
+        (entry) => !isAgentSessionAttachmentPartFile(entry)
+      )
+      const ageMs = now - (await modifiedAt(uploadDir))
+      if (stopped()) {
+        return { removed }
+      }
+      if (
+        ageMs <= (stored ? UNCLAIMED_ATTACHMENT_MAX_AGE_MS : ABANDONED_PART_MAX_AGE_MS) ||
+        store.isUploadInFlight(uploadId)
+      ) {
+        continue
+      }
+      if (!(await admitCustody())) {
+        return hold()
+      }
+      if (stopped()) {
+        return { removed }
+      }
+      if (stored && facts.retention) {
+        if (retained === undefined) {
+          const preflight = await facts.candidate(uploadId, now, false)
+          if (preflight === 'unknown') {
+            return hold()
+          }
+          if (stopped()) {
+            return { removed }
+          }
+          if (preflight === 'protected' || store.isUploadInFlight(uploadId)) {
+            continue
+          }
+        }
+        const kept = await retainedUploads()
+        if (stopped()) {
+          return { removed }
+        }
+        if (kept === null || kept.has(uploadId)) {
+          continue
+        }
+      }
+
+      const custody = await facts.candidate(uploadId, now, stored)
+      if (custody === 'unknown') {
+        return hold()
+      }
+      if (stopped()) {
+        return { removed }
+      }
+      if (custody === 'protected' || store.isUploadInFlight(uploadId)) {
+        continue
+      }
+      await removeQuietly(uploadDir)
+      if (stored) {
+        await facts.finishSweep(uploadId)
+      }
+      facts.onUploadRemoved?.(uploadDir)
+      removed.push(uploadDir)
+    }
+    if (!stopped() && !(await facts.pruneClaims(stopped, admitCustody))) {
+      return hold()
+    }
+    return { removed }
+  } finally {
+    signal?.removeEventListener('abort', stop)
+    await close()
   }
-  await facts.pruneClaims()
-  return { removed }
 }
 
 async function listDirectories(dir: string): Promise<string[]> {
@@ -84,7 +231,7 @@ async function modifiedAt(path: string): Promise<number> {
 
 export type AgentSessionAttachmentSweeper = { stop: () => void }
 
-/** Retry failed background sweeps without blocking host work. */
+/** Retry failed background sweeps without blocking host work; stop ends a running pass's removals. */
 export function startAgentSessionAttachmentSweeps(
   store: AgentSessionAttachmentStore,
   facts: AgentSessionAttachmentSweepFacts,
@@ -95,13 +242,14 @@ export function startAgentSessionAttachmentSweeps(
   }
 ): AgentSessionAttachmentSweeper {
   let running = false
-  let stopped = false
+  const lifetime = new AbortController()
+  const stopped = () => lifetime.signal.aborted
   const run = (): void => {
-    if (running || stopped) {
+    if (running || stopped()) {
       return
     }
     running = true
-    void sweepAgentSessionAttachments(store, facts)
+    void sweepAgentSessionAttachments(store, facts, Date.now(), stopped, lifetime.signal)
       .catch(options.onError)
       .finally(() => {
         running = false
@@ -113,7 +261,7 @@ export function startAgentSessionAttachmentSweeps(
   interval.unref?.()
   return {
     stop: () => {
-      stopped = true
+      lifetime.abort()
       clearTimeout(initial)
       clearInterval(interval)
     }

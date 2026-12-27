@@ -1,6 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# A login shell can put this launcher ahead of the session's own CLI on PATH; run the one the
+# session names. ORCA_CLI_HANDOFF marks the hop so the named CLI never hands back.
+function real_file() {
+	local source=$1 dir
+	while [ -h "$source" ]; do
+		dir="$(cd -P "$(dirname "$source")" >/dev/null 2>&1 && pwd)"
+		source="$(readlink "$source")"
+		[[ $source != /* ]] && source="$dir/$source"
+	done
+	echo "$(cd -P "$(dirname "$source")" >/dev/null 2>&1 && pwd)/$(basename "$source")"
+}
+SESSION_CLI="${ORCA_CLI_COMMAND:-}"
+if [[ $SESSION_CLI == /* ]] && [ "${ORCA_CLI_HANDOFF:-}" != "$SESSION_CLI" ] &&
+	[ -f "$SESSION_CLI" ] && [ -x "$SESSION_CLI" ] &&
+	[ "$(real_file "$SESSION_CLI")" != "$(real_file "${BASH_SOURCE[0]}")" ]; then
+	export ORCA_CLI_HANDOFF="$SESSION_CLI"
+	exec "$SESSION_CLI" "$@"
+fi
+unset ORCA_CLI_HANDOFF
+
 # Installed commands are symlinks; locate resources relative to their target.
 SOURCE="${BASH_SOURCE[0]}"
 while [ -h "$SOURCE" ]; do
@@ -21,8 +41,36 @@ for candidate in orca-ide orca Orca; do
 	fi
 done
 
+if [ -z "$ELECTRON" ] && [[ ${ORCA_APP_EXECUTABLE:-} == /* ]] &&
+	[ -f "$ORCA_APP_EXECUTABLE" ] && [ -x "$ORCA_APP_EXECUTABLE" ]; then
+	ELECTRON="$ORCA_APP_EXECUTABLE"
+fi
+
+if [ -z "$ELECTRON" ] && [ -n "${PATH:-}" ]; then
+	# System-Electron packages (e.g. AUR) ship no binary beside resources; prefer electron, then highest electron<N>.
+	BEST_VERSION=-1
+	IFS=: read -r -a PATH_DIRS <<< "$PATH"
+	for dir in "${PATH_DIRS[@]}"; do
+		case "$dir" in /*) ;; *) continue ;; esac
+		if [ -f "$dir/electron" ] && [ -x "$dir/electron" ]; then
+			ELECTRON="$dir/electron"
+			break
+		fi
+		for candidate in "$dir"/electron[0-9]*; do
+			[ -f "$candidate" ] && [ -x "$candidate" ] || continue
+			name="${candidate##*/}"
+			[[ $name =~ ^electron([0-9]+)$ ]] || continue
+			ver=$((10#${BASH_REMATCH[1]}))
+			if [ "$ver" -gt "$BEST_VERSION" ]; then
+				BEST_VERSION="$ver"
+				ELECTRON="$candidate"
+			fi
+		done
+	done
+fi
+
 if [ -z "$ELECTRON" ]; then
-	echo "Unable to locate the Orca executable next to $RESOURCES_DIR" >&2
+	echo "Unable to locate the Orca executable next to $RESOURCES_DIR or a system Electron binary on PATH" >&2
 	exit 1
 fi
 
@@ -33,5 +81,67 @@ export ORCA_NODE_OPTIONS="${NODE_OPTIONS-}"
 export ORCA_NODE_REPL_EXTERNAL_MODULE="${NODE_REPL_EXTERNAL_MODULE-}"
 unset NODE_OPTIONS
 unset NODE_REPL_EXTERNAL_MODULE
+
+function read_packaged_version() {
+	local file=$1 line
+	REPLY=
+	[ -r "$file" ] || return 1
+	while IFS= read -r line || [ -n "$line" ]; do
+		if [[ $line =~ \"version\"[[:space:]]*:[[:space:]]*\"([0-9A-Za-z.+-]+)\" ]]; then
+			case "${BASH_REMATCH[1]}" in
+				*..*) return 1 ;;
+			esac
+			REPLY=${BASH_REMATCH[1]}
+			return 0
+		fi
+	done < "$file"
+	return 1
+}
+
+USE_ELECTRON_ONLY=0
+case "${1-}" in
+	open|serve|profile|-*)
+		if [ "$#" -ne 1 ] || [[ $1 != --version && $1 != -v && $1 != --help ]]; then
+			USE_ELECTRON_ONLY=1
+		fi
+		;;
+esac
+
+if [ "$USE_ELECTRON_ONLY" -eq 0 ] && [ "${ORCA_DISABLE_BUN_AOT_RUNTIME:-}" != "1" ]; then
+	AOT_CANDIDATES=("${ORCA_USER_DATA_PATH:-}")
+	if [ -n "${XDG_CONFIG_HOME:-}${HOME:-}" ]; then
+		AOT_CANDIDATES+=("${XDG_CONFIG_HOME:-$HOME/.config}/orca" "${XDG_CONFIG_HOME:-$HOME/.config}/Orca")
+	fi
+	AOT_ROOTS=()
+	for AOT_USER_DATA in "${AOT_CANDIDATES[@]}"; do
+		[ -n "$AOT_USER_DATA" ] || continue
+		# Once a root exists, leave later profiles untouched until fallback is needed.
+		if [ "${#AOT_ROOTS[@]}" -gt 0 ] || [ -d "$AOT_USER_DATA/runtime/bun-aot" ]; then
+			AOT_ROOTS+=("$AOT_USER_DATA/runtime/bun-aot")
+		fi
+	done
+	if [ "${#AOT_ROOTS[@]}" -gt 0 ] &&
+		read_packaged_version "$RESOURCES_DIR/app.asar.unpacked/out/package.json"; then
+		BUNDLED_AOT="$RESOURCES_DIR/runtime/bun-aot/orca-runtime"
+		for AOT_ROOT in "${AOT_ROOTS[@]}"; do
+			AOT_DIR="$AOT_ROOT/$REPLY"
+			if [ -f "$AOT_DIR/.cli-enabled" ]; then
+				AOT_EXEC=""
+				if [ -f "$BUNDLED_AOT" ] && [ -x "$BUNDLED_AOT" ]; then
+					AOT_EXEC="$BUNDLED_AOT"
+				elif [ -f "$AOT_DIR/orca-runtime" ] && [ -x "$AOT_DIR/orca-runtime" ]; then
+					AOT_EXEC="$AOT_DIR/orca-runtime"
+				fi
+				if [ -n "$AOT_EXEC" ]; then
+					export ORCA_CLI_ELECTRON_EXECUTABLE="$ELECTRON"
+					export ORCA_CLI_APP_ROOT="$RESOURCES_DIR/app.asar.unpacked"
+					export ORCA_APP_RESOURCES_PATH="$RESOURCES_DIR"
+					unset ELECTRON_RUN_AS_NODE BUN_BE_BUN BUN_OPTIONS
+					exec "$AOT_EXEC" --orca-internal-child cli "$@"
+				fi
+			fi
+		done
+	fi
+fi
 
 ELECTRON_RUN_AS_NODE=1 exec "$ELECTRON" "$CLI" "$@"

@@ -56,7 +56,8 @@ function getLocalTabEntryPlatform(): TabEntryLocalPlatform {
 export function isTabEntryAbsolutePathAllowed(
   context: Pick<RuntimeFileOperationArgs, 'connectionId' | 'target'>
 ): boolean {
-  if (context.target.kind === 'environment' && !context.connectionId) {
+  // The paired server resolves its own paths; only direct SSH stays blocked.
+  if (context.target.kind === 'environment') {
     return true
   }
   return !isLocalPathOpenBlocked(
@@ -132,17 +133,16 @@ export function getTabEntryFileOperationContext(
   worktreePath: string
 ): RuntimeFileOperationArgs {
   const workspaceKey = parseWorkspaceKey(worktreeId)
-  if (workspaceKey?.type === 'folder') {
-    if (
-      getResolvedExecutionHostIdForWorktree(state, worktreeId) === 'local' &&
-      getFolderWorkspaceConnectionId(state, workspaceKey.folderWorkspaceId) === null
-    ) {
-      return {
-        target: { kind: 'local' },
-        worktreeId,
-        worktreePath,
-        expectedExecutionHostId: 'local'
-      }
+  if (
+    workspaceKey?.type === 'folder' &&
+    getResolvedExecutionHostIdForWorktree(state, worktreeId) === 'local' &&
+    getFolderWorkspaceConnectionId(state, workspaceKey.folderWorkspaceId) === null
+  ) {
+    return {
+      target: { kind: 'local' },
+      worktreeId,
+      worktreePath,
+      expectedExecutionHostId: 'local'
     }
   }
   return getEditorFileOperationContext(state, { worktreeId }, worktreePath)

@@ -34,7 +34,9 @@ export function formatLinearProjectListRows(result: LinearProjectListResult): st
 export function linearProjectListWarningLines(result: LinearProjectListResult): string[] {
   const warnings: string[] = []
   if (result.meta.hasMore) {
-    warnings.push(`warning: showing first ${result.meta.returned} Linear projects`)
+    warnings.push(
+      `warning: showing first ${result.meta.returned} Linear project${result.meta.returned === 1 ? '' : 's'}`
+    )
   }
   for (const error of result.meta.workspaceErrors ?? []) {
     warnings.push(

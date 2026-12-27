@@ -1,7 +1,14 @@
-import type { CliStatusResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { readFile } from 'node:fs/promises'
+import { hasErrorCode } from '#shared/errors/errno-code'
+import { getQuitInstallMarkerPath } from '#shared/remote-runtime/bootstrap/quit-install-marker'
+import type { CliStatusResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { launchOrcaApp } from '../launch'
+import { isProcessRunning } from '../connection/runtime-pid-liveness'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../connection/types'
-import type { RuntimeRpcSuccess } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { sleep } from '#shared/timers/sleep'
+import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
+import { readProvenProfileLockHolder } from './profile-lock-holder'
 
 type ReadStatus = () => Promise<RuntimeRpcSuccess<CliStatusResult>>
 type OpenWindowInBackground = (options: {
@@ -16,34 +23,45 @@ export async function openLocalOrca(
   openWindowInBackground: OpenWindowInBackground,
   timeoutMs: number
 ): Promise<RuntimeRpcSuccess<CliStatusResult>> {
-  const initial = await getStatusForOpen(readStatus)
-  const windowStatus = initial?.result.app.desktopWindowStatus
-
-  // A blocked runtime cannot open a window; a second app would only hit its instance lock.
-  if (windowStatus === 'blocked') {
-    throwDesktopActivationBlocked()
-  }
-  // Relaunching a running Orca would hand it the foreground, so ask it to show its own window.
-  const asked =
-    initial?.result.runtime.reachable === true && (await askToOpenWindow(openWindowInBackground))
-  if (initial && windowStatus === 'available') {
-    return initial
-  }
-  if (!asked) {
-    launchOrcaApp()
-  }
-
   const startedAt = Date.now()
-  while (Date.now() - startedAt < timeoutMs) {
+  const userDataPath = resolveLaunchUserDataPath()
+  let requested = false
+  let quittingPid: number | null = null
+  do {
     const status = await getStatusForOpen(readStatus)
-    if (status?.result.app.desktopWindowStatus === 'blocked') {
-      throwDesktopActivationBlocked()
+    if (status !== undefined) {
+      const windowStatus = status?.result.app.desktopWindowStatus
+      // A blocked runtime cannot open a window; a second app would only hit its instance lock.
+      if (windowStatus === 'blocked') {
+        throwDesktopActivationBlocked()
+      }
+      const reachable = status?.result.runtime.reachable === true
+      const down = !reachable && !status?.result.app.restarting
+      if (!requested) {
+        // Relaunching a running Orca would hand it the foreground, so ask it to show its own window.
+        const asked = reachable && (await askToOpenWindow(openWindowInBackground))
+        if (!asked && windowStatus !== 'available') {
+          quittingPid = down ? readProvenProfileLockHolder(userDataPath) : null
+          launchOrcaApp()
+        }
+        requested = true
+      } else if (quittingPid !== null && !isProcessRunning(quittingPid)) {
+        // A quitting Orca's instance lock refuses the first launch, so launch once more after it exits.
+        if (
+          down &&
+          readProvenProfileLockHolder(userDataPath) === null &&
+          !(await installsUpdateOnExit(userDataPath, quittingPid))
+        ) {
+          launchOrcaApp()
+        }
+        quittingPid = null
+      }
+      if (status && windowStatus === 'available') {
+        return status
+      }
     }
-    if (status?.result.app.desktopWindowStatus === 'available') {
-      return status
-    }
-    await delay(250)
-  }
+    await sleep(250)
+  } while (Date.now() - startedAt < timeoutMs)
 
   throw new RuntimeClientError(
     'runtime_open_timeout',
@@ -53,19 +71,29 @@ export async function openLocalOrca(
 
 async function getStatusForOpen(
   readStatus: ReadStatus
-): Promise<RuntimeRpcSuccess<CliStatusResult> | null> {
+): Promise<RuntimeRpcSuccess<CliStatusResult> | null | undefined> {
   try {
     return await readStatus()
   } catch (error) {
-    // Explicit open may launch after an unavailable endpoint; a denied or rejected call cannot.
-    if (
-      error instanceof RuntimeClientError &&
-      !(error instanceof RuntimeRpcFailureError) &&
-      error.code === 'runtime_unavailable'
-    ) {
-      return null
+    if (error instanceof RuntimeClientError && !(error instanceof RuntimeRpcFailureError)) {
+      if (error.code === 'runtime_unavailable') {
+        return null
+      }
+      // The pipe can be published while startup work still holds the main thread.
+      if (error.code === 'runtime_timeout') {
+        return undefined
+      }
     }
     throw error
+  }
+}
+
+/** Launching then would run Orca inside the folder its installer is replacing. */
+async function installsUpdateOnExit(userDataPath: string, pid: number): Promise<boolean> {
+  try {
+    return (await readFile(getQuitInstallMarkerPath(userDataPath), 'utf8')) === String(pid)
+  } catch (error) {
+    return !hasErrorCode(error, 'ENOENT')
   }
 }
 
@@ -82,8 +110,6 @@ async function askToOpenWindow(openWindowInBackground: OpenWindowInBackground): 
 function throwDesktopActivationBlocked(): never {
   throw new RuntimeClientError(
     'desktop_activation_blocked',
-    'Orca is running headlessly, but it cannot open a desktop window safely because the persistent terminal provider is unavailable. Quit Orca normally and start the app again; do not use open -n.'
+    'Orca is running headlessly and cannot open a desktop window on this runtime (for example, because it runs on its own virtual display or the persistent terminal provider is unavailable). Quit Orca normally and start the app again; do not use open -n.'
   )
 }
-
-const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))

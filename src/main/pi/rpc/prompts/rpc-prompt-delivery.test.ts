@@ -1,107 +1,164 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PiRpcPromptDelivery } from './rpc-prompt-delivery'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { PiRpcTurnFailure } from './rpc-assistant-failure'
+import { piRpcFailureFact } from './rpc-provider-failure'
 
-const deliveries: PiRpcPromptDelivery[] = []
-afterEach(() => {
-  for (const delivery of deliveries.splice(0)) {
-    delivery.end()
-  }
-  vi.useRealTimers()
+let accountDir = ''
+beforeAll(async () => {
+  accountDir = await mkdtemp(join(tmpdir(), 'pi-auth-'))
+  await writeFile(join(accountDir, 'auth.json'), '{"anthropic":{"type":"oauth"}}')
 })
-function rig() {
-  const send = vi.fn(async () => {}),
-    accepted = vi.fn(),
-    settled = vi.fn(),
-    beforeWrite = vi.fn()
-  const delivery = new PiRpcPromptDelivery({
-    send,
-    accepted,
-    settled,
-    beforeWrite,
-    commandOnly: vi.fn(),
-    rejectedAfterAcceptance: vi.fn(),
-    failed: vi.fn()
-  })
-  deliveries.push(delivery)
-  return { delivery, send, accepted, settled, beforeWrite }
-}
-const queued = {
-  type: 'response',
-  command: 'prompt',
-  success: true,
-  data: { disposition: 'queued' }
-}
+afterAll(() => rm(accountDir, { recursive: true, force: true }))
 
-describe('Pi pending prompt delivery bounds and ownership', () => {
-  it('bounds queued prompts even after their acknowledgements arrive', async () => {
-    const h = rig()
-    for (let i = 0; i < 128; i++) {
-      await h.delivery.submit(`prompt:${i}`, i, { type: 'prompt', message: 'queued' })
-      h.delivery.reply(queued)
-    }
-    const before = vi.fn(async () => {})
-    expect(
-      await h.delivery.submit('overflow', 129, { type: 'prompt', message: 'overflow' }, before)
-    ).toMatchObject({ state: 'rejected', rejection: { kind: 'queueFull' } })
-    expect(before).not.toHaveBeenCalled()
-    expect(h.send).toHaveBeenCalledTimes(128)
-    h.delivery.consumeNext()
-    await expect(
-      h.delivery.submit('after-consumption', 130, { type: 'prompt', message: 'next' })
-    ).resolves.toEqual({ state: 'admitted' })
-  })
+const ARK_QUOTA =
+  '429: {"code":"AccountQuotaExceeded","message":"You have exceeded the 5-hour usage quota. It will reset at 2026-12-22 13:52:39 +0800 CST. We recommend upgrading your plan for more quota, or waiting for the reset. Request id: req-1","param":"","type":"TooManyRequests"}'
 
-  it('bounds retained retry payload bytes before journal dispatch admission', async () => {
-    const h = rig()
-    const frame = { type: 'prompt', message: 'x'.repeat(32 * 1024 * 1024 - 128) }
-    for (let i = 0; i < 3; i++) {
-      await h.delivery.submit(`large:${i}`, i, frame)
-    }
-    const before = vi.fn(async () => {})
-    expect(await h.delivery.submit('overflow', 5, frame, before)).toMatchObject({
-      state: 'rejected',
-      rejection: { kind: 'queueFull' }
+const QUOTA_NOW = new Date('2026-12-22T02:26:15.000Z')
+
+it.each([
+  [
+    '429: {"error":{"message":"You exceeded your quota. It resets at 2026-12-22T05:52:39.999Z"}}',
+    Date.parse('2026-12-22T05:52:39.999Z')
+  ],
+  [
+    '429: {"error":{"message":"You exceeded your quota. It resets at 2026-12-22T05:52:39.123456Z"}}',
+    Date.parse('2026-12-22T05:52:39.124Z')
+  ],
+  [
+    '429: {"error":{"message":"You exceeded your quota. It resets at 2026-12-22 13:52 +0800 CST."}}',
+    Date.parse('2026-12-22T05:53:00.000Z')
+  ],
+  [
+    '429: {"error":{"type":"usage_limit_reached","message":"Try again after 2026-12-22 05:52:39 UTC."}}',
+    Date.parse('2026-12-22T05:52:39.000Z')
+  ],
+  [
+    'AccountQuotaExceeded: quota exceeded; resets at 2026-12-22 00:52:39 -05:00.',
+    Date.parse('2026-12-22T05:52:39.000Z')
+  ],
+  [
+    'You have hit your ChatGPT usage limit (plus plan). Try again in ~158 min.',
+    QUOTA_NOW.getTime() + 158 * 60_000
+  ],
+  [
+    '429: {"error":{"message":"You exceeded your current quota. Please retry in 56.5s"}}',
+    QUOTA_NOW.getTime() + 56_500
+  ],
+  [
+    '429: AccountQuotaExceeded; reset at 2026-12-22T02:00:00Z; retry in 56.5s',
+    QUOTA_NOW.getTime() + 56_500
+  ],
+  [
+    '429: AccountQuotaExceeded; reset at 2026-12-22T02:00:00Z; retry at 2026-12-22T05:52:39Z',
+    Date.parse('2026-12-22T05:52:39.000Z')
+  ]
+])('parses Pi quota wordings and absolute or relative reset times: %s', (error, resetsAt) => {
+  vi.useFakeTimers()
+  vi.setSystemTime(QUOTA_NOW)
+  try {
+    expect(piRpcFailureFact(error, 'providerResponseFailed')).toEqual({
+      kind: 'usageLimitReached',
+      detail: { text: error, audience: 'person' },
+      usageLimit: { resetsAt }
     })
-    expect(before).not.toHaveBeenCalled()
-    h.delivery.consumeNext()
-    await expect(h.delivery.submit('fits-after-consumption', 6, frame)).resolves.toEqual({
-      state: 'admitted'
-    })
-  })
+  } finally {
+    vi.useRealTimers()
+  }
+})
 
-  it('does not consume an input whose dispatch commit has not finished', async () => {
-    const h = rig()
-    const pending = Promise.withResolvers<void>()
-    const submitted = h.delivery.submit(
-      'pending',
-      1,
-      { type: 'prompt', message: 'pending' },
-      () => pending.promise
-    )
-    expect(h.delivery.consumeNext()).toBe(false)
-    expect(h.beforeWrite).not.toHaveBeenCalled()
-    pending.resolve()
-    await submitted
-    expect(h.delivery.consumeNext()).toBe(true)
-    expect(h.accepted).toHaveBeenCalledWith('pending', 1)
-  })
-
-  it('associates a later run with the prompt actually written while an auth retry waits', async () => {
+it.each([
+  '402: {"message":"This request requires more credits, or fewer max_tokens."}',
+  '402: {"code":"AccountQuotaExceeded","message":"Payment required. It will reset at 2026-12-22 13:52:39 +0800 CST."}',
+  '403: {"code":"AccountQuotaExceeded","message":"Forbidden"}',
+  '429: {"error":{"code":"insufficient_quota","message":"You exceeded your current quota, please check your plan and billing details."}}',
+  '429 OpenAI: You exceeded your current quota, insufficient_quota, please add or update your payment method to continue',
+  '429: {"message":"Too Many Requests"}',
+  '429: {"message":"Rate limit exceeded. Retry at 2026-12-22T05:52:39Z"}',
+  'OAuth refresh failed for ark: 429: {"code":"AccountQuotaExceeded","message":"It will reset at 2026-12-22 13:52:39 +0800 CST"}'
+])(
+  'keeps billing refusals, non-429, ordinary 429, and OAuth refresh failures as providerResponseFailed: %s',
+  (error) => {
     vi.useFakeTimers()
-    const h = rig()
-    await h.delivery.submit('retrying', 1, { type: 'prompt', message: 'first' })
-    h.delivery.reply({
-      type: 'response',
-      command: 'prompt',
-      success: false,
-      error: 'No API key found for provider'
+    vi.setSystemTime(QUOTA_NOW)
+    try {
+      expect(piRpcFailureFact(error, 'providerResponseFailed').kind).toBe('providerResponseFailed')
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+)
+
+it('anchors relative Pi quota waits to relativeFrom and rejects stale, null, or future anchors', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(QUOTA_NOW)
+  try {
+    const rel = 'You have hit your ChatGPT usage limit (plus plan). Try again in ~30 min.'
+    const tenMinAgo = QUOTA_NOW.getTime() - 10 * 60_000
+    expect(piRpcFailureFact(rel, 'providerResponseFailed', false, tenMinAgo)).toEqual({
+      kind: 'usageLimitReached',
+      detail: { text: rel, audience: 'person' },
+      usageLimit: { resetsAt: tenMinAgo + 30 * 60_000 }
     })
-    await h.delivery.submit('second', 2, { type: 'prompt', message: 'second' })
-    h.delivery.consumeNext()
-    expect(h.accepted).toHaveBeenCalledExactlyOnceWith('second', 2)
-    h.delivery.reply(queued)
-    await vi.advanceTimersByTimeAsync(250)
-    h.delivery.consumeNext()
-    expect(h.accepted).toHaveBeenLastCalledWith('retrying', 1)
+    for (const anchor of [QUOTA_NOW.getTime() - 45 * 60_000, null, QUOTA_NOW.getTime() + 60_000]) {
+      const failure = piRpcFailureFact(rel, 'providerResponseFailed', false, anchor)
+      expect(failure.kind).toBe('usageLimitReached')
+      expect(failure.usageLimit).toBeUndefined()
+    }
+    expect(piRpcFailureFact(ARK_QUOTA, 'providerResponseFailed', false, null)).toEqual({
+      kind: 'usageLimitReached',
+      detail: { text: ARK_QUOTA, audience: 'person' },
+      usageLimit: { resetsAt: Date.parse('2026-12-22T05:52:39.000Z') }
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('preserves external-credential 401 classification and pending lookup across auto_retry_end', async () => {
+  const gateway401 = '401 {"code":"401","msg":"Invalid gateway token"}'
+  const anthropic401 =
+    '401 {"type":"error","error":{"type":"authentication_error","message":"Invalid bearer token"}}'
+
+  const external = new PiRpcTurnFailure()
+  external.fromAssistant(
+    {
+      role: 'assistant',
+      content: [],
+      stopReason: 'error',
+      errorMessage: gateway401,
+      provider: 'cc-switch-scnet-api'
+    },
+    accountDir,
+    false
+  )
+  const pending = external.pending
+  expect(pending).toBeDefined()
+  external.fromRetryEnd({ type: 'auto_retry_end', success: false, finalError: gateway401 }, false)
+  expect(external.pending).toBe(pending)
+  await external.pending
+  expect(external.current).toEqual({
+    kind: 'providerResponseFailed',
+    detail: { text: gateway401, audience: 'person' }
+  })
+
+  const saved = new PiRpcTurnFailure()
+  saved.fromAssistant(
+    {
+      role: 'assistant',
+      content: [],
+      stopReason: 'error',
+      errorMessage: anthropic401,
+      provider: 'anthropic'
+    },
+    accountDir,
+    false
+  )
+  saved.fromRetryEnd({ type: 'auto_retry_end', success: false, finalError: anthropic401 }, false)
+  await saved.pending
+  expect(saved.current).toEqual({
+    kind: 'notSignedIn',
+    detail: { text: anthropic401, audience: 'log' }
   })
 })

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -20,9 +20,9 @@ if (
 ) {
   fail('--all-entrypoints cannot be combined with individual case options')
 }
+// Bare AppRun is skipped: appimage TERMs/INTs the Electron AppRun starts; launcher covers process-group INT.
 const cases = allEntrypoints
   ? [
-      { entrypoint: 'app', signalTarget: 'app', intDelivery: 'foreground-process-group' },
       { entrypoint: 'launcher', signalTarget: 'app', intDelivery: 'foreground-process-group' },
       { entrypoint: 'appimage', signalTarget: 'serving-electron', intDelivery: 'pid' }
     ]
@@ -81,7 +81,6 @@ try {
     docker(buildArgs)
   }
   docker(['volume', 'create', artifactVolume])
-  runDesktopStartupOracle({ image, appImage, platform })
   docker([
     'run',
     '--rm',
@@ -117,8 +116,7 @@ try {
     ].join(' && ')
   ])
 
-  const failedSignals = []
-  for (const { entrypoint, signalTarget, intDelivery } of cases) {
+  const runs = cases.flatMap(({ entrypoint, signalTarget, intDelivery }) => {
     console.log(
       JSON.stringify({
         type: 'appimage_under_test',
@@ -131,39 +129,57 @@ try {
         launcherExecOverlay
       })
     )
-    for (const signal of ['INT', 'TERM']) {
-      const result = docker(
-        [
-          'run',
-          '--rm',
-          '--init',
-          '--platform',
-          platform,
-          '--shm-size',
-          '256m',
-          '--name',
-          `orca-headless-serve-shutdown-${entrypoint}-${signal.toLowerCase()}-${suffix}`,
-          '-e',
-          `ORCA_SIGNAL_TARGET=${signalTarget}`,
-          '-e',
-          `ORCA_TEST_ENTRYPOINT=${entrypoint}`,
-          '-e',
-          `ORCA_INT_DELIVERY=${intDelivery}`,
-          '-v',
-          `${appImage}:/input/orca.AppImage:ro`,
-          '-v',
-          `${artifactVolume}:/artifacts:ro`,
-          image,
-          signal
-        ],
-        { allowFailure: true }
+    return ['INT', 'TERM'].map((signal) => ({
+      entrypoint,
+      signal,
+      promise: dockerAsync([
+        'run',
+        '--rm',
+        '--init',
+        '--platform',
+        platform,
+        '--shm-size',
+        '256m',
+        '--name',
+        `orca-headless-serve-shutdown-${entrypoint}-${signal.toLowerCase()}-${suffix}`,
+        '-e',
+        `ORCA_SIGNAL_TARGET=${signalTarget}`,
+        '-e',
+        `ORCA_TEST_ENTRYPOINT=${entrypoint}`,
+        '-e',
+        `ORCA_INT_DELIVERY=${intDelivery}`,
+        '-v',
+        `${appImage}:/input/orca.AppImage:ro`,
+        '-v',
+        `${artifactVolume}:/artifacts:ro`,
+        image,
+        signal
+      ])
+    }))
+  })
+  const [startup, ...results] = await Promise.allSettled([
+    runDesktopStartupOracle({ image, appImage, platform }),
+    ...runs.map((entry) => entry.promise)
+  ])
+  const failedSignals = []
+  for (const [index, outcome] of results.entries()) {
+    const { entrypoint, signal } = runs[index]
+    if (outcome.status === 'rejected') {
+      process.stderr.write(
+        `${entrypoint}:${signal} launch error: ${outcome.reason?.message ?? String(outcome.reason)}\n`
       )
-      process.stdout.write(result.stdout)
-      process.stderr.write(result.stderr)
-      if (result.status !== 0) {
-        failedSignals.push(`${entrypoint}:${signal}:${result.status}`)
-      }
+      failedSignals.push(`${entrypoint}:${signal}:error`)
+      continue
     }
+    const result = outcome.value
+    process.stdout.write(result.stdout)
+    process.stderr.write(result.stderr)
+    if (result.status !== 0) {
+      failedSignals.push(`${entrypoint}:${signal}:${result.status}`)
+    }
+  }
+  if (startup.status === 'rejected') {
+    throw startup.reason
   }
   if (failedSignals.length > 0) {
     fail(`Shutdown oracle failed: ${failedSignals.join(', ')}`)
@@ -174,7 +190,7 @@ try {
   docker(['image', 'rm', image], { allowFailure: true })
 }
 
-function runDesktopStartupOracle({ image, appImage, platform }) {
+async function runDesktopStartupOracle({ image, appImage, platform }) {
   console.log('Running original AppImage desktop startup oracle...')
   const fuseDevicePresent = existsSync('/dev/fuse')
   const startupOptions = [
@@ -210,10 +226,8 @@ function runDesktopStartupOracle({ image, appImage, platform }) {
     `${appImage}:/input/orca.AppImage:ro`
   ]
   const launch = (extraOptions = []) =>
-    docker([...startupOptions, ...extraOptions, image, '/input/orca.AppImage'], {
-      allowFailure: true
-    })
-  let result = launch()
+    dockerAsync([...startupOptions, ...extraOptions, image, '/input/orca.AppImage'])
+  let result = await launch()
   process.stdout.write(result.stdout)
   process.stderr.write(result.stderr)
   const output = result.stdout + result.stderr
@@ -231,7 +245,7 @@ function runDesktopStartupOracle({ image, appImage, platform }) {
     console.log(
       'FUSE mount unavailable (permission denied); trying original AppImage --appimage-extract-and-run in a fresh container.'
     )
-    result = launch(['-e', 'ORCA_STARTUP_APPIMAGE_EXTRACT_AND_RUN=1'])
+    result = await launch(['-e', 'ORCA_STARTUP_APPIMAGE_EXTRACT_AND_RUN=1'])
     process.stdout.write(result.stdout)
     process.stderr.write(result.stderr)
   }
@@ -260,6 +274,27 @@ function docker(dockerArgs, options = {}) {
     fail(`docker ${dockerArgs[0]} failed with status ${result.status}`)
   }
   return result
+}
+
+function dockerAsync(dockerArgs) {
+  return new Promise((resolveRun, rejectRun) => {
+    const child = spawn('docker', dockerArgs, {
+      cwd: process.cwd(),
+      stdio: ['ignore', 'pipe', 'pipe']
+    })
+    const stdout = []
+    const stderr = []
+    child.stdout.on('data', (chunk) => stdout.push(chunk))
+    child.stderr.on('data', (chunk) => stderr.push(chunk))
+    child.once('error', rejectRun)
+    child.once('close', (code) => {
+      resolveRun({
+        status: code ?? 1,
+        stdout: Buffer.concat(stdout).toString('utf8'),
+        stderr: Buffer.concat(stderr).toString('utf8')
+      })
+    })
+  })
 }
 
 function fail(message) {

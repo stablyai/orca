@@ -8,7 +8,7 @@ import type {
 import type {
   AutomationDispatchResult,
   AutomationRun,
-  AutomationRunTrigger
+  ReadonlyAutomationRun
 } from '../../../../shared/automations/history/automation-run'
 import type {
   AutomationCapturedHostIssue,
@@ -23,6 +23,7 @@ import type {
   AutomationUpdatePreconditions
 } from '../../../../shared/automations/ownership/automation-owner-precondition'
 import type { WorkspaceRunContext } from '../../../../shared/work-items/task-source-context'
+import type { AutomationRunEvent } from '../../../../shared/automation-event-triggers'
 import { getWorktreePathBasenameFromId } from '../../../../shared/worktree/id'
 import {
   normalizeAutomationRunWorkspaceDisplayName,
@@ -35,6 +36,8 @@ import {
   type AutomationDefinitionOperations
 } from '../../scheduling-automations/automation-definition-operations'
 import { deleteAutomation as deleteAutomationOperation } from '../../scheduling-automations/automation-definition-removal'
+import { foldAutomationEvent as foldAutomationEventOperation } from '../../scheduling-automations/automation-run-occurrence-folding'
+import { moveAutomationRunChat as moveAutomationRunChatOperation } from '../../scheduling-automations/automation-run-chat-move'
 import {
   updateAutomations as updateAutomationsOperation,
   type AutomationBatchUpdate,
@@ -43,6 +46,7 @@ import {
 import {
   createAutomationRun as createAutomationRunOperation,
   listAutomationRuns as listAutomationRunsOperation,
+  listAutomationRunsByAutomation as listRunsByAutomationOperation,
   listAutomationRunsPage as listAutomationRunsOperationPage,
   recordRepeatedAutomationSkip as recordRepeatedAutomationSkipOperation,
   snapshotAutomationRunWorkspaceDisplayName as snapshotAutomationRunWorkspaceDisplayNameOperation,
@@ -51,8 +55,10 @@ import {
 } from '../../scheduling-automations/automation-run-operations'
 import {
   advanceAutomationNextRun as advanceAutomationNextRunOperation,
+  advanceAutomationNextRuns as advanceAutomationNextRunsOperation,
   disableAutomations as disableAutomationsOperation,
-  getLatestAutomationOccurrence as getLatestAutomationOccurrenceOperation
+  getLatestAutomationOccurrence as getLatestAutomationOccurrenceOperation,
+  getAutomationScheduleSpreadMs as getAutomationScheduleSpreadMsOperation
 } from '../../scheduling-automations/automation-schedule-operations'
 import {
   assertAutomationOwnerFence as assertAutomationOwnerFenceOperation,
@@ -65,66 +71,51 @@ import {
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteFlushBarrierOperations } from '../profile-writing/write-flush-barriers'
 import type { ProfilePreferences } from '../profile-preferences/profile-preferences'
-import { AutomationEnablementTransitions } from './automation-enablement-transitions'
 
 type AutomationPersistenceRuntime = Pick<
   StoreRuntimeState,
-  | 'automationListProjectionCache'
-  | 'dirtyProfileStateDomains'
-  | 'pendingAutomationRunsAfter'
-  | 'state'
-  | 'storageAuthority'
+  'automationList' | 'automationRunsChanges' | 'changes' | 'state' | 'storageAuthority'
 >
 
-const automationPersistenceContext = Symbol('AutomationPersistence')
-const automationEnablement = Symbol('AutomationEnablement')
-type AutomationPersistenceContext = {
-  runtime: AutomationPersistenceRuntime
-  flushBarriers: WriteFlushBarrierOperations
-  preferences: ProfilePreferences
-}
+/** An operation's arguments after the operations it acts through. */
+type ArgsAfterOperations<F> = F extends (operations: never, ...rest: infer R) => unknown ? R : never
 
 export class AutomationPersistence {
-  readonly [automationPersistenceContext]: AutomationPersistenceContext
-  readonly [automationEnablement] = new AutomationEnablementTransitions()
-
   constructor(
-    runtime: AutomationPersistenceRuntime,
-    flushBarriers: WriteFlushBarrierOperations,
-    preferences: ProfilePreferences
-  ) {
-    this[automationPersistenceContext] = { runtime, flushBarriers, preferences }
-  }
+    private readonly runtime: AutomationPersistenceRuntime,
+    private readonly flushBarriers: WriteFlushBarrierOperations,
+    private readonly preferences: ProfilePreferences
+  ) {}
 
   listAutomations(): Automation[] {
-    return listAutomationsOperation(this[automationPersistenceContext].runtime.state)
+    return listAutomationsOperation(this.runtime.state)
   }
 
   listAutomationsForScope(params?: AutomationListParams | null): AutomationListResult {
-    const runtime = this[automationPersistenceContext].runtime
-    const projection = listAutomationsForScopeOperation({
-      state: runtime.state,
-      storageAuthority: runtime.storageAuthority,
-      automations: this.listAutomations(),
-      params,
-      cache: runtime.automationListProjectionCache
-    })
-    runtime.automationListProjectionCache = projection.cache
-    return projection.result
+    const { runtime } = this
+    return runtime.automationList.read((cache) =>
+      listAutomationsForScopeOperation({
+        state: runtime.state,
+        storageAuthority: runtime.storageAuthority,
+        listAutomations: listAutomationsOperation,
+        params,
+        cache
+      })
+    )
   }
 
   automationOwnerPrecondition(id: string): AutomationOwnerPrecondition | null {
-    const runtime = this[automationPersistenceContext].runtime
+    const { runtime } = this
     return automationOwnerPreconditionOperation(runtime.state, runtime.storageAuthority, id)
   }
 
   automationChangeSelector(id: string): AutomationChangeSelector | null {
-    const runtime = this[automationPersistenceContext].runtime
+    const { runtime } = this
     return automationChangeSelectorOperation(runtime.state, runtime.storageAuthority, id)
   }
 
   automationCapturedHostIssue(automation: Automation): AutomationCapturedHostIssue | null {
-    const runtime = this[automationPersistenceContext].runtime
+    const { runtime } = this
     return automationCapturedHostIssueOperation(runtime.state, runtime.storageAuthority, automation)
   }
 
@@ -133,7 +124,7 @@ export class AutomationPersistence {
     expectedOwner?: AutomationOwnerPrecondition
     operation: AutomationOwnerFenceOperation
   }): Automation {
-    const runtime = this[automationPersistenceContext].runtime
+    const { runtime } = this
     return assertAutomationOwnerFenceOperation({
       state: runtime.state,
       storageAuthority: runtime.storageAuthority,
@@ -141,27 +132,35 @@ export class AutomationPersistence {
     })
   }
 
-  listAutomationRuns(automationId?: string): AutomationRun[] {
-    return listAutomationRunsOperation(
-      this[automationPersistenceContext].runtime.state,
-      automationId
-    )
+  /** Unsorted internal view. Run writes replace the array, so identity tracks history changes. */
+  getAutomationRunsSnapshot(): readonly ReadonlyAutomationRun[] {
+    return this.runtime.state.automationRuns
+  }
+
+  isAutomationStorageUnverified(): boolean {
+    return this.runtime.automationRunsChanges.isLoadUnverified()
+  }
+
+  listAutomationRuns(automationId?: string): readonly ReadonlyAutomationRun[] {
+    return listAutomationRunsOperation(this.runtime.state, automationId)
+  }
+
+  listAutomationRunsByAutomation(
+    ids: readonly string[]
+  ): Map<string, readonly ReadonlyAutomationRun[]> {
+    return listRunsByAutomationOperation(this.runtime.state, ids)
   }
 
   listAutomationRunsPage(automationId?: string, limit?: number, cursor?: string) {
-    return listAutomationRunsOperationPage(
-      this[automationPersistenceContext].runtime.state,
-      automationId,
-      limit,
-      cursor
-    )
+    const { state } = this.runtime
+    return listAutomationRunsOperationPage(state, automationId, limit, cursor)
   }
 
   createAutomation(
     input: AutomationCreateInput,
-    options?: { destination?: AutomationDestination; resolvedRepo?: Repo }
+    options?: { destination?: AutomationDestination; id?: string; resolvedRepo?: Repo }
   ): Automation {
-    return createAutomationOperation(getAutomationDefinitionOperations(this), input, options)
+    return createAutomationOperation(this.getAutomationDefinitionOperations(), input, options)
   }
 
   updateAutomation(
@@ -169,65 +168,46 @@ export class AutomationPersistence {
     updates: AutomationUpdateInput,
     options?: AutomationUpdatePreconditions & { resolvedRepo?: Repo }
   ): Automation {
-    const stored = this[automationPersistenceContext].runtime.state.automations ?? []
-    return this[automationEnablement].track(stored, id, () =>
-      updateAutomationOperation(getAutomationDefinitionOperations(this), id, updates, options)
-    )
+    return updateAutomationOperation(this.getAutomationDefinitionOperations(), id, updates, options)
   }
 
   /** `updateAutomation` for many rows with one list write and one flush. */
   updateAutomations(batch: readonly AutomationBatchUpdate[]): AutomationBatchUpdateResult[] {
-    const stored = this[automationPersistenceContext].runtime.state.automations ?? []
-    return this[automationEnablement].trackMany(stored, () =>
-      updateAutomationsOperation(getAutomationDefinitionOperations(this), batch)
-    )
-  }
-
-  /** Changes when an update pauses or re-enables the automation, never on run bookkeeping. */
-  automationEnablementRevision(id: string): number {
-    return this[automationEnablement].revision(id)
+    return updateAutomationsOperation(this.getAutomationDefinitionOperations(), batch)
   }
 
   stampLegacyAutomationRunContext(automationId: string, runContext: WorkspaceRunContext): boolean {
     return stampLegacyAutomationRunContextOperation(
-      getAutomationDefinitionOperations(this),
+      this.getAutomationDefinitionOperations(),
       automationId,
       runContext
     )
   }
 
   deleteAutomation(id: string, options?: { expectedOwner?: AutomationOwnerPrecondition }): void {
-    deleteAutomationOperation(getAutomationDefinitionOperations(this), id, options)
+    deleteAutomationOperation(this.getAutomationDefinitionOperations(), id, options)
   }
 
-  createAutomationRun(
-    automation: Automation,
-    scheduledFor: number,
-    trigger: AutomationRunTrigger = 'scheduled'
-  ): AutomationRun {
-    return createAutomationRunOperation(
-      getAutomationRunOperations(this),
-      automation,
-      scheduledFor,
-      trigger
-    )
+  createAutomationRun(...args: ArgsAfterOperations<typeof createAutomationRunOperation>) {
+    return createAutomationRunOperation(this.getAutomationRunOperations(), ...args)
   }
 
   recordRepeatedAutomationSkip(
-    automationId: string,
-    error: string,
-    scheduledFor: number
-  ): AutomationRun | null {
-    return recordRepeatedAutomationSkipOperation(
-      getAutomationRunOperations(this),
-      automationId,
-      error,
-      scheduledFor
-    )
+    ...args: ArgsAfterOperations<typeof recordRepeatedAutomationSkipOperation>
+  ) {
+    return recordRepeatedAutomationSkipOperation(this.getAutomationRunOperations(), ...args)
+  }
+
+  foldAutomationEvent(automationId: string, event: AutomationRunEvent): AutomationRun | null {
+    return foldAutomationEventOperation(this.getAutomationRunOperations(), automationId, event)
   }
 
   updateAutomationRun(result: AutomationDispatchResult): AutomationRun {
-    return updateAutomationRunOperation(getAutomationRunOperations(this), result)
+    return updateAutomationRunOperation(this.getAutomationRunOperations(), result)
+  }
+
+  moveAutomationRunChat(...args: ArgsAfterOperations<typeof moveAutomationRunChatOperation>) {
+    return moveAutomationRunChatOperation(this.getAutomationRunOperations(), ...args)
   }
 
   snapshotAutomationRunWorkspaceDisplayName(
@@ -235,7 +215,7 @@ export class AutomationPersistence {
     displayName: string
   ): number {
     return snapshotAutomationRunWorkspaceDisplayNameOperation(
-      getAutomationRunOperations(this),
+      this.getAutomationRunOperations(),
       target,
       displayName
     )
@@ -243,91 +223,90 @@ export class AutomationPersistence {
 
   advanceAutomationNextRun(id: string, now = Date.now()): Automation {
     return advanceAutomationNextRunOperation(
-      this[automationPersistenceContext].runtime.state,
-      () => {
-        markAutomationDefinitionDomain(this)
-        this[automationPersistenceContext].flushBarriers.flush()
-      },
+      this.runtime.state,
+      () => this.flushDefinitions(),
       id,
+      this.runtime.storageAuthority,
+      now
+    )
+  }
+
+  advanceAutomationNextRuns(ids: ReadonlySet<string>, now = Date.now()): number {
+    return advanceAutomationNextRunsOperation(
+      this.runtime.state,
+      () => this.flushDefinitions(),
+      ids,
+      this.runtime.storageAuthority,
       now
     )
   }
 
   disableAutomations(ids: ReadonlySet<string>): number {
-    return disableAutomationsOperation(
-      this[automationPersistenceContext].runtime.state,
-      () => {
-        markAutomationDefinitionDomain(this)
-        this[automationPersistenceContext].flushBarriers.flush()
-      },
-      ids
-    )
+    return disableAutomationsOperation(this.runtime.state, () => this.flushDefinitions(), ids)
   }
 
   getLatestAutomationOccurrence(automation: Automation, now = Date.now()): number | null {
-    return getLatestAutomationOccurrenceOperation(automation, now)
+    const { storageAuthority } = this.runtime
+    return getLatestAutomationOccurrenceOperation(automation, storageAuthority, now)
   }
-}
 
-export function getAutomationDefinitionOperations(
-  owner: AutomationPersistence
-): AutomationDefinitionOperations {
-  return {
-    state: owner[automationPersistenceContext].runtime.state,
-    storageAuthority: owner[automationPersistenceContext].runtime.storageAuthority,
-    flush: () => {
-      markAutomationDefinitionDomain(owner)
-      owner[automationPersistenceContext].flushBarriers.flush()
-    },
-    recordCreated: () =>
-      owner[automationPersistenceContext].preferences.recordFeatureInteraction(
-        'automation-created'
-      ),
-    recordAutomationRunsMutation: (runs) => {
-      owner[automationPersistenceContext].runtime.pendingAutomationRunsAfter = runs
-      owner[automationPersistenceContext].runtime.dirtyProfileStateDomains?.add('automationRuns')
+  getAutomationScheduleSpreadMs(automation: Automation, occurrence: number): number {
+    const { storageAuthority } = this.runtime
+    return getAutomationScheduleSpreadMsOperation(automation, storageAuthority, occurrence)
+  }
+
+  private getAutomationDefinitionOperations(): AutomationDefinitionOperations {
+    const { runtime, preferences } = this
+    return {
+      state: runtime.state,
+      storageAuthority: runtime.storageAuthority,
+      flush: () => this.flushDefinitions(),
+      recordCreated: () => preferences.recordFeatureInteraction('automation-created'),
+      recordAutomationRunsDelta: (delta, prev, next) =>
+        runtime.automationRunsChanges.recordDeltaOrReplace(delta, prev, next, () =>
+          runtime.changes.markDomains('automationRuns')
+        )
     }
   }
-}
 
-export function getAutomationRunOperations(owner: AutomationPersistence): AutomationRunOperations {
-  return {
-    state: owner[automationPersistenceContext].runtime.state,
-    flush: () => {
-      markAutomationDomains(owner)
-      owner[automationPersistenceContext].flushBarriers.flush()
-    },
-    recordAutomationRunsMutation: (runs) => {
-      owner[automationPersistenceContext].runtime.pendingAutomationRunsAfter = runs
-    },
-    recordManualRun: () =>
-      owner[automationPersistenceContext].preferences.recordFeatureInteraction('automation-run'),
-    getWorkspaceDisplayName: (workspaceId) =>
-      getAutomationRunWorkspaceDisplayName(owner, workspaceId)
+  private getAutomationRunOperations(): AutomationRunOperations {
+    const { runtime, flushBarriers, preferences } = this
+    return {
+      state: runtime.state,
+      flush: (options) => {
+        this.markAutomationDomains(options?.touchedAutomations !== false)
+        flushBarriers.flushTracked()
+      },
+      recordAutomationRunsDelta: (delta, prev, next) =>
+        runtime.automationRunsChanges.recordDeltaOrReplace(delta, prev, next),
+      recordManualRun: () => preferences.recordFeatureInteraction('automation-run'),
+      getWorkspaceDisplayName: (workspaceId) =>
+        this.getAutomationRunWorkspaceDisplayName(workspaceId)
+    }
   }
-}
 
-export function getAutomationRunWorkspaceDisplayName(
-  owner: AutomationPersistence,
-  workspaceId: string | null | undefined
-): string | null {
-  if (!workspaceId) {
-    return null
+  private getAutomationRunWorkspaceDisplayName(
+    workspaceId: string | null | undefined
+  ): string | null {
+    if (!workspaceId) {
+      return null
+    }
+    return normalizeAutomationRunWorkspaceDisplayName(
+      this.runtime.state.worktreeMeta[workspaceId]?.displayName ??
+        getWorktreePathBasenameFromId(workspaceId)
+    )
   }
-  return normalizeAutomationRunWorkspaceDisplayName(
-    owner[automationPersistenceContext].runtime.state.worktreeMeta[workspaceId]?.displayName ??
-      getWorktreePathBasenameFromId(workspaceId)
-  )
-}
 
-function markAutomationDomains(owner: AutomationPersistence): void {
-  const dirtyDomains = owner[automationPersistenceContext].runtime.dirtyProfileStateDomains
-  if (dirtyDomains !== null) {
-    dirtyDomains.add('automations')
-    dirtyDomains.add('automationRuns')
+  private markAutomationDomains(touchedAutomations: boolean): void {
+    const { changes } = this.runtime
+    if (touchedAutomations) {
+      changes.markDomains('automations')
+    }
+    changes.markDomains('automationRuns')
   }
-}
 
-function markAutomationDefinitionDomain(owner: AutomationPersistence): void {
-  owner[automationPersistenceContext].runtime.dirtyProfileStateDomains?.add('automations')
+  private flushDefinitions(): void {
+    this.runtime.changes.markDomains('automations')
+    this.flushBarriers.flushTracked()
+  }
 }

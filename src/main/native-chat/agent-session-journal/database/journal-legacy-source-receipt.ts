@@ -1,7 +1,13 @@
-import { statSync, type BigIntStats } from 'node:fs'
+import type { BigIntStats } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export const JOURNAL_LEGACY_SOURCE_RECEIPT = 'journal.legacy-source-copy.v1'
-const VERSION = { version: 1, profileCopyInventoryVersion: 1 } as const
+export const JOURNAL_LEGACY_SOURCE_RECEIPT_VERSION = {
+  version: 1,
+  profileCopyInventoryVersion: 1
+} as const
+const VERSION = JOURNAL_LEGACY_SOURCE_RECEIPT_VERSION
 
 export type JournalLegacyFileIdentity = {
   dev: string
@@ -23,13 +29,7 @@ export type JournalLegacySourceReceipt = {
   | { disposition: 'no-source-at-initialization' | 'uncertifiable' }
 )
 
-function journalLegacyFileIdentity(filename: string): JournalLegacyFileIdentity {
-  return journalLegacyFileIdentityFromStat(
-    statSync(filename, { bigint: true, throwIfNoEntry: false })
-  )
-}
-
-function journalLegacyFileIdentityFromStat(
+export function journalLegacyFileIdentityFromStat(
   file: BigIntStats | undefined
 ): JournalLegacyFileIdentity {
   if (!file?.isFile() || file.ino === 0n || file.nlink !== 1n) {
@@ -44,23 +44,35 @@ function journalLegacyFileIdentityFromStat(
   }
 }
 
-/** Path stats avoid releasing another connection's process-wide SQLite locks on close. */
-export function captureJournalLegacySourceReceipt(filename: string): JournalLegacySourceReceipt {
+export async function readJournalLegacySourceReceipt(
+  filename: string
+): Promise<JournalLegacySourceReceipt> {
   try {
-    const main = statSync(filename, { bigint: true, throwIfNoEntry: false })
-    if (!main) {
-      return sourceReceipt(main)
-    }
-    return sourceReceipt(
-      journalLegacyFileIdentity(filename),
-      statSync(`${filename}-wal`, { bigint: true, throwIfNoEntry: false })
+    const [main, wal] = await Promise.all([
+      statIfPresent(filename),
+      statIfPresent(`${filename}-wal`)
+    ])
+    return journalLegacySourceReceiptOf(
+      main ? journalLegacyFileIdentityFromStat(main) : undefined,
+      wal
     )
   } catch {
     return { ...VERSION, disposition: 'uncertifiable' }
   }
 }
 
-function sourceReceipt(
+async function statIfPresent(filename: string): Promise<BigIntStats | undefined> {
+  try {
+    return await stat(filename, { bigint: true })
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
+      return undefined
+    }
+    throw error
+  }
+}
+
+export function journalLegacySourceReceiptOf(
   main?: JournalLegacyFileIdentity,
   wal?: BigIntStats
 ): JournalLegacySourceReceipt {
@@ -87,6 +99,17 @@ function sourceReceipt(
   }
 }
 
+/** The original a store last absorbed completely, as its saved receipt and revisions-kept mark. */
+export type JournalLegacyAbsorbedSource = { receipt: string | null; kept: boolean }
+
+/** Every chat in the original as it is now is already in the store. */
+export function journalLegacySourceAbsorbed(
+  saved: JournalLegacyAbsorbedSource,
+  current: JournalLegacySourceReceipt
+): boolean {
+  return saved.kept && sameJournalLegacySource(saved.receipt ?? undefined, current)
+}
+
 /**
  * Whether the original is still as a saved receipt recorded it, compared by meaning. A receipt
  * saved before WAL identity was kept records a nonempty WAL by its size alone, so the fields
@@ -105,7 +128,7 @@ export function sameJournalLegacySource(
   } catch {
     return false
   }
-  if (!isRecord(stored) || !isRecord(stored.wal)) {
+  if (!isPlainRecord(stored) || !isPlainRecord(stored.wal)) {
     return false
   }
   const { wal, ...file } = current
@@ -115,12 +138,8 @@ export function sameJournalLegacySource(
   return sameJson(storedFile, file) && sameJson(storedWal, walFields)
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function sameJson(saved: unknown, current: unknown): boolean {
-  if (!isRecord(saved) || !isRecord(current)) {
+  if (!isPlainRecord(saved) || !isPlainRecord(current)) {
     return saved === current
   }
   const keys = Object.keys(current)

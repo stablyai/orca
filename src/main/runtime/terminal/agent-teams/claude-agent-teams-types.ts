@@ -30,6 +30,8 @@ export type AgentTeamsLaunchEnv = {
   env: Record<string, string>
 }
 
+export type TerminalSourceState = 'live' | 'unavailable' | 'exited'
+
 export type AgentTeamsTerminalApi = {
   splitTerminal(
     handle: string,
@@ -39,8 +41,11 @@ export type AgentTeamsTerminalApi = {
       env?: Record<string, string>
       envToDelete?: string[]
       activate?: boolean
+      preAllocatedHandle?: string
     }
   ): Promise<RuntimeTerminalSplit>
+  /** A handle for a terminal not started yet, so the team holds it from its first moment. */
+  allocateTerminalHandle(): string
   readTerminal(handle: string, opts?: { limit?: number }): Promise<RuntimeTerminalRead>
   sendTerminal(
     handle: string,
@@ -50,6 +55,8 @@ export type AgentTeamsTerminalApi = {
   focusTerminal(handle: string): Promise<RuntimeTerminalFocus>
   closeTerminal(handle: string): Promise<RuntimeTerminalClose>
   showTerminal(handle: string): Promise<RuntimeTerminalShow>
+  /** Distinguishes confirmed exit from temporary unavailability before choosing a split source. */
+  probeTerminalSource?(handle: string): TerminalSourceState
 }
 
 export type TeamPane = {
@@ -70,8 +77,11 @@ export type AgentTeam = {
   sessionName: string
   windowIndex: string
   tmuxValue: string
+  defaultShell: string
   baseEnv: Record<string, string>
   panes: Map<string, TeamPane>
+  /** Handles of teammates whose split is still starting; they belong to the team already. */
+  startingHandles: Set<string>
   paneOrder: string[]
   nextPaneNumber: number
   mainVertical: {
@@ -79,4 +89,5 @@ export type AgentTeam = {
     lastColumnPane: string | null
   } | null
   previouslyFocusedPane: string | null
+  queue: Promise<void>
 }

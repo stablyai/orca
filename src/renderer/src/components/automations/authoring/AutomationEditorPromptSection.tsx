@@ -1,3 +1,4 @@
+import { useFieldError } from '@/components/ui/field-error'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import React from 'react'
 import { Pencil } from 'lucide-react'
@@ -8,17 +9,24 @@ import type { AutomationDraft } from './AutomationEditorDialog'
 import { AutomationEditorPromptEditor } from './AutomationEditorPromptEditor'
 
 type AutomationEditorPromptSectionProps = {
+  promptRef: React.Ref<{ focus: () => void }>
+  invalid: boolean
   draft: AutomationDraft
   onDraftChange: (updater: (current: AutomationDraft) => AutomationDraft) => void
   onDismiss: () => void
 }
 
 export function AutomationEditorPromptSection({
+  promptRef,
+  invalid,
   draft,
   onDraftChange,
   onDismiss
 }: AutomationEditorPromptSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const promptError = useFieldError(
+    invalid && t('automations.botTarget.promptMissing', 'Enter what it should do.')
+  )
   const titleRef = React.useRef<HTMLTextAreaElement>(null)
   const namePlaceholder = t(
     'auto.components.automations.AutomationEditorDialogHeader.1d9826933e',
@@ -34,7 +42,7 @@ export function AutomationEditorPromptSection({
   )
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-8 py-6">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-8 py-6 @max-[35rem]:flex-none">
       {draft.scheduleWarning ? (
         <div className="mb-4 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
           {draft.scheduleWarning}
@@ -76,9 +84,13 @@ export function AutomationEditorPromptSection({
         </Tooltip>
       </div>
       <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-        {t('auto.components.automations.AutomationEditorDialog.058c23cb3f', 'Prompt')}
+        {draft.bot
+          ? t('automations.botTarget.prompt', 'What should it do?')
+          : t('auto.components.automations.AutomationEditorDialog.058c23cb3f', 'Prompt')}
       </div>
       <AutomationEditorPromptEditor
+        promptRef={promptRef}
+        {...promptError.props}
         value={draft.prompt}
         placeholder={t(
           'auto.components.automations.AutomationEditorDialog.6d778190b7',
@@ -88,6 +100,7 @@ export function AutomationEditorPromptSection({
         onChange={(prompt) => onDraftChange((current) => ({ ...current, prompt }))}
         onDismiss={onDismiss}
       />
+      {promptError.hint}
       <p className="mt-2 text-xs text-muted-foreground">
         {t(
           'auto.components.automations.AutomationEditorDialog.827b25a81e',

@@ -1,8 +1,10 @@
+import { isWhitespaceCode } from '../../text/whitespace-code'
+
 export function foldWorkspaceNameWhitespaceToHyphen(input: string): string {
   let result = ''
   let pendingHyphen = false
   for (let index = 0; index < input.length; index += 1) {
-    if (isWorkspaceNameWhitespace(input.charCodeAt(index))) {
+    if (isWhitespaceCode(input.charCodeAt(index))) {
       pendingHyphen = true
       continue
     }
@@ -27,7 +29,7 @@ export function collectCompactWorkspaceWords(
     if (!isEnd && startsWithHttpUrl(input, index)) {
       index = finishCompactWorkspaceToken(input, tokenStart, index, words, maxWords, stopWords)
       tokenStart = -1
-      while (index < input.length && !isWorkspaceNameWhitespace(input.charCodeAt(index))) {
+      while (index < input.length && !isWhitespaceCode(input.charCodeAt(index))) {
         index += 1
       }
       if (words.length >= maxWords) {
@@ -95,7 +97,7 @@ function toLowerAsciiCode(code: number): number {
 
 function isCompactWorkspaceWordSeparator(code: number): boolean {
   return (
-    isWorkspaceNameWhitespace(code) ||
+    isWhitespaceCode(code) ||
     code === 34 ||
     code === 35 ||
     code === 40 ||
@@ -109,21 +111,5 @@ function isCompactWorkspaceWordSeparator(code: number): boolean {
     code === 123 ||
     code === 125 ||
     code === 45
-  )
-}
-
-function isWorkspaceNameWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
   )
 }

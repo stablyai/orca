@@ -1,5 +1,7 @@
-import { memo, type ReactNode } from 'react'
-import { Check, ChevronDown, Copy, GitBranch, Info } from 'lucide-react'
+import { memo, useMemo, type ReactNode } from 'react'
+import { Check, ChevronDown, ClipboardCheck, Copy, GitBranch, Info } from 'lucide-react'
+import { toast } from 'sonner'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -10,26 +12,41 @@ import type { BranchPickerRow } from './branch-picker-rows'
 import { useBranchPicker, type BranchPickerOptions } from './use-branch-picker'
 
 export type BranchPickerProps = BranchPickerOptions & {
-  branch: string
   blocker: string | null
   dirtyOnlyBlocker?: boolean
   /** Replaces the header trigger; it must forward a ref and props to a button. */
   trigger?: ReactNode
   /** Adds a copy button to the current branch's row. */
-  onCopyBranch?: () => void
+  showCopyBranch?: boolean
 }
 export function BranchPicker({
   branch,
   blocker,
   dirtyOnlyBlocker = false,
   trigger,
-  onCopyBranch,
+  showCopyBranch,
   ...options
 }: BranchPickerProps) {
   const t = useTranslate()
   useUiLanguageRevision()
-  const picker = useBranchPicker(options)
+  const picker = useBranchPicker({ ...options, branch })
   const disabled = blocker !== null || picker.pending
+  // Keep copying the displayed branch available while localBranches is loading or unreachable.
+  const fallbackCurrentRow = useMemo<BranchPickerRow | null>(() => {
+    if (
+      !picker.open ||
+      !showCopyBranch ||
+      !branch ||
+      picker.rows.some(
+        (row) => row.current || (row.target.kind === 'local' && row.target.name === branch)
+      )
+    ) {
+      return null
+    }
+    return { target: { kind: 'local', name: branch }, label: branch, current: true }
+  }, [picker.open, showCopyBranch, branch, picker.rows])
+  // Use the same keyed list so a pending copy survives discovery of the current branch.
+  const rows = fallbackCurrentRow ? [fallbackCurrentRow, ...picker.rows] : picker.rows
   return (
     <Popover open={picker.open} onOpenChange={picker.setOpen}>
       <PopoverTrigger asChild>
@@ -68,16 +85,15 @@ export function BranchPicker({
               )
           )}
           <CommandList>
-            {picker.rows.map((row) => (
+            {rows.map((row) => (
               <BranchRow
                 key={`${row.target.kind}:${row.target.name}`}
                 row={row}
                 branch={branch}
                 openedAt={picker.openedAt}
-                pending={picker.pending}
                 disabled={row.target.kind === 'new' && dirtyOnlyBlocker ? picker.pending : disabled}
                 onSelect={picker.select}
-                onCopy={row.current ? onCopyBranch : undefined}
+                showCopy={row.current && showCopyBranch}
               />
             ))}
           </CommandList>
@@ -91,18 +107,16 @@ const BranchRow = memo(function BranchRow({
   row,
   branch,
   openedAt,
-  pending,
   disabled,
   onSelect,
-  onCopy
+  showCopy
 }: {
   row: BranchPickerRow
   branch: string
   openedAt: number
-  pending: boolean
   disabled: boolean
   onSelect: (row: BranchPickerRow) => Promise<void>
-  onCopy?: () => void
+  showCopy?: boolean
 }) {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -113,10 +127,7 @@ const BranchRow = memo(function BranchRow({
       data-current={row.current ? 'true' : undefined}
       selection="palette"
       // A disabled item swallows pointer events, so a row carrying the copy button stays enabled; select ignores it.
-      disabled={
-        (row.current && !onCopy) ||
-        (!row.current && (row.workspace ? pending : disabled || Boolean(row.occupiedPath)))
-      }
+      disabled={(row.current && !showCopy) || (!row.current && disabled)}
       onSelect={() => void onSelect(row)}
     >
       <span className="min-w-0 flex-1 truncate">
@@ -129,40 +140,9 @@ const BranchRow = memo(function BranchRow({
       </span>
       {row.current ? (
         <>
-          {onCopy && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="size-5"
-              aria-label={t('sourceControl.branchPicker.copy', 'Copy branch name')}
-              onClick={(event) => {
-                // The row owns selection; copying must not reach it.
-                event.stopPropagation()
-                onCopy()
-              }}
-              onKeyDown={(event) => {
-                // cmdk's root turns Enter into a select of the highlighted row.
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.stopPropagation()
-                }
-              }}
-            >
-              <Copy className="size-3" />
-            </Button>
-          )}
+          {showCopy && <BranchCopyButton branch={row.target.name} />}
           <Check className="size-3" />
         </>
-      ) : row.workspace ? (
-        <span className="text-xs text-muted-foreground">
-          {t('sourceControl.branchPicker.open', 'Open workspace')}
-        </span>
-      ) : row.occupiedPath ? (
-        <span className="text-xs text-muted-foreground">
-          {t('sourceControl.branchPicker.occupied', 'Checked out in {{path}}', {
-            path: row.occupiedPath
-          })}
-        </span>
       ) : row.target.kind === 'remote' ? (
         <span className="text-xs text-muted-foreground">
           {t('sourceControl.branchPicker.remote', 'remote')}
@@ -175,3 +155,46 @@ const BranchRow = memo(function BranchRow({
     </CommandItem>
   )
 })
+
+function BranchCopyButton({ branch }: { branch: string }) {
+  const t = useTranslate()
+  const { copyText, status, feedbackId } = useClipboardTextCopyFeedback(branch, {
+    onCopyError: () =>
+      toast.error(t('auto.components.editor.CheckRunCopyButton.failed', "Couldn't copy"))
+  })
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        className="size-5"
+        aria-label={t('sourceControl.branchPicker.copy', 'Copy branch name')}
+        onClick={(event) => {
+          // The row owns selection; copying must not reach it.
+          event.stopPropagation()
+          void copyText()
+        }}
+        onKeyDown={(event) => {
+          // cmdk's root turns Enter into a select of the highlighted row.
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.stopPropagation()
+          }
+        }}
+      >
+        {status === 'copied' ? (
+          <ClipboardCheck className="size-3 text-status-success" />
+        ) : (
+          <Copy className="size-3" />
+        )}
+      </Button>
+      <span role="status" className="sr-only">
+        {status === 'copied' && (
+          <span key={feedbackId}>
+            {t('auto.components.editor.CheckRunCopyButton.copied', 'Copied')}
+          </span>
+        )}
+      </span>
+    </>
+  )
+}

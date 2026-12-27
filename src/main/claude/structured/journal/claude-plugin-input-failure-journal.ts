@@ -1,6 +1,6 @@
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { PROVIDER_EXIT_ROW_PREFIX } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { PROVIDER_EXIT_ROW_PREFIX } from '#shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import { writeClaudeStopReadings, type ClaudeStopCheck } from '../../claude-stop-readings'
@@ -37,7 +37,8 @@ export function journalClaudePluginInputFailure({
   }
   const scope = turn.turnScope
   // A person's Stop at the write position keeps a plain ending and no failure notice.
-  const stopCheck = turn.id !== null ? { turnId: turn.id, endedAt: event.observedAt } : null
+  const stopCheck =
+    turn.id !== null ? { turnId: turn.id, endedAt: event.observedAt, failure: true as const } : null
   finish(event.observedAt, true, stopCheck)
   // Physical-exit settlement revises this same row after proof; it must not add another notice.
   const identity = {

@@ -1,7 +1,10 @@
 import { translate } from '@/i18n/i18n'
-import type {
-  NativeChatSessionOptionCopyId,
-  NativeChatSessionOptionSay
+import type { SessionOptionSelectChoice } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import {
+  nativeChatSessionChoiceLabel,
+  sayNativeChatSessionOptionEnglish,
+  type NativeChatSessionOptionCopyId,
+  type NativeChatSessionOptionSay
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 
 // Literal English defaults: the localization gate only reads string literals at the call site.
@@ -13,6 +16,8 @@ const PIECES: Record<NativeChatSessionOptionCopyId, (values?: { value0: string }
   speed: () => translate('components.native-chat.composer.speed', 'Speed'),
   thinking: () => translate('components.native-chat.composer.thinking', 'Thinking'),
   standard: () => translate('components.native-chat.composer.optionValue.standard', 'Standard'),
+  none: () => translate('components.native-chat.composer.optionValue.none', 'None'),
+  off: () => translate('components.native-chat.composer.optionValue.off', 'Off'),
   minimal: () => translate('components.native-chat.composer.optionValue.minimal', 'Minimal'),
   low: () => translate('components.native-chat.composer.optionValue.low', 'Low'),
   medium: () => translate('components.native-chat.composer.optionValue.medium', 'Medium'),
@@ -21,10 +26,15 @@ const PIECES: Record<NativeChatSessionOptionCopyId, (values?: { value0: string }
   max: () => translate('components.native-chat.composer.optionValue.max', 'Max'),
   ultra: () => translate('components.native-chat.composer.optionValue.ultra', 'Ultra'),
   ultracode: () => translate('components.native-chat.composer.optionValue.ultracode', 'Ultracode'),
+  persistent: () =>
+    translate('components.native-chat.composer.optionValue.persistent', 'Persistent'),
   minimalShort: () => translate('components.native-chat.composer.optionValueShort.minimal', 'Min'),
   mediumShort: () => translate('components.native-chat.composer.optionValueShort.medium', 'Med'),
   xhighShort: () => translate('components.native-chat.composer.optionValueShort.xhigh', 'XHigh'),
   fast: () => translate('components.native-chat.composer.optionValue.fast', 'Fast'),
+  noEffortLevels: () =>
+    translate('components.native-chat.composer.noEffortLevels', 'No effort levels'),
+  notSet: () => translate('components.native-chat.composer.notSet', 'Not set'),
   toggleOption: (values) =>
     translate('components.native-chat.composer.toggleOption', 'Toggle {{value0}}', values),
   chooseInAgentPicker: () =>
@@ -39,9 +49,34 @@ const PIECES: Record<NativeChatSessionOptionCopyId, (values?: { value0: string }
       'components.native-chat.composer.availableAfterSessionStarts',
       'Available after the session starts.'
     ),
+  modelsLoading: () =>
+    translate('components.native-chat.composer.modelsLoading', 'Loading models…'),
+  signInForModels: () =>
+    translate(
+      'components.native-chat.composer.signInForModels',
+      'Sign in to see the models you can use.'
+    ),
   sessionOptions: () =>
     translate('components.native-chat.composer.sessionOptions', 'Session options')
 }
 
 export const sayNativeChatSessionOptionTranslated: NativeChatSessionOptionSay = (id, values) =>
   PIECES[id](values)
+
+export function translatedSessionChoiceLabel(
+  choice: SessionOptionSelectChoice,
+  optionId: string
+): string {
+  const sharedEnglish = nativeChatSessionChoiceLabel(
+    choice,
+    sayNativeChatSessionOptionEnglish,
+    optionId
+  )
+  const translated = nativeChatSessionChoiceLabel(
+    choice,
+    sayNativeChatSessionOptionTranslated,
+    optionId
+  )
+  // Same string back (English locale or already-literal value): keep the catalog's own label.
+  return translated === sharedEnglish ? choice.label : translated
+}

@@ -5,22 +5,39 @@ import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { KeyLike } from 'jose'
-import { EPOCH, ORIGIN, SHIPPED_CAPS, adminCall, assign, control, mint, newHost, record, sleep, waitFor } from './harness-mvp-object'
+import {
+  EPOCH,
+  ORIGIN,
+  SHIPPED_CAPS,
+  adminCall,
+  assign,
+  control,
+  mint,
+  newHost,
+  record,
+  sleep,
+  waitFor
+} from './harness-mvp-object'
 
 // Local timing (mvp-object.ts): ping every 3 s, silence timeout 9 s.
 const SILENCE_MS = 9_000
 
-// F4: a control that answers no pings but keeps sending other frames stays up past the silence
+// A control that answers no pings but keeps sending other frames stays up past the silence
 // timeout; a fully silent one is closed 4408.
 export async function heartbeatCheck(key: KeyLike): Promise<void> {
   const chattyHost = newHost()
   const silentHost = newHost()
-  await Promise.all([assign(chattyHost.relayHostId, 'edge', EPOCH, []), assign(silentHost.relayHostId, 'edge', EPOCH, [])])
+  await Promise.all([
+    assign(chattyHost.relayHostId, 'edge', EPOCH, []),
+    assign(silentHost.relayHostId, 'edge', EPOCH, [])
+  ])
   const chattyJwt = await mint(key, chattyHost.relayHostId)
   let muted = false
   const isPong = (frame: string) => (JSON.parse(frame) as { type?: unknown }).type === 'pong'
   const chatty = control(chattyHost, chattyJwt, EPOCH, { drop: (frame) => muted && isPong(frame) })
-  const silent = control(silentHost, await mint(key, silentHost.relayHostId), EPOCH, { drop: () => muted })
+  const silent = control(silentHost, await mint(key, silentHost.relayHostId), EPOCH, {
+    drop: () => muted
+  })
   await Promise.all([chatty.client.connect(), silent.client.connect()])
   muted = true
   const started = Date.now()
@@ -47,7 +64,7 @@ export async function heartbeatCheck(key: KeyLike): Promise<void> {
   }
 }
 
-// K1: host-sent keepalive. A host advertising client-keepalive-v1 gets the offer, then sends the
+// Host-sent keepalive. A host advertising client-keepalive-v1 gets the offer, then sends the
 // keepalive, which the runtime answers: the edge sends it no pings and it stays up. One that goes
 // silent is not watched by any alarm while idle, but is closed 4408 the moment the director needs
 // the host (export), and a live one is not. A host without the capability is pinged as before.
@@ -56,23 +73,40 @@ export async function keepaliveCheck(key: KeyLike): Promise<void> {
   const liveHost = newHost()
   const silentHost = newHost()
   const legacyHost = newHost()
-  await Promise.all([liveHost, silentHost, legacyHost].map((h) => assign(h.relayHostId, 'edge', EPOCH, [])))
+  await Promise.all(
+    [liveHost, silentHost, legacyHost].map((h) => assign(h.relayHostId, 'edge', EPOCH, []))
+  )
   let muted = false
   const live = control(liveHost, await mint(key, liveHost.relayHostId), EPOCH, { caps })
-  const silent = control(silentHost, await mint(key, silentHost.relayHostId), EPOCH, { caps, drop: () => muted })
+  const silent = control(silentHost, await mint(key, silentHost.relayHostId), EPOCH, {
+    caps,
+    drop: () => muted
+  })
   const legacy = control(legacyHost, await mint(key, legacyHost.relayHostId))
   // Its keepalive timer stalls (a throttled app) but it still answers relay pings from socket I/O.
   const nappingHost = newHost()
   await assign(nappingHost.relayHostId, 'edge', EPOCH, [])
-  const napping = control(nappingHost, await mint(key, nappingHost.relayHostId), EPOCH, { caps, drop: (f) => muted && f === '{"type":"keepalive"}' })
-  await Promise.all([live.client.connect(), silent.client.connect(), legacy.client.connect(), napping.client.connect()])
+  const napping = control(nappingHost, await mint(key, nappingHost.relayHostId), EPOCH, {
+    caps,
+    drop: (f) => muted && f === '{"type":"keepalive"}'
+  })
+  await Promise.all([
+    live.client.connect(),
+    silent.client.connect(),
+    legacy.client.connect(),
+    napping.client.connect()
+  ])
   try {
     await sleep(1_000)
     muted = true
     await sleep(SILENCE_MS + 4_000)
     record(
       'K1 keepalive host: offered, answered, no edge pings, up past the silence timeout',
-      live.events.offers === 1 && live.events.acks >= 3 && live.events.pings === 0 && live.client.isLive() && live.events.closes.length === 0,
+      live.events.offers === 1 &&
+        live.events.acks >= 3 &&
+        live.events.pings === 0 &&
+        live.client.isLive() &&
+        live.events.closes.length === 0,
       `offers=${live.events.offers} acks=${live.events.acks} pings=${live.events.pings} closes=${live.events.closes}`
     )
     record(
@@ -87,13 +121,20 @@ export async function keepaliveCheck(key: KeyLike): Promise<void> {
       `pings=${napping.events.pings} dropped=${napping.events.dropped} closes=${napping.events.closes}`
     )
     const nappingExport = await adminCall('export', { relayHostId: nappingHost.relayHostId })
-    record('K2 export of the probed, answering host: busy', nappingExport.json?.outcome === 'busy', JSON.stringify(nappingExport.json?.outcome))
+    record(
+      'K2 export of the probed, answering host: busy',
+      nappingExport.json?.outcome === 'busy',
+      JSON.stringify(nappingExport.json?.outcome)
+    )
     const liveExport = await adminCall('export', { relayHostId: liveHost.relayHostId })
     const silentExport = await adminCall('export', { relayHostId: silentHost.relayHostId })
     await waitFor(() => silent.events.closes.length > 0, 3_000)
     record(
       'K1 export: live keepalive host busy; silent one closed 4408 and exported',
-      liveExport.json?.outcome === 'busy' && silentExport.json?.outcome === 'exported' && silent.events.closes.includes(4408) && live.events.closes.length === 0,
+      liveExport.json?.outcome === 'busy' &&
+        silentExport.json?.outcome === 'exported' &&
+        silent.events.closes.includes(4408) &&
+        live.events.closes.length === 0,
       `live=${JSON.stringify(liveExport.json?.outcome)} silent=${JSON.stringify(silentExport.json?.outcome)} closes=${silent.events.closes}`
     )
   } finally {
@@ -104,14 +145,17 @@ export async function keepaliveCheck(key: KeyLike): Promise<void> {
   }
 }
 
-// K3: a keepalive host that goes fully silent is probed when an alarm runs (here the local 3 s
+// A keepalive host that goes fully silent is probed when an alarm runs (here the local 3 s
 // sweep; in production the silence check armed while phones are attached), and closed 4408 when
 // the probe goes unanswered: silence timeout plus the 10 s probe.
 export async function keepaliveProbeCheck(key: KeyLike): Promise<void> {
   const host = newHost()
   await assign(host.relayHostId, 'edge', EPOCH, [])
   let muted = false
-  const c = control(host, await mint(key, host.relayHostId), EPOCH, { caps: `${SHIPPED_CAPS},client-keepalive-v1`, drop: () => muted })
+  const c = control(host, await mint(key, host.relayHostId), EPOCH, {
+    caps: `${SHIPPED_CAPS},client-keepalive-v1`,
+    drop: () => muted
+  })
   await c.client.connect()
   muted = true
   const started = Date.now()
@@ -120,7 +164,10 @@ export async function keepaliveProbeCheck(key: KeyLike): Promise<void> {
     const after = Date.now() - started
     record(
       'K3 silent keepalive host: probed, then closed 4408 after the silence timeout plus the probe',
-      closed && c.events.closes.includes(4408) && c.events.pings >= 1 && after >= SILENCE_MS + 10_000 - 500,
+      closed &&
+        c.events.closes.includes(4408) &&
+        c.events.pings >= 1 &&
+        after >= SILENCE_MS + 10_000 - 500,
       `closedAfter=${after}ms pings=${c.events.pings} closes=${c.events.closes}`
     )
   } finally {
@@ -128,7 +175,7 @@ export async function keepaliveProbeCheck(key: KeyLike): Promise<void> {
   }
 }
 
-// K4: a keepalive host gone silent when its authorization expires closes as a dropped host (4408),
+// A keepalive host gone silent when its authorization expires closes as a dropped host (4408),
 // not 4401, so edge drop counts stay comparable with the cells (their pings would have closed it).
 export async function keepaliveExpiredSilentCheck(key: KeyLike): Promise<void> {
   const host = newHost()
@@ -146,7 +193,10 @@ export async function keepaliveExpiredSilentCheck(key: KeyLike): Promise<void> {
     const after = Date.now() - started
     record(
       'K4 silent keepalive host at token expiry: closed 4408 (not 4401)',
-      closed && c.events.closes.includes(4408) && !c.events.closes.includes(4401) && after >= 59_000,
+      closed &&
+        c.events.closes.includes(4408) &&
+        !c.events.closes.includes(4401) &&
+        after >= 59_000,
       `closedAfter=${after}ms pings=${c.events.pings} closes=${c.events.closes}`
     )
   } finally {
@@ -154,39 +204,66 @@ export async function keepaliveExpiredSilentCheck(key: KeyLike): Promise<void> {
   }
 }
 
-// F5: POST /__admin/drain sends the host's controls back to the director (drain frame, 4503).
+// POST /__admin/drain sends the host's controls back to the director (drain frame, 4503).
 export async function drainCheck(key: KeyLike): Promise<void> {
   const host = newHost()
   const id = host.relayHostId
-  const forged = await adminCall('drain', { relayHostId: id }, { key: randomBytes(36).toString('base64url') })
+  const forged = await adminCall(
+    'drain',
+    { relayHostId: id },
+    { key: randomBytes(36).toString('base64url') }
+  )
   const otherOp = await adminCall('drain', { relayHostId: id }, { tokenOp: 'export' })
   const badBody = await adminCall('drain', { relayHostId: 'short' })
-  record('F5 drain: forged key 401, token for another op 401, bad body 400', forged.status === 401 && otherOp.status === 401 && badBody.status === 400, `${forged.status}/${otherOp.status}/${badBody.status}`)
+  record(
+    'F5 drain: forged key 401, token for another op 401, bad body 400',
+    forged.status === 401 && otherOp.status === 401 && badBody.status === 400,
+    `${forged.status}/${otherOp.status}/${badBody.status}`
+  )
   const idle = await adminCall('drain', { relayHostId: id })
-  record('F5 drain with no control: 200 idle', idle.status === 200 && idle.json?.outcome === 'idle', `${idle.status}:${JSON.stringify(idle.json)}`)
+  record(
+    'F5 drain with no control: 200 idle',
+    idle.status === 200 && idle.json?.outcome === 'idle',
+    `${idle.status}:${JSON.stringify(idle.json)}`
+  )
   await assign(id, 'edge', EPOCH, [])
   const live = control(host, await mint(key, id))
   await live.client.connect()
   const drained = await adminCall('drain', { relayHostId: id })
   // Straight after the drain: the closing control must not make the export answer busy.
   const exported = await adminCall('export', { relayHostId: id })
-  record('F5 export right after a drain: exported, not busy', exported.json?.outcome === 'exported', `${exported.status}:${JSON.stringify(exported.json?.outcome)}`)
+  record(
+    'F5 export right after a drain: exported, not busy',
+    exported.json?.outcome === 'exported',
+    `${exported.status}:${JSON.stringify(exported.json?.outcome)}`
+  )
   await waitFor(() => live.events.closes.length > 0, 3_000)
   const frame = live.events.drains[0]
   record(
     'F5 drain with a live control: 200 drained, control gets the drain frame and 4503',
-    drained.status === 200 && drained.json?.outcome === 'drained' && drained.json?.controls === 1 &&
-      frame?.recovery === 'resolve-director' && frame?.graceMs === 0 && live.events.closes.includes(4503),
+    drained.status === 200 &&
+      drained.json?.outcome === 'drained' &&
+      drained.json?.controls === 1 &&
+      frame?.recovery === 'resolve-director' &&
+      frame?.graceMs === 0 &&
+      live.events.closes.includes(4503),
     `${drained.status}:${JSON.stringify(drained.json)} drain=${JSON.stringify(frame)} closes=${live.events.closes}`
   )
   const after = await adminCall('drain', { relayHostId: id })
-  record('F5 drain again after the control left: idle', after.json?.outcome === 'idle', JSON.stringify(after.json))
+  record(
+    'F5 drain again after the control left: idle',
+    after.json?.outcome === 'idle',
+    JSON.stringify(after.json)
+  )
 }
 
-// H1: GET /__health/object reads the canary object's storage and answers 200 {ok:true}; it writes
+// GET /__health/object reads the canary object's storage and answers 200 {ok:true}; it writes
 // nothing, only GET is served, and it is limited per source like the other unauthenticated routes.
 export async function objectHealthCheck(stateDir: string): Promise<void> {
-  const list = () => readdirSync(stateDir, { recursive: true }).map(String).filter((f) => f.endsWith('.sqlite'))
+  const list = () =>
+    readdirSync(stateDir, { recursive: true })
+      .map(String)
+      .filter((f) => f.endsWith('.sqlite'))
   const beforeList = new Set(list())
   const first = await fetch(`${ORIGIN}/__health/object`)
   const body = (await first.json().catch(() => null)) as { ok?: unknown } | null
@@ -196,7 +273,11 @@ export async function objectHealthCheck(stateDir: string): Promise<void> {
     .flatMap((f) => {
       const db = new DatabaseSync(join(stateDir, f), { readOnly: true })
       try {
-        return db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => String(r.name)).filter((name) => !name.startsWith('__'))
+        return db
+          .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+          .all()
+          .map((r) => String(r.name))
+          .filter((name) => !name.startsWith('__'))
       } finally {
         db.close()
       }
@@ -207,6 +288,12 @@ export async function objectHealthCheck(stateDir: string): Promise<void> {
     `status=${first.status} body=${JSON.stringify(body)} post=${post} tables=${tables.join(',') || 'none'}`
   )
   const statuses: number[] = []
-  for (let i = 0; i < 70; i++) { statuses.push((await fetch(`${ORIGIN}/__health/object`)).status) }
-  record('H1 object health past the per-source limit: 429', statuses.at(-1) === 429, `limitedFrom=${statuses.indexOf(429)}`)
+  for (let i = 0; i < 70; i++) {
+    statuses.push((await fetch(`${ORIGIN}/__health/object`)).status)
+  }
+  record(
+    'H1 object health past the per-source limit: 429',
+    statuses.at(-1) === 429,
+    `limitedFrom=${statuses.indexOf(429)}`
+  )
 }

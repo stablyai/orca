@@ -1,17 +1,23 @@
-import { useDeferredValue, useMemo, useRef } from 'react'
-import { useAppStore } from '@/store'
-import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
-import { buildActivityEvents } from '../events/activity-event-builder'
-import { createActivityEventBuildCache } from '@/components/activity/events/activity-event-build-cache'
-import { freshActivityLiveAgentState, isRunningActivityState } from '../events/activity-event-state'
+import { useCallback, useDeferredValue, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import type { AppState } from '@/store/types'
+import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { isRunningActivityState } from '../events/activity-event-state'
 import {
   useAgentPaneThreadsDefaultHostId,
-  useAllAgentPaneThreadStoreData,
-  type AgentPaneThreadsStoreData,
-  type AllAgentPaneThreadsStoreData
+  type AgentPaneThreadsStoreData
 } from './use-agent-pane-thread-store-data'
-import { buildAgentPaneThreads, createAgentPaneThreadReuseCache } from './activity-thread-builder'
-import { collectHiddenChildAgentPaneKeys } from './activity-thread-child-agent'
+import {
+  getActivityThreadInputs,
+  readActivityInboxThreadSnapshot,
+  readActivityThreadSnapshot,
+  subscribeActivityThreads,
+  type ActivityThreadSnapshot
+} from './activity-thread-projection'
+import { classifyChildAgents } from './activity-thread-child-agent'
+import type { HiddenChildClearScope } from '../thread-list/activity-clear-completed'
+import { holdInboxOverflowThreads } from './activity-inbox-overflow-threads'
 import {
   EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
   getPairedDeviceIdsByEnvironment
@@ -31,92 +37,96 @@ import type {
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import type { ActivityThreadGroup, AgentPaneThread } from './activity-thread-types'
 
-const EMPTY_PANE_KEYS: ReadonlySet<string> = new Set()
+const EMPTY_CHILD_CLASSIFICATION: {
+  parentPaneKeyByChild: ReadonlyMap<string, string>
+  hidden: ReadonlySet<string>
+} = {
+  parentPaneKeyByChild: new Map(),
+  hidden: new Set()
+}
 const EMPTY_THREADS: AgentPaneThread[] = []
 const EMPTY_GROUPS: ActivityThreadGroup[] = []
-const EMPTY_ACTIVITY_BUILD: ReturnType<typeof buildActivityEvents> = {
-  events: [],
-  liveAgentByPaneKey: {},
-  paneEntryByPaneKey: {}
+
+const selectPairedHostStatusesIfFiltered = (s: AppState, statuses: RuntimeStatuses) =>
+  s.agentsHideWorkspacesFromOtherDevices ? statuses : null
+
+/** Partition scope-visible threads into displayed rows and children hidden solely by child folding. */
+export function partitionVisibleActivityThreads(args: {
+  scopeVisibleThreads: readonly AgentPaneThread[]
+  readFilter: ThreadReadFilter
+  query: string
+  effectiveSelectedPaneKey: string | null
+  showChildAgents: boolean
+  hiddenChildAgentPaneKeys: ReadonlySet<string>
+}): {
+  visibleThreads: AgentPaneThread[]
+  hiddenChildCandidates: AgentPaneThread[]
+} {
+  const {
+    scopeVisibleThreads,
+    readFilter,
+    query,
+    effectiveSelectedPaneKey,
+    showChildAgents,
+    hiddenChildAgentPaneKeys
+  } = args
+  const normalizedQuery = isActivitySearchQueryTooLarge(query) ? null : query.trim().toLowerCase()
+  const matchesSearchQuery =
+    normalizedQuery === null ? null : createActivityThreadSearchMatcher(normalizedQuery)
+  const visibleThreads: AgentPaneThread[] = []
+  const hiddenChildCandidates: AgentPaneThread[] = []
+  if (matchesSearchQuery === null) {
+    return { visibleThreads, hiddenChildCandidates }
+  }
+  for (const thread of scopeVisibleThreads) {
+    // Keep live agents and the selected row visible after marking read; migration blocks are unavailable.
+    if (
+      readFilter === 'unread' &&
+      !thread.unread &&
+      (!isRunningActivityState(thread.currentAgentState) ||
+        thread.migrationUnsupportedPtyId !== undefined) &&
+      thread.paneKey !== effectiveSelectedPaneKey
+    ) {
+      continue
+    }
+    if (!matchesSearchQuery(thread)) {
+      continue
+    }
+    // Why: child agents (e.g. dispatched orchestration workers) are hidden by default to keep top-level agent views focused on root tasks; a live child always keeps its own row.
+    if (
+      !showChildAgents &&
+      hiddenChildAgentPaneKeys.has(thread.paneKey) &&
+      thread.paneKey !== effectiveSelectedPaneKey
+    ) {
+      hiddenChildCandidates.push(thread)
+      continue
+    }
+    visibleThreads.push(thread)
+  }
+  return { visibleThreads, hiddenChildCandidates }
 }
 
-/** Every Activity thread before any view filter: store data to events and threads. */
-export function useAllAgentPaneThreads({ badgeOnly = false }: { badgeOnly?: boolean } = {}): {
-  storeData: AllAgentPaneThreadsStoreData
-  allThreads: AgentPaneThread[]
-} {
-  const storeData = useAllAgentPaneThreadStoreData()
-  // Why: agentStatusEpoch is a dep (not used in the body) so the memo recomputes when freshness boundaries expire even without new PTY data.
-  const agentStatusEpoch = useAppStore((s) => s.agentStatusEpoch)
-  const chatNames = useStructuredChatTabNames()
-
-  // Per-hook caches preserve unchanged pane/event/thread identities across status writes, including repeated StrictMode/deferred builds.
-  const eventBuildCacheRef = useRef<ReturnType<typeof createActivityEventBuildCache>>(undefined!)
-  eventBuildCacheRef.current ??= createActivityEventBuildCache()
-  const threadReuseCacheRef = useRef<ReturnType<typeof createAgentPaneThreadReuseCache>>(undefined!)
-  threadReuseCacheRef.current ??= createAgentPaneThreadReuseCache()
-
-  const {
-    events: allEvents,
-    liveAgentByPaneKey,
-    paneEntryByPaneKey
-  } = useMemo(
-    () => {
-      const now = Date.now()
-      if (
-        badgeOnly &&
-        Object.keys(storeData.migrationUnsupportedByPtyId).length === 0 &&
-        !Array.from(storeData.agentStatusByPaneKey.values()).some((entry) =>
-          freshActivityLiveAgentState(entry, now)
-        )
-      ) {
-        eventBuildCacheRef.current.panes.clear()
-        eventBuildCacheRef.current.tabs = undefined
-        return EMPTY_ACTIVITY_BUILD
-      }
-      // Global history caps affect live-thread unread and search state.
-      return buildActivityEvents(
-        {
-          chatNames,
-          agentStatusByPaneKey: storeData.agentStatusByPaneKey,
-          runtimeAgentOrchestrationByPaneKey: storeData.runtimeAgentOrchestrationByPaneKey,
-          migrationUnsupportedByPtyId: storeData.migrationUnsupportedByPtyId,
-          tabsByWorktree: storeData.tabsByWorktree,
-          ptyIdsByTabId: storeData.ptyIdsByTabId,
-          unifiedTabsByWorktree: storeData.activityTabs,
-          worktreeMap: storeData.worktreeMap,
-          repoMap: storeData.repoMap,
-          repos: storeData.repos,
-          resolveWorktree: storeData.getKnownWorktreeById,
-          acknowledgedAgentsByPaneKey: storeData.acknowledgedAgentsByPaneKey,
-          activityClearedAtByPaneKey: storeData.activityClearedAtByPaneKey,
-          // Why: Date.now() is read in the memo body (not a dep) so stale-decay recomputes when agentStatusEpoch ticks, not on wall-clock time.
-          now
-        },
-        eventBuildCacheRef.current
-      )
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [storeData, agentStatusEpoch, chatNames, badgeOnly]
+/** Every Activity thread before any view filter, read from the window's shared projection. */
+export function useAllAgentPaneThreads({
+  badgeOnly = false,
+  inbox = false
+}: {
+  badgeOnly?: boolean
+  /** Also read panes past the history budget, which only the inbox lists. */
+  inbox?: boolean
+} = {}): ActivityThreadSnapshot {
+  const mode = badgeOnly ? 'live' : 'all'
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeActivityThreads(mode, listener),
+    [mode]
   )
-
-  const allThreads = useMemo(
-    () =>
-      buildAgentPaneThreads(
-        {
-          events: badgeOnly
-            ? allEvents.filter((event) => liveAgentByPaneKey[event.entry.paneKey])
-            : allEvents,
-          liveAgentByPaneKey,
-          paneEntryByPaneKey,
-          generatedTitlesEnabled: storeData.generatedTitlesEnabled
-        },
-        threadReuseCacheRef.current
-      ),
-    [allEvents, liveAgentByPaneKey, paneEntryByPaneKey, storeData.generatedTitlesEnabled, badgeOnly]
-  )
-
-  return { storeData, allThreads }
+  const getInputs = useCallback(() => getActivityThreadInputs(mode), [mode])
+  const inputs = useSyncExternalStore(subscribe, getInputs)
+  const readsOverflow = inbox && mode === 'all'
+  useEffect(() => (readsOverflow ? holdInboxOverflowThreads() : undefined), [readsOverflow])
+  return readsOverflow
+    ? readActivityInboxThreadSnapshot(inputs)
+    : readActivityThreadSnapshot(mode, inputs)
 }
 
 /** Shared Activity/sidebar pipeline: store data to events, threads, filters and groups. */
@@ -133,8 +143,10 @@ export function useAgentPaneThreads(args: {
   allThreads: AgentPaneThread[]
   selectedPaneKeyIsLive: boolean
   effectiveSelectedPaneKey: string | null
-  /** Every active view filter applies here; destructive Clear completed must not touch hidden rows. */
+  /** Active view filters apply here, except the selected row stays exempt from the unread filter; destructive Clear completed acts only on these rows and the finished children folded under them. */
   visibleThreads: AgentPaneThread[]
+  /** Filter-matching children hidden solely by child folding, cascaded when their cleared visible ancestor disappears. */
+  hiddenChildClearScope: HiddenChildClearScope | undefined
   /** Badge-coherent threads after child classification; ignore transient search/scope/read filters so Mark all read can clear the badge. */
   markAllReadThreads: AgentPaneThread[]
   visibleThreadGroups: ActivityThreadGroup[]
@@ -147,26 +159,24 @@ export function useAgentPaneThreads(args: {
     showChildAgents = false,
     badgeOnly = false
   } = args
-  const agentsVisibleHostIds = useAppStore((s) => s.agentsVisibleHostIds)
-  const agentsFilterRepoIds = useAppStore((s) => s.agentsFilterRepoIds)
-  const hideWorkspacesFromOtherDevices = useAppStore((s) => s.agentsHideWorkspacesFromOtherDevices)
-  const hideAutomationGeneratedWorkspaces = useAppStore(
-    (s) => s.agentsHideAutomationGeneratedWorkspaces
+  const agentsVisibleHostIds = useAppStoreKey('agentsVisibleHostIds')
+  const agentsFilterRepoIds = useAppStoreKey('agentsFilterRepoIds')
+  const hideWorkspacesFromOtherDevices = useAppStoreKey('agentsHideWorkspacesFromOtherDevices')
+  const hideAutomationGeneratedWorkspaces = useAppStoreKey(
+    'agentsHideAutomationGeneratedWorkspaces'
   )
-  const hideCliCreatedWorkspaces = useAppStore((s) => s.agentsHideCliCreatedWorkspaces)
-  // Why gated selectors: runtime status churns, and only the other-device filter reads it.
-  const runtimeEnvironments = useAppStore((s) =>
-    s.agentsHideWorkspacesFromOtherDevices ? s.runtimeEnvironments : null
+  const hideCliCreatedWorkspaces = useAppStoreKey('agentsHideCliCreatedWorkspaces')
+  const runtimeEnvironments = useAppStoreFields(
+    ['agentsHideWorkspacesFromOtherDevices', 'runtimeEnvironments'],
+    (s) => (s.agentsHideWorkspacesFromOtherDevices ? s.runtimeEnvironments : null)
   )
-  const runtimeStatusByEnvironmentId = useAppStore((s) =>
-    s.agentsHideWorkspacesFromOtherDevices ? s.runtimeStatusByEnvironmentId : null
-  )
+  const pairedHostStatuses = useAppStoreWithHostStatuses(selectPairedHostStatusesIfFiltered)
   const pairedDeviceIdsByEnvironment = useMemo(
     () =>
-      runtimeEnvironments && runtimeStatusByEnvironmentId
-        ? getPairedDeviceIdsByEnvironment(runtimeEnvironments, runtimeStatusByEnvironmentId)
+      runtimeEnvironments && pairedHostStatuses
+        ? getPairedDeviceIdsByEnvironment(runtimeEnvironments, pairedHostStatuses)
         : EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
-    [runtimeEnvironments, runtimeStatusByEnvironmentId]
+    [runtimeEnvironments, pairedHostStatuses]
   )
   const { storeData: unscopedStoreData, allThreads } = useAllAgentPaneThreads({ badgeOnly })
   const defaultHostId = useAgentPaneThreadsDefaultHostId()
@@ -211,49 +221,45 @@ export function useAgentPaneThreads(args: {
   )
 
   // Classify children over all threads so scoped-out parents do not orphan workers; skip when children are shown.
-  const hiddenChildAgentPaneKeys = useMemo(
+  const childAgentClassification = useMemo(
     () =>
-      badgeOnly || showChildAgents ? EMPTY_PANE_KEYS : collectHiddenChildAgentPaneKeys(allThreads),
+      badgeOnly || showChildAgents ? EMPTY_CHILD_CLASSIFICATION : classifyChildAgents(allThreads),
     [allThreads, showChildAgents, badgeOnly]
   )
+  const hiddenChildAgentPaneKeys = childAgentClassification.hidden
 
   // Defer list filtering while typed input updates at full priority.
   const deferredQuery = useDeferredValue(query)
-  const visibleThreads = useMemo(() => {
-    const normalizedQuery = isActivitySearchQueryTooLarge(deferredQuery)
-      ? null
-      : deferredQuery.trim().toLowerCase()
-    const matchesSearchQuery =
-      normalizedQuery === null ? null : createActivityThreadSearchMatcher(normalizedQuery)
-    return scopeVisibleThreads.filter((thread) => {
-      // Keep live agents and the selected row visible after marking read; migration blocks are unavailable.
-      if (
-        readFilter === 'unread' &&
-        !thread.unread &&
-        (!isRunningActivityState(thread.currentAgentState) ||
-          thread.migrationUnsupportedPtyId !== undefined) &&
-        thread.paneKey !== effectiveSelectedPaneKey
-      ) {
-        return false
-      }
-      // Why: child agents (e.g. dispatched orchestration workers) are hidden by default to keep top-level agent views focused on root tasks; a live child always keeps its own row.
-      if (
-        !showChildAgents &&
-        hiddenChildAgentPaneKeys.has(thread.paneKey) &&
-        thread.paneKey !== effectiveSelectedPaneKey
-      ) {
-        return false
-      }
-      return matchesSearchQuery !== null && matchesSearchQuery(thread)
-    })
-  }, [
-    scopeVisibleThreads,
-    readFilter,
-    deferredQuery,
-    effectiveSelectedPaneKey,
-    showChildAgents,
-    hiddenChildAgentPaneKeys
-  ])
+  const { visibleThreads, hiddenChildCandidates } = useMemo(
+    () =>
+      partitionVisibleActivityThreads({
+        scopeVisibleThreads,
+        readFilter,
+        query: deferredQuery,
+        effectiveSelectedPaneKey,
+        showChildAgents,
+        hiddenChildAgentPaneKeys
+      }),
+    [
+      scopeVisibleThreads,
+      readFilter,
+      deferredQuery,
+      effectiveSelectedPaneKey,
+      showChildAgents,
+      hiddenChildAgentPaneKeys
+    ]
+  )
+
+  const hiddenChildClearScope = useMemo<HiddenChildClearScope | undefined>(
+    () =>
+      hiddenChildCandidates.length > 0
+        ? {
+            hiddenCandidates: hiddenChildCandidates,
+            parentPaneKeyByChild: childAgentClassification.parentPaneKeyByChild
+          }
+        : undefined,
+    [hiddenChildCandidates, childAgentClassification.parentPaneKeyByChild]
+  )
 
   const markAllReadThreads = useMemo(
     () =>
@@ -279,6 +285,7 @@ export function useAgentPaneThreads(args: {
     selectedPaneKeyIsLive,
     effectiveSelectedPaneKey,
     visibleThreads,
+    hiddenChildClearScope,
     markAllReadThreads,
     visibleThreadGroups
   }

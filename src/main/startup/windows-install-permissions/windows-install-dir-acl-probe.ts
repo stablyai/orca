@@ -86,8 +86,8 @@ function collectAclFacts(dacl: WindowsDacl | null): AclFacts | null {
 }
 
 function resolveTargets(installDir: string, fileExists: (path: string) => boolean): string[] {
-  const moduleFile = MODULE_SHORTLIST.map((name) => join(installDir, name)).find(fileExists)
-  return moduleFile ? [installDir, moduleFile] : [installDir]
+  const moduleFiles = MODULE_SHORTLIST.map((name) => join(installDir, name)).filter(fileExists)
+  return [installDir, ...moduleFiles]
 }
 
 function runProbe(options: WindowsInstallDirAclProbeOptions): void {
@@ -129,10 +129,6 @@ function runProbe(options: WindowsInstallDirAclProbeOptions): void {
 
 // Probe once per process despite window reopen; ordinary install DACL is stable within a session.
 let probeStarted = false
-
-export function resetWindowsInstallDirAclProbeForTest(): void {
-  probeStarted = false
-}
 
 /** Defer Windows-only reads until after window creation; observability is ready. Return whether dispatched so reopen callers cannot await an onDone the process latch prevents. */
 export function probeWindowsInstallDirAcl(options: WindowsInstallDirAclProbeOptions = {}): boolean {

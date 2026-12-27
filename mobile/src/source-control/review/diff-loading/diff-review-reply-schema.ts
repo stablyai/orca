@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { fileTabTextDiffSchema } from '../../../files/session-documents/file-tab-doc-reply-schema'
 import { salvagedOptional, salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
 import type {
   MobileGitBranchCompareReply as MobileGitBranchCompareResult,
@@ -97,21 +98,33 @@ export const reviewWorktreeMetadataSchema = z
     mobileDiffReview: reply.worktree?.mobileDiffReview
   }))
 
-const reviewTextDiffSchema = z
-  .looseObject({
-    kind: z.literal('text'),
-    originalContent: z.string(),
-    modifiedContent: z.string()
-  })
-  .transform((diff) => ({
-    kind: 'text' as const,
-    originalContent: diff.originalContent,
-    modifiedContent: diff.modifiedContent
-  }))
+// The host leaves both sides empty when rendering the text would exceed its limit.
+const reviewTextDiffSchema = fileTabTextDiffSchema.transform((diff) =>
+  diff.largeDiffRenderLimit?.limited
+    ? { kind: 'too-large' as const, byteLength: undefined }
+    : {
+        kind: 'text' as const,
+        originalContent: diff.originalContent,
+        modifiedContent: diff.modifiedContent
+      }
+)
 
+// Keep what the image preview reads; a side past the host's 10 MiB read cap is too large, not binary.
 const reviewBinaryDiffSchema = z
-  .looseObject({ kind: z.literal('binary') })
-  .transform(() => ({ kind: 'binary' as const }))
+  .looseObject({
+    kind: z.literal('binary'),
+    originalContent: salvagedOptional('originalContent', z.string()),
+    modifiedContent: salvagedOptional('modifiedContent', z.string()),
+    isImage: salvagedOptional('isImage', z.boolean()),
+    modifiedDeleted: salvagedOptional('modifiedDeleted', z.boolean()),
+    mimeType: salvagedOptional('mimeType', z.string()),
+    tooLarge: salvagedOptional('tooLarge', z.boolean())
+  })
+  .transform(({ tooLarge, ...diff }) =>
+    tooLarge === true
+      ? { kind: 'too-large' as const, byteLength: undefined }
+      : { ...diff, kind: 'binary' as const }
+  )
 
 const reviewTooLargeDiffSchema = z
   .looseObject({

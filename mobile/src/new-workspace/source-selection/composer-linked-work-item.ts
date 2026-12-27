@@ -44,6 +44,7 @@ export function buildLinearLinkedWorkItem(issue: {
   title: string
   url: string
   workspaceId?: string
+  branchName?: string
 }): MobileLinkedWorkItem {
   return buildLinearWorkspaceSource(issue)
 }
@@ -121,10 +122,9 @@ export function resolveComposerCreateSelection(args: {
       branchNameOverride: base.branchNameOverride
     }
   }
-  if (args.branchCreateIntent && args.name.trim()) {
-    return { kind: 'new-branch', branchName: args.name.trim() }
-  }
-  return null
+  const branchName =
+    base.branchNameOverride ?? (args.branchCreateIntent ? args.name.trim() : undefined)
+  return branchName ? { kind: 'new-branch', branchName } : null
 }
 
 export type ComposerBranchPick = {

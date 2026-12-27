@@ -3,15 +3,13 @@ import type {
   DocPreviewFailure
 } from '../../../shared/document-preview/doc-preview-scheme'
 
-export type DocPreviewGrantOwner =
-  | { kind: 'ssh'; connectionId: string }
-  | {
-      kind: 'runtime'
-      environmentId: string
-      worktreeSelector: string
-      worktreeRoot: string
-      fileAccess?: 'terminal-artifact'
-    }
+export type DocPreviewGrantOwner = {
+  kind: 'runtime'
+  environmentId: string
+  worktreeSelector: string
+  worktreeRoot: string
+  fileAccess?: 'terminal-artifact'
+}
 
 export type DocPreviewGrantRequest = {
   owner: DocPreviewGrantOwner
@@ -21,6 +19,8 @@ export type DocPreviewGrantRequest = {
   root: string
   entryRelativePath: string
   browserPageId: string
+  /** Opened by a person's gesture, so reads may wake an idle relayed WSL host. */
+  wake?: boolean
 }
 
 export type DocPreviewApi = {

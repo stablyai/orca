@@ -86,8 +86,7 @@ export function getRepoDefaultBranchName(
     async () => {
       const exec = createRepoGitExec(repoPath, connectionId, localGitOptions)
       const baseRef = exec ? await resolveDefaultBaseRefViaExec(exec) : null
-      // Same base-ref → branch-name normalization as git/repo.ts getRemoteFileUrl.
-      return baseRef ? baseRef.replace(/^origin\//, '') : null
+      return baseRef ? baseRef.replace(/^(?:origin\/|refs\/heads\/)/, '') : null
     }
   )
 }
@@ -180,9 +179,4 @@ export async function shouldHideNonOpenReviewOnDefaultBranch(input: {
     input.localGitOptions
   )
   return defaultBranchName !== null && input.branchName === defaultBranchName
-}
-
-export function __resetRepoDefaultBranchCacheForTests(): void {
-  repoDefaultBranchCache.clear()
-  repoDefaultBranchInFlight.clear()
 }

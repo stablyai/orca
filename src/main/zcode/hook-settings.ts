@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import {
   buildManagedCommandHook,
   type HookDefinition
@@ -10,9 +10,9 @@ import {
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 const ZCODE_SCRIPT_BASE = 'zcode-hook'
 
@@ -44,8 +44,25 @@ export function getZCodeConfigPath(): string {
   return join(homedir(), '.zcode', 'cli', 'config.json')
 }
 
+function getZCodeRemoteCliDir(remoteHome: string): string {
+  return `${remoteHome.replace(/\/$/, '')}/.zcode/cli`
+}
+
 export function getZCodeRemoteConfigPath(remoteHome: string): string {
-  return `${remoteHome.replace(/\/$/, '')}/.zcode/cli/config.json`
+  return `${getZCodeRemoteCliDir(remoteHome)}/config.json`
+}
+
+/** npm zcode-app-cli reads this file instead of config.json. */
+export function getZCodeAppCliSettingsPath(): string {
+  // Relative overrides resolve against the zcode process cwd, which Orca cannot know.
+  const override = process.env.ZCODE_CLI_SETTINGS_FILE?.trim()
+  return override && isAbsolute(override)
+    ? override
+    : join(homedir(), '.zcode', 'cli', 'setting.json')
+}
+
+export function getZCodeRemoteAppCliSettingsPath(remoteHome: string): string {
+  return `${getZCodeRemoteCliDir(remoteHome)}/setting.json`
 }
 
 export function getZCodeManagedScriptFileName(): string {
@@ -79,7 +96,7 @@ function getZCodeManagedCommandMatcher(
 
 export function readZCodeEventMap(config: ZCodeConfig): Record<string, unknown> {
   const events = config.hooks?.events
-  return isPlainObject(events) ? events : {}
+  return isPlainRecord(events) ? events : {}
 }
 
 function readEventDefinitions(
@@ -91,7 +108,7 @@ function readEventDefinitions(
     return []
   }
   // Filter malformed user scalars/nulls once so hook consumers cannot throw.
-  return definitions.filter((definition): definition is HookDefinition => isPlainObject(definition))
+  return definitions.filter((definition): definition is HookDefinition => isPlainRecord(definition))
 }
 
 export function applyZCodeManagedHooks(

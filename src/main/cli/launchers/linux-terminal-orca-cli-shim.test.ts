@@ -1,89 +1,61 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { runProcess } from '@orca/process-host'
-
-vi.mock('electron', () => ({
-  app: { isPackaged: true }
-}))
-
-import { resolveAppImageLauncherEndpointPath } from '../appimage/appimage-stable-launcher'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ensureLinuxTerminalOrcaCliShimDir } from './linux-terminal-orca-cli-shim'
 
-const created: string[] = []
-const canFenceAppImageRuntime = process.platform === 'linux'
+describe.skipIf(process.platform !== 'linux')('orca command in Linux terminals', () => {
+  let root: string
 
-async function makeFixture(): Promise<{ userDataPath: string; resourcesPath: string }> {
-  const root = await mkdtemp(join(tmpdir(), 'orca-terminal-cli-shim-'))
-  created.push(root)
-  const resourcesPath = join(root, 'resources')
-  mkdirSync(join(resourcesPath, 'bin'), { recursive: true })
-  writeFileSync(join(resourcesPath, 'bin', 'orca-ide'), '#!/usr/bin/env bash\n', 'utf8')
-  return { userDataPath: join(root, 'user-data'), resourcesPath }
-}
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'orca-cli-shim-'))
+  })
 
-afterEach(async () => {
-  vi.unstubAllEnvs()
-  await Promise.all(created.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
-})
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    rmSync(root, { recursive: true, force: true })
+  })
 
-describe('ensureLinuxTerminalOrcaCliShimDir', () => {
-  it.skipIf(!canFenceAppImageRuntime)(
-    'routes first-use AppImage terminals through a fenced current mount without a live endpoint',
-    async () => {
-      const { userDataPath, resourcesPath } = await makeFixture()
-      const appImagePath = join(userDataPath, 'Orca.AppImage')
-      await mkdir(userDataPath, { recursive: true })
-      await writeFile(appImagePath, '#!/usr/bin/env bash\n', { encoding: 'utf8', mode: 0o755 })
-      const cacheRootPath = join(userDataPath, 'cache')
-      const liveLauncherPath = join(resourcesPath, 'bin', 'orca-ide')
-      writeFileSync(liveLauncherPath, '#!/usr/bin/env bash\nprintf live', 'utf8')
-      chmodSync(liveLauncherPath, 0o755)
-      const shimDir = ensureLinuxTerminalOrcaCliShimDir({
-        userDataPath,
-        resourcesPath,
-        appImagePath,
-        appImageCacheRootPath: cacheRootPath
-      })
+  function installApp(reply: string): string {
+    const resourcesPath = join(root, 'app', 'resources')
+    rmSync(join(root, 'app'), { recursive: true, force: true })
+    mkdirSync(join(resourcesPath, 'bin'), { recursive: true })
+    writeFileSync(join(resourcesPath, 'bin', 'orca-ide'), `#!/bin/sh\necho '${reply}'\n`, {
+      mode: 0o755
+    })
+    return resourcesPath
+  }
 
-      const shimPath = join(shimDir!, 'orca')
-      const content = readFileSync(shimPath, 'utf8')
-      expect(content).toContain(liveLauncherPath)
-      expect(content).not.toContain('/proc/')
-      expect(existsSync(resolveAppImageLauncherEndpointPath(cacheRootPath, 'live'))).toBe(false)
-      await expect(
-        runProcess({ program: shimPath, args: [], timeoutMs: 3_000 })
-      ).resolves.toMatchObject({ code: 0, stdout: 'live' })
-    }
-  )
+  // Without this command, an agent's `orca` starts GNOME's screen reader.
+  it('reaches this app when APPIMAGE cannot be verified, and nothing that replaces it', () => {
+    vi.stubEnv('APPIMAGE', join(root, 'moved-away.AppImage'))
+    const shimDir = ensureLinuxTerminalOrcaCliShimDir({
+      userDataPath: join(root, 'user-data'),
+      appImageCacheRootPath: join(root, 'cache'),
+      resourcesPath: installApp('this app')
+    })
+    const runOrca = (): string =>
+      execFileSync(join(shimDir ?? 'no-shim', 'orca'), { encoding: 'utf8', stdio: 'pipe' })
 
-  it.skipIf(!canFenceAppImageRuntime)(
-    'rejects a stale shim when its mount path is removed and reused',
-    async () => {
-      const { userDataPath, resourcesPath } = await makeFixture()
-      const appImagePath = join(userDataPath, 'Orca.AppImage')
-      const cacheRootPath = join(userDataPath, 'cache')
-      await mkdir(userDataPath, { recursive: true })
-      await writeFile(appImagePath, '#!/usr/bin/env bash\n', { mode: 0o755 })
-      const liveLauncher = join(resourcesPath, 'bin', 'orca-ide')
-      writeFileSync(liveLauncher, '#!/usr/bin/env bash\nprintf original', { mode: 0o755 })
-      const shimDir = ensureLinuxTerminalOrcaCliShimDir({
-        userDataPath,
-        resourcesPath,
-        appImagePath,
-        appImageCacheRootPath: cacheRootPath
-      })
-      const shimPath = join(shimDir!, 'orca')
-      await rm(liveLauncher)
-      await writeFile(liveLauncher, '#!/usr/bin/env bash\nprintf replaced-by-another-mount', {
-        mode: 0o755
-      })
+    expect(runOrca()).toBe('this app\n')
+    installApp('something else')
+    expect(runOrca).toThrow('Orca CLI is unavailable')
+  })
 
-      await expect(
-        runProcess({ program: shimPath, args: [], timeoutMs: 3_000 })
-      ).resolves.toMatchObject({ code: 1, stdout: '' })
-    }
-  )
+  it('reaches a deb app upgraded in place while it runs with an inherited APPIMAGE', () => {
+    vi.stubEnv('APPIMAGE', join(root, 'another-app.AppImage'))
+    const resourcesPath = installApp('this app')
+    writeFileSync(join(resourcesPath, 'package-type'), 'deb')
+    const shimDir = ensureLinuxTerminalOrcaCliShimDir({
+      userDataPath: join(root, 'user-data'),
+      appImageCacheRootPath: join(root, 'cache'),
+      resourcesPath
+    })
+
+    installApp('upgraded app')
+    expect(execFileSync(join(shimDir ?? 'no-shim', 'orca'), { encoding: 'utf8' })).toBe(
+      'upgraded app\n'
+    )
+  })
 })

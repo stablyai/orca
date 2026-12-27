@@ -1,5 +1,5 @@
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
-import { labelFromModelId } from '../../../agent-session/options/model-catalog/model-id-label'
+import { unlistedModelLabel } from '../../../agent-session/options/model-catalog/model-id-label'
 import { classifyAgentModels } from '../../../agent-session/options/model-catalog/legacy-agent-models'
 import type {
   AgentSessionOptionCatalog,
@@ -18,6 +18,11 @@ import {
   type NativeChatSessionOptionRecord,
   type TrackedNativeChatSessionOption
 } from './native-chat-session-option-state'
+import {
+  nativeChatListlessModellessOptions,
+  nativeChatOptionsWithoutModel
+} from './native-chat-session-option-values-without-model'
+import { disambiguateModelChoiceLabels } from './native-chat-model-choice-labels'
 
 export type NativeChatSessionOptionMode = 'draft' | 'live'
 
@@ -165,20 +170,23 @@ export function sortNativeChatSessionOptions(
 export function withTrackedNativeChatModel(
   catalog: AgentSessionOptionCatalog,
   models: readonly CatalogModel[],
-  record: Pick<NativeChatSessionOptionRecord, 'model'>
-): CatalogModel[] {
+  record: Pick<NativeChatSessionOptionRecord, 'agent' | 'model'>,
+  /** Controls for an unlisted id; by default only the model-independent ones. */
+  unlistedOptions?: (modelId: string) => CatalogOption[] | undefined
+): readonly CatalogModel[] {
   const trackedId = typeof record.model?.value === 'string' ? record.model.value : null
   if (!trackedId || models.some((model) => model.id === trackedId)) {
-    return [...models]
+    return models
   }
   const seeded = catalog.models.find((model) => model.id === trackedId)
   return [
     ...models,
     seeded ?? {
       id: trackedId,
-      label: labelFromModelId(trackedId),
+      label: unlistedModelLabel(record.agent, trackedId),
       description: trackedId,
-      options: []
+      // Only Muse lists no models and keeps its effort here; every other agent's unlisted id gets no options.
+      options: unlistedOptions?.(trackedId) ?? nativeChatListlessModellessOptions(catalog)
     }
   ]
 }
@@ -233,30 +241,34 @@ export function nativeChatSessionOptionDescriptors(args: {
   // Callers reconcile tracked models into choices first; the trigger must never show an unlisted selection.
   // Legacy rows fold away like the launch picker's; a picker opens the section when the chat is on one.
   const { legacy, hidden } = classifyAgentModels(agent, args.legacyInventory ?? models)
-  const modelChoices = models.map(({ id, label, description }) => ({
+  const labels = disambiguateModelChoiceLabels(models)
+  const modelChoices = models.map(({ id, description, hidden: outsideScope }, index) => ({
     value: id,
-    label,
+    label: labels[index] ?? id,
     ...(description ? { description } : {}),
     ...(legacy.has(id) ? { legacy: true as const } : {}),
-    ...(hidden.has(id) && id !== model.currentId ? { hidden: true as const } : {})
+    ...((outsideScope || hidden.has(id)) && id !== model.currentId ? { hidden: true as const } : {})
   }))
   const modelAction = actionForApply(catalog.modelApply, model.tracked, mode, liveTransport)
-  const snapshot: SessionOptionDescriptor[] = [
-    {
-      id: 'model',
-      label: modelLabel,
-      category: 'model',
-      kind: {
-        type: 'select',
-        ...(model.currentId ? { currentValue: model.currentId } : {}),
-        choices: modelChoices
-      },
-      valueSource: model.valueSource,
-      transport: liveTransport,
-      ...settableState({ mode, liveTransport, apply: catalog.modelApply }),
-      ...(modelAction ? { action: modelAction } : {})
-    }
-  ]
+  const snapshot: SessionOptionDescriptor[] =
+    models.length === 0
+      ? []
+      : [
+          {
+            id: 'model',
+            label: modelLabel,
+            category: 'model',
+            kind: {
+              type: 'select',
+              ...(model.currentId ? { currentValue: model.currentId } : {}),
+              choices: modelChoices
+            },
+            valueSource: model.valueSource,
+            transport: liveTransport,
+            ...settableState({ mode, liveTransport, apply: catalog.modelApply }),
+            ...(modelAction ? { action: modelAction } : {})
+          }
+        ]
   for (const option of args.controls) {
     const descriptor = optionDescriptor({
       option,
@@ -286,13 +298,13 @@ export function buildNativeChatSessionOptionSnapshot(args: {
   liveTransport: NativeChatLiveOptionTransport
 }): SessionOptionDescriptor[] {
   const { catalog, models, record } = args
-  if (models.length === 0) {
-    return []
-  }
   const trackedModelId = typeof record.model?.value === 'string' ? record.model.value : null
   const defaultModelId = cliDefaultModelId(catalog, models, trackedModelId)
   const effectiveModelId = trackedModelId ?? defaultModelId
   const model = models.find((candidate) => candidate.id === effectiveModelId)
+  const values = trackedModelId
+    ? (record.valuesByModel[trackedModelId] ?? {})
+    : (record.valuesWithoutModel ?? {})
   return nativeChatSessionOptionDescriptors({
     ...args,
     agent: record.agent,
@@ -301,8 +313,15 @@ export function buildNativeChatSessionOptionSnapshot(args: {
       valueSource: record.model?.source ?? (defaultModelId ? 'default' : 'unknown'),
       tracked: record.model
     },
-    controls: effectiveModelId ? (model?.options ?? []) : [],
-    values: effectiveModelId ? (record.valuesByModel[effectiveModelId] ?? {}) : {},
+    controls: effectiveModelId
+      ? (model?.options ?? [])
+      : models.length === 0
+        ? nativeChatListlessModellessOptions(catalog)
+        : // Only held values show, so a launch without an effort gets no empty Effort row.
+          nativeChatOptionsWithoutModel(catalog).filter(
+            (option) => values[option.id] !== undefined
+          ),
+    values,
     modelIsCliDefault: effectiveModelId === defaultModelId
   })
 }

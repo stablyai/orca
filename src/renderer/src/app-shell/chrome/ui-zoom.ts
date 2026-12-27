@@ -1,6 +1,12 @@
-import { uiZoomFactorFromLevel } from '../../../../shared/app-lifecycle/windows/ui-zoom-level'
+import {
+  setUIZoomLevelIfChanged,
+  uiZoomFactorFromLevel
+} from '../../../../shared/app-lifecycle/windows/ui-zoom-level'
+import { syncRootCssNumber } from '../appearance/root-css-number'
+import { isPairedWebClientWindow } from './desktop-window-chrome'
 
-const isMac = navigator.userAgent.includes('Mac')
+// Desktop Linux may use a Window Controls Overlay too; main ignores the sync for frameless windows.
+const hasNativeWindowChrome = !isPairedWebClientWindow()
 
 /** Mirror UI zoom for fixed-DIP CSS compensation, including main.css traffic-light padding. */
 const UI_ZOOM_FACTOR_CSS_VAR = '--ui-zoom-factor'
@@ -15,20 +21,17 @@ export function windowDipToCssPx(dip: number): number {
   return dip / getUIZoomFactor()
 }
 
-function publishZoomFactor(zoomFactor: number): void {
-  document.documentElement.style.setProperty(UI_ZOOM_FACTOR_CSS_VAR, String(zoomFactor))
-  if (isMac) {
-    window.api.ui.syncTrafficLights(zoomFactor)
+/** Update webFrame zoom, compensating CSS and native window controls together. */
+export function applyUIZoom(level: number): void {
+  setUIZoomLevelIfChanged(window.api.ui, level)
+  const zoomFactor = uiZoomFactorFromLevel(level)
+  syncRootCssNumber(UI_ZOOM_FACTOR_CSS_VAR, zoomFactor, 1)
+  if (hasNativeWindowChrome) {
+    window.api.ui.syncWindowChrome(zoomFactor)
   }
 }
 
-/** Update webFrame zoom, compensating CSS and native macOS traffic-light positioning together. */
-export function applyUIZoom(level: number): void {
-  window.api.ui.setZoomLevel(level)
-  publishZoomFactor(uiZoomFactorFromLevel(level))
-}
-
-/** Sync CSS after main restores webFrame zoom at startup. */
+/** Main already aligns native chrome with the restored zoom on dom-ready. */
 export function syncZoomCSSVar(): void {
-  publishZoomFactor(getUIZoomFactor())
+  syncRootCssNumber(UI_ZOOM_FACTOR_CSS_VAR, getUIZoomFactor(), 1)
 }

@@ -1,3 +1,5 @@
+import { errorMessage } from '../../shared/errors/error-message'
+
 // #15036: retry transient contention, but missing wal-index is structural; opaque driver text must not conflate them.
 
 /** Primary result codes; extended codes pack the primary code in the low byte. */
@@ -30,17 +32,36 @@ export function isSqliteCorruption(error: unknown): boolean {
   return errcode === SQLITE_CORRUPT || errcode === SQLITE_NOTADB
 }
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 /** Transient contention may succeed on retry; never persist it as permanent failure. */
 export function isTransientSqliteContention(error: unknown): boolean {
   const errcode = primaryErrcode(error)
   if (errcode === SQLITE_BUSY || errcode === SQLITE_LOCKED) {
     return true
   }
-  return CONTENTION_MESSAGE.test(errorText(error))
+  return CONTENTION_MESSAGE.test(errorMessage(error))
+}
+
+const SQLITE_NOMEM = 7
+const SQLITE_READONLY = 8
+const SQLITE_IOERR = 10
+const SQLITE_FULL = 13
+const STORAGE_ERRCODES = new Set([
+  SQLITE_BUSY,
+  SQLITE_LOCKED,
+  SQLITE_NOMEM,
+  SQLITE_READONLY,
+  SQLITE_IOERR,
+  SQLITE_FULL,
+  SQLITE_CANTOPEN
+])
+
+/**
+ * The database or its disk failed, not the row being written: every other row would fail too.
+ * Corruption is the caller's call: it may be one row's page or the whole file.
+ */
+export function isSqliteStorageFailure(error: unknown): boolean {
+  const errcode = primaryErrcode(error)
+  return (errcode !== null && STORAGE_ERRCODES.has(errcode)) || isTransientSqliteContention(error)
 }
 
 export type SqliteReadFailureKind =

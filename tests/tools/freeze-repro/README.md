@@ -162,7 +162,7 @@ Generation-aware **latest-wins single-flight** for exclusive host focus:
 
 | Layer    | Module                                                                             |
 | -------- | ---------------------------------------------------------------------------------- |
-| Runtime  | `TerminalFocusNavigationCoalescer` via `OrcaRuntimeService.focusTerminal`          |
+| Runtime  | `TerminalFocusNavigationCoalescer` via `OrcaRuntimeService.terminalFocus.focus`    |
 | Contract | `RuntimeTerminalFocus.navigated?: boolean` — `false` when superseded / nav skipped |
 
 **In scope:** concurrent `terminal.focus` / bulk-switch storms.

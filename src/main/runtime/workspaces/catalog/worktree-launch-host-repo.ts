@@ -1,5 +1,5 @@
 import {
-  createRepoRowExecutionHostLookup,
+  createRepoExecutionHostLookup,
   resolveWorktreeExecutionHost,
   type ExecutionHostOwnerRow,
   type ExecutionHostOwnerLookup
@@ -28,7 +28,9 @@ export type WorktreeHostRouting<T extends LaunchHostRepo> =
 export function resolveWorktreeHostRouting<T extends LaunchHostRepo & ExecutionHostOwnerRow>(
   repos: readonly T[],
   worktree: { repoId: string; hostId?: string | null },
-  lookup: ExecutionHostOwnerLookup<T> = createRepoRowExecutionHostLookup(repos)
+  lookup: ExecutionHostOwnerLookup<T> = createRepoExecutionHostLookup((repoId) =>
+    repos.filter((repo) => repo.id === repoId)
+  )
 ): WorktreeHostRouting<T> {
   const resolution = resolveWorktreeExecutionHost(lookup, worktree)
   if (resolution.kind === 'unresolved') {

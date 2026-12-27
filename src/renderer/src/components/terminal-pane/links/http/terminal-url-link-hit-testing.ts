@@ -43,7 +43,7 @@ type UrlLinkClickFallbackDeps = {
   getSourceOwner?: () => HttpLinkSourceOwner
   requestOpenLinksInAppPreference?: HttpLinkRoutingPreferenceRequester
   getLinkActionContext?: () => TerminalLinkActionContext | null
-  getActionDestinations?: () => HttpLinkActionDestinations
+  getActionDestinations?: (url: string) => HttpLinkActionDestinations
 }
 
 export type HttpLinkClickFallbackBinding = IDisposable & {
@@ -90,21 +90,6 @@ export function handleTerminalHttpLink(
       }
     )
   })
-}
-
-export function openHttpLinkAtTerminalMouseEvent(
-  terminal: Terminal,
-  event: MouseEvent,
-  deps: UrlLinkHitTestDeps
-): boolean {
-  if (event.button !== 0 || !isTerminalHttpLinkActivation(event)) {
-    return false
-  }
-  const position = getTerminalBufferPositionForMouseEvent(terminal, event)
-  if (!position) {
-    return false
-  }
-  return openHttpLinkAtBufferPosition(terminal.buffer.active, position, terminal.cols, deps)
 }
 
 export function findHttpLinkAtTerminalMouseEvent(
@@ -161,7 +146,7 @@ export function installHttpLinkClickFallback(
         sourceOwner: deps.getSourceOwner?.() ?? { kind: 'local' },
         requestOpenLinksInAppPreference: deps.requestOpenLinksInAppPreference,
         linkActionContext: deps.getLinkActionContext?.(),
-        actionDestinations: deps.getActionDestinations?.()
+        actionDestinations: deps.getActionDestinations?.(url)
       })
     )
     if (handled) {

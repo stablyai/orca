@@ -2,6 +2,7 @@ import type { ResumeFailure } from '../tree/native-chat-resume-on-restart-groupi
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { createRuntimeRpcAbortError } from '@/runtime/rpc/calls/abortable-runtime-environment-call'
+import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   failedFrom,
   type HostOfferRead,
@@ -11,7 +12,7 @@ import {
 import {
   restartContinuationHistory,
   type RestartContinuationOutcome
-} from './native-chat-restart-action-notifications'
+} from './native-chat-restart-continuation-outcomes'
 
 export type RestartContinuationBatchResult = {
   attempted: string[]
@@ -20,11 +21,20 @@ export type RestartContinuationBatchResult = {
   failed?: readonly ResumeFailure[]
 }
 
-/** One immutable selection; uncertainty ends dispatch without attributing an outcome to its tail. */
+/** What an action that never reached the host settles with. Read only. */
+export const NO_RESTART_CONTINUATION: RestartContinuationBatchResult = {
+  attempted: [],
+  continued: [],
+  skipped: new Set()
+}
+
+/** One immutable selection; uncertainty ends dispatch without attributing an outcome to its tail.
+ *  `followHostLaunch`: the host's own launch action took the selection; wait for its answer instead. */
 export async function continueRestartChunks(
   target: RuntimeClientTarget,
   requested: readonly string[],
   owner: {
+    followHostLaunch?: boolean
     current: () => boolean
     publish: (offer: NativeChatRestartOffer) => void
     refresh: () => Promise<HostOfferRead>
@@ -37,8 +47,9 @@ export async function continueRestartChunks(
     continued: [],
     skipped: new Set()
   }
-  for (let offset = 0; offset < requested.length && owner.current(); offset += 512) {
-    const chunk = requested.slice(offset, offset + 512)
+  const size = owner.followHostLaunch ? requested.length : 512
+  for (let offset = 0; offset < requested.length && owner.current(); offset += size) {
+    const chunk = requested.slice(offset, offset + size)
     result.attempted.push(...chunk)
     try {
       const answer = await callStructuredAgentSession<
@@ -48,8 +59,15 @@ export async function continueRestartChunks(
         }
       >(
         target,
-        'agentSession.restartContinue',
-        { sessionIds: chunk },
+        owner.followHostLaunch
+          ? 'agentSession.restartLaunchSettled'
+          : 'agentSession.restartContinue',
+        // A paired client leaves the launch answer for the server's own window.
+        owner.followHostLaunch
+          ? target.kind === 'local'
+            ? {}
+            : { until: 'settled' }
+          : { sessionIds: chunk },
         {
           beforeSend: () => {
             if (!owner.current()) {
@@ -77,12 +95,20 @@ export async function continueRestartChunks(
       result.continued.push(
         ...restartContinuationHistory(
           chunk.filter((id) => !result.skipped.has(id)),
-          answer.continued,
-          listed
+          answer.continued
         )
       )
     } catch (error) {
       if (!owner.current()) {
+        break
+      }
+      // A server's run this client couldn't follow (an older server, or the connection dropped) is
+      // no failure of its agents; the next read reports what the server says.
+      if (
+        owner.followHostLaunch &&
+        (target.kind !== 'local' || hasRuntimeRpcErrorCode(error, 'invalid_argument'))
+      ) {
+        result.attempted.length = 0
         break
       }
       console.warn('[native-chat-resume] continuation reply unavailable', error)

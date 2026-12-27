@@ -33,6 +33,8 @@ const NO_RANGES: readonly MatchRange[] = []
 export type WorkspaceTabPaletteSearchResult = {
   /** Worktree ids collide across hosts; activation must not resolve by id alone. */
   executionHostId?: ExecutionHostId
+  /** Window key drawing this tab when it lives in another window of a split workspace. */
+  ownerWindowKey?: string
   paletteIdentity: string
   tabId: string
   entityId: string
@@ -108,6 +110,7 @@ function baseResult(
   const activity = preparePaletteActivity(resolveWorkspaceTabLastActiveAt(entry), context)
   return {
     ...(executionHostId ? { executionHostId } : {}),
+    ...(entry.ownerWindowKey ? { ownerWindowKey: entry.ownerWindowKey } : {}),
     paletteIdentity: encodePaletteIdentity([
       'workspace-tab',
       executionHostId ?? '',

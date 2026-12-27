@@ -30,6 +30,7 @@ export function renderGitSettingsSection(
             updateSettings={model.updateSettings}
             writeSourceControlAiSettings={interactions.writeSourceControlAiSettings}
             displayedGitUsername={navigation.displayedGitUsername}
+            hostScope={model.settingsHostScope}
             hasUnsavedBranchPromptChanges={model.hasUnsavedBranchPromptChanges}
             onBranchPromptDirtyChange={model.setHasUnsavedBranchPromptChanges}
             branchPromptDiscardSignal={model.sourceControlAiPromptDiscardSignal}
@@ -42,6 +43,7 @@ export function renderGitSettingsSection(
             onCustomPromptDirtyChange={model.setHasUnsavedCommitPromptChanges}
             customPromptDiscardSignal={model.sourceControlAiPromptDiscardSignal}
             settingsSearchQuery={model.settingsSearchQuery}
+            hostScope={model.settingsHostScope}
           />
           <GitProviderApiBudgetPane
             settingsSearchQuery={model.settingsSearchQuery}

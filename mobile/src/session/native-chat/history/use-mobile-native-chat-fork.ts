@@ -5,6 +5,10 @@ import {
   AGENT_SESSION_CREATE_FORK_ORIGINAL_RUNTIME_CAPABILITY
 } from '../../../../../src/shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { latestAgentSessionContextClearSequence } from '../../../../../src/shared/agent-session/conversation-context/agent-session-context-clear'
+import {
+  projectionBesideStreamedText,
+  rowsBesideStreamedText
+} from '../../../../../src/shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { isTuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent'
 import type { StructuredAgentSessionForkSource } from '../../../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
@@ -26,10 +30,21 @@ import { useMobileRegisteredAgent } from '../agent-session/use-mobile-registered
 /** The fork a response offers: none, an empty held slot, drawn disabled, or pressable. */
 export type MobileNativeChatForkOffer = 'hidden' | 'reserved' | 'disabled' | 'available'
 
+/** What `/fork` did: opened a fork, waited on one already opening, or found no response to copy. */
+export type MobileNativeChatForkLatestOutcome = 'started' | 'pending' | 'working' | 'none'
+
+type CopyTextCallback = (text: string) => void
+
 export type MobileNativeChatFork = {
   subscribe: (listener: () => void) => () => void
   offerFor: (message: NativeChatMessage) => MobileNativeChatForkOffer
   fork: (message: NativeChatMessage) => void
+  newChatOffer: () => 'hidden' | 'disabled' | 'available'
+  startNewChatWithMessage: (message: NativeChatMessage, onCopy?: CopyTextCallback) => void
+  /** Whether `/fork` is Orca's here: the host and agent confirmed they can fork, as on desktop. */
+  commandOffered: () => boolean
+  /** `/fork`: copies through the newest response that offers a fork, as desktop's command does. */
+  forkLatest: () => MobileNativeChatForkLatestOutcome
 }
 
 /** Fixed by the row's own kind, never by support or turn state, so the meta row never shifts. */
@@ -56,6 +71,11 @@ export function useMobileNativeChatFork(input: {
   /** The chat's options read on its installed agent; the host's own discovery owns it. */
   sessionForkSupport: AgentSessionOptionsResult['forkSupport']
   createFork: (agent: TuiAgent, forkFrom: StructuredAgentSessionForkSource) => Promise<void>
+  createNewChat: (
+    agent: TuiAgent,
+    message: NativeChatMessage,
+    onCopy?: CopyTextCallback
+  ) => Promise<void>
 }): MobileNativeChatFork {
   const host: StructuredAgentSessionHostCapabilityState = !input.hostCapabilities
     ? 'unknown'
@@ -74,22 +94,39 @@ export function useMobileNativeChatFork(input: {
     [host, registered, input.sessionForkSupport, inheritedOriginal]
   )
   const { messages, turnJournal, agentWorking, sessionId, agent, createFork } = input
+  const { client, createNewChat } = input
+  // A streamed text change leaves turn identity, forkable rows and the /clear boundary intact.
+  const structure = projectionBesideStreamedText(messages)
+  const items = turnJournal && rowsBesideStreamedText(turnJournal.items)
+  const { submissions, latestTurn, working } = turnJournal ?? {}
+  // nativeChatRowOffersFork only uses turn keys to exclude live replies or require the latest turn.
+  const needsTurnKeys = agentWorking || (support.kind === 'known' && support.fork === 'tip')
   const turns = useMemo(() => {
-    const membership = nativeChatTurnMembership(messages, turnJournal)
-    const keyById = new Map(
-      messages.map((message, index) => [message.id, membership.turnKeys[index]])
-    )
+    if (!needsTurnKeys || !items?.length || !submissions) {
+      return null
+    }
+    const membership = nativeChatTurnMembership(structure, {
+      items,
+      submissions,
+      latestTurn,
+      working
+    })
+    const keyById = new Map<string, string | undefined>()
+    structure.forEach((message, index) => {
+      keyById.set(message.id, membership.turnKeys[index])
+    })
     return {
       keyById,
       liveTurnKey: membership.liveTurnKey,
       latestTurnKey: membership.turnKeys.findLast((key) => key !== undefined)
     }
-  }, [messages, turnJournal])
-  const contextFloorSequence = latestAgentSessionContextClearSequence(turnJournal?.items ?? [])
-  // The sheet's row is a display projection; only one naming the agent's own message forks.
-  const { forkableItemIds, inheritedThroughSequence } = useMemo(
-    () => nativeChatForkInventory(turnJournal?.items ?? []),
-    [turnJournal]
+  }, [items, submissions, latestTurn, working, structure, needsTurnKeys])
+  const { forkableItemIds, inheritedThroughSequence, contextFloorSequence } = useMemo(
+    () => ({
+      ...nativeChatForkInventory(items ?? []),
+      contextFloorSequence: latestAgentSessionContextClearSequence(items ?? [])
+    }),
+    [items]
   )
   // Reserved at the press, before any await, so a second press never starts a second fork.
   const inFlight = useRef(false)
@@ -99,7 +136,7 @@ export function useMobileNativeChatFork(input: {
       if (!mobileNativeChatRowHoldsForkSlot(message)) {
         return 'hidden'
       }
-      const turnKey = turns.keyById.get(message.id)
+      const turnKey = turns?.keyById.get(message.id)
       const offered =
         !!sessionId &&
         isTuiAgent(agent ?? '') &&
@@ -107,8 +144,8 @@ export function useMobileNativeChatFork(input: {
           {
             message,
             inSubagentSection: false,
-            turnWorking: agentWorking && (turnKey === undefined || turnKey === turns.liveTurnKey),
-            inLatestTurn: turnKey !== undefined && turnKey === turns.latestTurnKey
+            turnWorking: agentWorking && (turnKey === undefined || turnKey === turns?.liveTurnKey),
+            inLatestTurn: turnKey !== undefined && turnKey === turns?.latestTurnKey
           },
           { support, contextFloorSequence, forkableItemIds, inheritedThroughSequence }
         )
@@ -130,6 +167,14 @@ export function useMobileNativeChatFork(input: {
       turns
     ]
   )
+  const runLaunch = useCallback((task: () => Promise<void>) => {
+    inFlight.current = true
+    setPending(true)
+    void task().finally(() => {
+      inFlight.current = false
+      setPending(false)
+    })
+  }, [])
   const fork = useCallback(
     (message: NativeChatMessage) => {
       if (
@@ -141,25 +186,55 @@ export function useMobileNativeChatFork(input: {
       ) {
         return
       }
-      inFlight.current = true
-      setPending(true)
-      void createFork(agent, { sessionId, throughItemId: message.id }).finally(() => {
-        inFlight.current = false
-        setPending(false)
-      })
+      runLaunch(() => createFork(agent, { sessionId, throughItemId: message.id }))
     },
-    [agent, createFork, offerFor, sessionId]
+    [agent, createFork, offerFor, runLaunch, sessionId]
   )
+  const startNewChatWithMessage = useCallback(
+    (message: NativeChatMessage, onCopy?: CopyTextCallback) => {
+      if (!inFlight.current && client && agent && isTuiAgent(agent)) {
+        runLaunch(() => createNewChat(agent, message, onCopy))
+      }
+    },
+    [agent, client, createNewChat, runLaunch]
+  )
+  const commandOffered = useCallback(
+    () => support.kind === 'known' && !!sessionId && isTuiAgent(agent ?? ''),
+    [agent, sessionId, support]
+  )
+  const forkLatest = useCallback((): MobileNativeChatForkLatestOutcome => {
+    if (inFlight.current) {
+      return 'pending'
+    }
+    const through = messages.findLast((message) => offerFor(message) === 'available')
+    if (!through) {
+      return agentWorking ? 'working' : 'none'
+    }
+    fork(through)
+    return 'started'
+  }, [agentWorking, fork, messages, offerFor])
   // One stable value: each button re-renders only when its own offer changes, not on every
   // streamed revision of the transcript.
-  const latest = useRef({ offerFor, fork })
+  const current = useMemo(
+    () => ({
+      offerFor,
+      fork,
+      newChatOffer: (): 'hidden' | 'disabled' | 'available' =>
+        !client || !agent || !isTuiAgent(agent) ? 'hidden' : pending ? 'disabled' : 'available',
+      startNewChatWithMessage,
+      commandOffered,
+      forkLatest
+    }),
+    [agent, client, commandOffered, fork, forkLatest, offerFor, pending, startNewChatWithMessage]
+  )
+  const latest = useRef(current)
   const listeners = useRef(new Set<() => void>())
   useLayoutEffect(() => {
-    latest.current = { offerFor, fork }
+    latest.current = current
     for (const listener of listeners.current) {
       listener()
     }
-  }, [offerFor, fork])
+  }, [current])
   return useMemo(
     () => ({
       subscribe: (listener) => {
@@ -167,7 +242,11 @@ export function useMobileNativeChatFork(input: {
         return () => listeners.current.delete(listener)
       },
       offerFor: (message) => latest.current.offerFor(message),
-      fork: (message) => latest.current.fork(message)
+      fork: (message) => latest.current.fork(message),
+      newChatOffer: () => latest.current.newChatOffer(),
+      startNewChatWithMessage: (m, onCopy) => latest.current.startNewChatWithMessage(m, onCopy),
+      commandOffered: () => latest.current.commandOffered(),
+      forkLatest: () => latest.current.forkLatest()
     }),
     []
   )

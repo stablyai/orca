@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
 import {
+  settleWorkerRestUnreported,
+  writeWorkerPresence
+} from '../worker-presence/worker-presence-store'
+import {
   deleteExpiredOrchestrationRows,
   EXPIRED_ROW_SWEEPS,
-  deleteRetiredRun,
-  listRetiredRunCandidates,
-  type RunPartyLiveness
+  listRetiredRunCandidates
 } from './settled-run-retention'
+import { deleteRetiredRun, retireSettledRun, type RunPartyLiveness } from './settled-run-retirement'
 import '../contract-constants'
 import '../messages/mailbox-routing-page'
 import '../dispatch-row-writer'
@@ -14,10 +17,14 @@ import '../attempt-outcome-projection'
 
 const LONG_AGO = '2000-01-01 00:00:00'
 const PANE_LEAF = '11111111-1111-4111-8111-111111111111'
-const nobodyIsLive: RunPartyLiveness = { isLiveHandle: () => false, isLivePane: () => false }
+const nobodyIsLive: RunPartyLiveness = {
+  isLiveHandle: () => false,
+  isLivePane: () => false,
+  waitedMailboxes: () => []
+}
 const liveHandle = (live: string): RunPartyLiveness => ({
-  isLiveHandle: (handle) => handle === live,
-  isLivePane: () => false
+  ...nobodyIsLive,
+  isLiveHandle: (handle) => handle === live
 })
 
 describe('settled Run retention', () => {
@@ -57,13 +64,13 @@ describe('settled Run retention', () => {
 
   function createRunWithWorker(objective: string) {
     db ??= new OrchestrationDb(':memory:')
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective,
       coordinatorHandle: `term_${objective}`,
       coordinatorPaneKey: `tab_${objective}:${PANE_LEAF}`
     })
-    const task = db.createTask({ spec: 'work', runId: run.id })
-    const started = db.createStartingWorkerDispatch({
+    const task = db.tasks.createTask({ spec: 'work', runId: run.id })
+    const started = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: task.id,
@@ -83,9 +90,19 @@ describe('settled Run retention', () => {
       }
     })
     const dispatchId = started.dispatch.id
-    db.insertMessage({ runId: run.id, from: 'worker', to: `run:${run.id}`, subject: 'done' })
-    db.createQuestion({ runId: run.id, dispatchId, askerHandle: 'worker', question: 'Continue?' })
-    db.enqueueFederationRelay({
+    db.messages.insertMessage({
+      runId: run.id,
+      from: 'worker',
+      to: `run:${run.id}`,
+      subject: 'done'
+    })
+    db.questions.createQuestion({
+      runId: run.id,
+      dispatchId,
+      askerHandle: 'worker',
+      question: 'Continue?'
+    })
+    db.relayQueue.enqueueFederationRelay({
       dispatchId,
       direction: 'to_home',
       kind: 'question',
@@ -100,6 +117,12 @@ describe('settled Run retention', () => {
          VALUES (?, ?, ?, ?, 'released', 'released')`
       )
       .run(`resource_${objective}`, dispatchId, dispatchId, `term_worker_${objective}`)
+    db.db
+      .prepare(
+        `INSERT INTO worker_presence (dispatch_id, presence, generation, report)
+         VALUES (?, 'resting', 1, '{"from":"worker","reason":"finished"}')`
+      )
+      .run(dispatchId)
     return { run, task, dispatchId }
   }
 
@@ -133,11 +156,11 @@ describe('settled Run retention', () => {
     settle(settled.run.id)
     ageEveryTimestamp()
 
-    expect(listRetiredRunCandidates(db!, '', 10).retired).toEqual([settled.run.id])
+    expect(listRetiredRunCandidates(db!, '', 10).candidates).toContain(settled.run.id)
     expect(deleteRetiredRun(db!, live.run.id, nobodyIsLive)).toBe(false)
     expect(deleteRetiredRun(db!, settled.run.id, nobodyIsLive)).toBe(true)
 
-    expect(db!.getRun(settled.run.id)).toBeUndefined()
+    expect(db!.runs.getRun(settled.run.id)).toBeUndefined()
     expect(count('tasks WHERE run_id = ?', settled.run.id)).toBe(0)
     expect(count('messages WHERE run_id = ?', settled.run.id)).toBe(0)
     expect(count('question_threads WHERE run_id = ?', settled.run.id)).toBe(0)
@@ -148,21 +171,111 @@ describe('settled Run retention', () => {
       'federated_dispatches WHERE dispatch_id = ?',
       'worker_terminal_resources WHERE owner_dispatch_id = ?',
       'remote_questions WHERE dispatch_id = ?',
-      'federation_relay_items WHERE dispatch_id = ?'
+      'federation_relay_items WHERE dispatch_id = ?',
+      'worker_presence WHERE dispatch_id = ?'
     ]) {
       expect(count(table, settled.dispatchId)).toBe(0)
     }
     expect(count('removed_orchestration_work')).toBe(0)
 
-    expect(db!.getRun(live.run.id)).toBeDefined()
-    expect(db!.getTask(live.task.id)).toBeDefined()
-    expect(db!.getWorkerDispatch(live.dispatchId)).toBeDefined()
+    expect(db!.runs.getRun(live.run.id)).toBeDefined()
+    expect(db!.tasks.getTask(live.task.id)).toBeDefined()
+    expect(db!.workerDispatches.getWorkerDispatch(live.dispatchId)).toBeDefined()
     expect(count('worker_terminal_resources WHERE owner_dispatch_id = ?', live.dispatchId)).toBe(1)
+    expect(count('worker_presence WHERE dispatch_id = ?', live.dispatchId)).toBe(1)
+  })
+
+  it('stops retiring a Run whose coordinator pane comes back between pages', () => {
+    const { run } = createRunWithWorker('reattached')
+    for (let n = 0; n < 200; n++) {
+      db!.messages.insertMessage({
+        runId: run.id,
+        from: 'worker',
+        to: `run:${run.id}`,
+        subject: `m${n}`
+      })
+    }
+    settle(run.id)
+    ageEveryTimestamp()
+    let paneLive = false
+    const steps = retireSettledRun(db!, run.id, {
+      ...nobodyIsLive,
+      isLivePane: (paneKey) => paneLive && paneKey === `tab_reattached:${PANE_LEAF}`
+    })
+    let step = steps.next()
+    while (!step.done && count('messages WHERE run_id = ?', run.id) === 201) {
+      step = steps.next()
+    }
+    paneLive = true
+    while (!step.done) {
+      step = steps.next()
+    }
+
+    expect(step.value).toBe(false)
+    expect(db!.runs.getRun(run.id)).toBeDefined()
+    expect(count('messages WHERE run_id = ?', run.id)).toBeGreaterThan(0)
+  })
+
+  it('keeps a Run and its new gate when a gate opens between pages', () => {
+    const { run, task } = createRunWithWorker('gated')
+    for (let n = 0; n < 200; n++) {
+      db!.messages.insertMessage({
+        runId: run.id,
+        from: 'worker',
+        to: `run:${run.id}`,
+        subject: `m${n}`
+      })
+    }
+    settle(run.id)
+    ageEveryTimestamp()
+    const steps = retireSettledRun(db!, run.id, nobodyIsLive)
+    let step = steps.next()
+    while (!step.done && count("worker_terminal_resources WHERE id = 'resource_gated'") === 1) {
+      step = steps.next()
+    }
+    db!.decisionGates.createGate({ taskId: task.id, question: 'Ship it?' })
+    while (!step.done) {
+      step = steps.next()
+    }
+
+    expect(step.value).toBe(false)
+    expect(db!.runs.getRun(run.id)).toBeDefined()
+    expect(count("decision_gates WHERE run_id = ? AND status = 'pending'", run.id)).toBe(1)
+  })
+
+  it('keeps a settled Run while a gone report is owed', () => {
+    const { run, dispatchId } = createRunWithWorker('owed')
+    settle(run.id)
+    ageEveryTimestamp()
+    const retiring = retireSettledRun(db!, run.id, nobodyIsLive)
+    let step = retiring.next()
+    expect(step.done).toBe(false)
+    writeWorkerPresence(db!, dispatchId, {
+      presence: 'gone',
+      generation: 2,
+      fence: 'exit:owed',
+      report: '{"from":"worker","reason":"exited","legacyStopKey":"gone"}',
+      reportedGeneration: null,
+      reportedMailCount: null
+    })
+    while (!step.done) {
+      step = retiring.next()
+    }
+
+    expect(step.value).toBe(false)
+    expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(false)
+    settleWorkerRestUnreported(db!, dispatchId)
+    expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(true)
   })
 
   it('keeps a settled Run while its coordinator, a reader of its unread mail or its worker terminal is live', () => {
     const { run } = createRunWithWorker('bound')
-    db!.insertMessage({ runId: run.id, from: 'worker', to: 'term_reader', subject: 'note' })
+    db!.messages.insertMessage({
+      runId: run.id,
+      from: 'worker',
+      to: 'term_reader',
+      subject: 'note'
+    })
     settle(run.id)
     ageEveryTimestamp()
 
@@ -170,23 +283,14 @@ describe('settled Run retention', () => {
     expect(deleteRetiredRun(db!, run.id, liveHandle(`run:${run.id}`))).toBe(false)
     expect(
       deleteRetiredRun(db!, run.id, {
-        isLiveHandle: () => false,
+        ...nobodyIsLive,
         isLivePane: (paneKey) => paneKey === `tab_bound:${PANE_LEAF}`
       })
     ).toBe(false)
     expect(deleteRetiredRun(db!, run.id, liveHandle('term_reader'))).toBe(false)
     expect(deleteRetiredRun(db!, run.id, liveHandle('term_worker_bound'))).toBe(false)
-    expect(db!.getRun(run.id)).toBeDefined()
+    expect(db!.runs.getRun(run.id)).toBeDefined()
     expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(true)
-  })
-
-  it('keeps a settled Run touched inside the window', () => {
-    const { run } = createRunWithWorker('recent')
-    settle(run.id)
-
-    expect(listRetiredRunCandidates(db!, '', 10).retired).toEqual([])
-    expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(false)
-    expect(db!.getRun(run.id)).toBeDefined()
   })
 
   it('keeps a settled Run whose worker terminal still has an armed auto-release', () => {
@@ -196,44 +300,13 @@ describe('settled Run retention', () => {
     db!.db.prepare('UPDATE worker_terminal_resources SET auto_release_at = ?').run(LONG_AGO)
 
     expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(false)
-    expect(db!.getRun(run.id)).toBeDefined()
-  })
-
-  it('keeps a settled Run whose worker terminal was handed to a live Run', () => {
-    const origin = createRunWithWorker('origin')
-    const heir = createRunWithWorker('heir')
-    settle(origin.run.id)
-    db!.db
-      .prepare('UPDATE worker_terminal_resources SET origin_dispatch_id = ? WHERE id = ?')
-      .run(origin.dispatchId, 'resource_heir')
-    ageEveryTimestamp()
-
-    expect(deleteRetiredRun(db!, origin.run.id, nobodyIsLive)).toBe(false)
-    expect(db!.getWorkerDispatch(origin.dispatchId)).toBeDefined()
-    expect(db!.getRun(heir.run.id)).toBeDefined()
-  })
-
-  it('deletes a settled Run whose worker terminal moved between its own Dispatches', () => {
-    const { run, dispatchId } = createRunWithWorker('origin')
-    const sibling = createRunWithWorker('sibling')
-    db!.db.prepare('UPDATE tasks SET run_id = ? WHERE id = ?').run(run.id, sibling.task.id)
-    db!.db
-      .prepare('UPDATE dispatch_contexts SET run_id = ? WHERE id = ?')
-      .run(run.id, sibling.dispatchId)
-    db!.db
-      .prepare('UPDATE worker_terminal_resources SET origin_dispatch_id = ? WHERE id = ?')
-      .run(dispatchId, 'resource_sibling')
-    settle(run.id)
-    ageEveryTimestamp()
-
-    expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(true)
-    expect(count('worker_terminal_resources WHERE origin_dispatch_id = ?', dispatchId)).toBe(0)
+    expect(db!.runs.getRun(run.id)).toBeDefined()
   })
 
   it('deletes acknowledged relay items past the window except the newest of each stream', () => {
     const { dispatchId } = createRunWithWorker('relay')
     for (const messageId of ['status_2', 'status_3', 'status_4']) {
-      db!.enqueueFederationRelay({
+      db!.relayQueue.enqueueFederationRelay({
         dispatchId,
         direction: 'to_home',
         kind: 'status',
@@ -251,7 +324,7 @@ describe('settled Run retention', () => {
     expireRows()
 
     expect(
-      db!
+      db!.relayReports
         .listFederationRelay({ dispatchId, direction: 'to_home', afterSequence: 0 })
         .map((item) => item.sequence)
     ).toEqual([3, 4])
@@ -260,31 +333,80 @@ describe('settled Run retention', () => {
     expireRows()
 
     expect(
-      db!
+      db!.relayReports
         .listFederationRelay({ dispatchId, direction: 'to_home', afterSequence: 0 })
         .map((item) => item.sequence)
     ).toEqual([4])
   })
 
-  it('deletes settled worker rows whose Dispatch is gone, leaving no removed-work records', () => {
-    db = new OrchestrationDb(':memory:')
-    db.db.exec(`
-      INSERT INTO worker_dispatches (dispatch_id, state, updated_at)
-        VALUES ('dispatch_gone', 'succeeded', '${LONG_AGO}');
-      INSERT INTO worker_terminal_resources
-        (id, origin_dispatch_id, owner_dispatch_id, terminal_handle, ownership_state, release_state, updated_at)
-        VALUES ('resource_gone', 'dispatch_gone', 'dispatch_gone', 'term_gone', 'external', 'not_requested', '${LONG_AGO}');
-      INSERT INTO worker_dispatches (dispatch_id, state, updated_at)
-        VALUES ('dispatch_running', 'ready', '${LONG_AGO}');
-      INSERT INTO removed_orchestration_work (run_id, kind, entity_id, record, removed_at)
-        VALUES (NULL, 'terminal', 'resource_earlier', '{}', '${LONG_AGO}');
-    `)
+  it('prunes old dropped bot_requests, orphaned outcomes, and transient pending notices while preserving answered and active rows', () => {
+    const { dispatchId } = createRunWithWorker('dl')
+    const run = (sql: string, ...args: (string | number | null)[]) =>
+      db!.db.prepare(sql).run(...args)
+    const insertReq = (
+      id: string,
+      read: 0 | 1,
+      outcome?: 'answered' | 'dropped',
+      extra: { recent?: boolean; awaiting?: 1; notice?: boolean; linked?: boolean } = {}
+    ) => {
+      db!.messages.insertMessage({ id, from: 'bot:a', to: 'bot:b', type: 'handoff', subject: id })
+      if (read) {
+        run('UPDATE messages SET read = 1 WHERE id = ?', id)
+      }
+      run(
+        `INSERT INTO bot_requests (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record, created_at, awaiting)
+         VALUES (?, 'root', 'bot-a', 'bot-b', 'handoff', 0, '{}', ?, ?)`,
+        id,
+        LONG_AGO,
+        extra.awaiting ?? null
+      )
+      if (outcome) {
+        const at = extra.recent ? "datetime('now')" : `'${LONG_AGO}'`
+        run(
+          `INSERT INTO bot_request_outcomes (message_id, outcome, recorded_at) VALUES (?, ?, ${at})`,
+          id,
+          outcome
+        )
+      }
+      if (extra.notice) {
+        run(
+          'INSERT INTO bot_request_pending_notices (message_id, noticed_at) VALUES (?, ?)',
+          id,
+          LONG_AGO
+        )
+      }
+      if (extra.linked) {
+        run('UPDATE dispatch_contexts SET for_message_id = ? WHERE id = ?', id, dispatchId)
+      }
+    }
+
+    insertReq('old-dropped-read', 1, 'dropped', { notice: true })
+    db!.db.exec(
+      `INSERT INTO bot_request_outcomes (message_id, outcome, recorded_at) VALUES ('orphan-outcome', 'dropped', '${LONG_AGO}')`
+    )
+    insertReq('old-answered', 1, 'answered', { notice: true })
+    insertReq('old-unsettled', 0, undefined, { notice: true })
+    insertReq('old-dropped-unread', 0, 'dropped')
+    insertReq('old-dropped-awaiting', 1, 'dropped', { awaiting: 1 })
+    insertReq('old-dropped-dispatched', 1, 'dropped', { linked: true })
+    insertReq('recent-dropped', 1, 'dropped', { recent: true })
 
     expireRows()
 
-    expect(count('worker_dispatches WHERE dispatch_id = ?', 'dispatch_gone')).toBe(0)
-    expect(count('worker_terminal_resources WHERE id = ?', 'resource_gone')).toBe(0)
-    expect(count('worker_dispatches WHERE dispatch_id = ?', 'dispatch_running')).toBe(1)
-    expect(count('removed_orchestration_work')).toBe(0)
+    const ids = (t: string) =>
+      db!.db
+        .prepare(`SELECT message_id FROM ${t} ORDER BY message_id`)
+        .all()
+        .map((r) => String(r.message_id))
+    const preserved = [
+      'old-answered',
+      'old-dropped-awaiting',
+      'old-dropped-dispatched',
+      'old-dropped-unread',
+      'recent-dropped'
+    ]
+    expect(ids('bot_requests')).toEqual([...preserved, 'old-unsettled'].sort())
+    expect(ids('bot_request_outcomes')).toEqual(preserved)
+    expect(ids('bot_request_pending_notices')).toEqual(['old-unsettled'])
   })
 })

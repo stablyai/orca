@@ -5,6 +5,7 @@ import { recordProfileStateWriteFailureReport } from '../../persistence/profile-
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 import { waitForWindowToShow } from '../../window/visibility/wait-for-window-to-show'
 import { mainProcessState } from '../main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
 
 let presenting = false
 
@@ -60,8 +61,8 @@ async function presentOnMainWindow(error: Error, options: MessageBoxOptions): Pr
     if (mainProcessState.isQuitting) {
       return
     }
-    const window = mainProcessState.mainWindow
-    if (window && !window.isDestroyed()) {
+    const window = mainWindow()
+    if (window) {
       if (!window.isVisible() && !deferred) {
         deferred = true
         recordProfileStateWriteFailureReport(error, 'deferred')

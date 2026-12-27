@@ -2,6 +2,7 @@ import React from 'react'
 import { createPortal } from 'react-dom'
 import { Copy } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { addViewportSizeChangeListener } from '@/lib/window-activity/viewport-size-change-listener'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
@@ -98,9 +99,12 @@ export function SelectedTextCopyMenu({
     if (!menu) {
       return
     }
-    void window.api.ui.writeClipboardText(menu.text)
+    void copyClipboardText({
+      text: menu.text,
+      failureMessage: t('browser.grabToast.copyFailed', "Couldn't copy")
+    })
     setMenu(null)
-  }, [menu])
+  }, [menu, t])
 
   return (
     <div className={className} onContextMenuCapture={handleContextMenu}>
@@ -108,7 +112,7 @@ export function SelectedTextCopyMenu({
       {menu &&
         createPortal(
           <div
-            className="fixed z-[100] min-w-36 rounded-[11px] border border-black/14 bg-popover p-1 text-popover-foreground shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] dark:border-white/14 dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]"
+            className="fixed z-[100] min-w-36 rounded-[11px] border border-floating-border bg-popover p-1 text-popover-foreground shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]"
             style={{ left: menu.x, top: menu.y }}
             onPointerDown={(event) => event.stopPropagation()}
           >

@@ -18,7 +18,9 @@ export async function getStagedCommitContext(
   const branchPromise = gitExecFileAsync(['branch', '--show-current'], {
     ...gitOptionsForWorktree(worktreePath, options)
   }).catch(() => ({ stdout: '' }))
-  const summaryPromise = gitExecFileAsync(['diff', '--cached', '--name-status'], {
+  // Submodule ignore settings would hide staged pointers that the commit still records.
+  const stagedDiff = ['-c', 'core.quotePath=false', 'diff', '--cached', '--ignore-submodules=dirty']
+  const summaryPromise = gitExecFileAsync([...stagedDiff, '--name-status'], {
     ...gitOptionsForWorktree(worktreePath, options),
     maxBuffer: MAX_STAGED_COMMIT_CONTEXT_BYTES
   })
@@ -32,7 +34,7 @@ export async function getStagedCommitContext(
   let stagedPatch = ''
   try {
     const patchResult = await gitExecFileAsync(
-      ['diff', '--cached', '--patch', '--minimal', '--no-color', '--no-ext-diff'],
+      [...stagedDiff, '--patch', '--minimal', '--no-color', '--no-ext-diff'],
       {
         ...gitOptionsForWorktree(worktreePath, options),
         maxBuffer: MAX_STAGED_COMMIT_CONTEXT_BYTES

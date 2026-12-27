@@ -1,12 +1,14 @@
+import { useFieldError } from '@/components/ui/field-error'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { trackBrowserExtensionsWebStoreOpened } from '@/diagnostics/telemetry/browser-extensions-telemetry'
 import { CHROME_WEB_STORE_HOME_URL } from '../../../../../../shared/browser/extensions/browser-extension-webstore'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { browserExtensionFailureMessage } from './browser-extension-failure-message'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
+import { appStoreActions } from '@/store/actions'
 
 type BrowserExtensionsWebStoreInstallProps = {
   profileId: string
@@ -23,11 +25,21 @@ export function BrowserExtensionsWebStoreInstall({
   const t = useTranslate()
   const [input, setInput] = useState('')
   const [installing, setInstalling] = useState(false)
-  const openBrowserProfileTab = useAppStore((state) => state.openBrowserProfileTabInActiveWorkspace)
-  const closeSettingsPage = useAppStore((state) => state.closeSettingsPage)
+  const openBrowserProfileTab = appStoreActions.openBrowserProfileTabInActiveWorkspace
+  const closeSettingsPage = appStoreActions.closeSettingsPage
 
+  const [inputError, setInputError] = useState<string | null>(null)
+  const field = useFieldError(inputError)
   const install = async (): Promise<void> => {
-    if (!input.trim() || installing) {
+    if (!input.trim()) {
+      setInputError(
+        t(
+          'settings.browser.extensions.failure.invalidWebStoreInput',
+          'Paste a Chrome Web Store link or a 32-letter extension ID'
+        )
+      )
+    }
+    if (!input.trim() || installing || disabled) {
       return
     }
     setInstalling(true)
@@ -41,7 +53,15 @@ export function BrowserExtensionsWebStoreInstall({
           })
         )
       } else if (result.status === 'failed') {
-        toast.error(result.error)
+        const message = browserExtensionFailureMessage(t, result)
+        if (
+          result.failure?.reason === 'invalid-web-store-input' ||
+          result.failure?.reason === 'already-added'
+        ) {
+          setInputError(message)
+        } else {
+          toast.error(message)
+        }
       }
     } finally {
       setInstalling(false)
@@ -73,8 +93,12 @@ export function BrowserExtensionsWebStoreInstall({
         }}
       >
         <Input
+          {...field.props}
           value={input}
-          onChange={(event) => setInput(event.target.value)}
+          onChange={(event) => {
+            setInputError(null)
+            setInput(event.target.value)
+          }}
           disabled={disabled || installing}
           placeholder={t(
             'settings.browser.extensions.webStore.placeholder',
@@ -93,7 +117,7 @@ export function BrowserExtensionsWebStoreInstall({
           type="submit"
           variant="outline"
           className="w-24 shrink-0"
-          disabled={disabled || installing || input.trim() === ''}
+          disabled={disabled || installing}
         >
           {installing ? <LoadingSpinner className="size-4" /> : null}
           {installing
@@ -101,6 +125,7 @@ export function BrowserExtensionsWebStoreInstall({
             : t('settings.browser.extensions.webStore.add', 'Add')}
         </Button>
       </form>
+      {field.hint}
       <Button
         type="button"
         variant="link"
@@ -109,7 +134,7 @@ export function BrowserExtensionsWebStoreInstall({
         disabled={disabled}
         onClick={() => void openStore()}
       >
-        {t('settings.browser.extensions.webStore.browse', 'Browse the Chrome Web Store')}
+        {t('settings.browser.extensions.webStore.browse', 'Chrome Web Store')}
       </Button>
     </div>
   )

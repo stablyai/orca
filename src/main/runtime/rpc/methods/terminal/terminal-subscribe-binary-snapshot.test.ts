@@ -1,0 +1,275 @@
+import { describe, expect, it, vi } from 'vitest'
+import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
+import { OrcaRuntimeService } from '../../../orca-runtime'
+import {
+  TerminalStreamOpcode,
+  decodeTerminalStreamText
+} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+import type { TerminalReplyQuerySequence } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
+import {
+  createRendererParityTerminal,
+  visibleRows,
+  visibleRowStyles,
+  writeToTerminal
+} from '../../../../../shared/terminal/replay/testing/terminal-restore-parity-fixture'
+import { createTerminalOutputCredit } from './terminal-output-credit'
+import { sendTerminalCreditRecoverySnapshot } from './terminal-subscribe-recovery-snapshot'
+import { publishTerminalSubscribeBinarySnapshot } from './terminal-subscribe-binary-snapshot'
+import type { TerminalOutputChunk } from './terminal-stream-types'
+import type {
+  TerminalSubscribeBinaryState,
+  TerminalSubscriptionArgs
+} from './terminal-subscribe-types'
+import type { TerminalSubscriptionRegistration } from './terminal-subscription-registration'
+
+// A PTY read ended inside an SGR: the model parsed `\x1b[38;2;200;`, the next chunk carries the rest.
+const BEFORE_CUT = '$ claude\r\n\x1b[38;2;200;'
+const AFTER_CUT = '30;30mError\x1b[0m'
+
+type PhonePublication = {
+  /** Bytes the model parsed before the snapshot; its seq is their length. */
+  beforeCut?: string
+  /** Live bytes the phone receives once the stream is live. */
+  afterCut?: string
+  creditRecovery?: { skippedUnits: number }
+  pendingQuery?: TerminalReplyQuerySequence
+  /** Output buffered while the snapshot was taken. */
+  pendingOutput?: TerminalOutputChunk[]
+}
+
+function queryAt(data: string, startSeq: number): TerminalReplyQuerySequence {
+  return { data, startSeq, endSeq: startSeq + data.length }
+}
+
+function registrationFixture(): TerminalSubscriptionRegistration {
+  return {
+    released: false,
+    ptyExited: false,
+    signal: new AbortController().signal,
+    setTeardown: () => {},
+    releaseOnPtyExit: () => {},
+    publishFirstScreen: (publish) => publish(),
+    addMobilePresence: async () => {},
+    release: () => {},
+    releaseSilently: () => {}
+  }
+}
+
+/** Publishes a phone snapshot from a real headless model that parsed `beforeCut`; returns what the phone writes, in order. */
+async function publishToPhone({
+  beforeCut = BEFORE_CUT,
+  afterCut = AFTER_CUT,
+  pendingQuery,
+  creditRecovery,
+  pendingOutput = []
+}: PhonePublication = {}): Promise<string[]> {
+  const model = new HeadlessEmulator({ cols: 30, rows: 4 })
+  await model.write(beforeCut)
+  const snapshot = model.getSnapshot({ scrollbackRows: 0 })
+  expect(snapshot.pendingEscapeTailAnsi).toBe(beforeCut.slice(beforeCut.lastIndexOf('\x1b')))
+  const snapshotChunks: string[] = []
+  const live: string[] = []
+  const state: TerminalSubscribeBinaryState = {
+    streamId: 1,
+    remoteDesktopSubscriptionKey: 'remote-desktop-1',
+    closed: false,
+    buffering: true,
+    pendingRemoteDesktopViewport: null,
+    lastResizeCols: undefined,
+    resizeGeneration: 0,
+    pendingOutput,
+    pendingOutputBytes: pendingOutput.reduce((total, chunk) => total + chunk.bytes, 0),
+    pendingOutputOverflowed: false,
+    pendingQuerySequences: pendingQuery ? [pendingQuery] : [],
+    pendingQueryOverflowed: false,
+    lateRendererReadyPromise: null,
+    abortRendererMountWait: () => {},
+    outputBatcher: {
+      push: (data) => live.push(data),
+      flush: () => {},
+      setCadence: () => {},
+      dispose: () => {}
+    },
+    unsubscribeResize: () => {},
+    unsubscribeFit: () => {},
+    registeredRemoteDesktopDriver: false,
+    displayMode: 'auto',
+    streamClosed: new Promise(() => {}),
+    sendFrame: (opcode, payload) => {
+      if (opcode === TerminalStreamOpcode.SnapshotChunk && payload) {
+        snapshotChunks.push(decodeTerminalStreamText(payload))
+      }
+    }
+  }
+  const runtime = new OrcaRuntimeService()
+  vi.spyOn(runtime.parts.screens, 'serializeTerminalBuffer').mockResolvedValue({
+    data: snapshot.rehydrateSequences + snapshot.snapshotAnsi,
+    scrollbackAnsi: snapshot.scrollbackAnsi,
+    pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
+    cols: snapshot.cols,
+    rows: snapshot.rows,
+    seq: beforeCut.length,
+    source: 'headless'
+  })
+  const args: TerminalSubscriptionArgs = {
+    params: { terminal: 'terminal-1' },
+    runtime,
+    registration: registrationFixture(),
+    sendBinary: () => true,
+    registerBinaryStreamHandler: undefined,
+    emit: () => {},
+    ptyId: 'pty-1',
+    clientId: undefined,
+    viewer: { deviceId: undefined, followsHostRespawn: false },
+    pairedDeviceId: undefined,
+    isMobile: true,
+    supportsDesktopViewportClaims: false,
+    supportsWriteUnavailable: false,
+    missingHeadlessStateBeforeMobileFit: false,
+    rendererMountRequestedBeforePty: false,
+    serializerGenerationBeforeMobileFit: 0
+  }
+  model.dispose()
+  if (creditRecovery) {
+    let sent: ReturnType<typeof sendTerminalCreditRecoverySnapshot> | undefined
+    const output = createTerminalOutputCredit({
+      send: (data) => live.push(data),
+      sendRecoverySnapshot: () => {
+        sent = sendTerminalCreditRecoverySnapshot(args, state)
+        return sent
+      }
+    })
+    // Fill the phone's credit so the recovery replaces the following held output.
+    const flood = 'x'.repeat(1024 * 1024)
+    output.deliver(flood)
+    live.length = 0
+    output.deliver(beforeCut, { seq: beforeCut.length, rawLength: beforeCut.length })
+    output.recoverHeldOutput()
+    output.acknowledge(flood.length)
+    await sent
+    output.deliver(afterCut, {
+      seq: beforeCut.length + creditRecovery.skippedUnits + afterCut.length,
+      rawLength: afterCut.length
+    })
+    output.dispose()
+  } else {
+    await publishTerminalSubscribeBinarySnapshot(args, state, null)
+    live.push(afterCut)
+  }
+  // The phone resets its xterm and writes `ESC[0m` + the snapshot, then live output.
+  return [`\x1b[0m${snapshotChunks.join('')}`, ...live]
+}
+
+async function writePhone(phoneWrites: string[]): Promise<{
+  phone: ReturnType<typeof createRendererParityTerminal>
+  cursorReplies: number
+}> {
+  const phone = createRendererParityTerminal({ cols: 30, rows: 4 })
+  const replies: string[] = []
+  phone.terminal.onData((data) => replies.push(data))
+  for (const data of phoneWrites) {
+    await writeToTerminal(phone.terminal, data)
+  }
+  return { phone, cursorReplies: replies.filter((data) => data.endsWith('R')).length }
+}
+
+async function expectPhoneMatchesDesktop(
+  phone: ReturnType<typeof createRendererParityTerminal>,
+  desktopBytes = BEFORE_CUT + AFTER_CUT
+): Promise<void> {
+  const desktop = createRendererParityTerminal({ cols: 30, rows: 4 })
+  await writeToTerminal(desktop.terminal, desktopBytes)
+  expect(visibleRows(phone.terminal)).toEqual(visibleRows(desktop.terminal))
+  expect(visibleRowStyles(phone.terminal)).toEqual(visibleRowStyles(desktop.terminal))
+}
+
+describe('phone terminal snapshot cut inside an escape', () => {
+  it('lets the next live chunk finish the escape instead of printing it', async () => {
+    const { phone } = await writePhone(await publishToPhone())
+    expect(visibleRows(phone.terminal)[1]).toBe('Error')
+    await expectPhoneMatchesDesktop(phone)
+  })
+
+  it('recovers a held query once before completing the interrupted color on a phone', async () => {
+    const beforeCut = '\x1b[6n$ claude\r\n\x1b[38;2;200;'
+    const { phone, cursorReplies } = await writePhone(
+      await publishToPhone({ beforeCut, creditRecovery: { skippedUnits: 0 } })
+    )
+    expect(cursorReplies).toBe(1)
+    expect(visibleRows(phone.terminal)[1]).toBe('Error')
+    expect(phone.terminal.buffer.active.getLine(1)?.getCell(0)?.getFgColor()).toBe(0xc81e1e)
+  })
+
+  it('keeps text visible after a gap that could have contained a title terminator', async () => {
+    const { phone } = await writePhone(
+      await publishToPhone({
+        beforeCut: '$ ls\r\n\x1b]2;title',
+        afterCut: 'hello',
+        creditRecovery: { skippedUnits: 1 }
+      })
+    )
+    expect(visibleRows(phone.terminal)[1]).toBe('hello')
+  })
+
+  it.each(['overlap', 'trim', 'same cut'])(
+    'replays a subscription before its split withdrawal across two snapshots (%s)',
+    async (scenario) => {
+      const before = 'covered\x1b[?2031h\x1b[?2031'
+      const burst = scenario === 'trim' ? 'a'.repeat(256 * 1024) : ''
+      const cut = { seq: before.length, escapeTail: '\x1b[?2031' }
+      const first = Promise.resolve(cut)
+      const second = Promise.resolve(
+        scenario === 'same cut' ? cut : { seq: before.length + 1 + burst.length }
+      )
+      const snapshots = [first, second]
+      const writes: string[] = []
+      const output = createTerminalOutputCredit({
+        send: (data) => writes.push(data),
+        sendRecoverySnapshot: () => snapshots.shift()!
+      })
+      const flood = 'x'.repeat(1024 * 1024)
+      output.deliver(flood)
+      writes.length = 0
+      output.deliver(before, { seq: before.length, rawLength: before.length })
+      output.recoverHeldOutput()
+      output.acknowledge(flood.length)
+      const withdraw = (): void => output.deliver('l', { seq: before.length + 1, rawLength: 1 })
+      if (scenario !== 'same cut') {
+        withdraw()
+      }
+      if (burst) {
+        output.deliver(burst, { seq: before.length + 1 + burst.length, rawLength: burst.length })
+      }
+      output.recoverHeldOutput()
+      await first
+      await second
+      if (scenario === 'same cut') {
+        withdraw()
+      }
+      output.dispose()
+      expect(writes.join('')).toBe('\x1b[?2031h\x1b[?2031l')
+    }
+  )
+
+  it('lets a buffered chunk that crosses the snapshot finish the cut query', async () => {
+    const beforeCut = '$ ls\r\n\x1b[6'
+    const startSeq = beforeCut.length - 3
+    const crossing = '\x1b[6nok'
+    const { phone, cursorReplies } = await writePhone(
+      await publishToPhone({
+        beforeCut,
+        afterCut: '',
+        pendingQuery: queryAt('\x1b[6n', startSeq),
+        pendingOutput: [
+          {
+            data: crossing,
+            bytes: crossing.length,
+            meta: { seq: startSeq + crossing.length, rawLength: crossing.length }
+          }
+        ]
+      })
+    )
+    expect(cursorReplies).toBe(1)
+    await expectPhoneMatchesDesktop(phone, `${beforeCut}nok`)
+  })
+})

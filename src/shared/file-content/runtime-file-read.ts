@@ -20,4 +20,9 @@ export type RuntimeFileReadChunkResult = {
   contentBase64: string
   bytesRead: number
   eof: boolean
+  size?: number
+  mtime?: number
+  ctime?: number
+  /** Stable across appends. Older hosts and filesystems without an inode omit it. */
+  fileIdentity?: string
 }

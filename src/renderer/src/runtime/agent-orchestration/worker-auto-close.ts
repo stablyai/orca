@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import {
@@ -6,14 +7,22 @@ import {
   readLocalRuntimeCapabilitiesOrUnknown
 } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { selectVisibleAgentOrchestration } from '@/runtime/agent-orchestration/visible-agent-orchestration'
+import { selectWorktreeAgentOrchestration } from '@/runtime/agent-orchestration/worktree-agent-orchestration-index'
+import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import {
+  SEAM_TAB_MAP_FIELDS,
+  SEAM_SCOPED_TAB_RECORD_FIELDS
+} from '@/store/workspace-layout/seam-record-fields'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { toHostSessionPaneKey } from '../../../../shared/workspace-layout/terminal-surface-id'
 import { ORCHESTRATION_WORKER_KEEP_OPEN_RUNTIME_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import {
-  formatWorkerAutoCloseCountdown,
   pollWorkerAutoClose,
   publishWorkerAutoClose,
   readPublishedWorkerAutoClose,
@@ -26,6 +35,16 @@ import {
 export type WorkerAutoCloseSubject = { paneKey: string } | { sessionId: string }
 
 const RPC_OPTIONS = { suppressFeatureInteraction: true }
+
+/** The subject as its host names it: a mirrored `web-terminal-` pane goes back to the host's own key. */
+export function hostWorkerSubject(
+  target: RuntimeClientTarget,
+  subject: WorkerAutoCloseSubject
+): WorkerAutoCloseSubject {
+  return target.kind === 'environment' && 'paneKey' in subject
+    ? { paneKey: toHostSessionPaneKey(subject.paneKey) }
+    : subject
+}
 
 // An older host lacks the methods; asking its advertised capabilities first costs it no request.
 async function hostKeepsWorkersOpen(target: RuntimeClientTarget): Promise<boolean> {
@@ -45,12 +64,18 @@ async function hostKeepsWorkersOpen(target: RuntimeClientTarget): Promise<boolea
 
 export function readWorkerAutoClose(
   target: RuntimeClientTarget,
-  subject: WorkerAutoCloseSubject
+  subject: WorkerAutoCloseSubject,
+  options: { background?: boolean } = {}
 ): Promise<WorkerAutoCloseState | null> {
   return hostKeepsWorkersOpen(target)
     .then((supported) =>
       supported
-        ? callRuntimeRpc<unknown>(target, 'orchestration.workerAutoClose', subject, RPC_OPTIONS)
+        ? callRuntimeRpc<unknown>(
+            target,
+            'orchestration.workerAutoClose',
+            hostWorkerSubject(target, subject),
+            { ...RPC_OPTIONS, background: options.background }
+          )
         : null
     )
     .then(readWorkerAutoCloseReply)
@@ -66,7 +91,7 @@ export function setWorkerKeptOpen(
   return callRuntimeRpc<unknown>(
     target,
     'orchestration.workerKeepOpen',
-    { ...subject, keep },
+    { ...hostWorkerSubject(target, subject), keep },
     RPC_OPTIONS
   )
     .then(readWorkerAutoCloseReply)
@@ -83,21 +108,56 @@ export function workerAutoCloseKey(
   return JSON.stringify([target, subject])
 }
 
+const workerActivityFields = [
+  ...workspaceOwnerKeys,
+  ...SEAM_TAB_MAP_FIELDS,
+  SEAM_SCOPED_TAB_RECORD_FIELDS[0],
+  'agentStatusByPaneKey',
+  'runtimeAgentOrchestrationByPaneKey',
+  'remoteAgentOrchestrationByHost'
+] as const
+
+type ActivityState = Pick<AppState, (typeof workerActivityFields)[number]>
+
+const subscribeWorkerActivity = (listener: () => void) =>
+  subscribeAppStoreKeys(workerActivityFields, listener)
+
 // Changes when the pane's Dispatch or agent moves on, so the host is asked right then; null for non-workers.
-function workerActivity(state: AppState, paneKey: string): string | null {
+function workerActivity(state: ActivityState, paneKey: string, worktreeId?: string): string | null {
   const context = selectVisibleAgentOrchestration(state)[paneKey]
-  return context
-    ? `${context.dispatchId}:${context.dispatchStatus ?? ''}:${state.agentStatusByPaneKey.get(paneKey)?.state ?? ''}`
+  if (context) {
+    return dispatchActivity(state, paneKey, context)
+  }
+  if (!worktreeId) {
+    return null
+  }
+  // Any other terminal where a worker runs may be bound to it (its setup or a startup tab); the host knows.
+  const workers = Object.entries(selectWorktreeAgentOrchestration(state, worktreeId))
+  return workers.length > 0
+    ? workers
+        .map(([workerPaneKey, worker]) => dispatchActivity(state, workerPaneKey, worker))
+        .sort()
+        .join('|')
     : null
 }
 
+function dispatchActivity(
+  state: ActivityState,
+  paneKey: string,
+  context: AgentStatusOrchestrationContext
+): string {
+  return `${context.dispatchId}:${context.dispatchStatus ?? ''}:${state.agentStatusByPaneKey.get(paneKey)?.state ?? ''}`
+}
+
 /** The host's auto-close state for a shown pane this client knows is an orchestration worker, plus the
- *  clock its countdown ticks on. Read while `active`, again whenever its Dispatch or agent moves on. */
+ *  clock its countdown ticks on. Read while `active`, again whenever its Dispatch or agent moves on.
+ *  With `worktreeId`, a terminal that is no worker is asked too while a worker runs there. */
 export function useWorkerAutoClose(
   target: RuntimeClientTarget,
   subject: WorkerAutoCloseSubject,
   paneKey: string,
-  active: boolean
+  active: boolean,
+  worktreeId?: string
 ): { state: WorkerAutoCloseState | null; nowMs: number; keepOpen: () => void } {
   const key = workerAutoCloseKey(target, subject)
   const subscribe = useCallback(
@@ -105,7 +165,12 @@ export function useWorkerAutoClose(
     [key]
   )
   const state = useSyncExternalStore(subscribe, () => readPublishedWorkerAutoClose(key))
-  const activity = useAppStore((s) => workerActivity(s, paneKey))
+  // Keep clearing departed workers even when the pane is retaining an older view.
+  const activity = useSyncExternalStore(
+    subscribeWorkerActivity,
+    () => workerActivity(useAppStore.getState(), paneKey, worktreeId),
+    () => workerActivity(useAppStore.getInitialState(), paneKey, worktreeId)
+  )
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   useEffect(() => {
@@ -118,7 +183,8 @@ export function useWorkerAutoClose(
       return
     }
     return pollWorkerAutoClose(
-      () => readWorkerAutoClose(target, subject),
+      // A worker pane left open is no use of an idle WSL host.
+      () => readWorkerAutoClose(target, subject, { background: true }),
       (next) => publishWorkerAutoClose(key, next)
     )
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- key covers target and subject by value.
@@ -130,9 +196,10 @@ export function useWorkerAutoClose(
     if (!ticking) {
       return
     }
-    setNowMs(Date.now())
-    const interval = setInterval(() => setNowMs(Date.now()), 1_000)
-    return () => clearInterval(interval)
+    return installWindowVisibilityInterval({
+      run: () => setNowMs(Date.now()),
+      intervalMs: 1_000
+    })
   }, [ticking])
 
   const keepOpen = useCallback(() => {
@@ -144,27 +211,6 @@ export function useWorkerAutoClose(
   }, [key])
 
   return { state: shown, nowMs, keepOpen }
-}
-
-/** The strip's line; null when no strip shows (kept open, or nothing closes the worker). */
-export function workerAutoCloseStripText(
-  state: WorkerAutoCloseState | null,
-  nowMs: number,
-  t: Translate = translate
-): string | null {
-  if (!state || state.kept) {
-    return null
-  }
-  return state.closesAt === null
-    ? t(
-        'components.orchestration.workerAutoClose.running',
-        'Temporary orchestration worker · Closes 2 minutes after it finishes'
-      )
-    : t(
-        'components.orchestration.workerAutoClose.finished',
-        'Temporary orchestration worker finished · Closes in {{countdown}}',
-        { countdown: formatWorkerAutoCloseCountdown(state.closesAt, nowMs) }
-      )
 }
 
 export function workerKeepOpenLabel(t: Translate = translate): string {

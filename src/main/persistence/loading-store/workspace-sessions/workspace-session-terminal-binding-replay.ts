@@ -58,7 +58,11 @@ export function preserveMissingWorkspaceSessionTerminalBindings(
   bindingRecovery: TerminalBindingRecovery,
   options: WorkspaceSessionTerminalBindingReplayOptions = {}
 ): WorkspaceSessionState {
-  if (!prior) {
+  if (
+    !prior ||
+    (session.tabsByWorktree === prior.tabsByWorktree &&
+      session.terminalLayoutsByTabId === prior.terminalLayoutsByTabId)
+  ) {
     return session
   }
 
@@ -67,131 +71,180 @@ export function preserveMissingWorkspaceSessionTerminalBindings(
   const priorLayouts = prior.terminalLayoutsByTabId ?? {}
   const nextLayouts = session.terminalLayoutsByTabId ?? {}
   // Cross-snapshot duplicates can be moves; duplicates within either snapshot make replay ambiguous.
-  const ambiguousTabIds = new Set<string>([
-    ...collectAmbiguousTabIds(priorTabs),
-    ...collectAmbiguousTabIds(nextTabs)
-  ])
+  let ambiguousTabIds: ReadonlySet<string> | null = null
+  const getAmbiguousTabIds = (): ReadonlySet<string> => {
+    ambiguousTabIds ??= new Set<string>([
+      ...collectAmbiguousTabIds(priorTabs),
+      ...collectAmbiguousTabIds(nextTabs)
+    ])
+    return ambiguousTabIds
+  }
   const targetIdForWorktree =
     options.targetIdForWorktree ??
     ((worktreeId: string) => bindingRecovery.getConnectionIdForWorktree(worktreeId))
 
-  for (const [worktreeId, tabs] of Object.entries(nextTabs)) {
-    const priorList = priorTabs[worktreeId]
-    if (!priorList) {
-      continue
-    }
-    let priorById: Map<string, (typeof priorList)[number]> | undefined
-    for (const tab of tabs) {
-      if (ambiguousTabIds.has(tab.id)) {
+  // Copy on write: the session can hold a window's sent objects, which callers still compare.
+  let restoredTabs: typeof nextTabs | undefined
+  let restoredLayouts: typeof nextLayouts | undefined
+
+  if (nextTabs !== priorTabs) {
+    for (const [worktreeId, tabs] of Object.entries(nextTabs)) {
+      const priorList = priorTabs[worktreeId]
+      if (!priorList || tabs === priorList) {
         continue
       }
-      if (tab.ptyId) {
-        continue
-      }
-      priorById ??= new Map(priorList.map((candidate) => [candidate.id, candidate]))
-      const priorTab = priorById.get(tab.id)
-      const incomingLayout = nextLayouts[tab.id]
-      const priorLayout = priorLayouts[tab.id]
-      const priorPtyLeafId = priorLayout
-        ? Object.entries(priorLayout.ptyIdsByLeafId ?? {}).find(
-            ([, ptyId]) => ptyId === priorTab?.ptyId
-          )?.[0]
-        : undefined
-      const bindingLeafWasRemoved =
-        incomingLayout !== undefined &&
-        priorPtyLeafId !== undefined &&
-        !bindingRecovery.getTerminalLayoutLeafIds(incomingLayout.root).has(priorPtyLeafId)
-      if (
-        priorTab?.ptyId &&
-        !bindingLeafWasRemoved &&
-        ptyBindingMatchesExecutionHost(priorTab.ptyId, options.executionHostId) &&
-        bindingRecovery.isRestorablePtyBinding({
-          ptyId: priorTab.ptyId,
-          worktreeId,
-          targetId: targetIdForWorktree(worktreeId),
-          tabId: tab.id
-        })
-      ) {
-        tab.ptyId = priorTab.ptyId
+      let priorById: Map<string, (typeof priorList)[number]> | undefined
+      for (const [index, tab] of tabs.entries()) {
+        if (tab.ptyId) {
+          continue
+        }
+        if (getAmbiguousTabIds().has(tab.id)) {
+          continue
+        }
+        priorById ??= new Map(priorList.map((candidate) => [candidate.id, candidate]))
+        const priorTab = priorById.get(tab.id)
+        const incomingLayout = nextLayouts[tab.id]
+        const priorLayout = priorLayouts[tab.id]
+        const priorPtyLeafId = priorLayout
+          ? Object.entries(priorLayout.ptyIdsByLeafId ?? {}).find(
+              ([, ptyId]) => ptyId === priorTab?.ptyId
+            )?.[0]
+          : undefined
+        const bindingLeafWasRemoved =
+          incomingLayout !== undefined &&
+          priorPtyLeafId !== undefined &&
+          !bindingRecovery.getTerminalLayoutLeafIds(incomingLayout.root).has(priorPtyLeafId)
+        if (
+          priorTab?.ptyId &&
+          !bindingLeafWasRemoved &&
+          ptyBindingMatchesExecutionHost(priorTab.ptyId, options.executionHostId) &&
+          bindingRecovery.isRestorablePtyBinding({
+            ptyId: priorTab.ptyId,
+            worktreeId,
+            targetId: targetIdForWorktree(worktreeId),
+            tabId: tab.id
+          })
+        ) {
+          restoredTabs ??= { ...nextTabs }
+          const restored = restoredTabs[worktreeId] === tabs ? [...tabs] : restoredTabs[worktreeId]!
+          restored[index] = { ...tab, ptyId: priorTab.ptyId }
+          restoredTabs[worktreeId] = restored
+        }
       }
     }
   }
 
-  const worktreeIdByTabId = new Map<string, string>()
-  for (const [worktreeId, tabs] of Object.entries({ ...priorTabs, ...nextTabs })) {
-    for (const tab of tabs) {
-      worktreeIdByTabId.set(tab.id, worktreeId)
+  let worktreeIdByTabId: Map<string, string> | null = null
+  const getWorktreeIdByTabId = (): Map<string, string> => {
+    if (!worktreeIdByTabId) {
+      worktreeIdByTabId = new Map<string, string>()
+      for (const [worktreeId, priorList] of Object.entries(priorTabs)) {
+        const tabs =
+          nextTabs !== priorTabs && Object.hasOwn(nextTabs, worktreeId)
+            ? nextTabs[worktreeId]
+            : priorList
+        if (!tabs) {
+          continue
+        }
+        for (const tab of tabs) {
+          worktreeIdByTabId.set(tab.id, worktreeId)
+        }
+      }
+      if (nextTabs !== priorTabs) {
+        for (const [worktreeId, tabs] of Object.entries(nextTabs)) {
+          if (Object.hasOwn(priorTabs, worktreeId)) {
+            continue
+          }
+          for (const tab of tabs) {
+            worktreeIdByTabId.set(tab.id, worktreeId)
+          }
+        }
+      }
     }
+    return worktreeIdByTabId
   }
 
-  for (const [tabId, layout] of Object.entries(nextLayouts)) {
-    if (ambiguousTabIds.has(tabId)) {
-      continue
-    }
-    const priorLayout = priorLayouts[tabId]
-    if (!priorLayout?.ptyIdsByLeafId) {
-      continue
-    }
-    const incoming = layout.ptyIdsByLeafId ?? {}
-    const incomingHasAnyBinding = Object.keys(incoming).length > 0
-    const liveLeafIds = bindingRecovery.getTerminalLayoutLeafIds(layout.root)
-    const worktreeId = worktreeIdByTabId.get(tabId)
-    const targetId = worktreeId ? targetIdForWorktree(worktreeId) : null
-    const restorableBindings = Object.fromEntries(
-      Object.entries(priorLayout.ptyIdsByLeafId).filter(
-        ([leafId, ptyId]) =>
-          liveLeafIds.has(leafId) &&
-          incoming[leafId] === undefined &&
-          ptyBindingMatchesExecutionHost(ptyId, options.executionHostId) &&
-          (incomingHasAnyBinding
-            ? bindingRecovery.hasRestorableSshRemotePtyLease({
-                ptyId,
-                targetId,
-                worktreeId,
-                tabId,
-                leafId
-              })
-            : bindingRecovery.isRestorablePtyBinding({
-                ptyId,
-                targetId,
-                worktreeId,
-                tabId,
-                leafId
-              }))
+  if (nextLayouts !== priorLayouts) {
+    for (const [tabId, layout] of Object.entries(nextLayouts)) {
+      const priorLayout = priorLayouts[tabId]
+      if (layout === priorLayout || !priorLayout?.ptyIdsByLeafId) {
+        continue
+      }
+      const incoming = layout.ptyIdsByLeafId ?? {}
+      const missingPriorEntries = Object.entries(priorLayout.ptyIdsByLeafId).filter(
+        ([leafId]) => incoming[leafId] === undefined
       )
-    )
-    if (Object.keys(restorableBindings).length === 0) {
-      continue
-    }
+      if (missingPriorEntries.length === 0 || getAmbiguousTabIds().has(tabId)) {
+        continue
+      }
+      const incomingHasAnyBinding = Object.keys(incoming).length > 0
+      const liveLeafIds = bindingRecovery.getTerminalLayoutLeafIds(layout.root)
+      const worktreeId = getWorktreeIdByTabId().get(tabId)
+      const targetId = worktreeId ? targetIdForWorktree(worktreeId) : null
+      const restorableBindings = Object.fromEntries(
+        missingPriorEntries.filter(
+          ([leafId, ptyId]) =>
+            liveLeafIds.has(leafId) &&
+            ptyBindingMatchesExecutionHost(ptyId, options.executionHostId) &&
+            (incomingHasAnyBinding
+              ? bindingRecovery.hasRestorableSshRemotePtyLease({
+                  ptyId,
+                  targetId,
+                  worktreeId,
+                  tabId,
+                  leafId
+                })
+              : bindingRecovery.isRestorablePtyBinding({
+                  ptyId,
+                  targetId,
+                  worktreeId,
+                  tabId,
+                  leafId
+                }))
+        )
+      )
+      if (Object.keys(restorableBindings).length === 0) {
+        continue
+      }
 
-    layout.ptyIdsByLeafId = { ...restorableBindings, ...incoming }
-    const buffersByLeafId = preserveMissingLeafRecordEntries(
-      priorLayout.buffersByLeafId,
-      layout.buffersByLeafId,
-      liveLeafIds
-    )
-    const scrollbackRefsByLeafId = preserveMissingLeafRecordEntries(
-      priorLayout.scrollbackRefsByLeafId,
-      layout.scrollbackRefsByLeafId,
-      liveLeafIds
-    )
-    const titlesByLeafId = preserveMissingLeafRecordEntries(
-      priorLayout.titlesByLeafId,
-      layout.titlesByLeafId,
-      liveLeafIds
-    )
-    if (buffersByLeafId) {
-      layout.buffersByLeafId = buffersByLeafId
-    }
-    if (scrollbackRefsByLeafId) {
-      layout.scrollbackRefsByLeafId = scrollbackRefsByLeafId
-    }
-    if (titlesByLeafId) {
-      layout.titlesByLeafId = titlesByLeafId
+      const restoredLayout = { ...layout, ptyIdsByLeafId: { ...restorableBindings, ...incoming } }
+      restoredLayouts ??= { ...nextLayouts }
+      restoredLayouts[tabId] = restoredLayout
+      const buffersByLeafId = preserveMissingLeafRecordEntries(
+        priorLayout.buffersByLeafId,
+        layout.buffersByLeafId,
+        liveLeafIds
+      )
+      const scrollbackRefsByLeafId = preserveMissingLeafRecordEntries(
+        priorLayout.scrollbackRefsByLeafId,
+        layout.scrollbackRefsByLeafId,
+        liveLeafIds
+      )
+      const titlesByLeafId = preserveMissingLeafRecordEntries(
+        priorLayout.titlesByLeafId,
+        layout.titlesByLeafId,
+        liveLeafIds
+      )
+      if (buffersByLeafId) {
+        restoredLayout.buffersByLeafId = buffersByLeafId
+      }
+      if (scrollbackRefsByLeafId) {
+        restoredLayout.scrollbackRefsByLeafId = scrollbackRefsByLeafId
+      }
+      if (titlesByLeafId) {
+        restoredLayout.titlesByLeafId = titlesByLeafId
+      }
     }
   }
 
-  return session
+  if (!restoredTabs && !restoredLayouts) {
+    return session
+  }
+  return {
+    ...session,
+    ...(restoredTabs ? { tabsByWorktree: restoredTabs } : {}),
+    ...(restoredLayouts ? { terminalLayoutsByTabId: restoredLayouts } : {})
+  }
 }
 
 export function sshTargetIdForWorkspaceSessionHost(

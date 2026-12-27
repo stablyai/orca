@@ -1,6 +1,14 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
+import {
+  liveTabTitleStoreFor,
+  readLiveRuntimePaneTitlesRecord
+} from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '@/store/types'
+import {
+  readRuntimeStatuses,
+  subscribeAppStoreWithStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   subscribeStructuredChatTabNames,
   getStructuredChatTabNames
@@ -11,6 +19,7 @@ import {
   buildDashboardSnapshot,
   type DashboardSnapshotState
 } from '../snapshot/build-dashboard-snapshot'
+import { createDashboardSnapshotReuse } from '../snapshot/dashboard-snapshot-reuse'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
 // Throttle cross-worktree snapshot rebuilds to 4Hz during agent-status bursts.
@@ -31,7 +40,8 @@ export function repoIconsUnchanged(
   return nextIds.every((id) => id in previous && next[id] === previous[id])
 }
 
-type DashboardSnapshotWatchState = DashboardSnapshotState & Pick<AppState, 'agentStatusEpoch'>
+type DashboardSnapshotWatchState = Omit<DashboardSnapshotState, 'runtimeStatusByEnvironmentId'> &
+  Pick<AppState, 'agentStatusEpoch'>
 
 export function dashboardSnapshotInputsChanged(
   state: DashboardSnapshotWatchState,
@@ -46,6 +56,7 @@ export function dashboardSnapshotInputsChanged(
     state.unifiedTabsByWorktree !== previousState.unifiedTabsByWorktree ||
     state.migrationUnsupportedByPtyId !== previousState.migrationUnsupportedByPtyId ||
     state.runtimeAgentOrchestrationByPaneKey !== previousState.runtimeAgentOrchestrationByPaneKey ||
+    state.remoteAgentOrchestrationByHost !== previousState.remoteAgentOrchestrationByHost ||
     state.terminalLayoutsByTabId !== previousState.terminalLayoutsByTabId ||
     state.ptyIdsByTabId !== previousState.ptyIdsByTabId ||
     state.runtimePaneTitlesByTabId !== previousState.runtimePaneTitlesByTabId ||
@@ -58,7 +69,6 @@ export function dashboardSnapshotInputsChanged(
     // Relay live hooks directly; rebuild snapshots for host-profile changes too, since idle boards may have no later event to correct stale byte routing.
     state.sshConnectionStates !== previousState.sshConnectionStates ||
     state.sshStateByEnvironment !== previousState.sshStateByEnvironment ||
-    state.runtimeStatusByEnvironmentId !== previousState.runtimeStatusByEnvironmentId ||
     state.paneForegroundAgentByPaneKey !== previousState.paneForegroundAgentByPaneKey ||
     state.detectedWorktreesByRepo !== previousState.detectedWorktreesByRepo ||
     // Folder workspace ownership uses folderWorkspaces/projectGroups rather than git-worktree rows.
@@ -76,14 +86,22 @@ export function dashboardSnapshotInputsChanged(
 /** Keep subscription outside the effect to avoid react-doctor’s cleanup false positive; callers must invoke the returned disposer. */
 export function watchSnapshotInputs(onChanged: () => void): () => void {
   const stopNames = subscribeStructuredChatTabNames(onChanged)
-  const unsubscribeStore = useAppStore.subscribe((state, previousState) => {
-    // Why: unrelated high-frequency store writes must not rebuild a cross-worktree snapshot.
-    if (dashboardSnapshotInputsChanged(state, previousState)) {
+  const stopLiveTitles = liveTabTitleStoreFor(useAppStore).subscribeAny((_ids, source) => {
+    if (source === 'live') {
       onChanged()
     }
   })
+  const unsubscribeStore = subscribeAppStoreWithStatuses(
+    (state, previousState, statuses, previousStatuses) => {
+      // Why: unrelated high-frequency store writes must not rebuild a cross-worktree snapshot.
+      if (statuses !== previousStatuses || dashboardSnapshotInputsChanged(state, previousState)) {
+        onChanged()
+      }
+    }
+  )
   return () => {
     stopNames()
+    stopLiveTitles()
     unsubscribeStore()
   }
 }
@@ -117,6 +135,7 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
     let disposed = false
     let unsubscribeStore: (() => void) | null = null
     let trailingTimer: ReturnType<typeof setTimeout> | null = null
+    const reuse = createDashboardSnapshotReuse()
     let lastPublishAt = 0
     let lastPublishedRepoIcons: Record<string, RepoIcon | null> | null = null
 
@@ -125,8 +144,14 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
       lastPublishAt = Date.now()
       const state = useAppStore.getState()
       const snapshot = buildDashboardSnapshot(
-        { ...state, chatNames: getStructuredChatTabNames() },
-        lastPublishAt
+        {
+          ...state,
+          runtimePaneTitlesByTabId: readLiveRuntimePaneTitlesRecord(state.runtimePaneTitlesByTabId),
+          runtimeStatusByEnvironmentId: readRuntimeStatuses(),
+          chatNames: getStructuredChatTabNames()
+        },
+        lastPublishAt,
+        { reuse }
       )
       const icons = snapshot.repoIconsByRepoId ?? {}
       if (!withIcons && repoIconsUnchanged(icons, lastPublishedRepoIcons)) {

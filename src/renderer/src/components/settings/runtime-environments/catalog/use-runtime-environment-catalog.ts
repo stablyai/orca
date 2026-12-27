@@ -10,9 +10,11 @@ import {
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { extractRuntimeTransportDiagnostics } from '@/runtime/hosts/connections/runtime-status-probe-diagnostics'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isListedRemoteServer,
   type PublicKnownRuntimeEnvironment
@@ -45,7 +47,7 @@ export function forgetCachedRuntimeHostDetails(environmentId: string): void {
 }
 
 export function useRuntimeEnvironmentCatalog(): RuntimeEnvironmentCatalog {
-  const savedEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  const savedEnvironments = useAppStoreKey('runtimeEnvironments')
   const environments = useMemo(
     () => savedEnvironments.filter(isListedRemoteServer),
     [savedEnvironments]
@@ -70,8 +72,11 @@ export function useRuntimeEnvironmentCatalog(): RuntimeEnvironmentCatalog {
   }, [detailsByEnvironmentId])
   const mountedRef = useMountedRef()
 
-  const loadEnvironments = useCallback(
-    async (verified?: { environmentId: string; runtimeStatus: RuntimeStatus }): Promise<void> => {
+  const load = useCallback(
+    async (
+      verified: { environmentId: string; runtimeStatus: RuntimeStatus } | undefined,
+      force: boolean
+    ): Promise<void> => {
       if (mountedRef.current) {
         setIsLoading(true)
       }
@@ -114,7 +119,8 @@ export function useRuntimeEnvironmentCatalog(): RuntimeEnvironmentCatalog {
               try {
                 const response = await window.api.runtimeEnvironments.getStatus({
                   selector: environment.id,
-                  timeoutMs: 10_000
+                  timeoutMs: 10_000,
+                  ...(force ? { force: true as const } : {})
                 })
                 const runtimeStatus = unwrapRuntimeRpcResult<RuntimeStatus>(response)
                 // Publish manual refreshes to sidebar pickers as well as Settings.
@@ -146,7 +152,7 @@ export function useRuntimeEnvironmentCatalog(): RuntimeEnvironmentCatalog {
                     runtimeStatus: null,
                     remoteControl: remoteControl ?? null,
                     compatibility: null,
-                    error: error instanceof Error ? error.message : String(error)
+                    error: readIpcErrorDetail(error) ?? String(error)
                   }
                 }))
               }
@@ -155,12 +161,11 @@ export function useRuntimeEnvironmentCatalog(): RuntimeEnvironmentCatalog {
       } catch (error) {
         if (mountedRef.current) {
           toast.error(
-            error instanceof Error
-              ? error.message
-              : translate(
-                  'auto.components.settings.RuntimeEnvironmentsPane.e6410d72c3',
-                  'Failed to load runtime environments.'
-                )
+            readIpcErrorDetail(error) ??
+              translate(
+                'auto.components.settings.RuntimeEnvironmentsPane.e6410d72c3',
+                'Failed to load runtime environments.'
+              )
           )
         }
       } finally {
@@ -172,9 +177,15 @@ export function useRuntimeEnvironmentCatalog(): RuntimeEnvironmentCatalog {
     [mountedRef]
   )
 
+  // Every caller but the mount load is a user action, which probes now despite a host's failure backoff.
+  const loadEnvironments = useCallback(
+    (verified?: { environmentId: string; runtimeStatus: RuntimeStatus }) => load(verified, true),
+    [load]
+  )
+
   useEffect(() => {
-    void loadEnvironments()
-  }, [loadEnvironments])
+    void load(undefined, false)
+  }, [load])
 
   return {
     environments,

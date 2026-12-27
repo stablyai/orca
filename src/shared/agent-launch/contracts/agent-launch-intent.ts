@@ -59,13 +59,12 @@ export type AgentLaunchIntent = {
   nativeChatDefault?: boolean
   /** `agent.launch`'s `surface`: the user's pick for this launch, ahead of either default. */
   surface?: AgentLaunchSurface
+  /** Host-only: efforts this host's own listing offers this launch's model; never read from a client. */
+  listedEfforts?: readonly string[]
 }
 
 /** Placement cannot fail a launch: missing groups fall back to the anchor's group, then the active group. */
 export type AgentLaunchPlacement = { groupId?: string; afterTabId?: string }
-
-/** Whether the caller's own view moves to the new tab. Never names another viewer's screen. */
-export type AgentLaunchPresentation = 'focused' | 'background'
 
 /** Where the tab landed, as the window that owns the layout reported it. */
 export type AgentLaunchPlacementReceipt = {
@@ -89,9 +88,6 @@ export type AgentLaunchOutcome =
       /** Host-minted tabId:leafId identity lets clients resolve the created pane; placement stays client-owned. Absent for reused PTYs or runtimes unable to report it. */
       paneKey?: string
     }
-/** Report delivery precisely: under-claiming risks a resend, while over-claiming silently loses the prompt. */
-export type AgentLaunchPromptOutcome = AgentLaunchPromptDisposal['outcome']
-
 /** A journaled result must name its committed message; other delivery outcomes have none. */
 export type AgentLaunchPromptDisposal =
   /** Committed to the session's transcript, which `messageId` names. */
@@ -125,11 +121,13 @@ export type AgentLaunchResult = {
 
 export type AgentLaunchMode = 'structured' | 'terminal'
 
-/** Why a launch ran in the mode it did. `user_default` is the preference being honoured and
- *  `requested` the caller's explicit pick; every other member is a reason a chat could not run. */
+/** Why a launch ran in the mode it did. `user_default` is the preference being honoured,
+ *  `requested` the caller's explicit pick and `chat_lineage` the worker lineage's; every other
+ *  member is a reason a chat could not run. */
 export type AgentLaunchModeReason =
   | 'user_default'
   | 'requested'
+  | 'chat_lineage'
   | 'remote_execution_host'
   | 'reused_terminal'
   | 'agent_without_structured_session'
@@ -137,12 +135,16 @@ export type AgentLaunchModeReason =
    *  outside its workspace. A custom launch command no longer produces it. */
   | 'tui_launch_command'
   | 'structured_sessions_unavailable'
+  /** The host can run the chat, but the calling client did not advertise it can show this agent's. */
+  | 'client_cannot_render_chat'
   | 'structured_support_unknown'
   | 'wsl_execution_runtime'
   | 'codex_on_windows'
   | 'chat_unavailable_on_windows'
   | 'structured_unsupported_on_host'
+  | 'agent_cli_too_old'
   | 'chat_runtime_not_installed'
+  | 'chat_cannot_run_orca_commands'
 
 /** Restates `WorkerStartModeReceipt` in surface-neutral terms so orchestration's receipt and a
  *  mobile or renderer launch report the same vocabulary. */

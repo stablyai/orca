@@ -1,4 +1,6 @@
 // The `orca serve` service and the terminal daemon: the processes Orca leaves running.
+import { access } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import {
   listInstalledServeServiceUnits,
   removeServeServiceUnit,
@@ -11,15 +13,23 @@ import type {
 } from '../../shared/uninstall/orca-uninstall-types'
 import { daemonRuntimeDirFor } from '../daemon/endpoint/publication/daemon-runtime-dir'
 import type { OrcaUninstallHost } from './orca-uninstall-cleanup'
+import { translateMain } from '../i18n/main-i18n'
 import { orcaUninstallErrorText as errorText } from './orca-uninstall-error-text'
 
 export async function serviceEntry(
   host: OrcaUninstallHost
 ): Promise<OrcaUninstallSimpleEntry | null> {
-  const units = await listInstalledServeServiceUnits(host.platform, host.homeDir)
+  const units = await listInstalledServeServiceUnits(host.platform, host.homeDir, {
+    run: host.runServiceManager ?? runServeServiceManager
+  })
   return units.length === 0
     ? null
-    : { location: units.map((unit) => unit.name).join(', '), state: 'present', detail: null }
+    : {
+        location: units.map((unit) => unit.name).join(', '),
+        state: 'present',
+        detail: null,
+        unitDirectory: dirname(units[0].unitPath)
+      }
 }
 
 export async function terminalDaemonEntry(
@@ -44,16 +54,62 @@ export async function runBackgroundService(
   }
   const run = host.runServiceManager ?? runServeServiceManager
   try {
-    for (const unit of await listInstalledServeServiceUnits(host.platform, host.homeDir)) {
+    // Discover once: a later busctl failure would resolve a fallback directory and hide these units.
+    const units = await listInstalledServeServiceUnits(host.platform, host.homeDir, { run })
+    if (units.length === 0) {
+      return {
+        ...entry,
+        state: 'error',
+        detail: translateMain(
+          'settings.uninstall.backgroundService.unitsNotFound',
+          'Planned service units could not be found again; not reporting them removed'
+        )
+      }
+    }
+    // A planned directory that no longer matches means the manager answer changed; do not touch
+    // units in a different directory (e.g. a stale fallback copy) and call that a removal.
+    const moved = units.find(
+      (unit) => entry.unitDirectory && dirname(unit.unitPath) !== entry.unitDirectory
+    )
+    if (moved) {
+      return {
+        ...entry,
+        state: 'error',
+        detail: translateMain(
+          'settings.uninstall.backgroundService.directoryChanged',
+          'Service unit directory changed since planning ({{expectedDirectory}} -> {{actualDirectory}}); nothing was removed',
+          { expectedDirectory: entry.unitDirectory, actualDirectory: dirname(moved.unitPath) }
+        )
+      }
+    }
+    for (const unit of units) {
       await removeServeServiceUnit(unit, run, host.uid)
     }
+    const left: string[] = []
+    for (const unit of units) {
+      if (
+        await access(unit.unitPath).then(
+          () => true,
+          () => false
+        )
+      ) {
+        left.push(unit.name)
+      }
+    }
+    return left.length === 0
+      ? { ...entry, state: 'removed', detail: null }
+      : {
+          ...entry,
+          state: 'error',
+          detail: translateMain(
+            'settings.uninstall.detail.stillInstalledUnits',
+            'Still installed: {{units}}',
+            { units: left.join(', ') }
+          )
+        }
   } catch (error) {
     return { ...entry, state: 'error', detail: errorText(error) }
   }
-  const left = await listInstalledServeServiceUnits(host.platform, host.homeDir)
-  return left.length === 0
-    ? { ...entry, state: 'removed', detail: null }
-    : { ...entry, state: 'error', detail: `Still installed: ${left.map((u) => u.name).join(', ')}` }
 }
 
 export async function runTerminalDaemon(

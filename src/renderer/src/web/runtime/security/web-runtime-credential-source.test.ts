@@ -1,7 +1,11 @@
 import { webcrypto } from 'node:crypto'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryWebDeviceKeyStore, type WebDeviceKeyStore } from './web-device-key-store'
-import { createWebRuntimeCredentialSource } from './web-runtime-credential-source'
+import {
+  createWebRuntimeCredentialSource,
+  withWebRuntimeAuthPlan,
+  type WebRuntimeCredentialSource
+} from './web-runtime-credential-source'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Node's webcrypto implements the SubtleCrypto surface the key helpers call.
 const subtle = webcrypto.subtle as unknown as SubtleCrypto
@@ -11,8 +15,7 @@ function sourceFor(args: {
   deviceToken: string
   pairingRevision: number
 }) {
-  const forgetStoredToken = vi.fn()
-  const source = createWebRuntimeCredentialSource({
+  return createWebRuntimeCredentialSource({
     environment: {
       environmentId: 'env-1',
       hostPublicKeyB64: 'host-key',
@@ -23,44 +26,54 @@ function sourceFor(args: {
     support: 'persistent',
     store: args.store,
     subtle,
-    forgetStoredToken,
+    forgetStoredToken: vi.fn(),
     forgetPairing: vi.fn()
   })
-  return { source, forgetStoredToken }
 }
 
-async function migrateOnce(store: WebDeviceKeyStore, pairingRevision: number): Promise<string> {
-  const { source } = sourceFor({ store, deviceToken: 'old-code', pairingRevision })
+async function migrateOnce(store: WebDeviceKeyStore, pairingRevision: number): Promise<void> {
+  const source = sourceFor({ store, deviceToken: 'old-code', pairingRevision })
   const plan = await source.nextPlan(true)
   if (plan.kind !== 'migrate') {
     throw new Error(`expected a migration plan, got ${plan.kind}`)
   }
   await source.migrated(plan, 'keyed-1')
-  return 'keyed-1'
 }
 
-describe('browser credential plans', () => {
-  it('a re-pair (new pairing revision) uses its fresh code, not the old key', async () => {
+async function openWith(source: WebRuntimeCredentialSource): Promise<string> {
+  return new Promise((resolve) =>
+    withWebRuntimeAuthPlan(
+      source,
+      true,
+      (plan) => resolve(plan.kind),
+      () => resolve('retry-later'),
+      (error) => resolve(error.reason)
+    )
+  )
+}
+
+describe('a migrated pairing whose code is already forgotten', () => {
+  const pairing = { deviceToken: 'migrated:keyed-1', pairingRevision: 1 }
+
+  beforeEach(() => vi.spyOn(console, 'warn').mockImplementation(() => {}))
+  afterEach(() => vi.restoreAllMocks())
+
+  it('is refused without opening a socket once its key is gone', async () => {
     const store = createMemoryWebDeviceKeyStore()
-    await migrateOnce(store, 1)
-    const { source } = sourceFor({ store, deviceToken: 'fresh-code', pairingRevision: 2 })
-    expect(await source.nextPlan(false)).toEqual({
-      kind: 'legacy-token',
-      deviceToken: 'fresh-code'
-    })
-    const plan = await source.nextPlan(true)
-    expect(plan).toMatchObject({ kind: 'migrate', deviceToken: 'fresh-code' })
+    expect(await openWith(sourceFor({ store, ...pairing }))).toBe('device-revoked')
   })
 
-  it('a stale tab never deletes the key of a newer pairing', async () => {
+  it('keeps signing in while its key is stored', async () => {
     const store = createMemoryWebDeviceKeyStore()
-    await migrateOnce(store, 2)
-    const stale = sourceFor({ store, deviceToken: 'old-code', pairingRevision: 1 })
-    expect(await stale.source.nextPlan(true)).toEqual({
-      kind: 'legacy-token',
-      deviceToken: 'old-code'
-    })
-    expect(await store.get('host-key|env-1')).toMatchObject({ state: 'active', pairingRevision: 2 })
-    expect(stale.forgetStoredToken).not.toHaveBeenCalled()
+    await migrateOnce(store, 1)
+    expect(await openWith(sourceFor({ store, ...pairing }))).toBe('device-key')
+  })
+
+  it('retries when the key store cannot be read, since the key may still exist', async () => {
+    const store = {
+      ...createMemoryWebDeviceKeyStore(),
+      get: () => Promise.reject(new Error('IndexedDB open failed'))
+    }
+    expect(await openWith(sourceFor({ store, ...pairing }))).toBe('retry-later')
   })
 })

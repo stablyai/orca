@@ -1,6 +1,9 @@
 import type { PRCheckContract } from '@/lib/source-control/checks/pr-check-observation-contract'
 import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
+import type {
+  GitHubReactionContent,
+  PRComment
+} from '../../../../../shared/github/comments/comment-types'
 import type {
   GitHubPRRefreshReason,
   PRSnapshotReply
@@ -24,6 +27,8 @@ export type InflightPR = {
   generation: number
   lookupHintKey: string
   reason?: GitHubPRRefreshReason
+  /** A poll's flight, refused by an idle-stopped WSL host: a counted read must not join it. */
+  background?: boolean
   superseded?: boolean
   outcome?: PRSnapshotReply
 }
@@ -37,14 +42,22 @@ export type InflightChecks = {
   /** A user act's request may start a stopped WSL distro; a poll's would be refused. */
   wakeWslDistro?: boolean
 }
+export type PRCommentReactionChange = {
+  reactionSubjectId: string
+  content: GitHubReactionContent
+  reacted: boolean
+}
 export type InflightComments = {
-  promise: Promise<PRComment[]>
+  promise: Promise<PRComment[] | null>
   reply?: Promise<PRComment[]>
   requestId: number
   postedComments: PRComment[]
+  savedReactions: PRCommentReactionChange[]
 }
 export type InflightWorkItems = {
   promise: Promise<readonly GitHubWorkItem[] | undefined>
+  controller: AbortController
+  waiters: PromiseSettlementWaiters<readonly GitHubWorkItem[] | undefined>
   requestId: number
   force: boolean
   noCache: boolean
@@ -61,6 +74,7 @@ export const inflightPRRequests = new Map<string, InflightPR>()
 export const inflightIssueRequests = new Map<string, Promise<IssueInfo | null>>()
 export const inflightChecksRequests = new Map<string, InflightChecks>()
 export const inflightCommentsRequests = new Map<string, InflightComments>()
+export const pendingPRCommentReactions = new Set<PRCommentReactionChange & { cacheKey: string }>()
 export const inflightWorkItemsRequests = new Map<string, InflightWorkItems>()
 export const inflightProjectViewRequests = new Map<string, InflightProjectView>()
 export const prRequestGenerations = new Map<string, number>()
@@ -94,19 +108,6 @@ export function ownsInflightRequest<T extends { requestId: number }>(
   return registry.get(key)?.requestId === requestId
 }
 
-export function _getGitHubPRRequestGenerationCountForTest(): number {
-  return prRequestGenerations.size
-}
-
-export function _getGitHubPRRefreshStartedEntryCountForTest(): number {
-  return prRefreshStartedHostedReviewEntries.size
-}
-
-export function _clearGitHubPRRefreshStartedEntriesForTest(): void {
-  prRefreshStartedHostedReviewEntries.clear()
-  prRefreshStartedLinkedReviewScopes.clear()
-}
-
 const PROVIDER_REQUEST_CONCURRENCY = 8
 let providerRequestsInFlight = 0
 const providerRequestWaiters: (() => void)[] = []
@@ -134,4 +135,26 @@ export function clearInflightWorkItemsForRepo(eviction: RepoCacheEviction): void
       inflightWorkItemsRequests.delete(key)
     }
   }
+}
+
+/** Every caller waits as a waiter, so the request is cancelled only when the last one leaves. */
+export function waitForWorkItems(
+  inflight: InflightWorkItems,
+  signal: AbortSignal | undefined
+): Promise<readonly GitHubWorkItem[] | undefined> {
+  return inflight.waiters
+    .wait({
+      signal,
+      onAbandon: () => {
+        if (inflight.waiters.waiterCount === 0) {
+          inflight.controller.abort()
+        }
+      }
+    })
+    .catch((error: unknown) => {
+      if (signal?.aborted) {
+        return undefined
+      }
+      throw error
+    })
 }

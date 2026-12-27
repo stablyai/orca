@@ -1,8 +1,22 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { parseOsc7 } from './parse-osc7'
 
-it('keeps the server already carried in a UNC pathname when the launch host matches', () => {
-  expect(
-    parseOsc7('file://localhost//localhost/share/sub%20%C3%A9%2541%23', { uncHost: 'localhost' })
-  ).toBe('//localhost/share/sub é%41#')
+describe('parseOsc7', () => {
+  it('rejects mixed-separator and percent-encoded UNC file URIs', () => {
+    for (const mixedUnc of [
+      'file:///%5Cattacker.example/share',
+      'file:///%5cattacker.example%5cshare',
+      'file:///\\attacker.example\\share',
+      'file://localhost/%5Cattacker.example/share'
+    ]) {
+      expect(parseOsc7(mixedUnc)).toBeNull()
+    }
+  })
+
+  it('keeps WSL UNC and normal local file URIs working', () => {
+    expect(parseOsc7('file:////wsl.localhost/Ubuntu/home/dev')).toBe(
+      '//wsl.localhost/Ubuntu/home/dev'
+    )
+    expect(parseOsc7('file:///C:/Users/dev')).toBe('C:/Users/dev')
+  })
 })

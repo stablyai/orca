@@ -2,6 +2,9 @@ import {
   isAgentSessionRefusalError,
   type AgentSessionRefusalError
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
+import { hasPersistedStructuredAgentSessionDatabaseFile } from '../records/persisted-agent-session-database-file'
 
 let installRefusal: AgentSessionRefusalError | null = null
 
@@ -20,16 +23,30 @@ function isStructuredAgentSessionHostRefusal(error: unknown): boolean {
 }
 
 /** Non-chat work may proceed without a refused host; other installation errors still throw. */
-export async function ensureStructuredAgentSessionHostUnlessRefused(
-  ensureHost: () => Promise<unknown>
-): Promise<void> {
+export async function ensureStructuredAgentSessionHostUnlessRefused<T>(
+  ensureHost: () => Promise<T>
+): Promise<T | undefined> {
   try {
-    await ensureHost()
+    return await ensureHost()
   } catch (error) {
     if (!isStructuredAgentSessionHostRefusal(error)) {
       throw error
     }
+    return undefined
   }
+}
+
+/** Skip booting the chat journal host for ownership lookups when no chat store exists yet. */
+export async function ensurePersistedStructuredAgentSessionHostUnlessRefused(
+  ensureHost: () => Promise<unknown>
+): Promise<void> {
+  if (
+    !getStructuredAgentSessionHost() &&
+    !(await hasPersistedStructuredAgentSessionDatabaseFile(getProfileUserDataPath()))
+  ) {
+    return
+  }
+  await ensureStructuredAgentSessionHostUnlessRefused(ensureHost)
 }
 
 /** Chat-host setup is bookkeeping for a terminal resume; an existing owner is checked afterward. */

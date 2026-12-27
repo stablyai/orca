@@ -15,9 +15,17 @@ import { prepareReleaseSnapshotSource } from './release-checkout-prefetch.ts'
 // Add source workspace packages from each release’s own policy.
 const ARCHIVE_PATHS = ['src/main', 'src/shared', 'src/preload', 'src/renderer', 'src/types']
 // Why optional: a release may have either or both, and `git archive` refuses a missing pathspec.
-const OPTIONAL_ARCHIVE_PATHS = [
+export const OPTIONAL_ARCHIVE_PATHS = [
   'src/relay',
   'src/wsl-guest',
+  // Cloud contract files the desktop build compiles in; a unit test keeps this in step with its tsconfig.
+  'cloud/packages/connector-contract/src/connect-login-seal.ts',
+  'cloud/packages/connector-contract/src/connect-messages.ts',
+  'cloud/packages/connector-contract/src/connector-limits.ts',
+  'cloud/packages/connector-contract/src/linear-issue-names.ts',
+  'cloud/packages/connector-contract/src/webhook-matcher.ts',
+  'cloud/packages/connector-contract/src/webhook-names.ts',
+  'cloud/packages/connector-contract/src/webhook-routes.ts',
   // The phone row reader, before and after its move under agent-lineage/.
   'mobile/src/worktree/agent-row-display.ts',
   'mobile/src/worktree/agent-lineage/agent-row-display.ts',
@@ -39,7 +47,7 @@ const OPTIONAL_ARCHIVE_PATHS = [
 const WORKSPACE_POLICY = 'pnpm-workspace.yaml'
 
 const ALIAS_SPECIFIER =
-  /(\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*)(['"])@(renderer)?\/([^'"]+)\2/g
+  /(\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(['"])(#shared|@renderer|@)\/([^'"]+)\2/g
 
 // Static, side-effect, lazy and CommonJS loads of a bare specifier.
 const BARE_SPECIFIER =
@@ -56,19 +64,14 @@ function isTestSource(name: string): boolean {
   return /\.(test|bench|spec)\.(ts|tsx|mts|cts|js|mjs|cjs)$/.test(name)
 }
 
-/** Keep renderer aliases inside the extracted release rather than the working tree. */
-async function rewriteRendererAliases(
-  file: string,
-  source: string,
-  rendererRoot: string
-): Promise<string> {
-  if (!source.includes("'@/") && !source.includes('"@/') && !source.includes('@renderer/')) {
-    return source
-  }
+/** Keep source aliases inside the extracted release rather than the working tree. */
+async function rewriteSourceAliases(root: string, file: string, source: string): Promise<string> {
   const rewritten = source.replace(
     ALIAS_SPECIFIER,
-    (_match, keyword: string, quote: string, _renderer: string | undefined, target: string) =>
-      `${keyword}${quote}${relativeSpecifier(file, join(rendererRoot, target))}${quote}`
+    (_match, keyword: string, quote: string, alias: string, target: string) => {
+      const directory = alias === '#shared' ? 'src/shared' : 'src/renderer/src'
+      return `${keyword}${quote}${relativeSpecifier(file, join(root, directory, target))}${quote}`
+    }
   )
   if (rewritten !== source) {
     await writeFile(file, rewritten)
@@ -116,7 +119,6 @@ async function prepareExtractedTree(
   hasMobileSource: boolean
 ): Promise<void> {
   const resolver = workspacePaths.length > 0 ? createWorkspaceSourceResolver(root) : null
-  const rendererRoot = join(root, 'src', 'renderer', 'src')
   const walk = async (directory: string): Promise<void> => {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       const full = join(directory, entry.name)
@@ -133,7 +135,7 @@ async function prepareExtractedTree(
         continue
       }
       if (isRewritableSource(entry.name)) {
-        let source = await rewriteRendererAliases(full, await readFile(full, 'utf8'), rendererRoot)
+        let source = await rewriteSourceAliases(root, full, await readFile(full, 'utf8'))
         if (resolver) {
           source = await rewriteWorkspaceImports(root, full, source, resolver)
         }

@@ -1,5 +1,5 @@
 import type { BrowserRoutePreparePageInput } from '../../routing/sessions/browser-route-session-state'
-import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import { vi } from 'vitest'
 import { BrowserClientPageCommandExecutor } from './browser-client-page-command-executor'
 import type {
@@ -33,7 +33,7 @@ export function createCommand(
           }
         : { type: 'navigate', url: 'example.internal/path' },
     ...overrides
-  } as BrowserClientHostCommandEvent
+  }
 }
 
 export function createLifecycleClaim(
@@ -57,6 +57,7 @@ export function createHarness(options: { maxPages?: number } = {}) {
     executionHostIdentity: 'execution-host-record-a',
     legacyExecutionHostIdentity: 'legacy-execution-host-record-a',
     proxyEndpoint: { host: '127.0.0.1' as const, port: 43123 },
+    viewer: 'own-computer' as const,
     release: vi.fn(async () => {
       order.push('release-route')
     })

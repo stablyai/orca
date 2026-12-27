@@ -16,7 +16,6 @@ export function CommitNotices({
   launchPlatform,
   commitError,
   commitFailureSummary,
-  commitFailureKindLabel,
   hasCommitFailureDetails,
   commitFailureRecoveryPrompt,
   pushRecovery,
@@ -40,7 +39,6 @@ export function CommitNotices({
         <SourceControlRecoveryNotice
           id="commit-area-error"
           recoveryKind="commit"
-          title={t('auto.components.right.sidebar.SourceControl.011f9713fc', 'Commit blocked')}
           detailsTitle={t(
             'auto.components.right.sidebar.SourceControl.a9bf7c171a',
             'Commit Failed'
@@ -48,7 +46,6 @@ export function CommitNotices({
           summary={commitFailureSummary}
           detailText={commitError}
           hasDetails={hasCommitFailureDetails}
-          kindLabel={commitFailureKindLabel}
           prompt={commitFailureRecoveryPrompt}
           worktreeId={worktreeId}
           groupId={groupId}
@@ -67,10 +64,6 @@ export function CommitNotices({
         <SourceControlRecoveryNotice
           id="commit-area-push-error"
           recoveryKind="push"
-          title={t(
-            'auto.components.right.sidebar.SourceControl.pushRecovery.011f9713fc',
-            'Push blocked'
-          )}
           detailsTitle={t(
             'auto.components.right.sidebar.SourceControl.pushRecovery.a9bf7c171a',
             'Push Failed'
@@ -78,7 +71,6 @@ export function CommitNotices({
           summary={pushRecovery.summary}
           detailText={pushRecovery.detailText}
           hasDetails={pushRecovery.hasDetails}
-          kindLabel={pushRecovery.kindLabel}
           prompt={pushRecovery.prompt}
           worktreeId={worktreeId}
           groupId={groupId}
@@ -100,7 +92,7 @@ export function CommitNotices({
           id="commit-area-remote-error"
           role="alert"
           aria-live="polite"
-          className="mt-1 text-[11px] text-destructive"
+          className="mt-1 text-[11px] text-destructive [overflow-wrap:anywhere]"
         >
           {remoteActionError}
         </p>
@@ -140,7 +132,7 @@ export function CommitNotices({
           id="commit-area-generate-error"
           role="alert"
           aria-live="polite"
-          className="mt-1 text-[11px] text-destructive"
+          className="mt-1 text-[11px] text-destructive wrap-anywhere"
         >
           {generateError}
         </p>

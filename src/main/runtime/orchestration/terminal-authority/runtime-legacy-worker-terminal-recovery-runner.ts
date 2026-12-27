@@ -41,7 +41,11 @@ export async function runLegacyWorkerTerminalRecovery(
     }
   >()
   for (const candidate of plan.candidates) {
-    if (retryDispatchIds && !retryDispatchIds.has(candidate.dispatchId)) {
+    // A worker already resuming after a restart has its own terminal coming; this pass leaves it be.
+    if (
+      (retryDispatchIds && !retryDispatchIds.has(candidate.dispatchId)) ||
+      ports.isResuming?.(candidate.dispatchId)
+    ) {
       continue
     }
     const sshPty = parseAppSshPtyId(candidate.ptyId)
@@ -95,6 +99,9 @@ export async function runLegacyWorkerTerminalRecovery(
       }
     }
   }
+  // One listing per pass answers for every absent local worker.
+  let localForExitProof: ReturnType<typeof ports.listLocalForExitProof> | undefined
+  const listLocalForExitProof = () => (localForExitProof ??= ports.listLocalForExitProof())
   for (const provider of providers.values()) {
     const resolvedWorktrees = [
       ...new Map(
@@ -117,7 +124,8 @@ export async function runLegacyWorkerTerminalRecovery(
             (await isAbsentLegacyWorkerTerminalProvenExited(
               ports,
               candidate,
-              provider.connectionId
+              provider.connectionId,
+              listLocalForExitProof
             ))) ||
           (identity &&
             (identity.handle !== candidate.terminalHandle ||
@@ -137,6 +145,7 @@ export async function runLegacyWorkerTerminalRecovery(
         workspace,
         resolvedWorktrees,
         inventory,
+        listLocalForExitProof,
         deferredDispatchIds,
         pendingResolutions
       })
@@ -156,6 +165,11 @@ export async function runLegacyWorkerTerminalRecovery(
       continue
     }
     ports.rollback(candidate)
+    if (ports.holdForRestartResume?.(candidate)) {
+      // Its surface and resume record are retired as for any lost terminal; the conversation reopens elsewhere.
+      ports.notifyResolution(candidate, 'exited')
+      continue
+    }
     if (!ports.reconcileMissing(candidate)) {
       deferredDispatchIds.add(candidate.dispatchId)
       continue

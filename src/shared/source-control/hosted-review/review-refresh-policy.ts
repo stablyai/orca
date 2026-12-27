@@ -106,12 +106,6 @@ export function subscribePRAutoRefreshCadence(listener: PRAutoRefreshCadenceList
   }
 }
 
-export function _resetPRAutoRefreshCadencesForTests(): void {
-  processCadence = 'default'
-  hostCadences.clear()
-  cadenceListeners.clear()
-}
-
 /** Stretch a timed interval by the cadence; null means no timed refresh. */
 export function scaleReviewRefreshInterval(
   intervalMs: number | null,
@@ -128,13 +122,18 @@ function defaultReviewRefreshIntervalMs(input: {
   checksStatus?: CheckStatus | null
   hasReview?: boolean | null
   selected?: boolean
+  mergedLongAgo?: boolean
 }): number | null {
   if (input.hasReview === false) {
     return input.selected ? 60_000 : 15 * 60_000
   }
   if (input.state === 'merged') {
     // Neutral means completed checks or no checks in the hosted-review contract.
-    return input.checksStatus == null || input.checksStatus === 'pending' ? 60_000 : null
+    if (input.checksStatus != null && input.checksStatus !== 'pending') {
+      return null
+    }
+    // A check still unfinished long after the merge may never report.
+    return input.mergedLongAgo ? CLOSED_REVIEW_REFRESH_INTERVAL_MS : 60_000
   }
   if (input.state === 'closed') {
     return CLOSED_REVIEW_REFRESH_INTERVAL_MS
@@ -148,6 +147,7 @@ export function reviewRefreshIntervalMs(
     checksStatus?: CheckStatus | null
     hasReview?: boolean | null
     selected?: boolean
+    mergedLongAgo?: boolean
   },
   cadence: PRAutoRefreshCadence = processCadence
 ): number | null {

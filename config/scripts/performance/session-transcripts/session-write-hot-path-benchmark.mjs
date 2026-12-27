@@ -54,7 +54,11 @@ const { capTerminalScrollbackSessionBuffer } = await import(
 const { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } = await import(
   pathToFileURL(path.join(ROOT, 'src/shared/terminal/replay/terminal-scrollback-limits.ts')).href
 )
-const { remapAcknowledgedAgentPaneKeys } = await import(
+const { ACTIVITY_MARK_FIELDS } = await import(
+  pathToFileURL(path.join(ROOT, 'src/shared/agent-status/activity-marks/activity-mark-patch.ts'))
+    .href
+)
+const { remapActivityMarkPaneKeys } = await import(
   pathToFileURL(path.join(ROOT, 'src/main/persistence/restoring-sessions/pane-key-remapping.ts'))
     .href
 )
@@ -189,25 +193,22 @@ function baselineRemapPaneKeys(values, remap) {
   return { values: next, changed }
 }
 
-// The write remaps three of these maps: acknowledgements, activity cutoffs, manual unread.
-const REMAP_CALLS_PER_WRITE = 3
+const REMAP_CALLS_PER_WRITE = ACTIVITY_MARK_FIELDS.length
 const remapBaselineMs = timeRounds(() => {
   for (let call = 0; call < REMAP_CALLS_PER_WRITE; call += 1) {
     baselineRemapPaneKeys(paneKeys, leafIdByInputLeafIdByTabId)
   }
 })
+const activityMarksUi = Object.fromEntries(ACTIVITY_MARK_FIELDS.map((field) => [field, paneKeys]))
 const remapCurrentMs = timeRounds(() => {
-  for (let call = 0; call < REMAP_CALLS_PER_WRITE; call += 1) {
-    remapAcknowledgedAgentPaneKeys(paneKeys, leafIdByInputLeafIdByTabId)
-  }
+  remapActivityMarkPaneKeys(activityMarksUi, leafIdByInputLeafIdByTabId)
 })
-const remapResult = remapAcknowledgedAgentPaneKeys(paneKeys, leafIdByInputLeafIdByTabId)
-if (remapResult.changed || remapResult.acknowledgements !== paneKeys) {
-  throw new Error('steady-state remap should return the input map untouched')
+if (remapActivityMarkPaneKeys(activityMarksUi, leafIdByInputLeafIdByTabId) !== activityMarksUi) {
+  throw new Error('steady-state remap should return the input UI state untouched')
 }
 report(
   `2. pane-key remap (${REMAP_CALLS_PER_WRITE} maps/write @ ${PANE_KEYS} keys)`,
   remapBaselineMs,
   remapCurrentMs,
-  '  — and 3 discarded objects/write become 0'
+  `  — and ${REMAP_CALLS_PER_WRITE} discarded objects/write become 0`
 )

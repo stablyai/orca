@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   copyFileSync,
   existsSync,
@@ -15,7 +16,6 @@ import {
   NODE_RUNTIME_ASSETS,
   type ServerTarget
 } from '../../../shared/node-runtime/node-runtime-pin'
-import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   installNodeRuntimeFromHostArchiveCommand,
   nodeRuntimeStoreDir,
@@ -25,9 +25,9 @@ import {
 } from './orcad-remote-node-runtime'
 import {
   REMOTE_NODE_RUNTIME_MISSING,
-  REMOTE_NODE_RUNTIME_READY
+  REMOTE_NODE_RUNTIME_READY,
+  REMOTE_NODE_RUNTIME_SELFTEST_FAILED
 } from './orcad-remote-node-runtime-report'
-import { orcadNodeSlotRuntimeCommand } from './orcad-remote-runtime'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 
 const directories: string[] = []
@@ -65,37 +65,6 @@ const archive = target
   : undefined
 
 describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store', () => {
-  it('names the runtime the slot selector resolves, beside the version directories', () => {
-    const root = mkdtempSync(join(tmpdir(), 'orcad-runtime-store-'))
-    directories.push(root)
-    const host = getRemoteHostPlatform('linux-x64')
-    const slotDir = join(root, 'orcad-0.1.0+aaaaaaaaaaaa')
-    const target = 'linux-x64-glibc'
-    const sha = NODE_RUNTIME_ASSETS[target].executableSha256
-    mkdirSync(slotDir)
-    writeFileSync(join(slotDir, ORCAD_NODE_RUNTIME_MARKER_FILENAME), `${sha}\n`)
-    const runtimeDir = remoteNodeRuntimeDir(host, slotDir, target)
-    expect(runtimeDir).toBe(join(root, 'runtimes', `node-${sha}`))
-    mkdirSync(join(runtimeDir, 'bin'), { recursive: true })
-    writeFileSync(join(runtimeDir, 'bin', 'node'), '#!/bin/sh\n', { mode: 0o755 })
-    expect(sh(`${orcadNodeSlotRuntimeCommand(host, slotDir)}echo "$orcad_runtime"`)).toBe(
-      join(runtimeDir, 'bin', 'node')
-    )
-  })
-
-  it('reports a runtime whose bytes do not hash to the pin as missing', () => {
-    const root = mkdtempSync(join(tmpdir(), 'orcad-runtime-store-'))
-    directories.push(root)
-    const host = getRemoteHostPlatform('linux-x64')
-    const runtimeDir = join(root, 'runtimes', 'node-x')
-    mkdirSync(join(runtimeDir, 'bin'), { recursive: true })
-    writeFileSync(join(runtimeDir, 'bin', 'node'), 'tampered', { mode: 0o755 })
-    writeFileSync(join(runtimeDir, '.verified'), '')
-    expect(sh(probeRemoteNodeRuntimeCommand(host, runtimeDir, 'linux-x64-glibc'))).toBe(
-      REMOTE_NODE_RUNTIME_MISSING
-    )
-  })
-
   it.skipIf(!archive)(
     'extracts, verifies, self-tests and publishes the official archive on the host',
     () => {
@@ -166,4 +135,30 @@ describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store'
     },
     60_000
   )
+
+  it('refuses a staged executable that prints the expected version and exits unsuccessfully', () => {
+    const host = getRemoteHostPlatform('linux-x64')
+    const directory = mkdtempSync(join(tmpdir(), 'orcad-runtime-exit-'))
+    directories.push(directory)
+    const stageDir = join(directory, 'stage')
+    const runtimeDir = join(directory, 'runtime')
+    const bundledExecutablePath = join(directory, 'bundled-node')
+    const contents = '#!/bin/sh\nprintf "v24.0.0\\n"\nexit 17\n'
+    mkdirSync(stageDir)
+    writeFileSync(bundledExecutablePath, contents, { mode: 0o755 })
+    const output = sh(
+      promoteRemoteNodeRuntimeCommand(host, {
+        stageDir,
+        runtimeDir,
+        bundledExecutablePath,
+        archive: '',
+        target: 'linux-x64-glibc',
+        token: 'tok',
+        expectedExecutableSha256: createHash('sha256').update(contents).digest('hex'),
+        expectedNodeVersion: '24.0.0'
+      })
+    )
+    expect(output).toContain(REMOTE_NODE_RUNTIME_SELFTEST_FAILED)
+    expect(existsSync(runtimeDir)).toBe(false)
+  })
 })

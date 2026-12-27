@@ -58,12 +58,14 @@ export function readNodeDistMirrorDialogTarget(data: Record<string, unknown>): s
 }
 
 // The jump reveals the collapsed proxy fields even when only the environment supplied a mirror.
-function openNodeDistMirrorSettings(): void {
+export function openNodeDistMirrorSettings(): void {
   const { openSettingsPage, openSettingsTarget } = useAppStore.getState()
   openSettingsPage()
   openSettingsTarget({
     pane: 'advanced',
     repoId: null,
+    // The mirror is this computer's, whatever host the Settings picker last showed.
+    hostScope: { kind: 'local' },
     sectionId: NODE_DIST_MIRROR_SETTINGS_TARGET_ID
   })
 }

@@ -1,4 +1,5 @@
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
+import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   listClientHostedBrowserCloseIntents,
@@ -10,15 +11,28 @@ const REPLAY_TIMEOUT_MS = 15_000
 
 /**
  * Codes that mean the runtime has definitively forgotten the page rather than failed to answer.
- * `browser_no_tab` is included because a runtime with no browser session at all cannot be holding
- * this page either; anything else is a "not now" and the intent has to survive for the next try.
+ * `browser_no_tab` is included because server-side `browser.tabClose` checks client-hosted page
+ * registries first; `browser_unavailable` counts only when `reason === 'unconfigured'` (not transient transport).
  */
 const PAGE_UNKNOWN_CODES = ['browser_tab_not_found', 'browser_no_tab', 'selector_not_found']
+
+function browserUnavailableReason(error: unknown): string | null {
+  const detail = error instanceof RuntimeRpcCallError ? error.response.error : error
+  const data = detail && typeof detail === 'object' && 'data' in detail ? detail.data : null
+  const reason = data && typeof data === 'object' && 'reason' in data ? data.reason : null
+  return typeof reason === 'string' ? reason : null
+}
 
 /** True when a failed close means the runtime has definitively forgotten the page — nothing left
  *  to resurrect, so no intent should be recorded or kept. Anything else is a "not now". */
 export function isBrowserPageDefinitivelyGone(error: unknown): boolean {
-  return PAGE_UNKNOWN_CODES.some((code) => hasRuntimeRpcErrorCode(error, code))
+  if (PAGE_UNKNOWN_CODES.some((code) => hasRuntimeRpcErrorCode(error, code))) {
+    return true
+  }
+  return (
+    hasRuntimeRpcErrorCode(error, 'browser_unavailable') &&
+    browserUnavailableReason(error) === 'unconfigured'
+  )
 }
 
 const replayingEnvironmentIds = new Set<string>()
@@ -79,8 +93,4 @@ export async function replayClientHostedBrowserCloseIntents(
   } finally {
     replayingEnvironmentIds.delete(trimmed)
   }
-}
-
-export function resetClientHostedBrowserCloseIntentReplayForTests(): void {
-  replayingEnvironmentIds.clear()
 }

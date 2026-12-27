@@ -11,6 +11,7 @@ import { quotePosixShellUnlessPlain } from '../../../../../../shared/shell/launc
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { Button } from '../../../ui/button'
 import { Checkbox } from '../../../ui/checkbox'
 import {
@@ -224,7 +225,7 @@ function OpenRecoverServerDialog({
             >
               {busy
                 ? t('components.settings.recoverServer.clearing', 'Clearing…')
-                : t('auto.components.settings.recoverServer.confirm', 'Clear lock and restart')}
+                : t('auto.components.settings.recoverServer.confirm', 'Clear lock & restart')}
             </Button>
           ) : null}
         </DialogFooter>
@@ -372,5 +373,5 @@ function LiteralCommand({ command }: { command: string }): React.JSX.Element {
 }
 
 function messageOf(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
+  return readIpcErrorDetail(cause) ?? String(cause)
 }

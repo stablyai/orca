@@ -1,3 +1,4 @@
+import { StringDecoder } from 'node:string_decoder'
 import type { GenerationArgument } from '../../../shared/source-control/ai/generation/generation-argument'
 import { abortSignalReason } from '../../../shared/concurrency/abort-signal-reason'
 import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
@@ -74,14 +75,16 @@ export function runSourceControlPolicyProbe(input: {
     }
   }
   const abort = () => fail(abortSignalReason(input.signal))
+  const stdoutDecoder = new StringDecoder('utf8')
+  const stderrDecoder = new StringDecoder('utf8')
   const observe = (chunk: Buffer, isStdout: boolean) => {
     bytes += chunk.byteLength
     if (bytes > MAX_SOURCE_CONTROL_AGENT_OUTPUT_BYTES) {
       fail(new Error('Text task configuration exceeds its output limit'))
     } else if (isStdout) {
-      output += chunk.toString('utf8')
+      output += stdoutDecoder.write(chunk)
     } else {
-      errors += chunk.toString('utf8')
+      errors += stderrDecoder.write(chunk)
     }
   }
   const stdout = (chunk: Buffer) => observe(chunk, true)
@@ -100,6 +103,8 @@ export function runSourceControlPolicyProbe(input: {
   })
   child.once('close', (code) => {
     terminal = true
+    output += stdoutDecoder.end()
+    errors += stderrDecoder.end()
     if (code === 0) {
       finish()
     } else {

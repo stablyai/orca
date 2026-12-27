@@ -1,9 +1,9 @@
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createEditorCursorLine(
-  set: EditorSet,
-  _get: EditorGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): Pick<EditorSlice, 'editorCursorLine' | 'setEditorCursorLine'> {
   return {
     editorCursorLine: {},

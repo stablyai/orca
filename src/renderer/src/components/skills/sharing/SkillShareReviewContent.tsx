@@ -1,4 +1,3 @@
-import { Check, Clipboard } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Progress } from '@/components/ui/progress'
@@ -11,6 +10,7 @@ import type {
 import { SkillSharePackageSummary } from './SkillSharePackageSummary'
 import { SkillShareReleaseNotesField } from './SkillShareReleaseNotesField'
 import { shortDigest } from './skill-package-digest'
+import { ShareLinkCopyRow } from './ShareLinkCopyRow'
 
 /** Keep dialog description presence aligned with the header to satisfy Radix accessibility checks. */
 export function skillShareDialogHasDescription(
@@ -139,22 +139,30 @@ function publishingPhaseLabel(
 
 /** Keep upload progress beside the initiating button, outside the scrolling review. */
 export function SkillSharePublishProgress({
-  progress,
-  progressPercent
+  progress
 }: {
   progress: SkillShareProgress | null
-  progressPercent: number
 }): React.JSX.Element {
   const t = useTranslate()
   const settled = progress?.phase === 'finalizing' || progress?.phase === 'publishing'
-  const value = settled ? 100 : progressPercent
   return (
     <section className="space-y-2" aria-live="polite">
       <div className="flex justify-between text-xs text-muted-foreground">
         <span id="skill-share-progress-label">{publishingPhaseLabel(progress, t)}</span>
-        <span>{`${value}%`}</span>
+        {settled ? <span>100%</span> : null}
       </div>
-      <Progress aria-labelledby="skill-share-progress-label" value={value} />
+      {settled ? (
+        <Progress aria-labelledby="skill-share-progress-label" value={100} />
+      ) : (
+        // Why: no mainSessionFetch transport reports upload progress, so uploading is indeterminate.
+        <div
+          role="progressbar"
+          aria-labelledby="skill-share-progress-label"
+          className="relative h-2 w-full overflow-hidden rounded-full bg-primary/20"
+        >
+          <div className="h-full w-2/5 animate-[skill-update-slide_1.35s_ease-in-out_infinite] rounded-full bg-primary motion-reduce:w-full motion-reduce:animate-none motion-reduce:opacity-40" />
+        </div>
+      )}
     </section>
   )
 }
@@ -162,27 +170,16 @@ export function SkillSharePublishProgress({
 export function SkillSharePublishedLink({
   shareUrl,
   packageDigest,
-  onCopy,
   onManageLinks
 }: {
   shareUrl: string
   packageDigest: string
-  onCopy: () => void
   onManageLinks: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-3 rounded-md border border-border p-3">
-        <div className="flex size-8 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
-          <Check className="size-4" />
-        </div>
-        <p className="min-w-0 flex-1 truncate font-mono text-xs">{shareUrl}</p>
-        <Button type="button" variant="outline" size="sm" onClick={onCopy}>
-          <Clipboard className="size-4" />
-          {t('auto.components.skills.SkillShareReviewContent.6d6233a3a4', 'Copy link')}
-        </Button>
-      </div>
+      <ShareLinkCopyRow url={shareUrl} />
       <p className="font-mono text-[11px] text-muted-foreground" title={packageDigest}>
         {t('auto.components.skills.SkillShareReviewContent.b3b1d4b911', 'SHA-256')}{' '}
         {shortDigest(packageDigest)}
@@ -193,7 +190,7 @@ export function SkillSharePublishedLink({
         className="h-auto p-0 text-xs font-normal text-muted-foreground"
         onClick={onManageLinks}
       >
-        {t('auto.components.skills.share.manageLinks', 'Manage or revoke this link in Settings')}
+        {t('auto.components.skills.share.manageLinks', 'Manage link')}
       </Button>
     </div>
   )

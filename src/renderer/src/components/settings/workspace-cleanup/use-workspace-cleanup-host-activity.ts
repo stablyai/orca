@@ -6,7 +6,7 @@ import {
   runtimeTargetEnvironmentId,
   runtimeTargetForOwnerEnvironment
 } from '@/runtime/rpc/targets/runtime-client-target'
-import { onWorkspaceCleanupRunFinished } from '@/components/workspace-cleanup/events/workspace-cleanup-run-finished-window-event'
+import { onWorkspaceCleanupRunFinished } from '@/runtime/workspace-cleanup/workspace-cleanup-run-finished-window-event'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { errorMessage } from '../../../../../shared/errors/error-message'
@@ -14,6 +14,7 @@ import {
   hasEnabledWorkspaceCleanupRule,
   type WorkspaceCleanupRules
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { serializeWorkspaceCleanupRulesForHost } from './use-workspace-cleanup-host-rules'
 import type {
   WorkspaceCleanupPreview,
   WorkspaceCleanupReport
@@ -22,6 +23,24 @@ import type {
 // The host reads Git state for every workspace before it answers; matches the CLI's wait.
 const EVALUATE_TIMEOUT_MS = 10 * 60 * 1000
 const REPORT_TIMEOUT_MS = 30_000
+
+export function useWorkspaceCleanupRulesPreview(
+  owner: RuntimeClientTarget,
+  supportsBotWorkspaces = true
+): (rules: WorkspaceCleanupRules) => Promise<WorkspaceCleanupPreview> {
+  return useCallback(
+    (rules: WorkspaceCleanupRules) =>
+      callRuntimeRpc(
+        owner,
+        'workspaceCleanup.preview',
+        {
+          rules: serializeWorkspaceCleanupRulesForHost(rules, supportsBotWorkspaces)
+        },
+        { timeoutMs: EVALUATE_TIMEOUT_MS }
+      ),
+    [owner, supportsBotWorkspaces]
+  )
+}
 
 export type WorkspaceCleanupHostReport =
   | { state: 'loading' }
@@ -33,7 +52,8 @@ export type WorkspaceCleanupHostReport =
 /** What the selected host's runner did and would do now; refreshed when it finishes a run. */
 export function useWorkspaceCleanupHostActivity(
   owner: RuntimeClientTarget,
-  rules: WorkspaceCleanupRules | null
+  rules: WorkspaceCleanupRules | null,
+  supportsBotWorkspaces = true
 ): {
   hostReport: WorkspaceCleanupHostReport
   /** What the host's current rules match now; null until read or while no rule is on. */
@@ -43,8 +63,6 @@ export function useWorkspaceCleanupHostActivity(
   previewRules: (rules: WorkspaceCleanupRules) => Promise<WorkspaceCleanupPreview>
   /** Makes a preview of rules that were just saved the page's matches, instead of scanning them again. */
   adoptPreview: (rules: WorkspaceCleanupRules, preview: WorkspaceCleanupPreview) => void
-  /** Reads the report again after a setting outside the rules changed the next run. */
-  refreshReport: () => void
 } {
   const t = useTranslate()
   const environmentId = runtimeTargetEnvironmentId(owner)
@@ -64,7 +82,6 @@ export function useWorkspaceCleanupHostActivity(
   } | null>(null)
   const [cleaningUp, setCleaningUp] = useState(false)
   const [revision, setRevision] = useState(0)
-  const [reportRevision, setReportRevision] = useState(0)
 
   useEffect(
     () =>
@@ -83,7 +100,7 @@ export function useWorkspaceCleanupHostActivity(
     }
     let current = true
     const target = runtimeTargetForOwnerEnvironment(environmentId)
-    void callRuntimeRpc<WorkspaceCleanupReport>(target, 'workspaceCleanup.report', undefined, {
+    void callRuntimeRpc(target, 'workspaceCleanup.report', undefined, {
       timeoutMs: REPORT_TIMEOUT_MS
     }).then(
       (report) => {
@@ -106,7 +123,7 @@ export function useWorkspaceCleanupHostActivity(
       current = false
     }
     // A rule change reschedules the next run, so the report is read again with the rules.
-  }, [environmentId, ownerKey, rulesKey, revision, reportRevision])
+  }, [environmentId, ownerKey, rulesKey, revision])
 
   const previewIsCurrent =
     previewState?.ownerKey === ownerKey &&
@@ -119,7 +136,7 @@ export function useWorkspaceCleanupHostActivity(
     }
     let current = true
     const target = runtimeTargetForOwnerEnvironment(environmentId)
-    void callRuntimeRpc<WorkspaceCleanupPreview>(
+    void callRuntimeRpc(
       target,
       'workspaceCleanup.preview',
       {},
@@ -159,16 +176,7 @@ export function useWorkspaceCleanupHostActivity(
     setCleaningUp(false)
   }, [owner, t])
 
-  const previewRules = useCallback(
-    (nextRules: WorkspaceCleanupRules): Promise<WorkspaceCleanupPreview> =>
-      callRuntimeRpc<WorkspaceCleanupPreview>(
-        owner,
-        'workspaceCleanup.preview',
-        { rules: nextRules },
-        { timeoutMs: EVALUATE_TIMEOUT_MS }
-      ),
-    [owner]
-  )
+  const previewRules = useWorkspaceCleanupRulesPreview(owner, supportsBotWorkspaces)
 
   return {
     hostReport: reportState?.ownerKey === ownerKey ? reportState.hostReport : { state: 'loading' },
@@ -180,7 +188,6 @@ export function useWorkspaceCleanupHostActivity(
     cleanUpNow,
     previewRules,
     adoptPreview: (savedRules, preview) =>
-      setPreviewState({ ownerKey, rulesKey: JSON.stringify(savedRules), revision, preview }),
-    refreshReport: () => setReportRevision((value) => value + 1)
+      setPreviewState({ ownerKey, rulesKey: JSON.stringify(savedRules), revision, preview })
   }
 }

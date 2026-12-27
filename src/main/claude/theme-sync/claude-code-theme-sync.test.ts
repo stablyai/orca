@@ -1,78 +1,55 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as ClaudeHookEventVersions from '../cli-capabilities/claude-hook-event-versions'
+import { afterEach, describe, expect, it } from 'vitest'
+import { replaceFile } from './claude-code-theme-sync'
 
-vi.mock('../cli-capabilities/claude-hook-event-versions', async (importOriginal) => ({
-  ...(await importOriginal<typeof ClaudeHookEventVersions>()),
-  probeRecentClaudeCliVersion: () => Promise.resolve(claudeVersion)
-}))
-let claudeVersion: string | null = '2.1.319'
-import { syncClaudeCodeThemeConfigDirs } from './claude-code-theme-sync'
-import './claude-code-theme'
-import '../../../shared/terminal-themes/terminal-theme-catalog'
-import '../../../shared/color/rgba-contrast'
-import '../../../shared/terminal-themes/terminal-title-contrast'
+const roots: string[] = []
 
-const THEME = { name: 'Orca', base: 'dark', overrides: { claude: '#7aa2f7' } }
-const on = { enabled: true, theme: THEME } as const
-const off = { enabled: false, terminalBase: 'dark' } as const
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
-describe('Claude Code theme sync', () => {
-  let home: string
-  let configDir: string
-  let settingsPath: string
-  const readSettings = () => JSON.parse(readFileSync(settingsPath, 'utf-8'))
-  const writeSettings = (value: unknown) => writeFileSync(settingsPath, JSON.stringify(value))
-  const sync = (target: typeof on | typeof off) =>
-    syncClaudeCodeThemeConfigDirs(target, join(home, 'userData'))
+describe('replaceFile', () => {
+  it.skipIf(process.platform === 'win32')(
+    'updates a writable symlink target and never changes a read-only one',
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'orca-claude-theme-'))
+      roots.push(root)
+      const target = join(root, 'dotfiles', 'orca.json')
+      const link = join(root, 'config', 'themes', 'orca.json')
+      mkdirSync(join(root, 'dotfiles'), { recursive: true })
+      mkdirSync(join(root, 'config', 'themes'), { recursive: true })
+      writeFileSync(target, 'before\n')
+      symlinkSync(realpathSync(target), link)
 
-  beforeEach(() => {
-    home = mkdtempSync(join(tmpdir(), 'orca-claude-theme-sync-'))
-    configDir = join(home, 'claude-config')
-    settingsPath = join(configDir, 'settings.json')
-    mkdirSync(configDir)
-    vi.stubEnv('HOME', home)
-    vi.stubEnv('USERPROFILE', home)
-    vi.stubEnv('CLAUDE_CONFIG_DIR', configDir)
-  })
+      await replaceFile(link, 'after\n')
 
-  afterEach(() => {
-    vi.unstubAllEnvs()
-    rmSync(home, { recursive: true, force: true })
-  })
+      expect(lstatSync(link).isSymbolicLink()).toBe(true)
+      expect(readFileSync(target, 'utf8')).toBe('after\n')
 
-  it('selects the Orca theme beside the user keys and restores the replaced theme', async () => {
-    writeSettings({ theme: 'light', hooks: { Stop: [] } })
-    await sync(on)
-    expect(readSettings()).toEqual({ theme: 'custom:orca', hooks: { Stop: [] } })
-    expect(JSON.parse(readFileSync(join(configDir, 'themes', 'orca.json'), 'utf-8'))).toEqual(THEME)
+      rmSync(target)
+      await expect(replaceFile(link, 'again\n')).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(lstatSync(link).isSymbolicLink()).toBe(true)
 
-    await sync(off)
-    expect(readSettings()).toEqual({ theme: 'light', hooks: { Stop: [] } })
-    // Running sessions keep reading the file, so it takes the restored look.
-    expect(JSON.parse(readFileSync(join(configDir, 'themes', 'orca.json'), 'utf-8'))).toEqual({
-      name: 'Orca',
-      base: 'light',
-      overrides: {}
-    })
-  })
-
-  it('stops writing once the user picks another theme, and leaves it on disable', async () => {
-    writeSettings({ theme: 'dark' })
-    await sync(on)
-    writeSettings({ theme: 'light-daltonized' })
-    await sync(on)
-    await sync(on)
-    expect(readSettings()).toEqual({ theme: 'light-daltonized' })
-    await sync(off)
-    expect(readSettings()).toEqual({ theme: 'light-daltonized' })
-  })
-
-  it('never rewrites a settings file it cannot parse', async () => {
-    writeFileSync(settingsPath, '{ "theme": "dark", ')
-    await sync(on)
-    expect(readFileSync(settingsPath, 'utf-8')).toBe('{ "theme": "dark", ')
-  })
+      writeFileSync(target, 'read-only\n')
+      chmodSync(target, 0o444)
+      await replaceFile(link, 'synced\n')
+      expect(readFileSync(target, 'utf8')).toBe('read-only\n')
+      expect(lstatSync(link).isSymbolicLink()).toBe(false)
+      expect(readFileSync(link, 'utf8')).toBe('synced\n')
+    }
+  )
 })

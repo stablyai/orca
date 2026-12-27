@@ -8,7 +8,11 @@ import {
   reviewGitBulkUnstage
 } from './mobile-diff-review-git-operations'
 import { getUnstageablePaths } from '../../changes/mobile-git-status'
-import { triggerError, triggerSuccess } from '../../../platform/haptics/haptics'
+import {
+  triggerError,
+  triggerSelection,
+  triggerMediumImpact
+} from '../../../platform/haptics/haptics'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 import type { GitMutationMethod } from '../diff-state/mobile-diff-review-screen-model'
 
@@ -28,13 +32,18 @@ export function useMobileDiffReviewGitActions(input: GitActionsInput) {
     // Resolves whether the mutation landed, so callers can move on only after it did.
     async (method: GitMutationMethod, item: MobileDiffReviewQueueItem): Promise<boolean> => {
       if (!client || connState !== 'connected') {
-        setActionError(
-          translate('session.useDiffReviewGitActions.waitingForDesktop', 'Waiting for desktop...')
-        )
+        triggerError()
+        setActionError(translate('common.waitingForHost', 'Waiting for host…'))
         return false
       }
       setBusyAction(`${method}:${item.filePath}`)
       setActionError(null)
+      // Discard follows a destructive confirm, which is the medium kind; stage and unstage tick.
+      if (method === 'git.discard') {
+        triggerMediumImpact()
+      } else {
+        triggerSelection()
+      }
       try {
         const failureMessage = translate(
           'session.useDiffReviewGitActions.actionFailed',
@@ -63,7 +72,6 @@ export function useMobileDiffReviewGitActions(input: GitActionsInput) {
           })
           interpretOrThrowRefusalMessage(() => mutation.interpret(response), failureMessage)
         }
-        triggerSuccess()
         await loadReviewData()
         return true
       } catch (err) {

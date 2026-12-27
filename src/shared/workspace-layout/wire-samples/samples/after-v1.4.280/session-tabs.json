@@ -1,0 +1,198 @@
+[
+  {
+    "worktree": "repo-1::/Users/dev/orca",
+    "activeGroupId": "id-1",
+    "activeTabId": "tab-api::00000000-0000-4000-8000-0000000000a1",
+    "activeTabType": "terminal",
+    "tabGroups": [
+      {
+        "id": "id-1",
+        "activeTabId": "tab-api",
+        "tabOrder": ["tab-api", "tab-agent", "tab-readme", "tab-package"],
+        "recentTabIds": []
+      },
+      {
+        "id": "id-5",
+        "activeTabId": "agent-session:session-1",
+        "tabOrder": ["tab-browser", "agent-session:session-1", "tab-docs"],
+        "recentTabIds": []
+      }
+    ],
+    "tabGroupLayout": {
+      "type": "split",
+      "direction": "horizontal",
+      "first": {
+        "type": "leaf",
+        "groupId": "id-1"
+      },
+      "second": {
+        "type": "leaf",
+        "groupId": "id-5"
+      },
+      "ratio": 0.5
+    },
+    "tabs": [
+      {
+        "type": "terminal",
+        "id": "tab-api::00000000-0000-4000-8000-0000000000a1",
+        "title": "logs",
+        "customTitle": "api server",
+        "parentTabId": "tab-api",
+        "leafId": "00000000-0000-4000-8000-0000000000a1",
+        "ptyId": "pty-1",
+        "parentLayout": {
+          "root": {
+            "type": "split",
+            "direction": "vertical",
+            "first": {
+              "type": "leaf",
+              "leafId": "00000000-0000-4000-8000-0000000000a1"
+            },
+            "second": {
+              "type": "leaf",
+              "leafId": "00000000-0000-4000-8000-000000000001"
+            }
+          },
+          "activeLeafId": "00000000-0000-4000-8000-0000000000a1",
+          "expandedLeafId": null,
+          "ptyIdsByLeafId": {
+            "00000000-0000-4000-8000-0000000000a1": "pty-1",
+            "00000000-0000-4000-8000-000000000001": "pty-2"
+          },
+          "titlesByLeafId": {
+            "00000000-0000-4000-8000-0000000000a1": "logs"
+          }
+        },
+        "color": "#ff0000",
+        "isPinned": true,
+        "isActive": true
+      },
+      {
+        "type": "terminal",
+        "id": "tab-api::00000000-0000-4000-8000-000000000001",
+        "title": "Terminal",
+        "customTitle": "api server",
+        "parentTabId": "tab-api",
+        "leafId": "00000000-0000-4000-8000-000000000001",
+        "ptyId": "pty-2",
+        "parentLayout": {
+          "root": {
+            "type": "split",
+            "direction": "vertical",
+            "first": {
+              "type": "leaf",
+              "leafId": "00000000-0000-4000-8000-0000000000a1"
+            },
+            "second": {
+              "type": "leaf",
+              "leafId": "00000000-0000-4000-8000-000000000001"
+            }
+          },
+          "activeLeafId": "00000000-0000-4000-8000-0000000000a1",
+          "expandedLeafId": null,
+          "ptyIdsByLeafId": {
+            "00000000-0000-4000-8000-0000000000a1": "pty-1",
+            "00000000-0000-4000-8000-000000000001": "pty-2"
+          },
+          "titlesByLeafId": {
+            "00000000-0000-4000-8000-0000000000a1": "logs"
+          }
+        },
+        "color": "#ff0000",
+        "isPinned": true,
+        "isActive": false
+      },
+      {
+        "type": "terminal",
+        "id": "tab-agent::00000000-0000-4000-8000-0000000000a2",
+        "title": "Terminal 2",
+        "customTitle": null,
+        "parentTabId": "tab-agent",
+        "leafId": "00000000-0000-4000-8000-0000000000a2",
+        "ptyId": "pty-3",
+        "launchAgent": "claude",
+        "startupCwd": "/Users/dev/orca",
+        "parentLayout": {
+          "root": {
+            "type": "leaf",
+            "leafId": "00000000-0000-4000-8000-0000000000a2"
+          },
+          "activeLeafId": "00000000-0000-4000-8000-0000000000a2",
+          "expandedLeafId": null,
+          "ptyIdsByLeafId": {
+            "00000000-0000-4000-8000-0000000000a2": "pty-3"
+          }
+        },
+        "isActive": false
+      },
+      {
+        "id": "tab-readme",
+        "filePath": "/Users/dev/orca/README.md",
+        "relativePath": "README.md",
+        "isDirty": false,
+        "color": null,
+        "isPinned": false,
+        "isActive": false,
+        "type": "markdown",
+        "title": "README.md",
+        "language": "markdown",
+        "mode": "edit",
+        "sourceFileId": "/Users/dev/orca/README.md",
+        "sourceFilePath": "/Users/dev/orca/README.md",
+        "sourceRelativePath": "README.md",
+        "documentVersion": "file:/Users/dev/orca/README.md"
+      },
+      {
+        "id": "tab-package",
+        "filePath": "/Users/dev/orca/package.json",
+        "relativePath": "package.json",
+        "isDirty": false,
+        "color": null,
+        "isPinned": false,
+        "isActive": false,
+        "type": "file",
+        "title": "package.json",
+        "language": "json",
+        "mode": "edit"
+      },
+      {
+        "type": "browser",
+        "id": "tab-browser",
+        "title": "Example",
+        "browserWorkspaceId": "browser-1",
+        "browserPageId": "page-1",
+        "url": "https://example.com",
+        "loading": false,
+        "canGoBack": false,
+        "canGoForward": false,
+        "loadError": null,
+        "color": null,
+        "isPinned": false,
+        "isActive": false
+      },
+      {
+        "type": "agent-session",
+        "id": "agent-session:session-1",
+        "title": "Codex Chat",
+        "sessionId": "session-1",
+        "agent": "codex",
+        "isActive": false
+      },
+      {
+        "type": "browser",
+        "id": "tab-docs",
+        "title": "Docs",
+        "browserWorkspaceId": "browser-2",
+        "browserPageId": "page-2",
+        "url": "https://docs.example.com",
+        "loading": false,
+        "canGoBack": false,
+        "canGoForward": false,
+        "loadError": null,
+        "color": null,
+        "isPinned": false,
+        "isActive": false
+      }
+    ]
+  }
+]
