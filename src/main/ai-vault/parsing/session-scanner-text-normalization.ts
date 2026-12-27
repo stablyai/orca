@@ -4,6 +4,7 @@ import { withoutNativeChatVisualDirectiveLines } from '../../../shared/native-ch
 import { readAgentSessionContinuationSourceTitle } from '../../../shared/agent-session/conversation-context/agent-session-continuation-source-title'
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 import { isWhitespaceCode } from '../../../shared/text/whitespace-code'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 const SESSION_TITLE_TEXT_LIMIT = 96
 const SESSION_PREVIEW_TEXT_LIMIT = 220
@@ -22,6 +23,15 @@ const HIDDEN_TEXT_BLOCKS = [
   { name: 'current_datetime', closeTag: '</current_datetime>' }
 ] as const
 
+// The Claude Code editor extension sends each as its own text block, ahead of the typed prompt.
+const EDITOR_CONTEXT_BLOCKS = [
+  { opening: '<ide_opened_file>The user opened ', closeTag: '</ide_opened_file>' },
+  { opening: '<ide_selection>The user selected ', closeTag: '</ide_selection>' },
+  { opening: '<terminal name="', closeTag: '</terminal>' },
+  { opening: '<browser tabGroupId="', closeTag: '</browser>' },
+  { opening: '<browser_instruction>', closeTag: '</browser_instruction>' }
+] as const
+
 type TextBuilder = {
   readonly limit: number
   text: string
@@ -30,7 +40,7 @@ type TextBuilder = {
 }
 
 export function extractMessageText(value: unknown): string | null {
-  const message = objectRecord(value)
+  const message = asPlainRecord(value)
   return message ? extractContentText(message.content) : null
 }
 
@@ -77,7 +87,7 @@ function normalizeContentText(
   const builder = createTextBuilder(limit)
   for (const item of value) {
     const text = contentItemText(item)
-    if (text === null) {
+    if (text === null || isEditorContextBlock(text)) {
       continue
     }
     appendInterPartSpace(builder)
@@ -111,13 +121,20 @@ function contentItemText(item: unknown): string | null {
     return item
   }
 
-  const record = objectRecord(item)
+  const record = asPlainRecord(item)
   // Tool output rides in user turns but is not the user's words, so it never titles a session.
   if (!record || isClaudeToolResultContent(record)) {
     return null
   }
 
   return nonBlankString(record.text) ?? nonBlankString(record.content)
+}
+
+// Whole blocks only, so a prompt that quotes one of these tags keeps its words.
+export function isEditorContextBlock(text: string): boolean {
+  return EDITOR_CONTEXT_BLOCKS.some(
+    ({ opening, closeTag }) => text.startsWith(opening) && text.trimEnd().endsWith(closeTag)
+  )
 }
 
 function nonBlankString(value: unknown): string | null {
@@ -294,12 +311,6 @@ export function isHiddenContextOpening(value: string, fromIndex: number): boolea
 
 function truncateWithEllipsis(value: string, limit: number): string {
   return `${sliceAtCodeUnitLimit(value, Math.max(0, limit - ELLIPSIS.length))}${ELLIPSIS}`
-}
-
-function objectRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
 }
 
 function startsWithIgnoreCase(value: string, search: string, fromIndex: number): boolean {

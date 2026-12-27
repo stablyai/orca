@@ -23,8 +23,6 @@ import {
   type WindowViewReport
 } from './window-workspace-view-delta'
 
-export type { WindowViewReport } from './window-workspace-view-delta'
-
 /** The store fields a selection view reads. */
 export type SelectionState = {
   activeGroupIdByWorktree: Readonly<Record<string, string>>

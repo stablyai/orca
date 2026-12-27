@@ -1,4 +1,4 @@
-import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
+import type { DaemonReplaceReason } from '#shared/telemetry/daemon-lifecycle-telemetry'
 import {
   sameEndpointIdentity,
   type DaemonPidOwner

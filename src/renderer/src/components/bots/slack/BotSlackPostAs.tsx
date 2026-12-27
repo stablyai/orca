@@ -23,7 +23,7 @@ import type {
 } from '../../../../../shared/connector-bot-slack-contract'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { SlackPersonPlaceholder } from './SlackPersonPlaceholder'
 

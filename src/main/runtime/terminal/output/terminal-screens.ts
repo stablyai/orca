@@ -96,29 +96,38 @@ export class TerminalScreens {
   }
 
   private async loadVisible(ptyId: string): Promise<RuntimeVisibleTerminalState | null> {
-    if (!this.host.prefersProvider(ptyId)) {
-      return this.readModelVisible(ptyId)
+    const generation = this.host.getLifecycleGeneration(ptyId)
+    const state = this.host.getModel(ptyId)
+    const provider = this.host.prefersProvider(ptyId)
+    if (provider) {
+      const cached = this.currentProviderFrame(ptyId)
+      if (cached) {
+        return cached
+      }
+      const trackedMode = this.host.getTrackedMode(ptyId)
+      if (!trackedMode || trackedMode.isAlternateScreen || state?.emulator.hasWriteGap) {
+        return this.captureProviderFrame(ptyId)
+      }
     }
 
-    const generation = this.host.getLifecycleGeneration(ptyId)
     const outputSequence = this.host.getOutputSequence(ptyId)
-    const cached = this.currentProviderFrame(ptyId)
-    if (cached) {
-      return cached
+    const headlessState = await this.readModelVisible(ptyId)
+    if (
+      this.host.getLifecycleGeneration(ptyId) !== generation ||
+      this.host.getModel(ptyId) !== state
+    ) {
+      return null
     }
-    const trackedMode = this.host.getTrackedMode(ptyId)
-    if (trackedMode && !trackedMode.isAlternateScreen) {
-      const headlessState = await this.readModelVisible(ptyId)
+    // A queued write may have failed while the reader was waiting for it.
+    if (state?.emulator.hasWriteGap) {
+      return this.captureProviderFrame(ptyId)
+    }
+    if (!provider) {
       return headlessState
-        ? { ...headlessState, isAlternateScreen: false }
-        : {
-            lines: [],
-            isAlternateScreen: false,
-            sequence: outputSequence,
-            generation
-          }
     }
-    return this.captureProviderFrame(ptyId)
+    return headlessState
+      ? { ...headlessState, isAlternateScreen: false }
+      : { lines: [], isAlternateScreen: false, sequence: outputSequence, generation }
   }
 
   /** The provider's last frame while no later output or mode switch has outdated it. */
@@ -147,14 +156,7 @@ export class TerminalScreens {
     if (late && this.host.isCurrentGeneration(ptyId, generation)) {
       // Why: later reads must not re-await a slow capture; its frame lands in the cache instead.
       this.providerRetryAt.set(ptyId, Number.POSITIVE_INFINITY)
-      void late
-        .then((landed) => {
-          if (!this.host.isCurrentGeneration(ptyId, generation)) {
-            return
-          }
-          return this.adoptProviderFrame(ptyId, generation, landed)
-        })
-        .catch(() => {})
+      void late.then((landed) => this.adoptProviderFrame(ptyId, generation, landed)).catch(() => {})
       return null
     }
     return this.adoptProviderFrame(ptyId, generation, snapshot)
@@ -165,7 +167,10 @@ export class TerminalScreens {
     generation: number,
     snapshot: PtyProviderBufferSnapshot | null
   ): Promise<RuntimeVisibleTerminalState | null> {
-    if (!snapshot || this.host.getLifecycleGeneration(ptyId) !== generation) {
+    if (!this.host.isCurrentGeneration(ptyId, generation)) {
+      return null
+    }
+    if (!snapshot) {
       this.providerRetryAt.set(ptyId, Date.now() + VISIBLE_TERMINAL_SNAPSHOT_RETRY_MS)
       return null
     }
@@ -181,7 +186,7 @@ export class TerminalScreens {
     const projection = snapshot.visibleProjection ?? (await projectAnsiSnapshot(snapshot))
     if (
       !projection ||
-      this.host.getLifecycleGeneration(ptyId) !== generation ||
+      !this.host.isCurrentGeneration(ptyId, generation) ||
       this.host.getOutputSequence(ptyId) > snapshot.seq
     ) {
       return null
@@ -198,12 +203,13 @@ export class TerminalScreens {
 
   async readModelVisible(ptyId: string): Promise<RuntimeVisibleTerminalState | null> {
     const state = this.host.getModel(ptyId)
-    if (!state) {
+    if (!state || state.emulator.hasWriteGap) {
       return null
     }
     const generation = this.host.getLifecycleGeneration(ptyId)
     await state.writeChain
     if (
+      state.emulator.hasWriteGap ||
       this.host.getModel(ptyId) !== state ||
       this.host.getLifecycleGeneration(ptyId) !== generation
     ) {
@@ -289,6 +295,17 @@ export class TerminalScreens {
       return null
     }
     return state
+  }
+
+  /** The whole model once every PTY chunk is applied and no repaint is under way; null otherwise. */
+  caughtUpModel(ptyId: string): RuntimeHeadlessTerminal | null {
+    const state = this.wholeModel(ptyId)
+    return state &&
+      state.unrepaintedReflowGrid === undefined &&
+      state.outputSequence >= this.host.getOutputSequence(ptyId) &&
+      !state.emulator.isSynchronizedOutput
+      ? state
+      : null
   }
 
   /** For a PTY whose screen restarts or ends. */

@@ -4,7 +4,7 @@ import { getRepoSlug, getRepoUpstream } from '../../../github/client/fetch/repo-
 import { getStoredRepoExecutionHostId } from '../../../workspaces/execution-host/repo-execution-host'
 import { hostedReviewSshConnectionId } from '../../../source-control/hosted-review-execution-host'
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
-import { readGitHubRepoPathUnlessWslStopped } from '../../../ipc/source-control/github-repo-routing'
+import { readGitHubRepoPathUnlessWslStopped } from '../../../github/repositories/github-repo-routing'
 
 export type RepoIdentityReadOptions = { wakeWslDistro?: boolean }
 

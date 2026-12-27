@@ -51,7 +51,7 @@ type WorkspaceCleanupRuleRowCardProps = {
   pinKeep?: WorkspaceCleanupWellPinKeep
 }
 
-/** Single cleanup rule row with pure switch column and Option A inline disclosure well. */
+/** Single cleanup rule row with pure switch column and inline disclosure well. */
 export function WorkspaceCleanupRuleRowCard({
   label,
   ruleTitle,

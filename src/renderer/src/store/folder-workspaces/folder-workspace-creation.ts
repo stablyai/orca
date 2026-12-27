@@ -1,4 +1,5 @@
 import { THREAD_HOME_REQUEST } from '../../../../shared/folder-workspaces/thread-home'
+import { translate } from '@/i18n/i18n'
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { AppStoreGet, AppStoreSet } from '../types'
 import type { RepoSlice } from '../repos/repo-state'
@@ -9,7 +10,7 @@ import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
 import { formatFolderWorkspaceCreateError } from '../../lib/workspace/paths/folder-workspace-path-status'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
-import { holdCreatedSidebarWorkspace } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
+import { holdCreatedSidebarWorkspace } from '@/store/workspaces/sidebar-feed/sidebar-pending-layer'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
 import { mergeCreatedFolderWorkspace } from './folder-workspace-catalog'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
@@ -19,10 +20,10 @@ export function createFolderWorkspaceCreateAction(
   get: AppStoreGet
 ): RepoSlice['createFolderWorkspace'] {
   return async (args, options) => {
+    const threadHome = args.projectGroupId === THREAD_HOME_REQUEST
     try {
       // Why: a new folder has no row yet, so creation goes to the host the caller picked.
       const target = runtimeTargetForOwnerEnvironment(options.runtimeEnvironmentId)
-      const threadHome = args.projectGroupId === THREAD_HOME_REQUEST
       const profile = get().activeOrcaProfileId
       const registration = () =>
         target.kind === 'environment'
@@ -79,6 +80,15 @@ export function createFolderWorkspaceCreateAction(
     } catch (err) {
       console.error('Failed to create folder workspace:', err)
       const { title, description } = formatFolderWorkspaceCreateError(err)
+      // Hosts older than Home support look the request up as an ordinary project group.
+      if (threadHome && description === 'folder_workspace_project_group_not_found') {
+        throw new Error(
+          translate(
+            'threads.host',
+            'Home is unavailable on this host. Start in an open workspace instead.'
+          )
+        )
+      }
       throw new Error(`${title}. ${description}`)
     }
   }

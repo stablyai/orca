@@ -16,6 +16,7 @@ import {
   configurePushAutoSetupRemote,
   persistWorktreeCreationBase,
   resolveWorktreeAddBaseContext,
+  trackReusedBranchRemoteBase,
   trackSameNameRemoteBase,
   type WorktreeAddBaseContext
 } from './worktree-add-base-config'
@@ -29,8 +30,7 @@ export {
   configurePushAutoSetupRemote,
   persistWorktreeCreationBase,
   resolveWorktreeAddBaseContext,
-  trackSameNameRemoteBase,
-  type WorktreeAddBaseContext
+  trackSameNameRemoteBase
 } from './worktree-add-base-config'
 
 type AddWorktreeOutcome = { result: AddWorktreeResult; updateCheckedOutLocalBase?: () => void }
@@ -152,6 +152,10 @@ async function performAddWorktree(
   }
 
   if (options.checkoutExistingBranch) {
+    // With checkout work left, a failure must not leave the user's branch with a new upstream.
+    if (!noCheckout) {
+      await trackReusedBranchRemoteBase(worktreePath, branch, options)
+    }
     return { result: {} }
   }
 

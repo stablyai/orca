@@ -48,6 +48,7 @@ function isSessionTabsFrame(value: unknown): value is SessionTabsFrame {
 function displayed({
   navigationIntent: _command,
   retiredTerminalSurfaces: _proofs,
+  closedTerminalSurfaces: _closed,
   ...workspace
 }: RuntimeMobileSessionTabsResult): RemoteLayoutSnapshotWorkspace {
   return workspace

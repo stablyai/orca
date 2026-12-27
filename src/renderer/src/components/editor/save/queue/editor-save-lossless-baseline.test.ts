@@ -3,8 +3,8 @@ import { toast } from 'sonner'
 import { createEditorStore } from '../../autosave/editor-autosave-controller-test-fixture'
 import { createEditorSaveQueue } from './editor-save-queue'
 import { GUARDED_PATH, openGuardedFile, stubGuardedDisk } from './editor-save-guarded-disk-fixture'
-import { isAutosaveSuspendedForFile } from '../../autosave/editor-autosave'
-import { __clearNonUtf8AutosavePausesForTests } from '../../autosave/editor-non-utf8-autosave-pause'
+import { isAutosaveSuspendedForFile } from '@/lib/editor/autosave/editor-autosave'
+import { __clearNonUtf8AutosavePausesForTests } from '@/lib/editor/autosave/editor-non-utf8-autosave-pause'
 
 vi.mock('sonner', () => ({ toast: { warning: vi.fn() } }))
 

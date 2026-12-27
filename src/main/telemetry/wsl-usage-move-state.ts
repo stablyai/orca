@@ -2,6 +2,7 @@
 // states only, from in-memory rows and orchestrator records, the cached journal scan, saved host
 // catalogs, and one capped record read. No registry read, no host call, no distro wake.
 import type { Store } from '../persistence/loading-store/store'
+import type { StorePartsPick } from '../persistence/loading-store/store-parts'
 import { getPersistedWorktreeOwnerId } from '../persistence/restoring-sessions/session-worktree-ownership'
 import { isLocalWslMoveRow } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { scanWslMoveCutovers } from '../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
@@ -59,7 +60,8 @@ const REPORTED: ReadonlySet<WslMovedRowPurgeVerdict> = new Set<Reason>([
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
 
 export async function gatherWslUsageMoveState(
-  store: Pick<Store, 'getRepos' | 'getFolderWorkspaces' | 'getHostRepoCatalogSnapshots'>,
+  store: Pick<Store, 'getRepos' | 'getFolderWorkspaces'> &
+    StorePartsPick<{ hostRepoCatalogSnapshots: 'getHostRepoCatalogSnapshots' }>,
   userDataPath: string,
   /** The running orchestrator's records; [] before it loaded them, so no distro reads unsettled. */
   orchestratorRecords: readonly WslMoveOrchestratorRecord[],

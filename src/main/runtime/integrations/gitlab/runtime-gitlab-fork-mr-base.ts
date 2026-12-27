@@ -1,5 +1,6 @@
 import { localCompareBase } from '../../../git/remotes/compare-base-ref-fetch'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { gitFetchFailureReason } from '#shared/git/remotes/git-remote-error'
 import {
   gitlabMergeRequestHeadLocalRef,
   reviewHeadRemoteRefComponent
@@ -71,7 +72,7 @@ export async function resolveRuntimeGitLabForkMrBase(args: {
       if (localSha) {
         console.warn(
           '[runtime:resolveManagedMrBase] MR head fetch failed; using durable local ref',
-          { remote: args.remote, mrIid: args.mrIid, error: message.split('\n')[0] }
+          { remote: args.remote, mrIid: args.mrIid, error: gitFetchFailureReason(message) }
         )
         const compareBaseRef = await localCompareBase(args.gitExec, args.remote, args.targetBranch)
         return {
@@ -80,6 +81,9 @@ export async function resolveRuntimeGitLabForkMrBase(args: {
         }
       }
     }
-    return reviewStartPointFailure('fetchFailed', { ref: mrRef, detail: message.split('\n')[0] })
+    return reviewStartPointFailure('fetchFailed', {
+      ref: mrRef,
+      detail: gitFetchFailureReason(message)
+    })
   }
 }

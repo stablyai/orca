@@ -2,7 +2,9 @@
 import { assertWslHostRunAllowed, wslHostRuntimeCallGuard } from './wsl-host-gate'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import { deferUntilWslDistroRunning } from '../discovery/wsl-background-distro-gate'
+import { noteWslHostFailure } from './wsl-host-failure-note'
 import {
+  notConnectedYetFailure,
   rethrowRetryable,
   retryableConnectFailure,
   settlingConnectFailure
@@ -12,7 +14,7 @@ import {
   WslDistroNotRunningError
 } from '../orcad/wsl-orcad-connection-errors'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
-import { wslHostNotConnectedMessage, wslHostSwitchedOffRefusal } from './wsl-host-add-admission'
+import { wslHostSwitchedOffRefusal } from './wsl-host-add-admission'
 import {
   wslHostConnectByHandMessage,
   wslHostStoppedMessage
@@ -73,7 +75,7 @@ export async function ensureWslHostForRuntimeCall(
   // Before the connected-host early return: with the bridge offline, off means no host serves.
   const switchedOff = wslHostSwitchedOffRefusal(deps)
   if (switchedOff) {
-    throw new Error(switchedOff.message)
+    throw noteWslHostFailure(new Error(switchedOff.message), 'switched_off')
   }
   if (isWslHostIdleStopped(environmentId)) {
     return wakeIdleStoppedHost(record, port)
@@ -85,9 +87,12 @@ export async function ensureWslHostForRuntimeCall(
   }
   const readAt = performance.now()
   let reachability = await connector.reachability(record.distro, environmentId)
-  // A user's call: a list cached since a stop cannot see a start from a Windows shell.
+  // A user's call: a list cached since a stop cannot see a start from a Windows shell, and a failed
+  // one says nothing.
   const recheck = deps.recheckStoppedDistros ?? recheckStoppedWslDistros
-  if (reachability === 'stopped' && port.wake && (await recheck(wasRunningReadCached(readAt)))) {
+  const outdated =
+    reachability === 'unavailable' || (reachability === 'stopped' && wasRunningReadCached(readAt))
+  if (port.wake && (await recheck(outdated))) {
     reachability = await connector.reachability(record.distro, environmentId)
   }
   if (reachability === 'available') {
@@ -119,7 +124,7 @@ export async function ensureWslHostForRuntimeCall(
   // Unconfirmed (running list unreadable, or possibly stale right after an exit) or not
   // visible: refuse rather than risk a boot; liveness publishes the verdict.
   if (reachability !== 'unreachable' || nothingOpen) {
-    throw wslHostRuntimeCallGuard(wslHostNotConnectedMessage(record.distro), 'unavailable')
+    throw notConnectedYetFailure(record.distro)
   }
   if (connector.isSettling(record.distro)) {
     throw settlingConnectFailure(record.distro)

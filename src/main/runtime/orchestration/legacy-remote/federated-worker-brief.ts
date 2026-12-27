@@ -41,11 +41,11 @@ export async function deliverFederatedWorkerBrief(args: {
   })
   return await sendGuardedWorkerBrief(
     briefGuard,
-    () => mayWorkerTakeBrief(db.getRemoteDispatchAttachment(params.dispatchId)),
+    () => mayWorkerTakeBrief(db.remoteAttachments.getRemoteDispatchAttachment(params.dispatchId)),
     (write) =>
       sendAgentTurn({
         kind: 'terminal',
-        runtime,
+        input: runtime.parts.input,
         handle: terminalHandle,
         ...write,
         refuseComposerDraft: Boolean(params.terminal),

@@ -4,8 +4,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   usePairedServerAsks,
   usePairedServerCardsForHosts
-} from '@/components/bots/use-paired-server-asks'
-import { usePairedServerHosts } from '@/components/bots/use-paired-server-client-mentions'
+} from '@/components/bots/hosts/use-paired-server-asks'
+import { usePairedServerHosts } from '@/components/bots/hosts/use-paired-server-client-mentions'
 import { NativeChatApprovalCard } from '../prompts/NativeChatApprovalCard'
 import { NativeChatPairedServerAccessCard } from './NativeChatPairedServerAccessCard'
 import {

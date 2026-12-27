@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '../../../../../../shared/rpc-contract/rpc-result-by-method'
 import { translate } from '@/i18n/i18n'
 import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
@@ -30,7 +31,11 @@ async function importOnServer(
   pairingRevision: ReturnType<typeof captureRuntimeEnvironmentRequestRevision>
 ): Promise<BrowserProfileImportFromBrowserResult> {
   try {
-    return await callRuntimeRpc<BrowserProfileImportFromBrowserResult>(
+    return await callRuntimeRpc<
+      RpcResultByMethod[
+        | 'browser.profileImportSitesFromBrowser'
+        | 'browser.profileImportFromBrowser']
+    >(
       { kind: 'environment', environmentId },
       sites ? 'browser.profileImportSitesFromBrowser' : 'browser.profileImportFromBrowser',
       sites ? { ...params, sites: [...sites] } : params,

@@ -34,6 +34,7 @@ import {
   withRelayedDesktopDefaults,
   type RelayedDesktopDefaults
 } from './relayed-phone-frames'
+import { relayRefusalCode } from './relayed-access-refusal'
 
 const RELAY_CONNECT_TIMEOUT_MS = PHONE_RELAY_CONNECT_BUDGET_MS
 
@@ -63,7 +64,7 @@ export class MobileDesktopRelay {
       options.relayedPhoneServers
     )
     this.runtimeHosts = new RuntimeClientHostWatch(options, this.links, this.grants, (link, why) =>
-      this.endLink(link, unavailable(why))
+      this.endLink(link, why)
     )
     this.stopRetirementWatch = options.hosts.onEnvironmentRetired((environmentId) =>
       this.retireEnvironment(environmentId)
@@ -104,7 +105,8 @@ export class MobileDesktopRelay {
     } catch (error) {
       const refusal = relayError(error, 'The server connection was reset.')
       const target = redeem ? environmentId : undefined
-      return phone.reply(failure(request.id, refusal.code, refusal.message, target), request.method)
+      const code = relayRefusalCode(refusal, request.method)
+      return phone.reply(failure(request.id, code, refusal.message, target), request.method)
     }
     if (!this.binaryLanes.claim(link, request)) {
       return
@@ -206,13 +208,14 @@ export class MobileDesktopRelay {
   }
 
   closePhoneConnection(connectionId: string): void {
-    this.binaryLanes.forgetSocket(connectionId)
     this.runtimeHosts.connectionClosed(connectionId)
     for (const link of this.links.values()) {
       if (link.phone.connectionId === connectionId) {
         this.endLink(link, null)
       }
     }
+    // Last: ending a link records its closed channels under this socket again.
+    this.binaryLanes.forgetSocket(connectionId)
   }
 
   retireEnvironment(environmentId: string): void {

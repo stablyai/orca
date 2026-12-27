@@ -156,6 +156,7 @@ function suggestFlags(flag: string, validFlags: string[]): string[] {
 // Flags borrowed from sibling commands can be closer in spelling to unrelated switches.
 const FLAG_ALTERNATIVES = new Map([
   ['repo list --on', 'environment'],
+  ['worktree ps --on', 'environment'],
   ['bot item done --comment', 'note']
 ])
 

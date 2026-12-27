@@ -178,7 +178,7 @@ async function loadDetectedAgents(
   if (cachedMatch && probe.cachedRepos) {
     repos = probe.cachedRepos
   } else {
-    const repoResponse = await newTabRepoListRead.request(client)
+    const repoResponse = await newTabRepoListRead.request(client, { deferInlineIcons: true })
     repos = newTabRepoListRead.interpret(repoResponse)
   }
   const matchingRepos = repos.filter((candidate) => candidate.id === repoId)

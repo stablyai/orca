@@ -10,7 +10,7 @@ import { botToolErrorMessage } from '../tools/bot-tools-client'
 import { COMPOSIO_PAGES } from '../../../../../shared/composio/composio-apps'
 import type { ComposioSetupApp } from '../../../../../shared/composio/composio-setup-card'
 import { openComposioPage, saveComposioKey } from './composio-client'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 
 export function ComposioKeyForm({
   hostId,
