@@ -22,6 +22,7 @@ const RUN_ELSEWHERE = new Set([
 const COMPARE_WITH_BASE = new Set([
   'check-folder-cycle-ratchet.mjs',
   'check-ipc-rpc-twin-ratchet.mjs',
+  'check-older-host-reply-ratchet.mjs',
   'check-relative-shared-import-ratchet.mjs',
   'check-runtime-shortcut-name-ratchet.mjs'
 ])
