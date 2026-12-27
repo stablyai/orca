@@ -309,8 +309,9 @@ async function admitBotRequestMail(
   if (groupScope) {
     const { sessionId } = groupScope.target
     const { sent, receipt } = admit(sessionAddress(sessionId))
-    // Read only now: the hand-off wakes its receiver first, and an unreadable chat keeps the text above.
-    const held = sent ? await failureHeldChat(runtime, sessionId, false) : null
+    // Read only after the receiver is woken, so never for a caller that wakes it later; an unreadable
+    // chat keeps the text above.
+    const held = sent && !args.held ? await failureHeldChat(runtime, sessionId, false) : null
     return held && typeof receipt === 'object'
       ? { ...receipt, next: heldChatSentNext(record, held, questionLinked) }
       : receipt

@@ -1,7 +1,4 @@
-import {
-  givenUpLimitWaitOver,
-  groupWaitOver
-} from './structured-agent-session-usage-limit-published'
+import { groupWaitOver } from './structured-agent-session-usage-limit-published'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
@@ -14,6 +11,9 @@ import {
   readUsageLimitCandidateSessions,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
+import { AUTO_CONTINUE_GRACE_MS } from '#shared/bots/core/bot-usage-limit-stop'
+import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { eligibleAccountSwitchCut } from './structured-agent-session-switch-eligibility'
 import { usageLimitAttributionBindingHolds } from './structured-agent-session-usage-limit-relaunch'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import {
@@ -173,15 +173,29 @@ export function start(
           isUsageLimitChatOpen(store, id) &&
           !usageLimitAsleep(auto, record) &&
           usageLimitAttributionBindingHolds(id, context.deps, binding)
+        const { turnEndedAt, resetsAt = 0 } = cut
+        // No continue comes for a limit that names no reset or ended over a day ago: its mail gets one
+        // try a while after the turn.
         if (
-          record &&
-          givenUpLimitWaitOver(cut, now) &&
-          guardsClear() &&
-          !holds.readsSpent(id, now) &&
-          auto?.earliestSwitchResetAt?.(record, now, cut.turnEndedAt) === undefined &&
-          auto?.automaticSwitchAdapters?.get(record.provider)?.idle() !== false
+          now - resetsAt > NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS &&
+          !holds.schedulable(id, cut, now)
         ) {
-          return true
+          return (
+            record !== null &&
+            turnEndedAt !== undefined &&
+            now > Math.max(turnEndedAt, resetsAt) + AUTO_CONTINUE_GRACE_MS &&
+            guardsClear() &&
+            !holds.readsSpent(id, now) &&
+            (!eligibleAccountSwitchCut(
+              context.deps,
+              id,
+              cut,
+              auto?.isAutomaticAccountSwitchingOn?.() === true,
+              () => false
+            ) ||
+              (auto?.earliestSwitchResetAt?.(record, now, turnEndedAt) === undefined &&
+                auto?.automaticSwitchAdapters?.get(record.provider)?.idle() !== false))
+          )
         }
         if (cut.resetsAt === undefined) {
           return false
@@ -248,7 +262,7 @@ export function start(
         }
       }
       try {
-        const resetsAt = cut.resetsAt ?? 0
+        const resetsAt = cut.resetsAt ?? cut.turnEndedAt ?? 0
         const session = context.sessions.get(id)
         if (!session) {
           if (emptyCuts.has(saved) || !current(true)) {

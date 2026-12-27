@@ -1,4 +1,4 @@
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
@@ -10,6 +10,7 @@ import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-s
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { AutomaticSwitchAdapter } from '../../../../providers/accounts/automatic-switch-adapter'
+import type { UsageLimitSweepDeps } from '../../recovery/structured-agent-session-host-background'
 import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
 import { usageLimitRefusal } from '../../delivery/structured-agent-session-queued-gate'
 import {
@@ -85,8 +86,10 @@ async function manualPickChat({
   reset = NOW + 3_600_000,
   switchingOn = false,
   read = false,
+  continueOn = true,
   endUnknown = false
 }: {
+  continueOn?: boolean
   endUnknown?: boolean
   /** The chat's own account has usage readings from the start. */
   read?: boolean
@@ -130,7 +133,7 @@ async function manualPickChat({
     attach: { accountHome: accountHome() },
     hostDeps: { launchAccountHome: async () => accountHome() },
     usageLimitAutoContinue: {
-      isEnabled: () => true,
+      isEnabled: () => continueOn,
       isAutomaticAccountSwitchingOn: () => autoSwitch,
       isAccountSwitchingEnabled: () => autoSwitch,
       launchAccountId: () => selected,
@@ -580,23 +583,84 @@ it.each([SESSION, 'bot-group-member-scout'])(
   }
 )
 
-it.each(['asleep', 'other account back later', 'switch under way'] as const)(
-  'keeps mail behind a limit that names no reset while: %s',
-  async (wait) => {
-    const chat = await manualPickChat({ reset: null, switchingOn: true })
+const OLD = 25 * 60
+const spentWithNoReset = (at: number): ProviderRateLimits => ({
+  ...reading(100, at),
+  weekly: { usedPercent: 100, windowMinutes: 10_080, resetsAt: null, resetDescription: null }
+})
+
+/** A limit that names no reset, and one that ended over a day ago with the continue switched off. */
+const GIVEN_UP = [
+  { limit: 'no reset', reset: null, continueOn: true, end: 0 },
+  { limit: 'over a day old', reset: NOW + 60 * MINUTE, continueOn: false, end: OLD }
+]
+
+it.each(
+  GIVEN_UP.flatMap((limit) =>
+    [SESSION, 'bot-group-member-scout'].flatMap((sessionId) =>
+      (['asleep', 'spent', 'other account back later', 'switch under way'] as const).map(
+        (wait) => ({ ...limit, sessionId, wait })
+      )
+    )
+  )
+)(
+  'keeps mail behind a limit with $limit while: $wait ($sessionId)',
+  async ({ reset, continueOn, end, sessionId, wait }) => {
+    const chat = await manualPickChat({
+      sessionId,
+      reset,
+      continueOn,
+      switchingOn: true,
+      read: true
+    })
     const mail = await chat.queueAgent('check the build', mailNotice())
     let idle = wait !== 'switch under way'
     chat.waits.asleep = wait === 'asleep'
-    chat.waits.otherBackAt = wait === 'other account back later' ? NOW + 60 * MINUTE : undefined
+    chat.waits.otherBackAt = wait === 'other account back later' ? NOW + 9_999 * MINUTE : undefined
     chat.waits.adapter = switchAdapter({ idle: () => idle })
-    for (const minute of [11, 12, 13]) {
-      await chat.pass(minute * MINUTE, null)
+    for (const minute of [end + 11, end + 12, end + 13]) {
+      const at = NOW + minute * MINUTE
+      await chat.pass(minute * MINUTE, wait === 'spent' ? spentWithNoReset(at) : reading(0, at))
+      expect((await chat.journal()).queuedMessages.releasedMailTurn).toBeUndefined()
       expect(await chat.current.handoff(mail)).toBeUndefined()
     }
     chat.waits.asleep = false
     chat.waits.otherBackAt = undefined
     idle = true
-    await goesOut(chat, mail, 14)
+    await goesOut(chat, mail, end + 14, reading(0, NOW + (end + 14) * MINUTE))
+  }
+)
+
+it('does not wait for another account in a chat that cannot switch', async () => {
+  const chat = await manualPickChat({ reset: null, switchingOn: true })
+  const mail = await chat.queueAgent('check the build', mailNotice())
+  chat.waits.otherBackAt = NOW + 9_999 * MINUTE
+  chat.waits.adapter = switchAdapter({})
+  const { store } = chat.current
+  const getRecord = store.getRecord.bind(store)
+  vi.spyOn(store, 'getRecord').mockImplementation((id) => {
+    const record = getRecord(id)
+    return record && { ...record, location: { ...record.location, wslDistro: 'Ubuntu' } }
+  })
+  await chat.pass(11 * MINUTE, null)
+  expect((await chat.journal()).queuedMessages.releasedMailTurn).toBeDefined()
+  expect(mail).toBeDefined()
+})
+
+it.each([SESSION, 'bot-group-member-scout'])(
+  'keeps the guards of an old limit after the chat moved accounts, as no continue comes (%s)',
+  async (sessionId) => {
+    const chat = await manualPickChat({ sessionId, switchingOn: true, read: true })
+    const mail = await chat.queueAgent('check the build', mailNotice())
+    await chat.pickB((OLD + 11) * MINUTE, false)
+    chat.waits.asleep = true
+    for (const minute of [OLD + 11, OLD + 12, OLD + 13]) {
+      await chat.pass(minute * MINUTE, reading(0, NOW + minute * MINUTE))
+      expect(await chat.current.handoff(mail)).toBeUndefined()
+    }
+    chat.waits.asleep = false
+    await goesOut(chat, mail, OLD + 14, reading(0, NOW + (OLD + 14) * MINUTE))
+    expect(await chat.hostContinues()).toEqual([])
   }
 )
 
@@ -638,4 +702,13 @@ it('takes a release back at once when the account changes before mail is sent', 
   expect(queuedMessages.releasedMailTurn).toBeDefined()
   await chat.pickB(11 * MINUTE, false)
   expect(queuedMessages.releasedMailTurn).toBeUndefined()
+})
+
+it('takes its turn among due chats by when its own turn ended', async () => {
+  const chat = await manualPickChat({ reset: null })
+  await chat.queueAgent('check the build', mailNotice())
+  const deps: UsageLimitSweepDeps = Reflect.get(chat.host.usageLimitContinue, 'deps')
+  const hold = vi.spyOn(deps, 'updateMailHold')
+  await chat.pass(11 * MINUTE, null)
+  expect(hold.mock.results[0]?.value).toMatchObject({ resetsAt: NOW })
 })
