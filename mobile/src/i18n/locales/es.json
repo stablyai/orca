@@ -5425,6 +5425,11 @@
       "privacyPolicy": "Política de privacidad",
       "support": "Soporte"
     },
+    "chatScroll": {
+      "heading": "Desplazamiento",
+      "keepPlace": "Mantener mi posición al enviar",
+      "footer": "Si estás leyendo mensajes anteriores, al enviar no saltarás a la última respuesta."
+    },
     "nativeChatText": {
       "heading": "TEXTO",
       "footer": "Pellizca el chat para ajustar el texto.",

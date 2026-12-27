@@ -5240,6 +5240,11 @@
       "privacyPolicy": "隐私政策",
       "support": "支持"
     },
+    "chatScroll": {
+      "heading": "滚动",
+      "keepPlace": "发送后保持阅读位置",
+      "footer": "查看之前的消息时，发送消息不会跳到最新回复。"
+    },
     "nativeChatText": {
       "heading": "文字",
       "footer": "在聊天中双指缩放文字。",

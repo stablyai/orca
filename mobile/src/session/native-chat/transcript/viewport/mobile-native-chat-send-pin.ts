@@ -34,7 +34,7 @@ export type MobileNativeChatSendPin<
 > = {
   /** Before a send: the next newer user row the list draws is the one sent. */
   expect: () => void
-  /** The send failed: no row is coming. */
+  /** A failed or superseded send no longer owns the next row. */
   forget: () => void
   /** Each layout before paint; true while an ease owns the scroll, so the place keeper stands aside. */
   layout: (s: S) => boolean

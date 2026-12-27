@@ -5198,6 +5198,11 @@
       "phoneChecking": "Kontrol ediliyor…",
       "footer": "Otomatik mod, mümkün olduğunda bu telefonu kullanır."
     },
+    "chatScroll": {
+      "heading": "Kaydırma",
+      "keepPlace": "Gönderince konumumu koru",
+      "footer": "Önceki mesajları okurken mesaj gönderdiğinizde sohbet son yanıta kaymaz."
+    },
     "nativeChatText": {
       "heading": "Metin",
       "footer": "Sohbette iki parmakla metin boyutunu değiştirin.",

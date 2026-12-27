@@ -5425,6 +5425,11 @@
       "privacyPolicy": "Politique de confidentialité",
       "support": "Assistance"
     },
+    "chatScroll": {
+      "heading": "Défilement",
+      "keepPlace": "Garder ma position après l’envoi",
+      "footer": "Quand vous lisez des messages plus anciens, l’envoi ne vous ramène pas à la dernière réponse."
+    },
     "nativeChatText": {
       "heading": "TEXTE",
       "footer": "Pincez le chat pour ajuster le texte.",

@@ -94,6 +94,11 @@
       "chatDescription": "Read formatted messages and code.",
       "tuiDescription": "Control the agent in the terminal."
     },
+    "chatScroll": {
+      "heading": "Scrolling",
+      "keepPlace": "Keep my place after sending",
+      "footer": "When reading earlier messages, send without jumping to the latest reply."
+    },
     "nativeChatText": {
       "heading": "Text",
       "footer": "Pinch to resize text in chat.",

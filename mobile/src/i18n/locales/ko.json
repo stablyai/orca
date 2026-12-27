@@ -5296,6 +5296,11 @@
       "privacyPolicy": "개인정보 처리방침",
       "support": "지원"
     },
+    "chatScroll": {
+      "heading": "스크롤",
+      "keepPlace": "전송 후 읽던 위치 유지",
+      "footer": "이전 메시지를 읽는 중에 메시지를 보내도 최신 답변으로 이동하지 않습니다."
+    },
     "nativeChatText": {
       "heading": "텍스트",
       "footer": "채팅에서 두 손가락으로 글자 크기를 조절하세요.",

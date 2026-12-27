@@ -5297,6 +5297,11 @@
       "privacyPolicy": "Datenschutzerklärung",
       "support": "Hilfe"
     },
+    "chatScroll": {
+      "heading": "Scrollen",
+      "keepPlace": "Nach dem Senden an Ort und Stelle bleiben",
+      "footer": "Wenn du ältere Nachrichten liest, springt der Chat beim Senden nicht zur neuesten Antwort."
+    },
     "nativeChatText": {
       "heading": "Text",
       "footer": "Chattext mit zwei Fingern zoomen.",
