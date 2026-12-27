@@ -1,3 +1,7 @@
+import { Checkbox } from '@/components/ui/checkbox'
+import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotAutomation } from '@/components/bots/automations/bot-automation-open'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
@@ -47,7 +51,16 @@ export function NativeChatAutomationResultRow({
   const t = useTranslate()
   const owner = useNativeChatVisualOwner()
   const { say } = useAutomationRunWording(NO_RULES)
-  const { open, setOpen } = useNativeChatDisclosure(`automation-result:${note.runId}`, false)
+  const hostId = getRuntimeTargetHostId(owner?.target ?? { kind: 'local' })
+  const automationKey = JSON.stringify([hostId, note.automationId])
+  const expandedByDefault = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatExpandedAutomationResults?.includes(automationKey) === true
+  )
+  const { open, setOpen } = useNativeChatDisclosure(
+    `automation-result:${note.runId}`,
+    expandedByDefault
+  )
   const finished = note.outcome === 'finished'
   const label = note.trigger === 'schedule' ? say('scheduled') : say('event')
   const status = finished ? say('finished') : say('couldNotFinish')
@@ -82,17 +95,34 @@ export function NativeChatAutomationResultRow({
                   name: note.botName
                 })}
         </p>
-        <div className="mt-2">
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Checkbox
+              size="sm"
+              checked={expandedByDefault}
+              onCheckedChange={(checked) => {
+                const keys = new Set(
+                  useAppStore.getState().settings?.nativeChatExpandedAutomationResults
+                )
+                if (checked === true) {
+                  keys.add(automationKey)
+                } else {
+                  keys.delete(automationKey)
+                }
+                void appStoreActions.updateSettings({
+                  nativeChatExpandedAutomationResults: [...keys]
+                })
+              }}
+            />
+            {t(
+              'components.native-chat.automationResult.expandByDefault',
+              'Expand results from this automation by default'
+            )}
+          </label>
           <button
             type="button"
             className={RUN_LINK_BUTTON}
-            onClick={() =>
-              openBotAutomation(
-                getRuntimeTargetHostId(owner?.target ?? { kind: 'local' }),
-                note.automationId,
-                note.runId
-              )
-            }
+            onClick={() => openBotAutomation(hostId, note.automationId, note.runId)}
           >
             {t('components.native-chat.automationResult.openRun', COPY.openRun)}
           </button>
