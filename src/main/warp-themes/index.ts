@@ -1,11 +1,13 @@
 import { readFile, stat } from 'node:fs/promises'
 import type { WebContents } from 'electron'
-import type { Store } from '../persistence'
-import type {
-  WarpThemeImportPreview,
-  WarpThemeImportSource
-} from '../../shared/terminal-custom-themes'
-import { makeCustomTerminalThemeSelection } from '../../shared/terminal-custom-themes'
+import type { Store } from '../persistence/loading-store/store'
+import { translateMain } from '../i18n/main-i18n'
+
+import {
+  type WarpThemeImportPreview,
+  type WarpThemeImportSource,
+  makeCustomTerminalThemeSelection
+} from '../../shared/terminal-themes/terminal-custom-themes'
 import { parseWarpThemeYamlWithTimeout } from './parser-runner'
 import { sanitizeReadError } from './theme-file-scanner'
 import {
@@ -14,7 +16,7 @@ import {
   type PreviewOperationBudget,
   type WarpThemePreviewOptions
 } from './preview-operation-budget'
-import { validateWarpThemeImportSource } from './warp-theme-import-source-validation'
+import { validateImportSource } from '../configuration-import/import-source-validation'
 import { filesFromAutoDirectories } from './auto-discovered-theme-files'
 import { filesFromDirectory, type ThemeSourceSelection } from './theme-source-selection'
 import {
@@ -24,6 +26,7 @@ import {
 } from './manual-warp-theme-files'
 
 const MAX_THEME_FILE_BYTES = 1_000_000
+const WARP_THEME_IMPORT_SOURCE_KINDS = ['auto', 'chooseFile', 'chooseFolder'] as const
 
 type ThemeSourceResolution = {
   selection: ThemeSourceSelection
@@ -63,13 +66,16 @@ export async function previewWarpThemeImport(
   webContents?: WebContents,
   options: WarpThemePreviewOptions = {}
 ): Promise<WarpThemeImportPreview> {
-  const validatedSource = validateWarpThemeImportSource(source)
+  const validatedSource = validateImportSource(source, WARP_THEME_IMPORT_SOURCE_KINDS)
   if (!validatedSource) {
     return {
       found: false,
       themes: [],
       skippedFiles: [],
-      error: 'Invalid Warp theme import source.'
+      error: translateMain(
+        'settings.appearance.warpThemes.invalidSource',
+        'Invalid Warp theme import source.'
+      )
     }
   }
 
@@ -99,13 +105,20 @@ export async function previewWarpThemeImport(
       try {
         const info = await stat(file.path)
         if (!info.isFile()) {
-          skippedFiles.push({ label: file.label, reason: 'Not a file.' })
+          skippedFiles.push({
+            label: file.label,
+            reason: translateMain('settings.appearance.warpThemes.notAFile', 'Not a file.')
+          })
           continue
         }
         if (info.size > MAX_THEME_FILE_BYTES) {
           skippedFiles.push({
             label: file.label,
-            reason: `File is too large to import (${info.size} bytes, limit ${MAX_THEME_FILE_BYTES}).`
+            reason: translateMain(
+              'settings.appearance.warpThemes.fileTooLarge',
+              'File is too large to import ({{size}} bytes, limit {{limit}}).',
+              { size: info.size, limit: MAX_THEME_FILE_BYTES }
+            )
           })
           continue
         }
@@ -113,7 +126,9 @@ export async function previewWarpThemeImport(
       } catch {
         skippedFiles.push({
           label: file.label,
-          reason: sanitizeReadError('Could not read file.')
+          reason: sanitizeReadError(
+            translateMain('settings.appearance.warpThemes.couldNotReadFile', 'Could not read file.')
+          )
         })
         continue
       }
@@ -162,8 +177,7 @@ export async function previewWarpThemeImport(
     themes.push(parsed.theme)
   }
 
-  // Why: an empty result carries no error — the renderer owns the localized
-  // empty-state copy; `error` is reserved for genuine failures.
+  // Renderer localizes empty results; reserve errors for actual discovery failures.
   return {
     found: themes.length > 0,
     sourceLabel: selection.sourceLabel,

@@ -1,0 +1,55 @@
+name: Prepare the orcad Windows CLI launcher
+description: Compiles native/windows-cli-launcher for each requested arch into .build/windows-cli-launcher/<arch>/orca.exe.
+
+inputs:
+  arches:
+    description: Space-separated Windows architectures (x64, arm64).
+    required: true
+  cache:
+    description: Restore the launcher cache and allow main to save a miss.
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve the Windows Rust build scope
+      id: rust-scope
+      if: runner.os == 'Windows' && inputs.cache == 'true'
+      shell: bash
+      run: node config/scripts/native-build/windows/windows-rust-build-scope.mjs >> "$GITHUB_OUTPUT"
+
+    # The build checks the fingerprints before using either executable.
+    - name: Restore the Windows CLI launchers
+      id: restore
+      if: runner.os == 'Windows' && inputs.cache == 'true'
+      uses: actions/cache/restore@v5
+      continue-on-error: true
+      with:
+        path: .build/windows-cli-launcher
+        key: orcad-windows-cli-launcher-v3-${{ runner.arch }}-${{ inputs.arches }}-${{ steps.rust-scope.outputs.toolchain }}-${{ steps.rust-scope.outputs.app-version }}-${{ hashFiles('native/windows-cli-launcher/src/**', 'native/windows-cli-launcher/build.rs', 'native/windows-cli-launcher/Cargo.toml', 'native/windows-cli-launcher/Cargo.lock', 'native/windows-cli-launcher/app.manifest', 'native/windows-cli-launcher/.cargo/**', 'config/scripts/native-build/windows/build-windows-cli-launcher.mjs', 'config/scripts/native-build/windows/windows-rust-executable-build.mjs', 'config/scripts/native-build/windows/windows-pe-imports.mjs', 'resources/build/icon.ico') }}
+
+    - name: Build the launcher for each architecture
+      id: build
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        ARCHES: ${{ inputs.arches }}
+      run: |
+        foreach ($arch in ($env:ARCHES -split ' ' | Where-Object { $_ })) {
+          node config/scripts/native-build/windows/build-windows-cli-launcher.mjs --install-target --arch $arch --output ".build/windows-cli-launcher/$arch/orca.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
+        $bytes = (Get-ChildItem .build/windows-cli-launcher -File -Recurse -Force | Measure-Object Length -Sum).Sum
+        Write-Host "Windows CLI launcher cache inputs: $bytes bytes"
+        if ($bytes -gt 0 -and $bytes -le 4MB) { "fits=true" >> $env:GITHUB_OUTPUT }
+
+    - name: Save the Windows CLI launchers
+      if: >-
+        github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
+        steps.build.outputs.fits == 'true' && steps.restore.outputs.cache-primary-key != '' &&
+        steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v5
+      continue-on-error: true
+      with:
+        path: .build/windows-cli-launcher
+        key: ${{ steps.restore.outputs.cache-primary-key }}

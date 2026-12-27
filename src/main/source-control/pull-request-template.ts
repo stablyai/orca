@@ -1,8 +1,6 @@
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import type { HostedReviewProvider } from '../../shared/hosted-review'
-import { getSshFilesystemProvider } from '../providers/ssh-filesystem-dispatch'
-import { joinWorktreeRelativePath } from '../runtime/runtime-relative-paths'
+import { lstat, readFile, realpath } from 'node:fs/promises'
+import { isAbsolute, join, relative, sep } from 'node:path'
+import type { HostedReviewProvider } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 
 const PULL_REQUEST_TEMPLATE_CANDIDATES = [
   '.github/pull_request_template.md',
@@ -31,6 +29,18 @@ function getTemplateCandidates(provider?: HostedReviewProvider | null): string[]
   return PULL_REQUEST_TEMPLATE_CANDIDATES
 }
 
+/** A committed link can aim at an ignored secret inside the checkout (.env, .git/config); hosts do not follow them either. */
+async function hasSymlinkComponent(repoPath: string, relativeCandidate: string): Promise<boolean> {
+  let current = repoPath
+  for (const segment of relativeCandidate.split('/')) {
+    current = join(current, segment)
+    if ((await lstat(current)).isSymbolicLink()) {
+      return true
+    }
+  }
+  return false
+}
+
 export async function readHostedPullRequestTemplate(
   repoPath: string,
   connectionId?: string | null
@@ -43,22 +53,26 @@ export async function readHostedReviewTemplate(
   connectionId?: string | null,
   provider?: HostedReviewProvider | null
 ): Promise<string> {
-  const remoteProvider = connectionId ? getSshFilesystemProvider(connectionId) : undefined
-  if (connectionId && !remoteProvider) {
+  if (connectionId) {
+    return ''
+  }
+  let canonicalRepo: string
+  try {
+    canonicalRepo = await realpath(repoPath)
+  } catch {
     return ''
   }
   for (const relativeCandidate of getTemplateCandidates(provider)) {
     try {
-      if (remoteProvider) {
-        const result = await remoteProvider.readFile(
-          joinWorktreeRelativePath(repoPath, relativeCandidate)
-        )
-        if (result.isBinary) {
-          continue
-        }
-        return result.content
+      if (await hasSymlinkComponent(repoPath, relativeCandidate)) {
+        continue
       }
-      return await readFile(join(repoPath, relativeCandidate), 'utf8')
+      const canonicalCandidate = await realpath(join(repoPath, relativeCandidate))
+      const rel = relative(canonicalRepo, canonicalCandidate)
+      if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+        continue
+      }
+      return await readFile(canonicalCandidate, 'utf8')
     } catch {
       // Try the next conventional hosted-review template path.
     }
@@ -76,7 +90,6 @@ export async function resolveHostedReviewBodyForGeneration(args: {
   if (!args.useTemplate || args.body.trim()) {
     return args.body
   }
-  // Why: generated non-empty bodies bypass provider-side template fallback, so
-  // preload the template into the AI context when the user asked to use it.
+  // Generated bodies bypass provider template fallback; include the requested template in AI context first.
   return readHostedReviewTemplate(args.repoPath, args.connectionId, args.provider)
 }

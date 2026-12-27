@@ -1,6 +1,9 @@
+import { workspaceEditorFiles } from '@/store/slices/editor/tabs/workspace-editor-files'
+import { linkRecordWrite } from '../../record-transitions/keyed-record-transitions'
 import type { AppState } from '../../types'
-import { toVisibleTabType } from '../../../../../shared/tab-types'
-import type { WorkspaceVisibleTabType } from '../../../../../shared/tab-types'
+import { toVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
 
 export type ActiveSurfaceSourceState = Pick<
   AppState,
@@ -46,7 +49,9 @@ export function deriveActiveSurfaceForWorktree(
   const browserTabs = state.browserTabsByWorktree[worktreeId] ?? []
   const terminalTabs = state.tabsByWorktree[worktreeId] ?? []
   const fileStillOpen = restoredFileId
-    ? state.openFiles.some((file) => file.id === restoredFileId && file.worktreeId === worktreeId)
+    ? workspaceEditorFiles(state.openFiles, state.unifiedTabsByWorktree[worktreeId]).some(
+        (file) => file.id === restoredFileId
+      )
     : false
   const browserTabStillOpen = restoredBrowserTabId
     ? browserTabs.some((tab) => tab.id === restoredBrowserTabId)
@@ -60,8 +65,7 @@ export function deriveActiveSurfaceForWorktree(
   const restoredTabType = restoreLegacyType
     ? (state.activeTabTypeByWorktree[worktreeId] ?? 'terminal')
     : null
-  // Why: only a remembered browser type — or group focus, which remembers no type at all — may keep
-  // the remembered file selected under the browser surface; a stale agent-session/simulator clears it.
+  // Browser/group focus may retain a remembered file; stale chat/simulator fallback must clear it.
   const keepRememberedFileUnderBrowser = restoredTabType === null || restoredTabType === 'browser'
 
   let activeFileId: string | null
@@ -69,15 +73,11 @@ export function deriveActiveSurfaceForWorktree(
   let activeTabType: WorkspaceVisibleTabType
 
   if (activeUnifiedTab) {
-    activeFileId =
-      activeUnifiedTab.contentType === 'editor' ||
-      activeUnifiedTab.contentType === 'diff' ||
-      activeUnifiedTab.contentType === 'conflict-review' ||
-      activeUnifiedTab.contentType === 'check-details'
-        ? activeUnifiedTab.entityId
-        : fileStillOpen
-          ? restoredFileId
-          : null
+    activeFileId = isEditorTabContentType(activeUnifiedTab.contentType)
+      ? activeUnifiedTab.entityId
+      : fileStillOpen
+        ? restoredFileId
+        : null
     activeBrowserTabId =
       activeUnifiedTab.contentType === 'browser'
         ? activeUnifiedTab.entityId
@@ -107,7 +107,8 @@ export function deriveActiveSurfaceForWorktree(
     activeBrowserTabId = browserTabs[0]?.id ?? null
     activeTabType = 'editor'
   } else {
-    const fallbackFile = state.openFiles.find((file) => file.worktreeId === worktreeId) ?? null
+    const fallbackFile =
+      workspaceEditorFiles(state.openFiles, state.unifiedTabsByWorktree[worktreeId])[0] ?? null
     const fallbackBrowserTab = browserTabs[0] ?? null
     activeFileId = fallbackFile?.id ?? null
     activeBrowserTabId = fallbackBrowserTab?.id ?? null
@@ -125,6 +126,21 @@ export function deriveActiveSurfaceForWorktree(
           : (terminalTabs[0]?.id ?? null),
     activeTabType
   }
+}
+
+function withActiveWorktreeValue<T>(
+  record: Record<string, T>,
+  worktreeId: string,
+  value: T
+): Record<string, T> {
+  // Unchanged entries keep the map identity so session persistence does not rebuild 1,800-key maps.
+  if (
+    (value === null && record[worktreeId] == null) ||
+    (Object.hasOwn(record, worktreeId) && record[worktreeId] === value)
+  ) {
+    return record
+  }
+  return linkRecordWrite({ ...record, [worktreeId]: value }, record, [worktreeId])
 }
 
 export function buildActiveSurfacePatch(
@@ -145,25 +161,55 @@ export function buildActiveSurfacePatch(
   const derived = deriveActiveSurfaceForWorktree(state, worktreeId, preferredGroupId)
   return {
     activeBrowserTabId: derived.activeBrowserTabId,
-    activeBrowserTabIdByWorktree: {
-      ...state.activeBrowserTabIdByWorktree,
-      [worktreeId]: derived.activeBrowserTabId
-    },
+    activeBrowserTabIdByWorktree: withActiveWorktreeValue(
+      state.activeBrowserTabIdByWorktree,
+      worktreeId,
+      derived.activeBrowserTabId
+    ),
     activeFileId: derived.activeFileId,
-    activeFileIdByWorktree: {
-      ...state.activeFileIdByWorktree,
-      [worktreeId]: derived.activeFileId
-    },
+    activeFileIdByWorktree: withActiveWorktreeValue(
+      state.activeFileIdByWorktree,
+      worktreeId,
+      derived.activeFileId
+    ),
     activeTabId: derived.activeTabId,
-    activeTabIdByWorktree: {
-      ...state.activeTabIdByWorktree,
-      [worktreeId]: derived.activeTabId
-    },
+    activeTabIdByWorktree: withActiveWorktreeValue(
+      state.activeTabIdByWorktree,
+      worktreeId,
+      derived.activeTabId
+    ),
     activeTabType: derived.activeTabType,
-    activeTabTypeByWorktree: {
-      ...state.activeTabTypeByWorktree,
-      [worktreeId]: derived.activeTabType
-    }
+    activeTabTypeByWorktree: withActiveWorktreeValue(
+      state.activeTabTypeByWorktree,
+      worktreeId,
+      derived.activeTabType
+    )
+  }
+}
+
+/** Per-worktree active surface fields alone, leaving global active* untouched for background/floating worktrees. */
+export function buildWorktreeActiveSurfacePatch(
+  state: ActiveSurfaceSourceState,
+  worktreeId: string,
+  preferredGroupId?: string | null
+): Pick<
+  AppState,
+  | 'activeBrowserTabIdByWorktree'
+  | 'activeFileIdByWorktree'
+  | 'activeTabIdByWorktree'
+  | 'activeTabTypeByWorktree'
+> {
+  const {
+    activeBrowserTabIdByWorktree,
+    activeFileIdByWorktree,
+    activeTabIdByWorktree,
+    activeTabTypeByWorktree
+  } = buildActiveSurfacePatch(state, worktreeId, preferredGroupId)
+  return {
+    activeBrowserTabIdByWorktree,
+    activeFileIdByWorktree,
+    activeTabIdByWorktree,
+    activeTabTypeByWorktree
   }
 }
 

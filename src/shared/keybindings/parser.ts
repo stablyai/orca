@@ -52,6 +52,8 @@ const SIMPLE_KEY_TOKENS = new Map<string, string>(
     DOWN: 'ArrowDown',
     PAGEUP: 'PageUp',
     PAGEDOWN: 'PageDown',
+    HOME: 'Home',
+    END: 'End',
     BACKSPACE: 'Backspace',
     DELETE: 'Delete',
     DEL: 'Delete',
@@ -104,24 +106,39 @@ export function normalizeKeyToken(token: string): string | null {
   return SIMPLE_KEY_TOKENS.get(upper) ?? null
 }
 
+/** Key token for a Latin letter outside A–Z that some layouts give its own key (ö, é, ñ). */
+export function accentedLetterKeyToken(token: string): string | null {
+  const letter = token.trim().normalize('NFC')
+  if (normalizeKeyToken(letter) || !/^(?=\p{L})\p{Script=Latin}$/u.test(letter)) {
+    return null
+  }
+  const upper = letter.toUpperCase()
+  // ß has no single-character uppercase.
+  return upper.length === letter.length ? upper : letter
+}
+
+// Why: keybindings.json and the Shortcuts search box must accept the same modifier names.
+export const MODIFIER_TOKEN_NAMES: ReadonlyMap<string, ModifierToken> = new Map([
+  ['mod', 'Mod'],
+  ['cmdorctrl', 'Mod'],
+  ['commandorcontrol', 'Mod'],
+  ['cmd', 'Cmd'],
+  ['command', 'Cmd'],
+  ['meta', 'Cmd'],
+  ['⌘', 'Cmd'],
+  ['ctrl', 'Ctrl'],
+  ['control', 'Ctrl'],
+  ['⌃', 'Ctrl'],
+  ['alt', 'Alt'],
+  ['option', 'Alt'],
+  ['opt', 'Alt'],
+  ['⌥', 'Alt'],
+  ['shift', 'Shift'],
+  ['⇧', 'Shift']
+])
+
 export function parseModifierToken(rawPart: string): ModifierToken | null {
-  const part = rawPart.toLowerCase()
-  if (part === 'mod' || part === 'cmdorctrl' || part === 'commandorcontrol') {
-    return 'Mod'
-  }
-  if (part === 'cmd' || part === 'command' || part === 'meta' || rawPart === '⌘') {
-    return 'Cmd'
-  }
-  if (part === 'ctrl' || part === 'control' || rawPart === '⌃') {
-    return 'Ctrl'
-  }
-  if (part === 'alt' || part === 'option' || part === 'opt' || rawPart === '⌥') {
-    return 'Alt'
-  }
-  if (part === 'shift' || rawPart === '⇧') {
-    return 'Shift'
-  }
-  return null
+  return MODIFIER_TOKEN_NAMES.get(rawPart.toLowerCase()) ?? null
 }
 
 export function applyModifierToken(parsed: ParsedKeybinding, modifier: ModifierToken): void {
@@ -142,7 +159,7 @@ export function emptyParsedKeybinding(): ParsedKeybinding {
   return { mod: false, meta: false, control: false, alt: false, shift: false, key: '' }
 }
 
-// Why: a double-tap is a bare modifier with no key, so it can't use the normal parse path; modifier validation is deferred to normalize.
+// Double-tap has no key, so use a separate parse path and defer modifier validation to normalize.
 export function parseDoubleTapKeybinding(rawParts: string[]): ParsedKeybinding | null {
   const modifiers: ModifierToken[] = []
   let sawDoubleTap = false
@@ -167,7 +184,7 @@ export function parseDoubleTapKeybinding(rawParts: string[]): ParsedKeybinding |
   for (const modifier of modifiers) {
     applyModifierToken(parsed, modifier)
   }
-  // Keep both flags when Mod is combined with a platform modifier, so normalize emits the shared "Mod or platform-specific, not both" error.
+  // Retain conflicting flags so normalize can report the shared Mod/platform-specific error.
   if (parsed.mod && (parsed.meta || parsed.control)) {
     parsed.doubleTapModifier = 'Mod'
     return parsed
@@ -179,7 +196,7 @@ export function parseDoubleTapKeybinding(rawParts: string[]): ParsedKeybinding |
   return parsed
 }
 
-// Binding strings come from a fixed definition set plus user overrides, so the live set is tiny; the cap only guards a caller feeding arbitrary strings.
+// Definitions/user overrides form a small live set; cap retention for arbitrary caller-fed strings.
 const PARSE_CACHE_LIMIT = 512
 const parseCache = new Map<string, ParsedKeybinding | null>()
 
@@ -191,19 +208,27 @@ export function parseKeybinding(binding: string): ParsedKeybinding | null {
   if (parseCache.size >= PARSE_CACHE_LIMIT) {
     parseCache.clear()
   }
-  // Frozen so a caller can never corrupt the shared entry; every current caller spread-copies before changing a field.
+  // Freeze shared entries against caller mutation; callers copy before edits.
   parseCache.set(binding, parsed ? Object.freeze(parsed) : null)
   return parsed
 }
 
+// `+` is both the separator and the Plus key: a trailing `+` right after a separator (`Mod++`) is the key.
+export function endsWithPlusKey(binding: string): boolean {
+  const trimmed = binding.trimEnd()
+  if (!trimmed.endsWith('+')) {
+    return false
+  }
+  const beforeKey = trimmed.slice(0, -1).trimEnd()
+  return beforeKey === '' || beforeKey.endsWith('+')
+}
+
 function parseKeybindingUncached(binding: string): ParsedKeybinding | null {
+  // Empty segments are ignored so hand-edited typos like `Mod++K` still load.
   const rawParts = binding
     .split('+')
     .map((part) => part.trim())
     .filter(Boolean)
-  if (rawParts.length === 0) {
-    return null
-  }
 
   if (rawParts.some((part) => part.toLowerCase() === 'doubletap')) {
     return parseDoubleTapKeybinding(rawParts)
@@ -219,11 +244,14 @@ function parseKeybindingUncached(binding: string): ParsedKeybinding | null {
     if (parsed.key) {
       return null
     }
-    const key = normalizeKeyToken(rawPart)
+    const key = normalizeKeyToken(rawPart) ?? accentedLetterKeyToken(rawPart)
     if (!key) {
       return null
     }
     parsed.key = key
+  }
+  if (!parsed.key && endsWithPlusKey(binding)) {
+    parsed.key = 'Plus'
   }
 
   return parsed.key ? parsed : null

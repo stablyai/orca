@@ -1,0 +1,81 @@
+import { useEffect, useSyncExternalStore } from 'react'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  createNativeChatRestartStore,
+  type NativeChatRestartStore
+} from './native-chat-restart-runtime-store'
+import { localNativeChatRestartStore } from './native-chat-resume-on-restart-store'
+import { isResumeRunSessionStarting } from '../runs/native-chat-resume-run'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
+
+const stores = new Map<string, NativeChatRestartStore>()
+const listeners = createListenerSet()
+let revision = 0
+const empty: readonly string[] = []
+const emptySnapshot = () => empty
+/** Consumers only subscribe; enrollment and discovery belong to the lifecycle effect. */
+export function useNativeChatTargetRestartResuming(target: RuntimeClientTarget) {
+  const owner = () =>
+    target.kind === 'local' ? localNativeChatRestartStore : stores.get(target.environmentId)
+  const store = useSyncExternalStore(listeners.subscribe, owner, owner)
+  return useSyncExternalStore(
+    store?.subscribe ?? subscribeToNothing,
+    store?.getNativeChatRestartResuming ?? emptySnapshot,
+    emptySnapshot
+  )
+}
+
+/** Whether this chat is still queued or starting in its host's resume run, as the status bar's
+ *  "Resuming agents" counts it. */
+export function nativeChatRestartStillStarting(
+  target: RuntimeClientTarget,
+  sessionId: string
+): boolean {
+  const store =
+    target.kind === 'local' ? localNativeChatRestartStore : stores.get(target.environmentId)
+  return isResumeRunSessionStarting(store?.getNativeChatRestartRun() ?? null, sessionId)
+}
+
+export function useNativeChatRestartRuntimes() {
+  const environments = useAppStoreKey('runtimeEnvironments')
+  const statuses = useRuntimeStatusByEnvironmentId()
+  const storeRevision = useSyncExternalStore(
+    listeners.subscribe,
+    () => revision,
+    () => revision
+  )
+  useEffect(() => {
+    const enrolled = new Set(environments.map((env) => env.id))
+    let changed = false
+    for (const [id, store] of stores) {
+      if (!enrolled.has(id)) {
+        store.dispose()
+        stores.delete(id)
+        changed = true
+      }
+    }
+    for (const environment of environments) {
+      let store = stores.get(environment.id)
+      if (!store) {
+        store = createNativeChatRestartStore({ kind: 'environment', environmentId: environment.id })
+        stores.set(environment.id, store)
+        changed = true
+      }
+      store.observeRuntimeStatus(statuses.get(environment.id))
+    }
+    if (changed) {
+      revision++
+      listeners.notify()
+    }
+  }, [environments, statuses])
+  return recomputeOn([storeRevision], () =>
+    environments.flatMap((environment) => {
+      const store = stores.get(environment.id)
+      return store ? [{ environment, store }] : []
+    })
+  )
+}

@@ -1,28 +1,37 @@
 import {
+  hostedReviewBaseNeedsRemoteNames,
   isRemoteHeadRef,
   normalizeHostedReviewBaseRef,
   normalizeHostedReviewHeadRef
-} from '../../shared/hosted-review-refs'
-import { isNoUpstreamError, normalizeGitErrorMessage } from '../../shared/git-remote-error'
-import { isSafeGitRefName } from '../../shared/git-status-upstream-ref'
-import type { GitUpstreamStatus } from '../../shared/git-status-types'
-import { gitExecFileAsync } from '../github/gh-utils'
-import { isShowRefNoMatchError, probeAnyExactRef } from '../git/exact-ref-probe'
-import { gitOptionalLocksDisabledEnv } from '../git/runner'
-import { parsePorcelainV1Records, type PorcelainV1Record } from '../git/porcelain-v1-records'
-import { resolveDefaultBaseRefViaExec } from '../git/repo'
-import { getUpstreamStatus } from '../git/upstream'
-import { findExistingWorktreeSymlinkPaths } from '../git/worktree-symlink-detection'
+} from '../../shared/source-control/hosted-review/hosted-review-refs'
+import { isSafeGitRefName } from '../../shared/git/status/git-status-upstream-ref'
+import type { GitUpstreamStatus } from '../../shared/git/status/git-status-types'
+import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
+import { isShowRefNoMatchError } from '../../shared/git/refs/git-show-ref-no-match'
+import { probeExactRefsViaForEachRef } from '../git/refs/resolution/exact-ref-probe'
 import {
-  ExecutionHostNotDispatchableError,
-  resolveGitRouteForHost,
-  type ExecutionHostGitRoute
-} from '../providers/execution-host-provider-dispatch'
-import type { ExecutionHostId } from '../../shared/execution-host'
+  resolveConfiguredRemoteBranchName,
+  resolveLocalBranchName
+} from '../git/refs/snapshot/branch-ref-snapshot-data'
+import {
+  parsePorcelainV1Records,
+  type PorcelainV1Record
+} from '../git/source-control/status/porcelain-v1-records'
+import { resolveDefaultBaseRefViaExec } from '../../shared/git/refs/git-default-base-ref'
+import { isUnmappedRemoteBranch } from '../git/remotes/unmapped-remote-branch'
+import { getUpstreamStatus } from '../git/source-control/upstream/upstream'
+import {
+  findExistingWorktreeSymlinkPaths,
+  getSafeRelativePath
+} from '../git/worktrees/content-paths/worktree-symlink-detection'
+import { isAtOrInsideLink } from '../../shared/git/paths/git-shared-link-rows'
+import { requireReachableGitRoute } from '../providers/execution-host-provider-dispatch'
+import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from './hosted-review-git-options'
+import { iterateLines } from '../../shared/text/line-iteration'
 
 export function stripRefPrefix(ref: string): string {
   return normalizeHostedReviewHeadRef(ref)
@@ -43,27 +52,14 @@ type HostedReviewGitRun = (
   options?: HostedReviewGitRunOptions
 ) => Promise<{ stdout: string }>
 
-function* iterateGitOutputLines(output: string): Generator<string> {
-  let lineStart = 0
-  for (let index = 0; index < output.length; index++) {
-    const code = output.charCodeAt(index)
-    if (code !== 10 && code !== 13) {
-      continue
-    }
-    yield output.slice(lineStart, index)
-    if (code === 13 && output.charCodeAt(index + 1) === 10) {
-      index++
-    }
-    lineStart = index + 1
-  }
-  if (lineStart <= output.length) {
-    yield output.slice(lineStart)
-  }
-}
-
-function parseSuffixRemoteRefs(output: string, base: string, remotes: readonly string[]): string[] {
+function parseSuffixRemoteRefs(
+  output: string,
+  base: string,
+  remotes: ReadonlySet<string>,
+  allowRemoteShorthand: boolean
+): string[] {
   const refs = new Set<string>()
-  for (const line of iterateGitOutputLines(output)) {
+  for (const line of iterateLines(output)) {
     const separator = line.indexOf(' ')
     if (separator === -1) {
       continue
@@ -73,29 +69,23 @@ function parseSuffixRemoteRefs(output: string, base: string, remotes: readonly s
       continue
     }
     const shortRef = fullRef.slice('refs/remotes/'.length)
-    // A remote-tracking ref has both a remote and branch component. Ignore a
-    // malformed bare `refs/remotes/<name>` entry from the suffix stream.
     if (!shortRef.includes('/')) {
       continue
     }
-    // The replaced query was `refs/remotes/*/<base>`, where `*` cannot cross a
-    // slash. `show-ref -- <base>` matches a suffix at any depth, so require the
-    // remote component to be exactly one segment; otherwise a branch named
-    // `origin/feature/main` would answer a query for `main`.
+    // show-ref suffixes cross slashes; require exactly one remote segment so origin/feature/main cannot prove main exists.
     const isSingleRemoteSegmentMatch =
       shortRef.endsWith(`/${base}`) && shortRef.split('/').length === base.split('/').length + 1
     if (
       isRemoteHeadRef(shortRef, remotes) ||
-      // A bare `HEAD` denotes the remote's symbolic slot, not every branch
-      // whose final component happens to be `HEAD` (for example `feature/HEAD`).
+      // Bare HEAD names the remote symbolic slot, never feature/HEAD.
       (base === 'HEAD' && shortRef.endsWith('/HEAD')) ||
-      (shortRef !== base && !isSingleRemoteSegmentMatch)
+      (!isSingleRemoteSegmentMatch && !(allowRemoteShorthand && shortRef === base)) ||
+      (!allowRemoteShorthand && resolveLocalBranchName(fullRef, '', remotes) !== base)
     ) {
       continue
     }
     refs.add(shortRef)
-    // Two candidates are enough to establish that a suffix is not unique;
-    // retaining more only spends memory without changing the boolean result.
+    // Two refs establish ambiguity; retaining more wastes memory.
     if (refs.size >= 2) {
       break
     }
@@ -106,44 +96,24 @@ function parseSuffixRemoteRefs(output: string, base: string, remotes: readonly s
 async function listSuffixRemoteBaseRefs(
   run: HostedReviewGitRun,
   base: string,
-  remotes: readonly string[]
+  remotes: ReadonlySet<string>,
+  allowRemoteShorthand: boolean
 ): Promise<{ refs: string[]; unknown: boolean }> {
   try {
-    // The local runner and SSH relay both cap generic Git stdout at 10 MiB.
     const { stdout } = await run(['show-ref', '--', base], {
       maxBuffer: MAX_REMOTE_REF_OUTPUT_BYTES
     })
-    return { refs: parseSuffixRemoteRefs(stdout, base, remotes), unknown: false }
+    return {
+      refs: parseSuffixRemoteRefs(stdout, base, remotes, allowRemoteShorthand),
+      unknown: false
+    }
   } catch (error) {
-    // Unlike --verify, a pattern query exits 1 when it simply has no matches.
-    // Other failures (overflow, a broken repository, or dropped SSH) remain
-    // inconclusive so callers preserve the submitted candidate (fail-open).
+    // Pattern queries exit 1 on no match; overflow/repository/transport failures remain inconclusive and preserve the candidate.
     return isShowRefNoMatchError(error) ? { refs: [], unknown: false } : { refs: [], unknown: true }
   }
 }
 
-/**
- * Why not a `connectionId` check: `null` used to mean "local", "runtime host" and "unresolved"
- * alike, so a worktree whose owner is named only by `executionHostId` had its preflight git run
- * against this machine's copy of a remote path. `runtime:` is a routing mistake here rather than a
- * fallback — that environment's server runs its own git.
- */
-function requireHostedReviewGitRoute(executionHostId: ExecutionHostId): ExecutionHostGitRoute {
-  const route = resolveGitRouteForHost(executionHostId)
-  if (route.kind === 'runtime') {
-    throw new ExecutionHostNotDispatchableError(route.hostId)
-  }
-  return route
-}
-
-/** Loss of contact is not locality: an SSH host with no provider refuses, it does not run here. */
-function requireHostedReviewSshProvider(route: ExecutionHostGitRoute) {
-  if (route.kind !== 'ssh' || !route.provider) {
-    throw new Error('Remote connection dropped. Click Reconnect on the SSH target before retrying.')
-  }
-  return route.provider
-}
-
+/** Require an explicit local route: nullable connectionId conflates local, unresolved and remote-host ownership. */
 async function runGitForHostedReview(
   repoPath: string,
   args: string[],
@@ -151,13 +121,7 @@ async function runGitForHostedReview(
   options: HostedReviewExecutionOptions = {},
   commandOptions: HostedReviewGitRunOptions = {}
 ): Promise<{ stdout: string; stderr?: string }> {
-  const route = requireHostedReviewGitRoute(executionHostId)
-  if (route.kind === 'ssh') {
-    const provider = requireHostedReviewSshProvider(route)
-    return commandOptions.timeoutMs === undefined
-      ? provider.exec(args, repoPath)
-      : provider.exec(args, repoPath, { timeoutMs: commandOptions.timeoutMs })
-  }
+  requireReachableGitRoute(executionHostId)
   return gitExecFileAsync(args, {
     cwd: repoPath,
     ...getHostedReviewLocalGitOptions(options),
@@ -176,90 +140,124 @@ export async function getDefaultBaseRef(
   )
 }
 
-/**
- * Whether the candidate base resolves to a remote-tracking branch on the
- * executing host.
- *
- * Why: matches under *any* remote (not just origin) and reads the local tracking snapshot, not the live remote.
- */
-export async function baseRefExistsOnRemote(
+async function readHostedReviewRemoteNames(run: HostedReviewGitRun): Promise<Set<string>> {
+  try {
+    const { stdout } = await run(['remote'])
+    return new Set(
+      stdout
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+    )
+  } catch {
+    return new Set()
+  }
+}
+
+function resolveTrackingBaseRef(candidate: string, remotes: ReadonlySet<string>): string {
+  if (!hostedReviewBaseNeedsRemoteNames(candidate)) {
+    return candidate
+  }
+  const branch = resolveConfiguredRemoteBranchName(candidate, remotes)
+  return branch ? `refs/heads/${branch}` : candidate
+}
+
+export async function resolveHostedReviewTrackingBaseRef(
+  candidate: string,
+  repoPath: string,
+  executionHostId: ExecutionHostId,
+  options: HostedReviewExecutionOptions
+): Promise<string> {
+  const ref = candidate.trim()
+  if (!hostedReviewBaseNeedsRemoteNames(ref)) {
+    return ref
+  }
+  const remotes = await readHostedReviewRemoteNames((argv) =>
+    runGitForHostedReview(repoPath, argv, executionHostId, options)
+  )
+  return resolveTrackingBaseRef(ref, remotes)
+}
+
+export type HostedReviewBaseProbe = { ref: string; onRemote: boolean | 'unknown' }
+
+/** Resolve the selector and check tracking refs on the executing host without contacting the remote. */
+export async function probeHostedReviewBaseRef(
   candidate: string,
   repoPath: string,
   executionHostId: ExecutionHostId,
   options: HostedReviewExecutionOptions = {}
-): Promise<boolean> {
-  const base = normalizeHostedReviewBaseRef(candidate).trim()
-  if (!base) {
-    return false
+): Promise<HostedReviewBaseProbe> {
+  const normalized = normalizeHostedReviewBaseRef(candidate)
+  // Validate ref syntax before deriving any Git patterns.
+  if (!normalized || !isSafeGitRefName(`refs/remotes/${normalized}`)) {
+    return { ref: candidate, onRemote: false }
   }
   const run: HostedReviewGitRun = (argv, commandOptions) =>
     runGitForHostedReview(repoPath, argv, executionHostId, options, commandOptions)
-
-  // Validate the complete tracking ref before interpolating user/repo metadata
-  // into Git arguments. In particular, never let `*`, `?`, or control bytes
-  // turn this check back into a namespace scan.
-  if (!isSafeGitRefName(`refs/remotes/${base}`)) {
-    return false
-  }
-
-  let configuredRemotes: string[] = []
-  try {
-    const { stdout: remoteOutput } = await run(['remote'])
-    configuredRemotes = remoteOutput
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean)
-  } catch {
-    // Ref probes can still prove presence or absence without configured names.
-  }
+  const configuredRemotes = await readHostedReviewRemoteNames(run)
+  const baseRef = resolveTrackingBaseRef(candidate, configuredRemotes)
+  const base = normalizeHostedReviewBaseRef(baseRef)
+  const allowRemoteShorthand = candidate === base
 
   try {
-    // Keep the conventional names in the probe set even when a stale tracking
-    // ref remains after its remote was removed. This also preserves the old
-    // behavior for the common origin/upstream fork workflow without a wildcard.
+    // Probe conventional names too for stale origin/upstream refs after remote removal.
     const remoteNames = new Set(['origin', 'upstream', ...configuredRemotes])
     const candidateRefs = new Set<string>()
-    if (base.includes('/')) {
-      // A qualified candidate (e.g. `fork/main`) is itself a complete tracking
-      // ref and must remain discoverable even when `fork` is no longer configured.
+    if (allowRemoteShorthand && base.includes('/')) {
+      // A raw short selector may name a tracking ref, including one from a removed remote.
       candidateRefs.add(`refs/remotes/${base}`)
     }
     for (const remote of remoteNames) {
       const ref = `refs/remotes/${remote}/${base}`
-      if (isSafeGitRefName(ref)) {
+      if (
+        isSafeGitRefName(ref) &&
+        (allowRemoteShorthand || resolveLocalBranchName(ref, '', configuredRemotes) === base)
+      ) {
         candidateRefs.add(ref)
       }
     }
-    const exactResult = await probeAnyExactRef(run, [...candidateRefs], {
+    const exactResult = await probeExactRefsViaForEachRef(run, [...candidateRefs], {
       maxBuffer: MAX_REMOTE_REF_OUTPUT_BYTES
     })
-    if (exactResult.found || exactResult.unknown) {
-      return true
+    if (exactResult.presentRefs.length > 0 || exactResult.unknownRefs.length > 0) {
+      return { ref: baseRef, onRemote: true }
     }
-    // The previous wildcard query considered every remote-tracking ref,
-    // including stale refs left behind after a remote was removed. Keep that
-    // behavior after the cheap exact probes; the fallback captures at most
-    // 10 MiB, so it cannot recreate the unbounded metadata allocation.
-    const suffixResult = await listSuffixRemoteBaseRefs(run, base, configuredRemotes)
-    return suffixResult.refs.length > 0 || suffixResult.unknown
+    // Preserve stale-remote suffix matching with a 10MiB bound after cheap exact probes.
+    const suffixResult = await listSuffixRemoteBaseRefs(
+      run,
+      base,
+      configuredRemotes,
+      allowRemoteShorthand
+    )
+    if (suffixResult.refs.length > 0 || suffixResult.unknown) {
+      return { ref: baseRef, onRemote: true }
+    }
+    // A clone that does not fetch the base has no record of it either way.
+    const unmapped = await isUnmappedRemoteBranch((argv) => run(argv), repoPath, {
+      remoteName: 'origin',
+      branchName: base
+    })
+    return { ref: baseRef, onRemote: unmapped ? 'unknown' : false }
   } catch {
-    // An unexpected ref-probe failure is inconclusive, so preserve the candidate.
-    return true
+    return { ref: baseRef, onRemote: true }
   }
 }
 
-export async function getCurrentBranch(
+export async function getCurrentBranchAndHead(
   repoPath: string,
   executionHostId: ExecutionHostId,
   options: HostedReviewExecutionOptions = {}
-): Promise<string> {
+): Promise<{ branch: string; headOid: string | null }> {
+  // One process: the first HEAD prints the commit, the second the full ref (--abbrev-ref
+  // prints heads/<name> when a tag shares the branch name).
   const { stdout } = await runGitForHostedReview(
     repoPath,
-    ['rev-parse', '--abbrev-ref', 'HEAD'],
+    ['rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD'],
     executionHostId,
     options
   )
-  return stripRefPrefix(stdout.trim())
+  const [headOid = '', branch = ''] = stdout.trim().split(/\r?\n/)
+  return { branch: stripRefPrefix(branch.trim()), headOid: headOid.trim() || null }
 }
 
 export async function hasUncommittedChanges(
@@ -267,20 +265,11 @@ export async function hasUncommittedChanges(
   executionHostId: ExecutionHostId,
   options: HostedReviewExecutionOptions = {}
 ): Promise<boolean> {
-  const route = requireHostedReviewGitRoute(executionHostId)
-  if (route.kind === 'ssh') {
-    // Why: the relay restricts generic git.exec, so use the structured status RPC for SSH dirty checks.
-    // No shared-link exclusion here: remote worktree creation skips the symlink
-    // and shared-directory passes entirely, so a remote worktree never has one.
-    return (await requireHostedReviewSshProvider(route).getStatus(repoPath)).entries.length > 0
-  }
-  // Why: `-z` keeps paths raw so the shared-link comparison below can't be
-  // defeated by Git quoting a path with spaces or non-ASCII bytes.
-  const { stdout } = await gitExecFileAsync(['status', '--porcelain', '-z'], {
+  requireReachableGitRoute(executionHostId)
+  // NUL-delimited raw paths keep Git quoting from defeating shared-link matching.
+  const { stdout } = await gitExecFileAsync(['status', '--porcelain', '-z', '--no-renames'], {
     cwd: repoPath,
-    ...getHostedReviewLocalGitOptions(options),
-    // Why: don't take Git's optional index lock while the user may be running fetch/pull/rebase in a terminal.
-    env: gitOptionalLocksDisabledEnv()
+    ...getHostedReviewLocalGitOptions(options)
   })
   const records = parsePorcelainV1Records(stdout)
   if (records.length === 0) {
@@ -289,31 +278,33 @@ export async function hasUncommittedChanges(
   return await anyRecordIsUserDirt(repoPath, records, options)
 }
 
-/** True when any record is real user work rather than a shared symlink Orca put
- *  in the worktree.
- *
- *  Fails closed on purpose: anything not positively identified as an Orca-owned
- *  untracked symlink counts as dirty. A false "clean" would let a review be
- *  created off a branch missing the user's work. */
+/** Only positively identified Orca-owned untracked symlinks are clean; uncertainty must preserve the user-work blocker. */
 async function anyRecordIsUserDirt(
   worktreePath: string,
   records: readonly PorcelainV1Record[],
   options: HostedReviewExecutionOptions
 ): Promise<boolean> {
-  const sharedLinkPaths = options.sharedLinkPaths ?? []
-  if (sharedLinkPaths.length === 0 || !records.some((record) => record.xy === '??')) {
+  const links = options.sharedLinks
+  if (!links?.paths.length || records.some((record) => record.xy !== '??')) {
     return true
   }
-  // Why: only entries that are configured AND really symlinks are excluded, so a
-  // regular file the user created at a configured name still blocks creation.
-  // Why the distro: git ran in the guest, so an untranslated lstat fails here and this
-  // fail-closed check would block review creation over Orca's own symlink.
-  const sharedLinks = new Set(
-    await findExistingWorktreeSymlinkPaths(worktreePath, sharedLinkPaths, {
-      wslDistro: getHostedReviewLocalGitOptions(options).wslDistro
-    })
-  )
-  return records.some((record) => record.xy !== '??' || !sharedLinks.has(record.path))
+  // Tracked or ignored links are absent from these rows and must not invalidate a clean sibling.
+  const untracked = new Set<string>()
+  for (const { path } of records) {
+    untracked.add(path)
+    for (let i = path.indexOf('/'); i !== -1; i = path.indexOf('/', i + 1)) {
+      untracked.add(path.slice(0, i))
+    }
+  }
+  const candidates = links.paths.filter((path) => {
+    const safe = getSafeRelativePath(path)
+    return safe.safe && untracked.has(safe.rel)
+  })
+  const sharedLinks = await findExistingWorktreeSymlinkPaths(worktreePath, candidates, {
+    wslDistro: getHostedReviewLocalGitOptions(options).wslDistro,
+    removalRepo: { path: links.repoPath }
+  }).catch(() => [])
+  return records.some((record) => !isAtOrInsideLink(record.path, sharedLinks))
 }
 
 export async function getHostedReviewUpstreamStatus(
@@ -321,18 +312,10 @@ export async function getHostedReviewUpstreamStatus(
   executionHostId: ExecutionHostId,
   options: HostedReviewExecutionOptions = {}
 ): Promise<GitUpstreamStatus> {
-  const route = requireHostedReviewGitRoute(executionHostId)
-  if (route.kind !== 'ssh') {
-    return getUpstreamStatus(repoPath, undefined, getHostedReviewLocalGitOptions(options))
-  }
-  const provider = requireHostedReviewSshProvider(route)
-  try {
-    // Why: the relay blocks generic git.exec, so use its dedicated upstream RPC for SSH divergence.
-    return await provider.getUpstreamStatus(repoPath)
-  } catch (error) {
-    if (isNoUpstreamError(error)) {
-      return { hasUpstream: false, ahead: 0, behind: 0 }
-    }
-    throw new Error(normalizeGitErrorMessage(error, 'upstream'))
-  }
+  requireReachableGitRoute(executionHostId)
+  // Review creation only inspects hasUpstream/ahead/behind, never exact twin diffs.
+  return getUpstreamStatus(repoPath, undefined, {
+    ...getHostedReviewLocalGitOptions(options),
+    divergedProbeMode: 'fast'
+  })
 }

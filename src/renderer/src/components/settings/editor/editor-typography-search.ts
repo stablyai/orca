@@ -1,0 +1,97 @@
+import { GENERAL_SETTING_ANCHORS, generalSetting } from '../general/general-setting-anchors'
+import { translate } from '@/i18n/i18n'
+import { searchKeywords } from '../search/settings-search-keywords'
+import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+
+import { isMacUserAgent } from '../../../app-shell/platform/user-agent-platform'
+
+function editorTypographyKeywords(): string[] {
+  return searchKeywords([
+    ['auto.components.settings.general.search.e1ee631696', 'editor'],
+    ['auto.components.settings.general.search.editorFontKw', 'font'],
+    ['auto.components.settings.general.search.3ca5ab78a5', 'code'],
+    ['auto.components.settings.editorTypography.typographyKw', 'typography']
+  ])
+}
+
+/** Shared by the rows and the General search index so a match always reveals its row. */
+export const getEditorTypographySearchEntries = createLocalizedCatalog(() => ({
+  fontSize: {
+    title: translate('auto.components.settings.editorTypography.253fc29ebb', 'Editor font size'),
+    description: translate(
+      'auto.components.settings.editorTypography.fontSizeDesc',
+      'Applies to editors and diffs. Leave blank to match the terminal.'
+    ),
+    keywords: searchKeywords([
+      ...editorTypographyKeywords(),
+      ['auto.components.settings.editorTypography.sizeKw', 'size']
+    ])
+  },
+  fontWeight: {
+    title: translate('auto.components.settings.editorTypography.09d72edc6f', 'Editor font weight'),
+    description: translate(
+      'auto.components.settings.editorTypography.fontWeightDesc',
+      'Applies to editors and diffs. Leave blank for regular (400).'
+    ),
+    keywords: searchKeywords([
+      ...editorTypographyKeywords(),
+      ['auto.components.settings.editorTypography.weightKw', 'weight'],
+      ['auto.components.settings.editorTypography.boldKw', 'bold']
+    ])
+  },
+  lineHeight: {
+    title: translate('auto.components.settings.editorTypography.8e8a87f9ed', 'Editor line height'),
+    description: translate(
+      'auto.components.settings.editorTypography.lineHeightDesc',
+      'Use a font size multiplier or 8 and above for pixels. Leave blank or enter 0 for automatic spacing.'
+    ),
+    keywords: searchKeywords([
+      ...editorTypographyKeywords(),
+      ['auto.components.settings.editorTypography.lineHeightKw', 'line height'],
+      ['auto.components.settings.editorTypography.spacingKw', 'spacing']
+    ])
+  },
+  ligatures: {
+    title: translate(
+      'auto.components.settings.editorTypography.83db4f82b0',
+      'Editor font ligatures'
+    ),
+    description: translate(
+      'auto.components.settings.editorTypography.ligaturesDesc',
+      'Render ligatures such as => and !== in file editors and diff views.'
+    ),
+    keywords: searchKeywords([
+      ...editorTypographyKeywords(),
+      ['auto.components.settings.editorTypography.ligaturesKw', 'ligatures'],
+      ['auto.components.settings.editorTypography.ligatureKw', 'ligature'],
+      ['auto.components.settings.editorTypography.fontFeaturesKw', 'font features']
+    ])
+  },
+  fontSmoothing: {
+    title: translate('auto.components.settings.editorTypography.d4b7264499', 'Font smoothing'),
+    description: translate(
+      'auto.components.settings.editorTypography.fontSmoothingDesc',
+      'Native makes text heavier in terminals and editors, like other macOS terminals.'
+    ),
+    keywords: searchKeywords([
+      ...editorTypographyKeywords(),
+      ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+      ['auto.components.settings.editorTypography.smoothingKw', 'smoothing'],
+      ['auto.components.settings.editorTypography.antialiasingKw', 'antialiasing'],
+      ['auto.components.settings.editorTypography.thinKw', 'thin text']
+    ])
+  }
+}))
+
+export const getVisibleEditorTypographySearchDescriptors = createLocalizedCatalog(() => {
+  const entries = getEditorTypographySearchEntries()
+  return [
+    generalSetting(GENERAL_SETTING_ANCHORS.fontSize, entries.fontSize),
+    generalSetting(GENERAL_SETTING_ANCHORS.fontWeight, entries.fontWeight),
+    generalSetting(GENERAL_SETTING_ANCHORS.lineHeight, entries.lineHeight),
+    generalSetting(GENERAL_SETTING_ANCHORS.ligatures, entries.ligatures),
+    ...(isMacUserAgent()
+      ? [generalSetting(GENERAL_SETTING_ANCHORS.fontSmoothing, entries.fontSmoothing)]
+      : [])
+  ]
+})

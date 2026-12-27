@@ -1,26 +1,11 @@
-import { randomUUID } from 'node:crypto'
-import { getPtyIpc } from '../../pty-host-bindings'
-import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal-kitty-keyboard-flags'
-import { isMainWindowPtyIpcEvent } from './write-input'
-import type { PtyIpcSession, SerializeResult } from '../session'
-
-export function settleSerializeRequest(
-  session: PtyIpcSession,
-  requestId: string,
-  result: SerializeResult
-): void {
-  const pending = session.pendingSerializeRequests.get(requestId)
-  if (!pending) {
-    return
-  }
-  clearTimeout(pending.timeout)
-  session.pendingSerializeRequests.delete(requestId)
-  pending.resolve(result)
-}
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
+import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import { settleSerializeRequest } from '../delivery/serialize-requests'
+import type { PtyIpcSession } from '../session'
 
 export function installPtySerializeBufferIpc(session: PtyIpcSession): void {
   const ipcMain = getPtyIpc()
-  // Why: one persistent listener with a request-ID dispatch table instead of one per call, so concurrent serialize requests don't trip Node's MaxListeners=10 warning.
+  // One persistent listener dispatches by request ID so concurrent serialization cannot exceed listener limits.
   ipcMain.on(
     'pty:serializeBuffer:response',
     (
@@ -37,10 +22,15 @@ export function installPtySerializeBufferIpc(session: PtyIpcSession): void {
         } | null
       }
     ) => {
-      // Why: the snapshot seeds terminal restore state, so only the main window may settle it.
+      // Only the holding window that received this serialize request may answer it.
+      if (typeof args?.requestId !== 'string') {
+        return
+      }
+      const pending = session.pendingSerializeRequests.get(args.requestId)
       if (
-        !isMainWindowPtyIpcEvent(event, session.mainWindow, session.mainWindow.webContents) ||
-        typeof args?.requestId !== 'string'
+        !pending ||
+        event.sender !== pending.expectedWebContents ||
+        (typeof event.sender.isDestroyed === 'function' && event.sender.isDestroyed())
       ) {
         return
       }
@@ -69,8 +59,7 @@ export function installPtySerializeBufferIpc(session: PtyIpcSession): void {
         if (typeof snapshot.lastTitle === 'string' && snapshot.lastTitle.length > 0) {
           result.lastTitle = snapshot.lastTitle
         }
-        // Why gated on seq: without a boundary the flags cannot be reconciled
-        // against live bytes, so they prove nothing.
+        // Kitty flags require their sequence boundary to reconcile against live bytes.
         const kittyKeyboardFlags = parseTerminalKittyKeyboardFlags(snapshot.kittyKeyboardFlags)
         if (result.seq !== undefined && kittyKeyboardFlags !== undefined) {
           result.kittyKeyboardFlags = kittyKeyboardFlags
@@ -81,31 +70,4 @@ export function installPtySerializeBufferIpc(session: PtyIpcSession): void {
       }
     }
   )
-}
-
-export function requestSerializedBuffer(
-  session: PtyIpcSession,
-  ptyId: string,
-  opts?: { scrollbackRows?: number }
-): Promise<SerializeResult> {
-  if (session.mainWindow.isDestroyed()) {
-    return Promise.resolve(null)
-  }
-
-  const requestId = randomUUID()
-  return new Promise<SerializeResult>((resolve) => {
-    const timeout = setTimeout(() => {
-      settleSerializeRequest(session, requestId, null)
-    }, 750)
-    session.pendingSerializeRequests.set(requestId, { resolve, timeout })
-    const payload: {
-      requestId: string
-      ptyId: string
-      opts?: { scrollbackRows?: number }
-    } = { requestId, ptyId }
-    if (opts) {
-      payload.opts = opts
-    }
-    session.mainWindow.webContents.send('pty:serializeBuffer:request', payload)
-  })
 }

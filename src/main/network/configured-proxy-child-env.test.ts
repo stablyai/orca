@@ -1,0 +1,72 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
+import { withConfiguredProxyEnv } from './configured-proxy-child-env'
+
+const SETTINGS_PROXY = 'http://proxy.example:3128'
+
+describe('withConfiguredProxyEnv', () => {
+  afterEach(() => {
+    setNetworkProxySettingsSource(null)
+  })
+
+  function configureSettingsProxy(): void {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: SETTINGS_PROXY,
+      httpProxyBypassRules: 'localhost;10.0.0.0/8'
+    }))
+  }
+
+  it('keeps an inherited HTTPS_PROXY and does not add the Settings proxy', () => {
+    configureSettingsProxy()
+    const callerEnv = { PATH: '/usr/bin', HTTPS_PROXY: 'http://inherited:1234', NO_PROXY: '*' }
+
+    expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
+  })
+
+  it('detects inherited proxy keys case-insensitively', () => {
+    configureSettingsProxy()
+    const callerEnv = { Https_Proxy: 'http://inherited:1234' }
+
+    expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
+  })
+
+  it('applies the Settings proxy when nothing is inherited and handles mixed-case keys per platform', () => {
+    configureSettingsProxy()
+    const posixEnv = withConfiguredProxyEnv(
+      { PATH: '/usr/bin', HTTPS_PROXY: '', No_Proxy: 'corp.internal' },
+      undefined,
+      'darwin'
+    )
+    expect(posixEnv).toMatchObject({
+      PATH: '/usr/bin',
+      HTTP_PROXY: SETTINGS_PROXY,
+      HTTPS_PROXY: SETTINGS_PROXY,
+      https_proxy: SETTINGS_PROXY,
+      ALL_PROXY: SETTINGS_PROXY,
+      NO_PROXY: 'localhost,10.0.0.0/8',
+      no_proxy: 'localhost,10.0.0.0/8'
+    })
+
+    const winEnv = withConfiguredProxyEnv(
+      {
+        PATH: 'C:\\Windows',
+        HTTPS_PROXY: '',
+        Https_Proxy: '',
+        No_Proxy: 'corp.internal localhost'
+      },
+      undefined,
+      'win32'
+    )
+    expect(winEnv).toMatchObject({
+      PATH: 'C:\\Windows',
+      HTTP_PROXY: SETTINGS_PROXY,
+      HTTPS_PROXY: SETTINGS_PROXY,
+      https_proxy: SETTINGS_PROXY,
+      ALL_PROXY: SETTINGS_PROXY,
+      NO_PROXY: 'corp.internal,localhost,10.0.0.0/8',
+      no_proxy: 'corp.internal,localhost,10.0.0.0/8'
+    })
+    expect(winEnv && 'Https_Proxy' in winEnv).toBe(false)
+    expect(winEnv && 'No_Proxy' in winEnv).toBe(false)
+  })
+})

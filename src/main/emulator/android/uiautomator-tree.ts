@@ -1,4 +1,6 @@
 import { EmulatorError } from '../emulator-errors'
+import { normalizeFrame, type NormalizedAxFrame } from '../serve-sim-ax-normalization'
+import type { DeviceScreenSize } from './android-input-mapping'
 
 export type AndroidAxBounds = { left: number; top: number; right: number; bottom: number }
 
@@ -12,14 +14,14 @@ export type AndroidAxNode = {
   enabled?: boolean
   focused?: boolean
   bounds?: AndroidAxBounds
+  /** `bounds` as 0..1 of the screen, the coordinates tap and gesture take. */
+  frame?: NormalizedAxFrame
   children: AndroidAxNode[]
 }
 
-// Raw element produced by the parser before mapping to the typed Android node.
 type RawElement = { tag: string; attributes: Record<string, string>; children: RawElement[] }
 
-// Parses an Android bounds string "[left,top][right,bottom]" -> AndroidAxBounds,
-// or null when the format doesn't match. Coordinates may be negative (off-screen).
+// Bounds may be negative for off-screen elements.
 export function parseAndroidBounds(value: string): AndroidAxBounds | null {
   const match = value.trim().match(/^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$/)
   if (!match) {
@@ -33,10 +35,11 @@ export function parseAndroidBounds(value: string): AndroidAxBounds | null {
   }
 }
 
-// Parses uiautomator dump XML. The returned node is the synthetic root that
-// holds the top-level <node> children of <hierarchy>. Throws
-// EmulatorError('emulator_error', ...) on unparseable input.
-export function parseUiAutomatorXml(xml: string): AndroidAxNode {
+/** Return a synthetic root containing the top-level Android nodes; `naturalSize` adds their frames. */
+export function parseUiAutomatorXml(
+  xml: string,
+  naturalSize?: DeviceScreenSize | null
+): AndroidAxNode {
   if (xml.trim() === '') {
     throw new EmulatorError('emulator_error', 'Cannot parse empty uiautomator XML')
   }
@@ -52,19 +55,30 @@ export function parseUiAutomatorXml(xml: string): AndroidAxNode {
       `Failed to parse uiautomator XML: ${(error as Error).message}`
     )
   }
-  // A bare <node> root is treated as the single top-level node; otherwise take
-  // the <node> children of <hierarchy>.
   const topLevel =
     root.tag === 'node' ? [root] : root.children.filter((child) => child.tag === 'node')
-  return { children: topLevel.map(mapNode) }
+  const screen = naturalSize ? rotatedScreen(naturalSize, root.attributes['rotation']) : null
+  return { children: topLevel.map((node) => mapNode(node, screen)) }
 }
 
-function mapNode(raw: RawElement): AndroidAxNode {
+// Bounds follow the current rotation, while `wm size` always reports the natural orientation.
+function rotatedScreen(size: DeviceScreenSize, rotation: string | undefined): NormalizedAxFrame {
+  const sideways = rotation === '1' || rotation === '3'
+  return {
+    x: 0,
+    y: 0,
+    width: sideways ? size.height : size.width,
+    height: sideways ? size.width : size.height
+  }
+}
+
+function mapNode(raw: RawElement, screen: NormalizedAxFrame | null): AndroidAxNode {
   const attrs = raw.attributes
   const node: AndroidAxNode = {
-    children: raw.children.filter((child) => child.tag === 'node').map(mapNode)
+    children: raw.children
+      .filter((child) => child.tag === 'node')
+      .map((child) => mapNode(child, screen))
   }
-  // Omit string fields whose attribute is absent or empty (no empty-string fields).
   setString(node, 'className', attrs['class'])
   setString(node, 'text', attrs['text'])
   setString(node, 'resourceId', attrs['resource-id'])
@@ -76,6 +90,13 @@ function mapNode(raw: RawElement): AndroidAxNode {
   const bounds = attrs['bounds'] === undefined ? null : parseAndroidBounds(attrs['bounds'])
   if (bounds) {
     node.bounds = bounds
+    if (screen) {
+      const { left, top, right, bottom } = bounds
+      node.frame = normalizeFrame(
+        { x: left, y: top, width: right - left, height: bottom - top },
+        screen
+      )
+    }
   }
   return node
 }
@@ -102,8 +123,6 @@ function setBool(
   }
 }
 
-// Recursive-descent parser for the well-formed XML `uiautomator dump` emits.
-// All cursor state is local so the function is pure and reentrant.
 function parseDocument(xml: string): RawElement {
   let i = 0
   const n = xml.length
@@ -137,7 +156,6 @@ function parseDocument(xml: string): RawElement {
     return xml.slice(start, i)
   }
 
-  // Skip prolog: whitespace, <?...?> declarations, comments, and <!DOCTYPE ...>.
   const skipProlog = (): void => {
     for (;;) {
       skipWs()
@@ -217,7 +235,7 @@ function parseDocument(xml: string): RawElement {
         fail(`Unterminated element <${tag}>`)
       }
       if (xml[i] !== '<') {
-        // Text content between elements carries no node data; skip to next tag.
+        // Text between elements carries no accessibility-node data.
         while (i < n && xml[i] !== '<') {
           i++
         }
@@ -255,7 +273,6 @@ function parseDocument(xml: string): RawElement {
   return parseElement()
 }
 
-// Decodes the predefined XML entities plus numeric character references.
 function decodeEntities(value: string): string {
   if (!value.includes('&')) {
     return value

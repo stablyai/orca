@@ -1,23 +1,17 @@
-import type { SshConnectionState } from '../../../shared/ssh-types'
+import type { SshConnectionState } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { allowsDirectSshRelay } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
 import { timeRendererStartupStep } from './startup-diagnostics'
 import { reconnectSshTargetForRendererStartup } from './ssh-startup-reconnect'
 
 const SSH_RECONNECT_TIMEOUT_MS = 15_000
 
-/**
- * Re-establishes the SSH targets that were live at shutdown before terminal reconnect, so
- * SSH-backed tabs route through pty.attach. Passphrase-protected and timed-out targets are
- * handed back as deferred so their PTYs reattach on tab focus instead of stacking dialogs.
- *
- * Only `blockingConnectionIds` are awaited. Every other target connects in the background and
- * is registered as deferred up front, so an unreachable host cannot hold local terminal
- * restoration for the reconnect timeout. Background connects keep running in main; the pane's
- * deferred flow joins the same in-flight `ssh.connect` on tab focus.
- */
+/** Reconnect prior live SSH targets before terminal attach. Await only blockingConnectionIds; defer background/passphrase/timed-out hosts for focus reattach without stacked dialogs. Main’s connects continue and focused panes join the same in-flight request. */
 export async function restoreSshConnectionsForStartup(args: {
   connectionIds: string[]
   /** Targets whose panes mount as soon as the startup gate opens. Omitted = await all. */
   blockingConnectionIds?: readonly string[]
+  /** Registered managed-orcad environment IDs; a fenced host whose environment is not registered yet may still have an interrupted initial migration to resume (#71865). */
+  registeredEnvironmentIds?: ReadonlySet<string>
   setDeferredSshReconnectTargets: (targetIds: string[]) => void
   removeDeferredSshReconnectTarget: (targetId: string) => void
   publishSshConnectionState: (targetId: string, state: SshConnectionState) => void
@@ -25,6 +19,7 @@ export async function restoreSshConnectionsForStartup(args: {
   const {
     connectionIds,
     blockingConnectionIds,
+    registeredEnvironmentIds,
     setDeferredSshReconnectTargets,
     removeDeferredSshReconnectTarget,
     publishSshConnectionState
@@ -33,10 +28,23 @@ export async function restoreSshConnectionsForStartup(args: {
     window.api.ssh.listTargets()
   )
   const targetMap = new Map(allTargets.map((t) => [t.id, t]))
-  const targets = connectionIds.map((targetId) => ({
-    targetId,
-    needsPassphrase: targetMap.get(targetId)?.lastRequiredPassphrase ?? false
-  }))
+  // Skip removed targets, opted-out hosts, and managed-orcad fenced hosts whose registered runtime tunnel owns connectivity (#71865).
+  const targets = connectionIds.flatMap((targetId) => {
+    const target = targetMap.get(targetId)
+    if (!target || target.reconnectOnLaunch === false) {
+      return []
+    }
+    const unregisteredPendingFence =
+      !target.orcadProvisioning &&
+      target.orcadFence !== undefined &&
+      !target.orcadFence.sourceChangedAt &&
+      registeredEnvironmentIds !== undefined &&
+      !registeredEnvironmentIds.has(target.orcadFence.environmentId)
+    if (!allowsDirectSshRelay(target) && !unregisteredPendingFence) {
+      return []
+    }
+    return [{ targetId, needsPassphrase: target.lastRequiredPassphrase ?? false }]
+  })
 
   const passphraseTargetIds = targets.filter((t) => t.needsPassphrase).map((t) => t.targetId)
   const blocking = blockingConnectionIds ? new Set(blockingConnectionIds) : null
@@ -52,20 +60,17 @@ export async function restoreSshConnectionsForStartup(args: {
     setDeferredSshReconnectTargets(deferredTargetIds)
   }
 
-  // Why tracked: the timed-out branch below rewrites the whole deferred list, and a
-  // background target that already connected must not be pushed back into it.
+  // Track connected targets so timeout’s whole-list rewrite cannot redefer successful background hosts.
   const connectedBackgroundTargetIds = new Set<string>()
-  // Why fired before the awaited group: a background target that lands before terminal
-  // reconnect reads as an ordinary connected target, exactly as it does today.
+  // Start background connects before awaited group so early successes restore as ordinary connected targets.
   for (const { targetId } of backgroundTargets) {
     void reconnectSshTargetForRendererStartup({
       targetId,
-      connect: (id) => window.api.ssh.connect({ targetId: id }),
+      connect: (id) => window.api.ssh.connect({ targetId: id, automatic: true }),
       publishState: (id, state) => {
         publishSshConnectionState(id, state)
         if (state.status === 'connected') {
-          // Why: a still-deferred connected target sends fresh panes down the deferred
-          // spawn path instead of the normal one. Clear it as soon as it is reachable.
+          // Clear deferral as soon as reachable or fresh panes take deferred spawn instead of normal restoration.
           connectedBackgroundTargetIds.add(id)
           removeDeferredSshReconnectTarget(id)
         }
@@ -76,7 +81,7 @@ export async function restoreSshConnectionsForStartup(args: {
     })
   }
 
-  // Why: treat timed-out eager targets as deferred so their PTYs reattach on tab focus (ssh.connect keeps running in main and likely finishes by then).
+  // Timed-out connects continue in main; defer their PTY attach until focus.
   const timedOutTargets: string[] = []
   await timeRendererStartupStep(
     'ssh-reconnect',
@@ -86,7 +91,7 @@ export async function restoreSshConnectionsForStartup(args: {
           const result = await reconnectSshTargetForRendererStartup({
             targetId,
             timeoutMs: SSH_RECONNECT_TIMEOUT_MS,
-            connect: (id) => window.api.ssh.connect({ targetId: id }),
+            connect: (id) => window.api.ssh.connect({ targetId: id, automatic: true }),
             publishState: publishSshConnectionState,
             onFailure: (id, error) => {
               console.warn(`SSH auto-reconnect failed for ${id}:`, error)
@@ -110,7 +115,7 @@ export async function restoreSshConnectionsForStartup(args: {
     ])
   }
 
-  // Why: older/wrapped providers may return no state from connect; poll main once as a compatibility fallback before terminal restoration.
+  // Older/wrapped connect providers omit state; poll main once before restore for compatibility.
   for (const { targetId } of eagerTargets) {
     if (timedOutTargets.includes(targetId)) {
       continue

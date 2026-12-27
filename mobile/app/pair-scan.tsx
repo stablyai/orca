@@ -1,72 +1,93 @@
-import { useState, useRef, useCallback } from 'react'
-import {
-  View,
-  Text,
-  Pressable,
-  ActivityIndicator,
-  Linking,
-  type LayoutChangeEvent
-} from 'react-native'
+import { useState, useRef, useCallback, useEffect } from 'react'
+import { AppState, View, Linking, ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { CameraView, useCameraPermissions } from 'expo-camera'
-import { useRouter } from 'expo-router'
-import { ChevronLeft, Clipboard as ClipboardIcon, QrCode } from 'lucide-react-native'
-import { decodePairingUrl, parsePairingCode } from '../src/transport/pairing'
+import { useCameraPermissions } from 'expo-camera'
+import { useFocusEffect, useRouter } from 'expo-router'
+import { CameraOff, ChevronLeft, CircleAlert } from 'lucide-react-native'
+import { decodePairingUrl, parsePairingCode } from '../src/pairing/pairing'
+import { getPairingScanErrorMessage } from '../src/pairing/pairing-scan-error-message'
+import { takePastedPairingCode } from '../src/pairing/pasted-pairing-code'
 import {
   startPreProfilePairing,
   type PreProfilePairingAttempt
-} from '../src/transport/pre-profile-pairing-coordinator'
-import type { ConnectionLogEntry, PairingOffer } from '../src/transport/types'
-import { useRefreshHostClient } from '../src/transport/client-context'
-import { colors, spacing } from '../src/theme/mobile-theme'
-import { TextInputModal } from '../src/components/TextInputModal'
-import { ConnectionLog } from '../src/components/ConnectionLog'
+} from '../src/pairing/pre-profile-pairing-coordinator'
+import type { ConnectionLogEntry } from '../src/diagnostics/connection/connection-log-types'
+import { formatConnectionLogHistory } from '../src/diagnostics/connection-diagnostics-report'
+import type { PairingOffer } from '../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { useRefreshHostClient } from '../src/transport/connection/host-client-hooks'
+import { useThemedStyles } from '../src/theme/themed-styles'
+import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
+import { TextInputModal } from '../src/components/sheets/TextInputModal'
+import { NavBar } from '../src/components/nav-bar/NavBar'
+import { NavBarButton } from '../src/components/nav-bar/NavBarButton'
+import { MobileStateView } from '../src/components/feedback/MobileStateView'
 import {
   loadMobileOnboardingSteps,
   mobileOnboardingDestination
 } from '../src/onboarding/mobile-onboarding-plan'
-import { pairScanStyles as styles } from '../src/pair-scan-styles'
+import { pairScanStylesSheet } from '../src/pair-scan-styles'
+import {
+  PAIRING_SUCCESS_HOLD_MS,
+  PairingProgress,
+  SCAN_DECODE_BEAT_MS,
+  waitForBeat
+} from '../src/pairing/pairing-visuals'
+import { triggerError, triggerSelection, triggerSuccess } from '../src/platform/haptics/haptics'
+import { getPairingFailureMessage } from '../src/pairing/pairing-failure-message'
+import { PairScanCamera } from '../src/pairing/PairScanCamera'
+import { usePairScanReticleSize } from '../src/pairing/use-pair-scan-reticle-size'
 
-// Why: see pair-confirm.tsx — cap initial-pair "Connecting…" so a broken
-// route surfaces as a real error with the log visible instead of a
-// silent infinite spinner.
+// Bound initial pairing at ~25s (one connect timeout plus retry) so broken routes show an actionable error/log; live RPC retries indefinitely.
 const PAIRING_OVERALL_TIMEOUT_MS = 25_000
-const SCAN_RETICLE_SCALE = 0.62
-const SCAN_RETICLE_MAX_SIZE = 360
-
-function Step({ number, text }: { number: number; text: string }) {
-  return (
-    <View style={styles.step}>
-      <View style={styles.stepBadge}>
-        <Text style={styles.stepNumber}>{number}</Text>
-      </View>
-      <Text style={styles.stepText}>{text}</Text>
-    </View>
-  )
-}
 
 export default function PairScanScreen() {
+  const styles = useThemedStyles(pairScanStylesSheet)
+  const t = useMobileTranslation()
   const router = useRouter()
   const refreshHostClient = useRefreshHostClient()
   const insets = useSafeAreaInsets()
-  const [permission, requestPermission] = useCameraPermissions()
-  const [status, setStatus] = useState<'scanning' | 'connecting' | 'error'>('scanning')
+  // Feed's Paste code hands its code over in memory; it pairs without the camera.
+  const [pastedCode] = useState(takePastedPairingCode)
+  const [permission, requestPermission, getPermission] = useCameraPermissions()
+  const [status, setStatus] = useState<'scanning' | 'connecting' | 'error'>(() =>
+    pastedCode ? 'connecting' : 'scanning'
+  )
+  const [decoded, setDecoded] = useState(false)
+  const [paired, setPaired] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [pasteVisible, setPasteVisible] = useState(false)
-  const [cameraBounds, setCameraBounds] = useState({ width: 0, height: 0 })
+  const [cameraAsked, setCameraAsked] = useState(false)
+  // Which way the last code came in, so a failure offers that way again first.
+  const [lastCodePasted, setLastCodePasted] = useState(pastedCode !== null)
+  const { reticleSize, measureCamera } = usePairScanReticleSize()
   const [logs, setLogs] = useState<ConnectionLogEntry[]>([])
   const logsRef = useRef<ConnectionLogEntry[]>([])
   const processingRef = useRef(false)
   const mountedRef = useRef(true)
   const activePairingAttemptRef = useRef<PreProfilePairingAttempt | null>(null)
+  const [focused, setFocused] = useState(true)
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true)
+      return () => setFocused(false)
+    }, [])
+  )
 
-  const setPairScanRootRef = useCallback((node: View | null): void => {
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void getPermission().catch(() => {})
+      }
+    })
+    return () => subscription.remove()
+  }, [getPermission])
+
+  const setPairScanRootRef = useCallback((node: unknown): void => {
     if (node !== null) {
       mountedRef.current = true
       return
     }
-    // Why: pairing attempts can outlive the visible route; dispose them when
-    // the scan screen detaches without a passive cleanup-only Effect.
+    // Dispose pairing on route detach: attempts can outlive the visible screen, before passive cleanup.
     mountedRef.current = false
     activePairingAttemptRef.current?.dispose()
     activePairingAttemptRef.current = null
@@ -78,52 +99,84 @@ export default function PairScanScreen() {
         return
       }
       processingRef.current = true
+      setLastCodePasted(false)
 
       const offer = decodePairingUrl(data)
       if (!offer) {
+        triggerError()
         setStatus('error')
-        setErrorMessage('Not a valid Orca QR code')
+        setErrorMessage(getPairingScanErrorMessage(data, t))
+        processingRef.current = false
+        return
+      }
+
+      setDecoded(true)
+      triggerSelection()
+      void waitForBeat(SCAN_DECODE_BEAT_MS).then(() => testAndSave(offer))
+    },
+    [t]
+  )
+
+  const handlePasteSubmit = useCallback(
+    (input: string) => {
+      setPasteVisible(false)
+      if (processingRef.current) {
+        return
+      }
+      processingRef.current = true
+      setLastCodePasted(true)
+      // A new code’s failure must not show the last attempt’s log.
+      logsRef.current = []
+      setLogs([])
+
+      const offer = parsePairingCode(input)
+      if (!offer) {
+        triggerError()
+        setStatus('error')
+        setErrorMessage(
+          t(
+            'app.pairScan.invalidPairingCode',
+            'Not a valid pairing code — copy it from your computer and paste again'
+          )
+        )
         processingRef.current = false
         return
       }
 
       void testAndSave(offer)
     },
-    [router]
+    [t]
   )
 
-  const handlePasteSubmit = useCallback((input: string) => {
-    setPasteVisible(false)
-    if (processingRef.current) {
-      return
+  const pastedCodeHandledRef = useRef(false)
+  useEffect(() => {
+    if (pastedCode && !pastedCodeHandledRef.current) {
+      pastedCodeHandledRef.current = true
+      handlePasteSubmit(pastedCode)
     }
-    processingRef.current = true
+  }, [handlePasteSubmit, pastedCode])
 
-    const offer = parsePairingCode(input)
-    if (!offer) {
-      setStatus('error')
-      setErrorMessage('Not a valid pairing code — copy it from your computer and paste again')
-      processingRef.current = false
-      return
+  // Scan code already asked for the camera: the system prompt opens with the screen, no Continue page.
+  const cameraUndecided = permission !== null && !permission.granted && permission.canAskAgain
+  useEffect(() => {
+    if (
+      cameraUndecided &&
+      !cameraAsked &&
+      status === 'scanning' &&
+      !pasteVisible &&
+      !processingRef.current
+    ) {
+      void requestPermission()
+        .catch(() => {})
+        .finally(() => setCameraAsked(true))
     }
-
-    void testAndSave(offer)
-  }, [])
-
-  const handleCameraLayout = useCallback((event: LayoutChangeEvent) => {
-    const { width, height } = event.nativeEvent.layout
-    const nextBounds = {
-      width: Math.round(width),
-      height: Math.round(height)
-    }
-    setCameraBounds((currentBounds) =>
-      currentBounds.width === nextBounds.width && currentBounds.height === nextBounds.height
-        ? currentBounds
-        : nextBounds
-    )
-  }, [])
+  }, [cameraAsked, cameraUndecided, pasteVisible, requestPermission, status])
 
   async function testAndSave(offer: PairingOffer) {
+    // A decoded QR waits out the reticle beat; the screen may have left meanwhile.
+    if (!mountedRef.current) {
+      return
+    }
     setStatus('connecting')
     logsRef.current = []
     setLogs([])
@@ -153,12 +206,14 @@ export default function PairScanScreen() {
       if (!mountedRef.current || !attemptIsCurrent) {
         return
       }
-      // Why: re-pairing the same desktop now reuses its existing host id
-      // (STA-1840 dedup), so a client cached under that id from an earlier
-      // pairing would keep the stale endpoint/relay. Close it so the
-      // Refresh any cached client from the newly persisted pairing profile.
+      // Re-pair reuses host id; close cached client so it reloads the persisted endpoint/relay (STA-1840).
       refreshHostClient(hostId)
-      const onboardingSteps = await loadMobileOnboardingSteps()
+      setPaired(true)
+      triggerSuccess()
+      const [onboardingSteps] = await Promise.all([
+        loadMobileOnboardingSteps(),
+        waitForBeat(PAIRING_SUCCESS_HOLD_MS)
+      ])
       if (!mountedRef.current) {
         return
       }
@@ -174,11 +229,16 @@ export default function PairScanScreen() {
         return
       }
       console.warn('[pair] connect failed', err)
+      triggerError()
       setStatus('error')
       setErrorMessage(
-        timedOut
-          ? `Couldn't connect within ${PAIRING_OVERALL_TIMEOUT_MS / 1000}s — see log below for where it stalled`
-          : `Pairing failed: ${err instanceof Error ? err.message : String(err)}`
+        getPairingFailureMessage({
+          screen: 'scan',
+          error: err,
+          timedOut,
+          timeoutMs: PAIRING_OVERALL_TIMEOUT_MS,
+          t
+        })
       )
       processingRef.current = false
     }
@@ -186,170 +246,113 @@ export default function PairScanScreen() {
 
   function retry() {
     setStatus('scanning')
+    setDecoded(false)
     setErrorMessage('')
     logsRef.current = []
     setLogs([])
     processingRef.current = false
   }
 
-  // Why: bottom inset accounts for Android 3-button nav bars and iOS
-  // home-indicator areas that would otherwise overlap the 'Or paste
-  // pairing code' button at the bottom of the scan screen.
-  const containerPadding = {
-    paddingTop: insets.top + spacing.sm,
-    paddingBottom: insets.bottom + spacing.sm
+  // The sheet opens over whatever is showing; only submitting a code moves on.
+  const pasteAction = {
+    label: t('app.pairScan.pasteCode', 'Paste code'),
+    onPress: () => setPasteVisible(true)
   }
-  // Why: iPad camera previews are often rectangular, but QR guides should
-  // stay square so the corners still describe the code shape.
-  const reticleSize = Math.min(
-    Math.round(Math.min(cameraBounds.width, cameraBounds.height) * SCAN_RETICLE_SCALE),
-    SCAN_RETICLE_MAX_SIZE
-  )
+  const scanAction = { label: t('app.pairScan.scanCode', 'Scan code'), onPress: retry }
 
-  if (!permission) {
-    return (
-      <View ref={setPairScanRootRef} style={[styles.container, containerPadding]}>
-        <ActivityIndicator color={colors.textSecondary} />
-      </View>
-    )
-  }
-
-  if (!permission.granted) {
-    const canAskAgain = permission.canAskAgain !== false
-    return (
-      <View ref={setPairScanRootRef} style={[styles.container, containerPadding]}>
-        <Pressable style={styles.backButton} onPress={() => router.back()}>
-          <ChevronLeft size={22} color={colors.textSecondary} />
-        </Pressable>
-        <View style={styles.centered}>
-          <Text style={styles.title}>
-            {canAskAgain ? 'Pair with desktop' : 'Camera Access Disabled'}
-          </Text>
-          <Text style={styles.subtitle}>
-            {canAskAgain
-              ? 'Scan the QR code from Orca on your desktop, or paste the pairing code instead.'
-              : 'Enable camera access in Settings, or paste the pairing code instead.'}
-          </Text>
-          <Pressable
-            style={styles.primaryButton}
-            onPress={canAskAgain ? requestPermission : () => void Linking.openSettings()}
-          >
-            {canAskAgain && <QrCode size={16} color={colors.bgBase} />}
-            <Text style={styles.primaryButtonText}>
-              {canAskAgain ? 'Continue' : 'Open Settings'}
-            </Text>
-          </Pressable>
-          <Pressable
-            style={({ pressed }) => [styles.pasteButton, pressed && styles.pasteButtonPressed]}
-            onPress={() => setPasteVisible(true)}
-          >
-            <ClipboardIcon size={16} color={colors.textSecondary} />
-            <Text style={styles.pasteButtonText}>Paste code instead</Text>
-          </Pressable>
-        </View>
-        <TextInputModal
-          visible={pasteVisible}
-          title="Paste pairing code"
-          message="Copy the code shown under the QR on your computer."
-          placeholder="orca://pair?code=... or paste the code"
-          onSubmit={handlePasteSubmit}
-          onCancel={() => setPasteVisible(false)}
+  let body
+  if (status === 'connecting') {
+    body = (
+      <View style={[styles.centered, { paddingBottom: insets.bottom }]}>
+        <PairingProgress
+          succeeded={paired}
+          connectingLabel={t('app.pairScan.connecting', 'Connecting…')}
+          labelStyle={styles.connectingText}
         />
       </View>
+    )
+  } else if (status === 'error') {
+    // Scrolls so an opened log never pushes the actions off screen.
+    body = (
+      <ScrollView contentContainerStyle={styles.scrollFill}>
+        <MobileStateView
+          icon={CircleAlert}
+          title={t('app.pairScan.couldNotPair', 'Couldn’t pair')}
+          message={errorMessage}
+          details={logs.length > 0 ? formatConnectionLogHistory(logs) : null}
+          secondaryAction={lastCodePasted ? scanAction : pasteAction}
+          action={
+            lastCodePasted
+              ? pasteAction
+              : { label: t('app.pairScan.retry', 'Try again'), onPress: retry }
+          }
+          bottomInset={insets.bottom}
+        />
+      </ScrollView>
+    )
+  } else if (permission && !permission.granted && (!permission.canAskAgain || cameraAsked)) {
+    body = (
+      <MobileStateView
+        icon={CameraOff}
+        title={t('app.pairScan.cameraOff', 'Camera is off')}
+        message={t(
+          'app.pairScan.allowCameraOrPaste',
+          'Allow the camera to scan, or paste the code.'
+        )}
+        secondaryAction={pasteAction}
+        action={
+          permission.canAskAgain
+            ? {
+                label: t('app.pairScan.allowCamera', 'Allow camera'),
+                onPress: () => void requestPermission()
+              }
+            : {
+                label: t('app.pairScan.openSettings', 'Open Settings'),
+                onPress: () => void Linking.openSettings()
+              }
+        }
+        bottomInset={insets.bottom}
+      />
+    )
+  } else {
+    body = (
+      <PairScanCamera
+        // Pause camera behind paste sheet or unfocused routes to save power and prevent unnoticed scans.
+        live={permission?.granted === true && !pasteVisible && focused}
+        decoded={decoded}
+        reticleSize={reticleSize}
+        onLayout={measureCamera}
+        onScanned={handleBarCodeScanned}
+        pasteAction={pasteAction}
+        bottomInset={insets.bottom}
+      />
     )
   }
 
   return (
-    <View ref={setPairScanRootRef} style={[styles.container, containerPadding]}>
-      <Pressable style={styles.backButton} onPress={() => router.back()}>
-        <ChevronLeft size={22} color={colors.textSecondary} />
-      </Pressable>
-
-      <View style={styles.steps}>
-        <Step number={1} text="Open Orca on your computer" />
-        <Step number={2} text="Go to Settings → Mobile" />
-        <Step number={3} text="Scan the QR code" />
-      </View>
-
-      {status === 'scanning' && (
-        <>
-          {/* Why: unmount the camera while the paste sheet is open. The
-              user has clearly chosen the paste path; keeping the camera
-              streaming behind a sheet wastes power and looks weird if
-              they cancel the sheet and the QR was scanned silently in
-              the meantime. */}
-          {!pasteVisible && (
-            <View style={styles.cameraWrap} onLayout={handleCameraLayout}>
-              <CameraView
-                style={styles.camera}
-                facing="back"
-                barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-                onBarcodeScanned={handleBarCodeScanned}
-              />
-              <View style={styles.reticle} pointerEvents="none">
-                <View style={[styles.reticleFrame, { width: reticleSize, height: reticleSize }]}>
-                  <View style={[styles.corner, styles.cornerTL]} />
-                  <View style={[styles.corner, styles.cornerTR]} />
-                  <View style={[styles.corner, styles.cornerBL]} />
-                  <View style={[styles.corner, styles.cornerBR]} />
-                </View>
-              </View>
-            </View>
-          )}
-          {pasteVisible && <View style={styles.cameraPlaceholder} />}
-          <Pressable
-            style={({ pressed }) => [styles.pasteButton, pressed && styles.pasteButtonPressed]}
-            onPress={() => setPasteVisible(true)}
-          >
-            <ClipboardIcon size={16} color={colors.textSecondary} />
-            <Text style={styles.pasteButtonText}>Or paste pairing code</Text>
-          </Pressable>
-        </>
-      )}
-
-      {status === 'connecting' && (
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color={colors.textSecondary} />
-          <Text style={styles.connectingText}>Connecting…</Text>
-          <View style={styles.logSlot}>
-            <ConnectionLog entries={logs} title="Pairing log" />
-          </View>
-        </View>
-      )}
-
-      {status === 'error' && (
-        <View style={styles.centered}>
-          <Text style={styles.errorText}>{errorMessage}</Text>
-          {logs.length > 0 && (
-            <View style={styles.logSlot}>
-              <ConnectionLog entries={logs} title="Pairing log" />
-            </View>
-          )}
-          <View style={styles.errorActions}>
-            <Pressable style={styles.primaryButton} onPress={retry}>
-              <Text style={styles.primaryButtonText}>Try Again</Text>
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [
-                styles.secondaryButton,
-                pressed && styles.pasteButtonPressed
-              ]}
-              onPress={() => {
-                retry()
-                setPasteVisible(true)
-              }}
-            >
-              <Text style={styles.secondaryButtonText}>Paste code instead</Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
-
+    <View ref={setPairScanRootRef} style={[styles.container, { paddingTop: insets.top }]}>
+      <NavBar
+        leading={
+          <NavBarButton
+            icon={ChevronLeft}
+            accessibilityLabel={t('common.back', 'Back')}
+            onPress={() => router.back()}
+          />
+        }
+        title={status === 'scanning' ? t('app.pairScan.scanCode', 'Scan code') : undefined}
+      />
+      {body}
       <TextInputModal
         visible={pasteVisible}
-        title="Paste pairing code"
-        message="Copy the code shown under the QR on your computer."
-        placeholder="orca://pair?code=... or paste the code"
+        title={t('app.pairScan.pasteCodeTitle', 'Paste pairing code')}
+        message={t(
+          'app.pairScan.pasteCodeMessage',
+          'Copy the code shown under the QR on your computer.'
+        )}
+        placeholder={t(
+          'app.pairScan.pasteCodePlaceholder',
+          'orca://pair?code=... or paste the code'
+        )}
         onSubmit={handlePasteSubmit}
         onCancel={() => setPasteVisible(false)}
       />

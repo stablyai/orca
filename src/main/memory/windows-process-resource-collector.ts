@@ -1,15 +1,23 @@
-import { runProcess } from '../../shared/child-process/run-process'
+import { runProcess } from '@orca/process-host'
+import {
+  windowsPowerShellPath,
+  windowsSystem32Binary
+} from '@orca/process-host/windows-system-binary'
 import os from 'node:os'
 import { performance } from 'node:perf_hooks'
+import { launchProcessSpecOnWindowsWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
+import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '../../shared/shell/launch/powershell-command-encoding'
+import { loadWindowsSecurityAsync } from '#shared/secure-storage/windows-security-addon'
+import { executableBasename } from './process-index'
 import {
   parseTypeperfProcessOutput,
   parseWindowsProcessSample,
   TYPEPERF_COUNTERS,
+  TYPEPERF_START_COUNTER,
   type ParsedWindowsProcessSample,
+  type WindowsCpuTimes,
   type WindowsProcessResourceRow
 } from './windows-process-sample-parsing'
-
-export type { WindowsProcessResourceRow } from './windows-process-sample-parsing'
 
 const PROCESS_QUERY_TIMEOUT_MS = 5_000
 const PROCESS_QUERY_MAX_BUFFER = 10 * 1024 * 1024
@@ -26,26 +34,39 @@ let processBackend: 'cim' | 'typeperf' = 'cim'
 let previousCpuSample: WindowsProcessSample | null = null
 let retryCimAtMs = 0
 
-export async function enumerateWindowsProcessResources(): Promise<WindowsProcessResourceRow[]> {
-  // Why: one CIM sweep supplies both resource values and process identity,
-  // avoiding a second host-wide PowerShell process on every open-popover poll.
+/** `trackCpu: false` leaves the resource view's CPU baseline untouched and reports no CPU. */
+export async function enumerateWindowsProcessResources({
+  trackCpu = true,
+  withNames = false,
+  withStartTimes = false
+}: {
+  trackCpu?: boolean
+  withNames?: boolean
+  withStartTimes?: boolean
+} = {}): Promise<WindowsProcessResourceRow[]> {
+  const native = await readNativeSample(withNames)
+  if (native) {
+    return trackCpu ? applyWindowsCpuSample(native) : native.rows
+  }
+  // Reuse one CIM sweep for resources and identity instead of spawning PowerShell twice per poll.
   if (processBackend === 'typeperf') {
     if (performance.now() < retryCimAtMs) {
-      return enumerateWindowsWithTypeperf()
+      return enumerateWindowsWithTypeperf(withNames, withStartTimes)
     }
     processBackend = 'cim'
   }
 
-  const sample = await enumerateWindowsWithCim()
+  const sample = await enumerateWindowsWithCim(withNames)
   if (sample) {
-    return applyWindowsCpuSample(sample)
+    return trackCpu ? applyWindowsCpuSample(sample) : sample.rows
   }
-  // Why: avoid repeating a blocked CIM timeout every two-second poll while
-  // still recovering CPU attribution after a transient PowerShell failure.
+  // Back off blocked CIM queries while allowing recovery from transient failures.
   processBackend = 'typeperf'
   retryCimAtMs = performance.now() + CIM_RETRY_AFTER_MS
-  previousCpuSample = null
-  return enumerateWindowsWithTypeperf()
+  if (trackCpu) {
+    previousCpuSample = null
+  }
+  return enumerateWindowsWithTypeperf(withNames, withStartTimes)
 }
 
 function applyWindowsCpuSample(sample: WindowsProcessSample): WindowsProcessResourceRow[] {
@@ -56,14 +77,12 @@ function applyWindowsCpuSample(sample: WindowsProcessSample): WindowsProcessReso
   }
   const elapsedMs = sample.sampledAtMs - previous.sampledAtMs
   if (elapsedMs < CPU_MIN_SAMPLE_MS) {
-    // Why: forced snapshots can land too close together for a stable rate.
-    // Keep the older baseline so the next normal poll spans a useful interval.
-    return sample.rows
+    // Too close for stable CPU rates, so a second viewer gets the sample the first one just took.
+    return previous.rows
   }
   previousCpuSample = sample
   if (elapsedMs > CPU_STALE_AFTER_MS) {
-    // Why: closing Resource Manager or sleeping the machine leaves a stale
-    // baseline whose long-term average is not the current CPU usage.
+    // Long gaps after sleep/closed dashboards produce stale averages; discard them.
     return sample.rows
   }
 
@@ -71,8 +90,7 @@ function applyWindowsCpuSample(sample: WindowsProcessSample): WindowsProcessReso
   for (const row of sample.rows) {
     const currentTimes = sample.cpuByPid.get(row.pid)
     const previousTimes = previous.cpuByPid.get(row.pid)
-    // Why: process start time prevents a recycled PID from inheriting the old
-    // process's cumulative CPU time; counter resets likewise warm up again.
+    // PID reuse and reset counters must not inherit another process's CPU baseline.
     if (
       !currentTimes ||
       !previousTimes ||
@@ -87,20 +105,56 @@ function applyWindowsCpuSample(sample: WindowsProcessSample): WindowsProcessReso
   return sample.rows
 }
 
-async function enumerateWindowsWithCim(): Promise<WindowsProcessSample | null> {
-  // PageFileUsage rides along on the sweep that already runs: it is the commit
-  // charge the working set stops showing once Windows starts trimming pages.
+/** Null when the addon is missing, stale or fails, so the PowerShell sweep takes over. */
+async function readNativeSample(withNames: boolean): Promise<WindowsProcessSample | null> {
+  const security = await loadWindowsSecurityAsync()
+  if ('error' in security || !security.addon.hasNativeExport('processResourcesAsync')) {
+    return null
+  }
+  try {
+    const processes = await security.addon.processResourcesAsync()
+    const sampledAtMs = performance.now()
+    const cpuByPid = new Map<number, WindowsCpuTimes>()
+    const rows = processes.map((entry): WindowsProcessResourceRow => {
+      const { pid, ppid, startTicks, cpuTicks } = entry
+      const name = withNames ? executableBasename(entry.name) : undefined
+      if (startTicks > 0n) {
+        cpuByPid.set(pid, { cpuTicks, startTimeId: String(startTicks) })
+      }
+      return {
+        pid,
+        ppid,
+        cpu: 0,
+        memory: entry.workingSetBytes,
+        privateMemory: entry.pagefileBytes,
+        ...(name ? { name } : {}),
+        ...(startTicks > 0n ? { startTicks } : {})
+      }
+    })
+    return rows.length > 0 ? { rows, cpuByPid, sampledAtMs } : null
+  } catch (err) {
+    console.warn('[memory] native process enumeration failed; falling back to PowerShell', err)
+    return null
+  }
+}
+
+async function enumerateWindowsWithCim(withNames: boolean): Promise<WindowsProcessSample | null> {
+  // PageFileUsage includes committed memory hidden by working-set trimming.
+  const nameProperty = withNames ? ',Name' : ''
+  const nameField = withNames ? ', $_.Name' : ''
+  // Only names can be non-ASCII; the name-less polling sweep skips the encoding switch.
+  const outputEncoding = withNames ? POWERSHELL_UTF8_OUTPUT_PREAMBLE : ''
   const args = [
     '-NoLogo',
     '-NoProfile',
     '-NonInteractive',
     '-Command',
-    "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; " +
-      'Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize,KernelModeTime,UserModeTime,CreationDate,PageFileUsage | ' +
-      'ForEach-Object { try { [string]::Join([char]9, @($_.ProcessId, $_.ParentProcessId, $_.WorkingSetSize, [string]$_.KernelModeTime, [string]$_.UserModeTime, $_.CreationDate.ToUniversalTime().Ticks, $_.PageFileUsage)) } catch {} }'
+    `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; ${outputEncoding}` +
+      `Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize,KernelModeTime,UserModeTime,CreationDate,PageFileUsage${nameProperty} | ` +
+      `ForEach-Object { try { [string]::Join([char]9, @($_.ProcessId, $_.ParentProcessId, $_.WorkingSetSize, [string]$_.KernelModeTime, [string]$_.UserModeTime, $_.CreationDate.ToUniversalTime().Ticks, $_.PageFileUsage${nameField})) } catch {} }`
   ]
   try {
-    const stdout = await execFileText('powershell.exe', args)
+    const stdout = await execFileText(windowsPowerShellPath(), args)
     const parsed = parseWindowsProcessSample(stdout)
     return parsed.rows.length > 0 ? { ...parsed, sampledAtMs: performance.now() } : null
   } catch (err) {
@@ -109,18 +163,21 @@ async function enumerateWindowsWithCim(): Promise<WindowsProcessSample | null> {
   }
 }
 
-async function enumerateWindowsWithTypeperf(): Promise<WindowsProcessResourceRow[]> {
+async function enumerateWindowsWithTypeperf(
+  withNames: boolean,
+  withStartTimes: boolean
+): Promise<WindowsProcessResourceRow[]> {
   try {
-    // Why: an immediate sample keeps the memory-only fallback inside the
-    // Resource Manager's two-second poll interval without inventing CPU rates.
-    const stdout = await execFileText('typeperf.exe', [
+    // Immediate fallback fits the two-second poll budget without inventing CPU rates.
+    const stdout = await execFileText(windowsSystem32Binary('typeperf.exe'), [
       ...TYPEPERF_COUNTERS,
+      ...(withStartTimes ? [TYPEPERF_START_COUNTER] : []),
       '-sc',
       '1',
       '-si',
       '0'
     ])
-    return parseTypeperfProcessOutput(stdout)
+    return parseTypeperfProcessOutput(stdout, withNames)
   } catch (err) {
     console.warn('[memory] typeperf process enumeration failed', err)
     return []
@@ -132,7 +189,10 @@ async function execFileText(file: string, args: string[]): Promise<string> {
     program: file,
     args,
     timeoutMs: PROCESS_QUERY_TIMEOUT_MS,
-    maxOutputBytes: PROCESS_QUERY_MAX_BUFFER
+    maxOutputBytes: PROCESS_QUERY_MAX_BUFFER,
+    // CreateProcessW blocks its calling thread, for seconds on a busy disk.
+    launch: (spec, outputCapture) =>
+      launchProcessSpecOnWindowsWorker(spec, undefined, () => {}, true, outputCapture)
   })
   if (result.timedOut || result.code !== 0) {
     throw new Error(`${file} exited ${result.code ?? 'on timeout'}`)

@@ -1,0 +1,193 @@
+import { expect, it } from 'vitest'
+import { markdownToAdf } from './markdown-adf'
+import { adfToMarkdownText } from './adf-markdown'
+
+it('round-trips supported block structure and mixed inline marks', async () => {
+  const source =
+    '# Heading\n\n**one [two](https://example.com) three**\n\n*em* ~~strike~~ `code` [Ada](mailto:ada@example.com)\n\n3. item\n   - nested\n\n> quote\n\n---'
+  expect(adfToMarkdownText(await markdownToAdf(source))).toBe(
+    '# Heading\n\n**one [two](https://example.com) three**\n\n_em_ ~~strike~~ `code` [Ada](mailto:ada@example.com)\n\n3. item\n   - nested\n\n> quote\n\n---'
+  )
+})
+
+it('preserves GFM table cells, literal pipes and inline code on read-back', async () => {
+  const source = '| Name | Value |\n| --- | --- |\n| **bold** | `a\\|b` |\n| empty | |'
+  expect(adfToMarkdownText(await markdownToAdf(source))).toBe(
+    '| Name | Value |\n| - | - |\n| **bold** | `a\\|b` |\n| empty | |'
+  )
+})
+
+it('keeps quoted unsupported structures as source rather than dropping content', async () => {
+  expect(await markdownToAdf('> ---')).toEqual({
+    type: 'doc',
+    version: 1,
+    content: [
+      {
+        type: 'blockquote',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: '---' }] }]
+      }
+    ]
+  })
+  expect(await markdownToAdf('> | a | b |\n> | - | - |\n> | c | d |')).toEqual({
+    type: 'doc',
+    version: 1,
+    content: [
+      {
+        type: 'blockquote',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: '| a | b |' },
+              { type: 'hardBreak' },
+              { type: 'text', text: '| - | - |' },
+              { type: 'hardBreak' },
+              { type: 'text', text: '| c | d |' }
+            ]
+          }
+        ]
+      }
+    ]
+  })
+})
+
+it('keeps code whitespace, language and embedded fences including in lists', async () => {
+  const doc = {
+    type: 'doc',
+    content: [
+      {
+        type: 'bulletList',
+        content: [
+          {
+            type: 'listItem',
+            content: [
+              { type: 'paragraph', content: [{ type: 'text', text: 'example' }] },
+              {
+                type: 'codeBlock',
+                attrs: { language: 'js' },
+                content: [{ type: 'text', text: 'a  \n\n\nb\n```\n' }]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+  expect(adfToMarkdownText(doc)).toBe('- example\n  ````js\n  a  \n\n\n  b\n  ```\n\n  ````')
+})
+
+it('escapes active literal syntax while keeping identifiers and bare links readable', () => {
+  const doc = {
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [
+          {
+            type: 'text',
+            text: 'snake_case & plain https://example.com/a_b?x=1&y=2 me@example.com **x** [x]'
+          }
+        ]
+      }
+    ]
+  }
+  expect(adfToMarkdownText(doc)).toBe(
+    'snake_case & plain https://example.com/a_b?x=1&y=2 me@example.com \\*\\*x\\*\\* \\[x]'
+  )
+})
+
+it('keeps literal entity spellings and code bytes in direct read-back', async () => {
+  const doc = {
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: '&#x3067; &#X41;' }] },
+      {
+        type: 'paragraph',
+        content: [{ type: 'text', text: '&#x3067; &#X41;', marks: [{ type: 'code' }] }]
+      },
+      { type: 'codeBlock', content: [{ type: 'text', text: '&#x3067; &#X41;' }] },
+      {
+        type: 'paragraph',
+        content: [
+          {
+            type: 'text',
+            text: 'link',
+            marks: [{ type: 'link', attrs: { href: 'https://example.com/?q=&#x3067;&r=&#X41;' } }]
+          }
+        ]
+      }
+    ]
+  }
+  expect(adfToMarkdownText(await markdownToAdf('\\&#X41;'))).toBe('\\&#X41;')
+  const markdown = adfToMarkdownText(doc)
+  expect(markdown).toContain(
+    '\\&#x3067; \\&#X41;\n\n`&#x3067; &#X41;`\n\n```\n&#x3067; &#X41;\n```'
+  )
+  expect(
+    adfToMarkdownText({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'text',
+              text: 'query',
+              marks: [{ type: 'link', attrs: { href: 'https://example.com/files?diff=split&w=1' } }]
+            }
+          ]
+        }
+      ]
+    })
+  ).toBe('[query](https://example.com/files?diff=split&w=1)')
+  expect(await markdownToAdf(markdown)).toMatchObject({
+    content: expect.arrayContaining([
+      {
+        type: 'paragraph',
+        content: [
+          {
+            type: 'text',
+            text: 'link',
+            marks: [{ type: 'link', attrs: { href: 'https://example.com/?q=&#x3067;&r=&#X41;' } }]
+          }
+        ]
+      }
+    ])
+  })
+  expect(
+    adfToMarkdownText(
+      {
+        type: 'doc',
+        content: [
+          { type: 'mediaSingle', content: [{ type: 'media', attrs: { id: 'entity-media' } }] }
+        ]
+      },
+      { resolveMedia: () => '![img](https://example.com/?q=&#x3067;&r=&#X41;)' }
+    )
+  ).toBe('![img](https://example.com/?q=&#x3067;&r=&#X41;)')
+})
+
+it('keeps every definition that no link shows as text where it was typed', async () => {
+  const source =
+    '[~jdoe]: thanks\n\nSee [log][1] and [QA]\n\n[QA]: passed\n[1]: https://x.y/log\n[1]: https://x.y/other\n\nEnd'
+  const document = await markdownToAdf(source)
+  expect(document.content).toEqual([
+    { type: 'paragraph', content: [{ type: 'text', text: '[~jdoe]: thanks' }] },
+    {
+      type: 'paragraph',
+      content: [
+        { type: 'text', text: 'See ' },
+        {
+          type: 'text',
+          text: 'log',
+          marks: [{ type: 'link', attrs: { href: 'https://x.y/log' } }]
+        },
+        { type: 'text', text: ' and ' },
+        { type: 'text', text: '[QA]' }
+      ]
+    },
+    { type: 'paragraph', content: [{ type: 'text', text: '[QA]: passed' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: '[1]: https://x.y/other' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'End' }] }
+  ])
+})

@@ -1,13 +1,20 @@
-import type { KeybindingInput, ModifierToken, ParsedKeybinding } from './types'
-import { getKeybindingPlatform } from './definitions'
-import { hasModifier } from './parser'
+import type { KeybindingActionId, KeybindingInput, ModifierToken, ParsedKeybinding } from './types'
 import {
+  DIGIT_INDEX_KEY_PATTERN,
+  getKeybindingPlatform,
+  isDigitIndexActionId
+} from './definitions-support'
+import { hasModifier, parseKeybinding } from './parser'
+import {
+  accentedLetterFromInput,
   canFallBackToPhysicalCode,
   logicalKeyTokenFromInput,
   physicalCodeKeyTokenFromInput,
   numpadCodeKeyTokenFromInput,
-  isPunctuationKeyToken
-} from './input'
+  shouldUseMacOptionComposedCaptureFallback,
+  isPunctuationKeyToken,
+  keyStandsInForKeycap
+} from './input-key-identities'
 
 export function platformModifiers(
   parsed: ParsedKeybinding,
@@ -22,6 +29,13 @@ export function platformModifiers(
   }
 }
 
+// Why: '+' and '_' need Shift on US keyboards but not on others (German '+', AZERTY '_'), so Shift is how the layout spells them.
+const SHIFT_AGNOSTIC_KEY_TOKENS = new Set(['Plus', 'Underscore'])
+
+export function isShiftAgnosticKeyToken(key: string): boolean {
+  return SHIFT_AGNOSTIC_KEY_TOKENS.has(key)
+}
+
 export function modifierStateMatches(
   parsed: ParsedKeybinding,
   input: KeybindingInput,
@@ -32,7 +46,7 @@ export function modifierStateMatches(
     hasModifier(input, 'meta') === expected.meta &&
     hasModifier(input, 'control') === expected.control &&
     hasModifier(input, 'alt') === expected.alt &&
-    hasModifier(input, 'shift') === expected.shift
+    (isShiftAgnosticKeyToken(parsed.key) || hasModifier(input, 'shift') === expected.shift)
   )
 }
 
@@ -46,7 +60,8 @@ export function shouldUseMacOptionLetterPhysicalFallback(
     getKeybindingPlatform(platform) === 'darwin' &&
     parsed.alt &&
     hasModifier(input, 'alt') &&
-    logicalKeyTokenFromInput(input) === null
+    logicalKeyTokenFromInput(input) === null &&
+    keyStandsInForKeycap(input.key ?? '')
   )
 }
 
@@ -60,7 +75,8 @@ export function shouldUseMacOptionPunctuationPhysicalFallback(
     getKeybindingPlatform(platform) === 'darwin' &&
     parsed.alt &&
     hasModifier(input, 'alt') &&
-    logicalKeyTokenFromInput(input) === null
+    logicalKeyTokenFromInput(input) === null &&
+    keyStandsInForKeycap(input.key ?? '')
   )
 }
 
@@ -90,7 +106,15 @@ export function digitKeyMatches(
   if (logicalKey && logicalKey.length === 1 && logicalKey >= '0' && logicalKey <= '9') {
     return logicalKey === digit
   }
-  return canFallBackToPhysicalCode(input, platform) && input.code === `Digit${digit}`
+  // Range probes try all nine digits per keydown; reject other codes before the fallbacks, without building strings.
+  const code = input.code ?? ''
+  if (code.length !== 6 || !code.startsWith('Digit') || code[5] !== digit) {
+    return false
+  }
+  return (
+    canFallBackToPhysicalCode(input, platform) ||
+    (logicalKey === null && shouldUseMacOptionComposedCaptureFallback(input, platform))
+  )
 }
 
 export function semanticPunctuationKey(input: KeybindingInput): string | null {
@@ -103,22 +127,32 @@ export function physicalPunctuationKey(input: KeybindingInput): string | null {
   return isPunctuationKeyToken(physicalKey) ? physicalKey : null
 }
 
-export function shouldUseSemanticPunctuation(
+export function canMatchPunctuationChord(
   parsed: ParsedKeybinding,
   input: KeybindingInput,
   platform: NodeJS.Platform
 ): boolean {
-  // Why: Windows/Linux expose AltGr as Ctrl+Alt; don't turn international text input into Mod+Alt app shortcuts.
+  // Why: Windows/Linux expose AltGr as Ctrl+Alt; don't turn international text input into Ctrl/Mod+Alt punctuation shortcuts (#62241).
   if (
     getKeybindingPlatform(platform) !== 'darwin' &&
-    parsed.mod &&
+    (parsed.mod || parsed.control) &&
     parsed.alt &&
     hasModifier(input, 'control') &&
     hasModifier(input, 'alt') &&
-    !hasModifier(input, 'meta') &&
-    physicalPunctuationKey(input) === null
+    !hasModifier(input, 'meta')
   ) {
-    return false
+    const altGraphState = input.altGraph ?? input.getModifierState?.('AltGraph')
+    if (altGraphState === true) {
+      return false
+    }
+    const physicalKey = physicalPunctuationKey(input)
+    const semanticKey = semanticPunctuationKey(input)
+    if (
+      physicalKey === null ||
+      (altGraphState === undefined && semanticKey !== null && physicalKey !== semanticKey)
+    ) {
+      return false
+    }
   }
   return true
 }
@@ -135,6 +169,10 @@ export function keyMatches(
   if (parsedKey.length === 1 && parsedKey >= '0' && parsedKey <= '9') {
     return digitKeyMatches(input, parsedKey, platform)
   }
+  // A–Z and 0–9 are handled above, so a one-character token is an accented letter.
+  if (parsedKey.length === 1) {
+    return accentedLetterFromInput(input, platform) === parsedKey
+  }
 
   if (parsedKey === 'NumpadAdd' || parsedKey === 'NumpadSubtract') {
     return (
@@ -144,12 +182,12 @@ export function keyMatches(
   }
 
   if (isPunctuationKeyToken(parsedKey)) {
+    if (!canMatchPunctuationChord(parsed, input, platform)) {
+      return false
+    }
     // Why: shortcut labels name logical punctuation, but international layouts can report it from different physical codes.
     const semanticKey = semanticPunctuationKey(input)
     if (semanticKey !== null) {
-      if (!shouldUseSemanticPunctuation(parsed, input, platform)) {
-        return false
-      }
       return semanticKey === parsedKey
     }
     return (
@@ -184,4 +222,44 @@ export function resolveModifierToken(
     case 'Shift':
       return 'shift'
   }
+}
+
+export function keybindingConflictIdentityForParsed(
+  parsed: ParsedKeybinding,
+  platform: NodeJS.Platform
+): string {
+  if (parsed.doubleTapModifier) {
+    return `DoubleTap:${resolveModifierToken(parsed.doubleTapModifier, platform)}`
+  }
+  const modifiers = platformModifiers(parsed, platform)
+  return [
+    modifiers.meta ? 'Meta' : '',
+    modifiers.control ? 'Control' : '',
+    modifiers.alt ? 'Alt' : '',
+    modifiers.shift && !isShiftAgnosticKeyToken(parsed.key) ? 'Shift' : '',
+    parsed.key
+  ].join('+')
+}
+
+export function getKeybindingConflictIdentity(binding: string, platform: NodeJS.Platform): string {
+  const parsed = parseKeybinding(binding)
+  return parsed ? keybindingConflictIdentityForParsed(parsed, platform) : binding
+}
+
+export function keybindingConflictIdentities(
+  actionId: KeybindingActionId,
+  binding: string,
+  platform: NodeJS.Platform
+): readonly string[] {
+  const exact = getKeybindingConflictIdentity(binding, platform)
+  if (!isDigitIndexActionId(actionId)) {
+    return [exact]
+  }
+  const parsed = parseKeybinding(binding)
+  if (!parsed || parsed.doubleTapModifier || !DIGIT_INDEX_KEY_PATTERN.test(parsed.key)) {
+    return [exact]
+  }
+  return Array.from({ length: 9 }, (_, index) =>
+    keybindingConflictIdentityForParsed({ ...parsed, key: String(index + 1) }, platform)
+  )
 }

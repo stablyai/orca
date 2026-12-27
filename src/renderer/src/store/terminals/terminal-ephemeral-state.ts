@@ -1,11 +1,14 @@
-import { isClaudeAgent } from '@/lib/agent-status'
-import { recordTerminalInputActivity } from '@/lib/terminal-input-activity-coalescing'
-import { classifyTitleActivity } from '@/lib/pane-agent-evidence'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from './terminal-state'
+import { recordTerminalInputActivity } from '@/lib/terminal/input/terminal-input-activity-coalescing'
+import type { StoreApi } from 'zustand'
+import type { AppState, AppStoreGet, AppStoreSet } from '../types'
+import { ensureKeyedStoreSync } from '../keyed-subscriptions/keyed-store-sync'
+import { recordKeyedTerminalInput } from '../keyed-subscriptions/terminal-input-activity-store'
+import type { TerminalSlice } from './terminal-state'
 
 export function createTerminalEphemeralActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet,
+  api?: Pick<StoreApi<AppState>, 'getState' | 'subscribe'>
 ): Pick<
   TerminalSlice,
   | 'markDefaultTerminalTabsApplied'
@@ -21,16 +24,18 @@ export function createTerminalEphemeralActions(
   | 'clearNativeChatLaunchDraft'
   | 'recordTerminalInput'
   | 'setCacheTimerStartedAt'
-  | 'seedCacheTimersForIdleTabs'
   | 'setDeferredSshReconnectTargets'
   | 'removeDeferredSshReconnectTarget'
   | 'removeDeferredSshSessionId'
 > {
+  if (api) {
+    ensureKeyedStoreSync(api)
+  }
   return {
     markDefaultTerminalTabsApplied: (worktreeId) =>
       set((s) => {
         if (s.defaultTerminalTabsAppliedByWorktreeId[worktreeId]) {
-          return {}
+          return s
         }
         return {
           defaultTerminalTabsAppliedByWorktreeId: {
@@ -70,7 +75,7 @@ export function createTerminalEphemeralActions(
       set((s) => {
         const current = s.nativeChatLaunchPromptByTabId[tabId]
         if (!current || current.failed) {
-          return {}
+          return s
         }
         return {
           nativeChatLaunchPromptByTabId: {
@@ -83,7 +88,7 @@ export function createTerminalEphemeralActions(
     clearNativeChatLaunchPrompt: (tabId) => {
       set((s) => {
         if (!s.nativeChatLaunchPromptByTabId[tabId]) {
-          return {}
+          return s
         }
         const next = { ...s.nativeChatLaunchPromptByTabId }
         delete next[tabId]
@@ -102,7 +107,7 @@ export function createTerminalEphemeralActions(
       set((s) => {
         const current = s.nativeChatLaunchDraftByTabId[tabId]
         if (!current || current.adopted) {
-          return {}
+          return s
         }
         return {
           nativeChatLaunchDraftByTabId: {
@@ -121,7 +126,7 @@ export function createTerminalEphemeralActions(
           current.createdAt !== resolution.createdAt ||
           current.text !== resolution.text
         ) {
-          return {}
+          return s
         }
         return {
           nativeChatLaunchDraftByTabId: {
@@ -134,7 +139,7 @@ export function createTerminalEphemeralActions(
     clearNativeChatLaunchDraft: (tabId) => {
       set((s) => {
         if (!s.nativeChatLaunchDraftByTabId[tabId]) {
-          return {}
+          return s
         }
         const next = { ...s.nativeChatLaunchDraftByTabId }
         delete next[tabId]
@@ -145,11 +150,15 @@ export function createTerminalEphemeralActions(
       if (!paneKey || !Number.isFinite(timestamp)) {
         return
       }
+      if (api) {
+        // Store per-pane input timestamps in the keyed input store so typing wakes zero global store subscribers.
+        recordKeyedTerminalInput(api, paneKey, timestamp)
+        return
+      }
       recordTerminalInputActivity({
         paneKey,
         timestamp,
-        // Why: the first stamp for a pane must land synchronously; automation take-over
-        // detection subscribes and compares undefined→value across a launch.
+        // Publish first pane input synchronously so automation takeover observes undefined→timestamp across launch.
         forceWrite: get().lastTerminalInputAtByPaneKey[paneKey] === undefined,
         commit: {
           insert: (key, at) =>
@@ -168,56 +177,18 @@ export function createTerminalEphemeralActions(
                 next ??= { ...s.lastTerminalInputAtByPaneKey }
                 next[key] = at
               }
-              return next ? { lastTerminalInputAtByPaneKey: next } : {}
+              return next ? { lastTerminalInputAtByPaneKey: next } : s
             })
         }
       })
     },
     setCacheTimerStartedAt: (key, ts) => {
-      set((s) => {
-        // Why: a real pane write clears any ':seed' sentinel from seedCacheTimersForIdleTabs, avoiding phantom timers when the seed key doesn't match the real pane.
-        const colonIdx = key.indexOf(':')
-        const suffix = colonIdx === -1 ? null : key.slice(colonIdx + 1)
-        const seedKey =
-          colonIdx !== -1 && suffix !== 'seed' ? `${key.slice(0, colonIdx)}:seed` : null
-        const hasStaleSeed = seedKey !== null && seedKey in s.cacheTimerByKey
+      set((s) =>
         // Why: parked-pane watchers replay null-over-null on every working/exit transition; each redundant write runs every subscriber's selector.
-        if (s.cacheTimerByKey[key] === ts && !hasStaleSeed) {
-          return s
-        }
-        const next = { ...s.cacheTimerByKey, [key]: ts }
-        if (seedKey !== null) {
-          delete next[seedKey]
-        }
-        return { cacheTimerByKey: next }
-      })
-    },
-    seedCacheTimersForIdleTabs: () => {
-      // Why: tabs already idle when the feature is enabled mid-session missed their working→idle transition, so seed timers for them.
-      const s = get()
-      const now = Date.now()
-      const updates: Record<string, number> = {}
-      for (const tabs of Object.values(s.tabsByWorktree)) {
-        for (const tab of tabs) {
-          if (!tab.title || !isClaudeAgent(tab.title)) {
-            continue
-          }
-          const status = classifyTitleActivity(tab.title)
-          if (status === null || status === 'working') {
-            continue
-          }
-          // Why: the store doesn't know which pane holds the idle session, so use a ':seed' sentinel; setCacheTimerStartedAt clears it on any real pane write.
-          const key = `${tab.id}:seed`
-          if (s.cacheTimerByKey[key] == null) {
-            updates[key] = now
-          }
-        }
-      }
-      if (Object.keys(updates).length > 0) {
-        set((s) => ({
-          cacheTimerByKey: { ...s.cacheTimerByKey, ...updates }
-        }))
-      }
+        (s.cacheTimerByKey[key] ?? null) === ts
+          ? s
+          : { cacheTimerByKey: { ...s.cacheTimerByKey, [key]: ts } }
+      )
     },
     setDeferredSshReconnectTargets: (targetIds) => set({ deferredSshReconnectTargets: targetIds }),
     removeDeferredSshReconnectTarget: (targetId) =>
@@ -227,7 +198,7 @@ export function createTerminalEphemeralActions(
     removeDeferredSshSessionId: (tabId) =>
       set((s) => {
         if (!s.deferredSshSessionIdsByTabId[tabId]) {
-          return {}
+          return s
         }
         const next = { ...s.deferredSshSessionIdsByTabId }
         delete next[tabId]

@@ -1,126 +1,41 @@
-import { basename } from 'node:path'
-import { createReadStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
-import { createInterface } from 'node:readline'
-import { canonicalizeUsageWorktreePaths } from '../usage-worktree-canonicalizer'
-import { createUsageEventAggregation } from '../usage/usage-event-aggregation'
+import { createUsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
 import {
-  canonicalizePath,
   getLegacySourceSkipBytesByPath,
   listCodexSessionFiles,
   yieldToEventLoop
 } from './codex-session-file-discovery'
-import {
-  attributeCodexUsageEvent,
-  type CodexUsageWorktreeRef
-} from './codex-usage-event-attribution'
-import { parseCodexUsageRecord, type CodexUsageParseContext } from './codex-usage-record-parser'
+import type { CodexUsageWorktreeRef } from './codex-usage-event-attribution'
+import { codexUsageAggregation } from './codex-usage-aggregation'
+import { getProcessedFileInfo, parseCodexUsageFile } from './codex-rollout-file-parse'
+import { resolveCodexRolloutResume } from './codex-rollout-resume-state'
 import type {
-  CodexUsageAttributedEvent,
   CodexUsageDailyAggregate,
+  CodexUsageParseResumeState,
   CodexUsagePersistedFile,
-  CodexUsageProcessedFile,
   CodexUsageSession
 } from './types'
 
+import {
+  createUsageScanCheckpointClock,
+  UsageScanReadBudget,
+  type UsageScanCheckpoint
+} from '../usage/source-input/usage-scan-pacing'
+
 const YIELD_EVERY_FILES = 10
-
-export async function getProcessedFileInfo(filePath: string): Promise<CodexUsageProcessedFile> {
-  const fileStat = await stat(filePath)
-  return {
-    path: filePath,
-    mtimeMs: fileStat.mtimeMs,
-    size: fileStat.size
-  }
-}
-
-async function buildWorktreesWithCanonicalPaths(
-  worktrees: CodexUsageWorktreeRef[]
-): Promise<(CodexUsageWorktreeRef & { canonicalPath: string })[]> {
-  return canonicalizeUsageWorktreePaths(worktrees, canonicalizePath)
-}
-
-type CodexUsageMetric = { hasInferredPricing: boolean }
-
-const codexUsageAggregation = createUsageEventAggregation<
-  CodexUsageAttributedEvent,
-  CodexUsageMetric
->({
-  metric: {
-    empty: () => ({ hasInferredPricing: false }),
-    fromEvent: (event) => ({ hasInferredPricing: event.hasInferredPricing }),
-    fold: (target, source) => {
-      target.hasInferredPricing ||= source.hasInferredPricing
-    }
-  },
-  cloneSessionForMerge: (session) => ({
-    ...session,
-    locationBreakdown: session.locationBreakdown.map((entry) => ({ ...entry })),
-    modelBreakdown: session.modelBreakdown.map((entry) => ({ ...entry })),
-    locationModelBreakdown: session.locationModelBreakdown.map((entry) => ({ ...entry }))
-  })
-})
 
 const { finalizeSessions, mergeSessions, mergeDailyAggregates, sortDailyAggregates } =
   codexUsageAggregation
 
-export async function parseCodexUsageFile(
-  filePath: string,
-  worktrees: (CodexUsageWorktreeRef & { canonicalPath: string })[],
-  options: { skipInitialBytes?: number; claimEventKey?: (eventKey: string) => boolean } = {}
-): Promise<CodexUsagePersistedFile> {
-  const processedFile = await getProcessedFileInfo(filePath)
-  const lines = createInterface({
-    input: createReadStream(filePath, {
-      encoding: 'utf-8',
-      start: options.skipInitialBytes ?? 0
-    }),
-    crlfDelay: Infinity
-  })
-  const events: CodexUsageAttributedEvent[] = []
-  const context: CodexUsageParseContext = {
-    sessionId: basename(filePath, '.jsonl'),
-    sessionCwd: null,
-    currentCwd: null,
-    currentModel: null,
-    previousTotals: null,
-    // Why: suffix-only legacy copy parsing lacks the copied prefix context. A
-    // leading total-only snapshot is a baseline, not the suffix's billable delta.
-    totalOnlyBaselinePending: (options.skipInitialBytes ?? 0) > 0
-  }
-
-  const ownedEventKeys = new Set<string>()
-  let hasDeferredClaims = false
-  for await (const line of lines) {
-    const parsed = parseCodexUsageRecord(line, context)
-    if (!parsed) {
-      continue
-    }
-    // Why: fork/resume rollouts start with a copied prefix of the parent file.
-    // Events another file already owns are dropped here, but the record still
-    // advanced context.previousTotals above, so later deltas stay correct.
-    if (options.claimEventKey && !options.claimEventKey(parsed.eventKey)) {
-      hasDeferredClaims = true
-      continue
-    }
-    ownedEventKeys.add(parsed.eventKey)
-    const attributed = await attributeCodexUsageEvent(parsed, worktrees)
-    if (attributed) {
-      events.push(attributed)
-    }
-  }
-
-  return {
-    ...processedFile,
-    ...codexUsageAggregation.aggregate(events),
-    ownedEventKeys: [...ownedEventKeys],
-    hasDeferredClaims
-  }
+type CodexRolloutResumePlan = {
+  state: CodexUsageParseResumeState
+  previous: CodexUsagePersistedFile
 }
 
 export async function scanCodexUsageFiles(
   worktrees: CodexUsageWorktreeRef[],
-  previousProcessedFiles: CodexUsagePersistedFile[]
+  previousProcessedFiles: CodexUsagePersistedFile[],
+  onFilesScanned?: (count: number) => void,
+  onCheckpoint?: UsageScanCheckpoint<CodexUsagePersistedFile>
 ): Promise<{
   processedFiles: CodexUsagePersistedFile[]
   sessions: CodexUsageSession[]
@@ -128,14 +43,12 @@ export async function scanCodexUsageFiles(
 }> {
   const files = await listCodexSessionFiles()
   const previousByPath = new Map(previousProcessedFiles.map((file) => [file.path, file]))
-  const worktreesWithCanonicalPaths = await buildWorktreesWithCanonicalPaths(worktrees)
+  // Share the per-cwd attribution cache across all files in this scan.
+  const resolveWorktree = await createUsageWorktreeResolver(worktrees)
   const legacySourceSkipBytesByPath = getLegacySourceSkipBytesByPath(files)
 
   const currentPaths = new Set(files)
-  // Why: when a rollout that owned event keys is deleted, remaining forks still
-  // contain those records but their caches record them as unowned. Only files
-  // that previously deferred claims can reclaim, so invalidate those — not the
-  // entire rollout corpus.
+  // Deleted owners release copied records; reparse only forks that deferred those claims.
   const lostOwnerPath = previousProcessedFiles.some(
     (file) =>
       !currentPaths.has(file.path) &&
@@ -143,68 +56,149 @@ export async function scanCodexUsageFiles(
       file.ownedEventKeys.length > 0
   )
 
+  const readBytesByPath = new Map<string, number>()
   const reusedByPath = new Map<string, CodexUsagePersistedFile>()
+  const resumeByPath = new Map<string, CodexRolloutResumePlan>()
   const pathsToParse: string[] = []
-  for (const [index, filePath] of files.entries()) {
-    const legacySourceSkipBytes = legacySourceSkipBytesByPath.get(filePath) ?? 0
-    const fileInfo = await getProcessedFileInfo(filePath)
-    const previous = previousByPath.get(filePath)
-    // When an owner disappears, only deferred-claim files need reparse.
-    const mustReclaimDeferred = lostOwnerPath && previous?.hasDeferredClaims !== false
-    const canReuse =
-      !mustReclaimDeferred &&
-      legacySourceSkipBytes === 0 &&
-      previous &&
-      previous.mtimeMs === fileInfo.mtimeMs &&
-      previous.size === fileInfo.size &&
-      Array.isArray(previous.ownedEventKeys) &&
-      typeof previous.hasDeferredClaims === 'boolean'
-    if (canReuse) {
-      reusedByPath.set(filePath, previous)
-    } else {
-      pathsToParse.push(filePath)
+  const STAT_BATCH_SIZE = 16
+  for (let start = 0; start < files.length; start += STAT_BATCH_SIZE) {
+    const batch = files.slice(start, start + STAT_BATCH_SIZE)
+    const infos = await Promise.all(batch.map((filePath) => getProcessedFileInfo(filePath)))
+    for (let i = 0; i < batch.length; i += 1) {
+      const filePath = batch[i]
+      const fileInfo = infos[i]
+      const legacySourceSkipBytes = legacySourceSkipBytesByPath.get(filePath) ?? 0
+      const previous = previousByPath.get(filePath)
+      const mustReclaimDeferred = lostOwnerPath && previous?.hasDeferredClaims !== false
+      // Reuse and resume both build on the cached projections, so a record missing them is reparsed.
+      const hasReusableRecord =
+        previous &&
+        typeof previous.ctimeMs === 'number' &&
+        (typeof previous.physicalFileId === 'string' || previous.physicalFileId === null) &&
+        Array.isArray(previous.sessions) &&
+        Array.isArray(previous.dailyAggregates)
+      const canReuse =
+        !mustReclaimDeferred &&
+        legacySourceSkipBytes === 0 &&
+        previous &&
+        hasReusableRecord &&
+        previous.mtimeMs === fileInfo.mtimeMs &&
+        previous.size === fileInfo.size &&
+        previous.ctimeMs === fileInfo.ctimeMs &&
+        previous.physicalFileId === fileInfo.physicalFileId &&
+        Array.isArray(previous.ownedEventKeys) &&
+        typeof previous.hasDeferredClaims === 'boolean'
+      if (canReuse) {
+        reusedByPath.set(filePath, previous)
+      } else {
+        // Resume growing rollouts; reclaims and legacy suffix parses require fresh context.
+        if (
+          !mustReclaimDeferred &&
+          legacySourceSkipBytes === 0 &&
+          previous &&
+          hasReusableRecord &&
+          fileInfo.size > previous.size
+        ) {
+          const state = await resolveCodexRolloutResume(filePath, previous)
+          if (state) {
+            resumeByPath.set(filePath, { state, previous })
+          }
+        }
+        pathsToParse.push(filePath)
+        // Pacing protects the shared disk, so a compressed rollout is charged its on-disk size.
+        readBytesByPath.set(
+          filePath,
+          fileInfo.size -
+            Math.max(resumeByPath.get(filePath)?.state.parsedBytes ?? 0, legacySourceSkipBytes)
+        )
+      }
+      onFilesScanned?.(1)
     }
-    if ((index + 1) % YIELD_EVERY_FILES === 0) {
+    if ((start + batch.length) % YIELD_EVERY_FILES < batch.length) {
       await yieldToEventLoop()
     }
   }
 
-  // Why: resuming or forking a Codex session copies the parent rollout's
-  // token_count records into a new file, so per-file parsing re-counts the
-  // whole copied history once per descendant (#8006). Cross-file ownership
-  // counts each record for exactly one file; cached files keep the claims
-  // they persisted, and new files claim in sorted-path order so rescans stay
-  // deterministic.
+  // Forks copy usage records; retained claims and sorted-path parsing prevent double-counting.
   const eventOwnerByKey = new Map<string, string>()
-  for (const [filePath, previous] of reusedByPath) {
-    for (const eventKey of previous.ownedEventKeys) {
-      // First cached claim wins so conflicting projections stay deterministic.
-      if (!eventOwnerByKey.has(eventKey)) {
-        eventOwnerByKey.set(eventKey, filePath)
+  if (pathsToParse.length > 0 || lostOwnerPath) {
+    for (const filePath of files) {
+      const retained = previousByPath.get(filePath)
+      for (const eventKey of retained?.ownedEventKeys ?? []) {
+        // First retained claim wins so conflicting projections stay deterministic.
+        if (!eventOwnerByKey.has(eventKey)) {
+          eventOwnerByKey.set(eventKey, filePath)
+        }
       }
     }
   }
 
   const parsedByPath = new Map<string, CodexUsagePersistedFile>()
-  for (const [index, filePath] of pathsToParse.entries()) {
-    const processed = await parseCodexUsageFile(filePath, worktreesWithCanonicalPaths, {
-      skipInitialBytes: legacySourceSkipBytesByPath.get(filePath) ?? 0,
-      claimEventKey: (eventKey) => {
+  const readBudget = new UsageScanReadBudget()
+  const checkpointDue = createUsageScanCheckpointClock()
+  let lostOwnerKeys = lostOwnerPath
+  const parseAndPublish = async (
+    filePath: string,
+    resume?: CodexRolloutResumePlan
+  ): Promise<void> => {
+    const previous =
+      parsedByPath.get(filePath) ?? reusedByPath.get(filePath) ?? previousByPath.get(filePath)
+    const processed = await parseCodexUsageFile(filePath, resolveWorktree, {
+      legacySourceSkipBytes: legacySourceSkipBytesByPath.get(filePath) ?? 0,
+      resume,
+      canClaimEventKey: (eventKey) => {
         const owner = eventOwnerByKey.get(eventKey)
-        if (owner !== undefined && owner !== filePath) {
-          return false
-        }
+        return owner === undefined || owner === filePath
+      },
+      commitEventKey: (eventKey) => {
         eventOwnerByKey.set(eventKey, filePath)
-        return true
       }
     })
+    const currentKeys = new Set(processed.ownedEventKeys)
+    for (const key of previous?.ownedEventKeys ?? []) {
+      if (eventOwnerByKey.get(key) === filePath && !currentKeys.has(key)) {
+        eventOwnerByKey.delete(key)
+        lostOwnerKeys = true
+      }
+    }
+    reusedByPath.delete(filePath)
     parsedByPath.set(filePath, processed)
+  }
 
-    // Why: Codex session history can grow large, and scans run on the Electron
-    // main process. Yield regularly so opening Settings does not stall while
-    // a background refresh walks old JSONL files.
+  for (const [index, filePath] of pathsToParse.entries()) {
+    await parseAndPublish(filePath, resumeByPath.get(filePath))
+    await readBudget.consume(readBytesByPath.get(filePath) ?? 0)
+    // A pending reclaim must finish first: a checkpoint would erase the lost owner that triggers it.
+    if (onCheckpoint && !lostOwnerKeys && checkpointDue()) {
+      // Unparsed files keep their previous record, so ownership matches a scan that stopped here.
+      await onCheckpoint(
+        files.flatMap(
+          (path) =>
+            parsedByPath.get(path) ?? reusedByPath.get(path) ?? previousByPath.get(path) ?? []
+        )
+      )
+    }
+
+    // Yield so large histories do not monopolize the scan worker.
+    onFilesScanned?.(1)
     if ((index + 1) % YIELD_EVERY_FILES === 0) {
       await yieldToEventLoop()
+    }
+  }
+
+  // A replaced owner can release records that an unchanged fork previously deferred.
+  while (lostOwnerKeys) {
+    lostOwnerKeys = false
+    for (const [index, filePath] of files.entries()) {
+      const current = parsedByPath.get(filePath) ?? reusedByPath.get(filePath)
+      if (current?.hasDeferredClaims) {
+        await parseAndPublish(filePath)
+        onFilesScanned?.(1)
+        await readBudget.consume(current.size)
+      }
+      if ((index + 1) % YIELD_EVERY_FILES === 0) {
+        await yieldToEventLoop()
+      }
     }
   }
 

@@ -1,23 +1,27 @@
-import type { AppState } from '../../store'
+import type { PresentationRecordDrafts } from './snapshots/presentation-record-drafts'
+import type { BrowserInitializationPresentation } from './tab-projection/browser-initialization-presentation'
+import type { AppState } from '../../store/types'
+import type { RetiredTerminalTabSweepState } from '../../store/terminals/retirement/retired-terminal-tab-state-sweep'
+import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
-  RuntimeMobileSessionAgentTab,
   RuntimeMobileSessionBrowserTab,
   RuntimeMobileSessionFileTab,
   RuntimeMobileSessionMarkdownTab,
-  RuntimeMobileSessionTabGroup,
-  RuntimeMobileSessionTabsRemovedResult,
-  RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTerminalClientTab
-} from '../../../../shared/runtime-types'
+} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   BrowserCertificateFailure,
   BrowserPage,
   BrowserWorkspace
-} from '../../../../shared/browser-workspace-types'
-import type { Tab } from '../../../../shared/tab-types'
-import type { TerminalLayoutSnapshot, TerminalTab } from '../../../../shared/terminal-tab-types'
-import type { OpenFile } from '../../store/slices/editor'
-import type { RuntimeBrowserPlacement } from '../../../../shared/runtime-browser-placement'
+} from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type {
+  TerminalLayoutSnapshot,
+  TerminalTab
+} from '../../../../shared/workspace-layout/terminal-tab-types'
+import type { OpenFile } from '../../store/slices/editor/types/open-file'
+import type { RuntimeBrowserPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+import { createListenerSet } from '../../../../shared/collections/listener-set'
 
 export const WEB_SESSION_GROUP_PREFIX = 'web-session-tabs:'
 export const WEB_SESSION_TABS_VISIBILITY_RESUME_STAGGER_MS = 100
@@ -29,6 +33,10 @@ export type SessionTabsStreamEvent =
   | { type: 'snapshots'; snapshots: RuntimeMobileSessionTabsResult[]; authoritative?: boolean }
   | { type: 'end' }
 
+export function isSessionTabsStreamEnd(result: unknown): boolean {
+  return typeof result === 'object' && result !== null && 'type' in result && result.type === 'end'
+}
+
 export type SessionTabsListAllResult = {
   snapshots: RuntimeMobileSessionTabsResult[]
   authoritative?: boolean
@@ -37,6 +45,8 @@ export type SessionTabsListAllResult = {
 export type SnapshotFreshness = {
   publicationEpoch: string
   snapshotVersion: number
+  followApplied?: true
+  emptiedByUser?: true
 }
 
 export type ReceivedSessionTabsSnapshot = SnapshotFreshness & {
@@ -44,11 +54,7 @@ export type ReceivedSessionTabsSnapshot = SnapshotFreshness & {
   runtimeId?: string
 }
 
-/**
- * Runtime ids identify a host process, unlike publication epochs which may be
- * minted by several publishers. Retain a bounded predecessor set so a frame
- * queued by a restarted host cannot be mistaken for a fresh publication.
- */
+/** Runtime IDs name host processes; retain bounded retired predecessors so queued old-process frames cannot look like fresh publishers. */
 export type RetiredValueHistory = {
   current: string | null
   retired: string[]
@@ -56,24 +62,25 @@ export type RetiredValueHistory = {
 
 export type SessionTabsRuntimeHistory = RetiredValueHistory
 
-/**
- * A host restart changes the publication epoch, but frames from the previous
- * epoch can still be queued on a sibling subscription. Keep a small history
- * of epochs that have already been superseded so those delayed frames cannot
- * roll the mirror back after the replacement epoch is accepted.
- */
+/** Bounded retired-epoch history prevents sibling streams’ delayed frames rolling back accepted replacements after restart. */
 export type SessionTabsPublicationEpochHistory = RetiredValueHistory
-export type SessionTabsRecoveryState = { pendingCount: number }
-export type SessionTabsRemovalFence = {
-  receivedFrame: number
-  recoveryState: SessionTabsRecoveryState
-  pendingCount: number
-}
 
 export type WebSessionTabsSnapshotApplyOptions = {
-  contentScope?: 'all' | 'agent-session'
+  /** `browser`: a paired desktop's pages in another server's workspace, and nothing else. */
+  contentScope?: 'all' | 'agent-session' | 'browser'
+  /** The workspace's server draws its groups: the frame may not add, drop or rearrange one. */
+  keepsServerGroups?: boolean
+  /** The workspace's server has not published its tabs yet: a paired desktop's rows wait for its groups. */
+  awaitsServerLayout?: boolean
+  requestReceivedFrame?: number
   preserveLocalLayout?: boolean
+  /** Leave pending focus intent intact for frame-drawn workspaces whose snapshot tab patch is dropped. */
+  preserveFocusIntent?: boolean
   terminalPtyMode?: 'local' | 'remote'
+  reconcileBrowserPage?: {
+    page: BrowserPage
+    handle: WebSessionTabsSyncState['remoteBrowserPageHandlesByPageId'][string]
+  }
 }
 
 export type TrackedWebSessionTabsWorktree = {
@@ -91,10 +98,48 @@ export type VisibilityResumeOmission = {
 
 export const latestSessionTabsSnapshotByWorktree = new Map<string, SnapshotFreshness>()
 export const replayableSessionTabsSnapshotByWorktree = new Map<string, SnapshotFreshness>()
+
+export function sessionTabsFreshnessKey(environmentId: string, worktreeId: string): string {
+  return `${environmentId}:${worktreeId}`
+}
+
+// Allow replay of current epoch/version exactly once; older concurrent frames must retain ordering checks.
+export function acceptReplayedWebSessionTabsSnapshot(
+  environmentId: string,
+  worktreeId: string
+): void {
+  const key = sessionTabsFreshnessKey(environmentId, worktreeId)
+  const current = latestSessionTabsSnapshotByWorktree.get(key)
+  if (current) {
+    replayableSessionTabsSnapshotByWorktree.set(key, current)
+  }
+}
 export const latestReceivedSessionTabsSnapshotByWorktree = new Map<
   string,
   ReceivedSessionTabsSnapshot
 >()
+/** Receipt ledgers outlive the worktrees they order, so their keys need a bound of their own. */
+export const MAX_TRACKED_SESSION_TABS_RECEIPTS = 512
+
+/** Bound receipts by frame age, not insertion count: one inventory shares a frame across worktrees and must not evict its own evidence. Drop only entries no in-flight frame can rank against. */
+export function setBoundedSessionTabsReceipt<T>(
+  map: Map<string, T>,
+  key: string,
+  value: T,
+  frameOf: (entry: T) => number
+): void {
+  map.set(key, value)
+  if (map.size <= MAX_TRACKED_SESSION_TABS_RECEIPTS) {
+    return
+  }
+  const oldestRankableFrame = receivedSessionTabsFrameSequence - MAX_TRACKED_SESSION_TABS_RECEIPTS
+  for (const [entryKey, entry] of map) {
+    if (frameOf(entry) < oldestRankableFrame) {
+      map.delete(entryKey)
+    }
+  }
+}
+
 export const sessionTabsRuntimeHistoryByEnvironment = new Map<string, SessionTabsRuntimeHistory>()
 export const sessionTabsPublicationEpochHistoryByWorktree = new Map<
   string,
@@ -102,11 +147,10 @@ export const sessionTabsPublicationEpochHistoryByWorktree = new Map<
 >()
 export const latestReceivedSessionTabsFrameByEnvironment = new Map<string, number>()
 export const latestReceivedSessionTabsInventoryFrameByEnvironment = new Map<string, number>()
-export const latestSessionTabsRemovalFenceByWorktree = new Map<string, SessionTabsRemovalFence>()
-export const sessionTabsRecoveryStateByWorktree = new Map<string, SessionTabsRecoveryState>()
+/** Raise-only retraction watermark fences all pre-close reserved frames even after later publications overwrite receipts. Never size-evict boundaries or stale lists reenter; one number per retracted worktree persists until environment teardown. */
+export const sessionTabsRemovalWatermarkByWorktree = new Map<string, number>()
 export const trackedSessionTabsWorktreeIdsByEnvironment = new Map<string, Set<string>>()
 export const sessionTabsEnvironmentsByWorktree = new Map<string, Set<string>>()
-export const sessionTabsTrackingGenerationByEnvironment = new Map<string, number>()
 export const lastHostTerminalTabCountByWorktree = new Map<string, number>()
 export const MAX_TRACKED_SESSION_TABS_INVENTORY_OMISSIONS = 512
 export type SessionTabsInventoryOmissionObservation = {
@@ -118,10 +162,41 @@ export const sessionTabsInventoryOmissionsByWorktree = new Map<
   SessionTabsInventoryOmissionObservation
 >()
 export const hostSessionTabIdByLocalKey = new Map<string, string>()
+// Why: desktop and host mint their own ids for a group a split creates; moves name the host's.
+export const hostSessionGroupIdByLocalKey = new Map<string, string>()
 export const hostSessionTabMappingKeysByEnvironmentAndWorktree = new Map<
   string,
   Map<string, Set<string>>
 >()
+const MAX_TRACKED_MAPPING_REVISIONS = 4096
+let hostSessionTabMappingChangeSequence = 0
+let hostSessionTabMappingsResetAt = 0
+const hostSessionTabMappingChangedAtByWorktree = new Map<string, number>()
+const hostSessionTabMappingListeners = createListenerSet()
+/** Mappings live outside the store, so a tab can change host ids with no store change. */
+export const subscribeHostSessionTabMappings = hostSessionTabMappingListeners.subscribe
+/** Records which workspace's host tab mappings changed; no workspace means all of them. */
+export function markHostSessionTabMappingsChanged(worktreeId?: string): void {
+  hostSessionTabMappingChangeSequence += 1
+  // Entries outlive removed workspaces; a reset bounds them and hands every workspace a new revision.
+  if (
+    worktreeId === undefined ||
+    hostSessionTabMappingChangedAtByWorktree.size >= MAX_TRACKED_MAPPING_REVISIONS
+  ) {
+    hostSessionTabMappingsResetAt = hostSessionTabMappingChangeSequence
+    hostSessionTabMappingChangedAtByWorktree.clear()
+  } else {
+    hostSessionTabMappingChangedAtByWorktree.set(worktreeId, hostSessionTabMappingChangeSequence)
+  }
+  hostSessionTabMappingListeners.notify()
+}
+/** Differs from an earlier read exactly when this workspace's host tab mappings may have changed. */
+export function hostSessionTabMappingRevision(worktreeId: string): number {
+  return Math.max(
+    hostSessionTabMappingsResetAt,
+    hostSessionTabMappingChangedAtByWorktree.get(worktreeId) ?? 0
+  )
+}
 export const hostWorkingClientBoundaryByPaneKey = new Map<
   string,
   {
@@ -141,7 +216,6 @@ export function resetReceivedSessionTabsFrameSequence(): void {
   receivedSessionTabsFrameSequence = 0
 }
 
-export type TerminalSurface = RuntimeMobileSessionTerminalClientTab
 export type ReadyTerminalSurface = RuntimeMobileSessionTerminalClientTab & { status: 'ready' }
 export type ReadyBrowserSurface = RuntimeMobileSessionBrowserTab & { browserPageId: string }
 export type ReadyEditorSurface = RuntimeMobileSessionMarkdownTab | RuntimeMobileSessionFileTab
@@ -152,14 +226,21 @@ export type MirroredTerminalTab = {
   hostTabId: string
   ptyIds: string[]
   layout: TerminalLayoutSnapshot
-  retainedSurfaceByPrunedLeafId?: ReadonlyMap<string, TerminalSurface>
+  retainedSurfaceByPrunedLeafId?: ReadonlyMap<string, RuntimeMobileSessionTerminalClientTab>
 }
 export type MirroredBrowserTab = {
   workspace: BrowserWorkspace
   page: BrowserPage
+  previousPage?: BrowserPage
+  preservesLoading: boolean
   certificateFailure: BrowserCertificateFailure | null
+  audible: boolean
+  audioMuted: boolean
+  sourceTab: ReadyBrowserSurface
   remotePageId: string
+  browserProfileId?: string
   placement?: RuntimeBrowserPlacement
+  initializationPresentation?: BrowserInitializationPresentation
   unifiedTab: Tab
   hostTabId: string
   clientGroupId?: string
@@ -182,7 +263,10 @@ export type WebSessionTabsSyncState = Pick<
   | 'agentStatusEpoch'
   | 'browserPagesByWorkspace'
   | 'browserCertificateFailuresByPageId'
+  | 'browserAudiblePageIds'
+  | 'browserAudioMutedTabIds'
   | 'browserTabsByWorktree'
+  | 'editorBuffers'
   | 'groupsByWorktree'
   | 'layoutByWorktree'
   | 'openFiles'
@@ -195,21 +279,23 @@ export type WebSessionTabsSyncState = Pick<
   | 'unreadTerminalTabs'
   | 'sortEpoch'
 > &
+  Partial<Pick<AppState, 'splitLandingGroupIds'>> &
+  Partial<RetiredTerminalTabSweepState> &
   Partial<
     Pick<
       AppState,
-      | 'acknowledgedAgentsByPaneKey'
-      | 'activityClearedAtByPaneKey'
-      | 'agentLaunchConfigByPaneKey'
+      | 'agentSenderPublicationsByHost'
+      | 'wslMovedProjects'
       | 'automaticAgentResumeClaimsByTabId'
-      | 'migrationUnsupportedByPtyId'
-      | 'manuallyUnreadTurnsByPaneKey'
-      | 'paneForegroundAgentByPaneKey'
+      // Client draft proves dirty-flag ownership (#21392); without one, follow host save state.
+      | 'editorDrafts'
+      // Why: the live index carries sticky detachments; absent here, views resolve by identity.
+      | 'editorBufferIdOf'
+      | 'localOnlyScrollbackByTabId'
       | 'pendingStartupByTabId'
-      | 'recentlyClosedAgentStatusTabIds'
-      | 'recentlyRetiredAgentStatusPaneKeys'
-      | 'retainedAgentsByPaneKey'
-      | 'retentionSuppressedPaneKeys'
+      | 'runtimePaneTitlesByTabId'
+      | 'sleepingAgentSessionsByPaneKey'
+      | 'unverifiedPtyLossTabIds'
     >
   >
 
@@ -222,13 +308,17 @@ export type WebSessionTabsBatchRecordKey =
   | 'agentStatusByPaneKey'
   | 'automaticAgentResumeClaimsByTabId'
   | 'browserCertificateFailuresByPageId'
+  | 'browserAudiblePageIds'
+  | 'browserAudioMutedTabIds'
   | 'browserPagesByWorkspace'
   | 'browserTabsByWorktree'
   | 'groupsByWorktree'
   | 'layoutByWorktree'
+  | 'localOnlyScrollbackByTabId'
   | 'pendingStartupByTabId'
   | 'ptyIdsByTabId'
   | 'remoteBrowserPageHandlesByPageId'
+  | 'runtimePaneTitlesByTabId'
   | 'tabBarOrderByWorktree'
   | 'tabsByWorktree'
   | 'terminalLayoutsByTabId'
@@ -240,11 +330,9 @@ export type WebSessionOpenFilesIndex = {
   byWorktree: Map<string, OpenFile[]>
 }
 export type WebSessionTabsBatchContext = {
-  agentPaneKeysByTabId: Map<string, Set<string>> | null
+  changedAgentPaneKeys?: Set<string>
+  retractionPaneKeysByRecord?: WeakMap<object, Map<string, Set<string>>>
   changedRecords: Set<WebSessionTabsBatchRecordKey>
+  presentationDrafts?: PresentationRecordDrafts
   openFilesIndex: WebSessionOpenFilesIndex | null
 }
-
-export type AgentTab = RuntimeMobileSessionAgentTab
-export type TabGroupSnapshot = RuntimeMobileSessionTabGroup
-export type RemovedTabsResult = RuntimeMobileSessionTabsRemovedResult

@@ -1,0 +1,242 @@
+import { describe, expect, it, vi } from 'vitest'
+import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-contract'
+import type { Delivery } from '../external-conversations/external-conversation-types'
+import {
+  base,
+  conversation,
+  pollClientHarness,
+  SERVER_NOW,
+  settle
+} from './connector-poll-client.test-fixture'
+import { FAKE_BOT, fakeSeam } from './fake-connector-seam.test-fixture'
+
+const h = pollClientHarness()
+const { startClient, poll } = h
+
+describe('ConnectorPollClient', () => {
+  it('refuses stale and unreadable deliveries without the seam, and still runs the rest', async () => {
+    const { client, calls } = startClient()
+    await settle()
+    poll([
+      { ...base, deliveryId: 'old', kind: 'send', text: 'hi', expiresAt: SERVER_NOW + 9_000 },
+      { ...base, deliveryId: 'new-kind', kind: 'rewind' },
+      { kind: 'no-id' },
+      {
+        ...base,
+        deliveryId: 'nowhere',
+        kind: 'start',
+        agent: 'claude',
+        placeId: '???',
+        prompt: 'x'
+      },
+      { ...base, deliveryId: 'gone', kind: 'answer', promptId: 'p1', optionId: 'allow_once' },
+      { ...base, deliveryId: 'c1', kind: 'cancel' }
+    ])
+    await settle()
+    expect(calls.send).not.toHaveBeenCalled()
+    expect(calls.start).not.toHaveBeenCalled()
+    expect(h.fake.acks).toEqual(
+      expect.arrayContaining([
+        { deliveryId: 'old', step: 'done', result: { outcome: 'expired' } },
+        { deliveryId: 'new-kind', step: 'done', result: { outcome: 'unsupported' } },
+        { deliveryId: 'nowhere', step: 'done', result: { outcome: 'unsupported' } },
+        { deliveryId: 'gone', step: 'received' },
+        {
+          deliveryId: 'gone',
+          step: 'done',
+          result: { outcome: 'refused', reason: 'external_conversation_not_found' }
+        },
+        { deliveryId: 'c1', step: 'done', result: { outcome: 'accepted' } }
+      ])
+    )
+    expect(h.fake.acks).not.toContainEqual({ deliveryId: 'old', step: 'received' })
+    client.stop()
+  })
+
+  it('runs the deadline from when the poll was answered, so a held poll does not shorten it', async () => {
+    const { client, calls } = startClient()
+    await settle()
+    // The poll is held 40 s; the cloud stamps serverNow when it answers.
+    await settle(40_000)
+    const answeredAt = SERVER_NOW + 40_000
+    poll(
+      [
+        {
+          ...base,
+          deliveryId: 'held',
+          kind: 'send',
+          text: 'hi',
+          askedAt: answeredAt - 2_000,
+          expiresAt: answeredAt + 300_000
+        }
+      ],
+      { serverNow: answeredAt }
+    )
+    await settle()
+    // The cloud's clock read from the local deadline: answered 2 s after it was asked, not 42 s.
+    expect(calls.send).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      'held',
+      expect.objectContaining({ sent: { askedAt: answeredAt - 2_000, waitedMs: 2_000 } })
+    )
+    client.stop()
+  })
+
+  it('recovers deliveries an earlier process received from their receipts, never re-running them', async () => {
+    const seam = fakeSeam()
+    seam.recorded.set('d1', { outcome: 'accepted' })
+    const { client, calls } = startClient(seam)
+    await settle()
+    poll([], {
+      unsettled: [
+        { deliveryId: 'd1', conversation },
+        { deliveryId: 'd2', conversation }
+      ]
+    })
+    await settle()
+    expect(h.fake.acks).toEqual([
+      { deliveryId: 'd1', step: 'done', result: { outcome: 'accepted' } },
+      { deliveryId: 'd2', step: 'done', result: { outcome: 'unknown', reason: 'no_local_record' } }
+    ])
+    expect(calls.send).not.toHaveBeenCalled()
+    expect(calls.start).not.toHaveBeenCalled()
+    client.stop()
+  })
+
+  it('never confirms a resent trigger received while its run starts, so a quit leaves it to be resent', async () => {
+    const { client, machine } = startClient()
+    let finish: (taken: boolean) => void = () => {}
+    const run = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)))
+    machine.runTrigger = run
+    await settle()
+    const trigger = {
+      ...base,
+      deliveryId: 'tr1',
+      kind: 'trigger',
+      automationId: 'auto-1',
+      triggerId: 't1',
+      botId: 'bot-1',
+      event: { key: 'T1:C1:1.1', actorId: 'U0MEMBER', occurredAt: SERVER_NOW }
+    }
+    poll([trigger])
+    await settle()
+    // Its lease ran out while the run starts: the resend is dropped, never confirmed received.
+    poll([trigger])
+    await settle()
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(h.fake.acks).toEqual([])
+    finish(true)
+    await settle()
+    expect(h.fake.acks).toEqual([
+      { deliveryId: 'tr1', step: 'done', result: { outcome: 'accepted' } }
+    ])
+    client.stop()
+  })
+
+  it('admits nothing once stopped: not a late poll answer, not a late result', async () => {
+    const seam = fakeSeam()
+    const late = Promise.withResolvers<Delivery>()
+    seam.outcomes.set('d1', late.promise)
+    const { client, calls } = startClient(seam)
+    await settle()
+    poll([{ ...base, deliveryId: 'd1', kind: 'send', text: 'hi' }])
+    await settle()
+    h.fake.pollReplyDelayMs = 1_000
+    poll([{ ...base, deliveryId: 'd2', kind: 'send', text: 'late' }])
+    await settle(10)
+    client.stop()
+    late.resolve({ outcome: 'accepted' })
+    await settle(2_000)
+    expect(calls.send).toHaveBeenCalledTimes(1)
+    expect(h.fake.acks).toEqual([{ deliveryId: 'd1', step: 'received' }])
+  })
+
+  it('settles a recovered delivery whose earlier run fails as unknown, never running it again', async () => {
+    const seam = fakeSeam()
+    seam.calls.recorded.mockRejectedValueOnce(new Error('launch_failed'))
+    const { client, calls } = startClient(seam)
+    await settle()
+    poll([], { unsettled: [{ deliveryId: 'd1', conversation }] })
+    await settle()
+    expect(h.fake.acks).toEqual([
+      { deliveryId: 'd1', step: 'done', result: { outcome: 'unknown', reason: 'launch_failed' } }
+    ])
+    expect(calls.send).not.toHaveBeenCalled()
+    client.stop()
+  })
+
+  it('sends a done again under a new hello when the old one was still in flight', async () => {
+    const seam = fakeSeam()
+    const sent = Promise.withResolvers<Delivery>()
+    seam.outcomes.set('d1', sent.promise)
+    const { client, machine } = startClient(seam)
+    await settle()
+    poll([{ ...base, deliveryId: 'd1', kind: 'send', text: 'hi' }])
+    await settle()
+    h.fake.holdBefore.add(CONNECTOR_PATHS.acks)
+    sent.resolve({ outcome: 'accepted' })
+    await settle()
+    machine.botList = [FAKE_BOT]
+    poll([], { unsettled: [{ deliveryId: 'd1', conversation }] })
+    await settle()
+    expect(h.fake.hellos).toHaveLength(2)
+    expect(h.fake.hellos.at(-1)).toMatchObject({ bots: [FAKE_BOT] })
+    h.fake.release(CONNECTOR_PATHS.acks)
+    await settle(5_000)
+    expect(h.fake.acks).toContainEqual({
+      deliveryId: 'd1',
+      step: 'done',
+      result: { outcome: 'accepted' }
+    })
+    client.stop()
+  })
+
+  it('posts a reply to Orca Cloud with its turn, and a resend with the same id posts once', async () => {
+    const { client } = startClient()
+    await settle()
+    const body = { replyId: 'r1', conversation, turnId: 7, text: 'done' }
+    await expect(client.reply(body)).resolves.toEqual({
+      ok: true,
+      value: { status: 'posted', messageId: '1793.0042' }
+    })
+    await client.reply(body)
+    expect([...h.fake.replies.values()]).toEqual([{ v: 1, ...body }])
+    client.stop()
+  })
+})
+
+describe('Slack-bound words from the client', () => {
+  const review = {
+    comments: [{ path: 'src/a.ts', line: 3, body: 'Screenshot at /Users/ada/shots/a.png' }]
+  }
+
+  it('sends a Slack reply and its notes with no path on this machine, folded or not', async () => {
+    const { client, machine } = startClient()
+    await settle()
+    const text = 'Report: ![side by side](~/.orca/reports/r/side.png)'
+    await client.reply({ replyId: 'r1', conversation, turnId: 7, text, review })
+    expect(h.fake.replies.get('r1')).toEqual({
+      v: 1,
+      replyId: 'r1',
+      conversation,
+      turnId: 7,
+      text: 'Report: side by side\n\nsrc/a.ts:3: Screenshot at a.png'
+    })
+
+    h.fake.features = ['review']
+    machine.botList = [FAKE_BOT]
+    client.sayChanged()
+    await settle()
+    await client.reply({ replyId: 'r2', conversation, turnId: 7, text, review })
+    expect(h.fake.replies.get('r2')).toEqual({
+      v: 1,
+      replyId: 'r2',
+      conversation,
+      turnId: 7,
+      text: 'Report: side by side',
+      review: { comments: [{ path: 'src/a.ts', line: 3, body: 'Screenshot at a.png' }] }
+    })
+    client.stop()
+  })
+})

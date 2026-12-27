@@ -1,0 +1,324 @@
+import { useLayoutEffect, useMemo, useRef } from 'react'
+import { Gesture } from 'react-native-gesture-handler'
+import {
+  Easing,
+  ReduceMotion,
+  cancelAnimation,
+  runOnJS,
+  useAnimatedScrollHandler,
+  useSharedValue,
+  withSpring,
+  withTiming,
+  type SharedValue
+} from 'react-native-reanimated'
+import {
+  BOTTOM_DRAWER_EASING,
+  BOTTOM_DRAWER_HIDE_DURATION_MS,
+  BOTTOM_DRAWER_SHOW_DURATION_MS
+} from './bottom-drawer-constants'
+import {
+  REDUCED_MOTION_DISMISS_FADE_MS,
+  REDUCED_MOTION_FADE_MS,
+  SETTLE_SPRING
+} from '../motion/sheet-motion-values'
+import {
+  bottomDrawerDismissMotion,
+  bottomDrawerDragProgress,
+  bottomDrawerOffset,
+  bottomDrawerTravel,
+  shouldDismissBottomDrawer
+} from './bottom-drawer-drag-motion'
+
+const TOP_SCROLL_EPSILON = 1
+
+/** The drawer's motion state: `progress` is its position (1 open), `fade` its opacity. */
+export type DrawerMotion = {
+  progress: SharedValue<number>
+  fade: SharedValue<number>
+  reducedMotion: boolean
+}
+
+/** What opening and closing touch: the two values, read and written whole. */
+type DrawerValues = {
+  progress: { value: number }
+  fade: { value: number }
+  reducedMotion: boolean
+}
+
+function fadeTo(fade: { value: number }, to: number, duration: number, onDone?: () => void) {
+  'worklet'
+  // Never: this fade is what replaces the slide under Reduce Motion, so it must not be skipped too.
+  fade.value = withTiming(to, { duration, reduceMotion: ReduceMotion.Never }, (finished) => {
+    if (finished && onDone) {
+      runOnJS(onDone)()
+    }
+  })
+}
+
+/** Opens from wherever the drawer is: a slide, or a fade in place under Reduce Motion. */
+export function showDrawer({ progress, fade, reducedMotion }: DrawerValues): void {
+  'worklet'
+  if (reducedMotion) {
+    progress.value = 1
+    fadeTo(fade, 1, REDUCED_MOTION_FADE_MS)
+    return
+  }
+  fade.value = 1
+  progress.value = withTiming(1, {
+    duration: BOTTOM_DRAWER_SHOW_DURATION_MS,
+    easing: BOTTOM_DRAWER_EASING
+  })
+}
+
+/** Closes from wherever the drawer is, then reports it gone. */
+export function hideDrawer(
+  { progress, fade, reducedMotion }: DrawerValues,
+  onDone: () => void
+): void {
+  'worklet'
+  if (reducedMotion) {
+    fadeTo(fade, 0, REDUCED_MOTION_FADE_MS, onDone)
+    return
+  }
+  progress.value = withTiming(
+    0,
+    { duration: BOTTOM_DRAWER_HIDE_DURATION_MS, easing: BOTTOM_DRAWER_EASING },
+    (finished) => {
+      if (finished) {
+        runOnJS(onDone)()
+      }
+    }
+  )
+}
+
+// A drag reset queued before Back must not release that newer dismissal.
+export function useDrawerDismissal(visible: boolean, onChange?: (dismissing: boolean) => void) {
+  const latest = useRef(0)
+  const revision = useSharedValue(0)
+  const wasVisible = useRef(visible)
+  useLayoutEffect(() => {
+    if (visible === wasVisible.current) {
+      return
+    }
+    wasVisible.current = visible
+    if (onChange) {
+      revision.value = ++latest.current
+      if (visible) {
+        onChange(false)
+      }
+    }
+  }, [onChange, revision, visible])
+  return useMemo(() => {
+    if (!onChange) {
+      return
+    }
+    const notify = (dismissing: boolean, id: number) => {
+      if (id === latest.current) {
+        onChange(dismissing)
+      }
+    }
+    return {
+      begin: () => {
+        revision.value = ++latest.current
+        onChange(true)
+      },
+      onDrag: (dismissing: boolean) => {
+        'worklet'
+        runOnJS(notify)(dismissing, revision.value)
+      }
+    }
+  }, [onChange, revision])
+}
+
+/**
+ * A drawer's drag along one axis: the finger moves the same progress value that opens and closes
+ * it, so a grab mid-open or mid-close takes it where it is, and release carries the finger's speed.
+ * `extent` is the drawer's size along the axis and `screenExtent` the screen's.
+ */
+export function useDrawerDrag(
+  args: DrawerMotion & {
+    extent: SharedValue<number>
+    screenExtent: number
+    onDismiss: () => void
+    onDragDismissChange?: (dismissing: boolean) => void
+  }
+) {
+  const { progress, fade, extent, screenExtent, reducedMotion, onDismiss, onDragDismissChange } =
+    args
+  const dragging = useSharedValue(false)
+  const dragStartOffset = useSharedValue(0)
+
+  return useMemo(() => {
+    const begin = () => {
+      'worklet'
+      dragging.value = false
+    }
+
+    const follow = (translation: number) => {
+      'worklet'
+      const travel = bottomDrawerTravel(extent.value, screenExtent)
+      if (!dragging.value) {
+        cancelAnimation(progress)
+        // A second drag takes over a slide out. Under Reduce Motion the fade still finishes.
+        if (!reducedMotion) {
+          onDragDismissChange?.(false)
+        }
+        dragStartOffset.value = bottomDrawerOffset(progress.value, travel) - translation
+        dragging.value = true
+      }
+      progress.value = bottomDrawerDragProgress(dragStartOffset.value + translation, travel)
+    }
+
+    const settle = (velocity: number) => {
+      'worklet'
+      dragging.value = false
+      if (reducedMotion) {
+        progress.value = 1
+        return
+      }
+      // Back can start dismissal while a drag is already active.
+      onDragDismissChange?.(false)
+      const travel = bottomDrawerTravel(extent.value, screenExtent)
+      progress.value = withSpring(1, {
+        ...SETTLE_SPRING,
+        velocity: travel > 0 ? -velocity / travel : 0
+      })
+    }
+
+    const release = (velocity: number) => {
+      'worklet'
+      if (!dragging.value) {
+        return
+      }
+      dragging.value = false
+      const travel = bottomDrawerTravel(extent.value, screenExtent)
+      const offset = bottomDrawerOffset(progress.value, travel)
+      if (!shouldDismissBottomDrawer(offset, velocity, extent.value)) {
+        settle(velocity)
+        return
+      }
+      onDragDismissChange?.(true)
+      if (reducedMotion) {
+        fadeTo(fade, 0, REDUCED_MOTION_DISMISS_FADE_MS, onDismiss)
+        return
+      }
+      const motion = bottomDrawerDismissMotion(
+        offset,
+        velocity,
+        travel,
+        BOTTOM_DRAWER_HIDE_DURATION_MS
+      )
+      progress.value = withTiming(
+        0,
+        { duration: motion.duration, easing: Easing.bezier(motion.x1, motion.y1, 0.2, 1) },
+        (finished) => {
+          if (finished) {
+            runOnJS(onDismiss)()
+          }
+        }
+      )
+    }
+
+    return { begin, follow, settle, release, dragging }
+  }, [
+    progress,
+    fade,
+    extent,
+    screenExtent,
+    reducedMotion,
+    onDismiss,
+    onDragDismissChange,
+    dragging,
+    dragStartOffset
+  ])
+}
+
+/** The bottom sheet's grabber and content drags, over its scrollable content. */
+export function useBottomDrawerDrag(
+  args: DrawerMotion & {
+    sheetHeight: SharedValue<number>
+    screenHeight: number
+    scrollOffsetY: SharedValue<number>
+    onDismiss: () => void
+    onDragDismissChange?: (dismissing: boolean) => void
+    /** False leaves the sheet in place under every drag, e.g. while it is busy. */
+    dismissible?: boolean
+  }
+) {
+  const { scrollOffsetY, dismissible: enabled = true } = args
+  const drag = useDrawerDrag({
+    ...args,
+    extent: args.sheetHeight,
+    screenExtent: args.screenHeight
+  })
+
+  // A native gesture can still call its previous handler as the committed hide starts.
+  const dismissible = useSharedValue(enabled)
+  const { dragging } = drag
+  useLayoutEffect(() => {
+    dismissible.value = enabled
+    if (!enabled) {
+      dragging.value = false
+    }
+  }, [enabled, dismissible, dragging])
+
+  const scrollHandler = useAnimatedScrollHandler((event) => {
+    scrollOffsetY.value = Math.max(event.contentOffset.y, 0)
+  })
+
+  const scrollGesture = useMemo(() => Gesture.Native(), [])
+  const handlePanGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetY([-8, 8])
+        .simultaneousWithExternalGesture(scrollGesture)
+        .onBegin(() => {
+          if (dismissible.value) {
+            drag.begin()
+          }
+        })
+        .onUpdate((e) => {
+          if (dismissible.value) {
+            drag.follow(e.translationY)
+          }
+        })
+        .onEnd((e) => {
+          if (dismissible.value) {
+            drag.release(e.velocityY)
+          }
+        }),
+    [dismissible, drag, scrollGesture]
+  )
+  const contentPanGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetY([-8, 8])
+        .simultaneousWithExternalGesture(scrollGesture)
+        .onBegin(() => {
+          if (dismissible.value) {
+            drag.begin()
+          }
+        })
+        .onUpdate((e) => {
+          if (!dismissible.value) {
+            return
+          }
+          // Tall content scrolls back to its top before a downward drag takes the sheet.
+          if (scrollOffsetY.value > TOP_SCROLL_EPSILON) {
+            if (drag.dragging.value) {
+              drag.settle(0)
+            }
+            return
+          }
+          drag.follow(e.translationY)
+        })
+        .onEnd((e) => {
+          if (dismissible.value) {
+            drag.release(e.velocityY)
+          }
+        }),
+    [dismissible, drag, scrollGesture, scrollOffsetY]
+  )
+
+  return { scrollHandler, scrollGesture, handlePanGesture, contentPanGesture }
+}

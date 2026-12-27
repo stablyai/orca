@@ -1,15 +1,14 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
-import type { Repo } from '../../../../shared/repo-types'
-import { getManualRepoOrder } from '../../../../shared/manual-repo-order'
-import { splitRepoReorderByHost } from '../slices/repo-reorder-host-split'
-import { callRuntimeRpc } from '../../runtime/runtime-rpc-client'
-import { parseExecutionHostId } from '../../../../shared/execution-host'
+import type { AppStoreGet, AppStoreSet } from '../types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { getManualRepoOrder } from '../../../../shared/repository/manual-repo-order'
+import { splitRepoReorderByHost } from './repo-reorder-host-split'
+import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RepoSlice } from './repo-state'
 
 export function createRepoOrderingActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<RepoSlice, 'setActiveRepo' | 'reorderRepos'> {
   return {
     setActiveRepo: (projectId) => set({ activeRepoId: projectId }),
@@ -63,7 +62,7 @@ export function createRepoOrderingActions(
                     hostId: group.hostId,
                     orderedIds: group.orderedIds
                   })
-                : callRuntimeRpc<{ status: 'applied' | 'rejected' }>(
+                : callRuntimeRpc(
                     target,
                     'repo.reorder',
                     { orderedIds: group.orderedIds },

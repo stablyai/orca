@@ -1,14 +1,14 @@
-import { getAppEnvironment } from '../../../../shared/app-environment'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import {
   type PtyMainDeliveryDiagnostics,
   type PtyPerPtyDeliveryDiagnostics,
   redactPtyIdForDiagnostics
-} from '../../../../shared/pty-delivery-diagnostics'
+} from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import {
   getHiddenRendererPtyDeliveryDebug,
   getHiddenRendererPtyIds,
   isHiddenRendererPty
-} from '../../pty-hidden-delivery-gate'
+} from './pty-hidden-delivery-gate'
 import {
   lastPowerResumeAtMs,
   lastPowerSuspendAtMs,
@@ -18,26 +18,34 @@ import {
 import { activeRendererPtys, visibleRendererPtys } from './visibility-state'
 import { DELIVERY_DIAGNOSTICS_MAX_PTYS } from './constants'
 import type { PtyIpcSession } from '../session'
+import { pendingPtyDataLength } from './pending-pty-chunks'
 
 export function buildMainDeliveryDiagnostics(session: PtyIpcSession): PtyMainDeliveryDiagnostics {
   const now = Date.now()
-  // Include hidden/visible/active members even without an accounting entry: a pty gated before its first byte is exactly the wedge case to surface.
-  const ids = new Set([
-    ...session.rendererDeliveryAccountingByPty.keys(),
+  // Include PTYs gated before their first byte even when send accounting never started.
+  const ids = new Set<string>([
     ...session.pendingData.keys(),
     ...getHiddenRendererPtyIds(),
     ...visibleRendererPtys,
     ...activeRendererPtys
   ])
+  session.ptyWindowHolders.forEachSlot((slot) => {
+    for (const id of slot.deliveryAccountingByPty.keys()) {
+      ids.add(id)
+    }
+  })
   const perPty: PtyPerPtyDeliveryDiagnostics[] = []
   for (const id of ids) {
-    const accounting = session.rendererDeliveryAccountingByPty.get(id)
+    const accounting = session.ptyWindowHolders.resolveSlot(id)?.deliveryAccountingByPty.get(id)
     perPty.push({
       id: redactPtyIdForDiagnostics(id),
       sentChars: accounting?.sentChars ?? 0,
       ackedChars: accounting?.ackedChars ?? 0,
       inFlightChars: accounting ? accounting.sentChars - accounting.ackedChars : 0,
-      pendingChars: session.pendingData.get(id)?.data.length ?? 0,
+      pendingChars: (() => {
+        const entry = session.pendingData.get(id)
+        return entry ? pendingPtyDataLength(entry) : 0
+      })(),
       hidden: isHiddenRendererPty(id),
       visible: visibleRendererPtys.has(id),
       active: activeRendererPtys.has(id),
@@ -46,13 +54,13 @@ export function buildMainDeliveryDiagnostics(session: PtyIpcSession): PtyMainDel
     })
   }
   perPty.sort((a, b) => b.inFlightChars + b.pendingChars - (a.inFlightChars + a.pendingChars))
-  const windowAlive = !session.mainWindow.isDestroyed()
+  const mainWindow = session.ptyWindowHolders.getDefaultWindow()
   return {
     appVersion: getAppEnvironment().getVersion(),
     mainUptimeMs: Math.round(process.uptime() * 1000),
-    windowFocused: windowAlive ? session.mainWindow.isFocused() : null,
-    windowVisible: windowAlive ? session.mainWindow.isVisible() : null,
-    windowMinimized: windowAlive ? session.mainWindow.isMinimized() : null,
+    windowFocused: mainWindow ? mainWindow.isFocused() : null,
+    windowVisible: mainWindow ? mainWindow.isVisible() : null,
+    windowMinimized: mainWindow ? mainWindow.isMinimized() : null,
     msSinceLastPowerSuspend: lastPowerSuspendAtMs === null ? null : now - lastPowerSuspendAtMs,
     msSinceLastPowerResume: lastPowerResumeAtMs === null ? null : now - lastPowerResumeAtMs,
     perPty: perPty.slice(0, DELIVERY_DIAGNOSTICS_MAX_PTYS),
@@ -66,21 +74,23 @@ export function readCurrentPtyRendererDeliveryDebugSnapshot(
   let pendingChars = 0
   let maxPendingCharsByPty = 0
   for (const pending of session.pendingData.values()) {
-    const chars = pending.data.length
+    const chars = pendingPtyDataLength(pending)
     pendingChars += chars
     maxPendingCharsByPty = Math.max(maxPendingCharsByPty, chars)
   }
   const hiddenDeliveryDebug = getHiddenRendererPtyDeliveryDebug()
   let rendererInFlightPtyCount = 0
   let maxRendererInFlightCharsByPty = 0
-  for (const accounting of session.rendererDeliveryAccountingByPty.values()) {
-    const inFlight = accounting.sentChars - accounting.ackedChars
-    if (inFlight > 0) {
-      rendererInFlightPtyCount++
+  session.ptyWindowHolders.forEachSlot((slot) => {
+    for (const accounting of slot.deliveryAccountingByPty.values()) {
+      const inFlight = accounting.sentChars - accounting.ackedChars
+      if (inFlight > 0) {
+        rendererInFlightPtyCount++
+      }
+      maxRendererInFlightCharsByPty = Math.max(maxRendererInFlightCharsByPty, inFlight)
     }
-    maxRendererInFlightCharsByPty = Math.max(maxRendererInFlightCharsByPty, inFlight)
-  }
-  // Why: a pty both hidden-gated and reported visible means main is starving a visible pane (v1.4.124-rc.2.perf field lead).
+  })
+  // Hidden gating on a renderer-reported visible pane indicates starvation.
   let hiddenDeliveryGatedVisiblePtyCount = 0
   for (const id of visibleRendererPtys) {
     if (isHiddenRendererPty(id)) {
@@ -114,7 +124,7 @@ export function readCurrentPtyRendererDeliveryDebugSnapshot(
     diagnostics: buildMainDeliveryDiagnostics(session),
     rendererLifecycleResetCount: session.rendererLifecycleResetCount,
     lastLifecycleResetClearedChars: session.lastLifecycleResetClearedChars,
-    rendererPtyDispatcherReady: session.rendererPtyDispatcherReady,
+    rendererPtyDispatcherReady: session.ptyWindowHolders.isDefaultOrAnyWindowReady(),
     rendererDispatcherReadyForcedCount: session.rendererDispatcherReadyForcedCount
   }
 }
@@ -123,7 +133,7 @@ export function seedPtyRendererDeliveryPeaksFromCurrentState(session: PtyIpcSess
   let pendingChars = 0
   let maxPendingCharsByPty = 0
   for (const pending of session.pendingData.values()) {
-    const chars = pending.data.length
+    const chars = pendingPtyDataLength(pending)
     pendingChars += chars
     maxPendingCharsByPty = Math.max(maxPendingCharsByPty, chars)
   }
@@ -131,12 +141,14 @@ export function seedPtyRendererDeliveryPeaksFromCurrentState(session: PtyIpcSess
   session.peakMaxPendingCharsByPty = maxPendingCharsByPty
   session.peakRendererInFlightChars = session.rendererInFlightTotalChars
   let maxRendererInFlightCharsByPty = 0
-  for (const accounting of session.rendererDeliveryAccountingByPty.values()) {
-    maxRendererInFlightCharsByPty = Math.max(
-      maxRendererInFlightCharsByPty,
-      accounting.sentChars - accounting.ackedChars
-    )
-  }
+  session.ptyWindowHolders.forEachSlot((slot) => {
+    for (const accounting of slot.deliveryAccountingByPty.values()) {
+      maxRendererInFlightCharsByPty = Math.max(
+        maxRendererInFlightCharsByPty,
+        accounting.sentChars - accounting.ackedChars
+      )
+    }
+  })
   session.peakMaxRendererInFlightCharsByPty = maxRendererInFlightCharsByPty
 }
 
@@ -148,7 +160,7 @@ export function warnIfDroppingHiddenBytesForVisiblePty(
   if (!visibleRendererPtys.has(id) && !activeRendererPtys.has(id)) {
     return
   }
-  // Recorded before the warn rate limit: the ring coalesces repeats, and the contradiction must appear in the freeze report either way.
+  // Record even rate-limited warnings in freeze reports; the ring coalesces repeats.
   mainDeliveryBreadcrumbs.record('hidden-drop-visible', {
     id: redactPtyIdForDiagnostics(id),
     droppedChars

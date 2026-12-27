@@ -1,24 +1,27 @@
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
-import { gitFastForward, gitPull, gitPullRebaseFromBase, gitPush } from '../../../git/remote'
-import { validateGitPushTarget } from '../../../git/push-target-validation'
-import {
-  getSshGitProvider,
-  SSH_GIT_PROVIDER_UNAVAILABLE_MESSAGE
-} from '../../../providers/ssh-git-dispatch'
-import { resolveRegisteredWorktreePath } from '../../registered-worktree-roots-cache'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../local-worktree-runtime-options'
-import { assertGitPushTargetShape } from '../../../../shared/git-push-target-validation'
-import {
-  materializeWorktreePushTargetRemote,
-  materializeWorktreePushTargetRemoteSsh
-} from '../../worktree-remote'
+import { gitFastForward, gitPull, gitPush } from '../../../git/remotes/remote'
+import { gitPullRebaseFromBase } from '../../../git/remotes/remote-rebase'
+import type {
+  GitPullResult,
+  RebaseFromBaseResult
+} from '../../../../shared/git/status/git-status-types'
+import { validateGitPushTarget } from '../../../git/remotes/push-target-validation'
+import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
+import { materializeWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-materialization'
+import { ipcGitWorktreeTarget } from './ipc-git-worktree-target'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
+import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
+import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
-export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandlerContext): void {
+export function registerGitRemoteBranchMutationHandlers(
+  context: FilesystemHandlerContext,
+  ipc: IpcHandleRegistrar
+): void {
   const { store } = context
 
-  ipcMain.handle(
+  ipc.handle(
     'git:push',
     async (
       _event,
@@ -31,31 +34,9 @@ export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandl
         pushTarget?: GitPushTarget
       }
     ): Promise<void> => {
-      // Why: coerce to strict boolean so a malformed payload (e.g. string 'false') can't enable --set-upstream; mirror in src/relay/git-handler.ts.
+      // Require literal true so malformed values such as string false cannot enable --set-upstream.
       const publish = args.publish === true
-      if (args.connectionId) {
-        if (args.pushTarget) {
-          assertGitPushTargetShape(args.pushTarget)
-        }
-        const provider = getSshGitProvider(args.connectionId)
-        if (!provider) {
-          throw new Error(SSH_GIT_PROVIDER_UNAVAILABLE_MESSAGE)
-        }
-        // Why: a fork remote deferred at create time (#17828) must exist before push.
-        const materializedPushTarget = args.pushTarget
-          ? await materializeWorktreePushTargetRemoteSsh(
-              provider,
-              args.worktreePath,
-              args.pushTarget,
-              store,
-              undefined,
-              args.worktreeId
-            )
-          : undefined
-        return provider.pushBranch(args.worktreePath, publish, materializedPushTarget, {
-          forceWithLease: args.forceWithLease === true
-        })
-      }
+      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
         store,
@@ -69,7 +50,7 @@ export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandl
             store,
             undefined,
             gitOptions,
-            args.worktreeId
+            ipcGitWorktreeTarget(args)
           )
         : undefined
       if (materializedPushTarget) {
@@ -86,7 +67,7 @@ export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandl
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:pull',
     async (
       _event,
@@ -95,28 +76,10 @@ export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandl
         worktreeId?: string
         connectionId?: string
         pushTarget?: GitPushTarget
+        afterFetch?: boolean
       }
-    ): Promise<void> => {
-      if (args.connectionId) {
-        if (args.pushTarget) {
-          assertGitPushTargetShape(args.pushTarget)
-        }
-        const provider = getSshGitProvider(args.connectionId)
-        if (!provider) {
-          throw new Error(SSH_GIT_PROVIDER_UNAVAILABLE_MESSAGE)
-        }
-        const materializedPushTarget = args.pushTarget
-          ? await materializeWorktreePushTargetRemoteSsh(
-              provider,
-              args.worktreePath,
-              args.pushTarget,
-              store,
-              undefined,
-              args.worktreeId
-            )
-          : undefined
-        return provider.pullBranch(args.worktreePath, materializedPushTarget)
-      }
+    ): Promise<GitPullResult> => {
+      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
         store,
@@ -130,7 +93,7 @@ export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandl
             store,
             undefined,
             gitOptions,
-            args.worktreeId
+            ipcGitWorktreeTarget(args)
           )
         : undefined
       if (materializedPushTarget) {
@@ -139,14 +102,19 @@ export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandl
           admissionTier: 'interactive'
         })
       }
-      await gitPull(worktreePath, materializedPushTarget, {
-        ...gitOptions,
-        admissionTier: 'interactive'
-      })
+      return gitPull(
+        worktreePath,
+        materializedPushTarget,
+        {
+          ...gitOptions,
+          admissionTier: 'interactive'
+        },
+        args.afterFetch
+      )
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:fastForward',
     async (
       _event,
@@ -156,27 +124,8 @@ export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandl
         connectionId?: string
         pushTarget?: GitPushTarget
       }
-    ): Promise<void> => {
-      if (args.connectionId) {
-        if (args.pushTarget) {
-          assertGitPushTargetShape(args.pushTarget)
-        }
-        const provider = getSshGitProvider(args.connectionId)
-        if (!provider) {
-          throw new Error(SSH_GIT_PROVIDER_UNAVAILABLE_MESSAGE)
-        }
-        const materializedPushTarget = args.pushTarget
-          ? await materializeWorktreePushTargetRemoteSsh(
-              provider,
-              args.worktreePath,
-              args.pushTarget,
-              store,
-              undefined,
-              args.worktreeId
-            )
-          : undefined
-        return provider.fastForwardBranch(args.worktreePath, materializedPushTarget)
-      }
+    ): Promise<GitPullResult> => {
+      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
         store,
@@ -190,7 +139,7 @@ export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandl
             store,
             undefined,
             gitOptions,
-            args.worktreeId
+            ipcGitWorktreeTarget(args)
           )
         : undefined
       if (materializedPushTarget) {
@@ -199,33 +148,27 @@ export function registerGitRemoteBranchMutationHandlers(context: FilesystemHandl
           admissionTier: 'interactive'
         })
       }
-      await gitFastForward(worktreePath, materializedPushTarget, {
+      return gitFastForward(worktreePath, materializedPushTarget, {
         ...gitOptions,
         admissionTier: 'interactive'
       })
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:rebaseFromBase',
     async (
       _event,
       args: { worktreePath: string; baseRef: string; connectionId?: string }
-    ): Promise<void> => {
-      if (args.connectionId) {
-        const provider = getSshGitProvider(args.connectionId)
-        if (!provider) {
-          throw new Error(SSH_GIT_PROVIDER_UNAVAILABLE_MESSAGE)
-        }
-        return provider.rebaseFromBase(args.worktreePath, args.baseRef)
-      }
+    ): Promise<RebaseFromBaseResult> => {
+      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
         store,
         args.worktreePath,
         worktreePath
       )
-      await gitPullRebaseFromBase(worktreePath, args.baseRef, {
+      return gitPullRebaseFromBase(worktreePath, args.baseRef, {
         ...gitOptions,
         admissionTier: 'interactive'
       })

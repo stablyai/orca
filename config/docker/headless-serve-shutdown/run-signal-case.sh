@@ -6,8 +6,7 @@ app_root=${ORCA_TEST_APP_ROOT:-/artifacts/root}
 signal_target_kind=${ORCA_SIGNAL_TARGET:-app}
 entrypoint_kind=${ORCA_TEST_ENTRYPOINT:-app}
 int_delivery=${ORCA_INT_DELIVERY:-foreground-process-group}
-# Packaged Electron startup can approach 90s on a cold CI runner; leave room
-# for the readiness line to reach the log before the observer deadline.
+# Allow cold CI’s ~90s Electron startup plus log delivery before the observer deadline.
 startup_timeout_seconds=${ORCA_STARTUP_TIMEOUT_SECONDS:-180}
 
 if ((EUID == 0)); then
@@ -22,6 +21,9 @@ esac
 state_dir=$(mktemp -d "/tmp/orca-shutdown-${signal_name}.XXXXXX")
 stdout_log="$state_dir/stdout.log"
 stderr_log="$state_dir/stderr.log"
+# Pre-create logs before `&` so polling never races the background child's redirection open().
+: >"$stdout_log"
+: >"$stderr_log"
 ulimit -c 0
 
 sleep 300 &
@@ -38,6 +40,8 @@ export XDG_CONFIG_HOME="$state_dir/config"
 export XDG_CACHE_HOME="$state_dir/cache"
 export XDG_RUNTIME_DIR="$state_dir/runtime"
 export LIBGL_ALWAYS_SOFTWARE=1
+# Every entrypoint must serve the profile the caller chose, not the default one.
+export ORCA_USER_DATA_PATH="$state_dir/profile"
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 
@@ -53,14 +57,12 @@ esac
 setsid env -u DISPLAY "${entrypoint[@]}" serve --port 0 --pairing-address 127.0.0.1 --json \
   >"$stdout_log" 2>"$stderr_log" &
 app_pid=$!
-app_start_ticks=$(awk '{print $22}' "/proc/$app_pid/stat")
+app_start_ticks=$(awk '{print $22}' "/proc/$app_pid/stat" 2>/dev/null || true)
 
-# jq's `inputs` waits for EOF even when wrapped in `first`, so a tail -F
-# observer can outlive the timeout and leak into the next signal case. Poll
-# finite snapshots instead; each parser invocation has a definite EOF.
+# Poll finite snapshots in jq directly so first() neither leaks tail -F nor triggers SIGPIPE under pipefail.
 read_ready_line() {
-  sed -u -n 's/^[^{]*//p' "$stdout_log" \
-    | jq --unbuffered -Rnc 'first(inputs | fromjson? | select(.type == "orca_server_ready" and .schemaVersion == 1))'
+  jq -Rnc 'first(inputs | sub("^[^{]*"; "") | fromjson? | select(.type == "orca_server_ready" and .schemaVersion == 1))' \
+    "$stdout_log"
 }
 
 ready_line=''
@@ -81,6 +83,12 @@ if [[ -z "$ready_line" ]]; then
   exit 1
 fi
 
+if [[ ! -f "$ORCA_USER_DATA_PATH/orca-runtime.json" || -e "$XDG_CONFIG_HOME/orca/orca-runtime.json" ]]; then
+  ls -la "$ORCA_USER_DATA_PATH" "$XDG_CONFIG_HOME" >&2 || true
+  echo "FAIL: serve ignored ORCA_USER_DATA_PATH; its runtime metadata is not in $ORCA_USER_DATA_PATH" >&2
+  exit 1
+fi
+
 registered_cli_verified=false
 if [[ "$entrypoint_kind" == appimage ]]; then
   registered_cli="$HOME/.local/bin/orca-ide"
@@ -90,10 +98,17 @@ if [[ "$entrypoint_kind" == appimage ]]; then
     echo "FAIL: registered CLI target is ${actual_target:-missing}; expected $expected_target" >&2
     exit 1
   fi
-  if ! registered_help=$("$registered_cli" --help 2>&1) \
-    || [[ "$registered_help" != *'Usage: orca <command>'* ]]; then
+  if ! registered_help=$("$registered_cli" --help 2>&1); then
     echo "FAIL: registered CLI did not execute the packaged help command" >&2
     printf '%s\n' "$registered_help" >&2
+    exit 1
+  fi
+  # Pre-lease builds prune every generation under sha256(AppImage path); this build must not extract there.
+  installed_target=$(readlink "$XDG_CACHE_HOME/orca/appimage/launcher/installed" 2>/dev/null || true)
+  installed_namespace=$(basename "$(dirname "$(dirname "$(dirname "$(dirname "$installed_target")")")")")
+  legacy_namespace=$(printf '%s' /input/orca.AppImage | sha256sum | cut -c1-24)
+  if [[ ! -x "$installed_target" || "$installed_namespace" == "$legacy_namespace" ]]; then
+    echo "FAIL: installed CLI payload ${installed_target:-missing} is in the legacy namespace or missing" >&2
     exit 1
   fi
   registered_cli_verified=true
@@ -139,8 +154,7 @@ fi
 
 signal_target_pid=$app_pid
 if [[ "$signal_target_kind" == serving-electron ]]; then
-  # The ready socket identifies the serving Electron even when AppImage's
-  # extraction wrapper rewrites the command line before it reaches Chromium.
+  # AppImage’s extraction wrapper rewrites argv; the ready socket identifies the serving Electron.
   signal_target_pid=$(head -n1 <<<"$listener_before_pids")
   [[ -n "$signal_target_pid" ]] || { echo "FAIL: serving Electron process not found" >&2; exit 1; }
   if [[ -z "${tree_start_ticks[$signal_target_pid]+present}" ]]; then

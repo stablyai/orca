@@ -1,295 +1,128 @@
-import type { WorktreeSlice } from '../../worktree-helpers'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
-import { translate } from '@/i18n/i18n'
-import { isPositiveHostedReviewNumber } from '../../../../../../shared/hosted-review'
-import { displayNameUpdatePinsLabel } from '../../../../../../shared/worktree/display-name-provenance'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace-scope'
-import { applyWorktreeUpdates, getRepoIdFromWorktreeId } from '../../worktree-helpers'
-import { getHostedReviewCacheKey } from '../../hosted-review-cache-identity'
-import { getGitHubPRCacheKey, getLegacyGitHubPRCacheKey } from '../../github-cache-key'
 import {
-  applyDetectedWorktreeUpdates,
+  hasExplicitWorkspaceReviewSelection,
+  getWorkspaceReviewPersistenceUpdates,
+  getWorkspaceReviewRefreshHints
+} from './workspace-attachment-review-selection'
+import {
+  getWorkspaceAttachments,
+  normalizeWorkspaceAttachmentUpdate
+} from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import { translate } from '@/i18n/i18n'
+import { isPositiveHostedReviewNumber } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import {
   findKnownWorktreeById,
   getFolderWorkspaceMetaUpdates
 } from '../listing/detected-worktree-meta'
 import {
   bumpHostedReviewLinkMutationGeneration,
-  getHostedReviewLinkForMetaRefresh,
-  hasChangedHostedReviewLinkUpdates,
   hasHostedReviewLinkUpdates
 } from './hosted-review-link-mutation'
-import { normalizeHostedReviewLinkReplacementUpdates } from './hosted-review-link-update-normalization'
-import {
-  getHostedReviewPushTargetLookup,
-  resolveGitHubReviewPushTarget
-} from './hosted-review-push-target'
+import { resolveGitHubReviewPushTarget } from './hosted-review-push-target'
 import { persistWorktreeMeta } from './worktree-meta-persist'
-import { isRuntimeSelectorNotFoundError } from '../listing/runtime-worktree-rpc-errors'
+import { buildWorktreeMetaStateUpdate } from './worktree-meta-state-update'
 import {
-  settingsForWorktreeOwner,
-  trySettingsForWorktreeOwner
-} from '../listing/worktree-owner-settings'
+  branchNameOf,
+  planWorktreeMetaUpdate,
+  type WorktreeMetaUpdatePlan
+} from './worktree-meta-update-plan'
+import { withPendingSidebarRowWrites } from '@/store/workspaces/sidebar-feed/sidebar-pending-layer'
+import { isRuntimeSelectorNotFoundError } from '../listing/runtime-worktree-rpc-errors'
+import { runtimeTargetForWorktreeOwner } from '../listing/worktree-owner-target'
+import {
+  runtimeTargetForWorkspaceOwner,
+  type WorkspaceOwnerRef
+} from '@/lib/workspace/ownership/resolve-owner'
+import { hasUniqueIndexedRepositoryHost } from '@/lib/workspace/ownership/repository-owner-index'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { WorktreeSlice } from '../worktree-slice-contract'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 
-import { findRepoForHost } from '../../repo-host-identity'
 export function createUpdateWorktreeMeta(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['updateWorktreeMeta'] {
-  return async (worktreeId, updates, options) => {
-    const shouldApplyUpdate = options?.shouldApply
-    const requestedHostId = options?.executionHostId
-    const existingWorktree = findKnownWorktreeById(get(), worktreeId, requestedHostId)
+  const update: WorktreeSlice['updateWorktreeMeta'] = async (worktreeId, updates, options) => {
+    const shouldApply = options?.shouldApply
+    const existingWorktree = findKnownWorktreeById(get(), worktreeId, options?.executionHostId)
     const executionHostId =
-      requestedHostId ??
+      options?.executionHostId ??
       existingWorktree?.hostId ??
       (get().settings?.activeRuntimeEnvironmentId ? undefined : 'local')
-    if (shouldApplyUpdate && !shouldApplyUpdate(existingWorktree)) {
+    if (shouldApply && !shouldApply(existingWorktree)) {
       return { ok: true }
     }
+    const mutation = withAttachmentBase(updates, existingWorktree)
     const workspaceScope = parseWorkspaceKey(worktreeId)
     if (workspaceScope?.type === 'folder') {
-      const folderUpdates = getFolderWorkspaceMetaUpdates(updates)
-      if (Object.keys(folderUpdates).length === 0) {
-        return { ok: true }
-      }
-      try {
-        // Why: a rejected folder update reconciles the optimistic write away, so
-        // reporting ok would show the dialog a save that silently undid itself.
-        const updated = await get().updateFolderWorkspace(
-          workspaceScope.folderWorkspaceId,
-          folderUpdates
-        )
-        return updated
-          ? { ok: true }
-          : {
-              ok: false,
-              error: translate(
-                'auto.store.slices.worktrees.a17f4d2e93',
-                'Could not update this workspace.'
-              )
-            }
-      } catch (err) {
-        console.error('Failed to update folder workspace meta:', err)
-        return { ok: false, error: err instanceof Error ? err.message : String(err) }
-      }
+      return updateFolderMeta(get, workspaceScope.folderWorkspaceId, mutation, executionHostId)
     }
-    const normalizedUpdates = normalizeHostedReviewLinkReplacementUpdates(updates, existingWorktree)
-    // Why: manual PR linking supplies only the number; resolve the head branch so Push targets the review branch.
-    const linkedPrForPushTarget = isPositiveHostedReviewNumber(normalizedUpdates.linkedPR)
-      ? normalizedUpdates.linkedPR
-      : null
-    // Why: an ambiguous owner must not throw past this update's { ok, error } contract — skip the lookup instead.
-    const pushTargetOwnerSettings =
-      linkedPrForPushTarget !== null &&
-      normalizedUpdates.pushTarget === undefined &&
-      existingWorktree &&
-      !existingWorktree.pushTarget
-        ? trySettingsForWorktreeOwner(get(), worktreeId, executionHostId)
-        : null
-    const resolvedPushTarget =
-      pushTargetOwnerSettings && existingWorktree && linkedPrForPushTarget !== null
-        ? await resolveGitHubReviewPushTarget(
-            pushTargetOwnerSettings,
-            existingWorktree.repoId,
-            linkedPrForPushTarget
-          )
-        : undefined
-    const existingHostedReviewPushTargetLookup = existingWorktree
-      ? getHostedReviewPushTargetLookup(existingWorktree)
-      : null
-    const nextHostedReviewPushTargetLookup = existingWorktree
-      ? getHostedReviewPushTargetLookup({ ...existingWorktree, ...normalizedUpdates })
-      : null
-    // Why: a pushTarget derived from a linked review must not keep steering pushes after it's unlinked or replaced.
-    const shouldClearStaleHostedReviewPushTarget =
-      Boolean(existingWorktree?.pushTarget) &&
-      normalizedUpdates.pushTarget === undefined &&
-      resolvedPushTarget === undefined &&
-      existingHostedReviewPushTargetLookup !== null &&
-      existingHostedReviewPushTargetLookup.key !== nextHostedReviewPushTargetLookup?.key
-    const worktreeForUpdate = get().getKnownWorktreeById(worktreeId, executionHostId)
-    if (shouldApplyUpdate && !shouldApplyUpdate(worktreeForUpdate)) {
+    const lookup = linkedPullRequestLookup(get(), existingWorktree, mutation, {
+      workspaceId: worktreeId,
+      ...(executionHostId ? { hostId: executionHostId } : {})
+    })
+    const linkedPullRequest = lookup && {
+      prNumber: lookup.prNumber,
+      branch: branchNameOf(lookup.worktree),
+      pushTarget: await resolveGitHubReviewPushTarget(
+        lookup.owner,
+        lookup.worktree.repoId,
+        lookup.prNumber
+      )
+    }
+    const worktree = get().getKnownWorktreeById(worktreeId, executionHostId)
+    if (shouldApply && !shouldApply(worktree)) {
       return { ok: true }
     }
-    const shouldRefreshHostedReview = Boolean(
-      worktreeForUpdate && hasChangedHostedReviewLinkUpdates(normalizedUpdates, worktreeForUpdate)
-    )
-    const reviewRepo = shouldRefreshHostedReview
-      ? (findRepoForHost(get().repos, worktreeForUpdate?.repoId ?? '', {
-          hostId: executionHostId,
-          settings: get().settings
-        }) ?? undefined)
-      : undefined
-    const reviewBranch = worktreeForUpdate?.branch.replace(/^refs\/heads\//, '')
+    const plan = planWorktreeMetaUpdate({
+      worktree,
+      mutation,
+      linkedPullRequest,
+      repos: get().repos,
+      now: Date.now()
+    })
 
-    // Why: bump lastActivityAt on comment edits so the time-decay sort doesn't drop a just-touched worktree.
-    const displayNameProvenance =
-      'displayName' in normalizedUpdates
-        ? { displayNameIsPinned: displayNameUpdatePinsLabel(normalizedUpdates.displayName) }
-        : {}
-    const targetEnriched = resolvedPushTarget
-      ? { ...normalizedUpdates, ...displayNameProvenance, pushTarget: resolvedPushTarget }
-      : shouldClearStaleHostedReviewPushTarget
-        ? { ...normalizedUpdates, ...displayNameProvenance, pushTarget: undefined }
-        : { ...normalizedUpdates, ...displayNameProvenance }
-    const renameCleared =
-      'displayName' in targetEnriched
-        ? {
-            ...targetEnriched,
-            pendingFirstAgentMessageRename: false,
-            firstAgentMessageRenameError: null
-          }
-        : targetEnriched
-    const enriched =
-      'comment' in renameCleared ? { ...renameCleared, lastActivityAt: Date.now() } : renameCleared
-
+    // A failed save must leave the error visible even when the recovery fetch also fails.
+    const showOnlyOnceSaved =
+      mutation.firstAgentMessageRenameError === null && mutation.displayName === undefined
     let didApply = false
-    set((s) => {
-      if (
-        shouldApplyUpdate &&
-        !shouldApplyUpdate(findKnownWorktreeById(s, worktreeId, executionHostId))
-      ) {
-        return {}
+    const applyPlan = (s: AppState) => {
+      if (shouldApply && !shouldApply(findKnownWorktreeById(s, worktreeId, executionHostId))) {
+        return s
       }
       didApply = true
-      const nextWorktrees = applyWorktreeUpdates(
-        s.worktreesByRepo,
-        worktreeId,
-        enriched,
-        executionHostId
-      )
-      const nextDetectedWorktrees = applyDetectedWorktreeUpdates(
-        s.detectedWorktreesByRepo,
-        worktreeId,
-        enriched,
-        executionHostId
-      )
-      const cacheKey =
-        reviewRepo && reviewBranch
-          ? getHostedReviewCacheKey(
-              reviewRepo.path,
-              reviewBranch,
-              s.settings,
-              reviewRepo.id,
-              reviewRepo.connectionId,
-              reviewRepo.executionHostId,
-              true
-            )
-          : null
-      const prCacheKey =
-        reviewRepo && reviewBranch
-          ? getGitHubPRCacheKey(
-              reviewRepo.path,
-              reviewRepo.id,
-              reviewBranch,
-              s.settings,
-              reviewRepo.connectionId,
-              reviewRepo.executionHostId,
-              true
-            )
-          : null
-      const prCacheKeys =
-        reviewRepo && reviewBranch
-          ? [
-              prCacheKey,
-              getLegacyGitHubPRCacheKey(reviewRepo.path, reviewRepo.id, reviewBranch),
-              getLegacyGitHubPRCacheKey(reviewRepo.path, undefined, reviewBranch)
-            ].filter((key): key is string => Boolean(key))
-          : []
-      const hostedReviewCache = s.hostedReviewCache ?? {}
-      const prCache = s.prCache ?? {}
-      if (
-        nextWorktrees === s.worktreesByRepo &&
-        nextDetectedWorktrees === s.detectedWorktreesByRepo &&
-        !cacheKey &&
-        !prCacheKey
-      ) {
-        return {}
-      }
-
-      const nextHostedReviewCache =
-        cacheKey && hostedReviewCache[cacheKey]
-          ? (() => {
-              const next = { ...hostedReviewCache }
-              delete next[cacheKey]
-              return next
-            })()
-          : hostedReviewCache
-      const nextPRCache = prCacheKeys.some((key) => prCache[key])
-        ? (() => {
-            const next = { ...prCache }
-            for (const key of prCacheKeys) {
-              delete next[key]
-            }
-            return next
-          })()
-        : prCache
-
-      return {
-        ...(nextWorktrees !== s.worktreesByRepo
-          ? { worktreesByRepo: nextWorktrees, sortEpoch: s.sortEpoch + 1 }
-          : {}),
-        ...(nextDetectedWorktrees !== s.detectedWorktreesByRepo
-          ? { detectedWorktreesByRepo: nextDetectedWorktrees }
-          : {}),
-        ...(nextHostedReviewCache !== hostedReviewCache
-          ? { hostedReviewCache: nextHostedReviewCache }
-          : {}),
-        ...(nextPRCache !== prCache ? { prCache: nextPRCache } : {})
-      }
-    })
-    if (shouldApplyUpdate && !didApply) {
-      return { ok: true }
+      return buildWorktreeMetaStateUpdate(s, { worktreeId, executionHostId, ...plan })
     }
-    if (hasHostedReviewLinkUpdates(enriched)) {
-      bumpHostedReviewLinkMutationGeneration(worktreeId)
+    if (!showOnlyOnceSaved) {
+      set(applyPlan)
+      if (shouldApply && !didApply) {
+        return { ok: true }
+      }
+    }
+    if (hasHostedReviewLinkUpdates(plan.updates)) {
+      bumpHostedReviewLinkMutationGeneration(worktreeId, worktree)
     }
 
     try {
       await persistWorktreeMeta(
-        settingsForWorktreeOwner(get(), worktreeId, executionHostId),
+        runtimeTargetForWorktreeOwner(get(), worktreeId, executionHostId),
         worktreeId,
-        enriched,
+        getWorkspaceReviewPersistenceUpdates(mutation, plan.updates),
         executionHostId ?? existingWorktree?.hostId,
-        worktreeForUpdate?.identity?.key
+        worktree?.identity?.key
       )
-      if (
-        !options?.suppressHostedReviewRefresh &&
-        reviewRepo &&
-        reviewBranch &&
-        typeof get().fetchHostedReviewForBranch === 'function'
-      ) {
-        // Why: refetch against post-update links so a cache entry from the previous provider link can't keep showing the removed review.
-        void get().fetchHostedReviewForBranch(reviewRepo.path, reviewBranch, {
-          repoId: reviewRepo.id,
-          repoOwnerExecutionHostId: executionHostId ?? worktreeForUpdate?.hostId,
-          linkedGitHubPR: getHostedReviewLinkForMetaRefresh(
-            targetEnriched,
-            worktreeForUpdate,
-            'linkedPR'
-          ),
-          linkedGitLabMR: getHostedReviewLinkForMetaRefresh(
-            targetEnriched,
-            worktreeForUpdate,
-            'linkedGitLabMR'
-          ),
-          linkedBitbucketPR: getHostedReviewLinkForMetaRefresh(
-            targetEnriched,
-            worktreeForUpdate,
-            'linkedBitbucketPR'
-          ),
-          linkedAzureDevOpsPR: getHostedReviewLinkForMetaRefresh(
-            targetEnriched,
-            worktreeForUpdate,
-            'linkedAzureDevOpsPR'
-          ),
-          linkedGiteaPR: getHostedReviewLinkForMetaRefresh(
-            targetEnriched,
-            worktreeForUpdate,
-            'linkedGiteaPR'
-          ),
-          force: true
-        })
+      if (showOnlyOnceSaved) {
+        set(applyPlan)
+      }
+      if (!options?.suppressHostedReviewRefresh) {
+        refreshHostedReview(get, plan, worktree)
       }
     } catch (err) {
       if (isRuntimeSelectorNotFoundError(err)) {
@@ -304,10 +137,119 @@ export function createUpdateWorktreeMeta(
       }
       console.error('Failed to update worktree meta:', err)
       void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
-      // Why: the refetch above reverts the optimistic write, so a caller that
-      // closes its surface on this path shows the user a save that undid itself.
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      // Refetch reverted the optimistic write; report failure so callers do not close on an undone save.
+      return { ok: false, error: errorMessage(err) }
     }
     return { ok: true }
   }
+  // A conditional write may not apply, so only an unconditional one shows ahead of main.
+  return (worktreeId, updates, options) =>
+    options?.shouldApply
+      ? update(worktreeId, updates, options)
+      : withPendingSidebarRowWrites(
+          () => [
+            {
+              worktreeId,
+              updates,
+              executionHostId:
+                options?.executionHostId ?? findKnownWorktreeById(get(), worktreeId)?.hostId
+            }
+          ],
+          () => update(worktreeId, updates, options)
+        )
+}
+
+type WorktreeMetaMutation = Parameters<WorktreeSlice['updateWorktreeMeta']>[1]
+
+/** Records the attachments an edit started from, so the host can merge it with other edits. */
+function withAttachmentBase(
+  updates: WorktreeMetaMutation,
+  worktree: Worktree | undefined
+): WorktreeMetaMutation {
+  return updates.linkedItems === undefined
+    ? updates
+    : {
+        ...updates,
+        linkedItems: updates.linkedItems,
+        linkedItemsBase: updates.linkedItemsBase ?? getWorkspaceAttachments(worktree),
+        linkedItemsSelectionChanged:
+          updates.linkedItemsSelectionChanged ?? hasExplicitWorkspaceReviewSelection(updates)
+      }
+}
+
+async function updateFolderMeta(
+  get: AppStoreGet,
+  folderWorkspaceId: string,
+  mutation: WorktreeMetaMutation,
+  executionHostId: ExecutionHostId | undefined
+): ReturnType<WorktreeSlice['updateWorktreeMeta']> {
+  const folderUpdates = getFolderWorkspaceMetaUpdates(mutation)
+  if (Object.keys(folderUpdates).length === 0) {
+    return { ok: true }
+  }
+  try {
+    // Rejected folder updates revert optimistic state; report failure or the dialog closes on an undone save.
+    const updated = await get().updateFolderWorkspace(folderWorkspaceId, folderUpdates, {
+      executionHostId
+    })
+    return updated
+      ? { ok: true }
+      : {
+          ok: false,
+          error: translate(
+            'auto.store.slices.worktrees.a17f4d2e93',
+            'Could not update this workspace.'
+          )
+        }
+  } catch (err) {
+    console.error('Failed to update folder workspace meta:', err)
+    return { ok: false, error: errorMessage(err) }
+  }
+}
+
+/** Manual PR linking supplies only the number; the head branch must be looked up so Push targets it. */
+function linkedPullRequestLookup(
+  state: AppState,
+  worktree: Worktree | undefined,
+  mutation: WorktreeMetaMutation,
+  workspace: WorkspaceOwnerRef
+): { owner: RuntimeClientTarget; worktree: Worktree; prNumber: number } | null {
+  const requested = normalizeWorkspaceAttachmentUpdate(worktree, mutation)
+  if (
+    !worktree ||
+    worktree.pushTarget ||
+    requested.pushTarget !== undefined ||
+    !isPositiveHostedReviewNumber(requested.linkedPR)
+  ) {
+    return null
+  }
+  // Why: an ambiguous owner must not throw past the update's { ok, error } contract — skip the lookup instead.
+  const owner = runtimeTargetForWorkspaceOwner(state, workspace)
+  return owner && { owner, worktree, prNumber: requested.linkedPR }
+}
+
+function refreshHostedReview(
+  get: AppStoreGet,
+  { updates, reviewRepo, reviewBranch }: WorktreeMetaUpdatePlan,
+  worktree: Worktree | undefined
+): void {
+  if (!reviewRepo || !reviewBranch) {
+    return
+  }
+  const repoOwnerExecutionHostId = getRepoExecutionHostId(reviewRepo)
+  const state = get()
+  if (
+    !hasUniqueIndexedRepositoryHost(state.repos, reviewRepo.id, repoOwnerExecutionHostId) ||
+    typeof state.fetchHostedReviewForBranch !== 'function'
+  ) {
+    return
+  }
+  // Why: refetch against post-update links so a cache entry from the previous provider link can't keep showing the removed review.
+  void state.fetchHostedReviewForBranch(reviewRepo.path, reviewBranch, {
+    repoId: reviewRepo.id,
+    repoOwnerExecutionHostId,
+    ...getWorkspaceReviewRefreshHints(updates, worktree),
+    currentHeadOid: worktree?.head ?? null,
+    force: true
+  })
 }

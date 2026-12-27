@@ -1,28 +1,63 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import BrowserAddressBar from '@/components/browser-pane/assemble-chrome/BrowserAddressBar'
+import BrowserAddressBar from '@/components/browser-pane/assemble-chrome/address-bar/BrowserAddressBar'
 import { resolveBrowserAddressBarSubmission } from '@/components/browser-pane/navigate/browser-address-bar-navigation'
 import { translate } from '@/i18n/i18n'
-import { convertBrowserPageToWorkspaceDoc } from '@/lib/file-preview'
-import { resolveWorkspaceDocAddressTarget } from '@/lib/workspace-doc-address-input'
-import { useAppStore } from '@/store'
+import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-preview-page-conversion'
+import { resolveWorkspaceDocAddressTarget } from '@/lib/browser/documents/workspace-doc-address-input'
+import { findWorkspaceShowingDoc } from '@/lib/browser/documents/workspace-doc-tab-lookup'
+import { useAppStore } from '@/store/index'
+import { isAbsoluteFilesystemPathInput } from '../../../../../shared/browser/navigation/browser-file-path-url'
+import { browserPageDocLocationsEqual } from '../../../../../shared/browser/workspaces/browser-page-doc-location'
+import type { BrowserPageDocLocation } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import {
+  isWindowsAbsolutePathLike,
+  normalizeRuntimePathForLocalPlatform
+} from '../../../../../shared/file-access/cross-platform-path'
 import { DocPreviewDocumentChip } from './doc-preview-document-chip'
 import type { DocPreviewDocumentIdentity } from './doc-preview-document-identity'
 
-/**
- * The chip until the reader asks to type: clicking it swaps in the shared address bar, prefilled
- * with the document's workspace-relative path and selected. Committing a web URL converts the tab
- * in place — the preview becomes an ordinary browser tab from then on. The conversion replaces the
- * page, so a successful commit unmounts this whole pane; only a refused commit stays here.
- */
+function isExplicitRelativeDocPath(input: string): boolean {
+  return input.startsWith('./') || input.startsWith('.\\')
+}
+
+// Keep POSIX byte-exact (including NFC vs NFD) and fold Windows/WSL path syntax only for Windows paths.
+// A tab open under the exact target path wins: Windows directories can be case-sensitive.
+function isSameWorkspaceDocTarget(
+  target: BrowserPageDocLocation,
+  worktreeId: string,
+  currentFilePath: string
+): boolean {
+  if (
+    browserPageDocLocationsEqual(target, {
+      kind: 'workspace-doc',
+      worktreeId,
+      filePath: currentFilePath
+    })
+  ) {
+    return true
+  }
+  return (
+    target.worktreeId === worktreeId &&
+    isWindowsAbsolutePathLike(target.filePath) &&
+    isWindowsAbsolutePathLike(currentFilePath) &&
+    normalizeRuntimePathForLocalPlatform(target.filePath, 'win32') ===
+      normalizeRuntimePathForLocalPlatform(currentFilePath, 'win32') &&
+    findWorkspaceShowingDoc(useAppStore.getState(), target) === null
+  )
+}
+
+/** Edit the workspace-relative path in place; successful web URL conversion replaces this pane, while refusal leaves it mounted. */
 export function DocPreviewAddressEdit({
   identity,
   previewId,
-  worktreeId
+  worktreeId,
+  onReload
 }: {
   identity: DocPreviewDocumentIdentity
   previewId: string
   worktreeId: string
+  onReload: () => void
 }): React.JSX.Element {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState('')
@@ -30,10 +65,27 @@ export function DocPreviewAddressEdit({
   const dismissSuggestionsRef = useRef<(() => void) | null>(null)
   const exitTimerRef = useRef<number | null>(null)
 
+  const displayPath = `${identity.directoryPrefix}${identity.fileName}`
+  const editableAddress =
+    displayPath !== identity.absolutePath && !isAbsoluteFilesystemPathInput(displayPath)
+      ? `./${displayPath}`
+      : identity.absolutePath
+
   const beginEdit = useCallback((): void => {
-    setValue(`${identity.directoryPrefix}${identity.fileName}`)
+    setValue(editableAddress)
     setEditing(true)
-  }, [identity.directoryPrefix, identity.fileName])
+  }, [editableAddress])
+
+  const suppressSuggestionsForQuery = useCallback(
+    (query: string): boolean => {
+      if (query === editableAddress || query === identity.absolutePath) {
+        return true
+      }
+      const trimmed = query.trim()
+      return isExplicitRelativeDocPath(trimmed) || isAbsoluteFilesystemPathInput(trimmed)
+    },
+    [editableAddress, identity.absolutePath]
+  )
 
   const exitEdit = useCallback((): void => {
     if (exitTimerRef.current !== null) {
@@ -60,9 +112,7 @@ export function DocPreviewAddressEdit({
 
   const navigateToUrl = useCallback(
     (url: string): void => {
-      // Why refused here too: a suggestion click bypasses the typed-input resolver, and a doc tab
-      // exists because its file is not this machine's — a file: target would resolve on the wrong
-      // host exactly like the typed case.
+      // Suggestion clicks bypass typed-input validation; file: would read a remote document path on this machine.
       if (url.startsWith('file:')) {
         toast.error(
           translate(
@@ -82,16 +132,37 @@ export function DocPreviewAddressEdit({
 
   const submit = useCallback((): void => {
     const typed = inputRef.current?.value ?? ''
-    // A workspace path retargets the preview (fresh grant, same tab) — or activates the tab the
-    // document is already open in, which is what opening a document has always meant.
-    const docTarget = resolveWorkspaceDocAddressTarget(useAppStore.getState(), worktreeId, typed)
+    if (typed === editableAddress || typed === identity.absolutePath) {
+      exitEdit()
+      onReload()
+      return
+    }
+    const trimmed = typed.trim()
+    const isExplicitRelative = isExplicitRelativeDocPath(trimmed)
+    // Normalize Windows' leading .\ to ./ while keeping interior separators for joinPath.
+    const normalizedDocInput = trimmed.startsWith('.\\') ? `./${trimmed.slice(2)}` : typed
+    // Workspace paths retarget the preview or activate the document’s existing tab.
+    const docTarget = resolveWorkspaceDocAddressTarget(
+      useAppStore.getState(),
+      worktreeId,
+      normalizedDocInput
+    )
     if (docTarget.status === 'workspace-doc') {
+      if (isSameWorkspaceDocTarget(docTarget.docLocation, worktreeId, identity.absolutePath)) {
+        exitEdit()
+        onReload()
+        return
+      }
       convertBrowserPageToWorkspaceDoc(previewId, docTarget.docLocation)
       exitEdit()
       return
     }
     if (docTarget.status === 'unsupported') {
       toast.error(docTarget.message)
+      return
+    }
+    // Keep rejected explicit relative paths in edit mode rather than falling through to web search.
+    if (isExplicitRelative) {
       return
     }
     const submission = resolveBrowserAddressBarSubmission(typed, {
@@ -102,7 +173,15 @@ export function DocPreviewAddressEdit({
       return
     }
     toast.error(submission.loadError.description)
-  }, [exitEdit, navigateToUrl, previewId, worktreeId])
+  }, [
+    editableAddress,
+    exitEdit,
+    identity.absolutePath,
+    navigateToUrl,
+    onReload,
+    previewId,
+    worktreeId
+  ])
 
   if (!editing) {
     return <DocPreviewDocumentChip identity={identity} onBeginEdit={beginEdit} />
@@ -111,14 +190,8 @@ export function DocPreviewAddressEdit({
   return (
     <div
       className="flex min-w-0 flex-1"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          exitEdit()
-        }
-      }}
       onBlur={(event) => {
-        // Why a grace timer and not an immediate exit: a suggestion click blurs the input before
-        // its own click lands, and unmounting the list mid-gesture would swallow the commit.
+        // Blur precedes suggestion clicks; defer exit so unmount cannot swallow the commit.
         if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
           return
         }
@@ -132,7 +205,11 @@ export function DocPreviewAddressEdit({
       }}
     >
       <BrowserAddressBar
+        pageId={previewId}
         value={value}
+        committedValue={editableAddress}
+        suppressSuggestionsForQuery={suppressSuggestionsForQuery}
+        onLeave={exitEdit}
         onChange={setValue}
         onSubmit={submit}
         onNavigate={navigateToUrl}

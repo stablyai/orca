@@ -1,6 +1,10 @@
-import { assertPositiveInt, projectGhExecOptions, runRest, validateSlugArgs } from './internals'
-import type { GitHubProjectMutationResult } from '../../../shared/github/project-result-types'
-import type { UpdatePullRequestBySlugArgs } from '../../../shared/github/project-request-types'
+import { githubBodyImageUrls, githubBodyMediaHeaders } from '../attachments/body-image-urls'
+import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
+import { projectGhExecOptions } from './project-host-execution'
+import { runRest } from './project-rest'
+import { resolveDescriptionUpdate } from './description-update'
+import type { GitHubProjectMutationResult } from '../../../shared/github/projects/project-result-types'
+import type { UpdatePullRequestBySlugArgs } from '../../../shared/github/projects/project-request-types'
 
 export async function updatePullRequestBySlug(
   args: UpdatePullRequestBySlugArgs
@@ -14,34 +18,54 @@ export async function updatePullRequestBySlug(
     return { ok: false, error: number.error }
   }
   if (!args.updates || typeof args.updates !== 'object') {
-    return { ok: false, error: { type: 'validation_error', message: 'Updates required.' } }
+    return {
+      ok: false,
+      error: { type: 'validation_error', message: 'Updates required.', reason: 'updates_required' }
+    }
   }
-  const patchArgs: string[] = [
-    '-X',
-    'PATCH',
-    `repos/${args.owner}/${args.repo}/pulls/${args.number}`
-  ]
+  const base = `repos/${args.owner}/${args.repo}/pulls/${args.number}`
+  const description = await resolveDescriptionUpdate(base, args.host, args.updates)
+  if (!description.ok) {
+    return description
+  }
+  const { body } = description
+  const payload: { title?: string; body?: string; state?: string } = {}
+  const patchArgs: string[] = ['-X', 'PATCH', base]
   let fieldCount = 0
   if (args.updates.title !== undefined) {
-    patchArgs.push('--raw-field', `title=${args.updates.title}`)
+    payload.title = args.updates.title
     fieldCount++
   }
-  if (args.updates.body !== undefined) {
-    patchArgs.push('--raw-field', `body=${args.updates.body}`)
+  if (body !== undefined) {
+    patchArgs.push(...githubBodyMediaHeaders(body))
+    payload.body = body
     fieldCount++
   }
   if (args.updates.state !== undefined) {
-    patchArgs.push('--raw-field', `state=${args.updates.state}`)
+    payload.state = args.updates.state
     fieldCount++
   }
   if (fieldCount === 0) {
     return { ok: true }
   }
-  const result = await runRest<unknown>(
+  patchArgs.push('-H', 'Content-Type: application/json; charset=utf-8', '--input', '-')
+  const result = await runRest<{ body?: string; body_html?: string }>(
     patchArgs,
     undefined,
     'core',
-    projectGhExecOptions(args.host)
+    {
+      ...projectGhExecOptions(args.host),
+      stdin: JSON.stringify(payload)
+    }
   )
-  return result.ok ? { ok: true } : { ok: false, error: result.error }
+  return result.ok
+    ? {
+        ok: true,
+        bodyImageUrls:
+          body !== undefined
+            ? await githubBodyImageUrls(result.data?.body ?? body, result.data?.body_html)
+            : undefined,
+        ...(body === args.updates.body ? {} : { body })
+      }
+    : { ok: false, error: result.error }
 }

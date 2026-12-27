@@ -20,6 +20,11 @@ function hasClosest(target: EventTarget | null): target is OnboardingPointerTarg
   return typeof (target as { closest?: unknown } | null)?.closest === 'function'
 }
 
+/** An open dialog over the setup owns the keyboard; the setup's window listener would run first. */
+export function isDialogOpenOverOnboarding(): boolean {
+  return document.querySelector('[data-slot="dialog-content"][data-state="open"]') !== null
+}
+
 export function shouldRequestOnboardingSkipConfirmation(event: {
   button: number
   target: EventTarget | null
@@ -27,7 +32,6 @@ export function shouldRequestOnboardingSkipConfirmation(event: {
   if (event.button !== 0 || !hasClosest(event.target)) {
     return false
   }
-  // Why: Radix portals remain inside the React tree, so their clicks bubble to
-  // the onboarding overlay even when the DOM target lives outside the modal.
+  // Radix portals still bubble through React even when their DOM targets sit outside the modal.
   return !event.target.closest(ONBOARDING_INTERACTIVE_LAYER_SELECTOR)
 }

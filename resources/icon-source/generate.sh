@@ -1,6 +1,6 @@
 #!/bin/bash
 # Generate app icons from Icon Composer .icon project
-# Produces: resources/build/icon.icns (macOS), resources/build/icon.png (fallback), resources/icon.png (tray)
+# Produces: resources/build/Assets.car (macOS layered icon), resources/build/icon.icns (macOS fallback), resources/build/icon.png (fallback), resources/icon.png (tray)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -34,6 +34,19 @@ if [ ! -f "$TMP_DIR/icon.icns" ]; then
   echo "Error: actool failed to produce icon.icns" >&2
   exit 1
 fi
+
+# Committed because the macOS packaging runners' default Xcode cannot compile .icon files.
+CATALOG_DIR="$TMP_DIR/catalog"
+mkdir -p "$CATALOG_DIR"
+xcrun actool \
+  --compile "$CATALOG_DIR" \
+  --platform macosx \
+  --minimum-deployment-target 13.4 \
+  --app-icon icon \
+  --output-partial-info-plist "$CATALOG_DIR/partial.plist" \
+  "$ICON_SOURCE" >/dev/null
+cp "$CATALOG_DIR/Assets.car" "$BUILD_DIR/Assets.car"
+echo "  -> resources/build/Assets.car"
 
 cp "$TMP_DIR/icon.icns" "$BUILD_DIR/icon.icns"
 
@@ -70,14 +83,10 @@ echo "  -> resources/build/icon.png (1024x1024)"
 sips -s format png --resampleWidth 256 "$TMP_DIR/icon.icns" --out "$RESOURCES_DIR/icon.png" >/dev/null 2>&1
 echo "  -> resources/icon.png (256x256)"
 
-# Generate .ico for Windows. Icon Composer keeps the macOS safe-area inset in
-# the 1024px render, but Windows scales the largest ICO frame down for the
-# taskbar/"Open with" list without compensating, so the glyph looks small next
-# to native apps (issue #5357). Delegate to the pngjs trim script so the
-# committed ICO always matches it: it trims the transparent inset, re-squares
-# with a small 2% margin, and emits the filled multi-size ICO. Node + pngjs are
-# already repo dependencies, so this also works where ImageMagick is unavailable.
-node "$PROJECT_DIR/config/scripts/trim-windows-icon-source.mjs"
+# #5357: Windows scales the safe-area-inset 1024px render into undersized taskbar/Open-with icons.
+# Use the repo’s pngjs trim script to remove the inset, re-square with 2% margin and emit multi-size ICO,
+# keeping committed output reproducible without ImageMagick.
+node "$PROJECT_DIR/config/scripts/desktop-distribution/windows/trim-windows-icon-source.mjs"
 echo "  -> resources/build/icon.ico (trimmed, filled multi-size ICO)"
 
 echo "Done! Icons generated in resources/build/ and resources/"

@@ -1,18 +1,26 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react'
-import { Check, ChevronsUpDown, LoaderCircle, Pencil, Plus, RefreshCcw } from 'lucide-react'
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { ChevronsUpDown, LoaderCircle, RefreshCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Command, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command'
+import { SparsePresetChooser } from './SparsePresetChooser'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { useAppStore } from '@/store'
-import { cn } from '@/lib/utils'
-import { parseSparsePresetDirectories } from '@/lib/sparse-preset-draft'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  focusSparseNameIfOwned,
+  focusSparseSearchIfOwned,
+  parseSparsePresetDirectories,
+  resolveSparsePresetDraftState,
+  validateSparsePresetName,
+  type SparsePresetDraftState
+} from '@/components/sparse/sparse-preset-draft'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import type { SparsePreset } from '../../../../shared/worktree/create-types'
 import { translate } from '@/i18n/i18n'
-import {
-  SparseCheckoutPresetDraftForm,
-  type SparsePresetDraft
-} from './SparseCheckoutPresetDraftForm'
+import { useTranslate } from '@/i18n/use-translate'
+import type { SparsePresetDraft } from './SparseCheckoutPresetDraftForm'
+import { SparsePresetInlineEditor } from './SparsePresetInlineEditor'
+import { appStoreActions } from '@/store/actions'
+
+export type { SparsePresetDraftState }
 
 type SparseCheckoutPresetSelectProps = {
   repoId: string
@@ -20,6 +28,11 @@ type SparseCheckoutPresetSelectProps = {
   selectedPresetId: string | null
   onSelectPreset: (preset: SparsePreset | null) => void
   disabled?: boolean
+  disabledReason?: string
+  onEditingChange?: (editing: boolean) => void
+  onDraftStateChange?: (state: SparsePresetDraftState) => void
+  compact?: boolean
+  labelId?: string
 }
 
 export default function SparseCheckoutPresetSelect({
@@ -27,47 +40,88 @@ export default function SparseCheckoutPresetSelect({
   presets,
   selectedPresetId,
   onSelectPreset,
-  disabled = false
+  disabled = false,
+  disabledReason,
+  onEditingChange,
+  onDraftStateChange,
+  compact = false,
+  labelId
 }: SparseCheckoutPresetSelectProps): React.JSX.Element {
-  const fetchSparsePresets = useAppStore((s) => s.fetchSparsePresets)
-  const saveSparsePreset = useAppStore((s) => s.saveSparsePreset)
-  const presetsForRepo = useAppStore((s) => s.sparsePresetsByRepo[repoId])
-  const presetsLoadStatus = useAppStore((s) => s.sparsePresetsLoadStatusByRepo[repoId] ?? 'idle')
+  const t = useTranslate()
+  const repo = useAppStoreKey('repos', (repos) => repos.find((entry) => entry.id === repoId))
+  const fetchSparsePresets = appStoreActions.fetchSparsePresets
+  const saveSparsePreset = appStoreActions.saveSparsePreset
+  const presetsForRepo = useAppStoreEntry('sparsePresetsByRepo', repoId)
+  const presetsLoadStatus = useAppStoreEntry('sparsePresetsLoadStatusByRepo', repoId) ?? 'idle'
   const presetsLoading = presetsLoadStatus === 'loading'
-  const presetsLoadError = useAppStore((s) => s.sparsePresetsErrorByRepo[repoId] ?? null)
+  const presetsLoadError = useAppStoreEntry('sparsePresetsErrorByRepo', repoId) ?? null
 
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<SparsePresetDraft | null>(null)
+  const [editorOpen, setEditorOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [operationError, setOperationError] = useState<string | null>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const shouldFocusSearchAfterLoadRef = useRef(false)
   const nameInputRef = useRef<HTMLInputElement>(null)
   const nameInputFocusFrameRef = useRef<number | null>(null)
   const mountedRef = useMountedRef()
+  const valueId = `${useId()}value`
 
   const visiblePresets = presetsForRepo ?? presets
   const presetsLoaded = presetsForRepo !== undefined
   const isLoadingPresets = !disabled && presetsLoading
   const hasPresetLoadError = !disabled && !presetsLoaded && !!presetsLoadError
+  const draftState = resolveSparsePresetDraftState(draft, visiblePresets, submitting)
+
+  useEffect(() => {
+    onDraftStateChange?.(draftState)
+    onEditingChange?.(draftState === 'unsaved')
+  }, [draftState, onDraftStateChange, onEditingChange])
+  useEffect(
+    () => () => {
+      onDraftStateChange?.('idle')
+      onEditingChange?.(false)
+    },
+    [onDraftStateChange, onEditingChange]
+  )
+
+  const finishDraft = useCallback(() => {
+    setDraft(null)
+    setEditorOpen(false)
+    onDraftStateChange?.('idle')
+    onEditingChange?.(false)
+    triggerRef.current?.focus()
+  }, [onDraftStateChange, onEditingChange])
+
+  const dismissEditor = useCallback(() => {
+    setEditorOpen(false)
+    triggerRef.current?.focus()
+  }, [])
+
+  useEffect(() => {
+    if (!open || hasPresetLoadError || !presetsLoaded || !shouldFocusSearchAfterLoadRef.current) {
+      if (!open || hasPresetLoadError) {
+        shouldFocusSearchAfterLoadRef.current = false
+      }
+      return
+    }
+    shouldFocusSearchAfterLoadRef.current = false
+    const frame = requestAnimationFrame(() =>
+      focusSparseSearchIfOwned(contentRef.current, triggerRef.current)
+    )
+    return () => cancelAnimationFrame(frame)
+  }, [hasPresetLoadError, open, presetsLoaded])
   const selectedPreset = useMemo(
     () => visiblePresets.find((preset) => preset.id === selectedPresetId) ?? null,
     [visiblePresets, selectedPresetId]
   )
-  const parsedDirectories = draft ? parseSparsePresetDirectories(draft.directoriesText) : null
+  const parsedDirectories = draft ? parseSparsePresetDirectories(draft.directoriesText, t) : null
   const trimmedName = draft?.name.trim() ?? ''
-  const nameCollision =
-    draft && trimmedName
-      ? (visiblePresets.find(
-          (preset) =>
-            preset.id !== draft.presetId && preset.name.toLowerCase() === trimmedName.toLowerCase()
-        ) ?? null)
-      : null
-  const nameError =
-    draft && trimmedName.length === 0
-      ? 'Name is required.'
-      : trimmedName.length > 80
-        ? 'Name must be 80 characters or fewer.'
-        : nameCollision
-          ? `"${nameCollision.name}" already exists.`
-          : null
+  const nameError = draft
+    ? validateSparsePresetName(draft.name, visiblePresets, draft.presetId, t)
+    : null
   const canSave =
     draft !== null &&
     !submitting &&
@@ -101,12 +155,14 @@ export default function SparseCheckoutPresetSelect({
       if (disabled || !presetsLoaded) {
         return
       }
+      setOpen(false)
+      setOperationError(null)
       setDraft(nextDraft)
+      setEditorOpen(true)
       cancelNameInputFocusFrame()
       nameInputFocusFrameRef.current = requestAnimationFrame(() => {
         nameInputFocusFrameRef.current = null
-        nameInputRef.current?.focus()
-        nameInputRef.current?.select()
+        focusSparseNameIfOwned(nameInputRef.current, triggerRef.current)
       })
     },
     [cancelNameInputFocusFrame, disabled, presetsLoaded]
@@ -120,7 +176,9 @@ export default function SparseCheckoutPresetSelect({
     if (disabled || presetsLoading) {
       return
     }
+    shouldFocusSearchAfterLoadRef.current = true
     setDraft(null)
+    setEditorOpen(false)
     void fetchSparsePresets(repoId)
   }, [disabled, fetchSparsePresets, presetsLoading, repoId])
 
@@ -141,6 +199,7 @@ export default function SparseCheckoutPresetSelect({
       return
     }
     setSubmitting(true)
+    setOperationError(null)
     try {
       const saved = await saveSparsePreset({
         repoId,
@@ -152,8 +211,18 @@ export default function SparseCheckoutPresetSelect({
         if (draft.mode === 'new' || selectedPresetId === saved.id) {
           onSelectPreset(saved)
         }
-        setDraft(null)
+        finishDraft()
         setOpen(false)
+      } else if (mountedRef.current) {
+        setOperationError(
+          translate('sparsePreset.saveFailed', 'Could not save the preset. Try again.')
+        )
+      }
+    } catch {
+      if (mountedRef.current) {
+        setOperationError(
+          translate('sparsePreset.saveFailed', 'Could not save the preset. Try again.')
+        )
       }
     } finally {
       if (mountedRef.current) {
@@ -163,6 +232,7 @@ export default function SparseCheckoutPresetSelect({
   }, [
     canSave,
     draft,
+    finishDraft,
     mountedRef,
     onSelectPreset,
     parsedDirectories,
@@ -193,172 +263,157 @@ export default function SparseCheckoutPresetSelect({
     [disabled, onSelectPreset, presetsLoaded]
   )
 
-  const triggerLabel = isLoadingPresets
-    ? 'Loading presets...'
-    : hasPresetLoadError
-      ? 'Retry loading presets'
-      : !presetsLoaded
-        ? 'Load presets'
-        : selectedPreset
-          ? selectedPreset.name
-          : 'Off'
+  const triggerLabel =
+    compact && disabled
+      ? (disabledReason ?? t('auto.components.NewWorkspaceComposerCard.localOnly', 'Local only'))
+      : isLoadingPresets
+        ? t('sparsePreset.loading', 'Loading presets...')
+        : hasPresetLoadError
+          ? t(
+              'auto.components.sparse.SparseCheckoutPresetSelect.a683a4bc8e',
+              'Retry loading presets'
+            )
+          : !presetsLoaded
+            ? t('auto.components.sparse.SparseCheckoutPresetSelect.16223dde6a', 'Load presets')
+            : selectedPreset
+              ? selectedPreset.name
+              : compact
+                ? t('sparsePreset.fullShort', 'Full')
+                : t('sparsePreset.fullCheckout', 'Full checkout')
+
+  const triggerIcon = isLoadingPresets ? (
+    <LoaderCircle className="size-3.5 shrink-0 animate-spin opacity-60" />
+  ) : hasPresetLoadError || !presetsLoaded ? (
+    <RefreshCcw className="size-3.5 shrink-0 opacity-60" />
+  ) : (
+    <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
+  )
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={(nextOpen) => {
-        if (nextOpen && presetsLoading) {
-          setOpen(false)
-          setDraft(null)
-          return
-        }
-        setOpen(nextOpen)
-        if (!nextOpen) {
-          setDraft(null)
-        }
-      }}
-    >
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          role="combobox"
-          aria-expanded={open}
-          aria-busy={isLoadingPresets}
-          disabled={disabled || isLoadingPresets}
-          className="h-9 w-full justify-between border-input px-3 text-sm font-normal text-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/50"
-        >
-          <span className="truncate">{triggerLabel}</span>
-          {isLoadingPresets ? (
-            <LoaderCircle className="size-3.5 animate-spin opacity-60" />
-          ) : hasPresetLoadError || !presetsLoaded ? (
-            <RefreshCcw className="size-3.5 opacity-60" />
-          ) : (
-            <ChevronsUpDown className="size-3.5 opacity-50" />
-          )}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        className="popover-scroll-content max-h-[min(var(--radix-popover-content-available-height),24rem)] w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-2rem)] overflow-y-auto p-0 scrollbar-sleek"
-        onOpenAutoFocus={(event) => event.preventDefault()}
+    <>
+      <Popover
+        open={open}
+        onOpenChange={(nextOpen) => {
+          if (nextOpen && draft) {
+            setEditorOpen(true)
+            return
+          }
+          if (nextOpen && presetsLoading) {
+            setOpen(false)
+            return
+          }
+          setOpen(nextOpen)
+        }}
       >
-        {draft ? (
-          <SparseCheckoutPresetDraftForm
-            draft={draft}
-            parsedDirectories={parsedDirectories}
-            nameError={nameError}
-            submitting={submitting}
-            canSave={canSave}
-            setNameInputNode={setNameInputNode}
-            onDraftChange={setDraft}
-            onCancel={() => setDraft(null)}
-            onSave={() => void handleSaveDraft()}
-          />
-        ) : !presetsLoaded ? (
-          <div className="p-1">
-            {hasPresetLoadError ? (
-              <div className="px-2 py-1.5 text-[11px] text-destructive">
-                <span className="break-words">{presetsLoadError}</span>
-              </div>
-            ) : null}
+        <PopoverTrigger asChild aria-haspopup="listbox">
+          {compact ? (
             <button
+              ref={triggerRef}
               type="button"
-              className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-xs hover:bg-accent hover:text-accent-foreground"
-              onClick={handleRetryLoadPresets}
+              aria-haspopup="listbox"
+              aria-labelledby={disabled ? labelId : labelId ? `${labelId} ${valueId}` : valueId}
+              aria-describedby={disabled ? valueId : undefined}
+              aria-expanded={open}
+              aria-busy={isLoadingPresets}
+              disabled={disabled || isLoadingPresets}
+              className={`-ml-2 flex h-7 w-[calc(100%+0.5rem)] min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-md border border-transparent bg-transparent px-2 text-left text-[12.5px] font-normal outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-70 ${!selectedPreset || disabled ? 'text-muted-foreground' : 'text-foreground'}`}
             >
-              <RefreshCcw className="size-3.5 text-muted-foreground" />
-              <span className="truncate">
-                {hasPresetLoadError
-                  ? translate(
-                      'auto.components.sparse.SparseCheckoutPresetSelect.a683a4bc8e',
-                      'Retry loading presets'
-                    )
-                  : translate(
-                      'auto.components.sparse.SparseCheckoutPresetSelect.16223dde6a',
-                      'Load presets'
-                    )}
+              <span id={valueId} className="truncate">
+                {triggerLabel}
               </span>
+              {disabled ? null : triggerIcon}
             </button>
-          </div>
-        ) : (
-          // Why: cmdk Command/CommandItem so this dropdown matches the other composer pickers
-          // (run-target, project, agent) — same padding, keyboard-highlight, and check placement.
-          <Command value={selectedPreset ? `preset:${selectedPreset.id}` : 'off'}>
-            <CommandList>
-              <CommandItem
-                value="off"
-                onSelect={handleSelectOff}
-                className="items-center gap-2 px-3 py-2"
-              >
-                <Check className={cn('size-4', selectedPreset ? 'opacity-0' : 'opacity-100')} />
-                <span className="truncate">
-                  {translate('auto.components.sparse.SparseCheckoutPresetSelect.c7f9b3f0c1', 'Off')}
-                </span>
-              </CommandItem>
-              {visiblePresets.length > 0 ? (
-                <>
-                  <CommandSeparator />
-                  {visiblePresets.map((preset) => (
-                    <CommandItem
-                      key={preset.id}
-                      value={`preset:${preset.id}`}
-                      onSelect={() => handleSelectPreset(preset)}
-                      className="items-center gap-2 px-3 py-2"
-                    >
-                      <Check
-                        className={cn(
-                          'size-4 shrink-0',
-                          selectedPreset?.id === preset.id ? 'opacity-100' : 'opacity-0'
-                        )}
-                      />
-                      <span className="min-w-0 flex-1 truncate">{preset.name}</span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-label={translate(
-                          'auto.components.sparse.SparseCheckoutPresetSelect.7c3275d307',
-                          'Edit {{value0}}',
-                          { value0: preset.name }
-                        )}
-                        className="ml-1 size-6 shrink-0 rounded-md text-muted-foreground hover:bg-background/35 hover:text-foreground"
-                        // Why: the pencil opens the edit draft; stop the event so cmdk doesn't
-                        // also select the preset row underneath it.
-                        onPointerDown={(event) => {
-                          event.preventDefault()
-                          event.stopPropagation()
-                        }}
-                        onClick={(event) => {
-                          event.preventDefault()
-                          event.stopPropagation()
-                          startEditPreset(preset)
-                        }}
-                      >
-                        <Pencil className="size-3.5" />
-                      </Button>
-                    </CommandItem>
-                  ))}
-                </>
+          ) : (
+            <Button
+              ref={triggerRef}
+              type="button"
+              variant="outline"
+              role="combobox"
+              aria-haspopup="listbox"
+              aria-label={t('sparsePreset.checkoutPreset', 'Checkout preset')}
+              aria-expanded={open}
+              aria-busy={isLoadingPresets}
+              aria-disabled={Boolean(draft) || undefined}
+              disabled={disabled || isLoadingPresets}
+              className="w-full justify-between"
+            >
+              <span className="truncate">{triggerLabel}</span>
+              {triggerIcon}
+            </Button>
+          )}
+        </PopoverTrigger>
+        <PopoverContent
+          ref={contentRef}
+          align="end"
+          sideOffset={4}
+          collisionPadding={24}
+          wheelScroll
+          className="w-[min(17rem,calc(100vw-3rem))] max-w-[calc(100vw-3rem)]"
+          onOpenAutoFocus={(event) => {
+            const content = event.currentTarget
+            if (!(content instanceof HTMLElement)) {
+              return
+            }
+            const searchInput = content.querySelector<HTMLInputElement>(
+              '[data-slot="command-input"]'
+            )
+            if (searchInput) {
+              event.preventDefault()
+              searchInput.focus()
+            }
+          }}
+          onCloseAutoFocus={(event) => {
+            if (draft) {
+              event.preventDefault()
+            }
+          }}
+        >
+          {!presetsLoaded ? (
+            <div className="p-1">
+              {hasPresetLoadError ? (
+                <div className="px-2 py-1.5 text-[11px] text-destructive">
+                  <span className="break-words">{presetsLoadError}</span>
+                </div>
               ) : null}
-              <CommandSeparator />
-              <CommandItem
-                value="new-preset"
-                onSelect={startNewPreset}
-                className="items-center gap-2 px-3 py-2 text-muted-foreground"
+              <button
+                type="button"
+                className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-xs hover:bg-accent hover:text-accent-foreground"
+                onClick={handleRetryLoadPresets}
               >
-                <Plus className="size-4 shrink-0" />
-                <span className="truncate">
-                  {translate(
-                    'auto.components.sparse.SparseCheckoutPresetSelect.c4ac80151d',
-                    'New preset'
-                  )}
-                </span>
-              </CommandItem>
-            </CommandList>
-          </Command>
-        )}
-      </PopoverContent>
-    </Popover>
+                <RefreshCcw className="size-3.5 text-muted-foreground" />
+                <span className="truncate">{triggerLabel}</span>
+              </button>
+            </div>
+          ) : (
+            <SparsePresetChooser
+              presets={visiblePresets}
+              selectedPresetId={selectedPresetId}
+              onSelect={handleSelectPreset}
+              onSelectFull={handleSelectOff}
+              onEdit={startEditPreset}
+              onNew={startNewPreset}
+              compact={compact}
+            />
+          )}
+        </PopoverContent>
+      </Popover>
+      {draft && editorOpen ? (
+        <SparsePresetInlineEditor
+          draft={draft}
+          parsedDirectories={parsedDirectories}
+          nameError={nameError}
+          submitting={submitting}
+          canSave={!disabled && !submitting && presetsLoaded}
+          setNameInputNode={setNameInputNode}
+          onDraftChange={setDraft}
+          onCancel={finishDraft}
+          onDismiss={dismissEditor}
+          onSave={() => void handleSaveDraft()}
+          operationError={operationError}
+          repoRootPath={repo?.path}
+          repoConnectionId={repo?.connectionId ?? undefined}
+        />
+      ) : null}
+    </>
   )
 }

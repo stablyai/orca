@@ -1,5 +1,5 @@
-import type { GitLabWorkItem } from '../../../../shared/gitlab-types'
-import type { TaskSourceContext } from '../../../../shared/task-source-context'
+import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
 
 export type GitLabItemDialogProps = {
   item: GitLabWorkItem | null
@@ -7,6 +7,8 @@ export type GitLabItemDialogProps = {
   repoId?: string | null
   sourceContext?: TaskSourceContext | null
   onClose: () => void
+  /** Runs after each attempted change, even if the dialog was closed in the meantime. */
+  onItemChanged: () => void
   onCreateWorkspace?: (item: GitLabWorkItem) => void
 }
 
@@ -14,4 +16,5 @@ export type GitLabDialogRepoSelector = {
   repoPath: string
   repoId?: string | null
   sourceContext?: TaskSourceContext | null
+  repoOwnerExecutionHostId?: string
 }

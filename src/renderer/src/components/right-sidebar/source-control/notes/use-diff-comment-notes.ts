@@ -1,9 +1,11 @@
+import type { AppState } from '@/store/types'
+import { useOwnedDiffComments } from '../../../diff-comments/use-diff-comment-owner'
 import { useCallback, useMemo, useState } from 'react'
-import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { formatDiffComments } from '@/lib/diff-comments-format'
-import { useAppStore } from '@/store'
-import { selectWorktreeDiffCommentsOrEmpty } from '@/store/worktree-diff-comments-selector'
+import { useTranslate } from '@/i18n/use-translate'
+import { formatDiffComments } from '../../../../../../shared/file-review/diff-comments-format'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { useVisibleWorktreeDiffComments } from '../../../diff-comments/use-visible-worktree-diff-comments'
 import {
   countPendingDiffCommentsClear,
   formatPendingDiffCommentsClearDescription,
@@ -11,33 +13,36 @@ import {
   type PendingDiffCommentsClear
 } from './diff-comments-clear-dialog-state'
 import { useCopyFeedbackState } from './copy-feedback'
+import { runWithFinally } from '@/lib/run-with-finally'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
+import { countPathSpellings } from '../../../../../../shared/git/status/git-path-decoration'
+import {
+  dismissClearNotesFailedToast,
+  showClearNotesFailedToast
+} from '@/store/slices/diff-comments/clear-notes-failed-toast'
 
-/**
- * Owns the diff-comment ("notes") shelf state for the active worktree: the comment projection, the
- * clipboard copy affordance and the clear-notes confirmation lifecycle.
- */
 export function useSourceControlDiffCommentNotes({
   activeWorktreeId,
-  clearDiffComments,
-  clearDiffCommentsForFile
+  deleteDiffCommentsByIds
 }: {
   activeWorktreeId: string | null
-  clearDiffComments: (worktreeId: string) => Promise<boolean>
-  clearDiffCommentsForFile: (worktreeId: string, filePath: string) => Promise<boolean>
+  deleteDiffCommentsByIds: AppState['deleteDiffCommentsByIds']
 }) {
-  // Why: pass activeWorktreeId even when null so the selector returns its stable empty sentinel; an inline [] would break Zustand's Object.is and churn.
-  const diffCommentsForActive = useAppStore((s) =>
-    selectWorktreeDiffCommentsOrEmpty(s, activeWorktreeId)
+  const t = useTranslate()
+  const { comments: diffCommentsForActive } = useVisibleWorktreeDiffComments(
+    activeWorktreeId,
+    'selection'
   )
   const diffCommentCount = diffCommentsForActive.length
-  // Why: compute per-file comment counts once per render so rows don't each re-filter the full list.
-  const diffCommentCountByPath = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const c of diffCommentsForActive) {
-      map.set(c.filePath, (map.get(c.filePath) ?? 0) + 1)
-    }
-    return map
-  }, [diffCommentsForActive])
+  // Index counts once so each row need not refilter every comment.
+  const getDiffCommentCount = useMemo(
+    () =>
+      countPathSpellings(
+        diffCommentsForActive.map((c) => c.filePath),
+        lazyWorktreeHostFoldsUnicodeSpellings(activeWorktreeId)
+      ),
+    [activeWorktreeId, diffCommentsForActive]
+  )
   const diffCommentsPrompt = useMemo(
     () => formatDiffComments(diffCommentsForActive),
     [diffCommentsForActive]
@@ -47,7 +52,7 @@ export function useSourceControlDiffCommentNotes({
   const [pendingDiffCommentsClear, setPendingDiffCommentsClear] =
     useState<PendingDiffCommentsClear | null>(null)
   const [isClearingDiffComments, setIsClearingDiffComments] = useState(false)
-  // Why: reset during render so a worktree switch never paints the previous confirmation.
+  // Reset during render so workspace switches cannot paint the old confirmation.
   const [notesWorktreeId, setNotesWorktreeId] = useState(activeWorktreeId)
   if (notesWorktreeId !== activeWorktreeId) {
     setNotesWorktreeId(activeWorktreeId)
@@ -58,21 +63,29 @@ export function useSourceControlDiffCommentNotes({
     if (diffCommentsForActive.length === 0) {
       return
     }
-    try {
-      await window.api.ui.writeClipboardText(diffCommentsPrompt)
+    const copied = await copyClipboardText({
+      text: diffCommentsPrompt,
+      failureMessage: translate(
+        'auto.components.right.sidebar.SourceControl.diffCommentNotesCopyFailed',
+        'Failed to copy notes'
+      )
+    })
+    if (copied) {
       showDiffCommentsCopied(true)
-    } catch {
-      // Why: swallow — clipboard write can fail when unfocused; best-effort copy needs no error surface.
     }
   }, [diffCommentsForActive, diffCommentsPrompt, showDiffCommentsCopied])
 
-  const pendingDiffCommentsClearCount = useMemo(() => {
-    return countPendingDiffCommentsClear(
-      pendingDiffCommentsClear,
-      activeWorktreeId,
-      diffCommentsForActive
-    )
-  }, [activeWorktreeId, diffCommentsForActive, pendingDiffCommentsClear])
+  // Count the captured notes on the captured copy, whichever twin is selected now; a copy gone since opening keeps its count so confirming reports the failure.
+  const ownedComments = useOwnedDiffComments(pendingDiffCommentsClear?.owner ?? null)
+  const pendingDiffCommentsClearCount = useMemo(
+    () =>
+      countPendingDiffCommentsClear(
+        pendingDiffCommentsClear,
+        activeWorktreeId,
+        ownedComments ?? null
+      ),
+    [activeWorktreeId, ownedComments, pendingDiffCommentsClear]
+  )
 
   const resolvedPendingDiffCommentsClear = resolvePendingDiffCommentsClear({
     activeWorktreeId,
@@ -81,13 +94,13 @@ export function useSourceControlDiffCommentNotes({
     pendingCount: pendingDiffCommentsClearCount
   })
   if (resolvedPendingDiffCommentsClear !== pendingDiffCommentsClear) {
-    // Why: the confirmation is local UI state; clear impossible ones before children observe a stale open dialog.
+    // Clear impossible local confirmations before children see a stale dialog.
     setPendingDiffCommentsClear(resolvedPendingDiffCommentsClear)
   }
 
   const pendingDiffCommentsClearDescription = formatPendingDiffCommentsClearDescription(
     resolvedPendingDiffCommentsClear,
-    pendingDiffCommentsClearCount
+    t
   )
 
   const handleConfirmDiffCommentsClear = useCallback(async (): Promise<void> => {
@@ -100,28 +113,23 @@ export function useSourceControlDiffCommentNotes({
       return
     }
     setIsClearingDiffComments(true)
-    try {
-      const ok =
-        pending.kind === 'all'
-          ? await clearDiffComments(pending.worktreeId)
-          : await clearDiffCommentsForFile(pending.worktreeId, pending.filePath)
-      if (ok) {
-        setPendingDiffCommentsClear(null)
-      } else {
-        toast.error(
-          translate(
-            'auto.components.right.sidebar.SourceControl.eae7a1da5f',
-            'Failed to clear notes.'
-          )
-        )
+    await runWithFinally(
+      async () => {
+        const ok = await deleteDiffCommentsByIds(pending.owner, pending.ids)
+        if (ok) {
+          dismissClearNotesFailedToast()
+          setPendingDiffCommentsClear(null)
+        } else {
+          showClearNotesFailedToast()
+        }
+      },
+      () => {
+        setIsClearingDiffComments(false)
       }
-    } finally {
-      setIsClearingDiffComments(false)
-    }
+    )
   }, [
     activeWorktreeId,
-    clearDiffComments,
-    clearDiffCommentsForFile,
+    deleteDiffCommentsByIds,
     isClearingDiffComments,
     resolvedPendingDiffCommentsClear,
     pendingDiffCommentsClearCount
@@ -129,7 +137,7 @@ export function useSourceControlDiffCommentNotes({
 
   return {
     diffCommentCount,
-    diffCommentCountByPath,
+    getDiffCommentCount,
     diffCommentsCopied,
     diffCommentsExpanded,
     diffCommentsForActive,
@@ -143,5 +151,3 @@ export function useSourceControlDiffCommentNotes({
     setPendingDiffCommentsClear
   }
 }
-
-export type SourceControlDiffCommentNotes = ReturnType<typeof useSourceControlDiffCommentNotes>

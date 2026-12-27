@@ -1,38 +1,55 @@
 import { describe, expect, it } from 'vitest'
-import type { AndroidCommandResult, AndroidCommandRunner } from './android-command-runner'
-import type { AndroidSdkPaths } from './android-sdk-discovery'
-import { androidExec, androidTap } from './android-input-commands'
+import { androidRotate, androidTypeText } from './android-input-commands'
 
-const SDK: AndroidSdkPaths = {
-  sdkRoot: '/sdk',
-  adb: '/sdk/adb',
-  emulator: '/sdk/emulator',
-  avdmanager: '/sdk/avdmanager'
+async function writtenRotations(wmSizeStdout: string): Promise<string[]> {
+  const written: string[] = []
+  for (const orientation of [
+    'portrait',
+    'landscape_left',
+    'portrait_upside_down',
+    'landscape_right'
+  ]) {
+    await androidRotate(
+      async (_binary, args) => {
+        if (args.includes('user_rotation')) {
+          written.push(args.at(-1) ?? '')
+        }
+        return { stdout: args.includes('wm') ? wmSizeStdout : '', stderr: '', code: 0 }
+      },
+      { sdkRoot: null, adb: 'adb', emulator: null },
+      'emulator-5554',
+      orientation
+    )
+  }
+  return written
 }
 
-const ok: AndroidCommandResult = { stdout: 'ok', stderr: '', code: 0 }
-const fail: AndroidCommandResult = { stdout: '', stderr: 'device offline', code: 1 }
-
-describe('android input commands', () => {
-  it('throws when adb tap exits non-zero', async () => {
-    const runner: AndroidCommandRunner = async () => fail
-
-    await expect(
-      androidTap(runner, SDK, 'emulator-5554', 0.5, 0.5, { width: 100, height: 200 })
-    ).rejects.toMatchObject({
-      code: 'emulator_error',
-      message: 'adb tap failed: device offline'
-    })
+describe('androidRotate', () => {
+  it("counts user_rotation from the panel's natural orientation", async () => {
+    expect(await writtenRotations('Physical size: 1080x2400\n')).toEqual(['0', '1', '2', '3'])
+    expect(await writtenRotations('Physical size: 2560x1600\n')).toEqual(['3', '0', '1', '2'])
   })
+})
 
-  it('returns stdout for successful exec and throws for failed exec', async () => {
-    const successRunner: AndroidCommandRunner = async () => ok
-    await expect(androidExec(successRunner, SDK, 'emulator-5554', 'echo ok')).resolves.toBe('ok')
+async function typedArgs(text: string): Promise<string[][]> {
+  const calls: string[][] = []
+  await androidTypeText(
+    async (_binary, args) => {
+      calls.push([...args])
+      return { stdout: '', stderr: '', code: 0 }
+    },
+    { sdkRoot: null, adb: 'adb', emulator: null },
+    'emulator-5554',
+    text
+  )
+  return calls
+}
 
-    const failRunner: AndroidCommandRunner = async () => fail
-    await expect(androidExec(failRunner, SDK, 'emulator-5554', 'false')).rejects.toMatchObject({
-      code: 'emulator_error',
-      message: 'adb exec failed: device offline'
-    })
+describe('androidTypeText', () => {
+  it('splits a typed %s across calls so the device keeps it literal', async () => {
+    expect(await typedArgs('discount 50%sale')).toEqual([
+      ['-s', 'emulator-5554', 'shell', 'input', 'text', "'discount%s50%'"],
+      ['-s', 'emulator-5554', 'shell', 'input', 'text', "'sale'"]
+    ])
   })
 })

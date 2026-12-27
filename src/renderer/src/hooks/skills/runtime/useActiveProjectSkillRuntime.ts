@@ -1,0 +1,81 @@
+import { useMemo, useState } from 'react'
+import { useActiveSkillDiscoveryRuntimeTarget } from '../discovery/use-active-skill-discovery-runtime-target'
+import { useWindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
+import { servingExecutionHostId } from '@/lib/skills/runtime/bundled-skill-target'
+import {
+  resolveProjectSkillRuntime,
+  type ProjectSkillRuntime
+} from '@/lib/skills/runtime/project-skill-runtime-resolution'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getSkillCommandPlatform } from '@/lib/skills/runtime/skill-runtime-command'
+
+// Compare the full serialized Windows resolution so equal store-driven reconstructions retain discovery identity, including future fields.
+function activeProjectSkillRuntimeIdentity(runtime: ProjectSkillRuntime): string {
+  return JSON.stringify(runtime)
+}
+
+/** The active project's skill runtime; with hostId, that host's, using the active project only when it lives there. */
+export function useActiveProjectSkillRuntime(hostId?: ExecutionHostId): ProjectSkillRuntime {
+  const runtimeState = useAppStoreFields(
+    [
+      'activeRepoId',
+      'activeWorktreeId',
+      'projects',
+      'repos',
+      'folderWorkspaces',
+      'projectGroups',
+      'settings',
+      'worktreesByRepo'
+    ],
+    (state) => state
+  )
+  const activeWorkspaceHostId = useAppStoreFields(workspaceOwnerKeys, (state) =>
+    servingExecutionHostId(
+      getResolvedExecutionHostIdForWorktree(state, state.activeWorktreeId),
+      state.runtimeEnvironments
+    )
+  )
+  const currentPlatform = getSkillCommandPlatform()
+  const windowsCapabilities = useWindowsTerminalCapabilities(currentPlatform === 'win32')
+  const runtimeTarget = useActiveSkillDiscoveryRuntimeTarget()
+  const webClientEnvironmentId = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    getPairedWebClientEnvironmentId({ runtimeEnvironments })
+  )
+
+  const resolved = useMemo(() => {
+    const input = {
+      state: runtimeState,
+      activeWorkspaceHostId,
+      runtimeTarget,
+      currentPlatform,
+      wslContext: {
+        wslAvailable: windowsCapabilities.isLoading ? undefined : windowsCapabilities.wslAvailable,
+        availableWslDistros: windowsCapabilities.isLoading ? null : windowsCapabilities.wslDistros
+      },
+      hostId,
+      webClientEnvironmentId
+    }
+    return resolveProjectSkillRuntime(input)
+  }, [
+    activeWorkspaceHostId,
+    currentPlatform,
+    hostId,
+    runtimeState,
+    runtimeTarget,
+    webClientEnvironmentId,
+    windowsCapabilities
+  ])
+
+  // Keep content-equal runtime identity; update React state during render so discarded renders cannot leak ref writes.
+  const [stable, setStable] = useState(resolved)
+  const stableIdentity = activeProjectSkillRuntimeIdentity(stable)
+  const resolvedIdentity = activeProjectSkillRuntimeIdentity(resolved)
+  if (stableIdentity !== resolvedIdentity) {
+    setStable(resolved)
+  }
+  return stableIdentity === resolvedIdentity ? stable : resolved
+}

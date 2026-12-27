@@ -1,0 +1,109 @@
+import { StyleSheet } from 'react-native'
+import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
+import { themedStyleSheet } from '../../theme/themed-styles'
+
+const FLOATING_CONTROLS_BOTTOM = spacing.md
+const LOAD_EARLIER_HEIGHT = 44
+const RETRY_PILL_HEIGHT = 28
+
+export const stylesSheet = themedStyleSheet((colors) => ({
+  hidden: { display: 'none' },
+  gestureRoot: { flex: 1 },
+  root: {
+    flex: 1,
+    backgroundColor: colors.chatCanvas
+  },
+  inputLockStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.xs
+  },
+  inputLockStatus: {
+    ...type.chatMeta,
+    flexShrink: 1,
+    color: colors.textSecondary
+  },
+  sendError: {
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.xs
+  },
+  sendErrorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  sendErrorText: {
+    ...type.chatMeta,
+    flexShrink: 1,
+    color: colors.statusRed,
+    fontWeight: '600'
+  },
+  floatingControls: {
+    position: 'absolute',
+    right: spacing.md,
+    bottom: FLOATING_CONTROLS_BOTTOM,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  listWrap: {
+    flex: 1,
+    position: 'relative'
+  },
+  // Clear of the edge fades at either end.
+  listContent: {
+    paddingVertical: spacing.lg,
+    flexGrow: 1
+  },
+  fab: {
+    width: 38,
+    height: 38,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.bgRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle
+  },
+  loadEarlier: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: LOAD_EARLIER_HEIGHT
+  },
+  // Large text puts Try Again under the sentence.
+  loadEarlierFailed: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md
+  },
+  retryPill: {
+    justifyContent: 'center',
+    minHeight: RETRY_PILL_HEIGHT,
+    paddingVertical: spacing.xxs,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.control,
+    backgroundColor: colors.bgRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle
+  },
+  retryPillPressed: {
+    opacity: feedback.pressedOpacity
+  },
+  retryPillLabel: {
+    ...type.chatMeta,
+    color: colors.textSecondary,
+    fontWeight: '600'
+  },
+  loadEarlierFailedText: {
+    ...type.chatMeta,
+    flexShrink: 1,
+    color: colors.textMuted,
+    textAlign: 'center'
+  }
+}))

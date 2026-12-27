@@ -1,14 +1,16 @@
-import type { BrowserWindow } from 'electron'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { Store } from '../../persistence'
-import type { GlobalSettings } from '../../../shared/global-settings-types'
+import type { Store } from '../../persistence/loading-store/store'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import type {
   CodexHomePtySpawnedLifecycleArgs,
   GetSelectedCodexHomePath,
   PrepareClaudeAuth,
   PrepareCodexSessionResume
-} from './host-env/types'
-import { registerPtyHandlers } from './register-handlers'
+} from '../../pty/host-env/types'
+import { admitPtySpawnOwnership } from './pane/spawn-registration'
+import { resolvePersistedStablePaneOwner } from './pane/stable-owner'
+import { installPtyIpc } from './register-handlers'
 import { hydrateLocalPtyRegistryAtBoot } from '../../memory/hydrate-local-pty-registry'
 
 export function registerHeadlessPtyRuntime(
@@ -19,31 +21,33 @@ export function registerHeadlessPtyRuntime(
   store?: Store,
   prepareCodexSessionResume?: PrepareCodexSessionResume,
   lifecycle?: {
+    onInstalled?: (
+      session: ReturnType<typeof installPtyIpc>,
+      hooks: {
+        admitOwnership: typeof admitPtySpawnOwnership
+        resolveSavedPaneOwner: typeof resolvePersistedStablePaneOwner
+      }
+    ) => void
     onCodexHomePtySpawned?: (args: CodexHomePtySpawnedLifecycleArgs) => void
     onPtyExit?: (id: string, exitSequence: number) => void
+    onRuntimePtyAttached?: (
+      id: string,
+      incarnationId: string | undefined,
+      provider: IPtyProvider
+    ) => void
   }
 ): Promise<void> {
-  // Why: headless `orca serve` has no renderer window but still needs the same PTY handlers so remote clients can drive terminals.
-  // Why a fake rather than null: `registerPtyHandlers` takes a non-null BrowserWindow. `isDestroyed: () => true`
-  // is what makes that safe — every renderer-liveness guard reads it and skips, so no send is ever attempted.
-  // Keep `webContents.isDestroyed` in step with it: guards check both, and a missing method reads as "alive".
-  const headlessWindow = {
-    isDestroyed: () => true,
-    webContents: {
-      isDestroyed: () => true,
-      send: () => {},
-      on: () => {},
-      removeListener: () => {}
-    }
-  } as unknown as BrowserWindow
-  registerPtyHandlers(
-    headlessWindow,
+  const session = installPtyIpc({
     runtime,
     getSelectedCodexHomePath,
     getSettings,
     prepareClaudeAuth,
     store,
-    { prepareCodexSessionResume, ...lifecycle }
-  )
+    options: { prepareCodexSessionResume, ...lifecycle }
+  })
+  lifecycle?.onInstalled?.(session, {
+    admitOwnership: admitPtySpawnOwnership,
+    resolveSavedPaneOwner: resolvePersistedStablePaneOwner
+  })
   return store ? hydrateLocalPtyRegistryAtBoot(store) : Promise.resolve()
 }

@@ -1,0 +1,311 @@
+import { readHookAgentProcess } from '../../agent-status/process/agent-process-presence'
+import { isInheritedHookStatus } from '../presence/agent-hook-presence-transition'
+import { readHookProcessAdmission } from '../presence/agent-hook-owner-presence'
+import type { AgentMainAgentStatus } from '../../agent-status/lifecycle/main-agent-status'
+import type { AgentHookSource } from '../transport/agent-hook-relay'
+import {
+  admitLocalClaudeCompactCompletion,
+  readClaudeCompactTrigger
+} from '../providers/claude/lifecycle/claude-compact-completion'
+import {
+  buildProcessExitSessionEndEvent,
+  isProcessExitSessionEnd,
+  parseHookEnvelope
+} from '../hook-envelope'
+import { readFirstString } from '../interactive-tool'
+import type { AgentHookEventPayload } from '../listener-event'
+import { normalizeClaudePromptId, normalizeGrokPromptId } from '../listener-limits'
+import type { HookListenerState } from '../listener-state'
+import { extractPromptText } from '../prompt-fields'
+import { normalizeProviderEvent } from '../provider-dispatch'
+import { hasExplicitUserPrompt } from '../provider-event-routing'
+import { hasExplicitAmpPrompt } from '../providers/amp/amp-events'
+import {
+  isOpenCodeSharedServerPost,
+  resolveOpenCodeSharedServerEnvelope,
+  suppressOpenCodeSharedServerPost,
+  trackOpenCodePaneLaunchToken
+} from '../opencode-session-registry'
+import { claudeRowHasUnlistedLiveWork } from '../providers/claude/lifecycle/claude-pane-hold-evidence'
+import { readString } from '../tool-input-preview'
+import { readClaudeBatchSettledRequests } from '../claude-settled-permission-requests'
+import { hasSeparateHookSessionAdmission, readPaneSessionContext } from '../pane-provider-session'
+import { withMuseLiveEffort } from '../providers/muse/muse-live-effort'
+import { routeJcodeHelperHook } from '../providers/jcode/jcode-helper-permission-wait'
+import { readTurnlessPost } from './turnless-post-placeholder'
+import { orderClaudeHook } from '../providers/claude/lifecycle/claude-prompt-turn-order'
+import { createClaudeClearSessionContext } from '../providers/claude/lifecycle/claude-clear-session'
+
+/** Canonical transport-agnostic normalization entry shared by main and relay listeners. */
+
+export function normalizeHookPayload(
+  state: HookListenerState,
+  source: AgentHookSource,
+  body: unknown,
+  expectedEnv: string,
+  options: {
+    deferCompactOwnershipToClient?: boolean
+    /** A restarted relay has no row to restate, but its client may. */
+    deferRowRestatementToClient?: boolean
+    previousOpenCodeMainAgent?: AgentMainAgentStatus
+    bindingStatusByPaneKey?: ReadonlyMap<string, AgentHookEventPayload>
+    /** Spool replay restates recorded evidence; it never advances turn identity. */
+    isReplay?: boolean
+    admitOpenCodeTui?: (
+      identity: Pick<
+        AgentHookEventPayload,
+        'paneKey' | 'launchToken' | 'hookEventName' | 'hasExplicitPrompt'
+      >
+    ) => boolean | 'preserve-poster'
+  } = {}
+): AgentHookEventPayload | null {
+  const envelope = parseHookEnvelope(state, source, body, expectedEnv, options.isReplay)
+  if (!envelope) {
+    return null
+  }
+  const {
+    record,
+    eventName,
+    paneKey: stampedPaneKey,
+    hookPayloadRecord,
+    tabId: stampedTabId,
+    worktreeId: stampedWorktreeId,
+    launchToken: stampedLaunchToken
+  } = envelope
+  if (source === 'claude') {
+    state.claudeUnconfirmedRestoredStatusPaneKeys.delete(stampedPaneKey)
+  }
+  const sessions = readPaneSessionContext(state, source, envelope, eventName)
+  const { providerSession, statusAdmissionSession, antigravityTranscriptOrigin } = sessions
+  // Before prompt and tool caches: a helper's turn must not reset the root turn's caches either.
+  const helper = routeJcodeHelperHook(state, source, envelope, options.bindingStatusByPaneKey)
+  if (helper !== undefined) {
+    return helper
+  }
+  if (source === 'opencode' && record.opencodeTui === 1 && !providerSession) {
+    return null
+  }
+  if (suppressOpenCodeSharedServerPost(state, source, record, providerSession?.id)) {
+    return null
+  }
+  const extractedPrompt = extractPromptText(hookPayloadRecord)
+  // A TUI's physical launch must pass the host fence before borrowing its creator's identity.
+  const tuiAdmission =
+    source === 'opencode' && record.opencodeTui === 1 && isOpenCodeSharedServerPost(source, record)
+      ? options.admitOpenCodeTui?.({
+          paneKey: stampedPaneKey,
+          launchToken: stampedLaunchToken,
+          hookEventName: typeof eventName === 'string' ? eventName : undefined,
+          hasExplicitPrompt: hasExplicitUserPrompt(
+            source,
+            eventName,
+            extractedPrompt,
+            extractedPrompt.text
+          )
+        })
+      : undefined
+  if (tuiAdmission === false) {
+    return null
+  }
+  // Rewrite frozen OpenCode1 server stamps before status/routing/fences use the wrong pane (#21359).
+  const stamped = {
+    paneKey: stampedPaneKey,
+    tabId: stampedTabId,
+    worktreeId: stampedWorktreeId,
+    launchToken: stampedLaunchToken
+  }
+  const { paneKey, tabId, worktreeId, launchToken } =
+    tuiAdmission === 'preserve-poster'
+      ? stamped
+      : resolveOpenCodeSharedServerEnvelope({
+          state,
+          source,
+          stamped,
+          sessionId: providerSession?.id,
+          body: record
+        })
+  // Track only resolved tokens or stale shared-server stamps can poison the live pane cache.
+  if (tuiAdmission !== 'preserve-poster') {
+    trackOpenCodePaneLaunchToken(state, paneKey, launchToken)
+  }
+  const providerPromptId =
+    source === 'claude'
+      ? normalizeClaudePromptId(hookPayloadRecord.prompt_id)
+      : source === 'grok'
+        ? normalizeGrokPromptId(hookPayloadRecord.promptId ?? hookPayloadRecord.prompt_id)
+        : undefined
+  const compactTrigger = readClaudeCompactTrigger(source, eventName, hookPayloadRecord)
+  if (compactTrigger === null) {
+    return null
+  }
+  const previousStatus = state.lastStatusByPaneKey.get(paneKey)
+  const agentProcess = readHookAgentProcess(source, record.agentProcess)
+  const admissionStatus =
+    hasSeparateHookSessionAdmission(source) && options.bindingStatusByPaneKey
+      ? options.bindingStatusByPaneKey.get(paneKey)
+      : previousStatus
+  // A relay's provider view lags its committed rows; process evidence reads the committed one.
+  const processAdmission = readHookProcessAdmission(
+    state,
+    options.bindingStatusByPaneKey ?? state.lastStatusByPaneKey,
+    { paneKey, worktreeId, process: agentProcess }
+  )
+  const claudeClear = createClaudeClearSessionContext({
+    state,
+    source,
+    paneKey,
+    eventName,
+    hookPayload: hookPayloadRecord,
+    continuesOwnerSession: sessions.continuesOwnerSession === true,
+    previousStatus,
+    sessionId: providerSession?.id,
+    isReplay: options.isReplay === true
+  })
+  if (
+    processAdmission.refused ||
+    isInheritedHookStatus(
+      {
+        paneKey,
+        worktreeId,
+        connectionId: null,
+        providerSession: providerSession ?? undefined,
+        statusAdmissionSession,
+        ...claudeClear.markers,
+        agentPresence: agentProcess ? { agent: source, process: agentProcess } : undefined,
+        payload: { agentType: source, state: 'working', prompt: '' }
+      },
+      admissionStatus,
+      processAdmission.verdict
+    )
+  ) {
+    return null
+  }
+  claudeClear.observeEnd()
+  // Only manual PostCompact clears a turn; auto compaction must not consume its ownership slot.
+  if (
+    !admitLocalClaudeCompactCompletion(
+      state,
+      source,
+      eventName,
+      compactTrigger,
+      paneKey,
+      previousStatus,
+      providerPromptId,
+      providerSession ?? undefined,
+      options.deferCompactOwnershipToClient === true
+    )
+  ) {
+    return null
+  }
+
+  const agentPresence = agentProcess
+    ? { agent: source, process: agentProcess, sessionOwner: true as const }
+    : undefined
+  if (agentPresence && isProcessExitSessionEnd(eventName, hookPayloadRecord)) {
+    return buildProcessExitSessionEndEvent({
+      eventName,
+      hookPayload: hookPayloadRecord,
+      paneKey,
+      source,
+      launchToken,
+      tabId,
+      worktreeId,
+      providerSession: providerSession ?? undefined,
+      agentPresence,
+      previousPayload: previousStatus?.payload
+    })
+  }
+
+  // Only admitted events may advance turn identity.
+  const turnOrder = orderClaudeHook(state, source, paneKey, eventName, hookPayloadRecord, options)
+  if (!turnOrder) {
+    return null
+  }
+  const dispatched = normalizeProviderEvent({
+    state,
+    source,
+    eventName: turnOrder.eventName,
+    opensTurn: turnOrder.opensTurn,
+    promptText: extractedPrompt.text,
+    paneKey,
+    hookPayload: turnOrder.hookPayload,
+    envelope: record,
+    extractedPrompt,
+    previousOpenCodeMainAgent: options.previousOpenCodeMainAgent,
+    antigravityTranscriptOrigin
+  })
+  const turnlessPost = readTurnlessPost(source, eventName, hookPayloadRecord, {
+    hasProviderSession: providerSession !== null,
+    clientMayHoldRow: options.deferRowRestatementToClient === true && !previousStatus
+  })
+  const transportPayload = dispatched.payload ?? turnlessPost.placeholder
+  const restoredUnconfirmed =
+    source === 'claude' && state.claudeUnconfirmedRestoredStatusPaneKeys.delete(paneKey)
+  if (!transportPayload) {
+    return null
+  }
+  claudeClear.recordEmission()
+  const grokActiveTurn = source === 'grok' ? state.grokActiveTurnByPaneKey.get(paneKey) : undefined
+  const claudeBatchSettledRequests =
+    source === 'claude' && eventName === 'PostToolBatch'
+      ? readClaudeBatchSettledRequests(hookPayloadRecord)
+      : undefined
+
+  return {
+    paneKey,
+    source,
+    agentPresence,
+    launchToken,
+    tabId,
+    worktreeId,
+    // Normalization is transport-agnostic; only ingestRemote knows the mux identity to stamp.
+    connectionId: null,
+    ...(restoredUnconfirmed ? { restoredUnconfirmed: true } : {}),
+    hasExplicitPrompt:
+      source === 'amp'
+        ? hasExplicitAmpPrompt(eventName, extractedPrompt.text, hookPayloadRecord)
+          ? true
+          : undefined
+        : hasExplicitUserPrompt(
+            source,
+            dispatched.eventName,
+            extractedPrompt,
+            dispatched.resolvedPromptText,
+            dispatched.hasTranscriptPromptEvidence
+          ),
+    promptInteractionKey: dispatched.promptInteractionKey,
+    hookEventName: typeof dispatched.eventName === 'string' ? dispatched.eventName : undefined,
+    providerPromptId:
+      source === 'grok' ? (grokActiveTurn?.promptId ?? providerPromptId) : providerPromptId,
+    grokPromptBoundary: grokActiveTurn ? true : undefined,
+    compactTrigger,
+    toolUseId: readFirstString(turnOrder.hookPayload, ['tool_use_id', 'toolUseId']),
+    toolAgentId: readFirstString(hookPayloadRecord, ['agent_id', 'agentId']),
+    teammateName:
+      source === 'claude' && eventName === 'TeammateIdle'
+        ? readString(hookPayloadRecord, 'teammate_name')
+        : undefined,
+    toolAgentType: readString(hookPayloadRecord, 'agent_type'),
+    ...(source === 'claude'
+      ? {
+          claudeRunningNonAgentTask: claudeRowHasUnlistedLiveWork(state, paneKey)
+        }
+      : {}),
+    ...(claudeBatchSettledRequests ? { claudeSettledRequests: claudeBatchSettledRequests } : {}),
+    ...(providerSession
+      ? {
+          providerSession:
+            source === 'muse'
+              ? withMuseLiveEffort(state, paneKey, providerSession)
+              : providerSession
+        }
+      : {}),
+    ...(statusAdmissionSession ? { statusAdmissionSession } : {}),
+    ...claudeClear.markers,
+    ...turnlessPost.markers,
+    ...dispatched.hostTurnSignals,
+    ...turnOrder.hostTurnSignals,
+    ...(dispatched.replyCandidate ? { replyCandidate: dispatched.replyCandidate } : {}),
+    payload: transportPayload
+  }
+}

@@ -1,10 +1,14 @@
+import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-refresh-event'
 import {
   isSyncPushStageError,
   resolveRemoteOperationErrorMessage
-} from '@/lib/source-control-remote-error'
-import type { GitConflictOperation } from '../../../../../../shared/git-status-types'
+} from '@/lib/source-control/remote/source-control-remote-error'
+import type {
+  GitConflictOperation,
+  GitUpstreamStatus
+} from '../../../../../../shared/git/status/git-status-types'
 import type { SourceControlActionError } from './action-error'
-import type { RemoteOpKind } from '../../source-control-primary-action'
+import type { RemoteOpKind } from '@/lib/source-control/actions/source-control-primary-action-types'
 
 export function resolveRemoteActionError(kind: RemoteOpKind, error: unknown): string {
   return resolveRemoteOperationErrorMessage(error, {
@@ -20,17 +24,20 @@ export function resolveRemoteActionError(kind: RemoteOpKind, error: unknown): st
 }
 
 export function refreshSourceControlAfterRemoteAction({
+  worktreeId,
   refreshGitStatus,
   refreshBranchCompare,
   refreshGitHistory,
   onError = (error) => console.warn('[SourceControl] post-remote refresh failed', error)
 }: {
+  worktreeId: string
   refreshGitStatus: () => Promise<void>
   refreshBranchCompare: () => Promise<void>
   refreshGitHistory: () => Promise<void>
   onError?: (error: unknown) => void
 }): void {
-  // Why: fetch/sync can move the remote base without touching local files; refresh all three projections so branch compare re-runs immediately.
+  window.dispatchEvent(new CustomEvent(GIT_GRAPH_REFRESH_EVENT, { detail: worktreeId }))
+  // Fetch/sync can move the remote base without local file changes; refresh every projection.
   void Promise.all([refreshGitStatus(), refreshBranchCompare(), refreshGitHistory()]).catch(onError)
 }
 
@@ -50,31 +57,42 @@ function remoteActionErrorMatchesSettledConflictOperation(
   return false
 }
 
-export function clearRemoteActionErrorsForCompletedConflictOperations({
-  remoteActionErrors,
-  previousConflictOperations,
-  currentConflictOperations
-}: {
-  remoteActionErrors: Record<string, SourceControlActionError | null>
-  previousConflictOperations: Record<string, GitConflictOperation>
-  currentConflictOperations: Record<string, GitConflictOperation>
-}): Record<string, SourceControlActionError | null> {
-  let next: Record<string, SourceControlActionError | null> | null = null
-  for (const [worktreeId, error] of Object.entries(remoteActionErrors)) {
-    if (!error) {
-      continue
-    }
-    const previousOperation = previousConflictOperations[worktreeId] ?? 'unknown'
-    const currentOperation = currentConflictOperations[worktreeId] ?? 'unknown'
-    if (
-      previousOperation === 'unknown' ||
-      currentOperation !== 'unknown' ||
-      !remoteActionErrorMatchesSettledConflictOperation(error.kind, previousOperation)
-    ) {
-      continue
-    }
-    next ??= { ...remoteActionErrors }
-    next[worktreeId] = null
+/** True once status shows the conflict operation behind this failure has ended. */
+export function remoteActionErrorSettledByConflictOperation(
+  error: SourceControlActionError,
+  previousOperation: GitConflictOperation,
+  currentOperation: GitConflictOperation
+): boolean {
+  return (
+    previousOperation !== 'unknown' &&
+    currentOperation === 'unknown' &&
+    remoteActionErrorMatchesSettledConflictOperation(error.kind, previousOperation)
+  )
+}
+
+function upstreamShowsRemoteActionDone(
+  kind: SourceControlActionError['kind'],
+  { hasUpstream, ahead, behind }: GitUpstreamStatus
+): boolean {
+  if (!hasUpstream) {
+    return false
   }
-  return next ?? remoteActionErrors
+  if (kind === 'push' || kind === 'publish') {
+    return ahead === 0
+  }
+  if (kind === 'pull' || kind === 'fast_forward') {
+    return behind === 0
+  }
+  return (kind === 'force_push' || kind === 'sync') && ahead === 0 && behind === 0
+}
+
+/** True once status sees the failed action's goal reached; counts that said so before are stale. */
+export function remoteActionErrorSettledByUpstream(
+  { kind }: SourceControlActionError,
+  previous: GitUpstreamStatus,
+  current: GitUpstreamStatus
+): boolean {
+  return (
+    !upstreamShowsRemoteActionDone(kind, previous) && upstreamShowsRemoteActionDone(kind, current)
+  )
 }

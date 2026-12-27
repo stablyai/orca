@@ -1,19 +1,16 @@
-import {
-  acquire,
-  assertPositiveInt,
-  extractExecError,
-  ghExecFileAsync,
-  noteRepositoryRateLimitSpend,
-  projectGhExecOptions,
-  projectHostAuthenticationError,
-  release,
-  repositoryRateLimitGuard,
-  runRest,
-  validateSlugArgs
-} from './internals'
+import { githubBodyImageUrls, githubBodyMediaHeaders } from '../attachments/body-image-urls'
+import { acquire, release } from '../execution/github-operation-slots'
+import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
+import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
+import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
+import { closeGitHubIssue } from '../issues/issue-update'
+import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'
+import { projectGhExecOptions, projectHostAuthenticationError } from './project-host-execution'
+import { runRest } from './project-rest'
 import { classifyProjectError, rateLimitedError } from './project-error-classification'
-import type { GitHubProjectMutationResult } from '../../../shared/github/project-result-types'
-import type { UpdateIssueBySlugArgs } from '../../../shared/github/project-request-types'
+import type { GitHubProjectMutationResult } from '../../../shared/github/projects/project-result-types'
+import { resolveDescriptionUpdate } from './description-update'
+import type { UpdateIssueBySlugArgs } from '../../../shared/github/projects/project-request-types'
 
 export async function updateIssueBySlug(
   args: UpdateIssueBySlugArgs
@@ -27,7 +24,10 @@ export async function updateIssueBySlug(
     return { ok: false, error: number.error }
   }
   if (!args.updates || typeof args.updates !== 'object') {
-    return { ok: false, error: { type: 'validation_error', message: 'Updates required.' } }
+    return {
+      ok: false,
+      error: { type: 'validation_error', message: 'Updates required.', reason: 'updates_required' }
+    }
   }
   const duplicateError = validateDuplicateUpdate(args)
   if (duplicateError) {
@@ -35,37 +35,60 @@ export async function updateIssueBySlug(
   }
   const authError = await projectHostAuthenticationError(args.host)
   if (authError) {
-    return { ok: false, error: authError }
+    return { ok: false, error: authError, bodyNotSent: true }
   }
   const base = `repos/${args.owner}/${args.repo}/issues/${args.number}`
+  // Before any write, so a failed read leaves the issue as it was.
+  const description = await resolveDescriptionUpdate(base, args.host, args.updates)
+  if (!description.ok) {
+    return description
+  }
   const stateResult = await updateIssueState(args)
   if (!stateResult.ok) {
     return stateResult
   }
-  const { title, body } = args.updates
+  const { title } = args.updates
+  const { body } = description
+  let bodyImageUrls: Record<string, string> | undefined
   if (title !== undefined || body !== undefined) {
+    const payload: { title?: string; body?: string } = {}
     const patchArgs = ['-X', 'PATCH', base]
     if (title !== undefined) {
-      patchArgs.push('--raw-field', `title=${title}`)
+      payload.title = title
     }
     if (body !== undefined) {
-      patchArgs.push('--raw-field', `body=${body}`)
+      patchArgs.push(...githubBodyMediaHeaders(body))
+      payload.body = body
     }
-    const result = await runRest<unknown>(
+    patchArgs.push('-H', 'Content-Type: application/json; charset=utf-8', '--input', '-')
+    const result = await runRest<{ body?: string; body_html?: string }>(
       patchArgs,
       undefined,
       'core',
-      projectGhExecOptions(args.host)
+      {
+        ...projectGhExecOptions(args.host),
+        stdin: JSON.stringify(payload)
+      }
     )
     if (!result.ok) {
       return { ok: false, error: result.error }
+    }
+    try {
+      if (body !== undefined && result.data?.body === body) {
+        bodyImageUrls = await githubBodyImageUrls(body, result.data.body_html)
+      }
+    } catch {
+      // Optional display data cannot turn an accepted edit into a failed write.
     }
   }
   const labelResult = await updateIssueLabels(args, base)
   if (!labelResult.ok) {
     return labelResult
   }
-  return updateIssueAssignees(args, base)
+  const assigneeResult = await updateIssueAssignees(args, base)
+  return assigneeResult.ok
+    ? { ok: true, bodyImageUrls, ...(body === args.updates.body ? {} : { body }) }
+    : assigneeResult
 }
 
 function validateDuplicateUpdate(args: UpdateIssueBySlugArgs): GitHubProjectMutationResult | null {
@@ -75,7 +98,8 @@ function validateDuplicateUpdate(args: UpdateIssueBySlugArgs): GitHubProjectMuta
       ok: false,
       error: {
         type: 'validation_error',
-        message: 'Duplicate target is only valid when closing as duplicate.'
+        message: 'Duplicate target is only valid when closing as duplicate.',
+        reason: 'duplicate_target_not_allowed'
       }
     }
   }
@@ -84,7 +108,8 @@ function validateDuplicateUpdate(args: UpdateIssueBySlugArgs): GitHubProjectMuta
       ok: false,
       error: {
         type: 'validation_error',
-        message: 'Duplicate target issue number is required.'
+        message: 'Duplicate target issue number is required.',
+        reason: 'duplicate_target_required'
       }
     }
   }
@@ -102,30 +127,23 @@ async function updateIssueState(args: UpdateIssueBySlugArgs): Promise<GitHubProj
   if (state === undefined) {
     return { ok: true }
   }
-  const guard = repositoryRateLimitGuard(args, 'core')
+  const guard = repositoryRateLimitGuard(args, 'graphql')
   if (guard.blocked) {
     return { ok: false, error: rateLimitedError(guard) }
   }
-  const stateArgs =
-    state === 'closed'
-      ? ['issue', 'close', String(args.number), '--repo', `${args.owner}/${args.repo}`]
-      : ['issue', 'reopen', String(args.number), '--repo', `${args.owner}/${args.repo}`]
-  if (state === 'closed') {
-    if (stateReason === 'completed') {
-      stateArgs.push('--reason', 'completed')
-    } else if (stateReason === 'not_planned') {
-      stateArgs.push('--reason', 'not planned')
-    } else if (stateReason === 'duplicate') {
-      stateArgs.push('--duplicate-of', String(duplicateOf))
-    }
+  const ghOptions: Parameters<typeof ghExecFileAsync>[1] = {
+    encoding: 'utf-8',
+    ...projectGhExecOptions(args.host)
   }
   await acquire()
-  noteRepositoryRateLimitSpend(args, 'core')
+  noteRepositoryRateLimitSpend(args, 'graphql')
   try {
-    await ghExecFileAsync(stateArgs, {
-      encoding: 'utf-8',
-      ...projectGhExecOptions(args.host)
-    })
+    await (state === 'closed'
+      ? closeGitHubIssue(args, args.number, stateReason, duplicateOf, ghOptions)
+      : ghExecFileAsync(
+          ['issue', 'reopen', String(args.number), '--repo', `${args.owner}/${args.repo}`],
+          ghOptions
+        ))
     return { ok: true }
   } catch (error) {
     const { stderr, stdout } = extractExecError(error)
@@ -142,17 +160,32 @@ async function updateIssueLabels(
   const { addLabels = [], removeLabels = [] } = args.updates
   const options = projectGhExecOptions(args.host)
   if (removeLabels.length > 1) {
-    const fetched = await runRest<{ name?: string }[]>(
-      ['-X', 'GET', `${base}/labels`],
+    let fetched = await runRest<({ name?: string } | { name?: string }[])[]>(
+      ['--paginate', '--slurp', '-X', 'GET', `${base}/labels`],
       undefined,
       'core',
       options
     )
+    if (
+      !fetched.ok &&
+      /unknown flag:\s*--slurp/i.test(`${fetched.error.detail ?? ''} ${fetched.error.message}`)
+    ) {
+      // gh < 2.48 lacks --slurp; fall back to a single 100-label page.
+      fetched = await runRest<({ name?: string } | { name?: string }[])[]>(
+        ['-X', 'GET', `${base}/labels?per_page=100`],
+        undefined,
+        'core',
+        options
+      )
+    }
     if (!fetched.ok) {
       return { ok: false, error: fetched.error }
     }
     const names = new Set(
-      fetched.data.map((label) => label.name).filter((name): name is string => Boolean(name))
+      fetched.data
+        .flat()
+        .map((label) => label.name)
+        .filter((name): name is string => Boolean(name))
     )
     for (const label of removeLabels) {
       names.delete(label)

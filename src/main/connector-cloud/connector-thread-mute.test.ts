@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest'
+import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
+import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { ConversationChain } from '../external-conversations/external-conversation-chain'
+import { dispatchBatch } from './connector-delivery-batches'
+import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
+
+const conversation = { source: 'slack', externalId: 'T1:C1:1800000000.000100:U0BOT' }
+const send = (text: string, extra: Record<string, unknown> = {}) => ({
+  kind: 'send',
+  deliveryId: `d-${Math.random()}`,
+  expiresAt: 1_900_000_000_000,
+  conversation,
+  text,
+  asker: {
+    userId: 'U1',
+    role: 'member',
+    place: { kind: 'public_channel', id: 'C1' },
+    text,
+    context: [],
+    messageRef: 'slack:T1:C1:1800000000.000100:1800000000.000200'
+  },
+  ...extra
+})
+
+/** The mute path with stand-ins for the link and the agent's turns, for ordering. */
+function harness(options: {
+  muted?: boolean
+  linked?: boolean
+  queued?: ThreadMuteDeps['queued']
+}) {
+  const state = { muted: options.muted ?? false, linked: options.linked ?? true }
+  const turns: { text: string; later: number }[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fakes of the members this path calls.
+  const seam = {
+    send: async (
+      _host: unknown,
+      _key: unknown,
+      _id: string,
+      message: { text: string; later?: unknown[] }
+    ) => {
+      turns.push({ text: message.text, later: message.later?.length ?? 0 })
+      return { outcome: 'accepted' }
+    },
+    receipts: {
+      run: (_k: unknown, _d: unknown, _m: unknown, _t: unknown, run: () => unknown) => run(),
+      known: () => false,
+      heldByMute: () => null,
+      carried: async (_k: unknown, _d: unknown, _t: unknown, done: Promise<unknown>) => done
+    }
+  } as unknown as ExternalConversationSeam
+  const deps: ThreadMuteDeps = {
+    waiting: new Map(),
+    read: () => (state.linked ? { botId: 'bot1', muted: state.muted } : null),
+    write: async (_key, next) => {
+      state.muted = next
+    },
+    queued:
+      options.queued ??
+      // As the real queue: the start queued ahead has written the link before this work runs.
+      (async (_key, work) => {
+        state.linked = true
+        await work?.()
+        return undefined
+      })
+  }
+  const machine = {
+    runTrigger: async () => false,
+    threadMute: (
+      delivery: Parameters<typeof handleThreadMute>[1],
+      record: Parameters<typeof handleThreadMute>[2],
+      carriedBefore?: Promise<boolean>
+    ) => handleThreadMute(deps, delivery, record, carriedBefore)
+  }
+  const batch = (...deliveries: ReturnType<typeof send>[]) =>
+    dispatchBatch(
+      seam,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fakes of the members this path calls.
+      {} as ExternalConversationHost,
+      machine,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fakes of the members this path calls.
+      deliveries as unknown as Parameters<typeof dispatchBatch>[3],
+      () => 60_000
+    )
+  const settled = async (dispatched: ReturnType<typeof batch>) =>
+    await Promise.all(dispatched.map((entry) => entry.done))
+  return { state, turns, batch, settled }
+}
+
+describe('a muted thread woken in the middle of a batch', () => {
+  // On the real queue: the mention's unmute saves in its own place, never behind the reply after it,
+  // which waits on the mention; the mention then goes on carrying it.
+  it('never deadlocks the thread', async () => {
+    const chain = new ConversationChain(new AbortController().signal)
+    const { state, turns, batch, settled } = harness({
+      muted: true,
+      queued: (_key, work) => chain.after('thread', work)
+    })
+    await settled(
+      batch(send('fyi'), send('hi', { bareMention: true }), send('please check the failure'))
+    )
+    expect(turns).toEqual([{ text: 'hi', later: 1 }])
+    expect(state.muted).toBe(false)
+  })
+})
+
+describe('a wait in the thread queue that a Stop lands on while it runs', () => {
+  // A Stop on a running turn finds the queue busy only with the wait; the wait must still come back
+  // refused, so the reply held behind it is never sent after the Stop.
+  it('is refused', async () => {
+    const chain = new ConversationChain(new AbortController().signal)
+    let saved = (): void => {}
+    let began = (): void => {}
+    const started = new Promise<void>((resolve) => (began = resolve))
+    const waited = chain.after('thread', () => {
+      began()
+      return new Promise<void>((resolve) => (saved = resolve))
+    })
+    await started
+    const stopped = chain.cancel('thread', 'conversation_cancelled')
+    // Refused at once: the Stop never waits on a slow save.
+    expect(await waited).toEqual({ outcome: 'refused', reason: 'conversation_cancelled' })
+    await stopped
+    saved()
+  })
+})

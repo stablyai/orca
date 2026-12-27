@@ -1,0 +1,64 @@
+import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
+import type {
+  DaemonEvidenceSource,
+  DaemonProcessGoneReason,
+  DaemonProcessPresentReason,
+  DaemonProcessUnknownReason
+} from '../../../../shared/terminal/daemon/daemon-audit-eligibility'
+
+export const WINDOWS_CREATION_TIME_TOLERANCE_MS = 10_000
+
+export type DaemonEvidenceSources = readonly [DaemonEvidenceSource, ...DaemonEvidenceSource[]]
+
+export type ExactDaemonIncarnation = {
+  identity: DaemonEndpointIdentity
+  linuxStartTicks?: string
+  bootId?: string
+  launchSocketPath?: string
+  launchTokenPath?: string
+}
+
+export type DaemonProcessEvidence =
+  | {
+      state: 'present'
+      reason: DaemonProcessPresentReason
+      evidenceSources: DaemonEvidenceSources
+    }
+  | {
+      state: 'gone'
+      reason: DaemonProcessGoneReason
+      evidenceSources: DaemonEvidenceSources
+      exactIncarnation: ExactDaemonIncarnation
+    }
+  | {
+      state: 'unknown'
+      reason: DaemonProcessUnknownReason
+      evidenceSources: DaemonEvidenceSources
+    }
+
+export type ProcessSignalEvidence = 'occupied' | 'permission_denied' | 'missing' | 'unavailable'
+
+export type ProcessLivenessVerdict =
+  | { status: 'live' }
+  | { status: 'unverifiable'; reason: string }
+  | { status: 'exited' }
+
+export type LinuxStatEvidence =
+  | { status: 'present'; value: string }
+  | { status: 'missing' }
+  | { status: 'unavailable' }
+
+export type WindowsProcessEvidence =
+  | { status: 'present'; commandLine: string | null; startedAtMs: number | null }
+  | { status: 'missing' }
+  | { status: 'unavailable' }
+
+export type DaemonProcessProbeDependencies = {
+  platform?: NodeJS.Platform
+  signalProcess?: (pid: number) => ProcessSignalEvidence
+  readLinuxStat?: (pid: number) => Promise<LinuxStatEvidence>
+  readBootIdentity?: () => Promise<string | undefined>
+  readCommandLine?: (pid: number, platform: NodeJS.Platform) => Promise<string | undefined>
+  readProcessStartedAtMs?: (pid: number) => Promise<number | null>
+  queryWindowsProcess?: (pid: number) => Promise<WindowsProcessEvidence>
+}

@@ -1,18 +1,31 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { JSX, ReactNode } from 'react'
 import { Loader2, Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
-import { ClaudeIcon, OpenAIIcon } from '@/components/status-bar/icons'
-import { cn } from '@/lib/utils'
+import { ClaudeIcon, OpenAIIcon } from '@/components/status-bar/accounts/provider-icons'
+import { cn } from '@/lib/class-names'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import {
+  getClaudeAccountErrorDescription,
+  getClaudeOnboardingSignInErrorDescription,
+  getCodexAccountErrorDescription,
+  getCodexOnboardingSignInErrorDescription,
+  isClaudeSignInClosedEarly,
+  isCodexSignInClosedEarly
+} from '@/lib/provider-accounts/provider-account-action-errors'
+import {
+  beginSignInAttempt,
+  showSignInClosedEarlyToast
+} from '@/lib/provider-accounts/sign-in-retry-toast'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
-} from '../../../../../shared/managed-account-types'
-import { getFeatureWallUsageProviderConnection } from '../feature-wall-usage-tracking'
-import { translate } from '@/i18n/i18n'
+} from '../../../../../shared/agent-accounts/managed-account-types'
+import { getFeatureWallUsageProviderConnection } from '../completion/feature-wall-usage-tracking'
+import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 type ConnectAction = 'idle' | 'adding'
 
@@ -47,6 +60,7 @@ function ProviderRow(props: {
   isAdding: boolean
   onSignIn: () => void
 }): JSX.Element {
+  const t = useTranslate()
   const { icon, name, description, connected, connectionLabel, isAdding, onSignIn } = props
   return (
     <div className="rounded-lg border border-border bg-muted/20">
@@ -72,11 +86,11 @@ function ProviderRow(props: {
                 <Plus className="size-3.5" />
               )}
               {isAdding
-                ? translate(
+                ? t(
                     'auto.components.feature.wall.agents.orchestration.UsageAccountsCard.945865332e',
                     'Signing in'
                   )
-                : translate(
+                : t(
                     'auto.components.feature.wall.agents.orchestration.UsageAccountsCard.29d0653961',
                     'Sign in'
                   )}
@@ -91,26 +105,25 @@ function ProviderRow(props: {
 export function UsageAccountsCard(props: {
   onAccountStateChange?: () => void | Promise<void>
 }): JSX.Element {
+  const t = useTranslate()
   const { onAccountStateChange } = props
-  const fetchSettings = useAppStore((s) => s.fetchSettings)
-  const rateLimits = useAppStore((s) => s.rateLimits)
-  const fetchRateLimits = useAppStore((s) => s.fetchRateLimits)
+  const fetchSettings = appStoreActions.fetchSettings
+  const rateLimits = useAppStoreKey('rateLimits')
+  const fetchRateLimits = appStoreActions.fetchRateLimits
   const mountedRef = useMountedRef()
 
-  const [claudeAccounts, setClaudeAccounts] = useState<ClaudeRateLimitAccountsState>({
-    accounts: [],
-    activeAccountId: null
-  })
-  const [codexAccounts, setCodexAccounts] = useState<CodexRateLimitAccountsState>({
-    accounts: [],
-    activeAccountId: null
-  })
+  const [claudeAccounts, setClaudeAccounts] = useState<ClaudeRateLimitAccountsState>()
+  const [codexAccounts, setCodexAccounts] = useState<CodexRateLimitAccountsState>()
   const [claudeAction, setClaudeAction] = useState<ConnectAction>('idle')
   const [codexAction, setCodexAction] = useState<ConnectAction>('idle')
+  const inFlightRef = useRef({ claude: false, codex: false })
+  const onAccountStateChangeRef = useRef(onAccountStateChange)
 
-  // Why: load both account lists once on mount. AccountsPane re-fetches on
-  // every settings open; here the feature wall is short-lived so a single
-  // fetch is enough — sign-in flows refresh state inline below.
+  useEffect(() => {
+    onAccountStateChangeRef.current = onAccountStateChange
+  }, [onAccountStateChange])
+
+  // Fetch once per mount; inline sign-in flows refresh account state afterward.
   useEffect(() => {
     let stale = false
     void fetchRateLimits()
@@ -121,7 +134,7 @@ export function UsageAccountsCard(props: {
           setClaudeAccounts(next)
         }
       } catch {
-        // Silent — empty list is the right fallback for the inline pitch.
+        // Leave the account state unknown.
       }
     })()
     void (async () => {
@@ -131,7 +144,7 @@ export function UsageAccountsCard(props: {
           setCodexAccounts(next)
         }
       } catch {
-        // Silent — same reason as above.
+        // Leave the account state unknown.
       }
     })()
     return () => {
@@ -139,19 +152,27 @@ export function UsageAccountsCard(props: {
     }
   }, [fetchRateLimits])
 
-  const claudeConnection = getFeatureWallUsageProviderConnection({
-    managedAccountCount: claudeAccounts.accounts.length,
-    provider: rateLimits.claude
-  })
-  const codexConnection = getFeatureWallUsageProviderConnection({
-    managedAccountCount: codexAccounts.accounts.length,
-    provider: rateLimits.codex
-  })
+  const claudeConnection = getFeatureWallUsageProviderConnection(
+    {
+      managedAccountCount: claudeAccounts?.accounts.length,
+      provider: rateLimits.claude
+    },
+    t
+  )
+  const codexConnection = getFeatureWallUsageProviderConnection(
+    {
+      managedAccountCount: codexAccounts?.accounts.length,
+      provider: rateLimits.codex
+    },
+    t
+  )
 
   const handleClaudeSignIn = async (): Promise<void> => {
-    if (claudeAction !== 'idle') {
+    if (inFlightRef.current.claude) {
       return
     }
+    inFlightRef.current.claude = true
+    const attempt = beginSignInAttempt('claude')
     setClaudeAction('adding')
     try {
       const next = await window.api.claudeAccounts.add()
@@ -160,10 +181,10 @@ export function UsageAccountsCard(props: {
       }
       await fetchSettings()
       if (mountedRef.current) {
-        await onAccountStateChange?.()
+        await onAccountStateChangeRef.current?.()
         if (mountedRef.current) {
           toast.success(
-            translate(
+            t(
               'auto.components.feature.wall.agents.orchestration.UsageAccountsCard.9ddeb558f9',
               'Claude account added.'
             )
@@ -172,17 +193,29 @@ export function UsageAccountsCard(props: {
       }
     } catch (error) {
       if (mountedRef.current) {
-        toast.error(
-          translate(
-            'auto.components.feature.wall.agents.orchestration.UsageAccountsCard.4e71d72912',
-            'Claude sign-in failed.'
-          ),
-          {
-            description: String((error as Error)?.message ?? error)
-          }
-        )
+        if (isClaudeSignInClosedEarly(error)) {
+          showSignInClosedEarlyToast(
+            'claude',
+            attempt,
+            getClaudeAccountErrorDescription(error),
+            () => {
+              if (mountedRef.current) {
+                void handleClaudeSignIn()
+              }
+            }
+          )
+        } else {
+          toast.error(
+            t(
+              'auto.components.feature.wall.agents.orchestration.UsageAccountsCard.4e71d72912',
+              'Claude sign-in failed.'
+            ),
+            { description: getClaudeOnboardingSignInErrorDescription(error) }
+          )
+        }
       }
     } finally {
+      inFlightRef.current.claude = false
       if (mountedRef.current) {
         setClaudeAction('idle')
       }
@@ -190,9 +223,11 @@ export function UsageAccountsCard(props: {
   }
 
   const handleCodexSignIn = async (): Promise<void> => {
-    if (codexAction !== 'idle') {
+    if (inFlightRef.current.codex) {
       return
     }
+    inFlightRef.current.codex = true
+    const attempt = beginSignInAttempt('codex')
     setCodexAction('adding')
     try {
       const next = await window.api.codexAccounts.add()
@@ -201,10 +236,10 @@ export function UsageAccountsCard(props: {
       }
       await fetchSettings()
       if (mountedRef.current) {
-        await onAccountStateChange?.()
+        await onAccountStateChangeRef.current?.()
         if (mountedRef.current) {
           toast.success(
-            translate(
+            t(
               'auto.components.feature.wall.agents.orchestration.UsageAccountsCard.c7b90c140b',
               'Codex account added.'
             )
@@ -213,17 +248,29 @@ export function UsageAccountsCard(props: {
       }
     } catch (error) {
       if (mountedRef.current) {
-        toast.error(
-          translate(
-            'auto.components.feature.wall.agents.orchestration.UsageAccountsCard.8919321417',
-            'Codex sign-in failed.'
-          ),
-          {
-            description: String((error as Error)?.message ?? error)
-          }
-        )
+        if (isCodexSignInClosedEarly(error)) {
+          showSignInClosedEarlyToast(
+            'codex',
+            attempt,
+            getCodexAccountErrorDescription(error),
+            () => {
+              if (mountedRef.current) {
+                void handleCodexSignIn()
+              }
+            }
+          )
+        } else {
+          toast.error(
+            t(
+              'auto.components.feature.wall.agents.orchestration.UsageAccountsCard.8919321417',
+              'Codex sign-in failed.'
+            ),
+            { description: getCodexOnboardingSignInErrorDescription(error) }
+          )
+        }
       }
     } finally {
+      inFlightRef.current.codex = false
       if (mountedRef.current) {
         setCodexAction('idle')
       }
@@ -235,7 +282,7 @@ export function UsageAccountsCard(props: {
       <ProviderRow
         icon={<ClaudeIcon size={16} />}
         name="Claude"
-        description={translate(
+        description={t(
           'auto.components.feature.wall.agents.orchestration.UsageAccountsCard.d90d2e1f6d',
           'Track session and weekly usage.'
         )}
@@ -247,7 +294,7 @@ export function UsageAccountsCard(props: {
       <ProviderRow
         icon={<OpenAIIcon size={16} />}
         name="Codex"
-        description={translate(
+        description={t(
           'auto.components.feature.wall.agents.orchestration.UsageAccountsCard.6986b36708',
           'Surface rate limits and swap accounts inline.'
         )}

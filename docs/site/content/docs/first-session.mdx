@@ -1,53 +1,73 @@
 ---
 title: Your first 3-agent session
-description: From empty app to three agents running in parallel in under five minutes.
+description: Go from an empty Orca window to three coding agents running in parallel across isolated git worktrees, with inline diff review and pull request creation.
 ---
 
-import { Callout } from '@/components/docs/prose'
+import { Callout, ImagePlaceholder } from '@/components/docs/prose'
 
-This is the single most important page in the docs. By the end you'll have three agents running in parallel on three different approaches to the same task, with one PR shipped.
+By the end of this walkthrough, you will have three agents working in parallel on the same task in separate git worktrees, review the strongest diff inline, and ship one pull request.
+
+<ImagePlaceholder
+  src="/docs/videos/orca-split-screen.mp4"
+  caption="Split panes with three agents running side by side, each in its own worktree"
+/>
 
 ## 1. Add a repository
 
-Click **Add Repo** on the sidebar and point Orca at a local checkout. Orca reads the repo's git state and picks up your default branch as its **base ref** — the ref every new worktree branches from.
+Click **Add project** at the top of the sidebar and select a local git checkout. Orca reads the repository's git state and uses your default branch as its **base ref** — the branch every new worktree starts from.
 
-You can change the base ref later under the repo's settings.
+You can change the base ref anytime under the repository's settings.
 
 ## 2. Create a worktree
 
-Click the **+** next to the repo name. Type a task name ("fix-login-race" is fine — if you leave it blank, Orca names it after a marine creature).
+Click **+** next to the repository name. Enter a task name (for example `fix-login-race`; leave it blank to let Orca generate a name).
 
-The launcher opens with your **default agent** preselected (configurable under [Settings → Agents](/docs/settings)) or an empty terminal if you'd rather start cold. Pinned worktrees stand out in the sidebar so the ones you actually live in stay visible.
+<ImagePlaceholder
+  src="/docs/videos/default-agent-opening.mp4"
+  caption="One-click workspace launcher — pick an agent or open an empty terminal. Customize the default in Settings."
+/>
 
-Pick a **start-from** ref. Most of the time this is your base ref (`origin/main`), but you can start from any branch or commit.
+The launcher preselects your **default agent** (configurable under [Settings → Agents](/docs/settings)) or **Blank Terminal** if you prefer a plain shell.
 
-Orca creates a real git worktree under its managed directory, checks out the branch, and opens it.
+Confirm the **Branch from** ref. By default this is your base ref (`origin/main`), or you can pick any local branch, remote branch, or commit. Submit to create a real git worktree on disk, check out the new branch, and open it.
 
 ## 3. Pick an agent
 
-In the new worktree, a terminal opens with an **agent combobox**. Pick Claude Code, Codex, Cursor CLI, or any of the [supported agents](/docs/agents/supported). Orca will launch the agent's CLI with the correct working directory and forward your subscription credentials.
+Choose an agent in the workspace launcher, or open a terminal and select one from its **agent combobox** — Claude Code, Codex, Cursor CLI, or any other [supported agent](/docs/agents/supported). Orca launches the agent inside the worktree using your existing CLI login. Supported agents can also open in [Chat UI](/docs/agents/native-chat) when you choose **Chat** during setup or in **Settings → Agents**.
+
+<Callout title="Agent not listed?">
+  Install and sign in to the CLI in a regular terminal first, then open **Settings → Agents** and
+  click **Refresh**. If the binary lives outside `PATH`, expand that agent's row and set its full
+  path in **Command**.
+</Callout>
 
 ## 4. Race three agents on the same task
 
-Now repeat steps 2–3 twice more. You now have three worktrees:
+Repeat steps 2 and 3 twice more so you have three isolated worktrees from the same base ref:
 
 - `fix-login-race` → Claude Code
 - `fix-login-race-2` → Codex
 - `fix-login-race-3` → Cursor CLI
 
-Paste the same prompt into each. Three branches. Three diffs. Same prompt. Let them work.
+Send the same prompt to each agent. Each one edits its own branch and files without stepping on the others.
 
-## 5. Split panes so you can watch them all
+<span id="5-watch-all-three-agents" />
 
-Drag a worktree's tab to the right or bottom edge of a pane to split. You can watch all three agents at once. See [Tabs, panes & split layouts](/docs/model/tabs-panes-splits).
+## 5. Monitor progress across worktrees
 
-## 6. Pick a winner, review the diff, ship it
+Each worktree keeps its own tab and split layout. Watch the sidebar's [status indicators](/docs/model/agents-sessions#state-indicators) to see which agent is working (spinner), waiting on you (amber question mark), or done (emerald dot). Jump between worktrees from the sidebar or with the [Jump Palette](/docs/model/quick-open) (`Cmd-K` on macOS, `Ctrl-K` on Windows / Linux by default). Inside a worktree, drag any tab to a pane edge to split it — see [Tabs, panes & split layouts](/docs/model/tabs-panes-splits).
 
-Once agents settle, open each worktree's diff view. Use [Annotate AI Diff](/docs/review/annotate-ai-diff) to leave inline comments and send them back to whichever agent got closest.
+<span id="6-pick-a-winner-review-the-diff-ship-it" />
 
-Commit and push directly from Orca — see [Commit & push from Orca](/docs/review/commit-push). The other two worktrees can be deleted with one click; their branches go with them.
+## 6. Review the winner and ship
 
-<Callout title="That's it">
-  This flow — add → worktree → agent → split → diff → ship — is the whole of Orca. Every other page
-  in these docs is a deeper look at one of those steps.
-</Callout>
+Once the agents finish, open each worktree's diff view to compare their approaches. On the strongest solution, use [Annotate AI Diff](/docs/review/annotate-ai-diff) to leave inline comments and send them back as one batched revision prompt.
+
+When the diff looks clean, commit, push, and open a pull request directly from Orca — see [Commit & push from Orca](/docs/review/commit-push). Before deleting the other two worktrees, inspect any uncommitted work you might want to keep; deleting a worktree removes its folder and deletes its branch if merged (unmerged branches are kept for review — see [Preserved branches](/docs/model/worktrees#preserved-branches)).
+
+## Next steps
+
+- [Worktrees](/docs/model/worktrees) — background creation, shared directories, `.worktreeinclude`, and cleanup rules.
+- [Chat UI](/docs/agents/native-chat) — structured transcripts, inline visuals, queued follow-ups, and Plan mode.
+- [Annotate AI Diff](/docs/review/annotate-ai-diff) — tighten the line-by-line review loop before committing.
+- [Ways to run Orca](/docs/ways-to-run) — move agents to SSH hosts, a Remote Orca Server, or Cloud VMs.
