@@ -11,7 +11,7 @@ import { rootOf } from './bot-group-mail-root'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { isRemoteAskInFlight } from './bot-group-remote'
 import { markGroupUnread } from './bot-group-unread'
-import { isQuietBotResult } from '#shared/bot-quiet-result'
+import { quietBotResultText } from '#shared/bot-quiet-result'
 import { exposeUtcTimestamp } from '../../runtime/orchestration/db/utc-timestamp'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
@@ -126,9 +126,14 @@ export function placeRemoteAnswers(
   return { outdated, tried: new Set(waiting.map(({ row }) => row.id)) }
 }
 
+/** When this computer took the mail in; now, if its clock was set back since. */
+function receivedAt(row: MessageRow): number {
+  return Math.min(Date.parse(exposeUtcTimestamp(row.created_at) ?? '') || 0, Date.now())
+}
+
 /** No turn ends here for a member on another computer, so its mail raises the group's row. */
 function noteAnswerNews({ runtime, store }: BotGroupRuntime, answer: WaitingAnswer): void {
-  const at = Date.parse(exposeUtcTimestamp(answer.row.created_at) ?? '')
+  const at = receivedAt(answer.row)
   if (Date.now() - at <= NEWS_MAX_AGE_MS) {
     void markGroupUnread(runtime, store.get(answer.groupId).folderWorkspaceId, at).catch(
       (error: unknown) => console.warn('[bot-groups] could not mark a room unread', error)
@@ -175,15 +180,17 @@ function placeAnswer(
     text: sliceAtCodeUnitLimit(row.body, SAVED_ANSWER_MAX),
     ...(row.body.length > SAVED_ANSWER_MAX ? { truncated: true as const } : {})
   }
-  const latest = { authorName: ask.name, text: row.body, at: Date.now() }
-  const news = !isQuietBotResult(row.body)
+  const text = quietBotResultText(row.body).trim()
+  const news = text !== ''
+  const showLatest = () => {
+    if (news && row.read === 0) {
+      const latest = { authorName: ask.name, text, at: receivedAt(row) }
+      store.setLatest(groupId, latest, { mail: store.reserveReplyOrder() })
+    }
+  }
   if (first && store.roomMessages(groupId, threadId, 1)[0]?.sequence === post.sequence) {
     save(reply)
-    if (news) {
-      // The group's newest line, which may be in another of its rooms.
-      const after = store.messages(groupId, 1)[0]?.sequence ?? post.sequence
-      store.setLatest(groupId, latest, { after, reply: store.reserveReplyOrder() })
-    }
+    showLatest()
     return { changed: true, news }
   }
   if (first) {
@@ -192,7 +199,7 @@ function placeAnswer(
   }
   const { stopped: _stopped, error: _error, failure: _failure, ...member } = ask
   const answerId = first ? requestId : row.id
-  const { sequence } = store.append({
+  store.append({
     id: `reply:${answerId}`,
     groupId,
     ...(threadId ? { threadId } : {}),
@@ -204,9 +211,7 @@ function placeAnswer(
     // Not `sent`, which would say its author has read the room to here.
     remoteAsks: [{ ...member, requestId: answerId, state: 'unknown', reply }]
   })
-  if (news) {
-    store.setLatest(groupId, latest, { post: sequence })
-  }
+  showLatest()
   return { changed: true, news }
 }
 
