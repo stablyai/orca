@@ -20,6 +20,11 @@ import {
   type WslDriveProjectRepairDeps
 } from './wsl-drive-project-worktree-repair'
 import {
+  isDistroFolder,
+  readRunningDistroDriveMounts,
+  windowsDrivePathOf
+} from './wsl-drive-unc-mounts'
+import {
   applyWslDriveUncWorktreeLinks,
   nodeWorktreeLinkIo,
   planWslDriveUncWorktreeLinks,
@@ -65,6 +70,40 @@ export async function convertedWslAuthoredWorktreePaths(
     ...plan.links.map((link) => link.record.from.replace(/\/\.git$/, '')),
     ...plan.blocked.map((record) => record.path)
   ]
+}
+
+/** Repair by what the project's running distro says of each path; it is never started for this. */
+export async function repairWorktreesAsDistroMounts(
+  deps: ConvertedWorktreeLinkDeps,
+  request: WslDriveProjectWorktreeRepairRequest,
+  /** Null when the project runs on Windows or its distro is gone. */
+  distro: string | null
+): Promise<WslWorktreeRepairResult> {
+  if (!distro) {
+    return repairWslDriveProjectWorktreesForRuntime(deps, request)
+  }
+  const mounts = await readRunningDistroDriveMounts(distro)
+  if (Array.isArray(mounts)) {
+    return repairWslDriveProjectWorktreesForRuntime(
+      {
+        ...deps,
+        drivePathOf: (path) => windowsDrivePathOf(path, mounts),
+        isDistroFolder: (...paths) => isDistroFolder(distro, ...paths, mounts)
+      },
+      request
+    )
+  }
+  // Unasked, the distro may have any of them itself, so all are left alone.
+  const result = await repairWslDriveProjectWorktreesForRuntime(
+    { ...deps, drivePathOf: () => null },
+    request
+  )
+  if (result.outcome !== 'repaired' || !result.skipped) {
+    return result
+  }
+  return mounts === 'stopped'
+    ? { outcome: 'distro-stopped', distro }
+    : { outcome: 'failed', detail: 'distro-unverifiable' }
 }
 
 /** Repair on the user's click: the pair rewrite where Orca runs Git for Windows, else Git's own. */

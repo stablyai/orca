@@ -27,12 +27,7 @@ import {
   settledDriveLetterKinds
 } from '../../wsl/filesystem/drive-letter-kinds'
 import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-verification'
-import {
-  isDistroFolder,
-  readRunningDistroDriveMounts,
-  windowsDrivePathOf
-} from '../../wsl/filesystem/wsl-drive-unc-mounts'
-import { repairWslDriveProjectWorktreesForRuntime } from '../../wsl/filesystem/wsl-drive-converted-worktree-links'
+import { repairWorktreesAsDistroMounts } from '../../wsl/filesystem/wsl-drive-converted-worktree-links'
 import { readWorktreeRecordsInUse } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-kept-records'
 import { planDistroWorktreeMoves } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-plan'
 import { registerDistroWorktreeMoveHandler } from './distro-worktree-move-handler'
@@ -83,25 +78,11 @@ export function registerWslDriveProjectHandlers(
     const projectId = requireId('projectId' in request ? request.projectId : undefined)
     const repoId = requireId('repoId' in request ? request.repoId : undefined)
     const deps = { ...gated, isOnWindows: isProjectOnWindows(gated, projectId) }
-    const distro = projectDistro(deps, projectId)
-    const mounts = distro ? await readRunningDistroDriveMounts(distro) : null
-    const result = await repairWslDriveProjectWorktreesForRuntime(
-      distro && Array.isArray(mounts)
-        ? {
-            ...deps,
-            drivePathOf: (path) => windowsDrivePathOf(path, mounts),
-            isDistroFolder: (...paths) => isDistroFolder(distro, ...paths, mounts)
-          }
-        : // Unasked, the distro may have any of them itself, so all are left alone.
-          { ...deps, ...(distro && { drivePathOf: () => null }) },
-      { projectId, repoId }
+    return repairWorktreesAsDistroMounts(
+      deps,
+      { projectId, repoId },
+      projectDistro(deps, projectId)
     )
-    if (!distro || Array.isArray(mounts) || result.outcome !== 'repaired' || !result.skipped) {
-      return result
-    }
-    return mounts === 'stopped'
-      ? { outcome: 'distro-stopped', distro }
-      : { outcome: 'failed', detail: 'distro-unverifiable' }
   })
 }
 

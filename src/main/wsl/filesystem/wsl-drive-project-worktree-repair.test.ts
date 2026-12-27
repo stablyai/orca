@@ -1,7 +1,18 @@
+import type * as ProcessHost from '@orca/process-host'
 import { describe, expect, it, vi } from 'vitest'
+import { repairWorktreesAsDistroMounts } from './wsl-drive-converted-worktree-links'
 import { repairWslDriveProjectWorktrees } from './wsl-drive-project-worktree-repair'
 import { windowsDrivePathOf } from './wsl-drive-unc-mounts'
 import { parseWindowsDriveMountInfoWithNested } from './wsl-guest-drive-mountinfo'
+
+const wsl = vi.hoisted(() => ({ state: 'stopped', launch: vi.fn() }))
+vi.mock('../discovery/wsl-background-distro-gate', () => ({
+  readWslDistroRunningState: async () => wsl.state
+}))
+vi.mock('@orca/process-host', async (importOriginal) => ({
+  ...(await importOriginal<typeof ProcessHost>()),
+  runProcess: wsl.launch
+}))
 
 const repo = { id: 'r1', path: 'C:\\src\\app' }
 const project = { id: 'p1', sourceRepoIds: ['r1'] }
@@ -221,4 +232,17 @@ describe('repairWslDriveProjectWorktrees', () => {
       expect(records[0].link).toBe('/mnt/c/src/wt-a/.git')
     }
   )
+
+  // The distro may have its own folder there; the drive's may be an old copy that names the record.
+  it.each([
+    ['stopped', { outcome: 'distro-stopped', distro: 'Ubuntu' }],
+    ['unverifiable', { outcome: 'failed', detail: 'distro-unverifiable' }]
+  ])('changes no record and starts nothing while the distro is %s', async (state, result) => {
+    wsl.state = state
+    const { deps, records, runWindowsGit } = fixture([live('wt-a')])
+    expect(await repairWorktreesAsDistroMounts(deps, request, 'Ubuntu')).toEqual(result)
+    expect(repairCalls(runWindowsGit)).toEqual([])
+    expect(records[0].link).toBe('/mnt/c/src/wt-a/.git')
+    expect(wsl.launch).not.toHaveBeenCalled()
+  })
 })
