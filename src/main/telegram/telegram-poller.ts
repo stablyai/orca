@@ -165,8 +165,9 @@ export class TelegramPollerManager {
     let consecutiveFailures = 0
     let hasConnected = false
     let albumWaits: TelegramAlbumWaits = new Map()
-    // Telegram repeats these while an open album holds the offset below them.
+    // Telegram repeats these while an open album or pending update holds the offset below them.
     const handled = new Set<number>()
+    const pending = new Set<number>()
     try {
       while (!entry.controller.signal.aborted) {
         try {
@@ -193,8 +194,26 @@ export class TelegramPollerManager {
             entry.target.telegramBotId,
             updates.map((u) => u.update_id)
           )
+          if (this.stateStore.getOffset(entry.target.telegramBotId) < offset) {
+            handled.clear()
+            pending.clear()
+          }
+          if (updates.length === 0) {
+            pending.clear()
+            handled.clear()
+          } else {
+            const minServerId = updates[0]!.update_id
+            for (const id of pending) {
+              if (id < minServerId) {
+                pending.delete(id)
+              }
+            }
+          }
           let retry = false
           const fresh = updates.filter((u) => !handled.has(u.update_id))
+          for (const u of fresh) {
+            pending.add(u.update_id)
+          }
           const { ready, open, waits } = foldTelegramAlbums(fresh, albumWaits)
           albumWaits = waits
           for (const update of ready) {
@@ -221,15 +240,27 @@ export class TelegramPollerManager {
               break
             }
             const ids = open.get(update.update_id) ?? [update.update_id]
-            ids.forEach((id) => handled.add(id))
+            for (const id of ids) {
+              handled.add(id)
+              pending.delete(id)
+            }
             open.delete(update.update_id)
-            // Telegram forgets everything below the offset, so it stays at an album still open.
-            await this.stateStore.setOffset(
-              entry.target.telegramBotId,
-              Math.min(update.update_id + 1, ...[...open.values()].flat())
-            )
+            // Telegram forgets everything below the offset, so it stays at any pending update.
+            let maxHandledId = update.update_id
+            for (const id of handled) {
+              if (id > maxHandledId) {
+                maxHandledId = id
+              }
+            }
+            let nextOffset = maxHandledId + 1
+            for (const id of pending) {
+              if (id < nextOffset) {
+                nextOffset = id
+              }
+            }
+            await this.stateStore.setOffset(entry.target.telegramBotId, nextOffset)
           }
-          if (open.size === 0) {
+          if (open.size === 0 && pending.size === 0 && !retry) {
             handled.clear()
           }
           if (retry || open.size > 0) {

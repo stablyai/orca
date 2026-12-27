@@ -328,4 +328,155 @@ describe('TelegramPollerManager', () => {
     await vi.waitFor(() => expect(handled).toContain(ids.at(-1)), { timeout: 3_000 })
     expect(handled).toEqual(ids)
   })
+
+  it('advances offset past updates handled while an earlier album was still open', async () => {
+    const fake = new FakeTelegramServer()
+    servers.push(fake)
+    const apiBaseUrl = await fake.start()
+    fake.registerBot(FAKE_TOKEN, {
+      id: 100001001,
+      is_bot: true,
+      first_name: 'Scout',
+      username: 'scout_a8f29c_bot'
+    })
+    const stateStore = new TelegramStateStore(makeStatePath())
+    await stateStore.load()
+
+    const albumId = fake.pushUpdate(FAKE_TOKEN, {
+      message: {
+        message_id: 200,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        date: FIXED_DATE_SEC,
+        media_group_id: 'album-1',
+        photo: [{ file_id: 'p1', file_unique_id: 'u1', width: 100, height: 100 }]
+      }
+    })
+    const laterId = fake.pushUpdate(FAKE_TOKEN, {
+      message: {
+        message_id: 201,
+        chat: { id: 500002, type: 'private' },
+        from: { id: 500002, is_bot: false, first_name: 'Alex' },
+        date: FIXED_DATE_SEC,
+        text: 'hello while album waits'
+      }
+    })
+
+    const handled: number[] = []
+    const poller = makePoller({
+      stateStore,
+      pollTimeoutSec: 1,
+      baseBackoffMs: 10,
+      allowWhenSwitchOff: true,
+      onUpdate: async (_target, update) => {
+        handled.push(update.update_id)
+      }
+    })
+    poller.startBot({
+      telegramBotId: '100001001',
+      botId: 'bot-scout',
+      botToken: FAKE_TOKEN,
+      botUsername: 'scout_a8f29c_bot',
+      apiBaseUrl
+    })
+
+    await vi.waitFor(
+      () => {
+        expect(handled).toContain(albumId)
+        expect(handled).toContain(laterId)
+        expect(stateStore.getOffset('100001001')).toBe(laterId + 1)
+      },
+      { timeout: 5_000 }
+    )
+    // Wait one more poll cycle to ensure `laterId` is never re-delivered.
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(handled).toEqual([laterId, albumId])
+  })
+
+  it('does not skip a message held behind an album when a fast retry poll returns only the album', async () => {
+    const fake = new FakeTelegramServer()
+    servers.push(fake)
+    const apiBaseUrl = await fake.start()
+    fake.registerBot(FAKE_TOKEN, {
+      id: 100001001,
+      is_bot: true,
+      first_name: 'Scout',
+      username: 'scout_a8f29c_bot'
+    })
+    const stateStore = new TelegramStateStore(makeStatePath())
+    await stateStore.load()
+
+    const albumId = fake.pushUpdate(FAKE_TOKEN, {
+      message: {
+        message_id: 301,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        date: FIXED_DATE_SEC,
+        media_group_id: 'album-fast-retry',
+        photo: [{ file_id: 'p1', file_unique_id: 'u1', width: 100, height: 100 }]
+      }
+    })
+    const heldId = fake.pushUpdate(FAKE_TOKEN, {
+      message: {
+        message_id: 302,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        date: FIXED_DATE_SEC,
+        text: 'held behind album in same chat'
+      }
+    })
+    const otherChatOkId = fake.pushUpdate(FAKE_TOKEN, {
+      message: {
+        message_id: 303,
+        chat: { id: 500002, type: 'private' },
+        from: { id: 500002, is_bot: false, first_name: 'Alex' },
+        date: FIXED_DATE_SEC,
+        text: 'handled immediately'
+      }
+    })
+    const otherChatFailOnceId = fake.pushUpdate(FAKE_TOKEN, {
+      message: {
+        message_id: 304,
+        chat: { id: 500002, type: 'private' },
+        from: { id: 500002, is_bot: false, first_name: 'Alex' },
+        date: FIXED_DATE_SEC,
+        text: 'fails once then succeeds'
+      }
+    })
+
+    let failOnce = true
+    const handled: number[] = []
+    const poller = makePoller({
+      stateStore,
+      pollTimeoutSec: 1,
+      baseBackoffMs: 10,
+      allowWhenSwitchOff: true,
+      onUpdate: async (_target, update) => {
+        if (update.update_id === otherChatFailOnceId && failOnce) {
+          failOnce = false
+          throw new Error('transient')
+        }
+        handled.push(update.update_id)
+      }
+    })
+    poller.startBot({
+      telegramBotId: '100001001',
+      botId: 'bot-scout',
+      botToken: FAKE_TOKEN,
+      botUsername: 'scout_a8f29c_bot',
+      apiBaseUrl
+    })
+
+    await vi.waitFor(
+      () => {
+        expect(handled).toContain(albumId)
+        expect(handled).toContain(heldId)
+        expect(handled).toContain(otherChatOkId)
+        expect(handled).toContain(otherChatFailOnceId)
+        expect(stateStore.getOffset('100001001')).toBe(otherChatFailOnceId + 1)
+      },
+      { timeout: 5_000 }
+    )
+    expect(new Set(handled).size).toBe(4)
+  })
 })
