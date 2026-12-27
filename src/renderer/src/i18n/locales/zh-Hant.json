@@ -519,7 +519,7 @@
       "noBrowserTitle": "無法在此開啟此分頁",
       "noBrowserBody": "此伺服器沒有瀏覽器。",
       "connectionLostTitle": "與此頁面的連線已中斷",
-      "connectionLostBody": "連線恢復後會重新開啟。",
+      "connectionLostBody": "伺服器重新連線後，請重試。",
       "download": {
         "started": "正在下載 {{filename}}…",
         "completed": "已下載 {{filename}}",

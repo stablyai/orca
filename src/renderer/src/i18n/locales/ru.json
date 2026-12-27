@@ -584,7 +584,7 @@
       "noBrowserTitle": "Эту вкладку нельзя открыть здесь",
       "noBrowserBody": "На этом сервере нет браузера.",
       "connectionLostTitle": "Соединение с этой страницей потеряно",
-      "connectionLostBody": "Она откроется снова, когда соединение восстановится.",
+      "connectionLostBody": "Повторите попытку, когда сервер снова подключится.",
       "download": {
         "started": "Загрузка {{filename}}…",
         "completed": "Загружено: {{filename}}",

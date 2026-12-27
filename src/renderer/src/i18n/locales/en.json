@@ -540,7 +540,7 @@
       "noBrowserTitle": "Can’t open this tab here",
       "noBrowserBody": "This server has no browser.",
       "connectionLostTitle": "Lost the connection to this page",
-      "connectionLostBody": "It opens again when the connection is back.",
+      "connectionLostBody": "Retry when the server is connected again.",
       "download": {
         "started": "Downloading {{filename}}…",
         "completed": "Downloaded {{filename}}",

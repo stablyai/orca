@@ -26415,7 +26415,7 @@
       "noBrowserTitle": "无法在此打开此标签页",
       "noBrowserBody": "此服务器没有浏览器。",
       "connectionLostTitle": "与此页面的连接已断开",
-      "connectionLostBody": "连接恢复后会重新打开。",
+      "connectionLostBody": "服务器重新连接后，请重试。",
       "download": {
         "started": "正在下载 {{filename}}…",
         "completed": "已下载 {{filename}}",

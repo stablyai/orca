@@ -519,7 +519,7 @@
       "noBrowserTitle": "Dieser Tab kann hier nicht geöffnet werden",
       "noBrowserBody": "Dieser Server hat keinen Browser.",
       "connectionLostTitle": "Verbindung zu dieser Seite verloren",
-      "connectionLostBody": "Sie wird wieder geöffnet, sobald die Verbindung zurück ist.",
+      "connectionLostBody": "Versuche es erneut, sobald der Server wieder verbunden ist.",
       "download": {
         "started": "{{filename}} wird heruntergeladen…",
         "completed": "{{filename}} heruntergeladen",

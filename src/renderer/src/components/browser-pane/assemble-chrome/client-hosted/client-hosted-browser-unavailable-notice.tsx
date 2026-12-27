@@ -45,6 +45,11 @@ export function ClientHostedBrowserUnavailableNotice({
   const desktopCanHostPage = useRuntimeHostStatusSelector(runtimeEnvironmentId, (entry) =>
     runtimeAdvertisesBrowserClientHosting(entry?.status?.capabilities)
   )
+  // Listed without a status: the server can't be reached, so it can't take the page either.
+  const serverUnreachable = useRuntimeHostStatusSelector(
+    runtimeEnvironmentId,
+    (entry) => entry !== undefined && !entry.status
+  )
   const statusListed = useRuntimeHostStatusSelector(runtimeEnvironmentId, Boolean)
   const ownHostClientId = readBrowserClientHostId()
   const onOtherDesktop = Boolean(
@@ -72,8 +77,7 @@ export function ClientHostedBrowserUnavailableNotice({
   }
   // The page belongs on this desktop, so only its connection is gone.
   const connectionLost =
-    !runtimeCanHostPage &&
-    desktopCanHostPage &&
+    (serverUnreachable || (!runtimeCanHostPage && desktopCanHostPage)) &&
     mayHostHere &&
     ownHostClientId !== null &&
     teammateName === null
@@ -88,18 +92,18 @@ export function ClientHostedBrowserUnavailableNotice({
       <div className="relative m-auto flex max-w-sm flex-col items-center">
         <Globe className="size-5 text-muted-foreground" />
         <div className="mt-3 text-balance text-[15px] font-semibold leading-5 text-foreground">
-          {runtimeCanHostPage
-            ? t('browser.clientHosted.runsOnServerTitle', 'This tab runs on your server')
-            : connectionLost
-              ? t('browser.clientHosted.connectionLostTitle', 'Lost the connection to this page')
+          {connectionLost
+            ? t('browser.clientHosted.connectionLostTitle', 'Lost the connection to this page')
+            : runtimeCanHostPage
+              ? t('browser.clientHosted.runsOnServerTitle', 'This tab runs on your server')
               : t('browser.clientHosted.noBrowserTitle', 'Can’t open this tab here')}
         </div>
-        {!runtimeCanHostPage ? (
+        {connectionLost || !runtimeCanHostPage ? (
           <div className="mt-1 text-[13px] leading-5 text-muted-foreground">
             {connectionLost
               ? t(
                   'browser.clientHosted.connectionLostBody',
-                  'It opens again when the connection is back.'
+                  'Retry when the server is connected again.'
                 )
               : t('browser.clientHosted.noBrowserBody', 'This server has no browser.')}
           </div>
@@ -110,7 +114,7 @@ export function ClientHostedBrowserUnavailableNotice({
             {t('browser.loadFailure.retry', 'Retry')}
           </Button>
         ) : null}
-        {runtimeCanHostPage && teammateName === null ? (
+        {runtimeCanHostPage && !connectionLost && teammateName === null ? (
           <>
             <div className="mt-1 text-[13px] leading-5 text-muted-foreground">
               {t('browser.clientHosted.runsOnServerBody', 'Open it there to keep going.')}

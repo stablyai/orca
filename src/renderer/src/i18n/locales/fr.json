@@ -135,7 +135,7 @@
       "noBrowserTitle": "Impossible d’ouvrir cet onglet ici",
       "noBrowserBody": "Ce serveur n’a pas de navigateur.",
       "connectionLostTitle": "Connexion à cette page perdue",
-      "connectionLostBody": "Elle se rouvrira dès que la connexion sera rétablie.",
+      "connectionLostBody": "Réessayez lorsque le serveur sera de nouveau connecté.",
       "download": {
         "started": "Téléchargement de {{filename}}…",
         "completed": "Téléchargé {{filename}}",

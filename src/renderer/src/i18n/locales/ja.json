@@ -26365,7 +26365,7 @@
       "noBrowserTitle": "このタブはここでは開けません",
       "noBrowserBody": "このサーバーにはブラウザがありません。",
       "connectionLostTitle": "このページへの接続が切れました",
-      "connectionLostBody": "接続が回復すると、もう一度開きます。",
+      "connectionLostBody": "サーバーに再接続されたら、再試行してください。",
       "download": {
         "started": "{{filename}}をダウンロード中…",
         "completed": "{{filename}}をダウンロードしました",
