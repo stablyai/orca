@@ -4,7 +4,6 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
-import { ERROR_TOAST_DURATION } from '@/store/repos/repo-state'
 import type { EphemeralVmFailure } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 
 /** Coded failures read as plain sentences; anything else is raw text, folded behind Show details. */
@@ -14,10 +13,7 @@ export function showVmWakeFailure(failure: EphemeralVmFailure): void {
     "Couldn't wake the VM"
   )
   if (failure.errorCode || !failure.error) {
-    toast.error(title, {
-      description: ephemeralVmErrorText(failure) || undefined,
-      duration: ERROR_TOAST_DURATION
-    })
+    toast.error(title, { description: ephemeralVmErrorText(failure) || undefined })
     return
   }
   // Why re-shown on toggle: sonner measures a toast only when its content props change.
@@ -31,7 +27,8 @@ export function showVmWakeFailure(failure: EphemeralVmFailure): void {
           onOpenChange={(next) => show(next, toastId)}
         />
       ),
-      duration: open ? Number.POSITIVE_INFINITY : ERROR_TOAST_DURATION
+      // Closed toasts keep the default lifetime, so repeated failures can't pile up.
+      duration: open ? Number.POSITIVE_INFINITY : undefined
     })
   }
   show(false)
