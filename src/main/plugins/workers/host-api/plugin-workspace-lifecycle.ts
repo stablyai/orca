@@ -1,5 +1,5 @@
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { PLUGIN_HOST_ID_MAX_LENGTH } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { PLUGIN_HOST_ID_MAX_LENGTH } from '#shared/plugins/workers/plugin-host-api-workspace-methods'
 
 export type PluginWorkspaceSleep = 'awake' | 'sleeping' | 'unknown'
 type BotRef = {

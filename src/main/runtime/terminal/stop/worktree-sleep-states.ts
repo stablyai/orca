@@ -1,6 +1,6 @@
 import { WorktreeSleepStateMap } from './worktree-terminal-sleep-key'
-import type { HostScopedWorktreeKey } from '../../../../shared/worktree/host-qualified-identity'
-import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import type { HostScopedWorktreeKey } from '#shared/worktree/host-qualified-identity'
+import { getExecutionHostIdFromWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { RuntimeWorktreeLifecycleEvents } from '../../workspaces/lifecycle/runtime-worktree-lifecycle-events'
 import type { RuntimeWorktreeTerminalSleepState } from '../records/runtime-terminal-state-records'
 
