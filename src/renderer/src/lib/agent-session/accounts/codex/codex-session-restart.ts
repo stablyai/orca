@@ -1,4 +1,5 @@
 import { getManagedAccountInlineLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import {
@@ -207,7 +208,7 @@ export function resolveCodexRestartPromptAccountLabel(
   accountId: string | null | undefined
 ): string {
   if (accountId == null) {
-    return translate('auto.lib.codex.session.restart.4bd4a3a9c7', 'System default')
+    return cliLoginLabel('codex', translate)
   }
   const account = accounts.find((entry) => entry.id === accountId)
   if (!account) {

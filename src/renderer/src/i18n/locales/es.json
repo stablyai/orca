@@ -751,8 +751,8 @@
     "followSymlinkedDirectories": "Seguir enlaces simbólicos a directorios",
     "followSymlinkedDirectoriesDescription": "Incluye carpetas enlazadas en Apertura rápida y expande enlaces locales en el Explorador de archivos.",
     "accounts": {
-      "codexRemoveHome": "Orca elimina la carpeta de Codex de esta cuenta en {{host}}, incluidos su inicio de sesión y los inicios de sesión de MCP. Esta acción no se puede deshacer. Si está seleccionada, el próximo Codex que inicies usará el valor predeterminado del sistema.",
-      "claudeRemoveProfile": "Orca elimina la carpeta de Claude propia de esta cuenta y el inicio de sesión guardado en ella en {{host}}. Tu inicio de sesión predeterminado del sistema y el historial de chat compartido con él se conservan. Si está seleccionada, el próximo Claude que inicies usará el valor predeterminado del sistema.",
+      "codexRemoveHome": "Orca elimina la carpeta de Codex de esta cuenta en {{host}}, incluidos su inicio de sesión y los inicios de sesión de MCP. Esta acción no se puede deshacer. Si está seleccionada, el próximo Codex que inicies usará el inicio de sesión de Codex CLI.",
+      "claudeRemoveProfile": "Orca elimina la carpeta de Claude propia de esta cuenta y el inicio de sesión guardado en ella en {{host}}. Tu inicio de sesión de Claude CLI y el historial de chat compartido con él se conservan. Si está seleccionada, el próximo Claude que inicies usará el inicio de sesión de Claude CLI.",
       "search": {
         "region": "región",
         "group": "grupo"
@@ -3387,7 +3387,6 @@
       "codex": {
         "session": {
           "restart": {
-            "4bd4a3a9c7": "Predeterminado del sistema",
             "9f0b1c2d3e": "Cuenta de Codex"
           }
         }
@@ -9757,12 +9756,11 @@
           "0c64dc2a64": "Gemini CLI (heredado)",
           "3d245ef7d9": "Codex informó que este inicio de sesión no está actualizado",
           "589eba1eee": "Necesita volver a autenticarse",
-          "b4c9450319": "{{value0}} usa su inicio de sesión predeterminado de Codex hasta que añadas una cuenta aquí.",
+          "b4c9450319": "{{value0}} usa el inicio de sesión de Codex CLI hasta que añadas una cuenta aquí.",
           "93c47b333a": "Necesita iniciar sesión",
-          "f2a265f8c7": "Predeterminado del sistema",
           "94d351af4a": "Cuentas de IA",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} usa su inicio de sesión predeterminado de Claude hasta que añadas una cuenta aquí.",
+          "3fe7862418": "{{value0}} usa el inicio de sesión de Claude CLI hasta que añadas una cuenta aquí.",
           "fcc4093fc1": "Usar el inicio de sesión de Codex en {{value0}}.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Error al actualizar la cuenta de Claude.",
@@ -9814,8 +9812,8 @@
           "remoteServerFallback": "el servidor remoto",
           "loadAccountsFailed": "No se pudieron cargar las cuentas de proveedor.",
           "accountScopeRemoteServerUnnamed": "Servidor remoto",
-          "remoteEmptyClaudeAccounts": "{{value0}} usa su inicio de sesión predeterminado de Claude. Añade cuentas en ese servidor.",
-          "remoteEmptyCodexAccounts": "{{value0}} usa su inicio de sesión predeterminado de Codex. Añade cuentas en ese servidor.",
+          "remoteEmptyClaudeAccounts": "{{value0}} usa el inicio de sesión de Claude CLI. Añade cuentas en ese servidor.",
+          "remoteEmptyCodexAccounts": "{{value0}} usa el inicio de sesión de Codex CLI. Añade cuentas en ese servidor.",
           "codexSystemDefaultCustomProvider": "Proveedor personalizado — no se registra el uso.",
           "codexSystemDefaultNeedsSignIn": "No se encontró ningún inicio de sesión de Codex para {{value0}}.",
           "codexConfigSyncMissingSource": "Codex todavía usa la configuración que sincronizó por última vez porque falta {{value0}}. Restaura ese archivo para reanudar la sincronización.",
@@ -18651,7 +18649,6 @@
               "usage": {
                 "tracking": {
                   "b94ec70eda": "Seguimiento no configurado",
-                  "cc39a87288": "Conectado · Predeterminado del sistema",
                   "00087eecb2": "Conectado · {{value0}}"
                 }
               },
@@ -21743,7 +21740,7 @@
           },
           "accounts": {
             "signInHostOnly": "Agregar una cuenta o volver a iniciar sesión en ella solo está disponible en la app de escritorio del equipo que ejecuta Orca.",
-            "claudeWslDefaultUnavailable": "Volver a cambiar una cuenta WSL al predeterminado del sistema solo está disponible en la app de escritorio."
+            "claudeWslDefaultUnavailable": "Volver a cambiar una cuenta WSL al inicio de sesión de Claude CLI solo está disponible en la app de escritorio."
           },
           "copilotAccounts": {
             "hostOnly": "Los detalles de inicio de sesión de Copilot CLI solo se pueden leer en el equipo que ejecuta Orca."
@@ -22490,7 +22487,7 @@
         "modelNotSelected": "{{agent}} no tiene ningún modelo seleccionado. Comprueba la selección del modelo y el inicio de sesión de {{agent}}, y vuelve a enviar.",
         "claudeBackgroundSessionOwned": "Claude ya está ejecutando esta conversación en una sesión en segundo plano; para continuar aquí, búscala con `claude agents` y detenla, lo que interrumpirá su trabajo.",
         "mcpServerFailed": "El servidor MCP {{server}} no pudo conectarse. Vuelve a conectarlo o quítalo.",
-        "codexSystemHomeMissing": "Faltaba la carpeta predeterminada del sistema de Codex cuando este chat intentó iniciarse. En el equipo donde se ejecuta este chat, usa una terminal con el mismo HOME que este chat y ejecuta `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` con la misma instalación compatible de Codex. Cuando Codex haya creado ~/.codex, detén ese comando y reintenta el chat.",
+        "codexSystemHomeMissing": "Faltaba la carpeta del inicio de sesión de Codex CLI cuando este chat intentó iniciarse. En el equipo donde se ejecuta este chat, usa una terminal con el mismo HOME que este chat y ejecuta `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` con la misma instalación compatible de Codex. Cuando Codex haya creado ~/.codex, detén ese comando y reintenta el chat.",
         "autoPermissionUnavailable": "{{agent}} no ofrece Aprobar por mí en este equipo o con esta cuenta. Elige otro permiso y vuelve a enviar tu mensaje.",
         "conversationOpenElsewhere": "Otra ventana, terminal o chat de Codex tiene abierta esta conversación. Ciérrala allí e inténtalo de nuevo.",
         "conversationHeldByOrcaServer": "El servidor de Codex propio de Orca aún tiene abierta esta conversación. Cierra tus otros chats de Codex, espera unos dos minutos e inténtalo de nuevo.",
@@ -27984,13 +27981,11 @@
     "claude": {
       "added": "Cuenta agregada. Selecciónala para usarla en el próximo Claude que inicies.",
       "nextLaunch": "{{value0}} → {{value1}}. El próximo terminal de Claude que inicies usará esta cuenta. Los terminales de Claude en ejecución conservan su cuenta.",
-      "systemDefault": "Predeterminado del sistema",
       "unnamedAccount": "Cuenta de Claude",
-      "systemDefaultNamed": "Predeterminado del sistema: {{value0}}",
       "systemDefaultMissingSignIn": "No se encontró ningún inicio de sesión de Claude para {{value0}}.",
       "systemDefaultExpiredSignIn": "En {{value0}}, vuelve a iniciar sesión en Claude.",
       "systemDefaultSignInHelp": "Abre una nueva terminal en {{value0}}, ejecuta claude auth login y luego actualiza el uso.",
-      "systemDefaultIsSaved": "Predeterminado del sistema ha iniciado sesión como {{value0}}, que también es una cuenta guardada. Puede que una versión anterior de Orca haya copiado ese inicio de sesión allí. Si no es tu propio inicio de sesión, selecciona Predeterminado del sistema y ejecuta claude /login.",
+      "systemDefaultIsSaved": "El inicio de sesión de Claude CLI corresponde a {{value0}}, que también es una cuenta guardada. Puede que una versión anterior de Orca haya copiado ese inicio de sesión allí. Si no es tu propio inicio de sesión, selecciona «Inicio de sesión de Claude CLI» y ejecuta claude /login.",
       "systemDefaultIsSavedDismiss": "Descartar",
       "signInRequired": "Inicia sesión de nuevo para usar esta cuenta",
       "signInAgain": "Iniciar sesión de nuevo",
@@ -28102,7 +28097,7 @@
     },
     "remoteCodexAddFailed": "No se pudo añadir una cuenta de Codex en {{value0}}.",
     "selection": {
-      "claudeRemoteWslDefaultUnavailable": "Todavía no se puede volver desde aquí a la cuenta predeterminada del sistema en el WSL de este host.",
+      "claudeRemoteWslDefaultUnavailable": "Todavía no se puede volver desde aquí al inicio de sesión de Claude CLI en el WSL de este host.",
       "claudeSwitchesHostOnly": "Solo cambia el host. WSL mantiene su cuenta de Claude actual.",
       "claudeWslLanesNotReset": "Las cuentas de Claude en WSL aún no se pueden restablecer desde aquí.",
       "codexSystemDefaultIncludingWsl": "Usar el inicio de sesión de Codex en {{value0}}, incluido WSL.",
@@ -28128,8 +28123,7 @@
       "saveFailed": "No se pudo guardar el orden de las cuentas"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} alcanzó su límite de uso. Solo tienes una cuenta de {{agent}} guardada, así que no hay otra a la que cambiar.",
-      "noOtherCodexAccount": "{{agent}} alcanzó su límite de uso y no hay otra cuenta de {{agent}} guardada a la que cambiar. El cambio automático solo pasa a cuentas guardadas en Orca, no a «Predeterminado del sistema».",
+      "noOtherAccount": "{{agent}} alcanzó su límite de uso. Orca no encontró otra cuenta de {{agent}} guardada a la que cambiar.",
       "allCoolingDown": "Todas las cuentas guardadas de {{agent}} alcanzaron su límite de uso. Este chat continuará cuando se reinicie el límite de una de ellas.",
       "allCoolingDownModel": "Todas las cuentas guardadas de {{agent}} alcanzaron su límite de uso de {{model}}. Este chat continuará cuando se reinicie el límite de una de ellas.",
       "allCoolingDownUnnamedModel": "Todas las cuentas guardadas de {{agent}} alcanzaron su límite de uso de este modelo. Este chat continuará cuando se reinicie el límite de una de ellas.",
@@ -28143,8 +28137,7 @@
     },
     "automaticSwitch": {
       "saveFailed": "No se pudo guardar el cambio automático de cuentas",
-      "title": "Cambiar de cuenta automáticamente",
-      "codexSystemDefaultNote": "El cambio automático solo pasa a cuentas guardadas en Orca."
+      "title": "Cambiar de cuenta automáticamente"
     },
     "pause": {
       "pause": "Pausar cuenta del cambio automático",
@@ -28225,6 +28218,10 @@
     },
     "switchSessions": {
       "notChecked": "No se pudo comprobar si hay sesiones de {{agent}} en ejecución. Las que sigan ejecutándose permanecerán en la cuenta anterior hasta que las reinicies."
+    },
+    "cliLogin": {
+      "name": "Inicio de sesión de {{agent}} CLI",
+      "description": "La cuenta de {{agent}} CLI encontrada en tu sistema. El cambio automático no la usa."
     }
   },
   "osDocumentOpen": {
@@ -28841,10 +28838,10 @@
       "dismiss": "Descartar"
     },
     "claudeOldTerminalBanner": {
-      "title": "Esta terminal se abrió antes de la actualización de cuentas de Claude de Orca, así que claude usa aquí la cuenta «Predeterminado del sistema».",
+      "title": "Esta terminal se abrió antes de la actualización de cuentas de Claude de Orca, así que claude usa aquí el inicio de sesión de Claude CLI.",
       "dialogTitle": "Por qué claude aquí no usa la cuenta seleccionada",
       "dialogDescription": "Ahora Orca guarda cada cuenta de Claude en su propia carpeta, y claude en una terminal nueva sigue la cuenta que selecciones.",
-      "dialogCause": "Las terminales abiertas antes de esta actualización no lo hacen, así que claude usa aquí la cuenta «Predeterminado del sistema». Abre una terminal nueva para usar la cuenta seleccionada."
+      "dialogCause": "Las terminales abiertas antes de esta actualización no lo hacen, así que claude usa aquí el inicio de sesión de Claude CLI. Abre una terminal nueva para usar la cuenta seleccionada."
     },
     "fileDrop": {
       "copyUploadedPaths": "Copiar rutas",

@@ -743,8 +743,8 @@
     "followSymlinkedDirectories": "シンボリックリンクされたディレクトリをたどる",
     "followSymlinkedDirectoriesDescription": "クイックオープンにリンク先フォルダーを含め、ファイルエクスプローラーでローカルリンクを展開します。",
     "accounts": {
-      "codexRemoveHome": "Orca は {{host}} 上にあるこのアカウントの Codex フォルダーを、サインイン情報と MCP のログインも含めて削除します。この操作は元に戻せません。このアカウントが選択されている場合、次に起動する Codex はシステムデフォルトを使用します。",
-      "claudeRemoveProfile": "Orca は {{host}} 上にあるこのアカウント専用の Claude フォルダーと、そこに保存されたサインイン情報を削除します。システムデフォルトのログインと、それと共有しているチャット履歴は残ります。このアカウントが選択されている場合、次に起動する Claude はシステムデフォルトを使用します。",
+      "codexRemoveHome": "Orca は {{host}} 上にあるこのアカウントの Codex フォルダーを、サインイン情報と MCP のログインも含めて削除します。この操作は元に戻せません。このアカウントが選択されている場合、次に起動する Codex は Codex CLI ログインを使用します。",
+      "claudeRemoveProfile": "Orca は {{host}} 上にあるこのアカウント専用の Claude フォルダーと、そこに保存されたサインイン情報を削除します。Claude CLI ログインと、それと共有しているチャット履歴は残ります。このアカウントが選択されている場合、次に起動する Claude は Claude CLI ログインを使用します。",
       "search": {
         "region": "リージョン",
         "group": "グループ"
@@ -3330,7 +3330,6 @@
       "codex": {
         "session": {
           "restart": {
-            "4bd4a3a9c7": "システムのデフォルト",
             "9f0b1c2d3e": "Codex アカウント"
           }
         }
@@ -9527,12 +9526,11 @@
           "0c64dc2a64": "Gemini CLI (レガシー)",
           "3d245ef7d9": "Codex はこのサインインが古いと報告しました",
           "589eba1eee": "再認証が必要です",
-          "b4c9450319": "ここでアカウントを追加するまで、{{value0}} はデフォルトの Codex ログインを使います。",
+          "b4c9450319": "ここでアカウントを追加するまで、{{value0}} は Codex CLI ログインを使います。",
           "93c47b333a": "サインインが必要です",
-          "f2a265f8c7": "システムのデフォルト",
           "94d351af4a": "AI アカウント",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "ここでアカウントを追加するまで、{{value0}} はデフォルトの Claude ログインを使います。",
+          "3fe7862418": "ここでアカウントを追加するまで、{{value0}} は Claude CLI ログインを使います。",
           "fcc4093fc1": "{{value0}} の Codex ログインを使用します。",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude アカウントの更新に失敗しました。",
@@ -9584,8 +9582,8 @@
           "remoteServerFallback": "リモートサーバー",
           "loadAccountsFailed": "プロバイダーアカウントを読み込めませんでした。",
           "accountScopeRemoteServerUnnamed": "リモートサーバー",
-          "remoteEmptyClaudeAccounts": "{{value0}} はデフォルトの Claude ログインを使います。アカウントはそのサーバー上で追加してください。",
-          "remoteEmptyCodexAccounts": "{{value0}} はデフォルトの Codex ログインを使います。アカウントはそのサーバー上で追加してください。",
+          "remoteEmptyClaudeAccounts": "{{value0}} は Claude CLI ログインを使います。アカウントはそのサーバー上で追加してください。",
+          "remoteEmptyCodexAccounts": "{{value0}} は Codex CLI ログインを使います。アカウントはそのサーバー上で追加してください。",
           "codexSystemDefaultCustomProvider": "カスタムプロバイダー — 使用量は追跡されません。",
           "codexSystemDefaultNeedsSignIn": "{{value0}} の Codex サインインが見つかりません。",
           "codexConfigSyncMissingSource": "{{value0}} が見つからないため、Codex は最後に同期した設定を使い続けています。同期を再開するには、そのファイルを復元してください。",
@@ -18364,7 +18362,6 @@
               "usage": {
                 "tracking": {
                   "b94ec70eda": "追跡が設定されていません",
-                  "cc39a87288": "接続済み · システムのデフォルト",
                   "00087eecb2": "接続されました · {{value0}}"
                 }
               },
@@ -21524,7 +21521,7 @@
           },
           "accounts": {
             "signInHostOnly": "アカウントの追加や再サインインは、Orca を実行しているコンピュータのデスクトップアプリでのみ利用できます。",
-            "claudeWslDefaultUnavailable": "WSL のアカウントをシステムのデフォルトに戻す操作は、デスクトップアプリでのみ利用できます。"
+            "claudeWslDefaultUnavailable": "WSL のアカウントを Claude CLI ログインに戻す操作は、デスクトップアプリでのみ利用できます。"
           },
           "copilotAccounts": {
             "hostOnly": "Copilot CLI のサインイン詳細は、Orca を実行しているコンピューターでのみ読み取れます。"
@@ -22253,7 +22250,7 @@
         "pluginInputRequired": "{{agent}} は「{{plugin}}」プラグインがターミナルペインで入力を待っているため停止しました。チャットセッションでプラグインを無効にするか、{{agent}} のターミナルでタスクを実行してください。",
         "claudeBackgroundSessionOwned": "この会話はすでに Claude のバックグラウンドセッションで実行中です。ここで続けるには、`claude agents` でそのセッションを見つけて停止してください。停止すると作業は中断されます。",
         "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
-        "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex の「システムのデフォルト」フォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
+        "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex CLI ログインのフォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
         "autoPermissionUnavailable": "このコンピュータまたはアカウントでは、{{agent}} は「代わりに承認」を提供していません。別の権限を選択してから、メッセージをもう一度送信してください。",
         "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
         "conversationHeldByOrcaServer": "Orca 自身の Codex サーバーでこの会話がまだ開かれています。他の Codex チャットを閉じて 2 分ほど待ってから、もう一度お試しください。",
@@ -28408,13 +28405,11 @@
     "claude": {
       "added": "アカウントを追加しました。次に起動する Claude で使用するには、これを選択してください。",
       "nextLaunch": "{{value0}} → {{value1}}。次に起動する Claude ターミナルはこのアカウントを使用します。実行中の Claude ターミナルはそれぞれのアカウントを維持します。",
-      "systemDefault": "システムのデフォルト",
       "unnamedAccount": "Claude アカウント",
-      "systemDefaultNamed": "システムのデフォルト: {{value0}}",
       "systemDefaultMissingSignIn": "{{value0}} の Claude サインインが見つかりません。",
       "systemDefaultExpiredSignIn": "{{value0}} の Claude ログインは再サインインが必要です。",
       "systemDefaultSignInHelp": "{{value0}} の新規ターミナルで claude auth login を実行してから、使用状況を更新してください。",
-      "systemDefaultIsSaved": "システムのデフォルトは {{value0}} としてサインインしており、これは保存済みのアカウントでもあります。以前のバージョンの Orca が、そのログイン情報をシステムのデフォルトにコピーした可能性があります。自分のログインでない場合は、システムのデフォルトを選択して claude /login を実行してください。",
+      "systemDefaultIsSaved": "Claude CLI ログインは {{value0}} としてサインインしており、これは保存済みのアカウントでもあります。以前のバージョンの Orca が、そのログイン情報をコピーした可能性があります。自分のログインでない場合は、「Claude CLI ログイン」を選択して claude /login を実行してください。",
       "systemDefaultIsSavedDismiss": "閉じる",
       "signInRequired": "このアカウントを使用するにはもう一度サインインしてください",
       "signInAgain": "もう一度サインイン",
@@ -28523,7 +28518,7 @@
     },
     "remoteCodexAddFailed": "{{value0}} に Codex アカウントを追加できませんでした。",
     "selection": {
-      "claudeRemoteWslDefaultUnavailable": "このホストの WSL レーンをシステムのデフォルトに戻す操作は、まだここからは行えません。",
+      "claudeRemoteWslDefaultUnavailable": "このホストの WSL レーンを Claude CLI ログインに戻す操作は、まだここからは行えません。",
       "claudeSwitchesHostOnly": "ホストのみ切り替えます。WSL は現在の Claude アカウントを維持します。",
       "claudeWslLanesNotReset": "WSL の Claude アカウントは、まだここからリセットできません。",
       "codexSystemDefaultIncludingWsl": "{{value0}} の Codex ログインを使用します（WSL を含む）。",
@@ -28549,8 +28544,7 @@
       "saveFailed": "アカウントの順序を保存できませんでした"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} の使用量が上限に達しました。保存されている {{agent}} アカウントは 1 つだけのため、切り替え先がありません。",
-      "noOtherCodexAccount": "{{agent}} の使用量が上限に達しましたが、切り替え先となる保存済みの {{agent}} アカウントが他にありません。自動切り替えの対象は Orca に保存されたアカウントのみで、「システムのデフォルト」には切り替わりません。",
+      "noOtherAccount": "{{agent}} の使用量が上限に達しました。切り替え先となる保存済みの {{agent}} アカウントは他に見つかりませんでした。",
       "allCoolingDown": "保存されているすべての {{agent}} アカウントが使用量の上限に達しています。いずれかがリセットされると、このチャットは自動的に続行します。",
       "allCoolingDownModel": "保存されているすべての {{agent}} アカウントが {{model}} の使用量の上限に達しています。いずれかがリセットされると、このチャットは自動的に続行します。",
       "allCoolingDownUnnamedModel": "保存されているすべての {{agent}} アカウントがこのモデルの使用量の上限に達しています。いずれかがリセットされると、このチャットは自動的に続行します。",
@@ -28564,8 +28558,7 @@
     },
     "automaticSwitch": {
       "saveFailed": "アカウントの自動切り替え設定を保存できませんでした",
-      "title": "アカウントを自動で切り替え",
-      "codexSystemDefaultNote": "自動切り替えの対象は Orca に保存されたアカウントのみです。"
+      "title": "アカウントを自動で切り替え"
     },
     "pause": {
       "pause": "このアカウントを自動切り替えの対象から一時的に除外",
@@ -28646,6 +28639,10 @@
     },
     "switchSessions": {
       "notChecked": "実行中の {{agent}} セッションを確認できませんでした。まだ実行中のセッションは、再起動するまで以前のアカウントのままになります。"
+    },
+    "cliLogin": {
+      "name": "{{agent}} CLI ログイン",
+      "description": "お使いのシステムで見つかった {{agent}} CLI のアカウントです。自動切り替えでは使用されません。"
     }
   },
   "osDocumentOpen": {
@@ -28729,10 +28726,10 @@
       "dismiss": "閉じる"
     },
     "claudeOldTerminalBanner": {
-      "title": "このターミナルは Orca の Claude アカウント更新より前に開かれたため、ここでの claude はシステムのデフォルトのログインを使用します。",
+      "title": "このターミナルは Orca の Claude アカウント更新より前に開かれたため、ここでの claude は Claude CLI ログインを使用します。",
       "dialogTitle": "ここでの claude が選択したアカウントを使用しない理由",
       "dialogDescription": "Orca は現在、各 Claude アカウントをそれぞれのフォルダーに保持しており、新規ターミナルの claude は選択したアカウントに従います。",
-      "dialogCause": "この更新より前に開かれたターミナルは従わないため、ここでの claude はシステムのデフォルトのログインでサインインします。選択したアカウントを使用するには、新規ターミナルを開いてください。"
+      "dialogCause": "この更新より前に開かれたターミナルは従わないため、ここでの claude は Claude CLI ログインを使用します。選択したアカウントを使用するには、新規ターミナルを開いてください。"
     },
     "fileDrop": {
       "copyUploadedPaths": "パスをコピー",

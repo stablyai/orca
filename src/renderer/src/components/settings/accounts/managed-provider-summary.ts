@@ -1,4 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { getManagedAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { getObservedAccountUsage } from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import {
@@ -44,7 +45,7 @@ export function managedProviderSummary(
         : current
           ? getManagedAccountPrimaryLabel(current)
           : systemActive
-            ? t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
+            ? cliLoginLabel(provider, t)
             : undefined,
     limits:
       selected.length > 1 || warning

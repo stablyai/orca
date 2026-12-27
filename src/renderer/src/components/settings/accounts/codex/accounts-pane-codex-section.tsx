@@ -14,6 +14,7 @@ import { getCodexAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
 import { getObservedCodexAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 import { SavedAccountList } from '../provider-account-list'
 import { orderedAccountList } from '../accounts-pane-order'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 
 export function renderCodexAccountsSection(
   model: AccountsPaneSectionModel,
@@ -67,7 +68,7 @@ function CodexAccounts({
     visibleCodexAccounts,
     wslCapabilitiesLoading
   } = model
-  const systemLabel = t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
+  const systemLabel = cliLoginLabel('codex', t)
   const showSystem = match(
     systemLabel,
     model.systemCodexIdentity?.email,
@@ -172,12 +173,12 @@ function CodexAccounts({
                   {isRemoteAccountScope
                     ? t(
                         'auto.components.settings.AccountsPane.remoteEmptyCodexAccounts',
-                        '{{value0}} uses its default Codex login. Add accounts on that server.',
+                        '{{value0}} uses the Codex CLI login. Add accounts on that server.',
                         { value0: accountRuntimeSentenceLabel }
                       )
                     : t(
                         'auto.components.settings.AccountsPane.b4c9450319',
-                        '{{value0}} uses its default Codex login until you add an account here.',
+                        '{{value0}} uses the Codex CLI login until you add an account here.',
                         { value0: accountRuntimeSentenceLabel }
                       )}
                 </AccountCardPlaceholder>

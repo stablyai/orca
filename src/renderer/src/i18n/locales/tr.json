@@ -2786,8 +2786,8 @@
       "teamRequired": "Ekibiniz tarafından zorunlu tutuluyor"
     },
     "accounts": {
-      "codexRemoveHome": "Orca, bu hesaba ait Codex klasörünü {{host}} üzerinden siler. Kayıtlı oturum açma bilgileri ve MCP oturumları da silinir. Bu işlem geri alınamaz. Bu hesap seçiliyse bir sonraki Codex oturumu sistem varsayılanıyla açılır.",
-      "claudeRemoveProfile": "Orca, bu hesaba ait Claude klasörünü ve klasörde saklanan oturum açma bilgilerini {{host}} üzerinden siler. Sistem varsayılanı oturumu ve onunla paylaşılan sohbet geçmişi korunur. Bu hesap seçiliyse bir sonraki Claude oturumu sistem varsayılanıyla açılır.",
+      "codexRemoveHome": "Orca, bu hesaba ait Codex klasörünü {{host}} üzerinden siler. Kayıtlı oturum açma bilgileri ve MCP oturumları da silinir. Bu işlem geri alınamaz. Bu hesap seçiliyse başlatacağınız bir sonraki Codex, Codex CLI oturumunu kullanır.",
+      "claudeRemoveProfile": "Orca, bu hesaba ait Claude klasörünü ve klasörde saklanan oturum açma bilgilerini {{host}} üzerinden siler. Claude CLI oturumunuz ve onunla paylaşılan sohbet geçmişi korunur. Bu hesap seçiliyse başlatacağınız bir sonraki Claude, Claude CLI oturumunu kullanır.",
       "search": {
         "region": "bölge",
         "group": "grup"
@@ -4473,7 +4473,6 @@
       "codex": {
         "session": {
           "restart": {
-            "4bd4a3a9c7": "Sistem varsayılanı",
             "9f0b1c2d3e": "Codex hesabı"
           }
         }
@@ -10706,12 +10705,11 @@
           "0c64dc2a64": "Gemini CLI (eski)",
           "3d245ef7d9": "Codex, bu girişin güncel olmadığını bildirdi",
           "589eba1eee": "Yeniden kimlik doğrulama gerekli",
-          "b4c9450319": "Buraya bir hesap ekleyene kadar {{value0}}, varsayılan Codex oturumunu kullanır.",
+          "b4c9450319": "Buraya bir hesap ekleyene kadar {{value0}}, Codex CLI oturumunu kullanır.",
           "93c47b333a": "Giriş gerekli",
-          "f2a265f8c7": "Sistem varsayılanı",
           "94d351af4a": "Yapay zekâ hesapları",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "Buraya bir hesap ekleyene kadar {{value0}}, varsayılan Claude oturumunu kullanır.",
+          "3fe7862418": "Buraya bir hesap ekleyene kadar {{value0}}, Claude CLI oturumunu kullanır.",
           "fcc4093fc1": "{{value0}} üzerindeki Codex oturumunu kullanın.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude hesabı güncellemesi başarısız oldu.",
@@ -10763,8 +10761,8 @@
           "remoteServerFallback": "uzak sunucu",
           "loadAccountsFailed": "Sağlayıcı hesapları yüklenemedi.",
           "accountScopeRemoteServerUnnamed": "Uzak sunucu",
-          "remoteEmptyClaudeAccounts": "{{value0}}, varsayılan Claude oturumunu kullanır. Hesapları o sunucuda ekleyin.",
-          "remoteEmptyCodexAccounts": "{{value0}}, varsayılan Codex oturumunu kullanır. Hesapları o sunucuda ekleyin.",
+          "remoteEmptyClaudeAccounts": "{{value0}}, Claude CLI oturumunu kullanır. Hesapları o sunucuda ekleyin.",
+          "remoteEmptyCodexAccounts": "{{value0}}, Codex CLI oturumunu kullanır. Hesapları o sunucuda ekleyin.",
           "codexSystemDefaultCustomProvider": "Özel sağlayıcı, kullanım izlenmiyor.",
           "codexSystemDefaultNeedsSignIn": "{{value0}} için Codex girişi bulunamadı.",
           "codexConfigSyncMissingSource": "{{value0}} eksik olduğu için Codex hâlâ son senkronize ettiği ayarları kullanıyor. Senkronizasyonu sürdürmek için o dosyayı geri yükleyin.",
@@ -19547,7 +19545,6 @@
               "usage": {
                 "tracking": {
                   "b94ec70eda": "İzleme kurulmadı",
-                  "cc39a87288": "Bağlandı · Sistem varsayılanı",
                   "00087eecb2": "Bağlandı · {{value0}}"
                 }
               }
@@ -22672,7 +22669,7 @@
           },
           "accounts": {
             "signInHostOnly": "Hesap ekleme veya bir hesapta yeniden oturum açma yalnızca Orca'nın çalıştığı bilgisayardaki masaüstü uygulamasında kullanılabilir.",
-            "claudeWslDefaultUnavailable": "Bir WSL kanalını yeniden sistem varsayılanına geçirmek yalnızca masaüstü uygulamasında kullanılabilir."
+            "claudeWslDefaultUnavailable": "Bir WSL kanalını yeniden Claude CLI oturumuna geçirmek yalnızca masaüstü uygulamasında kullanılabilir."
           },
           "copilotAccounts": {
             "hostOnly": "Copilot CLI oturum açma bilgileri yalnızca Orca'nın çalıştığı bilgisayarda okunabilir."
@@ -23405,7 +23402,7 @@
         "claudeEffortInvalid": "Claude'un çaba düzeyi geçersiz; low, medium, high, xhigh veya max seçip yeniden gönderin.",
         "unconfirmed": "Gönderilip gönderilmediği doğrulanamadı. Yeniden gönderilmedi.",
         "mcpServerFailed": "{{server}} MCP sunucusuna bağlanılamadı. Yeniden bağlayın veya kaldırın.",
-        "codexSystemHomeMissing": "Bu sohbet başlatılmaya çalışıldığında Codex'in System Default klasörü yoktu. Bu sohbeti çalıştıran bilgisayarda aynı HOME değerine sahip bir terminal açıp aynı desteklenen Codex kurulumuyla `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` komutunu çalıştırın. Codex ~/.codex klasörünü oluşturduktan sonra bu komutu durdurup sohbeti yeniden deneyin.",
+        "codexSystemHomeMissing": "Bu sohbet başlatılmaya çalışıldığında Codex CLI oturumunun klasörü yoktu. Bu sohbeti çalıştıran bilgisayarda aynı HOME değerine sahip bir terminal açıp aynı desteklenen Codex kurulumuyla `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` komutunu çalıştırın. Codex ~/.codex klasörünü oluşturduktan sonra bu komutu durdurup sohbeti yeniden deneyin.",
         "autoPermissionUnavailable": "{{agent}}, bu bilgisayarda veya hesapta Benim yerime onayla seçeneğini sunmuyor. Başka bir izin seçin, ardından mesajınızı yeniden deneyin.",
         "conversationOpenElsewhere": "Bu konuşma başka bir Codex penceresinde, terminalde veya sohbette açık. Orada kapatıp yeniden deneyin.",
         "conversationHeldByOrcaServer": "Orca'nın kendi Codex sunucusu bu konuşmayı hâlâ tutuyor. Diğer Codex sohbetlerinizi kapatın, yaklaşık iki dakika bekleyip yeniden deneyin.",
@@ -28297,10 +28294,10 @@
       "draftsUnavailable": "Bu bölme, yalnızca Orca kaydedilmiş sohbet taslaklarını yükledikten sonra taşınabilir."
     },
     "claudeOldTerminalBanner": {
-      "title": "Bu terminal Orca'nın Claude hesap güncellemesinden önce açıldı, bu nedenle buradaki claude, Sistem varsayılanı hesabının oturumunu kullanır.",
+      "title": "Bu terminal Orca'nın Claude hesap güncellemesinden önce açıldı, bu nedenle buradaki claude, Claude CLI oturumunu kullanır.",
       "dialogTitle": "Buradaki claude neden seçili hesabı kullanmıyor?",
       "dialogDescription": "Orca artık her Claude hesabını ayrı bir klasörde tutuyor ve yeni bir terminaldeki claude, seçtiğiniz hesabı kullanıyor.",
-      "dialogCause": "Bu güncellemeden önce açılan terminaller seçili hesabı kullanmaz; buradaki claude, Sistem varsayılanı hesabıyla oturum açar. Seçili hesabı kullanmak için yeni bir terminal açın."
+      "dialogCause": "Bu güncellemeden önce açılan terminaller seçili hesabı kullanmaz; buradaki claude, Claude CLI oturumunu kullanır. Seçili hesabı kullanmak için yeni bir terminal açın."
     },
     "claudeDiffPanelNotice": {
       "title": "Claude Code, geniş terminallerde sohbetin yanında kendi diff panelini açabilir. Bu panel Orca'ya değil, Claude'a aittir.",
@@ -28670,13 +28667,11 @@
     "claude": {
       "added": "Hesap eklendi. Başlatacağınız bir sonraki Claude'da kullanmak için bu hesabı seçin.",
       "nextLaunch": "{{value0}} → {{value1}}. Başlatacağınız bir sonraki Claude terminali bu hesabı kullanır. Çalışan Claude terminalleri mevcut hesaplarını korur.",
-      "systemDefault": "Sistem varsayılanı",
       "unnamedAccount": "Claude hesabı",
-      "systemDefaultNamed": "Sistem varsayılanı: {{value0}}",
       "systemDefaultMissingSignIn": "{{value0}} için Claude girişi bulunamadı.",
       "systemDefaultExpiredSignIn": "{{value0}} için Claude girişinin yenilenmesi gerekiyor.",
       "systemDefaultSignInHelp": "{{value0}} üzerinde yeni bir terminalde claude auth login komutunu çalıştırın, ardından kullanımı yenileyin.",
-      "systemDefaultIsSaved": "Sistem varsayılanında, kayıtlı hesaplarınız arasında da bulunan {{value0}} ile oturum açılmış. Önceki bir Orca sürümü bu oturumu oraya kopyalamış olabilir. Bu sizin hesabınız değilse Sistem varsayılanı seçeneğini seçip claude /login komutunu çalıştırın.",
+      "systemDefaultIsSaved": "Claude CLI oturumu, kayıtlı hesaplarınız arasında da bulunan {{value0}} ile açılmış. Önceki bir Orca sürümü bu oturumu oraya kopyalamış olabilir. Bu sizin hesabınız değilse Claude CLI oturumu seçeneğini seçip claude /login komutunu çalıştırın.",
       "systemDefaultIsSavedDismiss": "Kapat",
       "signInRequired": "Bu hesabı kullanmak için yeniden oturum açın",
       "signInAgain": "Yeniden oturum aç",
@@ -28797,7 +28792,7 @@
     },
     "remoteCodexAddFailed": "{{value0}} üzerinde Codex hesabı eklenemedi.",
     "selection": {
-      "claudeRemoteWslDefaultUnavailable": "Bu ana makinenin WSL kanalını sistem varsayılanına geri döndürmek henüz buradan yapılamıyor.",
+      "claudeRemoteWslDefaultUnavailable": "Bu ana makinenin WSL kanalını Claude CLI oturumuna geri döndürmek henüz buradan yapılamıyor.",
       "claudeSwitchesHostOnly": "Yalnızca ana makineyi değiştirir. WSL mevcut Claude hesabını korur.",
       "claudeWslLanesNotReset": "WSL Claude hesapları henüz buradan sıfırlanamıyor.",
       "codexSystemDefaultIncludingWsl": "WSL dahil, {{value0}} üzerindeki Codex oturumunu kullanın.",
@@ -28823,8 +28818,7 @@
       "saveFailed": "Hesap sırası kaydedilemedi"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} kullanım hakkı doldu. Kayıtlı yalnızca bir {{agent}} hesabınız var, bu yüzden geçiş yapılacak başka hesap yok.",
-      "noOtherCodexAccount": "{{agent}} kullanım hakkı doldu ve geçiş yapılacak başka kayıtlı {{agent}} hesabı yok. Otomatik geçiş yalnızca Orca'da kayıtlı hesaplara yapılır, “Sistem varsayılanı” seçeneğine yapılmaz.",
+      "noOtherAccount": "{{agent}} kullanım hakkı doldu. Orca, geçiş yapılacak başka kayıtlı {{agent}} hesabı bulamadı.",
       "allCoolingDown": "Kayıtlı tüm {{agent}} hesaplarının kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek.",
       "allPaused": "{{agent}} kullanım hakkı doldu ve diğer hesaplarınız duraklatılmış. Geçiş yapmak için Ayarlar bölümünden birini sürdürün.",
       "notSignedIn": "{{agent}} kullanım hakkı doldu. Orca'nın geçiş yapabilmesi için diğer hesaplarınızda yeniden oturum açmanız gerekiyor.",
@@ -28838,8 +28832,7 @@
     },
     "automaticSwitch": {
       "saveFailed": "Otomatik hesap değiştirme kaydedilemedi",
-      "title": "Hesapları otomatik değiştir",
-      "codexSystemDefaultNote": "Otomatik geçiş yalnızca Orca'da kayıtlı hesaplara yapılır."
+      "title": "Hesapları otomatik değiştir"
     },
     "pause": {
       "pause": "Hesabı otomatik geçişten duraklat",
@@ -28924,6 +28917,10 @@
     },
     "switchSessions": {
       "notChecked": "Çalışan {{agent}} oturumları kontrol edilemedi. Hâlâ çalışanlar, yeniden başlatana kadar önceki hesapta kalır."
+    },
+    "cliLogin": {
+      "name": "{{agent}} CLI oturumu",
+      "description": "Sisteminizde bulunan {{agent}} CLI hesabı. Otomatik geçiş bu hesabı kullanmaz."
     }
   },
   "fileSearch": {

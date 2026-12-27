@@ -14,6 +14,7 @@ import { AccountRosterStatus } from '../account-roster-status'
 import { managedProviderSummary } from '../managed-provider-summary'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
 import { AccountCard, AccountCardPlaceholder } from '../account-card'
+import { CliLoginTitle } from '../cli-login-title'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
 import { getClaudeAccountRuntimeLabel, joinAccountDetails } from '../scope/accounts-pane-runtime'
@@ -21,6 +22,7 @@ import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
 import { SavedAccountList } from '../provider-account-list'
 import { orderedAccountList } from '../accounts-pane-order'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { getClaudeSystemDefaultAuthWarning } from '../../../../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
 
 export function renderClaudeAccountsSection(
@@ -106,7 +108,7 @@ function ClaudeAccounts({
     claudeAccounts.accounts.some(
       (account) => account.email.toLowerCase() === systemDefaultEmail.toLowerCase()
     )
-  const systemLabel = t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
+  const systemLabel = cliLoginLabel('claude', t)
   const showSystem = match(systemLabel, systemDefaultEmail)
   return (
     <AccountProvider
@@ -155,12 +157,12 @@ function ClaudeAccounts({
                   {isRemoteAccountScope
                     ? t(
                         'auto.components.settings.AccountsPane.remoteEmptyClaudeAccounts',
-                        '{{value0}} uses its default Claude login. Add accounts on that server.',
+                        '{{value0}} uses the Claude CLI login. Add accounts on that server.',
                         { value0: accountRuntimeSentenceLabel }
                       )
                     : t(
                         'auto.components.settings.AccountsPane.3fe7862418',
-                        '{{value0}} uses its default Claude login until you add an account here.',
+                        '{{value0}} uses the Claude CLI login until you add an account here.',
                         { value0: accountRuntimeSentenceLabel }
                       )}
                 </AccountCardPlaceholder>
@@ -187,13 +189,7 @@ function ClaudeAccounts({
                     <AccountUsageSummary limits={summary.systemUsage} />
                   ) : undefined
                 }
-                title={
-                  systemDefaultEmail
-                    ? t('accounts.claude.systemDefaultNamed', 'System default: {{value0}}', {
-                        value0: systemDefaultEmail
-                      })
-                    : t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
-                }
+                title={<CliLoginTitle provider="claude" />}
                 active={summary.systemActive}
                 attention={
                   systemClaudeNeedsSignIn &&
@@ -201,6 +197,9 @@ function ClaudeAccounts({
                 }
                 detail={
                   <>
+                    {systemDefaultEmail && (
+                      <div className="text-muted-foreground">{systemDefaultEmail}</div>
+                    )}
                     <span className="truncate">
                       {shownLaneBlocked
                         ? t(
@@ -224,7 +223,8 @@ function ClaudeAccounts({
                                   'The Claude login for {{value0}} needs a fresh sign-in.',
                                   { value0: accountRuntimeSentenceLabel }
                                 )
-                            : t(
+                            : !systemDefaultEmail &&
+                              t(
                                 'auto.components.settings.AccountsPane.e05d0ff737',
                                 'Use the Claude login on {{value0}}.',
                                 { value0: accountRuntimeSentenceLabel }
@@ -268,7 +268,7 @@ function ClaudeAccounts({
                 <p className="text-xs text-muted-foreground">
                   {t(
                     'accounts.claude.systemDefaultIsSaved',
-                    'System default is signed in as {{value0}}, which is also a saved account. An earlier Orca version may have copied that login there. If it is not your own login, select System default and run claude /login.',
+                    'The Claude CLI login is signed in as {{value0}}, which is also a saved account. An earlier Orca version may have copied that login there. If it is not your own login, select Claude CLI login and run claude /login.',
                     { value0: systemDefaultEmail }
                   )}
                 </p>

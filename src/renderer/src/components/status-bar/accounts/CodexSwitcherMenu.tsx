@@ -28,6 +28,7 @@ import { useCodexSwitcherController } from './use-codex-switcher-controller'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { hostSystemDefaultUsageId } from '../../../../../shared/agent-accounts/host-system-default-usage'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { getCodexStatusRuntimeKey } from './status-bar-runtime-targets'
 import { scopeCodexAuthFailure } from './status-bar-codex-accounts'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
@@ -255,12 +256,7 @@ function CodexSwitcherForOwner({
             : t('accounts.codex.usageSignInSettingsMessage', 'Open Settings → Accounts to sign in.')
           : undefined
       }
-      accountLabel={
-        rosterKnown
-          ? (activeTarget?.label ??
-            t('auto.components.status.bar.StatusBar.c676918adc', 'System default'))
-          : undefined
-      }
+      accountLabel={rosterKnown ? (activeTarget?.label ?? cliLoginLabel('codex', t)) : undefined}
       panelFooter={
         !signInRequired && resetCreditCount !== null && resetCreditCount > 0 ? (
           <CodexResetCredits
