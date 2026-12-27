@@ -21,7 +21,11 @@ import * as checkpoints from './claude-streamed-text-checkpoints'
 import { claudeFrameParentRef } from '../turns/claude-turn-opening'
 import { ClaudeUnansweredResults } from '../turns/claude-unanswered-results'
 import { ClaudeOpenTurn, withClaudePromptSuggestions } from '../turns/claude-open-turn'
-import * as commands from '../turns/claude-command-turn'
+import {
+  absorbClaudeCommandFrame,
+  claudeCommandCurrentTurn,
+  releaseClaudeCommandEvidence
+} from '../turns/claude-command-turn'
 import { ClaudeContextFacts } from '../../context-usage/claude-context-facts'
 import { ClaudePromptCacheClock } from '../../context-usage/claude-prompt-cache-clock'
 import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-over'
@@ -175,9 +179,7 @@ export function createClaudeJournalTranslator(
       observeClaudeRootCycleFrame(event, { context, turn, deps, turnScope })
       promptCache.observe(event)
       usageLimits.observe(event.message, at, turn.usageLimitAttempt, event.startedSend)
-      if (
-        commands.absorbClaudeCommandFrame(messageContext, event.message, at, event.answersSends)
-      ) {
+      if (absorbClaudeCommandFrame(messageContext, event.message, at)) {
         return
       }
       if (messages.journalClaudeStream(messageContext, event.message, at)) {
@@ -233,7 +235,7 @@ export function createClaudeJournalTranslator(
         corrections.abandon()
         turnActivity.reset()
         if (turn.command && event.answersSends === 'none') {
-          commands.releaseClaudeCommandEvidence(messageContext, turn.command, at)
+          releaseClaudeCommandEvidence(deps.sink, turn)
         } else {
           claudeResults.settleClaudeIdle(messageContext, at)
         }
@@ -254,7 +256,7 @@ export function createClaudeJournalTranslator(
     get commandTurnId() {
       return turn.command ? turn.id : null
     },
-    beginCommand: (start) => turn.beginCommand(commands.claudeCommandCurrentTurn(start)),
+    beginCommand: (start) => turn.beginCommand(claudeCommandCurrentTurn(start)),
     forgetCommand: (turnId) => turn.forgetCommand(turnId),
     commandInterruptRequested: (turnId) => turn.commandInterruptRequested(turnId),
     turnCycle: turn,

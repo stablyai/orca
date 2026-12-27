@@ -158,7 +158,7 @@ export function journalClaudeResult(
     ? claudeCommandEnd(command, message, observedAt, answersSends)
     : null
   if (command && !commandResult) {
-    releaseClaudeCommandEvidence(ctx, command, observedAt)
+    releaseClaudeCommandEvidence(sink, turn)
     return
   }
   const endsReply = settlesTurn && !command

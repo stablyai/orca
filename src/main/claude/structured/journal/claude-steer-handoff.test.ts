@@ -381,8 +381,8 @@ describe('Claude steer handoff when a steer aborts before assistant output', () 
 const idle = { type: 'system', subtype: 'session_state_changed', state: 'idle' }
 const result = { type: 'result', subtype: 'success', uuid: 'other' }
 
-/** A queued /compact that has already sat through another reply's result and idle. */
-async function openQueuedCompact(peerFrame?: Record<string, unknown>) {
+/** A /compact Claude has not reported yet, after another reply's result and idle. */
+async function openUnreportedCompact() {
   const h = openHarness()
   await h.startSession()
   h.emit(1, { type: 'command_lifecycle', command_uuid: 'prior', state: 'completed' })
@@ -396,13 +396,18 @@ async function openQueuedCompact(peerFrame?: Record<string, unknown>) {
       running: { kind: 'turn', turnId: turn.turnId, state: 'running', startedAt: 2 }
     }
   })
-  const uuid = sentUuid(h.sent[0])
-  const lifecycle = (state: string) =>
-    h.emit(state === 'queued' ? 5 : 8, { type: 'command_lifecycle', command_uuid: uuid, state })
   h.emit(3, result)
   h.emit(4, idle)
   expect(h.turnWrites()).toEqual([])
   expect(h.lateSettlements).toEqual([])
+  return { h, uuid: sentUuid(h.sent[0]) }
+}
+
+/** A queued /compact that has also sat through a peer's reply. */
+async function openQueuedCompact(peerFrame?: Record<string, unknown>) {
+  const { h, uuid } = await openUnreportedCompact()
+  const lifecycle = (state: string) =>
+    h.emit(state === 'queued' ? 5 : 8, { type: 'command_lifecycle', command_uuid: uuid, state })
   lifecycle('queued')
   if (peerFrame) {
     h.emit(5, peerFrame)
@@ -460,4 +465,13 @@ it("shows another reply's compaction and the command's own failure apart", async
   h.emit(11, idle)
   expect(h.turnWrites().map((t) => t.outcome)).toEqual(['failure'])
   expect(statusTexts(h)).toEqual(['Context compacted', 'Compaction failed: boom.'])
+})
+
+it("keeps a compact's success when Claude never reports its lifecycle", async () => {
+  const { h, uuid } = await openUnreportedCompact()
+  h.emit(5, { type: 'system', subtype: 'compact_boundary', uuid: 'boundary' })
+  h.emit(6, { ...result, uuid: 'own', user_message_uuid: uuid })
+  h.emit(7, idle)
+  expect(h.turnWrites().map((t) => t.outcome)).toEqual(['success'])
+  expect(statusTexts(h)).toEqual(['Context compacted'])
 })

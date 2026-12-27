@@ -121,11 +121,8 @@ export async function acquireClaudeSession(
         settleClaudeTurnEndWaiters(liveSession)
       }
     }
-    const concernsCommand =
-      message.type === 'result' ||
-      (message.type !== 'stream_event' && liveSession?.translator?.turnCycle.command)
     const answersSends =
-      liveSession && (idle || (concernsCommand && isRootClaudeFrame(message)))
+      liveSession && (idle || (message.type === 'result' && isRootClaudeFrame(message)))
         ? claudeFrameAnswers(message, liveSession)
         : undefined
     // Publish the echoed turn before settling its send to avoid transient idle status.

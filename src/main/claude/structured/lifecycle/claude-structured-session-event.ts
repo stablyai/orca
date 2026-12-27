@@ -25,7 +25,6 @@ export type ClaudeStructuredSessionEvent =
       clientMessageId?: string
       /** On any other frame: the send the CLI started and has not echoed, whose turn output opens. */
       startedSend?: ClaudeStartedSend
-      /** On a turn end, or any root frame while a command is open: the inputs it says it answers. */
       answersSends?: ClaudeTurnAnswers
       /** The user's new title from Claude's rename command, read when the frame arrived. */
       renamedTo?: string
