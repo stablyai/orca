@@ -161,13 +161,13 @@ export function buildResumeGapChunk(
     ? { pending: before, pendingStartSeq: -before.length }
     : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
   const recovery = { ascii: bytes === raw.length, resume: true }
-  let joined = raw
+  let joined = recovery.ascii ? raw : raw.replaceAll('\uFEFF', '')
   let scan = scanTerminalReplyQuerySequences(joined, 0, previous, recovery)
   if (scan.hasEscControl) {
     // Keep C0 effects executed in ESC and restart ESC so the scanner recognizes the following query.
     joined = before.endsWith('\x1b')
-      ? `\x1b${raw}`.replace(EXECUTES_AFTER_ESC, '$&\x1b').slice(1)
-      : raw.replace(EXECUTES_AFTER_ESC, '$&\x1b')
+      ? `\x1b${joined}`.replace(EXECUTES_AFTER_ESC, '$&\x1b').slice(1)
+      : joined.replace(EXECUTES_AFTER_ESC, '$&\x1b')
     scan = scanTerminalReplyQuerySequences(joined, 0, previous, recovery)
   }
   let data = ''

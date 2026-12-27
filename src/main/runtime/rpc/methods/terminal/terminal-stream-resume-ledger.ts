@@ -48,7 +48,9 @@ function resumeTail(before: string | null, data: string): string | null {
     return before
   }
   // The tracker recognizes C1 openers only after ESC. This prefix is never sent.
-  const tail = extractPartialEscapeTail((before[0] === '\x1b' ? before : `\x1b${before}`) + data)
+  const source = (before[0] === '\x1b' ? before : `\x1b${before}`) + data
+  // Both xterm decoders skip U+FEFF, including inside an escape.
+  const tail = extractPartialEscapeTail(source.replaceAll('\uFEFF', ''))
   return tail.length > MAX_PARTIAL_ESCAPE_TAIL_LENGTH ? null : ownRetainedString(tail)
 }
 

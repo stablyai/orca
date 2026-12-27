@@ -257,6 +257,7 @@ describe('phone terminal snapshot cut inside an escape', () => {
   it.each([
     ['\x1bP$qm', '\x1b[6nHELLO', 0],
     ['\x1bP0$qm', '\x1b[6nHELLO', 0],
+    ['\x1bP\uFEFF$qm', '\x1b[\uFEFF6nHELLO', 0],
     ['\x1b[0', '6;1nHELLO', 0],
     ['\x1b[6', 'nHELLO', 0],
     ['\x9d11;?', '\x1b[5nHELLO', 0],
