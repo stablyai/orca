@@ -1,6 +1,6 @@
 import { parseTree } from 'jsonc-parser'
-import { findActiveJsonNode, removeJsonNode, skipTrivia } from '../../../shared/json/jsonc-edit'
-import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { findActiveJsonNode, removeJsonNode, skipTrivia } from '#shared/json/jsonc-edit'
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 
 export { findActiveJsonNode, removeJsonNode, skipTrivia }
 
