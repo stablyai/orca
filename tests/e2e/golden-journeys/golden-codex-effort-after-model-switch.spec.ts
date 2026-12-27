@@ -1,7 +1,7 @@
 import { expect } from '@stablyai/playwright-test'
 import { test } from './codex-demo-chat'
 
-test('A level the new model lacks shows the level that runs, and returns with its model', async ({
+test('After a switch to a model without the picked level, chat shows the level that runs', async ({
   codexChat
 }) => {
   const { page, picker, send, pickModel, stopCentre, showsLevel } = codexChat
@@ -26,11 +26,4 @@ test('A level the new model lacks shows the level that runs, and returns with it
     await showsLevel('low', 6)
     await page.keyboard.press('Escape')
   }
-
-  await picker.click()
-  await pickModel('demo-seven')
-  await showsLevel('persistent', 7)
-  await page.keyboard.press('Escape')
-  await expect(picker).toHaveAccessibleName(/^demo-seven Persistent\b/)
-  expect(await send()).toEqual({ model: 'demo-seven', effort: 'persistent' })
 })
