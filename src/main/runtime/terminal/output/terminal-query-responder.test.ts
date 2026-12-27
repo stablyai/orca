@@ -280,7 +280,7 @@ describe('restore color state (#58726)', () => {
     expect(
       runtime.parts.screens.readHeadlessTerminalColorState(
         'pty-restore',
-        runtime.getPtyOutputSequence('pty-restore')
+        runtime.parts.output.getPtyOutputSequence('pty-restore')
       )
     ).toEqual({
       ansiReset: true,
@@ -304,7 +304,7 @@ describe('restore color state (#58726)', () => {
     expect(
       runtime.parts.screens.readHeadlessTerminalColorState(
         'pty-lag',
-        runtime.getPtyOutputSequence('pty-lag')
+        runtime.parts.output.getPtyOutputSequence('pty-lag')
       )
     ).toBeUndefined()
   })

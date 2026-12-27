@@ -191,6 +191,7 @@ export function sshRouteSnapshotFingerprint(input: {
     target.label,
     target.host,
     target.port,
+    target.portPinned,
     target.username,
     target.identityFile,
     target.identityFiles,

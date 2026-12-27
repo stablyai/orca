@@ -75,7 +75,7 @@ function syncBackendSyntheticTitle(
     : state === 'working' &&
         profile.synthesizeTerminalTitle !== false &&
         [profile.idleLabel, profile.permissionLabel].includes(
-          runtime.getTrackedPtyTitle(ptyId) ?? ''
+          runtime.parts.output.getTrackedPtyTitle(ptyId) ?? ''
         )
       ? `⠋ ${profile.workingLabel}`
       : null

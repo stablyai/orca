@@ -1,5 +1,5 @@
 import { defineLayoutWriteMethod } from '../../layout-write-method'
-import { OpenFileTab } from '../../../../../shared/rpc-contract/session-tabs/session-tab-open-file-params'
+import { OpenFileTab } from '#shared/rpc-contract/session-tabs/session-tab-open-file-params'
 import { resolveSessionTabTarget } from './session-tab-target'
 
 /** A teammate's file tab in their agent's Home (teammate-rules.ts, rule 4): their own workspace holds

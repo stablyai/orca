@@ -70,7 +70,7 @@ export async function launchServeMode(
   void runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
   // Main places unshown live terminals before any client attaches.
 
-  await placeUnshownLiveTerminalsBestEffort(runtime)
+  await placeUnshownLiveTerminalsBestEffort(runtime.parts.queries)
 
   // Headless hosts need display-backed offscreen WebContents; advertise browser capability only when usable.
   if (state.headlessBrowserDisplayAvailable && !e2eHeadlessServeWithoutBrowser()) {

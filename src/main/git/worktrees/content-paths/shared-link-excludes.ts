@@ -127,12 +127,16 @@ export async function removeUnusedSharedLinkExcludes(
       if (file.rules.length === 0) {
         return
       }
-      const checkouts = (
-        await listWorktreesStrict(repoPath, {
-          wslDistro: options.wslDistro,
-          includeCreatePreparations: true
-        })
-      )
+      const worktrees = await listWorktreesStrict(repoPath, {
+        wslDistro: options.wslDistro,
+        includeCreatePreparations: true,
+        keepDistrosStopped: true
+      })
+      // One in a stopped distro may still use a rule; a later removal cleans up.
+      if (worktrees.some((worktree) => worktree.uncheckedInWslDistro)) {
+        return
+      }
+      const checkouts = worktrees
         .filter((worktree) => !worktree.isMainWorktree)
         .map(({ path }) => resolveWorktreeHostPath(path, options) ?? path)
       const used = new Set<string>()

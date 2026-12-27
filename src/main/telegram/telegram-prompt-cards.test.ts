@@ -316,6 +316,7 @@ it('takes a typed answer only from someone who may answer the question the chat 
   const h = await createHarness()
   h.bot.members.push(
     { id: '500002', name: 'Leo', source: 'telegram', workspaceId: '100001001' },
+    { id: '700007', name: 'Pip', kind: 'app', source: 'telegram', workspaceId: '100001001' },
     { id: '-700', name: 'Garden', kind: 'group', source: 'telegram', workspaceId: '100001001' }
   )
   const topic = 'telegram:100001001:-700:topic:9'
@@ -338,8 +339,18 @@ it('takes a typed answer only from someone who may answer the question the chat 
   await h.type(500001, 'Maya', 'a rose poem', 2_010, {
     via_bot: { id: 9, is_bot: true, first_name: 'Poems' }
   })
+  // Another bot may ask, not answer for a person.
+  await h.type(700007, 'Pip', '@scout_a8f29c10fe_bot all of them', 2_008, {
+    from: { id: 700007, is_bot: true, first_name: 'Pip' },
+    entities: [{ type: 'mention', offset: 0, length: 21 }]
+  })
   expect(h.answer).not.toHaveBeenCalled()
-  expect(h.delivered.slice(1)).toEqual(['plant weeds', 'also water the roses', 'a rose poem'])
+  expect(h.delivered.slice(1)).toEqual([
+    'plant weeds',
+    'also water the roses',
+    'a rose poem',
+    'all of them'
+  ])
 
   // About Rae's newer message, not the question.
   const chat = { id: -700, type: 'supergroup' as const }
