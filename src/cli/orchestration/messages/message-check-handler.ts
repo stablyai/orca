@@ -105,7 +105,12 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
     }
     result = {
       ...result,
-      result: prepareOrchestrationCheckOutput(result.result, callerLabel, flags.has('format'))
+      result: prepareOrchestrationCheckOutput(
+        result.result,
+        callerLabel,
+        flags.has('format'),
+        resolveCompatibilityCliCommand()
+      )
     }
     if (flags.has('full')) {
       printResult(
@@ -114,7 +119,11 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
           result: { ...result.result, messages: withSenderCheck(result.result.messages) }
         },
         json,
-        (value) => withReceiptNext(formatOrchestrationCheckText(value, callerLabel), value)
+        (value) =>
+          withReceiptNext(
+            formatOrchestrationCheckText(value, callerLabel, resolveCompatibilityCliCommand()),
+            value
+          )
       )
     } else {
       printOrchestrationResult(result, json, checkView(callerLabel))

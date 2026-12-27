@@ -93,12 +93,14 @@ export function withSenderCheck<T extends { sender_unverified?: number }>(
 
 export function formatOrchestrationCheckText(
   result: OrchestrationCheckOutput,
-  checkedTerminal: string
+  checkedTerminal: string,
+  cliCommand?: string
 ): string {
   const prepared = prepareOrchestrationCheckOutput(
     result,
     checkedTerminal,
-    result.formatted !== undefined
+    result.formatted !== undefined,
+    cliCommand
   )
   const compatibilityActive = Boolean(
     prepared.legacyCompatibility && !prepared.legacyCompatibility.readOnly
@@ -150,7 +152,9 @@ export function formatUnacknowledgedDeliveryNotice(deliveryId: string | null | u
 export function prepareOrchestrationCheckOutput<T extends OrchestrationCheckOutput>(
   result: T,
   checkedTerminal: string,
-  formattedRequested: boolean
+  formattedRequested: boolean,
+  /** The name this command line runs under, for the reply line of text written again here. */
+  cliCommand = 'orca'
 ): T {
   const compatibilityActive = Boolean(
     result.legacyCompatibility && !result.legacyCompatibility.readOnly
@@ -172,7 +176,7 @@ export function prepareOrchestrationCheckOutput<T extends OrchestrationCheckOutp
       result.messages,
       checkedTerminal,
       compatibilityActive,
-      result.formatted
+      cliCommand
     )
   }
 }
@@ -192,35 +196,11 @@ function formatQuotedMessageField(label: string, value?: string): string {
     .join('\n')}`
 }
 
-/** The reply action an older host offers for a question, written from the message's own fields. The
- *  host's text also holds what senders wrote, so only the command name, one of three, is read there. */
-function hostSupportedAction(
-  message: OrchestrationMessageSummary,
-  checkedTerminal: string,
-  hostText: string | undefined
-): string | undefined {
-  if (message.type !== 'question' && message.type !== 'decision_gate') {
-    return undefined
-  }
-  const cliName = hostText
-    ?.split('\n')
-    .filter((line) => line.includes(` reply --id ${message.id} --from `))
-    .map(
-      (line) => /^\[Supported action: `(orca(?:-ide|-dev)?) orchestration reply /.exec(line)?.[1]
-    )
-    .find((name) => name !== undefined)
-  if (cliName === undefined) {
-    return undefined
-  }
-  const from = escapeTerminalControlCharacters(onOneLine(message.to_handle ?? checkedTerminal))
-  return `[Supported action: \`${cliName} orchestration reply --id ${message.id} --from ${from} --body '...'\`]`
-}
-
 function formatLegacyAwareCheckMessages(
   messages: OrchestrationMessageSummary[],
   checkedTerminal: string,
   legacyCompatibilityActive = false,
-  hostText?: string
+  cliCommand = 'orca'
 ): string {
   return messages
     .map((message) => {
@@ -238,12 +218,7 @@ function formatLegacyAwareCheckMessages(
       if (message.payload) {
         lines.push(formatQuotedMessageField('payload', message.payload))
       }
-      const hostAction = legacyReadOnly
-        ? undefined
-        : hostSupportedAction(message, checkedTerminal, hostText)
-      if (hostAction) {
-        lines.push(hostAction)
-      } else if (!legacyReadOnly && message.follow_up) {
+      if (!legacyReadOnly && message.follow_up) {
         lines.push(`[${formatReportFollowUpLine(message.follow_up)}]`)
       } else if (!legacyReadOnly && offersReplyHint(message.from_handle, message.type)) {
         const replyTarget = message.to_handle ?? checkedTerminal
@@ -251,7 +226,9 @@ function formatLegacyAwareCheckMessages(
           replyTarget.startsWith('run:') || replyTarget.startsWith('dispatch:')
             ? ''
             : ` --from ${escapeTerminalControlCharacters(onOneLine(replyTarget))}`
-        lines.push(`[Reply: orca orchestration reply --id ${message.id}${replyFrom} --body '...']`)
+        lines.push(
+          `[Reply: ${cliCommand} orchestration reply --id ${message.id}${replyFrom} --body '...']`
+        )
       }
       if (!legacyReadOnly && message.for_item) {
         lines.push(

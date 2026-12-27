@@ -11,6 +11,7 @@ import {
 } from '#shared/orchestration/mailbox/sender-verification'
 import { formatBotItemReportHint } from '../../../shared/bots/items/bot-item-report-hint'
 import { formatReportFollowUpLine } from '../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import { resolveCompatibilityCliCommand } from '../recovery/runtime-compatibility'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import { formatFieldPairs, orchestrationCliName, type OrchestrationAgentView } from '../agent-view'
 import { withReceiptNext } from '../receipt-next-text'
@@ -205,7 +206,10 @@ export function checkView(
     text: (fields, value) => {
       // Legacy batches carry safety headers only today's formatter prints.
       if (fields.legacyCompatibility || !fields.messages.length) {
-        return withReceiptNext(formatOrchestrationCheckText(value, checkedTerminal), fields)
+        return withReceiptNext(
+          formatOrchestrationCheckText(value, checkedTerminal, resolveCompatibilityCliCommand()),
+          fields
+        )
       }
       const messages = fields.messages
         .map((view, index) =>
