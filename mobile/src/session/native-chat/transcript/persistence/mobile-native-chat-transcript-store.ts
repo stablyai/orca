@@ -165,7 +165,7 @@ export function peekStoredChatTranscript(
   identity: string
 ): StoredChatTranscript | null | undefined {
   if (!storeAvailable()) {
-    return null
+    return undefined
   }
   return settled.has(identity) ? (settled.get(identity) ?? null) : undefined
 }

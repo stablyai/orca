@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import {
   peekStoredChatTranscript,
   readStoredChatTranscript
@@ -27,6 +27,14 @@ export function useStoredChatTranscript(args: {
     [args.read, identity]
   )
   const [finished, setFinished] = useState<typeof request>(null)
+  const [, redraw] = useReducer((count: number) => count + 1, 0)
+  const mounted = useRef(true)
+  useEffect(
+    () => () => {
+      mounted.current = false
+    },
+    []
+  )
   const reading =
     request !== null &&
     finished !== request &&
@@ -50,7 +58,13 @@ export function useStoredChatTranscript(args: {
       timedOutReads.add(read)
       finish()
     }, STORE_READ_WAIT_MS)
-    void read.then(finish)
+    // The wait's cleanup drops `current`. A read that finishes after that still has to redraw.
+    void read.then(() => {
+      if (mounted.current) {
+        setFinished(request)
+        redraw()
+      }
+    })
     return () => {
       current = false
       clearTimeout(wait)
