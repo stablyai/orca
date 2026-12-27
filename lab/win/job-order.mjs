@@ -38,7 +38,9 @@ const alive = (pid) => {
 export async function jobOrder(APP, say, need) {
   const file = 'C:\\wd3\\job-order-child.cjs'
   fs.writeFileSync(file, CHILD)
-  const [addon] = find(join(APP, 'resources'), /windows.process.tree.*\.node$/i)
+  const addon = find(join(APP, 'resources'), /windows.process.tree.*\.node$/i).find(
+    (f) => !f.includes('arm64')
+  )
   const [helper] = find(join(APP, 'resources'), /bun-aot[\\/][^\\/]*\.exe$/i)
   say('files', JSON.stringify({ addon, helper }))
   need(addon && helper, 'files missing')
