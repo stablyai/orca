@@ -1,5 +1,5 @@
-import { botItemQuestionLine, botItemQuestionShape } from '../../../shared/bots/items/bot-item-ask'
-import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
+import { botItemQuestionLine, botItemQuestionShape } from '#shared/bots/items/bot-item-ask'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import type { BotItemRecord } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
 
