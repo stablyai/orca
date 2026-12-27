@@ -17,6 +17,7 @@ import * as BotHosts from '../construction/lazy-bot-runtime-hosts'
 import { installRuntimeTerminalViewAttributes } from '../construction/runtime-terminal-view-attributes'
 import { watchPairedServerAskListening } from '../orchestration/federation/paired-server-asks/paired-server-ask-listening'
 import { botChatTakingMail } from '../rpc/methods/bots/chats/chat-reach'
+import { withLocalTriggerRefs } from '../../local-connectors/message-trigger-refs'
 import { registerConptyDa1OverrideInstaller } from '../terminal/output/terminal-model-query-authority'
 import { connectWindowOwnership } from '../window-ownership/connect-window-ownership'
 import { createBotHomeTabGuard } from '../window-ownership/window-bot-home-tab-lock'
@@ -31,6 +32,8 @@ export function startRuntimeSubscriptions(parts: RuntimeParts): void {
     parts.recovery.terminalWorkerRestartResume.recheckHeldPanes()
   )
   parts.commands.automation.botChat = (bot, id) => botChatTakingMail(parts.host.service, bot, id)
+  parts.commands.automation.localTriggerRefs = (bot, on, saved) =>
+    withLocalTriggerRefs(parts.host.service, bot, on, saved)
   followAgentChanges(parts)
   publishHostChanges(parts)
   connectWindowOwnership(parts, () => BotHosts.localBotGroupsForOwnership(parts.host.service))

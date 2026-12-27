@@ -19,7 +19,7 @@ import {
   SharedBotHostFailures
 } from '../bots/shared-with-me/shared-bot-host-failures'
 import { setSharedHostsOwner } from '../bots/shared-with-me/runtime-environment-shared-hosts'
-import { retireStateOfEndedSharedHosts } from './runtime-environments/runtime-environments'
+import { retireStateOfEndedSharedHosts } from '../runtime/environments/saved-runtime-environments'
 import { setSharedHosts } from '../../shared/remote-runtime/pairing/shared-host-keys'
 import { keptSharedHostRegistry } from '../bots/shared-with-me/shared-bot-host-key'
 import {

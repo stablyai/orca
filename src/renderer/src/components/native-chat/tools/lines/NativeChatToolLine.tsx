@@ -23,8 +23,8 @@ import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-
 import { nativeChatToolLineView } from '../../../../../../shared/native-chat/tools/native-chat-tool-line-view'
 import type { NativeChatWebSearchResult } from '../../../../../../shared/native-chat/tools/native-chat-tool-identity'
 import {
-  diffFromText,
-  diffFromToolCall
+  diffForToolCallRow,
+  diffFromText
 } from '../../../../../../shared/native-chat/tools/native-chat-diff'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
@@ -38,19 +38,21 @@ const TARGET_CLASS =
 /** Mount detail separately so collapsed rows do no diff work. */
 function ToolLineDetail({
   block,
+  hasDiffRow,
   body,
   fullCommand,
   commandLanguage,
   results
 }: {
   block: NativeChatBlock
+  hasDiffRow: boolean
   body: NativeChatToolResultBlock | undefined
   fullCommand: string | null
   commandLanguage: string | null
   results: NativeChatWebSearchResult[]
 }): React.JSX.Element {
   const diff = isToolCallBlock(block)
-    ? diffFromToolCall(block.name, block.input)
+    ? diffForToolCallRow(block, hasDiffRow)
     : isToolResultBlock(block)
       ? diffFromText(block.output)
       : null
@@ -83,12 +85,15 @@ function ToolLineDetail({
 export function NativeChatToolLine({
   block,
   result,
+  hasDiffRow,
   disclosureKey,
   defaultOpen = false
 }: {
   block: NativeChatBlock
   /** Pair output with its call instead of adding a separate Result row. */
   result?: NativeChatToolResultBlock
+  /** The run also draws this call's change as a Diff row. */
+  hasDiffRow: boolean
   /** Identity this line's open state is remembered under while it is unmounted. */
   disclosureKey?: string
   defaultOpen?: boolean
@@ -102,9 +107,9 @@ export function NativeChatToolLine({
   const view = useMemo(
     () =>
       isToolCallBlock(block) || isToolResultBlock(block)
-        ? nativeChatToolLineView(block, result)
+        ? nativeChatToolLineView(block, result, hasDiffRow)
         : null,
-    [block, result]
+    [block, result, hasDiffRow]
   )
   const command = view?.label?.fullCommand ?? null
   const words = view?.label?.target ?? null
@@ -208,6 +213,7 @@ export function NativeChatToolLine({
         <NativeChatExpandable open={expanded}>
           <ToolLineDetail
             block={block}
+            hasDiffRow={hasDiffRow}
             body={body}
             fullCommand={fullCommand}
             commandLanguage={label?.commandLanguage ?? null}

@@ -9,7 +9,6 @@ import {
   canUseRepoWideTrust,
   isOrcaHookContentApproved,
   isOrcaHookRepoIdOnSeveralHosts,
-  isOrcaHookRepoTrusted,
   type OrcaHookTrustKind
 } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import { projectGroupHookTrustKey } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
@@ -63,15 +62,11 @@ function sharedArchiveFolder(
 export function isDesktopHookRepoTrusted(
   state: Pick<AppState, 'repos' | 'projectGroups' | 'trustedOrcaHooks'>,
   repoId: string,
-  context: HookTrustContext,
-  scriptKind?: OrcaHookTrustKind,
-  hostId?: ExecutionHostId
+  _context?: HookTrustContext,
+  _scriptKind?: OrcaHookTrustKind,
+  _hostId?: ExecutionHostId
 ): boolean {
-  return context === 'vm' || scriptKind === 'setup'
-    ? canUseRepoWideTrust(state.trustedOrcaHooks, state.repos, repoId)
-    : isOrcaHookRepoTrusted(state.trustedOrcaHooks, state.repos, repoId, {
-        sharedFolderArchive: sharedArchiveFolder(state, repoId, scriptKind, hostId) !== null
-      })
+  return canUseRepoWideTrust(state.trustedOrcaHooks, state.repos, repoId)
 }
 
 const NEVER_CANCEL_TRUST_CHECK = (): boolean => false
@@ -219,10 +214,7 @@ export async function confirmScriptContent(
   if (
     !scriptContent ||
     (skippedSetupReview !== 'settings' &&
-      (versionOnly ||
-        pairedHost ||
-        sharedFolder !== null ||
-        (scriptKind === 'setup' && skippedSetupReview !== 'automation')) &&
+      !(scriptKind === 'setup' && skippedSetupReview === 'automation') &&
       existingHashes.includes(contentHash))
   ) {
     if (scriptKind === 'setup' && scriptContent) {
