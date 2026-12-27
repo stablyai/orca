@@ -71,21 +71,24 @@ export const terminalRowTurnEndedAt = (row: OutcomeRow): number =>
 
 export function trackTerminalWorkingTurn(
   change: AgentPaneChange,
-  previousStop: TerminalOutcomeEntry | undefined,
+  snapshot: ReturnType<TerminalUsageLimitDeps['readHookRow']> | undefined,
+  outcomes: OutcomeByPane,
   pendingByPane: Map<string, PendingTerminalOnward>,
   deps: Pick<TerminalUsageLimitDeps, 'readHookRow'>
 ): void {
-  const pending =
-    change.kind !== 'seeded' && pendingByPane.size
-      ? pendingByPane.get(paneIdentityKey(change.paneKey))
-      : undefined
-  if (change.kind === 'observed' && pending?.provider !== 'claude') {
-    return
-  }
-  const row =
-    previousStop || pending?.provider === 'claude' ? deps.readHookRow(change.paneKey) : null
-  if (change.kind !== 'seeded' && row?.agentType === 'claude') {
-    const opening = liveClaudeOpening(row)
+  const beganWorking =
+    (change.kind === 'moved' && change.to === 'working') ||
+    (change.kind === 'seeded' && change.fromTitle && change.phase === 'working')
+  const previousStop = beganWorking ? outcomes.get(change.paneKey) : undefined
+  const row = snapshot === undefined && previousStop ? deps.readHookRow(change.paneKey) : snapshot
+  // OSC may already have moved the pane to working before the opening hook arrives.
+  const openingNotice =
+    change.kind === 'observed'
+      ? change.phase === 'working'
+      : change.kind === 'moved' && snapshot === undefined
+  if (openingNotice && row?.agentType === 'claude' && pendingByPane.size) {
+    const pending = pendingByPane.get(paneIdentityKey(change.paneKey))
+    const opening = pending?.provider === 'claude' ? liveClaudeOpening(row) : undefined
     // Late work of the replaced process neither opens nor cancels the resumed launch's turn.
     if (pending?.provider === 'claude' && opening?.launchToken === pending.launchToken && opening) {
       pending.opening ??= opening
@@ -95,7 +98,6 @@ export function trackTerminalWorkingTurn(
     }
   }
   if (
-    change.kind !== 'observed' &&
     previousStop &&
     (!row ||
       (!previousStop.resolvedAccount && terminalRowTurnEndedAt(row) !== previousStop.turnEndedAt))
