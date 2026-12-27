@@ -33,9 +33,13 @@ type KnownSubagent = {
   replyDigest?: string
   /** Each call's last published input, so an update that says nothing new is not published again. */
   calls?: BoundedMap<string, string>
+  published?: { report: string; at: number }
   /** Preserve the first terminal state; only completed runs can publish replies. */
   ended?: NativeChatSubagentState
 }
+
+/** An unchanged report still proves the subagent alive, so it is restated this often. */
+const RESTATE_AFTER_MS = 60_000
 
 type SubagentCall = { call: string; toolName: string; input: string | undefined }
 
@@ -58,6 +62,7 @@ export function acpSubagentOutcome(
 export class AcpSubagents {
   private readonly known = new Map<string, KnownSubagent>()
   private readonly pending: AgentChildWorkEvidence[] = []
+  private readonly beforeTurnEnd: AgentChildWorkEvidence[] = []
   private openCount = 0
   /** Calls that arrived before their subagent's start. */
   private readonly earlyCalls = new BoundedMap<string, SubagentCall>({ maxEntries: 128 })
@@ -97,12 +102,22 @@ export class AcpSubagents {
   dispose(): void {
     this.known.clear()
     this.pending.length = 0
+    this.beforeTurnEnd.length = 0
     this.earlyCalls.clear()
     this.openCount = 0
   }
 
   drainEvidence(): AgentChildWorkEvidence[] {
     return this.pending.splice(0)
+  }
+
+  /** Queue the evidence so far ahead of the turn end that settled it. */
+  publishBeforeTurnEnd(): void {
+    this.beforeTurnEnd.push(...this.pending.splice(0))
+  }
+
+  drainBeforeTurnEnd(): AgentChildWorkEvidence[] {
+    return this.beforeTurnEnd.splice(0)
   }
 
   /** The tool a running subagent called last: what every agent list shows it doing. */
@@ -184,7 +199,7 @@ export class AcpSubagents {
       }
       const ending = update.state !== undefined && acpSubagentOutcome(update.state) !== undefined
       // Late live reports must not resurrect an ended run after the host retires its record.
-      if (ending || subagent.ended === undefined) {
+      if ((ending || subagent.ended === undefined) && saysMore(subagent, update, at)) {
         this.pending.push(subagentEvidence(update, subagent.run, at))
       }
       const early = this.earlyCalls.get(update.id)
@@ -222,6 +237,18 @@ export class AcpSubagents {
       }
     ]
   }
+}
+
+/** An agent can resend every subagent when one changes; only the changed ones are published. */
+function saysMore(subagent: KnownSubagent, update: AcpSubagentUpdate, at: number): boolean {
+  const { state, label, tokens, reply, error, ownerId } = update
+  const report = JSON.stringify([state, label, tokens, reply, error, ownerId])
+  const last = subagent.published
+  if (!update.restart && last?.report === report && at - last.at < RESTATE_AFTER_MS) {
+    return false
+  }
+  subagent.published = { report, at }
+  return true
 }
 
 // Subagents outlive their spawning prompt.

@@ -8,6 +8,7 @@ import type { AcpModelCommandReply } from './acp-model-command-dialect'
 import { ompAsyncInputSchema, ompToolBackgroundState, ompToolIdleWork } from './omp-idle-work'
 import { readOmpContextReport } from './omp-context-report'
 import { ompFailureNotification, ompPromptFailure } from './omp-rate-limit'
+import { ompToolSubagents } from './omp-subagents'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 // Read raw result text instead of the repeated command echo in content.
@@ -182,6 +183,9 @@ export const OMP_ACP_DIALECT: AcpDialect = {
   // A file `write` ({path, content}) sends no diff block, so it renders as Claude's Write.
   // Edits keep their name: OMP sends their diffs itself, except for files over its snapshot cap.
   toolName: (update) => (update.name === 'write' && isPlainFilePath(update) ? 'Write' : undefined),
+  toolSubagents: ompToolSubagents,
+  // #finishPrompt and #beginCancelCleanup (acp-agent.ts) unsubscribe the prompt's tool updates.
+  subagentReportsEndWithPrompt: true,
   toolIdleWork: ompToolIdleWork,
   toolBackgroundState: ompToolBackgroundState,
   promptBusy: (error) => error.code === -32003 && busyDataSchema.safeParse(error.data).success,
