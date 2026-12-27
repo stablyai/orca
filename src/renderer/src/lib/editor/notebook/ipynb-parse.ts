@@ -1,3 +1,4 @@
+import { terminalDisplayWidth } from '#shared/terminal/display-width/terminal-display-width'
 import { parseJsonWithoutByteOrderMark } from '../../../../../shared/text/byte-order-mark'
 import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
@@ -77,10 +78,10 @@ function switchColor(from: string, to: string): string {
 
 /** As in a terminal, a backspace only moves the cursor and later text overwrites what is there. */
 function overwriteBackspacedText(line: string): string {
-  // Why: leading text beyond the reach of every backspace is copied whole, which keeps long lines cheap.
-  const untouched = /[\ud800-\udfff]/.test(line)
-    ? 0
-    : Math.max(0, line.search(LEADING_TEXT_END_PATTERN) - line.split('\b').length + 1)
+  // Why: text no backspace can reach (each crosses at most one emoji, two code units) is copied whole.
+  const plainEnd = line.search(LEADING_TEXT_END_PATTERN) - 2 * (line.split('\b').length - 1)
+  const splitsEmoji = /[\udc00-\udfff]/.test(line.charAt(plainEnd))
+  const untouched = Math.max(0, splitsEmoji ? plainEnd - 1 : plainEnd)
   const columns: string[] = []
   const colors: string[] = []
   let cursor = 0
@@ -96,14 +97,14 @@ function overwriteBackspacedText(line: string): string {
         color = COLOR_RESET_PATTERN.test(token) || color.length > 64 ? token : color + token
       }
     } else {
-      // An emoji takes two columns, the second one empty; spinners step back over it by one or two.
+      // A wide character takes two columns, the second one empty; spinners step back over it by one or two.
       if (columns[cursor] === '') {
         cursor -= 1
       }
       for (const char of token) {
         colors[cursor] = color
         columns[cursor++] = char
-        if (char.length === 2) {
+        if (char > '\u10ff' && terminalDisplayWidth(char) === 2) {
           colors[cursor] = color
           columns[cursor++] = ''
         }
