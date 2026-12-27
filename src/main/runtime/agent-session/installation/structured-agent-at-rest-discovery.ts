@@ -1,7 +1,6 @@
 // What a resting chat's `/` probe loads: the same discovery inputs its launch would get, so the
 // provider lists what the chat would load, without starting it.
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
 import { enabledNativeChatVisualsSkill } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { ClaudeCliLaunch } from '../../../claude/cli-capabilities/claude-cli-flag-support'
@@ -11,6 +10,11 @@ import {
 } from '../../../claude/structured/launch/claude-discovery-options'
 import { claudeTakesPluginDirs } from '../../../claude/structured/launch/claude-structured-launch-flags'
 import { codexSkillRoots } from '../../../codex/structured/launch/codex-structured-skill-roots'
+import { AcpAtRestCommandCatalog } from '../../../acp/discovery/acp-at-rest-commands'
+import { acpListsCommandsAtRest } from '../../../acp/discovery/acp-model-discovery-policy'
+import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
+import { resolveNativeChatVisualsSkillLocation } from '../../../native-chat/conversation-files/native-chat-visuals-skill-location'
+import type { StructuredAgentAdapterContext } from './structured-agent-runtime-registration-types'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 
 type AtRestDiscoveryDeps = Pick<
@@ -19,7 +23,6 @@ type AtRestDiscoveryDeps = Pick<
   | 'readOnlySession'
   | 'nativeChatVisuals'
   | 'resolveLaunchArgs'
-  | 'stateDirectory'
   | 'claudeCliFlags'
 >
 
@@ -47,7 +50,6 @@ export function claudeAtRestDiscovery(deps: AtRestDiscoveryDeps) {
     return claudeDiscoveryArgs(
       claudeDiscoveryOptions({
         configuredArgs,
-        attachmentDirectory: agentSessionAttachmentStoreRoot(deps.stateDirectory),
         visuals: visuals && { pluginDir: plugins ? visuals.pluginDir : null },
         linkedRoot: linked.root
       })
@@ -68,6 +70,33 @@ export function codexAtRestSkillRoots(deps: AtRestDiscoveryDeps) {
       ...(linked.root && linked.projects.length > 0
         ? { linkedSkillsRoot: linked.root.skillsRoot }
         : {})
+    })
+  }
+}
+
+/** A throwaway session in the chat's folder reports the commands that chat gets. */
+export function acpAtRestCommandCatalog(
+  spec: AcpLaunchSpec,
+  context: StructuredAgentAdapterContext
+): { atRestCommands: AcpAtRestCommandCatalog } | Record<never, never> {
+  if (!acpListsCommandsAtRest(spec.modelDiscovery)) {
+    return {}
+  }
+  const { deps } = context
+  return {
+    atRestCommands: new AcpAtRestCommandCatalog(spec, {
+      ...deps.acpLaunchCommand,
+      resolveWorkspacePath: deps.resolveWorkspacePath,
+      resolveEnvironment: context.environment.resolveBaseEnvironment,
+      refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,
+      resolveLaunchEnv: deps.resolveAgentLaunchEnv,
+      resolveCommandSettings: deps.resolveAgentCommandSettings,
+      dataDirectory: deps.stateDirectory,
+      resolveVisualsSkill: () =>
+        deps.nativeChatVisuals && deps.nativeChatVisuals.isEnabled?.() !== false
+          ? resolveNativeChatVisualsSkillLocation()
+          : Promise.resolve(null),
+      logger: deps.logger
     })
   }
 }

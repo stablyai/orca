@@ -1,17 +1,16 @@
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   endedJournalReasoning,
   journalReasoningBody
 } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
 import type { AgentSessionDeltaCoalescerDeps } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import {
-  createClaudeStreamedBlockRegistry,
-  type ClaudeStreamedBlockRegistryDeps
-} from './claude-streamed-block-identity'
+import { NATIVE_CHAT_NARRATION_PRESENTATION } from '#shared/native-chat/transcript/row-content/native-chat-narration'
+import { isClaudeNarration } from '../../transcripts/claude-narration'
+import { createClaudeStreamedBlockRegistry } from './claude-streamed-block-identity'
 import {
   createClaudeStreamedTextCheckpoints,
   type ClaudeStreamedBlockEnd
@@ -47,11 +46,10 @@ export function createClaudeStreamedThinking(deps: {
   sink: StructuredAgentSessionEventSink
   producer: ClaudeSubagentLinkageSource
   turnScope: () => AgentJournalTurnScope
-  blockIdentityDeps?: ClaudeStreamedBlockRegistryDeps
   coalesceMs?: number
   schedule?: AgentSessionDeltaCoalescerDeps['schedule']
 }) {
-  const blocks = createClaudeStreamedBlockRegistry('thinking', deps.blockIdentityDeps)
+  const blocks = createClaudeStreamedBlockRegistry('thinking')
   const open = new Map<string, { scope: string; startedAt: number }>()
   const checkpoints = createClaudeStreamedTextCheckpoints({
     ...(deps.coalesceMs === undefined ? {} : { coalesceMs: deps.coalesceMs }),
@@ -126,22 +124,17 @@ export function createClaudeStreamedThinking(deps: {
       /** A relay continuation's final: with no streamed block, its block stop places it. */
       continued = false
     ): ClaudeReasoningFinal | null => {
-      if (!envelope.content.some((part) => claudeRecord(part)?.type === 'thinking')) {
+      const thinking = envelope.content.filter((part) => claudeRecord(part)?.type === 'thinking')
+      if (thinking.length === 0) {
         return null
       }
-      const finalThinking = claudeThinkingText(envelope) ?? undefined
-      const streamed = blocks.reconcile({
-        ...envelope,
-        text:
-          finalThinking ??
-          ((retiredIdentity) => checkpoints.latest(agentJournalItemKey(retiredIdentity)))
-      })
+      const streamed = blocks.reconcile(envelope)
       const identity =
         streamed?.identity ?? claudeThinkingIdentity(envelope.sessionId, envelope.uuid)
       const key = agentJournalItemKey(identity)
       const retired = streamed?.retired ? agentJournalItemKey(streamed.retired) : key
       // A textless final frame still closes its streamed row.
-      const text = finalThinking ?? checkpoints.latest(retired) ?? ''
+      const text = claudeThinkingText(envelope) ?? checkpoints.latest(retired) ?? ''
       for (const each of new Set([key, retired])) {
         checkpoints.forget(each)
         open.delete(each)
@@ -151,11 +144,12 @@ export function createClaudeStreamedThinking(deps: {
       }
       const body = journalReasoningBody(
         text,
-        endedJournalReasoning(streamed ? observedAt : undefined)
+        endedJournalReasoning(streamed ? observedAt : undefined),
+        isClaudeNarration(thinking) ? NATIVE_CHAT_NARRATION_PRESENTATION : undefined
       )
       const { messageId } = envelope
       if (body && !streamed && continued && messageId) {
-        blocks.holdUnplaced({ ...envelope, messageId, text }, (row) => {
+        blocks.holdUnplaced({ ...envelope, messageId }, (row) => {
           deps.sink.appendItem(row, body, { turnScope: deps.turnScope(), lifecycle: true })
           deps.sink.appendTombstone(identity, { lifecycle: true })
         })

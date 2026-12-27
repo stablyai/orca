@@ -6,7 +6,8 @@ import { none } from 'stream-chain/defs.js'
 export function createJsonTokenReader(
   consume: (token: Token) => void,
   batchCodeUnits = 64 * 1024,
-  retainScalar?: () => boolean
+  retainScalar?: () => boolean,
+  maxDepth?: number
 ): {
   write: (text: string) => void
   end: () => void
@@ -20,7 +21,8 @@ export function createJsonTokenReader(
       packStrings: retainScalar === undefined,
       packNumbers: retainScalar === undefined,
       streamStrings: retainScalar !== undefined,
-      streamNumbers: retainScalar !== undefined
+      streamNumbers: retainScalar !== undefined,
+      ...(maxDepth !== undefined ? { maxDepth } : {})
     })
   )
   let scalar: 'string' | 'number' | null = null

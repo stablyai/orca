@@ -21,7 +21,8 @@ jobs:
   update:
     # Badge updates belong to the upstream repository.
     if: github.repository == 'stablyai/orca'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
     steps:
       - name: Generate badge update token
         id: app-token
@@ -38,6 +39,12 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: main
+          filter: blob:none
+          sparse-checkout: |
+            /.github/scripts/render-readme-downloads-badge.mjs
+            /config/scripts/release/versioning/release-tag-patterns.mjs
+            /docs/assets/readme-downloads.svg
+          sparse-checkout-cone-mode: false
           token: ${{ steps.app-token.outputs.token }}
 
       - name: Render downloads badge
@@ -75,14 +82,17 @@ jobs:
           ## ELI5
           Refresh the README downloads badge with the current release download count.
 
+          ## Problem
+          The README shows readers an outdated count of release downloads.
+
           ## Visual Proof
-          N/A — generated badge count only; no application UI change.
+          N/A — only the generated badge count changes.
 
           ## Testing
           Generated from published release assets by the README Downloads Badge workflow.
 
           ## Performance
-          None, because this only refreshes the generated downloads badge SVG; application paths and the generation schedule are unchanged.
+          None, because only the count in a static SVG changes.
           BODY
             pr_url="$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
               --title "Update README downloads badge" --body-file "$body")"

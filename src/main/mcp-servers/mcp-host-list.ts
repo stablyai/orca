@@ -3,30 +3,26 @@
 // workspaces and shared-process choice ride on the entry's extra keys, which bot tools keep as they are.
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import type { BotOwnTool, BotToolInput, BotToolServer } from '../../shared/bot-tools'
+import type { BotToolInput, BotToolServer, ListedBotOwnTool } from '#shared/bot-tools'
 import {
   McpServerWorkspacesSchema,
   mcpAgentFilesFrom,
   mergeMcpServerWorkspaces,
+  normalizeMcpAgentId,
   type McpAgentFiles,
   type McpFileAgent,
   type McpServer,
   type McpServerWorkspaces
 } from '../../shared/mcp-servers/mcp-servers'
+import { botToolCredentialsFingerprint } from '../bots/tools/bot-tool-credentials'
 import {
-  botToolDetailsOf,
-  resolveBotToolInput,
-  withSavedBotToolHeaders
-} from '../bots/bot-tool-details'
-import { botToolCredentialsFingerprint } from '../bots/bot-tool-credentials'
-import {
-  botOwnTools,
   botToolEntries,
   changeBotToolEntries,
+  listedBotOwnTools,
   readBotToolsSnapshot
-} from '../bots/bot-tools-file'
+} from '../bots/tools/bot-tools-file'
 import { mcpServerSettingsOf as settingsOf } from './mcp-host-list-launch'
-import type { BotToolEntry } from '../bots/bot-tool-entry-extras'
+import type { BotToolEntry } from '../bots/tools/bot-tool-entry-extras'
 import { classifyAddedBotTool } from '../bots/tool-oauth/bot-tool-owned-sign-in'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { McpServersError } from './mcp-servers-error'
@@ -43,7 +39,21 @@ const gone = (): McpServersError =>
 export const nameTaken = (name: string): McpServersError =>
   new McpServersError('mcp_server_name_taken', `This host already has a server named ${name}.`)
 
-function viewOf(entry: HostEntry, { signIn, ...tool }: BotOwnTool): McpServer {
+// An entry that doesn't open here stays a lost sign-in, so Sign out and re-entry don't wait on a probe.
+const listedHostTools = (
+  entries: readonly HostEntry[],
+  folder: string
+): Promise<ListedBotOwnTool[]> =>
+  listedBotOwnTools(
+    entries.map((entry) => entry.server),
+    folder,
+    { unreadable: true }
+  )
+
+function viewOf(
+  entry: HostEntry,
+  { signIn, keyMissing, revision, ...tool }: ListedBotOwnTool
+): McpServer {
   return {
     ...settingsOf(entry.extras),
     id: entry.id,
@@ -52,6 +62,8 @@ function viewOf(entry: HostEntry, { signIn, ...tool }: BotOwnTool): McpServer {
     transport: 'url' in entry.server ? 'http' : 'command',
     remote: tool.remote,
     ...(signIn ? { signIn } : {}),
+    ...(keyMissing ? { keyMissing } : {}),
+    ...(revision ? { revision } : {}),
     ...pluginViewOf(entry.extras)
   }
 }
@@ -127,11 +139,7 @@ export async function storedViews(folder: string, ids: readonly string[]): Promi
     }
     return entry
   })
-  const tools = botOwnTools(
-    entries.map((entry) => entry.server),
-    folder,
-    { unreadable: true }
-  )
+  const tools = await listedHostTools(entries, folder)
   return entries.map((entry, i) => viewOf(entry, tools[i]!))
 }
 
@@ -157,11 +165,7 @@ export async function readMcpHostList(
   folder = mcpHostListFolder()
 ): Promise<{ servers: McpServer[]; agentFiles: McpAgentFiles }> {
   const { entries, file } = await readHostEntries(folder)
-  const tools = botOwnTools(
-    entries.map((entry) => entry.server),
-    folder,
-    { unreadable: true }
-  )
+  const tools = await listedHostTools(entries, folder)
   return {
     servers: entries.map((entry, i) => viewOf(entry, tools[i]!)),
     agentFiles: agentFilesOf(file)
@@ -177,7 +181,7 @@ export async function setMcpAgentFileAllowed(
   await changeHostEntries(folder, (entries) => entries, {
     topLevel: (file) => ({ ...file, agentFiles: { ...agentFilesOf(file), [agent]: allowed } })
   })
-  return (await readMcpHostList(folder)).agentFiles
+  return agentFilesOf((await readHostEntries(folder)).file)
 }
 
 /**
@@ -195,6 +199,8 @@ export async function updateMcpServer(
   // rename (which keeps a header server's credential id) and any new sign-in fit the stored entry.
   const before = await entryById(folder, id)
   assertNotFromPlugin(before.extras)
+  const { resolveBotToolInput, withSavedBotToolHeaders } =
+    await import('../bots/tools/bot-tool-details')
   const savedBefore = withSavedBotToolHeaders(folder, before.server)
   const resolved = resolveBotToolInput(input, savedBefore)
   const noHeaders = 'url' in resolved && Object.keys(resolved.headers ?? {}).length === 0
@@ -281,15 +287,16 @@ export function setMcpServerAgentEnabled(
   enabled: boolean,
   folder = mcpHostListFolder()
 ): Promise<McpServer> {
+  const canonical = normalizeMcpAgentId(agent)
   return changeMcpServerExtras(
     id,
     (entry) => {
       const { agentsOff } = settingsOf(entry.extras)
-      if (agentsOff.includes(agent) !== enabled) {
-        return entry.extras
-      }
-      const off = agentsOff.filter((other) => other !== agent)
-      return { ...entry.extras, agentsOff: enabled ? off : [...off, agent] }
+      // Phones up to 0.0.72 look for the versioned id they sent; other readers look for the canonical one.
+      const off = enabled
+        ? agentsOff.filter((other) => normalizeMcpAgentId(other) !== canonical)
+        : [...new Set([...agentsOff, canonical, agent])]
+      return off.length === agentsOff.length ? entry.extras : { ...entry.extras, agentsOff: off }
     },
     folder
   )
@@ -345,5 +352,6 @@ export function setMcpServerSharedProcess(
 /** The editor's view: saved values masked, with the version its save must send. */
 export async function mcpServerDetails(id: string, folder = mcpHostListFolder()) {
   const { server } = await entryById(folder, id)
+  const { botToolDetailsOf } = await import('../bots/tools/bot-tool-details')
   return { id, ...botToolDetailsOf(folder, server, serverVersion(folder, server)) }
 }

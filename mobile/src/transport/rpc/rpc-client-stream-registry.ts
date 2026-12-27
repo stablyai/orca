@@ -10,6 +10,8 @@ import type {
 } from './rpc-client-stream-request'
 import {
   buildRequestStreamUnsubscribe,
+  isTerminalSubscribedAck,
+  stripTerminalSubscribeIntentForReplay,
   updateTerminalSubscriptionViewport
 } from './rpc-client-terminal-subscription'
 import * as ready from '../../../../src/shared/remote-runtime/relay/client/relay-stream-unsubscribe'
@@ -40,14 +42,7 @@ export class RpcClientStreamRegistry {
     subscribeOptions?: RpcStreamSubscribeOptions
   ): () => void {
     const id = this.options.nextId()
-    const stream: StreamRequest = {
-      method,
-      params,
-      envelope: subscribeOptions?.envelope,
-      listener,
-      onBinaryFrame: subscribeOptions?.onBinaryFrame,
-      holdReplay: subscribeOptions?.holdReplay
-    }
+    const stream: StreamRequest = { ...subscribeOptions, method, params, listener }
     this.streams.set(id, stream)
     if (method === 'browser.screencast') {
       this.replaceBrowserStream(id)
@@ -212,6 +207,9 @@ export class RpcClientStreamRegistry {
         this.pendingBrowserRequestId = null
         this.activeBrowserRequestId = response.id
       }
+    }
+    if (isTerminalSubscribedAck(result)) {
+      stripTerminalSubscribeIntentForReplay(stream)
     }
     if (isTerminalSubscribedResult(result) && stream.listener) {
       this.terminalRouter.register(response.id, result.streamId, stream.listener)

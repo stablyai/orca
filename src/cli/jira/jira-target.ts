@@ -1,4 +1,4 @@
-import type { JiraConnectionStatus, JiraSite } from '../../shared/jira/jira-types'
+import type { JiraSite } from '../../shared/jira/jira-types'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { JIRA_AGENT_ACCESS_RUNTIME_CAPABILITY } from '../../shared/jira/jira-agent-capability'
 import {
@@ -7,7 +7,7 @@ import {
   parseJiraIssueUrl
 } from '../../shared/jira/jira-issue-url'
 import type { HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getPresentNonBlankStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 export function resolveJiraTarget(
@@ -28,7 +28,7 @@ export async function resolveJiraTarget(
     throw new RuntimeClientError('invalid_argument', 'Expected a Jira issue key or browse URL.')
   }
   const siteFlag = options.siteFlag ?? 'site'
-  const explicit = getOptionalStringFlag(context.flags, siteFlag)?.trim()
+  const explicit = getPresentNonBlankStringFlag(context.flags, siteFlag)
   if (explicit === 'all') {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -42,7 +42,7 @@ export async function resolveJiraTarget(
       'Update Orca on the execution host to use verified Jira commands.'
     )
   }
-  const { result: status } = await context.client.call<JiraConnectionStatus>('jira.status')
+  const { result: status } = await context.client.call('jira.status')
   if (status.credentialError) {
     throw new RuntimeClientError('jira_credentials_unavailable', status.credentialError)
   }

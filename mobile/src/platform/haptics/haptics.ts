@@ -59,3 +59,37 @@ export function triggerEdgeBump(): void {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {})
   }
 }
+
+// The foundation's haptics map (ui/motion/haptics.ts) names its own Android constants.
+
+// Segment ticks arrived in API 34; expo-haptics rejects them below that, so older phones get Clock_Tick.
+const SEGMENT_TICK_MIN_API = 34
+
+export function triggerStep(rapid = false): void {
+  if (Platform.OS === 'android') {
+    const tick =
+      Number(Platform.Version) < SEGMENT_TICK_MIN_API
+        ? Haptics.AndroidHaptics.Clock_Tick
+        : rapid
+          ? Haptics.AndroidHaptics.Segment_Frequent_Tick
+          : Haptics.AndroidHaptics.Segment_Tick
+    void Haptics.performAndroidHapticsAsync(tick).catch(() => {})
+  } else {
+    void Haptics.selectionAsync().catch(() => {})
+  }
+}
+
+export function triggerSnap(): void {
+  if (Platform.OS === 'android') {
+    void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Gesture_End).catch(() => {})
+  } else {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {})
+  }
+}
+
+// Android has no warning constant, so it stays silent there.
+export function triggerWarning(): void {
+  if (Platform.OS !== 'android') {
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
+  }
+}

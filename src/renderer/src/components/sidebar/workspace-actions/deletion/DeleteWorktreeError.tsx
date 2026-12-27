@@ -7,10 +7,10 @@ import {
   isLockedWorktreeRemovalError,
   isStructuredSessionForceDeleteReason,
   isSubmoduleWorktreeRemovalRefusal,
+  isUncheckedWorktreeRemovalRefusal,
   type WorktreeForceDeleteReason
 } from '../../../../../../shared/worktree/removal/removal'
-
-const DETACH_FAILED_EN_PREFIX = 'Could not detach all child workspaces. The parent was not deleted.'
+import { getUncheckedRemovalRefusalCopy } from './delete-worktree-toast'
 
 function getForceDeleteSummary(
   reason: WorktreeForceDeleteReason | null,
@@ -61,21 +61,13 @@ function getForceDeleteSummary(
   }
 }
 
-function stripDetachPrefix(message: string, t: Translate): string | null {
-  const translatedPrefix = t(
-    'worktree.delete.detachFailed',
-    `${DETACH_FAILED_EN_PREFIX} {{error}}`,
-    {
-      error: ''
-    }
-  ).trim()
-  for (const prefix of [translatedPrefix, DETACH_FAILED_EN_PREFIX]) {
-    if (prefix && message.startsWith(prefix)) {
-      const cause = message.slice(prefix.length).trim()
-      return cause || null
-    }
-  }
-  return null
+function getUncheckedSummary(canForceDelete: boolean, t: Translate): string {
+  return canForceDelete
+    ? getUncheckedRemovalRefusalCopy(t)
+    : t(
+        'worktree.delete.reason.uncheckedNoForce',
+        "Orca couldn't check this workspace for uncommitted changes or submodules."
+      )
 }
 
 function getLockedSummary(rawError: string, t: Translate): string | null {
@@ -124,12 +116,13 @@ export function DeleteWorktreeError({
         forceDeleteReason ??
         null)
       : null
-  const reasonSummary = getForceDeleteSummary(resolvedReason, canForceDelete, t)
+  const reasonSummary =
+    isSubmodule && isUncheckedWorktreeRemovalRefusal(authoritativeError)
+      ? getUncheckedSummary(canForceDelete, t)
+      : getForceDeleteSummary(resolvedReason, canForceDelete, t)
   const lockedSummary =
     reasonSummary || sessionReason ? null : getLockedSummary(authoritativeError, t)
-  const detachCause =
-    reasonSummary || lockedSummary || sessionReason ? null : stripDetachPrefix(message, t)
-  const summary = reasonSummary ?? lockedSummary ?? detachCause ?? message
+  const summary = reasonSummary ?? lockedSummary ?? message
   const detailsText = authoritativeError
   const showDetails = summary !== detailsText
 

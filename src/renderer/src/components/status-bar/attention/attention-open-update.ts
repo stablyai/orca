@@ -1,5 +1,7 @@
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import { wslHostsAvailable } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { requestSkillFreshnessUpdateDialog } from '../../skills/freshness/skill-freshness-update-dialog'
 import type { AttentionUpdateId } from './attention-update-notices'
@@ -23,6 +25,10 @@ export function openAttentionUpdate(
   available: boolean = wslHostsAvailable()
 ): void {
   if (id === 'app') {
+    if (!isMainWindow()) {
+      routeAppViewToMainWindow({ view: 'app-update' })
+      return
+    }
     state.setUpdateCardCollapsed(false)
   } else if (id === 'servers') {
     state.setRemoteServerUpdateDialogOpen(true)

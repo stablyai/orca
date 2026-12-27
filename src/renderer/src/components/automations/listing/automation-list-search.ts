@@ -1,10 +1,15 @@
+import {
+  includesComposedSearchText,
+  type ComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
+
 // Bound indexed fields so lowercasing/includes cannot scale with multi-MB prompts.
 export const AUTOMATION_LIST_SEARCH_NAME_MAX_CODE_UNITS = 512
 export const AUTOMATION_LIST_SEARCH_PROJECT_MAX_CODE_UNITS = 1_024
 export const AUTOMATION_LIST_SEARCH_WORKSPACE_MAX_CODE_UNITS = 512
 export const AUTOMATION_LIST_SEARCH_AGENT_MAX_CODE_UNITS = 128
 export const AUTOMATION_LIST_SEARCH_HOST_MAX_CODE_UNITS = 256
-/** Design doc: at most the first 2,048 prompt characters are searchable. */
+/** At most the first 2,048 prompt characters are searchable. */
 export const AUTOMATION_LIST_SEARCH_PROMPT_MAX_CODE_UNITS = 2_048
 
 /** Indexed when a local automation has no resolved project so "unknown" still matches. */
@@ -86,10 +91,10 @@ export function buildAutomationProjectSearchText(parts: {
 
 export function automationListSearchIndexMatches(
   index: AutomationListSearchIndex,
-  activeQuery: string
+  query: ComposedSearchQuery
 ): boolean {
   for (const [field] of SEARCH_FIELD_CAPS) {
-    if (index[field].includes(activeQuery)) {
+    if (includesComposedSearchText(index[field], query)) {
       return true
     }
   }

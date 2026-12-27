@@ -1,7 +1,10 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createGatedCallCollector } from '../../process-boundaries/gated-call-use-collector.mjs'
-import { collectSqliteCallSites } from '../../process-boundaries/sqlite-call-use-collector.mjs'
+import {
+  eventLoopSourceFacts,
+  eventLoopSourceText
+} from '../../process-boundaries/event-loop-source-facts.mjs'
 import { readEventLoopSources } from '../../process-boundaries/main-blocking-import-graph.mjs'
 import { collectBlockingHelperUses } from '../../process-boundaries/main-blocking-helper-propagation.mjs'
 import { runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
@@ -19,15 +22,18 @@ const direct = createGatedCallCollector(BLOCKING_FAMILIES, 'main blocking helper
 export function collectDirectBlockingSites(sources) {
   const sites = new Map()
   for (const [file, contents] of sources) {
+    const text = eventLoopSourceText(sources, file)
+    const calls = direct.couldMatch(file, contents, text)
+    if (!calls && !text.mayCallSqlite) {
+      continue
+    }
+    const { uses, sqliteCallSites } = eventLoopSourceFacts(sources, file)
     const found = [
-      ...direct.collectUses(file, contents).sites.map(({ name, position }) => ({
+      ...(calls ? direct.countUses(file, uses).sites : []).map(({ name, position }) => ({
         position,
         reaches: `${name} in ${file}`
       })),
-      ...collectSqliteCallSites(file, contents).map((position) => ({
-        position,
-        reaches: `SQLite in ${file}`
-      }))
+      ...sqliteCallSites.map((position) => ({ position, reaches: `SQLite in ${file}` }))
     ]
     if (found.length > 0) {
       sites.set(file, found)

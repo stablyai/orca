@@ -15,6 +15,7 @@ import {
   CircleX
 } from 'lucide-react-native'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { StartWorkspaceActions } from '../workspace-creation/use-workspace-creation'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubDetailCheck } from '../mobile-tasks-provider-detail-types'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -35,7 +36,7 @@ import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../components/list/Li
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { classifyCheckOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
-import { formatUpdatedAt } from './mobile-tasks-item-mapping'
+import { formatUpdatedAt, taskStatusLabel } from './mobile-tasks-item-mapping'
 import { taskExternalOpenLabel } from './mobile-tasks-item-comments'
 import { taskItemStateGlyph } from './mobile-tasks-item-state-glyph'
 import { mobileTasksItemMenuActions } from './mobile-tasks-item-actions'
@@ -73,10 +74,12 @@ function authorOf(item: ActionableTaskItem): string | null {
 /** One issue or PR as a page pushed over the list: facts, description, discussion, and Start workspace at the foot. */
 export function MobileTasksItemDetailPage({
   model,
+  workspaceCreation,
   item,
   onBack
 }: {
   model: ConnectionPresentationModel
+  workspaceCreation: StartWorkspaceActions
   item: ActionableTaskItem
   onBack: () => void
 }) {
@@ -115,7 +118,9 @@ export function MobileTasksItemDetailPage({
         <DetailHeading item={item} />
         <MobileTasksItemDetailContent model={model} openSubpage={pager.open} />
       </ScrollView>
-      {keyboard > 0 ? null : <StartWorkspaceBar model={model} item={item} />}
+      {keyboard > 0 ? null : (
+        <StartWorkspaceBar model={model} workspaceCreation={workspaceCreation} item={item} />
+      )}
       <TransientToast
         message={model.copiedLinkKey === copyKey ? t('common.copied', 'Copied') : null}
         bottomInset={
@@ -216,7 +221,7 @@ function DetailNavBar({
                   : void model.copyTextToClipboard(copyKey, item.source.url)
             },
             {
-              label: taskExternalOpenLabel(item),
+              label: taskExternalOpenLabel(item, t),
               icon: ExternalLink,
               onPress: () => void openExternalLink(item.source.url)
             },
@@ -253,9 +258,10 @@ function PageError({ model }: { model: ConnectionPresentationModel }) {
 function DetailHeading({ item }: { item: ActionableTaskItem }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const glyph = taskItemStateGlyph(item, colors)
   const author = authorOf(item)
-  const updated = formatUpdatedAt(item.updatedAt)
+  const updated = formatUpdatedAt(item.updatedAt, t)
   return (
     <View style={styles.heading}>
       <Text style={styles.title} accessibilityRole="header">
@@ -264,7 +270,7 @@ function DetailHeading({ item }: { item: ActionableTaskItem }) {
       <View style={styles.meta}>
         <glyph.icon size={14} color={glyph.color} strokeWidth={2.2} />
         <Text style={styles.metaText} numberOfLines={1}>
-          <Text style={[styles.stateWord, { color: glyph.color }]}>{item.status}</Text>
+          <Text style={[styles.stateWord, { color: glyph.color }]}>{taskStatusLabel(item, t)}</Text>
           {[author, updated].filter(Boolean).map((part) => ` · ${part}`)}
         </Text>
       </View>
@@ -274,23 +280,35 @@ function DetailHeading({ item }: { item: ActionableTaskItem }) {
 
 function StartWorkspaceBar({
   model,
+  workspaceCreation,
   item
 }: {
   model: ConnectionPresentationModel
+  workspaceCreation: StartWorkspaceActions
   item: ActionableTaskItem
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { creatingKey, insets, openWorkspaceCreate, setWorkspaceRepoPickerItem, workspaceRepos } =
-    model
+  const { insets, workspaceRepos } = model
+  const { creatingKey, openWorkspaceCreate, setWorkspaceRepoPickerItem } = workspaceCreation
+  const workspace = model.workspaceFor(item)
   return (
     <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
       <SheetPrimaryButton
-        label={t('tasks.itemActions.startWorkspace', 'Start workspace')}
+        label={
+          workspace
+            ? t('tasks.itemActions.openWorkspace', 'Open workspace')
+            : t('tasks.itemActions.startWorkspace', 'Start workspace')
+        }
         icon={GitBranch}
         busy={creatingKey === item.key}
+        disabled={!workspace && !model.workspacesRead}
         testID="mobile-tasks-start-workspace"
         onPress={() => {
+          if (workspace) {
+            model.openTaskWorkspace(workspace)
+            return
+          }
           // Jira and Linear are not repo-scoped; ask for the target repo instead of choosing the first.
           if (
             (item.provider === 'linear' || item.provider === 'jira') &&

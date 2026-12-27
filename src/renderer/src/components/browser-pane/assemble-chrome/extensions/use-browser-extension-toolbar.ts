@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { BrowserExtensionToolbarState } from '../../../../../../shared/browser/extensions/browser-extension-toolbar-types'
 
 /**
@@ -15,7 +15,10 @@ export function useBrowserExtensionToolbar(
   isActive: boolean,
   pageKey: string
 ): BrowserExtensionToolbarState | null {
-  const enabled = useAppStore((s) => s.settings?.browserExtensionsEnabled !== false)
+  const enabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserExtensionsEnabled !== false
+  )
   const [state, setState] = useState<{
     browserPageId: string
     value: BrowserExtensionToolbarState | null

@@ -4,10 +4,6 @@ import {
   type ParsedAgentStatusPayload
 } from '../../../agent-status/contracts/agent-status-types'
 import {
-  agentChildWorkLiveness,
-  type AgentChildWorkLiveness
-} from '../../../agent-status/child-work/agent-status-child-work-liveness'
-import {
   continueMainAgentStatus,
   foldAgentLeadStatus
 } from '../../../agent-status/lifecycle/agent-lead-status-fold'
@@ -21,11 +17,8 @@ import {
 } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 import { readString } from '../../tool-input-preview'
+import { dshChildWorkLiveness, settleHeldDshLeadStatus } from './dsh-child-liveness'
 
-// A child whose SubagentStop is lost must not hold the lead pane open forever.
-const CHILD_INACTIVITY_LIMIT_MS = 45 * 60 * 1000
-// Even a child with an open tool must eventually expire if it crashed without PostToolUse/SubagentStop.
-const CHILD_OPEN_TOOL_INACTIVITY_LIMIT_MS = 4 * 60 * 60 * 1000
 // Cap historical and active child ids per pane so long-lived leads never grow listener memory without bound.
 const MAX_HISTORICAL_CHILD_IDS_PER_PANE = 256
 
@@ -152,26 +145,6 @@ function recordRunningChild(
   }
 }
 
-function dshChildWorkLiveness(
-  state: HookListenerState,
-  paneKey: string,
-  now: number
-): AgentChildWorkLiveness {
-  const running = state.dshPaneStateByPaneKey.get(paneKey)?.runningChildren
-  if (!running || running.size === 0) {
-    return agentChildWorkLiveness([])
-  }
-  // Stop counting quiet children without removing them so a later hook from a slow call counts again.
-  for (const entry of running.values()) {
-    const limit =
-      entry.openTools > 0 ? CHILD_OPEN_TOOL_INACTIVITY_LIMIT_MS : CHILD_INACTIVITY_LIMIT_MS
-    if (now - entry.lastSeenAt < limit) {
-      return agentChildWorkLiveness([{ kind: 'agent' }])
-    }
-  }
-  return agentChildWorkLiveness([])
-}
-
 /** DSH's Claude-shaped bridge lacks Notification/PermissionRequest. ask_user_question blocks between Pre/PostToolUse; unobservable approval pauses remain working. */
 export function normalizeDshEvent(
   state: HookListenerState,
@@ -201,28 +174,7 @@ export function normalizeDshEvent(
     }
     // If the lead's own turn already ended and was held open solely for background children,
     // settle the pane to done once the last active child stops.
-    const previous = state.lastStatusByPaneKey.get(paneKey)
-    if (
-      previous?.payload.agentType === 'dsh' &&
-      !previous.providerSessionOnly &&
-      previous.payload.state === 'working' &&
-      previous.payload.mainAgent?.state === 'done'
-    ) {
-      const resolution = foldAgentLeadStatus({
-        leadState: 'done',
-        childWorkLiveness: dshChildWorkLiveness(state, paneKey, now)
-      })
-      if (resolution.stateName === 'done') {
-        return normalizeAgentStatusPayload({
-          state: 'done',
-          prompt: previous.payload.prompt,
-          agentType: 'dsh',
-          lastAssistantMessage: previous.payload.lastAssistantMessage,
-          lastAssistantMessageIsToolOutput: previous.payload.lastAssistantMessageIsToolOutput
-        })
-      }
-    }
-    return null
+    return settleHeldDshLeadStatus(state, paneKey, now)
   }
 
   if (isChildAgentEvent(state, paneKey, eventName, hookPayload)) {

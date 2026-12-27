@@ -1,5 +1,5 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useTaskPageGitHubCollectionState } from './use-task-page-github-collection-state'
-import type { TaskPageProviderStateModel } from '../../use-task-page-provider-state'
 import { useState, useRef, useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
 import type { TaskViewPresetId } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import {
@@ -7,24 +7,24 @@ import {
   CROSS_REPO_DISPLAY_LIMIT,
   getTaskPagePerRepoLimit
 } from '../../../../../../shared/work-items/work-item-pagination'
-import { taskPageGitHubResumeCache } from '@/components/task-page/github/cache/task-page-github-resume-cache'
+import { taskPageGitHubResumeCache } from '@/store/github/sources/task-page-github-resume-cache'
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { GitHubListRestoreWrite } from './task-page-github-list-scroll-restore'
-export function useTaskPageGitHubListState(model: TaskPageProviderStateModel) {
-  const {
-    pageData,
-    getCachedWorkItems,
-    workItemsInvalidationNonce,
-    selectedRepos,
-    selectedReposKey: repoSelectionKey,
-    defaultTaskViewPreset,
-    initialTaskQuery,
-    taskSource,
-    taskResumeApplied,
-    githubMode
-  } = model
-  const collections = useAppStore((s) => s.githubSourceCollections)
+export function useTaskPageGitHubListState(
+  groups: Pick<
+    TaskPageGroups,
+    'taskPage' | 'repoCatalog' | 'repoScope' | 'sourceState' | 'resumeState' | 'githubModeState'
+  >
+) {
+  const { pageData } = groups.taskPage
+  const { workItemsInvalidationNonce } = groups.repoCatalog
+  const { selectedRepos, repoSelectionKey } = groups.repoScope
+  const { defaultTaskViewPreset, initialTaskQuery, taskSource } = groups.sourceState
+  const { taskResumeApplied } = groups.resumeState
+  const { githubMode } = groups.githubModeState
+  const collections = useAppStoreKey('githubSourceCollections')
   // Why a string snapshot: only the selected owners' lifetimes re-render this view, not other owners' publications.
   const ownerContexts = useSyncExternalStore(collections.subscribe, () =>
     JSON.stringify(selectedRepos.map((repo) => collections.context(repo)))
@@ -58,10 +58,13 @@ export function useTaskPageGitHubListState(model: TaskPageProviderStateModel) {
   // Distinguish explicit refresh nonce changes from repo/filter reruns while the nonce is already positive.
   const lastFetchedNonceRef = useRef(-1)
   // Why: invalidation-nonce analog of lastFetchedNonceRef; a preference flip must force past fetch-dedupe or the fan-out collapses onto a stale in-flight request from the pre-flip source.
-  const lastFetchedInvalidationNonceRef = useRef(0)
+  // Seeded with the nonce at mount: a flip before mount already moved the cache and in-flight keys, so only a flip while mounted forces.
+  const lastFetchedInvalidationNonceRef = useRef(workItemsInvalidationNonce)
   const paginationGenerationRef = useRef(0)
   // Why: entering Tasks with fresh cache still verifies remote status once, reconciled into existing rows to avoid a full table shuffle.
   const landingGitHubRefreshKeysRef = useRef<ReadonlySet<string>>(new Set())
+  // The list a settled landing read answered; only a changed one is the user's act, which may start a stopped WSL distro.
+  const settledLandingIntentRef = useRef<string | null>(null)
   // Why: split the display budget across repos so one provider page maps to one UI page without truncating rows later pages can't return.
   const githubPerRepoPageLimit = getTaskPagePerRepoLimit(
     selectedRepos.length,
@@ -75,7 +78,6 @@ export function useTaskPageGitHubListState(model: TaskPageProviderStateModel) {
       selectedRepos,
       selectedReposKey,
       initialTaskQuery,
-      getCachedWorkItems,
       appliedTaskSearch,
       githubPageSize,
       githubPerRepoPageLimit
@@ -105,8 +107,6 @@ export function useTaskPageGitHubListState(model: TaskPageProviderStateModel) {
     countedTotalPagesRef.current = countedTotalPages
   })
   const hardRefreshEpochRef = useRef(0)
-  const fetchWorkItemsNextPage = useAppStore((s) => s.fetchWorkItemsNextPage)
-  const countWorkItemsAcrossRepos = useAppStore((s) => s.countWorkItemsAcrossRepos)
   useEffect(() => {
     const page = pages[currentPage]
     if (!taskResumeApplied || taskSource !== 'github' || githubMode !== 'items' || !page) {
@@ -179,70 +179,75 @@ export function useTaskPageGitHubListState(model: TaskPageProviderStateModel) {
     taskResumeApplied
   ])
 
-  // Why: the dialog's "Use" button routes through the same direct-launch flow as the row-level "Use" CTA so behavior is consistent regardless of entry point.
-  return Object.assign(model, {
-    selectedReposKey,
-    taskSearchInput,
-    setTaskSearchInput,
-    appliedTaskSearch,
-    setAppliedTaskSearch,
-    taskSearchInputRef,
-    activeTaskPreset,
-    setActiveTaskPreset,
-    tasksLoading,
-    setTasksLoading,
-    landingRequestKey,
-    setLandingRequestKey,
-    tasksRefreshing,
-    setTasksRefreshing,
-    tasksFiltering,
-    setTasksFiltering,
-    githubListRevalidating,
-    setGithubListRevalidating,
-    tasksError,
-    setTasksError,
-    failedCount,
-    setFailedCount,
-    githubUnavailable,
-    setGithubUnavailable,
-    taskRefreshNonce,
-    setTaskRefreshNonce,
-    quietRefreshNonce,
-    setQuietRefreshNonce,
-    githubViewerLogin,
-    setGitHubViewerLogin,
-    lastFetchedNonceRef,
-    lastFetchedInvalidationNonceRef,
-    paginationGenerationRef,
-    landingGitHubRefreshKeysRef,
-    githubPerRepoPageLimit,
-    githubPageSize,
-    githubResumeContextKey,
-    pages,
-    setPages,
-    currentPage,
-    setCurrentPage,
-    pagesRef,
-    currentPageRef,
-    githubResumeConsumedRef,
-    githubResumeContextRef,
-    githubListScrollRef,
-    githubListScrollTopRef,
-    pendingGithubScrollRestoreRef,
-    githubListRestoreWriteRef,
-    paginationLoading,
-    setPaginationLoading,
-    loadingTargetPage,
-    setLoadingTargetPage,
-    countedTotalPages,
-    setCountedTotalPages,
-    provenPageLimit,
-    setProvenPageLimit,
-    countedTotalPagesRef,
-    hardRefreshEpochRef,
-    fetchWorkItemsNextPage,
-    countWorkItemsAcrossRepos,
-    taskListPositionRef
-  })
+  return {
+    githubSearch: {
+      taskSearchInput,
+      setTaskSearchInput,
+      appliedTaskSearch,
+      setAppliedTaskSearch,
+      taskSearchInputRef,
+      activeTaskPreset,
+      setActiveTaskPreset,
+      githubViewerLogin,
+      setGitHubViewerLogin
+    },
+    githubPages: {
+      paginationGenerationRef,
+      githubPerRepoPageLimit,
+      githubPageSize,
+      githubResumeContextKey,
+      pages,
+      setPages,
+      currentPage,
+      setCurrentPage,
+      pagesRef,
+      currentPageRef,
+      githubResumeConsumedRef,
+      githubResumeContextRef,
+      paginationLoading,
+      setPaginationLoading,
+      loadingTargetPage,
+      setLoadingTargetPage,
+      countedTotalPages,
+      setCountedTotalPages,
+      provenPageLimit,
+      setProvenPageLimit,
+      countedTotalPagesRef
+    },
+    githubScroll: {
+      githubListScrollRef,
+      githubListScrollTopRef,
+      pendingGithubScrollRestoreRef,
+      githubListRestoreWriteRef,
+      taskListPositionRef
+    },
+    githubLoad: {
+      selectedReposKey,
+      tasksLoading,
+      setTasksLoading,
+      landingRequestKey,
+      setLandingRequestKey,
+      tasksRefreshing,
+      setTasksRefreshing,
+      tasksFiltering,
+      setTasksFiltering,
+      githubListRevalidating,
+      setGithubListRevalidating,
+      tasksError,
+      setTasksError,
+      failedCount,
+      setFailedCount,
+      githubUnavailable,
+      setGithubUnavailable,
+      taskRefreshNonce,
+      setTaskRefreshNonce,
+      quietRefreshNonce,
+      setQuietRefreshNonce,
+      lastFetchedNonceRef,
+      lastFetchedInvalidationNonceRef,
+      landingGitHubRefreshKeysRef,
+      settledLandingIntentRef,
+      hardRefreshEpochRef
+    }
+  }
 }
-export type TaskPageGitHubListStateModel = ReturnType<typeof useTaskPageGitHubListState>

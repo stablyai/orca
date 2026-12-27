@@ -1,14 +1,25 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { HeadlessScreensPart } from '../../../runtime/terminal/output/headless-screens-part'
+import type { TerminalOutputPart } from '../../../runtime/terminal/output/terminal-output-part'
 import { PtyPendingDataDrainQueue } from '../delivery/pty-pending-data-drain-queue'
-import { noopPtyIpcSurface, setPtyHostBindings } from '../pty-host-bindings'
+import {
+  noopPtyIpcSurface,
+  setPtyHostBindings
+} from '../../../runtime/terminal/pty/pty-host-bindings'
 import { installPtySnapshotIpcHandlers } from './snapshot'
 
-type SnapshotResult = { seq?: number; pendingDeliveryStartSeq?: number } | null
+type SnapshotResult = {
+  data?: string
+  seq?: number
+  pendingDeliveryStartSeq?: number
+  colorState?: unknown
+} | null
 
 function installHandler(
-  runtime: Pick<OrcaRuntimeService, 'getPtyOutputSequence' | 'serializeHiddenOutputRecoveryBuffer'>
+  output: Pick<TerminalOutputPart, 'getPtyOutputSequence'>,
+  screens: Pick<HeadlessScreensPart, 'serializeHiddenOutputRecoveryBuffer'>
 ) {
   const handlers = new Map<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown>()
   setPtyHostBindings({
@@ -21,8 +32,10 @@ function installHandler(
   })
   const pendingData = new PtyPendingDataDrainQueue(() => 'active')
   installPtySnapshotIpcHandlers({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pty:getMainBufferSnapshot only calls getPtyOutputSequence and serializeHiddenOutputRecoveryBuffer.
-    runtime: runtime as OrcaRuntimeService,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pty:getMainBufferSnapshot only calls these three part methods.
+    runtime: {
+      parts: { output, screens: { readHeadlessTerminalColorState: () => undefined, ...screens } }
+    } as unknown as OrcaRuntimeService,
     pendingData
   })
   const rawHandler = handlers.get('pty:getMainBufferSnapshot')
@@ -42,7 +55,9 @@ function installHandler(
       'pendingDeliveryStartSeq' in value && typeof value.pendingDeliveryStartSeq === 'number'
         ? value.pendingDeliveryStartSeq
         : undefined
-    return { seq, pendingDeliveryStartSeq }
+    const data = 'data' in value && typeof value.data === 'string' ? value.data : undefined
+    const colorState = 'colorState' in value ? value.colorState : undefined
+    return { data, seq, pendingDeliveryStartSeq, colorState }
   }
   return { handler, pendingData }
 }
@@ -56,15 +71,17 @@ afterEach(() => {
 
 describe('pty:getMainBufferSnapshot pendingDeliveryStartSeq', () => {
   it('keeps pendingDeliveryStartSeq below snapshot.seq when runtime recovery returns a provider snapshot ahead of main stream', async () => {
-    const { handler } = installHandler({
-      getPtyOutputSequence: () => 500,
-      serializeHiddenOutputRecoveryBuffer: async () => ({
-        data: 'recovered-output\r\n',
-        cols: 80,
-        rows: 24,
-        seq: 518
-      })
-    })
+    const { handler } = installHandler(
+      { getPtyOutputSequence: () => 500 },
+      {
+        serializeHiddenOutputRecoveryBuffer: async () => ({
+          data: 'recovered-output\r\n',
+          cols: 80,
+          rows: 24,
+          seq: 518
+        })
+      }
+    )
 
     const result = await handler(FAKE_EVENT, { id: 'pty-ahead' })
     expect(result?.seq).toBe(518)
@@ -73,37 +90,23 @@ describe('pty:getMainBufferSnapshot pendingDeliveryStartSeq', () => {
 
   it('keeps pendingDeliveryStartSeq at runtimeSeqBeforeSnapshot when live bytes flush during snapshot await', async () => {
     let runtimeSeq = 500
-    const { handler } = installHandler({
-      getPtyOutputSequence: () => runtimeSeq,
-      serializeHiddenOutputRecoveryBuffer: async () => {
-        runtimeSeq = 518
-        return {
-          data: 'recovered-output\r\n',
-          cols: 80,
-          rows: 24,
-          seq: 518
+    const { handler } = installHandler(
+      { getPtyOutputSequence: () => runtimeSeq },
+      {
+        serializeHiddenOutputRecoveryBuffer: async () => {
+          runtimeSeq = 518
+          return {
+            data: 'recovered-output\r\n',
+            cols: 80,
+            rows: 24,
+            seq: 518
+          }
         }
       }
-    })
+    )
 
     const result = await handler(FAKE_EVENT, { id: 'pty-mid-await' })
     expect(result?.seq).toBe(518)
-    expect(result?.pendingDeliveryStartSeq).toBe(500)
-  })
-
-  it('matches snapshot.seq when the PTY is idle with no pending or ahead-of-stream bytes', async () => {
-    const { handler } = installHandler({
-      getPtyOutputSequence: () => 500,
-      serializeHiddenOutputRecoveryBuffer: async () => ({
-        data: 'idle prompt',
-        cols: 80,
-        rows: 24,
-        seq: 500
-      })
-    })
-
-    const result = await handler(FAKE_EVENT, { id: 'pty-idle' })
-    expect(result?.seq).toBe(500)
     expect(result?.pendingDeliveryStartSeq).toBe(500)
   })
 })

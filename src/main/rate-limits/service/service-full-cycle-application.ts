@@ -1,55 +1,64 @@
-import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-preparation'
-import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
-import { settleSiblingProviderResult } from './service-sibling-provider-result'
-import { hasKnownProvenanceChange } from './service-result-policy'
-import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
-import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
-import { startCopilotUsageFetch } from './service-copilot-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { GatedUsageProvider } from './service-types'
+import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
+import { codexUsageProvenance } from './codex-usage-account'
+import { isIdenticalClaudeObservation } from './service-claude-freshness'
+import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
+import type { FullCycleDeps, FullCyclePreparation } from './service-full-cycle-preparation'
+import { resolveMistralVibeCycleState } from './service-mistral-vibe-usage-fetch'
+import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
+import {
+  applyStalePolicy,
+  hasKnownProvenanceChange,
+  withFetchingStatus
+} from './service-result-policy'
+import { settleSiblingProviderResult } from './service-sibling-provider-result'
+import type { FullFetchOptions, GatedUsageProvider } from './service-types'
+import { isSameZcodeAccount, zcodeAccountChangedReading } from './sibling-providers/zcode-usage'
+import { isSameUsageTarget } from './usage-reading-source'
 
-export abstract class RateLimitServiceFullCycleApplication extends RateLimitServiceFullCyclePreparation {
-  protected async runFetchAllCycle(
-    signal: AbortSignal,
-    options?: { force?: boolean }
-  ): Promise<void> {
-    const museBeforeFetch = this.state.muse
-    const museEnabled = this.isProviderUsageEnabled('muse')
-    const museProviderSignal = this.providerUsageAbortSignal('muse')
+/** One read of every provider on the shared queue, applied in batches as they answer. */
+export class FullUsageCycle {
+  constructor(
+    private readonly deps: Omit<FullCycleDeps, 'requeueFull'>,
+    private readonly preparation: FullCyclePreparation
+  ) {}
+
+  async run(signal: AbortSignal, options?: FullFetchOptions): Promise<void> {
+    const { readings, gate, siblings, backoff } = this.deps
+    const museBeforeFetch = readings.current.muse
+    const museEnabled = gate.isEnabled('muse')
+    const museProviderSignal = gate.signal('muse')
     const museCycle = new AbortController()
     const museResultPromise = startMuseUsageFetch({
       signal: AbortSignal.any([signal, museProviderSignal, museCycle.signal]),
       enabled: museEnabled,
       previous: museBeforeFetch,
-      hasDisabledMuseOverride: this.providerUsageGate.hasDisabledMuseOverride(),
-      withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'muse'),
-      onBeforeFetch: (muse) => this.updateState({ ...this.state, muse })
+      hasDisabledMuseOverride: gate.hasDisabledMuseOverride(),
+      withFetchingStatus: (prev) => withFetchingStatus(prev, 'muse'),
+      onBeforeFetch: (muse) => readings.set('muse', muse)
     })
-    const deepseekBeforeFetch = this.state.deepseek
-    const deepseekProviderSignal = this.providerUsageAbortSignal('deepseek')
+    const deepseekBeforeFetch = readings.current.deepseek
+    const deepseekProviderSignal = gate.signal('deepseek')
     const deepseekCycle = new AbortController()
     const deepseekTask = startDeepSeekUsageFetch({
       signal: AbortSignal.any([signal, deepseekProviderSignal, deepseekCycle.signal]),
-      enabled: this.isProviderUsageEnabled('deepseek'),
+      enabled: gate.isEnabled('deepseek'),
       rateLimitedUntilMs: !options?.force
         ? deepseekBeforeFetch?.usageMetadata?.retryAtMs
         : undefined,
       previous: deepseekBeforeFetch,
-      resolveConfig: () => this.resolveDeepSeekConfig(),
-      getGeneration: () => this.deepseekFetchGeneration,
-      getLastConfigHash: () => this.lastDeepSeekConfigHash,
-      onConfigChanged: (nextHash) => {
-        this.lastDeepSeekConfigHash = nextHash
-        this.deepseekFetchGeneration += 1
-      },
-      withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'deepseek'),
-      onBeforeFetch: (deepseek) => this.updateState({ ...this.state, deepseek }),
-      getCurrent: () => this.state.deepseek
+      resolveConfig: () => siblings.deepSeek.resolveConfig(),
+      getGeneration: () => siblings.deepSeek.generation.current,
+      getLastConfigHash: () => siblings.deepSeek.generation.lastConfigHash,
+      onConfigChanged: (nextHash) => void siblings.deepSeek.generation.advance(nextHash),
+      withFetchingStatus: (prev) => withFetchingStatus(prev, 'deepseek'),
+      onBeforeFetch: (deepseek) => readings.set('deepseek', deepseek),
+      getCurrent: () => readings.current.deepseek
     })
-    const copilotTask = startCopilotUsageFetch(this.copilotUsageHost(), signal)
+    const copilotTask = siblings.copilot.start(signal)
     let prepared
     try {
-      prepared = await this.prepareFetchAllCycle(signal, options)
+      prepared = await this.preparation.prepare(signal, options)
     } finally {
       if (!prepared) {
         museCycle.abort()
@@ -73,55 +82,38 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       codexStateBeforeFetch,
       codexProvenance,
       codexGeneration,
-      opencodeConfigChanged,
-      opencodeGeneration,
-      opencodeSkipped,
-      miniMaxConfigChanged,
-      miniMaxGeneration,
-      miniMaxDisabled,
-      grokDisabled,
-      geminiDisabled,
-      cursorDisabled,
-      zcodeConfigChanged,
-      zcodeGeneration,
-      zcodeSkipped,
-      claudeFetchGated,
       providerSignals,
-      results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
-      grokResultPromise,
-      geminiResultPromise,
-      cursorResultPromise,
-      zcodeResultPromise
+      results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult]
     } = prepared
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
       return
     }
 
-    const claude = settleSiblingProviderResult('claude', claudeResult)
-    const codex = settleSiblingProviderResult('codex', codexResult)
-    const opencodeGoSettled = settleSiblingProviderResult('opencode-go', opencodeGoResult)
+    const freshClaude = settleSiblingProviderResult('claude', claudeResult)
+    const freshCodex = settleSiblingProviderResult('codex', codexResult)
+    const settledGo = settleSiblingProviderResult('opencode-go', opencodeGoResult)
     const opencodeGo: ProviderRateLimits =
-      opencodeGoResult.status === 'fulfilled'
-        ? opencodeGoSettled
-        : { ...opencodeGoSettled, monthly: null }
+      opencodeGoResult.status === 'fulfilled' ? settledGo : { ...settledGo, monthly: null }
     const kimi = settleSiblingProviderResult('kimi', kimiResult)
     const miniMax = settleSiblingProviderResult('minimax', miniMaxResult)
 
     const isCurrent = (provider: GatedUsageProvider): boolean =>
-      !providerSignals[provider].aborted && this.isProviderUsageEnabled(provider)
+      !providerSignals[provider].aborted && gate.isEnabled(provider)
+    const isCodexCurrent = (): boolean =>
+      isCurrent('codex') && codexGeneration === this.deps.codex.generation
     const latestCodexHome =
-      !codexFetchGated && isCurrent('codex') && codexGeneration === this.codexFetchGeneration
-        ? await this.resolveCodexHome(codexTarget)
-        : null
+      !codexFetchGated && isCodexCurrent() ? await this.deps.codex.resolveHome(codexTarget) : null
     const gateAt = latestCodexHome?.skip ? Date.now() : codexGateAt
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
       return
     }
     const latestClaudeAuthPreparation =
-      !claudeFetchGated && isCurrent('claude') && claudeGeneration === this.claudeFetchGeneration
-        ? await this.claudeAuthPreparationResolver?.(claudeTarget)
+      !prepared.claudeFetchGated &&
+      isCurrent('claude') &&
+      claudeGeneration === this.deps.claude.generation
+        ? await this.deps.claude.authResolver?.(claudeTarget)
         : undefined
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
@@ -131,182 +123,190 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     // Skips have no provenance and must not reattribute in-flight usage to System Default (#STA-4422).
     const shouldApplyCodex =
       latestCodexHome !== null &&
-      isCurrent('codex') &&
+      isCodexCurrent() &&
       !latestCodexHome.skip &&
-      codexGeneration === this.codexFetchGeneration &&
-      codexProvenance === this.getCodexProvenance(codexTarget, latestCodexHome.homePath)
-    const codexBecameUnavailable =
-      latestCodexHome?.skip && isCurrent('codex') && codexGeneration === this.codexFetchGeneration
+      codexProvenance === codexUsageProvenance(codexTarget, latestCodexHome.homePath)
+    const codexBecameUnavailable = latestCodexHome?.skip && isCodexCurrent()
     // Gated Claude made no attempt; passthrough must not advance failure or stale-policy clocks.
     const shouldApplyClaude =
-      !claudeFetchGated &&
+      !prepared.claudeFetchGated &&
       isCurrent('claude') &&
-      claudeGeneration === this.claudeFetchGeneration &&
+      claudeGeneration === this.deps.claude.generation &&
       claudeProvenance === latestClaudeProvenance &&
-      this.isSameClaudeTarget(claudeTarget, this.claudeFetchTarget)
+      isSameUsageTarget(claudeTarget, this.deps.claude.target)
     const shouldApplyOpencode =
-      !opencodeSkipped &&
+      !prepared.opencodeSkipped &&
       isCurrent('opencode-go') &&
-      opencodeGeneration === this.opencodeFetchGeneration
+      prepared.opencodeGeneration === siblings.openCodeGo.generation.current
+    const shouldApplyKimi = !prepared.kimiDisabled && isCurrent('kimi')
     const shouldApplyMiniMax =
-      !miniMaxDisabled && isCurrent('minimax') && miniMaxGeneration === this.minimaxFetchGeneration
+      !prepared.miniMaxDisabled &&
+      isCurrent('minimax') &&
+      prepared.miniMaxGeneration === siblings.miniMax.generation.current
 
+    const nextClaude = shouldApplyClaude
+      ? this.deps.claude.resolveFetched(freshClaude, previousState.claude)
+      : readings.current.claude
+    const claudeChanged =
+      shouldApplyClaude && !isIdenticalClaudeObservation(readings.current.claude, nextClaude)
     if (shouldApplyClaude) {
-      this.trackActiveFailureStreak('claude', claude)
-      const home = prepared.claudeAuthPreparation?.configDir
-      this.rememberUsageReadingAccount('claude', claudeTarget, home, claudeProvenance)
+      backoff.trackWatched('claude', freshClaude)
+    }
+    if (claudeChanged) {
+      const dir = prepared.claudeAuthPreparation?.configDir
+      this.deps.claude.rememberReadingSource(claudeTarget, dir, claudeProvenance)
     }
     if (shouldApplyCodex) {
-      this.trackActiveFailureStreak('codex', codex)
-      const home = prepared.codexHomePath
-      this.rememberUsageReadingAccount('codex', codexTarget, home, codexProvenance)
+      backoff.trackWatched('codex', freshCodex)
+      this.deps.codex.rememberReadingSource(codexTarget, prepared.codexHomePath, codexProvenance)
     }
     if (shouldApplyOpencode) {
-      this.trackActiveFailureStreak('opencode-go', opencodeGo)
+      backoff.track('opencode-go', opencodeGo)
     }
-    this.trackActiveFailureStreak('kimi', kimi)
+    if (shouldApplyKimi) {
+      backoff.trackWatched('kimi', kimi)
+    }
     if (shouldApplyMiniMax) {
-      this.trackActiveFailureStreak('minimax', miniMax)
+      backoff.track('minimax', miniMax)
     }
 
     // Both generation and provenance must match before an in-flight Codex result can publish.
-    this.updateState({
-      ...this.state,
-      claude: shouldApplyClaude
-        ? this.resolveClaudeFetchApply(claude, previousState.claude)
-        : this.state.claude,
+    readings.update({
+      ...readings.current,
+      claude: claudeChanged ? nextClaude : readings.current.claude,
       codex: shouldApplyCodex
-        ? this.applyStalePolicy(codex, previousState.codex)
+        ? applyStalePolicy(freshCodex, previousState.codex)
         : codexBecameUnavailable
           ? codexStateBeforeFetch
-          : this.state.codex,
+          : readings.current.codex,
       opencodeGo: shouldApplyOpencode
-        ? opencodeConfigChanged
+        ? prepared.opencodeConfigChanged
           ? opencodeGo
-          : this.applyStalePolicy(opencodeGo, previousState.opencodeGo)
-        : this.state.opencodeGo,
-      kimi: this.applyStalePolicy(kimi, previousState.kimi),
+          : applyStalePolicy(opencodeGo, previousState.opencodeGo)
+        : readings.current.opencodeGo,
+      kimi: shouldApplyKimi ? applyStalePolicy(kimi, previousState.kimi) : readings.current.kimi,
       minimax: shouldApplyMiniMax
-        ? miniMaxConfigChanged
+        ? prepared.miniMaxConfigChanged
           ? miniMax
-          : this.applyStalePolicy(miniMax, previousState.minimax)
-        : this.state.minimax
+          : applyStalePolicy(miniMax, previousState.minimax)
+        : readings.current.minimax
     })
 
-    this.lastCodexFullGate =
-      gateAt !== null && isCurrent('codex') && codexGeneration === this.codexFetchGeneration
+    this.deps.codex.lastFullGate =
+      gateAt !== null && isCodexCurrent()
         ? {
             at: gateAt,
             generation: codexGeneration,
             target: codexTarget,
-            reading: this.state.codex
+            reading: readings.current.codex
           }
         : null
-    const [grokSettled, geminiSettled, cursorSettled, zcodeSettled] = await Promise.all([
-      grokResultPromise,
-      geminiResultPromise,
-      cursorResultPromise,
-      zcodeResultPromise
+    const [geminiSettled, cursorSettled, zcodeSettled] = await Promise.all([
+      prepared.geminiResultPromise,
+      prepared.cursorResultPromise,
+      prepared.zcodeResultPromise
     ])
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
       return
     }
-    const shouldApplyGrok = !grokDisabled && isCurrent('grok')
-    const shouldApplyGemini = !geminiDisabled && isCurrent('gemini')
-    const shouldApplyCursor = !cursorDisabled && isCurrent('cursor')
+    const shouldApplyGemini = !prepared.geminiDisabled && isCurrent('gemini')
+    const shouldApplyCursor = !prepared.cursorDisabled && isCurrent('cursor')
     const shouldApplyZcode =
-      !zcodeSkipped && isCurrent('zcode') && zcodeGeneration === this.zcodeFetchGeneration
-    const grok = settleSiblingProviderResult('grok', grokSettled)
+      !prepared.zcodeSkipped &&
+      isCurrent('zcode') &&
+      prepared.zcodeGeneration === siblings.zcode.generation.current
     const gemini = settleSiblingProviderResult('gemini', geminiSettled)
     const cursor = settleSiblingProviderResult('cursor', cursorSettled)
     const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
     const zcode =
       shouldApplyZcode && !isZcodeUsageCredentialCurrent(settledZcode)
-        ? {
-            ...settledZcode,
-            status: 'unavailable' as const,
-            session: null,
-            weekly: null,
-            monthly: null,
-            error: 'ZCode Coding Plan account changed during refresh'
-          }
+        ? zcodeAccountChangedReading(settledZcode)
         : settledZcode
-    // Discard Cursor stale usage only for a known account change; unidentified transient failures retain their last reading.
-    const cursorAccountChanged = hasKnownProvenanceChange(previousState.cursor, cursor)
-    const previousZcodeAccount = previousState.zcode?.usageMetadata?.authProvenance
-    const zcodeAccount = zcode.usageMetadata?.authProvenance
-    const sameZcodeAccount =
-      previousZcodeAccount !== undefined &&
-      zcodeAccount !== undefined &&
-      previousZcodeAccount === zcodeAccount
-    if (shouldApplyGrok) {
-      this.trackActiveFailureStreak('grok', grok)
-    }
     if (shouldApplyGemini) {
-      this.trackActiveFailureStreak('gemini', gemini)
+      backoff.track('gemini', gemini)
     }
     if (shouldApplyCursor) {
-      this.trackActiveFailureStreak('cursor', cursor)
+      backoff.track('cursor', cursor)
     }
     if (shouldApplyZcode) {
-      this.trackActiveFailureStreak('zcode', zcode)
+      backoff.track('zcode', zcode)
     }
-    this.updateState({
-      ...this.state,
-      grok: shouldApplyGrok ? this.applyStalePolicy(grok, previousState.grok) : this.state.grok,
+    readings.update({
+      ...readings.current,
       gemini: shouldApplyGemini
-        ? this.applyStalePolicy(gemini, previousState.gemini)
-        : this.state.gemini,
+        ? applyStalePolicy(gemini, previousState.gemini)
+        : readings.current.gemini,
       cursor: shouldApplyCursor
-        ? cursorAccountChanged
+        ? hasKnownProvenanceChange(previousState.cursor, cursor)
           ? cursor
-          : this.applyStalePolicy(cursor, previousState.cursor)
-        : this.state.cursor,
+          : applyStalePolicy(cursor, previousState.cursor)
+        : readings.current.cursor,
       zcode: !shouldApplyZcode
-        ? this.state.zcode
-        : zcodeConfigChanged
+        ? readings.current.zcode
+        : prepared.zcodeConfigChanged ||
+            (zcode.status === 'error' && !isSameZcodeAccount(previousState.zcode, zcode))
           ? zcode
-          : zcode.status === 'error' && !sameZcodeAccount
-            ? zcode
-            : this.applyStalePolicy(zcode, previousState.zcode)
+          : applyStalePolicy(zcode, previousState.zcode)
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.
-    const [museSettled, deepseekFetch, copilotSettled] = await Promise.all([
+    const [grokSettled, museSettled, deepseekFetch, copilotSettled, vibe] = await Promise.all([
+      prepared.grokResultPromise,
       museResultPromise,
       deepseekTask.promise,
-      copilotTask.promise
+      copilotTask.promise,
+      prepared.mistralVibeResultPromise
     ])
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
       return
     }
+    const shouldApplyGrok = !prepared.grokDisabled && isCurrent('grok')
+    const grok = settleSiblingProviderResult('grok', grokSettled)
+    if (shouldApplyGrok) {
+      backoff.trackWatched('grok', grok)
+    }
     const muse = resolveMuseCycleState({
       museEnabledAtStart: museEnabled,
-      museEnabledNow: this.isProviderUsageEnabled('muse'),
+      museEnabledNow: gate.isEnabled('muse'),
       aborted: museProviderSignal.aborted,
       settled: museSettled,
       beforeFetch: museBeforeFetch,
-      current: this.state.muse,
-      hasDisabledMuseOverride: this.providerUsageGate.hasDisabledMuseOverride(),
-      applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
-      onSettled: (reading) => this.trackActiveFailureStreak('muse', reading)
+      current: readings.current.muse,
+      hasDisabledMuseOverride: gate.hasDisabledMuseOverride(),
+      applyStalePolicy,
+      onSettled: (reading) => backoff.track('muse', reading)
     })
     const deepseek = resolveDeepSeekCycleState({
-      enabledNow: this.isProviderUsageEnabled('deepseek'),
+      enabledNow: gate.isEnabled('deepseek'),
       aborted: deepseekProviderSignal.aborted,
-      currentGeneration: this.deepseekFetchGeneration,
+      currentGeneration: siblings.deepSeek.generation.current,
       fetchGeneration: deepseekFetch.generation,
       configChanged: deepseekFetch.configChanged,
       skipped: deepseekFetch.skipped,
       settled: deepseekFetch.settled,
       beforeFetch: deepseekBeforeFetch,
-      current: this.state.deepseek,
-      applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
-      onSettled: (reading) => this.trackActiveFailureStreak('deepseek', reading)
+      current: readings.current.deepseek,
+      applyStalePolicy,
+      onSettled: (reading) => backoff.track('deepseek', reading)
+    })
+    const mistralVibe = resolveMistralVibeCycleState({
+      enabledNow: gate.isEnabled('mistral-vibe'),
+      aborted: providerSignals['mistral-vibe'].aborted,
+      settled: vibe,
+      beforeFetch: previousState.mistralVibe,
+      current: readings.current.mistralVibe,
+      onSettled: (reading) => backoff.track('mistral-vibe', reading)
     })
     const copilot = copilotTask.resolve(copilotSettled)
-    this.updateState({ ...this.state, muse, deepseek, copilot })
+    readings.update({
+      ...readings.current,
+      grok: shouldApplyGrok ? applyStalePolicy(grok, previousState.grok) : readings.current.grok,
+      muse,
+      deepseek,
+      copilot,
+      mistralVibe
+    })
   }
 }

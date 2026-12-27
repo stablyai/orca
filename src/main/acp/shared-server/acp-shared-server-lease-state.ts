@@ -9,10 +9,12 @@ import type { AcpSessionEvent } from '../protocol/acp-session-events'
 import { AcpConnectionClosedError } from '../transport/acp-errors'
 import type { AcpRequestContext } from '../transport/acp-json-rpc-peer'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
+import { dropUnroutedFrame, runUnroutedRequest } from './acp-shared-server-session-router'
 import type { AcpSharedServerHost } from './acp-shared-server-types'
 
-export const MAX_PAUSED_QUEUE_ENTRIES = 2_048
-export const MAX_PAUSED_QUEUE_BYTES = 4 * 1024 * 1024
+/** Sized above LOAD_HISTORY_MAX_FRAMES (20_000) + settlements and ACP_MAX_LINE_BYTES (31 MiB) so no valid frame or history replay kills a paused lease. */
+export const MAX_PAUSED_QUEUE_ENTRIES = 20_480
+export const MAX_PAUSED_QUEUE_BYTES = 64 * 1024 * 1024
 
 export function diagnoseLease(
   onDiagnostic: AcpAgentConnectionOptions['onDiagnostic'],
@@ -155,7 +157,7 @@ export class AcpLeaseExitState {
 
 type PausedDelivery =
   | { kind: 'notification'; method: string; params: unknown; bytes: number }
-  | { kind: 'settlement'; run: () => void; bytes: number }
+  | { kind: 'settlement'; run: () => void; bytes: number; onDrop?: () => void }
 
 export class AcpLeaseEventDispatcher {
   private readonly listeners = new Set<(event: AcpSessionEvent) => void>()
@@ -177,9 +179,10 @@ export class AcpLeaseEventDispatcher {
 
   clear(): void {
     this.paused = false
-    this.pausedQueue.length = 0
+    const dropped = this.pausedQueue.splice(0)
     this.pausedBytes = 0
     this.listeners.clear()
+    dropped.forEach((item) => item.kind === 'settlement' && item.onDrop?.())
   }
 
   pause(): void {
@@ -204,16 +207,21 @@ export class AcpLeaseEventDispatcher {
     run: () => void,
     payload: unknown,
     isClosed: () => boolean,
-    onOverflow: (err: Error) => void
+    onOverflow: (err: Error) => void,
+    onDrop?: () => void
   ): void {
     if (isClosed()) {
+      onDrop?.()
       return
     }
     if (!this.paused && this.pausedQueue.length === 0) {
       run()
       return
     }
-    this.enqueue({ kind: 'settlement', run, bytes: estimatePayloadBytes(payload) }, onOverflow)
+    this.enqueue(
+      { kind: 'settlement', run, bytes: estimatePayloadBytes(payload), onDrop },
+      onOverflow
+    )
   }
 
   bind(host: AcpSharedServerHost, lease: AcpSharedServerLease, sessionId: string): void {
@@ -224,8 +232,21 @@ export class AcpLeaseEventDispatcher {
       host.unregisterSession(previous, lease)
     }
     this.registeredSessionId = sessionId
-    for (const entry of buffered) {
-      lease.deliverNotification(entry.method, entry.params)
+    for (const frame of buffered) {
+      if (lease.closed) {
+        dropUnroutedFrame(frame)
+      } else if (frame.kind === 'notification') {
+        lease.deliverNotification(frame.method, frame.params)
+      } else {
+        const isReq = frame.kind === 'request'
+        this.deliverSettlement(
+          isReq ? () => runUnroutedRequest(lease, frame) : frame.run,
+          isReq ? frame.params : undefined,
+          () => lease.closed,
+          lease.handleServerLost,
+          () => dropUnroutedFrame(frame)
+        )
+      }
     }
   }
 
@@ -260,6 +281,9 @@ export class AcpLeaseEventDispatcher {
       this.pausedQueue.length >= MAX_PAUSED_QUEUE_ENTRIES ||
       this.pausedBytes + item.bytes > MAX_PAUSED_QUEUE_BYTES
     ) {
+      if (item.kind === 'settlement') {
+        item.onDrop?.()
+      }
       onOverflow(new Error('ACP shared-server lease paused notification buffer exceeded'))
       return
     }

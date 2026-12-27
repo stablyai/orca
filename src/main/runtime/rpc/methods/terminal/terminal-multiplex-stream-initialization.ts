@@ -48,6 +48,7 @@ export async function initializeMultiplexStream(
     supportsEndpointLossNotice:
       request.capabilities?.writeUnavailable === 1 && request.capabilities.endpointLossNotice === 1,
     inputSessionId: request.capabilities?.inputAck === 1 ? (request.inputSessionId ?? null) : null,
+    supportsQueryReplyInputFlag: request.capabilities?.inputQueryReplyFlag === 1,
     unsequencedInputTail: Promise.resolve(),
     outputPaused: false,
     supportsOutputCadence,
@@ -95,6 +96,7 @@ export async function initializeMultiplexStream(
     unsubscribeFit: () => {},
     unsubscribeDriver: () => {},
     unregisterBinaryHandler: () => {},
+    releaseHeldScreen: runtime.parts.screens.holdHeadlessTerminalThroughExit(ptyId),
     exitWaiterAbort: new AbortController()
   }
   streams.set(request.streamId, stream)
@@ -103,7 +105,8 @@ export async function initializeMultiplexStream(
   )
   onInstalled(stream)
 
-  const unsubscribeStreamData = runtime.subscribeToTerminalData(ptyId, (data, meta) => {
+  const { output } = runtime.parts
+  const unsubscribeStreamData = output.subscribeToTerminalData(ptyId, (data, meta) => {
     if (!isMultiplexStreamAttached(state, stream)) {
       return
     }
@@ -145,7 +148,9 @@ export async function initializeMultiplexStream(
   }
 
   if (isMobile && request.client?.id) {
-    await runtime.handleMobileSubscribe(ptyId, request.client.id, request.viewport)
+    await runtime.handleMobileSubscribe(ptyId, request.client.id, request.viewport, {
+      presenceOwner: stream.exitWaiterAbort.signal
+    })
   } else if (request.client?.id && request.viewport) {
     // Subscribe records cleanup/geometry without ownership; later activity claims it.
     stream.registeredRemoteDesktopDriver = true

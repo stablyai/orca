@@ -12,25 +12,50 @@ export type CanonicalPtyOwners = {
   tabIdByPtyId: Map<string, string>
 }
 
+function canonicalTerminalIds(session: WorkspaceSessionState, workspaceKey: string): Set<string> {
+  const tabIds = new Set<string>()
+  for (const tab of session.unifiedTabs?.[workspaceKey] ?? []) {
+    if (tab.contentType === 'terminal') {
+      tabIds.add(tab.entityId)
+    }
+  }
+  return tabIds
+}
+
+function indexCanonicalPtyOwners(
+  session: WorkspaceSessionState,
+  tabIds: Set<string>,
+  rows: readonly TerminalTab[]
+): CanonicalPtyOwners {
+  const tabIdByPtyId = new Map<string, string>()
+  // Only valid surviving rows can claim PTYs; invalid mirrors must not evict valid owners.
+  for (const row of rows) {
+    if (tabIds.has(row.id) && isValidTerminalTabId(row.id)) {
+      for (const ptyId of readPersistedTerminalPtyIds(session, row).claimable) {
+        tabIdByPtyId.set(ptyId, row.id)
+      }
+    }
+  }
+  return { tabIds, tabIdByPtyId }
+}
+
 export function readCanonicalPtyOwners(
   session: WorkspaceSessionState,
   workspaceKey: string,
   rows: readonly TerminalTab[]
 ): CanonicalPtyOwners {
-  const tabIds = new Set(
-    (session.unifiedTabs?.[workspaceKey] ?? [])
-      .filter((tab) => tab.contentType === 'terminal')
-      .map((tab) => tab.entityId)
-  )
-  // Only valid surviving rows can claim PTYs; invalid mirrors must not evict valid owners.
-  const tabIdByPtyId = new Map(
-    rows
-      .filter((row) => tabIds.has(row.id) && isValidTerminalTabId(row.id))
-      .flatMap((row) =>
-        readPersistedTerminalPtyIds(session, row).claimable.map((ptyId) => [ptyId, row.id] as const)
-      )
-  )
-  return { tabIds, tabIdByPtyId }
+  return indexCanonicalPtyOwners(session, canonicalTerminalIds(session, workspaceKey), rows)
+}
+
+export function readCanonicalPtyOwnersForLegacyRows(
+  session: WorkspaceSessionState,
+  workspaceKey: string,
+  rows: readonly TerminalTab[]
+): CanonicalPtyOwners | null {
+  const tabIds = canonicalTerminalIds(session, workspaceKey)
+  return rows.some((row) => !tabIds.has(row.id))
+    ? indexCanonicalPtyOwners(session, tabIds, rows)
+    : null
 }
 
 export type CanonicalPtyClaim =

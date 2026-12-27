@@ -76,6 +76,26 @@ export function selectWorktreeCreationSurfaceShown(
   })
 }
 
+/** The workspace fills the main pane: selected on the terminal view, with no creation sheet over it. */
+export function selectWorkspaceShown(
+  state: Pick<
+    AppState,
+    'activeView' | 'activeWorktreeId' | 'activePendingCreationId' | 'pendingWorktreeCreations'
+  >,
+  workspaceId: string
+): boolean {
+  return (
+    state.activeView === 'terminal' &&
+    state.activeWorktreeId === workspaceId &&
+    !selectWorktreeCreationSurfaceShown(state)
+  )
+}
+
+/** The workspace whose panels and Bot chrome the right sidebar shows: none during creation, which keeps the prior workspace active until handoff. */
+export function selectRightSidebarOwnerWorktreeId(state: AppState): string | null {
+  return selectWorktreeCreationSurfaceShown(state) ? null : state.activeWorktreeId
+}
+
 // Why: the created row is listed before completion, so a user may already have opened it.
 export function isCreatedWorkspaceInView(
   state: Parameters<typeof isWorktreeCreationSelected>[0] & { activeWorktreeId: string | null },

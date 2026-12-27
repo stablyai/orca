@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/react'
-import { promptLeafString } from '../editor/native-chat-prompt-document-text'
+import { promptLeafString } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import {
   agentReferenceNote,
   agentReferenceToken,
@@ -23,6 +23,15 @@ type SelectedReference = {
 
 function framedLabel(label: string): string {
   return printableAgentLabel(label).replace(/[\\"[\]]/g, '\\$&') || 'Agent'
+}
+
+/** Agent mentions inserted as pills; plain quoted text mentioning "(Orca agent" is not one. */
+export function promptHasAgentReferences(document: JSONContent | undefined): boolean {
+  return (
+    document !== undefined &&
+    (document.type === 'nativeChatAgentReference' ||
+      (document.content ?? []).some(promptHasAgentReferences))
+  )
 }
 
 /** Only a matching submitted document contributes targets; delivery owns the finished plain text. */

@@ -136,7 +136,8 @@ const createCommonRows = () => {
         .object({ turnItemId: value, resetsAt: value, resetFromSwitch: value })
         .optional(),
       source: z.object({ kind: value }).optional(),
-      options: legacyOptions
+      options: legacyOptions,
+      targetSelection: targetSelection.optional()
     }),
     z.object({
       ...envelope,

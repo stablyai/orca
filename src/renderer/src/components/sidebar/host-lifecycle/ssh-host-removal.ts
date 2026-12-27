@@ -4,15 +4,11 @@ export type SshHostRemovalApi = Pick<typeof window.api.ssh, 'removeTarget' | 'ch
 
 export type SshHostRemovalResult =
   | { removed: true }
-  | { removed: false; failedIds: string[] }
+  | { removed: false; failedIds: string[]; cleanupError?: string }
   /** The caller gave up while main was checking; nothing was touched. */
   | { removed: false; cancelled: true }
 
-/**
- * Removes an SSH host, optionally forgetting its workspaces first. Forgetting is irreversible, so
- * main's refusal (a managed server's host) is asked for before it, and throws with no workspace
- * touched. removeTarget still rechecks at delete; a host claimed in between is refused there.
- */
+// The preflight allows cancellation. Main rechecks ownership inside the same lifecycle turn as cleanup.
 export async function removeSshHostAndWorkspaces(args: {
   targetId: string
   clearWorkspaces: (() => Promise<ClearSshHostWorkspacesResult>) | null
@@ -34,11 +30,9 @@ export async function removeSshHostAndWorkspaces(args: {
     if (isCancelled()) {
       return { removed: false, cancelled: true }
     }
-    const { failedIds } = await clearWorkspaces()
+    const { failedIds, cleanupError } = await clearWorkspaces()
     // Keep the host if workspace cleanup fails so stranded rows remain reachable for retry.
-    if (failedIds.length > 0) {
-      return { removed: false, failedIds }
-    }
+    return failedIds.length > 0 ? { removed: false, failedIds, cleanupError } : { removed: true }
   }
   await api.removeTarget({ id: targetId })
   return { removed: true }

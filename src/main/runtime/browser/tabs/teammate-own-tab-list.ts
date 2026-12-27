@@ -1,19 +1,19 @@
 // A teammate's `ownList` browser methods (`TEAMMATE_BROWSER_METHODS`), answered here alone from their
-// own list in their agent's Home (`browserTabListOf`): it holds only pages on their computers, which no
+// own list in their agent's Home (`CallerTabLists.browserListOf`): it holds only pages on their computers, which no
 // engine or window holds, so no answer reaches either. A list that cannot be resolved answers empty,
 // never the owner's. Selection moves as a paired computer's does on a server's list.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { RpcContext, RpcMethod, RpcStreamingMethod } from '../../rpc/core'
 import { isStreamingMethod } from '../../rpc/core'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import { BrowserError } from '../../../browser/browser-error'
-import type { BrowserTabListResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserTabListResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import { getRuntimeBrowserPageRegistry } from '../client-pages/runtime-browser-page-registry'
 import type { ClientPageList } from '../client-pages/runtime-browser-client-page'
 import { readBrowserTabAnnotations } from './browser-tab-annotations'
 import { publishSwitchedBrowserSessionTab } from './browser-tab-create-publication'
-import { BrowserTabCreateParams as BrowserTabCreateSchema } from '../../../../shared/rpc-contract/browser/browser-tab-create-params'
+import { BrowserTabCreateParams as BrowserTabCreateSchema } from '#shared/rpc-contract/browser/browser-tab-create-params'
 import { getBrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry-instance'
 import { assertClientOpenableUrl } from '../client-pages/browser-client-page-opening'
 

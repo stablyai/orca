@@ -1,16 +1,11 @@
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
-import {
-  resolveFocusedCompletedTabAgent,
-  resolveFocusedTabAgent,
-  resolveSiblingCompletedTabAgent,
-  resolveSiblingTabAgent
-} from './tab-agent'
+import { resolveTabHookAgents } from './tab-agent'
 import { resolveTabAgentFromSignalSnapshot } from '../../../../../shared/agent-status/identity/tab-agent-from-signals'
-import type { PaneForegroundAgentEntry } from '@/store/slices/agent-status/pane-authority/pane-foreground-agent'
+import {
+  foregroundProcessAgent,
+  reattachLaunchRecordAgent,
+  type PaneForegroundAgentEntry
+} from '@/store/slices/agent-status/pane-authority/pane-foreground-agent'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
@@ -39,22 +34,16 @@ export function resolveOpenTabOccupantAgent({
   sleepingAgentSessionsByPaneKey,
   paneForegroundAgentByPaneKey
 }: OpenTabOccupantAgentInput): TerminalAgent | null {
-  const hookAgent = resolveFocusedTabAgent(agentStatusByPaneKey, layout, tabId)
-  const siblingHookAgent = resolveSiblingTabAgent(agentStatusByPaneKey, layout, tabId)
-  const focusedCompletedHookAgent = resolveFocusedCompletedTabAgent(
-    agentStatusByPaneKey,
-    layout,
-    tabId
-  )
-  const siblingCompletedHookAgent = resolveSiblingCompletedTabAgent(
-    agentStatusByPaneKey,
-    layout,
-    tabId
-  )
-  const focusedPaneKey = focusedPaneKeyFor(tabId, layout)
-  const processAgent = focusedPaneKey
-    ? (paneForegroundAgentByPaneKey?.[focusedPaneKey]?.agent ?? null)
-    : null
+  const {
+    focusedPaneKey,
+    focused: hookAgent,
+    sibling: siblingHookAgent,
+    focusedCompleted: focusedCompletedHookAgent,
+    siblingCompleted: siblingCompletedHookAgent
+  } = resolveTabHookAgents(agentStatusByPaneKey, layout, tabId)
+  const foreground = focusedPaneKey ? paneForegroundAgentByPaneKey?.[focusedPaneKey] : undefined
+  const processAgent = foregroundProcessAgent(foreground)
+  const reattachLaunchAgent = reattachLaunchRecordAgent(foreground)
   const sleepingSessionAgent = focusedPaneKey
     ? (sleepingAgentSessionsByPaneKey[focusedPaneKey]?.agent ?? null)
     : null
@@ -66,15 +55,8 @@ export function resolveOpenTabOccupantAgent({
     focusedCompletedHookAgent,
     siblingCompletedHookAgent,
     processAgent,
+    reattachLaunchAgent,
     sleepingSessionAgent,
     launchAgent
   })
-}
-
-function focusedPaneKeyFor(
-  tabId: string,
-  layout: TerminalLayoutSnapshot | undefined
-): string | null {
-  const activeLeafId = layout?.activeLeafId
-  return activeLeafId && isTerminalLeafId(activeLeafId) ? makePaneKey(tabId, activeLeafId) : null
 }

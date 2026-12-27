@@ -1,6 +1,6 @@
 // How a provider moves a running chat between permission modes.
 
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 
 export type StructuredAgentSessionAdapterPermission = {
   permissionModeRequiresAcquisition?(
@@ -23,6 +23,11 @@ export type StructuredAgentSessionAdapterPermission = {
   runningPermissionMode?(sessionId: string): AgentChatPermissionChoice | undefined
   /** True when provider settings/policy refuse `mode`, so restarting on the next message won't apply it. */
   permissionModeRefusedByPolicy?(
+    sessionId: string,
+    mode: AgentChatPermissionChoice
+  ): boolean | undefined
+  /** True when the live session cannot accept `mode` and `setOption` should refuse immediately. */
+  permissionModePickRefused?(
     sessionId: string,
     mode: AgentChatPermissionChoice
   ): boolean | undefined

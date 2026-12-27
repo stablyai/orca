@@ -56,7 +56,7 @@ export async function readFirstTranscriptRecordAsync(
   let handle: Awaited<ReturnType<typeof open>> | undefined
   try {
     handle = await open(transcriptPath, REGULAR_FILE_OPEN_FLAGS)
-    if (!(await handle.stat()).isFile()) {
+    if (!keepReading() || !(await handle.stat()).isFile()) {
       return undefined
     }
     const chunks: Buffer[] = []

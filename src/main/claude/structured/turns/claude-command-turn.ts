@@ -33,8 +33,6 @@ export type ClaudeCommandTurn = {
   /** The boundary's row, with the sizes Claude reported. */
   compactedRow: AgentJournalItemBody | null
   failed: { detail?: ProviderDiagnostic } | null
-  /** Limits that rejected this command while it ran; older account rejections cannot explain it. */
-  rejections: Set<string>
   /** The hidden reply's sign-in notice, written only if the command's failure selects it. */
   notice: AgentJournalItemBody | null
   idle?: true
@@ -61,7 +59,6 @@ export function claudeCommandCurrentTurn(start: ClaudeCommandStart): ClaudeCurre
       interruptRequested: false,
       compactedRow: null,
       failed: null,
-      rejections: new Set(),
       notice: null,
       ...(start.idle ? { idle: true } : {})
     }
@@ -105,14 +102,15 @@ export function absorbClaudeCommandFrame(
     usageLimits: Pick<ClaudeUsageLimits, 'assistant'>
     assistantFailures: Pick<ClaudeAssistantFailures, 'notice'>
   },
-  message: Record<string, unknown>
+  message: Record<string, unknown>,
+  at: number
 ): boolean {
   const { command } = turn
   if (!observeClaudeCommandFrame(command, message)) {
     return false
   }
   if (command && claudeCommandAnswers(command, message)) {
-    usageLimits.assistant(message, turn)
+    usageLimits.assistant(message, at, turn)
     command.notice ??= assistantFailures.notice(message)
   }
   return true
