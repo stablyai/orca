@@ -47,6 +47,7 @@ export function useChecksPanelReviewState({
     activeWorktreePath,
     branch,
     localExecutionScope,
+    ownerCopyHostId,
     ownerTarget,
     repo,
     repoConnectionId,
@@ -237,7 +238,8 @@ export function useChecksPanelReviewState({
     worktreeId: activeWorktreeId,
     worktreePath: activeWorktreePath,
     repoId: repo?.id,
-    branch
+    branch,
+    ownerHostId: ownerCopyHostId
   })
   const activePullRequestGenerationRecordCandidate = activePullRequestGenerationKey
     ? (prGenerationRecords[activePullRequestGenerationKey] ?? null)

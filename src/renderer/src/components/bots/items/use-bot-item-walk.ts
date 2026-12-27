@@ -19,8 +19,8 @@ import {
   OPEN_BOT_ITEM_STORAGE_KEY,
   writeStoredOpenItem,
   type StoredOpenItem
-} from './bot-item-open-storage'
-import type { BotItemsShownList } from './use-bot-items-shown-list'
+} from './opening/bot-item-open-storage'
+import type { BotItemsShownList } from './list/use-bot-items-shown-list'
 
 export { OPEN_BOT_ITEM_STORAGE_KEY, type BotItemRestoreResult }
 export type ColdRestorePhase = 'cold_pending' | 'cold_deferred' | 'settled'
@@ -136,7 +136,7 @@ export function useBotItemWalk(
   const [failed, setFailed] = useState<1 | -1 | null>(null)
   // A page read that lands after Back or another open is dropped.
   const generation = useRef(0)
-  // Not kept in `openByBot`: a remounted panel shows the default list again.
+  // Not kept in `openByBot`: a remounted panel reads its list again.
   const heldList = useRef<BotItemWalkList | null>(null)
   const liveRef = useRef(current)
   const skippedRestore = useRef(options?.skipColdRestore)

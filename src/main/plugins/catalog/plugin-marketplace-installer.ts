@@ -9,6 +9,7 @@ import type {
   PluginMarketplaceListing,
   PluginMarketplaceService
 } from './plugin-marketplace-service'
+import { isSamePluginSource } from '#shared/plugins/catalog/plugin-marketplace'
 import { installedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
 import { releaseAuthorRepository } from '../../../shared/plugins/catalog/plugin-repository-link'
 import { installedCatalogMissingError } from '../installation/plugin-catalog-install-guard'
@@ -119,7 +120,12 @@ export class PluginMarketplaceInstaller {
     if (incompatible) {
       return { ok: false, error: incompatible }
     }
-    if (listing.marketplaceCommit !== preview.marketplaceCommit) {
+    // A newer catalog commit that still pins the previewed release did not change this plugin.
+    if (
+      listing.marketplaceCommit !== preview.marketplaceCommit &&
+      (listing.release?.commit !== preview.resolvedCommit ||
+        !isSamePluginSource(listing.source, preview.source))
+    ) {
       return { ok: false, error: 'marketplace changed after preview; review the plugin again' }
     }
     const registeredCatalogs = await this.marketplace.listSources()
@@ -144,7 +150,7 @@ export class PluginMarketplaceInstaller {
         marketplace: {
           url: sourceState.source.url,
           ref: sourceState.source.ref,
-          resolvedCommit: preview.marketplaceCommit
+          resolvedCommit: listing.marketplaceCommit
         },
         registeredCatalogs,
         plugin: {

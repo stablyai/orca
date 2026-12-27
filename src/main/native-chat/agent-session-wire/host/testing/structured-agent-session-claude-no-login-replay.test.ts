@@ -175,7 +175,7 @@ function scriptedClaude(
     // Claude's echo of a prompt settles its delivery after the write, as the runtime wires it.
     onDispatchSettledLate: (settlement) => {
       void record()
-        ?.host.settleLateDispatch(settlement)
+        ?.host.mutations.settleLateDispatch(settlement)
         .catch(() => {})
     },
     openConnection: async (_launch, handlers) => {

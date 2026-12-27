@@ -1,6 +1,7 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { getEditorFileReadContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { diffIdentitySource } from '@/store/slices/editor/file-ids/editor-file-ids'
 import { useAppStore } from '@/store/index'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import {
@@ -18,7 +19,10 @@ import { canUseChangesModeForFile } from '../view-mode/editor-panel-file-mode'
 import type { EditorPanelContentLoadOptions } from '../external-changes/useEditorPanelExternalContentEvents'
 import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-disk-baseline'
 import { translate } from '@/i18n/i18n'
-import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import {
+  isWslDistroNotRunningRefusal,
+  wslBridgeOfflineRefusal
+} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
@@ -59,7 +63,8 @@ function inFlightDiffKey(
     file.diffSource === 'commit' && file.commitCompare
       ? `${file.commitCompare.parentOid ?? 'empty-tree'}..${file.commitCompare.commitOid}::${file.branchOldPath ?? ''}`
       : ''
-  return `${connectionId ?? ''}::${file.diffSource ?? ''}::${compareAgainstHead ? 'head' : 'default'}::${file.filePath}::${file.branchOldPath ?? ''}::${branch}::${commit}`
+  const source = diffIdentitySource(file.diffSource, file.stagedInSubmodule)
+  return `${connectionId ?? ''}::${source ?? ''}::${compareAgainstHead ? 'head' : 'default'}::${file.filePath}::${file.branchOldPath ?? ''}::${branch}::${commit}`
 }
 
 export function useEditorPanelDiffContentLoader({
@@ -193,8 +198,10 @@ export function useEditorPanelDiffContentLoader({
                         {
                           filePath: taskFolderMember?.relativePath ?? file.relativePath,
                           staged: effectiveDiffSource === 'staged',
+                          stagedInSubmodule:
+                            effectiveDiffSource === 'staged' ? file.stagedInSubmodule : undefined,
                           compareAgainstHead,
-                          ...(effectiveDiffSource === 'staged' && file.branchOldPath
+                          ...(!compareAgainstHead && file.branchOldPath
                             ? { oldPath: file.branchOldPath }
                             : {})
                         },
@@ -262,6 +269,7 @@ export function useEditorPanelDiffContentLoader({
                   originalContent: '',
                   modifiedContent: message,
                   loadError: message,
+                  ...(wslBridgeOfflineRefusal(err) ? { refusedOffline: true as const } : {}),
                   originalIsBinary: false,
                   modifiedIsBinary: false
                 }
