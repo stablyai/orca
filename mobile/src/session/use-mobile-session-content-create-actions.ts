@@ -80,7 +80,7 @@ export function useMobileSessionContentCreateActions(
   const { tabSwitchSeqRef, sessionTabsRef } = scope.tabState
   const { setCreatingBrowser, creatingMarkdown, setCreatingMarkdown, setCreateError } =
     scope.creation
-  const { pendingBrowserFocusPageIdRef, switchSessionTabRef, handleCreateBrowserRef } =
+  const { pendingBrowserFocusPageIdRef, switchSessionTabRef, handleCreateBrowserRef, linkTabRef } =
     scope.selection
   const { browserScreencastSupportedRef } = scope.hostFeatures
   const { scheduleDelayedAction, showToast } = scope.feedback
@@ -149,7 +149,11 @@ export function useMobileSessionContentCreateActions(
     }
   }
 
-  async function handleCreateBrowser(rawUrl?: string, profileId?: string): Promise<boolean> {
+  async function handleCreateBrowser(
+    rawUrl?: string,
+    profileId?: string,
+    tappedLink = false
+  ): Promise<boolean> {
     const route = currentBrowserRoute()
     if (!client || creatingPageIdRef.current || route?.client !== client) {
       return false
@@ -182,6 +186,7 @@ export function useMobileSessionContentCreateActions(
     const blankSwitchSeq = isLink ? null : tabSwitchSeqRef.current
     route.provisionalFocusId = isLink ? provisionalPageId : null
     pendingBrowserFocusPageIdRef.current = route.provisionalFocusId
+    linkTabRef.current.pageId = tappedLink ? route.provisionalFocusId : null
     // A second tap can arrive before the busy state renders.
     creatingPageIdRef.current = provisionalPageId
     setCreatingBrowser({ pageId: provisionalPageId, isLink })
@@ -242,9 +247,14 @@ export function useMobileSessionContentCreateActions(
             return true
           }
         }
+        if (linkTabRef.current.pageId !== null) {
+          linkTabRef.current.pageId = createdPageId
+        }
         if (publishedTab) {
-          pendingBrowserFocusPageIdRef.current = null
+          // Still awaited as the switch asks whether a tapped link opened it.
+          pendingBrowserFocusPageIdRef.current = createdPageId
           switchSessionTabRef?.current?.(publishedTab)
+          pendingBrowserFocusPageIdRef.current = null
           return true
         }
         route.provisionalFocusId = null
@@ -293,7 +303,7 @@ export function useMobileSessionContentCreateActions(
       setCreatingBrowser(null)
     }
   }
-  handleCreateBrowserRef.current = (url, onBusy) => {
+  handleCreateBrowserRef.current = (url, onBusy, tappedLink) => {
     if (creatingPageIdRef.current && onBusy) {
       onBusy(
         new Promise((release) => {
@@ -301,7 +311,7 @@ export function useMobileSessionContentCreateActions(
         })
       )
     }
-    return handleCreateBrowser(url)
+    return handleCreateBrowser(url, undefined, tappedLink)
   }
 
   async function handleBrowserHardReload(tab: Extract<MobileSessionTab, { type: 'browser' }>) {
