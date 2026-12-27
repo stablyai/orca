@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { buildAgentStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-startup'
-import { withFreshOmpLaunch } from '../../../../shared/agent-launch/startup/omp-fresh-launch'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { buildAgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
+import { withFreshOmpLaunch } from '#shared/agent-launch/startup/omp-fresh-launch'
 import {
   buildWindowsPowerShellSpawnAttempts,
   convertPowerShellStartupCommandToCmd,

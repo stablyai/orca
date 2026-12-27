@@ -43,7 +43,7 @@ export function bindPaneSideEffectFacts(session: PaneSideEffectFactsSession): vo
       getOwnerAgentType: session.getAuthoritativePaneAgent,
       callbacks: {
         onTitleChange: session.onTitleChange,
-        onBell: session.onBell,
+        onBell: () => session.bellCompletionArbitration.noteBell(),
         onAgentBecameIdle: session.onAgentBecameIdle,
         onAgentBecameWorking: session.onAgentBecameWorking,
         onAgentExited: session.onAgentExited,

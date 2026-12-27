@@ -57,7 +57,7 @@ export function createManualScanBotHoldsPass(args: {
   signal?: AbortSignal
 }): ManualScanBotHoldsPass {
   const automationIndex = buildBotAutomationIndex(args.store)
-  const crossStoreLineage = args.store.getAllCrossStoreWorkspaceLineage?.() ?? {}
+  const crossStoreLineage = args.store.getAllCrossStoreWorkspaceLineage()
   const getOrchestrationDb =
     memoizeOrchestrationDbGetter(
       args.getOrchestrationDb ??

@@ -1,7 +1,7 @@
 import {
   matchesExtensionMatchPattern,
   parseExtensionMatchPattern
-} from '../../../../shared/browser/extensions/browser-extension-match-pattern'
+} from '#shared/browser/extensions/browser-extension-match-pattern'
 import type { BrowserExtensionProfileState } from '../profile-storage/browser-extension-profile-state-store'
 
 /** chrome.permissions.Permissions */

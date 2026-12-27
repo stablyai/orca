@@ -1,5 +1,5 @@
 /** Plans an update past an incumbent orcad proven not running (#52171): only daemons can hold terminals then. */
-import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import type { OrcadTerminalCensus } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   describeDaemonProtocols,
   orcadBuildCanAttachDaemon,
