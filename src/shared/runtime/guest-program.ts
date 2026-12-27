@@ -4,8 +4,7 @@ export const GUEST_HELPERS_TARGET = 'linux-x64-glibc'
 export const GUEST_HELPERS_ASSET = `${GUEST_HELPERS_PROGRAM}-${GUEST_HELPERS_TARGET}`
 
 /** Long-lived relays: they say when they are ready, and can be started again at any time. */
-export const GUEST_RELAY_NAMES = ['hook-relay', 'browser-relay'] as const
-export type GuestRelayName = (typeof GUEST_RELAY_NAMES)[number]
+const GUEST_RELAY_NAMES = ['hook-relay', 'browser-relay'] as const
 
 /** Tasks that run once and work on the user's files or accounts, so a second run is not always safe. */
 const GUEST_PLAIN_TASK_NAMES = [
@@ -24,7 +23,7 @@ export function isGuestHistoryTask(task: GuestTaskName): task is GuestHistoryTas
 }
 
 /** Answers database requests on stdin; `opencode-reader-check` proves first that it works on a host. */
-export const GUEST_READER_NAME = 'opencode-sqlite-reader'
+const GUEST_READER_NAME = 'opencode-sqlite-reader'
 
 /** Helpers the program contains; each runs in place of its Node bundle. */
 export const GUEST_HELPER_NAMES = [
