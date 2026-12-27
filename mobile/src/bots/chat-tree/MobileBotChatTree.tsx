@@ -1,4 +1,5 @@
 // Activity's Chats on the phone: the desktop's tree, each chat with its workers one level down.
+import { botHomeChatTitle } from '../../../../src/shared/bots/chat-tree/bot-chat-tree-homes'
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, CircleAlert } from 'lucide-react-native'
@@ -126,7 +127,7 @@ const ChatGroup = memo(function ChatGroup({
   const slice = botChatTreeSlice(chat, shown, matches)
   const title =
     chat.origin === 'home'
-      ? t('bots.chats.home', 'Home Chat')
+      ? botHomeChatTitle(chat.title, t('bots.chats.home', 'Home Chat'))
       : chat.title || t('bots.chats.untitled', 'New chat')
   const label = useMobileBotChatLabel(chat, title)
   // A terminal run with no workspace has nothing the phone can open.

@@ -1,5 +1,6 @@
 // One Needs you ask row: chats with live prompts and workers with live approvals bind both their
 // row copy and their inline chips strictly to the live request object; async questions offer Skip.
+import { botHomeChatTitle } from '../../../../src/shared/bots/chat-tree/bot-chat-tree-homes'
 import { memo, useMemo, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { CircleHelp, Shield } from 'lucide-react-native'
@@ -30,7 +31,7 @@ const NEED_GLYPH = { size: 17, strokeWidth: 2.1 } as const
 /** The row's title: Home Chat as the Chats tab names it, else the chat's, worker's or item's own. */
 function askRowTitle(ask: PhoneAsk, t: Translate): string {
   return ask.open && 'chat' in ask.open && ask.open.chat.origin === 'home'
-    ? t('bots.chats.home', 'Home Chat')
+    ? botHomeChatTitle(ask.open.chat.title, t('bots.chats.home', 'Home Chat'))
     : ask.title
 }
 

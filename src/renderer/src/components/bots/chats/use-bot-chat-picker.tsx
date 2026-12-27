@@ -1,5 +1,6 @@
 // The `@` list's way into a bot's chats: which bots offer it, the chats one lists (the chats this chat
 // can mail now, joined to the Activity panel's rows by id), and whether a picked chat may be sent.
+import { botHomeChatTitle } from '#shared/bots/chat-tree/bot-chat-tree-homes'
 import { useCallback, useMemo, useState } from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
@@ -253,7 +254,9 @@ function mailableChats(
       }
     }),
     ...unlisted.map((row): NativeChatMentionChat => {
-      const title = row.home ? t('bots.chats.home', 'Home Chat') : row.title || untitled
+      const title = row.home
+        ? botHomeChatTitle(row.title, t('bots.chats.home', 'Home Chat'), row.homeOf)
+        : row.title || untitled
       const line = row.lastSaid ?? row.lastAsked ?? ''
       return {
         id: row.id,
@@ -299,7 +302,7 @@ function chatPick(
     }
   }
   const chat = row.home
-    ? t('bots.chats.home', 'Home Chat')
+    ? botHomeChatTitle(row.title, t('bots.chats.home', 'Home Chat'), row.homeOf)
     : row.title || t('bots.chats.untitled', 'New chat')
   const values = { name: bot.name, chat }
   if (row.self) {
