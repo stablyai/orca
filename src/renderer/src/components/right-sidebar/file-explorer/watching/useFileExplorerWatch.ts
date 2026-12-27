@@ -12,7 +12,8 @@ import type {
   DirCache,
   FileExplorerOperationOwner,
   FileExplorerTreeRefreshOptions,
-  FileExplorerTreeRefreshOutcome
+  FileExplorerTreeRefreshOutcome,
+  UseFileExplorerTreeResult
 } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerTreeOwner } from '@/lib/files/explorer/file-explorer-worktree-snapshots'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
@@ -66,7 +67,7 @@ export type UseFileExplorerWatchParams = {
   getLoadSession: () => number
   hasUnverifiedRestore: () => boolean
   markDirsStale: (paths: string[]) => void
-  invalidateDirLoads: (roots: ReadonlySet<string>) => readonly string[]
+  invalidateDirLoads: UseFileExplorerTreeResult['invalidateDirLoads']
   isDirLoadOutstanding: (dirPath: string) => boolean
   subscribeRestoreSettled: (listener: () => void) => () => void
   inlineInput: InlineInput | null

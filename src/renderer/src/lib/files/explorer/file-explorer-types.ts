@@ -107,8 +107,8 @@ export type UseFileExplorerTreeResult = {
   hasUnverifiedRestore: () => boolean
   /** Whether a read of this dir (compared as the platform does) is still outstanding. */
   isDirLoadOutstanding: (dirPath: string) => boolean
-  /** Supersedes reads under these dirs and clears their loading marks; returns those dirs. */
-  invalidateDirLoads: (roots: ReadonlySet<string>) => readonly string[]
+  /** Supersedes subtree reads (or just the named listings) and returns the dirs whose loading marks were cleared. */
+  invalidateDirLoads: (roots: ReadonlySet<string>, scope?: 'subtree' | 'exact') => readonly string[]
   /** Called when a restored snapshot's recheck settles unverified, so its owner can recover at once. */
   subscribeRestoreSettled: (listener: () => void) => () => void
 }

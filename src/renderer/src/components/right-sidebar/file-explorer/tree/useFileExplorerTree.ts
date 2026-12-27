@@ -73,7 +73,7 @@ export function useFileExplorerTree(
   )
   const [dirLoadTracker] = useState(createFileExplorerDirLoadTracker)
   // Expansion effects need marks from refreshes newer than their render; state would lag one render.
-  const staleDirsRef = useRef(new Set<string>())
+  const staleDirsRef = useRef(new Map<string, symbol>())
   const refreshGenerationRef = useRef(0)
   // The workspace dirCache was listed for, which trails worktreePath until the next reset.
   const treeOwnerRef = useRef<FileExplorerTreeOwner | null>(null)
@@ -167,7 +167,7 @@ export function useFileExplorerTree(
       if (!rootLoadCompleted || !sessionCurrent) {
         // A watcher read superseded the restore's root; the stale-refresh effect rechecks these.
         if (options?.restoredSnapshot && sessionCurrent && !rootReadFailed) {
-          recheckedDirs.forEach((dirPath) => staleDirsRef.current.add(dirPath))
+          recheckedDirs.forEach((dirPath) => staleDirsRef.current.set(dirPath, Symbol()))
           // A new cache identity re-runs the stale-refresh effect even if the watcher read already committed.
           setDirCache((prev) => ({ ...prev }))
         }
@@ -218,10 +218,8 @@ export function useFileExplorerTree(
   })
 
   const markDirsStale = useCallback((paths: string[]) => {
-    // A read already in flight must not clear a newer invalidation on a hidden folder.
-    refreshGenerationRef.current++
     for (const path of paths) {
-      staleDirsRef.current.add(path)
+      staleDirsRef.current.set(path, Symbol())
     }
   }, [])
 
@@ -265,8 +263,8 @@ export function useFileExplorerTree(
     [dirLoadTracker]
   )
   const invalidateDirLoads = useCallback(
-    (roots: ReadonlySet<string>) => {
-      const invalidated = dirLoadTracker.invalidateSubtree(createSubtreeMatcher(roots))
+    (roots: ReadonlySet<string>, scope?: 'subtree' | 'exact') => {
+      const invalidated = dirLoadTracker.invalidateSubtree(createSubtreeMatcher(roots, scope))
       // A superseded read never clears its own loading mark.
       updateLoadingDirPaths((prev) => clearFileExplorerDirsLoading(prev, invalidated))
       return invalidated

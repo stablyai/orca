@@ -1,6 +1,10 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
-import type { DirCache, TreeNode } from '@/lib/files/explorer/file-explorer-types'
+import type {
+  DirCache,
+  TreeNode,
+  UseFileExplorerTreeResult
+} from '@/lib/files/explorer/file-explorer-types'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import {
   createBatchStructure,
@@ -37,8 +41,7 @@ export type ProcessFileExplorerFsPayloadArgs = {
   refreshDir: (dirPath: string) => void
   refreshTree: () => void
   markDirsStale: (paths: string[]) => void
-  /** Supersedes reads under purged dirs, including first reads not yet in the `cache` snapshot; returns their dirs. */
-  invalidateDirLoads?: (roots: ReadonlySet<string>) => readonly string[]
+  invalidateDirLoads?: UseFileExplorerTreeResult['invalidateDirLoads']
   /** Drops reads queued for these subtrees before they take a load token. */
   cancelDirRefreshes?: (roots: ReadonlySet<string>) => void
   /** Whether a dir has a read outstanding, so a dir whose row has not rendered still counts as listed. */
@@ -137,6 +140,10 @@ function addLinkedFolderReads(
         // Invalidate before the first expansion too: a second event may beat the parent read.
         if (target) {
           invalidatedTargets.add(target)
+        }
+        // A pre-retarget listing could otherwise publish a fresh row with the old hint.
+        if (isDirLoadOutstanding?.(parent)) {
+          args.invalidateDirLoads?.(new Set([parent]), 'exact')
         }
         linked = true
         dirs.add(parent)
