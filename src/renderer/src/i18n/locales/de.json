@@ -10633,7 +10633,6 @@
         "useDaemonActions": {
           "01af244097": "Abbrechen",
           "1bbea41a77": "Alle Terminalsitzungen beenden?",
-          "01d6b7c64e": "Offene Terminals und Agenten werden neu gestartet. Terminals auf Remote-Hosts sind nicht betroffen.",
           "922548bc66": "Terminaldienst neu starten?",
           "0e9da1b98e": "Daemon neu gestartet.",
           "71a8d342b0": "Nicht vorhandene Terminal-Tabs: {{value0}}/{{value1}}. Fehlgeschlagene Schließversuche: {{value2}}. Angenommene Anfragen zum gezielten Beenden von PTYs: {{value3}}; fehlgeschlagen: {{value4}}.",
@@ -29958,6 +29957,11 @@
       "checkAgain": "Erneut prüfen"
     },
     "offline": {
+      "addOnHost": "Auf Host {{distro}} hinzufügen…",
+      "workspaceRestart": "WSL-Hosts sind deaktiviert. Starte Orca neu, um diesen Arbeitsbereich wieder von Windows aus zu öffnen. Deine Dateien bleiben, wo sie sind.",
+      "workspaceFinishRemoval": "Orca konnte den Host {{distro}} nicht vollständig entfernen. Entferne ihn in den WSL-Host-Einstellungen erneut, dann kannst du diesen Ordner dort hinzufügen. Seine Tabs und Chats bleiben bei diesem Eintrag.",
+      "workspaceAddOnHost": "Du kannst diesen Ordner auch auf dem {{distro}}-Host hinzufügen. Seine Tabs und Chats bleiben bei diesem Eintrag.",
+      "workspaceWsl1": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere es mit {{command}}, dann kannst du diesen Ordner auf seinem Host hinzufügen. Seine Tabs und Chats bleiben bei diesem Eintrag.",
       "title": "Offline: von Windows aus geöffnet in {{distro}}",
       "driveTitle": "Offline: über {{distro}} geöffnet",
       "why": "Orca öffnet WSL-Projekte nicht mehr von Windows aus. Verschiebe dieses Projekt auf den Host {{distro}}, um es weiter zu nutzen, oder entferne es aus Orca. Deine Dateien bleiben, wo sie sind.",
