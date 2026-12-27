@@ -50,6 +50,7 @@ describe('RuntimeFileAccess.hostPathsExistRuntimeFiles', () => {
     const access = new RuntimeFileAccess({
       requireStore: () => store,
       resolveRuntimeFileTarget,
+      resolveRuntimeGitTarget: resolveRuntimeFileTarget,
       openFile: vi.fn(),
       openDiff: vi.fn()
     })

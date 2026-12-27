@@ -12,7 +12,7 @@ import {
   botHomeOpenable,
   botHomePlaceholderAccount,
   type BotHomeOf
-} from '../../../shared/bots/bot-home-of'
+} from '../../../shared/bots/chats/bot-home-of'
 import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { chatWorkPerson } from '../team-share/chat-work-person'
 
@@ -43,7 +43,8 @@ export function readBotConversationActsForMany(
   db = sources.getExistingOrchestrationDb()
 ): Map<string, BotConversationActsFor> {
   const recorded =
-    db?.listBotConversationActsFor(roots) ?? new Map<string, BotConversationActsFor>()
+    db?.botConversationActsFor.listBotConversationActsFor(roots) ??
+    new Map<string, BotConversationActsFor>()
   for (const [root, record] of recorded) {
     recorded.set(root, withoutLegacyRunUnknown(sources, root, record))
   }

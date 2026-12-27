@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { isTerminalPanePlaced } from '../../../ipc/pty/pane/terminal-pane-status-lifecycle'
 import { agentHookRuntimeDeps } from '../../../agent-hooks/runtime/agent-hook-runtime-deps'
 import { AgentHookServer, agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import {
@@ -11,12 +12,14 @@ async function splitAgentPanes() {
   const server = new AgentHookServer()
   const deps = agentHookRuntimeDeps(server, { read: () => ({ kind: 'unobserved' }) }, () => ({}))
   const retireUserClosedPaneResume = vi.fn(deps.retireUserClosedPaneResume)
-  const { runtime, terminals, showInWindow } = await setupTerminals(1, {
+  const { runtime, store, terminals, showInWindow } = await setupTerminals(1, {
     ...deps,
     retireUserClosedPaneResume
   })
   const sibling = terminals[0]!
-  const split = await runtime.splitTerminal(sibling.handle, { direction: 'horizontal' })
+  const split = await runtime.parts.launches.splitTerminal(sibling.handle, {
+    direction: 'horizontal'
+  })
   await showInWindow(split.tabId)
   const leafId = split.leafId!
   const paneKey = `${split.tabId}:${leafId}`
@@ -57,7 +60,9 @@ async function splitAgentPanes() {
   const closeThroughLayoutApply = () =>
     runtime.splitWorkspaces.applyClient(windowClose, undefined, undefined)
   return {
+    server,
     runtime,
+    store,
     split,
     paneKey,
     legacy,
@@ -97,6 +102,29 @@ describe("a user's split-pane close retires only that pane's conversation", () =
     }
   )
 
+  it('clears a closed sleeping split and keeps its sibling', async () => {
+    const { server, runtime, store, split, paneKey, ptyId, closeFromWindow } =
+      await splitAgentPanes()
+    server.setTerminalPaneLifecycle({
+      ownsProcess: () => true,
+      isStopping: () => false,
+      isReversibleStop: () => true,
+      isPlaced: (row) => isTerminalPanePlaced(store, row)
+    })
+    expect(server.settleTerminalPaneSleep(paneKey, ptyId)).toBe(true)
+    expect(
+      await runtime.applyLayoutCommand({
+        type: 'sleep',
+        workspace: WORKTREE_ID,
+        tabId: split.tabId,
+        paneKeys: [paneKey],
+        records: []
+      })
+    ).toMatchObject({ ok: true })
+    expect(await closeFromWindow()).toMatchObject({ ok: true })
+    expect(server.getStatusSnapshot().map((row) => row.providerSession?.id)).toEqual(['keep'])
+  })
+
   it('and sleep and wake of the split keep its conversation to resume', async () => {
     const { runtime, split, paneKey, retired, retireUserClosedPaneResume } = await splitAgentPanes()
     const record = {
@@ -128,7 +156,9 @@ it("a stale close of a moved pane's old address keeps the moved agent's status",
     () => ({})
   )
   const { runtime, terminals } = await setupTerminals(1, deps)
-  const split = await runtime.splitTerminal(terminals[0]!.handle, { direction: 'horizontal' })
+  const split = await runtime.parts.launches.splitTerminal(terminals[0]!.handle, {
+    direction: 'horizontal'
+  })
   const pane = { workspace: WORKTREE_ID, tabId: split.tabId, leafId: split.leafId! }
   const paneKey = `${pane.tabId}:${pane.leafId}`
   agentHookServer.ingestTerminalStatus({

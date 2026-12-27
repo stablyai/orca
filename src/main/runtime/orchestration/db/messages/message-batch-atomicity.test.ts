@@ -74,8 +74,8 @@ describe('message batch atomicity', () => {
 
     expect(() =>
       method === 'markAsDelivered'
-        ? db?.markAsDelivered(messageIds, 'recipient')
-        : db?.[method](messageIds, { kind: 'orca' })
+        ? db?.inbox.markAsDelivered(messageIds, 'recipient')
+        : db?.inbox[method](messageIds, { kind: 'orca' })
     ).toThrow('blocked')
 
     const changed = sqlite.prepare(changedCountSql).get() as { count: number }
@@ -92,8 +92,8 @@ describe('message batch atomicity', () => {
     `)
 
     expect(() =>
-      db?.commitWorkerDoneMessageMutation(() => {
-        db?.insertMessage({
+      db?.messages.commitMessageMutation(() => {
+        db?.messages.insertMessage({
           runId: 'run_legacy_local',
           id: 'inner',
           from: 'worker',

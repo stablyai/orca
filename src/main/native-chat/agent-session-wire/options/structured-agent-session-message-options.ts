@@ -1,4 +1,5 @@
 import { effectiveHandoverExecutionOptions } from '../delivery/structured-agent-session-handover-dispatch'
+import { isPickedSteer } from '../providers/structured-agent-session-dispatch-input'
 import {
   CODEX_MESSAGE_CONTROL_KEYS,
   codexMessageInputOptions,
@@ -7,7 +8,7 @@ import {
   type StructuredMessageSteeringInputs
 } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionJournalReads } from '../../agent-session-journal/journal-reads'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type {
@@ -20,7 +21,7 @@ import type { AgentSessionExecutionOptions } from '../../../../shared/agent-sess
 /** A different Codex control needs a new turn: steer has no choice parameters. */
 export async function waitsForCodexTurnOptions(
   record: Pick<AgentSessionRecord, 'provider' | 'sessionId' | 'providerSwitchedAtFence'> | null,
-  journal: { reads: Pick<AgentSessionJournalReads, 'messageOptions'> },
+  journal: AgentSessionJournal,
   next: AgentJournalSubmission,
   child: StructuredAgentSessionProviderChild,
   adapter?: Pick<StructuredAgentSessionAdapter, 'captureMessageSteeringInputs'>
@@ -28,15 +29,31 @@ export async function waitsForCodexTurnOptions(
   if (record?.provider !== 'codex') {
     return false
   }
-  const options = await journal.reads.messageOptions(next.clientMessageId)
-  if (!options.ordinaryMessage || !options.runningTurn) {
+  const message = await journal.reads.messageOptions(next.clientMessageId)
+  if (!message.ordinaryMessage || !message.runningTurn) {
     return false
   }
-  return codexTurnOptionsDiffer(
-    record,
-    effectiveHandoverExecutionOptions(record, next),
-    child,
-    adapter
+  const options = effectiveHandoverExecutionOptions(record, next)
+  return (
+    codexTurnOptionsDiffer(record, options, child, adapter) &&
+    !(
+      isPickedSteer(journal, next.clientMessageId) &&
+      codexRunningTurnOptions(codexSteeringInputs(record, child, adapter), options)
+    )
+  )
+}
+
+function codexSteeringInputs(
+  record: Pick<AgentSessionRecord, 'sessionId'>,
+  child: Pick<StructuredAgentSessionProviderChild, 'fence' | 'generation'>,
+  adapter: Pick<StructuredAgentSessionAdapter, 'captureMessageSteeringInputs'> | undefined
+): StructuredMessageSteeringInputs {
+  return (
+    adapter?.captureMessageSteeringInputs?.({
+      sessionId: record.sessionId,
+      fence: child.fence,
+      acquisitionGeneration: child.generation
+    }) ?? { kind: 'codex-unavailable' }
   )
 }
 
@@ -49,12 +66,10 @@ export function codexTurnOptionsDiffer(
   if (record.provider !== 'codex') {
     return false
   }
-  const input = adapter?.captureMessageSteeringInputs?.({
-    sessionId: record.sessionId,
-    fence: child.fence,
-    acquisitionGeneration: child.generation
-  }) ?? { kind: 'codex-unavailable' }
-  return structuredMessageSteeringOptionsDiffer(input, options)
+  return structuredMessageSteeringOptionsDiffer(
+    codexSteeringInputs(record, child, adapter),
+    options
+  )
 }
 
 /** Codex's steer carries no settings, so one choosing others than the running turn's waits for a
@@ -82,13 +97,8 @@ export function captureCodexSteeringInputs(
   record: Pick<AgentSessionRecord, 'provider' | 'sessionId' | 'permissionMode'>,
   child: Pick<StructuredAgentSessionProviderChild, 'fence' | 'generation'>
 ): StructuredMessageSteeringInputs {
-  const { sessionId } = record
-  const input = deps.adapter.captureMessageSteeringInputs?.({
-    sessionId,
-    fence: child.fence,
-    acquisitionGeneration: child.generation
-  }) ?? { kind: 'codex-unavailable' }
-  const running = deps.adapter.runningPermissionMode?.(sessionId)
+  const input = codexSteeringInputs(record, child, deps.adapter)
+  const running = deps.adapter.runningPermissionMode?.(record.sessionId)
   return input.kind === 'codex' &&
     running !== undefined &&
     running !== (structuredAgentSessionImmediatePermission(deps, record) ?? 'own')

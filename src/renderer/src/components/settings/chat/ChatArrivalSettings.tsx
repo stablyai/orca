@@ -1,8 +1,8 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   nativeChatMarksNewMessages,
   nativeChatPinsBotQuestions
-} from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+} from '#shared/native-chat/settings/native-chat-appearance-settings'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { getChatBehaviorEntriesByKey } from './chat-behavior-search'

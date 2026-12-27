@@ -41,6 +41,35 @@ function textRows(translator: AcpTimelineTranslator, replay: unknown[]): unknown
 }
 
 describe('relayed ACP messages without ids', () => {
+  it('keeps Grok reply fragments on one row across empty thoughts until real reasoning starts', () => {
+    const lane = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: GROK_ACP_DIALECT,
+      numbersMessages: true
+    })
+    lane.openPrompt('send-1', 1)
+    const chunk = (sessionUpdate: string, text: string) => ({
+      sessionId: 'root',
+      _meta: TAG,
+      update: { sessionUpdate, content: { type: 'text', text } }
+    })
+    expect(
+      textRows(lane, [
+        chunk('agent_thought_chunk', ''),
+        chunk('agent_message_chunk', 'Hi'),
+        chunk('agent_thought_chunk', ''),
+        chunk('agent_message_chunk', '!'),
+        chunk('agent_thought_chunk', 'Checking'),
+        chunk('agent_message_chunk', 'Done')
+      ])
+    ).toEqual([
+      { id: 'turn-message:["prompt:send-1",1]' },
+      { id: 'turn-message:["prompt:send-1",1]' },
+      { id: 'turn-message:["prompt:send-1",2]' },
+      { id: 'turn-message:["prompt:send-1",3]' }
+    ])
+  })
+
   it.each<[string, AcpDialect, Tag[]]>([
     ['an agent without turn ids', GENERIC_ACP_DIALECT, []],
     [

@@ -1,8 +1,8 @@
 import type { ComponentProps } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { Bot } from '../../../../../shared/bot-types'
-import { nativeChatPinsBotQuestions } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { Bot } from '#shared/bot-types'
+import { nativeChatPinsBotQuestions } from '#shared/native-chat/settings/native-chat-appearance-settings'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { NativeChatPairedServerAskStack } from '../paired-server-asks/NativeChatPairedServerAskStack'
 import { NativeChatPinnedBotQuestions } from './NativeChatPinnedBotQuestions'
 

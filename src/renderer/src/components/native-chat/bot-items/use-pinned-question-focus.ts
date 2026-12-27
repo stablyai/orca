@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type FocusEvent } from 'react'
-import { BOT_ITEM_CHOICES_ATTRIBUTE } from '@/components/bots/items/bot-item-comment-typing'
+import { BOT_ITEM_CHOICES_ATTRIBUTE } from '@/components/bots/items/comments/bot-item-comment-typing'
 
 export const PINNED_STEP_ATTRIBUTE = 'data-pinned-step'
 

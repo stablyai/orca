@@ -1,10 +1,17 @@
 import { forgetWindowLayoutCopies } from '../../lib/workspace/persistence/main-owned-session-saves'
 import { registerSessionWriteBaselineRunner } from '../../lib/workspace/persistence/window-layout-copy-state'
+import { registerSessionWriteFlush } from '../../lib/workspace/persistence/open-draft-save'
 import { useEffect } from 'react'
 import { useAppStore } from '../../store/index'
+import { dropDepartedWslMovedFolderChats } from '../../store/repos/wsl-moved-folder-chat-departure'
+import {
+  readMovedInWslHostSession,
+  showMovedInWslFolderChats,
+  wslMovedFoldersUnsavedOnHost
+} from '../../store/repos/wsl-moved-local-session-rows'
 import { subscribeWorkspaceSessionHostWrites } from '../../lib/workspace/persistence/workspace-session-host-write-subscriber'
-import { createWindowOwnershipMoveInRehydrator } from '../../runtime/window-ownership/window-ownership-move-in-rehydrator'
-import { installWindowOwnershipReleaseListener } from '../../runtime/window-ownership/window-ownership-release-listener'
+import { createWindowOwnershipMoveInRehydrator } from '@/app-shell/window-ownership/window-ownership-move-in-rehydrator'
+import { installWindowOwnershipReleaseListener } from '@/app-shell/window-ownership/window-ownership-release-listener'
 import { buildActiveViewUnloadPatch } from '../startup/active-view-persist'
 import {
   isIntentionalAppRestartInProgress,
@@ -58,7 +65,18 @@ export function useAppSessionPersistence(): void {
     let runHydration: (apply: () => void) => void = (apply) => apply()
     const moveInRehydrator = createWindowOwnershipMoveInRehydrator({
       store: useAppStore,
-      getSession: (hostId, options) => window.api.session.get(hostId, options),
+      getSession: (hostId, options) =>
+        readMovedInWslHostSession(useAppStore.getState().wslMovedProjects, hostId, options),
+      unsaved: {
+        among: (session, workspaceKeys) =>
+          wslMovedFoldersUnsavedOnHost(
+            useAppStore.getState().wslMovedProjects,
+            session,
+            workspaceKeys
+          ),
+        show: (hostId, workspaceKeys) =>
+          showMovedInWslFolderChats(useAppStore.getState, hostId, workspaceKeys)
+      },
       confirmRehydration: (hostId, workspaceKeys) =>
         window.api.session.confirmRehydration?.(hostId, workspaceKeys) ?? Promise.resolve(),
       releaseRehydrationBarrier: (hostId) =>
@@ -78,6 +96,7 @@ export function useAppSessionPersistence(): void {
       onPersistError: (error) => console.warn('[session] Session patch failed:', error),
       onReady: (controls) => {
         flushPendingSessionWrite = controls.flushNow
+        registerSessionWriteFlush(controls.flushNowOrThrow)
         resumeAfterHold = controls.resumeAfterHold
         runHydration = controls.runHydration
         registerSessionWriteBaselineRunner({
@@ -89,7 +108,9 @@ export function useAppSessionPersistence(): void {
     const unsubscribeRelease = installWindowOwnershipReleaseListener({
       flushPendingSessionWrite: () => flushPendingSessionWrite()
     })
+    const stopDroppingDeparted = dropDepartedWslMovedFolderChats(useAppStore.getState)
     return () => {
+      stopDroppingDeparted()
       registerSessionWriteBaselineRunner(null)
       unsubscribeRelease()
       unsubscribePersistence()

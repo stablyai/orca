@@ -222,3 +222,13 @@ export function agentSessionAttentionNews(
     outcome
   }
 }
+
+/** The session-wide preview is an earlier turn's reply when the settled turn wrote none. */
+export function agentSessionAttentionAssistantMessage(
+  edge: AgentSessionAttentionEdge,
+  lastAssistantMessage: string | undefined
+): string | undefined {
+  return edge.type === 'completion' && edge.completion.withoutAssistantMessage
+    ? undefined
+    : lastAssistantMessage
+}

@@ -139,10 +139,9 @@ it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; m
     const authBPath = join(fixture.accounts[1].managedHomePath, 'auth.json')
     const authBefore = readFileSync(authBPath, 'utf8')
     rl.setProviderUsagePolicyResolver(() => 'enabled')
-    const proto = Object.getPrototypeOf(rl)
-    const codexFetch = vi.spyOn(proto, 'fetchCodexOnly').mockResolvedValue(undefined)
-    const claudeFetch = vi.spyOn(proto, 'fetchClaudeOnly').mockResolvedValue(undefined)
-    const agyFetch = vi.spyOn(proto, 'fetchAntigravityOnly').mockResolvedValue(undefined)
+    const codexFetch = vi.spyOn(rl['parts'].queue, 'fetchCodex').mockResolvedValue(undefined)
+    const claudeFetch = vi.spyOn(rl['parts'].queue, 'fetchClaude').mockResolvedValue(undefined)
+    const agyFetch = vi.spyOn(rl['parts'].antigravity.lane, 'fetch').mockResolvedValue(undefined)
     let settings = fixture.settings
     const runBanSwitch = (
       turnId: string,

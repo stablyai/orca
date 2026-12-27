@@ -41,9 +41,6 @@ import {
   snapshotCommitFields
 } from './memory-snapshot-values'
 
-export type { MemorySnapshotStore } from './memory-snapshot-buckets'
-export { collectSubtree, parsePsOutput } from './process-index'
-
 let inflight: Promise<MemorySnapshot> | null = null
 
 export async function collectMemorySnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {

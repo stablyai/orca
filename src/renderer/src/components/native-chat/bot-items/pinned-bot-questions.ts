@@ -1,10 +1,6 @@
-import type { Bot } from '../../../../../shared/bot-types'
-import {
-  isBotItemSnoozed,
-  parseBotItemEventId,
-  type BotItem
-} from '../../../../../shared/bots/items/bot-items'
-import { botItemChatTarget } from '@/components/bots/items/bot-item-chat-target'
+import type { Bot } from '#shared/bot-types'
+import { isBotItemSnoozed, parseBotItemEventId, type BotItem } from '#shared/bots/items/bot-items'
+import { botItemChatTarget } from '@/components/bots/items/opening/bot-item-chat-target'
 
 function askedAt(item: BotItem): number {
   return parseBotItemEventId(item.question?.eventId ?? '') ?? 0

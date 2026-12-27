@@ -2,6 +2,8 @@ import { SessionSearchCursorError } from './session-search-page-cursor'
 import { SESSION_SEARCH_MESSAGE_CANDIDATES } from './session-search-postings'
 import { AI_VAULT_SEARCH_NAMED_SESSIONS_MAX } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPositiveSafeInteger } from '#shared/validation/positive-safe-integer'
+import { isNonNegativeSafeInteger } from '#shared/validation/non-negative-safe-integer'
 
 export const SESSION_SEARCH_MAX_CANDIDATES = 600
 // Text hits fold every distinct session among the admitted message rows, title matches and named sessions before the candidate slice.
@@ -52,14 +54,6 @@ export type SessionSearchRankedCursor = {
   queryTruncated: boolean
 }
 
-function isNonNegativeSafeInt(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-}
-
-function isPositiveSafeInt(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
-}
-
 function parseTokens(value: unknown): string[] | null {
   if (!Array.isArray(value) || value.length > 64) {
     return null
@@ -78,11 +72,11 @@ function parseHit(value: unknown): SessionSearchFrozenHit | null {
   }
   const { s, m, score, d } = value
   if (
-    !isPositiveSafeInt(s) ||
-    (m !== null && !isPositiveSafeInt(m)) ||
+    !isPositiveSafeInteger(s) ||
+    (m !== null && !isPositiveSafeInteger(m)) ||
     typeof score !== 'number' ||
     !Number.isFinite(score) ||
-    !isPositiveSafeInt(d) ||
+    !isPositiveSafeInteger(d) ||
     d > MAX_DUPLICATE_COUNT
   ) {
     return null
@@ -136,12 +130,12 @@ function parseRankedCursor(value: unknown): SessionSearchRankedCursor | null {
     typeof i !== 'string' ||
     i.length < 1 ||
     i.length > 128 ||
-    !isNonNegativeSafeInt(g) ||
+    !isNonNegativeSafeInteger(g) ||
     typeof r !== 'number' ||
     !Number.isSafeInteger(r) ||
     typeof k !== 'string' ||
     k.length > 128 ||
-    !isNonNegativeSafeInt(o) ||
+    !isNonNegativeSafeInteger(o) ||
     !Array.isArray(hits) ||
     hits.length > SESSION_SEARCH_MAX_CANDIDATES ||
     typeof incomplete !== 'boolean' ||

@@ -267,6 +267,11 @@ export const GROK_ACP_DIALECT: AcpDialect = {
   // Grok queues its own task-completed turn when a background task finishes.
   wakesOnBackgroundExit: true,
   injectedPromptIdentity: true,
+  isPlaceholderThought: (update) =>
+    update.sessionUpdate === 'agent_thought_chunk' &&
+    update.messageId == null &&
+    update.content.type === 'text' &&
+    update.content.text === '',
   diffNullOldTextIsNewFile: true,
   normalizeToolUpdate,
   toolName: (update) => {

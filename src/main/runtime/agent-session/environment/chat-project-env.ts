@@ -20,7 +20,7 @@ import {
   isNativeLocalLocation
 } from '../../../../shared/execution-host/execution-host'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
-import { botOwnerOf } from '../../../bots/bot-workspace-place'
+import { botOwnerOf } from '../../../bots/workspaces/bot-workspace-place'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { resolveProjectRuntimeContext } from '../../project-context/project-runtime-context-resolver'
 
@@ -76,15 +76,11 @@ export async function resolveChatProjectEnv(
   ) {
     return {}
   }
-  const meta = store.peekWorktreeMetaForHost
-    ? store.peekWorktreeMetaForHost(location.workspaceId, location.executionHostId)
-    : store.getWorktreeMeta(location.workspaceId)
+  const meta = store.peekWorktreeMetaForHost(location.workspaceId, location.executionHostId)
   if (meta?.botOwner && !meta.botOwner.released) {
     return {}
   }
-  const repo = store.getRepoForHost
-    ? store.getRepoForHost(repoId, location.executionHostId)
-    : store.getRepo(repoId)
+  const repo = store.getRepoForHost(repoId, location.executionHostId)
   if (
     !repo ||
     setup.path !== repo.path ||
@@ -162,7 +158,7 @@ async function mayReceiveProjectEnv(
     }
   }
   if (db) {
-    const stamp = db.getBotConversationActsFor(root)
+    const stamp = db.botConversationActsFor.getBotConversationActsFor(root)
     if (isRecordedStructuredWorkerSession(root, db) || (stamp && !actsForOwner(stamp.actsFor))) {
       return false
     }

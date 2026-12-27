@@ -23,7 +23,7 @@ import {
   forgetHiddenWorktreeSurface,
   noteWorktreeSurfaceVisibility
 } from '@/lib/pane-manager/terminal-rendering/hidden-worktree-webgl-budget'
-import { activePaneIsCoveredByNativeChat } from '../../chat/native-chat-covered-pane'
+import { activePaneIsCoveredByNativeChat } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
 import {
   canLightResumePaneRendering,
   finishHiddenPanePrewarm,
@@ -53,7 +53,9 @@ type UseTerminalPaneGlobalEffectsArgs = {
   panePtyBindingsRef?: React.RefObject<Map<number, IDisposable>>
   isActiveRef: React.RefObject<boolean>
   isVisibleRef: React.RefObject<boolean>
+  expandedPaneIdRef: React.RefObject<number | null>
   toggleExpandPane: (paneId: number) => void
+  persistLayoutSnapshot: () => void
 }
 
 export function useTerminalPaneGlobalEffects({
@@ -73,7 +75,9 @@ export function useTerminalPaneGlobalEffects({
   panePtyBindingsRef,
   isActiveRef,
   isVisibleRef,
-  toggleExpandPane
+  expandedPaneIdRef,
+  toggleExpandPane,
+  persistLayoutSnapshot
 }: UseTerminalPaneGlobalEffectsArgs): void {
   // Start true so initially hidden panes suspend the WebGL context openTerminal creates instead of exhausting Chromium’s context budget.
   const previousManagerRef = useRef<PaneManager | null>(null)
@@ -295,7 +299,14 @@ export function useTerminalPaneGlobalEffects({
 
   useTerminalPaneExpandEvent({ tabId, managerRef, toggleExpandPane })
 
-  useTerminalPaneFocusEvent({ tabId, managerRef, scheduleFollowOutputIfNeeded, toggleExpandPane })
+  useTerminalPaneFocusEvent({
+    tabId,
+    managerRef,
+    scheduleFollowOutputIfNeeded,
+    expandedPaneIdRef,
+    toggleExpandPane,
+    persistLayoutSnapshot
+  })
 
   useTerminalProgrammaticPasteEvent({ tabId, managerRef, paneTransportsRef })
 

@@ -3,23 +3,20 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../../shared/bot-types'
-import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
-import {
-  botItemQuestionShape,
-  type BotItemAsk
-} from '../../../../../shared/bots/items/bot-item-ask'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
+import type { BotItem, BotItemEvent } from '#shared/bots/items/bot-items'
+import { botItemQuestionShape, type BotItemAsk } from '#shared/bots/items/bot-item-ask'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
   nativeChatAppearanceStyle
 } from '../appearance/native-chat-appearance-style'
 import { NativeChatComposer } from '../composer/NativeChatComposer'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
-import { structuredAgentSessionDraftScopeKey } from '../drafts/native-chat-draft-scope'
-import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'
+import { structuredAgentSessionDraftScopeKey } from '../../../store/native-chat/drafts/native-chat-draft-scope'
+import { NativeChatVisualOwnerContext } from '../../../lib/agent-session/tab-identity/native-chat-visual-owner'
 import { NativeChatMessageList } from '../NativeChatMessageList'
 import { NativeChatDock, NativeChatDockTranscript } from '../pane/dock/NativeChatDock'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'

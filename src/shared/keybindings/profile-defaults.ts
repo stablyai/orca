@@ -7,8 +7,44 @@ import {
   LEGACY_TAB_SWITCH_BINDINGS
 } from './definitions'
 import { getDefaultBindings, getEffectiveKeybindingsForAction } from './effective'
+import { keybindingFileDiagnostic } from './keybinding-diagnostic-copy'
 import { getKeybindingConflictIdentity, keybindingConflictIdentities } from './matching-key'
-import type { KeybindingActionId, KeybindingConflict, KeybindingOverrides } from './types'
+import type {
+  KeybindingActionId,
+  KeybindingConflict,
+  KeybindingFileDiagnostic,
+  KeybindingOverrides
+} from './types'
+
+/** Rival saved choices are ignored, so drop them before any default yields its chord to them. */
+export function omitRivalKeybindingOverrides(
+  platform: NodeJS.Platform,
+  savedOverrides: KeybindingOverrides,
+  diagnostics: KeybindingFileDiagnostic[],
+  ignoredActionIds: readonly KeybindingActionId[]
+): KeybindingOverrides {
+  const rivals = new Set<KeybindingActionId>()
+  for (const { actionIds } of findKeybindingConflicts(platform, savedOverrides, {
+    ignoredActionIds
+  })) {
+    const saved = actionIds.filter((actionId) => Object.hasOwn(savedOverrides, actionId))
+    if (saved.length > 1) {
+      saved.forEach((actionId) => rivals.add(actionId))
+    }
+  }
+  if (rivals.size === 0) {
+    return savedOverrides
+  }
+  const actionIds = [...rivals]
+  diagnostics.push(
+    keybindingFileDiagnostic({ severity: 'error', actionIds }, 'conflictingOverrides', {
+      actions: actionIds
+        .map((actionId) => getKeybindingDefinition(actionId)?.title ?? actionId)
+        .join(', ')
+    })
+  )
+  return omitKeybindingActionOverrides(savedOverrides, actionIds)
+}
 
 /** Ignored actions are inert: their overrides leave the resolved map and their defaults never conflict. */
 export function resolveKeybindingOverrides(

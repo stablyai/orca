@@ -38,7 +38,6 @@ import {
 } from './structured-agent-session-usage-limit-disposition'
 
 import { SelectedAccountChats } from './structured-agent-session-usage-limit-selected'
-export { readSavedUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 
 /** Scheduling is derived from the current cut; only a person's cancellation survives restart. */
 export class StructuredAgentSessionUsageLimitContinue {
@@ -203,7 +202,8 @@ export class StructuredAgentSessionUsageLimitContinue {
         read,
         this.deps.now(),
         this.deps.host.store,
-        this.switchingOn
+        this.switchingOn,
+        this.deps.host.usageLimitAutoContinue?.automaticSwitchAdapters
       )
     }
   }

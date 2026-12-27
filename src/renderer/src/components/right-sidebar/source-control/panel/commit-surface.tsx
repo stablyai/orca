@@ -2,7 +2,7 @@ import { useStore } from 'zustand'
 import { githubCreationImageUploadAddress } from '@/components/github/github-creation-image-upload-address'
 import { CreateHostedReviewComposer } from '../../hosted-review/creation/CreateHostedReviewComposer'
 import { CommitArea } from '../commit/commit-area'
-import { localizedDivergedTwinsNextStep } from '../review/source-control-primary-action'
+import { localizedDivergedTwinsNextStep } from '@/lib/source-control/actions/source-control-primary-action'
 import type { SourceControlPanelReadyProps } from './panel-props'
 
 type SourceControlCommitSurfaceProps = SourceControlPanelReadyProps & {
@@ -46,6 +46,8 @@ export function SourceControlCommitSurface({
     isCommitting,
     isCreatePrIntentInFlight,
     isCreatingPr,
+    isExecutingBulk,
+    isStaging,
     isGenerating,
     isLaunchingCommitFailureAgent,
     isLaunchingPushFailureAgent,
@@ -163,6 +165,7 @@ export function SourceControlCommitSurface({
       divergedTwinsNotice={divergedTwinsNotice}
       createPrIntentNotice={createPrIntentNotice}
       isCommitting={isCommitting}
+      isStaging={isStaging}
       isFixingCommitFailureWithAI={isLaunchingCommitFailureAgent}
       isFixingPushFailureWithAI={isLaunchingPushFailureAgent}
       isCreatingPr={isCreatingPr || isCreatePrIntentInFlight}
@@ -178,7 +181,11 @@ export function SourceControlCommitSurface({
       hasUnresolvedConflicts={unresolvedConflicts.length > 0}
       isRemoteOperationActive={isRemoteOperationActive || isAbortingOperation}
       inFlightRemoteOpKind={inFlightRemoteOpKind}
-      primaryAction={primaryAction}
+      primaryAction={
+        isExecutingBulk && primaryAction.kind === 'stage'
+          ? { ...primaryAction, disabled: true }
+          : primaryAction
+      }
       dropdownItems={dropdownItems}
       fixCommitFailureRecipe={getLaunchActionRecipe('fixCommitFailure')}
       fixPushFailureRecipe={getLaunchActionRecipe('fixPushFailure')}

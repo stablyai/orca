@@ -7,7 +7,7 @@ import { terminalSessionOptionInputs } from '../../../../../shared/agent-launch/
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { useAppStore } from '@/store/index'
 import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
-import type { ComposerModel } from '../composer-model'
+import type { ComposerGroups } from '../composer-groups'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -126,7 +126,7 @@ export function buildQuickComposerStartup(input: QuickComposerStartupInput): Qui
 export async function prepareQuickComposerStartup(
   input: Omit<QuickComposerStartupInput, 'prompt' | 'draftPrompt'> & {
     repoId: string
-    executionHostId: ComposerModel['selectedRepoExecutionHostId']
+    executionHostId: ComposerGroups['runtimeTargetSelection']['selectedRepoExecutionHostId']
     linkedWorkItem: Parameters<typeof resolveQuickCreateLinkedWorkItemPrompt>[0]
     note: string
     legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']

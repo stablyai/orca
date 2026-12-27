@@ -1,15 +1,13 @@
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { lastAntigravityChatRunsInOrcaHome } from '../../antigravity/antigravity-chat-route'
+import { lastAntigravityChatRunsInOrcaHome } from '../../antigravity/chat/antigravity-chat-route'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
-import {
-  asRecord,
-  parseJsoncObject
-} from '../../../shared/workspace-setup/setup-script-import-parsers'
+import { parseJsoncObject } from '../../../shared/workspace-setup/setup-script-import-parsers'
 import { stablePathId } from './skill-discovery-classification'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { readPluginMetadataFile, safePluginLabel } from './plugin-skill-metadata'
 import { skillSourceLabel } from '../../../shared/host-copy/host-copy'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 // Manifests are parsed synchronously as their reads land. Every read in flight can land in one
 // event-loop turn, so at most MANIFEST_READ_CONCURRENCY parses share a turn (about 3 ms at the
@@ -57,10 +55,10 @@ async function readManifest(
 }
 
 function configuredEnablement(config: string | null): Map<string, boolean> {
-  const plugins = asRecord(parseJsoncObject(config)?.plugins)
+  const plugins = asPlainRecord(parseJsoncObject(config)?.plugins)
   const enabled = new Map<string, boolean>()
   for (const [folder, entry] of Object.entries(plugins ?? {})) {
-    const enabledInConfig = asRecord(entry)?.enabled
+    const enabledInConfig = asPlainRecord(entry)?.enabled
     if (typeof enabledInConfig === 'boolean') {
       enabled.set(folder, enabledInConfig)
     }

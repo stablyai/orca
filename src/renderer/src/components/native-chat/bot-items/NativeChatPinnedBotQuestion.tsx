@@ -2,37 +2,34 @@ import { useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { BotItemNeedsYouTag } from '@/components/bots/items/BotItemCommentCard'
+import { BotItemNeedsYouTag } from '@/components/bots/items/comments/BotItemCommentCard'
 import { BotItemMarkdown } from '@/components/bots/items/BotItemMarkdown'
-import { botItemOtherDraftsScope } from '@/components/bots/items/bot-item-other-drafts'
-import { BotItemPendingNotice } from '@/components/bots/items/BotItemPendingNotice'
-import { BotItemQuestionLines } from '@/components/bots/items/BotItemQuestionLines'
+import { botItemOtherDraftsScope } from '@/components/bots/items/questions/bot-item-other-drafts'
+import { BotItemPendingNotice } from '@/components/bots/items/comments/BotItemPendingNotice'
+import { BotItemQuestionLines } from '@/components/bots/items/questions/BotItemQuestionLines'
 import {
   botItemCommentDraftScope,
   botItemReplyTargetDrafts
-} from '@/components/bots/items/bot-item-comment-draft'
+} from '@/components/bots/items/comments/bot-item-comment-draft'
 import {
   botItemHeldAnswersScope,
   returnBotItemHeldAnswer
-} from '@/components/bots/items/bot-item-held-answers'
+} from '@/components/bots/items/questions/bot-item-held-answers'
 import { useBotItemOffline } from '@/components/bots/items/bot-item-offline-context'
-import { openBotItem } from '@/components/bots/items/bot-item-open'
-import { useBotItemAttachSession } from '@/components/bots/items/use-bot-item-attach-session'
-import { useBotItemPendingComments } from '@/components/bots/items/use-bot-item-pending-comments'
-import { useBotItemQuestionSteps } from '@/components/bots/items/use-bot-item-question-steps'
+import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
+import { useBotItemAttachSession } from '@/components/bots/items/comments/use-bot-item-attach-session'
+import { useBotItemPendingComments } from '@/components/bots/items/comments/use-bot-item-pending-comments'
+import { useBotItemQuestionSteps } from '@/components/bots/items/questions/use-bot-item-question-steps'
 import { useBotItemView } from '@/components/bots/items/use-bot-item-view'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
-import {
-  botItemHeldAnswer,
-  type BotItemHeldAnswer
-} from '../../../../../shared/bots/items/bot-item-held-answers'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { botItemHeldAnswer, type BotItemHeldAnswer } from '#shared/bots/items/bot-item-held-answers'
 import {
   botItemQuestionPairing,
   botItemWaitingAsk
-} from '../../../../../shared/bots/items/bot-item-question-answers'
-import { botItemPendingCommentNotice } from '../../../../../shared/bots/items/bot-item-pending-comment-row'
-import { startBotItemReplyDraft } from '../../../../../shared/bots/items/bot-item-reply-target'
+} from '#shared/bots/items/bot-item-question-answers'
+import { botItemPendingCommentNotice } from '#shared/bots/items/bot-item-pending-comment-row'
+import { startBotItemReplyDraft } from '#shared/bots/items/bot-item-reply-target'
 import { NativeChatCardFrame } from '../NativeChatCardFrame'
 
 /** One item's open question in the pinned dock: the item view's own question lines, answered the same

@@ -338,8 +338,6 @@ export const type = {
   /** Chat Markdown headings; `##` is detailTitle. */
   chatHeading1: { fontSize: 21, lineHeight: 27, fontWeight: '600', letterSpacing: -0.2 },
   chatHeading3: { fontSize: 17, lineHeight: 23, fontWeight: '600' },
-  /** Who spoke, on a turn's header line; the status beside it is chatMeta. */
-  chatAuthor: { fontSize: 14, lineHeight: 19, fontWeight: '600' },
   footnote: { fontSize: 14, lineHeight: 19, fontWeight: '400' },
   badge: { fontSize: 11, lineHeight: 13, fontWeight: '600', letterSpacing: 0.1 },
   countBadge: { fontSize: 12, lineHeight: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },

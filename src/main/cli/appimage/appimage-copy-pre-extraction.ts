@@ -25,14 +25,13 @@ import { withAppImageRegistrationLock } from './appimage-registration-lock'
 import { probeAppImageCache } from './appimage-serve-preparation'
 import { errorMessage } from '../../../shared/errors/error-message'
 
-export { APPIMAGE_COPY_DAEMON_WAIT_MS }
 // Why `nice` alone: without an explicit I/O class, Linux derives a best-effort I/O priority from it.
 const NICE_PROGRAM_PATHS = ['/usr/bin/nice', '/bin/nice'] as const
 // electron-updater keeps a custom AppImage name unless it carries a version (AppImageUpdater.doInstall).
 const VERSIONED_NAME = /\d+\.\d+\.\d+/
 const GENERATION_EXECUTABLE_NAME = 'orca-ide'
 
-export type AppImageCopyPreExtractionOptions = {
+type AppImageCopyPreExtractionOptions = {
   /** The running AppImage; defaults to this process's validated one. */
   appImagePath?: string
   cacheRootPath?: string
@@ -165,7 +164,7 @@ export async function preExtractDownloadedAppImageUpdate(
   }
 }
 
-export function predictInstalledAppImagePath(appImagePath: string, downloadedFile: string): string {
+function predictInstalledAppImagePath(appImagePath: string, downloadedFile: string): string {
   const currentName = basename(appImagePath)
   return basename(downloadedFile) === currentName || !VERSIONED_NAME.test(currentName)
     ? appImagePath

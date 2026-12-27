@@ -2,6 +2,7 @@
 // Read labels synchronously at the raising commit so alerts cannot outlive prompts; edge ids dedupe delivery and address retirement.
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import {
+  agentSessionAttentionAssistantMessage,
   agentSessionAttentionKey,
   agentSessionQuestionAttentionKey,
   agentSessionAttentionNews,
@@ -28,7 +29,7 @@ import {
   parseWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { botGroupRoomPaneKey } from '../../../../shared/bots/chats/bot-notification-pane-keys'
-import { isBotGroupMemberSession, type BotGroup } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession, type BotGroup } from '../../../../shared/bots/groups/bot-group'
 import {
   buildNotificationOptions,
   notificationNeedsSlackReplyCheck
@@ -98,7 +99,7 @@ export function readStructuredAttentionWorkspaceLabels(
   const folderScope = parseWorkspaceKey(scope.workspaceId)
   if (folderScope?.type === 'folder') {
     const folder = store
-      .getFolderWorkspaces?.()
+      .getFolderWorkspaces()
       .find((item) => item.id === folderScope.folderWorkspaceId)
     return folder ? { worktreeLabel: folder.name } : {}
   }
@@ -196,13 +197,17 @@ export function createStructuredAttentionMobileDelivery(
         groupRoom !== null ||
         isBotGroupMemberSession(sessionId) ||
         deps.isBotHome?.(scope.workspaceId) === true
+      const lastAssistantMessage = agentSessionAttentionAssistantMessage(
+        edge,
+        summary?.lastAssistantMessage
+      )
       if (
         isBotSession &&
         edge.type === 'completion' &&
         news.agentState === 'done' &&
         news.outcome === 'success' &&
-        summary?.lastAssistantMessage &&
-        isQuietBotResult(summary.lastAssistantMessage)
+        lastAssistantMessage &&
+        isQuietBotResult(lastAssistantMessage)
       ) {
         return
       }
@@ -235,9 +240,7 @@ export function createStructuredAttentionMobileDelivery(
         ...(!questionId && news.agentState === 'blocked'
           ? agentSessionPendingQuestionFields(summary)
           : {}),
-        ...(summary?.lastAssistantMessage
-          ? { agentLastAssistantMessage: summary.lastAssistantMessage }
-          : {}),
+        ...(lastAssistantMessage ? { agentLastAssistantMessage: lastAssistantMessage } : {}),
         ...(isBotSession ? { agentBotSession: true as const } : {})
       }
       const { title, body } = questionId

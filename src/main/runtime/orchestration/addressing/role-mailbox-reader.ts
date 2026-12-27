@@ -10,12 +10,33 @@ export function partyReadsRoleMailbox(
   party: OrchestrationPartyIdentity
 ): boolean {
   if (mailbox.startsWith('run:')) {
-    const run = db.getRun(mailbox.slice('run:'.length))
+    const run = db.runs.getRun(mailbox.slice('run:'.length))
     return !!run && runBoundToCoordinator(run, party)
   }
   if (mailbox.startsWith('dispatch:')) {
-    const dispatch = db.getActiveDispatchForIdentity(party.address, party.paneKey ?? undefined)
+    const dispatch = db.dispatchLookup.getActiveDispatchForIdentity(
+      party.address,
+      party.paneKey ?? undefined
+    )
     return dispatch?.id === mailbox.slice('dispatch:'.length)
   }
   return false
+}
+
+/** The `run:<id>` and `dispatch:<id>` mailboxes `party` reads now (the reverse of `partyReadsRoleMailbox`). */
+export function roleMailboxesOf(db: OrchestrationDb, party: OrchestrationPartyIdentity): string[] {
+  const local = db.dispatchLookup.getActiveDispatchForIdentity(
+    party.address,
+    party.paneKey ?? undefined
+  )
+  // A Dispatch from a paired Orca has no local row, only an active remote attachment.
+  const dispatchId =
+    local?.id ??
+    (party.paneKey
+      ? db.remoteStops.findActiveRemoteAttachmentForPane(party.paneKey)?.dispatch_id
+      : undefined)
+  return [
+    ...db.runs.runsBoundToCoordinator(party).map((run) => `run:${run.id}`),
+    ...(dispatchId ? [`dispatch:${dispatchId}`] : [])
+  ]
 }
