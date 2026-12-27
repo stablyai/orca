@@ -213,11 +213,25 @@ export class MessageInboxStore extends OrchestrationStore {
   }
 
   getMessageById(id: string): MessageRow | undefined {
+    return this.findMessage('id = ?', id)
+  }
+
+  private findMessage(whereSql: string, ...params: string[]): MessageRow | undefined {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
     const message = this.db
-      .prepare(`SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE id = ?`)
-      .get(id) as MessageRow | undefined
+      .prepare(`SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE ${whereSql}`)
+      .get(...params) as MessageRow | undefined
     return message ? exposeMessageTimestamps(message) : undefined
+  }
+
+  // The Task's result can be edited or replaced by a retry. Only this Dispatch's accepted report counts.
+  getAcceptedWorkerReport(dispatchId: string, runId: string): MessageRow | undefined {
+    return this.findMessage(
+      `id = (SELECT report_id FROM worker_dock_facts WHERE dispatch_id = ?)
+        AND type = 'worker_done' AND run_id = ?`,
+      dispatchId,
+      runId
+    )
   }
 
   /** The question `dispatchId`'s worker asked, whether by ask or by send. */

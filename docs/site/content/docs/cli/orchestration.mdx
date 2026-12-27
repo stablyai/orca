@@ -113,6 +113,20 @@ orca orchestration approve --dispatch <dispatchId> --prompt <approvalId> --reaso
 
 Do not leave completed worker terminals open just to re-read output — use `worker-read` after `worker-release`. Do not substitute a broad `terminal close` when release returns `release_pending` or `release_unknown`; follow the receipt's recovery action.
 
+## Wait for one worker from a script
+
+An external process can use the Dispatch ID from `worker-start` to wait for that attempt, including one started with `--on`.
+
+```bash
+orca orchestration worker-wait --dispatch <dispatchId> --timeout-ms 120000 --json
+```
+
+The command leaves the coordinator's inbox alone. It returns immediately if the worker has already finished. A coordinator that needs to answer questions while a worker runs should keep using `check`.
+
+`result` includes the Run, Task and Dispatch IDs, state, timestamps and outcome. `report` contains the accepted `worker_done` subject, body and message ID. A long body is marked as truncated. `filesModified` lists the paths the worker reported. Both fields are `null` if no report is available. `output` identifies the corresponding read. Run `orca orchestration worker-read --dispatch <dispatchId>` for the transcript or terminal output while it is available.
+
+A failed, stopped or abandoned worker exits non-zero with `result.error.code` set to `worker_failed`, `worker_stopped` or `worker_abandoned`. The wait defaults to two minutes and accepts up to 30 minutes. On timeout the command exits non-zero with `worker_wait_timeout`, `timedOut: true` and `outcome: null`. Wait again with the same Dispatch ID. Timing out leaves the worker running.
+
 ## Federated workers (optional)
 
 For a new worktree in another project or on a named machine, run `orca host list --json` (only `kind: environment` rows are paired servers; ask if a user-supplied name matches multiple host kinds, such as an SSH target and a server) and compare `orca project setups --environment local --json` with `orca project setups --environment <server-id> --json` for each paired server. Match by `projectId` and select a row on the answering machine with `setupState: ready`, a non-empty `repoId`, `kind` other than `folder`, and `hostId: local`. Pass its `repoId` as `--repo id:<repoId>`. A row whose `hostId` is not `local` describes an SSH target behind the server and cannot host a new worktree via `--on`: if that is the only setup, or a pinned machine has no usable setup, do not start it — tell the user where it is registered and why it cannot be used. Work in an existing workspace uses its exact worktree selector without `--repo`.

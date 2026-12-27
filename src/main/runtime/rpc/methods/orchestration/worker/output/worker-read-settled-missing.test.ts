@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, rmSync, writeFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { runLifecycleWriteTransaction } from '../../../../../orchestration/db/lifecycle-write-transaction-runner'
 import {
   MAILBOX_REPO,
   mailboxLayoutStore
@@ -51,6 +52,44 @@ afterEach(() => {
     fixture.db.close()
   }
   vi.restoreAllMocks()
+})
+
+it('waits through a rolled-back settlement and leaves the committed report in the inbox', async () => {
+  const f = setup()
+  const { taskId, dispatchId } = await f.startWorker()
+  const wait = () =>
+    f.call('orchestration.workerRead', { dispatch: dispatchId, source: 'result', timeoutMs: 2000 })
+  const pending = wait()
+  expect(() =>
+    runLifecycleWriteTransaction(f.db.db, 'settlement', () => {
+      f.db.workerReports.settleWorkerReport({
+        taskId,
+        dispatchId,
+        outcome: 'failed',
+        result: 'discarded'
+      })
+      throw new Error('roll back')
+    })
+  ).toThrow('roll back')
+  await f.call('orchestration.send', {
+    from: 'term_worker',
+    type: 'worker_done',
+    subject: 'Finished',
+    body: 'First attempt',
+    payload: JSON.stringify({ taskId, dispatchId, outcome: 'succeeded', filesModified: ['one.ts'] })
+  })
+
+  const result = await pending
+  expect(result).toMatchObject({
+    outcome: 'succeeded',
+    report: { body: 'First attempt' },
+    filesModified: ['one.ts']
+  })
+  const [mail] = f.db.inbox.getAllMessages(`run:${f.activeRunId}`)
+  expect(mail).toMatchObject({ type: 'worker_done', read: 0 })
+  f.db.inbox.markAsRead([mail.id], { kind: 'shell' })
+  f.db.taskStatus.updateTaskStatus(taskId, 'completed', 'Edited task result')
+  await expect(wait()).resolves.toEqual(result)
 })
 
 it('resumes across release only at the same transcript boundary', async () => {

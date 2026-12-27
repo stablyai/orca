@@ -1,3 +1,4 @@
+import { isWorkerResultRead } from '#shared/orchestration/workers/orchestration-worker-wait'
 import { ARTIFACT_CLI_REQUEST_TIMEOUT_MS } from '../../../shared/artifacts/artifacts'
 import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
 import {
@@ -40,7 +41,11 @@ export function resolveRuntimeMethodTimeoutMs(
   if (method === 'orchestration.send') {
     return Math.max(resolveWorkerStartClientTimeoutMs(), requestTimeoutMs)
   }
-  if ((method === 'orchestration.check' && isWaitingCheck(params)) || method === 'terminal.wait') {
+  if (
+    (method === 'orchestration.check' && isWaitingCheck(params)) ||
+    method === 'terminal.wait' ||
+    isWorkerResultRead(method, params)
+  ) {
     const inner = Number(getTimeoutMsParam(params))
     if (Number.isFinite(inner) && inner > 0) {
       return Math.max(inner + LONG_POLL_CLIENT_GRACE_MS, requestTimeoutMs)

@@ -8,6 +8,10 @@ import {
 import { emptyWorkerListPage } from '../../../rpc/methods/orchestration/worker/worker-list-method'
 import { ORCHESTRATION_FLEET_PAGE_MAX } from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
+import {
+  isWorkerResultRead,
+  WORKER_WAIT_DEFAULT_MS
+} from '#shared/orchestration/workers/orchestration-worker-wait'
 import { isOrchestrationMutation } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
@@ -134,7 +138,16 @@ export async function routeRemoteOwnedCall(
     }
   }
   const person = request.method === 'orchestration.approvalAnswer' && isPersonCaller(ctx)
-  const res = await forwardToLink(runtime, subject, request.method, access, values, forward, person)
+  const res = await forwardToLink(
+    runtime,
+    subject,
+    request.method,
+    access,
+    values,
+    forward,
+    person,
+    ctx.signal
+  )
   if (request.method === 'orchestration.reply' && subject.questionId) {
     // The answer never runs this Orca's reply, so its question's ending is recorded here.
     recordRemoteAskAnswered(db, subject.questionId)
@@ -287,22 +300,31 @@ async function forwardToLink(
   access: OrchestrationMethodAccessDeclaration,
   values: Values,
   forward?: RemoteForwardKey,
-  asPerson = false
+  asPerson = false,
+  signal?: AbortSignal
 ): Promise<unknown> {
   const { link, dispatchId } = subject
   const db = runtime.getOrchestrationDb()
   const server = await remoteServerName(runtime, link.environment_id)
   const params = paramsForServer(access, values)
+  const waiting = isWorkerResultRead(method, params)
   try {
     const answer = await callRemoteOwnedServer(runtime, link, {
       method,
       params,
-      timeoutMs: isOrchestrationMutation(method, params) ? FORWARD_TIMEOUT_MS : READ_TIMEOUT_MS,
+      timeoutMs: waiting
+        ? (numberField(params, 'timeoutMs') ?? WORKER_WAIT_DEFAULT_MS) + READ_TIMEOUT_MS
+        : isOrchestrationMutation(method, params)
+          ? FORWARD_TIMEOUT_MS
+          : READ_TIMEOUT_MS,
+      ...(waiting ? { signal } : {}),
       ...(forward ? { requestId: forward.key } : {}),
       ...(asPerson ? { asPerson: true } : {}),
       whileLink: ['open']
     })
-    seedNamedDispatches(db, subject, answer)
+    if (!waiting) {
+      seedNamedDispatches(db, subject, answer)
+    }
     return inServerTerms(answer, { server, forward, link })
   } catch (error) {
     const explained = explainRemoteServerFailure(error, { server, method, params, dispatchId })

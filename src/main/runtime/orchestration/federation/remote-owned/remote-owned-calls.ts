@@ -38,6 +38,7 @@ export async function callRemoteOwnedServer(
     timeoutMs: number
     requestId?: string
     asPerson?: boolean
+    signal?: AbortSignal
     whileLink: readonly RemoteRunLinkRow['state'][]
   }
 ): Promise<unknown> {
@@ -128,6 +129,7 @@ export async function callRemoteOwnedServer(
     },
     {
       expectedEnvironmentPairingRevision: checked.pairingRevision,
+      ...(call.signal ? { signal: call.signal } : {}),
       prepareGuard
     }
   )

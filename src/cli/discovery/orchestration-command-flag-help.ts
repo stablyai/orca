@@ -37,6 +37,10 @@ export const ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<strin
     removed: '--removed              List the Tasks, Dispatches and workers removed from this Run',
     cursor: '--cursor <cursor>      Cursor printed by the previous page of removed work'
   },
+  'orchestration worker-wait': {
+    'timeout-ms':
+      '--timeout-ms <ms>      Wait up to this many milliseconds (default 120000, max 1800000)'
+  },
   'orchestration worker-read': {
     cursor: '--cursor <cursor>      Opaque cursor returned by a previous worker-read page'
   },

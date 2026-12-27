@@ -4,6 +4,7 @@ import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrchestrationWorkerReadResult } from '../../../../../../shared/orchestration/workers/orchestration-worker-output'
+import { waitForWorker } from './worker-wait'
 import { workerAbandonWarning } from './worker-abandon-warning'
 import {
   exposeDispatchContext,
@@ -109,8 +110,11 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerReadParams,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, signal }) => {
       const db = runtime.getOrchestrationDb()
+      if (params.source === 'result') {
+        return waitForWorker(db, params.dispatch, params.timeoutMs, signal)
+      }
       const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
       const worker = db.workerDispatches.getWorkerDispatch(params.dispatch)
       // A start that never ran in a terminal has only its failure, on any host.
@@ -250,7 +254,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
 /** Every local read source (archive, chat, terminal) returns here, so one projection decorates them all. */
 async function readLocalWorkerOutput(
   runtime: OrcaRuntimeService,
-  params: z.infer<typeof WorkerReadParams>,
+  params: Exclude<z.infer<typeof WorkerReadParams>, { source: 'result' }>,
   dispatch: NonNullable<ReturnType<OrchestrationDb['dispatches']['getDispatchContextById']>>,
   worker: ReturnType<OrchestrationDb['workerDispatches']['getWorkerDispatch']>
 ): Promise<OrchestrationWorkerReadResult> {

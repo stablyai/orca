@@ -1,3 +1,4 @@
+import { isWorkerResultRead } from '#shared/orchestration/workers/orchestration-worker-wait'
 import type { RpcRequest } from '../core'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
 
@@ -58,7 +59,7 @@ export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollCla
   if (request.method === 'browser.clientHost.attach') {
     return 'wait'
   }
-  if (request.method === 'terminal.wait') {
+  if (request.method === 'terminal.wait' || isWorkerResultRead(request.method, request.params)) {
     return 'wait'
   }
   if (request.method === 'agent.wait') {

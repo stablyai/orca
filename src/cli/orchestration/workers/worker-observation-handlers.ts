@@ -1,8 +1,16 @@
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
+import {
+  WORKER_WAIT_DEFAULT_MS,
+  WORKER_WAIT_MAX_MS,
+  type WorkerWaitResult
+} from '#shared/orchestration/workers/orchestration-worker-wait'
 import { workerSettings } from '../../../shared/orchestration/workers/worker-settings'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import {
+  formatAgentFieldsText,
   formatFieldPairs,
+  reportOrchestrationFailure,
   printOrchestrationReceipt,
   printOrchestrationResult,
   renderOrchestrationArgv
@@ -81,6 +89,54 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
       }
       return lines.join('\n')
     })
+  },
+
+  'orchestration worker-wait': async ({ flags, client, json }) => {
+    const dispatch = getRequiredStringFlag(flags, 'dispatch')
+    const timeoutMs =
+      getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms') ?? WORKER_WAIT_DEFAULT_MS
+    if (timeoutMs > WORKER_WAIT_MAX_MS) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `--timeout-ms must be at most ${WORKER_WAIT_MAX_MS}. Wait again on the same Dispatch for longer work.`
+      )
+    }
+    const response = await client
+      .call<WorkerWaitResult>('orchestration.workerRead', {
+        dispatch,
+        source: 'result',
+        timeoutMs
+      })
+      .catch((error: unknown) => {
+        if (
+          error instanceof RuntimeClientError &&
+          (error.code === 'method_not_found' || error.code === 'invalid_argument')
+        ) {
+          throw new RuntimeClientError(
+            error.code,
+            `${error.message} If this host predates worker-wait, update it or use worker-show and worker-read.`
+          )
+        }
+        throw error
+      })
+    if (!('outcome' in response.result)) {
+      throw new RuntimeClientError(
+        'unsupported_operation',
+        'Update the worker host to use worker-wait.'
+      )
+    }
+    const { error } = response.result
+    const failure = error
+      ? { ...error, message: escapeTerminalControlCharacters(error.message) }
+      : undefined
+    if (flags.has('full')) {
+      printResult(response, json, formatAgentFieldsText)
+      if (failure) {
+        reportOrchestrationFailure(failure)
+      }
+      return
+    }
+    printOrchestrationResult(response, json, { fields: (result) => result, failure: () => failure })
   },
 
   'orchestration worker-read': async ({ flags, client, json }) => {

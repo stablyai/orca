@@ -82,6 +82,18 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['orchestration', 'worker-wait'],
+    summary: 'Wait for one supervised worker without taking mail from its coordinator',
+    rootHelp: { section: 'Orchestration' },
+    usage: 'orca orchestration worker-wait --dispatch <dispatch_id> [--timeout-ms <ms>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'timeout-ms'],
+    notes: [
+      'For external scripts. Use the Dispatch ID from worker-start, including a start with --on. A settled worker returns immediately, even after the coordinator reads the report.',
+      'Returns the outcome, accepted worker_done report and filesModified when available. Use worker-read with the same Dispatch ID for the output. A worker can stop without a report.',
+      'Failure, stop, abandonment and timeout exit non-zero. On worker_wait_timeout, wait again on the same Dispatch. The worker keeps running. Coordinators that need to answer questions should use check instead.'
+    ]
+  },
+  {
     path: ['orchestration', 'worker-read'],
     summary: 'Read bounded output from one supervised worker',
     rootHelp: { section: 'Orchestration' },
