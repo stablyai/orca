@@ -8,17 +8,14 @@ import { appStoreActions } from '@/store/actions'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { usePluginPageRoute } from '@/store/plugins/navigation/plugin-page-route'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { pluginPageKeepsWorkspaceList } from './plugin-page-presence'
 
 const PluginPageSurface = lazy(() => import('./PluginPageSurface'))
 
 /** Tells the layout whether the page in the Plugins view keeps the workspace list beside it. */
 function useWorkspaceListBesidePage(route: string | null): void {
-  // null while the plugins load: what the last page chose still holds.
-  const keeps = usePluginPanelsStore(({ plugins, fetchStatus }) =>
-    route !== null && fetchStatus !== 'ready'
-      ? null
-      : plugins.some(({ panels }) => panels.some((p) => p.keepsWorkspaceList && p.tabKey === route))
-  )
+  // null at startup: what was saved still holds.
+  const keeps = usePluginPanelsStore((state) => pluginPageKeepsWorkspaceList(route, state))
   // Why layout: the list changes in the frame that shows the page.
   useLayoutEffect(() => {
     if (keeps !== null) {

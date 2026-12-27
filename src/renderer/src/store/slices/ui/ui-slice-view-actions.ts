@@ -198,7 +198,10 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
     },
     pluginPageKeepsWorkspaceList: readPluginPageKeepsList(),
     setPluginPageKeepsWorkspaceList: (keeps) => {
-      savePluginPageKeepsList(keeps)
+      // Another window may still hold an older page.
+      if (isMainWindow()) {
+        savePluginPageKeepsList(keeps)
+      }
       set({ pluginPageKeepsWorkspaceList: keeps })
     },
     closePluginsPage: () =>

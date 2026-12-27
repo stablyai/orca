@@ -31,3 +31,15 @@ export function isPluginPageGone(
     isLivePlugin(plugin) && !plugin.panels.some((panel) => panel.page && panel.tabKey === tabKey)
   )
 }
+
+/** Whether the page keeps the workspace list beside it; null while its plugin is not loaded yet. */
+export function pluginPageKeepsWorkspaceList(
+  tabKey: string | null,
+  state: { plugins: readonly PluginHostListEntry[]; fetchStatus: PluginPanelsFetchStatus }
+): boolean | null {
+  const page = state.plugins.flatMap(({ panels }) => panels).find((p) => p.tabKey === tabKey)
+  if (page) {
+    return page.keepsWorkspaceList === true
+  }
+  return tabKey === null || state.fetchStatus === 'ready' ? false : null
+}

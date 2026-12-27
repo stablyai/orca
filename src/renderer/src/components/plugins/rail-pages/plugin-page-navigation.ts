@@ -2,7 +2,9 @@ import { leaveSettingsThen } from '@/components/settings/page/settings-leave-gua
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
+import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { setPluginPageRoute } from '@/store/plugins/navigation/plugin-page-route'
+import { pluginPageKeepsWorkspaceList } from './plugin-page-presence'
 
 /** Opens a plugin's page in the main window, after Settings' discard check. */
 export function openPluginPage(tabKey: string): void {
@@ -24,6 +26,9 @@ export function showPluginPage(tabKey: string): void {
   useAppStore.getState().openPluginsPage()
   // After, since opening the Plugins view shows its catalog.
   setPluginPageRoute(tabKey)
+  // In the same step, so the list is never hidden for a moment under a page that keeps it.
+  const keeps = pluginPageKeepsWorkspaceList(tabKey, usePluginPanelsStore.getState())
+  useAppStore.getState().setPluginPageKeepsWorkspaceList(keeps === true)
 }
 
 export function closePluginPage(): void {
