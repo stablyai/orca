@@ -1,4 +1,5 @@
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
 import type { PathStat } from '../../../shared/file-access/path-stat'
 import { ipcRenderer, webUtils } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
@@ -57,8 +58,7 @@ export const fsApi = {
     followSymlinks?: boolean
     wakeWslDistro?: boolean
     access?: LocalFileAccess
-  }): Promise<{ name: string; isDirectory: boolean; isSymlink: boolean }[]> =>
-    ipcRenderer.invoke('fs:readDir', args),
+  }): Promise<DirEntry[]> => ipcRenderer.invoke('fs:readDir', args),
   readFile: (args: {
     filePath: string
     connectionId?: string
@@ -195,8 +195,11 @@ export const fsApi = {
   }): Promise<string> => ipcRenderer.invoke('fs:saveConvertedImage', args),
   discardConvertedImages: (paths: string[]): Promise<void> =>
     ipcRenderer.invoke('fs:discardConvertedImages', paths),
-  canWatchLinkedFolder: (args: { rootPath: string; path: string }): Promise<boolean> =>
-    ipcRenderer.invoke('fs:canWatchLinkedFolder', args),
+  canWatchLinkedFolder: (args: {
+    rootPath: string
+    path: string
+    onlyIfRepointed?: boolean
+  }): Promise<boolean> => ipcRenderer.invoke('fs:canWatchLinkedFolder', args),
   findSymlinkBelowRoot: (args: {
     rootPath: string
     path: string

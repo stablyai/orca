@@ -207,6 +207,10 @@ export const GitLocalBaseBranchSync = lazyZodSchema(() =>
   })
 )
 
+export const GitRetryStaleBase = lazyZodSchema(() =>
+  WorktreeSelector.extend({ baseRef: z.string().min(1).max(1024) })
+)
+
 export const GitContinueRebase = lazyZodSchema(() =>
   WorktreeSelector.extend({
     action: z.enum(['continue', 'inspect']).optional(),

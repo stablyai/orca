@@ -57,6 +57,8 @@ export class AutomationService {
   /** Settled by the first admitted pass: held rows rerun within Grace, stranded owners hear of it. */
   private restartCatchUp: RestartCatchUp | null = null
   private readonly automationLanes = new Map<string, Promise<void>>()
+  private readonly precheckingRuns = new Map<string, string>()
+  private readonly precheckRemovals = new Map<string, Promise<void>>()
   /** Shares this service's lanes and tick; `drain` closes unused completed run terminals. */
   readonly runTerminalRetention: RunTerminalRetention | null
   /** A bot's waits: their cards in its Chat, their expiry and removal. */
@@ -293,6 +295,17 @@ export class AutomationService {
     return runKeyedSerializedOperation(this.automationLanes, automationId, operation)
   }
 
+  /** A delete during a precheck must take effect before that check can start an agent. */
+  runAutomationRemoval<T>(
+    automationId: string,
+    operation: (precheckingRunId?: string) => Promise<T>
+  ): Promise<T> {
+    const runId = this.precheckingRuns.get(automationId)
+    return runId
+      ? runKeyedSerializedOperation(this.precheckRemovals, automationId, () => operation(runId))
+      : this.runInAutomationLane(automationId, operation)
+  }
+
   private requestDispatch(
     automation: Automation,
     run: AutomationRun,
@@ -316,15 +329,21 @@ export class AutomationService {
           resolveTarget: this.resolveTarget,
           ...(this.opts.onRunRefused ? { onRunRefused: this.opts.onRunRefused } : {}),
           onLaunchTimedOut: () => this.opts.onRunNotLaunched?.(automation),
-          runPrecheck: (signal) =>
-            runAutomationRequestPrecheck(
+          runPrecheck: (signal) => {
+            this.precheckingRuns.set(automation.id, run.id)
+            return runAutomationRequestPrecheck(
               this.store,
               automation.id,
               run.id,
               this.resolveTarget,
               signal,
               this.opts.botPrecheckHomeOf
-            ),
+            )
+          },
+          finishPrecheck: async () => {
+            this.precheckingRuns.delete(automation.id)
+            await this.precheckRemovals.get(automation.id)
+          },
           markDispatchResult: (result) => this.markDispatchResult(result),
           watchRun: (dispatched) => this.completionWatcher?.watch(dispatched)
         },

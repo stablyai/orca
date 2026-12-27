@@ -61,7 +61,13 @@ export function lookAroundIdleItemFacts(items: readonly BotIdleItem[], agent?: B
 /** How every look's prompt opens; older looks are known by it. */
 export const LOOK_AROUND_PROMPT_OPENING = 'Look around: find what is waiting on your owner'
 
+/** Codex's POSIX sandbox blocks the CLI's connection to Orca. */
+function posixCodexSandboxEscalationRule(cli: string): string {
+  return `If a sandboxed \`${cli}\` command is blocked from connecting to Orca or reading Orca runtime metadata (EPERM or EACCES), the sandbox cannot reach Orca: re-run that command, and later \`${cli}\` commands including \`${cli} bot suggest\`, with escalated permissions, never chained with \`git\` or \`gh\`.`
+}
+
 export function lookAroundPrompt(input: {
+  agent?: BotAgent
   focus: string
   history: ReturnType<typeof lookHistory>
   cliCommand?: string
@@ -70,16 +76,20 @@ export function lookAroundPrompt(input: {
 }): string {
   const cli = input.cliCommand ?? BOT_ORCA_CLI
   const suggestCommand = `\`${cli} bot suggest --title '...' --why '...' --ask '...' [--link <url>]\``
+  const sandboxRule =
+    process.platform === 'win32'
+      ? windowsSandboxCliEscalationRule(cli, `\`${cli} bot suggest\``)
+      : input.agent === 'codex'
+        ? posixCodexSandboxEscalationRule(cli)
+        : null
   return [
     `${LOOK_AROUND_PROMPT_OPENING} and suggest up to ${SUGGESTION_LIMITS.perRun} next steps for their Suggestions list.`,
     '',
     'Orca started this background run. This run only reads. Read files, run read-only commands (`gh pr view|list|checks|diff`, `gh issue|run view|list`, `git log|show|diff|status|rev-parse|ls-files`, ' +
       `\`${cli} bot connectors|list|chats\`, \`${cli} bot item list|show\`, \`${cli} bot work list\`, \`${cli} slack find|read|check\`, \`${cli} linear issue|search|list-issues\`, \`${cli} automations list|show\`, \`${cli} repo list\`, \`${cli} worktree ps\`), and suggest. ` +
       'Put the subcommand first (`git -C` and `cd` are refused). You may chain reads with `;`, `&&` or `||` and end one with `2>&1`; pipes, `$(...)` and other redirects are refused. Anything else is refused; do not retry it, suggest it instead. Do not edit MEMORY.md or any other file.',
-    ...(process.platform === 'win32'
-      ? [
-          `${windowsSandboxCliEscalationRule(cli, `\`${cli} bot suggest\``)} Escalation is approved only for these reads and \`${cli} bot suggest\`.`
-        ]
+    ...(sandboxRule
+      ? [`${sandboxRule} Escalation is approved only for these reads and \`${cli} bot suggest\`.`]
       : []),
     '',
     `Look for: ${input.focus.trim() || DEFAULT_FOCUS}`,
