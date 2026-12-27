@@ -25,8 +25,6 @@ function peerLineText(t: Translate, line: BotGroupPeerLine): string {
       return t('bots.groups.peerTold', '{{from}} told {{to}}', line)
     case 'read':
       return t('bots.groups.peerReadReplyFrom', '{{reader}} read the reply from {{peer}}', line)
-    case 'followed':
-      return t('bots.groups.peerFollowedUp', '{{bot}} followed up', line)
     case 'items':
       return t('bots.groups.peerReadItems', '{{bot}} read an update to its items', line)
     case 'paused':
@@ -50,7 +48,6 @@ function marked(line: BotGroupPeerLine): BotGroupPeerLine {
       return { ...line, from: mark(line.from), to: mark(line.to) }
     case 'read':
       return { ...line, reader: mark(line.reader), peer: mark(line.peer) }
-    case 'followed':
     case 'items':
       return { ...line, bot: mark(line.bot) }
     case 'paused':
@@ -70,6 +67,9 @@ export function MobileBotGroupPeerRequestLine({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const line = botGroupPeerLine(message)
+  if (!line) {
+    return null
+  }
   const parts = peerLineText(t, marked(line)).split(MARK)
   const [before, first, between, second, after] = parts
   const Icon = line.kind === 'paused' ? Pause : CornerDownRight

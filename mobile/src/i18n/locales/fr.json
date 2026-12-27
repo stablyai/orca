@@ -7961,7 +7961,6 @@
       "whoAnswers": "Qui répond à vos messages",
       "peerAsked": "{{from}} a sollicité {{to}}",
       "peerTold": "{{from}} a informé {{to}}",
-      "peerFollowedUp": "{{bot}} a relancé",
       "items": {
         "emptyTitle": "Aucun élément de ce groupe pour l’instant",
         "needsYouCount_one": "{{count}} a besoin de vous",

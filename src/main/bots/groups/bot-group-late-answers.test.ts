@@ -638,7 +638,7 @@ it('quotes what the member that asked wrote, and never the post of a person for 
     ['later', [], undefined],
     [{ kind: 'asked', from: 'juno', to: 'milo' }, ['Verified.'], quoted],
     [{ kind: 'asked', from: 'juno', to: 'milo' }, ['Mailed.'], undefined],
-    [{ kind: 'followed', bot: 'milo' }, ['And ordered.'], quoted]
+    [null, ['And ordered.'], quoted]
   ])
   // What milo had read when it was asked still holds.
   expect(await cafe.read('milo')).toEqual(['later?'])

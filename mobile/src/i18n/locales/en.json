@@ -7168,7 +7168,6 @@
       "whoAnswers": "Who answers your messages",
       "peerAsked": "{{from}} asked {{to}}",
       "peerTold": "{{from}} told {{to}}",
-      "peerFollowedUp": "{{bot}} followed up",
       "handoffsPaused": "Paused after {{count}} hand-offs. Reply to continue.",
       "deleteTitle": "Delete {{name}}?",
       "deleteDescription": "Its bots are not deleted.",
