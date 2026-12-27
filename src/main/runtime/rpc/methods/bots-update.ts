@@ -1,6 +1,6 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
 import type { BotHostUpdates, BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
-import { ownerOnly } from './bots-caller-gates'
+import { ownerOnly } from './bots/access/caller-gates'
 import { prepareBotAgentSetupUpdate } from '../../../bots/settings/bot-agent-setup-validation'
 import { createBotUpdateSwitchTracker } from '../../../telemetry/bot-outcomes'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
@@ -22,10 +22,7 @@ import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { botUpdateChangeOriginOf } from '../callers/rpc-change-origin'
 import { syncBotLaunchOptions } from '../../../bots/chats/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/workspaces/bot-project-context'
-import {
-  botLookAround,
-  lookAroundCustomForUpdate
-} from '../../../../shared/bots/look-around/bot-look-around'
+import { botLookAround, lookAroundCustomForUpdate } from '#shared/bots/look-around/bot-look-around'
 import { sameBotAgentSetup } from '../../../../shared/bots/settings/bot-agent-setup'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
@@ -163,7 +160,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     const home = botHomeFolder(bot)
     advanceBotToolsEpoch(home)
     await botToolRelay.revokeHostMcp(bot.id, home)
-    context.runtime.notifyMcpServersChanged()
+    context.runtime.parts.events.notifyMcpServersChanged()
   }
   if (
     params.updates.agent !== undefined ||

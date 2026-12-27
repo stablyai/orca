@@ -41,6 +41,12 @@ export function publishColorQueryReplyColors(colors: TerminalOscColorQueryReplyC
   }
 }
 
+export function publishDeviceTheme(deviceId: string): void {
+  for (const { provider } of registeredPtyProviders()) {
+    provider.syncDeviceThemes?.(deviceId)
+  }
+}
+
 export type RegisteredPtyProvider = {
   provider: IPtyProvider
   hostId: ExecutionHostId
@@ -156,4 +162,5 @@ export function getLocalPtyProvider(): IPtyProvider {
 export function setLocalPtyProvider(provider: IPtyProvider): void {
   localProvider = provider
   pushColorQueryReplyColors(provider)
+  provider.syncDeviceThemes?.()
 }

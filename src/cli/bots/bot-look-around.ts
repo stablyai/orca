@@ -8,7 +8,7 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
 import { z } from 'zod'
-import { BOTS_LOOK_AROUND_CUSTOM_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
+import { BOTS_LOOK_AROUND_CUSTOM_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { callBots, findBot } from './bot'
 import { getLookAroundCustomFlags, getLookAroundTimeZoneFlag } from './bot-look-around-flags'
 

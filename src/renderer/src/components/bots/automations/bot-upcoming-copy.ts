@@ -10,7 +10,7 @@ import {
   type BotLookAround,
   type LookAroundEvery
 } from '../../../../../shared/bots/look-around/bot-look-around'
-import { formatTidyUpTime } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
+import { formatTidyUpTime } from '#shared/bots/soul-memory/bot-tidy-up'
 import { formatWaitTime } from './bot-wait-copy'
 
 const CLOCK = { hour: 'numeric', minute: '2-digit' } as const

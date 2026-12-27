@@ -135,3 +135,28 @@ export function noteTextTakenOver(byWindow: ByWindow, tabKey: string, text: Pure
     }
   }
 }
+
+/** `draft` without `texts`; `inTab`: its own text is a tab's, which stays. */
+export function withoutTexts(
+  draft: StoredDraft,
+  texts: ReadonlySet<string>,
+  inTab: boolean
+): StoredDraft | null {
+  const isKept = (text: string | undefined): boolean => text === undefined || !texts.has(text)
+  const { strandedDrafts = [], ...own } = draft
+  const waiting = strandedDrafts.filter((file) => isKept(file.dirtyDraftContent))
+  if (inTab || isKept(own.dirtyDraftContent)) {
+    return waiting.length === strandedDrafts.length
+      ? draft
+      : { ...own, ...(waiting.length > 0 ? { strandedDrafts: waiting } : {}) }
+  }
+  const [next, ...others] = waiting
+  return next
+    ? {
+        ...own,
+        dirtyDraftContent: next.dirtyDraftContent,
+        lastKnownDiskSignature: next.lastKnownDiskSignature,
+        ...(others.length > 0 ? { strandedDrafts: others } : {})
+      }
+    : null
+}

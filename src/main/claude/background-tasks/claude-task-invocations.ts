@@ -21,6 +21,8 @@ export type ClaudeTaskInvocation = {
   subagent?: boolean
   monitor: boolean
   ended?: { status: string; toolUseId?: string }
+  /** Someone stopped it from Orca. */
+  stopRequested?: true
   /** A confirmed wake can reopen a run after its launcher was notified. */
   notified?: string | true
   /** Only accepted current evidence proves an alias is historical after replacement. */

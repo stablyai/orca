@@ -262,22 +262,26 @@ export function RepositoryRemoveProjectSection({
               )}
             </DialogTitle>
             <DialogDescription asChild>
-              <div className="space-y-3">
+              <div>
                 <p>
                   {description} {filesNote}
                 </p>
-                {openTerminalCount > 0 ? (
-                  <p className="font-medium text-foreground">
-                    {t(
-                      'auto.components.settings.RepositoryRemoveProjectSection.terminalWarning',
-                      '{{count}} open terminals in this project will be closed.',
-                      {
-                        count: openTerminalCount,
-                        defaultValue_one: '{{count}} open terminal in this project will be closed.'
-                      }
-                    )}
-                  </p>
-                ) : null}
+                {/* Stays mounted while empty, so a count raised by the recount is announced. */}
+                <div aria-live="polite" aria-atomic="true">
+                  {openTerminalCount > 0 ? (
+                    <p className="mt-3 font-medium text-foreground">
+                      {t(
+                        'auto.components.settings.RepositoryRemoveProjectSection.terminalWarning',
+                        '{{count}} open terminals in this project will be closed.',
+                        {
+                          count: openTerminalCount,
+                          defaultValue_one:
+                            '{{count}} open terminal in this project will be closed.'
+                        }
+                      )}
+                    </p>
+                  ) : null}
+                </div>
               </div>
             </DialogDescription>
           </DialogHeader>

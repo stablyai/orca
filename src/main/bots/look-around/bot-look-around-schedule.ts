@@ -3,7 +3,7 @@ import { scanDayCandidates } from '../../../shared/automations/scheduling/automa
 import {
   automationScheduleCalendar,
   type ScheduleCalendar
-} from '../../../shared/automations/scheduling/automation-schedule-calendar'
+} from '#shared/automations/scheduling/automation-schedule-calendar'
 import { idFraction } from '../../../shared/automations/scheduling/automation-schedule-spread'
 import type { Bot } from '../../../shared/bot-types'
 import {

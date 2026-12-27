@@ -3,6 +3,10 @@ import {
   GIT_WRITE_RPC_METHODS,
   GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS
 } from '../../../../src/shared/git/commands/git-write-rpc-timeout'
+import {
+  type GitUpstreamDivergedProbeMode,
+  shouldForcePushWithLeaseForUpstream
+} from '../../../../src/shared/git/remotes/git-upstream-status'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcResponse, RpcSuccess } from '../../transport/rpc/rpc-wire-types'
@@ -12,6 +16,7 @@ import { hostCopyCodedText } from '../../session/native-chat/host-copy-text'
 import { sendMobileGitCommit } from './send-mobile-git-commit'
 import { gitStatusHostPayloadSchema, gitUpstreamStatusSchema } from './git-status-reply-schema'
 import { isMobileGitUnavailable } from '../changes/mobile-git-status'
+import { localizedForcePushWithLease } from '../workflows/mobile-source-control-count-copy'
 import type { MobileGitUpstreamStatus } from './git-status-reply-schema'
 import type {
   GitCommitResult,
@@ -22,6 +27,7 @@ type Params = {
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
+  onSyncStopped: (upstream: MobileGitUpstreamStatus) => void
 }
 
 function waitingForHost(): Error {
@@ -40,7 +46,7 @@ function acceptGitReply<T>(response: RpcResponse): T {
   return (response as RpcSuccess).result as T
 }
 
-export function useMobileGitRequests({ client, connState, worktreeId }: Params) {
+export function useMobileGitRequests({ client, connState, worktreeId, onSyncStopped }: Params) {
   const sendGitRequest = useCallback(
     async <T>(method: string, params?: Record<string, unknown>): Promise<T> => {
       if (!client || connState !== 'connected') {
@@ -83,8 +89,8 @@ export function useMobileGitRequests({ client, connState, worktreeId }: Params) 
   )
 
   const runGitSyncSteps = useCallback(
-    async () => await runMobileGitSyncSteps(sendGitRequest),
-    [sendGitRequest]
+    async () => await runMobileGitSyncSteps(sendGitRequest, onSyncStopped),
+    [onSyncStopped, sendGitRequest]
   )
 
   return { sendGitRequest, sendCommitRequest, runGitSyncSteps }
@@ -100,11 +106,12 @@ function branchStatusUnavailable(): Error {
 
 // Checked, not cast: an unreadable `ahead` would otherwise skip the push without a word.
 async function readUpstreamStatusForSync(
-  sendGitRequest: SendGitRequest
+  sendGitRequest: SendGitRequest,
+  divergedProbeMode: GitUpstreamDivergedProbeMode
 ): Promise<MobileGitUpstreamStatus> {
   let reply: unknown
   try {
-    reply = await sendGitRequest('git.upstreamStatus', { divergedProbeMode: 'fast' })
+    reply = await sendGitRequest('git.upstreamStatus', { divergedProbeMode })
   } catch (err) {
     const code = err instanceof Error ? (err as GitRequestError).code : undefined
     const message = errorMessage(err)
@@ -124,10 +131,19 @@ async function readUpstreamStatusForSync(
   return upstream.data
 }
 
-export async function runMobileGitSyncSteps(sendGitRequest: SendGitRequest): Promise<void> {
+export async function runMobileGitSyncSteps(
+  sendGitRequest: SendGitRequest,
+  onSyncStopped: (upstream: MobileGitUpstreamStatus) => void
+): Promise<void> {
   await sendGitRequest('git.fetch')
+  // After a rebase the remote holds old copies of these commits; a pull would merge them back.
+  const upstream = await readUpstreamStatusForSync(sendGitRequest, 'exact')
+  if (shouldForcePushWithLeaseForUpstream(upstream)) {
+    onSyncStopped(upstream)
+    throw new Error(localizedForcePushWithLease(undefined, upstream.upstreamName))
+  }
   await sendGitRequest('git.pull')
-  const nextUpstream = await readUpstreamStatusForSync(sendGitRequest)
+  const nextUpstream = await readUpstreamStatusForSync(sendGitRequest, 'fast')
   if (nextUpstream.ahead > 0) {
     await sendGitRequest('git.push')
   }

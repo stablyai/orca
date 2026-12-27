@@ -4,7 +4,7 @@ import {
   hasAppEnvironment,
   setAppEnvironment,
   type AppPathName
-} from '../../../shared/app-lifecycle/app-environment'
+} from '#shared/app-lifecycle/app-environment'
 import { createNodeServiceEnvironment } from '../../../main/backend/node-service-environment'
 import { readOrcaCliVersion } from '../../cli-version'
 import { getDefaultUserDataPath } from './metadata'

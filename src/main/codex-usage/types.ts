@@ -4,6 +4,7 @@ import type { CodexUsageRawUsage } from './codex-usage-token-delta'
 export type CodexLongContextTokens = {
   longContextInputTokens: number
   longContextCachedInputTokens: number
+  longContextCacheWriteTokens: number
   longContextOutputTokens: number
 }
 
@@ -32,6 +33,7 @@ export type CodexUsageParseResumeState = {
   currentCwd: string | null
   currentModel: string | null
   currentTurnId?: string | null
+  currentServiceTier?: string | null
   previousTotals: CodexUsageRawUsage | null
 }
 
@@ -43,6 +45,7 @@ export type CodexUsageLocationBreakdown = {
   eventCount: number
   inputTokens: number
   cachedInputTokens: number
+  cacheWriteTokens: number
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number
@@ -56,6 +59,7 @@ export type CodexUsageModelBreakdown = {
   eventCount: number
   inputTokens: number
   cachedInputTokens: number
+  cacheWriteTokens: number
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number
@@ -70,6 +74,7 @@ export type CodexUsageLocationModelBreakdown = {
   eventCount: number
   inputTokens: number
   cachedInputTokens: number
+  cacheWriteTokens: number
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number
@@ -91,6 +96,7 @@ export type CodexUsageSession = {
   eventCount: number
   totalInputTokens: number
   totalCachedInputTokens: number
+  cacheWriteTokens: number
   totalOutputTokens: number
   totalReasoningOutputTokens: number
   totalTokens: number
@@ -110,6 +116,7 @@ export type CodexUsageDailyAggregate = {
   eventCount: number
   inputTokens: number
   cachedInputTokens: number
+  cacheWriteTokens: number
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number
@@ -152,6 +159,7 @@ export type CodexUsageParsedEvent = {
   hasInferredPricing: boolean
   inputTokens: number
   cachedInputTokens: number
+  cacheWriteTokens: number
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number

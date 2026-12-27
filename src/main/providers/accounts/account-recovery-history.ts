@@ -12,7 +12,7 @@ import {
   CLAUDE_NON_SUBSCRIPTION_ENV,
   isNonSubscriptionEnvInUse
 } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
-import { codexDatedRolloutRelativePath } from '../../codex/history/resume/codex-session-resume-home'
+import { codexDatedRolloutRelativePath } from '../../codex/history/resume/codex-rollout-layout'
 
 type RecoveryHistory = 'blocked' | 'reachable' | { projects: string }
 

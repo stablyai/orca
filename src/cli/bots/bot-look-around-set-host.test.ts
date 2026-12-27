@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BOTS_LOOK_AROUND_CUSTOM_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
-import type { RuntimeRequestSelection } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { BOTS_LOOK_AROUND_CUSTOM_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { RuntimeRequestSelection } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { BOT_LOOK_AROUND_HANDLERS } from './bot-look-around'
 
 /** `orca bot look-around set …` against a host advertising `capabilities`; what it sent, if anything. */

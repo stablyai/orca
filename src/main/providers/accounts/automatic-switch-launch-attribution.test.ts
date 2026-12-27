@@ -302,7 +302,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
             relay: {
               reattached: true,
               ownServer: true,
-              releaseOutput: () => {},
+              releaseOutput: async () => {},
               endedWork: () => undefined,
               openWork: () => undefined
             }
@@ -319,7 +319,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
               reattached: false,
               rebuilt: true,
               ownServer: false,
-              releaseOutput: () => {},
+              releaseOutput: async () => {},
               endedWork: () => undefined,
               openWork: () => undefined
             }
@@ -356,7 +356,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
               reattached: false,
               rebuilt: true,
               ownServer: false,
-              releaseOutput: () => {},
+              releaseOutput: async () => {},
               endedWork: () => undefined,
               openWork: () => undefined
             }
@@ -369,7 +369,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
             relay: {
               reattached: true,
               ownServer: false,
-              releaseOutput: () => {},
+              releaseOutput: async () => {},
               endedWork: () => undefined,
               openWork: () => undefined
             }

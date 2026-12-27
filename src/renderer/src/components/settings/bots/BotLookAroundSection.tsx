@@ -1,5 +1,5 @@
 import { botCodedText } from '../../../../../shared/bots/core/bot-failure-copy'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useBotActivity } from '@/components/bots/work/use-bot-activity'
 import { lookNow } from '@/components/bots/automations/bot-up-next-actions'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
@@ -18,7 +18,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import { useBotHostHas } from '@/lib/bot-host-status'
-import { BOTS_LOOK_AROUND_CUSTOM_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import { BOTS_LOOK_AROUND_CUSTOM_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import {
   botLookAround,
   deviceTimeZone,
@@ -33,7 +33,7 @@ import {
   lookAroundChoiceLabel,
   type LookAroundClock
 } from '../../../../../shared/bots/look-around/bot-look-around-every-label'
-import { formatTidyUpTime } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
+import { formatTidyUpTime } from '#shared/bots/soul-memory/bot-tidy-up'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { BotLookAroundCustomRows, BotLookAroundZoneRow } from './BotLookAroundCustomRows'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
@@ -44,7 +44,8 @@ import {
   SettingsSubsectionHeader,
   SettingsSwitchRow
 } from '../form-controls/SettingsFormControls'
-import { useSaveOnClose } from './use-save-on-close'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 
 const clock: LookAroundClock = (time) =>
   formatTidyUpTime(time, (date, options) => uiDateTimeFormat(options).format(date))
@@ -100,15 +101,23 @@ export function BotLookAroundSection({
     }
   }
   const supportsCustom = useBotHostHas(bot.hostId, BOTS_LOOK_AROUND_CUSTOM_RUNTIME_CAPABILITY)
+  const lastChange = useRef<Promise<unknown>>(null)
   // Only the changed field, so quick edits and the bot's own chat edits never undo each other.
   const change = (next: LookAroundUpdate): void => {
-    void update({ lookAround: next })
+    lastChange.current = update({ lookAround: next })
   }
   // A schedule with no zone takes this computer's; a saved one moves only through "Use <zone>".
   // An older host has no field for it.
   const changeSchedule = (next: LookAroundUpdate): void =>
     change(supportsCustom && !setting.timeZone ? { ...next, timeZone: deviceTimeZone() } : next)
   const typedFocus = focus.trim()
+  useSaveBeforeWindowClose(focus, async () => {
+    if (typedFocus !== setting.focus) {
+      change({ focus: typedFocus })
+    }
+    // The setting shows a change before the host has it.
+    await lastChange.current
+  })
   useSaveOnClose(typedFocus !== setting.focus ? () => change({ focus: typedFocus }) : null)
 
   if (!lookAroundSupported(bot.agent)) {
