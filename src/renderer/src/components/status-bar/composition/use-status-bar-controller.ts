@@ -28,6 +28,7 @@ import {
   getUsageOwnerHostScope,
   useOwnerUsageRateLimits
 } from '../usage/use-owner-usage-rate-limits'
+import { USAGE_PROVIDERS } from '../usage/owner-usage-rate-limits'
 import { useProviderUsageRefresh } from '../usage/UsageRefreshButton'
 import { useUsageMachine } from '../usage/use-usage-host-options'
 import { usageAreaSurface } from '../../../../../shared/agent-usage/display/usage-machine'
@@ -162,12 +163,20 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     availableUsageProviders.filter((p) => statusBarItems.includes(p.provider))
   )
   const hasVisibleUsageMeters = rosterProviders.length > 0
+  const { remotePending, pendingWslProviders = [] } = ownerUsage
+  // Shown meters whose machine has not answered; hidden ones never count as loading.
+  const pendingUsageProviders = (remotePending ? USAGE_PROVIDERS : pendingWslProviders).filter(
+    (provider) => statusBarItems.includes(provider)
+  )
+  const usageLoading = pendingUsageProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
     empty: isUsageEmptyState(rateLimits, usageSettings),
-    hasMeters: hasVisibleUsageMeters
+    hasMeters: hasVisibleUsageMeters,
+    menuOpen: usageMenuOpen,
+    loading: usageLoading
   })
-  const anyVisible = hasVisibleUsageMeters || showResourceUsage
+  const anyVisible = hasVisibleUsageMeters || showResourceUsage || usageMenuOpen || usageLoading
   const showEmptyUsageCta = usageSurface === 'empty' && !usageEmptyStateDismissed
   const anyFetching = isAnyUsageProviderFetching(rateLimits)
 
@@ -259,6 +268,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     menuOpen,
     menuPoint,
     ownerUsage,
+    pendingUsageProviders,
     petEnabled,
     recordFeatureInteraction,
     remoteOwner,
@@ -275,6 +285,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     statusBarItems,
     statusBarUsageMode,
     toggleStatusBarItem,
+    usageLoading,
     usageMachine,
     usageSurface,
     usageMenuFocusHandoff,

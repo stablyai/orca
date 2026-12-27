@@ -114,6 +114,10 @@ export type OwnerUsageRateLimits = {
   remoteOwner: RemoteUsageOwner | null
   /** True when the remote owner cannot currently be reached. */
   remoteUnreachable?: boolean
+  /** True until the remote owner's first answer; a failure ends it. */
+  remotePending?: boolean
+  /** WSL providers still waiting while the distro's other readings already show. */
+  pendingWslProviders?: readonly ProviderRateLimits['provider'][]
   /** Forces the owning host to re-read usage; null when this device owns it. */
   refreshRemote:
     | ((
@@ -305,6 +309,8 @@ export function useAccountOwnerUsage(
     pausedAccounts: ownerId ? owned?.pausedAccounts : localPausedLookup,
     remoteOwner,
     remoteUnreachable: unavailable || (ownerId !== null && ownedFailure === 'unreachable'),
+    remotePending: ownerState.kind === 'remote-pending',
+    pendingWslProviders: wsl.pendingProviders,
     refreshRemote: wslDistro ? wsl.refresh : ownerId || unavailable ? refreshRemote : null
   }
 }

@@ -9,10 +9,12 @@ export type StatusBarUsageView = Pick<
   | 'hasVisibleUsageMeters'
   | 'isEmptyUsageState'
   | 'isRefreshing'
+  | 'pendingUsageProviders'
   | 'remoteOwner'
   | 'rosterProviders'
   | 'showEmptyUsageCta'
   | 'statusBarUsageMode'
+  | 'usageLoading'
   | 'usageSurface'
   | 'usagePercentageDisplay'
 > & {

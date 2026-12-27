@@ -33,6 +33,9 @@ import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-lab
 import { sortUsageRosterProviders } from './usage/usage-headline-sections'
 import { useResetExpiryClock } from './usage/useResetCountdownClock'
 import { usageResetTimes } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
+import { usageRowShape, useLastShownUsageRows } from './usage/usage-row-shape'
+import { UsageWaitingChip } from './usage/UsageRosterSkeleton'
+import { getUsageOwnerHostScope } from './usage/use-owner-usage-rate-limits'
 import { usageAfterReset } from '../../../../shared/agent-usage/display/usage-after-reset'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 import type { StatusBarUsageView } from './usage/status-bar-usage-view'
@@ -78,10 +81,12 @@ export function StatusBarUsageArea({
     hasVisibleUsageMeters,
     isEmptyUsageState,
     isRefreshing,
+    pendingUsageProviders,
     remoteOwner,
     rosterProviders: readings,
     showEmptyUsageCta,
     statusBarUsageMode,
+    usageLoading,
     usageSurface,
     usagePercentageDisplay
   } = view
@@ -102,14 +107,32 @@ export function StatusBarUsageArea({
       usageChipShowsPercentage(p, levelMode(2), t)
     ]
   }))
+  const lastShown = useLastShownUsageRows(
+    rosterProviders.flatMap((p, index) => {
+      const chip = chipFacts[index]
+      return chip ? [usageRowShape(p, chip)] : []
+    }),
+    usageLoading
+  )
+  // Agents keep their place while the machine answers; an answered one shows its own reading.
+  const waiting = lastShown.filter(
+    ({ provider }) =>
+      pendingUsageProviders.includes(provider) &&
+      !rosterProviders.some((p) => p.provider === provider)
+  )
+  const allChips = [...chipFacts, ...waiting.map((row) => row.chip)]
   const usageLayout: UsageRowLayout = usageWidths
-    ? chooseUsageRowLayout(usageWidths, chipFacts)
+    ? chooseUsageRowLayout(usageWidths, allChips)
     : { level: 0, collapsed: [] }
   const usageMode = levelMode(usageLayout.level)
   const usageCompact = USAGE_ROW_LEVELS[usageLayout.level]?.compact ?? false
   const shownProviders = rosterProviders.filter((p) => !usageLayout.collapsed.includes(p.provider))
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
-  const showUnitLabel = shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t))
+  const shownWaiting = waiting.filter((row) => !usageLayout.collapsed.includes(row.provider))
+  const hiddenWaiting = waiting.filter((row) => usageLayout.collapsed.includes(row.provider))
+  const showUnitLabel =
+    shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t)) ||
+    shownWaiting.some((row) => row.chip.percentage[usageLayout.level])
   // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
   const alertDescriptionId = useId()
   const alertDescription = rosterProviders
@@ -129,7 +152,7 @@ export function StatusBarUsageArea({
       data-usage-area=""
       className={cn(
         'relative flex flex-1 items-center overflow-clip [overflow-clip-margin:3px] text-[11px]',
-        hasVisibleUsageMeters ? 'min-w-16' : 'min-w-0'
+        usageSurface === 'menu' ? 'min-w-16' : 'min-w-0'
       )}
     >
       <div
@@ -171,7 +194,7 @@ export function StatusBarUsageArea({
                   ) : null}
                   {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
                   {/* A picked machine with no usage still needs something to click. */}
-                  {rosterProviders.length === 0 ? (
+                  {allChips.length === 0 ? (
                     <span className="text-muted-foreground">
                       {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
                     </span>
@@ -187,10 +210,19 @@ export function StatusBarUsageArea({
                       hostLabel={remoteOwner?.label}
                     />
                   ))}
-                  {hiddenProviders.length > 0 ? (
+                  {shownWaiting.map((row) => (
+                    <UsageWaitingChip
+                      key={row.provider}
+                      shape={row}
+                      width={usageWidths?.chips[row.provider]?.[usageLayout.level]}
+                      compactBar={compactBar}
+                    />
+                  ))}
+                  {usageLayout.collapsed.length > 0 ? (
                     <UsageOverflowChip
                       hidden={hiddenProviders}
-                      providerCount={rosterProviders.length}
+                      waitingNames={hiddenWaiting.map((row) => row.name)}
+                      providerCount={allChips.length}
                       display={usagePercentageDisplay}
                       hostLabel={remoteOwner?.label}
                     />
@@ -250,6 +282,7 @@ export function StatusBarUsageArea({
                         </div>
                       }
                       controller={menu}
+                      loading={{ isLoading: usageLoading, waiting, lastShown }}
                     />
                   ) : null}
                 </RecoverableRenderErrorBoundary>
@@ -263,7 +296,7 @@ export function StatusBarUsageArea({
               <button
                 data-usage-refresh=""
                 onClick={menu?.handleRefresh}
-                disabled={isRefreshing}
+                disabled={isRefreshing || getUsageOwnerHostScope(remoteOwner) === null}
                 className="p-0.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors disabled:opacity-40"
                 aria-label={t(
                   'auto.components.status.bar.StatusBar.3325d996cb',
@@ -285,7 +318,7 @@ export function StatusBarUsageArea({
       {!menu ? (
         <UsagePreviewDescription view={view} items={rosterProviders} mode={usageMode} now={now} />
       ) : null}
-      {hasVisibleUsageMeters ? (
+      {allChips.length > 0 ? (
         // Why: every chip in every form, never shown and never changed by the layout choice.
         <div
           aria-hidden="true"
@@ -318,7 +351,7 @@ export function StatusBarUsageArea({
           <span data-measure-more="" className="inline-flex">
             <UsageOverflowChip
               hidden={[]}
-              providerCount={rosterProviders.length}
+              providerCount={allChips.length}
               display={usagePercentageDisplay}
             />
           </span>
