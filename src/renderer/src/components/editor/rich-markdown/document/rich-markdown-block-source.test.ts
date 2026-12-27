@@ -68,6 +68,30 @@ it.each([
   }
 )
 
+it('preserves list boundaries after a nested fence containing literal Markdown', () => {
+  const firstList = ['- ```md', '  > ```', '  - literal code ', '  ```', '- Milk', '']
+  const source = [...firstList, '* Call Sam', ''].join('\n')
+  const editor = createEditor(source)
+  try {
+    const refs = {
+      originalSourceRef: { current: source },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: source }
+    }
+
+    appendToText(editor, 'Call Sam', ' ')
+    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+      [...firstList, '* Call Sam ', ''].join('\n')
+    )
+    appendToText(editor, 'Call Sam ', 'today')
+    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+      [...firstList, '* Call Sam today', ''].join('\n')
+    )
+  } finally {
+    editor.destroy()
+  }
+})
+
 const sections = Array.from(
   { length: 600 },
   (_, index) =>
