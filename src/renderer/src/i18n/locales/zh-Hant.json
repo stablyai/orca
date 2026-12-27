@@ -30256,6 +30256,11 @@
     }
   },
   "taskProviders": {
+    "linearCycleNumber": "第 {{number}} 週期",
+    "linearCycleUnavailable": "無法取得週期",
+    "linearNoCycle": "無週期",
+    "linearNoProject": "無專案",
+    "linearCycle": "週期",
     "errors": {
       "jira": {
         "apiTokenRequired": "必須提供 API 權杖。",

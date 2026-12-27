@@ -76,6 +76,53 @@ export function getLinearIssueGroup(
   }
 }
 
+type GroupHeading = Pick<LinearGroupSection, 'key' | 'label'>
+
+function issueHeadings(
+  issue: LinearIssue,
+  groupBy: LinearGroupBy,
+  showWorkspace: boolean,
+  t: Translate
+): GroupHeading[] {
+  const heading = (id: string | null, label: string): GroupHeading => ({
+    key: JSON.stringify([groupBy, issue.workspaceId, id]),
+    label: showWorkspace && issue.workspaceName ? `${issue.workspaceName} / ${label}` : label
+  })
+  if (groupBy === 'project') {
+    return [
+      heading(
+        issue.project?.id ?? null,
+        issue.project?.name ?? t('taskProviders.linearNoProject', 'No project')
+      )
+    ]
+  }
+  if (groupBy === 'cycle') {
+    if (issue.cycle === undefined) {
+      return [
+        heading('unavailable', t('taskProviders.linearCycleUnavailable', 'Cycle unavailable'))
+      ]
+    }
+    if (!issue.cycle) {
+      return [heading(null, t('taskProviders.linearNoCycle', 'No cycle'))]
+    }
+    const name =
+      issue.cycle.name?.trim() ||
+      t('taskProviders.linearCycleNumber', 'Cycle {{number}}', { number: issue.cycle.number })
+    return [heading(issue.cycle.id, `${issue.team.key || issue.team.name} · ${name}`)]
+  }
+  if (groupBy === 'label') {
+    if (!issue.labels.length) {
+      return [heading(null, t('auto.components.TaskPage.af9e877f30', 'No labels'))]
+    }
+    // Full labelIds are for updates. They need not follow the order of the display connection.
+    const names = new Map(
+      issue.labels.map((name, index) => [issue.labelNodeIds?.[index] ?? name, name])
+    )
+    return Array.from(names, ([id, name]) => heading(id, name))
+  }
+  return [getLinearIssueGroup(issue, groupBy, t)]
+}
+
 export function groupLinearIssues(
   issues: LinearIssue[],
   groupBy: LinearGroupBy,
@@ -93,17 +140,15 @@ export function groupLinearIssues(
     ]
   }
   const sections = new Map<string, LinearGroupSection>()
+  const showWorkspace = sorted.some((issue) => issue.workspaceId !== sorted[0]?.workspaceId)
   for (const issue of sorted) {
-    const group = getLinearIssueGroup(issue, groupBy, t)
-    const section = sections.get(group.key)
-    if (section) {
-      section.issues.push(issue)
-    } else {
-      sections.set(group.key, {
-        key: group.key,
-        label: group.label,
-        issues: [issue]
-      })
+    for (const group of issueHeadings(issue, groupBy, showWorkspace, t)) {
+      const section = sections.get(group.key)
+      if (section) {
+        section.issues.push(issue)
+      } else {
+        sections.set(group.key, { ...group, issues: [issue] })
+      }
     }
   }
   const groups = [...sections.values()]

@@ -186,7 +186,10 @@ export const getLinearGroupOptions = createLocalizedCatalog(
       status: translate('auto.components.TaskPage.154b0fa623', 'Status'),
       assignee: translate('auto.components.TaskPage.d2a876ca53', 'Assignee'),
       priority: translate('auto.components.TaskPage.c8d5bec5f7', 'Priority'),
-      team: translate('auto.components.TaskPage.a98cbe7664', 'Team')
+      team: translate('auto.components.TaskPage.a98cbe7664', 'Team'),
+      project: translate('dashboardPopout.filters.project', 'Project'),
+      label: translate('auto.components.github.PRFilterDropdowns.9d0f2eda6d', 'Label'),
+      cycle: translate('taskProviders.linearCycle', 'Cycle')
     }
     return LINEAR_GROUP_BY_OPTIONS.map((id) => ({ id, label: labels[id] }))
   }

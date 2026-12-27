@@ -33,6 +33,7 @@ export type LinearIssueNode = {
     name?: string | null
     key?: string | null
   } | null
+  cycle?: { id: string; number: number; name?: string | null } | null
   project?: {
     id: string
     name: string
@@ -108,6 +109,7 @@ const LINEAR_ISSUE_SUMMARY_FIELDS = `
 `
 
 const LINEAR_ISSUE_EXTRA_FIELDS = `
+  cycle { id number name }
   branchName
   description
   labelIds

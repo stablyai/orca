@@ -30778,6 +30778,11 @@
     }
   },
   "taskProviders": {
+    "linearCycleNumber": "Ciclo {{number}}",
+    "linearCycleUnavailable": "Ciclo no disponible",
+    "linearNoCycle": "Sin ciclo",
+    "linearNoProject": "Sin proyecto",
+    "linearCycle": "Ciclo",
     "linear": {
       "updateAccess": "Actualizar acceso",
       "addAccess": "Agregar acceso Linear",

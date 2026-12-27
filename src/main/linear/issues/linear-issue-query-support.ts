@@ -60,6 +60,8 @@ export function mapRawIssueForWorkspace(
           color: issue.project.color ?? undefined
         }
       : undefined,
+    ...(issue.cycle !== undefined ? { cycle: issue.cycle } : {}),
+    labelNodeIds: labelNodes.map((label) => label.id),
     labels: labelNodes.map((label) => label.name),
     // Full-replace writes need all label IDs, even when display nodes are paginated.
     labelIds: issue.labelIds ?? labelNodes.map((label) => label.id),
