@@ -60,13 +60,24 @@ export function scanOsc7Uris(data: string, onUri: (uri: string) => void): void {
   }
 }
 
-export function extractLastOsc7Uri(data: string): string | null {
-  let lastUri: string | null = null
-  scanOsc7Uris(data, (uri) => {
-    lastUri = uri
-  })
-
-  return lastUri
+// A later unusable URI must not hide a valid cwd in the same PTY chunk.
+export function findLastOsc7Report<T>(data: string, parse: (uri: string) => T | null): T | null {
+  let end = data.length
+  while (end > 0) {
+    const start = data.lastIndexOf(OSC7_PREFIX, end - 1)
+    if (start === -1) {
+      break
+    }
+    const candidate = parseOsc7At(data, start)
+    if (candidate.kind === 'uri' && candidate.uri) {
+      const report = parse(candidate.uri)
+      if (report !== null) {
+        return report
+      }
+    }
+    end = start
+  }
+  return null
 }
 
 export function extractOscScanTail(input: string, nonOsc7Limit: number): string {
