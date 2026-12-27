@@ -1,9 +1,11 @@
 import { existsSync } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import { chmod, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { discoverSkills } from '../discovery/skill-native-discovery'
+import { WslSkillInstallFilesystem } from '../filesystem/skill-wsl-install-filesystem'
 import { installLocalSkillPackage } from '../install/skill-install-transaction'
 import { removeLocalSharedSkill } from '../managed-remove/skill-remove-transaction'
 import { createSkillPackageArchive } from '../package-archive/skill-package-creation'
@@ -41,6 +43,19 @@ vi.mock('../../wsl/filesystem/wsl-path-blocked-distro', () => ({
   blockedWslDistroForPath: async () => null
 }))
 
+/** How often the WSL share says "not found" for a path that is there. */
+const share = vi.hoisted(() => ({ falseMisses: 0 }))
+vi.mock('node:fs/promises', async (original) => {
+  const actual = await original<typeof FsPromises>()
+  return {
+    ...actual,
+    lstat: (path: string) =>
+      share.falseMisses-- > 0
+        ? Promise.reject(Object.assign(new Error('not found'), { code: 'ENOENT' }))
+        : actual.lstat(path)
+  }
+})
+
 let root: string
 let windows: string
 let linux: string
@@ -67,8 +82,21 @@ beforeEach(async () => {
     createdAt: '2026-08-11T12:00:00.000Z'
   })
   hostAnswers(false)
+  share.falseMisses = 0
+  vi.spyOn(WslSkillInstallFilesystem.prototype, 'inspectPaths').mockImplementation(
+    async (paths) =>
+      new Map(
+        paths.map((path) => [
+          path,
+          { kind: existsSync(path) ? 'directory' : 'missing', realpath: null, mtimeMs: null }
+        ])
+      )
+  )
 })
-afterEach(() => rm(root, { recursive: true }))
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await rm(root, { recursive: true })
+})
 
 const install = (stateDirectory: string, wslDistro?: string) =>
   installLocalSkillPackage({
@@ -180,7 +208,15 @@ describe.skipIf(process.platform === 'win32')(
       hostAnswers(false, 'missing')
 
       expect(await removeOnWindows()).toBe('skill-removal-kept-for-wsl-host-unknown')
+      const answer = host.answer
+      host.answer = async (method) => {
+        const result = await answer(method)
+        share.falseMisses = 1
+        return result
+      }
+      expect(await removeOnWindows()).toBe('skill-removal-kept-for-wsl-host-unknown')
       expect(existsSync(folder)).toBe(true)
+      host.answer = answer
       await rm(folder, { recursive: true })
       expect(await removeOnWindows()).toBe('removed')
     })
