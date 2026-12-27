@@ -118,7 +118,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
       published = await publishPhoneBotShare(client, {
         botId: bot.id,
         candidateId: shown.candidateId,
-        setupNote: state.note,
+        setupNote: state.latestNote(),
         ...(link ? { link: { shareId: link.shareId, expectedVersionId: link.versionId } } : {})
       })
     } catch (cause) {

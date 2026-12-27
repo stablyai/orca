@@ -121,7 +121,10 @@ export function skillMdFor(text: string, name: string): { text: string; dropped:
 
 /** A tool address that carries a credential (`?token=`, `?key=`…) is never kept. */
 function toolUrlCarriesSecret(url: string): boolean {
-  return scanBotText(url).some((flag) => flag.kind === 'secret')
+  // Read as typed and as the address it opens.
+  return [url, new URL(url).href].some((address) =>
+    scanBotText(address).some((flag) => flag.kind === 'secret')
+  )
 }
 
 /** bot.json's strings, each with its dotted path. */
@@ -147,9 +150,10 @@ export function scanBotPackage(
     ...manifestStrings(bot).flatMap(([field, text]) =>
       scanBotText(text).map(({ line, kind }) => ({ where: `bot.json#${field}`, line, kind }))
     ),
-    ...files.flatMap((file) =>
-      scanBotText(file.text).map(({ line, kind }) => ({ where: file.path, line, kind }))
-    )
+    ...files.flatMap((file) => [
+      ...scanBotText(file.path).map(({ kind }) => ({ where: file.path, line: null, kind })),
+      ...scanBotText(file.text).map(({ line, kind }) => ({ where: file.path, line, kind }))
+    ])
   ]
 }
 

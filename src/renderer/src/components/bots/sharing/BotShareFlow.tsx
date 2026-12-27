@@ -146,11 +146,11 @@ function ShareBody({
     setError(null)
     const result = await settleBotShare(
       link
-        ? updateBotShare(bot, shown.candidateId, state.note, {
+        ? updateBotShare(bot, shown.candidateId, state.latestNote(), {
             shareId: link.shareId,
             expectedVersionId: link.versionId
           })
-        : publishBotShare(bot, shown.candidateId, state.note)
+        : publishBotShare(bot, shown.candidateId, state.latestNote())
     )
     if (!result.ok) {
       // An expired preview, or a package made meanwhile: build again from the same picks, once.

@@ -16,6 +16,7 @@ export type PhoneShareCandidateState = {
   /** The setup note on screen; it starts as the one the bot was last published with. */
   note: string
   setNote: (note: string) => void
+  latestNote: () => string
   /** The shown candidate was built from the picks on screen, so Publish never sends other picks. */
   committed: boolean
   building: boolean
@@ -45,6 +46,8 @@ export function usePhoneBotShareCandidate(
   const [selection, setSelection] = useState<PhoneShareSelection>({})
   const [note, setNoteState] = useState('')
   const noteRef = useRef('')
+  // A publish retry outlives the render it began in, so it reads the picks and note from here.
+  const latestSelection = useRef(selection)
   const noteEdited = useRef(false)
   const [building, setBuilding] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -99,6 +102,7 @@ export function usePhoneBotShareCandidate(
       setBuilding(false)
       const picked = result.last?.selection ?? next
       if (result.last) {
+        latestSelection.current = picked
         setSelection(picked)
         if (!noteEdited.current) {
           setNote(result.last.setupNote)
@@ -132,6 +136,7 @@ export function usePhoneBotShareCandidate(
       noteEdited.current = true
       setNote(next)
     },
+    latestNote: () => noteRef.current,
     committed:
       built !== null &&
       !building &&
@@ -140,7 +145,8 @@ export function usePhoneBotShareCandidate(
     building,
     error,
     select: (change, fresh) => {
-      const next = { ...selection, ...change }
+      const next = { ...latestSelection.current, ...change }
+      latestSelection.current = next
       setSelection(next)
       return fresh ? build(next, source, fresh.setupNote) : build(next, source, undefined, true)
     },
