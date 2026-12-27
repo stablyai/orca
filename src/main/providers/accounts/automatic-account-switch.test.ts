@@ -484,3 +484,20 @@ it("drops a Codex account's usage once its folder holds another login", async ()
     await t.dispose()
   }
 })
+
+it("drops a Codex reading still running when its folder's login changes", async () => {
+  const t = await createRenewalRig('codex', ['a', 'b'], 'a', {})
+  try {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW)
+    const answer = Promise.withResolvers<ReturnType<typeof makeReading>>()
+    vi.mocked(fetchCodexRateLimits).mockReturnValueOnce(answer.promise)
+    const read = t.rateLimits.fetchInactiveCodexAccountsOnOpen()
+    await vi.waitFor(() => expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1))
+    t.rateLimits.evictInactiveCodexCache('b')
+    answer.resolve(makeReading('codex', 'b', { weekly: [40, NOW + HOUR], updatedAt: NOW }))
+    await read
+    expect(t.rateLimits.cachedAccountUsage('codex', true).size).toBe(0)
+  } finally {
+    await t.dispose()
+  }
+})
