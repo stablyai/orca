@@ -2,7 +2,7 @@
 // never admits a pass per mailbox at once however many mailboxes are owed.
 
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { isHostShuttingDown } from '../../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../../host/host-shutdown-state'
 import {
   canResumeEvictedIdleChat,
   canWakeRestartHeldBotChat
@@ -306,7 +306,7 @@ export function createRuntimeRestoredMailRedrive(deps: {
       if (sessionId === undefined) {
         return 'none'
       }
-      if (host.agentRunning(sessionId)) {
+      if (host.reads.agentRunning(sessionId)) {
         return 'running'
       }
       if (canResumeEvictedIdleChat(host, sessionId, handle)) {

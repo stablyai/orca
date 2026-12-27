@@ -103,18 +103,14 @@ function isDeclined(record: WslMoveOrchestratorRecord): boolean {
  */
 export function applyWslMoveNewHostAccepted(
   record: WslMoveOrchestratorRecord,
-  finished: { migrationId: string },
-  distroGuid: string,
+  acceptedDistro: { migrationId: string; distroGuid: string },
   left: readonly WslMoveNewDistroProject[],
+  state: WslMoveOrchestratorState,
   now: number
 ): WslMoveOrchestratorRecord {
-  const { migrationId } = finished
   return {
-    ...withWslMoveNewDistroProjects(
-      keepingAnswer(record, { kind: 'done', migrationId }, now),
-      left
-    ),
-    acceptedDistro: { migrationId, distroGuid }
+    ...withWslMoveNewDistroProjects(keepingAnswer(record, state, now), left),
+    acceptedDistro
   }
 }
 

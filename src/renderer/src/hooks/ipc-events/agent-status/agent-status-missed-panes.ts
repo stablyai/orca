@@ -5,6 +5,10 @@ import {
   agentPaneAuthorityMoves,
   resolveAgentPaneAuthorityKey
 } from '@/store/slices/agent-status/pane-authority/agent-pane-authority'
+import {
+  FIRST_AGENT_STATUS_SWEEP_SIZE,
+  nextAgentStatusSweepSize
+} from '@/store/slices/agent-status/projection/agent-status-projection-state'
 import { useAppStore } from '../../../store/index'
 import type { AppState } from '../../../store/types'
 import type {
@@ -17,7 +21,6 @@ import {
   resolvePaneKeyFromRoutingIndex
 } from './agent-status-pane-routing-index'
 
-const FIRST_SWEEP_SIZE = 1024
 const READ_DELAY_MS = 1_500
 
 const isStateEvent = (data: AgentStatusIpcPayload): boolean =>
@@ -37,7 +40,7 @@ export function createMissedAgentPanes(
   let changed: Set<string> | null = null
   let generation = 0
   let timer: ReturnType<typeof setTimeout> | null = null
-  let sweepSize = FIRST_SWEEP_SIZE
+  let sweepSize = FIRST_AGENT_STATUS_SWEEP_SIZE
   let moves = agentPaneAuthorityMoves()
 
   const markDue = (paneKey: string, now: number): void => {
@@ -148,7 +151,7 @@ export function createMissedAgentPanes(
         }))
       const results = applyBatch(events)
       note(events.filter((_event, index) => results[index] === 'pending'))
-      sweepSize = Math.max(FIRST_SWEEP_SIZE, missed.size * 2)
+      sweepSize = nextAgentStatusSweepSize(missed.size)
     } catch (err) {
       taken.forEach((restartId, paneKey) => {
         missed.set(paneKey, missed.has(paneKey) ? missed.get(paneKey) : restartId)
@@ -205,14 +208,37 @@ export function createMissedAgentPanes(
     onStoreUpdate: (state: AppState, previous: AppState): void => {
       const moved = moves !== agentPaneAuthorityMoves()
       moves = agentPaneAuthorityMoves()
-      if (
-        !moved &&
-        state.tabsByWorktree === previous.tabsByWorktree &&
-        state.terminalLayoutsByTabId === previous.terminalLayoutsByTabId
-      ) {
+      const opened = state.activeWorktreeId !== previous.activeWorktreeId
+      const topology =
+        moved ||
+        state.tabsByWorktree !== previous.tabsByWorktree ||
+        state.terminalLayoutsByTabId !== previous.terminalLayoutsByTabId
+      if (!opened && !topology) {
         return
       }
-      markLoaded(state.tabsByWorktree, missed.keys())
+      if (opened && state.activeWorktreeId) {
+        const forgotten = state.agentStatusByPaneKey.projection.forgotten()
+        if (forgotten.size > 0) {
+          const index = createAgentStatusPaneRoutingIndex(state)
+          const now = Date.now()
+          for (const paneKey of forgotten) {
+            const owner = resolveAgentPaneAuthorityKey(paneKey)
+            const resolved = resolvePaneKeyFromRoutingIndex(index, owner)
+            if (state.agentStatusByPaneKey.has(owner) || !resolved.exists) {
+              forgotten.delete(paneKey)
+            } else if (resolved.owningWorktreeId === state.activeWorktreeId) {
+              forgotten.delete(paneKey)
+              if (!missed.has(paneKey)) {
+                missed.set(paneKey, undefined)
+              }
+              markDue(paneKey, now)
+            }
+          }
+        }
+      }
+      if (topology) {
+        markLoaded(state.tabsByWorktree, missed.keys())
+      }
       run()
     },
     dispose: (): void => {

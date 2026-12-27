@@ -54,12 +54,16 @@ afterEach(() => {
   rmSync(folder, { recursive: true, force: true })
 })
 
-it
-  .skipIf(platform === 'win32')
-  .each(['the old login is moved', 'its history is linked', 'its settings are copied'])(
-  'gives a host its Codex account later when the distro stops while %s',
-  async (stopsWhile) => {
-    const distro = `made-up-${stopsWhile.replaceAll(' ', '-')}`
+it.skipIf(platform === 'win32').each([
+  ['the old login is moved', 1],
+  ['its history is linked', 1],
+  ['its settings are copied', 1],
+  // The last command of the second copy (one for its terminals): no other check follows it.
+  ['its settings are copied', 4]
+])(
+  'gives a host its Codex account later when the distro stops while %s (command %i)',
+  async (stopsWhile, command) => {
+    const distro = `made-up-${stopsWhile.replaceAll(' ', '-')}-${command}`
     const accountHome = '/home/dev/.local/share/orca/codex-accounts/a/home'
     const store = createSqliteTestStore(Store, { dataFile: join(folder, 'orca-data.json') })
     mainProcessState.core.codexRuntimeHome = new CodexRuntimeHomeService(store)
@@ -86,11 +90,12 @@ it
     wsl.running = [distro]
     const stopped = vi.fn()
     const startedStopped = vi.fn()
+    let left = command
     const runs = (step: string) => {
       if (!wsl.running.length) {
         startedStopped(step)
       }
-      if (step === stopsWhile && !stopped.mock.calls.length) {
+      if (step === stopsWhile && --left === 0) {
         stopped()
         wsl.running = []
       }

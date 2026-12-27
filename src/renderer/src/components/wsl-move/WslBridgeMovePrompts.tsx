@@ -21,6 +21,7 @@ import { useWslMoveGitDistros } from './use-wsl-move-git-distros'
 import { useWslMoveProjectDrives } from './use-wsl-move-project-drives'
 import { useHoldWslSidebarAsk } from './wsl-sidebar-ask-order'
 import { SidebarNoticeCard } from '../sidebar/SidebarNoticeCard'
+import { useWslHostAddProgressText } from '@/runtime/hosts/wsl/use-wsl-host-add-progress-text'
 import { moveWslBridgeDistro } from './wsl-bridge-move-distro'
 
 const EMPTY_LEGACY_IDS: readonly string[] = []
@@ -60,6 +61,7 @@ export function WslBridgeMovePromptCard({
   // Setting up a host can take a while: keep the slot so the card isn't swapped out mid-click.
   useHoldWslSidebarAsk('wsl-move', busy)
   const { distro, projects } = prompt
+  const progress = useWslHostAddProgressText(busy ? distro : null)
   const move = (): void => {
     setBusy(true)
     void moveWslBridgeDistro(distro).finally(() => setBusy(false))
@@ -91,6 +93,11 @@ export function WslBridgeMovePromptCard({
           "Projects with running work can't move until it ends. Orca won't stop it for you."
         )}
       </p>
+      {progress ? (
+        <p className="text-xs leading-snug text-muted-foreground" aria-live="polite">
+          {progress}
+        </p>
+      ) : null}
       <div className="flex flex-wrap gap-1.5">
         <Button type="button" size="xs" onClick={move} disabled={busy}>
           {busy

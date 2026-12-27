@@ -30,11 +30,11 @@ function batchEmphasis(resolve: Resolver): Resolver {
         continue
       }
 
-      // Equal single or double runs consume each other completely. Leave nesting and mixed runs intact.
+      // Matching triples also leave no opener behind. The resolver pairs two markers, then one.
       const size = token.end.offset - token.start.offset
       if (
         !token._close ||
-        size > 2 ||
+        size > 3 ||
         size !== opener.end.offset - opener.start.offset ||
         context.sliceSerialize(opener) !== context.sliceSerialize(token)
       ) {
