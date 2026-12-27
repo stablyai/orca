@@ -381,4 +381,8 @@ it('keeps multi-line arithmetic as one expression when joining lines', () => {
     '(( total = 1 + 2 )); echo $((total))'
   )
   expect(run('echo $((\n  1 + 2\n))')).toBe('echo $(( 1 + 2 ))')
+  expect(run('x=0\necho $(( $(x=1\necho "$x") + 2 ))')).toBe(
+    'x=0; echo $(( $(x=1; echo "$x") + 2 ))'
+  )
+  expect(run('echo $((echo a\necho b)\n)')).toBe('echo $((echo a; echo b); )')
 })

@@ -55,7 +55,14 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
   // Innermost last, so commands in an array element's `$(...)` still get their `;`.
   const open: string[] = []
   let recordedStarts = commentStarts
-  return lines.map((line, lineIndex) => {
+  let nextPair = 0
+  const arithmeticPairs = new Set<number>()
+  const pairToken = (id: number, inner: boolean): string => `\u0000${inner ? 'i' : 'o'}${id}`
+  const pairOf = (token: string | undefined): [number, boolean] | null =>
+    token?.charCodeAt(0) === 0 ? [Number(token.slice(2)), token[1] === 'i'] : null
+  const stackEnds: string[][] = []
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+    const line = lines[lineIndex]!
     const arrayStarts = new Set(
       Array.from(line.matchAll(BEFORE_ARRAY_RE), (match) => match.index + match[0].length)
     )
@@ -93,11 +100,13 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
           open.push(char)
         }
       } else if (char === '$' && line[index + 1] === '(' && line[index + 2] === '(') {
-        open.push('arith')
+        // A pair only becomes arithmetic once its matching close is the adjacent `))`.
+        open.push(pairToken(nextPair, false), pairToken(nextPair, true))
+        nextPair += 1
         index += 2
       } else if (char === '$' && (line[index + 1] === '(' || line[index + 1] === '{')) {
         index += 1
-        open.push(line[index])
+        open.push(line[index] === '(' ? 'cmdsub' : '{')
       } else if (inside === '"') {
         continue
       } else if (char === "'") {
@@ -106,16 +115,9 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
         if (char === '}') {
           open.pop()
         }
-      } else if (inside === 'arith') {
-        // Arithmetic is one expression: a newline is whitespace there, not a command separator.
-        if (char === '(') {
-          open.push('(')
-        } else if (char === ')' && line[index + 1] === ')') {
-          open.pop()
-          index += 1
-        }
-      } else if (char === '(' && line[index + 1] === '(') {
-        open.push('arith')
+      } else if (char === '(' && line[index + 1] === '(' && inside !== '[[') {
+        open.push(pairToken(nextPair, false), pairToken(nextPair, true))
+        nextPair += 1
         index += 1
       } else if (recordedStarts && startsHashComment(line, index) && !open.includes('`')) {
         // A comment inside backticks ends at the closing one, so it is left in place.
@@ -130,18 +132,49 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
         index += 1
       } else if (
         doubleBracketStarts.has(index) &&
-        (inside === undefined || inside === '(' || inside === '`' || inside === 'case')
+        (inside === undefined ||
+          inside === '(' ||
+          inside === 'cmdsub' ||
+          pairOf(inside) !== null ||
+          inside === '`' ||
+          inside === 'case')
       ) {
         open.push('[[')
         index += 1
       } else if (char === '(') {
-        // Grouping `(` inside `[[ ... ]]` keeps conditional whitespace rules; `$(` pushed `(` above.
+        // Grouping `(` inside `[[ ... ]]` keeps conditional whitespace rules; `$(` pushed its frame above.
         open.push(inside === '[[' ? '[[' : arrayStarts.has(index) ? 'array' : '(')
       } else if (char === ')' && inside !== 'case') {
-        open.pop()
+        const pair = pairOf(inside)
+        const outer = pairOf(open.at(-2))
+        if (pair?.[1] && line[index + 1] === ')' && outer?.[0] === pair[0] && !outer[1]) {
+          arithmeticPairs.add(pair[0])
+          open.pop()
+          open.pop()
+          index += 1
+        } else {
+          open.pop()
+        }
       }
     }
-    return open.includes('arith') ? 'arith' : open.at(-1)
+    stackEnds.push([...open])
+  }
+  return stackEnds.map((stack) => {
+    for (let index = stack.length - 1; index >= 0; index -= 1) {
+      const frame = stack[index]!
+      const pair = pairOf(frame)
+      if (pair) {
+        return arithmeticPairs.has(pair[0]) ? 'arith' : '('
+      }
+      if (frame === 'cmdsub') {
+        return '('
+      }
+      if (frame === '(') {
+        continue
+      }
+      return frame
+    }
+    return undefined
   })
 }
 
