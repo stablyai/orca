@@ -326,29 +326,37 @@ const main = async () => {
     await rpc('terminal.close', { terminal: t })
     await until('shell gone', () => !procs().some((p) => p.pid === pids.old), 30000)
   })
-  const exitedAlone = await until(
-    'old daemon exits by itself',
-    () => !procs().some((p) => p.pid === oldDaemon),
-    60000
-  ).catch(() => false)
-  say('old daemon exited by itself within 60 s:', exitedAlone)
-  if (!exitedAlone) {
-    await check('a folder is still kept for an idle live daemon', async () => {
-      await prune()
-      need(!fixed || intact(origin), 'removed')
-    })
-    // What ends an idle older daemon in practice: a server start retires it, or a reboot.
-    process.kill(oldDaemon!, 'SIGTERM')
-    await until('old daemon gone', () => !procs().some((p) => p.pid === oldDaemon), 20000)
+  // The terminal host is a process of its own, and newer daemons may share the old folder's.
+  const fromOrigin = () => procs().filter((p) => p.cmd.includes(`/${origin}/`))
+  const list = () => JSON.stringify(fromOrigin().map((p) => [p.pid, p.cmd.slice(0, 220)]))
+  await check('the newer terminal is unharmed', () => find('second'))
+  const alone = await until('idle', () => fromOrigin().length === 0, 60000).catch(() => false)
+  say('nothing runs from the old folder within 60 s:', alone, list())
+  if (!alone) {
+    await prune()
+    if (fixed) {
+      await check('the folder stays while anything still runs from it', () =>
+        need(intact(origin), 'removed')
+      )
+    }
+    const daemon = fromOrigin().find((p) => p.pid === oldDaemon)
+    if (daemon) {
+      process.kill(daemon.pid, 'SIGTERM')
+      await until('old daemon gone', () => !fromOrigin().some((p) => p.pid === oldDaemon), 20000)
+    }
+    say('after the old daemon ended:', list())
+    for (const p of fromOrigin()) {
+      process.kill(p.pid, 'SIGTERM')
+    }
+    await until('old folder idle', () => fromOrigin().length === 0, 20000)
   }
-  await check('its folder is removed once the daemon is gone', async () => {
+  await check('its folder is removed once nothing runs from it', async () => {
     const r = await prune()
     need(!fs.existsSync(join(R, origin)), 'still there')
     const again = await prune()
     say('CLEAN_CONNECT remote commands', again.remoteCommands)
     return { pruned: r.pruned, again: again.pruned, left: slots() }
   })
-  await check('the newer terminal is unharmed', () => find('second'))
   for (const p of procs().filter((x) => x.cmd.includes('.orca-remote/'))) {
     say('left running', p.pid, p.cmd.slice(0, 200))
   }

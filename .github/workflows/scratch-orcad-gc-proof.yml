@@ -25,10 +25,11 @@ jobs:
           set -euo pipefail
           X=(--external cpu-features --external electron --external '*.node' --target node)
           bundle() { mkdir -p out/src out/lab; sed "s#'@@/#'$PWD/src/#" "$1" > out/src/$(basename "$1"); }
-          for f in lab/win/host.ts lab/win/driver.ts lab/win/remote.ts lab/gc/posix.ts lab/gc/wsl.ts; do bundle $f; done
+          for f in lab/win/host.ts lab/win/driver.ts lab/win/remote.ts lab/gc/posix.ts lab/gc/wsl.ts lab/gc/watch.ts; do bundle $f; done
           bun build out/src/driver.ts --format esm "${X[@]}" --outfile out/lab/driver.mjs
           bun build out/src/remote.ts --format cjs "${X[@]}" --outfile out/lab/remote.cjs
           bun build out/src/wsl.ts --format esm "${X[@]}" --outfile out/lab/wsl.mjs
+          bun build out/src/watch.ts --format esm "${X[@]}" --outfile out/lab/watch.mjs
           bun build out/src/posix.ts --format esm "${X[@]}" --outfile out/lab/posix-after.mjs
           BASE=$(git merge-base HEAD origin/main); git checkout -q $BASE -- src
           bun build out/src/posix.ts --format esm "${X[@]}" --outfile out/lab/posix-before.mjs
@@ -64,8 +65,8 @@ jobs:
             node -e "const f=require('fs');f.writeFileSync('package.json',f.readFileSync('package.json','utf8').replace(/\"version\": \"[^\"]*\"/,'\"version\": \"$v\"'))"
             if [ $v = 1.4.993 ]; then node -e "const f=require('fs');f.writeFileSync('$P',f.readFileSync('$P','utf8').replace('PROTOCOL_VERSION = 75\n','PROTOCOL_VERSION = 76\n').replace('73, 74\n','73, 74, 75\n'))"; fi
             grep -nE "^export const PROTOCOL_VERSION|73, 74" $P
-            # 1.4.994 carries the longer first watcher check.
-            if [ $v = 1.4.994 ]; then W=src/main/orcad/native-runtime/orcad-runtime-native-preflight.ts; node -e "const f=require('fs');f.writeFileSync('$W',f.readFileSync('$W','utf8').replaceAll('5_000','15_000').replace('_MS = 115_000','_MS = 15_000'))"; grep -n '5_000' $W; fi
+            # 1.4.994 reports how long its first watcher took, with room to finish.
+            if [ $v = 1.4.994 ]; then node lab/gc/time-watcher.mjs; fi
             node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/template/build-orcad-template.mjs --targets ${{ matrix.target }}
             mv out/orcad-template $T/$v-node
           done
@@ -103,37 +104,40 @@ jobs:
           set +e; mkdir -p out/b && zstd -dc out/bun/*.tar.zst | tar -x -C out/b --strip-components=1; cat out/b/orcad/.aot; echo
           NODE=$(ls $HOME/.orca-remote/runtimes/node-*/bin/node | head -1); R=$HOME/.orca-remote
           ls $R
-          for s in $R/orcad-0*; do if grep -q 'watcher readiness timed out' $s/orcad-server.js; then echo "$s $(grep -o '15e3' $s/orcad-server.js | wc -l)"; fi; done
-          arm() { # label quota cmd...
-            l=$1; q=$2; shift 2; n=$(cat /proc/sys/kernel/random/uuid)
+          N=$(grep -l WATCHER_MS $R/orcad-0*/orcad-server.js | head -1); echo "timed server: $N"
+          DEV=$(findmnt -no SOURCE /); DISK=/dev/$(lsblk -no PKNAME $DEV | head -1); echo "disk $DISK"
+          arm() { # label cpu% disk-limit cmd...
+            l=$1; q=$2; io=$3; shift 3; n=$(cat /proc/sys/kernel/random/uuid)
             sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
-            t=$(date +%s%3N); sudo systemd-run --quiet --wait --pipe --collect --uid=$(id -u) -p CPUQuota=$q% -E HOME=$HOME -E PATH=$PATH -E ORCA_BACKGROUND_LAUNCH=1 "$@" --orcad-profile-state-preflight $n > o.txt 2> e.txt; c=$?
-            echo "SLOW $l cpu=$q% exit=$c ms=$(( $(date +%s%3N)-t )) $(grep -m1 -oE 'watcher readiness timed out|health[^.]{0,80}|orca_profile_state_ready|[A-Z][a-z]+Error[^\n]{0,90}' e.txt o.txt | head -1)"
+            P=(-p CPUQuota=$q%); [ $io = none ] || P+=(-p "IOReadBandwidthMax=$DISK $io")
+            t=$(date +%s%3N); sudo systemd-run --quiet --wait --pipe --collect --uid=$(id -u) "${P[@]}" -E HOME=$HOME -E PATH=$PATH -E ORCA_BACKGROUND_LAUNCH=1 "$@" --orcad-profile-state-preflight $n > o.txt 2> e.txt; c=$?
+            echo "SLOW $l cpu=$q% disk=$io exit=$c total_ms=$(( $(date +%s%3N)-t )) $(grep -hm1 -oE 'WATCHER_MS [0-9]+' e.txt) $(grep -hm1 -oE 'timed out[^,]{0,60}|orca_profile_state_ready|[A-Z][a-z]+Error.{0,90}' e.txt o.txt | head -1)"
           }
-          for q in 200 50 20 10 7 5; do for i in 1 2 3; do
-            arm bun $q $PWD/out/b/orcad/orcad
-            for s in $R/orcad-0*; do [ -f $s/orcad-server.js ] && arm node-$(basename $s | cut -c1-24) $q $NODE $s/orcad-server.js; done
+          for c in '200 none' '20 none' '5 none' '3 none' '200 4M' '20 4M' '10 2M'; do for i in 1 2 3; do
+            arm node $c $NODE $N; arm bun $c $PWD/out/b/orcad/orcad
           done; done
-  wsl:
+  watcher:
     needs: driver
-    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, arch: x64 }
+          - { os: windows-11-arm, arch: arm64 }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
       - uses: actions/setup-node@v6
         with: { node-version: 24 }
       - uses: actions/download-artifact@v8
-        with: { name: driver, path: lab }
-      - name: Ubuntu on WSL 2
+        with: { name: 'lab-${{ matrix.arch }}', path: 'C:\lab', run-id: '52032335901', github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v8
+        with: { name: driver, path: 'C:\lab' }
+      - name: First watcher start with Defender on
         shell: pwsh
         run: |
-          $env:WSL_UTF8=1
-          wsl.exe --version; wsl.exe --status
-          $r="$env:RUNNER_TEMP\r.tar.gz"; Invoke-WebRequest 'https://releases.ubuntu.com/24.04.4/ubuntu-24.04.4-wsl-amd64.wsl' -OutFile $r
-          if ((Get-FileHash $r).Hash.ToLowerInvariant() -ne '9b2f7730dc68227dd04a9f3e5eab86ad85caf556b8606ad94f1f29ff5c4fd3f5') { throw 'checksum' }
-          wsl.exe --import Ubuntu "$env:RUNNER_TEMP\u" $r --version 2; if ($LASTEXITCODE) { throw "import $LASTEXITCODE" }
-          $n="$env:RUNNER_TEMP\n.tar.xz"; Invoke-WebRequest 'https://nodejs.org/dist/v22.23.4/node-v22.23.4-linux-x64.tar.xz' -OutFile $n
-          if ((Get-FileHash $n).Hash.ToLowerInvariant() -ne '1805bcd35e6815559bd2eb97db438d3fdb0eb3a5e6a977b7c1badca76337e9ce') { throw 'checksum' }
-          $g=(wsl.exe -d Ubuntu --user root --exec wslpath -a ($n -replace '\\','/')).Trim(); wsl.exe -d Ubuntu --user root --exec tar -xJf $g -C /usr/local --strip-components=1
-          wsl.exe -d Ubuntu --user root --exec /usr/local/bin/node --version; wsl.exe -l -v
-      - run: node lab/wsl.mjs
-        shell: bash
+          pwsh -NoProfile -File lab\win\setup.ps1 -User labuser1 -Shell powershell -Defender on; if ($LASTEXITCODE) { exit 1 }
+          $o=ssh -i C:\lab\id -o StrictHostKeyChecking=no -o UserKnownHostsFile=C:/lab/known -o IdentitiesOnly=yes -o BatchMode=yes labuser1@127.0.0.1 'node -e "process.exit(78)"'; "PowerShell login shell: exit 78 arrives as $LASTEXITCODE"
+          node C:\lab\watch.mjs C:\lab\tpl\1.4.990-bun\targets\win32-${{ matrix.arch }}
