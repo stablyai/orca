@@ -30,31 +30,32 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** Holds the daemon's answer about a terminal's folder, which a loaded machine gives late. */
-function delayFolderAnswer(): { asked: Promise<void>; answer: () => void } {
+/** Holds the daemon's answer to a screen save, which a loaded machine gives late. */
+function delaySaveAnswer(): { asked: Promise<void>; answer: () => void } {
   const asked = Promise.withResolvers<void>()
-  const answered = Promise.withResolvers<{ cwd: null }>()
+  const released = Promise.withResolvers<void>()
   const request = DaemonClient.prototype.request
-  vi.spyOn(DaemonClient.prototype, 'request').mockImplementation(function (
+  vi.spyOn(DaemonClient.prototype, 'request').mockImplementation(async function (
     this: DaemonClient,
     ...args
   ) {
-    if (args[0] !== 'getCwd') {
-      return Reflect.apply(request, this, args)
+    const reply = await Reflect.apply(request, this, args)
+    if (args[0] === 'takePendingOutput') {
+      asked.resolve()
+      await released.promise
     }
-    asked.resolve()
-    return answered.promise
+    return reply
   })
-  return { asked: asked.promise, answer: () => answered.resolve({ cwd: null }) }
+  return { asked: asked.promise, answer: released.resolve }
 }
 
 it('keeps a restarted terminal when a claimed spawn learns late that its first process ended', async () => {
   const { adapter } = harness
   const first = await adapter.spawn({ ...agent, sessionId: pane })
-  const folder = delayFolderAnswer()
+  const save = delaySaveAnswer()
   // Another tab resumes the same agent and is given this pane.
   const resumed = adapter.spawn({ ...agent, sessionId: 'another-tab' })
-  await folder.asked
+  await save.asked
 
   const exited = Promise.withResolvers<void>()
   adapter.onExit(() => exited.resolve())
@@ -63,7 +64,7 @@ it('keeps a restarted terminal when a claimed spawn learns late that its first p
   const restarted = await adapter.spawn({ ...grid, sessionId: pane })
   expect(restarted.incarnationId).not.toBe(first.incarnationId)
 
-  folder.answer()
+  save.answer()
   expect(await resumed).toMatchObject({
     id: pane,
     exitedBeforeSpawnReply: true,
