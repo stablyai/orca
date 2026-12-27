@@ -1,5 +1,5 @@
 import { useFieldError } from '@/components/ui/field-error'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ArrowUpRight, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -24,6 +24,7 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { toast } from 'sonner'
 import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import type { BotHomeFile } from './use-bot-home-file'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useSaveOnClose } from './use-save-on-close'
 
 function shortDate(date: string, formatter: Intl.DateTimeFormat): string {
@@ -85,7 +86,9 @@ export function BotMemoryList({
 
   // Applied by fact on the host, so a line the bot moved meanwhile is still the one edited; a
   // failure keeps the editor open with the draft.
-  const run = async (change: () => Promise<void>): Promise<boolean> => {
+  const lastRun = useRef<Promise<boolean>>(null)
+  const run = (change: () => Promise<void>): Promise<boolean> => (lastRun.current = apply(change))
+  const apply = async (change: () => Promise<void>): Promise<boolean> => {
     setSaving(true)
     try {
       await change()
@@ -153,6 +156,16 @@ export function BotMemoryList({
         }
       : null
   )
+
+  useSaveBeforeWindowClose(`${draft}\0${quickAdd}`, async () => {
+    if (unsavedEdit) {
+      await submitEdit()
+    }
+    if (unsavedQuickAdd) {
+      await submitQuickAdd()
+    }
+    await lastRun.current
+  })
 
   const editor = (
     <div data-inset-row="" className="space-y-2 bg-background/80 p-2.5 dark:bg-input/40">

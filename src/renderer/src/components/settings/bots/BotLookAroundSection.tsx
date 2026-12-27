@@ -35,6 +35,7 @@ import {
   SettingsSubsectionHeader,
   SettingsSwitchRow
 } from '../form-controls/SettingsFormControls'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useSaveOnClose } from './use-save-on-close'
 
 function isEvery(value: string): value is LookAroundEvery {
@@ -90,6 +91,11 @@ export function BotLookAroundSection({
     void update({ lookAround: next })
   }
   const typedFocus = focus.trim()
+  useSaveBeforeWindowClose(focus, async () => {
+    if (typedFocus !== setting.focus) {
+      await update({ lookAround: { focus: typedFocus } })
+    }
+  })
   useSaveOnClose(typedFocus !== setting.focus ? () => change({ focus: typedFocus }) : null)
 
   if (!lookAroundSupported(bot.agent)) {
