@@ -10,6 +10,23 @@ import {
   SETTLEABLE_WORKER_STATES
 } from '../workers/reports/worker-report-admission'
 
+function isRelayItem(row: Record<string, unknown>): row is FederationRelayItemRow {
+  return (
+    typeof row.dispatch_id === 'string' &&
+    (row.direction === 'to_home' || row.direction === 'to_worker') &&
+    typeof row.sequence === 'number' &&
+    typeof row.message_id === 'string' &&
+    typeof row.kind === 'string' &&
+    typeof row.payload === 'string' &&
+    typeof row.byte_count === 'number' &&
+    (row.answer_sender_report === undefined ||
+      row.answer_sender_report === null ||
+      typeof row.answer_sender_report === 'string') &&
+    (row.acked_at === null || typeof row.acked_at === 'string') &&
+    typeof row.created_at === 'string'
+  )
+}
+
 export class FederationRelayItemStore extends OrchestrationStore {
   getFederationRelayItem(
     dispatchId: string,
@@ -17,14 +34,16 @@ export class FederationRelayItemStore extends OrchestrationStore {
     key: number | { messageId: string }
   ): FederationRelayItemRow | undefined {
     const bySequence = typeof key === 'number'
-    return this.db
+    const row = this.db
       .prepare(
         `SELECT * FROM federation_relay_items
        WHERE dispatch_id = ? AND direction = ? AND ${bySequence ? 'sequence' : 'message_id'} = ?`
       )
-      .get(dispatchId, direction, bySequence ? key : key.messageId) as
-      | FederationRelayItemRow
-      | undefined
+      .get(dispatchId, direction, bySequence ? key : key.messageId)
+    if (row && !isRelayItem(row)) {
+      throw new Error('Invalid federation relay item.')
+    }
+    return row
   }
 
   settleRemoteAttachmentInRelayTransaction(
