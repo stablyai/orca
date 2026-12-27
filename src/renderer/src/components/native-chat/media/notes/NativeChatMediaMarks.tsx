@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
+import { NativeChatMediaReadNote } from './NativeChatMediaNoteBubble'
+import { showNativeChatNoteMark } from './native-chat-media-note-bubble-place'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   moveNativeChatNoteMark,
@@ -45,6 +47,9 @@ export function NativeChatMediaMarks({
   } | null>(null)
   const suppressClickRef = useRef(false)
   const [ghost, setGhost] = useState<NativeChatNoteMark | null>(null)
+  // The note pointed at, else the one focused; kept here, so pointing never renders the viewer.
+  const [pointedId, setPointedId] = useState<string | null>(null)
+  const [focusedId, setFocusedId] = useState<string | null>(null)
   const [dragging, setDragging] = useState<{ id: string; mark: NativeChatNoteMark } | null>(null)
   const relative = (event: { clientX: number; clientY: number }): Point => {
     const box = layerRef.current!.getBoundingClientRect()
@@ -56,6 +61,8 @@ export function NativeChatMediaMarks({
   const minDrag = (): number =>
     5 / Math.max(1, layerRef.current?.getBoundingClientRect().width ?? 1)
   const all = pending ? [...notes, pending] : notes
+  const readingId = selectedId || ghost || dragging ? null : (pointedId ?? focusedId)
+  const reading = notes.find((note) => note.id === readingId)
   return (
     <div
       ref={layerRef}
@@ -112,7 +119,9 @@ export function NativeChatMediaMarks({
             key={note.id}
             note={shown}
             unadded={note === pending}
-            selected={note.id === selectedId}
+            selected={note.id === selectedId || note === reading}
+            onPoint={(on) => setPointedId(on ? note.id : null)}
+            onFocusRead={(on) => setFocusedId(on ? note.id : null)}
             annotating={annotating}
             onOpen={() => {
               if (suppressClickRef.current) {
@@ -189,6 +198,7 @@ export function NativeChatMediaMarks({
           />
         )
       })}
+      {reading ? <NativeChatMediaReadNote key={reading.id} note={reading} /> : null}
       {ghost?.kind === 'box' ? (
         <div
           aria-hidden
@@ -214,6 +224,8 @@ function NoteMark({
   unadded,
   selected,
   annotating,
+  onPoint,
+  onFocusRead,
   onOpen,
   onMove,
   onPointerDown,
@@ -225,6 +237,8 @@ function NoteMark({
   unadded: boolean
   selected: boolean
   annotating: boolean
+  onPoint: (on: boolean) => void
+  onFocusRead: (on: boolean) => void
   onOpen: () => void
   onMove: (dx: number, dy: number) => void
   onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => void
@@ -244,7 +258,16 @@ function NoteMark({
   const common = {
     type: 'button' as const,
     'aria-label': label,
-    title: label,
+    onPointerEnter: (event: React.PointerEvent) => onPoint(event.pointerType === 'mouse'),
+    onPointerLeave: () => onPoint(false),
+    onFocus: (event: React.FocusEvent<HTMLElement>) => {
+      // Only by key: a click opens the note instead.
+      if (event.currentTarget.matches(':focus-visible')) {
+        showNativeChatNoteMark(event.currentTarget, note.mark)
+        onFocusRead(true)
+      }
+    },
+    onBlur: () => onFocusRead(false),
     onPointerDown,
     onPointerMove,
     onPointerUp,
