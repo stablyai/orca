@@ -1,8 +1,8 @@
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { getBrowserPageRuntimeEnvironmentId } from '../../../../../shared/browser/browser-page-runtime-owner'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import { getBrowserPageRuntimeEnvironmentId } from '#shared/browser/browser-page-runtime-owner'
 import { getBrowserPagesForWorkspace } from '../../browser-pane/assemble-chrome/browser-pane-page-selection'
 import { getLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import {
@@ -14,7 +14,7 @@ import {
   useSshRoutedPagePortForwards,
   useSshWorkspaceBrowsesThroughHost
 } from '../../browser-pane/assemble-chrome/profile-routing/use-ssh-workspace-browser-route'
-import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 
 /** The tab's live URL resolved the way its page's own open menus do: a server host's loopback stays
  *  unreachable (null), an SSH host's loopback maps to its forward, and the rest opens as browsed. */

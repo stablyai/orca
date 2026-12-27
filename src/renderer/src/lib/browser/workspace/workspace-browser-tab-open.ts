@@ -5,6 +5,7 @@ import {
   isExpectedSshBrowserRoute
 } from './workspace-browser-route-eligibility'
 import {
+  canOpenWorkspaceBrowserLink,
   workspaceBrowserLinkDestination,
   openClientWorkspaceBrowserLink,
   prepareRuntimeBrowserLink,
@@ -118,8 +119,7 @@ async function createClientBrowserTab(
 export async function openWorkspaceBrowserTab(
   request: OpenWorkspaceBrowserTabRequest
 ): Promise<string | null> {
-  if (request.linkContext?.isCurrentRequest?.() === false) {
-    request.onLinkOutcome?.({ status: 'superseded' })
+  if (!canOpenWorkspaceBrowserLink(request)) {
     return null
   }
   const presentation = intentPresentation(request.intent, request.url)

@@ -8,8 +8,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectFloatingWorkspaceEnabled } from '@/store/workspaces/floating/floating-workspace-panel-selector'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import { useOpenableBrowserTabUrl } from './use-browser-tab-openable-url'
 
 /** Mounted only while the tab menu is open; opens this page's address as a new Floating Workspace

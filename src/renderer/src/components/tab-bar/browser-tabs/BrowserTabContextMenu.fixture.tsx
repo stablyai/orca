@@ -2,9 +2,9 @@ import { useEffect, useRef } from 'react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { FixtureCodeBackdrop } from '../../../component-fixtures/FixtureCodeBackdrop'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import { BrowserTabContextMenu } from './BrowserTabContextMenu'
 
 const noop = (): void => {}
