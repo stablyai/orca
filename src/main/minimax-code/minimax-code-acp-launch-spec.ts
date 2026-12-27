@@ -1,6 +1,10 @@
 import { isAbsolute, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { MINIMAX_CODE_ACP_DIALECT } from './minimax-code-acp-dialect'
+import {
+  overlayEnvironmentVariables,
+  readEnvironmentVariable
+} from '#shared/shell/launch/environment-overlay'
 import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverAppendSystemPromptFileInstructions } from '../acp/launch/acp-instructions'
@@ -13,7 +17,8 @@ function miniMaxHome(
   env: NodeJS.ProcessEnv,
   launchArgs?: () => readonly string[]
 ): string {
-  const directory = env.MINIMAX_DATA_DIR?.trim() || env.MAVIS_DATA_DIR?.trim()
+  const read = (name: string) => readEnvironmentVariable(env, name)
+  const directory = read('MINIMAX_DATA_DIR')?.trim() || read('MAVIS_DATA_DIR')?.trim()
   if (directory) {
     if (!isAbsolute(directory)) {
       throw new Error('MiniMax Code requires an absolute data directory for Chat')
@@ -25,7 +30,7 @@ function miniMaxHome(
     options: { profile: { type: 'string' } },
     strict: false
   })
-  const profile = values.profile ?? (env.MINIMAX_PROFILE || 'default')
+  const profile = values.profile ?? (read('MINIMAX_PROFILE') || 'default')
   if (
     typeof profile !== 'string' ||
     !/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(profile) ||
@@ -35,17 +40,25 @@ function miniMaxHome(
   ) {
     throw new Error('Invalid MiniMax Code profile name')
   }
-  const home = process.platform === 'win32' ? env.USERPROFILE : env.HOME
+  const home = read(process.platform === 'win32' ? 'USERPROFILE' : 'HOME')
   return join(
     home && isAbsolute(home) ? home : homePath,
     profile === 'default' ? '.minimax' : `.minimax-${profile}`
   )
 }
 
+const account = directoryAccountBinding('MINIMAX_DATA_DIR', miniMaxHome)
+
 export const MINIMAX_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'minimax-code',
   command: 'mcode',
   args: () => ['acp'],
+  // The chat's pinned directory picks the profile, so the Command setting cannot.
+  commandSettingArgs: (args) =>
+    args.filter(
+      (arg, index) =>
+        !/^--(profile|config)(=|$)/.test(arg) && !/^--(profile|config)$/.test(args[index - 1] ?? '')
+    ),
   userLaunchArgs: (tokens) => {
     const end = tokens.indexOf('--')
     const flags = end === -1 ? tokens : tokens.slice(0, end)
@@ -54,7 +67,15 @@ export const MINIMAX_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
   env: {},
   dialect: MINIMAX_CODE_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('minimax-code')?.loginCommand ?? [],
-  account: directoryAccountBinding('MINIMAX_DATA_DIR', miniMaxHome),
+  account: {
+    ...account,
+    // mcode also reads these two; an empty profile is no profile.
+    environment: (home, env) => {
+      const pinned = account.environment(home, {})
+      const overrides = { ...pinned, MAVIS_DATA_DIR: pinned.MINIMAX_DATA_DIR, MINIMAX_PROFILE: '' }
+      return overlayEnvironmentVariables(env, overrides, process.platform)
+    }
+  },
   installDirectories: ({ homePath }) => [
     join(homePath, '.minimax-code', 'bin'),
     join(homePath, '.minimax-code')

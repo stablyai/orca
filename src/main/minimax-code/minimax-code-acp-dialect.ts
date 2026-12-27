@@ -32,19 +32,27 @@ export const MINIMAX_CODE_ACP_DIALECT: AcpDialect = {
         : {})
     }
   },
+  // mcode saves "Allow once" as a rule for the rest of the chat: the file's folder, or the command.
+  permissionOptionLabel: ({ optionId }, { kind }) =>
+    optionId !== 'allow-once'
+      ? undefined
+      : kind === 'edit'
+        ? 'Allow edits in this folder'
+        : 'Allow for this conversation',
   clientCapabilities: { elicitation: { form: {} }, plan: {} },
   structuredPlanTasks: true,
   steerMethod,
   sessionSteering: {
     live: true,
+    injectsCommandsAsText: true,
     supported: ({ _meta }) =>
       extensions
         .safeParse(_meta?.['minimax-code/extensions'])
         .data?.methods.includes(steerMethod) === true,
     steer: async (connection, sessionId, { prompt, clientMessageId }) => {
-      // The extension takes one text block. Keep attachments and commands for a normal prompt.
+      // The extension takes one text block. Keep attachments for a normal prompt.
       const [block] = prompt
-      if (prompt.length !== 1 || block.type !== 'text' || block.text.trimStart().startsWith('/')) {
+      if (prompt.length !== 1 || block.type !== 'text') {
         return 'turnEndRequired'
       }
       try {

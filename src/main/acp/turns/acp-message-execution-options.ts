@@ -9,10 +9,7 @@ import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session
 import { StructuredAgentSessionInputNotAdmitted } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import {
-  confirmsListedEffortAtSend,
-  requiresLiveEffortOption
-} from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { confirmsListedEffortAtSend } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { AcpAgentError } from '../transport/acp-errors'
 import { AcpModelCommandRefusedError } from './acp-model-command'
 import {
@@ -116,9 +113,8 @@ export async function prepareAcpMessageOptions(
     if (
       key === 'effort' &&
       value !== undefined &&
-      (requiresLiveEffortOption(session.spec.agent)
-        ? !session.options.offersEffort(value)
-        : confirmsListedEffortAtSend(session.spec.agent) && session.options.refusesEffort(value))
+      confirmsListedEffortAtSend(session.spec.agent) &&
+      session.options.refusesEffort(value)
     ) {
       if (leavesOutRefusedEffort) {
         continue

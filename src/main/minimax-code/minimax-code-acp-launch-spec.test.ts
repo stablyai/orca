@@ -2,6 +2,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { checkAgentLaunchModelPreferences } from '#shared/agent-launch/choices/agent-launch-model-preferences'
+import { seatOptionsAfterLaunchEdit } from '#shared/bots/chats/bot-launch'
 import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import { AcpScriptedAgent } from '../acp/process/testing/acp-scripted-agent.test-support'
 import { AcpSessionRuntime } from '../acp/protocol/acp-session-runtime'
@@ -12,6 +13,7 @@ import {
 import { waitForAcpInteractionMode } from '../acp/session/acp-dispatch-gates'
 import { AcpStructuredOptions } from '../acp/options/acp-structured-options'
 import type { AcpStructuredSession } from '../acp/session/acp-structured-session-contract'
+import { acpPermissionPresentation } from '../acp/requests/acp-timeline-requests'
 import { applyAcpMessageOptions } from '../acp/turns/acp-message-execution-options'
 import { agentSessionRecordFixture } from '../native-chat/testing/agent-session-record-test-fixture'
 import { pickAgentSessionOption } from '../runtime/agent-session/records/agent-session-record-options'
@@ -34,7 +36,22 @@ it('pins the selected MiniMax Code profile across sign-in and later launches', a
     })
   const work = await resolve(['--profile', 'work'])
   const switched = { MINIMAX_DATA_DIR: join(home, 'other') }
-  expect(account.environment(work, switched).MINIMAX_DATA_DIR).toBe(join(home, '.minimax-work'))
+  expect(
+    account.environment(work, { ...switched, MAVIS_DATA_DIR: home, MINIMAX_PROFILE: 'personal' })
+  ).toEqual({
+    MINIMAX_DATA_DIR: join(home, '.minimax-work'),
+    MAVIS_DATA_DIR: join(home, '.minimax-work'),
+    MINIMAX_PROFILE: ''
+  })
+  expect(
+    MINIMAX_CODE_LAUNCH_SPEC.commandSettingArgs?.([
+      'cli.js',
+      '--profile',
+      'personal',
+      '--config=/other/config.yaml',
+      '--ptc'
+    ])
+  ).toEqual(['cli.js', '--ptc'])
   expect(await resolve(['--profile=default'])).toMatchObject({ path: join(home, '.minimax') })
   expect(await resolve([])).toMatchObject({ path: join(home, '.minimax-personal') })
   const args = ['--profile=work']
@@ -46,7 +63,7 @@ it('pins the selected MiniMax Code profile across sign-in and later launches', a
   await expect(resolve(args, 'relative')).rejects.toThrow()
 })
 
-it('keeps a MiniMax effort on reselect but does not replay it on a different model', () => {
+it('keeps the picked MiniMax effort across a model switch, but not on a group seat of another model', () => {
   const options = { model: 'custom', effort: 'light', interactionMode: 'plan' }
   const record = agentSessionRecordFixture({ sessionId: 's1', provider: 'minimax-code', options })
   const pick = (value: string) =>
@@ -58,11 +75,13 @@ it('keeps a MiniMax effort on reselect but does not replay it on a different mod
       models: undefined,
       now: 1
     }).options
-  expect(pick('custom')).toEqual(options)
-  expect(pick('basic')).toEqual({ model: 'basic', interactionMode: 'plan' })
+  expect(pick('basic')).toEqual({ ...options, model: 'basic' })
+  expect(
+    seatOptionsAfterLaunchEdit('minimax-code', { model: 'basic' }, options, ['effort'])
+  ).toEqual({ model: 'basic' })
 })
 
-it('lists efforts per model and rejects unavailable levels before sending', async () => {
+it('lists efforts per model and leaves out a level the selected model lacks', async () => {
   const spec = MINIMAX_CODE_LAUNCH_SPEC
   const options = new AcpStructuredOptions(spec.dialect)
   const model = (id: string, effortOptions?: string[]) => ({
@@ -86,14 +105,33 @@ it('lists efforts per model and rejects unavailable levels before sending', asyn
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options
   const session = { spec, options } as AcpStructuredSession
-  await expect(
-    applyAcpMessageOptions(
-      session,
-      { effort: 'light' },
-      async () => {},
-      () => true
+  const written: string[] = []
+  await applyAcpMessageOptions(
+    session,
+    { effort: 'light' },
+    async (key) => written.push(key),
+    () => true
+  )
+  expect(written).toEqual([])
+})
+
+it('names how long an mcode approval lasts and leaves its question answers alone', () => {
+  const labels = (kind: string, optionId: string, name: string) => {
+    const { body } = acpPermissionPresentation(
+      {
+        sessionId: 's1',
+        toolCall: { toolCallId: 'c1', title: 'Request', kind },
+        options: [{ optionId, name, kind: 'allow_once' }]
+      },
+      undefined,
+      undefined,
+      MINIMAX_CODE_LAUNCH_SPEC.dialect
     )
-  ).rejects.toThrow('no light reasoning effort')
+    return body.kind === 'approval' ? body.options.map((option) => option.label) : []
+  }
+  expect(labels('edit', 'allow-once', 'Allow once')).toEqual(['Allow edits in this folder'])
+  expect(labels('execute', 'allow-once', 'Allow once')).toEqual(['Allow for this conversation'])
+  expect(labels('other', 'questionnaire:q1:a', 'Blue')).toEqual(['Blue'])
 })
 
 function miniMaxSession() {
@@ -172,9 +210,6 @@ it('waits for the requested mode before steering and leaves permissions alone', 
   turns.running = false
   idle.resolve()
   await expect(withdrawn).rejects.toMatchObject({ outcome: { state: 'rejected' } })
-  await expect(prepare({ interactionMode: 'plan', effort: 'high' })).rejects.toThrow(
-    'no high reasoning effort'
-  )
   expect(agent.frames.some((frame) => frame.method === 'session/set_mode')).toBe(false)
   // Withdrawing after the mode reply but before the prompt must not switch a plain follow-up.
   await submit('plan')
