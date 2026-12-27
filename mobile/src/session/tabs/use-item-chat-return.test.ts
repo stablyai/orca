@@ -151,7 +151,9 @@ function openChat(item: string, sessionId: string, lands = true): void {
     act(() => screen.show(sessionId))
   }
 }
-const back = (): void => act(() => screen.returnToItem())
+const back = (): void => {
+  act(() => screen.returnToItem())
+}
 
 it('goes back through each round, keeping the last five', () => {
   mount()
