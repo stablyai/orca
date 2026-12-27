@@ -283,6 +283,15 @@ export class ExternalChromiumBrowserProcess {
         }
       )
     }
+    const cookieGetUrl = typeof params.url === 'string' ? params.url : undefined
+    if (method === 'browserCookieGet' && cookieGetUrl !== undefined) {
+      // agent-browser's `cookies get` has no URL filter; read the asked URL through CDP.
+      return withExternalChromiumPageCdp(session, this.session, page.agentPageId, async (send) => {
+        const { getCookiesForUrl } =
+          await import('../../../browser/cookies/browser-cookie-get-by-url')
+        return getCookiesForUrl(send, cookieGetUrl)
+      })
+    }
     if (method === 'browserBack' || method === 'browserForward' || method === 'browserReload') {
       return runExternalChromiumHistoryOrReload({
         session,

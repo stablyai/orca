@@ -19,15 +19,19 @@ export class AgentBrowserStorageCommands {
   ) {}
 
   async cookieGet(
-    _url?: string,
+    url?: string,
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserCookieGetResult> {
-    return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return await this.executor.execAgentBrowser<BrowserCookieGetResult>(sessionName, [
-        'cookies',
-        'get'
-      ])
+    return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (_s, target) => {
+      if (url === undefined) {
+        return await this.executor.execAgentBrowser<BrowserCookieGetResult>(_s, ['cookies', 'get'])
+      }
+      // agent-browser 0.45's `cookies get` has no URL filter and returns only the active tab's
+      // cookies, so an explicit --url reads through CDP instead.
+      const wc = this.executor.requireTargetWebContents(target)
+      const { getCookiesForUrl } = await import('../../cookies/browser-cookie-get-by-url')
+      return getCookiesForUrl((method, params) => sendGuestCdpCommand(wc, method, params), url)
     })
   }
 
