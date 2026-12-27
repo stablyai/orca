@@ -138,6 +138,30 @@ describe('resolves local links in folders with a # in the name', () => {
       }
     ],
     [
+      'bin/worker#v1.2',
+      '/repo/README.md',
+      '/repo',
+      {
+        kind: 'file',
+        uri: 'file:///repo/bin/worker#v1.2',
+        absolutePath: '/repo/bin/worker',
+        relativePath: 'bin/worker',
+        anchor: 'v1.2'
+      }
+    ],
+    [
+      'docs/guide.md:12#api.get',
+      '/repo/README.md',
+      '/repo',
+      {
+        kind: 'markdown',
+        absolutePath: '/repo/docs/guide.md',
+        relativePath: 'docs/guide.md',
+        line: 12,
+        anchor: 'api.get'
+      }
+    ],
+    [
       'C:/repo/docs/C#/guide.md#L4',
       String.raw`C:\repo\README.md`,
       String.raw`C:\repo`,

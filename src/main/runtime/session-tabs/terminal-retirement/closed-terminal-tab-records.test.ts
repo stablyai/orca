@@ -35,13 +35,16 @@ async function setupPublishedTab(count = 2) {
 // #40683: these closes used to publish a frame with no evidence, which clients read as a possible blip.
 it('records a tab closed from a phone on the frame that drops it, and keeps the record', async () => {
   const { runtime, list, tabId, recordOf } = await setupPublishedTab()
-  await runtime.closeMobileSessionTab(SELECTOR, tabId, { reason: 'user', person: 'owner' })
+  await runtime.parts.tabClose.closeMobileSessionTab(SELECTOR, tabId, {
+    reason: 'user',
+    person: 'owner'
+  })
 
   const closed = await list()
   expect(closed.tabs).toHaveLength(1)
   expect(closed.closedTerminalSurfaces).toEqual(recordOf('user'))
 
-  await runtime.createTerminal(SELECTOR, {})
+  await runtime.parts.launches.createTerminal(SELECTOR, {})
   const later = await list()
   expect(later.tabs).toHaveLength(2)
   expect(later.closedTerminalSurfaces).toEqual(recordOf('user'))
@@ -57,13 +60,16 @@ it.each([
   'replays a saved $saved close after a host restart as $sent',
   async ({ saved, sent }) => {
     const { runtime, list, tabId, recordOf } = await setupPublishedTab()
-    await runtime.closeMobileSessionTab(SELECTOR, tabId, { reason: 'user', person: 'owner' })
-    const session = runtime.getWorkspaceSessionForWorktree(WORKTREE_ID)
+    await runtime.parts.tabClose.closeMobileSessionTab(SELECTOR, tabId, {
+      reason: 'user',
+      person: 'owner'
+    })
+    const session = runtime.parts.sessions.getWorkspaceSessionForWorktree(WORKTREE_ID)
     const tombstone = session?.closedTerminalTabTombstonesByTabId?.[tabId]
     if (!session || !tombstone) {
       throw new Error('the close saved no tombstone')
     }
-    runtime.setWorkspaceSessionForWorktree(WORKTREE_ID, {
+    runtime.parts.sessions.setWorkspaceSessionForWorktree(WORKTREE_ID, {
       ...session,
       closedTerminalTabTombstonesByTabId: { [tabId]: { ...tombstone, reason: saved } }
     })
@@ -78,7 +84,7 @@ it.each([
 
 it('records a tab whose shell exited as an exit, not a close', async () => {
   const { runtime, list, ptyId, recordOf } = await setupPublishedTab()
-  await runtime.onPtyExit(ptyId, 0)
+  await runtime.parts.exits.onPtyExit(ptyId, 0)
 
   expect((await list()).closedTerminalSurfaces).toEqual(recordOf('pty-exit'))
 })
@@ -101,7 +107,7 @@ const closers = {
       recordClose: reason
     }),
   'renderer intent': (runtime: Runtime, tabId: string, reason: 'user' | 'cleanup') =>
-    runtime.closeTerminalSurfaceFromRenderer({
+    runtime.parts.tabClose.closeTerminalSurfaceFromRenderer({
       worktreeId: WORKTREE_ID,
       target: { kind: 'tab', tabId },
       reason
@@ -119,7 +125,7 @@ it.each([
   'publishes a user close of an exited tab ($path, $tabs tabs, exit saved: $exitSaved)',
   async ({ path, tabs, exitSaved }) => {
     const { runtime, list, tabId, ptyId, recordOf } = await setupPublishedTab(tabs)
-    await runtime.onPtyExit(ptyId, 0)
+    await runtime.parts.exits.onPtyExit(ptyId, 0)
     if (exitSaved) {
       await closers['layout command'](runtime, tabId, 'pty-exit')
     }
@@ -144,14 +150,17 @@ it.each([
 
 it('keeps a user close when the exit is recorded after it', async () => {
   const { runtime, list, tabId, ptyId, recordOf } = await setupPublishedTab()
-  await runtime.closeMobileSessionTab(SELECTOR, tabId, { reason: 'user', person: 'owner' })
-  await runtime.onPtyExit(ptyId, 0)
+  await runtime.parts.tabClose.closeMobileSessionTab(SELECTOR, tabId, {
+    reason: 'user',
+    person: 'owner'
+  })
+  await runtime.parts.exits.onPtyExit(ptyId, 0)
   await closers['layout command'](runtime, tabId, 'pty-exit')
 
   expect((await list()).closedTerminalSurfaces).toEqual(recordOf('user'))
   expect(
-    runtime.getWorkspaceSessionForWorktree(WORKTREE_ID)?.closedTerminalTabTombstonesByTabId?.[tabId]
-      ?.reason
+    runtime.parts.sessions.getWorkspaceSessionForWorktree(WORKTREE_ID)
+      ?.closedTerminalTabTombstonesByTabId?.[tabId]?.reason
   ).toBe('user')
 })
 
@@ -163,13 +172,16 @@ it.each([
   const { runtime, terminals } = await setupTerminals(2)
   const list = () => runtime.listMobileSessionTabs(SELECTOR)
   const close = (tabId: string) =>
-    runtime.closeMobileSessionTab(SELECTOR, tabId, { reason: 'user', person: 'owner' })
+    runtime.parts.tabClose.closeMobileSessionTab(SELECTOR, tabId, {
+      reason: 'user',
+      person: 'owner'
+    })
   await close(terminals[0]!.tabId!)
   const [last] = (await list()).tabs
   if (last?.type !== 'terminal' || !last.ptyId) {
     throw new Error('the last tab was not published')
   }
-  await (exits ? runtime.onPtyExit(last.ptyId, 0) : close(last.parentTabId))
+  await (exits ? runtime.parts.exits.onPtyExit(last.ptyId, 0) : close(last.parentTabId))
 
   const emptied = await list()
   expect(emptied.tabs).toEqual([])
@@ -178,7 +190,7 @@ it.each([
 
 it('does not take an older saved close for the reason a list is empty after a host restart', async () => {
   const { runtime, terminals } = await setupTerminals(2)
-  await runtime.closeMobileSessionTab(SELECTOR, terminals[0]!.tabId!, {
+  await runtime.parts.tabClose.closeMobileSessionTab(SELECTOR, terminals[0]!.tabId!, {
     reason: 'user',
     person: 'owner'
   })
@@ -187,7 +199,7 @@ it('does not take an older saved close for the reason a list is empty after a ho
   if (last?.type !== 'terminal' || !last.ptyId) {
     throw new Error('the last tab was not published')
   }
-  await runtime.onPtyExit(last.ptyId, 0)
+  await runtime.parts.exits.onPtyExit(last.ptyId, 0)
   const { closedTerminalSurfaces: _closed, ...emptied } =
     await runtime.listMobileSessionTabs(SELECTOR)
 

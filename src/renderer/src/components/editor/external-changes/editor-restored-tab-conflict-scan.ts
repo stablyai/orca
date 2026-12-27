@@ -5,7 +5,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
 import { isUncHostAccessCancelledError } from '../../../../../shared/file-access/local-file-access'
-import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import {
   getRuntimeTargetForFileOwner,
   requireRuntimeTargetForFileOwner
@@ -120,7 +120,7 @@ export function attachRestoredTabConflictScan(store: AppStoreApi): () => void {
     let retryScheduled = false
     try {
       const state = store.getState()
-      const result = await readRuntimeFileContent({
+      const result = await readEditorRuntimeFileContent({
         target: requireRuntimeTargetForFileOwner(state, file.worktreeId, file.runtimeEnvironmentId),
         filePath: file.filePath,
         relativePath: file.relativePath,

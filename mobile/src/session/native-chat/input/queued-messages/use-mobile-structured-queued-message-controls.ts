@@ -34,6 +34,7 @@ import {
 } from '../../agent-session/use-mobile-structured-agent-mutation'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileStructuredQueuedEdit } from './use-mobile-structured-queued-edit'
+import { useQueuedCommandStop, type CommandStopSource } from './use-mobile-queued-command-stop'
 import { useMobileWaitingAgentMailArrivalAnnouncement } from '../../transcript/agent-messages/use-mobile-waiting-agent-mail-arrival-announcement'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
 import { clearAllTakes } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
@@ -69,6 +70,7 @@ export type MobileStructuredQueuedMessageControls = {
 const NO_ROWS: readonly NativeChatMessage[] = []
 
 export function useMobileStructuredQueuedMessageControls(args: {
+  commandStop?: CommandStopSource
   sessionKey: string
   sessionId: string | null
   client: RpcClient | null
@@ -292,7 +294,6 @@ export function useMobileStructuredQueuedMessageControls(args: {
       ),
     [mutate, resolved]
   )
-  const pause = queuedMessagesQueuePause(allCards, queuePause)
   const holds = useCallback(
     (messageId: string): boolean => allCards.some((card) => card.messageId === messageId),
     [allCards]
@@ -303,7 +304,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
   )
 
   return {
-    cards: allCards,
+    cards: useQueuedCommandStop(args, allCards),
     send,
     sendAll,
     delete: deleteDraft,
@@ -312,7 +313,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
     edit: args.editCapable === null ? undefined : edit,
     editor,
     move,
-    pause,
+    pause: queuedMessagesQueuePause(allCards, queuePause),
     resume,
     sessionKey,
     holds

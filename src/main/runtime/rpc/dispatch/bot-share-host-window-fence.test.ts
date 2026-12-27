@@ -54,6 +54,7 @@ beforeEach(() => {
       name: 'test.unclassified',
       permission: 'workspace',
       share: 'not-shared',
+      callers: { phone: 'refused', teammate: 'refused' },
       params: z.object({}),
       handler: () => ({})
     })

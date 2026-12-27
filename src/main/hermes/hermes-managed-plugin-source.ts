@@ -200,6 +200,10 @@ def _endpoint_env(env: dict[str, str]) -> dict[str, str]:
     return env
 
 
+# urlopen would hand the post and its token to a proxy, which cannot reach Orca on this computer.
+_open_direct = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+
+
 def _post_to_orca(payload: dict[str, Any]) -> None:
     pane_env = _pane_env()
     if pane_env is None:
@@ -230,7 +234,7 @@ def _post_to_orca(payload: dict[str, Any]) -> None:
         },
     )
     try:
-        with urllib.request.urlopen(request, timeout=0.75):
+        with _open_direct(request, timeout=0.75):
             pass
     except (OSError, urllib.error.URLError):
         return

@@ -22,7 +22,7 @@ import {
 } from '../../../workspaces/catalog/worker/worktree-catalog-host-transport'
 import { createWorktreeCatalogWorkerProcessor } from '../../../workspaces/catalog/worker/worktree-catalog-worker-entry'
 import type { BuildDetectedGitWorktreesRequest } from '../../../workspaces/catalog/worker/worktree-catalog-worker-protocol'
-import { invalidateDetectedWorktreeScanCache } from './detected-worktree-scan-cache'
+import { invalidateDetectedWorktreeScanCache } from '../../../workspaces/catalog/detected-worktree-scan-cache'
 import { listHostQualifiedDetectedWorktrees } from './host-qualified-worktree-listing'
 
 const execFileAsync = promisify(execFile)

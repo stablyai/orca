@@ -4,7 +4,11 @@ import {
   type DaemonPidOwner
 } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { safeCallback } from '../../launch/daemon-cleanup-probes'
-import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
+import {
+  DaemonEndpointOwnershipError,
+  releaseDaemonAdoptionLease
+} from '../../launch/daemon-endpoint-adoption'
+import type { DaemonSpawner } from '../../launch/daemon-spawner'
 import type {
   DaemonProcessHandle,
   OnIncumbentReplacedCallback
@@ -16,7 +20,12 @@ import { adoptRetainedRelay } from '../routing/daemon-legacy-adapters'
 import { isHoldingForNewerProtocolDaemon } from '../routing/daemon-newer-protocol-hold'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
-import { getLegacyDaemonAdapters, type DaemonProvider } from './daemon-provider-routing'
+import {
+  getCurrentDaemonAdapter,
+  getLegacyDaemonAdapters,
+  inventoriesCurrentDaemon,
+  type DaemonProvider
+} from './daemon-provider-routing'
 import { getRetainedRelayClients } from './daemon-provider-state'
 
 /** Tear down local PTYs and primary relay client only if still bound to expectedOwner (never a reauthenticated successor). */
@@ -98,6 +107,38 @@ export function requireFreshDaemonLaunch(handle: DaemonProcessHandle | null): st
     throw new Error('Terminal daemon restart failed to launch a fresh daemon')
   }
   return handle.launchNonce
+}
+
+/** A healthy incumbent can keep serving its sessions, but cannot satisfy a fresh restart. */
+export function requireDaemonLaunchNonce(
+  handle: DaemonProcessHandle | null,
+  current: DaemonPtyAdapter
+): string {
+  const nonce =
+    handle?.adopted || handle?.inheritedSessions
+      ? current.getDaemonIdentity()?.launchNonce
+      : requireFreshDaemonLaunch(handle)
+  if (!nonce) {
+    throw new Error('Could not verify the terminal daemon identity')
+  }
+  return nonce
+}
+
+/** Reaches the daemon a restart must confirm, launching one that never started. */
+export async function connectRestartTarget(
+  spawner: DaemonSpawner,
+  provider: DaemonProvider,
+  isCanceled: () => boolean
+): Promise<void> {
+  if (!inventoriesCurrentDaemon(provider)) {
+    spawner.resetRespawnWindow()
+    spawner.resetHandle()
+    await spawner.ensureRunning(undefined, null, isCanceled)
+  }
+  await getCurrentDaemonAdapter(provider)
+    .establishLifecycleLease()
+    .catch(() => {})
+  releaseDaemonAdoptionLease(spawner.getHandle())
 }
 
 export function createRestartedProvider(

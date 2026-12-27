@@ -75,7 +75,6 @@ export class StructuredAgentSessionSettledTurnRoutes {
         child &&
         isRootAgentJournalItem(item) &&
         !item.recovered &&
-        !turn.originTurnItemId &&
         !turn.steered &&
         item.turnScope?.kind === 'thread'
       ) {

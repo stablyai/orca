@@ -50,8 +50,8 @@ it("holds Orca's own moves for a relayed phone, and warns in the dialog's previe
   registerWslMoveWiring(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the driver's ports read only this up front.
     { parts: {} } as never,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registering reads nothing from it.
-    {} as never,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registering reads only this part.
+    { parts: { hostMoves: {} } } as never,
     () => ({
       listDevices: () => devices,
       getDevice: (id) => devices.find(({ deviceId }) => deviceId === id) ?? null,
