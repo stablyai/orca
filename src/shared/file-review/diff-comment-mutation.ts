@@ -98,7 +98,9 @@ export function mergeDiffCommentMutation(
     if (!after) {
       return []
     }
-    return [JSON.stringify(before) === JSON.stringify(after) ? comment : after]
+    // A write that keeps the wording, like a sent mark, must not undo another client's rewording.
+    const rewordedElsewhere = after.body === before.body && comment.body !== before.body
+    return [rewordedElsewhere || JSON.stringify(before) === JSON.stringify(after) ? comment : after]
   })
   const currentIds = new Set(current.map((comment) => comment.id))
   const added = requested.filter(

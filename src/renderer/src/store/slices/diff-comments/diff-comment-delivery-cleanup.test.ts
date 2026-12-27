@@ -135,4 +135,20 @@ describe('removing delivered review notes', () => {
     ])
     act(() => editBox.result.current.discard())
   })
+
+  it('keeps wording another client saved when the note it marks sent is being edited here', async () => {
+    const [a, b] = [note('a'), note('b')]
+    const store = createStore([a, b])
+    const editBox = renderHook(() => useUnsentReviewText(diffCommentEditKey(OWNER, a.id)))
+    act(() => editBox.result.current.setBody('Sample note a, still being typed'))
+    host.notes = [{ ...a, body: 'Reworded on another device' }, b]
+
+    // Removing b is queued behind the sent mark of a.
+    expect(await store.getState().clearDeliveredDiffComments(OWNER, [a, b])).toBe(true)
+
+    expect(host.notes.map((n) => [n.body, n.sentAt])).toEqual([
+      ['Reworded on another device', undefined]
+    ])
+    act(() => editBox.result.current.discard())
+  })
 })
