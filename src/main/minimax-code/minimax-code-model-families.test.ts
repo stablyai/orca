@@ -167,3 +167,35 @@ it('keeps a variant beside a thinking pair as its own row, and writes its id as 
   await run({ model: `${FOO}#slow` })
   expect(writes).toEqual([{ configId: 'model', value: `${FOO}#slow` }])
 })
+
+it('keeps the variant suffix of a row beside a shipped model thinking pair', () => {
+  // A shipped model's catalog name would otherwise label the switch and its other variant alike.
+  const GATEWAY_M3 = 'custom_provider:gateway/MiniMax-M3'
+  const { options } = start(`${GATEWAY_M3}#slow`, 'new', [
+    listed(`${GATEWAY_M3}#none-thinking`, 'MiniMax-M3', CAN_THINK),
+    listed(`${GATEWAY_M3}#thinking`, 'MiniMax-M3 · thinking', CAN_THINK),
+    listed(`${GATEWAY_M3}#slow`, 'MiniMax-M3 · slow', {})
+  ])
+  expect(options.read().models.map((model) => [model.id, model.label])).toEqual([
+    [GATEWAY_M3, 'MiniMax M3'],
+    [`${GATEWAY_M3}#slow`, 'MiniMax M3 · slow']
+  ])
+})
+
+it('starts another family switch on its default instead of keeping the running one', async () => {
+  const FOO = 'custom_provider:gateway/foo'
+  const BAR = 'custom_provider:gateway/bar'
+  const { options, run, writes } = start(`${FOO}#none-thinking`, 'new', [
+    listed(`${FOO}#none-thinking`, 'Foo', CAN_THINK),
+    listed(`${FOO}#thinking`, 'Foo · thinking', CAN_THINK),
+    listed(`${BAR}#none-thinking`, 'Bar', CAN_THINK),
+    listed(`${BAR}#thinking`, 'Bar · thinking', CAN_THINK)
+  ])
+  // Picking the row the chat is on keeps its running variant.
+  await run({ model: FOO })
+  expect(writes).toEqual([])
+
+  await run({ model: BAR })
+  expect(writes).toEqual([{ configId: 'model', value: `${BAR}#thinking` }])
+  expect(options.read().current).toMatchObject({ model: BAR, effort: 'on' })
+})

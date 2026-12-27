@@ -59,12 +59,13 @@ function isThinkingSwitch(id: string, switches: ReadonlySet<string>): boolean {
  *  row, so its suffix stays to tell it from the switch. */
 function mcodeModelLabel(family: string, name: string): string {
   const model = family.slice(family.indexOf('/') + 1)
-  const own = name.replace(/\s*\u00b7\s*thinking$/, '')
-  return Object.hasOwn(SHIPPED_MODEL_LABELS, model)
+  const [own = name, variant] = name.split(/\s*\u00b7\s*/)
+  const base = Object.hasOwn(SHIPPED_MODEL_LABELS, model)
     ? SHIPPED_MODEL_LABELS[model]
     : model.startsWith('MiniMax-') && !own.startsWith('MiniMax')
       ? `MiniMax ${own}`
       : own
+  return variant && variant !== 'thinking' ? `${base} · ${variant}` : base
 }
 
 /** Names the provider of a model that two providers list, so their rows stay apart. */
@@ -118,8 +119,11 @@ export const MINIMAX_CODE_MODEL_VARIANT_FAMILIES: AcpModelVariantFamilies = {
         ? `${family}#${effort === 'off' ? THINKING_OFF : 'thinking'}`
         : null
     }
-    // A running variant of the switch stays, so picking its row does not drop the switch.
-    return currentRawModel && isThinkingSwitch(currentRawModel, switches)
+    // A running variant of the same switch stays, so picking its row does not drop the switch;
+    // another family's switch is no switch of this row, so it starts on its own default.
+    return currentRawModel &&
+      mcodeFamily(currentRawModel) === family &&
+      isThinkingSwitch(currentRawModel, switches)
       ? currentRawModel
       : `${family}#thinking`
   },
