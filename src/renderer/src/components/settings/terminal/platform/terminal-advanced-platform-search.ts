@@ -18,6 +18,19 @@ export function getTerminalLimitSearchKeywords(t?: Translate): string[] {
   )
 }
 
+export function getTerminalLinkSchemesSearchKeywords(t?: Translate): string[] {
+  return searchKeywords(
+    [
+      ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+      ['settings.terminal.linkSchemes.search.link', 'link'],
+      ['settings.terminal.linkSchemes.search.scheme', 'scheme'],
+      ['settings.terminal.linkSchemes.search.url', 'url'],
+      ['settings.terminal.linkSchemes.search.protocol', 'protocol']
+    ],
+    t
+  )
+}
+
 export const getTerminalAdvancedSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('settings.terminal.limit.label', 'Maximum running terminals'),
@@ -54,6 +67,14 @@ export const getTerminalAdvancedSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.terminal.search.d2a366c7f9', 'double-click'],
       ['auto.components.settings.terminal.search.affb14efd4', 'selection']
     ])
+  },
+  {
+    title: translate('settings.terminal.linkSchemes.label', 'Link schemes'),
+    description: translate(
+      'settings.terminal.linkSchemes.description',
+      'Plain-text links with these schemes, such as s3://, open in another app after Orca asks.'
+    ),
+    keywords: getTerminalLinkSchemesSearchKeywords()
   },
   ...(isWebClientLocation() ? [] : [getTerminalShellHistorySearchEntry()])
 ])

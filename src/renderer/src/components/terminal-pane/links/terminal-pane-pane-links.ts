@@ -28,6 +28,7 @@ import {
   type ReplyFileLinkReader
 } from './files/terminal-reply-file-links'
 import { createTerminalHandleLinkProvider } from './handles/terminal-handle-links'
+import { createTerminalAppSchemeLinkProvider } from './terminal-app-scheme-link-provider'
 import { installTerminalLinkifierClickPriming } from './gestures/terminal-linkifier-click-priming'
 import { installTerminalLinkPointerGesture } from './gestures/terminal-link-pointer-gesture'
 import { terminalUrlHovers } from '@/lib/pane-manager/terminal-links/terminal-url-hover'
@@ -109,10 +110,18 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
   const pathLinks = pane.terminal.registerLinkProvider(
     createFilePathLinkProvider(pane.id, linkDeps, fileOpenLinkHint)
   )
+  const appSchemeLinks = pane.terminal.registerLinkProvider(
+    createTerminalAppSchemeLinkProvider(
+      pane.terminal,
+      pane.linkTooltip,
+      () => settingsRef.current?.terminalAllowedLinkSchemes
+    )
+  )
   refs.linkProviderDisposablesRef.current.set(pane.id, {
     dispose: () => {
       replyLinks.dispose()
       pathLinks.dispose()
+      appSchemeLinks.dispose()
     }
   })
   refs.terminalHandleLinkDisposablesRef.current.set(

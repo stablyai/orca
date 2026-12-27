@@ -144,6 +144,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalPaddingY?: number
   terminalMouseHideWhileTyping?: boolean
   terminalWordSeparator?: string
+  /** Schemes such as `s3` whose plain-text `scheme://` urls become links that ask before another app opens them. */
+  terminalAllowedLinkSchemes?: string[]
   terminalCursorOpacity?: number
   terminalQuickCommands?: TerminalQuickCommand[]
   /** Windows convention: right-click pastes; macOS/Linux keep the context menu. */

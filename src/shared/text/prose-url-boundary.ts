@@ -38,8 +38,11 @@ const PROSE_HTTP_URL_BODY_AHEAD_SOURCE =
   String.raw`(?=${PROSE_HTTP_URL_HOST_CHAR_SOURCE}*?(?:${PROSE_HTTP_URL_LAST_CHAR_SOURCE}` +
   String.raw`|\?${PROSE_HTTP_URL_CHAR_SOURCE}*?(?:${PROSE_HTTP_URL_LAST_CHAR_SOURCE}|${PROSE_HTTP_URL_PARENS_SOURCE})))`
 
+/** The part of a prose url after `scheme://`, with the same prose boundaries as an http url; needs the `u` flag. */
+export const PROSE_URL_AFTER_SCHEME_SOURCE = String.raw`(?:${IPV6_HTTP_HOST_SOURCE}|${PROSE_HTTP_URL_BODY_AHEAD_SOURCE})(?:${PROSE_HTTP_URL_BODY_SOURCE})?`
+
 /** xterm's default web-links url pattern, also ended by prose punctuation and keeping `(...)` in paths; needs the `u` flag. */
-export const PROSE_HTTP_URL_SOURCE = String.raw`https?:\/\/(?:${IPV6_HTTP_HOST_SOURCE}|${PROSE_HTTP_URL_BODY_AHEAD_SOURCE})(?:${PROSE_HTTP_URL_BODY_SOURCE})?`
+export const PROSE_HTTP_URL_SOURCE = String.raw`https?:\/\/${PROSE_URL_AFTER_SCHEME_SOURCE}`
 
 const PROSE_URL_CUT_SOURCE = `${PROSE_URL_TERMINATOR_SOURCE}|${TRAILING_ARABIC_MARK_SOURCE}`
 const PROSE_URL_TERMINATOR = new RegExp(PROSE_URL_TERMINATOR_SOURCE, 'u')
