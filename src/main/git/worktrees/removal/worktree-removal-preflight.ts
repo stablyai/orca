@@ -6,9 +6,9 @@ import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-met
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import {
   DIRTY_WORKTREE_REMOVAL_DETAIL,
-  SUBMODULE_CHECK_FAILED_REMOVAL_PREFIX,
   SUBMODULE_DIRTY_REMOVAL_DETAIL,
-  SUBMODULE_REMOVAL_REFUSAL
+  SUBMODULE_REMOVAL_REFUSAL,
+  UNCHECKED_REMOVAL_REFUSAL
 } from '../../../../shared/worktree/removal/removal'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import type { GitExecOptions } from '../../command-runner/git-exec-options'
@@ -87,7 +87,7 @@ export async function assertRemovableSubmodules(
     }
     // Callers take a plain "not a git repository" error for an orphan and delete on; a refusal stops them.
     throw new WorktreeStatusRefusal(
-      `${SUBMODULE_CHECK_FAILED_REMOVAL_PREFIX} ${readGitCommandFailureStderr(error)?.trim() || errorMessage(error)}`
+      `${UNCHECKED_REMOVAL_REFUSAL} Git reported: ${readGitCommandFailureStderr(error)?.trim() || errorMessage(error)}`
     )
   }
   if (

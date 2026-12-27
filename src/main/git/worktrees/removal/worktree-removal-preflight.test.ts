@@ -72,7 +72,7 @@ describe('assertWorktreeCleanForRemoval with tolerated shared links', () => {
   })
 })
 
-it("stops a forced deletion when Git can't read the checkout, without claiming submodules", async () => {
+it("stops a forced deletion when Git can't read the checkout, and offers Force Delete", async () => {
   const git = (...args: string[]) => execFileSync('git', args, { cwd: worktree })
   git(
     '-c',
@@ -103,5 +103,5 @@ it("stops a forced deletion when Git can't read the checkout, without claiming s
   ).then(() => 'went on to delete', String)
 
   expect(message).toMatch(/^Error: Orca could not check .*deleted nothing\. .*not a git repository/)
-  expect(classifyWorktreeForceDeleteReason(message.slice('Error: '.length))).toBeNull()
+  expect(classifyWorktreeForceDeleteReason(message.slice('Error: '.length))).toBe('submodules')
 })

@@ -9679,7 +9679,8 @@
               "unstoppedPtyLive": "Cet espace de travail a encore des terminaux actifs, Orca s'est donc arrêté avant de supprimer des fichiers. Forcer la suppression les arrêtera et abandonnera tout travail non commité qu'ils contiennent.",
               "runningAgentSession": "Orca n'a pas pu confirmer que toutes les sessions d'agent de cet espace de travail sont fermées. Utilisez Forcer la suppression pour le supprimer quand même.",
               "runningAgentSessionLive": "Cet espace de travail a encore des sessions d'agent en cours d'exécution qu'Orca n'a pas pu fermer. Forcer la suppression abandonnera tout travail qu'elles contiennent.",
-              "submodules": "Cet espace de travail contient des sous-modules. Git ne le supprime donc qu’avec Forcer la suppression. Cette option supprime aussi définitivement tout ce qui n’a jamais été poussé dans ces sous-modules : commits, branches locales et stashes."
+              "submodules": "Cet espace de travail contient des sous-modules. Git ne le supprime donc qu’avec Forcer la suppression. Cette option supprime aussi définitivement tout ce qui n’a jamais été poussé dans ces sous-modules : commits, branches locales et stashes.",
+              "unchecked": "Orca n'a pas pu vérifier si cet espace de travail contient des modifications non validées ou des sous-modules. Forcer la suppression supprime définitivement tout le contenu de son dossier, y compris les modifications non validées et le travail des sous-modules jamais poussé."
             },
             "failure": {
               "archive": {
@@ -29712,7 +29713,8 @@
       "lockedWithReason": "Verrouillé par Git ({{reason}}). Exécutez git worktree unlock <worktree-path>, puis réessayez.",
       "lockedNoReason": "Verrouillé par Git. Exécutez git worktree unlock <worktree-path>, puis réessayez.",
       "reason": {
-        "submodulesNoForce": "Cet espace de travail contient des sous-modules."
+        "submodulesNoForce": "Cet espace de travail contient des sous-modules.",
+        "uncheckedNoForce": "Orca n'a pas pu vérifier si cet espace de travail contient des modifications non validées ou des sous-modules."
       },
       "notCheckedCount": "{{count}} non vérifié(s)",
       "notDeletedChildrenChanged": "Espace de travail non supprimé : ses espaces de travail enfants ont changé pendant que cette fenêtre était ouverte. Réessayez.",
