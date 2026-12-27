@@ -402,7 +402,7 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
     // One press names this pane, this conversation and b; anything else by then starts nothing.
     const paneKey = `tab:${id}`
     const press = { worktreeId: 'w', paneKey, conversationId: id, sessionId: id }
-    const started = vi.fn(async () => null)
+    const started = vi.fn(async (): Promise<{ id: string } | null> => null)
     const running = new PaneStartStatuses(() => {})
     const refused = new PaneStartStatuses(() => {})
     refused.set(paneKey, { status: 'failed', reason: resumeAccountErrors.removed })
@@ -443,12 +443,23 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
     const inspect = waiting.rows.get(`waiting:${paneKey}`)!
     expect(await inspect()).toMatchObject({ key: id, live: false })
     pick('person')
+    const run = (await inspect(true))!.run!
     started.mockImplementationOnce(async () => {
       refused.clear(paneKey)
-      return null
+      return { id: 'moved' }
     })
-    expect(await (await inspect(true))!.run!()).toBeUndefined()
-    expect(started).toHaveBeenCalledOnce()
+    expect(await run()).toBeUndefined()
+    // A start that fails for another reason, or never answers, has not moved it.
+    refused.set(paneKey, { status: 'failed', reason: 'spawn failed' })
+    started.mockRejectedValueOnce(new Error('spawn failed'))
+    expect(await run()).toBe('unconfirmed')
+    vi.useFakeTimers()
+    started.mockReturnValueOnce(new Promise(() => {}))
+    const stuck = run()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await stuck).toBe('unconfirmed')
+    vi.useRealTimers()
+    expect(started).toHaveBeenCalledTimes(3)
     started.mockClear()
     refused.set(paneKey, { status: 'failed', reason: resumeAccountErrors.removed })
     pick('person', true)
