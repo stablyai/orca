@@ -27,9 +27,19 @@ export function sentenceSeparatorAfter(previous: string): string {
   return endsInCjk && !ENDS_IN_PUNCTUATION.test(text) ? '。' : ' '
 }
 
+const SENTENCE_CLOSERS = new Set([...CLOSERS, '"', "'", ')', ']', '}'])
+
+function withoutSentenceClosers(text: string): string {
+  let end = text.length
+  while (end > 0 && SENTENCE_CLOSERS.has(text[end - 1])) {
+    end--
+  }
+  return text.slice(0, end)
+}
+
 /** Stop a caller appends to a sentence it styles apart from the next one: 。 after CJK text, "." otherwise. */
 export function sentenceStop(sentence: string): string {
-  if (ENDS_IN_PUNCTUATION.test(sentence)) {
+  if (ENDS_IN_PUNCTUATION.test(withoutSentenceClosers(sentence))) {
     return ''
   }
   return CJK_TEXT.test(sentence) ? '。' : '.'
@@ -37,7 +47,9 @@ export function sentenceStop(sentence: string): string {
 
 /** Stop for text that ends a sentence built in code: none after CJK text, whose zh copy drops final stops; "." otherwise. */
 export function finalSentenceStop(sentence: string): string {
-  return ENDS_IN_PUNCTUATION.test(sentence) || CJK_TEXT.test(sentence) ? '' : '.'
+  return ENDS_IN_PUNCTUATION.test(withoutSentenceClosers(sentence)) || CJK_TEXT.test(sentence)
+    ? ''
+    : '.'
 }
 
 /** The text ends in CJK text or a full-width stop, ignoring CJK and curly closers after it. */
