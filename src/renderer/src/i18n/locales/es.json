@@ -5960,7 +5960,7 @@
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Analizador de espacio en disco",
             "ae20d0ffc2": "Descartar",
-            "38c282a2c4": "El analizador se abre directamente desde aquí. También puedes abrirlo más tarde desde el menú de herramientas inferior izquierdo: en «Espacio», elige «Revisar»."
+            "38c282a2c4": "El analizador se abre directamente desde aquí. También puedes abrirlo más tarde desde el menú de herramientas inferior izquierdo eligiendo Space Analyzer."
           },
           "zcode": {
             "missing": {
@@ -23790,7 +23790,7 @@
         "editorTerminal": "Abrir tu editor en la terminal",
         "debugTerminal": "Ver información de depuración en la terminal",
         "helpTerminal": "Mostrar la ayuda en la terminal",
-        "forkSessionTerminal": "Hacer fork de la sesión en la terminal",
+        "forkSessionTerminal": "Hacer un fork de la sesión en la terminal",
         "renameSessionTerminal": "Renombrar la sesión en la terminal",
         "timelineTerminal": "Explorar la cronología de la sesión en la terminal",
         "exportTerminal": "Exportar la sesión en la terminal",
