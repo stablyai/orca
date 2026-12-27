@@ -6,7 +6,7 @@ import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import {
   shortcutProducesText,
   textInputOwnsComposition
-} from '../../../../../shared/keybindings/text-input-shortcut-policy'
+} from '#shared/keybindings/text-input-shortcut-policy'
 import { useAppStore } from '../../../store/index'
 import { chatWidthDirectionForEvent, writeNativeChatWidth } from './native-chat-width'
 

@@ -35,6 +35,7 @@ import { setActiveSink } from '../../observability/tracer'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../orca-runtime'
+import { RemoteServerLayoutManager } from '../workspace-layout/remote-server-layout-client'
 import {
   hasFullTrustWindow,
   registerAppWindow,
@@ -283,7 +284,7 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
     }
 
     store = createStore()
-    store.setWorkspaceSession(prePopOutSession, SHARED_BOT_HOST)
+    store.parts.sessionSnapshots.setWorkspaceSession(prePopOutSession, SHARED_BOT_HOST)
 
     const liveWindows = new Set<string>([MAIN_WINDOW_KEY])
     const ports = createNoopWindowOwnershipPorts()
@@ -323,7 +324,10 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
         key === SHARED_BOT_FOLDER
           ? workspaceIdentityOf(SHARED_BOT_HOST, key)
           : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key),
-      closeTerminalSurfaceFromRenderer: vi.fn(async () => {})
+      parts: {
+        layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
+        tabClose: { closeTerminalSurfaceFromRenderer: async () => {} }
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
     registerSessionHandlers(
@@ -524,7 +528,7 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
       createdAt: 100
     }
     store = createStore()
-    store.setWorkspaceSession(
+    store.parts.sessionSnapshots.setWorkspaceSession(
       {
         ...getDefaultWorkspaceSession(),
         tabsByWorktree: { [localWs]: [termTab] },

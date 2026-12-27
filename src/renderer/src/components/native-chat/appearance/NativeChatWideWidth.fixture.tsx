@@ -1,5 +1,5 @@
 import '../markdown/native-chat-markdown.css'
-import type { NativeChatAppearanceSettings } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import type { NativeChatAppearanceSettings } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { NativeChatTranscriptColumn } from '../NativeChatTranscriptColumn'

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { findKeybindingConflicts } from '../../../../../shared/keybindings/formatting'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { findKeybindingConflicts } from '#shared/keybindings/formatting'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { nativeChatAppearanceStyle } from './native-chat-appearance-style'
 import { chatWidthDirectionForEvent, stepNativeChatWidth } from './native-chat-width'
 

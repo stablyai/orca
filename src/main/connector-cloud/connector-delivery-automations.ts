@@ -1,7 +1,7 @@
 import type {
   ConnectorConversation,
   ConnectorDeliveryResult
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { TurnAutomations } from './connector-turn-automations'
 

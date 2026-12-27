@@ -5,12 +5,19 @@ import { getRepoSshConnectionId } from '../../shared/execution-host/execution-ho
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { CreateWorktreeResult } from '../../shared/worktree/create-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { StartupPromptsPart } from '../runtime/workspaces/startup/startup-prompts-part'
+import type { WorkspaceCreationsPart } from '../runtime/workspaces/creation/workspace-creations-part'
 import type { RuntimeManagedWorktreeCreateArgs } from '../runtime/workspaces/creation/runtime-managed-worktree-create-types'
 import { executeAgentLaunch, type AgentLaunchExecution } from './agent-launch-executor'
 import { AgentLaunchStartupAgentNotCreatedError } from './agent-launch-legacy-host'
 
 type StartupAgentCreateRuntime = AgentLaunchExecution['runtime'] &
-  Pick<OrcaRuntimeService, 'createManagedWorktree' | 'showRepo' | 'resolveStartupDraftAgent'>
+  Pick<OrcaRuntimeService, 'showRepo'> & {
+    parts: {
+      startupPrompts: Pick<StartupPromptsPart, 'resolveStartupDraftAgent'>
+      workspaceCreation: Pick<WorkspaceCreationsPart, 'createManagedWorktree'>
+    }
+  }
 
 type StartupAgentLaunch = {
   agent: TuiAgent
@@ -24,7 +31,7 @@ export async function createWorktreeWithStartupAgent(
 ): Promise<CreateWorktreeResult> {
   const launch = await resolveStartupAgentLaunch(runtime, args)
   if ('passthrough' in launch) {
-    return runtime.createManagedWorktree(launch.passthrough)
+    return runtime.parts.workspaceCreation.createManagedWorktree(launch.passthrough)
   }
   let created: CreateWorktreeResult | undefined
   try {
@@ -40,7 +47,7 @@ export async function createWorktreeWithStartupAgent(
       promptPolicy: 'legacy-host',
       workspaces: {
         createWorktree: async ({ legacyPrompt, launchSource }) => {
-          created = await runtime.createManagedWorktree({
+          created = await runtime.parts.workspaceCreation.createManagedWorktree({
             ...withoutStartupAgentFields(args),
             ...legacyStartupFields(launch.agent, legacyPrompt),
             ...(launchSource ? { startupLaunchSource: launchSource } : {})
@@ -87,7 +94,10 @@ async function resolveStartupAgentLaunch(
       connectionId
     }
   }
-  const agent = await runtime.resolveStartupDraftAgent(repo, args.createdWithAgent)
+  const agent = await runtime.parts.startupPrompts.resolveStartupDraftAgent(
+    repo,
+    args.createdWithAgent
+  )
   if (!agent) {
     // Avoid repeating agent detection when the draft resolved no agent.
     const { startupDraft: _draft, ...withoutDraft } = args

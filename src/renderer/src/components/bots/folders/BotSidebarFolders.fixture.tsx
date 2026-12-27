@@ -2,7 +2,7 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { mascotAvatar } from '../../../../../shared/bot-avatar'
-import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../../../../shared/bots/core/bot.test-fixture'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
@@ -10,7 +10,7 @@ import type { AgentStatusEntry } from '../../../../../shared/agent-status/contra
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { SidebarBotsSection } from '../sidebar/SidebarBotsSection'
 import { BOT_FOLDER_KEY, notifyBotFolders } from './bot-folder-preference'
-import { botSidebarEntryKey } from '../bot-sidebar-entry-keys'
+import { botSidebarEntryKey } from '../hosts/bot-sidebar-entry-keys'
 import type { BotFolder } from './bot-sidebar-folders'
 
 const NOW = Date.now()

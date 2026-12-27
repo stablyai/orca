@@ -35,7 +35,7 @@ afterEach(() => {
 const session = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
 
 function seen(db: OrchestrationDb, id: string) {
-  const dispatch = db.getDispatchContextById(id)
+  const dispatch = db.dispatches.getDispatchContextById(id)
   return {
     status: dispatch?.status,
     reason: dispatch?.termination_reason,
@@ -67,10 +67,10 @@ it.each(['acknowledged', 'lost reply', 'new user close', 'overlapping user close
     const { db, runtime, id } = await start()
     const ssh = 'ssh:other@@shell'
     const paired = 'remote:server@@shell'
-    runtime.registerPty(ssh, WORKTREE_ID, 'other')
-    runtime.registerPty(paired, WORKTREE_ID)
+    runtime.parts.registry.registerPty(ssh, WORKTREE_ID, 'other')
+    runtime.parts.registry.registerPty(paired, WORKTREE_ID)
     const pending: string[] = []
-    Object.assign(runtime['ptyController']!, {
+    Object.assign(runtime.parts.ptyHost.ptyController!, {
       stopAndWait: (ptyId: string) => {
         runtime.markPtyStopRequested(ptyId)
         pending.push(ptyId)
@@ -84,21 +84,25 @@ it.each(['acknowledged', 'lost reply', 'new user close', 'overlapping user close
         return Promise.resolve(true)
       }
     })
-    Object.assign(runtime, {
+    Object.assign(runtime.parts.catalog, {
       listDetectedWorktreesForResolvedRepo: async () => ({ authoritative: true, worktrees: [] })
     })
-    await runtime.teardownMissingManagedWorktreeTerminals(MAILBOX_REPO.id, [WORKTREE_ID], null)
+    await runtime.parts.workspaceRemoval.teardownMissingManagedWorktreeTerminals(
+      MAILBOX_REPO.id,
+      [WORKTREE_ID],
+      null
+    )
     for (const ptyId of pending) {
       if (outcome === 'new user close') {
         runtime.markPtyStopRequested(ptyId)
       }
-      await runtime.onPtyExit(ptyId, 1, 'mailbox-incarnation', {
+      await runtime.parts.exits.onPtyExit(ptyId, 1, 'mailbox-incarnation', {
         cause: { kind: 'operator_close' },
         hostExitConfirmed: true
       })
     }
-    expect(runtime['ptysById'].get(ssh)?.connected).toBe(true)
-    expect(runtime['ptysById'].get(paired)?.connected).toBe(true)
+    expect(runtime.parts.records.ptysById.get(ssh)?.connected).toBe(true)
+    expect(runtime.parts.records.ptysById.get(paired)?.connected).toBe(true)
     if (outcome === 'new user close' || outcome === 'overlapping user close') {
       expect(seen(db, id)).toEqual({ status: 'failed', reason: 'operator_close', dock: [] })
     } else {
@@ -113,15 +117,15 @@ it.each([
 ])('settles a start whose terminal was $stop', async ({ replaced, reason, dock }) => {
   const db = new OrchestrationDb(':memory:')
   const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'start',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab_coord:leaf_coord'
   })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: Number.MAX_SAFE_INTEGER,
-    taskId: db.createTask({ spec: 'work', runId: run.id }).id,
+    taskId: db.tasks.createTask({ spec: 'work', runId: run.id }).id,
     startOptions: {}
   })
   db.db
@@ -134,7 +138,7 @@ it.each([
     runtime.intentionalPtyStops.mark(PTY_ID, 'replaced', 'mailbox-incarnation')
   }
   runtime.markPtyStopRequested(PTY_ID)
-  await runtime.onPtyExit(PTY_ID, 1, 'mailbox-incarnation', { hostExitConfirmed: true })
+  await runtime.parts.exits.onPtyExit(PTY_ID, 1, 'mailbox-incarnation', { hostExitConfirmed: true })
   await failWorkerStartWithReceipt({
     runtime,
     structuredSession: null,

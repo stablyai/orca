@@ -20,7 +20,7 @@ import {
   botGroupTurnItems,
   botGroupTurnOperation,
   indexBotGroupJournal
-} from '../../../../shared/bots/bot-group'
+} from '../../../../shared/bots/groups/bot-group'
 
 const directories: string[] = []
 afterEach(() => {

@@ -6,9 +6,9 @@ import {
   normalizeNativeChatAppearanceSettings,
   resolveNativeChatAppearanceSettings,
   type NativeChatAppearanceSettings
-} from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
-import type { KeybindingInput, KeybindingOverrides } from '../../../../../shared/keybindings/types'
+} from '#shared/native-chat/settings/native-chat-appearance-settings'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { KeybindingInput, KeybindingOverrides } from '#shared/keybindings/types'
 import { writeNativeChatAppearance } from './native-chat-appearance-write'
 
 export type ChatWidthDirection = 'widen' | 'narrow'

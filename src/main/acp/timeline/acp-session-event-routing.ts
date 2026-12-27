@@ -146,6 +146,9 @@ function deliverAcpSessionEvent(
   )
   if (!reattaching) {
     const kind = event.kind === 'known' ? event.notification.update.sessionUpdate : undefined
+    if (kind === 'usage_update' && session.options.dialect.usageEndsAgentTurn) {
+      session.lane.agentTurn.finish()
+    }
     // Text/thought chunks never alter background-work trackers, and beforeUpdate already cleared any boundary.
     if (kind !== 'agent_message_chunk' && kind !== 'agent_thought_chunk') {
       session.turns?.syncQueueBoundary()

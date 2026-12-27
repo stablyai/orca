@@ -4,7 +4,7 @@ import {
   MAX_NATIVE_CHAT_WIDE_WIDTH,
   MIN_NATIVE_CHAT_WIDE_WIDTH,
   type NativeChatAppearanceSettings
-} from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+} from '#shared/native-chat/settings/native-chat-appearance-settings'
 import { useTranslate } from '@/i18n/use-translate'
 import { Input } from '../../../ui/input'
 import { Slider } from '../../../ui/slider'

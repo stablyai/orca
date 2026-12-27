@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import type { TerminalPaneController } from '../../../controller/use-terminal-pane-controller'
+import type { TerminalPaneGroups } from '../../../controller/terminal-pane-groups'
 
 const TerminalSshReconnectOverlay = lazy(() =>
   import('./TerminalSshReconnectOverlay').then((module) => ({
@@ -10,21 +10,23 @@ const TerminalSshReconnectOverlay = lazy(() =>
 )
 
 export function TerminalPaneSshReconnectPortals({
-  controller
-}: {
-  controller: TerminalPaneController
-}): React.JSX.Element | null {
+  tabSurface,
+  sshReconnect,
+  activeView
+}: Pick<
+  TerminalPaneGroups,
+  'tabSurface' | 'sshReconnect' | 'activeView'
+>): React.JSX.Element | null {
+  const { worktreeId } = tabSurface
   const {
-    managedPanes,
-    showSshReconnectOverlay,
     sshReconnectEnvironmentId,
     sshReconnectError,
     sshReconnectStatus,
     sshReconnectTargetId,
     sshReconnectTargetLabel,
-    sshReconnectTargetRemoved,
-    worktreeId
-  } = controller
+    sshReconnectTargetRemoved
+  } = sshReconnect
+  const { managedPanes, showSshReconnectOverlay } = activeView
   if (!showSshReconnectOverlay || !sshReconnectTargetId || !sshReconnectStatus) {
     return null
   }

@@ -1,4 +1,4 @@
-import { isProvenProcessExit } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { isProvenProcessExit } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { supportsMode2031UnsubscribeFact } from '../../protocol/daemon-protocol-version'
 import type { DaemonEvent } from '../../protocol/daemon-stream-events'
 import type { DaemonClient } from '../../transport/client/daemon-client'
@@ -15,7 +15,7 @@ type EventRoutingParts = {
   events: Pick<DaemonPtyEventSubscriptions, 'eachDataListener' | 'emitBackgroundStreamEvent'>
   focusTracker: Pick<DaemonPtyFocusTracker, 'invalidate'>
   pendingSpawns: Pick<DaemonPtyPendingSpawns, 'noteExit'>
-  exits: Pick<DaemonPtySessionExits, 'finishExit' | 'finishWslBridgeExit'>
+  exits: Pick<DaemonPtySessionExits, 'finishObservedExit' | 'finishWslBridgeExit'>
   input: Pick<DaemonPtySessionInput, 'reportClosedInput'>
   markSessionDirty: (sessionId: string) => void
 }
@@ -114,7 +114,7 @@ export class DaemonPtyEventRouting {
         void this.parts.exits.finishWslBridgeExit(event.sessionId, event.payload, wslDistro, exitAt)
         return
       }
-      this.parts.exits.finishExit(event.sessionId, event.payload)
+      this.parts.exits.finishObservedExit(event.sessionId, event.payload)
     }
   }
 }

@@ -1,3 +1,4 @@
+import type { OptionalStorePartsPick } from '../../persistence/loading-store/store-parts'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -8,7 +9,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import { forgottenPathUpdate } from '../../persistence/tracking-repos/forgotten-path-update'
 
 type ForgottenPathStore = Pick<Store, 'getRepos' | 'updateRepo'> &
-  Partial<Pick<Store, 'updateLocalForgottenPaths'>>
+  OptionalStorePartsPick<{ projects: 'updateLocalForgottenPaths' }>
 
 function updatePaths(
   store: ForgottenPathStore,
@@ -31,8 +32,8 @@ function updatePaths(
       }
     }
   }
-  if (store.updateLocalForgottenPaths) {
-    return store.updateLocalForgottenPaths(paths, action)
+  if (store.parts?.projects?.updateLocalForgottenPaths) {
+    return store.parts.projects.updateLocalForgottenPaths(paths, action)
   }
 
   // Runtime adapters without the indexed store operation still read current rows once.

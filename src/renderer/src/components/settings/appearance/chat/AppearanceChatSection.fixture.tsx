@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import {
   resolveNativeChatAppearanceSettings,
   type NativeChatAppearanceSettings
-} from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+} from '#shared/native-chat/settings/native-chat-appearance-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'

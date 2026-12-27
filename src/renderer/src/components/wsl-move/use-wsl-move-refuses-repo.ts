@@ -6,6 +6,7 @@ import {
   wslMoveOutsideFolders,
   wslMoveRepoPaths
 } from '../../../../shared/wsl-move/wsl-move-repo-folders'
+import { useWslMoveGitDistros } from './use-wsl-move-git-distros'
 import { useWslMappedDriveShares, wslMappedDriveLetterOf } from './wsl-mapped-drive-share-store'
 import { wslMoveLeftOutStep } from './wsl-move-left-out-project'
 
@@ -17,6 +18,7 @@ export function useWslMoveRefusesRepo(repo: Repo | null, distro: string): boolea
   const mappedDrives = [...useWslMappedDriveShares(letters)].flatMap(([letter, share]) =>
     share ? [{ letter, share }] : []
   )
+  const gitDistros = useWslMoveGitDistros(repo ? [repo] : [])
   const hostPath = repo ? wslMoveSourcePathToLinux(repo.path, distro, mappedDrives) : null
   const alreadyOnHost = useAppStoreFields(
     ['repos', 'folderWorkspaces', 'runtimeEnvironments'],
@@ -31,6 +33,6 @@ export function useWslMoveRefusesRepo(repo: Repo | null, distro: string): boolea
     // Its own drive's share isn't known yet, so nothing says where its folders are.
     (repo !== null &&
       hostPath !== null &&
-      wslMoveOutsideFolders(repo, distro, mappedDrives) !== null)
+      wslMoveOutsideFolders(repo, distro, mappedDrives, gitDistros.get(repo.id)) !== null)
   )
 }
