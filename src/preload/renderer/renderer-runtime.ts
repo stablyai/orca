@@ -9,6 +9,7 @@ import { createUpdaterQuitAbortRelay } from '../../shared/app-lifecycle/shutdown
 import {
   formatShutdownCheckpointFailureReason,
   ORCA_NATIVE_UNLOAD_FAILED_EVENT,
+  ORCA_RENDERER_UNLOAD_PREVENTED_EVENT,
   publishShutdownCheckpointFailureReason
 } from '../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import {
@@ -94,6 +95,13 @@ function releaseUpdateInput(requestId: string): void {
     updateInputHold = undefined
   }
 }
+
+// A vetoed unload keeps this document, so it must accept input again.
+window.addEventListener(ORCA_RENDERER_UNLOAD_PREVENTED_EVENT, () => {
+  if (updateInputHold) {
+    releaseUpdateInput(updateInputHold.requestId)
+  }
+})
 
 // Main asks before menu, shortcut, DevTools and in-app reloads; prepare exactly like the renderer's own restart.
 ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose: unknown) => {

@@ -272,7 +272,13 @@ async function scheduleRendererReload(
       contents.reload()
     }
     return true
-  })().finally(() => reloads.delete(contents))
+  })()
+    .catch((error: unknown) => {
+      // The document stays, so give its input and unload guards back.
+      coordinator?.cancelPrepared()
+      throw error
+    })
+    .finally(() => reloads.delete(contents))
   reloads.set(contents, { options, promise: reload })
   return reload
 }

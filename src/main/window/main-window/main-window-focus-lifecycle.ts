@@ -13,6 +13,7 @@ import { registerRendererDocumentNavigation } from '../security/renderer-documen
 import { createLazyRendererRecoveryReloadWatchdog } from '../renderer-recovery/lazy-renderer-recovery-reload-watchdog'
 import { createRendererLaunchFailureBackoff } from '../renderer-recovery/renderer-launch-failure-backoff'
 import { trackRendererLivenessAtDeath } from '../renderer-recovery/renderer-liveness-at-death'
+import { getWindowCloseInFlight } from '../renderer-relays/native-unload-coordinator'
 import { dropUnreadDockBadgeWindow } from '../../dock/unread-dock-badge-coordinator'
 
 const STATUS_BREAKPOINT = 0x80000003
@@ -234,7 +235,11 @@ export function installMainWindowFocusLifecycle(args: {
   const rendererLiveness = trackRendererLivenessAtDeath(
     mainWindow,
     Date.now,
-    () => !disposed && !isWindowClosing() && !opts?.getIsQuitting?.()
+    () =>
+      !disposed &&
+      !isWindowClosing() &&
+      !getWindowCloseInFlight(rendererWebContents) &&
+      !opts?.getIsQuitting?.()
   )
   rendererWebContents.on('render-process-gone', (_event, details) => {
     const liveness = rendererLiveness.takeAtRendererGone()

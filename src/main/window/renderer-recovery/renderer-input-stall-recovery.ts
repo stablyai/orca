@@ -1,6 +1,5 @@
 import type { BrowserWindow } from 'electron'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
-import { acquireElectronDebugger } from '../../browser/cdp/debugger/electron-debugger-lease'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
 import { recoverInputWithRendererCheckpoint } from '../renderer-relays/native-unload-coordinator'
 
@@ -27,24 +26,29 @@ export async function recoverRendererInputStall(
     !contents.isDevToolsOpened() &&
     !isSystemSessionEnding()
 
-  if (!eligible() || contents.debugger.isAttached()) {
+  let detached = false
+  const scriptAnswers = async (): Promise<boolean> =>
+    eligible() &&
+    (await withTimeout(contents.executeJavaScript('1'), PROBE_DEADLINE_MS, null)) === 1 &&
+    eligible() &&
+    !detached
+
+  // Checked before attaching so a busy page never gets a debugger.
+  if (
+    contents.debugger.isAttached() ||
+    !(await scriptAnswers()) ||
+    contents.debugger.isAttached()
+  ) {
     return false
   }
-  const lease = acquireElectronDebugger(contents)
-  let detached = false
+  // A direct attach: the browser debugger lease would pull the lazy browser chunk in here.
+  contents.debugger.attach('1.3')
   const onDetached = (): void => {
     detached = true
   }
   contents.debugger.once('detach', onDetached)
   try {
     for (let attempt = 0; attempt < 2; attempt++) {
-      if (!eligible() || detached) {
-        return false
-      }
-      const live = await withTimeout(contents.executeJavaScript('1'), PROBE_DEADLINE_MS, null)
-      if (live !== 1 || !eligible() || detached) {
-        return false
-      }
       // No click, key, focus change or text: exercise only Chromium's widget input acknowledgement.
       const acknowledgement = await withTimeout(
         contents.debugger
@@ -61,20 +65,19 @@ export async function recoverRendererInputStall(
         PROBE_DEADLINE_MS,
         'timeout' as const
       )
-      if (acknowledgement !== 'timeout') {
+      if (acknowledgement !== 'timeout' || !(await scriptAnswers())) {
         return false
       }
     }
-    const live = await withTimeout(contents.executeJavaScript('1'), PROBE_DEADLINE_MS, null)
-    if (live !== 1 || !eligible() || detached) {
-      return false
-    }
   } finally {
     contents.debugger.removeListener('detach', onDetached)
-    lease.release()
+    // Once our session ended, any attached debugger belongs to someone else.
+    if (!detached && !contents.isDestroyed() && contents.debugger.isAttached()) {
+      contents.debugger.detach()
+    }
   }
   return recoverInputWithRendererCheckpoint(
     contents,
-    () => eligible() && !detached && !contents.debugger.isAttached() && allowReload()
+    () => eligible() && !contents.debugger.isAttached() && allowReload()
   )
 }
