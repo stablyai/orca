@@ -81,17 +81,20 @@ it('refuses a label named in both --add and --remove before creating it', async 
   expect(writes).toEqual([])
 })
 
-it('points --remove Spam at the label that takes mail out of Spam', async () => {
-  const { api, writes } = fakeGmail([])
+it.each(['Spam', 'Trash'])(
+  'points --remove %s at the label that takes mail out of it',
+  async (label) => {
+    const { api, writes } = fakeGmail([])
 
-  await expect(
-    modifyGmail(api, { refs: ['gmail:thread:1234567890abcdef'], add: [], remove: ['Spam'] })
-  ).rejects.toThrow('use --add Inbox instead')
-  expect(writes).toEqual([])
-})
+    await expect(
+      modifyGmail(api, { refs: ['gmail:thread:1234567890abcdef'], add: [], remove: [label] })
+    ).rejects.toThrow('use --add Inbox instead')
+    expect(writes).toEqual([])
+  }
+)
 
 it.each([
-  [['SPAM'], 'gmail:msg:1234567890abcdef'],
+  [['SPAM'], true],
   [['INBOX'], undefined]
 ])('tells a reply to mail in %s, linked by account address', async (labelIds, answersSpam) => {
   const original = {

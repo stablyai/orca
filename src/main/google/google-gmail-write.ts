@@ -142,7 +142,7 @@ export async function saveGmailDraft(
     subject: mime.subject,
     kind: composed.kind,
     updated: draftId !== undefined,
-    ...(composed.answersSpam ? { answersSpam: composed.answersSpam } : {}),
+    ...(composed.answersSpam ? { answersSpam: true } : {}),
     attachments: attachments.map((file) => file.name),
     link: draftLink(api.email, saved.message.id)
   }
@@ -283,9 +283,9 @@ export async function modifyGmail(
   }
   const targets = args.refs.map(parseGmailRef)
   const names = [...args.add, ...args.remove]
-  if (args.remove.some((name) => labelKey(name) === 'spam')) {
+  if (args.remove.some((name) => ['trash', 'spam'].includes(labelKey(name)))) {
     throw new GoogleToolError(
-      'To take mail out of Spam, use --add Inbox instead of --remove Spam: Gmail moves it to the inbox.'
+      'To take mail out of Spam or Trash, use --add Inbox instead: it moves to the inbox.'
     )
   }
   if (names.some((name) => ['trash', 'spam'].includes(labelKey(name)))) {

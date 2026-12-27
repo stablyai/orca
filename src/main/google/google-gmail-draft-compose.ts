@@ -123,7 +123,7 @@ export type Composed = {
   mime: MimeDraft
   threadId?: string
   kind: GmailDraftView['kind']
-  answersSpam?: string
+  answersSpam?: boolean
 }
 
 const hasNoRecipients = (args: GmailDraftArgs) =>
@@ -157,7 +157,7 @@ export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promis
   const references = replyReferences(original, messageId)
   return {
     kind: 'reply',
-    ...(original.labelIds?.includes('SPAM') ? { answersSpam: `gmail:msg:${original.id}` } : {}),
+    answersSpam: original.labelIds?.includes('SPAM') ?? false,
     threadId: original.threadId,
     mime: {
       to,

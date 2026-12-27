@@ -116,6 +116,42 @@ describe('readGmail on drafts', () => {
     expect(view.messages[0]?.draftRef).toBeUndefined()
   })
 
+  it('looks no draft up while none is on the page', async () => {
+    const calls: string[] = []
+    const api = fakeApi((url) => {
+      calls.push(new URL(url).pathname)
+      return { id: threadId, messages: [textMessage('m1', 'x'.repeat(40_000)), draft] }
+    })
+    const view = await readGmail(api, { ref: 'gmail:thread:abc123' })
+    expect(view.nextOffset).toBeDefined()
+    expect(calls.filter((path) => path.endsWith('/drafts'))).toEqual([])
+  })
+
+  it('stops looking for a draft after 10 pages', async () => {
+    let pages = 0
+    const api = fakeApi((url) =>
+      new URL(url).pathname.endsWith('/drafts')
+        ? { nextPageToken: ++pages < 20 ? `p${pages}` : undefined }
+        : draft
+    )
+    await readGmail(api, { ref: 'gmail:msg:d1' })
+    expect(pages).toBe(10)
+  })
+
+  it('finds the ref of a draft in Trash', async () => {
+    const api = fakeApi((url) => {
+      const { pathname, searchParams } = new URL(url)
+      if (!pathname.endsWith('/drafts')) {
+        return { ...draft, labelIds: ['DRAFT', 'TRASH'] }
+      }
+      return searchParams.get('includeSpamTrash') === 'true'
+        ? { drafts: [{ id: 'r-7', message: { id: 'd1' } }] }
+        : {}
+    })
+    const view = await readGmail(api, { ref: 'gmail:msg:d1' })
+    expect(view.messages[0]).toMatchObject({ draftRef: 'gmail:draft:r-7', draftInTrash: true })
+  })
+
   it('still marks a draft Gmail no longer lists', async () => {
     const api = fakeApi((url) => (new URL(url).pathname.endsWith('/drafts') ? {} : draft))
     const view = await readGmail(api, { ref: 'gmail:msg:d1' })
@@ -135,7 +171,12 @@ it.each([
   ['IN:Trash', undefined],
   ['in:"spam"', undefined],
   ['label:"spam" invoice', undefined],
-  ['in:(spam OR trash)', undefined]
+  ['in:(spam OR trash)', undefined],
+  ['in:(inbox OR spam)', undefined],
+  ['invoice -(from:(ada@example.com) OR in:spam)', true],
+  ['subject:(in:spam)', true],
+  ['subject:"offer in:spam"', true],
+  ['label:"spam reports"', true]
 ])('says when %s left Spam and Trash out', async (query, leftOut) => {
   const view = await searchGmail(
     fakeApi(() => ({})),

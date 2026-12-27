@@ -49,13 +49,18 @@ const AttachmentSchema = lazyZodSchema(() =>
   z.object({ data: z.string(), size: z.number().optional() })
 )
 
-// Quoted words and excluded groups name no place Gmail looks in.
-const NOT_A_PLACE = /(?<!:)"[^"]*"|-[({][^)}]*[)}]/g
-const SPAM_OR_TRASH = /(?:^|[\s({])(?:in|is|label):[("{]?(?:anywhere|spam|trash)(?=$|[\s)}"])/i
+const QUOTED_PLACE = /\b(in|is|label):"([^"\s]*)"/gi
+const QUOTED = /"[^"]*"/g
+// An excluded group, or one that belongs to another operator, as in subject:(…); one group may sit inside.
+const OTHER_GROUP = /(?:-|\b(?!(?:in|is|label):)\w+:)[({](?:[^(){}]|[({][^(){}]*[)}])*[)}]/gi
+const SPAM_OR_TRASH =
+  /(?:^|[\s({])(?:in|is|label):(?:[({][^(){}]*)?(?<![\w-])(?:anywhere|spam|trash)(?![\w/-])/i
 
 /** Gmail leaves Spam and Trash out of a search that doesn't name them. */
 const looksInSpamOrTrash = (query: string): boolean =>
-  SPAM_OR_TRASH.test(query.replace(NOT_A_PLACE, ' '))
+  SPAM_OR_TRASH.test(
+    query.replace(QUOTED_PLACE, '$1:$2').replace(QUOTED, ' ').replace(OTHER_GROUP, ' ')
+  )
 
 export async function searchGmail(
   api: GoogleApi,
@@ -152,13 +157,14 @@ export async function gmailBodyText(
   return options.preserveWhitespace ? text : text.trim()
 }
 
-/** Draft refs by message id; a message doesn't name its draft, so the drafts list is read until each is found. */
-async function draftRefs(api: GoogleApi, messages: Message[]): Promise<Map<string, string>> {
-  const wanted = new Set(messages.filter(isDraft).map((message) => message.id))
-  const refs = new Map<string, string>()
+// 5,000 drafts; one further down is shown without its ref.
+const DRAFT_PAGES = 10
+
+/** Adds each draft's ref. A message doesn't name its draft, so the drafts list is read until each is found. */
+async function addDraftRefs(api: GoogleApi, views: GmailMessageView[]): Promise<void> {
+  const wanted = new Map(views.filter((view) => view.draft).map((view) => [view.ref, view]))
   let pageToken: string | undefined
-  let more = wanted.size > 0
-  while (more) {
+  for (let page = 0; wanted.size > 0 && page < DRAFT_PAGES; page++) {
     const url = new URL(`${GMAIL}/drafts`)
     url.searchParams.set('maxResults', '500')
     url.searchParams.set('includeSpamTrash', 'true')
@@ -167,14 +173,18 @@ async function draftRefs(api: GoogleApi, messages: Message[]): Promise<Map<strin
     }
     const list = await api.get('gmail', url.toString(), parseGoogleJson(DraftListSchema))
     for (const draft of list.drafts) {
-      if (wanted.has(draft.message.id)) {
-        refs.set(draft.message.id, `gmail:draft:${draft.id}`)
+      const ref = `gmail:msg:${draft.message.id}`
+      const view = wanted.get(ref)
+      if (view) {
+        view.draftRef = `gmail:draft:${draft.id}`
+        wanted.delete(ref)
       }
     }
     pageToken = list.nextPageToken
-    more = pageToken !== undefined && refs.size < wanted.size
+    if (!pageToken) {
+      return
+    }
   }
-  return refs
 }
 
 /** A thread or message as text; `offset` pages through its bodies, oldest first. */
@@ -205,8 +215,6 @@ export async function readGmail(
   let shown = 0
   let nextOffset: number | undefined
   const views: GmailMessageView[] = []
-  // The ref is an extra: without it the mail still reads.
-  const drafts = await draftRefs(api, messages).catch(() => new Map<string, string>())
   for (const message of messages) {
     if (nextOffset !== undefined) {
       break
@@ -246,11 +254,9 @@ export async function readGmail(
     if (from + text.length < body.length) {
       nextOffset = before + from + text.length
     }
-    const draftRef = drafts.get(message.id)
     views.push({
       ref: `gmail:msg:${message.id}`,
       ...(isDraft(message) ? { draft: true } : {}),
-      ...(draftRef ? { draftRef } : {}),
       ...(isDraft(message) && message.labelIds?.includes('TRASH') ? { draftInTrash: true } : {}),
       from: who.from,
       to: who.to,
@@ -263,6 +269,8 @@ export async function readGmail(
       attachments
     })
   }
+  // The ref is an extra: without it the mail still reads.
+  await addDraftRefs(api, views).catch(() => undefined)
   return {
     account: api.email,
     ref: first ? `gmail:thread:${first.threadId}` : `gmail:${target.kind}:${target.id}`,

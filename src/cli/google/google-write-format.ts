@@ -45,7 +45,7 @@ export function formatGmailDraft(view: GmailDraftView, serverFlag?: string): str
     mailContent(view),
     ...(view.answersSpam
       ? [
-          `The mail it answers is in Spam, so Gmail shows this draft like a new mail. Not spam: ${cli} gmail label ${view.answersSpam} --add Inbox${account}`
+          `The mail it answers is in Spam, so Gmail shows this draft like a new mail. Not spam: ${cli} gmail label ${view.threadRef} --add Inbox${account}`
         ]
       : []),
     `Open: ${view.link}`,
