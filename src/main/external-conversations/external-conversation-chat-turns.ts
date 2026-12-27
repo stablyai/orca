@@ -338,7 +338,7 @@ export class ChatTurns {
     }
   }
 
-  /** Signed out or another account: a turn end still being read reaches no one. */
+  /** The seam is gone: a turn end still being read reaches no one. */
   reset(): void {
     this.generation += 1
     this.dates.clear()

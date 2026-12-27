@@ -36071,7 +36071,10 @@
         "appNotEnabledDetail": "Un administrador de la organización en {{org}} debe habilitar {{name}} antes de que funcionen los mensajes directos o las menciones a <code>@{{name}}</code>.",
         "cantSendReplies": "No se pueden enviar respuestas",
         "cantSendRepliesDetail": "{{name}} no podrá responder en {{service}} hasta que actives el permiso «Send messages as an app» y publiques el cambio.",
-        "openPermissions": "Abrir permisos de {{service}}"
+        "openPermissions": "Abrir permisos de {{service}}",
+        "planLimitReached": "Límite del plan de {{service}} alcanzado",
+        "planLimitDetail": "El plan de {{service}} de tu empresa ya no tiene uso de aplicaciones disponible este mes.",
+        "openAdmin": "Abrir la administración de {{service}}"
       }
     },
     "toolOauth": {

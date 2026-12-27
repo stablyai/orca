@@ -31,7 +31,13 @@ function compareNumericColumn(
     const left = values[a]!
     const right = values[b]!
     if (typeof left === 'number' && typeof right === 'number') {
-      return left < right ? -1 : left > right ? 1 : 0
+      if (left !== right) {
+        return left < right ? -1 : 1
+      }
+      // Past 2^53 distinct integers share a double, and collation orders negatives by magnitude.
+      return left < -Number.MAX_SAFE_INTEGER
+        ? collator.compare(rows[b]![column]!, rows[a]![column]!)
+        : 0
     }
     return ranks[a]! - ranks[b]!
   }

@@ -35489,7 +35489,10 @@
         "appNotEnabledDetail": "ダイレクトメッセージや <code>@{{name}}</code> へのメンションを使えるようにするには、{{org}} の組織管理者が {{name}} を有効にする必要があります。",
         "cantSendReplies": "返信できません",
         "cantSendRepliesDetail": "「Send messages as an app」権限を有効にしてアプリを公開するまで、{{name}} は {{service}} で返信できません。",
-        "openPermissions": "{{service}} の権限設定を開く"
+        "openPermissions": "{{service}} の権限設定を開く",
+        "planLimitReached": "{{service}} のプラン上限に達しました",
+        "planLimitDetail": "会社の {{service}} プランで今月使えるアプリ利用枠が残っていません。",
+        "openAdmin": "{{service}} の管理画面を開く"
       }
     },
     "toolOauth": {
