@@ -25,6 +25,7 @@ export function PluginDeclarativeCombobox({
   emit: PluginDeclarativeEmit
 }): React.JSX.Element {
   const id = useId()
+  const contentId = useId()
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -39,6 +40,22 @@ export function PluginDeclarativeCombobox({
   })
   const disabled = props.disabled === true || readOnly
   const selected = props.options.find((option) => option.value === value)
+  const selectedValue = selected?.value ?? ''
+  // cmdk highlights the item whose value matches its controlled value: keep it controlled so an
+  // outside pick (a host ack, options arriving) moves the highlight while the list stays mounted.
+  const [active, setActive] = useState(selectedValue)
+  const [seen, setSeen] = useState({ open, disabled, selectedValue })
+  if (seen.open !== open || seen.disabled !== disabled || seen.selectedValue !== selectedValue) {
+    setSeen({ open, disabled, selectedValue })
+    setActive(selectedValue)
+    if (seen.open !== open || seen.disabled !== disabled) {
+      // Why: a reopened list starts fresh, and turning disabled drops the search with the list.
+      setQuery('')
+    }
+    if (disabled && open) {
+      setOpen(false)
+    }
+  }
   const searchLabel =
     props.searchPlaceholder ?? t('auto.components.plugins.declarative.Combobox.search', 'Search…')
   const changeOpen = (next: boolean): void => {
@@ -47,7 +64,7 @@ export function PluginDeclarativeCombobox({
   }
   return (
     <LabelledField id={id} label={props.label} hidden={props.labelHidden}>
-      <Popover open={open && !disabled} onOpenChange={changeOpen}>
+      <Popover open={open} onOpenChange={changeOpen}>
         <PopoverTrigger asChild>
           <Button
             id={id}
@@ -55,8 +72,9 @@ export function PluginDeclarativeCombobox({
             variant="outline"
             size="sm"
             role="combobox"
-            aria-expanded={open && !disabled}
+            aria-expanded={open}
             aria-haspopup="listbox"
+            aria-controls={open ? contentId : undefined}
             aria-label={props.labelHidden ? props.label : undefined}
             aria-invalid={props.invalid || undefined}
             disabled={disabled}
@@ -69,12 +87,14 @@ export function PluginDeclarativeCombobox({
           </Button>
         </PopoverTrigger>
         <PopoverContent
+          id={contentId}
           align="start"
           className="flex max-h-(--radix-popover-content-available-height) w-[max(var(--radix-popover-trigger-width),16rem)] flex-col"
         >
           <Command
             filter={composedCommandFilter}
-            defaultValue={selected?.value}
+            value={active}
+            onValueChange={setActive}
             label={searchLabel}
           >
             <CommandInput value={query} onValueChange={setQuery} placeholder={searchLabel} />

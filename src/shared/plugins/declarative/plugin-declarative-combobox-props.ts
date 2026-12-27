@@ -19,9 +19,9 @@ const comboboxProps = lazyZodSchema(() =>
       value: label.optional(),
       defaultValue: label.optional(),
       placeholder: label.optional(),
-      /** The search field's placeholder; defaults to "Search…". */
+      /** The search field's placeholder; unset, it uses Orca's translated "Search…". */
       searchPlaceholder: label.optional(),
-      /** Shown when no option matches; defaults to "No matches". */
+      /** Shown when no option matches; unset, it uses Orca's translated "No matches". */
       emptyText: label.optional(),
       options: z
         .array(

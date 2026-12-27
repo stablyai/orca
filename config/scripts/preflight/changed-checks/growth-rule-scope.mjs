@@ -6,7 +6,8 @@ import { isTestOnlySourcePath } from '../../static-analysis/process-boundaries/t
 export const ENFORCED_FROM = '2026-12-26T00:00:00Z'
 
 /** Bundles built by `build-plugin-declarative-runtime.mjs`: minified, so each rebuild renames functions. */
-const GENERATED_DECLARATIVE_BUNDLE = /^resources\/plugins\/declarative\/[^/]+\.mjs$/
+const GENERATED_DECLARATIVE_BUNDLE =
+  /(?:^|\/)resources\/plugins\/declarative\/(?:orca-runtime|orca-testing|orca-test-hooks|orca-test-register)\.mjs$/
 
 /** False, so findings only warn, for older pull requests, local runs and any unreadable event. */
 export function isGrowthEnforced(eventPath = process.env.GITHUB_EVENT_PATH) {

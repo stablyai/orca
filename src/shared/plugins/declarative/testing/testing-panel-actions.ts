@@ -27,7 +27,7 @@ type Dependencies = {
   settled: () => Promise<void>
 }
 
-/** A Select, Combobox or RadioGroup's options, or a Tabs' tabs, as values a `select` may pick. */
+/** The values a `select` may pick: a Select, Combobox or RadioGroup's options, or a Tabs' tabs. */
 export function optionsOf(element: TestElement, elements: readonly TestElement[]) {
   if (element.type === 'Tabs') {
     return tabsOf(element, elements).map((tab) => ({
@@ -129,7 +129,7 @@ export function createPanelActions({
       dispatch(element.props.onChange, [edit.value], edit.id)
       await settled()
     },
-    /** A Select, Combobox or RadioGroup option, or a Tabs tab, by value. */
+    /** A Select, Combobox or RadioGroup option, or a Tabs tab, by its value. */
     async select(target: Target, value: string): Promise<void> {
       const element = resolve(target, 'select')
       if (!['Select', 'Combobox', 'RadioGroup', 'Tabs'].includes(element.type)) {

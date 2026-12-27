@@ -17,6 +17,7 @@ import { mountPanel } from './testing/testing-panel'
 
 const options = [
   { value: 'anthropic/claude-sonnet-4', label: 'Claude Sonnet 4', description: 'Anthropic' },
+  { value: 'google/gemini-2.5-pro', label: 'Gemini 2.5 Pro', description: 'Google' },
   { value: 'openai/gpt-5', label: 'GPT-5', disabled: true }
 ]
 
@@ -73,7 +74,7 @@ describe('Combobox (catalog 5)', () => {
     expect([...PLUGIN_DECLARATIVE_COMPONENT_PROPS.Combobox].sort()).toEqual(schemaProps)
   })
 
-  it('mounts in the test kit, finds its role and reports a pick through onChange', async () => {
+  it('mounts in the test kit and answers a pick the way Select does: value, onChange and $edit', async () => {
     const picked = atom('combobox-picked', '')
     function Panel() {
       return h(
@@ -89,12 +90,47 @@ describe('Combobox (catalog 5)', () => {
       )
     }
     const view = await mountPanel(Panel, { host: createMockHost({}, []) })
-    expect(view.find({ role: 'combobox' })?.type).toBe('Combobox')
+    const before = view.find({ role: 'combobox' })
+    expect(before?.type).toBe('Combobox')
+    expect(before?.props.value).toBe('')
+    expect(before?.props.$edit).toBe(0)
     await view.select({ role: 'combobox' }, 'anthropic/claude-sonnet-4')
     expect(read(picked)).toBe('anthropic/claude-sonnet-4')
-    expect(view.find({ role: 'text' })?.text).toBe('anthropic/claude-sonnet-4')
+    const after = view.find({ role: 'combobox' })
+    expect(after?.props.value).toBe('anthropic/claude-sonnet-4')
+    expect(after?.props.$edit).toBe(1)
+    expect(view.valueOf({ role: 'combobox' })).toBe('anthropic/claude-sonnet-4')
+    expect(view.find({ role: 'text', text: 'anthropic/claude-sonnet-4' })).not.toBeNull()
     expect(view.errors).toEqual([])
     expect(view.warnings).toEqual([])
+    await view.unmount()
+  })
+
+  it('seeds an uncontrolled pick from defaultValue, refuses a disabled option and reports the next pick', async () => {
+    const picked = atom('combobox-default-picked', '')
+    function Panel() {
+      return h(
+        'Stack',
+        {},
+        h('Combobox', {
+          label: 'Model',
+          options,
+          defaultValue: 'anthropic/claude-sonnet-4',
+          onChange: (next: string) => set(picked, next)
+        }),
+        h('Text', {}, read(picked))
+      )
+    }
+    const view = await mountPanel(Panel, { host: createMockHost({}, []) })
+    expect(view.valueOf({ role: 'combobox' })).toBe('anthropic/claude-sonnet-4')
+    await expect(view.select({ role: 'combobox' }, 'openai/gpt-5')).rejects.toThrow(
+      'has no enabled option'
+    )
+    await view.select({ role: 'combobox' }, 'google/gemini-2.5-pro')
+    expect(read(picked)).toBe('google/gemini-2.5-pro')
+    expect(view.valueOf({ role: 'combobox' })).toBe('google/gemini-2.5-pro')
+    expect(view.find({ role: 'combobox' })?.props.value).toBeUndefined()
+    expect(view.errors).toEqual([])
     await view.unmount()
   })
 })

@@ -250,9 +250,9 @@ declare module 'orca' {
     value?: string
     defaultValue?: string
     placeholder?: string
-    /** The search field's placeholder; defaults to "Search…". */
+    /** The search field's placeholder; unset, it uses Orca's translated "Search…". */
     searchPlaceholder?: string
-    /** Shown when no option matches; defaults to "No matches". */
+    /** Shown when no option matches; unset, it uses Orca's translated "No matches". */
     emptyText?: string
     options: readonly ComboboxOption[]
     disabled?: boolean
