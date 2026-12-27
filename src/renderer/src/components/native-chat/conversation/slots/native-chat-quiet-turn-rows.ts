@@ -1,5 +1,8 @@
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { nativeChatQuietTurns as quietTurns } from '../../../../../../shared/native-chat/transcript/turns/native-chat-quiet-turns'
+import {
+  drawsOnlyQuietMarker,
+  nativeChatQuietTurns as quietTurns
+} from '../../../../../../shared/native-chat/transcript/turns/native-chat-quiet-turns'
 import { foldBotItemNotes } from '../../../../../../shared/bots/items/bot-item-note-runs'
 import {
   nativeChatGeneratedImageAnswers,
@@ -70,13 +73,46 @@ export function unsettleNativeChatLeavingTurns(
   }
 }
 
-/** Hands each fading turn's live line to its last slot, which it stood under. */
+/** Keeps fading turns as `slots` last drew them, read back to each one's bar, on its first row: what
+ *  arrives or changes with the end would jump into the fade. */
+function asLastDrawn(
+  messages: readonly NativeChatMessage[],
+  { rows, lines }: LeavingTurns,
+  slots: readonly NativeChatTranscriptSlot[]
+): readonly NativeChatMessage[] {
+  const drawn = new Map<string, NativeChatMessage>()
+  for (let at = slots.length - 1, bars = lines.size; at >= 0 && bars > 0; at -= 1) {
+    const slot = slots[at]!
+    if (slot.kind === 'message' && slot.turnKey !== undefined && lines.has(slot.turnKey)) {
+      const shown = slot.drawsMessage ? (slot.workRun ?? [slot.message]) : []
+      shown.forEach((row) => drawn.set(row.id, row))
+      bars -= slot.status ? 1 : 0
+    }
+  }
+  const next = messages.slice()
+  for (const index of rows) {
+    const row = messages[index]!
+    next[index] = drawn.get(row.id) ?? (drawsOnlyQuietMarker(row) ? row : { ...row, blocks: [] })
+  }
+  return next
+}
+
+/** Hands each fading turn's live line to the slot it stood under: the turn's last, or a later one
+ *  that starts no other turn (a card Orca added meanwhile). */
 export function placeNativeChatLeavingLines(
   slots: readonly NativeChatTranscriptSlot[],
   { turns, lines }: LeavingTurns
 ): void {
   for (const key of turns) {
-    const last = slots.findLast((slot) => slot.kind === 'message' && slot.turnKey === key)
+    let at = slots.findLastIndex((slot) => slot.kind === 'message' && slot.turnKey === key)
+    let last = slots[at]
+    for (
+      let next = last && slots[++at];
+      next?.kind === 'message' && !next.status && next.message.role !== 'user';
+      next = slots[++at]
+    ) {
+      last = next
+    }
     if (last?.kind === 'message') {
       last.leavingLine = lines.get(key) ?? undefined
     }
@@ -109,7 +145,15 @@ export function nativeChatShownRows(
       : undefined,
     turnEndsDrawing: (key) => turnDiffs.has(key) || openedPullRequests?.has(key) === true
   })
-  return { quiet, leaving, messages }
+  const { lastDrawn, unfoldBotUpdates } = input
+  return {
+    quiet,
+    leaving,
+    messages:
+      leaving.rows.size > 0 && lastDrawn && !unfoldBotUpdates
+        ? asLastDrawn(messages, leaving, lastDrawn)
+        : messages
+  }
 }
 
 /** A new bot's first turn when it only greeted: the intro already shows its start time, so its

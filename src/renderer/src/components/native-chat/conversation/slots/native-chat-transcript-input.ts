@@ -3,6 +3,7 @@ import type { NativeChatTurnStatus } from '../../../../../../shared/native-chat/
 import type { NativeChatResolvedPrompt } from '../../../../../../shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type { NativeChatTurnDiff } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatOpenedPullRequest } from '../../../../../../shared/native-chat/tools/native-chat-opened-pull-requests'
+import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
 import type { NativeChatRowTypography } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import type {
   NativeChatLeavingTurns,
@@ -45,6 +46,8 @@ export type NativeChatTranscriptSlotsInput = {
   workers?: readonly OrchestrationSessionWorker[]
   /** Quiet turns that just settled here: still drawn as they stood, marked to fade out, until they go. */
   leavingTurns?: NativeChatLeavingTurns
+  /** The list last drawn, so a fading turn shows no row it had not drawn yet. */
+  lastDrawn?: readonly NativeChatTranscriptSlot[]
   /** The turn last shown working, read as the list is built: if it just settled quiet, it leaves too. */
   turnWatch?: NativeChatTurnWatch
   /** The open reasoning block the live activity line discloses: its row takes no slot meanwhile. */
