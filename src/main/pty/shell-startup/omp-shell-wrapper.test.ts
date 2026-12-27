@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { getPosixOmpShellWrapper } from './omp-shell-wrapper'
+import { getPosixOmpShellWrapper, getPowerShellOmpShellWrapper } from './omp-shell-wrapper'
 
 it.skipIf(process.platform === 'win32')(
   'hides the macOS app identity from omp but keeps it in the pane shell',
@@ -28,3 +28,10 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it('forwards PowerShell pipeline input through the OMP wrapper', () => {
+  const wrapper = getPowerShellOmpShellWrapper()
+  expect(wrapper).toContain(
+    'if ($MyInvocation.ExpectingInput) { $input | & $exe @argv } else { & $exe @argv }'
+  )
+})
