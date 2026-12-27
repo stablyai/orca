@@ -129,14 +129,7 @@ async function searchWithInclude(search: TimedTextSearch): Promise<SearchResult>
 }
 
 function runRipgrepProcess(
-  {
-    options,
-    rootPath,
-    resultRootPath,
-    signal,
-    onSpawn,
-    deadline
-  }: TimedTextSearch,
+  { options, rootPath, resultRootPath, signal, onSpawn, deadline }: TimedTextSearch,
   target: string,
   argOptions: SearchOptionsLike
 ): Promise<SearchResult> {
