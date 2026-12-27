@@ -207,6 +207,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/shared/__tests__/process-host/windows-cmd-shim-resolution.test.ts',
   'src/shared/__tests__/process-host/windows-tree-kill-late-taskkill.win32.test.ts',
   'src/main/codex/hooks/installation/windows-hook-command.test.ts',
+  'src/main/codex/configuration/homes/codex-windows-sandbox-setup-link.win32.test.ts',
   'src/main/agent-hooks/installation/commands/windows-guarded-cmd-hook-command.test.ts',
   'src/main/agent-hooks/installation/testing/windows-batch-hook-launchers.test.ts',
   'src/main/claude/hooks/claude-hook-plugin-guard.test.ts',

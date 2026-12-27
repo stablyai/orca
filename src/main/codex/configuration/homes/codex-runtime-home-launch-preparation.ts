@@ -16,6 +16,7 @@ import { getDefaultWslDistro } from '../../../wsl/discovery/distro-catalog'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { reconcileCodexHooksForLaunch } from '../../hooks/reconciliation/codex-hook-reconcile'
 import { grantCodexSandboxReadOnManagedHome } from './codex-windows-sandbox-read-grant'
+import { shareCodexSandboxSetup } from './codex-windows-sandbox-setup-link'
 import type { CodexLaunchConfigPreparation } from '../../hooks/installation/codex-hook-launch-preparation'
 import type { CodexSettingsPromotionHomes } from '../settings/config-settings-promotion'
 import { syncSystemConfigIntoManagedCodexHome } from '../settings/codex-config-mirror'
@@ -212,6 +213,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         }
       }
       if (runtimeHomePath !== null && target?.runtime !== 'wsl') {
+        await shareCodexSandboxSetup(runtimeHomePath)
         await grantCodexSandboxReadOnManagedHome(runtimeHomePath, {
           pollForMarker: launchContext?.pollWindowsSandboxMarker !== false
         })

@@ -2,12 +2,15 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'nod
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { restrictWindowsDirectoryAsync } from '../../../../shared/secure-storage/secure-path-windows-acl'
 import { getSystem32ExePath } from '../../../windows/windows-command-paths'
+import { getSystemCodexHomePath } from './codex-home-paths'
 
 // Codex's elevated sandbox runs commands as members of this local group.
 const CODEX_SANDBOX_USERS_GROUP = 'CodexSandboxUsers'
 // Never the home root: the group is machine-wide and the root holds auth.json.
 const SANDBOX_READABLE_ENTRIES = ['generated_images', 'skills', 'plugins'] as const
+export const CODEX_SANDBOX_SECRETS = '.sandbox-secrets'
 const LAUNCH_WAIT_MS = 2_000
 const MARKER_POLL_MS = 5_000
 const MARKER_POLL_LIMIT_MS = 30 * 60_000
@@ -46,7 +49,7 @@ function hasSetupMarker(codexHome: string): boolean {
   return existsSync(join(codexHome, '.sandbox', 'setup_marker.json'))
 }
 
-function requestsElevatedSandbox(codexHome: string): boolean {
+export function requestsElevatedSandbox(codexHome: string): boolean {
   try {
     const config = readFileSync(join(codexHome, 'config.toml'), 'utf8')
     // `[windows] sandbox = "elevated"` or the legacy `elevated_windows_sandbox` feature flag.
@@ -64,6 +67,7 @@ function pollForSetupMarker(codexHome: string): void {
   const startedAt = Date.now()
   const timer = setInterval(() => {
     if (hasSetupMarker(codexHome)) {
+      void hideCodexSandboxPasswords(join(getSystemCodexHomePath(), CODEX_SANDBOX_SECRETS))
       void grantEntries(codexHome)
     } else if (Date.now() - startedAt < MARKER_POLL_LIMIT_MS) {
       return
@@ -118,6 +122,20 @@ function grantDir(dir: string): Promise<void> {
 function sandboxGroupAccount(): string {
   // Machine-qualified so a same-named domain group can never match.
   return `${process.env.COMPUTERNAME || hostname()}\\${CODEX_SANDBOX_USERS_GROUP}`
+}
+
+/**
+ * Codex sets this rule itself, but a setup run through a link puts it on the link. Until a first
+ * setup creates the group, the folder is private to the user instead. False: still readable.
+ */
+export async function hideCodexSandboxPasswords(secretsDir: string): Promise<boolean> {
+  const result = await runProcess({
+    program: getSystem32ExePath('icacls.exe'),
+    // Inheritance stays on: Codex's own rules alone would not let the user delete the password file.
+    args: [secretsDir, '/deny', `${sandboxGroupAccount()}:(OI)(CI)M`, '/inheritance:e', '/Q'],
+    timeoutMs: 10_000
+  }).catch(() => null)
+  return result?.code === 0 || restrictWindowsDirectoryAsync(secretsDir)
 }
 
 async function hasSandboxAce(icacls: string, path: string, flags: string): Promise<boolean> {
