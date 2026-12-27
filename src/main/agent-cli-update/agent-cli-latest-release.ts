@@ -7,6 +7,7 @@ import {
   waitForPromiseWithSignal
 } from '../../shared/concurrency/abort-signal-reason'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { errorMessage } from '#shared/errors/error-message'
 import { getMainHttpClient } from '../network/http-client'
 import { configuredNpmRegistry } from './agent-cli-npm-registry'
 import {
@@ -176,8 +177,7 @@ async function npmDistTagRelease(
   } catch (error: unknown) {
     // Name the package so a managed-network block is attributable in logs; the registry origin
     // stays free of any path or query credentials the configured mirror may carry.
-    const message = error instanceof Error ? error.message : String(error)
-    throw new Error(`npm release lookup for ${pkg}@${tag} failed: ${message}`, {
+    throw new Error(`npm release lookup for ${pkg}@${tag} failed: ${errorMessage(error)}`, {
       cause: error
     })
   }
