@@ -172,12 +172,17 @@ export function BotGitHubCard({
             }
           : null
       }
-      remove={{
-        label: t('bots.connector.removeFrom', 'Remove from {{place}}…', {
-          place: face.place
-        }),
-        onSelect: () => void remove()
-      }}
+      // The host takes this change from the owner alone.
+      remove={
+        bot.shareViewer
+          ? undefined
+          : {
+              label: t('bots.connector.removeFrom', 'Remove from {{place}}…', {
+                place: face.place
+              }),
+              onSelect: () => void remove()
+            }
+      }
     />
   )
 }

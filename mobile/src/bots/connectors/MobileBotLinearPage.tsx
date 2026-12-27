@@ -253,15 +253,17 @@ export function MobileBotLinearPage(props: {
         </SettingsSection>
       ) : null}
       {people.section}
-      <SettingsSection>
-        <ListRow
-          title={t('bots.connector.removeFrom', 'Remove from {{place}}…', { place })}
-          destructive
-          disabled={!props.online || busy}
-          accessibilityRole="button"
-          onPress={() => setConfirmRemove(true)}
-        />
-      </SettingsSection>
+      {bot.shareViewer ? null : (
+        <SettingsSection>
+          <ListRow
+            title={t('bots.connector.removeFrom', 'Remove from {{place}}…', { place })}
+            destructive
+            disabled={!props.online || busy}
+            accessibilityRole="button"
+            onPress={() => setConfirmRemove(true)}
+          />
+        </SettingsSection>
+      )}
       <PullDownMenu
         visible={menuOpen}
         anchorRef={menuAnchor}
@@ -275,7 +277,7 @@ export function MobileBotLinearPage(props: {
               onPress: () => props.onSetUp(undefined)
             },
             // As GitHub's page: the host's link to this workspace, for every bot on it.
-            ...(linked
+            ...(linked && !bot.shareViewer
               ? [
                   {
                     label: t('bots.linear.account.reconnect', 'Reconnect'),

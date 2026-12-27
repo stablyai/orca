@@ -188,10 +188,15 @@ export function BotDiscordCard(p: {
           ? { label: connectorAddAccessLabel('discord'), onClick: () => addAccess.start('discord') }
           : undefined
       }
-      remove={{
-        label: t('bots.connector.removeFrom', 'Remove from {{place}}…', { place }),
-        onSelect: () => void remove()
-      }}
+      // The host takes this change from the owner alone.
+      remove={
+        bot.shareViewer
+          ? undefined
+          : {
+              label: t('bots.connector.removeFrom', 'Remove from {{place}}…', { place }),
+              onSelect: () => void remove()
+            }
+      }
       body={
         <>
           <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>

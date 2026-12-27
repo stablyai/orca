@@ -238,22 +238,23 @@ export function MobileBotGitHubPage(props: {
         ]
       : [])
   ]
-  const accountMenu = account
-    ? [
-        {
-          label: t('bots.github.account.reconnect', 'Reconnect'),
-          icon: LogIn,
-          disabled: !props.online,
-          onPress: () => unlink(account.userId, true)
-        },
-        {
-          label: t('bots.github.account.unlink', 'Unlink GitHub account'),
-          icon: Unlink,
-          disabled: !props.online,
-          onPress: () => unlink(account.userId, false)
-        }
-      ]
-    : []
+  const accountMenu =
+    account && !bot.shareViewer
+      ? [
+          {
+            label: t('bots.github.account.reconnect', 'Reconnect'),
+            icon: LogIn,
+            disabled: !props.online,
+            onPress: () => unlink(account.userId, true)
+          },
+          {
+            label: t('bots.github.account.unlink', 'Unlink GitHub account'),
+            icon: Unlink,
+            disabled: !props.online,
+            onPress: () => unlink(account.userId, false)
+          }
+        ]
+      : []
   return (
     <>
       <SheetHeader
@@ -323,7 +324,7 @@ export function MobileBotGitHubPage(props: {
         </SettingsNote>
       ) : null}
       {people.section}
-      {bot.github ? (
+      {bot.github && !bot.shareViewer ? (
         <SettingsSection>
           <ListRow
             title={t('bots.connector.removeFrom', 'Remove from {{place}}…', { place })}

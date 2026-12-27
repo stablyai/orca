@@ -106,12 +106,17 @@ export function BotLinearCard({
       people={people}
       defaultOpen={defaultOpen}
       add={{ label: connectorAddAccessLabel('linear'), onClick: () => addAccess.start('linear') }}
-      remove={{
-        label: t('bots.connector.removeFrom', 'Remove from {{place}}…', {
-          place: linear.workspaceName
-        }),
-        onSelect: () => void remove()
-      }}
+      // The host takes this change from the owner alone.
+      remove={
+        bot.shareViewer
+          ? undefined
+          : {
+              label: t('bots.connector.removeFrom', 'Remove from {{place}}…', {
+                place: linear.workspaceName
+              }),
+              onSelect: () => void remove()
+            }
+      }
     >
       <BotLinearSetupDialog
         bot={bot}

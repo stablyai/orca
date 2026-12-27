@@ -404,7 +404,8 @@ function composioProblemLine(problem: 'key' | 'unread', t: Translate): string {
 /** Orgs taken off the bot that still have Orca installed, each with Add back. */
 function removedGitHubRows(input: ConnectorRowsInput): ReactNode[] {
   const { bot, githubState, t } = input
-  const removed = bot.github?.removedInstallationIds ?? []
+  // Adding one back is the owner's, as removing it is.
+  const removed = bot.shareViewer ? [] : (bot.github?.removedInstallationIds ?? [])
   const save = input.save
   return (githubState?.account ? githubState.installations : [])
     .filter((entry) => removed.includes(entry.installationId))
