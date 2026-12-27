@@ -19,10 +19,12 @@ import type { ComposioAppSignIn } from '../../../../../shared/composio/composio-
 import type { ComposioSetupCardRef } from '../../../../../shared/composio/composio-setup-card'
 import { GoogleSetupReceipt } from '../google/setup-cards/GoogleSetupCardParts'
 import { ComposioAppLogo } from './ComposioAppLogo'
+import { ComposioBrowserPicker } from './ComposioBrowserPicker'
 import { ComposioEventsCard } from './ComposioEventsCard'
 import { ComposioAppSetUpSteps } from './ComposioAppSetUpSteps'
 import { ComposioKeyForm } from './ComposioKeyForm'
 import {
+  cancelComposioConnect,
   prepareComposioAppConnect,
   declineComposioKey,
   openBotToolsSettings,
@@ -254,6 +256,7 @@ function ReadyCard({
   const gone =
     view.status !== null &&
     (view.status.key !== 'ok' || !view.status.added || (signIns.length > 0 && !connection))
+  const pending = view.connections?.pending.find((entry) => entry.app === app.slug)
   return (
     <NativeChatCardFrame
       avatar={
@@ -279,17 +282,19 @@ function ReadyCard({
             })}
       </div>
       <p className="mt-0.5 text-xs text-muted-foreground">
-        {gone
-          ? t('bots.composio.card.goneDetail', 'Set it up again from the bot’s Tools.')
-          : connection?.label
-            ? t(
-                'bots.composio.card.readyAs',
-                'As {{label}}. Your app sign-ins are held by Composio.',
-                { label: connection.label }
-              )
-            : t('bots.composio.custody', 'Your app sign-ins are held by Composio.')}
+        {pending
+          ? t('bots.composio.connecting', 'Waiting for you to finish signing in, in your browser')
+          : gone
+            ? t('bots.composio.card.goneDetail', 'Set it up again from the bot’s Tools.')
+            : connection?.label
+              ? t(
+                  'bots.composio.card.readyAs',
+                  'As {{label}}. Your app sign-ins are held by Composio.',
+                  { label: connection.label }
+                )
+              : t('bots.composio.custody', 'Your app sign-ins are held by Composio.')}
       </p>
-      <div className="mt-2">
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <Button
           size="xs"
           variant="ghost"
@@ -297,6 +302,31 @@ function ReadyCard({
         >
           {t('bots.composio.card.browse', 'Browse more apps')}
         </Button>
+        {pending || (connection && !gone) ? (
+          <ComposioBrowserPicker
+            bot={bot}
+            app={app.slug}
+            url={pending?.url}
+            getUrl={() => prepareComposioAppConnect(bot, app.slug, { name: app.name })}
+            size="xs"
+            variant="ghost"
+            className="w-auto"
+            label={
+              pending
+                ? t('bots.composio.openAgain', 'Open again')
+                : t('bots.composio.signInAgainMenu', 'Sign in again')
+            }
+          />
+        ) : null}
+        {pending ? (
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={() => void cancelComposioConnect(bot, app.slug)}
+          >
+            {t('bots.composio.cancel', 'Cancel')}
+          </Button>
+        ) : null}
       </div>
     </NativeChatCardFrame>
   )

@@ -126,6 +126,7 @@ it('never passes a bot’s post to another bot as its owner’s words', () => {
       original: post,
       botName: 'Gus',
       roomName: 'Release',
+      peerNames: ['Scout'],
       context: '[]'
     })
   )
