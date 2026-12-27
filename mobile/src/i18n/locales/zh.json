@@ -146,7 +146,7 @@
       "sortBy": "排序方式",
       "scope": "会话来源",
       "allSessions": "所有会话",
-      "mainSessions": "仅限主要会话",
+      "mainSessions": "仅限主会话",
       "sessionType": "会话类型",
       "subagents": "仅限子智能体"
     },
