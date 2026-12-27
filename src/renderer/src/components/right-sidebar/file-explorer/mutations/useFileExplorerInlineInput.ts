@@ -253,6 +253,11 @@ export function useFileExplorerInlineInput({
             await refreshDir(inlineInput.parentPath)
             if (inlineInput.type === 'file') {
               const runtimeEnvironmentId = runtimeTargetEnvironmentId(fileContext.target)
+              // The open notes who holds focus, so the tree must have it before then.
+              if (scrollFocusFrameRef.current !== null) {
+                cancelScrollFocusFrame()
+                scrollRef.current?.focus()
+              }
               openFile(
                 {
                   filePath: fullPath,
@@ -295,6 +300,7 @@ export function useFileExplorerInlineInput({
       worktreePath,
       refreshDir,
       openFile,
+      cancelScrollFocusFrame,
       scheduleScrollFocus,
       scrollRef
     ]
