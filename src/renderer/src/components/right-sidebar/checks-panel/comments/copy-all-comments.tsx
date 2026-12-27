@@ -22,6 +22,7 @@ export function CopyAllButton({
       ariaLabel={copyAllLabel}
       copiedLabel={copiedLabel}
       disabled={disabled}
+      className="text-muted-foreground"
     />
   )
 }

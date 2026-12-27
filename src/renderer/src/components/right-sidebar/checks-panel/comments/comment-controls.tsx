@@ -36,13 +36,15 @@ export function CopyButton({
   title: titleOverride,
   ariaLabel,
   copiedLabel,
-  disabled = false
+  disabled = false,
+  className
 }: {
   text: string
   title?: string
   ariaLabel?: string
   copiedLabel?: string
   disabled?: boolean
+  className?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const title =
@@ -100,7 +102,10 @@ export function CopyButton({
     <button
       type="button"
       ref={setCopyButtonRef}
-      className="p-1 rounded hover:bg-accent text-muted-foreground/40 hover:text-foreground transition-colors shrink-0 disabled:cursor-not-allowed disabled:opacity-40"
+      className={cn(
+        'p-1 rounded hover:bg-accent text-muted-foreground/40 hover:text-foreground transition-colors shrink-0 disabled:cursor-not-allowed disabled:opacity-40',
+        className
+      )}
       aria-label={announcedLabel}
       title={title}
       disabled={disabled}
