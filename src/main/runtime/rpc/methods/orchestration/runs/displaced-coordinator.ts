@@ -11,7 +11,7 @@ import {
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { observeChatAssignee } from '../../../../orchestration/workers/lifecycle/chat-assignee'
 
-type CoordinatorLivenessRuntime = Pick<
+export type CoordinatorLivenessRuntime = Pick<
   OrcaRuntimeService,
   'getLiveTerminalPaneKey' | 'getTerminalHandleForPaneKey'
 > & {
@@ -34,20 +34,32 @@ export function describeDisplacedCoordinator(
   if (address === null || address === mailboxAddressOf(caller)) {
     return undefined
   }
-  const liveness = coordinatorLiveness(runtime, db, previous)
+  const now = currentCoordinator(runtime, db, previous)
+  return {
+    address: now.key.terminalHandle ?? address,
+    consumerGeneration: before.consumer_generation,
+    liveness: now.liveness
+  }
+}
+
+/** Who a coordinator key names now: the stored key while its handle is live, when it names a chat,
+ *  or when its pane holds no terminal; otherwise the terminal its pane holds. */
+export function currentCoordinator(
+  runtime: CoordinatorLivenessRuntime,
+  db: OrchestrationDb,
+  stored: OrchestrationCoordinatorKey
+): { key: OrchestrationCoordinatorKey; liveness: DisplacedCoordinator['liveness'] } {
+  const liveness = coordinatorLiveness(runtime, db, stored)
   // A pane restarted in place still coordinates its Run, under a new handle.
   const paneHandle =
-    liveness !== 'live' && previous.orcaSessionId === null && previous.paneKey !== null
-      ? runtime.getTerminalHandleForPaneKey(previous.paneKey)
+    liveness !== 'live' && stored.orcaSessionId === null && stored.paneKey !== null
+      ? runtime.getTerminalHandleForPaneKey(stored.paneKey)
       : null
-  return {
-    address: paneHandle ?? address,
-    consumerGeneration: before.consumer_generation,
-    liveness:
-      paneHandle === null
-        ? liveness
-        : coordinatorLiveness(runtime, db, { ...previous, terminalHandle: paneHandle })
+  if (paneHandle === null) {
+    return { key: stored, liveness }
   }
+  const key = { ...stored, terminalHandle: paneHandle }
+  return { key, liveness: coordinatorLiveness(runtime, db, key) }
 }
 
 function coordinatorLiveness(
@@ -70,4 +82,13 @@ function coordinatorLiveness(
     return 'live'
   }
   return verdict?.status ?? 'unverifiable'
+}
+
+/** The mailbox address of the terminal or chat coordinating `run` now; null when it has none. */
+export function currentCoordinatorAddress(
+  runtime: CoordinatorLivenessRuntime,
+  db: OrchestrationDb,
+  run: RunRow
+): string | null {
+  return mailboxAddressOf(currentCoordinator(runtime, db, runCoordinatorKey(run)).key)
 }
