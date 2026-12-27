@@ -13,7 +13,7 @@ export async function deliverItemReminder(
   event: Reminder,
   item: { number: number },
   recipient: { id: string; name: string; sessionId: string },
-  wake: (to: string) => void | Promise<void>
+  wake: (to: string, retryId?: string) => void | Promise<void>
 ) {
   const to = `orca_session_id:${recipient.sessionId}`
   const url = slackThreadUrl(event.binding.externalId)
@@ -21,8 +21,9 @@ export async function deliverItemReminder(
     return
   }
   // A crash on either side of insert resumes by the same message primary key.
+  const existing = db.inbox.getMessageById(mail)
   const stored =
-    db.inbox.getMessageById(mail) ??
+    existing ??
     db.messages.insertMessage({
       id: mail,
       from: BOT_ITEM_MAIL_SENDER,
@@ -49,7 +50,7 @@ export async function deliverItemReminder(
     return
   }
   if (!stored.read && !stored.delivered_at) {
-    await wake(to)
+    await wake(to, existing?.id)
   }
   await store.confirm(mail, to)
 }

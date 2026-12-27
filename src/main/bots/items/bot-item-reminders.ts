@@ -26,7 +26,7 @@ type Host = {
   turn: (
     sessionId: string
   ) => Promise<{ id: string; observedAt: number; mailIds: string[]; exclusive: boolean } | null>
-  wake: (to: string) => void | Promise<void>
+  wake: (to: string, retryId?: string) => void | Promise<void>
 }
 export type Reminder = BotItemCommitted & { binding: ItemThreadBinding; askHash?: string }
 const digest = (text: string) => createHash('sha256').update(text).digest('hex')

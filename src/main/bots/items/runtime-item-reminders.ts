@@ -67,7 +67,7 @@ export function installItemReminders(runtime: OrcaRuntimeService) {
         mailIds: messages.flatMap((message) => mailIdsOf(message.body))
       }
     },
-    wake: (to) => runtime.parts.mail.wakeItemReminder(to)
+    wake: (to, retryId) => runtime.parts.mail.wakeItemReminder(to, retryId)
   })
   items.reminders = queue
   queue.start()

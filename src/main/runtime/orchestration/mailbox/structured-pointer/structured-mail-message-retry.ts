@@ -12,8 +12,8 @@ import {
 import type { StructuredMailPasses } from './structured-mail-passes'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 
-/** Re-offer only the escalation that failed, through the normal reservation and admission path. */
-export function retryStructuredEscalation<TWaiter extends OrchestrationMessageWaiter>({
+/** Re-offer only the message that failed, through the normal reservation and admission path. */
+export function retryStructuredMessage<TWaiter extends OrchestrationMessageWaiter>({
   getAdmission,
   passes,
   parking,
@@ -55,7 +55,10 @@ export function retryStructuredEscalation<TWaiter extends OrchestrationMessageWa
       undefined,
       async () => {
         const step = await admitStructuredMailCard(
-          admission,
+          // Item reminders have their own bounded retries. A refusal must not retry the inbox.
+          message.type === 'escalation'
+            ? admission
+            : { ...admission, startRetry: undefined, redeliver: () => {} },
           db,
           mailbox,
           target,

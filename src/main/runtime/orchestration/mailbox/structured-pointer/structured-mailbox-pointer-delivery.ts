@@ -1,5 +1,6 @@
 /** Chats get each pass's mail as one card, so a burst takes one turn; terminals keep the PTY pointer lane. */
 
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
 import { StructuredMailPasses } from './structured-mail-passes'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
@@ -9,7 +10,7 @@ import { StructuredMailBurstWait } from '../structured-mail/structured-mail-coal
 import type { StructuredMailCardAdmission } from './structured-mail-card-admission'
 import { admitStructuredMailBatch } from './structured-mail-card-batch'
 import { StructuredMailWorkingHold } from './structured-mail-working-hold'
-import { retryStructuredEscalation } from './structured-mail-escalation-retry'
+import { retryStructuredMessage } from './structured-mail-message-retry'
 import { resendStructuredMailCards } from './structured-mail-card-resend'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import {
@@ -46,7 +47,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     idle: (sessionId) => this.deps.host.idle?.(sessionId) ?? Promise.resolve(false),
     redrive: (mailboxHandle) => this.deliverForHandle(mailboxHandle)
   })
-  readonly retryEscalation = retryStructuredEscalation({
+  readonly retryMessage = retryStructuredMessage({
     getAdmission: () => this.admission,
     passes: this.passes,
     parking: this.parking,
@@ -99,6 +100,24 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       .catch(() => undefined)
       .finally(onSettled)
     return target !== null
+  }
+
+  retryReminder(handle: string, id: string): Promise<void> {
+    return this.afterPass(handle, async () => {
+      const db = this.deps.getDb()
+      const message = db?.inbox.getMessageById(id)
+      const target = this.deps.resolveStructuredTarget(handle)
+      if (
+        db &&
+        target &&
+        message?.to_handle === handle &&
+        message.from_handle === BOT_ITEM_MAIL_SENDER &&
+        message.type === 'status' &&
+        !message.delivered_at
+      ) {
+        await this.retryMessage(db, message, target)
+      }
+    })
   }
 
   async deliverReminder(handle: string, reserved: ReadonlySet<string>): Promise<boolean> {

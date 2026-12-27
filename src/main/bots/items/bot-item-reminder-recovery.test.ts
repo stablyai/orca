@@ -66,6 +66,7 @@ it('recovers only opted-in committed events after lost worker response and lost 
     expect(store.get(uid)?.status).toBe('done')
     expect(store.pendingReminders(botId)).toHaveLength(1)
     const wakes: string[] = []
+    const retries: (string | undefined)[] = []
     let fail = true
     const host = {
       botId,
@@ -75,7 +76,8 @@ it('recovers only opted-in committed events after lost worker response and lost 
       current: async (id: string) => store.get(id),
       recipient: async () => () => ({ id: botId, name: 'TestBot', sessionId }),
       turn: async () => null,
-      wake: (to: string) => {
+      wake: (to: string, retryId?: string) => {
+        retries.push(retryId)
         wakes.push(to)
       },
       outbox: async () => ({
@@ -156,6 +158,7 @@ it('recovers only opted-in committed events after lost worker response and lost 
     await recovered.drain(99999999)
     await new ItemReminders(host).drain(1200010)
     expect(store.pendingReminders(botId)).toEqual([])
+    expect(retries).toEqual([undefined, ...Array(6).fill(mail)])
     expect(wakes).toEqual(Array(7).fill(`orca_session_id:${sessionId}`))
     expect(db.db.prepare('SELECT uid,delivery FROM item_reminders').all()).toEqual([
       { uid, delivery: 'mailed' }

@@ -231,7 +231,7 @@ export class OrchestrationMailboxNotificationCoordinator<
       }
       if (typeof custody === 'object') {
         offerMailToAnyAgent(mailbox)
-        return (await delivery?.retryEscalation(db, message, custody)) ?? false
+        return (await delivery?.retryMessage(db, message, custody)) ?? false
       }
       return custody === 'unverifiable'
     }
