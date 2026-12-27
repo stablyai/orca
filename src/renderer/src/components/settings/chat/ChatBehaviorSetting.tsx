@@ -75,6 +75,7 @@ export function ChatBehaviorSetting({
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
     entries.linkPreviews,
+    entries.systemFilePreviews,
     entries.bareGitHubReferences,
     entries.composerSpellcheck,
     entries.composerMarkdown,
@@ -300,6 +301,22 @@ export function ChatBehaviorSetting({
             'Toggle link previews'
           )}
           onChange={() => updateSettings({ nativeChatLinkPreviews: !linkPreviewsEnabled })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.systemFilePreviews}
+        id={entries.systemFilePreviews.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.systemFilePreviews.title}
+          description={entries.systemFilePreviews.description}
+          checked={settings.nativeChatSystemFilePreviews === true}
+          ariaLabel={entries.systemFilePreviews.title}
+          onChange={() =>
+            updateSettings({ nativeChatSystemFilePreviews: !settings.nativeChatSystemFilePreviews })
+          }
         />
       </SearchableSetting>
       <SearchableSetting

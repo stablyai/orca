@@ -26101,6 +26101,8 @@
         "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}} ist auf {{host}} deaktiviert. Vorschläge über zusätzliche Anfragen sind pausiert, bis er wieder aktiviert oder ein anderer Agent für Vorschläge ausgewählt wird.",
         "promptSuggestionsSearchNext": "nächster Prompt",
         "promptSuggestionsSearchGhost": "Geistertext",
+        "systemFilePreviewsTitle": "Lokale Bilder und HTML-Dateien mit System-Apps öffnen",
+        "systemFilePreviewsCopy": "Ein Klick auf ein lokales Bild oder eine HTML-Datei im Chat öffnet die Standard-App.",
         "linkPreviewsToggleLabel": "Linkvorschauen ein-/ausschalten",
         "linkPreviewsTitle": "Linkvorschauen",
         "linkPreviewsCopy": "Bewege den Mauszeiger über Weblinks im Chat oder Terminal, um eine Vorschau zu sehen. Die Website kann Orcas Anfrage sehen.",

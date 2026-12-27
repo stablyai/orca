@@ -13,6 +13,7 @@ import type { AppState } from '@/store/types'
 import { isTerminalLinkActionActivation } from '@/components/terminal-pane/links/gestures/terminal-link-activation'
 import { useAppStore } from '../../../../store/index'
 import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import { tryOpenLocalChatPreview } from './native-chat-local-file-preview'
 import { resolveNativeChatFileLink } from './native-chat-file-link'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 import { nativeChatPlainLinkClickBehavior } from './native-chat-link-click-behavior'
@@ -133,9 +134,8 @@ export function useNativeChatFileLinkClick(
       event.preventDefault()
       event.stopPropagation()
       const state = useAppStore.getState()
-      const behavior = isTerminalLinkActionActivation(event)
-        ? nativeChatPlainLinkClickBehavior(state.settings)
-        : 'open'
+      const plainClick = isTerminalLinkActionActivation(event)
+      const behavior = plainClick ? nativeChatPlainLinkClickBehavior(state.settings) : 'open'
       if (behavior === 'none') {
         return
       }
@@ -144,6 +144,9 @@ export function useNativeChatFileLinkClick(
       const openInEditor = (): void =>
         openNativeChatFileHref(href, context, { openWithSystemDefault: event.shiftKey })
       const resolved = resolveNativeChatFileLink(href, context)
+      if (plainClick && tryOpenLocalChatPreview(resolved, context)) {
+        return
+      }
       // The path on this computer, as the editor route maps it (a WSL worktree's POSIX path).
       const videoPath = !resolved
         ? null

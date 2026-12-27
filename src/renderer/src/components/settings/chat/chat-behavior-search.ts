@@ -138,6 +138,17 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ['components.settings.nativeChat.linkPreviewsSearchHover', 'hover card']
     ])
   },
+  systemFilePreviews: {
+    targetSectionId: 'chat-system-file-previews',
+    title: translate(
+      'components.settings.nativeChat.systemFilePreviewsTitle',
+      'Open local images and HTML in system apps'
+    ),
+    description: translate(
+      'components.settings.nativeChat.systemFilePreviewsCopy',
+      'Click a local image or HTML file in chat to open it with the default app.'
+    )
+  },
   bareGitHubReferences: {
     targetSectionId: 'chat-bare-github-references',
     title: translate(
