@@ -13,7 +13,7 @@ import {
   telegramFileLines,
   type TelegramAttachmentEntry
 } from './telegram-media'
-import { forwardedFromName } from './telegram-quoted-message'
+import { forwardedLabel } from './telegram-quoted-message'
 
 export const TELEGRAM_RECENT_CONTEXT_MAX_MESSAGES = 20
 export const TELEGRAM_RECENT_CONTEXT_MAX_RINGS = 256
@@ -56,16 +56,14 @@ export class TelegramRecentContext {
     chainRootId?: number
   ): void {
     const text = telegramTextWithLinks(msg)
-    const name = forwardedFromName(msg)
-    const label = `Forwarded message${name ? ` from ${name}` : ''}:\n`
-    const forwarded = msg.forward_origin && (text || hasTelegramAttachments(msg))
+    const label = text || hasTelegramAttachments(msg) ? forwardedLabel(msg) : ''
     this.push(telegramBotId, msg.chat.id, topicId, {
       messageId: msg.message_id,
       chainRootId,
       senderId: sender.id,
       senderName: sender.name,
       fromBot: sender.fromBot,
-      text: forwarded ? label + text : text,
+      text: label + text,
       attachments: listTelegramAttachments(msg),
       timestampSec: msg.date
     })

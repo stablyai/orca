@@ -13,11 +13,26 @@ import { telegramTextWithLinks } from './telegram-linked-text'
 import { hasTelegramAttachments, listTelegramAttachments } from './telegram-media'
 import type { TelegramTrackedThread } from './telegram-state-codec'
 
+// More than combining marks and characters that draw nothing, such as what is left of an emoji.
+const VISIBLE = /(?!\p{Default_Ignorable_Code_Point})[^\p{M}\s]/u
+const visibleName = (name: string | undefined) => shownConnectorName(name)?.match(VISIBLE)?.input
+
 /** The name Telegram gives a forward's first writer or channel: a label only, never a sender. */
-export function forwardedFromName({ forward_origin: from }: TelegramMessage): string | undefined {
+export function forwardedFromName(msg: TelegramMessage): string | undefined {
+  const from = msg.forward_origin
   const user = from?.sender_user
-  const person = user?.first_name || user?.username ? displayNameOf(user) : from?.sender_user_name
-  return shownConnectorName(person ?? (from?.sender_chat ?? from?.chat)?.title) ?? undefined
+  const chat = from?.sender_chat ?? from?.chat
+  const full = user && `${user.first_name} ${user.last_name ?? ''}`
+  const name =
+    visibleName(full ?? from?.sender_user_name ?? chat?.title) ??
+    visibleName(user?.username ?? chat?.username)
+  return msg.album?.some((item) => forwardedFromName(item) !== name) ? undefined : name
+}
+
+/** The line above a forward's words where they stand under its forwarder's name; else empty. */
+export function forwardedLabel(msg: TelegramMessage | undefined): string {
+  const name = msg && forwardedFromName(msg)
+  return msg?.forward_origin ? `Forwarded message${name ? ` from ${name}` : ''}:\n` : ''
 }
 
 /** `text` as its sender's own words, or, when they forwarded it, as a forwarded part beside them:
@@ -72,5 +87,6 @@ export function quotedTelegramContext(
           id: from && String(from.id),
           fromBot: from?.is_bot ?? false
         })
-  return [{ kind: 'quoted', ...(from ? { name: displayNameOf(from) } : {}), ...access, text }]
+  const name = from ? { name: displayNameOf(from) } : {}
+  return [{ kind: 'quoted', ...name, ...access, text: forwardedLabel(parent) + text }]
 }
