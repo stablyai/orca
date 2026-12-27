@@ -32,6 +32,12 @@ const READ_TOOLS: ReadonlySet<string> = new Set([
   'search_file_content',
   'google_web_search',
   'view_image',
+  'view_file',
+  'list_dir',
+  'grep_search',
+  'find_by_name',
+  'search_web',
+  'read_url_content',
   'taskoutput',
   'exitplanmode',
   'askuserquestion'

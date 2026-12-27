@@ -25,14 +25,19 @@ import {
 } from '../../../lib/agent-session/launch/pane/agent-tab-launch-context'
 import type { TerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
 
-/** A bot home's saved model, effort and access for a new chat with `agent` there. */
-export function botChatDefaults(worktreeId: string, agent: TuiAgent) {
+/** The bot whose home `worktreeId` is. */
+export function botOfHome(worktreeId: string) {
   const state = useAppStore.getState()
-  if (!workspaceMayHaveAgent(worktreeId) || !selectBotsEnabled(state) || !isBotAgent(agent)) {
+  if (!workspaceMayHaveAgent(worktreeId) || !selectBotsEnabled(state)) {
     return undefined
   }
   const host = getKnownExecutionHostIdForWorktree(state, worktreeId)
-  const bot = host && resolveWorkspaceAgent(readBots(), worktreeId, host)?.agent
+  return (host && resolveWorkspaceAgent(readBots(), worktreeId, host)?.agent) || undefined
+}
+
+/** A bot home's saved model, effort and access for a new chat with `agent` there. */
+export function botChatDefaults(worktreeId: string, agent: TuiAgent) {
+  const bot = isBotAgent(agent) ? botOfHome(worktreeId) : undefined
   if (!bot || !readBotHostListed(bot.hostId)) {
     return undefined
   }

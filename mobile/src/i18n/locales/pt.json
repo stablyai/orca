@@ -4499,8 +4499,13 @@
       "commandRefused": "Este comando não foi executado.",
       "commandRefusedTryAgain": "Este comando não foi executado. Tente novamente.",
       "commandUnavailable": "Este comando não está disponível em chats de {{agent}}, por isso não foi enviado.",
+      "contextFull": "O contexto está cheio.",
+      "contextFullNotFreed": "O contexto está cheio, e a compactação não conseguiu liberar espaço suficiente. Inicie um novo chat ou reduza arquivos de instruções grandes, como CLAUDE.md.",
       "compactionFailed": "Falha na compactação.",
       "compactionFailedQuoted": "Falha na compactação: {{detail}}.",
+      "compactionTooFewMessages": "Falha na compactação: há poucas mensagens anteriores para compactar.",
+      "compactionNotEnoughFreed": "Falha na compactação: não foi possível liberar espaço suficiente.",
+      "compactionMediaTooLarge": "Falha na compactação: as imagens ou os arquivos anexados são grandes demais.",
       "compactionUnconfirmed": "A conclusão da compactação não foi confirmada.",
       "conversationOpenInTerminal": "{{agent}} já está executando esta conversa em outro terminal. Saia do {{agent}} lá ou feche esse terminal para continuar aqui.",
       "couldNotRestart": "Não foi possível reiniciar {{agent}}.",
@@ -9376,7 +9381,10 @@
       "githubFallback": "Em um evento do GitHub",
       "linearFallback": "Em um evento do Linear",
       "webhookFallback": "Quando seu webhook for chamado",
-      "anyFallback": "Em um evento"
+      "anyFallback": "Em um evento",
+      "lark": {
+        "message": "Em uma mensagem do Feishu / Lark"
+      }
     },
     "chatStartFailed": "Não foi possível iniciar o chat",
     "chats": {

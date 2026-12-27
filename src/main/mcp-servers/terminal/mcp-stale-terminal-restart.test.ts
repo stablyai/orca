@@ -194,7 +194,7 @@ function setupRuntime(args: {
   const recordedIds: string[] = []
   for (const spec of args.panes) {
     const tabId = spec.tabId ?? TAB
-    runtime.registerPty(spec.ptyId, WORKSPACE, null, {
+    runtime.parts.registry.registerPty(spec.ptyId, WORKSPACE, null, {
       tabId,
       leafId: spec.leafId,
       ...(spec.terminalHandle ? { terminalHandle: spec.terminalHandle } : {})

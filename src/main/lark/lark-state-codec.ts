@@ -19,6 +19,8 @@ export type LarkThreadRecord = {
   direct?: boolean
   /** The newest message asked there, still answerable when the topic's first one was recalled. */
   latestMessageId?: string
+  /** An automation's run opened it: until a chat takes it, only a mention asks the bot there. */
+  openedByRun?: true
 }
 
 export type LarkSeenPerson = {
@@ -53,7 +55,8 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     updatedAt: z.number(),
     lastHandledCreateTime: z.string().optional(),
     direct: z.boolean().optional(),
-    latestMessageId: z.string().optional()
+    latestMessageId: z.string().optional(),
+    openedByRun: z.literal(true).optional()
   })
 )
 
