@@ -148,6 +148,50 @@ describe('upsertHookTrustEntries', () => {
     expect(readFileSync(configPath, 'utf-8')).toBe(original)
   })
 
+  it('places a missing Windows spelling next to its existing table before a later unfinished value', () => {
+    const original = [
+      "[hooks.state.'C:\\Users\\me\\.codex\\hooks.json:stop:0:0']",
+      'enabled = true',
+      'trusted_hash = "sha256:OLD"',
+      '[features]',
+      'note = """',
+      ''
+    ].join('\n')
+    writeFileSync(configPath, original, 'utf-8')
+    const entry: CodexTrustEntry = {
+      sourcePath: 'C:\\Users\\me\\.codex\\hooks.json',
+      eventLabel: 'stop',
+      groupIndex: 0,
+      handlerIndex: 0,
+      command: 'echo stop',
+      trustedHash: 'sha256:NEW',
+      enabled: true
+    }
+
+    upsertHookTrustEntries(configPath, [entry])
+    const afterFirst = readFileSync(configPath, 'utf-8')
+    upsertHookTrustEntries(configPath, [entry])
+    const afterSecond = readFileSync(configPath, 'utf-8')
+
+    expect(afterSecond).toBe(afterFirst)
+    expect(afterFirst).toBe(
+      [
+        '[hooks.state]',
+        '',
+        "[hooks.state.'C:\\Users\\me\\.codex\\hooks.json:stop:0:0']",
+        'enabled = true',
+        'trusted_hash = "sha256:NEW"',
+        '',
+        "[hooks.state.'C:/Users/me/.codex/hooks.json:stop:0:0']",
+        'enabled = true',
+        'trusted_hash = "sha256:NEW"',
+        '[features]',
+        'note = """',
+        ''
+      ].join('\n')
+    )
+  })
+
   it('collapses duplicate blocks for the same hook key while preserving unrelated hook state', () => {
     const sourcePath = 'C:\\Users\\me\\AppData\\Roaming\\orca\\codex-runtime-home\\home\\hooks.json'
     const key = `${sourcePath}:session_start:0:0`

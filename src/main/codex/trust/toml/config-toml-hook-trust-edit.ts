@@ -51,22 +51,32 @@ export function upsertHookTrustContent(
     const enabled =
       explicitEnabled ??
       !tables.some((table) => isBlockDisabled(prepared.slice(table.start, table.end)))
+    if (tables.length === 0) {
+      added.push(
+        ...getTrustKeyWriteVariants(key).map((spelling) => buildTrustBlock(spelling, hash, enabled))
+      )
+      continue
+    }
     const missing = new Set(getTrustKeyWriteVariants(key))
     const kept = new Set(tables.filter((table) => missing.delete(table.key)))
+    const last = tables.at(-1)
     for (const table of tables) {
       // Every table stays where it is; an outdated spelling makes way for a missing one.
       const [spelling] = kept.has(table) ? [table.key] : missing
       missing.delete(spelling ?? '')
       const current = prepared.slice(table.start, table.end)
+      const extra =
+        spelling !== undefined && table === last && missing.size > 0
+          ? [...missing].map((variant) => `\n\n${buildTrustBlock(variant, hash, enabled)}`).join('')
+          : ''
       const text =
         spelling === undefined
           ? ''
-          : `${buildTrustBlock(spelling, hash, enabled)}${keepBlockSeparator(current)}`
+          : `${buildTrustBlock(spelling, hash, enabled)}${extra}${keepBlockSeparator(current)}`
       if (text !== current) {
         edits.push({ start: table.start, end: table.end, text })
       }
     }
-    added.push(...[...missing].map((spelling) => buildTrustBlock(spelling, hash, enabled)))
   }
   if (edits.length === 0) {
     return appendHookTrustBlocks(prepared, added)
