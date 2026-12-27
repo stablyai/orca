@@ -7,6 +7,7 @@ import { getManagedDataAccountService } from '../../managed-data-accounts/servic
 import { modelIntegration } from '../../managed-data-accounts/profile-sign-in-marks'
 import { profileSkipReason } from '../../managed-data-accounts/automatic-managed-data-account-switch'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { stopStructuredChats } from '../../runtime/agent-session/lifecycle/structured-agent-chat-stop'
 
 function profileId(record: AgentSessionRecord) {
   const home = record.accountHome
@@ -53,32 +54,29 @@ export async function stopOpenCodeChats(
     return
   }
   const loaded = new Set([...host.loadedSessionIds(), ...host.startingSessionIds()])
+  const active = (r: AgentSessionRecord) =>
+    profileId(r) === id &&
+    (r.lease.ownerProcess ||
+      r.lease.claimStatus !== 'released' ||
+      host.reads.agentStarting(r.sessionId))
   const matches = host.deps.store
     .listRecords()
-    .filter(
-      (record) =>
-        profileId(record) === id &&
-        (loaded.has(record.sessionId) ||
-          record.lease.ownerProcess ||
-          record.lease.claimStatus !== 'released')
-    )
-  for (const { sessionId } of matches) {
-    await host.close(sessionId, 'evict', {
-      evictedBy: 'managed-agent-stop',
-      admit: () => {
-        const record = host.deps.store.getRecord(sessionId)
-        return !!record && profileId(record) === id
-      }
-    })
-    const current = host.deps.store.getRecord(sessionId)
-    if (
-      !current ||
-      (profileId(current) === id &&
-        (current.lease.ownerProcess ||
-          current.lease.claimStatus !== 'released' ||
-          host.reads.agentStarting(sessionId)))
-    ) {
-      throw new Error('An OpenCode chat is still running on this account. Stop it and try again.')
+    .filter((r) => active(r) || (loaded.has(r.sessionId) && profileId(r) === id))
+  const failed = await stopStructuredChats(
+    host,
+    matches.map((r) => r.sessionId),
+    (sessionId) => {
+      const current = host.deps.store.getRecord(sessionId)
+      return !!current && profileId(current) === id
     }
+  )
+  const blocked = matches.find(({ sessionId }) => {
+    const current = host.deps.store.getRecord(sessionId)
+    return sessionId === failed || !current || active(current)
+  })
+  if (blocked) {
+    throw new Error(
+      `Stop OpenCode chat “${blocked.conversationName || blocked.sessionId}” before removing this account.`
+    )
   }
 }

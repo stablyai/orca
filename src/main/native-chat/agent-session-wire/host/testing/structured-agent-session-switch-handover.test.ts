@@ -397,8 +397,10 @@ describe('OpenCode account removal', () => {
     await remove()
     expect(current.store.getRecord(SESSION)?.lease.claimStatus).toBe('released')
     current.host.deps.resolveDefaultTargetSelection = () => ({ agent: 'codex' })
+    const lookup = vi.spyOn(current.host.deps, 'resolveSwitchAccountHome')
     await current.workingSend({ fence: current.store.getRecord(SESSION)!.lease.runtimeFence })
     expect(current.store.getRecord(SESSION)?.accountHome).toEqual(codexHome)
+    expect(lookup.mock.calls.map(([agent]) => agent)).not.toContain('opencode')
   })
 
   it('stops a running answer before allowing the account files to be deleted', async () => {

@@ -65,20 +65,13 @@ export class ManagedDataAccountService {
       return 'unknown'
     }
     try {
-      const accounts = this.readState(join(this.root, 'opencode', 'accounts.json')).accounts
-      if (accounts.some((account) => account.id.toLowerCase() === key)) {
+      const path = join(this.root, 'opencode', 'accounts.json')
+      if (this.readState(path).accounts.some((account) => account.id.toLowerCase() === key)) {
         return 'present'
       }
+      return lstatSync(`${path}.${key}.rollback`, { throwIfNoEntry: false }) ? 'unknown' : 'removed'
     } catch {
       return 'unknown'
-    }
-    try {
-      this.assertOwned(join(this.root, 'opencode', key))
-      return 'unknown'
-    } catch (error) {
-      return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-        ? 'removed'
-        : 'unknown'
     }
   }
 
@@ -196,9 +189,11 @@ export class ManagedDataAccountService {
     const state = this.list(provider)
     const selected = state.accounts.filter((account) => account.id === state.activeAccountId)
     const others = state.accounts.filter((account) => account.id !== state.activeAccountId)
-    return [...selected, ...others].map((account) =>
-      this.environmentForAccount(provider, account.id, state)
-    )
+    return [...selected, ...others]
+      .filter(
+        (account) => provider !== 'opencode' || account.id.toLowerCase() !== this.removingOpenCodeId
+      )
+      .map((account) => this.environmentForAccount(provider, account.id, state))
   }
 
   captureOriginalEnvironment(

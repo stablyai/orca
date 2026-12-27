@@ -105,6 +105,9 @@ export function ManagedDataAccountsSection({
         })
       )
     } catch (cause) {
+      if (provider === 'opencode' && action === 'remove') {
+        await refresh()
+      }
       setError(errorMessage(cause))
     } finally {
       setPending(null)
@@ -290,7 +293,12 @@ export function ManagedDataAccountsSection({
                         'accounts.managedData.removeOpenCode',
                         'Running OpenCode chats on this account stop. Your chats stay and continue on another login.'
                       )}
-                      {accounts.length === 1 && (
+                      {!accounts.some(
+                        (account) =>
+                          account.id !== removeId &&
+                          account.signedOutAt === undefined &&
+                          !pausedAccounts?.isPaused(provider, account.id)
+                      ) && (
                         <>
                           {' '}
                           {t(

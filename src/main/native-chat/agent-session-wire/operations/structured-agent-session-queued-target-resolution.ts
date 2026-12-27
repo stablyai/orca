@@ -1,3 +1,4 @@
+import { openCodeContinuationStartFailed } from '../../../telemetry/native-chat-switch-outcome'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -94,7 +95,9 @@ export async function failSwitch(
   cause?: AgentSessionAgentSwitchFailureCause
 ): Promise<'continue'> {
   const recovering = record.provider === toAgent
-  if (!recovering) {
+  if (recovering) {
+    openCodeContinuationStartFailed()
+  } else {
     await clearMatchingStagedTargetOnSwitchFailure(ctx, sessionId, record, toAgent)
   }
   const fence = record.lease.runtimeFence

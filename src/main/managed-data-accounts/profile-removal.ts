@@ -159,7 +159,7 @@ export class ManagedDataAccountProfileRemoval {
     } catch {
       if (reportFailure) {
         throw new Error(
-          'OpenCode account removed, but its files could not be deleted. Retry removal to finish cleanup.'
+          'OpenCode account removed. Some files could not be deleted yet. Orca will try again the next time it starts.'
         )
       }
       console.warn(

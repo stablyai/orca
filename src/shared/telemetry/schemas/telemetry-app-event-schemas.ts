@@ -102,7 +102,7 @@ export const appEventSchemas = {
           'cancelled',
           'unconfirmed'
         ]),
-        destination: z.enum(['saved', 'system'])
+        destination: z.enum(['saved', 'system']).optional()
       })
       .strict()
   ),

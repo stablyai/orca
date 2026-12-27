@@ -113,7 +113,12 @@ function deletedChatsDiscardFailureKey(props: Readonly<Record<string, unknown>>)
   return `${stage}:${reason}`
 }
 
-const BOT_CAPS = { bot_agent_switch: 4, slack_question_card: 8, bot_workspace_cleanup_run: 4 }
+const BOT_CAPS = {
+  opencode_account_removed_continued: 20,
+  bot_agent_switch: 4,
+  slack_question_card: 8,
+  bot_workspace_cleanup_run: 4
+}
 export type BotOutcomeEvent = keyof typeof BOT_CAPS
 const [botCounts, sessionResets] = [new Map<BotOutcomeEvent, number>(), new Set<() => void>()]
 let sessionGeneration = 0
@@ -141,10 +146,6 @@ export function telemetryEventSampleRate(
   now: number,
   savedTelemetry: () => TelemetrySettings | undefined
 ): 0.1 | 0.01 | 0.001 | 0 | 1 {
-  if (name === 'opencode_account_removed_continued') {
-    const saved = savedTelemetry()?.openCodeContinuations
-    return saved?.day === utcDayNumber(now) && saved.count >= 20 ? 0 : 1
-  }
   if (name === 'native_chat_message_sent') {
     const client = chatClient(props)
     let day = chatMessageSentDay.get(client)
@@ -213,16 +214,6 @@ export function noteTelemetryEventQueued(
   now: number,
   store: Store
 ): void {
-  if (name === 'opencode_account_removed_continued') {
-    const telemetry = store.getSettings().telemetry
-    if (telemetry) {
-      const day = utcDayNumber(now)
-      const saved = telemetry.openCodeContinuations
-      const count = saved?.day === day ? saved.count + 1 : 1
-      store.updateSettings({ telemetry: { ...telemetry, openCodeContinuations: { day, count } } })
-    }
-    return
-  }
   if (name === 'agent_hook_unattributed') {
     unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
     return

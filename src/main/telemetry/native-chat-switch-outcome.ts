@@ -14,6 +14,7 @@ import type { EventProps } from '#shared/telemetry/telemetry-event-classificatio
 import type { AgentSessionJournal } from '../native-chat/agent-session-journal/store/journal-store'
 import type { JournalWriterCommit } from '../native-chat/agent-session-journal/writing/journal-writer-changes'
 import type { StructuredAgentSessionCaller } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import { safe } from './bot-outcomes'
 import { isTelemetryEnabled, telemetrySettings, track } from './client'
 
 type SwitchResult = EventProps<'native_chat_switch_outcome'>['result']
@@ -39,6 +40,9 @@ let attempt: SwitchAttempt | null = null
 let claimedDay: number | undefined
 
 const continuations = new Map<string, SwitchAttempt>()
+
+export const openCodeContinuationStartFailed = () =>
+  safe(() => track('opencode_account_removed_continued', { result: 'start_failed' }))
 
 export function watchOpenCodeContinuation(record: AgentSessionRecord, messageId: string): void {
   try {
@@ -81,14 +85,12 @@ function finish(ended: SwitchAttempt, result: SwitchResult): void {
             : result === 'wrong_agent' || result === 'usage_limit' || result === 'no_reply'
               ? 'turn_failed'
               : result
-    try {
+    safe(() =>
       track('opencode_account_removed_continued', {
         result: outcome,
         destination: ended.destination
       })
-    } catch {
-      // As for agent switches, telemetry is best effort.
-    }
+    )
     return
   }
   if (attempt !== ended) {
