@@ -14,10 +14,10 @@ function changesAsNumber(text: string): boolean {
 }
 
 /** Sheets would store `007` as 7 and `1.10` as 1.1, so the next upsert would not find the row. */
-export function keyCellForNewRow<T>(cell: T): T | string {
+export function newKeyNeedsText(cell: unknown): boolean {
   // An unsafe integer has already lost digits, so it is not kept as text.
   const text = typeof cell === 'string' || Number.isSafeInteger(cell) ? String(cell).trim() : ''
-  return /^\d{16,}$/.test(text) || changesAsNumber(text) ? `'${text}` : cell
+  return /^\d{16,}$/.test(text) || changesAsNumber(text)
 }
 
 export function createUpsertRowIndex(keys: readonly string[], column: string): Map<string, number> {

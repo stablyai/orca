@@ -14,8 +14,8 @@ import { requireDriveId } from './google-drive-files'
 import { pickTab } from './google-sheets-tab'
 import {
   createUpsertRowIndex,
-  keyCellForNewRow,
   keyColumn,
+  newKeyNeedsText,
   normalizeUpsertInputKey
 } from './google-sheets-upsert-keys'
 
@@ -206,22 +206,29 @@ export async function writeSheet(
   ])
 }
 
-async function appendRows(api: GoogleApi, sheet: Spreadsheet, tab: string, values: Cell[][]) {
+async function appendRows(
+  api: GoogleApi,
+  sheet: Spreadsheet,
+  tab: string,
+  values: Cell[][],
+  input: 'USER_ENTERED' | 'RAW' = 'USER_ENTERED'
+) {
   const url = valuesUrl(sheet.spreadsheetId, `${quotedTab(tab)}!A1`, ':append')
-  url.searchParams.set('valueInputOption', 'USER_ENTERED')
+  url.searchParams.set('valueInputOption', input)
   url.searchParams.set('insertDataOption', 'INSERT_ROWS')
   const answer = await api.send(
     'sheets',
     { method: 'POST', url: url.toString(), json: { majorDimension: 'ROWS', values } },
     parseGoogleJson(z.object({ updates: UpdateSchema.optional() }))
   )
-  return answer.updates?.updatedRange ?? quotedTab(tab)
+  return answer.updates?.updatedRange
 }
 
 export async function appendSheet(api: GoogleApi, args: ValuesWrite): Promise<SheetsWriteView> {
   const sheet = await getSpreadsheet(api, args.ref)
   const values = cellsForInput(args.values, args.formulas === true)
-  const range = await appendRows(api, sheet, pickTab(sheet, args), values)
+  const tab = pickTab(sheet, args)
+  const range = (await appendRows(api, sheet, tab, values)) ?? quotedTab(tab)
   return written(api, sheet, `Added ${values.length} row${values.length === 1 ? '' : 's'}`, [range])
 }
 
@@ -264,16 +271,35 @@ export async function upsertSheet(
   }
   const updates: { range: string; values: Cell[][] }[] = []
   const additions: Cell[][] = []
+  const newKeyRows: Cell[][] = []
+  let keepsKeyText = false
   for (const [rowIndex, row] of rows.entries()) {
     const at = existing.get(keys[rowIndex]) ?? -1
     if (at === -1) {
-      additions.push(row.with(keyIndex, keyCellForNewRow(row[keyIndex])))
+      const needsText = newKeyNeedsText(row[keyIndex])
+      keepsKeyText ||= needsText
+      additions.push(needsText ? row.with(keyIndex, null) : row)
+      newKeyRows.push(row.map((_, column) => (column === keyIndex ? keys[rowIndex] : '')))
       continue
     }
     // Sheets skips null: writing the matched key again could turn a stored text ID into a number.
     updates.push({
       range: `${quotedTab(tab)}!${columnLetters(origin.column)}${origin.row + at}`,
       values: cellsForInput([row.with(keyIndex, null)], formulas)
+    })
+  }
+  const done = `Updated ${updates.length}, added ${additions.length}`
+  const newRows = cellsForInput(additions, formulas)
+  if (keepsKeyText) {
+    // RAW keeps the keys as text in every column format; an apostrophe could show in a Plain text one.
+    const added = await appendRows(api, sheet, tab, newKeyRows, 'RAW')
+    if (!added) {
+      throw new GoogleToolError('Google answered in a shape Orca does not understand.')
+    }
+    const { row, column } = splitA1(added)
+    updates.push({
+      range: `${quotedTab(tab)}!${columnLetters(column)}${row}`,
+      values: newRows
     })
   }
   const ranges: string[] = []
@@ -289,10 +315,10 @@ export async function upsertSheet(
     )
     ranges.push(...updates.map((update) => update.range))
   }
-  if (additions.length > 0) {
-    ranges.push(await appendRows(api, sheet, tab, cellsForInput(additions, formulas)))
+  if (newRows.length > 0 && !keepsKeyText) {
+    ranges.push((await appendRows(api, sheet, tab, newRows)) ?? quotedTab(tab))
   }
-  return written(api, sheet, `Updated ${updates.length}, added ${additions.length}`, ranges)
+  return written(api, sheet, done, ranges)
 }
 
 const sameRow = (row: Cell[], header: string[]) =>
