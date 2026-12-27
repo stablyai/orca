@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import type { AcpDialect, AcpRequestPresentation } from '../acp/acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../acp/generated/acp-protocol.generated'
@@ -49,6 +50,8 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
   }
 }
 
+const APPROVAL_WORDS_MAX_CHARS = 200
+
 // Inside run_code the title is only the model's own words; the input is the real call.
 function approvalRequest(method: string, params: unknown): AcpRequestPresentation | undefined {
   const request =
@@ -57,13 +60,32 @@ function approvalRequest(method: string, params: unknown): AcpRequestPresentatio
     return undefined
   }
   const { toolCall } = request
-  const { name, rawInput: input } = toolCall
+  const { name = toolCall.kind ?? 'tool', rawInput: input } = toolCall
   const words = toolCall.title?.replace(/^PTC: /, '')
-  const named = Boolean(name) && isPlainRecord(input)
-  const path = named ? (input.file_path ?? input.path) : undefined
-  const about = named ? [path, words === name ? '' : words] : []
+  if (!isPlainRecord(input)) {
+    // Without a title the shared card shows the tracked call.
+    return words
+      ? acpPermissionPresentation(
+          { ...request, toolCall: { ...toolCall, title: words } },
+          undefined,
+          undefined,
+          MINIMAX_CODE_ACP_DIALECT
+        )
+      : undefined
+  }
+  // The model writes the words and the description, so neither may push what runs out of view.
+  const { command, url } = input
+  const about = [
+    input.file_path ?? input.path,
+    words && words !== name
+      ? sliceAtCodeUnitLimit(words.replace(/\s+/g, ' '), APPROVAL_WORDS_MAX_CHARS)
+      : ''
+  ]
   return acpPermissionPresentation(
-    { ...request, toolCall: { ...toolCall, title: named ? '' : words } },
+    {
+      ...request,
+      toolCall: { ...toolCall, name, title: '', rawInput: { command, url, ...input } }
+    },
     about.filter((line) => typeof line === 'string' && line !== '').join('\n'),
     undefined,
     MINIMAX_CODE_ACP_DIALECT
