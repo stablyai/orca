@@ -212,8 +212,10 @@ function attributesEquals(cell1: IBufferCell | IAttributeData, cell2: IBufferCel
     && equalFlags(cell1, cell2);
 }
 
-// Shared by unchanged cells. Only actual style changes need an SGR array.
-const NO_STYLE_CHANGE: readonly number[] = [];
+// PATCH(orca): xterm exposes DECSCA on its internal cells but omits it from visual attribute equality.
+function isProtected(cell: IBufferCell | IAttributeData): boolean {
+  return !!(cell as Partial<IAttributeData>).isProtected?.();
+}
 
 class StringSerializeHandler extends BaseSerializeHandler {
   private _rowIndex: number = 0;
@@ -373,9 +375,14 @@ class StringSerializeHandler extends BaseSerializeHandler {
     this._nullCellCount = 0;
   }
 
-  private _diffStyle(cell: IBufferCell | IAttributeData, oldCell: IBufferCell): readonly (number | string)[] {
-    if ((cell.isAttributeDefault() && oldCell.isAttributeDefault()) || attributesEquals(cell, oldCell)) {
-      return NO_STYLE_CHANGE;
+  private _diffStyle(cell: IBufferCell | IAttributeData, oldCell: IBufferCell): string {
+    if (cell.isAttributeDefault() && oldCell.isAttributeDefault()) {
+      return '';
+    }
+    const protect = isProtected(cell);
+    const protection = protect === isProtected(oldCell) ? '' : protect ? '\u001b[1"q' : '\u001b[0"q';
+    if (attributesEquals(cell, oldCell)) {
+      return protection;
     }
     const sgrSeq: (number | string)[] = [];
     const fgChanged = !equalFg(cell, oldCell);
@@ -451,7 +458,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
       }
     }
 
-    return sgrSeq;
+    return sgrSeq.length ? `\u001b[${sgrSeq.join(';')}m${protection}` : protection;
   }
 
   private _setOscLink(linkId: number): string {
@@ -502,8 +509,8 @@ class StringSerializeHandler extends BaseSerializeHandler {
       this._nullCellCount += cell.getWidth();
       return;
     }
-    const sgrSeq = this._diffStyle(cell, this._cursorStyle);
-    const styleChanged = skipBlank || sgrSeq.length > 0;
+    const style = this._diffStyle(cell, this._cursorStyle);
+    const styleChanged = skipBlank || style.length > 0;
 
     /**
      *  handles style change
@@ -523,7 +530,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
       this._lastContentCursorRow = this._lastCursorRow = row;
       this._lastContentCursorCol = this._lastCursorCol = col;
 
-      this._currentRow += `\u001b[${sgrSeq.join(';')}m`;
+      this._currentRow += style;
 
       // update the last cursor style
       const line = this._buffer.getLine(row);
@@ -563,8 +570,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
         }
         this._currentRow += ' '.repeat(cell.getWidth());
         if (hasDecoration) {
-          const restoreSgrSeq = this._diffStyle(cell, this._defaultCell);
-          this._currentRow += `\u001b[0m\u001b[${restoreSgrSeq.join(';')}m`;
+          this._currentRow += '\u001b[0m' + this._diffStyle(cell, this._defaultCell);
         }
       } else {
         // PATCH(orca): setting the blink state again changes nothing, but keeps it from joining the previous character.
@@ -651,14 +657,13 @@ class StringSerializeHandler extends BaseSerializeHandler {
       attrs.extended.urlId = 0;
       attrs.updateExtended();
     }
-    const sgr = this._diffStyle(attrs, from);
-    let style = sgr.length ? `\u001b[${sgr.join(';')}m` : '';
+    let style = this._diffStyle(attrs, from);
     // SGR 58 survives SGR 24 in the pen, even when the buffer has no extended attributes.
     const color = attrs.extended.underlineColor;
     if (color && !attrs.isUnderline()) {
       style += '\u001b[' + underlineColorSgr(color, (color & Attributes.CM_MASK) === Attributes.CM_RGB) + 'm';
     }
-    return attrs.isProtected() ? style + '\u001b[1"q' : style;
+    return style;
   }
 }
 
