@@ -18,14 +18,14 @@ import {
   type AiVaultScope,
   type AiVaultSession
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { translate } from '@/i18n/i18n'
+import { conversationRoleLabel } from './ai-vault-session-row-display'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatPreferenceFor } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
   adoptsCliConversations,
   CLI_CONVERSATION_ADOPTING_AGENTS
 } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { FirstPromptCard } from './ai-vault-first-prompt-card'
 import { ResumeInNewCliTooltipText } from '../session-actions/ai-vault-session-cli-fork-copy'
 import {
@@ -48,7 +48,7 @@ import {
   aiVaultWorktreeStatusLabel,
   shouldShowAiVaultWorktreeStatusBadge,
   shouldShowAiVaultSessionWorktreeLine
-} from './ai-vault-session-worktree-affordances'
+} from '@/lib/agent-session/resume/history/ai-vault-session-worktree-affordances'
 import {
   aiVaultWorktreeCompactPath,
   type AiVaultSessionWorktreeInfo
@@ -111,6 +111,7 @@ export function SessionInlineDetails({
     useAppStoreKey('settings', (settings) =>
       adopters.some((agent) => nativeChatPreferenceFor(settings, agent))
     ) && onResumeInNewChat !== undefined
+  const worktreeKindId = worktreeInfo?.worktreeId ?? worktreeInfo?.tiedWorktreeIds?.[0]
   const resumeInNewChatButton = onResumeInNewChat ? (
     <ResumeInNewChatButton primary={chatFirst} onResume={onResumeInNewChat} />
   ) : null
@@ -217,7 +218,7 @@ export function SessionInlineDetails({
               className="h-7 shrink-0 px-2.5 text-[11px]"
             >
               <MessageSquarePlus className="size-3.5" />
-              {t('components.agentSessionContinuation.handOffToAnotherAgent', 'Hand off to agent')}
+              {t('components.agentSessionContinuation.handOffToAnotherAgent', 'Hand Off to Agent')}
             </Button>
           ) : null}
           {onOpenLog ? (
@@ -261,6 +262,7 @@ export function SessionInlineDetails({
                     <ConversationTurnCard
                       key={`${turn.role}:${turn.timestamp ?? ''}:${turn.text}`}
                       role={turn.role}
+                      label={conversationRoleLabel(turn.role, t, session)}
                       text={turn.text}
                     />
                   ))}
@@ -285,13 +287,13 @@ export function SessionInlineDetails({
         {shouldShowAiVaultSessionWorktreeLine(worktreeInfo, { vaultScope }) ? (
           <SessionReceiptSection
             icon={
-              isAiVaultFolderWorkspaceId(worktreeInfo.worktreeId) ? (
+              isAiVaultFolderWorkspaceId(worktreeKindId) ? (
                 <Folder className="size-3" />
               ) : (
                 <FolderGit2 className="size-3" />
               )
             }
-            label={aiVaultSessionWorkspaceHeading(worktreeInfo.worktreeId, t)}
+            label={aiVaultSessionWorkspaceHeading(worktreeKindId, t)}
           >
             <WorktreeMetadataLines worktreeInfo={worktreeInfo} vaultScope={vaultScope} />
           </SessionReceiptSection>
@@ -304,12 +306,11 @@ export function SessionInlineDetails({
 
 function ConversationTurnCard({
   role,
+  label,
   text
-}: {
-  role: AiVaultSession['previewMessages'][number]['role']
-  text: string
+}: Pick<AiVaultSession['previewMessages'][number], 'role' | 'text'> & {
+  label: string
 }): React.JSX.Element {
-  const t = useTranslate()
   const isUserTurn = role === 'user'
 
   return (
@@ -322,9 +323,12 @@ function ConversationTurnCard({
       )}
     >
       <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-        {conversationRoleLabel(role, t)}
+        {label}
       </div>
-      <p className="line-clamp-4 select-text text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere]">
+      <p
+        dir="auto"
+        className="line-clamp-4 select-text text-start text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere]"
+      >
         {text}
       </p>
     </div>
@@ -395,23 +399,4 @@ function SessionDetailEmptyState({ message }: { message: string }): React.JSX.El
       {message}
     </div>
   )
-}
-
-function conversationRoleLabel(
-  role: AiVaultSession['previewMessages'][number]['role'],
-  t: Translate = translate
-): string {
-  if (role === 'user') {
-    return t('auto.components.right.sidebar.AiVaultSessionDetails.userRole', 'You')
-  }
-  if (role === 'assistant') {
-    return t('auto.components.right.sidebar.AiVaultSessionDetails.agentRole', 'Agent')
-  }
-  if (role === 'tool') {
-    return t('auto.components.right.sidebar.AiVaultSessionDetails.toolRole', 'Tool')
-  }
-  if (role === 'system') {
-    return t('auto.components.right.sidebar.AiVaultSessionDetails.systemRole', 'System')
-  }
-  return t('auto.components.right.sidebar.AiVaultSessionDetails.sessionRole', 'Session')
 }

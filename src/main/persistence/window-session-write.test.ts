@@ -19,6 +19,7 @@ import { closeTestStores, createStore, testState, writeDataFile } from './persis
 import { registerSessionHandlers } from '../ipc/session'
 import { createRendererShutdownCheckpointService } from '../core-desktop/renderer-shutdown-checkpoint-service'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { RemoteServerLayoutManager } from '../runtime/workspace-layout/remote-server-layout-client'
 import type { Store } from './loading-store/store'
 import { windowSessionWrite, withoutTeammateWorkspaces } from './window-session-write'
 import { getDefaultPersistedState } from '../../shared/orca-profiles/constants'
@@ -279,6 +280,13 @@ const ownSave = () => sessionOf([OWN])
 const viewSave = () => sessionOf([OWN, VIEWED])
 
 const NAMES_VIEW = /person(?::|%3A)|teammate-view(?::|%3A)/i
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: with the layout owner off, a save reads only the server layouts, none here, and the reconnect facts, which agree with the window here.
+const SESSION_RUNTIME = {
+  parts: {
+    layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
+    resume: { shutdownReconnectFactsFor: (session: unknown) => session }
+  }
+} as unknown as OrcaRuntimeService
 const PAIRED_HOST: ExecutionHostId = 'runtime:env-1'
 
 function toEntriesPatch(save: WorkspaceSessionState): WorkspaceSessionEntriesPatch {
@@ -296,7 +304,7 @@ function toEntriesPatch(save: WorkspaceSessionState): WorkspaceSessionEntriesPat
 
 function freshStore(): Store {
   const store = createStore()
-  store.setWorkspaceSession(ownSave(), 'local')
+  store.parts.sessionSnapshots.setWorkspaceSession(ownSave(), 'local')
   return store
 }
 
@@ -307,8 +315,7 @@ async function savedBy(path: (store: Store, save: WorkspaceSessionState) => unkn
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })
     const store = freshStore()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no unfenced main-owned save reads the runtime with the layout owner off.
-    registerSessionHandlers(store, {} as OrcaRuntimeService, ipcMain)
+    registerSessionHandlers(store, SESSION_RUNTIME, ipcMain)
     await path(store, save)
     results.push(structuredClone(store.getWorkspaceSession('local')))
   }
@@ -395,8 +402,7 @@ describe('a window save', () => {
 
     // Orphaned owned editor file ID without any openFilesByWorktree row still drops on patch.
     const store = freshStore()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no unfenced main-owned save reads the runtime with the layout owner off.
-    registerSessionHandlers(store, {} as OrcaRuntimeService, ipcMain)
+    registerSessionHandlers(store, SESSION_RUNTIME, ipcMain)
     await invoke('session:patch-entries', {
       fields: {},
       entries: {
@@ -513,14 +519,13 @@ describe('a window save', () => {
     expect(windowSessionWrite(PAIRED_HOST, pairedSave, pairedSave)).toBe(pairedSave)
 
     const baselineStore = freshStore()
-    baselineStore.setWorkspaceSession(pairedSave, PAIRED_HOST)
+    baselineStore.parts.sessionSnapshots.setWorkspaceSession(pairedSave, PAIRED_HOST)
     const directSet = JSON.stringify(baselineStore.getWorkspaceSession(PAIRED_HOST))
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })
 
     const store = freshStore()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no unfenced main-owned save reads the runtime with the layout owner off.
-    registerSessionHandlers(store, {} as OrcaRuntimeService, ipcMain)
+    registerSessionHandlers(store, SESSION_RUNTIME, ipcMain)
     await invoke('session:set', pairedSave, PAIRED_HOST)
     const afterSet = JSON.stringify(store.getWorkspaceSession(PAIRED_HOST))
     expect(afterSet).toBe(directSet)
@@ -555,8 +560,7 @@ describe('a window save', () => {
   it("never writes the teammates' partition, through the shutdown checkpoint too", async () => {
     const store = freshStore()
     const team = structuredClone(store.getWorkspaceSession(TEAM))
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every write here is refused before the runtime is read.
-    registerSessionHandlers(store, {} as OrcaRuntimeService, ipcMain)
+    registerSessionHandlers(store, SESSION_RUNTIME, ipcMain)
     expect(await invoke('session:set', viewSave(), TEAM)).toEqual({ status: 'skipped' })
     createRendererShutdownCheckpointService(store).stage({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the unload IPC is untyped; a window can name any partition.

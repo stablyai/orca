@@ -4,20 +4,20 @@ import type {
 } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { TerminalIntentionalStopKind } from '../../../runtime/terminal/stop/terminal-intentional-stops'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import { ptyIncarnationById } from '../provider/ownership-state'
+import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import {
   getProviderForPty,
   getPtySshConnectionId,
   resolvePtyExecutionHost,
   tryGetProviderForPty,
   type ResolvedPtyHost
-} from '../provider/registry'
+} from '../../../providers/pty/registry'
 import { ptyIdOfKillTarget } from '../../../memory/teammate-resource-usage'
 import { finishPtyShutdown, isPtyAlreadyGoneError } from '../provider/liveness'
 import { publishSyntheticExit, stopLegacyRelayBridgedPty } from '../runtime/kill'
@@ -56,7 +56,7 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
             !resolvedArgs.id ||
             holders.isHoldingOrUnheldFullWindowEvent(event, resolvedArgs.id)))
       if (!mayStop()) {
-        return
+        return false
       }
       return stopRendererOwnedPty(deps, resolvedArgs, () => {
         if (!mayStop()) {
@@ -87,7 +87,7 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
   getPtyIpc().handle('pty:sleepAdmitted', (_event, args: { id: string; paneKey: string }) => {
     const terminalHandle = deps.runtime?.getTerminalHandleForPaneKey(args.paneKey) ?? null
     try {
-      deps.runtime?.assertAgentSleepAdmitted(args.id)
+      deps.runtime?.parts.resume.assertAgentSleepAdmitted(args.id)
       return { admitted: true, terminalHandle }
     } catch {
       return { admitted: false, terminalHandle }
@@ -122,7 +122,7 @@ export async function stopRendererOwnedPty(
   }
   // Hibernation must retain the pane's wake binding.
   if (args?.keepHistory === true && typeof args.id === 'string') {
-    deps.runtime?.assertAgentSleepAdmitted(args.id)
+    deps.runtime?.parts.resume.assertAgentSleepAdmitted(args.id)
   }
   await stopRendererOwnedPtyAs(
     deps,
@@ -263,11 +263,11 @@ async function stopFencedRendererPty(
         )
       )
       if (result.outcome === 'already_exited') {
-        deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId, {
+        deps.runtime?.parts.exits.onPtyExit(args.id, -1, args.expectedIncarnationId, {
           hostExitConfirmed: true
         })
       } else {
-        deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId)
+        deps.runtime?.parts.exits.onPtyExit(args.id, -1, args.expectedIncarnationId)
       }
       deps.rememberSyntheticKillExit(args.id, args.expectedIncarnationId)
       deps.sendPtyExitToRenderer({

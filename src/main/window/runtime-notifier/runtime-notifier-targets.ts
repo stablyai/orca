@@ -5,6 +5,7 @@ import {
   MAIN_WINDOW_KEY,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
+import type { WorkspaceSleepNotice } from '../../../shared/workspace/lifecycle/workspace-sleep'
 import { getLoadedBrowserHub } from '../../browser/hub/browser-hub-loader'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appWindowByKey, fullAppWindows } from '../app-window-registry'
@@ -57,6 +58,18 @@ export function createRuntimeNotifierTargets(
 
   const sendToWorktreeOwner = (worktreeId: string, channel: string, payload?: unknown): boolean =>
     sendToWorkspaceOwner(runtime.resolveWorkspaceIdentity(worktreeId), channel, payload)
+
+  /** The workspace's window, and for its sleep the tab windows whose terminals stop with it. */
+  const sendWorkspaceSleep = (notice: WorkspaceSleepNotice): boolean => {
+    const ws = runtime.resolveWorkspaceIdentity(notice.worktreeId)
+    if (notice.phase !== 'failed') {
+      const [, ...tabWindows] = runtime.windowOwnership.groups.windowsDrawing(ws)
+      for (const windowKey of tabWindows) {
+        sendToWindow(resolveLiveWindow(windowKey), 'ui:workspaceSleep', notice)
+      }
+    }
+    return sendToWorkspaceOwner(ws, 'ui:workspaceSleep', notice)
+  }
 
   const resolveWindowForWorktree = (worktreeId: string): BrowserWindow | null =>
     resolveOwnerWindow(runtime.resolveWorkspaceIdentity(worktreeId))
@@ -155,7 +168,7 @@ export function createRuntimeNotifierTargets(
 
   const revealTargetArgs = () => ({
     mainWindow: resolveLiveWindow(MAIN_WINDOW_KEY),
-    listWorktreePtyIds: (id: string) => runtime.listPtyIdsForWorktree(id),
+    listWorktreePtyIds: (id: string) => runtime.parts.graph.listPtyIdsForWorktree(id),
     reportingWindowId: (id: string) => runtime.windowIdReportingWorkspace(id),
     windowById: state.trackedWindows.windowById,
     fallbackFullWindow: state.trackedWindows.fallbackFullWindow
@@ -168,6 +181,7 @@ export function createRuntimeNotifierTargets(
     resolveOwnerWindow,
     sendToWorkspaceOwner,
     sendToWorktreeOwner,
+    sendWorkspaceSleep,
     resolveWindowForWorktree,
     resolveWindowForTab,
     resolveWindowForWorktreeTab,

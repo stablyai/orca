@@ -5,8 +5,8 @@ import type {
 } from '../../../../shared/git/diff/git-diff-compare-types'
 import { getBranchCompare } from '../../../git/source-control/comparisons/branch-compare'
 import { getCommitCompare } from '../../../git/source-control/comparisons/commit-compare'
-import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
+import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import { validateFullGitObjectId } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
@@ -37,7 +37,7 @@ export function registerGitRemoteCompareHandlers(
       let worktreePath: string
       let gitOptions: ReturnType<typeof getLocalGitOptionsForRegisteredWorktree>
       try {
-        // A 30 s poll while Source Control shows the branch: its Git would boot a stopped WSL distro (E9).
+        // A 30 s poll while Source Control shows the branch: its Git would boot a stopped WSL distro.
         await assertWslUncPathRunning(args.worktreePath)
         worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
         gitOptions = getLocalGitOptionsForRegisteredWorktree(store, args.worktreePath, worktreePath)

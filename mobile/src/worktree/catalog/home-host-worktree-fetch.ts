@@ -118,7 +118,7 @@ export const homeWorktreeCountsQuery = defineHostQuery<
   },
   persist: {
     version: 1,
-    // Agent attention is only ever shown from a live read (K1), so the stored copy keeps none.
+    // Agent attention is only ever shown from a live read, so the stored copy keeps none.
     dataSchema: z.object({
       totalWorktrees: z.number().int().nonnegative(),
       activeCount: z.number().int().nonnegative(),
@@ -162,7 +162,7 @@ function botsByHomeWorktreeId(answer: HostBotsRead): ReadonlyMap<string, HomeAge
     answer.kind === 'bots'
       ? answer.bots.map((bot) => [
           botHomeWorktreeId(bot),
-          { id: bot.id, name: bot.name, avatar: bot.avatar }
+          { id: bot.id, name: bot.name, avatar: bot.avatar, chatSessionId: bot.chatSessionId }
         ])
       : []
   )

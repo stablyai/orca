@@ -16,6 +16,7 @@ import { AutomationOwnerConflictNotice } from '../hosts/AutomationOwnerConflictN
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
 import { formatAutomationRunLabel } from '../runs/automation-run-identity-label'
+import { automationRunSkipReason } from '../runs/automation-run-error-copy'
 import { AutomationRunStatusDot } from '../runs/AutomationRunStatusDot'
 import { getAutomationPrecheckSkipDetail } from '../../../../../shared/automations/launch/automation-precheck'
 
@@ -77,9 +78,9 @@ export function AutomationRecentRunsRail({
             {recent.map((run) => {
               const showStatus = run.status !== 'completed'
               const skipDetail = getAutomationPrecheckSkipDetail(run)
-              const precheckDetail = skipDetail
+              const detail = skipDetail
                 ? formatAutomationPrecheckSkipDetail(skipDetail, t)
-                : null
+                : automationRunSkipReason(run)
               return (
                 <li key={run.id} className="border-b border-border/50 last:border-b-0">
                   <button
@@ -103,12 +104,12 @@ export function AutomationRecentRunsRail({
                           {getAutomationRunStatusLabel(run.status, t)}
                         </span>
                       ) : null}
-                      {precheckDetail ? (
+                      {detail ? (
                         <span
                           className="block truncate text-xs text-muted-foreground"
-                          title={precheckDetail}
+                          title={detail}
                         >
-                          {precheckDetail}
+                          {detail}
                         </span>
                       ) : null}
                     </span>

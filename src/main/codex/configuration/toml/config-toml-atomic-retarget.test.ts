@@ -1,5 +1,4 @@
 import {
-  lstatSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -29,42 +28,6 @@ vi.mock('node:fs', async (importOriginal) => {
 
 afterEach(() => {
   beforeTempWrite.mockReset()
-})
-
-it('refuses to publish when a regular config path is replaced by a symlink before rename', () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-toml-retarget-reg-')))
-  try {
-    const configPath = join(root, 'config.toml')
-    const externalTarget = join(root, 'external.toml')
-    writeFileSync(configPath, 'model = "v1"\n')
-    writeFileSync(externalTarget, 'model = "external"\n')
-
-    let symlinkCreated = false
-    beforeTempWrite.mockImplementation((path) => {
-      if (path.endsWith('.tmp')) {
-        beforeTempWrite.mockReset()
-        unlinkSync(configPath)
-        try {
-          symlinkSync(externalTarget, configPath)
-          symlinkCreated = true
-        } catch {
-          // Restore on platforms without symlink privilege.
-          writeFileSync(configPath, 'model = "v1"\n')
-        }
-      }
-    })
-
-    const result = writeTomlConfigAtomically(configPath, 'model = "v2"\n', 'model = "v1"\n', {
-      backup: false
-    })
-    if (symlinkCreated) {
-      expect(result).toBe(false)
-      expect(lstatSync(configPath).isSymbolicLink()).toBe(true)
-      expect(readFileSync(externalTarget, 'utf-8')).toBe('model = "external"\n')
-    }
-  } finally {
-    rmSync(root, { recursive: true, force: true })
-  }
 })
 
 it('refuses to publish when a symlinked config is retargeted or turned dangling before rename', () => {

@@ -38,7 +38,7 @@ export type RelayedProviderAckOptions = {
 }
 
 /** `openedSpan`: a short answer to this ask opened the kept span, so later acks still keep it. */
-type Ask = { through: number; openedSpan: boolean }
+type Ask = { through: number; openedSpan: boolean; reached?: true }
 
 type Ack = {
   target: number
@@ -96,6 +96,14 @@ export class RelayedProviderAckCursor {
 
   onTaken(seq: number): boolean {
     return seq > this.ackedSeq || (seq === this.ackedSeq && this.forced && this.keptFrom !== null)
+  }
+
+  /** True once per ask, when the reader has taken every line the daemon asked about. */
+  reachedAsk(seq: number): boolean {
+    if (!this.asked || this.asked.reached || seq < this.asked.through) {
+      return false
+    }
+    return (this.asked.reached = true)
   }
 
   plan(

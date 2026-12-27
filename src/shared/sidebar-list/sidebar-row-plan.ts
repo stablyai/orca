@@ -1,3 +1,4 @@
+import { groupedBy } from '../collections/grouped-by'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
 import type { Repo } from '../repository/repo-types'
@@ -59,6 +60,7 @@ import type {
   WorktreeGroupBy
 } from './row-types'
 import { appendImportedWorktreeLines } from './sections/imported-worktree-lines'
+import { createProjectIconRepoLookup } from './sections/project-icon-repo'
 import { withRepoSectionDisplayLabels } from './sections/project-section-order'
 import { buildSidebarOccurrenceSections } from './sections/sidebar-row-plan-sections'
 import type { WorkspaceSortBy } from '../workspace-view/workspace-row-sort'
@@ -69,6 +71,8 @@ export type SidebarRowPlanInputs = {
   sortBy: WorkspaceSortBy
   /** Visible worktrees in the frozen sort order. */
   worktrees: Worktree[]
+  /** Host identities of the Done lane's rows, when it is ordered apart from `worktrees`. */
+  doneLaneOrder?: readonly string[]
   repoMap: Map<string, Repo>
   /** Every host's registration of every project (repo.list); repoMap keeps one per id. */
   repos: readonly Repo[]
@@ -89,6 +93,7 @@ export type SidebarRowPlanInputs = {
   newExternalWorktreesInboxByRepo: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
   pendingCreations: readonly PendingCreationRef[]
   projectGrouping?: ProjectSectionModel
+  /** Visible folder workspaces in the frozen sort order. */
   folderWorkspaces: readonly FolderWorkspace[]
   hostLabelById?: ReadonlyMap<string, string>
   defaultHostId: ExecutionHostId
@@ -96,6 +101,8 @@ export type SidebarRowPlanInputs = {
   filterRepoIds: readonly string[]
   /** A hidden project's rows reach the plan only under a folder workspace; they never make its section. */
   hiddenProjects?: HiddenProjects
+  /** Filtered-out workspaces whose activity still ranks their project under Recent order. */
+  activityOnlyWorktrees?: readonly Worktree[]
   /** The rows go under host sections, where every host lists its own groups. */
   hostScoped?: boolean
 }
@@ -115,10 +122,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     repoOrder,
     workspaceStatuses,
     projectOrderBy,
-    lineageById,
-    lineageParentIdentities,
     worktreeMap,
-    nestLineage,
     projectGroups,
     placeholderRepoIds,
     importedWorktreesByRepo,
@@ -144,13 +148,13 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   const projectGroupPaths = getProjectGroupOccurrencePaths(projectGroups)
   // Folder rows are occurrences too, so a folder parent nests its children like any other row.
   const folders = getSidebarFolderOccurrences(renderableFolderWorkspaces, inputs.hiddenProjects)
-  const lineageChildren = nestLineage
+  const lineageChildren = inputs.nestLineage
     ? getSidebarLineageChildren(
         worktrees,
-        lineageById,
+        inputs.lineageById,
         worktreeMap,
         filterRepoIds,
-        lineageParentIdentities,
+        inputs.lineageParentIdentities,
         folders.rows
       )
     : EMPTY_LINEAGE_CHILDREN
@@ -171,6 +175,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       return buildSidebarOccurrenceSections({
         groupBy,
         sortBy,
+        doneLaneOrder: inputs.doneLaneOrder,
         pinned,
         natural,
         displayRootByIdentity,
@@ -187,7 +192,8 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         repoOrder,
         projectOrderBy,
         renderableFolderWorkspaces: naturalFolders.renderable,
-        projectGroupPaths
+        projectGroupPaths,
+        activityOnlyWorktrees: inputs.activityOnlyWorktrees
       })
     }
   })
@@ -202,12 +208,10 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   }
   const hiddenGroupIds = projectGroupIdsHiddenWhenEmpty(inputs, orderedGroups, projectIndex)
   const render = (collapsedGroups: Set<string>): Row[] => {
-    const result: Row[] = []
-    if (groupBy !== 'repo') {
-      for (const creation of pendingCreations) {
-        result.push(buildPendingCreationRow(creation, repoMap))
-      }
-    }
+    const result: Row[] =
+      groupBy === 'repo'
+        ? []
+        : pendingCreations.map((creation) => buildPendingCreationRow(creation, repoMap))
     // Include pinned-only rows when testing mixed hosts or pinned remotes lose host labels.
     const mixedWorktreeHostContextLabels = getMixedWorktreeHostContextLabels(
       worktrees,
@@ -217,12 +221,14 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       defaultHostId
     )
     // Project ambiguity is independent of section/host filters; repoMap decides it, candidate maps gate notice eligibility.
+    const importedById = groupedBy([...importedWorktreesByRepo.values()], ({ repo }) => repo.id)
+    const inboxById = groupedBy(
+      [...newExternalWorktreesInboxByRepo.values()],
+      ({ repo }) => repo.id
+    )
     let noticeHostContextLabelByRepoId: ReturnType<typeof getNoticeHostContextLabels>
     if (importedWorktreesByRepo.size > 0 || newExternalWorktreesInboxByRepo.size > 0) {
-      const noticeRepoIds = new Set([
-        ...importedWorktreesByRepo.keys(),
-        ...newExternalWorktreesInboxByRepo.keys()
-      ])
+      const noticeRepoIds = new Set([...importedById.keys(), ...inboxById.keys()])
       noticeHostContextLabelByRepoId = getNoticeHostContextLabels(
         noticeRepoIds,
         repoMap.keys(),
@@ -288,8 +294,8 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       defaultHostId,
       hostLabelById,
       projectIndex,
-      importedWorktreesByRepo,
-      newExternalWorktreesInboxByRepo,
+      importedById,
+      inboxById,
       pendingByRepo,
       mixedWorktreeHostContextLabels,
       noticeHostContextLabelByRepoId,
@@ -319,6 +325,12 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   }
   // Only host sections read it, to place an empty group; built once per plan, on first use.
   const getProjectGroupHostIds = createProjectGroupHostLookup(repos, projectGroups, defaultHostId)
+  const getProjectIconRepo = createProjectIconRepoLookup(repos, repoMap, projectIndex)
   const hostIdOf = createSidebarRowHostLookup(folders.pairByIdentity, repoOf, defaultHostId)
-  return { occurrencePlan: { ...occurrencePlan, hostIdOf }, render, getProjectGroupHostIds }
+  return {
+    occurrencePlan: { ...occurrencePlan, hostIdOf },
+    render,
+    getProjectGroupHostIds,
+    getProjectIconRepo
+  }
 }

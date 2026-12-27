@@ -4,8 +4,8 @@ import {
   LOCAL_EXECUTION_HOST_ID as L,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
-import { botMentionServer } from '../../../../src/shared/bots/bot-mention-targets'
-import { createColdBatchCoalescer } from '../../../../src/shared/bots/paired-host-read-limiter'
+import { botMentionServer } from '../../../../src/shared/bots/chats/bot-mention-targets'
+import { createColdBatchCoalescer } from '../../../../src/shared/bots/hosts/paired-host-read-limiter'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { subscribeHostListLoadRevision as subListRev } from '../../host-catalog/host-list-load-sharing'
 import type { Translate } from '../../i18n/mobile-i18n'

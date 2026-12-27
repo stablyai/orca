@@ -40,6 +40,7 @@ const COPY: Record<EmulatorFailureCode, (params: (name: string) => Param) => str
     translate('emulator.errors.serveSimEndpointUnreachable', EN.serveSimEndpointUnreachable),
   deviceHubInputBlocked: () =>
     translate('emulator.errors.deviceHubInputBlocked', EN.deviceHubInputBlocked),
+  simulatorChanged: () => translate('emulator.errors.simulatorChanged', EN.simulatorChanged),
   noAppForUrl: () => translate('emulator.errors.noAppForUrl', EN.noAppForUrl),
   androidSdkMissing: () => translate('emulator.errors.androidSdkMissing', EN.androidSdkMissing),
   adbUnavailable: () => translate('emulator.errors.adbUnavailable', EN.adbUnavailable),

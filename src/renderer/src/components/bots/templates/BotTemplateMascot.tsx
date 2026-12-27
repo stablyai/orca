@@ -1,4 +1,4 @@
-import type { BotTemplate } from '../../../../../shared/bots/bot-templates'
+import type { BotTemplate } from '../../../../../shared/bots/create/bot-templates'
 import { BotMascotBitmapTile } from '../avatars/BotMascotBitmapTile'
 
 /** The mascot a bot made from the template starts with. Decorative: the name always sits beside it. */

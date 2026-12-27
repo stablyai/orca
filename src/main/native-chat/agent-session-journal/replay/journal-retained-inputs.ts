@@ -1,4 +1,4 @@
-import { memoryJournalMap } from '../journal-memory-collections'
+import { memoryJournalMap } from '../in-memory/journal-memory-collections'
 import { journalInputOrder } from '../input-order/journal-input-order'
 import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {

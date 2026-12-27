@@ -13,6 +13,8 @@ export type UncToLinuxRewriteOptions = {
   onMappedDrive?: (letter: string) => void
   /** The moved roots in Linux form: a folded `w:/…` key takes back their case. */
   linuxRoots?: readonly string[]
+  /** Workspace folders whose saved rows stay on this computer; their ids never change. */
+  unmovedPaths?: readonly string[]
 }
 
 export function createUncToLinuxPathRewriter(
@@ -29,12 +31,14 @@ export function createUncToLinuxPathRewriter(
     return mapped
   }
   const toLinux = (value: string): string | null =>
-    noted(
-      value,
-      (options.linuxRoots &&
-        wslMappedDriveComparisonKeyToLinux(value, distro, mappedDrives, options.linuxRoots)) ??
-        wslMoveSourcePathToLinux(value, distro, mappedDrives)
-    )
+    options.unmovedPaths?.includes(value)
+      ? null
+      : noted(
+          value,
+          (options.linuxRoots &&
+            wslMappedDriveComparisonKeyToLinux(value, distro, mappedDrives, options.linuxRoots)) ??
+            wslMoveSourcePathToLinux(value, distro, mappedDrives)
+        )
   return {
     path: (value, form) => {
       switch (form) {

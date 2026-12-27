@@ -1,3 +1,4 @@
+import { isOrcaDevProfile } from '#shared/cli/orca-dev-profile'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { TaskRow } from '../../db/orchestration-records'
 import { buildDispatchPreamble } from '../../workers/launch/worker-dispatch-preamble'
@@ -92,7 +93,7 @@ export async function dispatchTaskToWorker(params: {
     return 'stale-base-refused'
   }
 
-  const dispatch = db.createDispatchContext({
+  const dispatch = db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: targetHandle,
     ...assigneeAuthority(runtime, targetHandle),
@@ -102,7 +103,7 @@ export async function dispatchTaskToWorker(params: {
   })
 
   // Dev workers need orca-dev to reach the dev socket.
-  const devMode = process.env.ORCA_USER_DATA_PATH?.includes('orca-dev')
+  const devMode = isOrcaDevProfile(process.env)
   const cliTarget = runtime.getTerminalOrchestrationCliTarget?.(targetHandle)
   const preamble = buildDispatchPreamble({
     taskId: task.id,
@@ -116,7 +117,7 @@ export async function dispatchTaskToWorker(params: {
     ...(baseDrift ? { baseDrift } : {})
   })
 
-  const gates = db.listGates({ taskId: task.id, status: 'resolved' })
+  const gates = db.decisionGates.listGates({ taskId: task.id, status: 'resolved' })
   let gateContext = ''
   if (gates.length > 0) {
     const latest = gates.at(-1)!
@@ -127,7 +128,7 @@ export async function dispatchTaskToWorker(params: {
     runsOnNativeWindows: cliTarget?.runsOnNativeWindows
   })
   if (usesBriefPointer) {
-    db.recordDispatchBriefContext(dispatch.id, {
+    db.dispatchBriefs.recordDispatchBriefContext(dispatch.id, {
       ...(strippedSpec !== task.spec ? { taskSpecOverride: strippedSpec } : {}),
       ...(baseDrift ? { baseDrift } : {}),
       ...(gateContext ? { gateContext } : {}),
@@ -165,7 +166,7 @@ export async function dispatchTaskToWorker(params: {
       )
       return 'dispatched-unobserved'
     }
-    const updated = db.failDispatch(dispatch.id, errorMessage(err))
+    const updated = db.dispatchCompletion.failDispatch(dispatch.id, errorMessage(err))
     if (updated?.status === 'circuit_broken') {
       params.onCircuitBroken(task.id)
     }

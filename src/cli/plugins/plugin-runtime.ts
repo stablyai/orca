@@ -10,8 +10,8 @@ import {
   pendingApprovalsOf,
   perPluginApprovalCommands
 } from './plugin-approval-rerun'
-import { isQualifiedPluginKey } from '../../shared/plugins/frames/plugin-tab-key'
-import type { PluginHostListEntry } from '../../shared/plugins/plugin-list-entry'
+import { isQualifiedPluginKey } from '#shared/plugins/frames/plugin-tab-key'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 
 export type DevLoadResult = {
   path: string

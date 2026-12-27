@@ -2,7 +2,7 @@ import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environm
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
 import type { RuntimeAccountsStreamSnapshot } from './runtime-account-snapshot'
-import type { AccountStreamUsage } from '../../../rate-limits/service/service-publication'
+import type { AccountStreamUsage } from '../../../rate-limits/service/usage-state-publisher'
 import {
   applyAccountUsageUpdates,
   setAccountUsageUpdate,

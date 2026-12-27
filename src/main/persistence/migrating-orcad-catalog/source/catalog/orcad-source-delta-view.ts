@@ -22,14 +22,18 @@ export type OrcadMigrationDeltaView = {
   getRepos: () => Repo[]
   getFolderWorkspaces: () => FolderWorkspace[]
   getProjectGroups: () => ProjectGroup[]
-  collectOrcadMigrationSourceDormantState: (
-    source: OrcadMigrationManifestSource,
-    catalog: OrcadMigrationCatalogPayload,
-    destinationEnvironmentId?: string
-  ) => OrcadMigrationDormantStatePayload
-  inspectOrcadMigrationUntransferredDependencies: (
-    manifest: OrcadMigrationManifest
-  ) => OrcadMigrationSourceDependencyCensus
+  parts: {
+    orcadSourceExport: {
+      collectOrcadMigrationSourceDormantState: (
+        source: OrcadMigrationManifestSource,
+        catalog: OrcadMigrationCatalogPayload,
+        destinationEnvironmentId?: string
+      ) => OrcadMigrationDormantStatePayload
+      inspectOrcadMigrationUntransferredDependencies: (
+        manifest: OrcadMigrationManifest
+      ) => OrcadMigrationSourceDependencyCensus
+    }
+  }
 }
 
 /** moved includes today's edits to previously migrated rows. */
@@ -47,15 +51,19 @@ export function createOrcadMigrationDeltaView(
     getRepos: () => state.repos,
     getFolderWorkspaces: () => state.folderWorkspaces,
     getProjectGroups: () => state.projectGroups,
-    collectOrcadMigrationSourceDormantState: (source, catalog, destinationEnvironmentId) =>
-      collectOrcadMigrationSourceDormantState(
-        state,
-        source,
-        catalog,
-        storage,
-        destinationEnvironmentId
-      ).payload,
-    inspectOrcadMigrationUntransferredDependencies: (manifest) =>
-      collectOrcadMigrationUntransferredDependencyCensus(state, manifest, storage)
+    parts: {
+      orcadSourceExport: {
+        collectOrcadMigrationSourceDormantState: (source, catalog, destinationEnvironmentId) =>
+          collectOrcadMigrationSourceDormantState(
+            state,
+            source,
+            catalog,
+            storage,
+            destinationEnvironmentId
+          ).payload,
+        inspectOrcadMigrationUntransferredDependencies: (manifest) =>
+          collectOrcadMigrationUntransferredDependencyCensus(state, manifest, storage)
+      }
+    }
   }
 }

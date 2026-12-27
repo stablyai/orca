@@ -1,10 +1,10 @@
 import {
   AUTOMATIC_WORK_RESUME_UNSUPPORTED,
   type AutomaticWorkStatus
-} from '../../../shared/terminal/pty/admission/spawn-admission-contract'
+} from '#shared/terminal/pty/admission/spawn-admission-contract'
 import { isUnknownRequestTypeError } from '../endpoint/identity/daemon-endpoint-errors'
 import type { DaemonClient } from '../transport/client/daemon-client'
-import { DAEMON_ENDPOINT_LOST_MESSAGE } from '../endpoint/publication/daemon-endpoint-ownership'
+import { DaemonConnectionError } from '../protocol/daemon-connection-error'
 import type { DaemonAutomaticWorkGuard } from './daemon-automatic-work-guard'
 
 // Handle before session routing; older daemons reject these request types as unknown.
@@ -39,7 +39,7 @@ export function answerAutomaticWorkRequest(
           payload === null ||
           ('daemonNonce' in payload && payload.daemonNonce !== daemonNonce)))
     ) {
-      throw new Error(DAEMON_ENDPOINT_LOST_MESSAGE)
+      throw new DaemonConnectionError('endpoint_lost')
     }
   }
   return { ...guard.handle(type), daemonNonce }

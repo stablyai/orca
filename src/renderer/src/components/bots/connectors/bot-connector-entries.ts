@@ -1,4 +1,4 @@
-// The desktop's reads of a bot's connectors, as the shared list (src/shared/bots/bot-connector-entries). Settings
+// The desktop's reads of a bot's connectors, as the shared list (src/shared/bots/connectors/bot-connector-entries). Settings
 // and the bot page's Connectors tab list these rows; Needs you and the tab count the ones that need the owner.
 import { useMemo } from 'react'
 import { readIMessageSupported, useIMessageSupported } from './bot-connectors'
@@ -16,7 +16,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import {
   botConnectorEntries as sharedBotConnectorEntries,
   type BotConnectorEntry
-} from '../../../../../shared/bots/bot-connector-entries'
+} from '../../../../../shared/bots/connectors/bot-connector-entries'
 import type { BotGitHubView } from '@/lib/bot-github-state'
 import type { BotLinearView } from '@/lib/bot-linear-state'
 import type { BotSlackView } from '@/lib/bot-slack-state'
@@ -42,7 +42,7 @@ import { translate } from '@/i18n/i18n'
 export type {
   BotConnectorEntry,
   ComposioProblem
-} from '../../../../../shared/bots/bot-connector-entries'
+} from '../../../../../shared/bots/connectors/bot-connector-entries'
 
 /** What the list is built from: the stores each connector's row reads. */
 export type BotConnectorSources = {

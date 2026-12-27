@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { BotMemoryHistoryView } from '../../../../../shared/bots/bot-memory-history'
+import type { BotMemoryHistoryView } from '../../../../../shared/bots/soul-memory/bot-memory-history'
 import { BotMemoryPanel } from './BotMemoryPanel'
 
 const MEMORY = [

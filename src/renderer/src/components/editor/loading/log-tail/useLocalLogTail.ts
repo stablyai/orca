@@ -168,7 +168,34 @@ export function useLocalLogTail({
         void drain(session)
       }
     )
-    return unsubscribe
+    const unsubscribeBackendReady = window.api?.agentStatus?.onBackendReady?.(() => {
+      for (const session of sessionsRef.current.values()) {
+        if (session.closed || session.limited) {
+          continue
+        }
+        const reacquire = window.api.fs.startLocalLogTail({
+          filePath: session.filePath,
+          subscriptionId: session.subscriptionId
+        })
+        session.startPromise = reacquire
+        void reacquire
+          .then(() => {
+            if (!session.closed && !session.limited && session.startPromise === reacquire) {
+              return drain(session)
+            }
+            return undefined
+          })
+          .catch((error) => {
+            if (!session.closed) {
+              console.warn('[ai-vault] local log tail watch failed after backend restart', error)
+            }
+          })
+      }
+    })
+    return () => {
+      unsubscribe()
+      unsubscribeBackendReady?.()
+    }
   }, [drain, hasLocalLiveTailFile, restartFromSnapshot])
 
   useEffect(() => {

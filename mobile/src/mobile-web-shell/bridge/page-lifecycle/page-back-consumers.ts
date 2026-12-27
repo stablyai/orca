@@ -4,7 +4,7 @@ export type PageBackConsumer = () => boolean
 // A screen pop sits below its own guards. A page layout's pop sits below every screen's guards.
 export type PageBackHold = Readonly<{
   scope: string | null
-  placement: 'top' | 'default-pop'
+  placement: 'top' | 'screen-guard' | 'default-pop'
 }>
 
 export type PageBackConsumers = {
@@ -33,12 +33,16 @@ export function createPageBackConsumers(args: {
     claim: (consumer, hold) => {
       const entry = { consumer, hold: hold ?? null }
       const before = held.length
+      // A late draft guard belongs below open sheets but above default navigation.
       const guard =
-        hold?.placement === 'default-pop'
+        hold && hold.placement !== 'top'
           ? held.findIndex(
               (other) =>
                 other.hold?.placement !== 'default-pop' &&
-                (hold.scope === null || other.hold?.scope === hold.scope)
+                (hold.placement === 'default-pop' || other.hold?.placement !== 'screen-guard') &&
+                (hold.scope === null ||
+                  other.hold?.scope === hold.scope ||
+                  other.hold?.scope === null)
             )
           : -1
       held.splice(guard === -1 ? held.length : guard, 0, entry)

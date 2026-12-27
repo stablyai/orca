@@ -1,5 +1,5 @@
 import { prepareWorktreeModelStartupInputs } from './runtime-worktree-model-startup'
-import { withAntigravityAgentViewOnStart } from '../../../antigravity/antigravity-cli-settings'
+import { withAntigravityAgentViewOnStart } from '../../../antigravity/orca-home/antigravity-cli-settings'
 import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import { agentStartedTelemetry } from '../../../agent-launch/agent-started-telemetry'
@@ -213,7 +213,8 @@ export async function buildWorktreeStartupForAgent(
     ...(environment.extraAgentArgs ? { extraAgentArgs: environment.extraAgentArgs } : {}),
     ...(environment.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
     sessionOptions:
-      environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences)
+      environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences),
+    listedEfforts: environment.launchPreferences?.listedEfforts
   })
   const prepared = await prepareWorktreeModelStartupInputs({
     inputs: await withAntigravityAgentViewOnStart(resolvedInputs),

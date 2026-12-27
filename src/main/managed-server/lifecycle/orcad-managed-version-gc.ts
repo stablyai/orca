@@ -40,6 +40,7 @@ export async function pruneManagedOrcadVersions(args: ManagedOrcadPruneArgs): Pr
       host: args.slot.host,
       remoteHome: args.slot.remoteHome,
       currentDirAbsPath: orcadSlotDir(args.slot, args.activeVersion),
+      userDataDir: args.slot.userDataDir,
       record: await readOrcadActivationRecord(args.slot),
       liveDaemonVersion,
       // Default and compat builds share one runtime store.

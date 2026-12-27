@@ -49,6 +49,25 @@ Only Developer ID builds exercise the helper path in practice. A local ad hoc bu
 requirement is a cdhash, which the helper (a different binary) cannot match, so it falls back to the
 fork.
 
+## The Bun helper
+
+`macos-daemon-v3` (off by default) runs the daemon on Bun AOT instead of Node. Names with `jit`
+are historical: the first version had a JIT. The provider
+relay stays on Node, and so does every install the switch does not select.
+
+- **Same identity.** `macos-daemon-jit-host-bundle.cjs` builds a second `Orca Agents.app` from the release's
+  own Node helper: the same Info.plist, signed native helpers, identifier, team, entitlements and executable
+  UUID. The sealed `OrcaAgentsRuntime` key tells the two apart. Any other difference fails the build.
+- **Separate download.** It is a release asset, not part of the app. Selected installs fetch it in the
+  background for the running version, and for the next one as soon as an update is offered
+  (`daemon-jit-delivery.ts`). It lands beside the Node copies, so macOS sees the same kind of path.
+- **Nothing downloaded runs early.** `macos-daemon-jit-install.ts` checks the size limits and checksums, unpacks
+  regular files only, requires the running app's designated requirement plus notarization, then the sealed
+  version and kind. Only then does the self-check run. The `ready-for` file marks a copy that passed.
+- **A terminal never waits for it.** A launch uses a ready copy of the running version or starts Node as
+  before, and nothing replaces a running daemon. A copy that passes its checks and still fails under launchd
+  falls back to Node after at most 15 s, and turns the switch off for that version.
+
 ## Why the helper is `com.stablyai.orca`
 
 TCC records grants against the designated requirement, which for Orca is the identifier plus team.

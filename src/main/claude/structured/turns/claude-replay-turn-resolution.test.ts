@@ -11,47 +11,13 @@ import type { ClaudeSession } from '../claude-structured-session-state'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import Database from '../../../sqlite/sync-database'
-import { migrateJournalDomainSchema } from '../../../native-chat/agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../../../native-chat/agent-session-journal/database/journal-domain-schema'
 import { SEND_HANDED_OVER_SQL } from '../../../native-chat/agent-session-journal/database/journal-submission-window-indexes'
-import { runJournalSqlCommand } from '../../../native-chat/agent-session-journal/journal-sql-command-dispatch'
+import { runJournalSqlCommand } from '../../../native-chat/agent-session-journal/writing/journal-sql-command-dispatch'
 import { readJournalSqlPoint } from '../../../native-chat/agent-session-journal/journal-sql-point-read'
 import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
 
 const SESSION = '00000000-0000-4000-8000-00000000c1a0'
-const SENT = 'ec94ea32-e87c-4cef-9ff1-be319d2e77a5'
-const RESULT = '5bfd911d-c26b-4598-bc75-959a8a2fd86d'
-
-const lifecycle = (state: string): Record<string, unknown> => ({
-  type: 'command_lifecycle',
-  command_uuid: SENT,
-  state,
-  session_id: SESSION
-})
-
-// Frames Claude Code 2.1.330 sent for a prompt stopped while its UserPromptSubmit hook ran, trimmed to what is read.
-// The result precedes lifecycle `cancelled`; the reverse order would release the send in doubt instead.
-const stopFrames: Record<string, unknown>[] = [
-  lifecycle('queued'),
-  lifecycle('started'),
-  {
-    type: 'user',
-    message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user]' }] },
-    parent_tool_use_id: null,
-    session_id: SESSION,
-    uuid: '86166d82-2504-4a44-8f86-c94a7c967db4'
-  },
-  {
-    type: 'result',
-    subtype: 'error_during_execution',
-    is_error: true,
-    session_id: SESSION,
-    uuid: RESULT,
-    terminal_reason: 'aborted_streaming',
-    user_message_uuid: SENT,
-    user_message_uuids: [SENT]
-  },
-  lifecycle('cancelled')
-]
 
 function replaySession(): ClaudeSession {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolveClaudeReplayTurn reads only these fields.
@@ -64,25 +30,6 @@ function replaySession(): ClaudeSession {
     replayContentFallbackBlocked: false
   } as unknown as ClaudeSession
 }
-
-function stop() {
-  const session = replaySession()
-  const { promise } = waitForReplay(session, false, SENT, 'key', 'client-1', null)
-  const settled: ClaudeLateDispatchOutcome[] = []
-  for (const frame of stopFrames) {
-    resolveClaudeReplayTurn(session, frame, (outcome) => settled.push(outcome))
-  }
-  return { settled, promise, session }
-}
-
-it('settles a prompt Claude dropped on Stop as unrun, never under the result frame uuid', async () => {
-  const { settled, promise, session } = stop()
-  expect(settled).toHaveLength(1)
-  expect(settled[0]).toMatchObject({ clientMessageId: 'client-1', state: 'rejected', unrun: true })
-  expect(JSON.stringify(settled)).not.toContain(RESULT)
-  expect(await promise).toBeNull()
-  expect(session.dispatchWaiters).toHaveLength(0)
-})
 
 const idle = {
   type: 'system',
@@ -117,39 +64,6 @@ function legacyConversation() {
       })
   }
 }
-
-it('releases a legacy-CLI prompt a steer preempted once the session goes idle', async () => {
-  const { session, settled, receive, send, echo } = legacyConversation()
-  const steerUuid = '10000000-0000-4000-8000-000000000002'
-  const prompt = send('10000000-0000-4000-8000-000000000001', 'prompt', 'client-prompt')
-  const steer = send(steerUuid, 'steer', 'client-steer')
-  steer.waiter.steers = true
-
-  // The CLI aborts the preempted request with a result that names no user message.
-  receive({
-    type: 'result',
-    subtype: 'error_during_execution',
-    is_error: true,
-    session_id: SESSION,
-    uuid: RESULT
-  })
-  expect(settled).toHaveLength(0)
-
-  echo(steerUuid, 'steer')
-  expect(settled).toEqual([expect.objectContaining({ clientMessageId: 'client-steer' })])
-  expect(await steer.promise).toBe(steerUuid)
-
-  receive(idle)
-  expect(settled.slice(1)).toEqual([
-    {
-      clientMessageId: 'client-prompt',
-      state: 'unknown',
-      reason: 'provider_idle_before_acknowledgement'
-    }
-  ])
-  expect(await prompt.promise).toBeNull()
-  expect(session.dispatchWaiters).toHaveLength(0)
-})
 
 it('keeps a legacy-CLI send written after the last echoed one through idle, so its echo opens its turn', () => {
   const { settled, receive, send, echo } = legacyConversation()

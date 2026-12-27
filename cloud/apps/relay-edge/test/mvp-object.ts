@@ -129,7 +129,7 @@ async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = fa
   const jwt = await mint(key, host.relayHostId)
   const id = host.relayHostId
 
-  // P2: admin calls are authenticated, bound to their body and op, and epochs only move forward.
+  // Admin calls are authenticated, bound to their body and op, and epochs only move forward.
   {
     const body = { userId: USER, relayHostId: id, cellId: 'edge', assignmentEpoch: EPOCH, devices: [] }
     const wrongKey = await adminCall('assign', body, { key: randomBytes(36).toString('base64url') })
@@ -147,7 +147,7 @@ async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = fa
     record('P2 push applied; retry unchanged; older epoch 409 stale; same epoch other cell 409', ok.json?.outcome === 'applied' && again.json?.outcome === 'unchanged' && stale.status === 409 && stale.json?.outcome === 'stale' && conflict.status === 409, `${ok.json?.outcome}/${again.json?.outcome}/${stale.status}:${stale.json?.outcome}/${conflict.status}`)
   }
 
-  // E1: fetched JWKS + issuer; wrong issuer is 401 before the upgrade (local only: the deployed
+  // Fetched JWKS + issuer; wrong issuer is 401 before the upgrade (local only: the deployed
   // test Worker uses an inline JWKS without an issuer).
   if (!remote) {
     const bad = new WebSocket(`${WS_ORIGIN}/v1/host/control`, {
@@ -156,7 +156,7 @@ async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = fa
     const status = await new Promise<number>((res) => bad.on('unexpected-response', (_q, r) => res(r.statusCode ?? 0)))
     record('E1 JWKS fetched from URL; wrong issuer refused 401', status === 401 && jwksHits() >= 1, `status=${status} jwksFetches=${jwksHits()}`)
   }
-  // E12: frames over the cells' limits close 1009 (control 1 MiB; splices 8 MiB).
+  // Frames over the cells' limits close 1009 (control 1 MiB; splices 8 MiB).
   {
     const big = new WebSocket(`${WS_ORIGIN}/v1/host/control`, { headers: { authorization: `Bearer ${jwt}` }, perMessageDeflate: false })
     big.on('error', () => {})
@@ -178,7 +178,7 @@ async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = fa
   main.attach(ack.generation)
   record('E1 hello at the pushed epoch is accepted (shipped client)', ack.generation >= 1, `generation=${ack.generation}`)
 
-  // E2 on object storage: invite, install, resume, confirm (shipped strict parsers).
+  // On object storage: invite, install, resume, confirm (shipped strict parsers).
   const invite = await main.client.createInvite('device-a').catch((e: Error) => e)
   record('E2 invite-create returns a strict invite-created', !(invite instanceof Error) && typeof invite.inviteToken === 'string', invite instanceof Error ? invite.message : `max=${invite.maxAttempts}`)
   if (invite instanceof Error) { return }
@@ -202,7 +202,7 @@ async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = fa
   await waitFor(() => unknown.state.closed !== null, 2000)
   record('E2 unknown credential: relay-hello{ok:false,4401} and close 4401', unknown.state.hello?.code === 4401 && unknown.state.closed === 4401, `close=${unknown.state.closed}`)
 
-  // P3: credentials survive a move away and back. The director exports (refused while the desktop
+  // Credentials survive a move away and back. The director exports (refused while the desktop
   // is connected; freezes the host), writes Postgres, places the host, then fences the edge.
   const leftover = await main.client.createInvite('device-b').catch((e: Error) => e)
   const busyExport = await adminCall('export', { relayHostId: id })
@@ -237,13 +237,13 @@ async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = fa
     record('P3 an invite from the earlier stay is void after the move back (4401)', stalePhone.state.closed === 4401, `close=${stalePhone.state.closed}`)
   }
 
-  // E2: revoke; the revoked token is refused.
+  // Revoke; the revoked token is refused.
   const revoked = await back.client.revokeDevice('device-a').then(() => 'ok').catch((e: Error) => e.message)
   const afterRevoke = await phoneOutcome(id, resumeToken)
   await waitFor(() => afterRevoke.state.closed !== null, 2000)
   record('E2 revoke, then the revoked token is refused 4401', revoked === 'ok' && afterRevoke.state.closed === 4401, `revoke=${revoked} close=${afterRevoke.state.closed}`)
 
-  // P4: erasure refused while live; then everything goes.
+  // Erasure refused while live; then everything goes.
   const busy = await adminCall('erase', { userId: USER, relayHostId: id })
   const otherUser = await adminCall('erase', { userId: 'someone-else', relayHostId: id })
   back.client.closeNow()
@@ -266,7 +266,7 @@ async function run(host: Host, key: KeyLike, jwksHits: () => number, remote = fa
   )
 }
 
-// E10 (local only: short sweep and retention): a host that moved away is wiped by its sweep.
+// Local only (short sweep and retention): a host that moved away is wiped by its sweep.
 async function sweepCheck(): Promise<void> {
   const id = newHost().relayHostId
   const away = await assign(id, 'c10', 5)
@@ -275,7 +275,7 @@ async function sweepCheck(): Promise<void> {
   record('E10 sweep wipes an object whose host left past the retention (older epoch now applies)', away.json?.outcome === 'applied' && after.json?.outcome === 'applied', `${away.json?.outcome}/${after.json?.outcome}`)
 }
 
-// E11 (local only): a phone for a host nobody pushed is sent to the director without any object
+// Local only: a phone for a host nobody pushed is sent to the director without any object
 // storage; unauthenticated upgrades are limited per source (local limit 60/min).
 async function preAuthCheck(stateDir: string): Promise<void> {
   const list = () => readdirSync(stateDir, { recursive: true }).map(String).filter((f) => f.endsWith('.sqlite'))

@@ -23,6 +23,7 @@ import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { defaultWslOrcadEnvironmentId, deployAndLaunchWslOrcad } from './wsl-orcad-deploy'
 import type { WslOrcadLaunch } from './wsl-orcad-launch-contract'
 import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
+import { toSetAsideRefusal } from './wsl-orcad-set-aside-leftovers'
 import { resolveWslOrcadPairing } from './wsl-orcad-pairing-identity'
 import * as pairing from './wsl-orcad-connect-pairing'
 import { trackWslOrcadHostEnvironment } from './wsl-orcad-host-environments'
@@ -97,7 +98,8 @@ export class WslOrcadConnectionManager {
     if (options.status || (!this.active.has(key) && !options.requireRunning)) {
       this.dependencies.onChange?.(name, this.get(name), status.pending)
     }
-    const operation = this.connect(name, key, options, status).catch((error: unknown) => {
+    const operation = this.connect(name, key, options, status).catch((failure: unknown) => {
+      const error = options.setAsideLeftovers ? toSetAsideRefusal(failure, name) : failure
       // Liveness owns reconnect status; superseded and no-boot-refused connects publish nothing.
       if (!options.status && !isQuietConnectFailure(error)) {
         this.dependencies.onChange?.(name, this.get(name), wslConnectFailureStatus(error))
@@ -217,7 +219,9 @@ export class WslOrcadConnectionManager {
         label,
         intent: options.intent,
         pastLiveTerminals: options.pastLiveTerminals,
+        setAsideLeftovers: options.setAsideLeftovers,
         pairedOffer: options.freshPairing ? null : await this.enrolledOffer(key, environmentId),
+        recordedDistroId: await pairing.distroIdToHold(this.dependencies, options, environmentId),
         signal: options.signal,
         ...wslAddProgressReporter((pending) => {
           if (!quietProgress && !this.active.has(key) && stillCurrent()) {
