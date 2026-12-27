@@ -26,7 +26,7 @@ type TableRow = {
   borderColumns: string
 }
 
-type CellRow = WrappedLogicalLine['rows'][number] & { fillsCell: boolean }
+type CellRow = WrappedLogicalLine['rows'][number] & { continuesBelow: boolean }
 
 export type TableCellFileLink = {
   logicalLine: WrappedLogicalLine
@@ -74,8 +74,8 @@ function readCellRow(row: TableRow, cell: number): CellRow | null {
     text,
     columns,
     startIndex: 0,
-    // Up to one column of padding: such text was cut mid-word, shorter text at a space.
-    fillsCell: columns[text.length] >= row.columns[cellEnd] - 1
+    // Up to one column of padding: such text was cut mid-word, unless it is a folder listed above another entry.
+    continuesBelow: columns[text.length] >= row.columns[cellEnd] - 1 && !/[\\/]$/.test(text)
   }
 }
 
@@ -107,13 +107,13 @@ export function buildTableCellLogicalLines(
     const cellRows = [hovered]
     for (let y = currentY - 1; y > currentY - MAX_WRAPPED_PATH_ROWS; y--) {
       const above = cellRowAt(y, cell)
-      if (!above?.fillsCell) {
+      if (!above?.continuesBelow) {
         break
       }
       cellRows.unshift(above)
     }
     let last = hovered
-    for (let y = currentY + 1; last.fillsCell && y < currentY + MAX_WRAPPED_PATH_ROWS; y++) {
+    for (let y = currentY + 1; last.continuesBelow && y < currentY + MAX_WRAPPED_PATH_ROWS; y++) {
       const below = cellRowAt(y, cell)
       if (!below) {
         break

@@ -40,6 +40,12 @@ it('joins a wrapped path from each of its rows, on its own cells only', () => {
   expect(pathsOnRow(table, 2)).toEqual([[joinedPath, 3, 11]])
 })
 
+it('keeps a listed folder and the file below it apart', () => {
+  const listing = bufferOf(['│ src/components/ │ UI parts │', '│ README.md       │ Overview │'])
+  expect(pathsOnRow(listing, 1)).toEqual([])
+  expect(pathsOnRow(listing, 2)).toEqual([])
+})
+
 it('joins at most five rows', () => {
   const wrapped = (rows: number) =>
     bufferOf(['│ docs/aaa │ x │', ...Array(rows - 2).fill('│ aaaaaaaa │ x │'), '│ a.md     │ x │'])
