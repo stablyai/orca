@@ -1,5 +1,6 @@
 import { botItemEventId, botItemLinksOnePerChain, type BotItem } from '#shared/bots/items/bot-items'
 
+export const BOT_ITEM_RECENT_EVENTS = 10
 type CommentStamp = { id: number; at: number }
 export type BotItemRecentComments = Record<string, { owner: CommentStamp; bot?: CommentStamp }>
 
@@ -21,10 +22,10 @@ export function botItemActivityNote(
   for (const link of botItemLinksOnePerChain(item.links)) {
     if (link.kind === 'dispatch') {
       states.set(link.state, (states.get(link.state) ?? 0) + 1)
-      const at = link.state === 'working' ? link.startedAt : link.settledAt
+      const at = link.settledAt ?? (link.neverStarted ? null : link.startedAt)
       if (at && at > latest) {
         latest = at
-        phase = link.state === 'working' ? 'start' : 'end'
+        phase = link.settledAt == null ? 'start' : 'end'
       }
     }
   }

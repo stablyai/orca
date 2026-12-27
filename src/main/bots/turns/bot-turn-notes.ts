@@ -107,7 +107,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         (audience.kind === 'owner'
           ? {
               key: 'work-unavailable',
-              text: `[Orca: Current item and worker status unavailable. Check \`${cliCommand} bot item show <n> --json\` before relying on an earlier reminder.]`
+              text: '[Orca: Current item and worker status unavailable. Verify the item before relying on an earlier reminder.]'
             }
           : undefined)
       return {

@@ -2,7 +2,7 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import { botItemPrRefOfUrl, type BotItemStatus } from '../../../shared/bots/items/bot-items'
 import type { BotItemLinkInput } from './bot-items-input'
-import type { BotItemRecentComments } from './bot-item-activity-note'
+import { BOT_ITEM_RECENT_EVENTS, type BotItemRecentComments } from './bot-item-activity-note'
 import { eventRecordOf } from './bot-items-rows'
 
 export type BotItemListQuery = {
@@ -34,7 +34,7 @@ export type BotItemListQuery = {
   cursor?: { at: number; number: number }
 }
 
-/** Only the owner's latest comment and a subsequent comment by this bot, within the last ten events. */
+/** Only the owner's latest comment and a subsequent comment by this bot, within a bounded window. */
 export function readRecentItemComments(
   db: SyncDatabase,
   botId: string,
@@ -47,11 +47,11 @@ export function readRecentItemComments(
   const rows = db
     .prepare(
       `SELECT e.id, item_uid, kind, actor, created_at FROM json_each(?) AS named CROSS JOIN item_events AS e
-       WHERE e.id IN (SELECT id FROM item_events WHERE item_uid = named.value ORDER BY id DESC LIMIT 10)
+       WHERE e.id IN (SELECT id FROM item_events WHERE item_uid = named.value ORDER BY id DESC LIMIT ?)
          AND e.kind IN ('commented', 'reassigned')
        ORDER BY e.id`
     )
-    .all(JSON.stringify(uids))
+    .all(JSON.stringify(uids), BOT_ITEM_RECENT_EVENTS)
   for (const row of rows) {
     const { itemUid, id, kind, actor, createdAt: at } = eventRecordOf(row)
     if (kind === 'reassigned') {

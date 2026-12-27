@@ -339,6 +339,8 @@ export function readBotActiveWork(
         botId,
         statuses: [status],
         ...(status === 'working' ? { withStatusEvents: true } : {}),
+        // The first page carries comment references, and the oldest asks are shown first.
+        ...(scope.owner && status === 'needs_you' ? { order: 'asc' } : {}),
         ...(scope.owner && status !== 'planned' && !cursor
           ? { recentCommentItems: BOT_ACTIVE_WORK.rows }
           : {}),
