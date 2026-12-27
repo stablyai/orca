@@ -8,10 +8,14 @@ export function BotGroupPeerRequestLine({
   message
 }: {
   message: BotGroupMessage
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
   const line = botGroupPeerLine(message)
+  // The answer right below names the bot already.
+  if (line.kind === 'followed') {
+    return null
+  }
   return (
     <p data-group-peer-request className="text-center text-xs text-chat-foreground-faint">
       {line.kind === 'asked'
@@ -22,13 +26,11 @@ export function BotGroupPeerRequestLine({
             ? t('bots.groups.peerReplyRead', "{{reader}} read {{peer}}'s reply", line)
             : line.kind === 'items'
               ? t('bots.groups.peerReadItems', '{{bot}} read an update to its items', line)
-              : line.kind === 'paused'
-                ? t(
-                    'bots.groups.handoffsPaused',
-                    'Paused after {{count}} hand-offs. Reply to continue.',
-                    line
-                  )
-                : t('bots.groups.peerFollowedUp', '{{bot}} followed up', line)}
+              : t(
+                  'bots.groups.handoffsPaused',
+                  'Paused after {{count}} hand-offs. Reply to continue.',
+                  line
+                )}
     </p>
   )
 }
