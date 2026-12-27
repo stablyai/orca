@@ -110,7 +110,7 @@ export function collectWslMoveScope(
       outsideFolders: {
         ...(worktreeLocation ? { worktreeLocation } : {}),
         // As the user knows it: `/mnt/c/x` is `C:\x`.
-        folders: folders.map((path) => drivePathOf(toLinux(path)) ?? path)
+        folders: [...new Set(folders.map((path) => drivePathOf(toLinux(path)) ?? path))]
       },
       ...(hostPath ? { hostPath } : {})
     }
