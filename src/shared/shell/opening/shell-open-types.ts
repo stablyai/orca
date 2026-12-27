@@ -14,10 +14,14 @@ export type ShellOpenExternalEditorRequest = {
 }
 
 export type ShellOpenExternalTerminalRequest = {
-  path: string
-  /** Host that owns `path`; main refuses unless it is `local` or a local WSL host. */
-  ownerHostId: ExecutionHostId
+  workspaceId: string
 }
+
+export type ExternalTerminalHandoff = 'accepted' | 'running'
+
+export type ShellOpenExternalTerminalResult =
+  | { ok: true; handoff: ExternalTerminalHandoff }
+  | { ok: false; reason: ShellOpenLocalPathFailureReason }
 
 export type ShellOpenPathFailureReason =
   | 'not-absolute'

@@ -5,6 +5,7 @@ import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
   ShellOpenExternalTerminalRequest,
+  ShellOpenExternalTerminalResult,
   ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '../../../shared/shell/opening/shell-open-types'
@@ -26,7 +27,7 @@ export type ShellApi = {
   ) => Promise<ShellOpenExternalEditorResult>
   openInExternalTerminal?: (
     request: ShellOpenExternalTerminalRequest
-  ) => Promise<ShellOpenLocalPathResult>
+  ) => Promise<ShellOpenExternalTerminalResult>
   openUrl: (url: string) => Promise<void>
   /** Desktop only: hands a validated mailto: URL to the mail app. */
   openMailto?: (url: string) => Promise<void>

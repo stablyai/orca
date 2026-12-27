@@ -1,4 +1,11 @@
-import { resolve } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import {
+  getRepoMainWorktreeId,
+  repoCatalogCoversWorktree,
+  splitWorktreeIdForFilesystem
+} from '#shared/worktree/id'
 import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
 import { extractUncShareHost, normalizeUncHostKey } from '../../../shared/file-access/unc-host'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
@@ -9,6 +16,13 @@ import {
   isNetworkSharePath
 } from '../../filesystem/access/automatic-load-path-text'
 import { getAllowedRoots } from '../../filesystem/access/filesystem-allowed-roots'
+import { statWithoutArchiveLock } from '../../filesystem/asar-transparent-fs'
+import { resolveRegisteredWorktreePath } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { resolvePlainTerminalWorkspace } from '../../workspaces/execution-host/local-project-runtime-resolution'
+import {
+  isWslMoveCwdFenced,
+  isWslMoveWorkspaceBlocked
+} from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import {
   approveUncHostForSession,
   isApprovedUncHost
@@ -21,6 +35,7 @@ export type ShellCorePort = {
   getOpenInApplications(): readonly OpenInApplication[] | undefined
   getExternalTerminalMode?(): ExternalTerminalMode | undefined
   getExternalTerminalCommand?(): string | undefined
+  resolveExternalTerminalDirectory?(workspaceId: string): Promise<string | null>
   permitNetworkPaths(paths: readonly string[]): Promise<readonly boolean[]>
   getSshTarget(connectionId: string): Promise<SshTarget | undefined> | SshTarget | undefined
   approveUncHost(hostKey: string, persist: boolean): Promise<boolean> | boolean
@@ -29,12 +44,49 @@ export type ShellCorePort = {
 type ShellHandlerStore = Pick<Store, 'getSshTarget' | 'getSettings'> &
   Omit<RuntimeStore, 'getSettings'>
 
+function localWorktreeDirectory(store: ShellHandlerStore, workspaceId: string): string | null {
+  const parsed = splitWorktreeIdForFilesystem(workspaceId)
+  if (!parsed) {
+    return null
+  }
+  const repo = store.getRepoForHost(parsed.repoId, 'local')
+  if (!repo || !isRepoOnCatalogHost(repo) || !repoCatalogCoversWorktree(repo, workspaceId)) {
+    return null
+  }
+  const meta = store.peekWorktreeMetaForHost(workspaceId, 'local')
+  if (
+    meta?.isArchived ||
+    (meta?.hostId && meta.hostId !== 'local') ||
+    (!meta && workspaceId !== getRepoMainWorktreeId(repo))
+  ) {
+    return null
+  }
+  return meta?.taskFolderRoot || (isFolderRepo(repo) ? repo.path : parsed.worktreePath)
+}
+
 /** Store-backed shell core port for normal mode and the backend's `desktop:core` handlers. */
 export function createStoreShellCorePort(store: ShellHandlerStore): ShellCorePort {
   return {
     getOpenInApplications: () => store.getSettings().openInApplications,
     getExternalTerminalMode: () => store.getSettings().externalTerminalMode,
     getExternalTerminalCommand: () => store.getSettings().externalTerminalCommand,
+    async resolveExternalTerminalDirectory(workspaceId) {
+      const folder = resolvePlainTerminalWorkspace(store, workspaceId)
+      const directory = folder ? folder.path : localWorktreeDirectory(store, workspaceId)
+      if (
+        !directory ||
+        folder?.folderWorkspace?.isArchived ||
+        !isAbsolute(directory) ||
+        isWslMoveWorkspaceBlocked(store, workspaceId) ||
+        isWslMoveCwdFenced(directory) ||
+        !(await isPermittedShellNetworkPath(directory, this))
+      ) {
+        return null
+      }
+      // A worktree ID embeds a path. Only open a root the local catalog actually registered.
+      const path = folder ? directory : await resolveRegisteredWorktreePath(directory, store)
+      return (await statWithoutArchiveLock(path)).isDirectory() ? path : null
+    },
     permitNetworkPaths: async (paths) => {
       const allowedUncHosts = store.getSettings().allowedUncHosts
       let roots: readonly string[] | undefined

@@ -6,7 +6,7 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-route'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { workspaceEditorFiles } from '../../../slices/editor/tabs/workspace-editor-files'
-import { tryOpenExternalTerminalForWorkspace } from './external-terminal-open'
+import { openTerminalWithExternalPreference } from './external-terminal-open'
 import type { TerminalSlice } from '../../terminal-state'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
@@ -81,14 +81,21 @@ export async function openNewTerminalTabInWorkspace(
   if (isWebClientLocation() && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID) {
     return
   }
-  if (
-    allowExternalTerminal &&
-    !split &&
-    !shell &&
-    (await tryOpenExternalTerminalForWorkspace(state, worktreeId))
-  ) {
-    return
+  if (allowExternalTerminal && !split && !shell) {
+    return openTerminalWithExternalPreference(get, worktreeId, groupId, () => {
+      openLocalTerminalTab(get, worktreeId, groupId)
+    })
   }
+  openLocalTerminalTab(get, worktreeId, groupId, shell, split)
+}
+
+function openLocalTerminalTab(
+  get: AppStoreGet,
+  worktreeId: string,
+  groupId?: string,
+  shell?: string,
+  split?: TabSplitTarget
+): void {
   const terminal = get().createTab(worktreeId, groupId, shell, split ? { split } : undefined)
   // Main-first creation selects and focuses once main's frame draws the tab.
   if (!(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)) {

@@ -27,6 +27,8 @@ export function registerBackendDesktopActions(
     getOpenInApplications: () => nativeSettings?.getSettings().openInApplications,
     getExternalTerminalMode: () => nativeSettings?.getSettings().externalTerminalMode,
     getExternalTerminalCommand: () => nativeSettings?.getSettings().externalTerminalCommand,
+    resolveExternalTerminalDirectory: (workspaceId) =>
+      coreCalls.resolveExternalTerminalDirectory(workspaceId),
     permitNetworkPaths: async (paths) => {
       try {
         const { allowed } = await coreCalls.permitShellNetworkPaths(paths)

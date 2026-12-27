@@ -1,6 +1,7 @@
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { runProcess } from '@orca/process-host'
 import { describe, expect, it } from 'vitest'
 import {
   launchExternalTerminal,
@@ -12,44 +13,43 @@ describe('resolveExternalTerminalLaunchSpec', () => {
     expect(await resolveExternalTerminalLaunchSpec('   ', '/tmp/work')).toBeNull()
   })
 
-  it('quotes spaced and shell-metacharacter paths safely on POSIX', async () => {
+  it('passes metacharacters as a separate POSIX argument, including after quoted parameter expansion', async () => {
     const spec = await resolveExternalTerminalLaunchSpec(
-      'open -a Ghostty {cwd}',
-      "/Users/alice/my 'work' $(touch /tmp/pwn)",
+      '"${HOME}/bin/alacritty" --working-directory={cwd}',
+      "/Users/alice/my 'work' $(printf foo)",
       { platform: 'darwin' }
     )
     expect(spec).toEqual({
       kind: 'shell',
       hideWindowsConsole: true,
       spawnCmd: '/bin/sh',
-      spawnArgs: ['-c', "open -a Ghostty '/Users/alice/my '\\''work'\\'' $(touch /tmp/pwn)'"]
+      spawnArgs: [
+        '-c',
+        '"${HOME}/bin/alacritty" --working-directory="$1"',
+        'orca-external-terminal',
+        "/Users/alice/my 'work' $(printf foo)"
+      ]
     })
   })
 
-  it('avoids double-quoting when the template wraps {cwd} in double or single quotes', async () => {
-    const doubleQuoted = await resolveExternalTerminalLaunchSpec(
+  it('avoids double-quoting standalone quoted placeholders', async () => {
+    for (const template of [
       'alacritty --working-directory "{cwd}"',
-      '/Users/alice/My Project',
-      { platform: 'linux' }
-    )
-    expect(doubleQuoted).toEqual({
-      kind: 'shell',
-      hideWindowsConsole: true,
-      spawnCmd: '/bin/sh',
-      spawnArgs: ['-c', "alacritty --working-directory '/Users/alice/My Project'"]
-    })
-
-    const singleQuoted = await resolveExternalTerminalLaunchSpec(
-      "alacritty --working-directory '{cwd}'",
-      '/Users/alice/My Project',
-      { platform: 'linux' }
-    )
-    expect(singleQuoted).toEqual({
-      kind: 'shell',
-      hideWindowsConsole: true,
-      spawnCmd: '/bin/sh',
-      spawnArgs: ['-c', "alacritty --working-directory '/Users/alice/My Project'"]
-    })
+      "alacritty --working-directory '{cwd}'"
+    ]) {
+      expect(
+        await resolveExternalTerminalLaunchSpec(template, '/Users/alice/My Project', {
+          platform: 'linux'
+        })
+      ).toMatchObject({
+        spawnArgs: [
+          '-c',
+          'alacritty --working-directory "$1"',
+          'orca-external-terminal',
+          '/Users/alice/My Project'
+        ]
+      })
+    }
   })
 
   it('rejects {cwd} embedded inside surrounding quotes to prevent shell command substitution', async () => {
@@ -80,7 +80,12 @@ describe('resolveExternalTerminalLaunchSpec', () => {
       "echo $'{cwd}'",
       'echo ${cwd}',
       'echo $(( {cwd} ))',
-      'echo "$(echo "foo{cwd}")"'
+      'echo "$(echo "foo{cwd}")"',
+      'echo "${HOME:-"foo{cwd}"}"',
+      'cat <<EOF\n{cwd}\nEOF',
+      'cat <<EOF\r\n{cwd}\r\nEOF',
+      'sh -c {cwd}',
+      'bash -lc'
     ]) {
       expect(
         await resolveExternalTerminalLaunchSpec(template, "/tmp/a$(touch PWNED)'b", {
@@ -96,14 +101,14 @@ describe('resolveExternalTerminalLaunchSpec', () => {
         platform: 'linux'
       })
     ).toMatchObject({
-      spawnArgs: ['-c', "echo \\\\'/tmp/My Project'"]
+      spawnArgs: ['-c', 'echo \\\\"$1"', 'orca-external-terminal', '/tmp/My Project']
     })
     expect(
       await resolveExternalTerminalLaunchSpec("echo 'a`b' {cwd}", '/tmp/My Project', {
         platform: 'linux'
       })
     ).toMatchObject({
-      spawnArgs: ['-c', "echo 'a`b' '/tmp/My Project'"]
+      spawnArgs: ['-c', 'echo \'a`b\' "$1"', 'orca-external-terminal', '/tmp/My Project']
     })
   })
 
@@ -133,6 +138,76 @@ describe('resolveExternalTerminalLaunchSpec', () => {
       })
     ).toBeNull()
   })
+
+  it('keeps a Windows directory literal through cmd and PowerShell -Command parsing', async () => {
+    for (const command of [
+      'pwsh -NoExit -Command Set-Location {cwd}',
+      'pwsh -NoExit -Command Set-Location'
+    ]) {
+      const spec = await resolveExternalTerminalLaunchSpec(
+        command,
+        "C:\\work\\O'Brien $(Write-Host test) & [x]",
+        { platform: 'win32' }
+      )
+      expect(spec?.spawnArgs.at(-1)).toBe(
+        '"pwsh -NoExit -Command Set-Location -LiteralPath "\'C:\\work\\O\'\'Brien $(Write-Host test) & [x]\'""'
+      )
+    }
+  })
+
+  it('leaves ordinary PowerShell arguments literal and refuses unsupported code positions', async () => {
+    const path = 'C:\\work\\$(Write-Host test)'
+    const spec = await resolveExternalTerminalLaunchSpec(
+      'pwsh -NoExit -WorkingDirectory "{cwd}"',
+      path,
+      { platform: 'win32' }
+    )
+    expect(spec?.spawnArgs.at(-1)).toBe(
+      '"pwsh -NoExit -WorkingDirectory "C:\\work\\$(Write-Host test)""'
+    )
+    const profile = await resolveExternalTerminalLaunchSpec('wt -p "PowerShell" -d {cwd}', path, {
+      platform: 'win32'
+    })
+    expect(profile?.spawnArgs.at(-1)).toBe('"wt -p "PowerShell" -d "C:\\work\\$(Write-Host test)""')
+    for (const command of [
+      'powershell -Command Write-Host {cwd}',
+      'pwsh -c',
+      'wt pwsh -Command Set-Location {cwd}',
+      'wt -d {cwd} pwsh -Command Set-Location {cwd}',
+      'wt -d ^"{cwd}"',
+      'pwsh -wd . -c Write-Host {cwd}'
+    ]) {
+      expect(
+        await resolveExternalTerminalLaunchSpec(command, path, { platform: 'win32' }),
+        command
+      ).toBeNull()
+    }
+  })
+
+  it.runIf(process.platform === 'win32')(
+    'changes to the literal directory in Windows PowerShell',
+    async () => {
+      const directory = mkdtempSync(join(tmpdir(), "O'Brien $(Write-Host test) & [x]-"))
+      try {
+        const spec = await resolveExternalTerminalLaunchSpec(
+          'powershell.exe -NoProfile -Command Set-Location "{cwd}"',
+          directory
+        )
+        if (spec?.kind !== 'shell') {
+          throw new Error('Expected a PowerShell launch through cmd.exe')
+        }
+        const result = await runProcess({
+          program: spec.spawnCmd,
+          args: spec.spawnArgs,
+          windowsVerbatimArguments: spec.windowsVerbatimArguments
+        })
+        expect(result.code, result.stderr).toBe(0)
+        expect(result.stdout).toBe('')
+      } finally {
+        rmSync(directory, { recursive: true, force: true })
+      }
+    }
+  )
 
   it('quotes spaced Windows paths for cmd.exe with /v:off and sets console visibility per launcher', async () => {
     const guiSpec = await resolveExternalTerminalLaunchSpec(
@@ -167,7 +242,7 @@ describe('resolveExternalTerminalLaunchSpec', () => {
       kind: 'shell',
       hideWindowsConsole: true,
       spawnCmd: '/bin/sh',
-      spawnArgs: ['-c', 'open -a Ghostty /Users/alice/repo']
+      spawnArgs: ['-c', 'open -a Ghostty "$1"', 'orca-external-terminal', '/Users/alice/repo']
     })
 
     const posixDirect = await resolveExternalTerminalLaunchSpec(
@@ -182,7 +257,12 @@ describe('resolveExternalTerminalLaunchSpec', () => {
       kind: 'shell',
       hideWindowsConsole: true,
       spawnCmd: '/bin/sh',
-      spawnArgs: ['-c', "'/Applications/My Term/bin/term' '/Users/alice/My Project'"]
+      spawnArgs: [
+        '-c',
+        '\'/Applications/My Term/bin/term\' "$1"',
+        'orca-external-terminal',
+        '/Users/alice/My Project'
+      ]
     })
 
     const alreadyQuotedPosix = await resolveExternalTerminalLaunchSpec(
@@ -197,7 +277,12 @@ describe('resolveExternalTerminalLaunchSpec', () => {
       kind: 'shell',
       hideWindowsConsole: true,
       spawnCmd: '/bin/sh',
-      spawnArgs: ['-c', '"/Applications/My Term/bin/term" /Users/alice/repo']
+      spawnArgs: [
+        '-c',
+        '"/Applications/My Term/bin/term" "$1"',
+        'orca-external-terminal',
+        '/Users/alice/repo'
+      ]
     })
 
     const winDirect = await resolveExternalTerminalLaunchSpec(
@@ -240,26 +325,21 @@ describe.skipIf(process.platform === 'win32')('launchExternalTerminal startup de
     await expect(launchExternalTerminal(spec!)).rejects.toThrow(/exited with code 1/)
   })
 
-  it('resolves when a shell-launched command exits immediately with status 0', async () => {
-    const spec = await resolveExternalTerminalLaunchSpec('true {cwd}', '/tmp', {
-      platform: 'darwin'
-    })
-    expect(spec).not.toBeNull()
-    await expect(launchExternalTerminal(spec!)).resolves.toBeUndefined()
-  })
-
   it('launches an unquoted POSIX executable path containing spaces without {cwd}', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-ext-term-'))
+    const dir = mkdtempSync(join(tmpdir(), "orca-ext-term-alice's-"))
     try {
       const binPath = join(dir, 'Terminal App')
-      const outPath = join(dir, 'arg.txt')
-      writeFileSync(binPath, `#!/bin/sh\nprintf '%s' "$1" > '${outPath}'\n`)
+      const outPath = `${binPath}.arg`
+      writeFileSync(binPath, `#!/bin/sh\nprintf '%s' "$1" > "$0.arg"\n`)
       chmodSync(binPath, 0o755)
 
-      const spec = await resolveExternalTerminalLaunchSpec(binPath, '/tmp/My Workspace')
+      const spec = await resolveExternalTerminalLaunchSpec(
+        binPath,
+        "/tmp/My 'Workspace' $(printf foo)\nnext"
+      )
       expect(spec).not.toBeNull()
-      await expect(launchExternalTerminal(spec!)).resolves.toBeUndefined()
-      expect(readFileSync(outPath, 'utf8')).toBe('/tmp/My Workspace')
+      await expect(launchExternalTerminal(spec!)).resolves.toBe('accepted')
+      expect(readFileSync(outPath, 'utf8')).toBe("/tmp/My 'Workspace' $(printf foo)\nnext")
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

@@ -8,6 +8,7 @@ import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
   ShellOpenExternalTerminalRequest,
+  ShellOpenExternalTerminalResult,
   ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '../../../shared/shell/opening/shell-open-types'
@@ -105,25 +106,28 @@ async function openInExternalEditor(
 async function openInExternalTerminal(
   core: ShellCorePort,
   request: ShellOpenExternalTerminalRequest
-): Promise<ShellOpenLocalPathResult> {
-  if (core.getExternalTerminalMode?.() !== 'external') {
+): Promise<ShellOpenExternalTerminalResult> {
+  if (core.getExternalTerminalMode?.() !== 'external' || typeof request?.workspaceId !== 'string') {
     return { ok: false, reason: 'launch-failed' }
   }
   const command = core.getExternalTerminalCommand?.()?.trim() ?? ''
   if (!command) {
     return { ok: false, reason: 'launch-failed' }
   }
-  const target = await resolveOwnedPathTarget(request.path, request.ownerHostId, core)
-  if (!target.ok) {
-    return target
-  }
-  const launchSpec = await resolveExternalTerminalLaunchSpec(command, target.path)
-  if (!launchSpec) {
-    return { ok: false, reason: 'launch-failed' }
-  }
   try {
-    await launchExternalTerminal(launchSpec)
-    return { ok: true }
+    const directory = await core.resolveExternalTerminalDirectory?.(request.workspaceId)
+    if (!directory) {
+      return { ok: false, reason: 'not-found' }
+    }
+    const launchSpec = await resolveExternalTerminalLaunchSpec(command, directory)
+    if (
+      !launchSpec ||
+      core.getExternalTerminalMode() !== 'external' ||
+      core.getExternalTerminalCommand?.()?.trim() !== command
+    ) {
+      return { ok: false, reason: 'launch-failed' }
+    }
+    return { ok: true, handoff: await launchExternalTerminal(launchSpec) }
   } catch {
     return { ok: false, reason: 'launch-failed' }
   }
@@ -194,7 +198,7 @@ export function registerShellHandlers(
 
   ipc.handle(
     'shell:openInExternalTerminal',
-    (_event, request: ShellOpenExternalTerminalRequest): Promise<ShellOpenLocalPathResult> =>
+    (_event, request: ShellOpenExternalTerminalRequest): Promise<ShellOpenExternalTerminalResult> =>
       openInExternalTerminal(core, request)
   )
 

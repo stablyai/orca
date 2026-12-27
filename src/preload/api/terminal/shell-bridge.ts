@@ -4,6 +4,7 @@ import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
   ShellOpenExternalTerminalRequest,
+  ShellOpenExternalTerminalResult,
   ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '../../../shared/shell/opening/shell-open-types'
@@ -33,7 +34,7 @@ export const shellApi = {
 
   openInExternalTerminal: (
     request: ShellOpenExternalTerminalRequest
-  ): Promise<ShellOpenLocalPathResult> =>
+  ): Promise<ShellOpenExternalTerminalResult> =>
     ipcRenderer.invoke('shell:openInExternalTerminal', request),
 
   openUrl: (url: string): Promise<void> => ipcRenderer.invoke('shell:openUrl', url),

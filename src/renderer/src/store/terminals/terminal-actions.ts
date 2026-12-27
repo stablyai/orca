@@ -111,7 +111,7 @@ export type TerminalActions = {
     }
   ) => TerminalTab
   openNewTerminalTabInActiveWorkspace: (
-    groupId: string,
+    groupId?: string,
     options?: { allowExternalTerminal?: boolean }
   ) => Promise<void>
   /** Synchronous retirement: provider teardown starts before state removal but is never awaited. */

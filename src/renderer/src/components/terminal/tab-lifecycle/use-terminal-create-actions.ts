@@ -19,7 +19,6 @@ import { openTabBarEntry } from '../../tab-bar/create-entry/tab-create-entry-act
 import type { TabCreateEntryArgs } from '../../tab-bar/create-entry/tab-create-entry-action'
 import { translate } from '@/i18n/i18n'
 import { getActiveWorktreeRuntimeEnvironmentId } from '../workbench/terminal-workspace-model'
-import { tryOpenExternalTerminalForWorkspace } from '@/store/terminals/tabs/creation/external-terminal-open'
 import type { TerminalColdActivationController } from '../workspace-mounting/terminal-cold-activation'
 import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 
@@ -55,35 +54,22 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
         )
         return
       }
-      if (!shellOverride && targetGroupId) {
+      if (!shellOverride) {
         void openNewTerminalTabInActiveWorkspace(targetGroupId, { allowExternalTerminal: true })
         return
       }
-      const openBuiltInTab = (): void => {
-        const tabId = createBrowserUuid()
-        createTab(activeWorktreeId, undefined, shellOverride, { id: tabId })
-        if (
-          !(useAppStore.getState().tabsByWorktree[activeWorktreeId] ?? []).some(
-            (tab) => tab.id === tabId
-          )
-        ) {
-          return
-        }
-        setActiveTabType('terminal', activeWorktreeId)
-        persistAgentLaunchTabOrder(activeWorktreeId, tabId)
-        focusTerminalTabSurface(tabId)
-      }
-      if (!shellOverride) {
-        void tryOpenExternalTerminalForWorkspace(useAppStore.getState(), activeWorktreeId).then(
-          (openedExternal) => {
-            if (!openedExternal) {
-              openBuiltInTab()
-            }
-          }
+      const tabId = createBrowserUuid()
+      createTab(activeWorktreeId, undefined, shellOverride, { id: tabId })
+      if (
+        !(useAppStore.getState().tabsByWorktree[activeWorktreeId] ?? []).some(
+          (tab) => tab.id === tabId
         )
+      ) {
         return
       }
-      openBuiltInTab()
+      setActiveTabType('terminal', activeWorktreeId)
+      persistAgentLaunchTabOrder(activeWorktreeId, tabId)
+      focusTerminalTabSurface(tabId)
     },
     [activeWorktreeId, createTab, openNewTerminalTabInActiveWorkspace, setActiveTabType]
   )

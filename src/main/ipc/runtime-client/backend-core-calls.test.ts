@@ -239,6 +239,34 @@ afterEach(async () => {
 })
 
 describe('desktop:core path authorization, attachments, and backend-death cancellation', () => {
+  it('only resolves registered local workspace directories for an external terminal', async () => {
+    const directory = join(tempRoot, "Alice's workspace")
+    const file = join(tempRoot, 'note.txt')
+    await fs.mkdir(directory)
+    await fs.writeFile(file, 'note')
+    const repos = [
+      { id: 'project', kind: 'folder', path: directory },
+      { id: 'remote', kind: 'folder', path: directory, connectionId: 'ssh' },
+      { id: 'file', kind: 'folder', path: file }
+    ]
+    const pair = createCoreCallsPair(
+      Object.assign(createWorkspaceStore(tempRoot), {
+        getRepos: () => repos,
+        getRepoForHost: (id: string) => repos.find((repo) => repo.id === id),
+        peekWorktreeMetaForHost: () => undefined
+      })
+    )
+    try {
+      const resolve = pair.coreCalls.resolveExternalTerminalDirectory
+      expect(await resolve(`project::${directory}`)).toBe(directory)
+      expect(await resolve(`project::${tempRoot}`)).toBeNull()
+      expect(await resolve(`remote::${directory}`)).toBeNull()
+      expect(await resolve(`file::${file}`)).toBeNull()
+    } finally {
+      pair.dispose()
+    }
+  })
+
   it('allows workspace paths, preserves exact denial text outside the workspace, blocks renderer lane, and fails closed when the backend dies', async () => {
     const workspaceDir = join(tempRoot, 'workspace')
     const outsideDir = join(tempRoot, 'outside')
