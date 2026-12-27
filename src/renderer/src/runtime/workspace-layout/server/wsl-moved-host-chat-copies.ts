@@ -3,9 +3,9 @@
  * computer, so the host's copy can never open. This window leaves such a tab out as it reads the
  * host's tabs; the host's own state is not touched.
  */
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { withoutPublishedTabs } from '../../../../shared/workspace-layout/published-layout/published-tab-omission'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { withoutPublishedTabs } from '#shared/workspace-layout/published-layout/published-tab-omission'
 
 const NO_CHATS: ReadonlySet<string> = new Set()
 const chatIdsByList = new WeakMap<readonly WslMovedProject[], ReadonlySet<string>>()
