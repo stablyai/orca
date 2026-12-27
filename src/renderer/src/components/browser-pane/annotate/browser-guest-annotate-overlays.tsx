@@ -125,7 +125,7 @@ export function BrowserGuestAnnotateOverlays({
   const drafts = useBrowserAnnotationDrafts(
     activeTool !== null,
     pendingDraftKey,
-    currentUrl?.split('#')[0],
+    currentUrl,
     toolSwitch?.leftByUserRef
   )
   if (activeTool !== 'annotate' && notesOpen) {

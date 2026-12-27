@@ -25,13 +25,15 @@ export function useBrowserAnnotationDrafts(
 
   // Leaving the mode is the point where unsent text is let go. When the page ends the mode under an open card
   // (a reload, or the element replaced), nobody left it, so the text stays for the next pick on that same page.
-  // Why compare URLs: the draft key has no query, so `?id=1` and `?id=2` would share the text.
+  // Why compare URLs: the draft key has no query or hash, so `#/orders/1` and `#/orders/2` would share the text.
+  // While the mode is on, a hash change alone (scroll-spy) drops nothing.
   useEffect(() => {
     const card = openCardRef.current
     const pageChanged = card.documentUrl !== documentUrl
+    const documentChanged = card.documentUrl?.split('#')[0] !== documentUrl?.split('#')[0]
     const cardClosed = card.key === null
     if (
-      modeIsOn ? cardClosed && pageChanged : cardClosed || pageChanged || leftByUserRef?.current
+      modeIsOn ? cardClosed && documentChanged : cardClosed || pageChanged || leftByUserRef?.current
     ) {
       draftsRef.current.clear()
     }
