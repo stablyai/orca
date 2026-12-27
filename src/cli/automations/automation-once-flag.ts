@@ -2,7 +2,21 @@
 import type { AutomationOnce } from '../../shared/automation-once'
 import { getPresentNonBlankStringFlag } from '../arguments/flags'
 import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
+import { automationScheduleCalendar } from '#shared/automations/scheduling/automation-schedule-calendar'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { getTimezoneFlags } from './automation-timezone-flag'
+
+const TIME_WITHOUT_OFFSET = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?))?$/
+
+/** A time without a UTC offset is on --timezone's clock, else on this computer's. */
+function parseDeadline(raw: string, timezone: string | undefined): number {
+  const [, date, time = '00:00'] = TIME_WITHOUT_OFFSET.exec(raw) ?? []
+  if (!date) {
+    return Date.parse(raw)
+  }
+  const wall = Date.parse(`${date}T${time}Z`)
+  return Number.isNaN(wall) ? wall : automationScheduleCalendar(timezone).instantOf(wall)
+}
 
 /** The wait --once and --by ask for; undefined when neither is given. */
 export function getOnceFlags(flags: Map<string, string | boolean>): AutomationOnce | undefined {
@@ -14,7 +28,9 @@ export function getOnceFlags(flags: Map<string, string | boolean>): AutomationOn
   if (once !== true) {
     throw new RuntimeClientError('invalid_argument', '--by needs --once')
   }
-  const by = hasImpossibleLeadingDate(raw) ? Number.NaN : Date.parse(raw)
+  const by = hasImpossibleLeadingDate(raw)
+    ? Number.NaN
+    : parseDeadline(raw, getTimezoneFlags(flags).timezone)
   if (Number.isFinite(by) && by <= Date.now()) {
     throw new RuntimeClientError('invalid_argument', '--by must be a time in the future')
   }
