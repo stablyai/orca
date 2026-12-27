@@ -80,7 +80,7 @@ function createResponderRuntime(opts: { rendererBuffer?: RendererBufferStub } = 
 /** Awaits the per-PTY emulator writeChain so queued chunk links (and the
  *  replies they forward) have settled. */
 async function settle(runtime: OrcaRuntimeService, ptyId: string): Promise<void> {
-  await runtime.serializeMainTerminalBuffer(ptyId)
+  await runtime.parts.screens.serializeMainTerminalBuffer(ptyId)
 }
 
 /** Renderer-pushed attribute snapshot with distinct, pinned slot values so
@@ -150,7 +150,7 @@ describe('main-side replay guard', () => {
     setTerminalViewAttributes(viewAttributes())
     markHiddenRendererPty('pty-seed')
 
-    runtime.seedHeadlessTerminal('pty-seed', `restored prompt${QUERY_BATCH}`)
+    runtime.parts.screens.seedHeadlessTerminal('pty-seed', `restored prompt${QUERY_BATCH}`)
     await settle(runtime, 'pty-seed')
     expect(replies).toEqual([])
 
@@ -170,7 +170,7 @@ describe('kitty flag re-seed parity', () => {
     markHiddenRendererPty('pty-kitty')
 
     // Warm-reattach kitty flags seed state and must emit no replies.
-    runtime.seedHeadlessTerminal('pty-kitty', 'restored prompt', undefined, {
+    runtime.parts.screens.seedHeadlessTerminal('pty-kitty', 'restored prompt', undefined, {
       kittyKeyboardFlags: 5
     })
     await settle(runtime, 'pty-kitty')
@@ -192,7 +192,7 @@ describe('stale writeChain links after dispose', () => {
     // Daemon respawns reuse session ids: dispose with the flagged link still
     // queued, then re-create the same id before the link runs.
     runtime.parts.ingestion.onPtyData('pty-reuse', DA1, Date.now())
-    runtime.onPtyExit('pty-reuse', 0)
+    runtime.parts.exits.onPtyExit('pty-reuse', 0)
     runtime.parts.ingestion.onPtyData('pty-reuse', 'fresh shell banner', Date.now())
     await settle(runtime, 'pty-reuse')
 
@@ -228,7 +228,10 @@ describe('per-PTY OSC color SET layering', () => {
     markHiddenRendererPty('pty-seedset')
     setTerminalViewAttributes(viewAttributes())
 
-    runtime.seedHeadlessTerminal('pty-seedset', 'restored\x1b]4;1;#00ff00\x07\x1b]4;1;?\x07')
+    runtime.parts.screens.seedHeadlessTerminal(
+      'pty-seedset',
+      'restored\x1b]4;1;#00ff00\x07\x1b]4;1;?\x07'
+    )
     await settle(runtime, 'pty-seedset')
     expect(replies).toEqual([])
 
@@ -275,7 +278,7 @@ describe('restore color state (#58726)', () => {
 
     // The renderer replays this onto a pane that still holds 4;1, 4;2 and 12 from before it hid.
     expect(
-      runtime.readHeadlessTerminalColorState(
+      runtime.parts.screens.readHeadlessTerminalColorState(
         'pty-restore',
         runtime.getPtyOutputSequence('pty-restore')
       )
@@ -299,7 +302,10 @@ describe('restore color state (#58726)', () => {
     runtime.parts.ingestion.onPtyData('pty-lag', '\x1b]11;#406020\x07', RESTORE_AT)
 
     expect(
-      runtime.readHeadlessTerminalColorState('pty-lag', runtime.getPtyOutputSequence('pty-lag'))
+      runtime.parts.screens.readHeadlessTerminalColorState(
+        'pty-lag',
+        runtime.getPtyOutputSequence('pty-lag')
+      )
     ).toBeUndefined()
   })
 })

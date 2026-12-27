@@ -1,5 +1,8 @@
 import { receiptStatus } from './status'
-import { prepareAgentCliConsent } from '../../../../agent-cli-update/agent-cli-consent'
+import {
+  answerAgentCliAutoUpdateCard,
+  prepareAgentCliConsent
+} from '../../../../agent-cli-update/agent-cli-consent'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -106,3 +109,34 @@ it('preserves a paired Off save when a prepared local Auto save resumes', async 
   expect((await get.handler({}, owner)).effective).toBe('off')
   expect(store.getSettings().checkAgentCliUpdates).toBe(false)
 })
+
+it.skipIf(process.platform === 'win32')(
+  'requires a fresh Settings choice to confirm Auto after dismissing the default notice',
+  async () => {
+    const { store, runtime, owner } = setup()
+    registerAgentCliConsent(runtime, store)
+    store.updateSettings({ agentCliAutoUpdateDefault: 'on' })
+    const read = () => get.handler({}, owner)
+    const confirm = (expectedRevision: string) =>
+      set.handler({ mode: 'auto', expectedRevision }, owner)
+
+    const initial = await read()
+    expect(await answerAgentCliAutoUpdateCard(store, 'auto')).toEqual({ saved: true })
+    await expect(confirm(initial.revision)).rejects.toThrow('changed')
+    const dismissed = await read()
+    expect(dismissed).toMatchObject({ stored: 'auto', effective: 'auto', explicit: false })
+    expect(store.getSettings().agentCliAutoUpdateDefault).toBe('on')
+
+    await prepareAgentCliConsent(store, { agentCliUpdateMode: 'auto' })()
+    await expect(confirm(dismissed.revision)).rejects.toThrow('changed')
+    const replayed = await read()
+    expect(replayed.explicit).toBe(false)
+    expect(store.getSettings().agentCliAutoUpdateDefault).toBe('on')
+
+    const saved = await confirm(replayed.revision)
+    expect(saved).toMatchObject({ stored: 'auto', effective: 'auto', explicit: true })
+    expect(store.getSettings().agentCliAutoUpdateDefault).toBeUndefined()
+    await expect(confirm(replayed.revision)).rejects.toThrow('changed')
+    expect((await read()).explicit).toBe(true)
+  }
+)

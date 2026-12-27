@@ -2,6 +2,7 @@
 // marked inline, and the doc's exact text with its positions, so edits name text instead of indexes.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import {
   ParagraphElementSchema,
   renderParagraphElement,
@@ -291,12 +292,32 @@ export function findInDocument(
   return found
 }
 
-/** `quote` with each `<br>` as the table cell line break `docs read` shows that way. */
-export const quoteWithBreaks = (quote: string): string => quote.replaceAll('<br>', VERTICAL_TAB)
+/**
+ * `quote` as `docs read` shows it in a table cell, where at least one `<br>` is a line break. Group 1
+ * is the passage; the match itself is empty, so overlapping passages are found too.
+ */
+export function quoteAcrossBreaks(quote: string): RegExp | undefined {
+  const parts = quote.split('<br>').map(escapeRegex)
+  return parts.length > 1
+    ? new RegExp(`(?!${parts.join('<br>')})(?=(${parts.join(`(?:<br>|${VERTICAL_TAB})`)}))`, 'g')
+    : undefined
+}
 
 /** Every passage `docs read` shows as `quote`, whether its `<br>` is text or a cell's line break. */
 export function findQuote(texts: DocText[], quote: string): ReturnType<typeof findInDocument> {
-  const withBreaks = quoteWithBreaks(quote)
-  const cells = withBreaks === quote ? [] : texts.filter((text) => text.inCell)
-  return findInDocument(texts, quote, true).concat(findInDocument(cells, withBreaks, true))
+  const literal = findInDocument(texts, quote, true)
+  const acrossBreaks = quoteAcrossBreaks(quote)
+  if (!acrossBreaks) {
+    return literal
+  }
+  const inCells = texts
+    .filter((text) => text.inCell)
+    .flatMap((text) =>
+      [...text.text.matchAll(acrossBreaks)].map((match) => ({
+        text,
+        start: match.index,
+        end: match.index + match[1].length
+      }))
+    )
+  return literal.concat(inCells)
 }
