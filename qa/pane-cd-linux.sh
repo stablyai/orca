@@ -23,7 +23,7 @@ share '/srv/Team 2024';               at 'space, then digits' '/srv/Team 2024' $
 share '/srv/a\b';                     at 'backslash' '/srv/a\b' $Q $H
 share '/srv/a\040b';                  at 'backslash and digits in the name' '/srv/a\040b' $Q $H
 share $'/srv/tab\tx';                 at 'tab' $'/srv/tab\tx' $Q $H
-share $'/srv/new\nline';              at 'newline' $'/srv/new\nline' $Q $H
+sudo mkdir -p $'/srv/new\nline'; sudo mount --bind /srv/plain $'/srv/new\nline';              at 'newline' $'/srv/new\nline' $Q $H
 share '/srv/$(touch /opt/home/RAN) `touch /opt/home/RAN2` "q'"'"' %s'; at 'commands, quotes, percent' '/srv/$(touch /opt/home/RAN) `touch /opt/home/RAN2` "q'"'"' %s' $Q $H
 sudo mkdir -p '/srv/Team Share/deep/project' 2>/dev/null; at 'folder inside the share' '/srv/Team Share/deep' $Q $H
 share '/srv/Team 2024/project' o;     at 'another share mounted deeper' '/srv/Team 2024' $H $H
