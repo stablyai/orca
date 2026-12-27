@@ -1,3 +1,4 @@
+import { isEntryDocPreviewUrl } from '../documents/doc-preview-host-readiness'
 import { browserAnnotatePages } from '../guest/browser-annotate-pages'
 import { browserGuestActivity } from '../guest/browser-guest-activity'
 import {
@@ -66,8 +67,8 @@ export function reopenFilePreview(
       // Another page may hold text it never reported, so only the linked page is refreshed.
       const showsLinkedPage =
         doc.ready &&
-        Boolean(doc.entryUrl) &&
-        doc.currentUrl.split('#', 1)[0] === doc.entryUrl?.split('#', 1)[0]
+        doc.entryUrl !== undefined &&
+        isEntryDocPreviewUrl(doc.currentUrl, doc.entryUrl)
       if (doc.failed || showsLinkedPage) {
         doc.reload()
       }
