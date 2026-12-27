@@ -307,6 +307,4 @@ export function stripStaleEnvironmentRuntimeSettings(settings: Partial<GlobalSet
   delete settings.experimentalNewWorktreeCardStyle
   delete settings.workspaceDir
   delete settings.nestWorkspaces
-  delete settings.nativeChatPickerMostUsed
-  delete settings.nativeChatPickerMostUsedCount
 }
