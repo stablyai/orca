@@ -4,7 +4,7 @@ import {
 } from '../../shared/jira/jira-favourite-filters'
 import { JiraFavouriteFilterParams } from '../../shared/rpc-contract/jira/jira-favourite-filter-params'
 import { apiBasePath, jiraRequest } from './authenticated-request'
-import { getClients } from './client'
+import { clearToken, getClients, isAuthError } from './client'
 import { requireStrictJiraSite, withJiraDeadline } from './jira-read-failure'
 import { acquire, release } from './request-queue'
 
@@ -26,6 +26,11 @@ export async function listFavouriteFilters(
         2 * 1024 * 1024
       )
       return normalizeJiraFavouriteFilters(value, selection)
+    } catch (error) {
+      if (!deadlineSignal.aborted && isAuthError(error)) {
+        await clearToken(entry)
+      }
+      throw error
     } finally {
       release()
     }
