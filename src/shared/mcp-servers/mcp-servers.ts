@@ -59,6 +59,7 @@ export const MCP_SERVER_AGENTS = [
   'opencode',
   'copilot',
   'pi',
+  'muse',
   'amp',
   'grok',
   'cursor',
