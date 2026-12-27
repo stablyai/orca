@@ -75,7 +75,10 @@ export function useMobileNativeChatAskAttachments(
   question: number,
   questionCount: number
 ) {
-  const [notice, setNotice] = useState<string | null>(null)
+  // Kept with its prompt, so a pick that ends late leaves nothing on the next one.
+  const scope = attachTo?.scope ?? NO_SCOPE
+  const [notice, setNotice] = useState<{ scope: string; text: string } | null>(null)
+  const showNotice = (text: string): void => setNotice({ scope, text })
   const key = draftKey(attachTo, question)
   // Photos alone go in one comment; adding them past its limit says so.
   const max = attachTo?.photosOnly
@@ -91,7 +94,7 @@ export function useMobileNativeChatAskAttachments(
     draftKey: key,
     sessionId: attachTo?.sessionId ?? null,
     editText: KEEP_TEXT,
-    showToast: setNotice,
+    showToast: showNotice,
     markersInText: false,
     admits: attachTo?.photosOnly ? undefined : admits
   })
@@ -100,7 +103,7 @@ export function useMobileNativeChatAskAttachments(
     sessionId: attachTo?.sessionId ?? null,
     scopeKey: attachTo ? key : null,
     enabled: attachTo !== null && !attachTo.photosOnly,
-    showToast: setNotice,
+    showToast: showNotice,
     admits
   })
   const filesPicking = useMobileNativeChatDraftInputs(attachTo ? key : null, 'pending') ?? 0
@@ -117,7 +120,8 @@ export function useMobileNativeChatAskAttachments(
   )
   const watchSteps = useCallback(
     (listener: () => void) => {
-      const stops = (JSON.parse(steps) as string[]).flatMap((step) => [
+      const keys: string[] = JSON.parse(steps)
+      const stops = keys.flatMap((step) => [
         subscribeMobileNativeChatDraftInputs(step, listener),
         subscribeBotDraftImagesPicking(step, listener)
       ])
@@ -125,10 +129,13 @@ export function useMobileNativeChatAskAttachments(
     },
     [steps]
   )
-  const readSteps = (): HeldFiles[] => (JSON.parse(steps) as string[]).map(heldFiles)
-  const held = JSON.parse(
+  const readSteps = (): HeldFiles[] => {
+    const keys: string[] = JSON.parse(steps)
+    return keys.map(heldFiles)
+  }
+  const held: HeldFiles[] = JSON.parse(
     useSyncExternalStore(watchSteps, () => JSON.stringify(readSteps()))
-  ) as HeldFiles[]
+  )
   const holds = (files: HeldFiles[]): boolean =>
     files.some(({ count, uploading }) => uploading || (count > 0 && !attachTo?.client))
   const clear = useCallback(
@@ -148,6 +155,12 @@ export function useMobileNativeChatAskAttachments(
     setNotice(null)
     void files.attachFiles()
   }
+  const removing =
+    (remove: (id: string) => void) =>
+    (id: string): void => {
+      setNotice(null)
+      remove(id)
+    }
   return {
     uploading,
     pathsFor,
@@ -156,7 +169,7 @@ export function useMobileNativeChatAskAttachments(
     holdsSend: holds(held),
     holdsSendNow: () => holds(readSteps()),
     clear,
-    notice,
+    notice: notice?.scope === scope ? notice.text : null,
     button: (disabled: boolean) =>
       attachTo.client && (
         <MobileNativeChatAskAttachButton
@@ -170,8 +183,8 @@ export function useMobileNativeChatAskAttachments(
       <MobileNativeChatComposerAttachments
         images={photos.images}
         files={files.files}
-        onRemoveImage={disabled ? undefined : photos.remove}
-        onRemoveFile={disabled ? undefined : (id) => files.removeFiles([id])}
+        onRemoveImage={disabled ? undefined : removing(photos.remove)}
+        onRemoveFile={disabled ? undefined : removing((id) => files.removeFiles([id]))}
       />
     )
   }
