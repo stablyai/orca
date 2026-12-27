@@ -60,6 +60,34 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   }
 )
 
+// Windows has no unreadable mode bits, and root ignores them.
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'fails on an unreadable binary file instead of rendering an empty binary preview',
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+    repo = dir
+    const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+    await git(['init', '-q'])
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPgj+oBAAFxAPbk18OvAAAAAElFTkSuQmCC',
+      'base64'
+    )
+    await writeFile(join(dir, 'locked.png'), png)
+    await git(['add', '.'])
+    await commitFixture(git)
+    await writeFile(join(dir, 'locked.png'), Buffer.concat([png, Buffer.from([0x00, 0x01])]))
+    await chmod(join(dir, 'locked.png'), 0)
+
+    await expect(getDiff(dir, 'locked.png', false)).rejects.toThrow('Could not read locked.png')
+    // Changes mode still returns the HEAD binary side.
+    expect(await getDiff(dir, 'locked.png', false, true)).toMatchObject({
+      kind: 'binary',
+      originalIsBinary: true,
+      originalContent: png.toString('base64')
+    })
+  }
+)
+
 it('finds the committed file under the letter case Git tracks when the host ignores case', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
   repo = dir
