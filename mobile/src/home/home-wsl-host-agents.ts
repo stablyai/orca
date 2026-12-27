@@ -104,7 +104,11 @@ function wslHostAgentEntries(
 }
 
 type Added = {
-  wslWorkspaces?: { hostId: MobileRelayHost['hostId']; rows: readonly Worktree[] }[]
+  wslWorkspaces?: {
+    hostId: MobileRelayHost['hostId']
+    installationId?: string
+    rows: readonly Worktree[]
+  }[]
   agents: HomeAgentEntry[]
   totalWorktrees: number
   activeCount: number
@@ -235,7 +239,11 @@ export function withWslHostAgents(
     const listed = hostRows.filter((row) => row.isArchived !== true && row.botHome !== true)
     if (info.rows && listed.length) {
       sum.wslWorkspaces ??= []
-      sum.wslWorkspaces.push({ hostId: host.hostId, rows: listed })
+      sum.wslWorkspaces.push({
+        hostId: host.hostId,
+        ...(host.installationId ? { installationId: host.installationId } : {}),
+        rows: listed
+      })
     }
     sum.totalWorktrees += listed.length
     sum.activeCount += listed.filter(isWorktreeActive).length

@@ -14,6 +14,7 @@ import {
   wslHostAddRefusal,
   wslHostNewWorkRefusal
 } from './wsl-host-add-admission'
+import { wslHostFailureReason } from './wsl-host-failure-reason'
 import { abandonWslHostAdd, connectForWslHostAdd } from './wsl-host-first-connect'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { wslHostSshManagedRefusal } from './wsl-host-ssh-orcad-conflict'
@@ -143,7 +144,13 @@ async function startColdDistroForAdd(
     return null
   } catch (error) {
     await abandonWslHostAdd(connector, distro.name)
-    return { ok: false, kind: 'failed', message: errorMessage(error) }
+    const reason = wslHostFailureReason(error)
+    return {
+      ok: false,
+      kind: 'failed',
+      message: errorMessage(error),
+      failureReason: reason === 'other' ? 'distro_start' : reason
+    }
   }
 }
 
