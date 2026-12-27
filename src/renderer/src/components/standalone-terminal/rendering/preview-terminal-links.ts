@@ -2,7 +2,7 @@ import type { IBufferRange, ILinkHandler, Terminal } from '@xterm/xterm'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { installGuardedLinkProviderRegistration } from '@/lib/pane-manager/terminal-input/terminal-link-provider-guard'
 import { isTerminalLinkDirectActivation as isTerminalHttpLinkActivation } from '@/components/terminal-pane/links/gestures/terminal-link-activation'
-import { createWrappedTerminalHttpLinkProvider } from '@/components/terminal-pane/links/http/wrapped-terminal-http-link-provider'
+import { createWrappedTerminalHttpLinkProvider } from '@/lib/pane-manager/terminal-links/wrapped-terminal-http-link-provider'
 import { TERMINAL_HTTP_URL_REGEX } from '../../../../../shared/terminal/links/terminal-http-url-extraction'
 
 export type PreviewTerminalLinkHandler = Omit<ILinkHandler, 'activate' | 'leave'> & {

@@ -42,7 +42,6 @@ import {
   isSupportedWindowsShellOverride,
   listSupportedWindowsShellOverrides
 } from '../../shared/shell/launch/windows-terminal-shell'
-import '../../shared/remote-runtime/protocol/protocol-version'
 import {
   TERMINAL_CREATE_SHELL_SELECTION_RUNTIME_CAPABILITY,
   TERMINAL_SPLIT_RETRY_RUNTIME_CAPABILITY
@@ -61,13 +60,13 @@ const DEFAULT_TERMINAL_WAIT_RPC_TIMEOUT_MS = 5 * 60 * 1000
 
 const terminalFocusHandler: CommandHandler = async ({ flags, client, cwd, json }) => {
   const terminal = await getTerminalHandle(flags, cwd, client)
-  const result = await client.call<{ focus: RuntimeTerminalFocus }>('terminal.focus', {
-    terminal,
-    navigation: 'host'
-  })
-  if (client.isRemote && result.result.focus.navigated === false) {
-    result.result.focus.navigated = await revealPairedTerminalOnLocalDesktop(client, terminal)
-  }
+  // The window to move is the one in front of the caller, not the paired computer's (#31073).
+  const result =
+    (await revealPairedTerminalOnLocalDesktop(client, terminal)) ??
+    (await client.call<{ focus: RuntimeTerminalFocus }>('terminal.focus', {
+      terminal,
+      navigation: 'host'
+    }))
   printResult(result, json, formatTerminalFocus)
 }
 
@@ -169,7 +168,7 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
     if (client.isRemote && !flags.has('worktree')) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Remote terminal create requires --worktree because the client cwd cannot identify a server worktree.'
+        'Remote terminal create requires --worktree because the client cwd cannot identify a server worktree. Run `orca worktree ps --environment <host> --json` and pass --worktree id:<worktreeId>.'
       )
     }
     // An empty --command/--shell from an unset variable must fail: the host would run nothing or its default shell.

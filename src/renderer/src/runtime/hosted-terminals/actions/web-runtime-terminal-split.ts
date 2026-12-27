@@ -4,6 +4,7 @@ import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rp
 import type { RuntimeTerminalSplit } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   captureRuntimeEnvironmentCall,
   captureWebSessionIntentOwner,
@@ -82,7 +83,7 @@ export function splitWebRuntimeTerminal(
     .catch((error) => {
       settleOwnSplit?.()
       releasePendingMirrorSuppression()
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       // Report failed splits visibly or the requested pane silently never appears.
       toast.error(message)
       console.warn('[web-runtime-session] failed to split terminal:', message)

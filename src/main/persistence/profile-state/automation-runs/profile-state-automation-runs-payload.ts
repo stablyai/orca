@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { hashProfileStatePayload, isRecord } from '../documents/profile-state-document-validation'
+import { hashProfileStatePayload } from '../documents/profile-state-document-validation'
 import {
   AUTOMATION_RUNS_ABSENT,
   AUTOMATION_RUNS_ARRAY,
@@ -7,6 +7,7 @@ import {
   type AutomationRunPayload,
   type ParsedAutomationRunsReplacement
 } from './profile-state-automation-runs-model'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export function parseAutomationRunsReplacement(
   payload: string | null
@@ -45,7 +46,7 @@ export function parseAutomationRunValues(
   const runs: AutomationRunPayload[] = []
   const aggregate = createHash('sha256').update('[')
   for (const [ordinal, value] of values.entries()) {
-    if (!isRecord(value) || typeof value.id !== 'string' || ids.has(value.id)) {
+    if (!isPlainRecord(value) || typeof value.id !== 'string' || ids.has(value.id)) {
       return undefined
     }
     const runPayload = JSON.stringify(value)

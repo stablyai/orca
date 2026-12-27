@@ -52,7 +52,7 @@ const NOTHING_CHANGED: readonly (string | undefined)[] = [
   'unconfigured'
 ]
 
-/** A deletion that may have happened, so trying again is not the next step; null when it surely did not. */
+/** A deletion that may have happened; null when it surely did not. */
 export function deletionDoubt(
   result: Extract<AccountDeletionStartResult, { status: 'started_with_problem' | 'failed' }>,
   t: Translate
@@ -67,6 +67,9 @@ export function deletionDoubt(
     ? null
     : {
         title: t('account.delete.unsureTitle', 'Couldn’t confirm deletion'),
-        message: t('account.delete.unsureMessage', 'Email help@stably.ai before you try again.')
+        message: t(
+          'account.delete.unsureMessage',
+          'Check your internet connection and try again, or email help@stably.ai.'
+        )
       }
 }

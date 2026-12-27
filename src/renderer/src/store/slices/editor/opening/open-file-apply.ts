@@ -37,6 +37,8 @@ export type OpenFileApplyScratch = {
   editorItemFileId: string
   editorItemRelativePath?: string
   editorItemTargetGroupId: string | undefined
+  /** The empty group this open drew for its tab. */
+  splitGroupId?: string
   /** Resolved against the setting inside the reducer so the tab can't disagree with its OpenFile. */
   editorItemIsPreview: boolean
   /** Set when a link's explicit target failed revalidation; state was left untouched. */
@@ -150,6 +152,7 @@ export function applyOpenFileToState(
       linkPlacement?.kind === 'group' ? linkPlacement.groupId : options?.targetGroupId
     )
   scratch.editorItemTargetGroupId = targetGroupId
+  scratch.splitGroupId = splitGroup?.id
   const activeResult =
     options?.selection === 'none' ? {} : buildEditorActiveResult(s, placementId, id)
   if (existing) {

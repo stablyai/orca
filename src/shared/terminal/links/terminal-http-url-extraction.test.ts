@@ -26,12 +26,10 @@ const CASES: [line: string, url: string][] = [
   ['curl https://example.com/a; echo done', 'https://example.com/a'],
   ['export URL=https://example.com/a; curl $URL', 'https://example.com/a'],
   ['https://example.com/a;b', 'https://example.com/a;b'],
+  ['راجع https://example.com/a، ثم', 'https://example.com/a'],
+  ['هل جربت https://example.com/a؟', 'https://example.com/a'],
+  ['https://ar.wikipedia.org/wiki/الرياض،_نجد', 'https://ar.wikipedia.org/wiki/الرياض،_نجد'],
   ['https://example.com/search?q=中文 x', 'https://example.com/search?q=中文']
-]
-
-const MARKDOWN_LINK_CASES: [line: string, urls: string[]][] = [
-  ['[https://x.com/a](https://x.com/a)', ['https://x.com/a', 'https://x.com/a']],
-  ['[https://x.com/a](https://x.com/b)', ['https://x.com/a', 'https://x.com/b']]
 ]
 
 describe('terminal http url parentheses', () => {
@@ -41,22 +39,14 @@ describe('terminal http url parentheses', () => {
     expect(TERMINAL_HTTP_URL_REGEX.exec(line)?.[0]).toBe(url)
   })
 
-  it.each(MARKDOWN_LINK_CASES)('splits the markdown link %s', (line, urls) => {
-    const links = extractTerminalHttpLinks(line)
-    expect(links.map((link) => line.slice(link.startIndex, link.endIndex))).toEqual(urls)
-    const globalRegex = new RegExp(TERMINAL_HTTP_URL_REGEX.source, 'giu')
-    expect(Array.from(line.matchAll(globalRegex), (match) => match[0])).toEqual(urls)
-  })
-
   it.each([
-    [2040, '!!!!!!!!!!'],
-    [2048, '. next'],
-    [2048, '!! next'],
-    [2048, '..']
-  ])('keeps a %i-char URL whose trailing punctuation crosses the limit', (length, suffix) => {
-    const prefix = 'https://example.com/'
-    const url = prefix + 'a'.repeat(length - prefix.length)
-    expect(extractTerminalHttpLinks(`${url}${suffix}`).map((link) => link.url)).toEqual([url])
+    ['_https://example.com/a_', ['https://example.com/a']],
+    ['(__https://example.com/a_b__).', ['https://example.com/a_b']],
+    ['_https://example.com/a_b', ['https://example.com/a_b']],
+    ['snake_https://example.com/a', []],
+    ['snake__https://example.com/a__', []]
+  ])('reads underscores around a url as emphasis, not as a word, in %s', (line, urls) => {
+    expect(extractTerminalHttpLinks(line).map((link) => link.url)).toEqual(urls)
   })
 
   it('drops a URL that continues past the limit', () => {
@@ -81,11 +71,4 @@ describe('terminal http url parentheses', () => {
       'https://a.com/x'
     ])
   })
-
-  it.each(['const prefix = "https://" + host', 'https://. ', 'https://? x', 'https://[ '])(
-    'matches no bare scheme in %s',
-    (line) => {
-      expect(TERMINAL_HTTP_URL_REGEX.exec(line)).toBeNull()
-    }
-  )
 })

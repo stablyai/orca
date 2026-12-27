@@ -1,6 +1,7 @@
 import { EmulatorError } from '../emulator-errors'
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
+import { parseWmSize, wmSizeArgs } from './adb-devices'
 import { ensureAdbOk } from './android-adb-result'
 import {
   installApkArgs,
@@ -90,11 +91,15 @@ export async function dumpAndroidAccessibilityTree(
     'uiautomator dump',
     { checkErrorOutput: true }
   )
-  const xml = ensureAdbOk(
-    await runner(sdk.adb, ['-s', serial, 'shell', 'cat', UIAUTOMATOR_DUMP_PATH]),
-    'read ui dump'
+  const [xml, wmSize] = await Promise.all([
+    runner(sdk.adb, ['-s', serial, 'shell', 'cat', UIAUTOMATOR_DUMP_PATH]),
+    // A device that cannot report its size still returns the tree, only without frames.
+    runner(sdk.adb, wmSizeArgs(serial), { timeoutMs: 5_000 }).catch(() => null)
+  ])
+  return parseUiAutomatorXml(
+    ensureAdbOk(xml, 'read ui dump').stdout,
+    wmSize?.code === 0 ? parseWmSize(wmSize.stdout) : null
   )
-  return parseUiAutomatorXml(xml.stdout)
 }
 
 export async function captureAndroidLogcat(

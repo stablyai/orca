@@ -10,17 +10,17 @@ import {
   ATTACHMENT_STREAM_FRAME_BYTES,
   ATTACHMENT_STREAM_STALL_MS,
   ATTACHMENT_STREAM_WINDOW_BYTES
-} from '../../../shared/agent-session/agent-session-attachment-upload-stream'
-import type { CopyTranslate } from '../../../shared/i18n/english-translate'
-import type { AgentSessionAttachmentUploadTarget } from '../../../shared/agent-session/agent-session-attachments'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/agent-session/agent-session-attachment-upload-stream'
+import type { CopyTranslate } from '#shared/i18n/english-translate'
+import type { AgentSessionAttachmentUploadTarget } from '#shared/agent-session/agent-session-attachments'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
   RUNTIME_MANUALLY_DISCONNECTED_MESSAGE
-} from '../runtime-environments/connectivity/runtime-environment-manual-disconnect'
-import { onRuntimeEnvironmentTransportGenerationRetired } from '../runtime-environments/connections/runtime-environment-transport-generation'
-import { runtimeEnvironmentRevisionFailure } from '../runtime-environments/requests/runtime-environment-revision-guard'
-import { subscribeRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
+} from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
+import { onRuntimeEnvironmentTransportGenerationRetired } from '../../runtime/environments/connections/runtime-environment-transport-generation'
+import { runtimeEnvironmentRevisionFailure } from '../../runtime/environments/requests/runtime-environment-revision-guard'
+import { subscribeRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 
 type WriteSlice = (bytes: Buffer, offset: number) => Promise<void>
 export type AttachmentUploadBody = (

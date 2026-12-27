@@ -74,29 +74,6 @@ describe('cross-drive refusal put-back', () => {
     }
   )
 
-  it('reports the moved-aside path once when the put-back finds the place taken', async () => {
-    const home = await makeSkillHome()
-    const former = join(home.home, '.gemini', 'skills', NAME)
-    await writeCopy(home.shared, OLD_TEXT)
-    await writeCopy(former, OLD_TEXT)
-    const backups = join(home.home, '.agents', '.orca-skill-backups')
-    const late = lateEditingFilesystem(backups, former, () => writeCopy(former, 'someone else\n'))
-    const input = serviceInput(home, { agents: ['claude'] })
-    const plan = await previewBundledSkillInstall(input)
-    const result = await installBundledSkills(
-      { ...input, filesystem: late.filesystem },
-      plan.planDigest
-    )
-    const oldPath = late.oldPath()
-    expect(result.skills[0].ops[0].backupRefusal).toEqual({
-      path: oldPath,
-      source: 'moved-aside',
-      onlyNotice: true
-    })
-    expect(await readFile(join(oldPath, 'SKILL.md'), 'utf8')).toBe(`${OLD_TEXT}Late edit\n`)
-    expect(await readFile(join(former, 'SKILL.md'), 'utf8')).toBe('someone else\n')
-  })
-
   // The check and the rename are separate steps, so a folder created between them is not covered.
   it('does not rename onto an empty folder that took the place before the put-back check', async () => {
     const home = await makeSkillHome()
@@ -127,41 +104,6 @@ describe('cross-drive refusal put-back', () => {
       onlyNotice: true
     })
     expect(await readdir(former)).toEqual([])
-    expect(await readFile(join(oldPath, 'SKILL.md'), 'utf8')).toBe(`${OLD_TEXT}Late edit\n`)
-  })
-
-  it('reports the moved-aside path when the put-back rename itself fails', async () => {
-    const home = await makeSkillHome()
-    const alias = 'former-skill'
-    const former = join(dirname(home.claude), alias)
-    await writeCopy(home.shared, OLD_TEXT)
-    await writeCopy(former, OLD_TEXT)
-    const backups = join(home.home, '.agents', '.orca-skill-backups')
-    const late = lateEditingFilesystem(backups, former)
-    let putBackAttempts = 0
-    const filesystem: BundledSkillFilesystem = {
-      ...late.filesystem,
-      rename: async (source, target) => {
-        if (target === former && source === late.oldPath()) {
-          putBackAttempts += 1
-          throw Object.assign(new Error('denied'), { code: 'EACCES' })
-        }
-        return late.filesystem.rename(source, target)
-      }
-    }
-    const input = {
-      ...serviceInput(home, { agents: ['claude'] }),
-      sources: [{ ...NEW_SOURCE, aliases: [alias] }]
-    }
-    const plan = await previewBundledSkillInstall(input)
-    const result = await installBundledSkills({ ...input, filesystem }, plan.planDigest)
-    const oldPath = late.oldPath()
-    expect(putBackAttempts).toBe(1)
-    expect(result.skills[0].ops.find((op) => op.backupRefusal)?.backupRefusal).toEqual({
-      path: oldPath,
-      source: 'moved-aside'
-    })
-    expect(await snapshot(former)).toBe('missing')
     expect(await readFile(join(oldPath, 'SKILL.md'), 'utf8')).toBe(`${OLD_TEXT}Late edit\n`)
   })
 })

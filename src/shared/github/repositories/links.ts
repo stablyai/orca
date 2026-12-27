@@ -1,4 +1,4 @@
-// Share URL parsing between main terminal side-effect PR facts and renderer link pickers (terminal-side-effect-authority.md, slice 3).
+// Share URL parsing between main terminal side-effect PR facts and renderer link pickers.
 const GH_ITEM_PATH_RE = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)(?:\/.*)?$/i
 
 export type RepoSlug = {
@@ -23,7 +23,7 @@ export function buildGitHubRepoUrl(slug: RepoSlug | null | undefined): string | 
 }
 
 function matchGitHubItemPath(url: URL): RegExpExecArray | null {
-  return GH_ITEM_PATH_RE.exec(url.pathname.replace(/\/+$/, ''))
+  return GH_ITEM_PATH_RE.exec(url.pathname)
 }
 
 // A scheme-less github.com/... paste names the same page as its https:// URL.

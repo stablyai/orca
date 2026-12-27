@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { agentSessionRecordStoreHostServing } from '../../runtime/agent-session/records/agent-session-record-store-serving'
-import { isHostShuttingDown } from '../quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import { mainProcessState as state } from '../main-process-state'
 import { provideManagedAgentDetection } from '../../runtime/rpc/methods/host-management/managed-copy-detection'
 import {

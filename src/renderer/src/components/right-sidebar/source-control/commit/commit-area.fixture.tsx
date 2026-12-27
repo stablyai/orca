@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { CommitArea } from './commit-area'
-import { resolveCommitAreaPrimaryAction } from '../review/source-control-primary-action'
-import type { PrimaryActionInputs } from '../review/source-control-primary-action-types'
+import { resolveCommitAreaPrimaryAction } from '@/lib/source-control/actions/source-control-primary-action'
+import type { PrimaryActionInputs } from '@/lib/source-control/actions/source-control-primary-action-types'
 import { resolveDropdownItems } from '../panel/source-control-dropdown-items'
 import { resolveRemoteActionError } from '../sync/remote-refresh'
 import { resolveBlockedCreateReviewNoticeMessage } from '../review/source-control-create-review-blocked-action'
@@ -10,16 +10,18 @@ import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-
 function PublishState({
   anotherWorkspace,
   publishing = true,
+  staging = false,
   remoteActionError = null
 }: {
   anotherWorkspace: boolean
   publishing?: boolean
+  staging?: boolean
   remoteActionError?: string | null
 }) {
   const inputs = {
     stagedCount: 0,
-    hasUnstagedChanges: false,
-    hasStageableChanges: false,
+    hasUnstagedChanges: staging,
+    hasStageableChanges: staging,
     hasPartiallyStagedChanges: false,
     hasMessage: false,
     hasUnresolvedConflicts: false,
@@ -40,6 +42,7 @@ function PublishState({
       pushRecovery={null}
       remoteActionError={remoteActionError}
       isCommitting={false}
+      isStaging={staging}
       isFixingCommitFailureWithAI={false}
       isFixingPushFailureWithAI={false}
       sourceControlAiActionsVisible={false}
@@ -51,7 +54,7 @@ function PublishState({
       hasUnresolvedConflicts={false}
       isRemoteOperationActive={publishing}
       inFlightRemoteOpKind={inputs.inFlightRemoteOpKind}
-      primaryAction={primaryAction}
+      primaryAction={staging ? { ...primaryAction, disabled: true } : primaryAction}
       dropdownItems={resolveDropdownItems(inputs)}
       onCommitMessageChange={() => {}}
       onGenerate={() => {}}
@@ -90,6 +93,11 @@ export const anotherWorkspacePublishingTooltip = defineFixture({
   interact: (frame) => {
     frame.querySelector<HTMLElement>('span[tabindex="0"]')?.focus()
   }
+})
+
+export const stagingInProgress = defineFixture({
+  width: 310,
+  render: () => <PublishState anotherWorkspace={false} publishing={false} staging />
 })
 
 export const narrowAnotherWorkspacePublishing = defineFixture({

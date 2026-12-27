@@ -12,7 +12,7 @@ export type InstallLink = { authorizeUrl: string; expiresAt: number | null }
 
 export type PhoneSlackSetupStep =
   | { kind: 'checking' }
-  /** Workspaces the host's other bots are in, as the desktop asks when there is more than one. */
+  /** Workspaces the host's other bots are in, beside Connect another workspace, as the desktop asks. */
   | { kind: 'pick'; teamIds: readonly string[] }
   /** `ownApproval`: Orca is allowed there, yet Slack wants this bot approved by itself. */
   | { kind: 'prepare'; teamId: string; update: boolean; ownApproval?: true }

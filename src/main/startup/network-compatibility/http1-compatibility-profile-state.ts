@@ -4,6 +4,7 @@ import { profileStateJsonExportPaths } from '../../persistence/profile-state/leg
 import { hasProfileStateAuthorityMarker } from '../../persistence/profile-state/database/profile-state-authority-marker'
 import { profileStateDatabaseBackups } from '../../persistence/profile-state/backup/profile-state-backup-path'
 import { hasProfileStateDatabaseFiles } from '../../persistence/profile-state/database/profile-state-storage-classification'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 // Keep the pre-ready graph small; this stable ID mirrors DEFAULT_LOCAL_ORCA_PROFILE_ID.
 const DEFAULT_LOCAL_PROFILE_ID = 'local-default'
@@ -18,14 +19,14 @@ export function readActiveProfileId(userDataPath: string): string | null | undef
   for (const candidate of candidates) {
     try {
       const parsed: unknown = JSON.parse(readFileSync(candidate, 'utf-8'))
-      if (!isRecord(parsed) || typeof parsed.activeProfileId !== 'string') {
+      if (!isPlainRecord(parsed) || typeof parsed.activeProfileId !== 'string') {
         continue
       }
       if (
         /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(parsed.activeProfileId) &&
         Array.isArray(parsed.profiles) &&
         parsed.profiles.some(
-          (profile) => isRecord(profile) && profile.id === parsed.activeProfileId
+          (profile) => isPlainRecord(profile) && profile.id === parsed.activeProfileId
         )
       ) {
         return parsed.activeProfileId
@@ -88,7 +89,7 @@ export function readPersistedHttp1CompatibilityMode(userDataPath: string): boole
 
   try {
     const parsed: unknown = JSON.parse(readFileSync(dataFile, 'utf-8'))
-    if (!isRecord(parsed) || !isRecord(parsed.settings)) {
+    if (!isPlainRecord(parsed) || !isPlainRecord(parsed.settings)) {
       return false
     }
     return parsed.settings.electronHttp1CompatibilityMode === true
@@ -117,8 +118,4 @@ export function hasMissingProfileStateDatabaseWithRetainedAuthority(
   } catch {
     return true
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

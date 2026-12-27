@@ -16,6 +16,7 @@ import type {
   PRReviewDecision,
   ProviderCheckSummary
 } from '../pull-requests/pull-request-types'
+import type { GitHubPRViewerReview } from '../pull-requests/pr-review-submission'
 import type {
   GitHubRepositoryIdentity as GitHubOwnerRepo,
   GitHubRepositoryIdentity
@@ -96,7 +97,7 @@ export type GitHubWorkItemDetails = {
   body: string
   /** True when the description could not be read, so `body` is not known to be empty. */
   bodyUnavailable?: boolean
-  /** Set with `bodyUnavailable` when the comments were still read, so an empty list is real. */
+  /** Set with `bodyUnavailable` when the comments were still read; false when some of a PR's were not. */
   commentsLoaded?: boolean
   bodyImageUrls?: Record<string, string>
   comments: PRComment[]
@@ -107,6 +108,8 @@ export type GitHubWorkItemDetails = {
   baseSha?: string
   /** GraphQL node ID required by GitHub's file-viewed mutations. Only set for PRs. */
   pullRequestId?: string
+  /** PRs only; absent when GitHub or an older host didn't say. */
+  viewerReview?: GitHubPRViewerReview
   checks?: PRCheckDetail[]
   files?: GitHubPRFile[]
   /** Only set for PRs. True when the file fetch failed (rate limit, auth,

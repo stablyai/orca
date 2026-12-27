@@ -18,7 +18,7 @@ const NATIVE_HOST_JOB_MARKER_TEXT = 'assignCurrentProcessToStrictJob'
 const NATIVE_HOST_JOB_MARKER = Buffer.from(NATIVE_HOST_JOB_MARKER_TEXT)
 
 // Inspect usesCygwinRuntime’s UTF-16 marker: job exports predate MSYS breakaway denial and pass on builds that leak Git Bash children.
-// See docs/reference/windows-msys-job-breakaway.md; windows-process-table.ts uses the same binary-marker strategy.
+// windows-process-table.ts uses the same binary-marker strategy.
 const CYGWIN_BREAKAWAY_MARKER_TEXT = 'msys-2.0.dll'
 const CYGWIN_BREAKAWAY_MARKER = Buffer.from(CYGWIN_BREAKAWAY_MARKER_TEXT, 'utf16le')
 

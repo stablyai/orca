@@ -3,33 +3,37 @@
 import React, { useContext, useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botAgentLabel } from '../bot-presentation'
-import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/bot-tool-labels'
-import { botToolErrorMessage, removeBotTool } from '../bot-tools-client'
-import { useBotToolSignInAction } from '../bot-tool-sign-in-action'
-import { retryBotToolCheck } from '../bot-tools-revision'
-import { BotConnectorDetails, BotConnectorRowFrame, type BotConnectorFix } from '../BotConnectorRow'
-import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
-import type { BotConnectorTitle } from '../bot-connector-titles'
-import { BotToolFinishSignIn } from '../BotToolFinishSignIn'
-import { BotToolKeyEntry, useBotToolKeyFix } from '../BotToolKeyEntry'
-import { AddBotToolDialog } from '../AddBotToolDialog'
+import { botAgentLabel } from '../core/bot-presentation'
+import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/tools/bot-tool-labels'
+import { botToolErrorMessage, removeBotTool } from '../tools/bot-tools-client'
+import { useBotToolSignInAction } from '../tools/bot-tool-sign-in-action'
+import { retryBotToolCheck } from '@/lib/bots/settings/bot-tools-revision'
+import {
+  BotConnectorDetails,
+  BotConnectorRowFrame,
+  type BotConnectorFix
+} from '../connectors/BotConnectorRow'
+import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
+import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
+import { BotToolFinishSignIn } from '../tools/BotToolFinishSignIn'
+import { BotToolKeyEntry, useBotToolKeyFix } from '../tools/BotToolKeyEntry'
+import { AddBotToolDialog } from '../tools/AddBotToolDialog'
 import {
   BotConnectorRowKey,
   botConnectorRowKey,
   followBotConnectorPage
-} from '../bot-connector-page'
+} from '@/lib/bots/settings/bot-connector-page'
 import type { BotToolApp } from './bot-tool-apps'
 import { BotToolLogo } from './BotToolLogo'
-import { botMcpAppLine } from '../../../../../shared/bots/bot-app-lines'
+import { botMcpAppLine } from '../../../../../shared/bots/connectors/bot-app-lines'
 import {
   botToolAppEntryKey,
   botToolAppSignsIn
-} from '../../../../../shared/bots/bot-connector-entries'
+} from '../../../../../shared/bots/connectors/bot-connector-entries'
 import { botToolProblemOwnWords, botToolProblemText } from '../../../../../shared/bot-tools'
 
 export function BotToolAppRow({
