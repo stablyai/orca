@@ -30,11 +30,13 @@ import type { AgentPromptLifecycles } from './agent-prompt-lifecycles'
 import type { AgentPromptBinding, AgentPromptReceipts } from './agent-prompt-receipts'
 import type { AgentPromptRequestCorrelation } from './agent-prompt-request-correlation'
 import { AgentPromptSends } from './agent-prompt-sends'
+import type { AgentPromptExpectedBinding } from './agent-prompt-write-options'
 import type { HeldAgentPromptRetries } from './held-agent-prompt-retries'
 import type { HeldPromptDrafts } from './held-prompt-drafts'
 import { resolvePtyWriteHostPlatform } from './pty-write-host-platform'
 import type { TerminalInput, TerminalInputDeps } from './terminal-input-contract'
 import { createTerminalInputGuards } from './terminal-input-guards'
+import { readTerminalPersonHold, type TerminalPersonHold } from './terminal-person-hold'
 import { PluginHookedTerminalInput } from './terminal-plugin-hooked-input'
 import { readHandlePtyId } from './terminal-send-target'
 import { TerminalTextSends } from './terminal-text-sends'
@@ -138,6 +140,21 @@ export class TerminalInputPart implements TerminalInput {
     return this.prompts.readBinding(handle)
   }
 
+  /** Throws once the handle runs another process than `expected`. */
+  assertTerminalPromptBinding(handle: string, expected: AgentPromptExpectedBinding): void {
+    this.prompts.writability.assertExpectedBinding(handle, expected)
+  }
+
+  readTerminalPersonHold(handle: string): Promise<TerminalPersonHold | null> {
+    return readTerminalPersonHold(
+      this.deps,
+      this.agentPromptLifecycles,
+      this.prompts.permissionGuards,
+      this.terminalInputHolds,
+      handle
+    )
+  }
+
   registerCarriedLaunchPromptDelivery(
     ...args: Parameters<AgentPromptReceipts['registerCarriedLaunch']>
   ): ReturnType<AgentPromptReceipts['registerCarriedLaunch']> {
@@ -158,6 +175,26 @@ export class TerminalInputPart implements TerminalInput {
     ...args: Parameters<AgentPromptReceipts['readAftermath']>
   ): ReturnType<AgentPromptReceipts['readAftermath']> {
     return this.prompts.receipts.readAftermath(...args)
+  }
+
+  settleHookTurnStart({
+    paneKey,
+    terminalHandle
+  }: Parameters<TerminalInput['settleHookTurnStart']>[0]): void {
+    const { records } = this.deps
+    const named = terminalHandle
+      ? records.getLivePtyForHandle(terminalHandle)?.pty.ptyId
+      : undefined
+    const ptyId = named ?? records.getPtyRecordForPaneKey(paneKey)?.ptyId
+    if (!ptyId || !this.agentPromptCorrelation.hasRequests(ptyId)) {
+      return
+    }
+    // An agent that outlived a restart still reports its old handle, which names no terminal now.
+    const handle = named ? terminalHandle : records.getExistingTerminalHandlesForPtyId(ptyId)[0]
+    if (handle) {
+      // The observer's own reader, so both name a turn and its edges alike.
+      this.agentPromptCorrelation.settleHookReport(ptyId, this.prompts.readActivity(handle, ptyId))
+    }
   }
 
   readOpenCodeStartupPromptOwner(ptyId: string, incarnationId: string, launchToken: string) {

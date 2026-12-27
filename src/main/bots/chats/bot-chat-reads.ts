@@ -5,10 +5,12 @@ import {
   indexBotGroupTurnStretches,
   indexedSubmissionOf
 } from '../../../shared/bots/groups/bot-group-journal'
-import type {
-  BotGroupTakesOver,
-  BotGroupTurnStretch
+import {
+  rowsOfTurn,
+  type BotGroupTakesOver,
+  type BotGroupTurnStretch
 } from '../../../shared/bots/groups/bot-group-turn-takeovers'
+import { botGroupWokenOperation } from '../../../shared/bots/groups/bot-group'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { requireStructuredHost } from './bot-chat-session'
 import type { JournalOperationWindowAnchors } from '../../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
@@ -25,7 +27,7 @@ export type BotChatReads = {
     sessionId: string,
     since: number
   ) => Promise<Pick<AgentJournalSnapshot, 'items' | 'submissions'>>
-  /** The items of the turns these group operations opened, keyed by operation. */
+  /** The items of the turns these group operations opened or name, keyed by operation. */
   turnItems: (
     sessionId: string,
     turns: readonly { operationId: string; workerDispatchIds?: readonly string[] }[],
@@ -183,10 +185,14 @@ export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
       if (turns.length === 0) {
         return new Map()
       }
+      const wokenPrefix = botGroupWokenOperation(sessionId, '')
+      const wokenItemId = ({ operationId }: { operationId: string }) =>
+        operationId.startsWith(wokenPrefix) ? operationId.slice(wokenPrefix.length) : undefined
       const snapshot = await window(
         sessionId,
         {
           operationIds: turns.map((turn) => turn.operationId),
+          itemIds: turns.flatMap((turn) => wokenItemId(turn) ?? []),
           throughAnchoredTurns: true,
           anchorsOnly: true
         },
@@ -202,7 +208,15 @@ export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
         }
       }
       return new Map(
-        turns.map((turn) => [turn.operationId, read(turn.operationId, turn.workerDispatchIds)])
+        turns.map((turn) => {
+          const itemId = wokenItemId(turn)
+          return [
+            turn.operationId,
+            itemId
+              ? { items: rowsOfTurn(snapshot, itemId) }
+              : read(turn.operationId, turn.workerDispatchIds)
+          ]
+        })
       )
     }
   }

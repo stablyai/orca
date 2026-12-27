@@ -167,6 +167,18 @@ export function wslMoveRefusalMessage(
             'Move cancelled. Nothing was moved. Paused terminals start again when you open them.'
           )
         : t('wslMove.refusal.cancelled', 'Move cancelled. Nothing was moved.')
+    case 'wsl_move_distro_replaced':
+      return t(
+        'wslMove.refusal.distroReplaced',
+        '{{distro}} was replaced, restored or imported again since Orca last used it, so nothing was moved. To go on with it as it is now, choose Move to host on the {{distro}} host in Settings.',
+        { distro }
+      )
+    case 'wsl_move_distro_unverified':
+      return t(
+        'wslMove.refusal.distroUnverified',
+        "Orca couldn't check with Windows whether {{distro}} is still the same distro, so nothing was moved. Try again.",
+        { distro }
+      )
     case 'wsl_move_finished_earlier_move':
       return t(
         'wslMove.refusal.finishedEarlierMove',

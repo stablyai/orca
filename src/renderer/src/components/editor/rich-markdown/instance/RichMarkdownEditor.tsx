@@ -136,6 +136,7 @@ export default function RichMarkdownEditor({
   )
 
   const reconcileRoundTripRef = useRichMarkdownReconcileRoundTrip({
+    codec,
     htmlSuperscriptLinkContext,
     filePath,
     externalSshTargetId,

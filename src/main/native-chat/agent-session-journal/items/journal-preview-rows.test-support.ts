@@ -6,7 +6,7 @@ import { journalSqlReads, type JournalSqlReads } from '../journal-sql-reads'
 import { readJournalSqlPoint, type JournalSqlPointReadResult } from '../journal-sql-point-read'
 
 export const PREVIEW_TARGET = { sessionId: 'chat', epoch: 'epoch' }
-const PREVIEW_PREFIX: readonly [sessionId: string, epoch: string] = [
+export const PREVIEW_PREFIX: readonly [sessionId: string, epoch: string] = [
   PREVIEW_TARGET.sessionId,
   PREVIEW_TARGET.epoch
 ]

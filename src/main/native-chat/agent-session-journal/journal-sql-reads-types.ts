@@ -89,6 +89,8 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   ): Promise<JournalOperationWindow>
   /** Whom a turn acts for, by index over the turn's own rows (never the chat's send history). */
   turnAttribution(turnId: string, through: number): Promise<JournalTurnAttribution>
+  /** The same for several turns in one read, in their order. */
+  turnAttributions(turnIds: readonly string[], through: number): Promise<JournalTurnAttribution[]>
   /** Whether a turn's opener or a steered send answered `conversation`, stopping on the first match. */
   turnAnswersConversation(
     turnId: string,
