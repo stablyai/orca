@@ -1,4 +1,4 @@
-import { MOBILE_RELAY_CLOSE_CODE } from '../../../../shared/remote-runtime/relay/mobile-relay-close-codes'
+import { MOBILE_RELAY_CLOSE_CODE } from '#shared/remote-runtime/relay/mobile-relay-close-codes'
 import { RelayHttpError } from '../director/relay-http-client'
 
 /** Whether the relay token must be renewed before the next recovery attempt re-asks the director. */

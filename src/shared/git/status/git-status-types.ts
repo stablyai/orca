@@ -79,21 +79,27 @@ export type GitSubmoduleStatus = {
   restoreRecurses?: boolean
 }
 
+export type GitExecutableBitChange = { executableBitChange?: 'added' | 'removed' }
+
 // Legacy consumers may use modified styling, but unresolved conflicts must not offer file-dependent diff/drag/edit actions: both_deleted may have no file.
 // This applies outside Source Control too (explorer/tab badges). Renderer alone stamps conflictStatusSource: git for live u rows, session for resolved locally.
-export type GitUncommittedEntry = {
+export type GitUncommittedEntry = GitExecutableBitChange & {
   path: string
   status: GitFileStatus
   area: GitStagingArea
   oldPath?: string
   // Porcelain v2 hI: an index rewrite can keep the status letters, so open diffs compare this to reload. Older hosts omit it.
   indexOid?: string
+  // Executables and symlinks can share a regular file's blob. Omit the default 100644 mode.
+  indexMode?: string
   conflictKind?: GitConflictKind
   conflictStatus?: GitConflictResolutionStatus
   conflictStatusSource?: GitConflictStatusSource
   submodule?: GitSubmoduleStatus
   // Submodule-internal entries carry the parent-relative submodule root for diff routing and read-only gating; parent staging cannot modify them.
   submoduleRoot?: string
+  // An expanded row from the child's index, distinct from a staged change to the parent's gitlink.
+  stagedInSubmodule?: boolean
   // Counts describe this staging area; untracked contents are additions. Undefined means binary or unavailable.
   added?: number
   removed?: number
@@ -123,6 +129,8 @@ export type GitStatusResult = {
   operationRunIdentity?: string | null
   head?: string
   branch?: string
+  // True when Git's effective core.ignorecase is enabled; omitted when false, unreadable, or on older hosts.
+  ignoreCase?: boolean
   // Reuse porcelain v2 upstream/ahead/behind metadata to avoid two extra refresh subprocesses.
   upstreamStatus?: GitUpstreamStatus
   ignoredPaths?: string[]
@@ -138,6 +146,8 @@ export type GitStatusResult = {
   branchLineTotalUnavailable?: string
   // Git's error when status could not be read; empty entries then do not mean a clean tree.
   readError?: string
+  // Commit-range rows of a submodule are missing, but its working rows in entries are complete. Older hosts omit it.
+  submoduleRangeReadError?: string
 }
 
 // Without hasUpstream, ahead/behind 0/0 are placeholders, not proof of sync. Explicit upstream refreshes can fail independently of worktree status.
@@ -160,6 +170,8 @@ export type GitUpstreamStatus = {
   // Tip OIDs read for diverged branches so rebase markers and fast polls notice any tip movement.
   headOid?: string
   upstreamOid?: string
+  // Upstream tip; set only when the branch was renamed after its push, so its upstream still has the old name.
+  formerBranchTip?: string
 }
 
 export type GitBranchChangeStatus = 'modified' | 'added' | 'deleted' | 'renamed' | 'copied'

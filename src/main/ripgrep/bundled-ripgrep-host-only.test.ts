@@ -14,7 +14,7 @@ vi.mock('../../shared/ripgrep/ripgrep-process-availability', async (importOrigin
 
 import { stat } from 'node:fs/promises'
 import { bundledRipgrepHostRoot, spawnBundledRipgrep } from './bundled-ripgrep-spawn'
-import { listMarkdownDocuments } from '../ipc/filesystem/search/markdown-documents'
+import { listMarkdownDocuments } from '../filesystem/search/markdown-documents'
 import {
   noteWslBridgeOffline,
   resetWslBridgeOfflineForTests,

@@ -10,7 +10,10 @@ import type {
   TerminalInputSequenceLedger,
   TerminalInputWriteOutcome
 } from './terminal-input-sequence-ledger'
-import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
+import {
+  isMultiplexStreamAttached,
+  type TerminalMultiplexConnection
+} from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 
 function isInputLocked(runtime: OrcaRuntimeService, stream: TerminalMultiplexStream): boolean {
@@ -59,14 +62,24 @@ export function handleMultiplexInputFrame(
       return 'applied'
     }
     const claimed = await inputClaimTail
-    if (!claimed || isInputLocked(runtime, stream)) {
+    if (stream.exitDrainTimer) {
+      return 'refused'
+    }
+    if (isInputLocked(runtime, stream)) {
       return 'applied'
+    }
+    if (!claimed) {
+      // A claim that outlived its stream proves no policy drop; the successor stream resends this input.
+      return isMultiplexStreamAttached(state, stream) ? 'applied' : 'refused'
     }
     const outcome = await sendTerminalStreamInput(runtime, {
       terminal: stream.terminal,
       text,
       client: stream.client,
       isMobile: stream.isMobile,
+      getDesktopBridgeRequesterPeerKey: state.getDesktopBridgeRequesterPeerKey,
+      isQueryReply: ((frame.flags ?? 0) & TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY) !== 0,
+      supportsQueryReplyInputFlag: stream.supportsQueryReplyInputFlag,
       arrivedAt,
       // Ack only after provider handoff because clients delete their replay copy.
       requireWriteSettlement: sequenced

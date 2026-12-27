@@ -1,6 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import type { MarkdownDocument } from './file-document'
-import { RipgrepFilenameDecoder } from '../ripgrep/ripgrep-filename-decoder'
+import { RipgrepFilenameDecoder } from './ripgrep-filename-decoder'
 import { abortSignalReason } from '../concurrency/abort-signal-reason'
 import { markdownDocumentFromRelativePath, isMarkdownDocumentName } from './markdown-document-paths'
 import { joinSearchRoot } from '../file-search/text-search-paths'

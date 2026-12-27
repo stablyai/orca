@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
-import type { AttachmentInputKind } from '../metadata/worktree-attachment-editing'
+import type { AttachmentInputKind } from '@/lib/workspace/references/worktree-attachment-editing'
 import { WorkspaceAttachmentSearch } from './WorkspaceAttachmentSearch'
 
 export type WorkspaceAttachmentComposerProps = {

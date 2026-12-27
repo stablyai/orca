@@ -103,7 +103,6 @@ export function canonicalPluginPanelIcon(name: string): PluginPanelIconName | nu
 /** `html`: the entry is a web page in an isolated frame. `components`: the entry is a module whose
  *  component tree Orca draws with its own controls. */
 export const PLUGIN_PANEL_UI_KINDS = ['html', 'components'] as const
-export type PluginPanelUi = (typeof PLUGIN_PANEL_UI_KINDS)[number]
 /** What happens to a panel page while it is hidden; an enum so a later mode is additive. */
 export const PLUGIN_PANEL_WHEN_HIDDEN = ['close', 'keep'] as const
 const COMPONENTS_PANEL_ENTRY = /\.(?:m?js|tsx?|mts|jsx)$/i

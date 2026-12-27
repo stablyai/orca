@@ -21,7 +21,7 @@ export function tryPublishResumedOutput(
     args.pairedDeviceId,
     ptyId,
     resume.units,
-    runtime.getPtyOutputSequence(ptyId)
+    runtime.parts.output.getPtyOutputSequence(ptyId)
   )
   const ledger = streamToken?.ledger
   if (

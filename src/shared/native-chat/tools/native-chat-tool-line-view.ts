@@ -4,7 +4,7 @@ import {
   type NativeChatToolCallBlock,
   type NativeChatToolResultBlock
 } from '../native-chat-types'
-import { diffFromToolCall } from './native-chat-diff'
+import { diffForToolCallRow } from './native-chat-diff'
 import { toolWebSearchResults, type NativeChatWebSearchResult } from './native-chat-tool-identity'
 import {
   nativeChatToolLineLabel,
@@ -30,7 +30,8 @@ const NO_SEARCH_RESULTS: NativeChatWebSearchResult[] = []
 
 export function nativeChatToolLineView(
   block: NativeChatToolCallBlock | NativeChatToolResultBlock,
-  result?: NativeChatToolResultBlock
+  result: NativeChatToolResultBlock | undefined,
+  hasDiffRow: boolean
 ): NativeChatToolLineView {
   const call = isToolCallBlock(block) ? block : undefined
   const label = call ? nativeChatToolLineLabel(call, result) : null
@@ -44,10 +45,10 @@ export function nativeChatToolLineView(
     body !== undefined ||
     label?.commandDetail != null ||
     results.length > 0 ||
-    (call !== undefined && diffFromToolCall(call.name, call.input) !== null)
+    (call !== undefined && diffForToolCallRow(call, hasDiffRow) !== null)
   let resultPreview = ''
   if (!call && body) {
-    const firstLine = nativeChatToolOutputText(body.output).trimStart().split('\n')[0]
+    const firstLine = nativeChatToolOutputText(body.output).trimStart().split('\n', 1)[0]
     resultPreview = firstLine ? sliceAtCodeUnitLimit(firstLine, 80) : ''
   }
   return { call, label, body, resultPreview, failed, results, hasDetail }

@@ -1,0 +1,12 @@
+{
+  "name": "@xterm/addon-unicode11",
+  "version": "0.10.0-beta.334",
+  "private": true,
+  "license": "MIT",
+  "main": "lib/addon-unicode11.js",
+  "module": "lib/addon-unicode11.mjs",
+  "types": "typings/addon-unicode11.d.ts",
+  "peerDependencies": {
+    "@xterm/xterm": "workspace:*"
+  }
+}

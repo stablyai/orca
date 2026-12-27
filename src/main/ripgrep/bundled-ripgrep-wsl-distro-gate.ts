@@ -8,7 +8,7 @@ import {
 import { bundledRipgrepHostRoot } from './bundled-ripgrep-spawn'
 
 /**
- * Refuses an rg listing or search of `rootPath` that would touch a WSL distro (E9). rg runs on the
+ * Refuses an rg listing or search of `rootPath` that would touch a WSL distro. rg runs on the
  * host only: a bridge project (a `\\wsl.localhost` folder or a drive mapped to one) is offline,
  * refused before any probe. A distro's drive mount is read through its Windows drive and needs no
  * distro. A drive letter mapped to a distro's drive mount still reads over 9P, so it waits for that

@@ -62,6 +62,7 @@ export function reconcileMobileHomeHostStates(
     const previousState = next[host.id]
     const shouldTrack =
       host.credentialStatus !== 'ready' ||
+      host.userDisconnected ||
       (previousState != null && previousState !== 'disconnected' && previousState !== 'auth-failed')
     if (shouldTrack && previousState !== fallback) {
       next[host.id] = fallback

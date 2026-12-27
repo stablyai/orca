@@ -2,6 +2,7 @@ import type { WebSocket } from 'ws'
 import type { WebContents } from 'electron'
 import type { CdpClientResponseWriter } from '../transport/cdp-client-response-writer'
 import type { CdpDebuggerChannel } from '../debugger/cdp-debugger-channel'
+import { commitGuestMouseEvent } from '../debugger/guest-cdp-command'
 import type { CdpDomFocusReplay } from './cdp-dom-focus-replay'
 import {
   enablePageFocusEmulation,
@@ -10,6 +11,7 @@ import {
   type AgentInputFocusGuard
 } from './agent-input-focus-guard'
 import {
+  consumeGuestFullscreenEscape,
   dispatchPageKeyEvent,
   isEmbeddedGuest,
   pageInputRouteUnavailableError,
@@ -20,6 +22,7 @@ import { withAgentInputInjection } from './agent-input-injection'
 import type { AgentPointerInput } from '../../guest-lifecycle/page-activity/browser-agent-activity'
 import type { CapturePaintHold } from '../debugger/guest-paint-hold'
 import { waitForGuestFirstPaint } from '../debugger/guest-first-paint'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** Shows the agent's pointer at an input's point and resolves once it has landed. */
 export type ShowAgentPointer = (input: AgentPointerInput) => Promise<void>
@@ -115,6 +118,12 @@ export class CdpPageInputCommands {
     if (method === 'Input.dispatchKeyEvent' && !sessionId) {
       return await dispatchPageKeyEvent(this.webContents, params, this.sendRoot, this.guardFocus)
     }
+    if (
+      method === 'Input.dispatchKeyEvent' &&
+      consumeGuestFullscreenEscape(this.webContents, params)
+    ) {
+      return {}
+    }
     if (!isEmbeddedGuest(this.webContents)) {
       // Popup and serve pages never borrow native focus, so emulate it as the bridge does.
       if (isFocusTakingCdpInput(method, params)) {
@@ -136,19 +145,23 @@ export class CdpPageInputCommands {
     }
     // Emulate page focus while the pane guards and restores user focus.
     await enablePageFocusEmulation(this.sendRoot)
-    const release = await this.guardFocus()
-    try {
-      return await send()
-    } finally {
-      release()
+    const sendGuarded = async (deliver: () => Promise<unknown>): Promise<unknown> => {
+      const release = await this.guardFocus()
+      try {
+        return await deliver()
+      } finally {
+        release()
+      }
     }
+    return method === 'Input.dispatchMouseEvent' && !sessionId
+      ? await commitGuestMouseEvent(this.webContents, params, sendGuarded)
+      : await sendGuarded(send)
   }
 
   private reply(client: WebSocket, clientId: number, result: Promise<unknown>): void {
     result.then(
       (value) => this.responder.sendResult(clientId, value, client),
-      (err: unknown) =>
-        this.responder.sendError(clientId, err instanceof Error ? err.message : String(err), client)
+      (err: unknown) => this.responder.sendError(clientId, errorMessage(err), client)
     )
   }
 

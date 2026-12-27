@@ -8,8 +8,8 @@ import {
 } from '../../../browser/element-grab/browser-grab-mode-sequencer'
 import { supersededGrabMode } from '../../../browser/element-grab/browser-grab-mode-admission'
 import { watchBrowserGuestDocument } from '../../../browser/element-grab/watch-browser-guest-document'
-import type { BrowserGuestDocumentEvent } from '../../../../shared/browser/annotations/browser-guest-document-event'
-import type { BrowserDomNavDirection } from '../../../../shared/browser/element-grab/browser-dom-navigation'
+import type { BrowserGuestDocumentEvent } from '#shared/browser/annotations/browser-guest-document-event'
+import type { BrowserDomNavDirection } from '#shared/browser/element-grab/browser-dom-navigation'
 import type {
   BrowserGrabRect,
   BrowserGrabResult,
@@ -17,8 +17,8 @@ import type {
   BrowserExtractHoverResult,
   BrowserNavigateGrabResult,
   BrowserSetGrabModeResult
-} from '../../../../shared/browser/element-grab/browser-grab-types'
-import type { BrowserAnnotationViewportBridgeMarker } from '../../../../shared/browser/annotations/browser-annotation-viewport-bridge'
+} from '#shared/browser/element-grab/browser-grab-types'
+import type { BrowserAnnotationViewportBridgeMarker } from '#shared/browser/annotations/browser-annotation-viewport-bridge'
 import type { BrowserCommandTargetParams } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 import type { RuntimeBrowserTabCatalog } from '../tabs/browser-tab-catalog'
@@ -166,11 +166,11 @@ export class RuntimeBrowserGrab {
     // With no request ID a page-wide cancel could end a newer request's picker, so cancel only this op.
     const abandonInFlight =
       params.requestId === undefined
-        ? (): void => browserManager.cancelGrabOp(browserPageId, 'user', params.opId)
+        ? (): void => browserManager.grab.cancelGrabOp(browserPageId, 'user', params.opId)
         : abandon
     signal?.addEventListener('abort', abandonInFlight, { once: true })
     try {
-      return await browserManager.awaitGrabSelection(browserPageId, params.opId, guest)
+      return await browserManager.grab.awaitGrabSelection(browserPageId, params.opId, guest)
     } finally {
       signal?.removeEventListener('abort', abandonInFlight)
     }
@@ -212,7 +212,7 @@ export class RuntimeBrowserGrab {
     const { resolveGuest } = resolved
     const guest = resolveGuest()
     return guest
-      ? browserManager.isGrabPickedElementPresent(
+      ? browserManager.grab.isGrabPickedElementPresent(
           params.selectionId,
           guest,
           params.interactive === true
@@ -228,7 +228,7 @@ export class RuntimeBrowserGrab {
     if (!guest) {
       return { ok: false, reason: 'Guest not ready' }
     }
-    const screenshot = await browserManager.captureSelectionScreenshot(
+    const screenshot = await browserManager.grab.captureSelectionScreenshot(
       browserPageId,
       params.rect,
       params.selectionId,
@@ -247,7 +247,7 @@ export class RuntimeBrowserGrab {
     if (!guest) {
       return { ok: false, reason: 'Guest not ready' }
     }
-    const payload = await browserManager.extractHoverPayload(browserPageId, guest)
+    const payload = await browserManager.grab.extractHoverPayload(browserPageId, guest)
     return payload ? { ok: true, payload } : { ok: false, reason: 'No element hovered' }
   }
 
@@ -259,7 +259,7 @@ export class RuntimeBrowserGrab {
     if (!guest) {
       return { ok: false, reason: 'Guest not ready' }
     }
-    const payload = await browserManager.navigateGrabSelection(
+    const payload = await browserManager.grab.navigateGrabSelection(
       browserPageId,
       params.direction,
       guest

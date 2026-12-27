@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import { structuredAgentSessionMessageSendMutation } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { structuredAgentSessionMessageSendMutation } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
@@ -67,7 +67,7 @@ export function autoContinueOperationId(
 }
 
 export function readAutoContinuedRequestId(db: OrchestrationDb, dispatchId: string): string | null {
-  const row = db.getMessageById(autoContinueReportId(dispatchId))
+  const row = db.inbox.getMessageById(autoContinueReportId(dispatchId))
   if (!row) {
     return null
   }
@@ -170,7 +170,7 @@ export async function runAntigravityNotFoundContinue(
       admitted: async () => {
         if (!input.isDispatchOpen()) {
           cancelledAfterAdmit = true
-          await host.settleLateDispatch({
+          await host.mutations.settleLateDispatch({
             sessionId: request.sessionId,
             clientMessageId: clientOperationId,
             state: 'rejected',
@@ -189,13 +189,13 @@ export async function runAntigravityNotFoundContinue(
       }
       if (
         input.isDispatchOpen() &&
-        (!result.replayed || readAutoContinuedRequestId(db, dispatch.id) === null)
+        (!result.replayed || readAutoContinuedRequestId(db, dispatch.id) === null) &&
+        !input.recordContinued() &&
+        input.isDispatchOpen()
       ) {
-        if (!input.recordContinued() && input.isDispatchOpen()) {
-          await new Promise((resolve) => setImmediate(resolve))
-          if (input.isDispatchOpen() && readAutoContinuedRequestId(db, dispatch.id) === null) {
-            input.recordContinued()
-          }
+        await new Promise((resolve) => setImmediate(resolve))
+        if (input.isDispatchOpen() && readAutoContinuedRequestId(db, dispatch.id) === null) {
+          input.recordContinued()
         }
       }
       return result.replayed ? 'already-continued-this-turn' : 'continued'

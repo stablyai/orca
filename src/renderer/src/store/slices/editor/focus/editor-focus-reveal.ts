@@ -1,6 +1,5 @@
 import type { PendingEditorReveal } from '../types/pending-editor-reveal'
 import type { AppState } from '../../../types'
-import '../types/pending-editor-reveal'
 
 export let nextEditorFocusRequestToken = 0
 
