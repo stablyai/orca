@@ -14,6 +14,7 @@ import {
   mobileNativeChatFoldBase,
   mobileNativeChatTurnFold
 } from './mobile-native-chat-turn-fold'
+import { mobileNativeChatDrawnReplyActions } from './mobile-native-chat-reply-actions'
 import { mobileNativeChatStartRowTurnKeys } from './mobile-native-chat-start-row-turn-keys'
 import {
   mobileNativeChatRowGaps,
@@ -108,7 +109,7 @@ export function useMobileNativeChatTranscriptRows({
   liveReasoningId,
   turnDiffs,
   turnBars: { bars, quiet, active, activeTurnKey } = NO_TURN_BARS,
-  replyActionIndices,
+  replyActionIndices: settledReplyActions,
   othersInReply
 }: TranscriptRows & {
   enabled: boolean
@@ -128,6 +129,8 @@ export function useMobileNativeChatTranscriptRows({
   othersInReply?: ReadonlySet<number>
 }): {
   fold: NativeChatTurnFold
+  /** The replies that draw copy and ⋯, past those that draw nothing. */
+  replyActionIndices: ReadonlySet<number>
   trailingRunIndex: number
   workRuns: MobileNativeChatWorkRuns
   /** The gap above each drawn row, from its neighbour past rows this projection hides. */
@@ -167,6 +170,17 @@ export function useMobileNativeChatTranscriptRows({
         ? mobileNativeChatTurnFold(rows, workTurnKeys, foldBase, settledTurnKeys, expandedTurnKeys)
         : NATIVE_CHAT_EMPTY_TURN_FOLD,
     [enabled, expandedTurnKeys, foldBase, rows, settledTurnKeys, workTurnKeys]
+  )
+  const replyActionIndices = useMemo(
+    () =>
+      mobileNativeChatDrawnReplyActions(
+        rows,
+        turnKeys,
+        settledReplyActions,
+        undrawnRows,
+        fold.foldedRows
+      ),
+    [fold, rows, settledReplyActions, turnKeys, undrawnRows]
   )
   // The turn owns liveness: its frontier stays live between calls, while earlier runs are settled.
   const trailingRunIndex = useMemo(
@@ -276,5 +290,5 @@ export function useMobileNativeChatTranscriptRows({
     () => mobileNativeChatTurnSummaries(rows, workTurnKeys, settledTurnKeys),
     [rows, settledTurnKeys, workTurnKeys]
   )
-  return { fold, trailingRunIndex, workRuns, rowGaps, turnLines, turnSummaries }
+  return { fold, replyActionIndices, trailingRunIndex, workRuns, rowGaps, turnLines, turnSummaries }
 }

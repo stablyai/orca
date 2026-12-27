@@ -113,9 +113,14 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
     !props.receipt &&
     !mobileNativeChatRowIsBarOnly(props) &&
     deriveNativeChatRowContent(message.blocks).hasText
+  // A chat without turn records knows a changed file only by the card under the row.
+  const hasTurnDiff = turnDiff !== undefined
   const quietTurn = useMemo(
-    () => ({ inAutomationTurn: inAutomationTurn === true, inActingTurn: inActingTurn === true }),
-    [inAutomationTurn, inActingTurn]
+    () => ({
+      inAutomationTurn: inAutomationTurn === true,
+      inActingTurn: inActingTurn === true || hasTurnDiff
+    }),
+    [inAutomationTurn, inActingTurn, hasTurnDiff]
   )
   return (
     <MobileNativeChatItemSourceContext.Provider value={value}>

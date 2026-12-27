@@ -21,6 +21,7 @@ import {
   nativeChatRowRendersContent
 } from '../row-content/native-chat-row-content'
 import { fromOtherAgent, opensWithoutAsking } from './native-chat-turn-opened-without-asking'
+import type { NativeChatQuietAnswers } from './native-chat-acting-turns'
 import type { NativeChatTurnStatus } from './native-chat-turn-status'
 
 /** A row a quiet turn still draws: Orca's cards, another agent's message and the automation run. */
@@ -143,7 +144,9 @@ function readReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): {
 }
 
 /** Checks each reply-boundary-delimited step newest-first using the shared single-step cache. */
-function turnHasReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): boolean {
+export function nativeChatTurnHasReportBeforeMarker(
+  newestFirst: readonly NativeChatMessage[]
+): boolean {
   let step: NativeChatMessage[] = []
   const checkStep = (): boolean => {
     if (step.length === 0) {
@@ -242,7 +245,7 @@ export function nativeChatQuietTurns(
     }
   }
   for (const [key, turnRows] of byTurn) {
-    if (turnHasReportBeforeMarker(turnRows)) {
+    if (nativeChatTurnHasReportBeforeMarker(turnRows)) {
       turns.delete(key)
     }
   }
@@ -322,32 +325,27 @@ function heldReply(
   return ended && !drawsOnlyQuietMarker(rows[newest]!) ? -1 : newest
 }
 
-/** Replies that take no row, so they leave no gap and never split a tool run: in any chat the one
- *  still held back, in a bot's also marker-only answers, of which a settled turn's last may still
- *  read "Nothing to report". */
+/** Replies that take no row, so they leave no gap and never split a tool run: the one still held
+ *  back, and marker-only answers, of which a settled turn's last may still read "Nothing to report". */
 export function nativeChatUndrawnQuietAnswers(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
-  turns: {
+  turns: NativeChatQuietAnswers & {
     automationTurns: ReadonlySet<string>
-    actingTurns: ReadonlySet<string>
     working: (index: number) => boolean
-    botAnswers: boolean
   }
 ): ReadonlySet<number> {
   const held = heldReply(rows, turns.working)
-  const quiet = turns.botAnswers ? undrawnBotAnswers(rows, turnKeys, turns) : NO_ROWS
+  const quiet = undrawnMarkerAnswers(rows, turnKeys, turns)
   return held === -1 || quiet.has(held) ? quiet : new Set([...quiet, held])
 }
 
-function undrawnBotAnswers(
+function undrawnMarkerAnswers(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
   turns: Parameters<typeof nativeChatUndrawnQuietAnswers>[2]
 ): ReadonlySet<number> {
-  const markerOnly = rows.flatMap((message, index) =>
-    drawsOnlyQuietMarker(message) ? [index] : []
-  )
+  const markerOnly = turns.markerRows.filter((index) => drawsOnlyQuietMarker(rows[index]!))
   if (markerOnly.length === 0) {
     return NO_ROWS
   }

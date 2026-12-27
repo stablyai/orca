@@ -3,6 +3,7 @@ import {
   drawsOnlyQuietMarker,
   nativeChatUndrawnQuietAnswers
 } from '../../../../../../shared/native-chat/transcript/turns/native-chat-quiet-turns'
+import type { NativeChatQuietAnswers } from '../../../../../../shared/native-chat/transcript/turns/native-chat-acting-turns'
 import type { NativeChatLeavingTurns } from '../turns/use-native-chat-quiet-turn-leave'
 import {
   nativeChatSideChatForkPoint,
@@ -39,11 +40,10 @@ const NO_UNDRAWN_ANSWERS: UndrawnAnswerSlots = {
  *  out). A settled one still answers its turn, so an earlier row must not stand in as the newest
  *  response or the side chat's fork. */
 export function nativeChatUndrawnAnswerSlots(
-  input: Pick<NativeChatTranscriptSlotsInput, 'botAnswers' | 'turnKeys' | 'unfoldBotUpdates'>,
+  input: Pick<NativeChatTranscriptSlotsInput, 'turnKeys' | 'unfoldBotUpdates'>,
   messages: readonly NativeChatMessage[],
-  turns: {
+  turns: NativeChatQuietAnswers & {
     automationTurns: ReadonlySet<string>
-    actingTurns: ReadonlySet<string>
     /** Whether each row's turn still works, as its slot reads it. */
     workingRows: readonly boolean[]
     /** The rows quiet turns hide. */
@@ -55,10 +55,8 @@ export function nativeChatUndrawnAnswerSlots(
   const { turnKeys } = input
   const unfolded = input.unfoldBotUpdates === true
   const answers = nativeChatUndrawnQuietAnswers(messages, turnKeys, {
-    automationTurns: turns.automationTurns,
-    actingTurns: turns.actingTurns,
-    working: (index) => turns.workingRows[index]!,
-    botAnswers: input.botAnswers === true && !unfolded
+    ...turns,
+    working: (index) => turns.workingRows[index]!
   })
   const leavingRows = turns.leaving.rows
   // The line still discloses its thought, whose own row then draws nothing.

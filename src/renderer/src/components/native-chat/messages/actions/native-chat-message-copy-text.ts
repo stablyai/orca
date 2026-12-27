@@ -7,6 +7,7 @@ import {
   agentMessageShownName
 } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { agentMessageRowLead, agentMessageRowFallback } from '../rows/agent-message-row-lead'
+import { nativeChatNothingToReportLabel } from '../rows/native-chat-nothing-to-report-label'
 import { nativeChatStoppedBeforeStartLabel } from '../rows/native-chat-stopped-before-start-row'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { nativeChatUsageLimitNoticeBlock } from '../../conversation/slots/native-chat-usage-limit-notice-row'
@@ -50,7 +51,10 @@ export function nativeChatRowCopyText(message: NativeChatMessage): string {
     )
   }
   if (!message.from || !(message.role === 'user' || message.agentStart)) {
-    return nativeChatMessageCopyText(message, nativeChatStoppedBeforeStartLabel())
+    return nativeChatMessageCopyText(message, {
+      stopped: nativeChatStoppedBeforeStartLabel(),
+      nothingToReport: nativeChatNothingToReportLabel()
+    })
   }
   const text = agentMessageTranscriptText(message.blocks, message.from, message.shortened)
   const items = message.agentStartItems ?? []

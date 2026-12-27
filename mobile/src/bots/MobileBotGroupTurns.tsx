@@ -39,7 +39,7 @@ import { isTaskListControlFrameMessage } from '../../../src/shared/native-chat/i
 import { createStructuredQuestionProjection } from '../../../src/shared/native-chat/transcript/messages/structured-agent-question-projection'
 import { nativeChatUndrawnQuietAnswers } from '../../../src/shared/native-chat/transcript/turns/native-chat-quiet-turns'
 import { nativeChatAutomationTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-automation-turns'
-import { nativeChatActingTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
+import { nativeChatQuietAnswers } from '../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { projectStructuredAgentStartItem } from '../../../src/shared/native-chat/transcript/messages/structured-agent-start-projection'
 import { botCodedText } from '../../../src/shared/bots/core/bot-failure-copy'
 import {
@@ -190,20 +190,20 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
   const undrawn = useMemo(() => {
     const turnKeys = messages.map(() => turn.operationId)
     return nativeChatUndrawnQuietAnswers(messages, turnKeys, {
+      ...nativeChatQuietAnswers(messages, turnKeys),
       automationTurns: nativeChatAutomationTurnKeys(messages, turnKeys),
-      actingTurns: nativeChatActingTurnKeys(messages, turnKeys),
-      working: () => working,
-      botAnswers: true
+      working: () => working
     })
   }, [messages, turn.operationId, working])
   const fold = useMemo(
     () =>
       nativeChatTurnFold({
         rows: messages.map((message) =>
-          nativeChatTurnFoldRow(message, turn.operationId, undefined, true)
+          nativeChatTurnFoldRow(message, turn.operationId, undefined)
         ),
         settledTurnKeys: new Set(settled ? [turn.operationId] : []),
-        expandedTurnKeys: new Set(expanded ? [turn.operationId] : [])
+        expandedTurnKeys: new Set(expanded ? [turn.operationId] : []),
+        botAnswers: true
       }),
     [messages, turn.operationId, settled, expanded]
   )

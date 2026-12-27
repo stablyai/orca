@@ -6,6 +6,7 @@ import { quietBotAnswer } from '../../../../../../shared/bot-quiet-result'
 import { useNativeChatBotAnswers } from './native-chat-bot-answer-context'
 import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
 import { nativeChatAgentRowWords } from './native-chat-message-row-words'
+import { nativeChatNothingToReportLabel } from './native-chat-nothing-to-report-label'
 import { isNativeChatNarration } from '#shared/native-chat/transcript/row-content/native-chat-narration'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
@@ -70,12 +71,15 @@ export function NativeChatAssistantMessageRow({
   const streaming = messageIsStreaming(message, activeTurnIsWorking, trailingRun)
   const inBotChat = useNativeChatBotAnswers()
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
-  const quiet = quietBotAnswer(words, {
-    botAnswer: inBotChat && message.role === 'assistant' && !unfoldedForFind,
-    streaming,
-    inAutomationTurn: props.inAutomationTurn === true,
-    inActingTurn: props.inActingTurn === true
-  })
+  const quiet =
+    message.role === 'assistant'
+      ? quietBotAnswer(words, {
+          botAnswer: inBotChat && !unfoldedForFind,
+          streaming,
+          inAutomationTurn: props.inAutomationTurn === true,
+          inActingTurn: props.inActingTurn === true
+        })
+      : { quiet: false, words, nothingToReport: false }
   const viewed =
     hasImages &&
     prose[0]?.type === 'text' &&
@@ -133,7 +137,7 @@ export function NativeChatAssistantMessageRow({
       ) : null}
       {quiet.nothingToReport ? (
         <p className="text-sm leading-(--chat-prose-line-height) text-chat-foreground-faint">
-          {t('bots.chat.nothingToReport', 'Nothing to report')}
+          {nativeChatNothingToReportLabel(t)}
         </p>
       ) : null}
       {/* Tool runs rebuild and reorder their images as reads finish. */}
@@ -144,7 +148,7 @@ export function NativeChatAssistantMessageRow({
       ) : null}
       {showControls ? (
         <NativeChatAgentControls
-          markdown={words}
+          markdown={quiet.quiet ? nativeChatNothingToReportLabel(t) : words}
           messageId={message.role === 'assistant' ? message.id : undefined}
           timestamp={message.timestamp}
           onScrollToTop={() => {

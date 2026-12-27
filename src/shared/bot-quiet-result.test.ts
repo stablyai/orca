@@ -146,7 +146,7 @@ it('holds back only the reply still being written, while it may be exactly the m
       rows.push({ ...rows.at(-1)!, id: 'thought', role: 'reasoning' })
     }
     const none = new Set<string>()
-    const turns = { automationTurns: none, actingTurns: none, botAnswers: false }
+    const turns = { automationTurns: none, actingTurns: none, markerRows: [] }
     const keys = rows.map(() => 't')
     return [...nativeChatUndrawnQuietAnswers(rows, keys, { ...turns, working: () => working })]
   }

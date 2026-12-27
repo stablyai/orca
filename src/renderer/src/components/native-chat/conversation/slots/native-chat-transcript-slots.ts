@@ -5,7 +5,7 @@ import type {
   NativeChatSubagentEntry
 } from '../../../../../../shared/native-chat/native-chat-types'
 import { nativeChatAutomationTurnKeys } from '../../../../../../shared/native-chat/transcript/turns/native-chat-automation-turns'
-import { nativeChatActingTurnKeys } from '../../../../../../shared/native-chat/transcript/turns/native-chat-acting-turns'
+import { nativeChatQuietAnswers } from '../../../../../../shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { isNativeChatOrcaCard } from '../../../../../../shared/native-chat/native-chat-orca-card'
 import type { NativeChatTurnStatus } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-live-turn-membership'
@@ -174,7 +174,8 @@ export function buildNativeChatTranscript(
   const { quiet, leaving, messages } = nativeChatShownRows(input, settledTurnKeys, imageSources)
   unsettleNativeChatLeavingTurns(settledTurnKeys, leaving)
   const automationTurns = nativeChatAutomationTurnKeys(messages, turnKeys)
-  const actingTurns = nativeChatActingTurnKeys(messages, turnKeys)
+  const quietAnswers = nativeChatQuietAnswers(messages, turnKeys, turnDiffs)
+  const { actingTurns } = quietAnswers
   const working = input.isWorking || input.lifecycleWorking
   const unsettledTurnKey = nativeChatUnsettledTurnKey(liveTurnKey, working, input.queueSendsNext)
   const workingRows = messages.map((message, index) =>
@@ -186,8 +187,8 @@ export function buildNativeChatTranscript(
     )
   )
   const undrawn = nativeChatUndrawnAnswerSlots(input, messages, {
+    ...quietAnswers,
     automationTurns,
-    actingTurns,
     workingRows,
     hidden: quiet.rows,
     leaving
@@ -203,12 +204,13 @@ export function buildNativeChatTranscript(
     : frontier
   // Share row rendering facts with fold selection so answer detection agrees with visible prose.
   const foldRows = messages.map((message, index) =>
-    nativeChatTurnFoldRow(message, turnKeys[index], receipts.get(message.id), input.botAnswers)
+    nativeChatTurnFoldRow(message, turnKeys[index], receipts.get(message.id))
   )
   const { foldedRows, foldableTurnKeys } = nativeChatTurnFold({
     rows: foldRows,
     settledTurnKeys,
-    expandedTurnKeys
+    expandedTurnKeys,
+    botAnswers: input.botAnswers
   })
   const bars = nativeChatTurnBarRows(messages, turnKeys)
   const introTurn = nativeChatBotIntroTurn(input, messages)

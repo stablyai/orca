@@ -73,3 +73,28 @@ export function mobileNativeChatSettledReplyActions(
   settled.delete(newest)
   return settled
 }
+
+/** A turn's actions sit under its last reply that draws, as on desktop. */
+export function mobileNativeChatDrawnReplyActions(
+  rows: readonly NativeChatMessage[],
+  turnKeys: readonly (string | undefined)[],
+  actions: ReadonlySet<number>,
+  undrawnRows: ReadonlySet<number>,
+  foldedRows: ReadonlySet<number>
+): ReadonlySet<number> {
+  const undrawn = [...actions].filter((index) => undrawnRows.has(index))
+  if (undrawn.length === 0) {
+    return actions
+  }
+  const drawn = new Set(actions)
+  for (const last of undrawn) {
+    drawn.delete(last)
+    for (let index = last - 1; index >= 0 && turnKeys[index] === turnKeys[last]; index -= 1) {
+      if (!undrawnRows.has(index) && !foldedRows.has(index) && speaks(rows[index]!)) {
+        drawn.add(index)
+        break
+      }
+    }
+  }
+  return drawn
+}

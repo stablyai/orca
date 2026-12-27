@@ -29,10 +29,9 @@ export const EMPTY_MOBILE_NATIVE_CHAT_FOLD_BASE: MobileNativeChatFoldBase = {
 function mobileNativeChatFoldRow(
   message: NativeChatMessage,
   turnKey: string | undefined,
-  receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null | undefined,
-  botAnswers: boolean
+  receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null | undefined
 ): NativeChatTurnFoldRow {
-  const row = nativeChatTurnFoldRow(message, turnKey, receipts?.get(message.id), botAnswers)
+  const row = nativeChatTurnFoldRow(message, turnKey, receipts?.get(message.id))
   const outlivesTurn = mobileNativeChatOutlivesTurn(message, row.outlivesTurn)
   return outlivesTurn === row.outlivesTurn ? row : { ...row, outlivesTurn }
 }
@@ -62,12 +61,13 @@ export function mobileNativeChatFoldBase({
       }
       previousTurnKey = turnKey
     }
-    return mobileNativeChatFoldRow(message, turnKey, receipts, botAnswers)
+    return mobileNativeChatFoldRow(message, turnKey, receipts)
   })
   const allFold = nativeChatTurnFold({
     rows: foldRows,
     settledTurnKeys: allTurnKeys,
-    expandedTurnKeys: NO_EXPANDED_TURNS
+    expandedTurnKeys: NO_EXPANDED_TURNS,
+    botAnswers
   })
   return {
     foldRows,

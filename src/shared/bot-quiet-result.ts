@@ -240,7 +240,7 @@ export function quietBotResultText(message: string): string {
 }
 
 export type QuietBotAnswerRow = {
-  /** An assistant row in a bot's chat. */
+  /** In a bot's chat, where the marker also goes from beside a reply's words. */
   botAnswer: boolean
   /** Still streaming, so the marker may yet be followed by more. */
   streaming: boolean
@@ -271,13 +271,13 @@ export function quietBotSaysNothingToReport(
   return !row.inAutomationTurn && !row.inActingTurn
 }
 
-/** A bot chat's answer never draws its marker; only a settled turn that said and did nothing reads
- *  "Nothing to report", and not under the automation row that opened it. */
+/** An agent's reply never draws as only its marker; only a settled turn that said and did nothing
+ *  reads "Nothing to report", and not under the automation row that opened it. */
 export function quietBotAnswer(
   words: string,
   row: QuietBotAnswerRow
 ): { quiet: boolean; words: string; nothingToReport: boolean } {
-  if (!row.botAnswer) {
+  if (!row.botAnswer && !isQuietBotResult(words)) {
     return { quiet: false, words, nothingToReport: false }
   }
   // Still streaming, the marker may be arriving or followed by more: hold back what could be it.
@@ -323,7 +323,7 @@ export function quietBotAnswerBlocks(
   blocks: NativeChatBlock[],
   row: QuietBotAnswerRow
 ): { blocks: NativeChatBlock[]; nothingToReport: boolean } {
-  if (!row.botAnswer) {
+  if (!row.botAnswer && !isQuietBotMessageBlocks(blocks)) {
     return { blocks, nothingToReport: false }
   }
   const hasText = (block: NativeChatBlock) => isTextBlock(block) && Boolean(block.text.trim())
