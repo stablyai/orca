@@ -14,7 +14,10 @@ export type AutomaticAccountSwitchDeps = {
   lane: ManagedAccountLane
   settings: () => AccountSwitchSettings
   saveState: (patch: AccountSwitchStatePatch) => void
-  rateLimits: Pick<RateLimitService, 'cachedAccountUsage'> | null
+  rateLimits:
+    | (Pick<RateLimitService, 'cachedAccountUsage'> &
+        Partial<Pick<RateLimitService, 'readOtherAccounts'>>)
+    | null
   hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
   markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
   launchEnv: () => NodeJS.ProcessEnv

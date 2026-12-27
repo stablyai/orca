@@ -5,8 +5,8 @@
 // bots and automations left.
 // Every change to the project's events, and every key change, runs in one lane, so setup, upkeep
 // and turning off never act on each other's stale reads; each is bound to the key it started with.
-import { composioUserOfBot, type ComposioEventsPlace } from '../../shared/composio/composio-apps'
-import type { Automation } from '../../shared/automations/automation-definition'
+import { composioUserOfBot, type ComposioEventsPlace } from '#shared/composio/composio-apps'
+import type { Automation } from '#shared/automations/automation-definition'
 import type { ComposioApi } from './composio-api'
 import { stopComposioEvents } from './composio-api-events'
 import type { ComposioBots } from './composio-bots'

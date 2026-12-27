@@ -1,4 +1,4 @@
-import type { WslMoveOtherDaemon } from '../../../../shared/wsl-move/wsl-move-other-daemon'
+import type { WslMoveOtherDaemon } from '#shared/wsl-move/wsl-move-other-daemon'
 import { listLiveDaemonProtocols } from '../../launch/daemon-generation-liveness'
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
 import {

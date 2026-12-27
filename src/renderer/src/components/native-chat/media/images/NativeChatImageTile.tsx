@@ -42,6 +42,7 @@ export function NativeChatImageTile({
   stagedScope,
   onOpen,
   unavailable,
+  viewed,
   preview,
   onRemoteImageLoaded,
   swapVersion,
@@ -55,6 +56,7 @@ export function NativeChatImageTile({
   onOpen: () => void
   /** Drawn instead of the tile when the image has no preview. */
   unavailable?: ReactNode
+  viewed?: boolean
   preview?: TilePreview
   onRemoteImageLoaded?: (url: string) => void
   swapVersion?: (block: ImageRef) => void
@@ -87,6 +89,7 @@ export function NativeChatImageTile({
             stagedScope={stagedScope}
             onOpen={onOpen}
             unavailable={unavailable}
+            viewed={viewed}
             preview={preview}
             className={className}
             imageClassName={imageClassName}
@@ -102,6 +105,7 @@ export function NativeChatImageTile({
       stagedScope={stagedScope}
       onOpen={onOpen}
       unavailable={unavailable}
+      viewed={viewed}
       preview={preview}
       swapVersion={swapVersion}
       className={className}
@@ -130,6 +134,7 @@ function NativeChatImageTileContent({
   stagedScope,
   onOpen,
   unavailable,
+  viewed,
   preview,
   swapVersion,
   className = 'size-20',
@@ -141,6 +146,7 @@ function NativeChatImageTileContent({
   onOpen: () => void
   /** Drawn instead of the tile when the image has no preview. */
   unavailable?: ReactNode
+  viewed?: boolean
   preview?: TilePreview
   swapVersion?: (block: ImageRef) => void
   className?: string
@@ -248,11 +254,29 @@ function NativeChatImageTileContent({
   // A failed read may just be cache pressure. The viewer gets its own attempt when selected.
   const rejected = thumbnail.blocked || displaySrc === thumbnailErrorSrc
   const verdict = rejected ? null : showPreview ? displaySrc : undefined
-  const fallback = useUnavailableFallback(unavailable, {
-    hasSource: Boolean(source),
-    hasPreview: Boolean(showPreview),
-    failed: failed || rejected
-  })
+  const fallback = useUnavailableFallback(
+    viewed ? (
+      <div
+        className="flex min-w-0 items-center gap-1.5 text-xs text-chat-foreground-faint"
+        title={block.path}
+      >
+        <ImageOff className="size-3.5 shrink-0" />
+        <span className="truncate">
+          {t('components.native-chat.transcript.viewedFile', 'Viewed {{name}}', { name: label })}
+        </span>
+        <span className="shrink-0">
+          · {t('components.native-chat.composer.imageUnavailable', 'Preview unavailable')}
+        </span>
+      </div>
+    ) : (
+      unavailable
+    ),
+    {
+      hasSource: Boolean(source),
+      hasPreview: Boolean(showPreview),
+      failed: failed || rejected
+    }
+  )
   useLayoutEffect(() => {
     if (register && key && verdict !== undefined) {
       return register(key, verdict)
@@ -262,7 +286,7 @@ function NativeChatImageTileContent({
 
   if (fallback) {
     return (
-      <div ref={ref} className="min-w-0 max-w-full">
+      <div ref={ref} className={cn('min-w-0 max-w-full', viewed && 'basis-full')}>
         {fallback}
       </div>
     )
@@ -338,6 +362,11 @@ function NativeChatImageTileContent({
         />
         {imageExport.dragSource}
       </button>
+      {viewed ? (
+        <div className="mt-1 truncate text-xs text-chat-foreground-faint" title={label}>
+          {label}
+        </div>
+      ) : null}
       {uploadOverlay}
     </div>
   )

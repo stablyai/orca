@@ -203,7 +203,7 @@ export class QuestionStore extends OrchestrationStore {
           }
         }
         const continuesWorker =
-          question.status === 'closed' &&
+          question.status !== 'pending' &&
           generation !== null &&
           reportedCleanly(this.orchestration, question.dispatch_id)
         if (question.status === 'closed' && !continuesWorker) {
@@ -214,21 +214,28 @@ export class QuestionStore extends OrchestrationStore {
         }
         this.orchestration.inbox.markAsRead([question.message_id], { kind: 'reply' })
         if (question.status === 'answered') {
-          if (question.answer_body !== params.body || !question.answer_message_id) {
+          const { inbox } = this.orchestration
+          const answer = inbox.getMessageById(question.answer_message_id ?? '')
+          if (!answer) {
+            throw new Error(`Recorded answer message ${question.answer_message_id} was not found.`)
+          }
+          const message =
+            inbox
+              .getThreadMessagesFor(question.message_id, null, answer.sequence)
+              .findLast((later) => later.reply_to === question.message_id) ?? answer
+          if (message.body === params.body) {
+            return {
+              question: exposeQuestionTimestamps(question),
+              message,
+              duplicate: true,
+              continuesWorker: false
+            }
+          }
+          if (generation === null || !this.takesLaterAnswer(question)) {
             throw new OrchestrationError(
               'answer_conflict',
               `Question ${params.messageId} already has a different answer.`
             )
-          }
-          const message = this.orchestration.inbox.getMessageById(question.answer_message_id)
-          if (!message) {
-            throw new Error(`Recorded answer message ${question.answer_message_id} was not found.`)
-          }
-          return {
-            question: exposeQuestionTimestamps(question),
-            message,
-            duplicate: true,
-            continuesWorker: false
           }
         }
 
@@ -247,6 +254,7 @@ export class QuestionStore extends OrchestrationStore {
         if (this.orchestration.federatedDispatches.getFederatedDispatch(question.dispatch_id)) {
           this.orchestration.inbox.markAsReadAndDelivered([message.id], { kind: 'orca' })
         }
+        // A later answer is only mail: the question keeps its first.
         this.db
           .prepare(
             `UPDATE question_threads
@@ -269,6 +277,17 @@ export class QuestionStore extends OrchestrationStore {
         }
       })
     )
+  }
+
+  /** The Run answered first, and the worker here still works or reported cleanly. */
+  private takesLaterAnswer({ dispatch_id: id, answered_by_generation }: QuestionRow): boolean {
+    const { dispatches, federatedDispatches, workerStops } = this.orchestration
+    const status = dispatches.getDispatchContextById(id)?.status
+    const works =
+      (status === 'pending' || status === 'dispatched') &&
+      !workerStops.isWorkerStopRequested(id) &&
+      !federatedDispatches.getFederatedDispatch(id)
+    return answered_by_generation !== null && (works || reportedCleanly(this.orchestration, id))
   }
 
   /** Whether the Dispatch's last turn ended on its own pending question: no mail has reached it since it
