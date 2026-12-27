@@ -46,6 +46,7 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       '--for <message id> links the worker to a question you took and are starting it to answer. The start never fails on it: the receipt says when the question could not be linked, and why.',
       'With --spec and no bound Run, a coordinator gets a new Run bound to it, named after the Task title; the receipt names the Run it created or joined.',
       'Current and existing worktrees never rerun setup; a fresh agent terminal is created unless --terminal is explicit.',
+      'Set ORCA_WORKER_MIN_FREE_GIB before starting Orca on the worker host (for example, 10). Unset or 0 turns the check off. A new worker is refused if the Orca data drive or local workspace drive has less free space than that many GiB or cannot be checked. With --on the selected server checks its own drives. SSH workspace storage is not measured.',
       "When reusing --terminal, omit --worktree to start in that terminal's own workspace; current means the coordinator worktree.",
       "Reusing a settled worker's terminal with --terminal before its autoReleaseAt cancels that automatic release; after it, the start is refused while the release runs.",
       'A terminal the user kept open takes --terminal work and stays kept open.',

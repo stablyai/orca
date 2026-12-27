@@ -1,4 +1,5 @@
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
+import { checkWorkerDiskSpace } from '../../../../../orchestration/workers/launch/worker-disk-space'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
 import {
@@ -77,10 +78,9 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  let resolvedWorktree: { id: string; repoId: string } | undefined =
-    await refuseUnmatchedWorkerSelector(targetLabel, () =>
-      resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
-    )
+  const resolvedWorktree = await refuseUnmatchedWorkerSelector(targetLabel, () =>
+    resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
+  )
   if (terminal) {
     await assertExplicitWorkerUsable({
       runtime,
@@ -103,6 +103,9 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     resolvedLaunch
   })
   let { mode } = preflight
+  if (!followUp) {
+    await checkWorkerDiskSpace(runtime, resolvedWorktree, creationTarget?.repoSelector)
+  }
   const { warning: retryLaunchWarning } = preflight
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()

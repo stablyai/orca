@@ -18,6 +18,8 @@ export function isKnownRemoteStartFailure(code: string): boolean {
     // Refused before the remote attached anything: the worker start failed.
     'selector_not_found',
     'worker_workspace_gone',
+    'worker_disk_space_low',
+    'worker_disk_space_unavailable',
     'agent_unconfigured',
     'worktree_not_found_on_server',
     'terminal_worktree_mismatch',
