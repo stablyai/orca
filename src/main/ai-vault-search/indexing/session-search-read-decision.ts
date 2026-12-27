@@ -8,8 +8,6 @@ import {
 } from '../storage/session-search-file-cursor'
 import type { SessionSearchFileRow } from '../storage/session-search-store-types'
 
-export { SESSION_SEARCH_FAILURES_BEFORE_HELD_OUT } from '../storage/session-search-file-cursor'
-
 /** any forces a read; whole also discards the session-list resume point to recover missing spans. */
 export type SessionSearchReadDecision = 'skip' | SessionParseReadRequirement
 

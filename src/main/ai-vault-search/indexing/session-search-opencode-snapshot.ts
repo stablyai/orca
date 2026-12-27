@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { splitOpenCodeSqliteCandidate } from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type {
   TranscriptMessage,

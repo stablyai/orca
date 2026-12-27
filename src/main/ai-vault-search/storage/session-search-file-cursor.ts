@@ -16,7 +16,7 @@ export type SessionSearchIndexedFile = {
   heldOutAt?: number
 }
 
-export const SESSION_SEARCH_FAILURES_BEFORE_HELD_OUT = 3
+const SESSION_SEARCH_FAILURES_BEFORE_HELD_OUT = 3
 
 type FailureRecord = { state: string; failCount: number; failedMtimeMs: number | null }
 
