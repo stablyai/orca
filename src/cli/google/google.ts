@@ -2,6 +2,7 @@
 // may use them. The host runs the sign-in; this command shows its link and relays a pasted address.
 import { readFileSync, writeFileSync } from 'node:fs'
 import type { GoogleClientView } from '../../shared/google/google-client-config'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { googleEmailKey } from '../../shared/google/google-bot-accounts'
 import { clientLine, formatGoogleAccount, formatGoogleStatus } from './google-status-format'
 import {
@@ -111,10 +112,10 @@ export async function runGoogleConnect(
   const services = readServices(getPresentNonBlankStringFlag(ctx.flags, 'services'))
   const cli = resolveInvokedCliCommand()
   let nextAccount = account
-  let started: Awaited<ReturnType<typeof ctx.client.call<GoogleSignInStatus>>>
+  let started: RuntimeRpcSuccess<GoogleSignInStatus>
   let done: GoogleSignInStatus
   for (;;) {
-    started = await ctx.client.call<GoogleSignInStatus>('google.signIn.start', {
+    started = await ctx.client.call('google.signIn.start', {
       ...caller(),
       ...(nextAccount ? { account: nextAccount } : {}),
       ...(services ? { services } : {})

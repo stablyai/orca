@@ -244,7 +244,7 @@ export function googleSetupDoneRefusal(
 // English words for the CLI; the cards translate their own with these as defaults.
 const CHOICE_WORDS: Record<GoogleServiceChoice, string> = {
   gmail: 'Gmail',
-  'gmail-readonly': 'Gmail',
+  'gmail-readonly': 'Gmail (read only)',
   calendar: 'Calendar',
   files: 'Drive, Docs and Sheets'
 }
