@@ -1,0 +1,80 @@
+#!/bin/bash
+# SCRATCH, only on a disposable CI machine: the app is killed while a new server build hangs at start. How does the host recover?
+# checks.sh <node-to-bun|node-to-node>...   Needs $LAB/{tpl1,tpl2,rel1}, V1, V2.
+set -u; [ -n "${GITHUB_ACTIONS:-}" ] || exit 9; cd "$(git rev-parse --show-toplevel)" || exit 9; H=$PWD/lab/death
+export LAB ORCA_BACKGROUND_LAUNCH=1 ORCA_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1; MAC=; HOMES=/home; SW=linux-server; [ "$(uname)" = Darwin ] && { MAC=1; HOMES=/Users; SW=mac-server; }
+W=src/main/managed-server/zz-lab.test.ts; R=$LAB/report-$1.txt; : > "$R"; touch "$LAB/log2.txt"
+BG=src/main/managed-server/lifecycle/orcad-bun-background-install.ts
+ON="{\"revision\":5,\"helpers\":{\"$SW\":{\"killSwitch\":false,\"rolloutPercent\":0}}}"
+say() { echo "$@" | tee -a "$R"; }
+die() { say "ABORTED: $*"; exit 1; }
+# Every number handed to kill passes here: an empty or small one would signal a group or init.
+exact() { [[ "${1:-}" =~ ^[1-9][0-9]*$ ]] && [ "$1" -gt 100 ] && [ "$1" != $$ ] || die "not a process number: '${1:-}'"; }
+[ -f "$LAB/key" ] || ssh-keygen -q -t ed25519 -N '' -f "$LAB/key"
+sudo mkdir -p /usr/local/lab; sudo cp "$(node -p process.execPath)" /usr/local/lab/node; sudo cp "$H/term.mjs" /usr/local/lab/; sudo chmod -R a+rX /usr/local/lab
+as() { sudo -u "$LABUSER" -H env -i HOME="$HOMES/$LABUSER" USER="$LABUSER" PATH=/usr/bin:/bin:/usr/sbin:/sbin "$@"; }
+term() { echo "terminal $1: $(as /usr/local/lab/node /usr/local/lab/term.mjs "$1" 2>&1 | tail -1)"; }
+up() {
+  export LABUSER=$1
+  if [ $MAC ]; then
+    sudo dscl . -create "/Users/$1"; sudo dscl . -create "/Users/$1" UserShell /bin/zsh; sudo dscl . -create "/Users/$1" UniqueID $((600 + $(dscl . -list /Users | wc -l)))
+    sudo dscl . -create "/Users/$1" PrimaryGroupID 20; sudo dscl . -create "/Users/$1" NFSHomeDirectory "/Users/$1"; sudo dscl . -passwd "/Users/$1" "$(uuidgen)"; sudo dseditgroup -o edit -a "$1" -t user com.apple.access_ssh 2>/dev/null
+  else sudo useradd -m -s /bin/bash "$1"; sudo usermod -p '*' "$1"; fi
+  sudo mkdir -p "$HOMES/$1/.ssh"; sudo cp "$LAB/key.pub" "$HOMES/$1/.ssh/authorized_keys"; sudo chown -R "$1" "$HOMES/$1"; sudo chmod 700 "$HOMES/$1" "$HOMES/$1/.ssh"
+  LABUID=$(id -u "$1") || die "no user"; [ "$LABUID" -gt 500 ] || die "user id $LABUID"
+  for _ in $(seq 60); do ssh -i "$LAB/key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o IdentitiesOnly=yes -o BatchMode=yes "$1@127.0.0.1" true 2>"$LAB/ssh.err" && return; sleep .5; done; die "cannot log in: $(tail -2 "$LAB/ssh.err")"
+}
+# This user's servers: number, age, processor time, command.
+servers() { ps axww -o uid=,pid=,etime=,time=,args= | awk -v u="$LABUID" '$1==u && $5 ~ /(node|orcad)$/ && /--json --bind/ {print $2, $3, $4, substr($0, index($0,$5))}'; }
+pids() { servers | cut -d' ' -f1; }
+short() { sed -E "s#$HOMES/[a-z0-9]+/.orca-remote/##g; s#(node-[0-9a-f]{6})[0-9a-f]+#\1#g; s#--(disable|wasm|max)[^ ]* ##g" | cut -c1-200 | sed 's/^/  /'; }
+state() { servers | short | tee -a "$R"; (cd / && sudo ls "$HOMES/$LABUSER/.orca-remote") | grep orcad-0 | sed 's/^/  slot /' | tee -a "$R"; sudo grep -o '"crashes":.*' "$HOMES/$LABUSER/.orca-remote/orcad-runtime-fallback.json" 2>/dev/null | cut -c1-300 | tee -a "$R"; }
+launch() { cp "$H/zz-lab.test.ts.txt" $W; grep -q bunBackgroundWork $BG || echo 'export const bunBackgroundWork = () => running.size' >> $BG; exec env -u SSH_AUTH_SOCK node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts $W --maxWorkers=1 > "$LAB/vitest.txt" 2>&1; }
+SEEN=$(wc -l < "$LAB/log2.txt"); news() { tail -n +$((SEEN+1)) "$LAB/log2.txt" | grep -vE 'host key store|"phase":"(serving|terminals)"|^(HTTP|FETCH)' | cut -c1-700 | tee -a "$R"; SEEN=$(wc -l < "$LAB/log2.txt"); }
+tidy() { rm -f $W; git checkout -q -- $BG; }
+run() { (launch) || { say "VITEST FAILED"; tail -40 "$LAB/vitest.txt" | tee -a "$R"; }; news; tidy; }
+expect() { local got; got=$(as /usr/local/lab/node /usr/local/lab/term.mjs running 2>&1 | tail -1); if [ "$got" = "$1" ]; then say "RUNNING $got, as expected"; else say "WRONG SERVER: $got, expected $1"; fi; }
+family() { local c; echo "$1"; for c in $(ps ax -o pid=,ppid= | awk -v p="$1" '$2==p{print $1}'); do family "$c"; done; }
+v() { export APPV=$1 TPL=$2 REL=rel1; }
+
+death() { # death <old server's number> <new build>: starts the app, waits for the hang, kills only the app
+  local old=$1 new=() app tree p a b; exact "$old"
+  (launch) & app=$!; exact "$app"
+  for _ in $(seq 480); do new=($(pids | grep -vx "$old")); [ ${#new[@]} -gt 0 ] && break; kill -0 "$app" 2>/dev/null || break; sleep .5; done
+  [ ${#new[@]} = 1 ] || { news; servers | short; die "${#new[@]} new servers, expected one"; }
+  exact "${new[0]}"; sleep 3; a=$(servers | awk -v p="${new[0]}" '$1==p{print $3}'); sleep 6; b=$(servers | awk -v p="${new[0]}" '$1==p{print $3}')
+  [ -n "$b" ] && [ "$a" != "$b" ] || die "the new server is not busy: '$a' then '$b'"
+  servers | grep "^${new[0]} " | grep -q "$2" || die "the new server is not $2: $(servers)"
+  kill -0 "$app" 2>/dev/null || die "the app had already ended"
+  say "new build ${new[0]} is hanging: processor time $a, then $b six seconds later"; servers | short | tee -a "$R"
+  if ps -p "$old" > /dev/null; then say "OLD SERVER $old: still there when the app dies"; else say "OLD SERVER $old: already stopped when the app dies"; fi
+  tree=$(family "$app"); for p in $tree; do exact "$p"; done; for p in $tree; do kill -9 "$p" 2>/dev/null; done
+  KILLED=$(date +%s); as touch "$HOMES/$LABUSER/go"; wait "$app" 2>/dev/null; sleep 1; for p in $tree; do ps -p "$p" > /dev/null && die "$p of the app is still there"; done
+  say "APP KILLED at $(date +%T) ($(echo "$tree" | wc -w | tr -d ' ') processes)"; news; tidy
+}
+watcher() { local last='' now; while sleep 3; do now=$(servers | awk '{print $1, ($0 ~ /\/orcad --json/ ? "bun" : "node")}' | tr '\n' ' '); [ "$now" = "$last" ] || echo "  +$(($(date +%s)-KILLED)) s servers: ${now:-none}"; last=$now; done; }
+recover() { # recover <expected server> <terminal: yes|no>
+  watcher > "$LAB/watch.txt" & local w=$!; exact "$w"
+  say "-- next launch: connects every 45 s, for up to 25 minutes"; NAME="recovery" CONNECTS=99 PAUSE=45000 UNTILSERVED=1500 run
+  say "RECOVERY ENDED $(($(date +%s)-KILLED)) s after the kill"; expect "$1"; [ "$2" = yes ] && say "$(term check)"; state
+  say "-- another launch, two connects: is the failed build tried again?"; NAME="after recovery" CONNECTS=2 run; expect "$1"; [ "$2" = yes ] && say "$(term check)"; state
+  kill "$w"; wait "$w" 2>/dev/null; say "-- servers on the host after the kill"; tee -a "$R" < "$LAB/watch.txt"
+}
+one() { local n; n=$(pids); [ "$(echo "$n" | wc -w)" -eq 1 ] || die "expected one server, got '$n'"; echo "$n"; }
+for part in "$@"; do say "######## $(uname) $part"
+  export PROFILE="p-$part"; v "$V1" tpl1
+  case $part in
+  node-to-bun) up lab1; export POLICY=$ON
+    NAME="first connect" CONNECTS=1 run; say "$(term create)"; NAME="Bun installed beside it" CONNECTS=1 run; expect "node $V1"
+    echo "bun $V1" | as tee "$HOMES/lab1/lab-hang-start" > /dev/null; OLD=$(one) || die "$OLD"
+    NAME="switch to the Bun build that hangs" CONNECTS=1 death "$OLD" /orcad\ --json; recover "node $V1" yes ;;
+  node-to-node) up lab2; export POLICY=''
+    NAME="first connect" CONNECTS=1 run; expect "node $V1"; say "$(term create)"
+    v "$V2" tpl2; NAME="update with a terminal open" CONNECTS=1 run; expect "node $V1"; say "$(term check)"
+    echo "node $V2" | as tee "$HOMES/lab2/lab-hang-start" > /dev/null; OLD=$(one) || die "$OLD"
+    NAME="update to the Node build that hangs" CONNECTS=1 FORCE=1 death "$OLD" bin/node; recover "node $V1" yes
+    say "$(term close)"; NAME="no terminal open any more: is the failed build tried again?" CONNECTS=2 run; expect "node $V1"; state ;;
+  esac
+  for p in $(pids); do exact "$p"; sudo kill -9 "$p"; done; unset PROFILE POLICY
+done
+say CHECKS_DONE; ! grep -qE 'ABORTED|WRONG SERVER|VITEST FAILED|TERMINAL LOST|GAVE UP' "$R"

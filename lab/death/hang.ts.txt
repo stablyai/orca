@@ -1,0 +1,13 @@
+
+// LAB ONLY: this build hangs at start when the host's file names it.
+process.env.ORCA_LAB_BUILD = '@V@'
+if (process.argv.includes('--json') && process.argv.includes('--bind')) {
+  let wanted = ''
+  try {
+    wanted = require('node:fs').readFileSync(process.env.HOME + '/lab-hang-start', 'utf8').trim()
+  } catch {}
+  if (wanted === `${'bun' in process.versions ? 'bun' : 'node'} @V@`) {
+    for (const s of ['SIGTERM', 'SIGHUP'] as const) process.on(s, () => {})
+    for (;;) {}
+  }
+}
