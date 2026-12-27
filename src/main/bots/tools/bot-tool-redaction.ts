@@ -1,4 +1,35 @@
-import type { BotToolProblem, BotToolServer } from '../../../shared/bot-tools'
+import { botToolDetail, type BotToolProblem, type BotToolServer } from '#shared/bot-tools'
+import { isCredentialName } from '#shared/observability/credential-assignment-redaction'
+import { redactString } from '#shared/observability/redactor'
+
+const URL_USERINFO = /(:\/\/)[^/@\s]+@/g
+
+/** The flag an argument carries with its value: `--flag=value`, or `-HName: value`. */
+const INLINE_FLAG = /^(?:-H(?=[^=:\s]+:)|-[^=:\s]+=)/
+
+function redactedArg(arg: string, previous = ''): string {
+  const inline = INLINE_FLAG.exec(arg)?.[0] ?? ''
+  const flag = inline ? inline.replace('=', '') : arg.startsWith('-') ? '' : previous
+  const value = arg.slice(inline.length)
+  if ((flag === '--header' || flag === '-H') && value.includes(':')) {
+    return `${inline}${value.replace(/:[\s\S]*/, ': [redacted]')}`
+  }
+  if (/^-[^=]+$/.test(flag) && isCredentialName(flag)) {
+    return `${inline}[redacted]`
+  }
+  return redactString(arg).replace(URL_USERINFO, '$1[redacted]@')
+}
+
+/** `botToolDetail` for lists and chat cards, without the credentials a command takes as arguments. */
+export const redactedBotToolDetail = (server: BotToolServer): string =>
+  botToolDetail(
+    'url' in server
+      ? server
+      : {
+          ...server,
+          args: server.args.map((arg, index) => redactedArg(arg, server.args[index - 1]))
+        }
+  )
 
 /** The servers' saved values, each once, longest first so a value inside another leaves no part. */
 function botToolSecrets(servers: readonly BotToolServer[]): string[] {
