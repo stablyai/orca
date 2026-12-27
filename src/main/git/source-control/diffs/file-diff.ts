@@ -235,7 +235,7 @@ async function submoduleCommitRange(
   if (staged && options.stagedInSubmodule) {
     // A deinitialized directory lets Git silently discover the enclosing repository.
     if (await getRepoRelativePrefix(submoduleWorktreePath, options)) {
-      throw new Error('The submodule is no longer checked out.')
+      throw new UnreadableGitBlobError(submodule, 'HEAD')
     }
     return null
   }
@@ -319,7 +319,7 @@ async function loadDiff(
   }
 
   if (staged && options.stagedInSubmodule) {
-    throw new Error('The file is no longer inside a submodule.')
+    throw new UnreadableGitBlobError(filePath, 'HEAD')
   }
 
   let blobs: [GitBlobReadResult, GitBlobReadResult]
