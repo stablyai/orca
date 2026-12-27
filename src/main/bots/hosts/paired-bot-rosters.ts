@@ -11,8 +11,8 @@ import {
 import { BOT_AGENTS } from '../../../shared/bot-types'
 import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { isSafeDisplayText, toSafeDisplayLine } from '../../../shared/text/display-text-safety'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { isSafeDisplayText, toSafeDisplayLine } from '#shared/text/display-text-safety'
 import type { OrchestrationEnvironmentCallOptions } from '../../runtime/orchestration/federation/environment-transport'
 
 const ROSTER_READ_TIMEOUT_MS = 4_000

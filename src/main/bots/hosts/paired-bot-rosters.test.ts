@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatBotRosterEntry } from '../../../shared/bot-roster'
+import { formatBotRosterEntry } from '#shared/bot-roster'
 import { botNotFound } from '../requests/bot-request-policy'
 import { readPairedBotRosters, type PairedBotServers } from './paired-bot-rosters'
 

@@ -8,8 +8,8 @@ import {
   botSendTarget,
   pairedBotAddressArgument
 } from '../../../shared/bot-roster'
-import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 import type { CachedPairedBotRoster } from '../hosts/paired-bot-rosters'
 
 /** A bot takes these kinds of mail from outside itself; status is information, with no job in it. */
