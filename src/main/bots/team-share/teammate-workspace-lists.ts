@@ -5,6 +5,7 @@
 // `teammate-workspace-view.ts`; `TEAMMATE_HANDLER_FILTERED` names them.
 import type { RpcContext, RpcMethod, RpcStreamingMethod } from '../../runtime/rpc/core'
 import { isStreamingMethod } from '../../runtime/rpc/core'
+import { scopeMissingGitSelectorError } from '../../runtime/workspaces/catalog/missing-git-selector-error'
 import { teammateWorkspaceLists, type TeammateWorkspaceLists } from './teammate-workspace-view'
 
 type Row = Record<string, unknown>
@@ -146,7 +147,13 @@ export function withTeammateLists<M extends RpcMethod | RpcStreamingMethod>(meth
       isRow(params) && typeof limit === 'number'
         ? { ...params, limit: Number.MAX_SAFE_INTEGER }
         : params
-    const kept = scope.after(await method.handler(widened, context), lists, context)
+    let result: unknown
+    try {
+      result = await method.handler(widened, context)
+    } catch (error) {
+      throw scopeMissingGitSelectorError(error, lists.set.repoIds)
+    }
+    const kept = scope.after(result, lists, context)
     return typeof limit === 'number' && scope.limited ? firstRows(kept, scope.limited, limit) : kept
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only a unary method's handler is replaced, with one of the same signature.

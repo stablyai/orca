@@ -21,6 +21,7 @@ import {
 import { failedWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-table'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import type { RepoWorktreeRowDeps } from '../catalog/repo-worktree-row-resolution'
+import { isWorkspaceSelectorNotFoundError } from '../catalog/missing-git-selector-error'
 import {
   resolveWorktreeRemovalMetadata,
   resolveWorktreeRemovalRepoOwner,
@@ -102,7 +103,7 @@ async function resolveSelectedWorktree(
       ...(worktree.pushTarget ? { pushTarget: worktree.pushTarget } : {})
     }
   } catch (error) {
-    if (!(error instanceof Error) || error.message !== 'selector_not_found') {
+    if (!isWorkspaceSelectorNotFoundError(error)) {
       throw error
     }
     const meta = exact && store ? removalTargetMeta(store, exact.id, requiredHostId) : undefined

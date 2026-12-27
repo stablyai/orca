@@ -4,6 +4,7 @@ import { trackRunningNotebookKernel } from '../../../notebook/running-notebook-k
 import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-controller-contract'
 import { WorktreeTerminalStops } from '../../terminal/stop/worktree-terminal-stop'
 import { ABANDONED_SWEEP_GRACE_MS } from './forced-sweep-settlement'
+import { WorkspaceSelectorGitNotFoundError } from '../catalog/missing-git-selector-error'
 import {
   killAllProcessesForWorktree,
   WORKTREE_PROCESS_SWEEP_TIMEOUT_MS,
@@ -208,5 +209,25 @@ describe('killAllProcessesForWorktree on a loaded host', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('treats missing-Git selector diagnostics from runtime PTY sweeps as zero runtime PTYs', async () => {
+    const stopTerminalsForWorktree = vi.fn().mockRejectedValue(
+      new WorkspaceSelectorGitNotFoundError({
+        id: 'repo-1',
+        path: '/work/wt4',
+        displayName: 'DemoApp'
+      })
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this test exercises only stopTerminalsForWorktree.
+    const runtime = { stopTerminalsForWorktree } as unknown as WorktreeTeardownRuntime
+
+    await expect(
+      killAllProcessesForWorktree('repo-1::/work/wt4', {
+        ...destructiveRemoval,
+        runtime
+      })
+    ).resolves.toMatchObject({ runtimeStopped: 0 })
+    expect(stopTerminalsForWorktree).toHaveBeenCalledTimes(1)
   })
 })

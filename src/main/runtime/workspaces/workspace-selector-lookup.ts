@@ -15,7 +15,6 @@ import {
 import type { ScopedWorktreeReads } from './catalog/scoped-worktree-row-resolution'
 import {
   WORKSPACE_SELECTOR_NOT_FOUND,
-  selectSingleWorktreeCandidate,
   filterWorktreesByHost,
   type WorkspaceSelectorOptions,
   type WorkspaceSelectorCandidate,
@@ -36,10 +35,12 @@ import { storedNameMatcher } from '#shared/text/typed-name-normalization'
 import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
 import type { Repo } from '#shared/repository/repo-types'
 import {
+  filterReposBySelector,
   type RuntimeRepoSelector,
   runtimeRepoSelectorText,
   runtimeRepoSelectorHostId
 } from './catalog/runtime-repo-selector'
+import { selectSingleWorktreeOrThrowMissingGit } from './catalog/missing-git-selector-error'
 
 export type WorkspaceSelectorLookupHost = {
   getStore(): RuntimeStore | null
@@ -108,10 +109,14 @@ export class WorkspaceSelectorLookup {
       const worktreeId = explicitWorktreeId ?? selector.slice(3)
       const indexed = this.cache.matchById(allWorktrees, worktreeId, requiredHostId)
       if (indexed !== null) {
-        return selectSingleWorktreeCandidate(
-          indexed.length
-            ? indexed
-            : resolveSshWorktreeIdFallback(this.store, worktreeId, requiredHostId, reads)
+        const candidates = indexed.length
+          ? indexed
+          : resolveSshWorktreeIdFallback(this.store, worktreeId, requiredHostId, reads)
+        return selectSingleWorktreeOrThrowMissingGit(
+          this.store,
+          selector,
+          candidates,
+          requiredHostId
         )
       }
     }
@@ -131,8 +136,11 @@ export class WorkspaceSelectorLookup {
     requiredHostId?: ExecutionHostId,
     reads?: ScopedWorktreeReads
   ): ResolvedWorktree {
-    return selectSingleWorktreeCandidate(
-      this.matchWorktreeCandidates(selector, worktrees, explicitWorktreeId, requiredHostId, reads)
+    return selectSingleWorktreeOrThrowMissingGit(
+      this.store,
+      selector,
+      this.matchWorktreeCandidates(selector, worktrees, explicitWorktreeId, requiredHostId, reads),
+      requiredHostId
     )
   }
 
@@ -271,24 +279,7 @@ export class WorkspaceSelectorLookup {
 
   // Reuse the selector grammar when narrowing connection scope so matching cannot diverge.
   selectRepos(selector: string): Repo[] {
-    const repos = this.store?.getRepos() ?? []
-    if (selector.startsWith('id:')) {
-      return repos.filter((repo) => repo.id === selector.slice(3))
-    }
-    if (selector.startsWith('path:')) {
-      return repos.filter((repo) => runtimePathsEqual(repo.path, selector.slice(5)))
-    }
-    if (selector.startsWith('name:')) {
-      const matchesName = storedNameMatcher(selector.slice(5))
-      return repos.filter((repo) => matchesName(repo.displayName))
-    }
-    const matchesName = storedNameMatcher(selector)
-    return repos.filter(
-      (repo) =>
-        repo.id === selector ||
-        runtimePathsEqual(repo.path, selector) ||
-        matchesName(repo.displayName)
-    )
+    return filterReposBySelector(this.store?.getRepos() ?? [], selector)
   }
 
   async resolveRepo(selector: RuntimeRepoSelector): Promise<Repo> {

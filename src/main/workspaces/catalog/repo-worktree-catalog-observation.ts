@@ -216,3 +216,43 @@ export function patchMatchingCatalogEntries<
   }
   return true
 }
+
+export type WorktreeCatalogFlight = {
+  promise: Promise<WorktreeCatalogObservation | null>
+  cancelDelay?: () => void
+}
+
+export type WorktreeCatalogOwnerEntry = {
+  success: WorktreeCatalogObservation | null
+  failure: WorktreeCatalogObservation | null
+  revision: number
+  announcedRevision?: number
+  observerId?: symbol
+  repoId: string
+  hostId: string
+  repoPath: string
+  runtimeKey: string
+  retired: boolean
+  nextFlightAt: number
+  flight: WorktreeCatalogFlight | null
+}
+
+export function createWorktreeCatalogOwnerEntry(
+  repoId: string,
+  hostId: string,
+  repoPath: string,
+  runtimeKey: string
+): WorktreeCatalogOwnerEntry {
+  return {
+    repoId,
+    hostId,
+    repoPath,
+    runtimeKey,
+    revision: 0,
+    retired: false,
+    nextFlightAt: 0,
+    success: null,
+    failure: null,
+    flight: null
+  }
+}

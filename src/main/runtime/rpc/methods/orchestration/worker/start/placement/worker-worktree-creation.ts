@@ -13,6 +13,7 @@ import {
 } from '../../../../../../../workspace-hooks/effective-hook-config'
 import { joinWorkerStartWarnings } from '../launch/worker-launch-preferences'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
+import { translateCreationParentWorktreeError } from '../worker-start-selector-refusal'
 import { wasCreatedWorktreeSetupSkipped } from '../../../../../../../workspace-hooks/created-worktree-setup-trust'
 import {
   folderWorkspaceKey,
@@ -83,13 +84,7 @@ export async function resolveWorkerWorktreeCreationTarget(args: {
   const callerWorktree = await args.runtime
     .showManagedWorktree(`id:${args.callerWorktreeId}`)
     .catch((error: unknown) => {
-      if (error instanceof Error && error.message === 'selector_not_found') {
-        throw new OrchestrationError(
-          'invalid_argument',
-          `The dispatching terminal's workspace could not be resolved to a git worktree Orca manages, which --worktree ${requestedWorktree} needs; run from one, or pass --worktree new-top-level --repo <selector>.`
-        )
-      }
-      throw error
+      throw translateCreationParentWorktreeError(error, requestedWorktree)
     })
   return {
     repoSelector: repo ?? callerWorktree.repoId,

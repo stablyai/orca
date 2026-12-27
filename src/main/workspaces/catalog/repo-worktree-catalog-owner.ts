@@ -5,7 +5,10 @@ import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path
 import { onWorktreeScanGenerationBump } from '../../git/worktrees/catalog/worktree-scan-cache'
 import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-path'
 import {
+  createWorktreeCatalogOwnerEntry,
   patchMatchingCatalogEntries,
+  type WorktreeCatalogFlight,
+  type WorktreeCatalogOwnerEntry,
   type WorktreeCatalogObservation,
   type WorktreeCatalogFlightPlan,
   type WorktreeCatalogRequirement,
@@ -21,7 +24,6 @@ import {
 } from './local-worktree-scan-generation'
 import { isLiveWorktreeCatalogRoute } from './repo-worktree-catalog-route'
 import {
-  type WorktreeCatalogPublication,
   acceptable,
   createDelayedFlight,
   isReusableFailure,
@@ -35,20 +37,8 @@ import {
 } from './repo-worktree-catalog-verification'
 import { onWslDiscoveryChanged } from '../../wsl/discovery/wsl-discovery-change'
 
-type Flight = {
-  promise: Promise<WorktreeCatalogObservation | null>
-  cancelDelay?: () => void
-}
-
-type Entry = WorktreeCatalogPublication & {
-  repoId: string
-  hostId: string
-  repoPath: string
-  runtimeKey: string
-  retired: boolean
-  nextFlightAt: number
-  flight: Flight | null
-}
+type Flight = WorktreeCatalogFlight
+type Entry = WorktreeCatalogOwnerEntry
 
 const entries = new Map<string, Entry>()
 
@@ -100,18 +90,7 @@ function resolveEntry(repo: Repo, runtimeKey: string): Entry {
   }
   let entry = entries.get(key)
   if (!entry) {
-    entry = {
-      repoId: repo.id,
-      hostId,
-      repoPath: repo.path,
-      runtimeKey,
-      revision: 0,
-      retired: false,
-      nextFlightAt: 0,
-      success: null,
-      failure: null,
-      flight: null
-    }
+    entry = createWorktreeCatalogOwnerEntry(repo.id, hostId, repo.path, runtimeKey)
     entries.set(key, entry)
   }
   return entry
@@ -265,14 +244,16 @@ export async function readWorktreeCatalog(
   return { observation: last ?? entry.success, superseded: true }
 }
 
-/** Last known observation, current or not, for last-known fallbacks and projections. */
-export function peekWorktreeCatalog(
-  repo: Repo,
-  runtimeKey: string
-): { observation: WorktreeCatalogObservation; current: boolean; latestScanFailed: boolean } | null {
+function matchingEntry(repo: Repo, runtimeKey: string): Entry | null {
   const entry = entries.get(entryKey(repo.id, getRepoExecutionHostId(repo), runtimeKey))
+  return entry && areWorktreePathsEqual(entry.repoPath, repo.path) ? entry : null
+}
+
+/** Last known observation, current or not, for last-known fallbacks and projections. */
+export function peekWorktreeCatalog(repo: Repo, runtimeKey: string) {
+  const entry = matchingEntry(repo, runtimeKey)
   const observation = entry?.success
-  if (!entry || !observation || !areWorktreePathsEqual(entry.repoPath, repo.path)) {
+  if (!entry || !observation) {
     return null
   }
   return {
@@ -280,6 +261,15 @@ export function peekWorktreeCatalog(
     current: isCurrent(entry, observation),
     latestScanFailed: entry.failure !== null
   }
+}
+
+/** Current failed scan observation for a repo route, if its latest scan failed. */
+export function peekWorktreeCatalogFailure(
+  repo: Repo,
+  runtimeKey: string
+): WorktreeCatalogObservation | null {
+  const entry = matchingEntry(repo, runtimeKey)
+  return entry?.failure && isCurrent(entry, entry.failure) ? entry.failure : null
 }
 
 /** Destructive consumers recheck this after their own awaits, with the owner's own authority rules. */
