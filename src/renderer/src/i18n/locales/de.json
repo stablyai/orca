@@ -10049,7 +10049,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Einen Host-Pfad verwenden, um Projekte von einem entfernten Host hinzuzufügen.",
           "skippedBatchFolders": "Einige Ordner wurden übersprungen",
-          "skippedBatchFoldersDescription": "Übersprungene Ordner einzeln hinzufügen, um sie zu prüfen oder zu bestätigen."
+          "skippedBatchFoldersDescription": "Übersprungene Ordner einzeln hinzufügen, um sie zu prüfen oder zu bestätigen.",
+          "stoppedByHostChange": "„{{folder}}“ wurde nicht hinzugefügt, weil du einen anderen Host ausgewählt hast."
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} fehlgeschlagen",
@@ -36948,7 +36949,8 @@
       "newFolderGone": "Unter {{path}} ist kein neuer Ordner mehr vorhanden.",
       "switchBack": "Um {{branch}} im alten Ordner weiterzuverwenden, führe dort „git switch {{branch}}“ aus, sobald kein anderer Ordner ihn mehr nutzt.",
       "branchOnWindowsGit": "Orca hat das Verschieben rückgängig gemacht, konnte {{branch}} aber nicht an {{path}} zurückgeben, weil inzwischen ein Ordner geändert wurde.",
-      "noBranchOnWindowsGit": "Orca konnte das Verschieben von {{path}} nicht vollständig rückgängig machen, weil inzwischen ein Ordner geändert wurde."
+      "noBranchOnWindowsGit": "Orca konnte das Verschieben von {{path}} nicht vollständig rückgängig machen, weil inzwischen ein Ordner geändert wurde.",
+      "keptNewFolder": "Orca hat das Verschieben von {{path}} rückgängig gemacht, den neuen Ordner aber behalten, weil Dateien darin hinzugefügt oder geändert wurden oder in Gebrauch waren."
     },
     "first": {
       "distroMissing": "Orca kann {{distro}} nicht finden, daher kann es diese Arbeitsbereiche nicht verschieben: {{paths}}. Stelle {{distro}} wieder bereit. Wenn es endgültig weg ist, stelle „Projektlaufzeitumgebung“ oben auf Windows um.",

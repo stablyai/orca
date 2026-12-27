@@ -4,7 +4,8 @@ import { getErrorCode } from '../git/worktrees/worktree-operation-options'
 import { readCheckoutMarkerFile } from './checkout-marker-file'
 import { differentCheckoutAtPathError } from '../../shared/worktree/removal/removal'
 import { join, win32 } from 'node:path'
-import { lstat, lstatBigInt, readdir, rename, rm, rmdir, unlink } from './asar-transparent-fs'
+import { lstat, lstatBigInt, readdir, rm, rmdir, unlink } from './asar-transparent-fs'
+import { assertNothingHeldOnWindows } from './windows-held-entry'
 import { isWindowsAbsolutePathLike } from '../../shared/file-access/cross-platform-path'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
@@ -70,19 +71,6 @@ async function deleteHostChildren(root: string, names: readonly string[]): Promi
   }
 }
 
-/** Windows empties a folder that is a process's working directory but cannot remove it; a same-name rename fails first. */
-async function assertRootNotHeldOnWindows(root: string): Promise<void> {
-  if (process.platform !== 'win32') {
-    return
-  }
-  await rename(root, root).catch((error: unknown) => {
-    // Files open inside the folder give EPERM; deleting those can still succeed.
-    if (getErrorCode(error) === 'EBUSY') {
-      throw error
-    }
-  })
-}
-
 function orNullIfMissing<T>(promise: Promise<T>): Promise<T | null> {
   return promise.catch((error: unknown) => {
     const code = getErrorCode(error)
@@ -120,13 +108,21 @@ async function inspectHostDirectoryRoot(
   return entry
 }
 
+/** Carries a lock error past the retry loop, which would repeat the whole pass for it. */
+class HalfDeletedCheckout extends Error {
+  constructor(readonly reason: unknown) {
+    super('The checkout was only partly deleted')
+  }
+}
+
 /** Keep checkout proof out of recursive walks; one shared budget covers children and the final rmdir. */
 export async function removeHostCheckout(
   targetPath: string,
   authorize: (checkClean: boolean) => Promise<boolean>,
   signal?: AbortSignal,
   verifyBeforeChildDelete?: () => Promise<boolean>,
-  expectedRoot?: { dev?: bigint; ino?: bigint }
+  expectedRoot?: { dev?: bigint; ino?: bigint },
+  stopAfterHalfDelete?: () => Promise<boolean>
 ): Promise<void> {
   const root = toHostRemovalPath(targetPath)
   let initialRoot = expectedRoot
@@ -138,6 +134,8 @@ export async function removeHostCheckout(
         if (markerGone) {
           await authorize(false)
         } else {
+          // Before the clean check, so a long walk leaves no gap for an edit between that check and the delete.
+          await assertNothingHeldOnWindows(root, signal)
           markerGone = !(await authorize(true))
           if (!markerGone) {
             const currentRoot = await inspectHostDirectoryRoot(root, targetPath, initialRoot)
@@ -153,20 +151,23 @@ export async function removeHostCheckout(
               markerGone = !(await verifyBeforeChildDelete())
             }
             if (!markerGone) {
-              await assertRootNotHeldOnWindows(root)
-              await deleteHostChildren(root, names)
-              // Child promises settled; their internal Node sibling walks may still be running.
-              markerGone = !(await authorize(false))
-              if (!markerGone) {
-                if (!(await inspectHostDirectoryRoot(root, targetPath, initialRoot))) {
-                  return
-                }
-                await unlink(join(root, '.git')).catch((error: unknown) => {
-                  if (getErrorCode(error) !== 'ENOENT') {
-                    throw error
+              try {
+                await deleteHostChildren(root, names)
+                // Child promises settled; their internal Node sibling walks may still be running.
+                markerGone = !(await authorize(false))
+                if (!markerGone) {
+                  if (!(await inspectHostDirectoryRoot(root, targetPath, initialRoot))) {
+                    return
                   }
-                })
-                markerGone = true
+                  await unlink(join(root, '.git')).catch((error: unknown) => {
+                    if (getErrorCode(error) !== 'ENOENT') {
+                      throw error
+                    }
+                  })
+                  markerGone = true
+                }
+              } catch (error) {
+                throw (await stopAfterHalfDelete?.()) ? new HalfDeletedCheckout(error) : error
               }
             }
           }
@@ -181,7 +182,8 @@ export async function removeHostCheckout(
   } catch (error) {
     const verifyRoot = async () =>
       !initialRoot || Boolean(await inspectHostDirectoryRoot(root, targetPath, initialRoot))
-    await handleCheckoutRemovalFailure(root, targetPath, error, markerGone, verifyRoot, signal)
+    const reason = error instanceof HalfDeletedCheckout ? error.reason : error
+    await handleCheckoutRemovalFailure(root, targetPath, reason, markerGone, verifyRoot, signal)
   }
 }
 

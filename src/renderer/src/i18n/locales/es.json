@@ -2770,7 +2770,7 @@
           "f963485d37": "No se encontró la fila",
           "a967f23983": "La vista del proyecto no está cargada",
           "87020f6605": "La fila no tiene owner/repo/number; no se puede actualizar el elemento asociado",
-          "d49ef4b944": "No se pudo guardar la preferencia de origen de issues"
+          "d49ef4b944": "No se pudo guardar la preferencia de fuente de issues"
         },
         "sparse": {
           "presets": {
@@ -2855,8 +2855,8 @@
             }
           },
           "localBaseRefShallowHistoryTitle": "{{value0}} local no actualizada: clon superficial",
-          "localBaseRefShallowHistoryNamed": "\"{{value0}}\" se creó a partir de {{value1}} y no se ve afectado. Orca no pudo actualizar además tu rama local {{value2}} porque este clon solo tiene el historial reciente, así que Git no puede confirmar que {{value2}} local solo esté atrasada. Para solucionarlo en todos los espacios de trabajo nuevos, ejecuta una vez:",
-          "localBaseRefShallowHistory": "Tu espacio de trabajo se creó a partir de {{value0}} y no se ve afectado. Orca no pudo actualizar además tu rama local {{value1}} porque este clon solo tiene el historial reciente, así que Git no puede confirmar que {{value1}} local solo esté atrasada. Para solucionarlo en todos los espacios de trabajo nuevos, ejecuta una vez:",
+          "localBaseRefShallowHistoryNamed": "\"{{value0}}\" se creó a partir de {{value1}} y no se ve afectado. Orca no pudo actualizar además tu rama local {{value2}} porque este clon solo tiene el historial reciente, así que Git no puede confirmar que {{value2}} local solo esté por detrás. Para solucionarlo en todos los espacios de trabajo nuevos, ejecuta una vez:",
+          "localBaseRefShallowHistory": "Tu espacio de trabajo se creó a partir de {{value0}} y no se ve afectado. Orca no pudo actualizar además tu rama local {{value1}} porque este clon solo tiene el historial reciente, así que Git no puede confirmar que {{value1}} local solo esté por detrás. Para solucionarlo en todos los espacios de trabajo nuevos, ejecuta una vez:",
           "localBaseRefRefreshTurnOff": "Desactivar comprobación",
           "localBaseRefRefreshTurnOffHelp": "Qué hace Desactivar comprobación",
           "localBaseRefRefreshDisable": "Desactivar",
@@ -4075,7 +4075,7 @@
         "5fea151559": "No se pudo copiar el enlace de GitHub",
         "2e77dc2053": "Enlace de GitHub copiado",
         "2ef631437e": "No se puede abrir el espacio de trabajo adjunto a este issue.",
-        "bf43425540": "Comentario",
+        "bf43425540": "Comentar",
         "0a73f59e85": "Enviar comentario",
         "c5c117270e": "Añade un comentario…",
         "082515176a": "No se pudo agregar el comentario",
@@ -4163,15 +4163,15 @@
         "934add88b6": "Revisor",
         "bb42774171": "Escribe o elige un usuario",
         "36f9ac4a47": "No se solicitaron revisores.",
-        "8b15a5e91c": "Eliminar revisor {{value0}}",
+        "8b15a5e91c": "Quitar revisor {{value0}}",
         "6a45771d47": "Cargando revisores",
         "dc8a092c57": "Revisores",
         "e3243d9376": "Editó estos archivos recientemente",
         "8c45901789": "Solicitar revisor {{value0}}",
         "fedc09eeb9": "Cancelar solicitud de revisor {{value0}}",
-        "73487fb975": "No se pudo eliminar al revisor",
-        "2e69540652": "Revisores eliminados",
-        "69515bff81": "Revisor eliminado",
+        "73487fb975": "No se pudo quitar al revisor",
+        "2e69540652": "Revisores quitados",
+        "69515bff81": "Revisor quitado",
         "b4af16bf43": "No hay contexto de repositorio disponible para este pull request.",
         "c42d942b75": "No se pudo solicitar el revisor",
         "c016e4bac3": "Revisores solicitados",
@@ -4203,7 +4203,7 @@
         "16c1abe76c": "Marcar visto",
         "ba8e329d92": "Desmarcar visto",
         "3f79ffc8b7": "Abre los detalles del PR para ver los revisores actuales.",
-        "5c1c973855": "Eliminar revisor",
+        "5c1c973855": "Quitar revisor",
         "timeline": {
           "someone": "alguien",
           "activity": "Actividad",
@@ -4271,7 +4271,7 @@
         "808b1ca1ba": "No hay archivos modificados.",
         "007423f585": "El contenido del diff no está disponible.",
         "a7eb4f4916": "desde",
-        "21f8dde18a": "Comentario inline",
+        "21f8dde18a": "Comentario en línea",
         "7a7204417f": "Línea",
         "ceb08a733d": "Archivo",
         "85a8170279": "Aún no hay comentarios.",
@@ -4287,7 +4287,7 @@
         "7a2117129a": "Agregar",
         "05939e977d": "Agregar revisor",
         "474b50d988": "Sin revisores.",
-        "1b19cdc510": "Eliminar revisor {{value0}}",
+        "1b19cdc510": "Quitar revisor {{value0}}",
         "cb55b0390f": "Gestionar",
         "4f9313984d": "Revisores",
         "02cbe2de44": "Pipeline",
@@ -4300,8 +4300,8 @@
         "e089f62594": "MR !{{value0}} mergeado",
         "865ea2703e": "MR !{{value0}} reabierto",
         "9b11cd233f": "MR !{{value0}} cerrado",
-        "60c13320c4": "Comentario inline agregado",
-        "ffdd9a78e1": "Las diff refs del MR no están disponibles para comentarios inline.",
+        "60c13320c4": "Comentario en línea agregado",
+        "ffdd9a78e1": "Las referencias de diff del MR no están disponibles para comentarios en línea.",
         "00d0d25825": "Se requieren archivo, línea y comentario.",
         "ceaf7c30c7": "El ID del revisor no está disponible para este usuario de GitLab.",
         "f7cb495a12": "Se reintentó {{value0}}",
@@ -4383,7 +4383,7 @@
         "e2a0267c8c": "Lista de verificación",
         "d6b2f3d35b": "Lista numerada",
         "c82917e06e": "Lista con viñetas",
-        "ad1869bd54": "Código inline",
+        "ad1869bd54": "Código en línea",
         "28fd951b83": "Tachado",
         "5666b4493d": "Cursiva",
         "caa88f50d0": "Negrita",
@@ -4588,8 +4588,8 @@
         "c44b70352b": "rama base",
         "8ecda455a0": "Abrir en GitHub",
         "1a2570e18e": "Iniciar nuevo espacio de trabajo",
-        "25690a3855": "Iniciar espacio de trabajo desde PR",
-        "a459866967": "Reanudar espacio de trabajo adjunto a PR",
+        "25690a3855": "Iniciar espacio de trabajo desde el PR",
+        "a459866967": "Reanudar espacio de trabajo adjunto al PR",
         "347034903a": "Copiar enlace de GitHub",
         "e0b15c793f": "No se pudo copiar el enlace de GitHub",
         "992e799227": "Enlace de GitHub copiado",
@@ -4665,15 +4665,15 @@
         "a04c137bb7": "Revisor",
         "3bde131f49": "Escribe o elige un usuario",
         "d10b6d5209": "No se solicitaron revisores.",
-        "ae9a38fd4a": "Eliminar revisor {{value0}}",
+        "ae9a38fd4a": "Quitar revisor {{value0}}",
         "acbd110867": "Cargando revisores",
         "00d3be6bcd": "Revisores",
         "f4a4b3fd9f": "Editó estos archivos recientemente",
         "41d275d3ec": "Solicitar revisor {{value0}}",
         "36b514a457": "Cancelar solicitud de revisor {{value0}}",
-        "c798fa0ec7": "No se pudo eliminar al revisor",
-        "1e6d089420": "Revisores eliminados",
-        "2c1d93da43": "Revisor eliminado",
+        "c798fa0ec7": "No se pudo quitar al revisor",
+        "1e6d089420": "Revisores quitados",
+        "2c1d93da43": "Revisor quitado",
         "1ae11c905c": "No hay contexto de repositorio disponible para este pull request.",
         "102d3d177f": "Revisores solicitados",
         "03282ff3b9": "Revisor solicitado",
@@ -4693,7 +4693,7 @@
         "5821aab360": "No se pudo publicar la respuesta.",
         "19628e058d": "No se pudo agregar el comentario de revisión.",
         "56ec6eafb7": "Abre los detalles del PR para ver los revisores actuales.",
-        "7f964a365a": "Eliminar revisor",
+        "7f964a365a": "Quitar revisor",
         "checkActionRequiredHint": "Requiere una acción manual en GitHub (por ejemplo, aprobar la ejecución) para desbloquear la fusión.",
         "71a3c0f9d2": "Iniciar espacio de trabajo",
         "filesUnavailable": "No se pudieron cargar los archivos modificados.",
@@ -4801,7 +4801,7 @@
         "919a20dd5b": "Ingresa {{value0}}",
         "56cdb413a2": "Valores separados por comas",
         "1f0fce91e3": "Seleccionar {{value0}}",
-        "cbcdcbe244": "Cargando campos obligatorios de Jira...",
+        "cbcdcbe244": "Cargando campos obligatorios de Jira…",
         "34d97ca682": "¿Qué está sucediendo?",
         "f161bf9ede": "Descripción (opcional)",
         "578f730c16": "Breve resumen",
@@ -4814,13 +4814,13 @@
         "0c11ca0b6d": "Nuevo issue de Jira",
         "d0ca4aa1d0": "Etiquetas",
         "1742eafc14": "Sin proyecto",
-        "69591944e7": "Bajo",
-        "7fd59c18d8": "Medio",
-        "345b169f1f": "Alto",
+        "69591944e7": "Baja",
+        "7fd59c18d8": "Media",
+        "345b169f1f": "Alta",
         "f373ab1a4f": "Urgente",
         "713179dfdc": "Sin prioridad",
         "c8d5bec5f7": "Prioridad",
-        "42a9160321": "No asignado",
+        "42a9160321": "Sin asignar",
         "d2a876ca53": "Asignado",
         "154b0fa623": "Estado",
         "9bc8aea407": "Añadir descripción...",
@@ -4835,7 +4835,7 @@
         "7d08e8be0f": "Comenzar",
         "af9e877f30": "Sin etiquetas",
         "d6cda23ef1": "Miembros",
-        "cfaadb6b22": "Sin lead",
+        "cfaadb6b22": "Sin líder",
         "34da8ac06c": "Líder",
         "579f98afcd": "Añade un breve resumen...",
         "ecbcc83140": "Nombre del proyecto",
@@ -4849,7 +4849,7 @@
         "6244a02f46": "Abrir en Linear",
         "606a85c774": "Abierto",
         "592a55611b": "Prueba a seleccionar más equipos o actualizar; los filtros de equipo se aplican al conjunto de issues obtenido actualmente.",
-        "618107fab3": "No hay issues obtenidos que coincidan con los equipos seleccionados.",
+        "618107fab3": "No hay issues obtenidos que coincidan con los equipos seleccionados",
         "903c7af49f": "No se encontraron issues de Linear",
         "5ed38a49e5": "Revisa el error del espacio de trabajo abajo y luego actualiza.",
         "cc8795e07c": "No se pueden cargar issues de Linear",
@@ -4901,7 +4901,7 @@
         "8aba10579d": "Asignados",
         "5eccb3c841": "Título / Contexto",
         "d4c2830063": "Actualizar elementos de trabajo de GitLab",
-        "c679af7ad9": "Actualizar My Todos",
+        "c679af7ad9": "Actualizar Mis tareas pendientes",
         "dfd72673e7": "No se pudo guardar la selección del proyecto.",
         "b797bdd7c3": "Borrar búsqueda",
         "jiraTextMatchesNotice": "Mostrando coincidencias de texto. Jira no pudo ejecutar esta búsqueda como JQL.",
@@ -4920,7 +4920,7 @@
         "jiraSiteLabel": "Sitio de Jira",
         "d09b7631b7": "No se pudo cambiar el sitio de Jira.",
         "8029e2bd4d": "Selecciona un equipo de Linear para abrirlo en Linear",
-        "609532fae7": "No se pudo guardar la fuente de tarea predeterminada.",
+        "609532fae7": "No se pudo guardar la fuente de tareas predeterminada.",
         "4826fd1ad8": "Cerrar · Esc",
         "1a06219d5c": "Cerrar tareas",
         "3f594861a5": "No se pudo guardar la selección del equipo.",
@@ -4962,9 +4962,9 @@
         "0b9b04f4b5": "Escribe o elige un usuario",
         "62c7bd789f": "Solicita hasta 15 revisores",
         "5d4fd69a6a": "Activo recientemente en este pull request",
-        "ed1daeb49a": "No se pudo eliminar al revisor",
-        "837bb901ec": "Revisores eliminados",
-        "f9191d1714": "Revisor eliminado",
+        "ed1daeb49a": "No se pudo quitar al revisor",
+        "837bb901ec": "Revisores quitados",
+        "f9191d1714": "Revisor quitado",
         "dc67f69962": "No se pudo solicitar el revisor",
         "8f06dbb9e5": "Revisor solicitado",
         "969e26577c": "Puedes solicitar hasta 15 revisores",
@@ -5012,17 +5012,17 @@
         "f51e254d35": "Prueba con otros términos de búsqueda o JQL.",
         "e224d76876": "MR",
         "03da966159": "Selecciona un proyecto para que podamos autenticarnos en GitLab.",
-        "d591aac6ae": "No hay todos pendientes. ¡Estás al día!",
+        "d591aac6ae": "No hay tareas pendientes. ¡Estás al día!",
         "66ae7330f6": "Más acciones",
         "e104fa3d3d": "Iniciar espacio de trabajo desde el issue",
         "2193a99ec1": "Abrir espacio de trabajo adjunto al issue",
         "7deb9e59a5": "Más acciones de PR",
         "7753652524": "Reanudar",
-        "e4b29c5bcf": "Iniciar espacio de trabajo desde PR",
-        "67d881244c": "Reanudar espacio de trabajo adjunto a PR",
+        "e4b29c5bcf": "Iniciar espacio de trabajo desde el PR",
+        "67d881244c": "Reanudar espacio de trabajo adjunto al PR",
         "6430594b18": "autor desconocido",
         "0bfbf62f75": "Reintentar",
-        "31f81cc334": "Actualizando trabajo de GitHub...",
+        "31f81cc334": "Actualizando trabajo de GitHub…",
         "bc46d8204e": "Selecciona un proyecto para abrirlo en GitHub",
         "d1132848f8": "Selecciona un proyecto de GitHub para abrirlo en GitHub",
         "2af3ab5c58": "Selecciona un equipo para abrir en Linear",
@@ -5069,7 +5069,7 @@
         "jiraToggleSortDirection": "Ordenar de forma {{value0}}",
         "75a38d7df8": "Los datos de GitHub no están disponibles temporalmente. Su API puede estar caída, limitando las solicitudes o inaccesible. Vuelve a intentarlo en breve.",
         "noGithubSourceDetected": "No se detectó ninguna fuente GitHub para",
-        "noGithubSourceDetectedHint": "puede que no tenga un remoto de GitHub o que no se haya podido determinar el origen.",
+        "noGithubSourceDetectedHint": "puede que no tenga un remoto de GitHub o que no se haya podido determinar la fuente.",
         "jiraLinkSourceUnavailable": "No se pudo vincular esta incidencia de Jira. Vuelve a conectar Jira o selecciona el sitio correspondiente e inténtalo de nuevo.",
         "loadPageUnreachable": "La página {{value0}} está más allá de lo que la búsqueda de GitHub puede devolver.",
         "loadPageFailed": "No se pudo cargar la página {{value0}} desde GitHub.",
@@ -5315,13 +5315,13 @@
           },
           "GhAuthErrorHelp": {
             "7e800068d8": "Recargar",
-            "baa006f9af": "Documentos",
+            "baa006f9af": "Documentación",
             "3fefeebde4": "Copiar comando de actualización",
             "9c2da6353b": "Copiar comando de inicio de sesión",
             "b436c586d1": "Copiar comando",
             "8a7f6bf5dc": "No se pudo copiar",
-            "891a7d4616": "Unset para este shell",
-            "fd17b3019f": "Unset (PowerShell, persistente)",
+            "891a7d4616": "Quitar en este shell",
+            "fd17b3019f": "Quitar (PowerShell, persistente)",
             "ae43542893": "Encontrar dónde está configurado",
             "df636f5886": "Comprobar si está configurado (PowerShell)"
           },
@@ -5332,8 +5332,8 @@
             "8ae56a88a6": "Etiquetas",
             "f7cdb78efb": "Asignados",
             "ebde486e3c": "Limpiar",
-            "191905e20e": "Actual y próximos",
-            "e17bb96881": "Completado",
+            "191905e20e": "Actual y próximas",
+            "e17bb96881": "Completadas",
             "943b3dadc9": "Este repositorio no tiene tipos de issue.",
             "c7b059cf07": "Tipo de issue",
             "c5f949e489": "Issue",
@@ -5370,7 +5370,7 @@
             "b787682111": "Explorar todo",
             "ba0ab9a117": "Explorar todo (cargando…)",
             "b3044b7a25": "Recientes",
-            "707843206c": "Fijado",
+            "707843206c": "Fijados",
             "f492e1b539": "Buscar proyectos",
             "44b2c6326b": "No se pudieron cargar las vistas: {{value0}}",
             "1a2b8e512e": "Tabla"
@@ -5388,14 +5388,14 @@
           "ProjectViewWrapper": {
             "463f1205c0": "Cargando vista del proyecto",
             "23b87ba9f7": "Abrir en GitHub",
-            "4d2a77a119": "Enviar feature request",
-            "55de4fb57a": "{{value0}}. {{value1}} Envía un feature request en {{value2}}.",
-            "2edf5e7e77": "{{value0}}: Orca aún no admite vistas de proyecto {{value1}}. Envía un feature request en {{value2}}.",
+            "4d2a77a119": "Sugerir una función",
+            "55de4fb57a": "{{value0}}. {{value1}} Sugiere una función en {{value2}}.",
+            "2edf5e7e77": "{{value0}}: Orca aún no admite vistas de proyecto {{value1}}. Sugiere una función en {{value2}}.",
             "7245c3d7ac": "Borrar búsqueda",
             "c5bc7ec007": "Filtro de vista: {{value0}}",
             "840c268665": "Agregar repositorio",
             "dffa899f36": "Cancelar",
-            "7037c8f5f1": "Repositorio no está en Orca",
+            "7037c8f5f1": "El repositorio no está en Orca",
             "512fc171d6": "Elige un proyecto para comenzar.",
             "71fb69926c": "Actualizar",
             "a8fa0d2bf5": "Actualizando",
@@ -5416,7 +5416,7 @@
                 "94a4e6e4fa": "ninguno"
               },
               "Comments": {
-                "fd5cccd138": "Comentario",
+                "fd5cccd138": "Comentar",
                 "editCommentLabel": "Editar comentario",
                 "1c95937c8b": "Escribe un comentario…",
                 "c0e576e96b": "Cancelar",
@@ -5428,7 +5428,7 @@
               "LabelsEditor": {
                 "34dd57d6c8": "Cargando…",
                 "a7b182fcda": "Etiquetas:",
-                "1a5366b5be": "ninguno"
+                "1a5366b5be": "ninguna"
               },
               "SlugDialogBody": {
                 "598ad6a517": "Comentarios",
@@ -5451,16 +5451,16 @@
             "6405e036e0": "Mes",
             "f2b1cabef7": "Trimestre",
             "b6afc6fe45": "Año",
-            "343888b143": "Colocado por {{value0}}",
+            "343888b143": "Ubicación según {{value0}}",
             "6a088a5da1": "{{value0}} sin fechas",
             "86eebd6020": "Hoy",
             "0bb1c1bc07": "Zoom de línea de tiempo",
-            "e304235879": "Artículo",
+            "e304235879": "Elemento",
             "e077c79083": "Sin fechas"
           },
           "ProjectRoadmapBar": {
             "cd68ccc17a": "{{value0}} — {{value1}}",
-            "7d1220d979": "Artículo restringido"
+            "7d1220d979": "Elemento restringido"
           },
           "ProjectPickerPanels": {
             "04ec212ccb": "Hoja de ruta",
@@ -5555,7 +5555,7 @@
         },
         "CommentReactions": {
           "addReaction": "Añadir reacción",
-          "removeNamedReaction": "Eliminar la reacción {{value0}}",
+          "removeNamedReaction": "Quitar la reacción {{value0}}",
           "addNamedReaction": "Añadir reacción {{value0}}",
           "reaction": {
             "thumbsUp": "pulgar arriba",
@@ -5835,13 +5835,13 @@
               "5b3f634a55": "Agregar comando rápido",
               "f9b184fc16": "Editar comando rápido",
               "command_label": "Comando",
-              "agent_toolbar_hint": "Apoyos/objetivo, habilidades, caminos",
-              "agent_footer_hint": "Las indicaciones de varias líneas están bien: manténgalas enfocadas.",
+              "agent_toolbar_hint": "Admite /goal, habilidades y rutas",
+              "agent_footer_hint": "Los prompts de varias líneas están bien; mantenlos concretos.",
               "resize_hint": "Arrastra la esquina para cambiar el tamaño",
               "size_count": "{{value0}} / {{value1}}",
               "length_over_limit": "El texto es demasiado largo para guardarlo.",
               "length_count": "{{value0}} / {{value1}} caracteres",
-              "prompt_over_host_limit": "El texto es demasiado largo para este host. Actualiza Orca en el host para guardar instrucciones más largas."
+              "prompt_over_host_limit": "El texto es demasiado largo para este host. Actualiza Orca en el host para guardar prompts más largos."
             },
             "TerminalQuickCommandDialogFooter": {
               "2e2b958dfc": "Guardar",
@@ -5854,7 +5854,7 @@
             "TerminalQuickCommandScopeField": {
               "2db6edede7": "Al guardar se mantiene el alcance del proyecto existente a menos que elijas otro.",
               "2496523a6f": "Elige proyecto",
-              "2264edd5d3": "Proyecto no en la lista",
+              "2264edd5d3": "Proyecto fuera de la lista",
               "3834d24243": "Proyecto",
               "b83efc79e2": "Global",
               "c25cf350ef": "Alcance"
@@ -5868,10 +5868,10 @@
           },
           "MobileDriverOverlay": {
             "c6460cf584": "Recuperar control",
-            "c44659e09f": "Teléfono controlando",
+            "c44659e09f": "Teléfono al mando",
             "c7e4a2b8f1": "Tu teléfono tiene el control",
-            "4b7e1c9a20": "Todavía del tamaño adecuado para tu teléfono.",
-            "9d2f6a3e58": "Tu sesión telefónica terminó. Restaurar para que se ajuste a esta ventana.",
+            "4b7e1c9a20": "Todavía ajustado al tamaño de tu teléfono",
+            "9d2f6a3e58": "La sesión de tu teléfono terminó. Restaura el tamaño para que se ajuste a esta ventana.",
             "1e5c8b7d43": "Restaurar",
             "6a3d9f2c71": "Restaurar todo",
             "8c1a5e9f36": "La escritura en el escritorio está en pausa. La salida continúa transmitiéndose.",
@@ -5883,7 +5883,7 @@
             "0c8a8629b1": "El fork aparece como su propio espacio de trabajo, no como un hijo anidado. El nuevo agente recibe una transcripción acotada como borrador editable.",
             "620461df22": "Fork de nivel superior",
             "619b5a35d2": "Crea un fork de espacio de trabajo de nivel superior e inicia una nueva pestaña de agente con el contexto capturado.",
-            "64e292e8e3": "Fork de sesión de agente",
+            "64e292e8e3": "Hacer fork de la sesión del agente",
             "9d25de2920": "Crear fork",
             "2b10412cfc": "Creando..."
           },
@@ -5896,7 +5896,7 @@
             "06c2b0f043": "Igualar tamaños de paneles",
             "98bccf4fa2": "Dividir terminal hacia abajo",
             "20e565d865": "Dividir terminal a la derecha",
-            "8a7ddb8b8a": "Fork de sesión de agente...",
+            "8a7ddb8b8a": "Hacer fork del agente",
             "0a82b0608c": "Agregar comando rápido…",
             "9528a65ef8": "Sin comandos rápidos",
             "3ce594a4a0": "Global",
@@ -5924,7 +5924,7 @@
             "retry": "Reintentar",
             "retrying": "Reintentando…",
             "wslStartRetryHint": "WSL tardó demasiado en responder. Cuando WSL esté listo, «Reintentar» vuelve a iniciar esta terminal y ejecuta cualquier comando que siga pendiente.",
-            "retryUnavailable": "Reintentar no pudo volver a conectarse todavía. Vuelve a intentarlo en breve.",
+            "retryUnavailable": "Todavía no se pudo volver a conectar. Vuelve a intentarlo en breve.",
             "ownerUnaskedDaemon": "Es posible que un servicio de terminal anterior siga ejecutando esta terminal, así que Orca no inició una segunda copia. Sal de Orca y vuelve a abrirlo para intentar reconectarla.",
             "retryStillHeld": "Sigue retenida. Sal de Orca y vuelve a abrirlo.",
             "retryRunningElsewhere": "Esta sesión de agente ya se está ejecutando en otra pestaña.",
@@ -5953,12 +5953,12 @@
           },
           "TerminalPane": {
             "ac112e9036": "Quitar título",
-            "f984ab2a30": "Eliminar título del panel: {{value0}}",
+            "f984ab2a30": "Quitar título del panel: {{value0}}",
             "cc5a2dc706": "Editar título del panel: {{value0}}",
             "7dbbfcbecc": "Título del panel"
           },
           "TerminalSessionStateSaveFailureDialog": {
-            "6bee0c8f17": "Analizador de espacio",
+            "6bee0c8f17": "Analizador de espacio en disco",
             "ae20d0ffc2": "Descartar",
             "38c282a2c4": "El analizador se abre directamente desde aquí. También puedes abrirlo más tarde desde el menú de herramientas inferior izquierdo eligiendo Space Analyzer."
           },
@@ -5974,23 +5974,23 @@
             "clipboard": {
               "blocked": {
                 "toast": {
-                  "97c98f1afe": "Abrir ajustes",
-                  "7cf51f74fd": "Habilita las escrituras al portapapeles TUI en los ajustes de Terminal para copiar desde SSH, Zellij, tmux, Neovim, fzf o Grok.",
-                  "89eaa3e80b": "Escritura al portapapeles del terminal bloqueada"
+                  "97c98f1afe": "Abrir ajuste",
+                  "7cf51f74fd": "Activa la escritura en el portapapeles desde aplicaciones TUI en los ajustes de Terminal para copiar desde SSH, Zellij, tmux, Neovim, fzf o Grok.",
+                  "89eaa3e80b": "Se bloqueó la escritura en el portapapeles desde el terminal"
                 }
               },
               "default": {
                 "on": {
                   "notice": {
-                    "title": "La escritura del portapapeles desde TUI ahora está activada de forma predeterminada",
-                    "description": "Zellij, tmux, Neovim y otros programas de terminal ya pueden copiar a tu portapapeles. Desactívalo en la configuración de Terminal.",
+                    "title": "La escritura en el portapapeles desde aplicaciones TUI ahora está activada de forma predeterminada",
+                    "description": "Zellij, tmux, Neovim y otros programas de terminal ya pueden copiar a tu portapapeles. Desactívala en los ajustes de Terminal.",
                     "action": "Abrir ajuste"
                   }
                 }
               },
               "failed": {
                 "toast": {
-                  "62a0af2cb4": "No se pudo confirmar la copia del portapapeles del terminal",
+                  "62a0af2cb4": "No se pudo confirmar la copia del terminal al portapapeles",
                   "fdd3e7e977": "La app del terminal solicitó una copia, pero Orca no pudo confirmar que llegara al portapapeles del sistema.",
                   "de286dcfe1": "La copia del terminal necesita un clic",
                   "84c938ffa2": "El navegador bloqueó una copia de la aplicación del terminal. Haz clic en Copiar para ponerla en tu portapapeles.",
@@ -6014,7 +6014,7 @@
                   "2317900211": "No se pudo copiar el contexto del fork.",
                   "88e34d00eb": "Fork de sesión de nivel superior abierto en un nuevo espacio de trabajo",
                   "fd3d12a1e1": "No se pudo crear el espacio de trabajo del fork.",
-                  "38e41edc6e": "Este espacio de trabajo no puede hacer fork hacia un worktree de git.",
+                  "38e41edc6e": "No se puede crear un fork de este espacio de trabajo en un worktree de Git.",
                   "f867385bb5": "No se pudo encontrar el espacio de trabajo de origen para este fork.",
                   "046e8d853c": "No hay contexto de terminal para hacer fork",
                   "c00421d320": "Se copió el contexto del fork. Inicia un agente y pégalo para iniciar el fork.",
@@ -6029,11 +6029,11 @@
               "handler": {
                 "0c77693641": "El worktree no está listo; inténtalo de nuevo en un momento.",
                 "ce8248b835": "Ruta del worktree no disponible.",
-                "internalTooManyPaths": "El drop contiene demasiadas rutas para pegarlas de forma segura en el terminal.",
-                "internalPathsTooLarge": "La lista de rutas del drop es demasiado grande para pegarla de forma segura en el terminal.",
-                "internalHostMismatch": "Arrastra archivos del mismo host que este terminal.",
-                "writeTimeout": "Se canceló el drop de archivos: el terminal no aceptó la ruta antes del tiempo límite de seguridad.",
-                "writeRejected": "Se canceló el drop de archivos: el terminal no pudo aceptar la ruta.",
+                "internalTooManyPaths": "Has soltado demasiadas rutas para pegarlas de forma segura en el terminal.",
+                "internalPathsTooLarge": "La lista de rutas que has soltado es demasiado grande para pegarla de forma segura en el terminal.",
+                "internalHostMismatch": "Suelta archivos del mismo host que este terminal.",
+                "writeTimeout": "Se canceló la operación de soltar archivos: el terminal no aceptó la ruta antes del tiempo límite de seguridad.",
+                "writeRejected": "Se canceló la operación de soltar archivos: el terminal no pudo aceptar la ruta.",
                 "skippedSymlinks_one": "Se omitió {{count}} enlace simbólico.",
                 "skippedSymlinks_other": "Se omitieron {{count}} enlaces simbólicos.",
                 "skippedSymlinks_many": "Se omitieron {{count}} enlaces simbólicos.",
@@ -6069,7 +6069,7 @@
                     "pane": {
                       "id": {
                         "copy": {
-                          "failed": "No se puede copiar el ID del panel"
+                          "failed": "No se pudo copiar el ID del panel"
                         }
                       }
                     }
@@ -6132,15 +6132,15 @@
           "TerminalLinkActionPopover": {
             "openLink": "Abrir enlace",
             "openFile": "Abrir archivo",
-            "switchWorkspace": "Cambiar espacio de trabajo",
+            "switchWorkspace": "Cambiar de espacio de trabajo",
             "openInFinder": "Abrir en el Finder",
             "openFolder": "Abrir carpeta",
             "openWithDefaultApp": "Abrir con la aplicación predeterminada",
-            "switchTerminal": "terminal de interruptor",
-            "openTaskTerminal": "Abrir terminal de tareas",
+            "switchTerminal": "Cambiar de terminal",
+            "openTaskTerminal": "Abrir terminal de la tarea",
             "systemBrowser": "Navegador del sistema",
             "orcaBrowser": "Navegador de Orca",
-            "terminalLinkSettings": "Configuración de enlace de terminal",
+            "terminalLinkSettings": "Ajustes de enlaces del terminal",
             "copyLink": "Copiar enlace",
             "copied": "Copiado",
             "copiedLink": "Enlace copiado",
@@ -6494,7 +6494,7 @@
             "cd8c6c654c": "Ajustes de mascota…",
             "ed176ad68f": "Importar bundle .codex-pet…",
             "59b5955621": "Subir el tuyo…",
-            "0608ad02a2": "Elige mascota",
+            "0608ad02a2": "Elegir mascota",
             "b75484a01a": "Tamaño de mascota",
             "c6aa805b1b": "píxeles",
             "2f7bbaa457": "Tamaño",
@@ -6518,7 +6518,7 @@
             "c22ea609fd": "Puertos",
             "3a87d54dfb": "No se detectaron puertos del espacio de trabajo",
             "c174bbbfed": "Buscando puertos del espacio de trabajo...",
-            "2b84c4d11f": "{{value0}} espacio de trabajo · {{value1}} externo",
+            "2b84c4d11f": "Espacio de trabajo: {{value0}} · externos: {{value1}}",
             "portsAria_one": "Puertos, {{count}} puerto del espacio de trabajo",
             "portsAria_other": "Puertos, {{count}} puertos del espacio de trabajo",
             "portsAria_many": "Puertos, {{count}} puertos del espacio de trabajo",
@@ -6536,7 +6536,7 @@
             "2aa2de6cb9": "Nombre",
             "e7cf14ec78": "Sesiones de terminal no disponibles. La lista puede estar obsoleta.",
             "93b0de3c21": "Reiniciar",
-            "f85af9cda6": "Las snapshots de recursos y las sesiones de terminal no están disponibles.",
+            "f85af9cda6": "Las instantáneas de recursos y las sesiones de terminal no están disponibles.",
             "f8e0d794b4": "El daemon no responde",
             "59f178fe11": "{{value0}}, daemon inalcanzable",
             "21cacb16d1": "· remoto",
@@ -6552,7 +6552,7 @@
             "41ae4fa725": "Terminando…",
             "138b99bd80": "esta sesión",
             "888dad8c55": "Cargando…",
-            "ca95d077db": "daemon inalcanzable",
+            "ca95d077db": "Daemon inalcanzable",
             "a82253b458": "Eliminar espacio de trabajo.",
             "946724a70a": "El espacio de trabajo principal no se puede eliminar.",
             "16bc3c998a": "Eliminar espacio de trabajo {{value0}}",
@@ -6610,11 +6610,11 @@
             "5e59007df4": "Uso de Kimi",
             "8c86cd77b0": "Uso de OpenCode Go",
             "c1df0d67ec": "Uso de Gemini",
-            "c0909c686e": "Uso del Codex",
+            "c0909c686e": "Uso de Codex",
             "3885eb74d8": "Uso de Claude",
             "c8857b40f7": "Actualizar datos de uso",
             "75ded02687": "Administrar cuentas…",
-            "ff0fbe9311": "Activo",
+            "ff0fbe9311": "Activa",
             "38b5647724": "Uso de Codex",
             "ba55303942": "Abrir detalles de Codex y cambiar de cuenta",
             "c35af53b73": "Iniciar sesión",
@@ -6626,7 +6626,7 @@
             "3dd7ddfae1": "Abrir detalles de Claude y cambiar de cuenta",
             "59c6e7b4e0": "Las sesiones visibles se reinician ahora. Las demás se reinician cuando su worktree se activa.",
             "c676918adc": "Predeterminado del sistema",
-            "3325d996cb": "Actualizar rate limits",
+            "3325d996cb": "Actualizar límites de uso",
             "cd9d7b40ff": "Reiniciar {{value0}} sesiones",
             "6cd6650b4c": "Reiniciar sesión",
             "25d8bbde69": "Aplicando reset…",
@@ -6691,8 +6691,8 @@
             "claudeResetEffectWeekly": "repone su límite semanal ahora",
             "claudeResetEffectFable": "devuelve lo que usó Fable a su límite semanal",
             "claudeResetEffectFull": "repone sus límites de 5 horas y semanal ahora",
-            "claudeResetOptionLeft": "Quedan {{count}}",
-            "claudeResetOptionLeftUntil": "Quedan {{count}} · usar antes del {{date}}",
+            "claudeResetOptionLeft": "Restantes: {{count}}",
+            "claudeResetOptionLeftUntil": "Restantes: {{count}} · usar antes del {{date}}",
             "claudeConfirmHostReset": "Esto usa un {{kind}} para {{account}} en {{host}} y {{effect}}.",
             "claudeConfirmHostResetCount": "Esto usa 1 de {{count}} {{kind}} para {{account}} en {{host}} y {{effect}}.",
             "claudeConfirmAccountReset": "Esto usa un {{kind}} para {{account}} y {{effect}}.",
@@ -6732,7 +6732,7 @@
           "UpdateStatusSegment": {
             "2201df6987": "La actualización falló — haz clic para ver detalles",
             "8533c12c3c": "La actualización falló",
-            "248ee5d8ef": "Orca v{{value0}} descargando… {{value1}}%",
+            "248ee5d8ef": "Descargando Orca v{{value0}}… {{value1}}%",
             "57a29c3b0e": "Actualización lista",
             "9d13213a56": "Orca v{{value0}} lista para instalar"
           },
@@ -6745,7 +6745,7 @@
             "0582df6d2e": "Escanear",
             "2af2174d6d": "Cancelar",
             "5691353a21": "Deteniendo",
-            "0583c806ac": "No se ha escaneado el uso de disco del espacio de trabajo.",
+            "0583c806ac": "No se ha escaneado el uso de disco de los espacios de trabajo.",
             "39786e3b73": "Escaneando tamaños de espacios de trabajo.",
             "3d8d47ce77": "{{value0}} · último resultado mantenido"
           },
@@ -6797,14 +6797,14 @@
             "33653dbac2": "Eliminando",
             "52b629eb84": "Actualizado",
             "e91dd2a9ae": "Ejecuta un escaneo para inspeccionar los tamaños de espacios de trabajo.",
-            "61e25239da": "No hubo filas del espacio de trabajo disponibles en el escaneo.",
-            "8194a4fb29": "El escaneo falló antes de que se recopilaran los tamaños del espacio de trabajo.",
+            "61e25239da": "No hubo filas de espacios de trabajo disponibles en el escaneo.",
+            "8194a4fb29": "El escaneo falló antes de que se recopilara el tamaño de ningún espacio de trabajo.",
             "b2f82ed5ae": "Eliminable",
             "20a4204dce": "Los últimos resultados exitosos siguen siendo visibles.",
             "8c7c57fbf8": "Escanear",
             "508673bac0": "Actualizar",
             "8dc9ddac8a": "Cancelar",
-            "1fce91d1b9": "Parada",
+            "1fce91d1b9": "Deteniendo",
             "265d956765": "{{value0}}. Puedes salir de esta página.",
             "34174bd83d": "{{value0}}. Puedes salir de esta página; el último resultado permanece visible.",
             "0ba046fbc5": "El escaneo falló.",
@@ -6974,7 +6974,7 @@
           "UsagePercentageDisplayChangeNotice": {
             "title": "El uso ahora muestra el porcentaje utilizado",
             "body": "¿Prefieres ver el uso restante? Cámbialo en Ajustes.",
-            "dismiss": "Dismiss",
+            "dismiss": "Descartar",
             "openSettings": "Abrir ajustes",
             "gotIt": "Got it"
           },
@@ -7260,7 +7260,7 @@
           "2b8a2f14aa": "Tokens de salida",
           "ea71fae8fc": "Tokens de entrada",
           "7dde9331fd": "Aún no se ha encontrado ningún uso local de Claude para este ámbito.",
-          "424cd50412": "Habilitar análisis de uso de Claude",
+          "424cd50412": "Activar análisis de uso de Claude",
           "8d18bbb771": "Actualizar",
           "c5b9b344d0": "Actualizar uso de Claude",
           "505be9aac4": "Rango",
@@ -7296,7 +7296,7 @@
           "c2478bcc3c": "Modelo",
           "1a65900aea": "Proyecto",
           "0c36b100be": "Último activo",
-          "0bd8655475": "Sesiones locales más recientes del Codex en este ámbito.",
+          "0bd8655475": "Sesiones locales de Codex más recientes en este ámbito.",
           "0cb0983c07": "Sesiones recientes",
           "829ee743f2": "Proyecto principal:",
           "b98718aaab": "Por proyecto",
@@ -7309,17 +7309,17 @@
           "a9ac0f423a": "Entrada cacheada",
           "5d8eba87bd": "Tokens de salida",
           "e365eaa6fd": "Tokens de entrada",
-          "4c865393b4": "Aún no se ha encontrado ningún uso del Codex local para este ámbito.",
-          "f7c1affbd5": "Habilitar análisis de uso del Codex",
+          "4c865393b4": "Aún no se ha encontrado ningún uso local de Codex para este ámbito.",
+          "f7c1affbd5": "Activar análisis de uso de Codex",
           "3022cda443": "Actualizar",
           "ec4d270e2c": "Actualizar uso de Codex",
           "89162e019b": "Rango",
           "6d68e8399a": "Alcance",
           "1af1a39b2f": "Filtros",
-          "70b5b8581f": "Opciones de uso del Codex",
-          "408210470c": "Seguimiento del uso del Codex",
+          "70b5b8581f": "Opciones de uso de Codex",
+          "408210470c": "Seguimiento del uso de Codex",
           "13badcd8f2": "Lee los registros locales de uso de Codex para mostrar estadísticas de tokens, modelo y sesión.",
-          "4fe8820098": "Todo el uso del Codex local",
+          "4fe8820098": "Todo el uso local de Codex",
           "201766b754": "Solo worktrees de Orca",
           "bf6cf2d4dd": "Desconocido",
           "8a6655f7a2": " • Error del último escaneo: {{value0}}",
@@ -7351,7 +7351,7 @@
           "7aa4d8ce35": "Tokens de salida",
           "d637a892ed": "Tokens de entrada",
           "bb6363e08c": "Aún no se ha encontrado ningún uso de OpenCode local para este ámbito.",
-          "f04131b3be": "Habilitar análisis de uso de OpenCode",
+          "f04131b3be": "Activar análisis de uso de OpenCode",
           "603cd138dc": "Actualizar",
           "bed558df0b": "Actualizar uso de OpenCode",
           "b5ed5c9fd0": "Rango",
@@ -7407,10 +7407,10 @@
           "327603fe8b": "Días activos",
           "0eaf937335": "Est. costo",
           "3887b94ce5": "Tokens totales",
-          "2d13e57f72": "Habilitar OpenCode",
-          "2f1ee2878b": "Habilitar Codex",
-          "0ea0cae435": "Habilitar Claude",
-          "6c00c46815": "Habilita un proveedor para escanear registros locales de agentes y crear el historial combinado de tokens.",
+          "2d13e57f72": "Activar OpenCode",
+          "2f1ee2878b": "Activar Codex",
+          "0ea0cae435": "Activar Claude",
+          "6c00c46815": "Activa un proveedor para escanear registros locales de agentes y crear el historial combinado de tokens.",
           "49405ccc8d": "Empezar a rastrear tokens",
           "ca6bc5fded": "Actualizar",
           "e06d1baf5c": "Actualizar resumen de uso",
@@ -7418,7 +7418,7 @@
           "55c910f4f1": "- algunos precios de modelos no están disponibles",
           "enableMuse": "Activar Muse",
           "noLocalUsageYet": "Aún no se encontró uso local de Claude, Codex, OpenCode ni Muse. El resumen se completará después de que la próxima sesión de agente escriba registros de tokens.",
-          "providersEnabledWithData": "Habilitados: {{enabled}} - con datos: {{withData}}",
+          "providersEnabledWithData": "Activados: {{enabled}} - con datos: {{withData}}",
           "sessionCount_one": "{{formatted}} sesión",
           "sessionCount_other": "{{formatted}} sesiones",
           "sessionCount_many": "{{formatted}} sesiones"
@@ -7472,7 +7472,7 @@
             },
             "sections": {
               "32330a6e66": "{{value0}}: {{value1}} tokens",
-              "57d1448ef8": "Habilitar",
+              "57d1448ef8": "Activar",
               "f6df0d7d6d": "Más",
               "1dd166c920": "Menos",
               "52d9221dc0": "Heatmap de actividad reciente de tokens",
@@ -7480,7 +7480,7 @@
               "69e2b50427": "Intensidad diaria",
               "3a795542fa": "Mix combinado de tokens",
               "e65084cb4b": "razonamiento",
-              "3bc4a01b24": "Tokens combinados de entrada, salida y caché en proveedores habilitados.",
+              "3bc4a01b24": "Tokens combinados de entrada, salida y caché en proveedores activados.",
               "4ff104da47": "Mix de tokens",
               "0015facc1f": "Caché",
               "7f270458af": "Salida",
@@ -8753,7 +8753,7 @@
           "automationAvailabilityUnavailable": "No se pudo comprobar la disponibilidad de la automatización.",
           "moreIssueActions": "Más acciones de issue",
           "copyLink": "Copiar enlace",
-          "copyLinkSuccess": "{{value0}} copiado",
+          "copyLinkSuccess": "Copiado: {{value0}}",
           "copyLinkFailure": "No se pudo copiar el enlace",
           "issueLinkLabel": "Enlace del issue",
           "cliHeader": "Orca CLI",
@@ -8925,7 +8925,7 @@
           "pathLaunchFailed": "No se pudo abrir la ruta en el editor.",
           "pathLaunchFailedDetail": "Comprueba el comando del editor configurado en esta máquina.",
           "wsl": "WSL",
-          "remoteEditorHint": "Sólo VS Code, Cursor y Zed pueden abrir carpetas en un host SSH.",
+          "remoteEditorHint": "Solo VS Code, Cursor y Zed pueden abrir carpetas en un host SSH.",
           "remoteRuntimeEditorHint": "Las aplicaciones de este equipo solo pueden abrir los archivos del servidor cuando Orca se conecta a él por SSH."
         },
         "WorktreeTitleInlineRename": {
@@ -8964,12 +8964,12 @@
           "otherPath": "Fuera de las fuentes listadas",
           "invalidPath": "Introduce una ruta absoluta para este host.",
           "duplicatePath": "Esta ubicación ya está en la lista.",
-          "limit": "Elimina una ubicación personalizada antes de añadir otra.",
+          "limit": "Quita una ubicación personalizada antes de añadir otra.",
           "sources": "Fuentes",
           "sourcesDescription": "Las fuentes mostradas incluyen los worktrees actuales y futuros en la barra lateral.",
           "found": "Encontrados: {{value0}}",
-          "remove": "Eliminar {{value0}}",
-          "removeLocation": "Eliminar ubicación personalizada",
+          "remove": "Quitar {{value0}}",
+          "removeLocation": "Quitar ubicación personalizada",
           "addLocation": "Añadir ubicación",
           "worktreeRoot": "Raíz de worktrees",
           "add": "Añadir",
@@ -9083,10 +9083,11 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Usa una ruta del host para agregar proyectos desde un host remoto.",
           "skippedBatchFolders": "Se omitieron algunas carpetas",
-          "skippedBatchFoldersDescription": "Agrega las carpetas omitidas de forma individual para revisarlas o confirmarlas."
+          "skippedBatchFoldersDescription": "Agrega las carpetas omitidas de forma individual para revisarlas o confirmarlas.",
+          "stoppedByHostChange": "No se añadió «{{folder}}» porque elegiste otro host."
         },
         "useAddRepoNestedImportFlow": {
-          "680cac2c82": "{{value0}} falló",
+          "680cac2c82": "{{value0}} con error",
           "cbfbc7a797": "Algunos repositorios no se pudieron importar",
           "1b33c5f090": "No se importaron repositorios"
         },
@@ -9275,11 +9276,11 @@
           "current": "Actual",
           "searchPlaceholder": "Buscar worktrees...",
           "empty": "No hay worktrees elegibles que coincidan.",
-          "setParentForName": "Establecer el espacio de trabajo superior de <name>{{name}}</name>"
+          "setParentForName": "Establecer el worktree padre de <name>{{name}}</name>"
         },
         "WorktreeCardStatusSlot": {
           "branchIdentity": "Rama",
-          "sleeping": "Durmiendo",
+          "sleeping": "En reposo",
           "markAsRead": "Marcar como leído",
           "markAsUnread": "Marcar como no leído"
         },
@@ -9321,12 +9322,12 @@
           "sshPortInvalid": "El puerto debe estar entre 1 y 65535.",
           "sshSaved": "Se agregó el host SSH.",
           "sshSaveFailed": "No se pudo agregar el host SSH.",
-          "serverSaved": "Se agregó servidor remoto.",
+          "serverSaved": "Se agregó el servidor remoto.",
           "serverAlreadyPaired": "Este servidor ya está emparejado como {{value0}}; se actualizó su conexión.",
           "serverSaveFailed": "No se pudo agregar el servidor remoto.",
           "serverTitle": "Agregar servidor remoto",
           "sshTitle": "Agregar host SSH",
-          "serverDescription": "Emparejar con Orca en otro equipo de la misma red.",
+          "serverDescription": "Empareja con Orca en otro equipo de la misma red.",
           "serverRunsAsYou": "Este dispositivo podrá ejecutar comandos como tú en este servidor.",
           "sshDescription": "Agrega una máquina persistente donde puedas iniciar sesión por SSH.",
           "serverSshTitle": "Añadir host SSH a {{server}}",
@@ -9349,7 +9350,7 @@
           "pairingCodePlaceholder": "orca://pair?code=...",
           "sshImportAlreadySynced": "~/.ssh/config ya está sincronizado.",
           "sshImportFailed": "No se pudo importar la configuración SSH.",
-          "advanced": "Advanced",
+          "advanced": "Avanzado",
           "linkDestination": "Destino del enlace",
           "sshTunnel": "Estoy usando un túnel SSH",
           "sshTunnelHelp": "De lo contrario, este enlace apunta a este dispositivo y no puede identificar el otro equipo.",
@@ -9358,7 +9359,7 @@
           "sshConfigPickerLoadFailed": "No se pudo leer ~/.ssh/config.",
           "sshConfigPickerResolveFailed": "No se pudo resolver ese host de configuración SSH.",
           "sshConfigPickerRestartRequired": "Reinicia Orca para terminar de aplicar la actualización del selector de configuración SSH.",
-          "sshConfigPickerFilled": "Llenado desde {{value0}}. Revisar y guardar.",
+          "sshConfigPickerFilled": "Datos cargados desde {{value0}}. Revisa y guarda.",
           "sshConfigPickerTitle": "Elegir en ~/.ssh/config",
           "sshConfigPickerImportDescription": "Elige un host para completar el formulario, o agrega todos los hosts nuevos a la lista de hosts de Orca.",
           "sshConfigPickerFilter": "Filtrar hosts…",
@@ -9379,7 +9380,7 @@
           "sshConfigPickerAddAllEmpty": "Agregar todo a Orca",
           "identityFileFromConfigHint": "Se dejó vacío a propósito: Orca usa todas las claves que ~/.ssh/config indica para {{value0}}. Escribe una ruta para usar solo esa clave.",
           "sshConfigPickerRetry": "Probar de nuevo",
-          "sshConfigPickerResolving": "Lectura…",
+          "sshConfigPickerResolving": "Leyendo…",
           "pairingHelpShareComputer": "Créalo en Ajustes → Servidores remotos de Orca → Compartir este equipo en el otro equipo.",
           "sshImportSynced_one": "Se añadió {{count}} host a Orca.",
           "sshImportSynced_other": "Se añadieron {{count}} hosts a Orca.",
@@ -9396,13 +9397,13 @@
           "expand": "Ampliar imagen"
         },
         "WorktreeDeveloperMenu": {
-          "developer": "Developer",
-          "parkTerminal": "Park terminal"
+          "developer": "Desarrollo",
+          "parkTerminal": "Dejar terminal en espera"
         },
         "SidebarFeedbackImageAttachments": {
           "preparing": "Preparando archivos adjuntos…",
-          "attachImages": "Attach",
-          "removeImage": "Remove {{fileName}}",
+          "attachImages": "Adjuntar",
+          "removeImage": "Quitar {{fileName}}",
           "screenshotsHint": "Adjunta hasta {{count}} capturas de pantalla, {{maxSize}} en total"
         },
         "WorkspaceKanbanSearchField": {
@@ -9434,7 +9435,7 @@
           "removedName": "Se eliminó el host SSH {{value0}}",
           "connectedTooltip": "Proyecto en host SSH",
           "connectedName": "Proyecto en host SSH {{value0}}",
-          "connectingName": "Conexión al host SSH {{value0}}",
+          "connectingName": "Conectando al host SSH {{value0}}",
           "authFailedName": "Volver a conectar el host SSH {{value0}}: falló la autenticación",
           "retryName": "Reintentar la conexión SSH a {{value0}}",
           "connectName": "Conectarse al host SSH {{value0}}",
@@ -9450,7 +9451,7 @@
                 "cea24c2b7d_many": "{{count}} espacios de trabajo eliminados",
                 "e61d78054f": "Eliminando ramas locales: {{value0}}",
                 "1e1a5f6763": "Ramas locales eliminadas: {{value0}}",
-                "43d9395605": "{{value0}} eliminado, {{value1}} no eliminado",
+                "43d9395605": "Eliminadas: {{value0}}, no eliminadas: {{value1}}",
                 "cea24c2b7d": "{{count}} espacios de trabajo eliminados",
                 "0e0379f24a_one": "{{count}} rama conservada",
                 "0e0379f24a_other": "{{count}} ramas conservadas",
@@ -10035,7 +10036,7 @@
           "b468f46726": "upstream/main",
           "80f7c82303": ") o una ref completa (p. ej.",
           "915ad97875": "upstream",
-          "a5c16712c1": "Se detectaron varios remotes. Escribe el nombre de un remote (p. ej.",
+          "a5c16712c1": "Se detectaron varios remotos. Escribe el nombre de un remoto (p. ej.",
           "9a14ec7400": "Elige una rama base abajo",
           "086ce7f369": "Siguiendo la rama principal ({{value0}})",
           "followingReviewBase": "Siguiendo el PR o MR de esta rama",
@@ -11063,7 +11064,7 @@
           "hostModelCapabilitySupported": "Soporte de modelo de host: listo",
           "hostModelCapabilityMissing": "Soporte de modelo de host: actualiza el servidor para {{value0}}",
           "hostModelCapabilityProjectSetup": "configuración del proyecto",
-          "hostModelCapabilityTaskSourceContext": "contexto de origen de tareas",
+          "hostModelCapabilityTaskSourceContext": "contexto de la fuente de tareas",
           "hostModelCapabilityWorkspaceRunContext": "contexto de ejecución del espacio de trabajo",
           "serverConnected": "Conectado",
           "serverChecking": "Comprobando…",
@@ -12634,7 +12635,7 @@
             "reuse": "reutilizar",
             "replace": "reemplazar",
             "explorer": "explorador",
-            "italic": "itálico",
+            "italic": "cursiva, itálico",
             "browsing": "hojeada",
             "collapseUnchangedDesc": "Muestra los cambios con las líneas que los rodean. Expande las líneas ocultas según necesites. Ver todos los cambios siempre contrae las líneas sin cambios.",
             "collapseUnchangedKw": "colapsar",
@@ -13182,7 +13183,7 @@
             "upstream": "upstream",
             "syncFork": "bifurcación de sincronización",
             "fastForward": "avance rápido",
-            "behindUpstream": "detrás aguas arriba",
+            "behindUpstream": "por detrás de upstream, aguas arriba",
             "origin": "origen",
             "defaultBranch": "rama predeterminada",
             "execution": "ejecución",
@@ -13776,7 +13777,7 @@
                   "faddeb763d": "El estado de la CLI de GitLab aún no está disponible en este entorno de ejecución.",
                   "a47f71e357": "CLI.",
                   "2a6b359e75": "glab",
-                  "1f2b347bd3": "Merge requests, issues, todos y pipelines mediante la",
+                  "1f2b347bd3": "Merge requests, issues, tareas pendientes y pipelines mediante la",
                   "8d90249d22": "gh auth login",
                   "7755c28af5": "Instalar la CLI de GitHub",
                   "6f30fc4216": "El estado de la CLI de GitHub aún no está disponible en este entorno de ejecución.",
@@ -13785,7 +13786,7 @@
                   "account_scope_prefix": "Alcance de la cuenta",
                   "statusNotInstalled": "No instalado",
                   "statusConnected": "Conectado",
-                  "statusUnavailable": "Indisponible",
+                  "statusUnavailable": "No disponible",
                   "statusNotAuthenticated": "No autenticado",
                   "scopeFollowsWorkspace": "Se comprueba con la CLI en el host que ejecuta el espacio de trabajo abierto."
                 }
@@ -13850,7 +13851,7 @@
                   "24ac1c69dc": "El estado de Bitbucket aún no está disponible en este entorno de ejecución.",
                   "0fa5629dad": "Pull requests y estados de build",
                   "statusConnected": "Conectado",
-                  "statusUnavailable": "Indisponible",
+                  "statusUnavailable": "No disponible",
                   "statusNotConfigured": "No configurado",
                   "statusAuthFailed": "Error de autenticación",
                   "statusConfigured": "Configurado",
@@ -14038,7 +14039,7 @@
           "devOnlyCallback": "Callback solo para desarrollo.",
           "infoToast": "Toast informativo",
           "infoToastDescription": "Texto informativo largo sin acción explícita.",
-          "localCanaryBehind": "La rama canary local está detrás de origin/canary",
+          "localCanaryBehind": "La rama canary local está por detrás de origin/canary",
           "successToast": "Toast de éxito",
           "successToastDescription": "Estado de confirmación breve.",
           "settingsSaved": "Ajustes guardados",
@@ -15028,7 +15029,7 @@
         "VoiceMicrophoneSetting": {
           "label": "Micrófono",
           "systemDefault": "Valor predeterminado del sistema",
-          "unavailable": "indisponible",
+          "unavailable": "no disponible",
           "accessHint": "Permitir el acceso al micrófono para enumerar los dispositivos de entrada.",
           "allowAccess": "Permitir acceso",
           "noMicrophoneFound": "No se encontró ningún micrófono. Conecta uno y vuelve a intentarlo.",
@@ -16448,7 +16449,7 @@
             "clearLabel": "Borrar búsqueda"
           },
           "SearchResultItems": {
-            "cc06595a3b": "Copiar ruta de línea",
+            "cc06595a3b": "Copiar ruta con número de línea",
             "3596b9668d": "Copiar ruta"
           },
           "SourceControlEntryContextMenu": {
@@ -16585,7 +16586,7 @@
             "hugeRepoIgnoreAction": "Agregar a .gitignore",
             "tooManyChanges": "Se detectaron demasiados cambios. Solo se muestran los primeros {{value0}}.",
             "submoduleTruncated": "Se omitieron más cambios del submódulo",
-            "bf5082de46": "{{value0}} copiado",
+            "bf5082de46": "Copiado: {{value0}}",
             "c06193ef57": "No se pudo copiar {{value0}}",
             "d172a4f068": "Hash del commit",
             "e283b50179": "Mensaje de commit",
@@ -16985,7 +16986,7 @@
                 },
                 "repo": {
                   "title": "Repositorio de {{provider}} no disponible",
-                  "body": "{{provider}} no pudo resolver o acceder al repositorio del remote y cuenta actuales. Verifica el remote y el acceso al repositorio, luego reintenta."
+                  "body": "Con el remoto y la cuenta actuales, {{provider}} no pudo determinar el repositorio o acceder a él. Verifica el remoto y el acceso al repositorio, luego reintenta."
                 },
                 "cli": {
                   "title": "CLI de {{provider}} no disponible",
@@ -17050,20 +17051,20 @@
                   "body": "Haz commit de tus cambios o guárdalos en el stash antes de crear una solicitud de revisión ({{reviewLabel}})."
                 },
                 "default_branch": {
-                  "title": "En la rama por defecto",
+                  "title": "En la rama predeterminada",
                   "body": "Cambia a una rama de características antes de crear una solicitud de revisión ({{reviewLabel}})."
                 },
                 "fork": {
-                  "title": "Fork head no soportado",
-                  "body": "Orca no puede crear una solicitud de revisión ({{reviewLabel}}) desde este fork head aquí."
+                  "title": "Rama del fork no compatible",
+                  "body": "Orca no puede crear aquí una solicitud de revisión ({{reviewLabel}}) desde la rama de este fork."
                 },
                 "base_missing": {
-                  "title": "La rama base no está en el remote",
-                  "body": "La base de esta rama aún no está en el remote, por lo que una solicitud de revisión ({{reviewLabel}}) no puede apuntar a ella."
+                  "title": "La rama base no está en el remoto",
+                  "body": "La base de esta rama aún no está en el remoto, por lo que una solicitud de revisión ({{reviewLabel}}) no puede apuntar a ella."
                 },
                 "unsupported": {
                   "title": "No se admiten solicitudes de revisión ({{reviewLabelCap}}) aquí",
-                  "body": "Este proveedor de repositorio no soporta la creación de una solicitud de revisión ({{reviewLabel}}) desde Orca."
+                  "body": "Este proveedor de repositorio no admite la creación de una solicitud de revisión ({{reviewLabel}}) desde Orca."
                 }
               },
               "loadFailedOnMachine": "No se pudo cargar desde {{machine}}: {{detail}}",
@@ -17191,14 +17192,14 @@
               },
               "dropdown": {
                 "items": {
-                  "7aad2c0240": "Operación de review alojada en curso…",
+                  "7aad2c0240": "Operación de revisión alojada en curso…",
                   "9e779995dd": "Crear {{value0}}",
                   "226b85a3a7": "Fetch",
                   "323bb614aa": "Commit y sincronizar",
                   "2b8e6595fd": "Commit",
                   "04d709801d": "Fetch del remoto sin hacer merge",
                   "titleCheckOutBranchToPush": "Haz checkout de una rama antes de hacer push de commits",
-                  "titleLinkedReviewTargetUnavailable": "El destino de la rama de review vinculada no está disponible",
+                  "titleLinkedReviewTargetUnavailable": "El destino de la rama de la revisión vinculada no está disponible",
                   "titlePublishBranchFirstToPush": "Publica la rama primero para hacer push de commits",
                   "titleCommitAndForcePush": "Hacer commit de los cambios preparados y force push con lease",
                   "titleCommitAndTryPush": "Hacer commit de los cambios preparados e intentar hacer push",
@@ -17228,9 +17229,9 @@
                   "titleUseForcePushToSync": "Usa Force Push — el remoto solo tiene copias antiguas de commits locales",
                   "titleBranchUpToDate": "La rama está actualizada",
                   "publishPrStatus": "Estado del PR",
-                  "publishLinkedReview": "Review vinculada",
+                  "publishLinkedReview": "Revisión vinculada",
                   "publishNoBranch": "Sin rama",
-                  "titleLinkedReviewBranchExists": "La rama de review vinculada ya existe",
+                  "titleLinkedReviewBranchExists": "La rama de la revisión vinculada ya existe",
                   "titleCheckOutBranchToPublish": "Haz checkout de una rama antes de publicar commits",
                   "titleBranchAlreadyPublished": "La rama ya está publicada",
                   "titleCreateReviewForBranch": "Crear una solicitud de revisión ({{reviewLabel}}) para esta rama",
@@ -17283,7 +17284,7 @@
                   "blockedPullFirst": "Haz pull primero",
                   "blockedUnsupportedProvider": "Proveedor no compatible",
                   "blockedExistingReview": "Ya existe una solicitud de revisión ({{reviewLabel}})",
-                  "blockedForkHeadUnsupported": "Head de fork no compatible",
+                  "blockedForkHeadUnsupported": "Rama del fork no compatible",
                   "blockedBaseNotOnRemote": "La rama base no está en el remoto",
                   "blockedBranchNotReady": "La rama no está lista",
                   "rebaseOntoNamedBase": "Hacer rebase sobre {{base}}",
@@ -17313,7 +17314,7 @@
                   "statusSyncFirst": "Sincroniza primero",
                   "statusUnsupported": "No compatible",
                   "statusStashFirst": "Haz stash primero",
-                  "statusPullFirst": "Haz Pull primero"
+                  "statusPullFirst": "Haz pull primero"
                 }
               },
               "primary": {
@@ -17341,8 +17342,8 @@
                   "74fc171e99": "Force Push en curso…",
                   "16aee3a5c1": "Commit en curso…",
                   "e61b0d7a3c": "Haz checkout de una rama antes de publicar commits.",
-                  "1d47e850cf": "Haz push de actualizaciones a la rama de review vinculada",
-                  "c39d0c75c3": "El destino de la rama de review vinculada no está disponible.",
+                  "1d47e850cf": "Haz push de actualizaciones a la rama de la revisión vinculada",
+                  "c39d0c75c3": "El destino de la rama de la revisión vinculada no está disponible.",
                   "d37e68f61d": "Preparando la rama para revisión…",
                   "c72e5e65d1": "Prepara esta rama y crea una solicitud de revisión ({{value0}})",
                   "b8e4f2a901": "Espera a que termine la operación remota.",
@@ -17357,7 +17358,7 @@
                   "f0c6e2a581": "Esta rama aún no está lista para una solicitud de revisión ({{value0}}).",
                   "8f9a0b1c2d": "No hay nada para hacer commit. La rama está actualizada.",
                   "h3i4j5k607": "Comprobando si esta rama puede crear una solicitud de revisión ({{value0}})…",
-                  "nothingToCommit": "Nada que confirmar"
+                  "nothingToCommit": "No hay nada para hacer commit"
                 }
               },
               "branch": {
@@ -17497,7 +17498,7 @@
           },
           "AiVaultPanel": {
             "resumeCommandCopied": "Comando para reanudar copiado",
-            "valueCopied": "{{value0}} copiado",
+            "valueCopied": "Copiado: {{value0}}",
             "openWorkspaceBeforeResuming": "Abre un espacio de trabajo antes de reanudar una sesión.",
             "agentSessionQueued": "Sesión de {{value0}} en cola",
             "sessionHistory": "Historial de sesiones de agentes",
@@ -17518,7 +17519,7 @@
             "sessionDeleted": "Sesión eliminada",
             "sessionDeleteFailed": "No se pudo eliminar la sesión",
             "sessionDeleteCheckingHost": "Comprobando {{value0}}…",
-            "resumeInChatConflict": "Otro chat ya está manteniendo esta conversación.",
+            "resumeInChatConflict": "Otro chat ya tiene abierta esta conversación.",
             "resumeInChatTranscriptMissing": "El historial de esta conversación no se pudo cargar, por lo que no se puede reanudar en el chat.",
             "resumeInChatFailed": "No se pudo reanudar esta sesión en un chat nuevo.",
             "resumeInNewCliUnavailable": "Esta sesión no se puede abrir en la CLI.",
@@ -18092,14 +18093,14 @@
             "622864b52a": "Abierto",
             "fda67f0b61": "proyecto actual",
             "3e8bb1176a": "Conecta Linear en Ajustes para buscar issues.",
-            "switchTaskSourceTitle": "¿Cambiar el origen de tareas?",
-            "currentTaskSource": "origen de tareas actual",
+            "switchTaskSourceTitle": "¿Cambiar la fuente de tareas?",
+            "currentTaskSource": "fuente de tareas actual",
             "placeholderNameOrLinearUrl": "Escribe un nombre o una URL de Linear o Jira",
             "placeholderWorkspaceName": "Escribe un nombre de espacio de trabajo",
-            "placeholderSmartWithBranchGitLabLinear": "Escribe un nombre, #1234, rama, GitHub/GitLab, Linear o una URL de Jira",
-            "placeholderSmartGitLabLinear": "Escribe un nombre, #1234, GitHub/GitLab, Linear o una URL de Jira",
-            "placeholderSmartWithBranchGitLab": "Escribe un nombre, #1234, rama, GitHub, GitLab o una URL de Jira",
-            "placeholderSmartGitLab": "Escribe un nombre, #1234, GitHub, GitLab o una URL de Jira",
+            "placeholderSmartWithBranchGitLabLinear": "Escribe un nombre, #1234, una rama o una URL de GitHub/GitLab, Linear o Jira",
+            "placeholderSmartGitLabLinear": "Escribe un nombre, #1234 o una URL de GitHub/GitLab, Linear o Jira",
+            "placeholderSmartWithBranchGitLab": "Escribe un nombre, #1234, una rama o una URL de GitHub, GitLab o Jira",
+            "placeholderSmartGitLab": "Escribe un nombre, #1234 o una URL de GitHub, GitLab o Jira",
             "unavailable": "No disponible",
             "searchGitHub": "Buscar PRs e issues de GitHub",
             "searchGitLab": "Buscar MRs e issues de GitLab",
@@ -18165,7 +18166,7 @@
             "workspace": {
               "empty": {
                 "hint": {
-                  "42997fb707": "Empieza a escribir para crear un nombre o buscar un origen.",
+                  "42997fb707": "Empieza a escribir para crear un nombre o buscar una fuente.",
                   "b2bc38e7d7": "Empieza a escribir para buscar PR e issues de GitHub.",
                   "b1418294ea": "Empieza a escribir para buscar MR e issues de GitLab.",
                   "80e7791c93": "No hay ramas que coincidan.",
@@ -18297,8 +18298,8 @@
             "8fd998acd3": "Atrás"
           },
           "WorktreeListSlide": {
-            "357a519567": "Activo",
-            "79a24ff530": "Fijado",
+            "357a519567": "Activos",
+            "79a24ff530": "Fijados",
             "22971156df": "Repositorio",
             "17f9e0d226": "Reciente",
             "0e3e809a4b": "Filtrar",
@@ -18526,7 +18527,7 @@
             "d5bb1cd4ba": "Habilidad Browser Use"
           },
           "EditorAnimatedVisual": {
-            "7a763daf2f": "itálico",
+            "7a763daf2f": "cursiva",
             "8521536429": "negrita ·",
             "8341391520": "para bloques ·",
             "3fe42a1da0": "Tipo",
@@ -18664,7 +18665,7 @@
             "16877e038d": "se divide",
             "a2b114dad0": "se divide a la derecha ·",
             "0bc9ad0cd1": "Mismo panel:",
-            "fc84f17fe7": "Sesión del Codex iniciada"
+            "fc84f17fe7": "Sesión de Codex iniciada"
           },
           "agent": {
             "capability": {
@@ -19125,7 +19126,7 @@
           "expandSection": "Expandir {{name}}"
         },
         "EditorContent": {
-          "56dba34e1a": "(editar en modo fuente)",
+          "56dba34e1a": "(editar en modo de código fuente)",
           "e4b074749d": "Front matter",
           "9640d1d3db": "Vista previa de la versión modificada de este diff. Cambia al modo de código fuente para inspeccionar los cambios.",
           "78541e254e": "Archivo binario cambiado",
@@ -19147,9 +19148,9 @@
           "84cdc0794b": "Renombrar",
           "1bb1e226ec": "Cambiar el nombre del archivo {{value0}}",
           "5447c4f68f": "Tabla de contenido",
-          "146cb5473c": "La tabla de contenidos está disponible en modo enriquecido o de vista previa.",
+          "146cb5473c": "La tabla de contenido está disponible en modo enriquecido o de vista previa",
           "e836faacfa": "Cambiar a diff lado a lado",
-          "94756f08ba": "Cambiar a diff inline",
+          "94756f08ba": "Cambiar a diff en línea",
           "c98ce191da": "Este diff no tiene ningún archivo del lado modificado para abrir",
           "9b80bbe1de": "Abrir pestaña de archivo",
           "executableAdded": "Bit de ejecución agregado",
@@ -19295,7 +19296,7 @@
           "bbe8369097": "Cerrar tabla de contenido",
           "4680a4b808": "Contraer a H{{value0}}",
           "a5daadd68b": "Expandir todo",
-          "111e66b85d": "Contraer al nivel de título {{value0}}",
+          "111e66b85d": "Contraer al nivel de encabezado {{value0}}",
           "f3de856175": "Expandir todos los niveles de encabezado",
           "0dc7b2f05a": "Contraer por nivel",
           "06357eea60": "Tabla de contenido",
@@ -19340,8 +19341,8 @@
         },
         "MonacoGutterContextMenu": {
           "7b57b1b468": "Copiar URL remota",
-          "2e0b1cdc05": "Copiar ruta relativa a la línea",
-          "4eaa991bde": "Copiar ruta a la línea"
+          "2e0b1cdc05": "Copiar ruta relativa con número de línea",
+          "4eaa991bde": "Copiar ruta con número de línea"
         },
         "NotesSendMenu": {
           "44dc5e60a6": "Enviar notas",
@@ -19414,7 +19415,7 @@
         },
         "RichMarkdownErrorBoundary": {
           "aad0998127": "Reintentar",
-          "4a5de9f2f0": "Cambia al modo fuente o haz clic en «Reintentar» para recargar la vista enriquecida.",
+          "4a5de9f2f0": "Cambia al modo de código fuente o haz clic en «Reintentar» para recargar la vista enriquecida.",
           "dfdf1cacd4": "El editor Markdown enriquecido encontró un error inesperado y se restableció para que el resto de Orca siguiera respondiendo."
         },
         "RichMarkdownLinkBubble": {
@@ -19435,14 +19436,14 @@
         },
         "RichMarkdownSearchBar": {
           "de68b75bde": "Cerrar búsqueda",
-          "f7bcecbe26": "Próximo partido",
-          "32ae8d7d57": "Partido anterior",
+          "f7bcecbe26": "Coincidencia siguiente",
+          "32ae8d7d57": "Coincidencia anterior",
           "158c645829": "Buscar en el editor de Markdown enriquecido",
           "98b89276f3": "Buscar en editor enriquecido",
           "a86958d508": "Sin resultados",
           "e8c147435f": "Ocultar reemplazo",
-          "9cdc38be33": "Mostrar reemplazo",
-          "482b637099": "Distingue mayúsculas y minúsculas",
+          "9cdc38be33": "Mostrar u ocultar reemplazo",
+          "482b637099": "Distinguir mayúsculas y minúsculas",
           "68d090241d": "Coincidir con toda la palabra",
           "fd97c7e585": "Reemplazar",
           "44682b4159": "Reemplazar en el editor de Markdown enriquecido",
@@ -19466,17 +19467,17 @@
           "6d52624712": "Enlace",
           "f6a51cb9af": "Cita",
           "f97031be09": "Lista de verificación",
-          "31630ed66e": "lista numerada",
+          "31630ed66e": "Lista numerada",
           "5d1539e5a9": "lista de viñetas",
-          "0bea19a988": "Huelga",
-          "6b4ccf9493": "Itálico",
-          "4f9e789fe0": "Atrevido",
+          "0bea19a988": "Tachado",
+          "6b4ccf9493": "Cursiva",
+          "4f9e789fe0": "Negrita",
           "cf5817d827": "Título 3",
           "d34a2021c8": "Título 2",
           "abb5100a3d": "Título 1",
           "b462641ed2": "Texto del cuerpo",
           "91a843fb43": "Más bloques",
-          "2cd9e0bbb3": "Encabezamientos",
+          "2cd9e0bbb3": "Encabezados",
           "b05e14620d": "Título 4",
           "6bbf827ef5": "Título 5",
           "d1bbf9a835": "Sección plegable"
@@ -20163,7 +20164,7 @@
                   },
                   "tasks": {
                     "source": {
-                      "title": "Elige el origen del trabajo",
+                      "title": "Elige la fuente de trabajo",
                       "body": "Cambia entre proveedores conectados y filtros de proyecto sin cambiar de página."
                     },
                     "filter": {
@@ -20275,8 +20276,8 @@
         "pane": {
           "BrowserFind": {
             "c9d5f63fdc": "Cerrar",
-            "5c0c02ae76": "Próximo partido",
-            "ca7aebbd7f": "Partido anterior",
+            "5c0c02ae76": "Coincidencia siguiente",
+            "ca7aebbd7f": "Coincidencia anterior",
             "636a69cd66": "Buscar en la página...",
             "7baca7b1b8": "No hay coincidencias",
             "fc63f336aa": "{{value0}} de {{value1}}"
@@ -20305,7 +20306,7 @@
             "saveImage": "Guardar imagen",
             "copyImage": "Copiar imagen",
             "copyImageAddress": "Copiar dirección de la imagen",
-            "searchSelection": "Buscar “{{value1}}” en {{value0}}",
+            "searchSelection": "Buscar «{{value1}}» en {{value0}}",
             "inspect": "Inspeccionar",
             "devToolsTitle": "DevTools",
             "devToolsDockRight": "Acoplar a la derecha",
@@ -20316,7 +20317,7 @@
             "074f0ed10b": "{{value0}} anotación lista. Selecciona otro elemento o copia todos los comentarios.",
             "a2164a6e5a": "{{value0}} anotaciones listas. Selecciona otro elemento o copia todos los comentarios.",
             "1ded0d3168": "Copiar captura de pantalla",
-            "f30d2d35a7": "Captura de pantalla",
+            "f30d2d35a7": "Captura tomada",
             "fa6ea61de3": "Cancelar",
             "c2ef0359b9": "Copiar contenido",
             "f2d0c22d67": "Eliminar anotación {{value0}}",
@@ -20357,7 +20358,7 @@
             "759f32af29": "Descargando",
             "4300f38145": "Descargando desde {{value0}}{{value1}}",
             "572046436a": "Navegador remoto",
-            "b313a7275b": "Abrir navegador remoto",
+            "b313a7275b": "Abriendo el navegador remoto…",
             "9f6f2e8c19": "La ruta del archivo descargado no está disponible.",
             "0c79b7634d": "No se pudo abrir el archivo descargado. Puede haberse movido o eliminado.",
             "397d9dc923": "No se pudo mostrar el archivo descargado. Puede haberse movido o eliminado.",
@@ -20514,7 +20515,7 @@
           "triggered": "Activada",
           "loading": "Cargando ejecuciones…",
           "noRuns": "Aún no hay ejecuciones",
-          "emptyDescription": "Las ejecuciones aparecerán aquí después de activar una automatización.",
+          "emptyDescription": "Las ejecuciones aparecerán aquí cuando se inicie una automatización.",
           "runs": "Ejecuciones",
           "local": "Local",
           "remote": "Remoto",
@@ -20557,7 +20558,7 @@
           "2f8baf5360": "Crear desde",
           "578ff46987": "Próxima ejecución",
           "18763ded26": "Programación",
-          "dbef8dc110": "Esta automatización SSH se ejecuta sólo mientras Orca puede comunicarse con el host SSH. Si la reconexión necesita credenciales interactivas o el host no está disponible, la ejecución se registra como omitida.",
+          "dbef8dc110": "Esta automatización SSH se ejecuta solo mientras Orca puede comunicarse con el host SSH. Si la reconexión necesita credenciales interactivas o el host no está disponible, la ejecución se registra como omitida.",
           "1f6026358e": "Eliminar automatización",
           "2fb1605beb": "Ejecutar ahora",
           "221916d93c": "Crea una automatización para empezar a programar el trabajo de los agentes.",
@@ -20600,7 +20601,7 @@
           "57b722cbba": "Agente",
           "6ff66f9012": "Nueva ejecución",
           "a2e688226d": "Worktree",
-          "6f9610e667": "Worktree se ejecuta en el espacio de trabajo seleccionado. Nueva ejecución crea un espacio de trabajo nuevo desde la rama seleccionada cada vez.",
+          "6f9610e667": "Con «Worktree», la automatización se ejecuta en el espacio de trabajo seleccionado. Con «Nueva ejecución», se crea cada vez un espacio de trabajo nuevo desde la rama seleccionada.",
           "2c3fd9bfa1": "Ayuda del modo de espacio de trabajo",
           "b28b140eaf": "Espacio de trabajo",
           "0d17f4ca8f": "Seleccionar proyecto",
@@ -20613,7 +20614,7 @@
           "e46c1aa9ad": "Crear",
           "a9d9dccf77": "Guardar",
           "777548c2d6": "Guardar cambios",
-          "e8c2a14f70": "Una vez guardado, se ejecutará automáticamente hasta que se ponga en pausa."
+          "e8c2a14f70": "Una vez guardada, se ejecutará automáticamente hasta que se ponga en pausa."
         },
         "AutomationEditorDialogHeader": {
           "31f9253920": "Usar plantilla",
@@ -20707,7 +20708,7 @@
           "376631ef2b": "Reanudar",
           "b457436d6a": "Pausar",
           "cd8397cc32": "Nuevo espacio de trabajo en cada ejecución",
-          "paused": "Pausada",
+          "paused": "En pausa",
           "missingWorkspace": "Espacio de trabajo ausente",
           "usageUnavailable": "Uso no disponible",
           "noRunUsageYet": "Aún no hay uso de ejecución",
@@ -20751,10 +20752,10 @@
           "c6695e6fbd": "Automatizaciones externas",
           "5524365227": "OpenClaw",
           "2b0adbce21": "En pausa",
-          "b3feba84c7": "Activo",
-          "92405f1431": "Indisponible",
-          "dbdcec22bd": "Sólo lectura",
-          "0a2d4359a8": "Manejable",
+          "b3feba84c7": "Activa",
+          "92405f1431": "No disponible",
+          "dbdcec22bd": "Solo lectura",
+          "0a2d4359a8": "Gestionable",
           "automationCount_one": "{{count}} automatización",
           "automationCount_other": "{{count}} automatizaciones",
           "automationCount_many": "{{count}} automatizaciones"
@@ -20859,7 +20860,7 @@
           "succeeded": "Correcta",
           "neverRan": "Nunca se ejecutó",
           "clear": "Limpiar filtros",
-          "removeFilter": "Eliminar filtro de {{value0}}"
+          "removeFilter": "Quitar filtro de {{value0}}"
         },
         "createDestination": {
           "label": "Host",
@@ -20913,7 +20914,7 @@
           "execution": {
             "connected": "Conectado",
             "disconnected": "No conectado",
-            "unavailable": "Indisponible",
+            "unavailable": "No disponible",
             "connectedDescription": "Este host está conectado y puede ejecutar automatizaciones.",
             "connecting": "Conectando",
             "connectingDescription": "Conectando con este host.",
@@ -21416,7 +21417,7 @@
               "allProjects": "Todos los proyectos",
               "searchProjects": "Buscar proyectos...",
               "noMatches": "Ningún proyecto coincide con tu búsqueda.",
-              "chooseSource": "Elige el origen de tareas",
+              "chooseSource": "Elige la fuente de tareas",
               "hostCount_one": "{{count}} host",
               "hostCount_other": "{{count}} hosts",
               "hostCount_many": "{{count}} hosts",
@@ -21432,7 +21433,7 @@
                   "jira": {
                     "create": {
                       "dialog": {
-                        "jiraRequiredFieldsLoadFailed": "No se pudieron cargar los campos requeridos de Jira."
+                        "jiraRequiredFieldsLoadFailed": "No se pudieron cargar los campos obligatorios de Jira."
                       }
                     }
                   }
@@ -21443,8 +21444,8 @@
         }
       },
       "taskPageEmptyState": {
-        "noProjectSourcesTitle": "No hay orígenes de proyecto seleccionados",
-        "noProjectSourcesDescription": "Selecciona al menos un origen de proyecto para que Orca sepa desde qué host/cuenta obtener tareas.",
+        "noProjectSourcesTitle": "No hay fuentes de proyecto seleccionadas",
+        "noProjectSourcesDescription": "Selecciona al menos una fuente de proyecto para que Orca sepa desde qué host/cuenta obtener tareas.",
         "noMatchingGitHubWorkTitle": "No hay trabajo de GitHub coincidente",
         "changeQueryDescription": "Cambia la consulta o bórrala.",
         "noGitLabIssuesTitle": "No hay issues de GitLab",
@@ -21455,16 +21456,16 @@
         "noGitLabWorkDescription": "Ningún trabajo de GitLab coincide con este filtro."
       },
       "taskSourceContextSummary": {
-        "sourceUnavailable": "Origen {{value0}} no disponible: {{value1}}",
-        "someSourceHostsUnavailable": "Algunos hosts de origen de {{value0}} no están disponibles: {{value1}}",
-        "reconnectOrUpdateTitle": "Reconecta o actualiza {{value0}} para cargar este origen.",
+        "sourceUnavailable": "Fuente {{value0}} no disponible: {{value1}}",
+        "someSourceHostsUnavailable": "Algunos hosts de la fuente {{value0}} no están disponibles: {{value1}}",
+        "reconnectOrUpdateTitle": "Reconecta o actualiza {{value0}} para cargar esta fuente.",
         "providerSourceTitle": "Fuente de {{provider}}",
         "hostTitle": "Host: {{hosts}}",
         "accountTitle": "Cuenta: {{accounts}}",
         "sourceTitle": "Fuente: {{source}}",
-        "sourceHostCount_one": "{{count}} host de origen",
-        "sourceHostCount_other": "{{count}} hosts de origen",
-        "sourceHostCount_many": "{{count}} hosts de origen",
+        "sourceHostCount_one": "{{count}} host de la fuente",
+        "sourceHostCount_other": "{{count}} hosts de la fuente",
+        "sourceHostCount_many": "{{count}} hosts de la fuente",
         "noHost": "Sin host",
         "projectCount_one": "{{count}} proyecto",
         "projectCount_other": "{{count}} proyectos",
@@ -21477,7 +21478,7 @@
         "statusCheckingCapabilities": "comprobando capacidades del servidor",
         "statusServerUpdateForTaskSources": "requiere actualizar el servidor para las fuentes de tareas",
         "statusProviderAuthNeeded": "requiere autenticación del proveedor",
-        "statusSourceToolUnavailable": "herramienta de origen no disponible",
+        "statusSourceToolUnavailable": "herramienta de la fuente no disponible",
         "statusProviderUnsupported": "proveedor no compatible con este host",
         "statusServerUpdateNeeded": "requiere actualizar el servidor",
         "unavailableCount_one": "{{count}} no disponible",
@@ -21516,7 +21517,7 @@
         }
       },
       "linear-issue-attribute-filter-dropdowns": {
-        "removeFilter": "Eliminar filtro de {{value0}}",
+        "removeFilter": "Quitar filtro de {{value0}}",
         "teamRequired": "Selecciona un equipo para cargar el estado, asignatarios y etiquetas de este espacio de trabajo.",
         "allWorkspacesTitle": "Selecciona un espacio de trabajo",
         "allWorkspacesBody": "Los filtros de estado, asignatario y etiquetas usan IDs de un solo espacio de trabajo de Linear. Elige un espacio de trabajo para filtrar por esos atributos.",
@@ -22297,7 +22298,7 @@
           "bold": "Negrita",
           "italic": "Cursiva",
           "strike": "Tachado",
-          "inlineCode": "Código inline",
+          "inlineCode": "Código en línea",
           "codeBlock": "Bloque de código",
           "quote": "Cita",
           "paragraph": "Párrafo",
@@ -23362,7 +23363,7 @@
       },
       "taskList": {
         "title": "Tareas",
-        "completed": "Completado",
+        "completed": "Completada",
         "inProgress": "En curso",
         "pending": "Pendiente",
         "empty": "Sin tareas",
@@ -23790,7 +23791,7 @@
         "editorTerminal": "Abrir tu editor en la terminal",
         "debugTerminal": "Ver información de depuración en la terminal",
         "helpTerminal": "Mostrar la ayuda en la terminal",
-        "forkSessionTerminal": "Crear una rama de la sesión en la terminal",
+        "forkSessionTerminal": "Hacer un fork de la sesión en la terminal",
         "renameSessionTerminal": "Renombrar la sesión en la terminal",
         "timelineTerminal": "Explorar la cronología de la sesión en la terminal",
         "exportTerminal": "Exportar la sesión en la terminal",
@@ -25246,9 +25247,9 @@
         "sendShortcutSearchNewLine": "nueva línea",
         "sendShortcutSearchShortcut": "atajo de teclado",
         "followUpBehaviorCopy": "Retiene mensajes e imágenes hasta que termine el turno. Cmd/Ctrl+Intro invierte esto para un mensaje. Con el cuadro vacío, envía ahora el primer mensaje en espera.",
-        "inlineVisualsTitle": "Elementos visuales inline",
+        "inlineVisualsTitle": "Elementos visuales en línea",
         "inlineVisualsCopy": "Permite que los agentes incluyan gráficos, diagramas y maquetas en chats nuevos.",
-        "inlineVisualsToggleLabel": "Alternar elementos visuales inline",
+        "inlineVisualsToggleLabel": "Activar o desactivar los elementos visuales en línea",
         "behaviorTitle": "Comportamiento",
         "resumeSearchUpdate": "actualizar",
         "resumeSearchRelaunch": "relanzar",
@@ -26417,7 +26418,7 @@
       "baseBranchLookupFailedTitle": "No se pudo buscar la rama base",
       "baseBranchLookupFailedMessage": "Git falló o se agotó el tiempo de espera al buscar la rama base predeterminada de este repositorio.",
       "baseBranchLookupFailedHelp": "Vuelve a intentarlo o selecciona una rama base en Crear desde.",
-      "dropTooManyPaths": "Lo soltado contiene demasiadas rutas.",
+      "dropTooManyPaths": "Has soltado demasiadas rutas.",
       "dropPathsTooLarge": "La lista de rutas soltadas es demasiado grande.",
       "fileOwnerResolveFailed": "No se pudo resolver el propietario del archivo.",
       "redoDeleteKeptChanges": "Se conservó '{{name}}' al rehacer porque cambió después de restaurarlo al deshacer."
@@ -26699,7 +26700,7 @@
     "escClose": "Cerrar",
     "settingsTooltip": "Configuración del tablero",
     "filters": {
-      "remove": "Eliminar filtro {{label}}",
+      "remove": "Quitar filtro {{label}}",
       "active": "Filtros",
       "clear": "Limpiar",
       "review": {
@@ -27761,14 +27762,14 @@
     },
     "markdownPreview": {
       "tooLarge": "El archivo supera el límite de vista previa de {{limit}}. Abre el archivo para ver su código fuente.",
-      "tooLargeInDiff": "El archivo supera el límite de vista previa de {{limit}}. Cambia al modo fuente para ver las diferencias.",
+      "tooLargeInDiff": "El archivo supera el límite de vista previa de {{limit}}. Cambia al modo de código fuente para ver las diferencias.",
       "blockTooLarge": "Este bloque es demasiado grande para renderizarlo. Abre la vista de código fuente para leerlo.",
       "largeNotice": "Vista previa grande. Usa la vista de código fuente para copiar el documento completo. La exportación a PDF no está disponible.",
       "processingFailed": "Este documento supera los límites de la vista previa. Abre la vista de código fuente para leer el archivo completo.",
       "preparing": "Preparando vista previa…",
       "searching": "Buscando…",
       "searchFailed": "La búsqueda no pudo finalizar. Inténtalo de nuevo.",
-      "refreshFailed": "No se pudo actualizar la vista previa. Se muestra la versión anterior; abre la vista de código para ver el contenido actual."
+      "refreshFailed": "No se pudo actualizar la vista previa. Se muestra la versión anterior; abre la vista de código fuente para ver el contenido actual."
     },
     "richMarkdown": {
       "tooLarge": "El archivo supera el límite de edición enriquecida de {{limit}}. Se muestra el modo de código fuente.",
@@ -33206,10 +33207,10 @@
       "manualSortSwitchDescription": "Con el orden «Manual», los bots se quedan donde los sueltas.",
       "hidePaused": "Ocultar bots en pausa",
       "workerDisplay": "Visualización de trabajadores",
-      "hideSleepingWorkers": "Ocultar trabajadores inactivos",
+      "hideSleepingWorkers": "Ocultar trabajadores en reposo",
       "hideSleepingWorkersAria": "Ocultar los espacios de trabajo de trabajadores de un bot que no tienen nada en ejecución",
       "hideShared": "Ocultar agentes compartidos",
-      "hideSleepingBots": "Ocultar bots inactivos",
+      "hideSleepingBots": "Ocultar bots en reposo",
       "hideSleepingBotsAria": "Ocultar los bots que no tienen nada en ejecución, nada esperándote ni nada sin leer",
       "noneMatch": "Ningún bot coincide con estos filtros.",
       "hidePoppedOut": "Ocultar bots en ventanas aparte"
