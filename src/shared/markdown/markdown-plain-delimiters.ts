@@ -276,3 +276,76 @@ export function matchAngleToken(
     ? { replacement: match[1] !== undefined ? match[1].trim() : ' ', end: index + match[0].length }
     : null
 }
+
+const FLATTENED_FENCE_LANG = /([a-z][a-z0-9_+.#-]{0,23})(?:\s+|$)/iy
+
+// Common fenced code block info tags so flattened single-line summaries drop ` ```ts ` without eating real code.
+const KNOWN_FENCE_LANGUAGES = new Set(
+  'astro bash c cmake console cpp cs csharp css csv dart diff dockerfile elixir env fish go graphql hcl html http ini java javascript js json jsonc jsx kotlin latex log lua make makefile markdown md mermaid nix objc output perl php plaintext powershell prisma proto protobuf ps1 py python r rb regex rs ruby rust scala scss sh shell solidity sql svelte swift terraform tex text toml ts tsx txt typescript vue xml yaml yml zig zsh'.split(
+    ' '
+  )
+)
+
+export function stripFenceLang(content: string): string {
+  const m = execAt(FLATTENED_FENCE_LANG, content, 0)
+  return (
+    m && KNOWN_FENCE_LANGUAGES.has(m[1].toLowerCase()) ? content.slice(m[0].length) : content
+  ).trim()
+}
+
+type TildeCloseRun = { start: number; end: number; len: number; suffixMax: number }
+
+/** O(n) matcher for flattened tilde fences (`~~~lang ... ~~~` or unclosed `~~~lang ...`). */
+export function createTildeFenceMatcher(
+  text: string
+): (ch: string, openStart: number, runEnd: number) => { text: string; end: number } | null {
+  if (!text.includes('~~~')) {
+    return () => null
+  }
+  const closers: TildeCloseRun[] = []
+  for (let i = 0; i < text.length;) {
+    if (text[i] !== '~') {
+      i += 1
+      continue
+    }
+    const start = i
+    while (i < text.length && text[i] === '~') {
+      i += 1
+    }
+    const len = i - start
+    if (
+      len >= 3 &&
+      start > 0 &&
+      WHITESPACE.test(text[start - 1]) &&
+      (i === text.length || WHITESPACE.test(text[i]))
+    ) {
+      closers.push({ start, end: i, len, suffixMax: len })
+    }
+  }
+  for (let i = closers.length - 2; i >= 0; i -= 1) {
+    closers[i].suffixMax = Math.max(closers[i].len, closers[i + 1].suffixMax)
+  }
+  let cursor = 0
+  return (ch, openStart, runEnd) => {
+    const runLen = runEnd - openStart
+    if (ch !== '~' || runLen < 3 || (openStart > 0 && !WHITESPACE.test(text[openStart - 1]))) {
+      return null
+    }
+    while (cursor < closers.length && closers[cursor].start < runEnd) {
+      cursor += 1
+    }
+    if (cursor < closers.length && closers[cursor].suffixMax >= runLen) {
+      while (closers[cursor].len < runLen) {
+        cursor += 1
+      }
+      const close = closers[cursor]
+      cursor += 1
+      return { text: stripFenceLang(text.slice(runEnd, close.start)), end: close.end }
+    }
+    const m = execAt(FLATTENED_FENCE_LANG, text, runEnd)
+    if (m && KNOWN_FENCE_LANGUAGES.has(m[1].toLowerCase())) {
+      return { text: text.slice(runEnd + m[0].length).trim(), end: text.length }
+    }
+    return null
+  }
+}

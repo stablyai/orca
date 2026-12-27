@@ -1,11 +1,13 @@
 import {
   classifyDelimiter,
+  createTildeFenceMatcher,
   execAt,
   findDunderEnd,
   indexCodeSpans,
   matchAngleToken,
   matchDelimiters,
   resolveDelimiters,
+  stripFenceLang,
   type InlineToken
 } from './markdown-plain-delimiters'
 
@@ -16,14 +18,6 @@ const ASCII_ALNUM = /[A-Za-z0-9]/
 const BARE_URL = /https?:\/\/[^\s<>()[\]]+/iy
 const WINDOWS_PATH = /(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)[^\s<>()]*/y
 const TRUNCATED_URL_TAIL = /^(?:https?:\/\/|mailto:)[^\s)]*$/i
-const FLATTENED_FENCE_LANG = /^([a-z][a-z0-9_+.#-]{0,23})(?:\s+|$)/i
-
-// Common fenced code block info tags so flattened single-line summaries drop ` ```ts ` without eating real code.
-const KNOWN_FENCE_LANGUAGES = new Set(
-  'astro bash c cmake console cpp cs csharp css csv dart diff dockerfile elixir env fish go graphql hcl html http ini java javascript js json jsonc jsx kotlin latex log lua make makefile markdown md mermaid nix objc output perl php plaintext powershell prisma proto protobuf ps1 py python r rb regex rs ruby rust scala scss sh shell solidity sql svelte swift terraform tex text toml ts tsx txt typescript vue xml yaml yml zig zsh'.split(
-    ' '
-  )
-)
 
 /** A label holding brackets of its own stores its close bitwise-inverted. */
 const closeIndexOf = (rawClose: number) => (rawClose < 0 ? ~rawClose : rawClose)
@@ -155,6 +149,7 @@ function inlineTokens(
   // Soft line breaks arrive as `\n`; only angle link destinations need them (CommonMark forbids them inside).
   const text = source.includes('\n') ? source.split('\n').join(' ') : source
   const codeSpans = spans ?? indexCodeSpans(text)
+  const matchTildeFence = createTildeFenceMatcher(text)
   const lastCommentClose = text.includes('<!--') ? text.lastIndexOf('-->') : -1
   const links = precomputeLinks(text, source, codeSpans, Boolean(refDefs?.size))
   const { closeBracket } = links
@@ -234,6 +229,12 @@ function inlineTokens(
     }
     if (ch === '*' || ch === '_' || ch === '~') {
       const runEnd = scanRunEnd(text, index, ch)
+      const fence = matchTildeFence(ch, index, runEnd)
+      if (fence) {
+        tokens.push(fence.text)
+        index = fence.end
+        continue
+      }
       if (ch === '_' && runEnd - index === 2) {
         const dunderEnd = findDunderEnd(text, index)
         if (dunderEnd !== -1) {
@@ -334,11 +335,4 @@ function precomputeLinks(
     index += 1
   }
   return { closeBracket, parenMeta }
-}
-
-function stripFenceLang(content: string): string {
-  const m = FLATTENED_FENCE_LANG.exec(content)
-  return (
-    m && KNOWN_FENCE_LANGUAGES.has(m[1].toLowerCase()) ? content.slice(m[0].length) : content
-  ).trim()
 }

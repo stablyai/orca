@@ -13,8 +13,22 @@ describe('botChatPreviewText', () => {
   it.each([
     ['Run this:\n```bash\nnpm test\n```', 'Run this: npm test'],
     ['Run this:\n```bash\nnpm test', 'Run this: npm test'],
-    ['```ts\nconst a = 1\n```\nDone.', 'const a = 1 Done.']
+    ['```ts\nconst a = 1\n```\nDone.', 'const a = 1 Done.'],
+    ['Run this:\n~~~bash\nnpm test\n~~~', 'Run this: npm test'],
+    ['Run this:\n~~~bash\nnpm test', 'Run this: npm test'],
+    ['~~~ts\nconst a = 1\n~~~\nDone.', 'const a = 1 Done.'],
+    ['~~~~ts\n~~~\nconst a = 1\n~~~~\nDone.', '~~~ const a = 1 Done.'],
+    ['~~~md\n**bold** and *italic*\n~~~', '**bold** and *italic*']
   ])('drops the fence language from the saved reply of %j', (reply, preview) => {
+    expect(botChatPreviewText(savedReply(reply))).toBe(preview)
+  })
+
+  it.each([
+    ['thanks~~~ nice ~~~ cool', 'thanks~~~ nice ~~~ cool'],
+    ['~~deleted~~ text', 'deleted text'],
+    ['`~~~bash npm test ~~~`', '~~~bash npm test ~~~'],
+    ['~~~~^^', '~~~~^^']
+  ])('preserves non-fence tildes in %j', (reply, preview) => {
     expect(botChatPreviewText(savedReply(reply))).toBe(preview)
   })
 
