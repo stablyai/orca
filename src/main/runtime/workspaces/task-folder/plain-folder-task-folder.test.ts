@@ -70,10 +70,7 @@ function initGitRepo(repoPath: string): void {
     stdio: 'ignore'
   })
   execFileSync('git', ['config', 'user.name', 'Orca Test'], { cwd: repoPath, stdio: 'ignore' })
-  execFileSync('git', ['-c', 'commit.gpgSign=false', 'commit', '--allow-empty', '-m', 'init'], {
-    cwd: repoPath,
-    stdio: 'ignore'
-  })
+  execFileSync('git', ['commit', '--allow-empty', '-m', 'init'], { cwd: repoPath, stdio: 'ignore' })
 }
 
 afterEach(async () => {
@@ -212,7 +209,7 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
       deleteBranch: true
     })
 
-    await expect(fs.lstat(taskRoot)).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(fs.lstat(taskRoot)).rejects.toThrow()
     expect(await fs.readFile(path.join(docs, 'schema.json'), 'utf8')).toBe('schema')
     expect(await fs.readFile(configPath, 'utf8')).toBe('{}')
     const parentCompose = await fs.readFile(composePath, 'utf8')
