@@ -4780,6 +4780,7 @@
     "useCloseActions": {
       "closeFailed": "탭을 닫지 못했습니다. 다시 시도하세요.",
       "closeFailedDesktopNotReady": "탭을 닫지 못했습니다. 컴퓨터에서 Orca를 아직 불러오는 중입니다. 잠시 후 다시 시도하세요.",
+      "closeFailedPinned": "여기서 이 탭을 닫으려면 먼저 컴퓨터에서 탭 고정을 해제하세요.",
       "chatNameEmpty": "채팅 이름은 비워 둘 수 없습니다",
       "chatRenameChangedElsewhere": "채팅 이름이 다른 곳에서 변경되었습니다.",
       "chatRenameNotConfirmed": "다시 시도하세요."
