@@ -1,5 +1,5 @@
 import { MOBILE_RELAY_CLOSE_CODE } from '../../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
-import { RelayOuterError } from '../encryption/mobile-relay-e2ee-link'
+import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
 
 // Only a relay-hello refusal is the relay's verdict on a credential; a bare 4401
 // close also covers a first-frame timeout, which proves nothing about it.
@@ -14,6 +14,12 @@ export function isExplicitCredentialRejection(error: unknown): boolean {
 // A 4404 comes after the cell accepted the credential: the desktop is offline, the token is fine.
 export function isRelayHostOffline(error: unknown): boolean {
   return error instanceof RelayOuterError && error.code === MOBILE_RELAY_CLOSE_CODE.HOST_OFFLINE
+}
+
+// 1001 ("going away") is no verdict on this phone: a server restart sends it, and some mobile
+// WebSocket stacks report it for any stream end. Either way it earns one quick redial, not a refusal.
+export function isRelayGoingAway(error: unknown): boolean {
+  return error instanceof RelayOuterError && !error.rejectedByRelayHello && error.code === 1001
 }
 
 export const FOREGROUND_IMMEDIATE_REDIAL_WINDOW_MS = 5_000

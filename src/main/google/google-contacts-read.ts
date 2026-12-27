@@ -1,8 +1,9 @@
 // `orca contacts find`: a person's email by name, from the account's contacts, the people it has
 // emailed ("other contacts") and the company directory, so "email Sam" needs no address.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { ContactSource, ContactsFindView } from '../../shared/google/google-read-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { ContactSource, ContactsFindView } from '#shared/google/google-read-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 
 const PEOPLE = 'https://people.googleapis.com/v1'
@@ -93,7 +94,7 @@ export async function findContacts(api: GoogleApi, query: string): Promise<Conta
         return { source, people: await search(api, source, wanted) }
       } catch (error) {
         // A personal account has no directory; one source failing never hides the others.
-        return { source, reason: error instanceof Error ? error.message : String(error) }
+        return { source, reason: errorMessage(error) }
       }
     })
   )
@@ -101,13 +102,17 @@ export async function findContacts(api: GoogleApi, query: string): Promise<Conta
   const people: ContactsFindView['people'] = []
   for (const result of settled) {
     for (const person of 'people' in result ? result.people : []) {
-      const emails = person.emailAddresses
-        .flatMap((entry) => (entry.value ? [entry.value.toLowerCase()] : []))
-        .filter((email) => !seen.has(email))
+      const emails: string[] = []
+      for (const entry of person.emailAddresses) {
+        const email = entry.value?.toLowerCase()
+        if (email && !seen.has(email)) {
+          seen.add(email)
+          emails.push(email)
+        }
+      }
       if (emails.length === 0) {
         continue
       }
-      emails.forEach((email) => seen.add(email))
       const organization = person.organizations[0]
       const title = [organization?.title, organization?.name].filter(Boolean).join(', ')
       people.push({

@@ -1,4 +1,5 @@
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { writeRemoteStreamedClipboardText } from './run-remote-browser-clipboard-command'
 import type { BrowserAgentPointerPoint } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
 import type {
   BrowserScreencastDriverResult,
@@ -11,7 +12,6 @@ import type {
 import { withBrowserPaneUiRuntimeRpcSource } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { isRemoteBrowserPageMissingCode } from './remote-browser-stream-errors'
 import type { RemoteBrowserDialogPage } from './remote-browser-javascript-dialog'
 import type { RemoteBrowserViewportSize } from './remote-browser-stream-tokens'
 import type { RemoteBrowserPagePrompts } from './remote-browser-page-prompts'
@@ -21,7 +21,7 @@ import { saveRemoteBrowserPagePrint } from './remote-browser-page-print'
 import { createRemoteBrowserScreencastControlChannel } from './remote-browser-screencast-control'
 
 export type RemoteBrowserScreencastSubscribe = (
-  args: { selector: string; method: string; params?: unknown; timeoutMs?: number },
+  args: { selector: string; method: string; params?: unknown; timeoutMs?: number; wake?: boolean },
   callbacks: {
     onResponse: (response: RuntimeRpcResponse<unknown>) => void
     onBinary?: (bytes: Uint8Array<ArrayBufferLike>) => void
@@ -38,6 +38,7 @@ export type RemoteBrowserScreencastRequest = {
   environmentId: string
   worktree: string
   pageId: string
+  passive?: boolean
   viewportSize: RemoteBrowserViewportSize | null
   deviceScaleFactor: number
 }
@@ -64,10 +65,7 @@ export type RemoteBrowserScreencastEvents = {
   isCurrent: () => boolean
   onReady: (event: BrowserScreencastReadyResult) => void
   onEnded: () => void
-  onFailed: (message: string) => void
-  // Why: a transport-level error reports without closing the stream, which the runtime still owns.
-  onTransportError: (message: string) => void
-  onPageMissing: () => void
+  onFailed: (error: unknown) => void
   onFrame: (bytes: Uint8Array<ArrayBufferLike>) => void
   onViewportUpdated?: (event: BrowserScreencastViewportUpdatedResult) => void
   onViewportUpdateFailed?: (event: BrowserScreencastViewportUpdateFailedResult) => void
@@ -131,6 +129,7 @@ export async function openRemoteBrowserScreencastStream(
         contextMenus: 1,
         // A web client's picked files have no paths to stage on the host, and it can't save a printed PDF or a download.
         ...(isWebClientLocation() ? {} : { fileChoosers: 1, prints: 1, downloadCopyStreams: 1 }),
+        clipboardWrites: 1,
         agentCursor: 1,
         driverEvents: 1,
         downloads: 1,
@@ -138,6 +137,7 @@ export async function openRemoteBrowserScreencastStream(
         frameAck: 1,
         binaryControl: 1
       }),
+      ...(request.passive ? { wake: false } : {}),
       timeoutMs: 15_000
     },
     {
@@ -156,11 +156,7 @@ export async function openRemoteBrowserScreencastStream(
         if (!events.isCurrent()) {
           return
         }
-        if (isRemoteBrowserPageMissingCode(error.code)) {
-          events.onPageMissing()
-          return
-        }
-        events.onTransportError(error.message)
+        events.onFailed(error)
       },
       onClose: () => {
         control.dispose()
@@ -206,11 +202,7 @@ function dispatchScreencastResponse(
     return
   }
   if (response.ok === false) {
-    if (isRemoteBrowserPageMissingCode(response.error.code)) {
-      events.onPageMissing()
-      return
-    }
-    events.onFailed(response.error.message)
+    events.onFailed(response.error)
     return
   }
   if (!response.result || typeof response.result !== 'object' || !('type' in response.result)) {
@@ -238,8 +230,8 @@ function dispatchScreencastResponse(
   } else if (event.type === 'fileChooser') {
     events.pagePrompts.chooseFiles(event.request, dialogPage)
   } else if (event.type === 'agentCursor') {
-    const { x, y, viewportWidth, viewportHeight, press } = event
-    events.onAgentCursor({ x, y, viewportWidth, viewportHeight, press })
+    const { x, y, viewportWidth, viewportHeight, press, activityId } = event
+    events.onAgentCursor({ x, y, viewportWidth, viewportHeight, press, activityId })
   } else if (event.type === 'driver') {
     events.onDriver({ browserPageId: event.browserPageId, driver: event.driver })
   } else if (
@@ -249,11 +241,13 @@ function dispatchScreencastResponse(
     showRemoteBrowserDownloadNotice(event, dialogPage.target)
   } else if (event.type === 'print') {
     void saveRemoteBrowserPagePrint(dialogPage, event)
+  } else if (event.type === 'clipboardWrite' && document.hasFocus()) {
+    void writeRemoteStreamedClipboardText({ clipboardText: event.text })
   } else if (event.type === 'viewportUpdated') {
     events.onViewportUpdated?.(event)
   } else if (event.type === 'viewportUpdateFailed') {
     events.onViewportUpdateFailed?.(event)
   } else if (event.type === 'error') {
-    events.onFailed(event.message)
+    events.onFailed({ code: 'browser_error', message: event.message })
   }
 }

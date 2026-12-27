@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { access, copyFile, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { fileStatSignature } from '../../../filesystem/file-stat-signature'
 import { seedDaemonHostFileHash } from './daemon-host-file-hash-cache'
-import { mapWithConcurrencyUntilFailure } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
 import {
   DAEMON_HOST_FS_CONCURRENCY,
   listDaemonHostTree,
@@ -60,6 +60,10 @@ export function daemonHostWindowsRegistryDir(sources: DaemonHostSources): string
 
 function daemonHostNodePtyDir(sources: DaemonHostSources): string {
   return join(sources.resourcesPath, 'node_modules', 'node-pty')
+}
+
+export function daemonHostRustPtyBinPath(sources: DaemonHostSources): string {
+  return join(sources.resourcesPath, 'bin', 'orca-terminal-host.exe')
 }
 
 /** Plain-path conpty.dll loading can fail past 250 characters even with Windows long paths enabled. */
@@ -194,12 +198,11 @@ export function buildDaemonHostManifest(
     filter: isRuntimeNodePtyPath
   })
   // Mirror the thin Rust PTY bridge beside the relocated daemon so it stays off the install root.
-  const rustPtyBin = join(resourcesPath, 'bin', 'orca-terminal-host.exe')
+  const rustPtyBin = daemonHostRustPtyBinPath(sources)
   ops.push({
     sourcePath: rustPtyBin,
     destRel: toPosixRelative(appDir, rustPtyBin),
-    kind: 'file',
-    optional: true
+    kind: 'file'
   })
 
   return ops

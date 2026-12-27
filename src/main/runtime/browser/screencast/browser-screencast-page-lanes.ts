@@ -12,7 +12,8 @@ import type {
 import { CLEARED_SCREENCAST_VIEWPORT, hasScreencastViewportSize } from './browser-screencast-budget'
 import type {
   ActiveBrowserScreencastLane,
-  ActiveBrowserScreencastPage
+  ActiveBrowserScreencastPage,
+  ActiveBrowserScreencastSubscriber
 } from './browser-screencast-contracts'
 import { screencastSubscriberIsGhost } from './browser-screencast-ghost-subscriber-eviction'
 import {
@@ -30,7 +31,7 @@ export function createScreencastLane(
 ): ActiveBrowserScreencastLane {
   // Joiners await it; a lane nobody joined yet must not report an unhandled rejection.
   opened.catch(() => {})
-  return { opened, subscriptionIds, appliedBudget }
+  return { opened, subscriptionIds, appliedBudget, lastFrame: null }
 }
 
 type ScreencastPageMembers = Pick<
@@ -90,6 +91,10 @@ export function screencastLaneViewers(
   viewers: ReadonlySet<string>
 ): BrowserScreencastLaneViewers {
   const onFrame: BrowserScreencastLaneViewers['onFrame'] = (bytes) => {
+    const lane = record.lanes.find((candidate) => candidate.subscriptionIds === viewers)
+    if (lane) {
+      lane.lastFrame = bytes
+    }
     const ghosts: string[] = []
     for (const subscriptionId of viewers) {
       const subscriber = record.subscribers.get(subscriptionId)
@@ -204,6 +209,7 @@ function leaveScreencastLane(
   if (index !== -1) {
     page.lanes.splice(index, 1)
   }
+  lane.lastFrame = null
   void lane.opened.then((opened) => opened.stop()).catch(() => {})
 }
 
@@ -221,4 +227,59 @@ export async function applyScreencastLaneFrameBudget(
   }
   lane.appliedBudget = merged
   await (await lane.opened).updateFrameBudget(merged)
+}
+
+/** Replays the lane's latest encoded frame to a reused-lane joiner that skipped re-emulation. */
+export function replayScreencastLaneFrameToJoiner(
+  page: Pick<ActiveBrowserScreencastPage, 'subscribers'>,
+  lane: ActiveBrowserScreencastLane,
+  subscriptionId: string,
+  subscriber: ActiveBrowserScreencastSubscriber
+): void {
+  if (
+    page.subscribers.get(subscriptionId) === subscriber &&
+    !subscriber.delivery.hasDeliveredFrame &&
+    subscriber.pendingFrame === null &&
+    lane.lastFrame !== null
+  ) {
+    deliverScreencastSubscriberFrame(subscriber, lane.lastFrame)
+  }
+}
+
+export function clearScreencastPageLanes(lanes: ActiveBrowserScreencastLane[]): void {
+  for (const lane of lanes) {
+    lane.lastFrame = null
+  }
+  lanes.length = 0
+}
+
+export function retireReconnectedScreencastSubscribers(
+  page: ScreencastPageMembers,
+  subscriptionId: string,
+  pairedDeviceId: string | undefined,
+  session: BrowserScreencastSession
+): void {
+  if (pairedDeviceId === undefined || !page.subscribers.has(subscriptionId)) {
+    return
+  }
+  for (const [candidateId, candidate] of page.subscribers) {
+    if (candidateId === subscriptionId) {
+      break
+    }
+    if (candidate.pairedDeviceId === pairedDeviceId) {
+      leaveScreencastPage(page, candidateId, session)
+    }
+  }
+}
+
+export function flushScreencastSubscriberPendingFrame(
+  page: Pick<ActiveBrowserScreencastPage, 'subscribers'>,
+  subscriptionId: string
+): void {
+  const subscriber = page.subscribers.get(subscriptionId)
+  const bytes = subscriber?.pendingFrame
+  if (subscriber && bytes) {
+    // Replayed delivery is the first evidence that ghost eviction may use.
+    deliverScreencastSubscriberFrame(subscriber, bytes)
+  }
 }

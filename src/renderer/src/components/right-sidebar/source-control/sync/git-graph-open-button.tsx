@@ -3,7 +3,9 @@ import { GitGraph } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useSourceControlState } from '../panel/worktree-scope'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   gitGraphScope,
   gitGraphSupport,
@@ -15,20 +17,26 @@ import { toSourceControlRowOpenEvent, type SourceControlRowOpenEvent } from '../
 import { useTranslate } from '@/i18n/use-translate'
 
 export type GitGraphSupport = {
+  executionHostId?: ExecutionHostId
   /** Whether this worktree's host can open Git Graph: null while the first probe runs or when disabled. */
   support: boolean | null
   /** Probes again, e.g. when a control that was hidden while unsupported is shown. */
   recheck: () => void
 }
 
-export function useGitGraphSupport(worktreeId: string, enabled = true): GitGraphSupport {
+export function useGitGraphSupport(
+  worktreeId: string,
+  enabled = true,
+  executionHostId?: ExecutionHostId
+): GitGraphSupport {
   // Hidden section bodies stop these subscriptions; a primitive key keeps unrelated writes from rendering.
   const owner = useSourceControlState((state) =>
-    JSON.stringify([worktreeId, gitGraphScope(worktreeId, state)?.route])
+    JSON.stringify([worktreeId, gitGraphScope(worktreeId, state, executionHostId)?.route])
   )
   const status = useAppStateValueWithHostStatuses((state, statuses) => {
-    const environmentId = gitGraphScope(worktreeId, state)?.route.runtimeEnvironmentId
-    return environmentId ? statuses.get(environmentId) : undefined
+    const environmentId = gitGraphScope(worktreeId, state, executionHostId)?.route
+      .runtimeEnvironmentId
+    return environmentId ? runtimeHostStatusEntry(statuses, environmentId) : undefined
   })
   const [probe, setProbe] = useState<{ owner: string; support: boolean | null }>()
   const [recheckCount, setRecheckCount] = useState(0)
@@ -38,8 +46,8 @@ export function useGitGraphSupport(worktreeId: string, enabled = true): GitGraph
       return
     }
     let current = true
-    setProbe({ owner, support: gitGraphSupport(worktreeId) })
-    void probeGitGraphSupport(worktreeId)
+    setProbe({ owner, support: gitGraphSupport(worktreeId, executionHostId) })
+    void probeGitGraphSupport(worktreeId, executionHostId)
       .then((value) => {
         if (current) {
           setProbe({ owner, support: value })
@@ -49,13 +57,17 @@ export function useGitGraphSupport(worktreeId: string, enabled = true): GitGraph
     return () => {
       current = false
     }
-  }, [enabled, worktreeId, owner, status, recheckCount])
-  return { support: enabled && probe?.owner === owner ? probe.support : null, recheck }
+  }, [enabled, worktreeId, executionHostId, owner, status, recheckCount])
+  return {
+    executionHostId,
+    support: enabled && probe?.owner === owner ? probe.support : null,
+    recheck
+  }
 }
 
 export function GitGraphOpenButton({
   worktreeId,
-  support: { support, recheck },
+  support: { support, recheck, executionHostId },
   onOpen
 }: {
   worktreeId: string
@@ -105,7 +117,7 @@ export function GitGraphOpenButton({
         </Button>
       </TooltipTrigger>
       <TooltipContent>
-        {support === false ? gitGraphUpdateMessage(worktreeId, t) : label}
+        {support === false ? gitGraphUpdateMessage(worktreeId, t, executionHostId) : label}
       </TooltipContent>
     </Tooltip>
   )

@@ -5,10 +5,15 @@ import {
 } from './provider-relay-detach-policy-for'
 export { policyFor, type ProviderRelayOpenWork }
 import type { ProviderRelayWorkMarkers } from './provider-relay-agent-markers'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import { RELAYED_CHILD_HANDED_OFF, type RelayedProviderChild } from './relayed-provider-child'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import {
+  RELAYED_CHILD_DAEMON_DETACHED,
+  RELAYED_CHILD_HANDED_OFF,
+  type RelayedProviderChild
+} from './relayed-provider-child'
 import type { ProviderRelayCarriedWork } from './provider-relay-carried-work'
 import {
+  invalidateProviderRelayLookup,
   rememberKeptProviderRelay,
   type KeptProviderRelay
 } from './provider-relay-launch-inventory'
@@ -18,7 +23,6 @@ import {
 } from './provider-relay-shared-agents'
 import {
   pooledProviderRelayChat,
-  pooledProviderRelayChatsPresent,
   providerRelayQuitWorkSettled,
   runProviderRelayQuitListeners
 } from './provider-relay-pooled-chats'
@@ -42,20 +46,36 @@ let quitting = false
 export function track(
   chatKey: string,
   child: RelayedProviderChild,
-  markers: ProviderRelayWorkMarkers
+  markers: ProviderRelayWorkMarkers,
+  daemonInstance?: string
 ) {
   markersFor.set(child, markers)
   attached.set(chatKey, child)
+  const instance = daemonInstance ?? relayOf.get(child)?.daemonInstance
+  const invalidate = (): void => invalidateProviderRelayLookup(instance, child.relayId)
   child.once('exit', () => {
     if (attached.get(chatKey) === child) {
       attached.delete(chatKey)
     }
+    invalidate()
+  })
+  // A daemon stream drop after quit began hands the agent off before eviction runs.
+  child.once(RELAYED_CHILD_HANDED_OFF, () => {
+    if (quitting) {
+      handedOffAtQuit.add(chatKey)
+    }
   })
   if (providerRelayAgentShared(markers.agent)) {
-    noteSharedProviderRelayAttached(child.relayId, true)
-    const letGo = () => noteSharedProviderRelayAttached(child.relayId, false)
+    const owner = Symbol('shared-relay-attachment')
+    noteSharedProviderRelayAttached(child.relayId, true, owner)
+    const letGo = (): void => {
+      noteSharedProviderRelayAttached(child.relayId, false, owner)
+      invalidate()
+    }
     child.once('exit', letGo)
-    child.once(RELAYED_CHILD_HANDED_OFF, letGo)
+    child.once(RELAYED_CHILD_DAEMON_DETACHED, letGo)
+  } else {
+    child.once(RELAYED_CHILD_DAEMON_DETACHED, invalidate)
   }
 }
 
@@ -78,11 +98,8 @@ export function providerRelayRunOutlivesQuit(placement: 'direct' | 'relayed'): b
   return quitting && placement === 'relayed'
 }
 
-/** Resolves when chat shutdown finished its detaches, at once when no chat is relayed. */
+/** Resolves when chat shutdown finished its detaches; a chat still starting may attach after quit begins. */
 export function providerRelayDetachesSettled(shutdown: Promise<unknown>): Promise<void> {
-  if (attached.size === 0 && !pooledProviderRelayChatsPresent()) {
-    return Promise.resolve()
-  }
   return withTimeout(
     shutdown.then(providerRelayQuitWorkSettled, providerRelayQuitWorkSettled),
     QUIT_DETACH_WAIT_MS,
@@ -111,6 +128,14 @@ export function hasAttachedProviderRelay(chatKey: string): boolean {
     return pooledProviderRelayChat(chatKey)?.keepable() === true
   }
   return child.exited === null && !child.handedOff
+}
+
+/** True when this app currently holds a live local dedicated attachment for `relayId`. */
+export function hasAttachedProviderRelayId(chatKey: string, relayId: string): boolean {
+  const child = attached.get(chatKey)
+  return (
+    child !== undefined && child.relayId === relayId && child.exited === null && !child.handedOff
+  )
 }
 
 /**
@@ -160,11 +185,13 @@ function detachAttached(
   }
   attached.delete(chatKey)
   // Listed again, as a hand-back is: a reattach this quit abandons still finds its relay.
+  // Shared relays are keyed under `codex-pool:...` and looked up per chat, never by pool key.
   const relay = relayOf.get(child)
-  if (relay) {
+  if (relay && !providerRelayAgentShared(markers.agent)) {
     rememberKeptProviderRelay(chatKey, relay)
   }
-  // A failed detach request still hands the agent off: the closing stream detaches it daemon-side.
+  // A failed detach request still hands the agent off: the closing stream detaches it daemon-side,
+  // and live shared hand-backs rely on daemon-verified `attachedByCaller` on the next listing.
   // Read once the child reads no more lines, so the work covers all it handled.
   const work = () => (typeof open === 'function' ? open() : open)
   return child

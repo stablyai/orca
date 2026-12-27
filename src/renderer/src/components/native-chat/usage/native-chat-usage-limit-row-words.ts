@@ -1,7 +1,5 @@
-import { accountWaitWords } from './native-chat-usage-limit-account-words'
 import type { Translate } from '@/i18n/use-translate'
 import type { NativeChatUsageLimitAutoContinueState } from './native-chat-usage-limit-auto-continue-setting'
-import type { NextAccountInOrder } from '../../../../../shared/agent-accounts/next-account-in-order'
 
 /** unknown: no time to wait for. waiting: before Continue applies. ready: Continue applies now. */
 export type UsageLimitPhase = 'unknown' | 'waiting' | 'ready'
@@ -38,9 +36,8 @@ export type UsageLimitRowWordsInput = {
   actionable?: boolean
   /** The account the chat moved to, itself out of quota until `manualTime`. */
   limitedAccount?: string
-  accountRecovery?: NextAccountInOrder
-  accountBackAt?: number
-  formatAccountTime?: (at: number, copyKey: string, short?: boolean) => string
+  /** Set when the limit is one model's own; `family` names it when the chat's model is known. */
+  modelLimit?: { family?: string }
 }
 
 export type UsageLimitRowWords = {
@@ -270,20 +267,28 @@ function subline(
     : { text: null, tooltip: null }
 }
 
+function limitHitTitle(input: UsageLimitRowWordsInput, t: Translate): string {
+  if (!input.modelLimit) {
+    return t('components.native-chat.usageLimitActions.titleLimitHit', 'Account limit hit')
+  }
+  return input.modelLimit.family
+    ? t('components.native-chat.usageLimitActions.titleModelLimitHit', '{{model}} limit hit', {
+        model: input.modelLimit.family
+      })
+    : t('components.native-chat.usageLimitActions.titleUnnamedModelLimitHit', 'Model limit hit')
+}
+
 /** What a usage-limit row says: its title, the line under it, and what a screen reader hears. */
 export function usageLimitRowWords(
   input: UsageLimitRowWordsInput,
   t: Translate
 ): UsageLimitRowWords {
-  const accountWait = accountWaitWords(input, t)
   const status = accessibleStatus(input, t)
-  const shownSubline = accountWait ?? subline(input, t)
+  const shownSubline = subline(input, t)
   return {
     title:
       input.phase !== 'ready'
-        ? t('components.native-chat.usageLimitActions.titleLimitHit', '{{agent}} limit hit', {
-            agent: input.agent
-          })
+        ? limitHitTitle(input, t)
         : input.usageAgain
           ? t('components.native-chat.usageLimitActions.titleIsBack', '{{agent}} is back', {
               agent: input.agent
@@ -297,7 +302,7 @@ export function usageLimitRowWords(
     sublineTooltip: shownSubline.tooltip,
     summary: t('components.native-chat.usageLimitActions.srSummary', '{{sentence}} {{status}}', {
       sentence: input.sentence,
-      status: accountWait ? `${accountWait.text} ${status}` : status
+      status
     })
   }
 }

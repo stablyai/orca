@@ -1,3 +1,4 @@
+import { readdir } from 'node:fs/promises'
 import { forEachSessionFile } from '../../ai-vault/discovery/session-scanner-discovery'
 import {
   COMPRESSED_ROLLOUT_SUFFIX,
@@ -5,15 +6,21 @@ import {
   rolloutTwinPath
 } from '../../codex/history/rollouts/codex-rollout-compressed-twin'
 import { findCopilotSessionTranscript } from '../../copilot/copilot-transcript-import'
-import { findGrokChatHistoryBySessionId } from '../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import {
+  findGrokChatHistoryByCwd,
+  findGrokChatHistoryBySessionId
+} from '../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { findGrokAgentHostTranscriptBySessionId } from '../../../shared/agent-hook-listener/providers/grok/grok-agent-host-paths'
 import { findClaudeSessionFile } from './session-file-resolver-claude-probe'
 import { SESSION_FILE_ID_LAYOUTS, type SessionIdLookupAgent } from './session-file-id-layouts'
 
 export type HostSessionLookupOptions = {
   cwd?: string
+  /** Claude only: probe just the cwd's own buckets, as given and resolved, never every bucket. */
+  cwdBucketOnly?: boolean
   signal?: AbortSignal
   strictErrors?: boolean
+  assertCurrent?: () => void
   includeCompressed?: boolean
 }
 
@@ -23,7 +30,14 @@ export async function findHostSessionFile(
   sessionId: string,
   options: HostSessionLookupOptions
 ): Promise<string | null> {
-  const { signal, strictErrors } = options
+  const { signal, strictErrors, assertCurrent } = options
+  if (agent === 'grok' && options.cwd) {
+    const byCwd = await findGrokChatHistoryByCwd({ sessionId, cwd: options.cwd, sessionsDir: root })
+    signal?.throwIfAborted()
+    if (byCwd) {
+      return byCwd
+    }
+  }
   if (agent === 'grok-agent-host' || (agent === 'grok' && !strictErrors)) {
     // Bound main-thread work with direct-layout async lookup rather than a recursive scan.
     signal?.throwIfAborted()
@@ -63,6 +77,14 @@ export async function findHostSessionFile(
           ? (name, depth) => directoryPredicate(name, depth, wanted)
           : undefined,
         signal: signal ? AbortSignal.any([signal, found.signal]) : found.signal,
+        readDirectory:
+          assertCurrent &&
+          (async (path) => {
+            assertCurrent()
+            const entries = await readdir(path, { withFileTypes: true })
+            assertCurrent()
+            return entries
+          }),
         strictErrors
       },
       (path) => {
@@ -76,5 +98,5 @@ export async function findHostSessionFile(
     }
   }
   signal?.throwIfAborted()
-  return hit && preferPlainRolloutTwin(hit)
+  return hit && (compressed ? preferPlainRolloutTwin(hit) : hit)
 }

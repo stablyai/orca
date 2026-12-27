@@ -11,6 +11,11 @@ export const BUILT_IN_WINDOWS_TERMINAL_SHELLS = [
 
 export type BuiltInWindowsTerminalShell = (typeof BUILT_IN_WINDOWS_TERMINAL_SHELLS)[number]
 
+/** Windows resolves names case-insensitively, so `Git-Bash` selects Git Bash too. */
+export function isWindowsGitBashShell(shell: string | null | undefined): boolean {
+  return shell?.trim().toLowerCase() === WINDOWS_GIT_BASH_SHELL
+}
+
 /** Choose startup quoting from terminalWindowsShell: Git Bash/WSL use POSIX, cmd.exe uses cmd, others use the PowerShell default. */
 export function resolveWindowsShellStartupFamily(
   shell: string | null | undefined
@@ -19,11 +24,11 @@ export function resolveWindowsShellStartupFamily(
   if (!trimmed) {
     return 'powershell'
   }
-  if (trimmed === WINDOWS_GIT_BASH_SHELL) {
+  if (isWindowsGitBashShell(trimmed)) {
     return 'posix'
   }
   const basename = trimmed.replaceAll('\\', '/').split('/').pop()?.toLowerCase() ?? ''
-  if (basename === 'cmd.exe') {
+  if (basename === 'cmd.exe' || basename === 'cmd') {
     return 'cmd'
   }
   // WSL/Git Bash need POSIX quoting/cd; extensionless names resolve through PATHEXT too.
@@ -43,7 +48,7 @@ export function resolveAvailableWindowsTerminalShell(
   shell: string | null | undefined,
   gitBashAvailable: boolean | undefined
 ): string | null | undefined {
-  if (gitBashAvailable === false && shell?.trim() === WINDOWS_GIT_BASH_SHELL) {
+  if (gitBashAvailable === false && isWindowsGitBashShell(shell)) {
     return 'powershell.exe'
   }
   return shell
@@ -68,7 +73,7 @@ export function resolveHostAgentStartupShell(args: {
     return args.isRemote ? undefined : resolveWindowsShellStartupFamily(undefined)
   }
   const shell = resolveAvailableWindowsTerminalShell(rawShell, args.gitBashAvailable) ?? rawShell
-  return resolveWindowsShellStartupFamily(canonicalizeWindowsShellOverride(shell) ?? shell)
+  return resolveWindowsShellStartupFamily(shell)
 }
 
 export function resolveLocalWindowsAgentStartupShell(args: {

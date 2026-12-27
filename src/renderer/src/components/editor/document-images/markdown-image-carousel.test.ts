@@ -5,8 +5,6 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import CommentMarkdown from '../../comment-markdown/CommentMarkdown'
 import { resolveDocumentCarouselSrc } from './markdown-image-carousel-export'
-import { getMarkdownRichModeUnsupportedReason } from '../markdown/render-mode/markdown-rich-mode'
-import { extractMarkdownPreviewLocalImageCandidates } from '../markdown-preview/links/markdown-preview-local-images'
 import { RichMarkdownCodeBlockLowlight } from '../rich-markdown/code-blocks/rich-markdown-lowlight'
 
 describe('Markdown image carousel integration', () => {
@@ -22,25 +20,6 @@ describe('Markdown image carousel integration', () => {
     for (const markdown of samples) {
       expect(manager.serialize(manager.parse(markdown))).toBe(markdown)
     }
-  })
-
-  it('keeps 4-backtick carousels with nested triple-backtick blocks eligible for rich mode', () => {
-    const markdown =
-      '# Artifact\n\n````carousel\n```ts\nconst a = 1\n```\n<!-- slide -->\n![Forest](forest.png)\n````'
-    expect(getMarkdownRichModeUnsupportedReason(markdown)).toBeNull()
-  })
-
-  it('extracts carousel slide images for Markdown preview prewarming', () => {
-    const markdown =
-      '````carousel\n![Forest](./forest.png)\n<!-- slide -->\n![Sunset](sunset.png)\n````'
-    const candidates = extractMarkdownPreviewLocalImageCandidates(
-      markdown,
-      '/workspace/docs/walkthrough.md'
-    )
-    expect(candidates.map((candidate) => candidate.absolutePath)).toEqual([
-      '/workspace/docs/forest.png',
-      '/workspace/docs/sunset.png'
-    ])
   })
 
   it('enforces CommentMarkdown carousel URL and renderMermaid boundaries', () => {

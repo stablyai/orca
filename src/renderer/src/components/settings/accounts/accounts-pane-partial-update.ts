@@ -1,4 +1,5 @@
 import type { ProviderAccountRuntimeView } from '../../provider-accounts/provider-account-visibility'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 /** A multi-lane update that failed after earlier lanes applied; the runner still applies their result. */
 export class PartialAccountUpdateError<T> extends Error {
@@ -7,7 +8,7 @@ export class PartialAccountUpdateError<T> extends Error {
     readonly appliedLanes: readonly ProviderAccountRuntimeView[],
     override readonly cause: unknown
   ) {
-    super(cause instanceof Error ? cause.message : String(cause))
+    super(errorMessage(cause))
   }
 }
 

@@ -1,35 +1,33 @@
 import React, { type Dispatch, type SetStateAction } from 'react'
-import { ArrowDown, ChevronRight, Folder, Terminal } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { ArrowDown } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { MemorySnapshot } from '../../../../../../shared/diagnostics/process-stats-types'
 import type {
   UnifiedProjectGroup,
+  UnifiedWorktreeRow,
   UnifiedSessionRow
 } from '../workspace-attribution/resource-usage-merge-types'
 import type { SortOption } from './resource-usage-resource-tree'
-import { ResourceTree } from './resource-usage-resource-tree'
+import { ResourceTree, TeammateSection } from './resource-usage-resource-tree'
 import {
   AppSection,
   CPU_COLUMN_CLS,
   MEM_COLUMN_CLS,
   METRIC_COLUMNS_CLS,
-  RESOURCE_LIST_CLS,
-  RESOURCE_ROW_CLS,
-  ResourceRowLead
+  RESOURCE_LIST_CLS
 } from './resource-usage-metrics'
 import type { getResourceMemoryMetricCopy } from './resource-memory-metric-copy'
 import { BrowserProcessesRow, SharedAgentProcessesRow } from './resource-usage-chat-row'
-import { HostNoticeRow } from './resource-usage-host-notice-row'
-import type { RuntimeHostResourceNotice } from '../../host-connections/runtime-host-resources'
 
 export function renderResourceUsagePopoverBody(
   {
     setPopoverBodyNode,
     unifiedRepos,
+    teammateRows,
     resourceSnapshot,
+    memoryUnavailable,
     sortOption,
     setSortOption,
     memoryMetricCopy,
@@ -47,11 +45,13 @@ export function renderResourceUsagePopoverBody(
     appCollapsed,
     setAppCollapsed,
     daemonUnreachable,
-    runtimeHostNotices
+    hostRecovery = null
   }: {
     setPopoverBodyNode: (node: HTMLDivElement | null) => void
     unifiedRepos: UnifiedProjectGroup[]
+    teammateRows: UnifiedWorktreeRow[] | null
     resourceSnapshot: MemorySnapshot | null
+    memoryUnavailable: boolean
     sortOption: SortOption
     setSortOption: Dispatch<SetStateAction<SortOption>>
     memoryMetricCopy: ReturnType<typeof getResourceMemoryMetricCopy>
@@ -69,7 +69,7 @@ export function renderResourceUsagePopoverBody(
     appCollapsed: boolean
     setAppCollapsed: Dispatch<SetStateAction<boolean>>
     daemonUnreachable: boolean
-    runtimeHostNotices: readonly RuntimeHostResourceNotice[]
+    hostRecovery?: React.ReactNode
   },
   t: Translate = translate
 ): React.JSX.Element {
@@ -82,14 +82,15 @@ export function renderResourceUsagePopoverBody(
     unifiedRepos.length === 0 &&
     sharedAgentUsage === null &&
     browserProcesses === null &&
-    runtimeHostNotices.length === 0
+    !teammateRows
+  const unattributedTerminalCount = resourceSnapshot?.unattributedTerminalCount ?? 0
   return (
     <div
       ref={setPopoverBodyNode}
       tabIndex={-1}
       className="flex min-h-8 flex-1 flex-col outline-none"
     >
-      {(unifiedRepos.length > 0 || resourceSnapshot) && (
+      {(unifiedRepos.length > 0 || resourceSnapshot || hostRecovery) && (
         <div className="flex h-7 shrink-0 items-center gap-2 border-b border-border px-3 text-2xs text-muted-foreground">
           <div className="flex min-w-0 flex-1">
             <SortHeaderButton
@@ -116,6 +117,7 @@ export function renderResourceUsagePopoverBody(
         </div>
       )}
 
+      {hostRecovery}
       <div className={cn('min-h-0 flex-1', RESOURCE_LIST_CLS)}>
         {unifiedRepos.length > 0 && (
           <ResourceTree
@@ -133,10 +135,17 @@ export function renderResourceUsagePopoverBody(
             onOpenChat={openChat}
           />
         )}
-        {runtimeHostNotices.map((notice) => (
-          <HostNoticeRow key={notice.environmentId} notice={notice} />
-        ))}
         {sharedAgentUsage && <SharedAgentProcessesRow usage={sharedAgentUsage} />}
+        {teammateRows && (
+          <TeammateSection
+            teammates={teammateRows}
+            sortOption={sortOption}
+            collapsedWorktrees={collapsedWorktrees}
+            toggleWorktree={toggleWorktree}
+            onKillSession={handleKillSession}
+            onOpenChat={openChat}
+          />
+        )}
         {browserProcesses && <BrowserProcessesRow usage={browserProcesses} />}
 
         {resourceSnapshot && (
@@ -154,16 +163,36 @@ export function renderResourceUsagePopoverBody(
           </p>
         )}
 
-        {!resourceSnapshot && !daemonUnreachable && (
-          <div className={cn(RESOURCE_ROW_CLS, 'text-muted-foreground hover:bg-transparent')}>
-            <ResourceRowLead level={0}>
-              {t('auto.components.status.bar.ResourceUsageStatusSegment.888dad8c55', 'Loading…')}
-            </ResourceRowLead>
+        {!resourceSnapshot && !daemonUnreachable && !hostRecovery && (
+          <div
+            role="status"
+            className="flex h-7 shrink-0 items-center px-2 text-xs text-muted-foreground"
+          >
+            {memoryUnavailable
+              ? t('resourceManager.memoryUnavailable', 'Memory unavailable')
+              : t('auto.components.status.bar.ResourceUsageStatusSegment.888dad8c55', 'Loading…')}
           </div>
         )}
       </div>
+
+      {unattributedTerminalCount > 0 && !hostRecovery && (
+        <div
+          role="region"
+          aria-label={t('resourceManager.unmeasuredTerminals', 'Unmeasured terminals')}
+          className="shrink-0 px-3 py-1.5 text-2xs text-muted-foreground tabular-nums"
+        >
+          <p className="truncate">{formatUnmeasuredTerminals(unattributedTerminalCount, t)}</p>
+        </div>
+      )}
     </div>
   )
+}
+
+function formatUnmeasuredTerminals(count: number, t: Translate): string {
+  return t('resourceManager.terminalsNotMeasured', '{{count}} terminals not measured', {
+    count,
+    defaultValue_one: '{{count}} terminal not measured'
+  })
 }
 
 /** A sortable column label; the sorted column shows a down arrow rather than bold text. */
@@ -197,68 +226,5 @@ function SortHeaderButton({
       {label}
       {!arrowFirst && arrow}
     </button>
-  )
-}
-
-/** Footer rows in the list's row style: orphan terminals (when any) and workspace cleanup. Space follows them. */
-export function renderResourceUsagePopoverFooter(
-  {
-    handleOpenWorkspaceCleanup,
-    orphanCount,
-    handleKillOrphans
-  }: {
-    handleOpenWorkspaceCleanup: () => void
-    orphanCount: number
-    handleKillOrphans: () => Promise<void>
-  },
-  t: Translate = translate
-): React.JSX.Element {
-  return (
-    <>
-      {orphanCount > 0 ? (
-        <div className={RESOURCE_ROW_CLS}>
-          <ResourceRowLead level={0} icon={<Terminal className="size-3" aria-hidden />}>
-            <span className="min-w-0 flex-1 truncate">
-              {t('resourceManager.terminalsWithNoTab', '{{count}} terminals with no tab', {
-                count: orphanCount,
-                defaultValue_one: '{{count}} terminal with no tab'
-              })}
-            </span>
-          </ResourceRowLead>
-          <Button
-            variant="ghost"
-            size="xs"
-            className="-mr-2 shrink-0"
-            onClick={() => void handleKillOrphans()}
-            aria-label={t(
-              'resourceManager.endTerminalsWithNoTab',
-              'End {{count}} terminals with no tab',
-              {
-                count: orphanCount,
-                defaultValue_one: 'End {{count}} terminal with no tab'
-              }
-            )}
-          >
-            {t('resourceManager.pty.endShort', 'End')}
-          </Button>
-        </div>
-      ) : null}
-      <button
-        type="button"
-        onClick={handleOpenWorkspaceCleanup}
-        className={cn(RESOURCE_ROW_CLS, 'w-full text-left')}
-      >
-        <ResourceRowLead level={0} icon={<Folder className="size-3" aria-hidden />}>
-          <span className="min-w-0 flex-1 truncate">
-            {t(
-              'auto.components.status.bar.ResourceUsageStatusSegment.92924a14e3',
-              'Clean up workspaces'
-            )}
-          </span>
-        </ResourceRowLead>
-        {/* Why: the chevron glyph is inset in its box; pull it out so it ends on the 12px edge. */}
-        <ChevronRight className="-mr-1 size-3 shrink-0 text-muted-foreground" aria-hidden />
-      </button>
-    </>
   )
 }

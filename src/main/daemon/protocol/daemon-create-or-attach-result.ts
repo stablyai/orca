@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { ShellReadyState } from './daemon-rpc-contract'
 import type { TerminalSnapshot } from './terminal-snapshot'
@@ -5,9 +6,11 @@ import type { DaemonLaunchNote } from './daemon-launch-note-protocol'
 import type { AgentSessionClaimedSpawnResult } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
+import type { RustPtyHostLaunchStatus } from '../../pty/rust-pty-host/pty-backend'
 
 export type DaemonCreateOrAttachResult = {
   isNew: boolean
+  appliedCell?: PtyCellSize
   snapshot: TerminalSnapshot | null
   pid: number | null
   shellState: ShellReadyState
@@ -28,6 +31,8 @@ export type DaemonCreateOrAttachResult = {
   releaseUsersRecorded?: true
   /** Terminals on this machine after a new spawn; older daemons omit this field. */
   hostTerminalUsage?: HostTerminalUsage
+  /** Latest Rust PTY host launch/fallback outcome observed inside the daemon; older daemons omit this field. */
+  rustPtyHostLaunch?: RustPtyHostLaunchStatus
 }
 
 export function getDaemonSessionResultMetadata(session: {

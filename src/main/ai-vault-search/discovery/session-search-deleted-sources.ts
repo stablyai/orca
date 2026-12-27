@@ -1,4 +1,5 @@
-import { basename, dirname } from 'node:path'
+import { basename, dirname, join } from 'node:path'
+import { codexHomeForArchivedDir } from '../../ai-vault/scanners/codex/session-scanner-codex-paths'
 import type { SessionSearchDegradedRoot } from './session-search-degraded-roots'
 import type { SessionSearchDirectoryReader } from './session-search-directory-listings'
 import { isUnderScanRoot } from './session-search-scan-roots'
@@ -8,8 +9,6 @@ import {
 } from './session-search-synthetic-sources'
 import type { SessionSearchIndexStore } from '../storage/session-search-store-types'
 
-// Walk missing directories upward to seek a listing that proves which component disappeared.
-const MISSING_DIRECTORY = new Set(['ENOENT', 'ENOTDIR'])
 // Cached listings retire without awaiting; drain held removals so a huge sweep stays bounded.
 export const REMOVALS_PER_FLUSH = 256
 
@@ -24,13 +23,15 @@ export type SessionSearchRetirement = {
 }
 
 export type SessionSearchRetirementArgs = {
-  store: SessionSearchIndexStore
+  store: Pick<SessionSearchIndexStore, 'removeFile' | 'flush'>
   /** Indexed paths absent from this pass’s discovery. */
   paths: readonly string[]
   /** Longest containing root bounds each path’s proof walk. */
   roots: readonly string[]
   /** Roots that listed transcripts on the previous pass and none on this one. */
   emptiedRoots?: ReadonlySet<string>
+  /** Paths this pass discovered; a case-variant row whose stored spelling is among them is superseded. */
+  discovered: ReadonlySet<string>
   /** Complete successful container enumerations; see session-search-synthetic-sources.ts. */
   enumeratedContainers?: ReadonlyMap<string, ReadonlySet<string>>
   listings: SessionSearchDirectoryReader
@@ -47,7 +48,7 @@ type SessionSearchSourceVerdict =
   | { verdict: 'present' }
   | { verdict: 'unverifiable'; reason: string }
 
-/** Retire only proven absence within configured roots; missing or unreadable roots retain their rows. */
+/** Retire only proven absence: unreadable roots keep their rows, as do missing ones unless a Codex home proves its archive gone. */
 export async function retireDeletedSessionSearchSources(
   args: SessionSearchRetirementArgs
 ): Promise<SessionSearchRetirement> {
@@ -60,7 +61,9 @@ export async function retireDeletedSessionSearchSources(
     namesIn: (directory, signal) => {
       asked.add(directory)
       return args.listings.namesIn(directory, signal)
-    }
+    },
+    caseVariantsIn: (directory, name) => args.listings.caseVariantsIn(directory, name),
+    entryExists: (path, signal) => args.listings.entryExists(path, signal)
   }
   const retirement: SessionSearchRetirement = {
     retired: [],
@@ -97,6 +100,9 @@ export async function retireDeletedSessionSearchSources(
     const containerProof = await proveSource(filePath, root ?? dirname(filePath), {
       listings,
       emptiedRoots,
+      discovered: args.discovered,
+      // Containers keep exact-name proof: a case-renamed one is re-enumerated under its new spelling.
+      matchCaseVariants: !synthetic,
       signal
     })
     const proof = synthetic
@@ -118,22 +124,28 @@ export async function retireDeletedSessionSearchSources(
   return retirement
 }
 
-/** Ascend through missing directories, stopping at the configured root or the first listing verdict. */
+/** Ascend through missing directories to the first listing verdict, up to the root (a Codex archive: up to its home). */
 async function proveSource(
   path: string,
   root: string,
   context: {
     listings: SessionSearchDirectoryReader
     emptiedRoots: ReadonlySet<string>
+    discovered: ReadonlySet<string>
+    matchCaseVariants: boolean
     signal?: AbortSignal
   }
 ): Promise<SessionSearchSourceVerdict> {
-  let directory = dirname(path)
+  const fileDirectory = dirname(path)
+  let directory = fileDirectory
   let child = basename(path)
-  while (directory === root || isUnderScanRoot(directory, root)) {
+  // Codex creates its archive folder on demand, so only the home can prove that folder is gone.
+  const boundary = codexHomeForArchivedDir(root) ?? root
+  while (directory === boundary || isUnderScanRoot(directory, boundary)) {
     const listing = await context.listings.namesIn(directory, context.signal)
     if (!listing.listed) {
-      if (listing.code !== null && MISSING_DIRECTORY.has(listing.code)) {
+      // Walk missing directories upward to seek a listing that proves which component disappeared.
+      if (listing.missing) {
         const parent = dirname(directory)
         if (parent === directory) {
           break
@@ -147,7 +159,31 @@ async function proveSource(
     if (listing.names.has(child)) {
       return { verdict: 'present' }
     }
-    if (directory === root && context.emptiedRoots.has(root)) {
+    // A home without `sessions` may be an unmounted drive's empty mount point.
+    if (directory !== root && directory === boundary && !listing.names.has('sessions')) {
+      break
+    }
+    // A listing spells names as stored. On a case-insensitive volume the indexed spelling of a
+    // renamed-by-case file still opens; a case-sensitive folder (WSL, per-directory NTFS) refuses it.
+    // Above the file's own folder `child` already failed to list, so its spelling cannot resolve.
+    const variants =
+      context.matchCaseVariants && directory === fileDirectory
+        ? context.listings.caseVariantsIn(directory, child)
+        : []
+    // Skip the lookup when this pass discovered the stored spelling: this row is then the stale duplicate.
+    if (
+      variants.length > 0 &&
+      !variants.some((name) => context.discovered.has(join(directory, name)))
+    ) {
+      const lookup = await context.listings.entryExists(join(directory, child), context.signal)
+      if (lookup.found === null) {
+        return { verdict: 'unverifiable', reason: lookup.message }
+      }
+      if (lookup.found) {
+        return { verdict: 'present' }
+      }
+    }
+    if (!isUnderScanRoot(directory, root) && context.emptiedRoots.has(root)) {
       // Give newly empty roots one pass of grace against transient swaps or mount changes.
       return {
         verdict: 'unverifiable',
@@ -159,16 +195,16 @@ async function proveSource(
   return { verdict: 'unverifiable', reason: `${root} could not be listed.` }
 }
 
-/** Prove container availability first; only a full enumeration can establish an entry’s absence. */
+/** A pass without an enumeration keeps entries of a present container; only a full one proves absence. */
 function proveSyntheticSource(
   synthetic: SessionSearchSyntheticSource,
   containerProof: SessionSearchSourceVerdict,
   enumerated?: ReadonlyMap<string, ReadonlySet<string>>
 ): SessionSearchSourceVerdict {
-  if (containerProof.verdict !== 'present') {
+  if (containerProof.verdict !== 'present' || !enumerated) {
     return containerProof
   }
-  const ids = enumerated?.get(synthetic.container)
+  const ids = enumerated.get(synthetic.container)
   // Unknown foreign schemas can enumerate empty; require nonempty evidence unless Orca owns the schema.
   if (!ids || (ids.size === 0 && !synthetic.allowsEmptyEnumeration)) {
     return {

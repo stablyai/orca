@@ -1,7 +1,10 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { WorktreeRemove } from '../../shared/rpc-contract/workspaces/worktree-params'
-import { listEphemeralVmRuntimes } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import {
+  listEphemeralVmRuntimes,
+  updateEphemeralVmRuntimeStatus
+} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import {
   findEphemeralVmWorkspaceOwner,
   isProvisionedRootRuntime
@@ -14,12 +17,14 @@ import {
   type RecipeHostRemovalState
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
+import { listRemainingVmWorkspaceIds, type CallVmEnvironment } from './remaining-vm-workspaces'
 
 export type RecipeWorkspaceRemoveParams = z.infer<typeof WorktreeRemove>
 
 export type RecipeWorkspaceRemoval = Record<string, unknown> & {
   removed: boolean
   replacementCheckoutAtPath?: true
+  replacementCheckoutUnconfirmed?: true
   host: { runtimeId: string; state: RecipeHostRemovalState }
 }
 
@@ -29,23 +34,9 @@ const Removed = lazyZodSchema(() =>
     .object({
       removed: z.boolean().optional(),
       removing: z.boolean().optional(),
-      replacementCheckoutAtPath: z.boolean().optional()
-    })
-    .passthrough()
-)
-const Worktrees = lazyZodSchema(() =>
-  z
-    .object({
-      truncated: z.boolean().optional(),
-      worktrees: z.array(
-        z
-          .object({
-            id: z.string(),
-            isMainWorktree: z.boolean().optional(),
-            removing: z.boolean().optional()
-          })
-          .passthrough()
-      )
+      replacementCheckoutAtPath: z.boolean().optional(),
+      // Any shape parses; only a literal true is forwarded, so a malformed qualifier never fails removal.
+      replacementCheckoutUnconfirmed: z.unknown().optional()
     })
     .passthrough()
 )
@@ -85,20 +76,20 @@ function recipeDestroys(runtime: EphemeralVmRuntimeRecord): boolean {
   return runtime.recipe ? Boolean(runtime.recipe.destroy) : true
 }
 
-/** The recipe environments a phone's delete sheet names, keyed by workspace id, for one host. */
-export function describeRecipeWorkspaceEnvironments(
-  userDataPath: string,
+/** Pure projection of recipe environments for one host from cached runtime records. */
+export function describeRecipeWorkspaceEnvironmentsFromRuntimes(
+  runtimes: readonly EphemeralVmRuntimeRecord[],
   hostId: string
 ): ReadonlyMap<string, RecipeEnvironmentDescription> {
   const described = new Map<string, RecipeEnvironmentDescription>()
-  const runtimes = listEphemeralVmRuntimes(userDataPath).filter(
+  const matching = runtimes.filter(
     (runtime) =>
       runtime.workspaceId !== undefined &&
       runtime.runtimeEnvironmentId !== undefined &&
       runtime.status !== 'cleaned' &&
       toRuntimeExecutionHostId(runtime.runtimeEnvironmentId) === hostId
   )
-  for (const runtime of runtimes) {
+  for (const runtime of matching) {
     const workspaceId = runtime.workspaceId ?? ''
     if (described.has(workspaceId)) {
       // Ambiguous ownership: name nothing, so the phone never asks for a destroy it can't name.
@@ -123,13 +114,7 @@ const DEFAULT_CHECKOUT_REMOVAL_WAIT: CheckoutRemovalWait = { attempts: 60, inter
 
 /** True once the environment positively says the workspace no longer exists. */
 async function waitForCheckoutGone(
-  ports: {
-    call: (
-      environmentId: string,
-      method: string,
-      params: unknown
-    ) => Promise<RuntimeRpcResponse<unknown>>
-  },
+  ports: { call: CallVmEnvironment },
   environmentId: string,
   worktree: string,
   wait: CheckoutRemovalWait
@@ -161,11 +146,7 @@ export async function removeRecipeWorkspace(
   userDataPath: string,
   params: RecipeWorkspaceRemoveParams,
   ports: {
-    call: (
-      environmentId: string,
-      method: string,
-      params: unknown
-    ) => Promise<RuntimeRpcResponse<unknown>>
+    call: CallVmEnvironment
     cleanup: (runtimeId: string) => Promise<EphemeralVmRuntimeRecord>
   },
   /** Orders the destroy behind the workspace's in-flight VM wake or suspend. */
@@ -199,12 +180,16 @@ export async function removeRecipeWorkspace(
       throw rpcFailure(response)
     }
     if (response.ok) {
-      const removed = Removed.parse(response.result)
+      // The qualifier travels only as a literal alongside the kept gate, never through a spread.
+      const { replacementCheckoutUnconfirmed, ...removed } = Removed.parse(response.result)
       if (removed.replacementCheckoutAtPath === true) {
         return {
           ...removed,
           removed: false,
           replacementCheckoutAtPath: true,
+          ...(replacementCheckoutUnconfirmed === true
+            ? { replacementCheckoutUnconfirmed: true as const }
+            : {}),
           host: { runtimeId: runtime.id, state: 'kept' }
         }
       }
@@ -221,18 +206,16 @@ export async function removeRecipeWorkspace(
       checkoutResult = { ...removed, removed: true }
     }
     // Other workspaces on the same environment keep it alive; no answer is not proof it's empty.
-    const listed = await ports.call(environmentId, 'worktree.list', {})
-    const parsedList = listed.ok ? Worktrees.safeParse(listed.result).data : undefined
-    const remaining =
-      parsedList && parsedList.truncated !== true
-        ? parsedList.worktrees.filter(
-            (worktree) =>
-              worktree.isMainWorktree !== true &&
-              worktree.removing !== true &&
-              worktree.id !== params.worktree.slice(3)
-          )
-        : undefined
+    const remaining = await listRemainingVmWorkspaceIds(
+      ports.call,
+      environmentId,
+      params.worktree.slice(3)
+    )
     if (!remaining || remaining.length > 0) {
+      if (remaining) {
+        // Deleting the last workspace on the environment then still destroys it.
+        updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, { workspaceId: remaining[0] })
+      }
       return { ...checkoutResult, removed: true, host: { runtimeId: runtime.id, state: 'kept' } }
     }
   }

@@ -20,7 +20,7 @@ export function mobileNativeChatBotCardRow(
     return <View testID={mobileNativeChatRowId(rowId)} />
   }
   if (message.orcaNotice === 'bot-created') {
-    return <MobileNativeChatBotCreatedRow rowId={rowId} />
+    return <MobileNativeChatBotCreatedRow rowId={rowId} fontScale={fontScale} />
   }
   const card = nativeChatBotMessageCardOf(message)
   if (card) {

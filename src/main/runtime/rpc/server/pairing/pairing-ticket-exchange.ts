@@ -150,6 +150,7 @@ export function planForkedTicketRetirement(
     ...rest,
     // Nobody holds this preimage; the row stays only as the fork's anchor.
     tokenHash: hashPairingToken(mintDeviceCredential().token),
+    bearerRetired: true,
     callerFingerprint: devicePrincipalOf(ticket).callerFingerprint,
     credentialRevision: (ticket.credentialRevision ?? 0) + 1
   }

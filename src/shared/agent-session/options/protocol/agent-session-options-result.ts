@@ -9,7 +9,6 @@ import type {
 } from '../../agent-session-wire'
 import type { AgentSessionModelOption } from '../model-catalog/agent-session-model-option'
 import type { AgentSessionCapabilities } from '../../capabilities/agent-session-capabilities'
-import type { ChatAccountRecovery } from '../../../agent-accounts/next-account-in-order'
 
 export type AgentSessionAcceptedInputSources = Partial<
   Record<
@@ -26,7 +25,6 @@ export type AgentSessionOptionsResult = {
   /** Picking another of this host's saved Antigravity accounts moves this usage-limited chat to it.
    *  Separate from canSwitchAccount, which older phones offer for any agent. */
   canSwitchAntigravityAccount?: boolean
-  accountRecovery?: ChatAccountRecovery & { turnItemId: string }
   accountUsage?: true
   /** Fresh host observation; absent means an older host or unknown conversation. */
   sessionNeverStarted?: boolean

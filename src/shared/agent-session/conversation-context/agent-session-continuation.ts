@@ -1,5 +1,12 @@
 import { splitOpenCodeSqliteCandidate } from '../lifecycle/provider-handles/opencode-sqlite-session-path'
 import { buildBoundedSessionTranscript } from './agent-session-fork-context'
+import {
+  AGENT_LABEL,
+  CONTINUE_OPENING,
+  NEXT_MESSAGE_OPENING,
+  READ_ONLY_LINE,
+  TITLE_LABEL
+} from './agent-session-continuation-source-title'
 import type { LaunchSource } from '../../telemetry/schemas/telemetry-property-schemas'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 
@@ -26,6 +33,8 @@ export type AgentSessionContinuationRequest = {
   initialCwd?: string | null
   launchSource: LaunchSource
   avoidSourceAgent?: boolean
+  /** Live session being handed off, so a bot Home Chat can adopt the continuation as its new Home. */
+  replacedSessionId?: string
 }
 
 function markdownFenceFor(value: string): string {
@@ -78,8 +87,8 @@ export function buildAgentSessionContinuationPrompt(
   }
 
   const sourceLines = [
-    source.sourceAgent ? `Original agent: ${source.sourceAgent}` : null,
-    source.sourceTitle?.trim() ? `Session: ${source.sourceTitle.trim()}` : null,
+    source.sourceAgent ? `${AGENT_LABEL}${source.sourceAgent}` : null,
+    source.sourceTitle?.trim() ? `${TITLE_LABEL}${source.sourceTitle.trim()}` : null,
     source.sourceLabel ? `Orca pane: ${source.sourceLabel}` : null,
     source.sourceWorkingDirectory?.trim()
       ? `Original working directory: ${source.sourceWorkingDirectory.trim()}`
@@ -93,10 +102,8 @@ export function buildAgentSessionContinuationPrompt(
   ].filter((line): line is string => Boolean(line))
 
   return [
-    withNextMessage
-      ? 'The saved chat history below provides context for the new user message that follows it.'
-      : 'Continue work from the prior Orca session using the context below.',
-    'The prior provider session is read-only context; do not resume or modify it.',
+    withNextMessage ? NEXT_MESSAGE_OPENING : CONTINUE_OPENING,
+    READ_ONLY_LINE,
     '',
     ...sourceLines,
     ...(sourceLines.length > 0 ? [''] : []),

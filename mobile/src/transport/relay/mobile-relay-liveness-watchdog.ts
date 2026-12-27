@@ -1,7 +1,10 @@
 import {
+  DECISIVE_PROBE_TIMEOUT_MS,
   livenessProbeFrame,
-  RpcSessionLivenessWatchdog
+  RpcSessionLivenessWatchdog,
+  type RpcSessionIdentity
 } from '../rpc/rpc-session-liveness-watchdog'
+import type { ForegroundNudgeReason } from '../connection/connection-state'
 import type { ConnectionLogSink } from '../../diagnostics/connection/connection-log-types'
 import type { RpcRequestFrame } from '../rpc/rpc-envelope-fields'
 
@@ -38,4 +41,22 @@ export function createMobileRelayLivenessWatchdog(args: {
       }),
     terminate: args.onTerminate
   })
+}
+
+// Relay has nothing faster to fail over to, so a network change gets two 4 s strikes (as Tailscale
+// does): one late reply on a slow or tethered cellular path would only tear down and redial Relay.
+export const RELAY_NETWORK_CHANGE_PROBE_LIMIT = 2
+
+export function probeRelayOnForeground(
+  watchdog: RpcSessionLivenessWatchdog,
+  identity: RpcSessionIdentity,
+  reason: ForegroundNudgeReason
+): void {
+  if (reason === 'app-resume') {
+    watchdog.probeAfterBackground(identity)
+  } else if (reason === 'network-change') {
+    watchdog.probeNow(identity, DECISIVE_PROBE_TIMEOUT_MS, RELAY_NETWORK_CHANGE_PROBE_LIMIT)
+  } else {
+    watchdog.probeNow(identity)
+  }
 }

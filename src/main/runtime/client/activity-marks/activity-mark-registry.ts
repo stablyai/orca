@@ -20,8 +20,12 @@ import {
   capPaneKeyTimestampRecord
 } from '../../../../shared/agent-session/view/pane-key-timestamp-record'
 
-type MarkStore = {
+type ActivityMarkUI = Partial<Pick<PersistedUIState, ActivityMarkField>>
+
+export type MarkStore = {
   getUI: () => PersistedUIState
+  /** Raw reference read for the three mark fields, avoiding full UI normalization on hot read paths. */
+  getActivityMarkRecords?: () => ActivityMarkUI
   updateUI: (updates: Partial<PersistedUIState>) => void
   onUIChanged?: (listener: (ui: Readonly<PersistedUIState>) => void) => () => void
 }
@@ -31,7 +35,7 @@ const MAX_TRACKED_KEYS = 6000
 
 const EMPTY: Readonly<Record<string, number>> = Object.freeze({})
 
-function readMarks(ui: Readonly<PersistedUIState>): ActivityMarks {
+function readMarks(ui: Readonly<ActivityMarkUI>): ActivityMarks {
   return {
     acknowledgedAgentsByPaneKey: ui.acknowledgedAgentsByPaneKey ?? EMPTY,
     activityClearedAtByPaneKey: ui.activityClearedAtByPaneKey ?? EMPTY,
@@ -39,9 +43,7 @@ function readMarks(ui: Readonly<PersistedUIState>): ActivityMarks {
   }
 }
 
-function storedRecords(
-  ui: Readonly<PersistedUIState>
-): Partial<Record<ActivityMarkField, unknown>> {
+function storedRecords(ui: Readonly<ActivityMarkUI>): Partial<Record<ActivityMarkField, unknown>> {
   return {
     acknowledgedAgentsByPaneKey: ui.acknowledgedAgentsByPaneKey,
     activityClearedAtByPaneKey: ui.activityClearedAtByPaneKey,
@@ -57,15 +59,17 @@ export class ActivityMarkRegistry {
   /** Readers at or below this revision may have missed a dropped deletion; they get a reset. */
   private floor = 0
   private readonly revisionByKey = new Map<string, number>()
+  private ackSeq = 0
+  private readonly ackVersionByPaneKey = new Map<string, number>()
   private current: ActivityMarks
   /** The store's records as last read, so an unchanged store is not diffed again. */
   private seen: Partial<Record<ActivityMarkField, unknown>> = {}
-  private readonly listeners = new Set<() => void>()
+  private readonly listeners = new Set<(paneKeys: ReadonlySet<string>) => void>()
   /** The panes the window last reported open. */
   private live: ReadonlySet<string> = new Set()
 
   constructor(private readonly store: MarkStore) {
-    const ui = store.getUI()
+    const ui = this.readStoreMarks()
     this.current = readMarks(ui)
     // Restored read and clear stamps past the host clock are bounded before the first snapshot goes out.
     const now = Date.now()
@@ -90,19 +94,37 @@ export class ActivityMarkRegistry {
       })
     }
     // Every writer counts, including whole-record ui.set from older clients and main-side pane remaps.
-    this.seen = storedRecords(store.getUI())
+    this.seen = storedRecords(this.readStoreMarks())
     store.onUIChanged?.((ui) => this.refresh(ui))
   }
 
-  subscribe(listener: () => void): () => void {
+  private readStoreMarks(): Readonly<ActivityMarkUI> {
+    return this.store.getActivityMarkRecords?.() ?? this.store.getUI()
+  }
+
+  subscribe(listener: (paneKeys: ReadonlySet<string>) => void): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
   }
 
   /** The marks as this host holds them now. */
   marks(): ActivityMarks {
-    this.refresh(this.store.getUI())
+    this.refresh(this.readStoreMarks())
     return this.current
+  }
+
+  /** Monotonic sequence of the latest non-stale read write for `paneKey`, including equal-value writes. */
+  ackVersion(paneKey: string): number {
+    this.refresh(this.readStoreMarks())
+    return this.ackVersionByPaneKey.get(paneKey) ?? 0
+  }
+
+  private noteAck(key: string, value: number | null): void {
+    if (value === null) {
+      this.ackVersionByPaneKey.delete(key)
+    } else {
+      this.ackVersionByPaneKey.set(key, ++this.ackSeq)
+    }
   }
 
   /**
@@ -114,7 +136,12 @@ export class ActivityMarkRegistry {
       this.live = new Set(live)
     }
     // Main's pane remaps write state.ui directly, without a change notice.
-    this.refresh(this.store.getUI())
+    this.refresh(this.readStoreMarks())
+    for (const [key, value] of Object.entries(patch.acknowledgedAgentsByPaneKey ?? {})) {
+      if (value === null || value >= (this.current.acknowledgedAgentsByPaneKey[key] ?? 0)) {
+        this.noteAck(key, value)
+      }
+    }
     const { marks, applied } = applyActivityMarkPatch(this.current, patch, Date.now())
     if (!isActivityMarkPatchEmpty(applied)) {
       const updates: Partial<PersistedUIState> = {}
@@ -148,7 +175,7 @@ export class ActivityMarkRegistry {
       this.store.updateUI(updates)
       if (!this.store.onUIChanged) {
         // A store without change notifications (headless tests) still reads back what it holds.
-        this.refresh(this.store.getUI())
+        this.refresh(this.readStoreMarks())
       }
       this.record(applied)
     }
@@ -159,7 +186,7 @@ export class ActivityMarkRegistry {
     epoch: string | undefined,
     sinceRevision: number | undefined
   ): AgentActivityMarksResult {
-    this.refresh(this.store.getUI())
+    this.refresh(this.readStoreMarks())
     const base = { epoch: this.epoch, revision: this.revision }
     const incremental =
       epoch === this.epoch &&
@@ -197,7 +224,7 @@ export class ActivityMarkRegistry {
     return retain
   }
 
-  private refresh(ui: Readonly<PersistedUIState>): void {
+  private refresh(ui: Readonly<ActivityMarkUI>): void {
     if (ACTIVITY_MARK_FIELDS.every((field) => ui[field] === this.seen[field])) {
       return
     }
@@ -214,15 +241,20 @@ export class ActivityMarkRegistry {
       return
     }
     this.revision += 1
+    const paneKeys = new Set<string>()
     for (const field of ACTIVITY_MARK_FIELDS) {
-      for (const key of Object.keys(changed[field] ?? {})) {
+      for (const [key, value] of Object.entries(changed[field] ?? {})) {
+        paneKeys.add(key)
+        if (field === 'acknowledgedAgentsByPaneKey') {
+          this.noteAck(key, value)
+        }
         const id = trackedKey(field, key)
         this.revisionByKey.delete(id)
         this.revisionByKey.set(id, this.revision)
       }
     }
     this.pruneDeletedKeys()
-    this.listeners.forEach((listener) => listener())
+    this.listeners.forEach((listener) => listener(paneKeys))
   }
 
   private pruneDeletedKeys(): void {
@@ -275,7 +307,9 @@ export function activityMarkRegistryForStore(
 /** Tells paired devices that marks moved, so each reads what changed since its revision. */
 export function publishActivityMarkChanges(
   store: Partial<MarkStore> | null | undefined,
-  emit: (event: { type: 'activityMarksChanged' }) => void
+  emit: (event: { type: 'activityMarksChanged' }, paneKeys: ReadonlySet<string>) => void
 ): void {
-  activityMarkRegistryForStore(store)?.subscribe(() => emit({ type: 'activityMarksChanged' }))
+  activityMarkRegistryForStore(store)?.subscribe((paneKeys) =>
+    emit({ type: 'activityMarksChanged' }, paneKeys)
+  )
 }

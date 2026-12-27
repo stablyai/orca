@@ -123,7 +123,6 @@ export function FindBar({
         open: undefined,
         onKeyDownCapture: () => {},
         takeOpenFocus: () => false,
-        isOpenedHere: () => false,
         rootRef,
         barRef,
         inputRef,
@@ -140,43 +139,45 @@ const ime = { isComposing: () => false, ownsKeyDown: () => false, reset: noop, s
 /** The real message box, so row edges are measured against what a chat draws. */
 export function RealComposer() {
   return (
-    <NativeChatComposerField
-      draftScopeKey="fixture:dock-alignment"
-      textareaRef={{ current: null }}
-      draft=""
-      disabled={false}
-      hasPty
-      canSend
-      autocomplete={{ mode: 'none' }}
-      mentionFiles={{ files: [], loading: false, failed: false }}
-      activeSuggestion={0}
-      notices={[]}
-      imageAttachments={[]}
-      sendButtonDisabled={false}
-      isWorking={false}
-      hasDraft={false}
-      attachDisabled={false}
-      dictationDisabled={false}
-      isDictating={false}
-      isDictationHoldMode={false}
-      imeEnterGesture={ime}
-      onDraftChange={noop}
-      onTextareaSelect={noop}
-      onKeyDown={noop}
-      onImeSettled={noop}
-      onPaste={noop}
-      pickerListboxId="fixture-dock-alignment-picker"
-      onChoosePickerItem={noop}
-      onRetrySkills={noop}
-      onChooseMentionFile={noop}
-      onRemoveImageAttachment={noop}
-      onAttach={noop}
-      onDictationToggle={noop}
-      onDictationHoldStart={noop}
-      onDictationHoldEnd={noop}
-      onSend={noop}
-      sessionOptionsSurface={null}
-      sessionOptionsSnapshot={[]}
-    />
+    <div data-native-chat-composer-scope="fixture:dock-alignment">
+      <NativeChatComposerField
+        draftScopeKey="fixture:dock-alignment"
+        textareaRef={{ current: null }}
+        draft=""
+        disabled={false}
+        hasPty
+        canSend
+        autocomplete={{ mode: 'none' }}
+        mentionFiles={{ files: [], loading: false, failed: false }}
+        activeSuggestion={0}
+        notices={[]}
+        imageAttachments={[]}
+        sendButtonDisabled={false}
+        isWorking={false}
+        hasDraft={false}
+        attachDisabled={false}
+        dictationDisabled={false}
+        isDictating={false}
+        isDictationHoldMode={false}
+        imeEnterGesture={ime}
+        onDraftChange={noop}
+        onTextareaSelect={noop}
+        onKeyDown={noop}
+        onImeSettled={noop}
+        onPaste={noop}
+        pickerListboxId="fixture-dock-alignment-picker"
+        onChoosePickerItem={noop}
+        onRetrySkills={noop}
+        onChooseMentionFile={noop}
+        onRemoveImageAttachment={noop}
+        onAttach={noop}
+        onDictationToggle={noop}
+        onDictationHoldStart={noop}
+        onDictationHoldEnd={noop}
+        onSend={noop}
+        sessionOptionsSurface={null}
+        sessionOptionsSnapshot={[]}
+      />
+    </div>
   )
 }

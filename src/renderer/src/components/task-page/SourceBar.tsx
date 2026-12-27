@@ -1,8 +1,10 @@
-import type { TaskPageComposerActionsModel } from './use-task-page-composer-actions'
+import type { TaskPageGroups } from './task-page-groups'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useCnbInstalled } from './cnb/use-cnb-installed'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { useCnbInstalled } from './cnb/use-cnb-installed'
 import { ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
@@ -16,43 +18,48 @@ import {
 } from '@/components/ui/select'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 export function TaskPageSourceBar({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    | 'providerStatus'
+    | 'accountScope'
+    | 'listOptions'
+    | 'sourceState'
+    | 'availabilityNotices'
+    | 'resumeState'
+    | 'jiraDetail'
+    | 'jiraLoad'
+    | 'linearTeamPicker'
+    | 'linearPresentation'
+    | 'connectDialogs'
+    | 'sourceDisplay'
+    | 'composerActions'
+    | 'githubModeState'
+  >
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { linearConnected, jiraConnected } = groups.providerStatus
+  const { linearWorkspaces, selectedLinearWorkspaceId, jiraSites, selectedJiraSiteId } =
+    groups.accountScope
+  const { visibleSourceOptions } = groups.listOptions
+  const { taskSource } = groups.sourceState
+  const { taskSourceAvailabilityNoticeByProvider } = groups.availabilityNotices
+  const { taskSourceManuallyChangedRef } = groups.resumeState
+  const { setSelectedJiraIssueKey, setSelectedJiraIssueFallback } = groups.jiraDetail
+  const { setJiraIssues, setJiraLoading, setJiraError } = groups.jiraLoad
+  const { defaultLinearTeamSelection, linearTeamSelection, linearTeamOptions } =
+    groups.linearTeamPicker
+  const { selectedLinearTeamForExternalLink } = groups.linearPresentation
+  const { setLinearConnectOpen } = groups.connectDialogs
+  const { taskSourceContextSummary } = groups.sourceDisplay
+  const { handleLinearWorkspaceChange, handleLinearTeamSelectionChange, handleLinearScopeOpen } =
+    groups.composerActions
+  const { openTaskPage, updateSettings, selectJiraSite, setTaskForgeSource } = appStoreActions
   const hasCnb = useCnbInstalled()
-  const {
-    openTaskPage,
-    updateSettings,
-    selectJiraSite,
-    linearConnected,
-    jiraConnected,
-    linearWorkspaces,
-    selectedLinearWorkspaceId,
-    jiraSites,
-    selectedJiraSiteId,
-    visibleSourceOptions,
-    taskSource,
-    taskSourceContextSummary,
-    taskSourceAvailabilityNoticeByProvider,
-    taskSourceManuallyChangedRef,
-    setSelectedJiraIssueKey,
-    setSelectedJiraIssueFallback,
-    setJiraIssues,
-    setJiraLoading,
-    setJiraError,
-    defaultLinearTeamSelection,
-    linearTeamSelection,
-    linearTeamOptions,
-    selectedLinearTeamForExternalLink,
-    setLinearConnectOpen,
-    handleLinearWorkspaceChange,
-    handleLinearTeamSelectionChange,
-    handleLinearScopeOpen
-  } = model
+  const forgeSource = useAppStoreKey('taskForgeSource')
   const hasCnbSource = hasCnb && visibleSourceOptions.some(({ id }) => id === 'github')
-  const cnbSelected = hasCnbSource && taskSource === 'github' && model.forgeSource === 'cnb'
+  const cnbSelected = hasCnbSource && taskSource === 'github' && forgeSource === 'cnb'
   return (
     <>
       <div
@@ -74,7 +81,7 @@ export function TaskPageSourceBar({
                       return
                     }
                     if (source.id === 'github') {
-                      model.setForgeSource('all')
+                      setTaskForgeSource('all')
                     }
                     taskSourceManuallyChangedRef.current = true
                     openTaskPage(
@@ -124,8 +131,8 @@ export function TaskPageSourceBar({
             aria-label={t('tasks.cnb.navigate', 'Browse CNB tasks')}
             onClick={() => {
               taskSourceManuallyChangedRef.current = true
-              model.setForgeSource('cnb')
-              model.setGithubMode('items')
+              setTaskForgeSource('cnb')
+              groups.githubModeState.setGithubMode('items')
               openTaskPage({ taskSource: 'github' }, { recordTasksInteraction: false })
             }}
           >
@@ -202,7 +209,11 @@ export function TaskPageSourceBar({
                 })
               }}
             >
-              <SelectTrigger size="xs" className="max-w-55 min-w-0">
+              <SelectTrigger
+                size="xs"
+                aria-label={t('auto.components.TaskPage.jiraSiteLabel', 'Jira site')}
+                className="max-w-55 min-w-0"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

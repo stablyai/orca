@@ -1,9 +1,9 @@
 import {
   redactRuntimeEnvironment,
   type KnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 
-import type { OrcadManagedRollbackResult } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { OrcadManagedRollbackResult } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { probeActiveOrcadReadiness } from '../activation/orcad-active-readiness'
 import { CURRENT_ORCAD_DAEMON_PROTOCOL } from '../activation/orcad-daemon-protocol-crossing'
 import {
@@ -70,8 +70,8 @@ export async function rollbackManagedOrcadEnvironment(
               : 'orcad_rollback_terminals_running',
           reason:
             census.liveSessions === null
-              ? 'The server did not answer how many terminals it runs. Retry when it answers.'
-              : 'Close the terminals running on this server before rolling it back.'
+              ? 'The server could not count its terminals and kept chats. Retry when it answers.'
+              : 'Close any terminals or kept chats on this server before rolling it back.'
         }
       }
       const targetBuildHash = await readRemoteOrcadBuildHash(slot, targetDir)

@@ -23,6 +23,7 @@ export type WorkspaceCleanupKeepCause =
   | 'project-off'
   | 'rules-off'
   | 'pinned'
+  | 'locked-by-git'
   | 'no-rule-matched'
   | 'waiting'
   | 'recently-active'
@@ -39,6 +40,7 @@ export type WorkspaceCleanupKeepCause =
   | 'unpushed-commits'
   | 'ignored-files'
   | 'git-unknown'
+  | 'wsl-stopped'
   | 'archive-unavailable'
   | 'archive-script'
   | 'removing'
@@ -60,15 +62,25 @@ export type WorkspaceCleanupEvaluation =
 export type WorkspaceCleanupEvaluationInput = Pick<
   WorkspaceCleanupCandidate,
   'reasons' | 'blockers' | 'lastActivityAt' | 'git'
->
+> & {
+  /** True when the workspace is bot-associated (or bot storage could not be verified on a bot host). */
+  botAssociated?: boolean
+}
 
 const NOT_REMOVABLE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'main-worktree',
   'folder-repo'
 ])
 
+const BOT_HOLD_KEEP_CAUSES: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause][] = [
+  ['bot-work-active', 'bot-work-active'],
+  ['bot-workspace-shared', 'bot-workspace-shared'],
+  ['bot-storage-unverified', 'bot-storage-unverified']
+]
+
 // Priority order: the first present blocker names the keep cause.
 const PROTECTIONS: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause][] = [
+  ['locked-by-git', 'locked-by-git'],
   ['active-workspace', 'active-workspace'],
   ['live-agent', 'agent-running'],
   ['bot-work-active', 'bot-work-active'],
@@ -83,7 +95,8 @@ const PROTECTIONS: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause]
   ['ignored-files', 'ignored-files'],
   ['unknown-base', 'git-unknown'],
   ['git-status-error', 'git-unknown'],
-  ['ssh-disconnected', 'git-unknown']
+  ['ssh-disconnected', 'git-unknown'],
+  ['wsl-stopped', 'git-unknown']
 ]
 
 type RuleMatch = { reason: WorkspaceCleanupRuleReason } | { waiting: WorkspaceCleanupWaiting }
@@ -147,16 +160,16 @@ function protectionCause(
   reason: WorkspaceCleanupRuleReason
 ): WorkspaceCleanupKeepCause | null {
   for (const [blocker, cause] of PROTECTIONS) {
-    // Dedicated bot auto-cleanup is strictly lossless even when human rules relax ignored-file protection.
-    if (
-      blocker === 'ignored-files' &&
-      reason !== 'bot-workspace' &&
-      policy.rules.keepWhen !== 'any-local-files'
-    ) {
+    if (reason === 'bot-workspace') {
+      // Bot qualification already decided branch-backed commit safety and allows ignored files.
+      if (blocker === 'ignored-files' || blocker === 'unpushed-commits') {
+        continue
+      }
+    } else if (blocker === 'ignored-files' && policy.rules.keepWhen !== 'any-local-files') {
       continue
     }
     if (input.blockers.includes(blocker)) {
-      return cause
+      return blocker === 'wsl-stopped' && input.git.stoppedWslDistro ? 'wsl-stopped' : cause
     }
   }
   // Removal needs fresh proof that nothing is uncommitted; absent evidence is never clean.
@@ -191,9 +204,17 @@ export function evaluateWorkspaceCleanup(
   )
   if (!matched) {
     const waiting = closestWaiting(matches)
-    return waiting
-      ? { action: 'keep', cause: 'waiting', waiting }
-      : { action: 'keep', cause: 'no-rule-matched' }
+    if (waiting) {
+      return { action: 'keep', cause: 'waiting', waiting }
+    }
+    if (policy.rules.botWorkspaces.enabled && input.botAssociated) {
+      for (const [blocker, cause] of BOT_HOLD_KEEP_CAUSES) {
+        if (input.blockers.includes(blocker)) {
+          return { action: 'keep', cause }
+        }
+      }
+    }
+    return { action: 'keep', cause: 'no-rule-matched' }
   }
   const { reason } = matched
   if (elapsedMs < WORKSPACE_CLEANUP_RULE_GRACE_MS) {
@@ -206,7 +227,7 @@ export function evaluateWorkspaceCleanup(
   if (reason !== 'inactive' || policy.rules.inactive.action === 'delete') {
     return { action: 'delete', reason }
   }
-  return policy.inactiveActionSupported
+  return policy.inactiveActionSupported && input.git.missingCheckout !== true
     ? { action: 'archive', reason }
     : { action: 'keep', cause: 'archive-unavailable', reason }
 }

@@ -14,7 +14,7 @@ import {
   type AgentPermissionChoice
 } from '../../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import { nativeChatPermissionModeLabel } from '../../../native-chat/session/options/controls/native-chat-permission-mode-labels'
+import { nativeChatPermissionModeLabel } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 
 type Permissions =
   | Pick<NonNullable<AgentLaunchSettings['agentPermission']>, 'default' | 'overrides'>
@@ -135,7 +135,8 @@ export function useAgentPermissionOverrideNotice() {
             {more(vanished.length)}
           </div>
         ),
-        classNames: { content: '!basis-0', actionButton: '!m-0 !self-start' },
+        // Why: the label embeds the mode name, which in some locales is wider than the toast.
+        classNames: { actionButton: '!h-auto !min-h-8 !shrink !py-1' },
         ...(retained.length
           ? {
               action: {

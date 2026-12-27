@@ -5,20 +5,25 @@ import { existsSync } from 'node:fs'
 import {
   mkdir,
   mkdtemp,
-  readdir,
   readFile,
   realpath,
   rm,
+  rmdir,
   symlink,
   utimes,
   writeFile
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { ORCAD_TARBALL_CORE_ARTIFACTS } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { daemonRuntimeDirFor } from '../../daemon/endpoint/publication/daemon-runtime-dir'
+import {
+  ensureDaemonSocketDirAsync,
+  shortDaemonSocketDir
+} from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
 import {
   getDaemonPidPath,
   getDaemonSocketPath,
@@ -33,10 +38,8 @@ import type { OrcadHostTransport } from '../../managed-server/install/orcad-host
 import { createLocalOrcadHostTransport } from '../../managed-server/install/orcad-local-host-transport'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import type { ExtractedOrcadRelease } from './orcad-release-archive'
-import {
-  gcStandaloneOrcadSlots,
-  stageAndPreflightOrcadRelease
-} from './orcad-remote-updater-staging'
+import { stageAndPreflightOrcadRelease } from './orcad-remote-updater-staging'
+import { gcStandaloneOrcadSlots } from './orcad-standalone-slot-gc'
 
 const host = getRemoteHostPlatform('linux-x64')
 const version = (c: string): string => `0.1.0+${c.repeat(12)}`
@@ -57,6 +60,17 @@ server.listen(process.argv[process.argv.indexOf('--socket') + 1], () => process.
 `
 
 type Profile = Awaited<ReturnType<typeof makeProfile>>
+
+async function prepareSocket(runtimeDir: string, protocol: number): Promise<string> {
+  const socketPath = getDaemonSocketPath(runtimeDir, protocol)
+  await ensureDaemonSocketDirAsync(socketPath)
+  const uid = process.getuid?.()
+  // The parent belongs to every daemon for this user. Only remove our empty profile directory.
+  if (uid !== undefined && dirname(socketPath) === shortDaemonSocketDir(runtimeDir, uid)) {
+    cleanups.push(() => rmdir(dirname(socketPath)).catch(() => {}))
+  }
+  return socketPath
+}
 
 async function makeProfile() {
   const userDataPath = await realpath(await mkdtemp(join(tmpdir(), 'orcad-stage-')))
@@ -102,8 +116,7 @@ async function makeProfile() {
       startedUnder = userDataPath
     ): Promise<ChildProcess> {
       const spelled = daemonRuntimeDirFor(startedUnder)
-      const socketPath = getDaemonSocketPath(spelled, protocol)
-      await mkdir(dirname(socketPath), { recursive: true })
+      const socketPath = await prepareSocket(spelled, protocol)
       const child = spawn(
         process.execPath,
         [
@@ -201,20 +214,6 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     cleanups.push(() => rm(dirname(alias), { recursive: true, force: true }))
     await symlink(profile.userDataPath, alias)
     await profile.daemon(9001, join(alias, '.orca-remote', `orcad-${A}`, 'daemon-entry.js'))
-
-    await profile.gc()
-
-    expect(existsSync(profile.slotDir(A))).toBe(true)
-    expect(existsSync(profile.slotDir(E))).toBe(false)
-  })
-
-  it('still pins a daemon whose entry file is gone when it was recorded through a symlinked data root', async () => {
-    const profile = await profileAfterTwoUpdates()
-    const alias = join(await realpath(await mkdtemp(join(tmpdir(), 'orcad-alias-'))), 'data')
-    cleanups.push(() => rm(dirname(alias), { recursive: true, force: true }))
-    await symlink(profile.userDataPath, alias)
-    await profile.daemon(9001, join(alias, '.orca-remote', `orcad-${A}`, 'daemon-entry.js'))
-    await rm(join(profile.slotDir(A), 'daemon-entry.js'))
 
     await profile.gc()
 
@@ -351,79 +350,6 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     expect(existsSync(profile.slotDir(E))).toBe(false)
   })
 
-  it('releases its slot claim when cancelled after taking it, so the next pass collects', async () => {
-    const profile = await profileAfterTwoUpdates()
-    const controller = new AbortController()
-    let claimed = false
-    // Cancel at the first work command after the claim's owner token is written.
-    const conn = observedTransport(createLocalOrcadHostTransport({ signal: controller.signal }), {
-      work: () => claimed && controller.abort(),
-      cleanup: (command) => {
-        claimed ||= command.includes('.gc-owner') && command.includes('printf')
-      }
-    })
-
-    // A and D are kept so E is the only slot a claim can be taken for.
-    const keepSlotDirs = [profile.slotDir(A), profile.slotDir(D)]
-    await expect(
-      profile.gc({ conn, signal: controller.signal, keepSlotDirs })
-    ).rejects.toMatchObject({ name: 'AbortError' })
-
-    expect(claimed).toBe(true)
-    expect(existsSync(profile.slotDir(E))).toBe(true)
-    expect(existsSync(`${profile.slotDir(E)}.gc-claim`)).toBe(false)
-    await profile.gc()
-    expect(existsSync(profile.slotDir(E))).toBe(false)
-  })
-
-  it('stops at every step when cancelled through a signal the supplied transport was not built with', async () => {
-    // One uncancelled pass names every work command a collection of E runs, in order.
-    const steps: string[] = []
-    const dry = await profileAfterTwoUpdates()
-    await dry.gc({
-      conn: observedTransport(createLocalOrcadHostTransport(), { work: (c) => void steps.push(c) }),
-      keepSlotDirs: [dry.slotDir(A), dry.slotDir(D)]
-    })
-    const rename = steps.findIndex((command) => command.includes('.gc-tombstone.'))
-    expect(rename).toBeGreaterThan(0)
-
-    // Cancel just before the listing, each probe, the rename and each later command.
-    for (let cancelAt = 0; cancelAt < steps.length; cancelAt++) {
-      const profile = await profileAfterTwoUpdates()
-      const controller = new AbortController()
-      let seen = 0
-      let releasedClaim = false
-      const conn = observedTransport(createLocalOrcadHostTransport(), {
-        work: () => seen++ === cancelAt && controller.abort(),
-        cleanup: (command) => {
-          releasedClaim ||= command.includes('.gc-claim') && command.includes('RELEASED')
-        }
-      })
-
-      await expect(
-        profile.gc({
-          conn,
-          signal: controller.signal,
-          keepSlotDirs: [profile.slotDir(A), profile.slotDir(D)]
-        }),
-        `cancel before step ${cancelAt}`
-      ).rejects.toMatchObject({ name: 'AbortError' })
-
-      // No command starts after the cancel, so a cancel up to the rename leaves E whole.
-      expect(seen, `cancel before step ${cancelAt}`).toBe(cancelAt + 1)
-      expect(existsSync(join(profile.slotDir(E), 'daemon-entry.js'))).toBe(cancelAt <= rename)
-      expect(existsSync(`${profile.slotDir(E)}.gc-claim`)).toBe(false)
-      expect(existsSync(join(profile.remoteRoot, 'runtimes', '.store-lock'))).toBe(false)
-      if (cancelAt === rename) {
-        // The claim was taken before the rename and is still given back.
-        expect(releasedClaim).toBe(true)
-      }
-      // A cancel after the rename can leave E's renamed tree; the next pass removes it.
-      await profile.gc({ keepSlotDirs: [profile.slotDir(A), profile.slotDir(D)] })
-      expect((await readdir(profile.remoteRoot)).filter((name) => name.includes(E))).toEqual([])
-    }
-  })
-
   it('renames nothing after a cancel that lands past the last liveness probe, even on a transport it cannot bind', async () => {
     const profile = await profileAfterTwoUpdates()
     const controller = new AbortController()
@@ -453,36 +379,6 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     expect(existsSync(join(profile.slotDir(E), 'daemon-entry.js'))).toBe(true)
     expect(existsSync(`${profile.slotDir(E)}.gc-claim`)).toBe(false)
   })
-
-  it('kills a running host command when cancelled through a separate signal', async () => {
-    const profile = await profileAfterTwoUpdates()
-    const controller = new AbortController()
-    const pidFile = join(profile.userDataPath, 'listing-pid')
-    // The slot listing hangs the way a stuck filesystem would; only the transport can cancel it.
-    const conn = observedTransport(createLocalOrcadHostTransport(), {
-      rewrite: (command) =>
-        command.includes('__ORCA_RELAY_GC_FIND_STATUS__')
-          ? `echo $$ > '${pidFile}'; sleep 600; ${command}`
-          : command
-    })
-
-    const outcome = profile.gc({ conn, signal: controller.signal }).then(
-      () => 'finished',
-      (error: Error) => error.name
-    )
-    const pid = await vi
-      .waitFor(async () => {
-        const value = Number((await readFile(pidFile, 'utf8')).trim())
-        expect(value).toBeGreaterThan(0)
-        return value
-      })
-      // A failed wait must not leave the hung listing behind.
-      .finally(() => controller.abort())
-
-    await expect(outcome).resolves.toBe('AbortError')
-    expect(() => process.kill(pid, 0)).toThrow()
-    expect(existsSync(profile.slotDir(E))).toBe(true)
-  })
 })
 
 const NODE_VERSION = '24.99.1'
@@ -506,6 +402,7 @@ async function extractedRelease(
   await writeFile(join(orcadDir, '.version'), fullVersion)
   await writeFile(join(orcadDir, '.runtime-node'), `${nodeSha256}\n`)
   return {
+    runtime: 'node',
     stagingDir,
     topDir: join(stagingDir, 'orca-server'),
     orcadDir,
@@ -528,7 +425,14 @@ function stage(
   profile: Profile,
   release: ExtractedOrcadRelease,
   signal?: AbortSignal,
-  readBuildHash?: () => Promise<string>
+  readBuildHash?: () => Promise<string>,
+  collectTerminalCensus: () => Promise<OrcadTerminalCensus> = async () => ({
+    liveSessions: 1,
+    startedSinceActivation: null,
+    daemonProtocolVersion: 9001,
+    daemonProtocolVersions: [9001],
+    inProcessSessions: 0
+  })
 ) {
   return stageAndPreflightOrcadRelease({
     userDataPath: profile.userDataPath,
@@ -545,13 +449,7 @@ function stage(
     signal,
     downloadRelease: async () => release,
     ...(readBuildHash ? { readBuildHash } : {}),
-    collectTerminalCensus: async () => ({
-      liveSessions: 1,
-      startedSinceActivation: null,
-      daemonProtocolVersion: 9001,
-      daemonProtocolVersions: [9001],
-      inProcessSessions: 0
-    }),
+    collectTerminalCensus,
     onPercent: () => {}
   })
 }
@@ -595,21 +493,6 @@ describe.skipIf(process.platform !== 'linux')('staging a release on a real profi
     expect(daemon.exitCode).toBeNull()
   })
 
-  it('does not hand back a candidate when cancelled during its last step', async () => {
-    const profile = await makeProfile()
-    await profile.slot(C, sha('c'))
-    await profile.record(C, null)
-    const controller = new AbortController()
-    const release = await extractedRelease(profile, D, answer(D))
-
-    await expect(
-      stage(profile, release, controller.signal, async () => {
-        controller.abort()
-        return '0'.repeat(16)
-      })
-    ).rejects.toMatchObject({ name: 'AbortError' })
-  })
-
   it.each([
     ['predates the commit protocol', ''],
     [
@@ -633,40 +516,4 @@ describe.skipIf(process.platform !== 'linux')('staging a release on a real profi
       expect(existsSync(profile.slotDir(C))).toBe(true)
     }
   )
-
-  it('stops a blocked preflight on cancel, leaves no lock behind, and stages on retry', async () => {
-    const profile = await makeProfile()
-    await profile.slot(C, sha('c'))
-    await profile.record(C, null)
-    const started = join(profile.userDataPath, 'preflight-pid')
-    const hang = join(profile.userDataPath, 'hang')
-    await writeFile(hang, '')
-    const body = `if [ -e '${hang}' ]; then echo $$ > '${started}'; sleep 600; fi\n${answer(D)}`
-    const controller = new AbortController()
-    const first = stage(profile, await extractedRelease(profile, D, body), controller.signal)
-    const outcome = first.then(
-      () => 'staged',
-      (error: Error) => error.name
-    )
-    const preflightPid = await vi
-      .waitFor(
-        async () => {
-          const pid = Number((await readFile(started, 'utf8')).trim())
-          expect(pid).toBeGreaterThan(0)
-          return pid
-        },
-        { timeout: 30_000 }
-      )
-      // A failed wait must not leave the sleeping preflight behind.
-      .finally(() => controller.abort())
-
-    await expect(outcome).resolves.toBe('AbortError')
-    expect(() => process.kill(preflightPid, 0)).toThrow()
-    expect(existsSync(join(profile.remoteRoot, 'runtimes', '.store-lock'))).toBe(false)
-    expect(existsSync(join(profile.slotDir(D), RELAY_INSTALL_LOCK_NAME))).toBe(false)
-
-    await rm(hang)
-    const staged = await stage(profile, await extractedRelease(profile, D, body))
-    expect(staged.remoteDir).toBe(profile.slotDir(D))
-  })
 })

@@ -1,6 +1,55 @@
 import { app, safeStorage } from 'electron'
 import { guardedSafeStorage, safeStorageWithheldReason } from './safe-storage-availability'
-import type { SecretSealing, SecretStore } from '../../shared/secure-storage/secret-store'
+import type {
+  AsyncSecretProtectionAdapter,
+  SecretSealing,
+  SecretStore
+} from '../../shared/secure-storage/secret-store'
+
+const ROUND_TRIP_PROBE = 'orca-safe-storage-probe'
+let roundTripVerified = false
+
+const darwinAsyncProtection: AsyncSecretProtectionAdapter = {
+  async isProtectedAsync(): Promise<boolean> {
+    if (safeStorageWithheldReason() !== null) {
+      return false
+    }
+    if (!(await guardedSafeStorage.isStrictAsyncEncryptionAvailable())) {
+      return false
+    }
+    // Electron reports async encryption available even when macOS refused the key (electron#55433).
+    if (!roundTripVerified) {
+      try {
+        const sealed = await darwinAsyncProtection.sealAsync(ROUND_TRIP_PROBE)
+        roundTripVerified = (await darwinAsyncProtection.unsealAsync(sealed)) === ROUND_TRIP_PROBE
+      } catch {
+        return false
+      }
+    }
+    return roundTripVerified
+  },
+  async sealAsync(plainText: string): Promise<Buffer> {
+    const sealed = await guardedSafeStorage.encryptStringStrictAsync(plainText)
+    if (sealed.length === 0) {
+      throw new Error('secrets_seal_failed')
+    }
+    return sealed
+  },
+  async unsealAsync(cipher: Buffer): Promise<string> {
+    if (cipher.length === 0) {
+      throw new Error('secrets_unseal_failed')
+    }
+    const opened = await guardedSafeStorage.decryptStringStrictAsync(cipher)
+    return opened.result
+  },
+  describeRefusal(): string {
+    const withheld = safeStorageWithheldReason()
+    return withheld === null
+      ? // Electron fixes the item's name before app.setName recases it, so app.getName() would be wrong.
+        'Orca could not use its "orca Safe Storage" keychain item. In Keychain Access, check that the login keychain is unlocked and that the item\'s Access Control allows Orca, then restart Orca. Do not delete the item: Orca cannot open what it already saved without it.'
+      : `The OS keychain is unavailable for this run (${withheld}).`
+  }
+}
 
 export class ElectronSecretStore implements SecretStore {
   isEncryptionAvailable(): boolean {
@@ -28,6 +77,10 @@ export class ElectronSecretStore implements SecretStore {
     const gap = this.describeProtectionGap()
     // Withheld, unavailable and basic_text all leave secrets readable without the OS keychain.
     return gap === null ? { kind: 'os-keychain' } : { kind: 'none', reason: gap }
+  }
+
+  get asyncProtection(): AsyncSecretProtectionAdapter | undefined {
+    return process.platform === 'darwin' ? darwinAsyncProtection : undefined
   }
 }
 

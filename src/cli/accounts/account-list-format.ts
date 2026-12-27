@@ -1,8 +1,12 @@
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
-import type { ManagedDataAccountsState } from '../../shared/agent-accounts/managed-account-types'
+import type {
+  ClaudeMismatchedFolderLogin,
+  ManagedDataAccountsState
+} from '../../shared/agent-accounts/managed-account-types'
 import {
   getClaudeOrganizationLabel,
-  getManagedAccountInlineLabel
+  getManagedAccountInlineLabel,
+  getOptionalEmailAccountInlineLabel
 } from '../../shared/agent-accounts/managed-account-display-names'
 
 type AccountsBlock = {
@@ -11,6 +15,7 @@ type AccountsBlock = {
     email: string
     displayName?: string
     needsSignIn?: true
+    mismatchedLogin?: ClaudeMismatchedFolderLogin
     organizationName?: string | null
     organizationUuid?: string | null
   }[]
@@ -48,11 +53,22 @@ export function formatAccountsBlock(label: string, block: AccountsBlock): string
   // Why the id: `orca account select --account` needs it when one email signs into several orgs.
   const lines = block.accounts.map((account) => {
     const organization = getClaudeOrganizationLabel(account)
+    const mismatchedOrg = account.mismatchedLogin
+      ? getClaudeOrganizationLabel(account.mismatchedLogin)
+      : null
+    const mismatched = account.mismatchedLogin
+      ? mismatchedOrg
+        ? `${account.mismatchedLogin.email} (${mismatchedOrg})`
+        : account.mismatchedLogin.email
+      : null
+    const signInHint = mismatched
+      ? ` (signed in as ${mismatched} instead; sign in again in Orca Settings > AI Provider Accounts)`
+      : account.needsSignIn
+        ? ' (sign in again in Orca Settings > AI Provider Accounts)'
+        : ''
     return `  ${account.id}  ${getManagedAccountInlineLabel(account)}${
       organization ? `  ${organization}` : ''
-    }${activeAccountIds.has(account.id) ? ' (active)' : ''}${
-      account.needsSignIn ? ' (sign in again in Orca Settings > AI Provider Accounts)' : ''
-    }`
+    }${activeAccountIds.has(account.id) ? ' (active)' : ''}${signInHint}`
   })
   return `Managed ${label} accounts (${block.accounts.length}):\n${system}\n${lines.join('\n')}`
 }
@@ -65,7 +81,7 @@ export function formatAntigravityAccounts(state: AntigravityAccountState): strin
   return `Managed Antigravity accounts (${state.accounts.length}):\n${state.accounts
     .map(
       (account) =>
-        `  ${account.id}  ${account.email ?? account.subject ?? account.id}${
+        `  ${account.id}  ${getOptionalEmailAccountInlineLabel(account, account.subject ?? account.id)}${
           account.id === state.activeAccountId ? ' (active)' : ''
         }${
           // An agy still running on another account can hold the login between launches.

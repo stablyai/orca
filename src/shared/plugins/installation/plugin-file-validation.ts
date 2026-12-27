@@ -59,15 +59,13 @@ export function validatePluginFile(
   ]
 }
 
+export const PLUGIN_FILE_BYTE_ORDER_MARK_ERROR =
+  'file starts with a UTF-8 BOM: save as UTF-8 without BOM; older Orca releases cannot read it'
+
 /** Parses orca-plugin.json or orca-catalog.json text the way Orca loads it; throws on invalid JSON. */
 export function parsePluginFileText(text: string): { raw: unknown; errors: string[] } {
   const json = withoutByteOrderMark(text)
-  const errors =
-    json === text
-      ? []
-      : [
-          'file starts with a UTF-8 BOM: save as UTF-8 without BOM; older Orca releases cannot read it'
-        ]
+  const errors = json === text ? [] : [PLUGIN_FILE_BYTE_ORDER_MARK_ERROR]
   return { raw: JSON.parse(json), errors }
 }
 
@@ -143,6 +141,26 @@ function validatePluginCatalog(raw: unknown, readCatalogFile?: PluginCatalogFile
         errors.push(
           `${at}.releases[${releaseIndex}]: ${formatPluginSchemaIssues(release.error.issues, rawRelease)}`
         )
+        continue
+      }
+      if (releaseIndex >= PLUGIN_CATALOG_RELEASE_LIMIT) {
+        continue
+      }
+      if (
+        typeof rawRelease === 'object' &&
+        rawRelease !== null &&
+        'images' in rawRelease &&
+        rawRelease.images !== undefined &&
+        release.data.images === undefined
+      ) {
+        errors.push(`${at}.releases[${releaseIndex}].images: is not a valid image set`)
+      }
+      if (release.data.images && readCatalogFile) {
+        errors.push(
+          ...catalogImageErrors(release.data.images, readCatalogFile).map(
+            (error) => `${at}.releases[${releaseIndex}].images.${error}`
+          )
+        )
       }
     }
     if (rawReleases.length > PLUGIN_CATALOG_RELEASE_LIMIT) {
@@ -159,24 +177,6 @@ function validatePluginCatalog(raw: unknown, readCatalogFile?: PluginCatalogFile
       result.data.description === undefined
     ) {
       errors.push(`${at}.description: must be text of 1 to 4096 characters`)
-    }
-    for (const [releaseIndex, release] of result.data.releases.entries()) {
-      const rawRelease: unknown = rawReleases[releaseIndex]
-      if (
-        typeof rawRelease === 'object' &&
-        rawRelease !== null &&
-        'images' in rawRelease &&
-        release.images === undefined
-      ) {
-        errors.push(`${at}.releases[${releaseIndex}].images: is not a valid image set`)
-      }
-      if (release.images && readCatalogFile) {
-        errors.push(
-          ...catalogImageErrors(release.images, readCatalogFile).map(
-            (error) => `${at}.releases[${releaseIndex}].images.${error}`
-          )
-        )
-      }
     }
   }
   return errors

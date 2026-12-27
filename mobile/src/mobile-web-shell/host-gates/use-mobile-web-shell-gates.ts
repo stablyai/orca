@@ -1,7 +1,11 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import type { HostStatusGates } from '../../transport/connection/host-status-gates'
 import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
-import { provenHostStatus } from '../../transport/connection/proven-host-status'
+import {
+  markCompleteShellHostStatus,
+  provenHostStatus
+} from '../../transport/connection/proven-host-status'
+import { readConnectionStatusProbe } from '../../transport/connection/runtime-status-probe'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { readMobileWebShellReachability } from './mobile-web-shell-reachability'
@@ -42,6 +46,21 @@ export function useMobileWebShellGates(args: {
     statusPending,
     statusReadable
   ])
+  const raw =
+    connState === 'connected' && client !== null ? readConnectionStatusProbe(client) : undefined
+  const refreshedRaw = useMemo(
+    () =>
+      raw !== undefined && gates.statusRefreshed === true ? markCompleteShellHostStatus(raw) : null,
+    [raw, gates.statusRefreshed]
+  )
   // Proven gates outlive a drop; the page must not be seeded from a connection that is gone.
-  return connState === 'connected' && client !== null ? provenHostStatus(gates) : null
+  if (connState !== 'connected' || client === null) {
+    return null
+  }
+  const proven = provenHostStatus(gates)
+  if (proven === null) {
+    return null
+  }
+  // Prefer the full status this connection proved (preserving machineName/hostMachine too).
+  return refreshedRaw ?? raw ?? proven
 }

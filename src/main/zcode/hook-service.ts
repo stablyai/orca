@@ -1,8 +1,10 @@
+import type { ParseError } from 'jsonc-parser'
+import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { basename } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
-import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { errorMessage } from '../../shared/errors/error-message'
-import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
+import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '#shared/errors/error-message'
+import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
@@ -10,10 +12,9 @@ import { readTextFileRemote } from '../agent-hooks/installation/remote/hook-text
 import { writeHooksJsonRemote } from '../agent-hooks/installation/configuration/hooks-json-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import {
-  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines
+  buildWindowsCmdPaneEarlyExitLine
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 import { buildPosixAgentHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import {
@@ -34,7 +35,7 @@ import {
   type ZCodeConfig
 } from './hook-settings'
 import {
-  readZCodeConfigSnapshot,
+  readZCodeConfigSource,
   serializeZCodeConfig,
   toZCodeConfigSource,
   type ZCodeConfigSource
@@ -45,10 +46,8 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',
-      // Refresh port/token from the endpoint file so retained PTYs reach the restarted server.
-      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookEnvironmentGuardLines(),
-      buildWindowsAgentHookCurlPostCommand('zcode'),
+      buildWindowsCmdPaneEarlyExitLine(),
+      buildWindowsAgentHookPostCommand('zcode'),
       'exit /b 0',
       ''
     ].join('\r\n')
@@ -107,7 +106,7 @@ type ZCodeHookFile = {
   path: string
   source: ZCodeConfigSource | null
   readError?: string
-  failureKind?: AgentHookInstallStatus['failureKind']
+  unparsable?: boolean
 }
 
 // zcode-app-cli creates setting.json on first launch and migrates config.json into it; a stub would pre-empt that.
@@ -119,19 +118,20 @@ function withExistingSettingsFile(config: ZCodeHookFile, settings: ZCodeHookFile
 
 function readLocalHookFiles(): ZCodeHookFile[] {
   const read = (path: string): ZCodeHookFile => {
-    const { config, raw, failureKind } = readZCodeConfigSnapshot(path)
-    return { path, source: config && { text: raw, config }, failureKind }
+    const errors: ParseError[] = []
+    const source = readZCodeConfigSource(path, errors)
+    return { path, source, unparsable: errors.length > 0 }
   }
   return withExistingSettingsFile(read(getZCodeConfigPath()), read(getZCodeAppCliSettingsPath()))
 }
 
 function readHookFileStatus(
-  { path, source, failureKind }: ZCodeHookFile,
+  { path, source, unparsable }: ZCodeHookFile,
   scriptFileName: string
 ): AgentHookInstallStatus {
   return source
     ? buildStatus(source.config, path, scriptFileName)
-    : { ...zcodeHookError(path, `Could not read ZCode ${basename(path)}`), failureKind }
+    : hooksJsonErrorStatus('zcode', path, `Could not read ZCode ${basename(path)}`, unparsable)
 }
 
 // Upstream ZCode and zcode-app-cli each read only their own file, so both must carry the hooks.

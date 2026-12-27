@@ -1,6 +1,6 @@
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
-import { dedupeInFlightRun } from '../../../runtime/concurrency/in-flight-run-dedupe'
+import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import {
   resolveCodexCommand,
   resolveCodexCommandAsync,
@@ -20,11 +20,13 @@ import {
 import {
   memoizeCodexHookAnswer,
   readEveryMemoizedCodexHookHashes,
+  readEveryMemoizedCodexHookHashesAsync,
   readMemoizedCodexHookAnswer,
   readMemoizedCodexHookAnswerSync,
   readMemoizedVersionAnswer
 } from './codex-hook-trust-memo'
 import { normalizeRuntimePathForComparison as codexBinaryKey } from '../../../../shared/file-access/cross-platform-path'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 // Cold hash derivation must not delay launches beyond this bound.
 export const CODEX_HOOK_LAUNCH_WAIT_MS = 3_000
@@ -98,7 +100,7 @@ async function askCodexForHookHashes(
         (await deriveCodexHookHashes(codexPath, command, codexVersion)))
       : { kind: 'pending', failure: `${codexPath} did not report its version` }
   } catch (error) {
-    answer = { kind: 'pending', failure: error instanceof Error ? error.message : String(error) }
+    answer = { kind: 'pending', failure: errorMessage(error) }
   }
   if (answer.kind === 'pending') {
     // Throttle repeated failures while allowing boot-time PATH issues to recover.
@@ -222,7 +224,12 @@ export function readEveryKnownCodexHookHashes(): CodexHookHashes[] {
   return [...readAnsweredCodexHookHashes(), ...readEveryMemoizedCodexHookHashes()]
 }
 
-/** Only the answers held in this process's memory; a worker reads the memo file itself. */
+export async function readEveryKnownCodexHookHashesAsync(): Promise<CodexHookHashes[]> {
+  const memoized = await readEveryMemoizedCodexHookHashesAsync()
+  return [...readAnsweredCodexHookHashes(), ...memoized]
+}
+
+/** Only the answers held in this process's memory. */
 export function readAnsweredCodexHookHashes(): CodexHookHashes[] {
   return [...answers.values()].flatMap(({ answer }) =>
     answer.kind === 'hashes' ? [answer.hashes] : []

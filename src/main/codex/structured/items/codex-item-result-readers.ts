@@ -49,3 +49,41 @@ export function codexDynamicToolOutput(item: CodexThreadItem): string | null {
   })
   return parts.length > 0 ? parts.join('\n') : null
 }
+
+export type CodexCappedOutputMeta = { head: string; byteLength: number; digest: string }
+
+const CODEX_CAPPED_OUTPUT_META = Symbol('codexCappedOutputMeta')
+
+export function attachCodexCappedOutputMeta(
+  payload: Record<string, unknown>,
+  meta: CodexCappedOutputMeta
+): Record<string, unknown> {
+  return { ...payload, [CODEX_CAPPED_OUTPUT_META]: meta }
+}
+
+/** The whole output's size and digest, only while `text` is still the cut copy they were taken with. */
+export function readCodexCappedOutputMeta(
+  item: CodexThreadItem,
+  text: string
+): CodexCappedOutputMeta | null {
+  if (!(CODEX_CAPPED_OUTPUT_META in item)) {
+    return null
+  }
+  const { head, byteLength, digest } = readRecord(item[CODEX_CAPPED_OUTPUT_META])
+  // A later observation merged over this item may have replaced the output the facts describe.
+  return head === text && typeof byteLength === 'number' && typeof digest === 'string'
+    ? { head: text, byteLength, digest }
+    : null
+}
+
+/** Preserve names for exact dispatch; qualify by server or namespace to avoid tool collisions. */
+export function qualifiedToolCallName(
+  item: CodexThreadItem,
+  scopeKey: 'server' | 'namespace',
+  fallback: string,
+  defaultScope?: string
+): string {
+  const tool = readString(item, 'tool')
+  const scope = readString(item, scopeKey) ?? defaultScope ?? null
+  return tool === null ? fallback : scope === null ? tool : `${scope}/${tool}`
+}

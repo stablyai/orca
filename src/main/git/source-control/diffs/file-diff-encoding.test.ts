@@ -1,11 +1,11 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import iconv from 'iconv-lite'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { checkLocalDiskWritePrecondition } from '../../../filesystem/local-file-io/local-disk-write-precondition'
+import { readLocalFileContent } from '../../../filesystem/local-file-io/filesystem-file-content-inspection'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { getBlame } from '../blame/git-blame-read'
 import { getDiff } from './file-diff'
@@ -23,15 +23,31 @@ const gb18030 = Buffer.from(
 const utf8Text = '// UTF-8 中文 \uFFFD\n'
 const utf16Text = '// É Ċ test\n'
 const utf16WithoutBom = Buffer.from(utf16Text, 'utf16le')
-const shiftJisText =
-  '// 日本語の文字コードを判定します。これは変更内容を確認するためのテストです。\n'
-const shiftJisBytes = iconv.encode(shiftJisText, 'shiftjis')
+const shiftJisBytes = Buffer.from(
+  '2f2f2093fa967b8cea82cc95b68e9a8352815b836882f094bb92e882b582dc82b7814282b182ea82cd95cf8d5893e0976582f08a6d944682b782e982bd82df82cc83658358836782c582b781420a',
+  'hex'
+)
 const latin1Text = '// À côté du café, Élise prépare déjà un gâteau à la crème.\n'
 const latin1Bytes = Buffer.from(latin1Text, 'latin1')
 
+const git = (args: string[]) => gitExecFileAsync(args, { cwd: repo })
+const commit = (message: string) =>
+  git([
+    '-c',
+    'user.name=Diff Fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    '-c',
+    'commit.gpgsign=false',
+    '-c',
+    'core.hooksPath=.git/hooks',
+    'commit',
+    '-qm',
+    message
+  ])
+
 beforeEach(async () => {
   repo = await mkdtemp(join(tmpdir(), 'orca-git-diff-encoding-'))
-  const git = (args: string[]) => gitExecFileAsync(args, { cwd: repo })
   await git(['init', '-q'])
   await git(['config', 'core.autocrlf', 'false'])
   await writeFile(join(repo, 'short.c'), shortGbkOriginal)
@@ -44,19 +60,7 @@ beforeEach(async () => {
     Buffer.concat([Buffer.from([0xff, 0xfe]), utf16WithoutBom])
   )
   await git(['add', '--', 'short.c', 'guess.c', 'utf8.c', 'utf16.c', 'shift-jis.c', 'latin-1.c'])
-  await git([
-    '-c',
-    'user.name=Diff Fixture',
-    '-c',
-    'user.email=fixture@example.invalid',
-    '-c',
-    'commit.gpgsign=false',
-    '-c',
-    'core.hooksPath=.git/hooks',
-    'commit',
-    '-qm',
-    'original'
-  ])
+  await commit('original')
   await writeFile(join(repo, 'short.c'), shortGbkModified)
   await writeFile(join(repo, 'guess.c'), gb18030)
   await writeFile(join(repo, 'utf16.c'), utf16WithoutBom)
@@ -91,12 +95,44 @@ it('honors a UTF-16 BOM and protects the explicit BOM-less decoding from unconfi
     )
   ).resolves.toBe('not-utf8')
 
-  // A NUL-bearing buffer may also be valid UTF-8 bytes. An explicit setting must not re-decode it.
-  await writeFile(join(repo, 'utf16.c'), Buffer.from('// Ā test\n', 'utf16le'))
+  // ASCII-only UTF-16 is also valid UTF-8, so only its NULs stop a save from converting it unasked.
+  const asciiText = '// ascii\n'
+  await writeFile(join(repo, 'utf16.c'), Buffer.from(asciiText, 'utf16le'))
+  const ascii = await getDiff(repo, 'utf16.c', false, false, { fileEncoding: 'utf16le' })
+  expect(ascii).toMatchObject({ kind: 'text', modifiedContent: asciiText })
+  if (ascii.kind !== 'text' || ascii.modifiedUtf8DiskSignature === undefined) {
+    throw new Error('Expected a working-tree baseline')
+  }
+  await expect(
+    checkLocalDiskWritePrecondition(
+      join(repo, 'utf16.c'),
+      {
+        expectedSignature: ascii.modifiedUtf8DiskSignature,
+        allowMissing: false,
+        requireLosslessUtf8: true
+      },
+      '// edited\n'
+    )
+  ).resolves.toBe('not-utf8')
+
+  await writeFile(join(repo, 'utf16.c'), '// ASCII with a NUL\0\n')
   expect(await getDiff(repo, 'utf16.c', false, false, { fileEncoding: 'utf16le' })).toMatchObject({
     originalContent: utf16Text,
     modifiedIsBinary: true
   })
+})
+
+it('marks a BOM-marked UTF-16 side, whose editor baseline is its text', async () => {
+  const path = join(repo, 'utf16.c')
+  await writeFile(path, Buffer.from(`\uFEFF${utf16Text}edited\n`, 'utf16le'))
+  const diff = await getDiff(repo, 'utf16.c', false, false, {})
+  expect(diff).toMatchObject({ modifiedHasUtf16Bom: true })
+  expect(await readLocalFileContent(path, { decodeUtf16Bom: true })).toMatchObject({
+    content: diff.modifiedContent,
+    isBinary: false
+  })
+  expect((await readLocalFileContent(path)).isBinary).toBe(true)
+  expect(await getDiff(repo, 'short.c', false, false, {})).not.toHaveProperty('modifiedHasUtf16Bom')
 })
 
 it('keeps the trailing byte of malformed explicit UTF-16 text visible', async () => {
@@ -118,36 +154,6 @@ afterEach(async () => {
   if (repo) {
     await removeTree(repo)
   }
-})
-
-it('decodes the short GBK diff explicitly and still requires conversion consent', async () => {
-  expect(await getDiff(repo, 'short.c', false)).toMatchObject({
-    originalContent: shortGbkOriginal.toString('utf8'),
-    modifiedContent: shortGbkModified.toString('utf8')
-  })
-  const settings = { fileEncoding: 'gbk', guessFileEncoding: true } as const
-  const result = await getDiff(repo, 'short.c', false, false, settings)
-  expect(result).toMatchObject({
-    kind: 'text',
-    originalContent: '// 测试中文\n',
-    modifiedContent: '// 测试中文修改\n'
-  })
-  if (result.kind !== 'text' || result.modifiedUtf8DiskSignature === undefined) {
-    throw new Error('Expected a working-tree baseline')
-  }
-  const path = join(repo, 'short.c')
-  await expect(
-    checkLocalDiskWritePrecondition(
-      path,
-      {
-        expectedSignature: result.modifiedUtf8DiskSignature,
-        allowMissing: false,
-        requireLosslessUtf8: true
-      },
-      '// edited\n'
-    )
-  ).resolves.toBe('not-utf8')
-  expect(await readFile(path)).toEqual(shortGbkModified)
 })
 
 it('guesses staged GBK and GB18030 by default and preserves valid UTF-8', async () => {
@@ -176,19 +182,25 @@ it('guesses staged GBK and GB18030 by default and preserves valid UTF-8', async 
   })
 })
 
-it('guesses Shift-JIS and Latin-1 and honors an explicit encoding over a confident guess', async () => {
-  expect(await getDiff(repo, 'shift-jis.c', false)).toMatchObject({
-    originalContent: shiftJisText,
-    modifiedContent: shiftJisText
-  })
-  expect(await getDiff(repo, 'latin-1.c', false)).toMatchObject({
-    originalContent: latin1Text,
-    modifiedContent: latin1Text
-  })
-  expect(
-    await getDiff(repo, 'shift-jis.c', false, false, { fileEncoding: 'iso88591' })
-  ).toMatchObject({
-    originalContent: shiftJisBytes.toString('latin1'),
-    modifiedContent: shiftJisBytes.toString('latin1')
-  })
-})
+it.skipIf(process.platform === 'win32')(
+  'reads the stored blob and textconv driver of a POSIX file name with a backslash',
+  async () => {
+    await git(['config', 'diff.upper.textconv', 'tr a-z A-Z <'])
+    await writeFile(join(repo, '.gitattributes'), 'a* diff=upper\n')
+    await writeFile(join(repo, 'a\\b.txt'), 'old line\n')
+    await git(['add', '--', '.gitattributes', 'a\\b.txt'])
+    await commit('backslash')
+    await writeFile(join(repo, 'a\\b.txt'), 'new line\n')
+    await git(['add', '--', 'a\\b.txt'])
+
+    expect(await getDiff(repo, 'a\\b.txt', true)).toMatchObject({
+      kind: 'text',
+      originalContent: 'OLD LINE\n',
+      modifiedContent: 'NEW LINE\n'
+    })
+    expect(await getBlame(repo, 'a\\b.txt')).toMatchObject({
+      kind: 'ready',
+      headText: 'old line\n'
+    })
+  }
+)

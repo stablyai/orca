@@ -4,20 +4,38 @@ import {
   sanitizeAgentSessionAttachmentName
 } from '../../../shared/agent-session/agent-session-attachments'
 import type { AgentSessionExpiredAttachment } from '../../../shared/agent-session/failures/agent-session-expired-attachments'
+import { botSentFilesOf } from '#shared/bots/connectors/bot-sent-files'
 import type {
   AgentJournalMessageItem,
+  AgentJournalQuestionItem,
+  AgentJournalStatusItem,
   AgentJournalToolCallItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
-/** Items that can name store uploads: messages, and tool calls through the images they returned. */
-export type AgentSessionAttachmentReferrer = AgentJournalMessageItem | AgentJournalToolCallItem
+/** Items that name store uploads: messages, tool calls' images and app snapshots, answers' files, sent files. */
+export type AgentSessionAttachmentReferrer =
+  | AgentJournalMessageItem
+  | AgentJournalToolCallItem
+  | AgentJournalStatusItem
+  | Pick<AgentJournalQuestionItem, 'kind' | 'resolution'>
 
 type ReferenceBlock = AgentJournalMessageItem['blocks'][number]
 
 function referenceBlocks(body: AgentSessionAttachmentReferrer): readonly ReferenceBlock[] {
-  return body.kind === 'message'
-    ? body.blocks
-    : (body.outputImagePaths ?? []).map((path): ReferenceBlock => ({ type: 'image-ref', path }))
+  if (body.kind === 'message') {
+    return body.blocks
+  }
+  const paths =
+    body.kind === 'question'
+      ? (body.resolution.answers ?? []).flatMap((answer) => answer.attachments ?? [])
+      : body.kind === 'status'
+        ? (botSentFilesOf(body)?.files ?? []).flatMap(({ path }) => path ?? [])
+        : [
+            ...(body.outputImagePaths ?? []),
+            ...(body.readImagePaths ?? []),
+            ...(body.mcpApp ? [body.mcpApp.snapshotPath, body.mcpApp.documentPath] : [])
+          ]
+  return paths.map((path): ReferenceBlock => ({ type: 'image-ref', path }))
 }
 
 export const AGENT_SESSION_ATTACHMENT_PART_FILE = '.upload.part'

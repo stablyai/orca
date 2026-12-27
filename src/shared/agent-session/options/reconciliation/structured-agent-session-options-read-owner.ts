@@ -166,23 +166,11 @@ export function createStructuredAgentSessionOptionsReadOwner(
       }
     }).catch(() => undefined)
   }
-  const invalidate = (options?: { accountRecoveryOwner: readonly unknown[] }) => {
+  const invalidate = () => {
     cancelRetry()
     retries = 0
     version++
     dirty = true
-    const { support } = snapshot
-    if (
-      options &&
-      support?.result.accountRecovery &&
-      same(support.owner, options.accountRecoveryOwner)
-    ) {
-      snapshot = {
-        ...snapshot,
-        support: { ...support, result: { ...support.result, accountRecovery: undefined } }
-      }
-      notify()
-    }
     schedule()
   }
   return {
@@ -221,7 +209,9 @@ export function createStructuredAgentSessionOptionsReadOwner(
           fallbackModel: undefined,
           sessionNeverStarted: undefined,
           catalogNamesConfiguredModel: undefined,
-          ...(current.acceptedInputSources ? { acceptedInputSources: {} } : {})
+          ...(current.acceptedInputSources
+            ? { acceptedInputSources: {}, acceptedInputsStale: true as const }
+            : {})
         }
       }
     },

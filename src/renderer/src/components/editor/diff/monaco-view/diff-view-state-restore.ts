@@ -1,4 +1,7 @@
+import type { RefObject } from 'react'
 import type { IDisposable, editor } from 'monaco-editor'
+import { diffViewStateCache, setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
+import { resolveMountedEditorAutoFocus } from '../../monaco/monaco-view-state-persistence'
 
 const SETTLE_WINDOW_MS = 1000
 
@@ -11,7 +14,8 @@ const SETTLE_WINDOW_MS = 1000
  */
 export function restoreDiffViewStateWhileLayoutSettles(
   diffEditor: editor.IStandaloneDiffEditor,
-  viewState: editor.IDiffEditorViewState
+  viewState: editor.IDiffEditorViewState,
+  onInitialRestore?: () => void
 ): IDisposable {
   const originalEditor = diffEditor.getOriginalEditor()
   const modifiedEditor = diffEditor.getModifiedEditor()
@@ -25,13 +29,17 @@ export function restoreDiffViewStateWhileLayoutSettles(
   let settleTimer: ReturnType<typeof setTimeout> | undefined
 
   const restore = (): void => {
-    restored = true
+    const firstRestore = !restored
     if (diffEditor.getModel()) {
+      restored = true
       restoring = true
       try {
         diffEditor.restoreViewState(viewState)
       } finally {
         restoring = false
+      }
+      if (firstRestore) {
+        onInitialRestore?.()
       }
     }
   }
@@ -81,6 +89,8 @@ export function restoreDiffViewStateWhileLayoutSettles(
     })
   }
 
+  // Apply the first cursor/selection/scroll restore synchronously before focus so immediate typing cannot cancel it.
+  restore()
   frame = requestAnimationFrame(restoreAndStartSettling)
   diffEditor.onDidDispose(stopSettling)
   // Capture on the diff container so wheel, scrollbar, overview ruler, and either pane end the window.
@@ -127,4 +137,55 @@ export function restoreDiffViewStateWhileLayoutSettles(
   )
 
   return { dispose: stopSettling }
+}
+
+export function snapshotDiffViewState(
+  diffEditor: editor.IStandaloneDiffEditor | null,
+  modelKey: string,
+  fileId: string | undefined,
+  tabId: string | undefined
+): void {
+  const currentViewState = diffEditor?.saveViewState()
+  if (currentViewState) {
+    const owner = fileId && tabId ? { fileId, tabId } : undefined
+    setWithLRU(diffViewStateCache, modelKey, currentViewState, undefined, owner)
+  }
+}
+
+export function restoreAndFocusMountedDiffEditor(params: {
+  diffEditor: editor.IStandaloneDiffEditor
+  editable: boolean
+  modelKey: string
+  modelOwnerKey: string | undefined
+  viewStateId: string | undefined
+  worktreeId: string | undefined
+  autoFocusOwnerRef: RefObject<boolean>
+}): IDisposable | null {
+  const {
+    diffEditor,
+    editable,
+    modelKey,
+    modelOwnerKey,
+    viewStateId,
+    worktreeId,
+    autoFocusOwnerRef
+  } = params
+  const canFocus = resolveMountedEditorAutoFocus({
+    fileId: modelOwnerKey ?? modelKey,
+    worktreeId,
+    viewStateId: viewStateId ?? modelKey,
+    suppressedBySiblingReveal: false,
+    autoFocusOwnerRef
+  })
+  const focusIfOwned = (): void => {
+    if (canFocus()) {
+      ;(editable ? diffEditor.getModifiedEditor() : diffEditor).focus()
+    }
+  }
+  const savedViewState = diffViewStateCache.get(modelKey)
+  if (!savedViewState) {
+    focusIfOwned()
+    return null
+  }
+  return restoreDiffViewStateWhileLayoutSettles(diffEditor, savedViewState, focusIfOwned)
 }

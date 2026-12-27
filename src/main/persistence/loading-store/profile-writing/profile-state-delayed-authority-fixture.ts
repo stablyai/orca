@@ -11,13 +11,11 @@ import type {
 import { serializeAutomationRunsPatch } from '../../profile-state/automation-runs/profile-state-automation-runs-patch-codec'
 import { buildProfileStateCutoverFixture } from '../../profile-state-cutover-fixture'
 import { ProfileStateSqliteAuthority } from '../../profile-state/profile-state-sqlite-authority'
-import { writeVersionedProfileStateExport } from '../../profile-state/legacy-json/profile-state-versioned-export'
 import type {
   AsyncProfileStateAuthority,
   ProfileStateDomainReplacement
 } from './profile-state-authority'
 import { Store } from '../store'
-import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { profileStateWriterPatching } from '../../profile-state/documents/profile-state-patched-domains'
 
 export function deferred<T>() {
@@ -39,6 +37,7 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
   readonly patchCaptures: ProfileStateDomainPatch[][] = []
   readonly automationRunPatchCaptures: ProfileStateAutomationRunsPatch[] = []
   private failNext = false
+  private failAll = false
   readonly close = vi.fn(async () => {
     this.inner.close()
   })
@@ -47,6 +46,10 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
 
   failNextWrite() {
     this.failNext = true
+  }
+
+  setFailAllWrites(fail: boolean) {
+    this.failAll = fail
   }
 
   pause() {
@@ -151,12 +154,6 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
       true
     )
   }
-  async writeJsonExport(path: string) {
-    return this.inner.writeJsonExport(path)
-  }
-  async writeLatestJsonExport(path: string) {
-    return writeVersionedProfileStateExport(path, this.inner.writeJsonExport.bind(this.inner))
-  }
   async quarantineDatabase(root?: string, reason?: string) {
     return this.inner.quarantineDatabase(root, reason)
   }
@@ -165,7 +162,7 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
     this.next = undefined
     gate?.started.resolve()
     await gate?.finish.promise
-    if (write && this.failNext) {
+    if (write && (this.failAll || this.failNext)) {
       this.failNext = false
       throw new Error('profile_state_write_failed')
     }
@@ -221,37 +218,4 @@ export async function fixture(
     }
   }
   return { store, authority, readState }
-}
-
-export async function withReopenedProfileStore(
-  saved: { settings: { workspaceDir: string } },
-  filename: string,
-  inspect: (store: Store) => void | Promise<void>
-) {
-  const store = new Store({
-    serializedState: JSON.stringify(saved),
-    dataFile: join(saved.settings.workspaceDir, filename)
-  })
-  try {
-    await inspect(store)
-  } finally {
-    await store.freezeWritesAsync()
-  }
-}
-
-// Runtime spawns bind only a pane admitted before the process starts.
-export async function admitRuntimeSpawnPane(
-  store: Store,
-  pane: { worktreeId: string; tabId: string; leafId: string },
-  connectionId?: string | null
-): Promise<void> {
-  await store.admitTerminalPane(
-    {
-      type: 'createTerminalTab',
-      workspace: pane.worktreeId,
-      tabId: pane.tabId,
-      leafId: pane.leafId
-    },
-    connectionId ? toSshExecutionHostId(connectionId) : undefined
-  )
 }

@@ -1,8 +1,9 @@
 import {
+  TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY,
   TerminalStreamOpcode,
   decodeTerminalStreamJson,
   decodeTerminalStreamText
-} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import { isTerminalInputLockedForClient, sendTerminalStreamInput } from './terminal-input-delivery'
 import type { TerminalSubscriptionArgs } from './terminal-subscribe-types'
 import { chainPassiveDesktopResize, updateViewportForClient } from './terminal-viewport-update'
@@ -62,6 +63,8 @@ export function registerTerminalSubscribeBinaryControlFrames(
             text,
             client: params.client,
             isMobile,
+            getDesktopBridgeRequesterPeerKey: args.getDesktopBridgeRequesterPeerKey,
+            isQueryReply: ((frame.flags ?? 0) & TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY) !== 0,
             arrivedAt
           })
           if (!controls.isClosed() && outcome === 'rejected' && supportsWriteUnavailable) {

@@ -5,11 +5,11 @@ import {
   isClaudeLaunchCommand,
   recoverFreshSpawnProviderRouting,
   routesFreshSpawnsToLocalProvider
-} from '../host-env/fresh-spawn-routing'
-import { getProvider } from '../provider/registry'
-import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
+} from '../../../pty/host-env/fresh-spawn-routing'
+import { getProvider } from '../../../providers/pty/registry'
+import { resolvePtySpawnStartupTarget } from '../../../pty/host-env/spawn-startup-target'
 import type { PtyIpcSpawnState } from './spawn-state'
-import { localPtySpawnCwd } from '../host-env/spawn-cwd'
+import { localPtySpawnCwd } from '../../../pty/host-env/spawn-cwd'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promise<void> {
@@ -39,7 +39,7 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
       args.connectionId
     )
     if (admission) {
-      await admission
+      ctx.startAdmission = await admission
     }
   }
   ctx.spawnTiming.mark('stable_adoption_setup')
@@ -54,7 +54,7 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
       args.connectionId
     )
     if (admission) {
-      await admission
+      ctx.startAdmission = await admission
     }
   }
   const freshSpawnRecovery = ctx.preAdoptedStablePane
@@ -88,6 +88,7 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
     worktreeId: args.worktreeId,
     cwd: args.cwd,
     sessionId: ctx.effectiveSessionId,
+    connectionId: args.connectionId,
     shellOverride: args.shellOverride,
     plannedPty: ctx.paneAgentLaunch?.launchRuntime?.pty,
     projectRuntimeSource: { kind: 'sent', projectRuntime: args.projectRuntime },
@@ -101,7 +102,9 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
             wslPassiveRestore: true,
             sessionId: ctx.effectiveSessionId,
             isNewSession: ctx.ownsNewIncarnation,
-            attachOnly: args.attachOnlyView === true
+            attachOnly: args.attachOnlyView === true,
+            // A restored pane's fresh start reattaches nothing; its new `wsl.exe` boots the distro too.
+            ...(args.sessionId === undefined ? { wslBackgroundStart: true } : {})
           }
         }
       : {})
@@ -113,6 +116,7 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
   ctx.startupCwdFallback = target.startupCwdFallback
   ctx.terminalRuntimeOptions = target.terminalRuntimeOptions
   ctx.expectedWslDistro = target.expectedWslDistro
+  ctx.gitBashAvailable = target.gitBashAvailable
   ctx.wslHoldReadAnchor = target.wslHoldReadAnchor
   ctx.codexSelectionTarget = target.codexSelectionTarget
   ctx.spawnTiming.mark('preflight')

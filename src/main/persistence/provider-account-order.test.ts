@@ -11,6 +11,7 @@ import {
   normalizeProviderAccountOrder
 } from '../../shared/agent-accounts/provider-account-order'
 import { SettingsUpdate } from '../../shared/rpc-contract/client-ui/client-settings-params'
+import { buildRuntimeClientSettingsPatch } from '../runtime/client/settings/runtime-client-settings-shape'
 import { projectHostOwnedSettings } from '../../shared/settings/host-owned-settings'
 import { closeTestStores, createStore, testState, writeDataFile } from './persistence-test-harness'
 
@@ -51,7 +52,6 @@ describe('provider account order', () => {
     writeDataFile({
       schemaVersion: 1,
       settings: {
-        experimentalAccountSwitching: true,
         claudeManagedAccounts: [personal, wsl, work],
         codexManagedAccounts: [first, second],
         activeClaudeManagedAccountId: 'personal'
@@ -128,46 +128,58 @@ describe('provider account order', () => {
     )
   })
 
-  it('preserves an older profile’s visible order when its roster first changes', () => {
-    const personal = claude('personal')
-    const work = { ...claude('work'), updatedAt: 2 }
-    const side = { ...claude('side'), updatedAt: 3 }
-    writeDataFile({
-      schemaVersion: 1,
-      settings: { experimentalAccountSwitching: true, claudeManagedAccounts: [personal, work] }
-    })
-    const store = createStore()
-    store.updateSettings({ claudeManagedAccounts: [personal, work, side] })
-    expect(store.getSettings().providerAccountOrder?.claude).toEqual(['work', 'personal', 'side'])
-  })
-
-  it('rejects the reorder RPC payload and preserves saved order while the experiment is off', () => {
+  it('migrates retired experiment and legacy accept records on load without activating opted-out profiles', async () => {
     const personal = claude('personal')
     const work = claude('work')
     const persisted = { claude: ['work', 'personal'] }
     writeDataFile({
       schemaVersion: 1,
-      settings: { claudeManagedAccounts: [personal, work], providerAccountOrder: persisted }
+      settings: {
+        experimentalAccountSwitching: false,
+        automaticAccountSwitching: { acceptedAt: 123 },
+        claudeManagedAccounts: [personal, work],
+        providerAccountOrder: persisted
+      }
     })
-    const store = createStore()
-    const reorder = SettingsUpdate.parse({ providerAccountOrder: { claude: ['personal', 'work'] } })
-    expect(projectHostOwnedSettings(store.getSettings()).experimentalAccountSwitching).toBe(false)
-    expect(() =>
-      store.updateSettings({ providerAccountOrder: reorder.providerAccountOrder })
-    ).toThrow('Account switching experiment is disabled')
-    store.updateSettings({ claudeManagedAccounts: [personal, work, claude('side')] })
-    expect(store.getSettings().providerAccountOrder).toEqual(persisted)
-  })
+    const optedOut = createStore()
+    expect('experimentalAccountSwitching' in optedOut.getSettings()).toBe(false)
+    expect(optedOut.getSettings().automaticAccountSwitching).toBeUndefined()
+    expect(projectHostOwnedSettings(optedOut.getSettings()).automaticAccountSwitching).toBe(false)
+    expect(optedOut.getSettings().providerAccountOrder).toEqual(persisted)
+    await closeTestStores()
 
-  it('returns exactly the current accounts and appends missing IDs in roster order', () => {
-    const roster = [account('a'), account('b'), account('c'), account('d')]
-    const result = normalizeProviderAccountOrder(roster, ['d', 'unknown', 'b', 'd'])
-    expect(result.map(({ id }) => id)).toEqual(['d', 'b', 'a', 'c'])
-    expect(
-      normalizeProviderAccountOrder(
-        roster,
-        result.map(({ id }) => id)
-      )
-    ).toEqual(result)
+    writeDataFile({
+      schemaVersion: 1,
+      settings: {
+        experimentalAccountSwitching: true,
+        automaticAccountSwitching: { acceptedAt: 456 },
+        claudeManagedAccounts: [personal, work],
+        providerAccountOrder: persisted
+      }
+    })
+    const optedIn = createStore()
+    expect('experimentalAccountSwitching' in optedIn.getSettings()).toBe(false)
+    expect(optedIn.getSettings().automaticAccountSwitching).toBe(true)
+    const projected = projectHostOwnedSettings(optedIn.getSettings())
+    expect(projected.automaticAccountSwitching).toBe(true)
+    expect(projected.experimentalAccountSwitching).toBe(true)
+    expect(projected.hostSettingWrites).toContain('experimentalAccountSwitching')
+    expect(SettingsUpdate.safeParse({ experimentalAccountSwitching: true }).success).toBe(false)
+    expect(SettingsUpdate.parse({ automaticAccountSwitching: null })).toEqual({
+      automaticAccountSwitching: false
+    })
+    const reorder = SettingsUpdate.parse({ providerAccountOrder: { claude: ['personal', 'work'] } })
+    optedIn.updateSettings({ providerAccountOrder: reorder.providerAccountOrder })
+    expect(optedIn.getSettings().providerAccountOrder).toEqual({ claude: ['personal', 'work'] })
+    const legacyOptOut = SettingsUpdate.parse({ experimentalAccountSwitching: false })
+    optedIn.updateSettings(
+      buildRuntimeClientSettingsPatch(optedIn.getSettings(), legacyOptOut, process.platform)
+    )
+    expect('experimentalAccountSwitching' in optedIn.getSettings()).toBe(false)
+    expect(optedIn.getSettings().automaticAccountSwitching).toBe(false)
+    expect(optedIn.getSettings().automaticAccountSwitchHistory).toBeUndefined()
+    const afterOptOut = projectHostOwnedSettings(optedIn.getSettings())
+    expect(afterOptOut.experimentalAccountSwitching).toBe(false)
+    expect(afterOptOut.hostSettingWrites).not.toContain('experimentalAccountSwitching')
   })
 })

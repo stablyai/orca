@@ -7,6 +7,9 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatUiNarrowRelativeTime } from '@/i18n/relative-time-format'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
+import { automationRunVisibleProviderDetail } from '../../../../shared/automations/history/automation-run-content'
+import type { AutomationPrecheckSkipDetail } from '../../../../shared/automations/launch/automation-precheck'
+import { NativeChatDetailsDisclosure } from '../native-chat/messages/diagnostics/NativeChatProviderDetails'
 
 // Reuse one formatter across run cells; per-cell construction dominates large-history rendering.
 const AUTOMATION_DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
@@ -60,9 +63,13 @@ export function formatAutomationRelativeTime(
 export function formatAutomationNextRun(
   value: number | null | undefined,
   now = Date.now(),
-  t?: Translate,
+  t: Translate = translate,
   intlLocale?: string
 ): string {
+  // Why: a passed next run waits on its scheduler; "20h ago" would read as history.
+  if (value && now - value >= 60 * 1000) {
+    return t('auto.components.automations.automationPageParts.nextRunDue', 'Due')
+  }
   return (
     formatAutomationRelativeTime(value, now, t, intlLocale) ??
     formatAutomationDateTime(value, t, intlLocale)
@@ -115,6 +122,18 @@ export function getAutomationRunStatusLabel(
   }
 }
 
+export function formatAutomationPrecheckSkipDetail(
+  detail: AutomationPrecheckSkipDetail,
+  t: Translate = translate
+): string {
+  return detail.exitCode === null
+    ? detail.stderrLine
+    : t('automations.runFailures.precheckExitLine', 'Exit {{exitCode}} · {{line}}', {
+        exitCode: detail.exitCode,
+        line: detail.stderrLine
+      })
+}
+
 export const AUTOMATION_EDITOR_SECTION_LABEL_CLASS =
   'text-[11px] font-semibold uppercase tracking-[0.05em]'
 
@@ -141,43 +160,76 @@ export function AutomationRunErrorNotice({
   label,
   error,
   action,
+  details,
   className
 }: {
   label: string
   error: string
   /** The one step that fixes this failure, when there is one. */
   action?: React.ReactNode
+  /** More about the failure, collapsed under its sentence. */
+  details?: React.ReactNode
   className?: string
 }): React.JSX.Element {
   return (
     <div
       role="alert"
       className={cn(
-        'flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive',
+        'flex flex-col gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive',
         className
       )}
     >
-      <span className="min-w-0 flex-1">
-        <span className="font-medium">{label}</span> {error}
-      </span>
-      {action}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="min-w-0 flex-1 wrap-anywhere">
+          <span className="font-medium">{label}</span> {error}
+        </span>
+        {action}
+      </div>
+      {details}
     </div>
   )
 }
 
-/** The run's new workspace skipped setup because its branch's setup differs from the approved one. */
+/** A failed run's provider error, collapsed under its banner; nothing when the banner or Output
+ *  already shows it. */
+export function AutomationRunProviderDetails({
+  run,
+  shown
+}: {
+  run: Pick<AutomationRun, 'providerDetail' | 'outputSnapshot' | 'precheckResult'>
+  shown: string | null
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const detail = automationRunVisibleProviderDetail(run, shown)
+  if (!detail) {
+    return null
+  }
+  return (
+    <div className="min-w-0">
+      <NativeChatDetailsDisclosure
+        summary={t('components.native-chat.notices.details', 'Details')}
+        bodyClassName="break-words"
+      >
+        {/^(?:api\s+)?error\b/i.test(detail)
+          ? detail
+          : t('automations.runFailures.providerDetail', 'Error: {{detail}}', { detail })}
+      </NativeChatDetailsDisclosure>
+    </div>
+  )
+}
+
+/** The host skipped setup for this run. Only a matching pin proves later approval. */
 export function AutomationRunSetupSkippedNotice({
   review,
   onReview,
   className
 }: {
-  /** Null once the automation approved setup again. */
-  review: PendingAutomationSetupReview | null
+  review: PendingAutomationSetupReview | 'approved' | null
   onReview?: () => void
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const canReview = Boolean(review?.content && onReview)
+  const canReview = Boolean(review !== 'approved' && review?.content && onReview)
   return (
     <div
       role="status"
@@ -188,19 +240,21 @@ export function AutomationRunSetupSkippedNotice({
     >
       <span className="min-w-0 flex-1">
         {!review
-          ? t(
-              'automations.setupTrust.skippedSinceApproved',
-              "Setup didn't run for this run because its branch's orca.yaml setup commands changed. They've since been approved, so later runs run them."
-            )
-          : canReview
+          ? t('automations.setupTrust.listSkipped', 'Setup skipped')
+          : review === 'approved'
             ? t(
-                'automations.setupTrust.skippedReview',
-                "Setup didn't run: this run's branch has different orca.yaml setup commands than the ones approved for this automation. Review them to run setup in later runs."
+                'automations.setupTrust.skippedSinceApproved',
+                "Setup didn't run for this run because its branch's orca.yaml setup commands changed. They've since been approved, so later runs run them."
               )
-            : t(
-                'auto.components.automations.AutomationsPage.setupSkippedChanged',
-                "Setup didn't run: this run's branch has different orca.yaml setup commands than the ones approved when the automation was saved. Save the automation again to review the current commands."
-              )}
+            : canReview
+              ? t(
+                  'automations.setupTrust.skippedReview',
+                  "Setup didn't run: this run's branch has different orca.yaml setup commands than the ones approved for this automation. Review them to run setup in later runs."
+                )
+              : t(
+                  'auto.components.automations.AutomationsPage.setupSkippedChanged',
+                  "Setup didn't run: this run's branch has different orca.yaml setup commands than the ones approved when the automation was saved. Save the automation again to review the current commands."
+                )}
       </span>
       {canReview ? (
         <Button type="button" variant="outline" size="xs" onClick={onReview}>

@@ -8,6 +8,7 @@ import {
   getAppEnvironment,
   hasAppEnvironment
 } from '../../../../../shared/app-lifecycle/app-environment'
+import { skipsLinuxOrcaCliRename } from '../../../../../shared/cli/orca-cli-command-name'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
 import {
@@ -23,9 +24,23 @@ export function runtimeOrchestrationCliCommand(): OrchestrationCliCommand | unde
   return hasAppEnvironment() && !getAppEnvironment().isPackaged() ? 'orca-dev' : undefined
 }
 
+function nativeHostOrchestrationCliCommand(
+  hostPlatform: NodeJS.Platform = process.platform,
+  skipLinuxRename: boolean = skipsLinuxOrcaCliRename(false)
+): 'orca' | 'orca-ide' {
+  // GNOME's screen reader installs `/usr/bin/orca` on Linux desktops; headless Linux servers keep `orca`.
+  return hostPlatform === 'linux' && !skipLinuxRename ? 'orca-ide' : 'orca'
+}
+
 /** What a local, non-WSL terminal is told to run; a structured session is always one. */
-export function localOrchestrationCliCommand(): OrchestrationCliCommand {
-  return runtimeOrchestrationCliCommand() ?? 'orca'
+export function localOrchestrationCliCommand(
+  hostPlatform: NodeJS.Platform = process.platform,
+  skipLinuxRename?: boolean
+): OrchestrationCliCommand {
+  return (
+    runtimeOrchestrationCliCommand() ??
+    nativeHostOrchestrationCliCommand(hostPlatform, skipLinuxRename)
+  )
 }
 
 export function resolveTerminalOrchestrationCliCommand(args: {
@@ -35,6 +50,8 @@ export function resolveTerminalOrchestrationCliCommand(args: {
   /** Read only when nothing cheaper decides: it searches the project catalog. */
   getProjectRuntime?: () => ProjectExecutionRuntimeResolution | undefined
   runtimeCliCommand?: OrchestrationCliCommand
+  hostPlatform?: NodeJS.Platform
+  skipLinuxRename?: boolean
 }): OrchestrationCliCommand {
   if (args.connectionId) {
     return 'orca'
@@ -42,8 +59,12 @@ export function resolveTerminalOrchestrationCliCommand(args: {
   if (args.runtimeCliCommand) {
     return args.runtimeCliCommand
   }
+  if (args.isWsl === true) {
+    return 'orca-ide'
+  }
+  const hostCliCommand = nativeHostOrchestrationCliCommand(args.hostPlatform, args.skipLinuxRename)
   if (args.isWsl !== null && args.isWsl !== undefined) {
-    return args.isWsl ? 'orca-ide' : 'orca'
+    return hostCliCommand
   }
   const projectRuntime = args.getProjectRuntime?.()
   if (projectRuntime?.status === 'resolved' && projectRuntime.runtime.kind === 'wsl') {
@@ -51,7 +72,7 @@ export function resolveTerminalOrchestrationCliCommand(args: {
   }
 
   const worktreePath = splitWorktreeIdForFilesystem(args.worktreeId)?.worktreePath
-  return worktreePath && isWslUncPath(worktreePath) ? 'orca-ide' : 'orca'
+  return worktreePath && isWslUncPath(worktreePath) ? 'orca-ide' : hostCliCommand
 }
 
 export type OrchestrationCliTarget = {
@@ -59,6 +80,8 @@ export type OrchestrationCliTarget = {
   runsOnNativeWindows: boolean
   /** Present when the target agent is known; absent when unresolved so launch callers can fall back. */
   runsInAntigravity?: boolean
+  /** Resolved terminal/session agent when known, used to gate Windows pointer sandbox hints. */
+  agent?: string
 }
 
 /** Prefer a live agent observed during admission over cached PTY fields, falling back to launch agent. */
@@ -67,11 +90,16 @@ export function resolveDispatchCliTarget(
   observedAgent: TerminalAgent | null | undefined,
   fallbackAgent?: string | null
 ): OrchestrationCliTarget {
+  const agent = observedAgent ?? target.agent ?? fallbackAgent ?? undefined
   const runsInAntigravity =
     observedAgent != null
       ? observedAgent === 'antigravity'
       : (target.runsInAntigravity ?? (fallbackAgent ? fallbackAgent === 'antigravity' : undefined))
-  return runsInAntigravity === undefined ? target : { ...target, runsInAntigravity }
+  return {
+    ...target,
+    ...(agent ? { agent } : {}),
+    ...(runsInAntigravity !== undefined ? { runsInAntigravity } : {})
+  }
 }
 
 /** Resolve delivery target; re-checks live foreground on reused explicit terminals that may switch provider during readiness wait. */
@@ -93,9 +121,11 @@ export async function resolveDeliveryDispatchCliTarget(
   )
 }
 
-const UNRESOLVED_TERMINAL_CLI_TARGET: OrchestrationCliTarget = {
-  cliCommand: 'orca',
-  runsOnNativeWindows: false
+function unresolvedTerminalCliTarget(): OrchestrationCliTarget {
+  return {
+    cliCommand: localOrchestrationCliCommand(),
+    runsOnNativeWindows: false
+  }
 }
 
 export function resolveStructuredSessionAgent(
@@ -144,7 +174,7 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
     return {
       cliCommand: localOrchestrationCliCommand(),
       runsOnNativeWindows: process.platform === 'win32',
-      ...(agent ? { runsInAntigravity: agent === 'antigravity' } : {})
+      ...(agent ? { agent, runsInAntigravity: agent === 'antigravity' } : {})
     }
   }
   let pty: RuntimePtyWorktreeRecord | null = null
@@ -152,10 +182,10 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
     const ptyId = source.resolvePtyId(handle)
     pty = ptyId ? (source.getPty(ptyId) ?? null) : null
   } catch {
-    return UNRESOLVED_TERMINAL_CLI_TARGET
+    return unresolvedTerminalCliTarget()
   }
   if (!pty) {
-    return UNRESOLVED_TERMINAL_CLI_TARGET
+    return unresolvedTerminalCliTarget()
   }
   const terminal = {
     connectionId: pty.connectionId,
@@ -177,6 +207,8 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
       (cliCommand === 'orca-dev'
         ? resolveTerminalOrchestrationCliCommand(terminal)
         : cliCommand) === 'orca',
-    ...(terminalAgent ? { runsInAntigravity: terminalAgent === 'antigravity' } : {})
+    ...(terminalAgent
+      ? { agent: terminalAgent, runsInAntigravity: terminalAgent === 'antigravity' }
+      : {})
   }
 }

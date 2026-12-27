@@ -1,5 +1,3 @@
-import { stat } from 'node:fs/promises'
-import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -7,24 +5,34 @@ import { findExtraFolderWorkspaceIds } from '../../../workspaces/catalog/folder-
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { inspectFolderToGitConversion } from '../../../workspaces/catalog/folder-repo-git-conversion'
 import { prepareLocalWorktreeRootForRepo } from '../../../workspaces/creation/worktree-root-preparation'
-import { invalidateAuthorizedRootsCache } from '../removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { findReposWithChangedRemoteConfig } from '../../../workspaces/catalog/missing-remote-config'
+import { scheduleMissingRepoGitRemoteIdentityEnrichment } from '../../../workspaces/catalog/lazy-repo-git-enrichment'
 import { notifyReposChanged } from '../../repos/repos-changed-notification'
-import { notifyWorktreesChanged } from '../worktree-remote'
-import { setFolderRepoGitUpgradeWakeListener } from './folder-repo-git-upgrade-wake'
-import { isFolderRepoGitUpgradeCandidate } from './lazy-folder-repo-git-upgrade'
+import { notifyWorktreesChanged } from '../../../workspaces/catalog/worktree-change-notifications'
+import { setFolderRepoGitUpgradeWakeListener } from '../../../workspaces/catalog/folder-repo-git-upgrade-wake'
+import {
+  isFolderRepoGitUpgradeCandidate,
+  isParkedOnClosedWindow
+} from './lazy-folder-repo-git-upgrade'
 import {
   createWorktreePollerWindowVisibility,
   WORKTREE_BASE_POLL_INTERVAL_MS,
   type WorktreePollerWindowVisibility
-} from '../creation/worktree-base-directory-poller'
-import { WORKTREE_BASE_BACKSTOP_TICKS } from '../creation/worktree-base-directory-marker-poller'
+} from '../../../workspaces/watchers/base-directory/worktree-base-directory-poller'
+import { WORKTREE_BASE_BACKSTOP_TICKS } from '../../../workspaces/watchers/base-directory/worktree-base-directory-marker-poller'
+import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
+import { readWorktreeStats } from '../../../workspaces/watchers/stat-worker/worktree-stat-client'
 
 // Empty catalogs idle until mutations wake fast polling.
 const IDLE_POLL_INTERVAL_MS = WORKTREE_BASE_POLL_INTERVAL_MS * WORKTREE_BASE_BACKSTOP_TICKS
 
 type UpgradeWatch = {
   store: Store
-  mainWindow: BrowserWindow
+  /** Null on a headless serve host, which has no window to notify or park on. */
+  mainWindow: BrowserWindow | null
+  /** Started by a headless serve host: a closed desktop window must not stop polling. */
+  headless: boolean
   hasCandidates: boolean
   visibility: WorktreePollerWindowVisibility
   unsubscribeVisibility: () => void
@@ -33,6 +41,9 @@ type UpgradeWatch = {
   timer: ReturnType<typeof setTimeout> | null
   parkedWhileHidden: boolean
   disposed: boolean
+  stop: AbortController
+  nextRemoteConfigCheckAt: number
+  onRemoteChanged: () => void
 }
 
 let activeWatch: UpgradeWatch | null = null
@@ -55,16 +66,6 @@ function hasExtraFolderWorkspaces(store: Store, repo: Repo): boolean {
   return findExtraFolderWorkspaceIds(repo, store.getAllWorktreeMeta()).length > 0
 }
 
-/** Identity of the `.git` entry, or null when there is none. */
-async function readGitMarkerSignature(repoPath: string): Promise<string | null> {
-  try {
-    const marker = await stat(join(repoPath, '.git'))
-    return `${marker.mtimeMs}:${marker.ctimeMs}:${marker.ino}`
-  } catch {
-    return null
-  }
-}
-
 /** Hide external worktrees only when stored and Git root spellings match, or symlinked projects could lose their only workspace. */
 async function resolveUpgrade(
   repoPath: string
@@ -82,10 +83,11 @@ async function resolveUpgrade(
 
 type UpgradeResult = 'upgraded' | 'blocked' | 'untrusted' | 'rejected'
 
-async function upgradeFolderRepo(watch: UpgradeWatch, repoId: string): Promise<UpgradeResult> {
+async function upgradeFolderRepo(watch: UpgradeWatch, repo: Repo): Promise<UpgradeResult> {
+  const repoId = repo.id
   // Re-read after the marker stat: the repo can be removed or already upgraded mid-tick.
   const current = watch.store.getRepo(repoId)
-  if (!current || !isUpgradeCandidate(current)) {
+  if (!current || current.path !== repo.path || !isUpgradeCandidate(current)) {
     return 'blocked'
   }
   if (hasExtraFolderWorkspaces(watch.store, current)) {
@@ -125,23 +127,28 @@ async function upgradeFolderRepo(watch: UpgradeWatch, repoId: string): Promise<U
 }
 
 async function pollOnce(watch: UpgradeWatch): Promise<void> {
-  // Closed macOS windows leave the app running; idle rather than probing Git during recreation.
-  const candidates = watch.mainWindow.isDestroyed()
+  // Closed macOS windows leave the app running; keep polling while headless or any full window stays open.
+  const candidates = isParkedOnClosedWindow(watch)
     ? []
     : watch.store.getRepos().filter(isUpgradeCandidate)
   watch.hasCandidates = candidates.length > 0
-  const liveKeys = new Set<string>()
-  for (const repo of candidates) {
+  const liveKeys = new Set(candidates.map((repo) => normalizeRuntimePathForComparison(repo.path)))
+  const markers = candidates.length
+    ? await readWorktreeStats(
+        { type: 'folder-markers', paths: candidates.map((repo) => repo.path) },
+        watch.stop.signal
+      )
+    : null
+  if (markers && markers.type !== 'folder-markers') {
+    throw new Error('Unexpected folder marker stat reply')
+  }
+  for (const [index, signature] of markers?.signatures ?? []) {
     if (watch.disposed) {
       return
     }
+    const repo = candidates[index]!
     const key = normalizeRuntimePathForComparison(repo.path)
-    liveKeys.add(key)
-    const signature = await readGitMarkerSignature(repo.path)
-    if (watch.disposed) {
-      return
-    }
-    if (signature === null || rejectedMarkers.get(key) === signature) {
+    if (rejectedMarkers.get(key) === signature) {
       continue
     }
     const untrusted = untrustedMarkers.get(key)
@@ -149,7 +156,7 @@ async function pollOnce(watch: UpgradeWatch): Promise<void> {
     if (backingOff && performance.now() < untrusted.retryAtMs) {
       continue
     }
-    const result = await upgradeFolderRepo(watch, repo.id)
+    const result = await upgradeFolderRepo(watch, repo)
     if (watch.disposed) {
       return
     }
@@ -169,12 +176,34 @@ async function pollOnce(watch: UpgradeWatch): Promise<void> {
       untrustedMarkers.delete(key)
     }
   }
+  if (watch.disposed) {
+    return
+  }
   for (const markers of [rejectedMarkers, untrustedMarkers]) {
     for (const key of markers.keys()) {
       if (!liveKeys.has(key)) {
         markers.delete(key)
       }
     }
+  }
+}
+
+/** Without a desktop window no Git watcher reports a remote added to a project that had none. */
+async function recheckAddedRemotes(watch: UpgradeWatch): Promise<void> {
+  const now = performance.now()
+  if (watch.disposed || hasLiveFullWindowOrFallback(null) || now < watch.nextRemoteConfigCheckAt) {
+    return
+  }
+  watch.nextRemoteConfigCheckAt = now + IDLE_POLL_INTERVAL_MS
+  const changed = await findReposWithChangedRemoteConfig(watch.store.getRepos(), watch.stop.signal)
+  if (watch.disposed) {
+    return
+  }
+  for (const { id } of changed) {
+    scheduleMissingRepoGitRemoteIdentityEnrichment(watch.store, {
+      recheckRepoId: id,
+      onChanged: watch.onRemoteChanged
+    })
   }
 }
 
@@ -189,11 +218,14 @@ function wakeWatch(watch: UpgradeWatch): void {
     return
   }
   watch.hasCandidates = true
-  if (!watch.timer) {
+  if (watch.timer) {
+    clearTimeout(watch.timer)
+    watch.timer = null
+  } else if (!(watch.headless && watch.parkedWhileHidden)) {
+    // Only resume a missing timer when headless mode takes over a watch parked on a hidden window.
     return
   }
-  clearTimeout(watch.timer)
-  watch.timer = null
+  watch.parkedWhileHidden = false
   scheduleTick(watch)
 }
 
@@ -202,12 +234,14 @@ async function runTick(watch: UpgradeWatch): Promise<void> {
   if (watch.disposed) {
     return
   }
-  if (!watch.visibility.isWindowVisible()) {
+  // A headless host keeps polling: its window may close while hidden, and nothing would wake it.
+  if (!watch.headless && !watch.visibility.isWindowVisible()) {
     watch.parkedWhileHidden = true
     return
   }
   try {
     await pollOnce(watch)
+    await recheckAddedRemotes(watch)
   } catch {
     // Transient fs error: retry on the next tick.
   }
@@ -219,21 +253,25 @@ async function runTick(watch: UpgradeWatch): Promise<void> {
 /** Poll one .git stat per local folder project, park when hidden, and replace window ownership on reattachment. */
 export function startFolderRepoGitUpgradeWatch(
   store: Store,
-  mainWindow: BrowserWindow,
-  options: { pollIntervalMs?: number; idlePollIntervalMs?: number } = {}
+  mainWindow: BrowserWindow | null,
+  options: { pollIntervalMs?: number; idlePollIntervalMs?: number; headless?: boolean } = {}
 ): void {
-  if (mainWindow.isDestroyed()) {
+  if (mainWindow !== null && !hasLiveFullWindowOrFallback(mainWindow)) {
     return
   }
+  const headless = mainWindow === null || options.headless === true
   if (activeWatch) {
     activeWatch.store = store
-    activeWatch.mainWindow = mainWindow
+    activeWatch.headless ||= headless
+    // A headless start must not drop the window a desktop activation attached.
+    activeWatch.mainWindow = mainWindow ?? activeWatch.mainWindow
     wakeWatch(activeWatch)
     return
   }
   const watch: UpgradeWatch = {
     store,
     mainWindow,
+    headless,
     // Avoid store reads on attach; the first tick resolves the appropriate cadence.
     hasCandidates: true,
     visibility: createWorktreePollerWindowVisibility(() => watch.mainWindow),
@@ -242,7 +280,10 @@ export function startFolderRepoGitUpgradeWatch(
     idlePollIntervalMs: options.idlePollIntervalMs ?? IDLE_POLL_INTERVAL_MS,
     timer: null,
     parkedWhileHidden: false,
-    disposed: false
+    disposed: false,
+    stop: new AbortController(),
+    nextRemoteConfigCheckAt: 0,
+    onRemoteChanged: () => notifyReposChanged(watch.mainWindow)
   }
   activeWatch = watch
   setFolderRepoGitUpgradeWakeListener(() => wakeWatch(watch))
@@ -263,6 +304,7 @@ export function stopFolderRepoGitUpgradeWatch(): void {
   }
   activeWatch = null
   watch.disposed = true
+  watch.stop.abort()
   setFolderRepoGitUpgradeWakeListener(null)
   rejectedMarkers.clear()
   untrustedMarkers.clear()

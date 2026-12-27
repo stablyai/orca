@@ -43,3 +43,14 @@ export function splitOpenSshArguments(input: string): string[] {
 
   return args
 }
+
+/** Splits one ssh_config line into its lowercased keyword and raw value; blank and comment lines give null. */
+export function parseSshConfigDirective(line: string): { key: string; rawValue: string } | null {
+  const trimmed = line.trim()
+  if (!trimmed || trimmed.startsWith('#')) {
+    return null
+  }
+
+  const match = trimmed.match(/^([^=\s]+)(?:\s*=\s*|\s+)(.*)$/)
+  return match ? { key: match[1].toLowerCase(), rawValue: match[2].trim() } : null
+}

@@ -233,7 +233,6 @@ export function CnbTaskDetail({
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium',
                   getSolidStateTone({
-                    type: pr ? 'pr' : 'issue',
                     state:
                       state === 'merged' || state === 'closed' || state === 'draft' ? state : 'open'
                   })

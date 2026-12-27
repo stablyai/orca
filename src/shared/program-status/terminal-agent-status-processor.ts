@@ -84,6 +84,13 @@ export function createTerminalAgentStatusProcessor(): (data: string) => Processe
             )
           }
         : {}),
+      ...(scan.payloads.some((entry) => entry.atProgramEnd)
+        ? {
+            programStatusEndProjections: new Set(
+              scan.payloads.filter((entry) => entry.atProgramEnd).map(({ payload }) => payload)
+            )
+          }
+        : {}),
       ...(scan.activity.length > 0 ? { programActivity: scan.activity } : {}),
       ...(scan.facet !== undefined ? { programStatusFacet: scan.facet } : {})
     }

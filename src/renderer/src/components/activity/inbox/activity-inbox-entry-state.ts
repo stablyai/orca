@@ -11,7 +11,7 @@ export function isActivityInboxEntryUnread(entry: ActivityInboxEntry): boolean {
   return entry.kind !== 'access' && !entry.read
 }
 
-/** Shown under Unreads: a to-do always is, news only while unread. */
+/** To-dos have no read control and stay until resolved. */
 export function needsActivityInboxAttention(entry: ActivityInboxEntry): boolean {
   return entry.kind === 'access' || entry.todo === true || !entry.read
 }

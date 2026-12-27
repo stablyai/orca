@@ -1,29 +1,48 @@
+import { join } from 'node:path'
 import {
   type GitRuntimeOptions,
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { detectConflictOperation } from './git-conflict-operation'
+import { detectConflictOperation, readOperationInProgress } from './git-conflict-operation'
+import { keepCommentLines } from './prepared-commit-message'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
+import { resolveGitDir } from '../resolve-git-dir'
+import { HOST_COPY, type GitCommitOutcome } from '../../../../shared/host-copy/host-copy'
 
-export function commitChanges(
+export async function commitChanges(
   worktreePath: string,
   message: string,
   options: GitRuntimeOptions = {}
-): Promise<{ success: boolean; error?: string }> {
+): Promise<GitCommitOutcome> {
+  // A commit concludes a paused merge, cherry-pick or revert, but under git am it moves HEAD mid-run.
+  if ((await readOperationInProgress(worktreePath, options)) === 'git am') {
+    return { success: false, error: HOST_COPY.gitAmInProgress, errorCode: 'gitAmInProgress' }
+  }
   return runCommit(worktreePath, ['commit', '-m', message], options)
 }
 
-/** Concludes a paused merge with Git's MERGE_MSG; strip drops its "# Conflicts:" comments like an editor commit would. */
+/** Concludes a paused merge with Git's MERGE_MSG, without its "# Conflicts:" comments. */
 export async function completeMerge(
   worktreePath: string,
   options: GitRuntimeOptions = {}
-): Promise<{ success: boolean; error?: string }> {
+): Promise<GitCommitOutcome> {
   // Without MERGE_HEAD, --no-edit would commit staged changes under commit.template text.
   if ((await detectConflictOperation(worktreePath, options)) !== 'merge') {
-    return { success: false, error: 'There is no merge in progress.' }
+    return { success: false, error: HOST_COPY.noMergeInProgress, errorCode: 'noMergeInProgress' }
   }
-  return runCommit(worktreePath, ['commit', '--no-edit', '--cleanup=strip'], options)
+  const messageFile = join(await resolveGitDir(worktreePath, options), 'MERGE_MSG')
+  const restore = await keepCommentLines(messageFile, { isMerge: true })
+  const cleanup = restore ? 'verbatim' : 'strip'
+  const outcome = await runCommit(
+    worktreePath,
+    ['commit', '--no-edit', `--cleanup=${cleanup}`],
+    options
+  )
+  if (!outcome.success) {
+    await restore?.()
+  }
+  return outcome
 }
 
 async function runCommit(

@@ -42,6 +42,8 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
   const genericFrames = new CodexJournalGenericFrames(
     {
       ...producerDeps,
+      model: (threadId) => (threadId === primaryThreadId() ? deps.model?.() : undefined),
+      compactionFailed: (threadId) => compactions.unfinished(threadId),
       stopTurnId: (threadId, providerTurnId) => commands.journalTurnId(threadId, providerTurnId)
     },
     activeTurn
@@ -53,6 +55,17 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
     (threadId) => executions.label(threadId)
   )
   const contextUsage = new CodexContextUsageTracker(deps.sink)
+  const compactions = new CodexJournalCompactions(
+    deps.sink,
+    activeTurn,
+    attributionFor,
+    (threadId, turnId) => {
+      commands.compacted(threadId, turnId)
+      if (threadId === primaryThreadId()) {
+        contextUsage.compacted()
+      }
+    }
+  )
   let readActivity = createCodexProviderActivityReader()
   const resetActivity = (threadId: string): void => {
     if (threadId === primaryThreadId()) {
@@ -71,9 +84,19 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
     if (!turnId) {
       return admission
     }
-    const text = readActivity(event.method, event.params)
-    if (text !== undefined) {
-      deps.sink.setActivity?.(text ? { turnId, text } : null)
+    const activity = readActivity(event.method, event.params, event.observedAt)
+    if (activity !== undefined) {
+      // A command's activity belongs to its journal turn, such as a /compact's.
+      const journalTurnId = commands.journalTurnId(event.threadId, turnId)
+      deps.sink.setActivity?.(
+        activity
+          ? {
+              turnId: journalTurnId,
+              text: activity.text,
+              ...(activity.retry ? { retry: activity.retry } : {})
+            }
+          : null
+      )
     }
     return admission
   }
@@ -96,17 +119,7 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
       readActivity = createCodexProviderActivityReader()
       deps.sink.setActivity?.(null)
     },
-    compactions: new CodexJournalCompactions(
-      deps.sink,
-      activeTurn,
-      attributionFor,
-      (threadId, turnId) => {
-        commands.compacted(threadId, turnId)
-        if (threadId === primaryThreadId()) {
-          contextUsage.compacted()
-        }
-      }
-    ),
+    compactions,
     goals: new CodexJournalGoals(deps.sink, attributionFor),
     prompts: new CodexJournalPrompts(
       producerDeps,

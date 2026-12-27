@@ -29,7 +29,7 @@ export async function removeWorktreeTrashPath(
   if (!isWorktreeTrashPath(trashPath)) {
     throw new Error(`Refusing to delete non-trash worktree path: ${trashPath}`)
   }
-  await removeHostTree(trashPath, { signal })
+  await removeHostTree(trashPath, { signal, identifyBlockingProcesses: true })
 }
 
 export function createWorktreeTrashSiblingPath(worktreePath: string): string {
@@ -95,9 +95,6 @@ export async function renameDirectoryToWorktreeTrash(
   }
   if (stats.isSymbolicLink() || !stats.isDirectory()) {
     throw new Error(`Refusing to delete unregistered worktree path: ${worktreePath}`)
-  }
-  if (isWorktreeTrashPath(worktreePath)) {
-    return worktreePath
   }
   if (verify && !(await verifyCheckoutIdentity(worktreePath, worktreePath, verify))) {
     return null

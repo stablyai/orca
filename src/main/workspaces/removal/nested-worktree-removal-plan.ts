@@ -1,8 +1,18 @@
+import { ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX } from '#shared/worktree/removal/archive-hook-removal-gate'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import type { NestedWorktreeRemovalApproval } from '../../../shared/worktree/removal/nested-removal'
 import { composeWorktreeId } from '../../../shared/worktree/id'
-import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
-import { assertWorktreeUnlockedForRemoval } from '../../../shared/worktree/removal/removal'
+import {
+  keptForCheckoutAtPath,
+  type RemoveWorktreeResult
+} from '../../../shared/worktree/create-types'
+import {
+  assertWorktreeUnlockedForRemoval,
+  LOCKED_WORKTREE_REMOVAL_PREFIX,
+  worktreeRemovalDiagnostic
+} from '../../../shared/worktree/removal/removal'
+import { StructuredSessionTeardownRefusedError } from '../../../shared/worktree/removal/structured-session-teardown-refusal'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import {
   containsPath,
@@ -70,6 +80,7 @@ export type NestedPreservedBranches = NonNullable<RemoveWorktreeResult['nestedPr
 export type NestedWorktreeChildrenRemovalResult = {
   preserved: NestedPreservedBranches
   replacementCheckoutAtPath?: true
+  replacementCheckoutUnconfirmed?: true
 }
 
 /** Deletes a plan's nested children deepest-first, stopping at the first failure or replacement checkout. */
@@ -84,7 +95,7 @@ export async function removeNestedWorktreePlanChildren(
     try {
       const result = await removeChild(worktreeId, child)
       if (result.replacementCheckoutAtPath) {
-        return { preserved, replacementCheckoutAtPath: true }
+        return { preserved, ...keptForCheckoutAtPath(result) }
       }
       if (result.preservedBranch) {
         preserved.push({ worktreeId, ...result.preservedBranch })
@@ -94,10 +105,15 @@ export async function removeNestedWorktreePlanChildren(
         preserved.length > 0
           ? ` Branches kept after earlier deletions: ${preserved.map((item) => item.branchName).join(', ')}.`
           : ''
-      throw new Error(
-        `Could not delete nested worktree ${child.path}: ${error instanceof Error ? error.message : String(error)}${kept}`,
-        { cause: error }
-      )
+      const context = `Could not delete nested worktree ${child.path}`
+      const reason = errorMessage(error)
+      const verdict = worktreeRemovalDiagnostic(reason)
+      // A lock reason and an archive log can quote each other. Send the verdict before the path.
+      const detail =
+        verdict === ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX || verdict === LOCKED_WORKTREE_REMOVAL_PREFIX
+          ? `${reason} ${context}.`
+          : `${context}: ${reason}`
+      throw new Error(`${detail}${kept}`, { cause: error })
     }
   }
   return { preserved }
@@ -111,8 +127,12 @@ export function withNestedPreservedBranches(
   if (preserved.length === 0) {
     return error
   }
-  return new Error(
-    `${error instanceof Error ? error.message : String(error)} Branches kept after nested deletions: ${preserved.map((item) => item.branchName).join(', ')}.`,
-    { cause: error }
-  )
+  const message = `${errorMessage(error)} Branches kept after nested deletions: ${preserved.map((item) => item.branchName).join(', ')}.`
+  // The parent's own gate refused; keep its proof. A child's refusal above stays a plain Error.
+  if (error instanceof StructuredSessionTeardownRefusedError) {
+    return new StructuredSessionTeardownRefusedError(message, error.data.observation, {
+      cause: error
+    })
+  }
+  return new Error(message, { cause: error })
 }
