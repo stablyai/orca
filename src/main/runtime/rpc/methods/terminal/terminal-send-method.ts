@@ -175,7 +175,15 @@ export const TERMINAL_SEND_METHODS = [
               }
             : undefined
         const reserveReply = params.requireEmptyDraft
-          ? await reserveEmptyTerminalDraft(runtime, params.terminal)
+          ? await reserveEmptyTerminalDraft(
+              {
+                getTerminalPromptRequestBinding: (handle) =>
+                  runtime.parts.input.getTerminalPromptRequestBinding(handle),
+                readTerminal: (handle, options) => runtime.readTerminal(handle, options),
+                terminalRunFacts: runtime.terminalRunFacts
+              },
+              params.terminal
+            )
           : undefined
         const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
         const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }

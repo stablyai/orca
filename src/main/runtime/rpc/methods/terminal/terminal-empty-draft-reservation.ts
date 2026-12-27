@@ -4,7 +4,7 @@ type ReplyRuntime = {
   getTerminalPromptRequestBinding: (
     handle: string
   ) => Pick<
-    ReturnType<OrcaRuntimeService['getTerminalPromptRequestBinding']>,
+    ReturnType<OrcaRuntimeService['parts']['input']['getTerminalPromptRequestBinding']>,
     'ptyId' | 'processIncarnation' | 'generation'
   >
   readTerminal: (
