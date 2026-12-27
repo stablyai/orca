@@ -90,6 +90,7 @@ export const AgentLaunchSettingsMutation = lazyZodSchema(() =>
         agent: Agent,
         patch: ChoicePatch.optional(),
         expectedModel: ChoiceValue.nullable().optional(),
+        expectedUserArgs: Value.optional(),
         userArgs: Value.optional()
       })
       .strict()

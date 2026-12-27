@@ -9,6 +9,7 @@ import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
 import {
   agentLaunchSettingsMutationUpdates,
+  launchChoiceConflict,
   projectAgentLaunchSettings,
   type AgentLaunchSettingsMutation
 } from '../../../../../../shared/agent-launch/choices/agent-launch-settings'
@@ -163,19 +164,26 @@ function LocalAgentLaunchSettings({
         try {
           await callRuntimeRpc(LOCAL_DETECTION_TARGET, 'settings.mutateAgentLaunch', mutation)
         } catch (error) {
-          if (mutation.expectedModel !== undefined) {
-            let modelChanged = false
+          if (mutation.expectedModel !== undefined || mutation.expectedUserArgs !== undefined) {
+            let conflict: ReturnType<typeof launchChoiceConflict> = null
             await refresh((fresh) => {
-              modelChanged =
-                (fresh.agentLaunchChoices?.[mutation.agent]?.model ?? null) !==
-                mutation.expectedModel
+              conflict = launchChoiceConflict(
+                mutation,
+                fresh.agentLaunchChoices,
+                fresh.agentDefaultArgs
+              )
             }).catch(failed(mutation.agent))
-            if (modelChanged) {
+            if (conflict) {
               toast.error(
-                t(
-                  'settings.agents.modelChanged',
-                  'The model changed. Choose the reasoning effort again.'
-                )
+                conflict === 'arguments'
+                  ? t(
+                      'settings.agents.argumentsChanged',
+                      'Launch arguments changed. Review your draft before saving again.'
+                    )
+                  : t(
+                      'settings.agents.modelChanged',
+                      'The model changed. Choose the reasoning effort again.'
+                    )
               )
               throw error
             }

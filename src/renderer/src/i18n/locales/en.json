@@ -1761,6 +1761,7 @@
       "readFailed": "Couldn’t read agent settings. Check the host connection and try again.",
       "saveFailed": "Couldn’t save agent settings. Check the host connection and try again.",
       "modelChanged": "The model changed. Choose the reasoning effort again.",
+      "argumentsChanged": "Launch arguments changed. Review your draft before saving again.",
       "hostDefaults": "Defaults for new agents on the selected host.",
       "defaultOpensAs": "Open {{value0}} as",
       "defaultOpensAsChat": "Chat",

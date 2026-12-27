@@ -1765,6 +1765,7 @@
       "readFailed": "無法讀取代理程式設定。請檢查主機連線並重試。",
       "saveFailed": "無法儲存代理程式設定。請檢查主機連線並重試。",
       "modelChanged": "模型已變更，請重新選擇推理強度。",
+      "argumentsChanged": "啟動參數已變更，請檢查草稿後再儲存。",
       "hostDefaults": "所選主機上新代理程式的預設設定。",
       "defaultOpensAs": "{{value0}} 的開啟方式",
       "defaultOpensAsChat": "聊天",

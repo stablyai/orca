@@ -610,6 +610,7 @@
       "readFailed": "에이전트 설정을 읽을 수 없습니다. 호스트 연결을 확인하고 다시 시도하세요.",
       "saveFailed": "에이전트 설정을 저장할 수 없습니다. 호스트 연결을 확인하고 다시 시도하세요.",
       "modelChanged": "모델이 변경되었습니다. 추론 수준을 다시 선택하세요.",
+      "argumentsChanged": "실행 인수가 변경되었습니다. 다시 저장하기 전에 초안을 확인하세요.",
       "hostDefaults": "선택한 호스트의 새 에이전트 기본값입니다.",
       "defaultOpensAs": "{{value0}} 여는 방식",
       "defaultOpensAsChat": "채팅",

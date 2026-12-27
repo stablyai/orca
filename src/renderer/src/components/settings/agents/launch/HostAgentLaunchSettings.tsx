@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type {
-  AgentLaunchSettings,
-  AgentLaunchSettingsMutation
+import {
+  launchChoiceConflict,
+  type AgentLaunchSettings,
+  type AgentLaunchSettingsMutation
 } from '../../../../../../shared/agent-launch/choices/agent-launch-settings'
 import {
   type AgentPermissionsRenderer,
@@ -63,7 +64,7 @@ export function HostAgentLaunchSettings({
     currentRead.current = next
     publishRead(next)
   }, [])
-  const [saveFailure, setSaveFailure] = useState<'model' | 'save' | null>(null)
+  const [saveFailure, setSaveFailure] = useState<'model' | 'arguments' | 'save' | null>(null)
   const mutationTail = useRef<Promise<void> | null>(null)
   const refresh = useCallback(async (): Promise<void> => {
     controllerRef.current?.abort()
@@ -133,19 +134,22 @@ export function HostAgentLaunchSettings({
       if (
         !controller.signal.aborted &&
         mutation.type === 'launch-choices' &&
-        mutation.expectedModel !== undefined
+        (mutation.expectedModel !== undefined || mutation.expectedUserArgs !== undefined)
       ) {
         const settings = await fetchHostAgentLaunchSettings(owner, controller.signal).catch(
           () => null
         )
-        if (
-          !controller.signal.aborted &&
-          settings?.agentChoices &&
-          (settings.agentChoices.defaults[mutation.agent]?.model ?? null) !== mutation.expectedModel
-        ) {
-          setRead({ ...latest, settings })
-          setSaveFailure('model')
-          throw new Error('agent_launch_model_changed')
+        if (!controller.signal.aborted && settings?.agentChoices) {
+          const conflict = launchChoiceConflict(
+            mutation,
+            settings.agentChoices.defaults,
+            settings.agentChoices.userArgs
+          )
+          if (conflict) {
+            setRead({ ...latest, settings })
+            setSaveFailure(conflict)
+            throw new Error('agent_launch_settings_conflict')
+          }
         }
       }
       if (!controller.signal.aborted) {
@@ -218,15 +222,20 @@ export function HostAgentLaunchSettings({
       </fieldset>
       {saveFailure ? (
         <p role="alert" className="text-xs text-destructive">
-          {saveFailure === 'model'
+          {saveFailure === 'arguments'
             ? t(
-                'settings.agents.modelChanged',
-                'The model changed. Choose the reasoning effort again.'
+                'settings.agents.argumentsChanged',
+                'Launch arguments changed. Review your draft before saving again.'
               )
-            : t(
-                'settings.agents.saveFailed',
-                'Couldn’t save agent settings. Check the host connection and try again.'
-              )}
+            : saveFailure === 'model'
+              ? t(
+                  'settings.agents.modelChanged',
+                  'The model changed. Choose the reasoning effort again.'
+                )
+              : t(
+                  'settings.agents.saveFailed',
+                  'Couldn’t save agent settings. Check the host connection and try again.'
+                )}
         </p>
       ) : null}
     </div>

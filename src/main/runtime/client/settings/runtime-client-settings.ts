@@ -19,6 +19,7 @@ import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-com
 import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
 import {
   agentLaunchSettingsMutationUpdates,
+  launchChoiceConflict,
   projectAgentLaunchSettings,
   type AgentLaunchSettings,
   type AgentLaunchSettingsMutation
@@ -180,8 +181,23 @@ export class RuntimeClientSettingsController {
     }
     const applySettings = store.updateSettings.bind(store)
     const heldProof = hookReconcile.pendingBirthProof()
-    const committed = await store.runDurableMutation(() => {
+    const committed = await store.runDurableMutation<
+      | 'model'
+      | 'arguments'
+      | { settings: AgentLaunchSettings; reconcileHooks: boolean; reconcileHermesHooks: boolean }
+    >(() => {
       const before = store.getSettings()
+      // An expected refusal must leave the profile writer open for subsequent saves.
+      if (mutation.type === 'launch-choices') {
+        const conflict = launchChoiceConflict(
+          mutation,
+          before.agentLaunchChoices,
+          before.agentDefaultArgs
+        )
+        if (conflict) {
+          return { value: conflict, persist: false }
+        }
+      }
       const updates = agentLaunchSettingsMutationUpdates(before, mutation, process.platform)
       applySettings(updates, { notifyListeners: true })
       const applied = store.getSettings()
@@ -207,6 +223,9 @@ export class RuntimeClientSettingsController {
         }
       }
     })
+    if (typeof committed === 'string') {
+      throw new Error(`Agent ${committed} changed before saving launch choices`)
+    }
     if (committed.reconcileHooks || committed.reconcileHermesHooks) {
       void this.reconcileManagedAgentHooks({
         hermesOnly: !committed.reconcileHooks,

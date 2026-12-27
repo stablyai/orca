@@ -116,6 +116,8 @@ export type AgentLaunchSettingsMutation =
       userArgs?: string
       /** Model visible when the editor chose an effort. Null means the agent default. */
       expectedModel?: string | null
+      /** Original text when an explicit Arguments draft accompanies a chat choice. */
+      expectedUserArgs?: string
     }
   | { type: 'environment-set'; agent: TuiAgent; name: string; value: string }
   | { type: 'environment-remove'; agent: TuiAgent; name: string }
@@ -182,6 +184,26 @@ export function projectAgentLaunchSettings(
         }
       : {})
   }
+}
+
+export function launchChoiceConflict(
+  mutation: Extract<AgentLaunchSettingsMutation, { type: 'launch-choices' }>,
+  choices: AgentLaunchSettingsSource['agentLaunchChoices'],
+  args: AgentLaunchSettingsSource['agentDefaultArgs']
+): 'model' | 'arguments' | null {
+  if (
+    mutation.expectedModel !== undefined &&
+    mutation.expectedModel !== (choices?.[mutation.agent]?.model ?? null)
+  ) {
+    return 'model'
+  }
+  if (
+    mutation.expectedUserArgs !== undefined &&
+    mutation.expectedUserArgs !== (normalizeTuiAgentArgsRecord(args)[mutation.agent] ?? '')
+  ) {
+    return 'arguments'
+  }
+  return null
 }
 
 export function agentLaunchSettingsMutationUpdates(
@@ -259,13 +281,6 @@ export function agentLaunchSettingsMutationUpdates(
       return { agentCmdOverrides: commands }
     }
     case 'launch-choices':
-      // Check inside the host's durable mutation, before applying any part of a stale edit.
-      if (
-        mutation.expectedModel !== undefined &&
-        mutation.expectedModel !== (settings.agentLaunchChoices?.[mutation.agent]?.model ?? null)
-      ) {
-        throw new Error('Agent model changed before saving launch choices')
-      }
       return agentLaunchChoiceUpdates(settings, mutation.agent, mutation)
     case 'arguments':
       if (settings.agentLaunchChoices !== undefined) {

@@ -100,11 +100,16 @@ export function AgentLaunchChoiceEditor({
     })
     // Don't pin unedited arguments if a rejected choice refreshes the host settings.
     setDraft(raw === userArgs ? null : raw)
+    const chatChoice =
+      agent === 'dsh' && (patch.model !== undefined || patch.options?.effort !== undefined)
     const mutation = {
       type: 'launch-choices' as const,
       agent,
       patch,
-      userArgs: raw,
+      ...(!chatChoice || raw !== userArgs ? { userArgs: raw } : {}),
+      ...(chatChoice && raw !== userArgs && supportsExpectedModel
+        ? { expectedUserArgs: userArgs }
+        : {}),
       ...(agent === 'dsh' && patch.options?.effort !== undefined
         ? { expectedModel: choices?.model ?? null }
         : {})
