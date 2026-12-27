@@ -1,4 +1,4 @@
-import htmlNamedEntities from '../text/html-named-entities.json'
+import { decodeHtmlEntities, decodeHtmlEntity } from '../text/html-entities'
 import { isHighSurrogate, isLowSurrogate } from '../text/surrogate-safe-text-slice'
 
 const PUNCTUATION = /[\p{P}\p{S}]/u
@@ -46,9 +46,9 @@ export function indexCodeSpans(text: string): Map<number, number> {
     }
     const length = i - start
     runs.push({ start, length, escaped: isEscapedAt(text, start) })
-    const list = runsByLength.get(length) ?? []
-    if (list.length === 0) {
-      runsByLength.set(length, list)
+    let list = runsByLength.get(length)
+    if (!list) {
+      runsByLength.set(length, (list = []))
     }
     list.push(start)
   }
@@ -207,7 +207,7 @@ function findOpener(
   bottoms: Map<string, number>,
   strong: boolean
 ): number {
-  const key = `${closer.char}:${strong ? 1 : 0}:${closer.origCount % 3}:${closer.canOpen ? 1 : 0}`
+  const key = `${closer.char}${+strong}${closer.origCount % 3}${+closer.canOpen}`
   const bottom = bottoms.get(key) ?? -1
   for (let slot = openers.length - 1; slot >= 0; slot -= 1) {
     const { tokenIndex, token: opener } = openers[slot]
@@ -234,74 +234,31 @@ function findOpener(
 }
 
 const BR_TAG = /<br\s*\/?>/iy
-const URI_SCHEME = '[a-z][a-z0-9+.-]{1,31}'
-const AUTOLINK = new RegExp(`<(${URI_SCHEME}:[^\\s<>]+)>`, 'iy')
+const AUTOLINK = /<((?:https?:\/\/|mailto:)[^\s<>]+)>/iy
 const SLACK_LABELED_LINK = /<(?:https?:\/\/|mailto:)[^\s<>|]+\|([^<>]+)>/iy
-const BARE_URL_SCHEME = new RegExp(`${URI_SCHEME}:\\/\\/`, 'iy')
+const BARE_URL_SCHEME = /https?:\/\//iy
 // Bounded to CommonMark entity lengths so malformed `&...` never rescans long suffixes.
-const HTML_ENTITY = /&(?:#x[0-9a-f]{1,6}|#\d{1,7}|[a-z][a-z0-9]{0,31});/iy
-const HTML_ENTITY_GLOBAL = /&(?:#x[0-9a-f]{1,6}|#\d{1,7}|[a-z][a-z0-9]{0,31});/gi
-const HTML_NAMED_ENTITIES: Readonly<Record<string, string>> = htmlNamedEntities
+const HTML_ENTITY = /&(?:#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{1,10});/iy
 
-function isInvalidNumericCodePoint(code: number): boolean {
-  return (
-    code <= 0x08 ||
-    code === 0x0b ||
-    (code >= 0x0e && code <= 0x1f) ||
-    (code >= 0x7f && code <= 0x9f) ||
-    (code >= 0xd800 && code <= 0xdfff) ||
-    (code >= 0xfdd0 && code <= 0xfdef) ||
-    (code & 0xffff) === 0xfffe ||
-    (code & 0xffff) === 0xffff ||
-    code > 0x10ffff
-  )
-}
-
-function decodeMarkdownEntity(entity: string): string {
-  if (entity[1] === '#') {
-    const code =
-      entity[2] === 'x' || entity[2] === 'X'
-        ? Number.parseInt(entity.slice(3, -1), 16)
-        : Number.parseInt(entity.slice(2, -1), 10)
-    return isInvalidNumericCodePoint(code) ? '\ufffd' : String.fromCodePoint(code)
-  }
-  const name = entity.slice(1, -1)
-  return Object.hasOwn(HTML_NAMED_ENTITIES, name) ? HTML_NAMED_ENTITIES[name] : entity
-}
-
-/** Scans a bare `scheme://...` URL at `index`, keeping balanced parentheses and brackets. */
+/** Scans a bare `http(s)://` URL at `index`, keeping balanced parentheses and brackets. */
 export function scanBareUrl(text: string, index: number): string {
   const scheme = execAt(BARE_URL_SCHEME, text, index)
   if (!scheme) {
     return ''
   }
-  const hostStart = index + scheme[0].length
-  let end = hostStart
-  let openParens = 0
-  let openBrackets = 0
-  while (end < text.length) {
-    const ch = text[end]
-    if (/[\s<>]/.test(ch)) {
+  const start = index + scheme[0].length
+  let end = start
+  let p = 0
+  let b = 0
+  for (; end < text.length; end += 1) {
+    const c = text[end]
+    if (/[\s<>]/.test(c) || (c === ')' && !p) || (c === ']' && !b)) {
       break
     }
-    if (ch === '(') {
-      openParens += 1
-    } else if (ch === ')') {
-      if (openParens === 0) {
-        break
-      }
-      openParens -= 1
-    } else if (ch === '[') {
-      openBrackets += 1
-    } else if (ch === ']') {
-      if (openBrackets === 0) {
-        break
-      }
-      openBrackets -= 1
-    }
-    end += 1
+    p += c === '(' ? 1 : c === ')' ? -1 : 0
+    b += c === '[' ? 1 : c === ']' ? -1 : 0
   }
-  return end > hostStart ? text.slice(index, end) : ''
+  return end > start ? text.slice(index, end) : ''
 }
 
 export function execAt(regex: RegExp, text: string, index: number): RegExpExecArray | null {
@@ -317,10 +274,7 @@ export function findHtmlCommentEnd(text: string, start: number, lastClose: numbe
   if (text.startsWith('<!--->', start)) {
     return start + 6
   }
-  if (start + 4 > lastClose) {
-    return -1
-  }
-  const close = text.indexOf('-->', start + 4)
+  const close = start + 4 <= lastClose ? text.indexOf('-->', start + 4) : -1
   return close === -1 ? -1 : close + 3
 }
 
@@ -333,7 +287,7 @@ export function matchAngleToken(
   if (text[index] === '&') {
     const entity = execAt(HTML_ENTITY, text, index)
     return entity
-      ? { replacement: decodeMarkdownEntity(entity[0]), end: index + entity[0].length }
+      ? { replacement: decodeHtmlEntity(entity[0], true), end: index + entity[0].length }
       : null
   }
   if (text.startsWith('<!--', index)) {
@@ -343,12 +297,13 @@ export function matchAngleToken(
     }
   }
   const slack = execAt(SLACK_LABELED_LINK, text, index)
-  if (slack) {
-    const label = slack[1].trim().replace(HTML_ENTITY_GLOBAL, decodeMarkdownEntity)
-    return { replacement: label, end: index + slack[0].length }
+  const match = slack ?? execAt(BR_TAG, text, index) ?? execAt(AUTOLINK, text, index)
+  if (!match) {
+    return null
   }
-  const match = execAt(BR_TAG, text, index) ?? execAt(AUTOLINK, text, index)
-  return match
-    ? { replacement: match[1] !== undefined ? match[1].trim() : ' ', end: index + match[0].length }
-    : null
+  const raw = match[1]?.trim()
+  return {
+    replacement: raw === undefined ? ' ' : slack ? decodeHtmlEntities(raw, true) : raw,
+    end: index + match[0].length
+  }
 }

@@ -11,10 +11,9 @@ import {
 } from './markdown-plain-delimiters'
 
 // Not all CommonMark punctuation: `\@ \/ \: \, \^` etc. are likelier paths, regex or TeX here.
-const ESCAPABLE_ASCII_PUNCT = new Set('\\`*_{}[]()#+-.!~|<>$%&'.split(''))
+const ESCAPABLE_ASCII_PUNCT = '\\`*_{}[]()#+-.!~|<>$%&'
 const WHITESPACE = /\s/
 const ASCII_ALNUM = /[A-Za-z0-9]/
-const ASCII_LETTER = /[A-Za-z]/
 const WINDOWS_PATH = /(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)[^\s<>()]*/y
 const TRUNCATED_URL_TAIL = /^(?:https?:\/\/|mailto:)[^\s)]*$/i
 const FLATTENED_FENCE_LANG = /^([a-z][a-z0-9_+.#-]{0,23})(?:\s+|$)/i
@@ -40,7 +39,7 @@ function scanRunEnd(text: string, start: number, ch: string): number {
 }
 
 /** Windows paths/globs (`C:\repo\*.ts`, `\\server\share`) and bare URLs stay verbatim. */
-function literalAt(text: string, index: number, prevCh: string, hasBareUrl: boolean): string {
+function literalAt(text: string, index: number, prevCh: string): string {
   const ch = text[index]
   const startsWindowsPath =
     (ch === '\\' && text[index + 1] === '\\' && (!prevCh || /[\s(*_~"'[=,:]/.test(prevCh))) ||
@@ -48,7 +47,7 @@ function literalAt(text: string, index: number, prevCh: string, hasBareUrl: bool
   if (startsWindowsPath) {
     return trimTrailingEmphasisMarks(execAt(WINDOWS_PATH, text, index)?.[0] ?? '')
   }
-  if (hasBareUrl && ASCII_LETTER.test(ch) && !ASCII_ALNUM.test(prevCh)) {
+  if ((ch === 'h' || ch === 'H') && !ASCII_ALNUM.test(prevCh)) {
     return trimTrailingEmphasisMarks(scanBareUrl(text, index))
   }
   return ''
@@ -113,11 +112,11 @@ function linkEndOf(
 function headingMarkEnd(text: string, index: number): number {
   const hashEnd = scanRunEnd(text, index, '#')
   const count = hashEnd - index
-  if (count < 2 || count > 6 || hashEnd >= text.length || !WHITESPACE.test(text[hashEnd])) {
+  if (count < 2 || count > 6 || !WHITESPACE.test(text[hashEnd] ?? '')) {
     return -1
   }
   let end = hashEnd + 1
-  while (end < text.length && WHITESPACE.test(text[end])) {
+  while (WHITESPACE.test(text[end] ?? '')) {
     end += 1
   }
   return end
@@ -154,9 +153,8 @@ function inlineTokens(
   spans?: ReadonlyMap<number, number>
 ): InlineToken[] {
   // Soft line breaks arrive as `\n`; only angle link destinations need them (CommonMark forbids them inside).
-  const text = source.includes('\n') ? source.split('\n').join(' ') : source
+  const text = source.replaceAll('\n', ' ')
   const codeSpans = spans ?? indexCodeSpans(text)
-  const hasBareUrl = text.includes('://')
   const lastCommentClose = text.includes('<!--') ? text.lastIndexOf('-->') : -1
   const links = precomputeLinks(text, source, codeSpans, Boolean(refDefs?.size))
   const { closeBracket } = links
@@ -171,13 +169,13 @@ function inlineTokens(
   for (let index = 0; index < text.length;) {
     const ch = text[index]
     const prevCh = text[index - 1] ?? ''
-    const literal = literalAt(text, index, prevCh, hasBareUrl)
+    const literal = literalAt(text, index, prevCh)
     if (literal) {
       tokens.push(literal)
       index += literal.length
       continue
     }
-    if (ch === '\\' && index + 1 < text.length && ESCAPABLE_ASCII_PUNCT.has(text[index + 1])) {
+    if (ch === '\\' && index + 1 < text.length && ESCAPABLE_ASCII_PUNCT.includes(text[index + 1])) {
       tokens.push(text[index + 1])
       index += 2
       continue
