@@ -29,5 +29,5 @@ const LINE_SEPARATORS = /\r\n|[\r\v\f\u0085\u2028\u2029]/g
 
 /** Multi-line text from another machine for a pre-wrap block: breaks become \n, spacing stays, hiding characters go. */
 export function toSafeDisplayBlock(value: string): string {
-  return value.replace(LINE_SEPARATORS, '\n').replace(UNSAFE_BLOCK_CHARACTERS, '').trim()
+  return value.replace(LINE_SEPARATORS, '\n').replace(UNSAFE_BLOCK_CHARACTERS, '')
 }
