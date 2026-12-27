@@ -234,6 +234,22 @@ describe('reconcileSerializedMarkdown', () => {
     }
   )
 
+  it('keeps a blank line inside fenced code that looks like a nested list in the file', () => {
+    const list = '- a\n  2. b\n  3. c\n\n'
+    const code = '```\n- a\n\n  2. b\n```'
+    const originalSource = `${list}End\n`
+    const baseCanonical = realRoundTrip(originalSource)
+
+    expect(
+      reconcileSerializedMarkdown({
+        originalSource,
+        baseCanonical,
+        edited: baseCanonical.replace('End', code),
+        roundTrip: realRoundTrip
+      })
+    ).toBe(`${list}${code}\n`)
+  })
+
   it('falls back to canonical with source EOL on size cap, failed roundTrip, or timeout', () => {
     const big = 'line of text\r\n'.repeat(4000)
     expect(
