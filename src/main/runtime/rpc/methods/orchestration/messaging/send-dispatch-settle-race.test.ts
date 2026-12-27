@@ -391,16 +391,31 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
           { sessionId: SESSION_ASKER }
         )
       )
-    return { parent, question }
+    return { parent, child, question }
   }
 
   it('returns unanswered helper questions to the Run even after the parent reads them', async () => {
-    const { parent, question } = setupNestedQuestion()
+    const { parent, child, question } = setupNestedQuestion()
     const mailbox = `dispatch:${parent.dispatchId}`
     const id = idOf(resultOf(await question()).message)
     const read = idOf(resultOf(await question()).message)
     const explicit = idOf(resultOf(await question(mailbox)).message)
     h.db.inbox.markAsRead([read], { kind: 'session', sessionId: SESSION_Y })
+    // A hold is in the question's thread, but it is not a reply.
+    for (const threadId of [id, read]) {
+      const from = formatOrcaSessionAddress(SESSION_Y)
+      const hold = {
+        from,
+        to: `dispatch:${child.dispatchId}`,
+        threadId,
+        subject: 'Asking the user'
+      }
+      resultOf(
+        await sendDispatcher.dispatch(
+          orchestrationRequest('orchestration.send', hold, { sessionId: SESSION_Y })
+        )
+      )
+    }
     resultOf(
       await sendDispatcher.dispatch(
         orchestrationRequest(
