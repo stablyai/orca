@@ -208,6 +208,20 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
     }
   )
 
+  it('signs in through system SSH without prompts when the socket is blocked behind a locked key', async () => {
+    const prompts: SshCredentialKind[] = []
+    const blocked = Object.assign(new Error('connect EHOSTUNREACH'), { code: 'EHOSTUNREACH' })
+    await connectWithPrompts(
+      { ...baseTarget, ...noAgent, port },
+      {
+        gssapiProbeError: new Error('System SSH connection timed out'),
+        host: { connect: () => Promise.reject(blocked), probeSystemSsh: async () => {} }
+      },
+      prompts
+    )
+    expect(prompts).toEqual([])
+  })
+
   it('never asks for a password once the passphrase retry is denied, cancelled or superseded', async () => {
     const target = { ...baseTarget, ...noAgent, port }
     const answers = { passphrase: 'key-passphrase', password: REMOTE_PASSWORD }

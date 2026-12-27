@@ -124,6 +124,21 @@ function buildKeylessConfig(
   return buildConnectConfig(host.target, resolved, { keyboardInteractiveOnly: true })
 }
 
+/** On macOS, per-app network policy can block Orca's direct TCP socket while the system OpenSSH binary is still allowed. */
+async function connectThroughSystemSsh(
+  host: Ssh2CredentialFallbackHost,
+  resolved: SshResolvedConfig | null,
+  networkError: Error
+): Promise<void> {
+  host.killProxyIfCurrent()
+  try {
+    await host.probeSystemSsh(resolved)
+  } catch {
+    host.resetSystemTransportIfCurrent()
+    throw networkError
+  }
+}
+
 /** True once connected, false to go on; throws for a host that accepts only Kerberos, as no key or password can sign in. */
 async function connectOrRejectGssapiOnlyHost(
   host: Ssh2CredentialFallbackHost,
@@ -139,6 +154,10 @@ async function connectOrRejectGssapiOnlyHost(
     listedConfig.tryKeyboard = false
     const listError = await connectOrContinue(host, listedConfig, effectiveProxy)
     if (!listError) {
+      return true
+    }
+    if (isSystemSshFallbackError(listError)) {
+      await connectThroughSystemSsh(host, resolved, listError)
       return true
     }
     if (!isAuthError(listError)) {
@@ -185,15 +204,8 @@ export async function recoverFailedSsh2Attempt(
   }
 
   if (isSystemSshFallbackError(err)) {
-    host.killProxyIfCurrent()
-    try {
-      // Why: on macOS, per-app network policy can block Orca's direct TCP socket while the system OpenSSH binary is still allowed.
-      await host.probeSystemSsh(resolved)
-      return
-    } catch {
-      host.resetSystemTransportIfCurrent()
-      throw err
-    }
+    await connectThroughSystemSsh(host, resolved, err)
+    return
   }
 
   // A pinned host that suddenly shares no algorithm could be an impostor steering Orca away from its pin.
