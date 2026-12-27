@@ -24,7 +24,7 @@ import {
   UsageScanWorkerClient
 } from './usage-scan-worker-client'
 
-// Keep built-entry layout and the shared singleton outside provider stores and the transport client.
+// Keep built-entry layout and the worker singletons outside provider stores and the transport client.
 
 export const USAGE_SCAN_WORKER_ENTRY_FILENAME = 'usage-scan-worker-entry.js'
 
@@ -38,10 +38,17 @@ function defaultWorkerFactory(): Worker {
 }
 
 let sharedClient: UsageScanWorkerClient | null = null
+// Why: a stalled scan kills its whole worker, so Kiro gets its own to spare the other providers.
+let kiroClient: UsageScanWorkerClient | null = null
 
 function getSharedClient(): UsageScanWorkerClient {
   sharedClient ??= new UsageScanWorkerClient({ workerFactory: defaultWorkerFactory })
   return sharedClient
+}
+
+function getKiroClient(): UsageScanWorkerClient {
+  kiroClient ??= new UsageScanWorkerClient({ workerFactory: defaultWorkerFactory })
+  return kiroClient
 }
 
 export function scanClaudeUsageFilesViaWorker(
@@ -103,7 +110,7 @@ export function scanKiroUsageFilesViaWorker(
   sessions: KiroUsageSession[]
   dailyAggregates: KiroUsageDay[]
 }> {
-  return scanKiroUsageOnWorker((body) => getSharedClient().scan(body), worktrees, sourceCache)
+  return scanKiroUsageOnWorker((body) => getKiroClient().scan(body), worktrees, sourceCache)
 }
 
 /** Split source records on the worker; return only report JSON and whether migration occurred. */
@@ -113,8 +120,16 @@ export function splitUsageCacheFileViaWorker(
   return getSharedClient().splitCacheFile(request)
 }
 
+/** Kiro's split must queue on the same worker as its scans. */
+export function splitKiroUsageCacheFileViaWorker(
+  request: UsageCacheSplitRequest
+): Promise<UsageCacheSplitResult> {
+  return getKiroClient().splitCacheFile(request)
+}
+
 export async function stopUsageScanWorker(): Promise<void> {
-  const client = sharedClient
+  const clients = [sharedClient, kiroClient]
   sharedClient = null
-  await client?.dispose()
+  kiroClient = null
+  await Promise.all(clients.map((client) => client?.dispose()))
 }

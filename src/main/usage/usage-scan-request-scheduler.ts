@@ -16,7 +16,7 @@ type ScanCall = {
   reject: (error: Error) => void
 }
 
-/** Independent providers share a worker; each provider and cache split retain exclusive ownership. */
+/** Independent providers can share a worker; each provider and cache split retain exclusive ownership. */
 export class UsageScanRequestScheduler {
   private readonly active = new Map<number, ScanCall>()
   private pending: ScanCall[] = []

@@ -20,7 +20,7 @@ import type {
 import { createUsageScanWorkerTransport } from './usage-scan-worker-cache-cleanup'
 import { errorMessage } from '../../../shared/errors/error-message'
 
-// Provider-local ordering shares one worker; LazyWorkerThreadHost owns its lifetime.
+// Provider-local ordering holds within each client's worker; LazyWorkerThreadHost owns its lifetime.
 
 // Cold corpora can exceed any total deadline; time only gaps between progress reports. A huge rollout is one gap, so keep the window generous.
 export const USAGE_SCAN_NO_PROGRESS_TIMEOUT_MS = 10 * 60_000

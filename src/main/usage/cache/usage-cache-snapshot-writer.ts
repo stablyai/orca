@@ -14,6 +14,7 @@ export class UsageCacheSnapshotWriter {
   private generation = 0
   private pending: Promise<void> = Promise.resolve()
   private cleanedStaleTemps = false
+  private latest: Promise<void> = Promise.resolve()
 
   constructor(
     private readonly logTag: string,
@@ -37,7 +38,22 @@ export class UsageCacheSnapshotWriter {
     this.pending = write.catch((error: unknown) => {
       console.error(`${this.logTag} Failed to persist usage cache:`, error)
     })
+    this.latest = write
     return write
+  }
+
+  /** Waits until no newer snapshot is outstanding; rejects if that final write fails. */
+  async latestCommitted(): Promise<void> {
+    let awaited: Promise<void>
+    do {
+      awaited = this.latest
+      // A failure that was itself superseded is decided by its replacement.
+      await awaited.catch((error: unknown) => {
+        if (awaited === this.latest) {
+          throw error
+        }
+      })
+    } while (awaited !== this.latest)
   }
 
   /** Never rejects; queued failures are already logged. */

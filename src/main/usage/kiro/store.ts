@@ -11,7 +11,7 @@ import { UsageProviderStoreLifecycle } from '../provider-lifecycle/usage-provide
 import { getUsageRangeCutoff } from '../reporting/range-query/usage-calendar-range'
 import {
   scanKiroUsageFilesViaWorker,
-  splitUsageCacheFileViaWorker
+  splitKiroUsageCacheFileViaWorker
 } from '../scan-worker/usage-scan-worker-spawn'
 import type { KiroUsageDay, KiroUsageSession } from './types'
 
@@ -77,7 +77,7 @@ export class KiroUsageStore extends UsageProviderStoreLifecycle<
       sourceKey: 'processedFiles',
       dataPresenceKey: 'hasAnyKiroData',
       scan: scanKiroUsageFilesViaWorker,
-      splitCacheFile: splitUsageCacheFileViaWorker
+      splitCacheFile: splitKiroUsageCacheFileViaWorker
     })
   }
 

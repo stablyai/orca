@@ -94,6 +94,8 @@ export abstract class UsageProviderStoreLifecycle<
     }
     this.state.scanState.enabled = enabled
     await this.writeToDisk()
+    // A scan report can supersede this write, which then resolves without touching disk.
+    await this.writer.latestCommitted()
     return this.getScanState()
   }
 
