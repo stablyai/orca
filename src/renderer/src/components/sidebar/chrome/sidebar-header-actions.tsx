@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { FolderPlus, Plus } from 'lucide-react'
+import { FolderPlus, GitBranchPlus } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -96,7 +96,7 @@ function NewWorkspaceButton({
           {...keepPaneFocusPressProps}
           onClick={handleCreateWorkspace}
         >
-          <Plus className="size-3.5" strokeWidth={2.25} />
+          <GitBranchPlus className="size-3.5" strokeWidth={2.25} />
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={6}>
@@ -184,25 +184,21 @@ export function SidebarHeaderActions({
         )}
       </div>
       {inboxShowing ? null : (
-        <>
+        <div className="relative -mr-2 flex shrink-0 items-center gap-0.5 bg-worktree-sidebar pr-2">
           {/* The activity view lists agents, not projects. */}
           {hideAddProject || agentsViewActive ? null : (
-            <div className={cn('flex shrink-0 items-center', reveal)}>
-              <AddProjectButton
-                preserveWorkspaceBoardOpen
-                onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
-              />
-            </div>
-          )}
-          <div className="relative -mr-2 flex shrink-0 items-center gap-0.5 bg-worktree-sidebar pr-2">
-            {activityBell}
-            <NewWorkspaceButton
+            <AddProjectButton
               preserveWorkspaceBoardOpen
-              projectScoped={projectScoped}
-              windowScoped={windowScoped}
+              onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
             />
-          </div>
-        </>
+          )}
+          {activityBell}
+          <NewWorkspaceButton
+            preserveWorkspaceBoardOpen
+            projectScoped={projectScoped}
+            windowScoped={windowScoped}
+          />
+        </div>
       )}
     </div>
   )
