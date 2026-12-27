@@ -43,7 +43,7 @@ export function useNativeChatComposerSessionOptions({
   ptyCommandRouting: {
     isDispatchingSessionOption: boolean
     sessionOptionsSurface: NativeChatPtySessionOptionsSurface | null
-    /** Switches to Terminal once a command that opens a TUI screen is in. */
+    /** Once a command's Enter is out: records it, and switches to Terminal if it opens a TUI screen. */
     onCommandSent: (command: string, delivery: NativeChatSendHandle) => void
   }
   surface: SessionOptionsSurface | null
@@ -65,19 +65,22 @@ export function useNativeChatComposerSessionOptions({
     onAgentPicker: onSwitchToTerminal,
     paneKey
   })
+  const surface = pty.surface
   const onCommandSent = useCallback(
     (command: string, delivery: NativeChatSendHandle) => {
-      if (!onSwitchToTerminal || !nativeChatCommandOpensTerminal(agent, command)) {
-        return
-      }
-      // Why: leaving the chat cancels its pending writes, so switch only once the command is in.
+      // Why: leaving the chat cancels pending writes, and a cancelled /clear must not hide history the agent keeps.
       void delivery.outcome?.then((outcome) => {
-        if (outcome === 'submitted') {
+        if (outcome !== 'submitted') {
+          return
+        }
+        onSlashCommand?.(command)
+        surface?.recordOutgoingCommand(command)
+        if (onSwitchToTerminal && nativeChatCommandOpensTerminal(agent, command)) {
           onSwitchToTerminal()
         }
       })
     },
-    [agent, onSwitchToTerminal]
+    [agent, onSlashCommand, onSwitchToTerminal, surface]
   )
   return {
     ptyCommandRouting: {
