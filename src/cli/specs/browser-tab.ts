@@ -19,14 +19,14 @@ export const BROWSER_TAB_COMMAND_SPECS: CommandSpec[] = [
     retiredPaths: [['tab', 'show']],
     summary: 'Show one browser tab by page id',
     usage: 'orca browser tab show --page <id> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'page', 'worktree']
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
   {
     path: ['browser', 'tab', 'annotations'],
     retiredPaths: [['tab', 'annotations']],
     summary: "Show the notes the user left on a browser tab and hasn't sent yet",
     usage: 'orca browser tab annotations [--page <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'page', 'worktree']
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
   {
     path: ['browser', 'tab', 'current'],
@@ -41,7 +41,7 @@ export const BROWSER_TAB_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Switch the active browser tab',
     usage:
       'orca browser tab switch (--index <n> | --page <id>) [--worktree <selector>] [--floating] [--focus] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'index', 'page', 'worktree', 'floating', 'focus'],
+    allowedFlags: [...GLOBAL_FLAGS, 'index', 'worktree', 'floating', 'focus'],
     booleanFlags: ['floating']
   },
   {
