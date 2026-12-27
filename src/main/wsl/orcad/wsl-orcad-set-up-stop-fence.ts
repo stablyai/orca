@@ -25,6 +25,13 @@ export type WslSetUpStopFence = {
   dispose: () => void
 }
 
+const openFences = new Map<string, (transport: OrcadHostTransport) => void>()
+
+/** A second transport of the distro's running set-up, such as another account's, ends with it too. */
+export function endWithWslSetUp(distro: string, transport: OrcadHostTransport): void {
+  openFences.get(wslDistroHolderKey(distro))?.(transport)
+}
+
 export function openWslSetUpStopFence(
   distro: string,
   transport: OrcadHostTransport,
@@ -91,19 +98,26 @@ export function openWslSetUpStopFence(
       return
     }
     closedAt = performance.now()
-    releases.push(
-      onWslDistroGateNote((note) => {
-        if (note.kind !== 'stopped' || note.shellExit || wslDistroHolderKey(note.distro) !== key) {
-          return
-        }
-        // Not even a `seen` one is proof: its list may be from before the set-up started the distro.
-        diedAt = performance.now()
-      })
-    )
-    if ('gateSpawns' in transport && typeof transport.gateSpawns === 'function') {
-      releases.push(transport.gateSpawns(assertNotStopped, proveRunning))
+  }
+  releases.push(
+    onWslDistroGateNote((note) => {
+      const other = note.kind !== 'stopped' || wslDistroHolderKey(note.distro) !== key
+      // While the click starts the distro, lists still omit it.
+      if (other || note.shellExit || (note.seen && closedAt === null)) {
+        return
+      }
+      // Not even a `seen` one is proof: its list may be from before the set-up started the distro.
+      diedAt = performance.now()
+    })
+  )
+  const gate = (gated: OrcadHostTransport): void => {
+    if ('gateSpawns' in gated && typeof gated.gateSpawns === 'function') {
+      releases.push(gated.gateSpawns(assertNotStopped, proveRunning))
     }
   }
+  // From the start, so its first loop's death is heard; it refuses nothing before the fence closes.
+  gate(transport)
+  openFences.set(key, gate)
   return {
     holder: holder && {
       ...holder,
@@ -145,6 +159,11 @@ export function openWslSetUpStopFence(
         (stop: unknown) => stop
       )
     },
-    dispose: () => releases.splice(0).forEach((release) => release())
+    dispose: () => {
+      releases.splice(0).forEach((release) => release())
+      if (openFences.get(key) === gate) {
+        openFences.delete(key)
+      }
+    }
   }
 }

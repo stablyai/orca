@@ -72,6 +72,7 @@ import {
   WslDistroUnverifiableConnectError,
   WslOrcadConnectionSupersededError
 } from './wsl-orcad-connection-errors'
+import { endWithWslSetUp } from './wsl-orcad-set-up-stop-fence'
 import { WslOrcadConnectionManager } from './wsl-orcad-connection'
 import { serverLaunch } from '../host-lifecycle/wsl-host-replaced-distro.test-support'
 
@@ -408,6 +409,29 @@ it('ends a clicked set-up at the first stop after its distro ran, clean-up inclu
   } finally {
     spawns.dispose()
     transport.dispose()
+  }
+})
+
+// The default user's name and a pairing repair are read by a wsl.exe of their own.
+it("ends a clicked set-up's other transports too, also for a stop right behind its first command", async () => {
+  reset(['running', 'stopped'])
+  const distro = 'SetUpDistro'
+  const { transport, holder, spawned, run } = setUpHost(distro)
+  const other = setUpHost(distro)
+  const spawns = wslConnectDeploySpawns(distro, transport, { holder }, { endOnStop: true })
+  try {
+    await run()
+    // Its loop dies before the holder is asked for, while WSL still lists the distro.
+    noteWslDistroMayHaveStopped(distro)
+    const held = spawns.options.holder!.ensureHeld(distro)
+    endWithWslSetUp(distro, other.transport)
+    await expect(other.run()).rejects.toBeInstanceOf(WslDistroStoppedInSetUpError)
+    await expect(held).rejects.toBeInstanceOf(WslDistroStoppedInSetUpError)
+    expect([spawned.count, other.spawned.count]).toEqual([1, 0])
+  } finally {
+    spawns.dispose()
+    transport.dispose()
+    other.transport.dispose()
   }
 })
 
