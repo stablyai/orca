@@ -82,26 +82,36 @@ type TaskSourceKind = 'pr' | 'issue' | 'gitlab'
 // A source identity names a GitHub repository, but does not establish a web protocol.
 export function gitHubIssueRepository(identity?: TaskProviderIdentity | null) {
   return identity?.provider === 'github' && isGitHubSlug(identity)
-    ? buildGitHubRepoUrl(identity)?.slice('https://'.length).toLowerCase()
+    ? `${identity.host ?? 'github.com'}/${identity.owner}/${identity.repo}`.toLowerCase()
     : undefined
 }
 
-// A self-hosted GitLab web URL may include an installation prefix absent from SSH.
-export function isMountedGitLabPage(repo: TaskRepo, page: string): boolean {
+// A self-hosted SSH clone omits the installation prefix. A suffix can suggest a match, never prove one.
+export function gitLabMountProject(repo: TaskRepo, page: string, ref?: GitLabProjectRef) {
   const remote = repo.gitRemoteIdentity
   if (!remote || /^https?:/i.test(remote.remoteUrl)) {
-    return false
+    return
   }
   const project = splitGitRemoteKey(remote.canonicalKey, normalizeGitLabRemoteHost)
   if (!project || getPublicForgeProviderForHost(project.host) || !project.tail.includes('/')) {
-    return false
+    return
   }
   const origin = remote.webOrigin ?? `https://${project.host}`
-  return (
-    page.startsWith(`${origin}/`) &&
-    page !== `${origin}/${project.tail}` &&
-    page.endsWith(`/${project.tail}`)
-  )
+  if (
+    !page.startsWith(`${origin}/`) ||
+    page === `${origin}/${project.tail}` ||
+    !page.endsWith(`/${project.tail}`)
+  ) {
+    return
+  }
+  if (ref) {
+    const scope = checkoutScope(remote, 'gitlab')?.toLowerCase()
+    if (!scope || !matchesGitLabProject(scope, page.replace(/^https?:\/\//, ''), true, ref)) {
+      return
+    }
+    return ref.path
+  }
+  return project.tail
 }
 
 function isGitHubSlug(slug: RepoSlug): boolean {
@@ -155,6 +165,38 @@ function matchesCurrentGitHubSource(
   }
   const current = remote && checkoutScope(remote, 'github')?.toLowerCase()
   return !!current && buildGitHubRepoUrl(source)?.toLowerCase() === `https://${current}`
+}
+
+// A list can already be using upstream while the checkout still advertises origin.
+export function listedGitHubIssueRepository(
+  repo: SourceRepo | undefined,
+  sources: GitHubRepoSources | undefined,
+  item: Extract<TaskItem, { provider: 'github' }>
+) {
+  if (
+    !repo ||
+    !sources ||
+    repo.issueSourcePreference === 'origin' ||
+    repo.gitRemoteIdentity?.remoteName !== 'origin'
+  ) {
+    return
+  }
+  const { issues, upstreamCandidate } = sources
+  const origin = gitHubOriginSource(sources)
+  if (
+    !origin ||
+    !isGitHubSlug(origin) ||
+    !matchesCurrentGitHubSource(repo, origin, sources, true) ||
+    !upstreamCandidate ||
+    !isGitHubSlug(upstreamCandidate) ||
+    !issues ||
+    !isGitHubSlug(issues) ||
+    githubRepoIdentityKey(upstreamCandidate) !== githubRepoIdentityKey(issues)
+  ) {
+    return
+  }
+  const scope = buildGitHubRepoUrl(issues)?.slice('https://'.length).toLowerCase()
+  return scope && matchesProject(scope, '', repo.gitRemoteIdentity, item) ? scope : undefined
 }
 
 function numberScope(
@@ -239,6 +281,18 @@ function storedWebScope(url: string | null | undefined): string | undefined {
 
 function gitLabPath({ namespace, project }: Extract<TaskProviderIdentity, { provider: 'gitlab' }>) {
   return namespace && project && `${namespace}/${project}`.toLowerCase()
+}
+
+export function matchesGitLabMount(
+  identity: TaskProviderIdentity | null | undefined,
+  project: string,
+  page: string
+): boolean {
+  if (identity?.provider !== 'gitlab' || identity.webUrl?.toLowerCase() !== page) {
+    return false
+  }
+  const path = gitLabPath(identity)
+  return (identity.projectId?.toLowerCase() ?? path) === project && (!path || path === project)
 }
 
 function matchesSavedProject(
@@ -422,7 +476,8 @@ export function taskWorkspaceProjectLookup(
     type: 'pr' | 'issue' | 'mr',
     url: string | null,
     item?: HostedItem | TaskProviderIdentity | null,
-    savedProjectId?: string
+    savedProjectId?: string,
+    owner?: string
   ): { key: string; alternateKey?: string; httpKey?: string } | undefined => {
     if (!reposById || url === null) {
       return
@@ -459,7 +514,7 @@ export function taskWorkspaceProjectLookup(
       !entry ||
       (savedProjectId != null && entry.project !== savedProjectId) ||
       !matchesWebScheme(entry.scheme, url, saved) ||
-      !matchesProject(entry.scope, web, entry.remote, item)
+      (owner ? owner !== entry.scope : !matchesProject(entry.scope, web, entry.remote, item))
     ) {
       return
     }

@@ -1,3 +1,4 @@
+import type { GitLabProjectRef } from '../../../../src/shared/gitlab/gitlab-types'
 import {
   getTaskRepoProjectKey,
   type TaskRepo
@@ -6,7 +7,7 @@ import { buildTaskSourceContextFromRepo } from '../../../../src/shared/work-item
 import { getGitHubIssueUrlRepository } from '../../../../src/shared/worktree/github-issue-repository'
 import type { TaskProviderIdentity } from '../../../../src/shared/work-items/task-provider-identity'
 import {
-  isMountedGitLabPage,
+  gitLabMountProject,
   repositoryUrlScope
 } from '../../tasks/task-workspaces/task-workspace-project'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
@@ -40,6 +41,7 @@ type WorkspaceCreateGitLabItem = {
   provider: 'gitlab'
   source: {
     type: 'issue' | 'mr'
+    projectRef?: GitLabProjectRef
     repoId: string
     number: number
     title: string
@@ -108,8 +110,16 @@ function issueSourceContext(target: TaskRepo, providerIdentity: TaskProviderIden
 
 function gitLabIssueSource(source: WorkspaceCreateGitLabItem['source'], target: TaskRepo) {
   const webUrl = repositoryUrlScope('gitlab', source)
-  return webUrl && isMountedGitLabPage(target, webUrl)
-    ? { linkedTaskSourceContext: issueSourceContext(target, { provider: 'gitlab', webUrl }) }
+  const projectId =
+    webUrl && source.projectRef && gitLabMountProject(target, webUrl, source.projectRef)
+  return projectId && webUrl
+    ? {
+        linkedTaskSourceContext: issueSourceContext(target, {
+          provider: 'gitlab',
+          webUrl,
+          projectId
+        })
+      }
     : {}
 }
 
