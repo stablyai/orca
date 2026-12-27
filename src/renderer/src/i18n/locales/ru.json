@@ -25931,7 +25931,10 @@
           "calendar": {
             "starting_soon": "Скоро начнётся встреча"
           },
-          "other": "Событие"
+          "other": "Событие",
+          "lark": {
+            "message": "Сообщение"
+          }
         },
         "afterThirtyDays": "Через 30 дней",
         "cancel": "Отмена",
@@ -25953,7 +25956,8 @@
         "until": "До {{time}}",
         "updatedAutomation": "Автоматизация обновлена",
         "waiting": "Ожидание",
-        "waitsFor": "Ожидает"
+        "waitsFor": "Ожидает",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "Также публикуется в ваших личных сообщениях с {{bot}}",
@@ -32140,7 +32144,15 @@
         "linearWorkspace_one": "{{count}} рабочем пространстве Linear",
         "linearWorkspace_few": "{{count}} рабочих пространствах Linear",
         "linearWorkspace_many": "{{count}} рабочих пространствах Linear",
-        "linearWorkspace_other": "{{count}} рабочих пространствах Linear"
+        "linearWorkspace_other": "{{count}} рабочих пространствах Linear",
+        "larkGroup_one": "{{count}} группе Feishu / Lark",
+        "larkApp_one": "{{count}} приложении Feishu / Lark",
+        "larkGroup_other": "{{count}} группах Feishu / Lark",
+        "larkApp_other": "{{count}} приложениях Feishu / Lark",
+        "larkGroup_few": "{{count}} группах Feishu / Lark",
+        "larkApp_few": "{{count}} приложениях Feishu / Lark",
+        "larkGroup_many": "{{count}} группах Feishu / Lark",
+        "larkApp_many": "{{count}} приложениях Feishu / Lark"
       },
       "newDraft": "Настрой автоматизацию, которая запускается, когда ",
       "addDraft": "Измени автоматизацию «{{name}}», чтобы она также запускалась, когда ",
@@ -34093,7 +34105,8 @@
         "linearIssueMoved": "Когда задача Linear перемещается",
         "webhookCall": "При вызове вебхука",
         "gmailNewEmail": "При новом письме",
-        "calendarStartingSoon": "Перед началом встречи"
+        "calendarStartingSoon": "Перед началом встречи",
+        "larkMessage": "При сообщении в Feishu / Lark"
       },
       "google": {
         "minutesBefore": "за {{count}} мин",

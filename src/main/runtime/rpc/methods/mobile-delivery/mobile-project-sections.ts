@@ -43,7 +43,7 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
       const servers = await (mobileRelayHosts
         ?.projectCatalogs(() => {
           if (!isLiveSnapshot(readMobileProjectSectionsWithWindow())) {
-            runtime.notifyReposChangedForRemoteClients?.()
+            runtime.parts.events.notifyReposChangedForRemoteClients()
           }
         })
         .catch(() => []) ?? Promise.resolve([]))

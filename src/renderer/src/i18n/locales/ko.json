@@ -23961,7 +23961,10 @@
           "calendar": {
             "starting_soon": "회의 곧 시작"
           },
-          "other": "이벤트"
+          "other": "이벤트",
+          "lark": {
+            "message": "메시지"
+          }
         },
         "afterThirtyDays": "30일 후",
         "cancel": "취소",
@@ -23983,7 +23986,8 @@
         "until": "{{time}}까지",
         "updatedAutomation": "자동화 업데이트됨",
         "waiting": "대기 중",
-        "waitsFor": "대기 대상"
+        "waitsFor": "대기 대상",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "{{bot}}과(와)의 내 DM에도 게시",
@@ -30974,7 +30978,11 @@
         "people_one": "{{count}}명",
         "slackWorkspace_one": "Slack 워크스페이스",
         "githubAccount_one": "GitHub 계정",
-        "linearWorkspace_one": "Linear 워크스페이스"
+        "linearWorkspace_one": "Linear 워크스페이스",
+        "larkGroup_other": "Feishu / Lark 그룹 {{count}}개",
+        "larkApp_other": "Feishu / Lark 앱 {{count}}개",
+        "larkGroup_one": "Feishu / Lark 그룹",
+        "larkApp_one": "Feishu / Lark 앱"
       },
       "newDraft": "다음 경우에 실행되는 자동화를 설정해 주세요: ",
       "addDraft": "“{{name}}” 자동화가 다음 경우에도 실행되도록 바꿔 주세요: ",
@@ -33652,7 +33660,8 @@
         "linearIssueMoved": "Linear 이슈가 이동할 때",
         "webhookCall": "웹훅이 호출될 때",
         "gmailNewEmail": "새 메일이 올 때",
-        "calendarStartingSoon": "회의가 시작되기 전"
+        "calendarStartingSoon": "회의가 시작되기 전",
+        "larkMessage": "Feishu / Lark 메시지가 올 때"
       },
       "google": {
         "minutesBefore": "{{count}}분 전",
