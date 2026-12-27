@@ -202,7 +202,7 @@ export function endPaneAgentLaunch(
 function stopClosed(launch: PaneAgentLaunch): void {
   const handle = launch.runtime.getTerminalHandleForPaneKey(launch.paneKey)
   if (handle) {
-    void launch.runtime.closeTerminal(handle).catch(() => {})
+    void launch.runtime.parts.tabClose.closeTerminal(handle).catch(() => {})
   }
   launch.running.finish({ kind: 'withdrawn' })
 }

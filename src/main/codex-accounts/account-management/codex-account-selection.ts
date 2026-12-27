@@ -6,6 +6,7 @@ import type {
   CodexSystemDefaultIdentity
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { defaultProviderAccountOrder } from '#shared/agent-accounts/provider-account-order'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
@@ -67,11 +68,11 @@ export class CodexAccountSelection {
     const settings = this.dependencies.store.getSettings()
     const selection = normalizeCodexRuntimeSelection(settings)
     return {
-      accounts: settings.codexManagedAccounts
-        .map((account) =>
+      accounts: defaultProviderAccountOrder(
+        settings.codexManagedAccounts.map((account) =>
           toCodexManagedAccountSummary(account, settings.managedAccountDisplayNames)
         )
-        .sort((a, b) => b.updatedAt - a.updatedAt),
+      ),
       activeAccountId: selection.host,
       activeAccountIdsByRuntime: { host: selection.host, wsl: selection.wsl },
       systemDefault: await this.dependencies.resolveSystemDefault()

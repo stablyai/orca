@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import {
   AI_VAULT_AGENTS,
   type AiVaultAgent,
+  type AiVaultSessionKind,
   type AiVaultGroup,
   type AiVaultSearchSort,
   type AiVaultSort
@@ -133,11 +134,13 @@ export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAge
   agents: AiVaultAgent[]
   sort: AiVaultSort
   searchSort: AiVaultSearchSort
+  sessionKind: AiVaultSessionKind
   group: AiVaultGroup
   hideEmptySessions: boolean
   sessionLimit: AiVaultSessionLimit
   setSort: (sort: AiVaultSort) => void
   setSearchSort: (sort: AiVaultSearchSort) => void
+  setSessionKind: (kind: AiVaultSessionKind) => void
   setGroup: (group: AiVaultGroup) => void
   setHideEmptySessions: (hide: boolean) => void
   setSessionLimit: (limit: AiVaultSessionLimit) => void
@@ -157,6 +160,13 @@ export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAge
     (searchSort: AiVaultSearchSort) =>
       updateOptions((current) =>
         current.searchSort === searchSort ? current : { ...current, searchSort }
+      ),
+    []
+  )
+  const setSessionKind = useCallback(
+    (sessionKind: AiVaultSessionKind) =>
+      updateOptions((current) =>
+        current.sessionKind === sessionKind ? current : { ...current, sessionKind }
       ),
     []
   )
@@ -221,11 +231,13 @@ export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAge
     agents,
     sort: options.sort,
     searchSort: options.searchSort,
+    sessionKind: options.sessionKind,
     group: options.group,
     hideEmptySessions: options.hideEmptySessions,
     sessionLimit: options.sessionLimit,
     setSort,
     setSearchSort,
+    setSessionKind,
     setGroup,
     setHideEmptySessions,
     setSessionLimit,
