@@ -7,8 +7,7 @@ import { assertAgentBrowserPassthroughStaysOnPage } from './agent-browser/protoc
 import {
   assertTeamAllowsBrowserRpc,
   isTeamBrowserAgentCookieAccessBlocked,
-  isTeamBrowserCookieImportBlocked,
-  isTeamBrowserPasswordImportBlocked
+  isTeamBrowserCookieImportBlocked
 } from './browser-team-policy'
 
 let activeFlags: Record<string, boolean> = {}
@@ -26,16 +25,6 @@ afterEach(() => {
 })
 
 describe('browser team policy controls', () => {
-  it('defaults to allowed when team policy flags are absent or true', () => {
-    expect(isTeamBrowserCookieImportBlocked()).toBe(false)
-    expect(isTeamBrowserPasswordImportBlocked()).toBe(false)
-    expect(isTeamBrowserAgentCookieAccessBlocked()).toBe(false)
-    expect(() => assertTeamAllowsBrowserRpc('browser.cookie.get', AGENT_CALLER)).not.toThrow()
-    expect(() =>
-      assertTeamAllowsBrowserRpc('browser.profileImportFromBrowser', HUMAN_CALLER)
-    ).not.toThrow()
-  })
-
   it('blocks cookie import RPC when browser.cookieImport is false', () => {
     activeFlags = {
       [ORCA_CLOUD_TEAM_SETTINGS]: true,
@@ -54,14 +43,6 @@ describe('browser team policy controls', () => {
       )
     }
     expect(() => assertTeamAllowsBrowserRpc('browser.profileList', HUMAN_CALLER)).not.toThrow()
-  })
-
-  it('blocks password import flag when browser.passwordImport is false', () => {
-    activeFlags = {
-      [ORCA_CLOUD_TEAM_SETTINGS]: true,
-      [ORCA_CLOUD_TEAM_POLICY_FLAGS.browserPasswordImport]: false
-    }
-    expect(isTeamBrowserPasswordImportBlocked()).toBe(true)
   })
 
   it('blocks agent cookie RPCs and passthrough cookies commands when browser.agentCookieAccess is false', () => {

@@ -3,12 +3,10 @@ import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-s
 import type * as McpOpt from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import type { PrepareStructuredRewind } from './structured-agent-session-rewind-contract'
 import type { ProviderProcessCloseOptions } from '../../../provider-process/provider-process-close'
-import type { NativeCopyCoverage } from '../../agent-session-journal/context-epochs/journal-history-origin'
-import type { StructuredAgentSessionConversationCopyInput } from './structured-agent-session-conversation-copy-input'
+import type { CopyStructuredAgentSessionConversation } from './structured-agent-session-conversation-copy-input'
 import type { CodexAccountUsageRead } from '../../../rate-limits/providers/codex/codex-rpc-rate-limit-mapper'
 import type { AgentSessionLaunchAccountProof } from '../../../runtime/agent-session/ownership/agent-session-owner-proof'
 import type { StructuredAgentSessionDispatchInput } from './structured-agent-session-dispatch-input'
-import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { StructuredAgentSessionAdapterControls as AdapterControls } from './structured-agent-session-adapter-account'
 import type {
   AgentSessionRewindFork,
@@ -246,7 +244,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   holdsDispatch?(sessionId: string): boolean
   /** Fresh answer before an idle stop: provider-declared work keeps the child; undefined has none to ask. */
   confirmIdle?(sessionId: string): Promise<AgentSessionIdleConfirmation> | undefined
-  /** Settle provider child work whose bounded idle hold elapsed; true when new evidence was queued. */
+  /** Settle provider child work whose process exited or idle hold elapsed; true when new evidence was queued. */
   reconcileStaleChildWork?(sessionId: string): boolean
   /** The root turn the live child is running, null when idle; absent when the agent cannot say. */
   liveTurnId?(sessionId: string): string | null | undefined
@@ -255,8 +253,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** The live agent takes another send now though earlier ones are still unread: it reads every
    *  waiting send together. Otherwise later sends wait for the earlier one's turn. */
   takesSendNow?(sessionId: string): boolean
-  /** Model-step queue boundary while background work keeps a prompt open: `'drain'` drains queued
-   *  follow-ups now; `'hold'` keeps later mail behind boundary-eligible follow-ups until it settles. */
+  /** Model-step queue boundary while background work keeps a prompt open, or while the provider
+   *  runs turns of its own back to back: `'drain'` drains queued follow-ups now; `'hold'` keeps
+   *  later mail behind boundary-eligible follow-ups until it settles. */
   queueBoundaryState?(sessionId: string): 'drain' | 'hold' | undefined
   /** The live child opened in another approval mode than requested and this input picks another model. */
   requiresModelTransitionRestart?(input: {
@@ -336,12 +335,13 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     agent: string
     accountHome: AgentSessionAccountHome
     prompt: string
+    purpose?: 'conversation-name' | 'prompt-suggestion'
+    model?: string
+    signal?: AbortSignal
     shouldExecute?: () => boolean
   }): Promise<string | null>
   /** Copy the provider conversation without changing the chat’s ID; omit for CLI-based forks. */
-  copyConversation?(
-    input: StructuredAgentSessionConversationCopyInput
-  ): Promise<AiVaultConversationCopy & { resumeCursor?: string; coverage?: NativeCopyCoverage }>
+  copyConversation?: CopyStructuredAgentSessionConversation
   /** Before a gone run is settled: import its agent's own history (no child), ending a turn it finished. */
   catchUpGoneRun?(input: StructuredAgentSessionGoneRun): Promise<'incomplete' | void>
   /** Read-only exact-turn usage-limit proof for a foreground root settled during a transient outage. */
@@ -389,4 +389,4 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
 
 export type RestartAccountCheck = (key: string | undefined, apiKey?: boolean) => boolean
 /** `cardId`: the queued card a restart send became, which keeps it through each redelivery. */
-export type RestartSelection = { messageId: string; cardId?: string; current: RestartAccountCheck }
+export type { RestartSelection } from '../host/structured-agent-session-account-move-transition'

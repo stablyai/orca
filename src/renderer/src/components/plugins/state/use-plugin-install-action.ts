@@ -7,9 +7,10 @@ import type {
   PluginMarketplaceHostListing
 } from '../../../../../preload/api/plugins/plugin-host-api'
 import { pluginExecutionProfile } from '../../../../../shared/plugins/contributions/plugin-execution-profile'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import { pluginInstallErrorMessage } from '../presentation/plugin-error-presentation'
-import { catalogInstallTrustPrompt } from '../presentation/plugin-install-trust'
+import { catalogInstallTrustPrompt } from '@/store/plugins/installation/plugin-install-trust'
 import { usePluginInstallTrust } from './use-plugin-install-trust'
 import { PLUGIN_ACTION_TOAST_DURATION_MS } from './plugin-action-toast'
 import { applyPluginThemesNow } from './plugin-theme-apply'
@@ -21,7 +22,7 @@ export type PluginInstallPhase = { kind: 'installing' } | { kind: 'error'; messa
 
 // Why the `plugin` key prefix: install errors are security copy language packs may not rewrite.
 function catalogInstallErrorMessage(cause: unknown): string {
-  const detail = (cause instanceof Error ? cause.message : String(cause)).toLowerCase()
+  const detail = errorMessage(cause).toLowerCase()
   if (/(do not match|does not match|no longer matches)/.test(detail)) {
     return translate(
       'auto.components.settings.pluginInstallAction.mismatch',

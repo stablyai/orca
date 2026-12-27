@@ -12,17 +12,25 @@ import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../.
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
 import { assertRateLimitBudget } from './../lookup/pr-lookup-rate-limit'
 import { reviewConversationQuery } from './pr-review-threads-query'
-import { readWithThreadSubjectFallback } from './pr-review-thread-subject-fallback'
+import { readWithRejectedFieldFallback } from './pr-review-thread-subject-fallback'
 
-import {
-  type parsePRConversationResponse,
-  parseRestPRCommentPage
-} from './pr-conversation-response'
+import { type mapPRConversationSources, parseRestPRCommentPage } from './pr-conversation-response'
 import {
   readCompletePRConversation,
   IncompletePRConversationError
 } from './pr-conversation-pagination'
 import { readViewerLogin } from './authenticated-viewer'
+
+/** Some sources did not answer; `comments` holds what the others returned. */
+export class PartialPRCommentsError extends Error {
+  constructor(
+    readonly comments: PRComment[],
+    cause: unknown
+  ) {
+    super('GitHub conversation could not be read', { cause })
+  }
+}
+
 /** Combine conversation comments, review summaries and GraphQL threads with resolution metadata. */
 async function readPRComments(
   repoPath: string,
@@ -41,16 +49,15 @@ async function readPRComments(
     throw new Error(GITHUB_WORK_ITEMS_SSH_REMOTE_REQUIRED_MESSAGE)
   }
   await acquire()
-  let restBudgetFailed = false
   try {
     if (ownerRepo) {
       const base = `repos/${ownerRepo.owner}/${ownerRepo.repo}`
 
-      // Retain successful comment sources when another endpoint fails.
+      // GraphQL alone knows thread state; REST stands in for each source it does not answer.
       const reviewThreadsGuard = repositoryRateLimitGuard(ownerRepo, 'graphql', ghOptions)
       const threadsResult = reviewThreadsGuard.blocked
         ? null
-        : await readWithThreadSubjectFallback(ownerRepo, async (withThreadSubject) => {
+        : await readWithRejectedFieldFallback(ownerRepo, async (without) => {
             noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
             try {
               const { stdout } = await ghExecFileAsync(
@@ -58,7 +65,7 @@ async function readPRComments(
                   'api',
                   'graphql',
                   '-f',
-                  `query=${reviewConversationQuery(withThreadSubject)}`,
+                  `query=${reviewConversationQuery(without)}`,
                   '-f',
                   `owner=${ownerRepo.owner}`,
                   '-f',
@@ -77,14 +84,14 @@ async function readPRComments(
             }
           })
 
-      let conversation: Awaited<ReturnType<typeof parsePRConversationResponse>> = {
+      let conversation: Awaited<ReturnType<typeof mapPRConversationSources>> = {
         reviewComments: []
       }
       if (threadsResult?.stdout) {
         try {
           conversation = await readCompletePRConversation(
             threadsResult.stdout,
-            threadsResult.withThreadSubject,
+            threadsResult.without,
             async (query, variables) => {
               await assertRateLimitBudget('graphql', ownerRepo, ghOptions)
               noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
@@ -120,16 +127,19 @@ async function readPRComments(
           console.warn('Invalid review threads response; falling back to REST')
         }
       }
-      const { issueComments, reviewSummaries, reviewComments } = conversation
+      const { issueComments, reviewSummaries, reviewComments, threadsRead } = conversation
 
       // REST has no viewerDidAuthor, so conversation comments match the reading account's login instead.
       let restViewer: Promise<string | null> | undefined
       let restFailure: unknown
-      const readRestSource = async (endpoint: string, reviews: boolean): Promise<PRComment[]> => {
-        await assertRateLimitBudget('core', ownerRepo, ghOptions).catch((error: unknown) => {
-          restBudgetFailed = true
-          throw error
-        })
+      let unreadSourceFailure: unknown
+      const readRestSource = async (
+        endpoint: string,
+        { reviews = false, optional = false } = {}
+      ): Promise<PRComment[]> => {
+        if (!optional) {
+          await assertRateLimitBudget('core', ownerRepo, ghOptions)
+        }
         const comments: PRComment[] = []
         const ids = new Set<number>()
         const rawIds = new Set<number>()
@@ -139,7 +149,7 @@ async function readPRComments(
             if (restFailure) {
               throw restFailure
             }
-            if (page > 1) {
+            if (page > 1 || optional) {
               await assertRateLimitBudget('core', ownerRepo, ghOptions)
             }
             if (restFailure) {
@@ -180,45 +190,53 @@ async function readPRComments(
             page += 1
           }
         } catch (error) {
-          if (page > 1) {
-            restFailure ??= new IncompletePRConversationError(
-              'GitHub REST conversation pagination failed',
-              {
-                cause: error
-              }
-            )
-            throw restFailure
-          }
           console.warn('Failed to fetch PR conversation fallback:', extractExecError(error).stderr)
-          return []
+          if (page === 1 || optional) {
+            unreadSourceFailure ??= error
+            return comments
+          }
+          restFailure ??= new IncompletePRConversationError(
+            'GitHub REST conversation pagination failed',
+            { cause: error }
+          )
+          throw restFailure
         }
       }
 
       const results = await Promise.allSettled([
         issueComments === undefined
-          ? readRestSource(`${base}/issues/${prNumber}/comments?per_page=100`, false)
+          ? readRestSource(`${base}/issues/${prNumber}/comments?per_page=100`)
           : null,
         reviewSummaries === undefined
-          ? readRestSource(`${base}/pulls/${prNumber}/reviews?per_page=100`, true)
-          : null
+          ? readRestSource(`${base}/pulls/${prNumber}/reviews?per_page=100`, { reviews: true })
+          : null,
+        threadsRead
+          ? null
+          : readRestSource(`${base}/pulls/${prNumber}/comments?per_page=100`, { optional: true })
       ])
       for (const result of results) {
         if (result.status === 'rejected') {
           throw result.reason
         }
       }
-      const [issueResult, reviewsResult] = results.map((result) =>
+      const [issueResult, reviewsResult, reviewCommentsResult] = results.map((result) =>
         result.status === 'fulfilled' ? result.value : null
       )
+      const threadCommentIds = new Set(reviewComments.map((comment) => comment.id))
       const all = [
         ...(issueComments ?? issueResult ?? []),
         ...reviewComments,
+        ...(reviewCommentsResult ?? []).filter((comment) => !threadCommentIds.has(comment.id)),
         ...(reviewSummaries ?? reviewsResult ?? [])
       ]
-      return all
+      const sorted = all
         .map((comment) => ({ comment, time: Date.parse(comment.createdAt) }))
         .sort((a, b) => a.time - b.time)
         .map(({ comment }) => comment)
+      if (unreadSourceFailure) {
+        throw new PartialPRCommentsError(sorted, unreadSourceFailure)
+      }
+      return sorted
     }
 
     // Legacy local fallback returns issue-level comments only.
@@ -245,12 +263,6 @@ async function readPRComments(
       url: c.url ?? '',
       ...(c.viewerDidAuthor === true ? { viewerDidAuthor: true } : {})
     }))
-  } catch (err) {
-    if (restBudgetFailed || err instanceof IncompletePRConversationError) {
-      throw err
-    }
-    console.warn('getPRComments failed:', err)
-    return []
   } finally {
     release()
   }
@@ -279,4 +291,18 @@ export function getPRComments(
   return runCoalescedProbe(commentReads, key, () =>
     readPRComments(repoPath, prNumber, options, connectionId, localGitOptions)
   )
+}
+
+/** For callers that show what was read; `commentsLoaded` is false when a source is missing. */
+export async function getAvailablePRComments(
+  ...args: Parameters<typeof getPRComments>
+): Promise<{ comments: PRComment[]; commentsLoaded?: false }> {
+  try {
+    return { comments: await getPRComments(...args) }
+  } catch (error) {
+    if (error instanceof PartialPRCommentsError) {
+      return { comments: error.comments, commentsLoaded: false }
+    }
+    throw error
+  }
 }

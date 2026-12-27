@@ -1,8 +1,8 @@
-import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
+import { BotFailureError } from '../../../../shared/bots/core/bot-failure-copy'
 import { HostCopyError } from '../../../../shared/host-copy/host-copy-error'
 import { BranchSwitchCollisionError } from '../../../git/worktrees/checkout/branch-switch-target'
-import { BotItemError } from '../../../bots/bot-item-error'
-import { BotSessionRefusedError } from '../../../bots/bot-session-refused-error'
+import { BotItemError } from '../../../bots/items/bot-item-error'
+import { BotSessionRefusedError } from '../../../bots/chats/bot-session-refused-error'
 import { AgentConversationRefusal } from '../../agent-conversations/agent-conversation-refusal'
 import { McpServersError } from '../../../mcp-servers/mcp-servers-error'
 import { SparsePresetValidationError } from '../../../../shared/worktree/creation/sparse-preset-failure'
@@ -67,10 +67,15 @@ import {
 } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE } from '../../../../shared/agent-launch/startup/host-account-launch-env'
 import { withReleasedPaneOwnerCode } from '../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { stripRequestSentData } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 
 export function successResponse(id: string, meta: RpcEnvelopeMeta, result: unknown): RpcSuccess {
   return { id, ok: true, result, _meta: meta }
 }
+
+/** An error answer already stamped with this runtime's id. */
+export type BuildRpcError = (id: string, code: string, message: string) => RpcFailure
 
 export function errorResponse(
   id: string,
@@ -79,10 +84,12 @@ export function errorResponse(
   message: string,
   data?: unknown
 ): RpcFailure {
+  // Answering over RPC proves this runtime received the call; downstream hop custody never proves the caller unsent.
+  const sanitized = stripRequestSentData(data)
   return {
     id,
     ok: false,
-    error: data === undefined ? { code, message } : { code, message, data },
+    error: sanitized === undefined ? { code, message } : { code, message, data: sanitized },
     _meta: meta
   }
 }
@@ -139,6 +146,7 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'terminal_is_coordinator',
   // Another open Dispatch holds the terminal; data names it and says no effects were applied.
   'terminal_busy',
+  'agent_prompt_composer_not_empty',
   // The user chose Keep open; only they can undo it, so a coordinator must not retry blindly.
   'terminal_kept_open',
   'worker_cannot_coordinate_own_run',
@@ -191,7 +199,7 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
 ])
 
 export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknown): RpcFailure {
-  const message = withReleasedPaneOwnerCode(error instanceof Error ? error.message : String(error))
+  const message = withReleasedPaneOwnerCode(errorMessage(error))
   if (isAgentSessionRefusalError(error)) {
     return agentSessionRefusalErrorResponse(id, meta, error)
   }

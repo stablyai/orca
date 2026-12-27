@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { isDaemonScopeUnit } from '../../daemon/process-scopes/daemon-cgroup-scope'
 import { getKnownLocalDaemonPid } from '../../memory/local-daemon-pid'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 // Non-blocking Linux procfs/cgroupfs reader for distinguishing kernel OOM kills from external SIGKILLs.
 
@@ -65,25 +66,12 @@ let fileReader: AsyncFileReader = readRawFileFromDisk
 let counterPlatform: NodeJS.Platform = process.platform
 let cachedDaemon: { pid: number; cgroupPath: string } | null = null
 
-export function setLinuxOomKillFileReaderForTest(
-  reader: AsyncFileReader | null,
-  platform: NodeJS.Platform = process.platform
-): void {
-  fileReader = reader ?? readRawFileFromDisk
-  counterPlatform = platform
-  cachedDaemon = null
-}
-
-function isEnoentError(err: unknown): boolean {
-  return typeof err === 'object' && err !== null && 'code' in err && err.code === 'ENOENT'
-}
-
 async function readPseudoFileResult(filePath: string): Promise<FileReadResult> {
   try {
     const content = await fileReader(filePath)
     return content === undefined ? { kind: 'enoent' } : { kind: 'ok', content }
   } catch (err) {
-    return isEnoentError(err) ? { kind: 'enoent' } : { kind: 'error' }
+    return isFileMissing(err) ? { kind: 'enoent' } : { kind: 'error' }
   }
 }
 

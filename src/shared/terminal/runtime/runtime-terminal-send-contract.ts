@@ -5,9 +5,7 @@ export type RuntimeTerminalSend = {
   handle: string
   accepted: boolean
   bytesWritten: number
-  refusedReason?: 'no-agent' | 'permission' | 'approval-unseen' | 'pending-input'
-  /** The unsent composer text behind a `pending-input` refusal. */
-  pendingInput?: string
+  refusedReason?: 'no-agent' | 'permission' | 'approval-unseen'
   prompt?: RuntimeTerminalPromptDelivery
   writeSettlement?: WriteSettlement
 }
@@ -17,7 +15,7 @@ export type RuntimeTerminalPromptStage = 'input_accepted' | 'turn_started'
 export type RuntimeTerminalPromptDelivery = {
   requestId: string
   stages: RuntimeTerminalPromptStage[]
-  provider: 'antigravity' | 'claude' | 'codex' | 'unsupported' | 'old-host'
+  provider: 'antigravity' | 'claude' | 'codex' | 'dsh' | 'kimi' | 'pi' | 'unsupported' | 'old-host'
   observation: 'supported' | 'unsupported' | 'incarnation_replaced' | 'permission'
   processIncarnation: string
   generation: number

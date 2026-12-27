@@ -5,21 +5,15 @@ import {
 import { getFirstCommandToken } from '../../../shared/shell/command-resolution/command-token-scanner'
 import { resolveOuterWrapperForegroundProcess } from '../../../shared/agent-status/process/foreground-wrapper-agent'
 import { selectForegroundProcessCandidate } from '../../../shared/agent-status/process/foreground-process-selection'
-import type {
-  ForegroundProcessEvidence,
-  RemoteForegroundEvidence
-} from '../../../shared/terminal/pty/foreground/foreground-process-evidence'
+import type { RemoteForegroundEvidence } from '../../../shared/terminal/pty/foreground/foreground-process-evidence'
 import {
-  buildProcessTableIndex,
   lookupProcessTableIndex,
-  type ProcessTableIndex,
-  type ProcessTableIndexStats
+  type ProcessTableIndex
 } from '../../../shared/process-observation/tables/process-table-index'
 import {
   unreadableArgvName,
   type ProcessTableRow
 } from '../../../shared/process-observation/tables/process-table-snapshot'
-import { getStrictProcessTableSnapshot } from '../../../shared/process-observation/tables/process-table-snapshot-reader'
 import { resolveRemoteForegroundEvidenceFromRows } from './remote-evidence'
 
 export type BatchedForegroundProcessRequest = {
@@ -59,12 +53,6 @@ export function resolveRemoteForegroundEvidence(
     rows,
     resolveAgentForegroundProcessesFromIndex
   )
-}
-
-export type BatchedForegroundProcessOptions = {
-  rows?: readonly ProcessTableRow[]
-  readRows?: () => Promise<readonly ProcessTableRow[]>
-  stats?: ProcessTableIndexStats
 }
 
 type PaneOccupancy = {
@@ -116,21 +104,6 @@ export function getPaneOccupancy(rows: readonly ProcessTableRow[]): PaneOccupanc
   }
   paneOccupancyByCapture.set(rows, occupancy)
   return occupancy
-}
-
-export async function resolveAgentForegroundProcessesBatch(
-  requests: readonly BatchedForegroundProcessRequest[],
-  options: BatchedForegroundProcessOptions = {}
-): Promise<BatchedForegroundProcessResult[]> {
-  let rows = options.rows
-  if (!rows) {
-    if (options.stats) {
-      options.stats.captures = (options.stats.captures ?? 0) + 1
-    }
-    rows = await (options.readRows?.() ?? getStrictProcessTableSnapshot())
-  }
-  const index = buildProcessTableIndex(rows, options.stats)
-  return resolveAgentForegroundProcessesFromIndex(index, requests)
 }
 
 export function resolveAgentForegroundProcessesFromIndex(
@@ -247,24 +220,4 @@ export function resolveAgentForegroundProcessesFromIndex(
     }
     return { available: true, processName: null, shellOwnsEveryTtyProcessGroup }
   })
-}
-
-export function toForegroundProcessEvidence(
-  result: BatchedForegroundProcessResult,
-  metadata: { authorityGeneration: string; observationEpoch: number; capturedAgeMs: number }
-): ForegroundProcessEvidence {
-  return result.available
-    ? {
-        ...metadata,
-        verdict: 'live',
-        processName: result.processName,
-        ...(result.shellOwnsEveryTtyProcessGroup !== undefined
-          ? { shellOwnsEveryTtyProcessGroup: result.shellOwnsEveryTtyProcessGroup }
-          : {})
-      }
-    : {
-        ...metadata,
-        verdict: 'unverifiable',
-        reason: result.reason ?? 'correlation_unavailable'
-      }
 }

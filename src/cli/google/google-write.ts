@@ -216,6 +216,6 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       duration: getRequiredStringFlag(flags, 'duration'),
       ...optional(flags, ['hours', 'from', 'to'])
     })
-    printResult(result, json, formatCalendarSuggest)
+    printResult(result, json, (view) => formatCalendarSuggest(view, followUpServerFlag(flags)))
   }
 }

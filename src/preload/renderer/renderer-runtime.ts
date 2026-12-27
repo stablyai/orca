@@ -9,6 +9,7 @@ import { createUpdaterQuitAbortRelay } from '../../shared/app-lifecycle/shutdown
 import {
   formatShutdownCheckpointFailureReason,
   ORCA_NATIVE_UNLOAD_FAILED_EVENT,
+  ORCA_RENDERER_UNLOAD_PREVENTED_EVENT,
   publishShutdownCheckpointFailureReason
 } from '../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import {
@@ -95,6 +96,13 @@ function releaseUpdateInput(requestId: string): void {
   }
 }
 
+// A vetoed unload keeps this document, so it must accept input again.
+window.addEventListener(ORCA_RENDERER_UNLOAD_PREVENTED_EVENT, () => {
+  if (updateInputHold) {
+    releaseUpdateInput(updateInputHold.requestId)
+  }
+})
+
 // Main asks before menu, shortcut, DevTools and in-app reloads; prepare exactly like the renderer's own restart.
 ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose: unknown) => {
   if (typeof requestId !== 'string') {
@@ -102,7 +110,8 @@ ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose
   }
   // Acknowledge before preparing so main can tell a frozen renderer from a slow save.
   ipcRenderer.send('app:native-unload-received', requestId)
-  if (purpose === 'update') {
+  const automatic = purpose === 'update' || purpose === 'recovery'
+  if (automatic) {
     if (
       !window.dispatchEvent(new Event(ORCA_AUTOMATIC_UPDATE_PREPARE_EVENT, { cancelable: true }))
     ) {
@@ -130,7 +139,7 @@ ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose
       return
     }
     // Preparation consumed the staging reason; republish so the toast names why the reload stopped.
-    if (purpose !== 'update') {
+    if (!automatic) {
       publishShutdownCheckpointFailureReason(formatShutdownCheckpointFailureReason(error))
       window.dispatchEvent(new Event(ORCA_NATIVE_UNLOAD_FAILED_EVENT))
     }

@@ -238,10 +238,13 @@ export function readHeadlessExtraSuspendState(
   if (altTabs) {
     state.altTabs = altTabs
   }
-  if (normal && typeof normal.scrollTop === 'number' && typeof normal.scrollBottom === 'number') {
-    if (normal.scrollTop !== 0 || normal.scrollBottom !== terminal.rows - 1) {
-      state.normalScrollRegion = { top: normal.scrollTop, bottom: normal.scrollBottom }
-    }
+  if (
+    normal &&
+    typeof normal.scrollTop === 'number' &&
+    typeof normal.scrollBottom === 'number' &&
+    (normal.scrollTop !== 0 || normal.scrollBottom !== terminal.rows - 1)
+  ) {
+    state.normalScrollRegion = { top: normal.scrollTop, bottom: normal.scrollBottom }
   }
   // Always capture saved cursor registers (including home 0,0) so ?47h/?1047h replays never clobber them.
   state.normalSavedCursor = readSavedCursor(normal)

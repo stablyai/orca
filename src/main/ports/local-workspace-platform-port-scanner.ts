@@ -2,10 +2,7 @@ import { readFile, readlink } from 'node:fs/promises'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
 import { getProcessOutputFields } from '../../shared/process-observation/process-output-field-scanner'
-import {
-  readWindowsProcessTable,
-  readWindowsProcessTableFresh
-} from '../windows/windows-process-table'
+import { loadWindowsProcessMetadata } from './windows-listener-metadata'
 import { runPortScanCommand } from './port-scan-command-client'
 import { parseDarwinNetstatListeners } from './darwin-netstat-listeners'
 import { loadDarwinProcessMetadata } from './darwin-process-metadata'
@@ -275,32 +272,6 @@ async function loadLinuxProcessMetadata(pid: number): Promise<ProcessMetadata> {
     commandLine: cmdline?.split('\u0000').join(' ').trim() || undefined,
     cwd
   }
-}
-
-async function loadWindowsProcessMetadata(
-  pids: Set<number>,
-  requireFresh = false
-): Promise<Map<number, ProcessMetadata>> {
-  const result = new Map<number, ProcessMetadata>()
-  if (pids.size === 0) {
-    return result
-  }
-  try {
-    // Native snapshots avoid ~700ms PowerShell startup, visible conhost windows and Group Policy failures.
-    const readTable = requireFresh ? readWindowsProcessTableFresh : readWindowsProcessTable
-    for (const row of await readTable()) {
-      if (pids.has(row.pid)) {
-        result.set(row.pid, {
-          processName: row.name,
-          creationTimeMs: row.creationTimeMs,
-          commandLine: row.command || undefined
-        })
-      }
-    }
-  } catch {
-    // Process metadata is optional; port rows still render without attribution.
-  }
-  return result
 }
 
 async function readTextIfAvailable(filePath: string): Promise<string | undefined> {

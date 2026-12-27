@@ -29,10 +29,10 @@ import {
   type OrcadRemoteUpdaterSetupOptions
 } from './orcad-remote-updater-eligibility'
 import {
-  gcStandaloneOrcadSlots,
   stageAndPreflightOrcadRelease,
   type StagedOrcadCandidate
 } from './orcad-remote-updater-staging'
+import { gcStandaloneOrcadSlots } from './orcad-standalone-slot-gc'
 import { createOwnedSlotCollector, probeOrcadSlotComplete } from './orcad-staged-slots'
 import { closeOrcadTerminalAdmissionForRestart } from './orcad-terminal-restart-safety'
 import {
@@ -43,8 +43,6 @@ import {
   resolveOrcadPolicyCheckStatus,
   watchOrcadEmergencyFloor
 } from './orcad-update-team-policy'
-
-export type { OrcadRemoteUpdaterController } from './orcad-remote-updater-eligibility'
 
 const ADVERTISES_CAPABILITY = true
 const INSTALL_SHUTDOWN_DELAY_MS = 150

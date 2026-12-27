@@ -1,5 +1,9 @@
 import { useState } from 'react'
 import { View } from 'react-native'
+import {
+  trimTypedEmail,
+  typedEmailMatchesAccount
+} from '../../../../src/shared/orca-profiles/account-deletion'
 import { KeyedBottomDrawer } from '../../components/bottom-drawer/keyed-bottom-drawer'
 import { TextField } from '../../components/composer-input/TextField'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
@@ -15,8 +19,6 @@ export type AccountDeletionStep = {
   /** Why the last try failed, with the question still open to try again. */
   problem?: string
 }
-
-const normalized = (email: string) => email.trim().toLowerCase()
 
 /** Asks for the account's email before it deletes, or says what stops the deletion. */
 export function AccountDeleteSheet({
@@ -94,9 +96,9 @@ function DeletionQuestion({
         </View>
       }
       confirmLabel={t('account.delete.action', 'Delete account')}
-      confirmInSheet={{ ready: normalized(typed) === normalized(email), busy }}
+      confirmInSheet={{ ready: typedEmailMatchesAccount(typed, email), busy }}
       destructive
-      onConfirm={() => onDelete(typed.trim())}
+      onConfirm={() => onDelete(trimTypedEmail(typed))}
       onCancel={onClose}
     />
   )

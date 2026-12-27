@@ -31,7 +31,7 @@ import type {
 } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { nativeChatPickerCommands } from '../../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
-import { setNativeChatComposerDraftSkillOrigin } from '../../drafts/native-chat-composer-draft-store'
+import { setNativeChatComposerDraftSkillOrigin } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   isLiveNativeChatSkillOrigin,
   resolveNativeChatSkillOrigin

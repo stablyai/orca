@@ -16,6 +16,7 @@ import {
 import { scanText, type LocalAgentHookFootprint } from './local-agent-hook-footprint-markers'
 import { createStartupAssignmentChecker } from './local-agent-hook-footprint-startup'
 import type { PluginHookLocations } from './plugin-hook-directories'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 export type { LocalAgentHookFootprint }
 export type LocalAgentHookFootprintOptions = {
@@ -24,6 +25,7 @@ export type LocalAgentHookFootprintOptions = {
   env?: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
   timeoutMs?: number
+  onTimeout?: () => void
 }
 type TextScanner = (text: string) => LocalAgentHookFootprint
 
@@ -32,9 +34,6 @@ const MAX_CONFIG_FILE_BYTES = 1_048_576
 const MAX_DIRECTORY_ENTRIES = 64
 const DEFAULT_DEADLINE_MS = 2_000
 const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-
-const errorCode = (error: unknown): unknown =>
-  error instanceof Error && 'code' in error ? error.code : undefined
 
 async function firstHit<T>(
   items: readonly T[],
@@ -91,7 +90,7 @@ async function checkFile(
     }
     isSymlink = info.isSymbolicLink()
   } catch (error) {
-    const absent = probe.presenceOnly ? isDefinitiveAbsence(error) : errorCode(error) === 'ENOENT'
+    const absent = probe.presenceOnly ? isDefinitiveAbsence(error) : isFileMissing(error)
     return absent ? 'absent' : 'unknown'
   }
   const targetPath = isSymlink ? await realpath(probe.path).catch(() => '') : probe.path
@@ -127,7 +126,7 @@ async function checkDirExists(path: string, signal: AbortSignal): Promise<LocalA
     await lstat(path)
     return 'unknown'
   } catch (error) {
-    return !signal.aborted && errorCode(error) === 'ENOENT' ? 'absent' : 'unknown'
+    return !signal.aborted && isFileMissing(error) ? 'absent' : 'unknown'
   }
 }
 
@@ -177,7 +176,7 @@ async function checkDir(
       }
     }
   } catch (error) {
-    return !opened && errorCode(error) === 'ENOENT' ? 'absent' : 'unknown'
+    return !opened && isFileMissing(error) ? 'absent' : 'unknown'
   }
   const result = await checkFiles(probes, signal, scan)
   return result === 'present' ? 'present' : overflow ? 'unknown' : result
@@ -227,12 +226,14 @@ export async function readLocalAgentHookFootprint(
 ): Promise<LocalAgentHookFootprint> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_DEADLINE_MS
   if (timeoutMs <= 0) {
+    options.onTimeout?.()
     return 'unknown'
   }
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<'unknown'>((resolve) => {
     timer = setTimeout(() => {
+      options.onTimeout?.()
       controller.abort()
       resolve('unknown')
     }, timeoutMs)

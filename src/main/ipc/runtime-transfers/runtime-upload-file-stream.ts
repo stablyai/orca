@@ -9,7 +9,7 @@ import { formatByteCeiling, REMOTE_IMPORT_MAX_FILE_BYTES } from './runtime-impor
 import {
   isRuntimeEnvironmentManuallyDisconnected,
   RUNTIME_MANUALLY_DISCONNECTED_MESSAGE
-} from '../runtime-environments/connectivity/runtime-environment-manual-disconnect'
+} from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { callRuntimeUploadFileMutation } from './runtime-upload-file-mutation'
 
 // Base64 expands 384 KiB into the established 512 KiB wire chunk.
@@ -193,7 +193,9 @@ async function sendChunk(
     expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
     signal: args.signal,
     // An upload is the user's own act: it may wake an idle-stopped WSL host (#46567).
-    wake: true
+    wake: true,
+    // Later chunks only follow the first.
+    personAsked: !append
   })
   if (response.ok !== true) {
     throw new Error(response.error.message || response.error.code)

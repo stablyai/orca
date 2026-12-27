@@ -2,7 +2,7 @@
 // and the ones that never go out.
 import { readdir, readFile, realpath } from 'node:fs/promises'
 import { basename, relative, sep } from 'node:path'
-import { isConnectorTrigger } from '../../../shared/automation-event-triggers'
+import { isConnectorTrigger, isLocalChatTrigger } from '../../../shared/automation-event-triggers'
 import { isGoogleTrigger } from '../../../shared/automation-google-triggers'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import {
@@ -21,10 +21,11 @@ import {
   type BotPackageConnector,
   type BotPackageV1,
   type BotShareLeftOut
-} from '../../../shared/bots/bot-package'
+} from '../../../shared/bots/sharing/bot-package'
 import type { Repo } from '../../../shared/repository/repo-types'
-import { assertBotHomePresent, botHomeFolder } from '../bot-home'
-import { localSkillProjects } from '../bot-skill-projects'
+import { assertBotHomePresent, botHomeFolder } from '../workspaces/bot-home'
+import { wslBridgeOfflineDistroOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
+import { localSkillProjects } from '../skills/bot-skill-projects'
 import { ownPath, validPartName, type Home } from './bot-share-own-path'
 import { readShareSkills, type BotShareSkill } from './bot-share-skills'
 import {
@@ -32,8 +33,8 @@ import {
   type BotShareSkillListing,
   type BotShareSkillsRead
 } from './bot-share-skill-reads'
-import { botToolCredentialHeaderNames } from '../bot-tool-credentials'
-import { botToolsPath, readBotToolServers } from '../bot-tools-file'
+import { botToolCredentialHeaderNames } from '../tools/bot-tool-credentials'
+import { botToolsPath, readBotToolServers } from '../tools/bot-tools-file'
 import { landingLine } from './bot-package-transport'
 import { stripPngMetadata } from './png-metadata-strip'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
@@ -117,7 +118,13 @@ function readAutomations(
       })
       continue
     }
+    if (automation.on.every(isLocalChatTrigger)) {
+      leftOut.push({ kind: 'automation', name: automation.name, why: 'event' })
+    }
     for (const trigger of automation.on) {
+      if (isLocalChatTrigger(trigger)) {
+        continue
+      }
       if (!isConnectorTrigger(trigger) && !isGoogleTrigger(trigger)) {
         leftOut.push({ kind: 'automation', name: automation.name, why: 'webhook' })
         continue
@@ -276,7 +283,9 @@ export async function readBotShareable(
     const roots = await Promise.all(
       skillProjects.map(async (project) => ({
         ...project,
-        real: await realpath(project.path).catch(() => null)
+        real: wslBridgeOfflineDistroOfPath(project.path)
+          ? null
+          : await realpath(project.path).catch(() => null)
       }))
     )
     const listSkills = async (signal?: AbortSignal): Promise<BotShareSkillListing> => {

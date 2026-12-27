@@ -72,7 +72,7 @@ export function appliedWorktreeCatalogAuthorityPatch(
     : { worktreeCatalogAuthorityByRepoHost: { ...catalogs, [key]: authority } }
 }
 
-type CatalogEntry = Pick<Worktree, 'id' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+type CatalogEntry = Pick<Worktree, 'id' | 'hostId' | 'runtimeOwnerEnvironmentId' | 'removalError'>
 const byIdentity = new WeakMap<readonly CatalogEntry[], Map<string, CatalogEntry[]>>()
 
 // Activity can check many missing sessions against one immutable catalog.
@@ -86,6 +86,30 @@ function catalogEntries(
     byIdentity.set(rows, index)
   }
   return index.get(identity)
+}
+
+export function catalogHasFailedRemoval(
+  state: Pick<AppState, 'repos' | 'worktreesByRepo' | 'detectedWorktreesByRepo'>,
+  worktreeId: string,
+  hostId: ExecutionHostId,
+  matchesCheckout: (id: string) => boolean
+): boolean {
+  const repoId = splitWorktreeId(worktreeId)?.repoId
+  if (!repoId) {
+    return false
+  }
+  const identity = worktreeIdentityKey(worktreeId)
+  const options = worktreeHostMatchOptions(state, repoId, hostId)
+  const visible = selectWorktreesByRepo(state)[repoId]
+  const detected = selectDetectedWorktreesByRepo(state)[repoId]?.worktrees
+  return [visible, detected].some(
+    (rows) =>
+      rows &&
+      catalogEntries(rows, identity)?.some(
+        (row) =>
+          row.removalError && worktreeMatchesHost(row, hostId, options) && matchesCheckout(row.id)
+      )
+  )
 }
 
 export function worktreeCatalogConfirmsAbsence(
