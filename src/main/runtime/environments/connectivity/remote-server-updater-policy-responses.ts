@@ -1,8 +1,8 @@
-import type { RemoteServerUpdaterSnapshot } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { updaterFailureText } from '../../../../shared/updater/updater-failure-copy'
-import type { UpdateStatus } from '../../../../shared/updater/update-status-types'
+import type { RemoteServerUpdaterSnapshot } from '#shared/remote-runtime/host-catalog/remote-server-update'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { updaterFailureText } from '#shared/updater/updater-failure-copy'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
 
 export type RemoteServerUpdaterPolicyDecision =
   | { kind: 'forward'; params: unknown; validatedRuntimeId?: string }

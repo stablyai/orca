@@ -4,6 +4,7 @@ import { terminalSafe } from '../../../../shared/terminal/output/terminal-safe-t
 import { sliceTailAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { TerminalOutputPart } from '../output/terminal-output-part'
 import { applyTerminalLineControls } from '../output/tail/terminal-tail-line-controls'
 
 const COMMAND_STARTED_MARK = '\x1b]133;C'
@@ -19,10 +20,11 @@ const SHELL_RETURN_READ_DELAYS_MS = [
   ...FOREGROUND_COMMAND_READS.retryDelaysMs
 ]
 
-export type LaunchedAgentExitRuntime = Pick<
-  OrcaRuntimeService,
-  'readLaunchedAgentForeground' | 'subscribeToTerminalData' | 'readRecentTerminalOutput'
->
+export type LaunchedAgentExitRuntime = Pick<OrcaRuntimeService, 'readLaunchedAgentForeground'> & {
+  parts: {
+    output: Pick<TerminalOutputPart, 'subscribeToTerminalData' | 'readRecentTerminalOutput'>
+  }
+}
 
 /** What the launch command printed, from the shell's last finished command in the pane's recent bytes.
  * A PTY that died mid-command never finished it, so its output runs to the end. */
@@ -89,7 +91,7 @@ export function failOnLaunchedAgentExit<T>(
         }
         const foreground = await runtime.readLaunchedAgentForeground(ptyId, agent)
         if (foreground === 'shell' && mark === marks) {
-          reject(launchedAgentExitError(runtime.readRecentTerminalOutput(ptyId)))
+          reject(launchedAgentExitError(runtime.parts.output.readRecentTerminalOutput(ptyId)))
           return
         }
       }
@@ -108,10 +110,10 @@ export function failOnLaunchedAgentExit<T>(
         marks += 1
       }
     )
-    unsubscribe = runtime.subscribeToTerminalData(ptyId, scanner.scan)
+    unsubscribe = runtime.parts.output.subscribeToTerminalData(ptyId, scanner.scan)
     wait(signal ? AbortSignal.any([signal, stop.signal]) : stop.signal).then(resolve, reject)
     // The launch can have ended before this wait began.
-    const replay = runtime.readRecentTerminalOutput(ptyId)
+    const replay = runtime.parts.output.readRecentTerminalOutput(ptyId)
     if (replay) {
       scanner.scan(replay)
     }
