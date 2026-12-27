@@ -165,25 +165,24 @@ export async function createClaudeHookGate(
     }
   })
   const inputs: ((ptyId: string, at: number, data: string) => void)[] = []
+  // Changing the incoming hook's session also resets the turn before recovery sees it.
+  const recoveryRow = (row: ReturnType<typeof detector.latestRow>) =>
+    options.otherFailureSession && row?.mainAgent?.failure?.error === 'authentication_failed'
+      ? { ...row, providerSession: { key: 'session_id' as const, id: sidOf('other') } }
+      : row
   const trigger = new TerminalUsageLimit({
     runFacts: { onInput: (listener) => (inputs.push(listener), () => {}) },
     isSwitchingEnabled: () => true,
     adapters: () => new Map([['claude', adapter]]),
     paneMover: () => mover,
     hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
-    readHookRow: (k) => {
-      const row = detector.latestRow(k)
-      // Changing the incoming hook's session also resets the turn before recovery sees it.
-      return options.otherFailureSession &&
-        row?.mainAgent?.failure?.error === 'authentication_failed'
-        ? { ...row, providerSession: { key: 'session_id', id: sidOf('other') } }
-        : row
-    },
+    readHookRow: (k) => recoveryRow(detector.latestRow(k)),
     phaseOf: (k) => detector.phaseOf(k),
     readCooldowns: () => undefined,
     now: () => clock
   })
-  detector.subscribe((c) => trigger.observe(c))
+  detector.subscribe((c, row) => trigger.observe(c, row && recoveryRow(row)))
+  server.subscribeEnrichedStatus((row) => trigger.observeClaudeStop(row))
   const promptSeq = new Map<string, number>()
   const post = async (k: string, payload: Record<string, unknown>, opts?: HookOptions) => {
     clock += 20
