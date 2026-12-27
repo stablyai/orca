@@ -33,12 +33,34 @@ export type ShellProbeLifetime = {
   kill: () => void
   /** The probe is settled: stop guarding it at owner exit, so daemons its rc started live on. */
   release: () => void
+  /** Neither the probe nor its pipes keep this process running. */
+  unref: () => void
+}
+
+function groupExists(pid: number | undefined): boolean {
+  if (!pid) {
+    return false
+  }
+  try {
+    process.kill(-pid, 0)
+    return true
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'EPERM'
+  }
 }
 
 // No signal listeners: one would replace Electron's graceful signal quit, and every owner turns INT/TERM into an exit.
 export function bindShellProbeLifetime(
   child: ChildProcess | WorkerThreadChildProcess
 ): ShellProbeLifetime {
+  const unref = (): void => {
+    for (const handle of [child, child.stdin, child.stdout, child.stderr]) {
+      if (handle && 'unref' in handle && typeof handle.unref === 'function') {
+        handle.unref()
+      }
+    }
+  }
+  let groupGone = false
   const kill = (): void => {
     if ('discardOutput' in child || process.platform === 'win32') {
       // Windows probes stay attached, and a tree kill would spawn taskkill from an exit hook.
@@ -47,6 +69,10 @@ export function bindShellProbeLifetime(
       } catch {
         // Already exited.
       }
+      return
+    }
+    // Nothing outlived the shell: its pid may be another program's by now.
+    if (groupGone) {
       return
     }
     // The probe's own group holds its rc's jobs (job control starts after the rc) and outlives the shell.
@@ -59,11 +85,17 @@ export function bindShellProbeLifetime(
         child.discardOutput()
         kill()
       },
-      release: () => {}
+      release: () => {},
+      unref
     }
   }
+  if (process.platform !== 'win32') {
+    child.once('exit', () => {
+      groupGone = !groupExists(child.pid)
+    })
+  }
   process.once('exit', kill)
-  return { kill, release: () => process.off('exit', kill) }
+  return { kill, release: () => process.off('exit', kill), unref }
 }
 
 /** Shell PATH order first, then Orca's own entries the shell lacks, so nothing reachable before goes missing. */

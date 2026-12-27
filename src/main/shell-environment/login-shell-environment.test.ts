@@ -46,43 +46,50 @@ it('drops only a missing drive-letter SSL_CERT_FILE from a Windows capture', asy
 })
 
 it.runIf(process.platform !== 'win32')(
-  'captures the environment while a program the profile started still holds the output pipe',
+  'answers while a profile program holds the pipe, and ends that program only at the time limit',
   async () => {
     const home = await mkdtemp(join(tmpdir(), 'orca-login-shell-'))
-    let pid = Number.NaN
+    const started = performance.now()
+    let pid = 0
+    const alive = (): boolean => {
+      try {
+        return pid > 0 && process.kill(pid, 0)
+      } catch {
+        return false
+      }
+    }
     try {
-      // The program writes to the pipe after the capture, so closing the pipe would end it.
+      // It writes after the capture, which would end it if the pipe were closed.
       await writeFile(
         join(home, '.bash_profile'),
-        '(trap "" HUP; sleep 1; echo late; echo alive > "$HOME/alive"; exec sleep 30) &\n' +
+        '(sleep 0.5; echo late; echo ok > "$HOME/wrote"; exec sleep 6) &\n' +
           'echo $! > "$HOME/pid"\nexport FROM_PROFILE=yes\n'
       )
       const result = await captureLoginShellEnvironment({
         shellOverride: '/bin/bash',
         env: { HOME: home, PATH: '/usr/bin:/bin' },
-        timeoutMs: 10_000
+        timeoutMs: 3_000
       })
+      const answeredAfter = performance.now() - started
       pid = Number(await readFile(join(home, 'pid'), 'utf8'))
-
       expect(result.status).toBe('captured')
       expect(result.env.FROM_PROFILE).toBe('yes')
-      await vi.waitFor(
-        async () => expect(await readFile(join(home, 'alive'), 'utf8')).toBe('alive\n'),
-        {
-          timeout: 5_000
-        }
-      )
-      expect(() => process.kill(pid, 0)).not.toThrow()
+      expect(answeredAfter).toBeLessThan(3_000)
+
+      await vi.waitFor(async () => {
+        expect(await readFile(join(home, 'wrote'), 'utf8')).toBe('ok\n')
+      })
+      expect(alive()).toBe(true)
+      await vi.waitFor(() => expect(alive()).toBe(false), { timeout: 4_000 })
+      expect(performance.now() - started).toBeLessThan(5_500)
     } finally {
-      try {
+      if (alive()) {
         process.kill(pid, 'SIGKILL')
-      } catch {
-        // Already gone, or never started.
       }
       await rm(home, { recursive: true, force: true })
     }
   },
-  20_000
+  10_000
 )
 
 it.runIf(process.platform !== 'win32')(
