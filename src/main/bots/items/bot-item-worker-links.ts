@@ -129,6 +129,8 @@ export class LinkedWorkerPhases {
       for (const [ref, row] of reads) {
         const worker = row.worker
         const key = worker?.phaseKey
+        const inconclusive =
+          !key && (worker?.state === 'unverifiable' || worker?.state === 'working')
         const changed = key !== this.bindings.get(ref)
         if (
           invalid(ref, worker?.dispatchId) ||
@@ -139,7 +141,7 @@ export class LinkedWorkerPhases {
         } else if (key && this.edges.hasWriteSince([key], edge)) {
           this.suppressIdle(reads, ref)
           retry = true
-        } else if (changed) {
+        } else if (changed && !inconclusive) {
           updates.set(ref, key)
         }
       }
