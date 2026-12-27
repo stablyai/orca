@@ -1,7 +1,7 @@
 /** A mux forward remains on its master after the client exits; only the master can release it. */
 import { runProcess } from '@orca/process-host'
 import { buildSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
-import { findSystemSsh } from '../system-ssh-binary'
+import { findSystemSshAsync } from '../system-ssh-binary'
 import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
 
 const SYSTEM_SSH_MASTER_REQUEST_TIMEOUT_MS = 5_000
@@ -27,7 +27,8 @@ export async function findControlMasterSocket(
   options?: SystemSshBuildArgsOptions
 ): Promise<ControlMasterSocket | null> {
   // Why: Win32-OpenSSH has no multiplexing, so no master there can hold the port.
-  const sshPath = process.platform === 'win32' ? null : (options?.sshPath ?? findSystemSsh())
+  const sshPath =
+    process.platform === 'win32' ? null : (options?.sshPath ?? (await findSystemSshAsync()))
   if (!sshPath) {
     return null
   }
