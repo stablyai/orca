@@ -7,7 +7,7 @@ import { invalidateGiteaPullRequestScans } from './pull-request-scan-cache'
 type ReviewRepo = { repoPath: string; executionHostId: ExecutionHostId }
 
 type FirstCredentials = {
-  /** Ends with the first capture (10 s at most; it never waits). True if it brought another token or URL. */
+  /** Ends with the first capture (7 s at most; it never waits). True if it brought another token or URL. */
   changed: Promise<boolean>
   /** Repos whose reviews were read before the capture ended. */
   earlyReads: Map<string, ReviewRepo>

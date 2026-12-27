@@ -25,9 +25,8 @@ import {
 const START_MARKER = '__ORCA_LOGIN_SHELL_ENV_START__'
 const END_MARKER = '__ORCA_LOGIN_SHELL_ENV_END__'
 
-// Heavy profiles take over 5 s on a busy computer, and a chat without them can lack its sign-in and proxy.
-// Paired computers and phones give up on a request after 15 s, so one read must end well before that.
-const READ_TIMEOUT_MS = 10_000
+// Refresh reads PATH first and this after it; together they must end before the 15 s a paired computer waits.
+const READ_TIMEOUT_MS = 7000
 
 export type LoginShellEnvironmentCapture = {
   status: 'captured' | 'fallback'
@@ -43,8 +42,6 @@ type CachedEnvironment = {
   lastRank: 0 | 1 | 2
   /** When the newest finished run started; an older run finishing later is ignored. */
   attemptedAt: number
-  finishedAt: number
-  /** After a hung shell, serve `last` until then instead of waiting for it again. */
   timeoutUntil?: number
   running?: { capture: Promise<LoginShellEnvironmentCapture>; startedAt: number }
 }
@@ -72,7 +69,7 @@ function cachedEnvironment(key: string): CachedEnvironment {
     environmentCache.delete(oldest)
     cacheRevision++
   }
-  const entry: CachedEnvironment = { attemptedAt: -Infinity, finishedAt: -Infinity, lastRank: 0 }
+  const entry: CachedEnvironment = { attemptedAt: -Infinity, lastRank: 0 }
   environmentCache.set(key, entry)
   return entry
 }
@@ -172,7 +169,7 @@ function spawnShellAndReadEnvironment(
       } else {
         onTimeout()
         console.warn(
-          `[shell-environment] ${pathWin32.basename(shell)} did not finish starting within ${Math.round(timeoutMs / 1000)} s; its settings were not read`
+          `[shell-environment] ${pathWin32.basename(shell)} did not finish starting in time; its settings were not read`
         )
       }
       lifetime.kill()
@@ -222,15 +219,13 @@ export type ResolveLoginShellEnvironmentOptions = {
   cachedOnly?: boolean
   /** Only a run that started at or after this time answers, running or finished; one is started if none has. */
   startedAfter?: number
-  /** With `startedAfter`: for a minute after a timeout the last result answers instead. */
-  unlessHung?: boolean
   /** Serves the last result, rerunning the shell in the background once the last run is older. */
   refreshAfterMs?: number
   /** A captured env is kept for good; only a fallback is rerun after `refreshAfterMs`. */
   keepCaptured?: boolean
   shellOverride?: string | null
   env?: NodeJS.ProcessEnv
-  /** Budget of the whole read, fallback shell included; defaults to 10 s. */
+  /** Budget of the whole read, fallback shell included; defaults to 7 s. */
   timeoutMs?: number
   spawner?: (shell: string, env: NodeJS.ProcessEnv) => Promise<NodeJS.ProcessEnv | null>
 }
@@ -252,15 +247,11 @@ export function captureLoginShellEnvironment(
     options.shellOverride !== undefined ? options.shellOverride : resolveProfileLoadingShell()
   const fallback = options.shellOverride === undefined ? resolveProfileLoadingFallbackShell() : null
   const env = processEnvironment(options.env)
-  // Read when it is used: a PATH read running alongside may have added to it.
-  const fellBack = (): LoginShellEnvironmentCapture => ({
-    status: 'fallback',
-    env: processEnvironment(options.env)
-  })
+  const fellBack: LoginShellEnvironmentCapture = { status: 'fallback', env }
   // process.env PATH already holds the profile's entries (hydrateShellPath); rerunning rc files on it doubles them.
   const fromLaunchPath = options.env === undefined && process.platform !== 'win32'
   if (!shell) {
-    return Promise.resolve(fellBack())
+    return Promise.resolve(fellBack)
   }
   const envKey =
     options.env === undefined
@@ -274,6 +265,7 @@ export function captureLoginShellEnvironment(
     const changed = (): boolean => configured && generation !== shellSelectionGeneration
     const startedAt = Date.now()
     const probeEnv = fromLaunchPath ? withLaunchPath(env) : env
+    const timeLeft = (): number => (options.timeoutMs ?? READ_TIMEOUT_MS) - (Date.now() - startedAt)
     let timedOut = false
     const onTimeout = (): void => {
       timedOut = true
@@ -281,20 +273,15 @@ export function captureLoginShellEnvironment(
     const spawner =
       options.spawner ??
       ((probeShell: string, probeEnv: NodeJS.ProcessEnv) =>
-        spawnShellAndReadEnvironment(
-          probeShell,
-          probeEnv,
-          onTimeout,
-          (options.timeoutMs ?? READ_TIMEOUT_MS) - (Date.now() - startedAt)
-        ))
+        spawnShellAndReadEnvironment(probeShell, probeEnv, onTimeout, timeLeft()))
     let fromFallbackShell = false
     let unavailable = false
     const probe = spawner(shell, probeEnv)
       .then(async (environment): Promise<LoginShellEnvironmentCapture> => {
         const captured =
-          environment ?? (fallback && !timedOut ? await spawner(fallback, probeEnv) : null)
+          environment ?? (fallback && timeLeft() > 1000 ? await spawner(fallback, probeEnv) : null)
         if (!captured) {
-          return fellBack()
+          return fellBack
         }
         if (process.platform === 'win32') {
           await dropMissingWindowsCertFile(captured)
@@ -307,7 +294,7 @@ export function captureLoginShellEnvironment(
       })
       .catch(() => {
         unavailable = !!windowsDiscovery && !options.spawner
-        return fellBack()
+        return fellBack
       })
     const capture = probe.then((result) => {
       if (!changed()) {
@@ -327,9 +314,10 @@ export function captureLoginShellEnvironment(
         return
       }
       entry.attemptedAt = startedAt
-      entry.finishedAt = Date.now()
       entry.timeoutUntil =
-        timedOut && result.status === 'fallback' ? entry.finishedAt + 60_000 : undefined
+        windowsDiscovery && timedOut && result.status === 'fallback'
+          ? startedAt + 60_000
+          : undefined
       const rank = result.status !== 'captured' ? 0 : fromFallbackShell ? 1 : 2
       if (rank >= entry.lastRank) {
         entry.last = result
@@ -340,26 +328,23 @@ export function captureLoginShellEnvironment(
     return capture
   }
   const { running, last } = entry
-  const held = Date.now() < (entry.timeoutUntil ?? 0)
   if (options.cachedOnly) {
-    return Promise.resolve(last ?? { ...fellBack(), firstRun: running?.capture })
+    return Promise.resolve(last ?? { ...fellBack, firstRun: running?.capture })
   }
   if (options.startedAfter !== undefined) {
     if (running && running.startedAt >= options.startedAfter) {
       return running.capture
     }
     // Strictly later: a same-millisecond run may predate the request.
-    return last && ((held && options.unlessHung) || entry.attemptedAt > options.startedAfter)
-      ? Promise.resolve(last)
-      : run()
+    return last && entry.attemptedAt > options.startedAfter ? Promise.resolve(last) : run()
   }
   if (!last) {
     return running?.capture ?? run()
   }
   const stale =
     options.refreshAfterMs !== undefined &&
-    !held &&
-    Date.now() - entry.finishedAt >= options.refreshAfterMs &&
+    Date.now() >= (entry.timeoutUntil ?? 0) &&
+    Date.now() - entry.attemptedAt >= options.refreshAfterMs &&
     !(options.keepCaptured && last.status === 'captured')
   if (stale && !running) {
     void run()
