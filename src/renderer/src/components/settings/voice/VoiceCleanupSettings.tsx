@@ -137,13 +137,9 @@ export function VoiceCleanupSettings({
   }
 
   const saveCorrectionWord = async (): Promise<void> => {
-    if (correctionDraft === null) {
-      return
-    }
-    setCorrectionDraft(null)
-    const word = correctionDraft.trim()
-    if (word !== dictationCorrectionWord(voiceSettings)) {
-      await onUpdateVoiceSettings({ dictationCorrectionWord: word })
+    if (correctionDraft !== null) {
+      setCorrectionDraft(null)
+      await onUpdateVoiceSettings({ dictationCorrectionWord: correctionDraft.trim() })
     }
   }
   useSaveBeforeWindowClose(correctionDraft, saveCorrectionWord)
