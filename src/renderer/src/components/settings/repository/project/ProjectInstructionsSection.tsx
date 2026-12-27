@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react'
 import { FileText } from 'lucide-react'
 import type { Project, ProjectUpdateArgs } from '#shared/project/project-types'
 import { checkProjectInstructionsPath } from '#shared/project/config/project-instructions-path'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { Label } from '../../../ui/label'
@@ -10,6 +11,9 @@ import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { RepoSettingsDraftInput } from '../RepositorySettingsDraftInput'
+
+// Blur saves can overlap; serialize per project across mounts.
+const pendingWrites = new Map<string, Promise<void>>()
 
 type ProjectInstructionsSectionProps = {
   project: Project | null
@@ -53,16 +57,18 @@ export function ProjectInstructionsSection({
       return
     }
     setError(null)
-    // Other sections may have saved since this render; build on the stored config.
-    const latest =
-      useAppStore.getState().projects.find((entry) => entry.id === project.id) ?? project
-    if (check.path === (latest.config?.instructionsPath?.trim() || undefined)) {
-      return
-    }
-    const { instructionsPath: _previous, ...rest } = latest.config ?? {}
-    const config = check.path ? { ...rest, instructionsPath: check.path } : rest
     try {
-      const saved = await updateProject(project.id, { config })
+      // Queued so a second blur builds on the first save's result, not on the config before it.
+      const saved = await runKeyedSerializedOperation(pendingWrites, project.id, async () => {
+        const latest =
+          useAppStore.getState().projects.find((entry) => entry.id === project.id) ?? project
+        if (check.path === (latest.config?.instructionsPath?.trim() || undefined)) {
+          return true
+        }
+        // The cross-host config merge keeps a key the newer side omits, so a clear is saved as ''.
+        const config = { ...latest.config, instructionsPath: check.path ?? '' }
+        return updateProject(project.id, { config })
+      })
       if (saved === false) {
         setError(t('sessionHistory.settings.saveError', 'Could not save. Try again.'))
       }
@@ -140,7 +146,7 @@ export function ProjectInstructionsSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'settings.project.instructions.help',
-              'Path relative to the project’s first repository or folder on the bot’s computer. Bots read the file when a chat starts. Leave blank for none.'
+              'Path relative to the project’s first repository on the bot’s computer, or its first folder if it has no repository. Bots read the file when a chat starts. It must be a regular file, not a symlink. Leave blank for none.'
             )}
           </p>
         </div>

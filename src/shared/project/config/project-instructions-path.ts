@@ -13,6 +13,10 @@ export function checkProjectInstructionsPath(raw: string): ProjectInstructionsPa
     return { ok: false, reason: 'absolute' }
   }
   const segments = trimmed.split(/[\\/]+/).filter((segment) => segment && segment !== '.')
+  // './C:/x' would otherwise normalize to a drive path.
+  if (/^[A-Za-z]:/.test(segments[0] ?? '')) {
+    return { ok: false, reason: 'absolute' }
+  }
   if (segments.length === 0 || segments.includes('..')) {
     return { ok: false, reason: 'outside' }
   }

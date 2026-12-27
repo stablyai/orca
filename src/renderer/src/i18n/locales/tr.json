@@ -3492,7 +3492,7 @@
         "title": "Bot talimatları",
         "description": "Bu projeye bağlı tüm botlar için ortak talimatlar içeren bir dosya.",
         "label": "Talimat dosyası",
-        "help": "Botun bilgisayarında projenin ilk deposuna veya klasörüne göre göreli yol. Botlar dosyayı bir sohbet başladığında okur. Kullanmamak için boş bırakın.",
+        "help": "Botun bilgisayarında projenin ilk deposuna, deposu yoksa ilk klasörüne göre göreli yol. Botlar dosyayı bir sohbet başladığında okur. Sembolik bağlantı değil, normal bir dosya olmalıdır. Kullanmamak için boş bırakın.",
         "placeholder": "AGENTS.md"
       }
     },
