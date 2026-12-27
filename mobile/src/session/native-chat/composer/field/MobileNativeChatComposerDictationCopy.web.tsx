@@ -1,9 +1,19 @@
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
-import { botMentionsAt } from '../../../../../../src/shared/bots/bot-mention-context'
+import { botMentionText } from '../../../../../../src/shared/native-chat/input/composer/dom/bot-mention'
 import * as S from '../../../../components/composer-input/composer-input-styles'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { MobileBotMentionPill } from './MobileBotMentionPill.web'
+import { MobilePromptPill } from './MobileBotMentionPill.web'
+import {
+  IMAGE_REFERENCE_NODE,
+  imageMarker,
+  imageMarkersAt,
+  promptLinesIn,
+  type ImageMarkerSpan
+} from './mobile-bot-prompt-lines'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
+
+const EMPTY_MARKERS: readonly ImageMarkerSpan[] = []
 
 export const FIELD_TEXT_STYLE: CSSProperties = {
   boxSizing: 'border-box',
@@ -22,10 +32,12 @@ export function DictationCopy(props: {
   preview: NonNullable<MobileNativeChatComposerFieldProps['dictationPreview']>
   skillToken: string | null
   bots: MobileNativeChatComposerFieldProps['mentionBots']
+  imageCount: number
   maxHeight: number
 }) {
-  const { preview, skillToken, bots, maxHeight } = props
+  const { preview, skillToken, bots, imageCount, maxHeight } = props
   const colors = useMobileColors()
+  const t = useMobileTranslation()
   const frame = useRef<HTMLDivElement>(null)
   const heard = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
@@ -36,17 +48,48 @@ export function DictationCopy(props: {
     }
   })
   const skill = skillToken && preview.before.startsWith(skillToken) ? skillToken : ''
-  const draft = (text: string): ReactNode[] => {
-    const parts: ReactNode[] = []
-    let at = 0
-    for (const { start, end, ...mention } of botMentionsAt(text)) {
-      parts.push(
-        text.slice(at, start),
-        <MobileBotMentionPill key={start} attrs={mention} selected={false} bots={bots} />
-      )
-      at = end
+  const full = preview.before + preview.text + preview.after
+  const heardEnd = preview.before.length + preview.text.length
+  const hasDraftRanges = skill.length < preview.before.length || heardEnd < full.length
+  const markers =
+    imageCount > 0 && hasDraftRanges ? imageMarkersAt(full, imageCount) : EMPTY_MARKERS
+  const draft = (from: number, to: number): ReactNode[] => {
+    if (from >= to) {
+      return []
     }
-    return [...parts, text.slice(at)]
+    const nodes: ReactNode[] = []
+    const lines = promptLinesIn(full, imageCount, from, to, markers)
+    let cursor = from
+    for (let line = 0; line < lines.length; line++) {
+      if (line > 0) {
+        nodes.push('\n')
+        cursor += 1
+      }
+      const parts = lines[line]
+      for (const part of parts) {
+        if (part.type === 'text') {
+          const text = part.text ?? ''
+          nodes.push(text)
+          cursor += text.length
+        } else {
+          const start = cursor
+          cursor +=
+            part.type === IMAGE_REFERENCE_NODE
+              ? imageMarker(part.attrs?.number).length
+              : botMentionText(part.attrs).length
+          nodes.push(
+            <MobilePromptPill
+              key={start}
+              pill={{ kind: part.type ?? '', attrs: part.attrs ?? {}, selected: false }}
+              bots={part.type === IMAGE_REFERENCE_NODE ? undefined : bots}
+              colors={colors}
+              t={t}
+            />
+          )
+        }
+      }
+    }
+    return nodes
   }
   return (
     <div
@@ -60,10 +103,10 @@ export function DictationCopy(props: {
             {skill}
           </span>
         ) : null}
-        {draft(preview.before.slice(skill.length))}
+        {draft(skill.length, preview.before.length)}
         <span style={{ color: colors.textMuted }}>{preview.text}</span>
         <span ref={heard} />
-        {draft(preview.after)}
+        {draft(heardEnd, full.length)}
       </div>
     </div>
   )

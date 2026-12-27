@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { CircleAlert, ListChecks } from 'lucide-react-native'
+import { CircleAlert, CircleCheck, ListChecks } from 'lucide-react-native'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { ArrivalFade } from '../../../../components/motion/ArrivalFade'
 import { feedback } from '../../../../theme/mobile-theme'
@@ -52,8 +52,8 @@ export function MobileNativeChatLivePill({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
-  const toneStyle =
-    pill.kind === 'failed' ? styles.red : pill.kind === 'needs-you' ? styles.amber : null
+  const failed = pill.kind === 'failed' || pill.failures > 0
+  const toneStyle = failed ? styles.red : pill.kind === 'needs-you' ? styles.amber : null
   return (
     <View
       style={[styles.pill, pill.lone ? styles.lone : styles.capped, toneStyle]}
@@ -67,17 +67,16 @@ export function MobileNativeChatLivePill({
             style={({ pressed }) => [styles.body, pressed && styles.pressed]}
             onPress={onOpen}
           >
-            <Glyph
-              pill={pill}
-              color={pill.kind === 'failed' ? colors.statusRed : colors.textMuted}
-            />
+            <View style={styles.glyph}>
+              <Glyph pill={pill} color={failed ? colors.statusRed : colors.textMuted} />
+            </View>
             {words ? (
               <Text
                 style={[
                   styles.words,
                   chatRowType(fontScale),
                   pill.kind === 'needs-you' && styles.amberWords,
-                  pill.kind === 'failed' && styles.redWords
+                  failed && styles.redWords
                 ]}
                 numberOfLines={1}
               >
@@ -93,6 +92,7 @@ export function MobileNativeChatLivePill({
               // Reticks every second; the label carries the state instead.
               <Text
                 style={[styles.time, chatMetaType(fontScale)]}
+                numberOfLines={1}
                 importantForAccessibility="no"
                 accessibilityElementsHidden
               >
@@ -120,8 +120,15 @@ function Glyph({ pill, color }: { pill: LiveRailPill; color: string }): ReactNod
   if (pill.kind === 'failed') {
     return <CircleAlert size={GLYPH} color={color} strokeWidth={2} />
   }
+  if (pill.kind === 'finished') {
+    const Mark = pill.failures ? CircleAlert : CircleCheck
+    return <Mark size={GLYPH} color={color} strokeWidth={2} />
+  }
   if (pill.kind === 'plan') {
     return <ListChecks size={GLYPH} color={color} strokeWidth={2} />
+  }
+  if (pill.kind === 'workflows') {
+    return <BackgroundTaskKindIcon kind="workflow" size={GLYPH} color={color} />
   }
   if (pill.kind === 'tasks') {
     return (
@@ -167,8 +174,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   // In a row that scrolls, a long name cuts off inside its pill instead of widening it.
   capped: { maxWidth: CAPPED_WIDTH },
-  // Alone, it takes the row's width, whatever its words: a zero basis keeps them from widening the row.
-  lone: { flexGrow: 1, flexBasis: 0 },
+  // Alone, it fills the row and shrinks inside it instead of widening past the edge.
+  lone: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   amber: {
     backgroundColor: `${colors.statusAmber}22`,
     borderColor: `${colors.statusAmber}66`
@@ -192,9 +199,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
   amberWords: { color: colors.statusAmberText },
   redWords: { color: colors.statusRed },
   detail: { flex: 1, minWidth: 0, color: colors.textMuted },
-  time: { marginLeft: 'auto', color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  time: {
+    marginLeft: 'auto',
+    flexShrink: 0,
+    color: colors.textMuted,
+    fontVariant: ['tabular-nums']
+  },
   // The circle sits 4 pt inside the pill's end, as the composer's controls sit inside its box.
   stop: { justifyContent: 'center', paddingRight: (PILL_HEIGHT - STOP_CIRCLE_SIZE) / 2 },
+  glyph: { flexShrink: 0 },
   faces: { flexDirection: 'row', alignItems: 'center' },
   face: {
     width: FACE,

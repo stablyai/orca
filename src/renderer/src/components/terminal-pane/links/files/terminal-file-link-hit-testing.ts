@@ -20,7 +20,7 @@ import { createTerminalPathExistenceBatch } from './terminal-path-existence-batc
 import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import type { FileOpenFailure } from './terminal-file-open-failure'
+import type { FileOpenFailure } from '@/lib/files/open/terminal-file-open-failure'
 import type { IBufferLine } from '@xterm/xterm'
 
 type FileLinkHitTestDeps = {

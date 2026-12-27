@@ -102,7 +102,7 @@ export function fetchHostedReviewForBranch(
       ...(args.linkedGitLabMR !== undefined ? { linkedGitLabMR: args.linkedGitLabMR } : {}),
       ...(args.currentHeadOid ? { currentHeadOid: args.currentHeadOid } : {}),
       ...(args.force ? { force: true } : {}),
-      // The user's Refresh alone may start the host's stopped WSL distro (E9).
+      // The user's Refresh alone may start the host's stopped WSL distro.
       ...(args.userRefresh ? { userRefresh: true, wakeWslDistro: true } : {}),
       // Why: the mobile PR sidebar is only ever open on the selected worktree,
       // so it belongs in the host's fast re-check tier (#11532).
@@ -252,7 +252,7 @@ export function fetchPRChecks(
         worktreeId,
         {
           prNumber: args.prNumber,
-          // Only an action's read may start the host's stopped WSL distro (E9); passive loads never do.
+          // Only an action's read may start the host's stopped WSL distro; passive loads never do.
           ...(args.refresh ? { noCache: true, userRefresh: true, wakeWslDistro: true } : {}),
           ...(args.background && !args.refresh ? { reason: 'swr' } : {})
         },
@@ -271,27 +271,25 @@ export function fetchPRCheckDetails(
     checkName?: string
     url?: string | null
     prRepo?: GitHubPrRepoSlug | null
+    // Only a user's tap or action may start the host's stopped WSL distro; prefetches never do.
+    wakeWslDistro?: boolean
   }
 ): Promise<GitHubPrReadOutcome<PRCheckRunDetails | null>> {
-  const params: Record<string, unknown> = {}
-  if (args.checkRunId !== undefined) {
-    params.checkRunId = args.checkRunId
-  }
-  if (args.workflowRunId !== undefined) {
-    params.workflowRunId = args.workflowRunId
-  }
-  if (args.checkName !== undefined) {
-    params.checkName = args.checkName
-  }
-  if (args.url !== undefined) {
-    params.url = args.url
-  }
   return settleGithubPrRead(githubPrCheckDetailsRead, () =>
     githubPrCheckDetailsRead.request(
       client,
-      githubPrRequestParams(githubPrCheckDetailsRead.operation.method, worktreeId, params, {
-        prRepo: args.prRepo
-      })
+      githubPrRequestParams(
+        githubPrCheckDetailsRead.operation.method,
+        worktreeId,
+        {
+          ...(args.checkRunId !== undefined ? { checkRunId: args.checkRunId } : {}),
+          ...(args.workflowRunId !== undefined ? { workflowRunId: args.workflowRunId } : {}),
+          ...(args.checkName !== undefined ? { checkName: args.checkName } : {}),
+          ...(args.url !== undefined ? { url: args.url } : {}),
+          ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
+        },
+        { prRepo: args.prRepo }
+      )
     )
   )
 }

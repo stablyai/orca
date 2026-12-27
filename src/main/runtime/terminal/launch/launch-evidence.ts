@@ -7,7 +7,7 @@ import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-no
 /** Main's word on whether a PTY's process still runs an Orca launch. Always replaced whole, so its
  *  identity fences an async check; never persisted, so a main restart starts unknown. */
 export type LaunchEvidence =
-  | { readonly kind: 'unknown' }
+  | { readonly kind: 'unknown'; readonly token?: string; readonly handedOver?: boolean }
   | { readonly kind: 'gone'; readonly incarnationId: PtyIncarnationId | null }
   | {
       readonly kind: 'held'
@@ -63,8 +63,10 @@ export function launchStatement(
   pty: PtyLaunchFacts | null | undefined,
   agent: string | null | undefined
 ): SleepingAgentLaunchConfig | null | undefined {
-  const kind = pty?.launchEvidence?.kind ?? 'unknown'
-  return kind === 'unknown' ? undefined : (heldLaunchConfig(pty, agent) ?? null)
+  const evidence = pty?.launchEvidence
+  // An update may have replaced a handed-over agent, so its launch counts as none until proven.
+  const unsure = !evidence || (evidence.kind === 'unknown' && !evidence.handedOver)
+  return unsure ? undefined : (heldLaunchConfig(pty, agent) ?? null)
 }
 
 export function holdLaunch(
@@ -98,6 +100,12 @@ export function retireLaunch(
 ): void {
   pty.launchEvidence = { kind: 'gone', incarnationId }
   pty.launchConfig = null
+}
+
+/** Main saw this process's launch end; a reattach's own copy of the launch must not bring it back. */
+export function isLaunchGone(pty: PtyLaunchFacts): boolean {
+  const evidence = pty.launchEvidence
+  return evidence?.kind === 'gone' && evidence.incarnationId === pty.incarnationId
 }
 
 /** Learning the first id of the same process binds its evidence; a new process can't still run its
@@ -135,7 +143,12 @@ export function recordReattachedLaunch(
     retireLaunch(pty, incarnationId)
     return null
   }
-  const pending: LaunchEvidence = { kind: 'unknown' }
+  // A finish can beat the foreground read. Keep the token for retirement only.
+  const pending: LaunchEvidence = {
+    kind: 'unknown',
+    token: note?.launchToken,
+    handedOver: note?.handoverPgid !== undefined
+  }
   pty.launchEvidence = pending
   return note && incarnationId ? pending : null
 }

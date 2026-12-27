@@ -219,7 +219,7 @@ export function selectHomeAutoConnectHostIds(
       break
     }
     selected.push(host.id)
-    if (!stalledHostIds?.has(host.id)) {
+    if (!stalledHostIds?.has(host.id) && !host.userDisconnected) {
       activeSlots += 1
     }
   }

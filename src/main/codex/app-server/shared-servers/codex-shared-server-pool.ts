@@ -14,10 +14,7 @@ export type { CodexSharedServerFreshStartCheck, CodexSharedServerOpenOptions }
 import { CodexSharedServer } from './codex-shared-server'
 import type { CodexSharedServerProcessSweep } from './codex-shared-server-chat-workload'
 import { CodexSharedServerMemoryCeiling } from './codex-shared-server-memory-ceiling'
-import {
-  CodexSharedServerUncontainedError,
-  CodexSharedServerWindowsJob
-} from './codex-shared-server-windows-job'
+import { CodexSharedServerWindowsJob } from './codex-shared-server-windows-job'
 import {
   onProviderRelayQuit,
   providerRelayQuitting,
@@ -67,8 +64,7 @@ export class CodexSharedServerPool {
     private readonly connect?: typeof spawnCodexAppServerConnection,
     private readonly sweep?: CodexSharedServerProcessSweep,
     /** Windows: each server's job; null when one can't be made. Undefined elsewhere. */
-    private readonly createWindowsJob: () => CodexSharedServerWindowsJob | null | undefined = () =>
-      process.platform === 'win32' ? CodexSharedServerWindowsJob.create() : undefined
+    private readonly createWindowsJob?: () => CodexSharedServerWindowsJob | null | undefined
   ) {
     onProviderRelayQuit(() => {
       this.kept.clearProofs()
@@ -78,9 +74,9 @@ export class CodexSharedServerPool {
     })
   }
 
-  /** The daemon runs servers where it can (never on Windows, nor for an injected test spawn). */
+  /** The daemon runs servers where it can (never for an injected test spawn). */
   private get relaying(): boolean {
-    return !this.connect && process.platform !== 'win32' && providerRelayRouteInstalled()
+    return !this.connect && providerRelayRouteInstalled()
   }
 
   open(
@@ -188,29 +184,26 @@ export class CodexSharedServerPool {
   }
 
   private startServer(spec: CodexSharedServer['spec']): CodexSharedServer {
-    const windowsJob = this.createWindowsJob()
-    if (windowsJob === null) {
-      throw new CodexSharedServerUncontainedError()
-    }
-    const connect = this.connect ?? spawnCodexAppServerConnection
+    const willRelay = this.relaying && !spec.key.endsWith(':app')
+    const createJob =
+      this.createWindowsJob ??
+      (process.platform === 'win32' ? () => CodexSharedServerWindowsJob.create() : undefined)
+    const prepared = CodexSharedServerWindowsJob.prepareStart(
+      willRelay,
+      this.connect ?? spawnCodexAppServerConnection,
+      createJob
+    )
     const server = new CodexSharedServer(
       spec,
       (ended) => this.onServerFreed(ended),
-      windowsJob ? windowsJob.connect(connect) : connect,
+      prepared.connect,
       this.sweep,
-      this.relaying && !windowsJob && !spec.key.endsWith(':app')
-        ? { chatKey: codexSharedRelayChatKey(spec.key) }
-        : undefined
+      willRelay ? { chatKey: codexSharedRelayChatKey(spec.key) } : undefined,
+      prepared.wrapRelayed
     )
     this.track(server)
-    if (windowsJob) {
-      // A server its job can't hold couldn't end what chats leave running.
-      const held = server.ready.then(() => windowsJob.requireHolds(server.pid, () => server.exited))
-      held.catch(() => {
-        // Its waiting chats leave silently: their open rejects and a fallback reuses their handlers.
-        server.leases.clear()
-        this.stop(server)
-      })
+    const held = prepared.watchContainment(server, () => this.stop(server))
+    if (held) {
       this.contained.set(server, held)
     }
     return server

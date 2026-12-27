@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserWindow } from 'electron'
-import '../../../shared/orca-profiles/constants'
 import { mapSettledWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import type { BrowserBackend, BrowserBackendCreateTab } from '../browser-backend'
 import type { BrowserManager } from '../guest-lifecycle/manager/browser-manager'
@@ -80,11 +79,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     const browserPageId = params.browserPageId ?? randomUUID()
     this.assertCanCreate(browserPageId)
     const profile = resolveOffscreenCreateProfile(params.profileId)
-    const identity = {
-      profile,
-      worktreeId: params.worktreeId,
-      url: params.url
-    }
+    const identity = { profile, worktreeId: params.worktreeId, url: params.url }
     const joined = joinPendingOffscreenCreate(this.pendingCreates, browserPageId, identity)
     if (joined) {
       return joined
@@ -154,6 +149,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
       win,
       requestedUrl: params.url,
       freed,
+      httpReferrer: params.httpReferrer,
       requestedUrlByWindow
     })
 

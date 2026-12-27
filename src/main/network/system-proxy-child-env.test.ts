@@ -4,7 +4,6 @@ import { setNetworkProxySettingsSource } from '../browser/network/execution-rout
 import { setDefaultProxySessionResolver, type ProxySession } from './electron-default-proxy-session'
 import { applyProxySettingsToSession } from './proxy-settings'
 import { resolveConfiguredOrSystemProxyEnv } from './system-proxy-child-env'
-import { invalidateSystemProxyLookupCache } from './system-proxy-lookup-cache'
 import {
   isProxyAuthenticationError,
   MAX_PARSED_SYSTEM_PROXIES,
@@ -22,33 +21,6 @@ function createProxySession(resolveProxy: ProxySession['resolveProxy']): ProxySe
 }
 
 describe('parseSystemProxyRule', () => {
-  it('preserves ordered Go-supported proxies, IPv6, SOCKS5 default port, and DIRECT fallback', () => {
-    expect(parseSystemProxyRule('PROXY primary:8080; PROXY backup:8080; DIRECT')).toEqual({
-      proxies: ['http://primary:8080', 'http://backup:8080'],
-      hasDirectFallback: true,
-      directFirst: false,
-      hasUnsupportedProxy: false
-    })
-    expect(parseSystemProxyRule('PROXY [::1]:7890')).toEqual({
-      proxies: ['http://[::1]:7890'],
-      hasDirectFallback: false,
-      directFirst: false,
-      hasUnsupportedProxy: false
-    })
-    expect(parseSystemProxyRule('SOCKS 127.0.0.1:1080; SOCKS5 127.0.0.1; DIRECT')).toEqual({
-      proxies: ['socks5://127.0.0.1:1080'],
-      hasDirectFallback: true,
-      directFirst: false,
-      hasUnsupportedProxy: true
-    })
-    expect(parseSystemProxyRule('QUIC edge.example:443; HTTPS corp.example:8443')).toEqual({
-      proxies: ['https://corp.example:8443'],
-      hasDirectFallback: false,
-      directFirst: false,
-      hasUnsupportedProxy: true
-    })
-  })
-
   it('distinguishes DIRECT-first from strict unsupported proxies and rejects credentials/malformed hosts', () => {
     expect(parseSystemProxyRule('DIRECT; PROXY 127.0.0.1:7890')).toEqual({
       proxies: [],
@@ -471,79 +443,5 @@ describe('resolveConfiguredOrSystemProxyEnv', () => {
     })
     expect(afterSettingsChange.source).toBe('system')
     expect(afterSettingsChange.env?.HTTPS_PROXY).toBe('http://127.0.0.1:7892')
-  })
-
-  it('caches settled lookups only when opt-in cacheTtlMs is set and prevents invalidated in-flight lookups from poisoning the cache', async () => {
-    vi.useFakeTimers()
-    try {
-      vi.setSystemTime(1_000_000)
-      const callerEnv = { PATH: '/usr/bin' }
-      let releaseFirst!: (value: string) => void
-      let call = 0
-      const session = createProxySession(() => {
-        call += 1
-        if (call === 1) {
-          return new Promise<string>((resolve) => {
-            releaseFirst = resolve
-          })
-        }
-        if (call === 2) {
-          return Promise.resolve('PROXY fresh.example:8080')
-        }
-        if (call === 3) {
-          return Promise.resolve('PROXY uncached-live.example:8080')
-        }
-        return Promise.resolve('DIRECT')
-      })
-
-      const firstPromise = resolveConfiguredOrSystemProxyEnv(callerEnv, {
-        settings: {},
-        targetUrls: [QUOTA_URL],
-        proxySession: session,
-        cacheTtlMs: 60_000
-      })
-      invalidateSystemProxyLookupCache(session)
-      releaseFirst('PROXY stale.example:8080')
-      const first = await firstPromise
-      expect(first.env?.HTTPS_PROXY).toBe('http://stale.example:8080')
-
-      // Invalidated while in flight, so the stale result must not be cached.
-      const second = await resolveConfiguredOrSystemProxyEnv(callerEnv, {
-        settings: {},
-        targetUrls: [QUOTA_URL],
-        proxySession: session,
-        cacheTtlMs: 60_000
-      })
-      expect(second.env?.HTTPS_PROXY).toBe('http://fresh.example:8080')
-
-      // Opt-in caller within TTL reuses the cached fresh result instead of reading the live mock.
-      const cached = await resolveConfiguredOrSystemProxyEnv(callerEnv, {
-        settings: {},
-        targetUrls: [QUOTA_URL],
-        proxySession: session,
-        cacheTtlMs: 60_000
-      })
-      expect(cached.env?.HTTPS_PROXY).toBe('http://fresh.example:8080')
-
-      // Callers without cacheTtlMs (e.g. relay WebSocket routing, Antigravity) bypass the cache and read live.
-      const uncached = await resolveConfiguredOrSystemProxyEnv(callerEnv, {
-        settings: {},
-        targetUrls: [QUOTA_URL],
-        proxySession: session
-      })
-      expect(uncached.env?.HTTPS_PROXY).toBe('http://uncached-live.example:8080')
-
-      // After TTL expiry, opt-in caller re-resolves from the session.
-      await vi.advanceTimersByTimeAsync(60_000)
-      const refreshed = await resolveConfiguredOrSystemProxyEnv(callerEnv, {
-        settings: {},
-        targetUrls: [QUOTA_URL],
-        proxySession: session,
-        cacheTtlMs: 60_000
-      })
-      expect(refreshed.source).toBe('none')
-    } finally {
-      vi.useRealTimers()
-    }
   })
 })

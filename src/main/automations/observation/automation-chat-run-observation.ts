@@ -36,15 +36,6 @@ export function resolveChatAutomationRun(
   }
 }
 
-export function chatAutomationRunObservation(
-  snapshot: AgentJournalSnapshot,
-  messageId: string,
-  agent: string,
-  queued: AgentSessionSendResult | null = null
-): AutomationRunCompletionObservation | null {
-  return resolveChatAutomationRun(snapshot, messageId, agent, queued).observation
-}
-
 function observationForResolvedRun(
   snapshot: AgentJournalSnapshot,
   submission: AgentJournalSnapshot['submissions'][number] | undefined,

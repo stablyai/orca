@@ -1,11 +1,15 @@
-import { BROWSER_FAMILY_LABELS } from '../../shared/browser/browser-family-labels'
-import type { BrowserCookieRefreshSource } from '../../shared/browser/cookies/browser-cookie-refresh'
+import {
+  BROWSER_FAMILY_LABELS,
+  resolveBrowserFamilyInput
+} from '#shared/browser/browser-family-labels'
+import type { BrowserCookieRefreshSource } from '#shared/browser/cookies/browser-cookie-refresh'
 import type {
+  BrowserDetectedInfo,
   BrowserDetectProfilesResult,
   BrowserProfileImportFromBrowserResult,
   BrowserTabCurrentResult,
   BrowserTabProfileShowResult
-} from '../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getPresentNonBlankRepeatedStringFlag,
@@ -55,13 +59,17 @@ export function formatCookieSources(result: BrowserDetectProfilesResult): string
   if (result.browsers.length === 0) {
     return 'No browsers detected'
   }
-  const width = Math.max(...result.browsers.map((b) => b.label.length)) + 3
+  // --from accepts the family id; show it in parentheses to match the profile directory column.
+  const formatBrowser = (browser: BrowserDetectedInfo): string =>
+    browser.label === browser.family ? browser.label : `${browser.label} (${browser.family})`
+  const width = Math.max(...result.browsers.map((b) => formatBrowser(b).length)) + 3
   return result.browsers
     .map((browser) => {
       const profiles = browser.profiles
         .map((p) => (p.name === p.directory ? p.name : `${p.name} (${p.directory})`))
         .join(', ')
-      return `${browser.label.padEnd(width)}${profiles}`
+      const heading = formatBrowser(browser)
+      return profiles ? `${heading.padEnd(width)}${profiles}` : heading
     })
     .join('\n')
 }
@@ -97,7 +105,10 @@ export const BROWSER_COOKIE_IMPORT_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatCookieSources)
   },
   'cookie import': async ({ flags, client, cwd, json }) => {
-    const browserFamily = getRequiredStringFlag(flags, 'from')
+    const browserFamily = resolveBrowserFamilyInput(getRequiredStringFlag(flags, 'from'))
+    if (!browserFamily) {
+      throw new RuntimeClientError('invalid_argument', 'Missing required --from')
+    }
     const browserProfile = getPresentStringFlag(flags, 'browser-profile')
     const domains = getPresentNonBlankRepeatedStringFlag(flags, 'domain')
     if (domains.length === 0) {

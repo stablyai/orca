@@ -18,7 +18,7 @@ function contentString(value: unknown): string | null {
 }
 
 /** Keeps a text block's first-line indent; its edge blank lines would land in copied text. */
-function blockText(value: unknown): string | null {
+export function blockText(value: unknown): string | null {
   if (typeof value !== 'string') {
     return null
   }
@@ -26,7 +26,13 @@ function blockText(value: unknown): string | null {
   if (lead === value.length) {
     return null
   }
-  return (lead ? value.slice(value.lastIndexOf('\n', lead) + 1) : value).trimEnd()
+  const lineBreak = Math.max(
+    value.lastIndexOf('\n', lead),
+    value.lastIndexOf('\r', lead),
+    value.lastIndexOf('\u2028', lead),
+    value.lastIndexOf('\u2029', lead)
+  )
+  return value.slice(lineBreak + 1).trimEnd()
 }
 
 export function toolResultOutput(value: unknown): string {

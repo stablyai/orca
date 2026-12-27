@@ -178,6 +178,21 @@ export function nativeChatNotesText(
   const groups = groupNativeChatNotesByFrame(notes)
   const media = nativeChatOneLineName(mediaName)
   if (groups.every((group) => group[0]?.time === undefined)) {
+    if (frameNames === null) {
+      // A clipboard copy has no marked image. Keep each location relative to the original.
+      const percent = (value: number): string => `${Number((value * 100).toFixed(4))}%`
+      return [
+        `Notes on ${media} (positions from top left):`,
+        ...notes.map(({ number, text, mark }) => {
+          const origin = `x=${percent(mark.x)}, y=${percent(mark.y)}`
+          const size =
+            mark.kind === 'box'
+              ? `, width=${percent(mark.width)}, height=${percent(mark.height)}`
+              : ''
+          return `${number}. [${mark.kind} ${origin}${size}] ${text.trim().replace(/\r?\n/g, ' ')}`
+        })
+      ].join('\n')
+    }
     return [
       `Notes on ${media} (numbered marks in the attached image):`,
       ...groups.flat().map(noteLine)

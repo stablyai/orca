@@ -21,7 +21,7 @@ export class AgentListVerdictMirror {
   // Newer than the window's verdicts for their panes until it publishes those panes again.
   private readonly fallbacks = new Map<string, AgentListFallbackMarks>()
 
-  constructor(private readonly onChanged: () => void) {}
+  constructor(private readonly onChanged: (paneKeys: ReadonlySet<string> | null) => void) {}
 
   read(): AgentListPublication | null {
     return this.withheld ? null : this.publication
@@ -95,14 +95,35 @@ export class AgentListVerdictMirror {
 
   /** The whole list, or null with no window to publish it. */
   set(next: AgentListPublication | null): void {
-    // Dropping fallbacks or ending a withheld reload into headless mode changes what readers see.
-    const changed =
-      this.fallbacks.size > 0 ||
-      (this.withheld && this.publication !== null && next === null) ||
-      !isDeepStrictEqual(this.read()?.verdicts, next?.verdicts)
+    const previous = this.read()
+    const hadPublication = this.publication !== null
+    const wasWithheld = this.withheld
+    const fallbackKeys = [...this.fallbacks.keys()]
     this.fallbacks.clear()
     this.publication = next
     this.withheld = false
+    if (previous && next) {
+      const paneKeys = new Set<string>(fallbackKeys)
+      for (const paneKey of Object.keys(previous.verdicts)) {
+        if (!isDeepStrictEqual(previous.verdicts[paneKey], next.verdicts[paneKey])) {
+          paneKeys.add(paneKey)
+        }
+      }
+      for (const paneKey of Object.keys(next.verdicts)) {
+        if (!Object.hasOwn(previous.verdicts, paneKey)) {
+          paneKeys.add(paneKey)
+        }
+      }
+      if (paneKeys.size > 0) {
+        this.emit(paneKeys)
+      }
+      return
+    }
+    // Dropping fallbacks or ending a withheld reload into headless mode changes what readers see.
+    const changed =
+      fallbackKeys.length > 0 ||
+      (wasWithheld && hadPublication && next === null) ||
+      !isDeepStrictEqual(previous?.verdicts, next?.verdicts)
     if (changed) {
       this.emit(null)
     }
@@ -162,7 +183,11 @@ export class AgentListVerdictMirror {
   }
 
   private emit(paneKeys: ReadonlySet<string> | null): void {
-    notifyRuntimeListeners([this.onChanged], (notify) => notify(), 'agent list client event')
+    notifyRuntimeListeners(
+      [this.onChanged],
+      (notify) => notify(paneKeys),
+      'agent list client event'
+    )
     notifyRuntimeListeners(this.listeners, (listener) => listener(paneKeys), 'agent list')
   }
 }

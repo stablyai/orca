@@ -7,6 +7,10 @@ export function nativeChatNoticeCopy(t: Translate) {
     compaction: t('chat.notice.compaction', 'Context compacted'),
     contextCleared: t('chat.notice.contextCleared', 'Context cleared'),
     forkedFrom: t('chat.notice.forkedFrom', 'Forked from'),
+    forkedFromSchedules: t(
+      'chat.notice.forkedFromSchedules',
+      'Scheduled tasks stayed with the original chat.'
+    ),
     plan: t('chat.notice.plan', 'Plan'),
     botCreated: t('chat.notice.botCreated', 'Bot created')
   }
@@ -56,6 +60,10 @@ export function nativeChatHostStatusCopy(t: Translate) {
     'antigravity-outdated': t(
       'chat.hostStatus.antigravityOutdated',
       'Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run "agy update", then start a new chat.'
+    ),
+    'dsh-sandbox-kept': t(
+      'chat.hostStatus.dshSandboxKept',
+      'This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat.'
     )
   }
 }

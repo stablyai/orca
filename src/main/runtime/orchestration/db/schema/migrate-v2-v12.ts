@@ -1,16 +1,21 @@
+import type Database from '../../../../sqlite/sync-database'
+import {
+  hasColumn,
+  messagesTypeCheckAllowsHeartbeat,
+  messagesTypeCheckAllowsQuestion
+} from './schema-column-probes'
 import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
-import type { OrchestrationDb } from '../orchestration-db'
 
-export function applySchemaMigrationsV2ToV12(this: OrchestrationDb, current: number): void {
+export function applySchemaMigrationsV2ToV12(db: Database.Database, current: number): void {
   // SQLite cannot alter CHECK; rebuild once for v2 heartbeat and v3 delivered_at.
   if (current < 2) {
-    if (!this.hasColumn('dispatch_contexts', 'last_heartbeat_at')) {
-      this.db.exec(`ALTER TABLE dispatch_contexts ADD COLUMN last_heartbeat_at TEXT`)
+    if (!hasColumn(db, 'dispatch_contexts', 'last_heartbeat_at')) {
+      db.exec(`ALTER TABLE dispatch_contexts ADD COLUMN last_heartbeat_at TEXT`)
     }
 
-    if (!this.messagesTypeCheckAllowsHeartbeat()) {
+    if (!messagesTypeCheckAllowsHeartbeat(db)) {
       // DROP TABLE removes indexes; recreate now to avoid full scans until the next startup.
-      this.db.exec(`
+      db.exec(`
           CREATE TABLE messages_new (
             id            TEXT NOT NULL,
             from_handle   TEXT NOT NULL,
@@ -52,48 +57,40 @@ export function applySchemaMigrationsV2ToV12(this: OrchestrationDb, current: num
   }
 
   // The v1 rebuild already adds delivered_at; probe before the v3 ALTER.
-  if (current < 3) {
-    if (!this.hasColumn('messages', 'delivered_at')) {
-      this.db.exec(`ALTER TABLE messages ADD COLUMN delivered_at TEXT`)
-    }
+  if (current < 3 && !hasColumn(db, 'messages', 'delivered_at')) {
+    db.exec(`ALTER TABLE messages ADD COLUMN delivered_at TEXT`)
   }
-  if (current < 4) {
-    if (!this.hasColumn('tasks', 'created_by_terminal_handle')) {
-      this.db.exec(`ALTER TABLE tasks ADD COLUMN created_by_terminal_handle TEXT`)
-    }
+  if (current < 4 && !hasColumn(db, 'tasks', 'created_by_terminal_handle')) {
+    db.exec(`ALTER TABLE tasks ADD COLUMN created_by_terminal_handle TEXT`)
   }
   if (current < 5) {
-    if (!this.hasColumn('tasks', 'task_title')) {
-      this.db.exec(`ALTER TABLE tasks ADD COLUMN task_title TEXT`)
+    if (!hasColumn(db, 'tasks', 'task_title')) {
+      db.exec(`ALTER TABLE tasks ADD COLUMN task_title TEXT`)
     }
-    if (!this.hasColumn('tasks', 'display_name')) {
-      this.db.exec(`ALTER TABLE tasks ADD COLUMN display_name TEXT`)
+    if (!hasColumn(db, 'tasks', 'display_name')) {
+      db.exec(`ALTER TABLE tasks ADD COLUMN display_name TEXT`)
     }
   }
   if (current < 6) {
-    if (!this.hasColumn('dispatch_contexts', 'assignee_pane_key')) {
-      this.db.exec(`ALTER TABLE dispatch_contexts ADD COLUMN assignee_pane_key TEXT`)
+    if (!hasColumn(db, 'dispatch_contexts', 'assignee_pane_key')) {
+      db.exec(`ALTER TABLE dispatch_contexts ADD COLUMN assignee_pane_key TEXT`)
     }
-    if (!this.hasColumn('messages', 'sender_pane_key')) {
-      this.db.exec(`ALTER TABLE messages ADD COLUMN sender_pane_key TEXT`)
+    if (!hasColumn(db, 'messages', 'sender_pane_key')) {
+      db.exec(`ALTER TABLE messages ADD COLUMN sender_pane_key TEXT`)
     }
   }
   if (current < 7) {
-    this.db
-      .prepare(
-        `INSERT OR IGNORE INTO runs (
+    db.prepare(
+      `INSERT OR IGNORE INTO runs (
              id, objective, home_database, consumer_generation, legacy
            ) VALUES (?, ?, 'this_database', 0, 1)`
-      )
-      .run(LEGACY_RUN_ID, 'Legacy orchestration state (inspect only)')
+    ).run(LEGACY_RUN_ID, 'Legacy orchestration state (inspect only)')
     for (const table of ['messages', 'tasks', 'dispatch_contexts', 'decision_gates']) {
-      if (!this.hasColumn(table, 'run_id')) {
-        this.db.exec(
-          `ALTER TABLE ${table} ADD COLUMN run_id TEXT NOT NULL DEFAULT '${LEGACY_RUN_ID}'`
-        )
+      if (!hasColumn(db, table, 'run_id')) {
+        db.exec(`ALTER TABLE ${table} ADD COLUMN run_id TEXT NOT NULL DEFAULT '${LEGACY_RUN_ID}'`)
       }
     }
-    this.db.exec(`
+    db.exec(`
         CREATE INDEX IF NOT EXISTS idx_messages_run_sequence ON messages(run_id, sequence);
         CREATE INDEX IF NOT EXISTS idx_tasks_run_status ON tasks(run_id, status);
         CREATE INDEX IF NOT EXISTS idx_dispatch_run_status ON dispatch_contexts(run_id, status);
@@ -102,7 +99,7 @@ export function applySchemaMigrationsV2ToV12(this: OrchestrationDb, current: num
       `)
   }
   if (current < 8) {
-    this.db.exec(`
+    db.exec(`
         CREATE TABLE IF NOT EXISTS deliveries (
           id                    TEXT PRIMARY KEY,
           run_id                TEXT NOT NULL,
@@ -137,8 +134,8 @@ export function applySchemaMigrationsV2ToV12(this: OrchestrationDb, current: num
       ON question_threads(dispatch_id, status);
       `)
   }
-  if (current < 9 && !this.messagesTypeCheckAllowsQuestion()) {
-    this.db.exec(`
+  if (current < 9 && !messagesTypeCheckAllowsQuestion(db)) {
+    db.exec(`
         CREATE TABLE messages_new (
           id              TEXT NOT NULL,
           run_id          TEXT NOT NULL DEFAULT '${LEGACY_RUN_ID}',
@@ -181,18 +178,18 @@ export function applySchemaMigrationsV2ToV12(this: OrchestrationDb, current: num
       `)
   }
   if (current < 10) {
-    if (!this.hasColumn('dispatch_contexts', 'capability_hash')) {
-      this.db.exec('ALTER TABLE dispatch_contexts ADD COLUMN capability_hash TEXT')
+    if (!hasColumn(db, 'dispatch_contexts', 'capability_hash')) {
+      db.exec('ALTER TABLE dispatch_contexts ADD COLUMN capability_hash TEXT')
     }
-    if (!this.hasColumn('dispatch_contexts', 'process_incarnation')) {
-      this.db.exec('ALTER TABLE dispatch_contexts ADD COLUMN process_incarnation TEXT')
+    if (!hasColumn(db, 'dispatch_contexts', 'process_incarnation')) {
+      db.exec('ALTER TABLE dispatch_contexts ADD COLUMN process_incarnation TEXT')
     }
-    if (!this.hasColumn('dispatch_contexts', 'capability_revoked_at')) {
-      this.db.exec('ALTER TABLE dispatch_contexts ADD COLUMN capability_revoked_at TEXT')
+    if (!hasColumn(db, 'dispatch_contexts', 'capability_revoked_at')) {
+      db.exec('ALTER TABLE dispatch_contexts ADD COLUMN capability_revoked_at TEXT')
     }
   }
   if (current < 11) {
-    this.db.exec(`
+    db.exec(`
         CREATE TABLE IF NOT EXISTS mutation_receipts (
           caller_fingerprint  TEXT NOT NULL,
           request_id          TEXT NOT NULL,
@@ -208,7 +205,7 @@ export function applySchemaMigrationsV2ToV12(this: OrchestrationDb, current: num
       `)
   }
   if (current < 12) {
-    this.db.exec(`
+    db.exec(`
         CREATE TABLE IF NOT EXISTS worker_dispatches (
           dispatch_id            TEXT PRIMARY KEY,
           runtime_epoch          TEXT,

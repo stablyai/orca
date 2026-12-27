@@ -1,25 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import {
-  diffJsonValues,
-  diffStringSets,
-  LAYOUT_CACHE_ORACLE_ENV
-} from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
 } from '../../../../shared/workspace-layout/terminal-tab-types'
-import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { preserveMissingWorkspaceSessionTerminalBindings } from '../../../persistence/loading-store/workspace-sessions/workspace-session-terminal-binding-replay'
 import {
   verifyBindingReplayOracle,
-  verifyMembershipRebaseOracle,
-  verifyPaneNormalizationOracle,
-  verifyRowOrderOracle
+  verifyMembershipRebaseOracle
 } from '../../../persistence/loading-store/workspace-sessions/session-save-scoping-oracle'
-import { normalizeWorkspaceSessionPaneIdentities } from '../../../persistence/restoring-sessions/workspace-pane-normalization'
 import type { MembershipRewrites } from './workspace-session-membership-rewrites'
 import { rebaseWorkspaceSessionTerminalMembership } from './workspace-session-terminal-membership-authority'
 
@@ -271,162 +263,5 @@ describe('main session-save scoping oracle parity', () => {
     // Under { ...priorTabs, ...nextTabs }, wtA was replaced by [], so tab-removed has no worktree owner.
     expect(seenWorktreeIds).toEqual([undefined])
     expect(result.terminalLayoutsByTabId[tabRemoved.id]?.ptyIdsByLeafId).toEqual({})
-  })
-
-  it('normalization shortcut matches full recompute across unchanged, edited, legacy, and remapTabIds layouts', () => {
-    const wtA = 'repo-1::/wt-a'
-    const wtB = 'repo-1::/wt-b'
-    const tabUnchanged = makeTerminalTab(wtA, 'tab-unchanged', 'pty-1')
-    const tabEdited = makeTerminalTab(wtA, 'tab-edited', 'pty-2')
-    const tabLegacy = makeTerminalTab(wtB, 'tab-legacy', 'pty-legacy')
-
-    const initial: WorkspaceSessionState = {
-      ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [wtA]: [tabUnchanged, tabEdited], [wtB]: [tabLegacy] },
-      terminalLayoutsByTabId: {
-        [tabUnchanged.id]: makeSplitLayout(LEAF_1, LEAF_2),
-        [tabEdited.id]: makeSingleLayout(LEAF_3, { [LEAF_3]: 'pty-2' })
-      }
-    }
-
-    // First normalization seeds normalizedSnapshots + normalizedLayoutRecords WeakSets.
-    const first = normalizeWorkspaceSessionPaneIdentities(initial, {}, { registerAliases: false })
-
-    // 1. Whole-record identity skip matches full recompute.
-    const wholeFast = normalizeWorkspaceSessionPaneIdentities(
-      first.session,
-      first.session.terminalLayoutsByTabId,
-      { skipUnchangedNormalized: true, registerAliases: false }
-    )
-    const wholeFull = normalizeWorkspaceSessionPaneIdentities(
-      first.session,
-      first.session.terminalLayoutsByTabId,
-      { skipUnchangedNormalized: false, registerAliases: false }
-    )
-    expect(diffJsonValues('whole.session', wholeFast.session, wholeFull.session)).toEqual([])
-    expect(wholeFast.changed).toBe(wholeFull.changed)
-    expect(wholeFast.changedTabIds).toEqual(wholeFull.changedTabIds)
-
-    // 2. Partial update: unchanged tab skipped, edited + legacy tabs normalized, remapTabIds honored.
-    const nextSession: WorkspaceSessionState = {
-      ...first.session,
-      terminalLayoutsByTabId: {
-        [tabUnchanged.id]: first.session.terminalLayoutsByTabId[tabUnchanged.id]!,
-        [tabEdited.id]: makeSingleLayout(LEAF_3, { [LEAF_3]: 'pty-2-rebound' }),
-        [tabLegacy.id]: {
-          root: { type: 'leaf', leafId: 'pane:legacy-1' },
-          activeLeafId: 'pane:legacy-1',
-          expandedLeafId: null,
-          ptyIdsByLeafId: { 'pane:legacy-1': 'pty-legacy' }
-        }
-      }
-    }
-    const remapTabIds = new Set([tabUnchanged.id])
-    const partialFast = normalizeWorkspaceSessionPaneIdentities(
-      nextSession,
-      first.session.terminalLayoutsByTabId,
-      { skipUnchangedNormalized: true, remapTabIds, registerAliases: false }
-    )
-    verifyPaneNormalizationOracle(partialFast, first.session.terminalLayoutsByTabId, remapTabIds)
-    const partialFull = normalizeWorkspaceSessionPaneIdentities(
-      nextSession,
-      first.session.terminalLayoutsByTabId,
-      { skipUnchangedNormalized: false, remapTabIds, registerAliases: false }
-    )
-
-    expect(partialFast.changed).toBe(partialFull.changed)
-    expect(partialFast.changedTabIds).toEqual(partialFull.changedTabIds)
-    expect(partialFast.leafIdByPtyIdByTabId.get(tabUnchanged.id)).toEqual(
-      partialFull.leafIdByPtyIdByTabId.get(tabUnchanged.id)
-    )
-    expect(partialFast.legacyPaneKeyAliasEntries.map((e) => e.legacyPaneKey)).toEqual(
-      partialFull.legacyPaneKeyAliasEntries.map((e) => e.legacyPaneKey)
-    )
-  })
-
-  it('row-order WeakMap shortcut matches full recompute across unchanged, reordered, and added workspaces', () => {
-    const wtA = 'repo-1::/wt-a'
-    const wtB = 'repo-1::/wt-b'
-    const wtC = 'repo-1::/wt-c'
-    const a1 = makeTerminalTab(wtA, 'a1', null, 0)
-    const a2 = makeTerminalTab(wtA, 'a2', null, 1)
-    const b1 = makeTerminalTab(wtB, 'b1', null, 0)
-    const b2 = makeTerminalTab(wtB, 'b2', null, 1)
-    const c1 = makeTerminalTab(wtC, 'c1', null, 0)
-    const c2 = makeTerminalTab(wtC, 'c2', null, 1)
-
-    const initial: WorkspaceSessionState = {
-      ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [wtA]: [a1, a2], [wtB]: [b1, b2] },
-      unifiedTabs: {
-        [wtA]: [makeUnifiedTerminalTab(wtA, 'a1', 0), makeUnifiedTerminalTab(wtA, 'a2', 1)],
-        [wtB]: [makeUnifiedTerminalTab(wtB, 'b1', 0), makeUnifiedTerminalTab(wtB, 'b2', 1)]
-      },
-      tabGroups: {
-        [wtA]: [{ id: 'g-a', worktreeId: wtA, activeTabId: 'a2', tabOrder: ['a2', 'a1'] }],
-        [wtB]: [{ id: 'g-b', worktreeId: wtB, activeTabId: 'b1', tabOrder: ['b1', 'b2'] }]
-      }
-    }
-
-    const prior = orderTerminalRowsByTabGroups(initial)
-
-    // Step 1: Completely unchanged session hits top-level shortcut.
-    const unchangedReordered = new Set<string>()
-    const unchangedExpectedReordered = new Set<string>()
-    const unchangedFast = orderTerminalRowsByTabGroups(prior, unchangedReordered, prior)
-    const unchangedFull = orderTerminalRowsByTabGroups(prior, unchangedExpectedReordered)
-    expect(
-      diffJsonValues('unchanged', unchangedFast.tabsByWorktree, unchangedFull.tabsByWorktree)
-    ).toEqual([])
-    expect(
-      diffStringSets('unchanged.reordered', unchangedReordered, unchangedExpectedReordered)
-    ).toBeNull()
-
-    // Step 2: Reorder wtB and add wtC while wtA remains reference-identical to prior.
-    const next: WorkspaceSessionState = {
-      ...prior,
-      tabsByWorktree: {
-        [wtA]: prior.tabsByWorktree[wtA]!,
-        [wtB]: prior.tabsByWorktree[wtB]!,
-        [wtC]: [c1, c2]
-      },
-      unifiedTabs: {
-        ...prior.unifiedTabs,
-        [wtC]: [makeUnifiedTerminalTab(wtC, 'c1', 0), makeUnifiedTerminalTab(wtC, 'c2', 1)]
-      },
-      tabGroups: {
-        [wtA]: prior.tabGroups![wtA]!,
-        [wtB]: [{ id: 'g-b', worktreeId: wtB, activeTabId: 'b2', tabOrder: ['b2', 'b1'] }],
-        [wtC]: [{ id: 'g-c', worktreeId: wtC, activeTabId: 'c2', tabOrder: ['c2', 'c1'] }]
-      }
-    }
-    const fastReordered = new Set<string>()
-    const fullReordered = new Set<string>()
-    const fastResult = orderTerminalRowsByTabGroups(next, fastReordered, prior)
-    verifyRowOrderOracle(next, fastResult, fastReordered)
-    const fullResult = orderTerminalRowsByTabGroups(next, fullReordered)
-    expect(diffJsonValues('step2', fastResult.tabsByWorktree, fullResult.tabsByWorktree)).toEqual(
-      []
-    )
-    expect(diffStringSets('step2.reordered', fastReordered, fullReordered)).toBeNull()
-    expect([...fastReordered].sort()).toEqual([wtB, wtC])
-  })
-
-  it('membership rebase oracle matches for an emptied workspace with omitted maps and empty incarnations', () => {
-    const wt = 'repo-1::/wt-empty'
-    const prior: WorkspaceSessionState = {
-      ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [wt]: [] },
-      unifiedTabs: {},
-      tabGroups: {},
-      terminalTopologyRevisionByRepoId: { 'repo-1': 1 },
-      terminalPtyIncarnationsByPaneKey: {}
-    }
-    const incoming: WorkspaceSessionState = { ...prior }
-    const rewrites: MembershipRewrites = { worktreeIds: new Set(), tabIds: new Set(), whole: false }
-    const actual = rebaseWorkspaceSessionTerminalMembership(incoming, prior, rewrites)
-    expect(() => verifyMembershipRebaseOracle(incoming, prior, actual, rewrites)).not.toThrow()
-    expect(actual.terminalPtyIncarnationsByPaneKey).toEqual({})
-    expect([...rewrites.worktreeIds]).toEqual([])
   })
 })

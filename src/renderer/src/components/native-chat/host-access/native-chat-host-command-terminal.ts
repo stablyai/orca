@@ -8,14 +8,13 @@ import { createWebRuntimeSessionTerminalOnHost } from '@/runtime/hosted-terminal
 import { notifyWebRuntimeTerminalCreateFailure } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-create-failure-notice'
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import { startStoppedWslHostForUserAct } from '@/runtime/hosts/wsl/wsl-host-user-start'
-import { isShellProcess } from '../../../../../shared/agent-status/process/shell-process-detection'
 import { BoundedMap } from '../../../../../shared/collections/bounded-map'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
-import {
-  isClientOnlyUnverifiableInspection,
-  type TerminalProcessInspection
-} from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  inspectionShowsSameRunningCommand,
+  parseExpectedCommandInvocation
+} from './host-command-invocation-match'
 
 const COMMAND_RUNNING_PROBE_TIMEOUT_MS = 1_500
 const STARTUP_DELIVERY_GRACE_MS = 1_500
@@ -29,55 +28,6 @@ const openCommandTabs = new BoundedMap<string, { tabId: string; createdAt: numbe
 })
 const inFlightCommandKeys = new Set<string>()
 
-const SHELL_WORD_RE = /(?:"[^"]*"|'(?:[^']|'')*'|[^\s"'])+/g
-const SHELL_SEGMENT_RE = /"([^"]*)"|'((?:[^']|'')*)'|([^\s"']+)/g
-
-function unquoteShellWord(word: string): string {
-  let result = ''
-  for (const match of word.matchAll(SHELL_SEGMENT_RE)) {
-    if (match[1] !== undefined) {
-      result += match[1]
-    } else if (match[2] !== undefined) {
-      result += match[2].replace(/''/g, "'")
-    } else if (match[3] !== undefined) {
-      result += match[3]
-    }
-  }
-  return result
-}
-
-function normalizeProgramName(raw: string): string {
-  const trimmed = raw.trim()
-  const base = trimmed.split(/[\\/]/).pop() ?? trimmed
-  return base.replace(/\.(?:exe|cmd|bat)$/i, '').toLowerCase()
-}
-
-function commandProgramName(command: string): string | null {
-  const psLookup = command.match(
-    /^\s*&\s*\(\$\(if\s*\(\$c\s*=\s*Get-Command\s+("[^"]*"|'(?:[^']|'')*'|\S+)/i
-  )
-  if (psLookup?.[1]) {
-    return normalizeProgramName(unquoteShellWord(psLookup[1])) || null
-  }
-  const tokens = command.match(SHELL_WORD_RE) ?? []
-  for (const token of tokens) {
-    const trimmed = token.trim()
-    // Skip PowerShell call operator (`&`), POSIX `command`/`env`/`--` wrappers, and inline `KEY=VALUE` assignments.
-    if (
-      trimmed === '&' ||
-      trimmed === 'command' ||
-      trimmed === 'env' ||
-      trimmed === '--' ||
-      /^[A-Za-z_][A-Za-z0-9_]*=/.test(trimmed)
-    ) {
-      continue
-    }
-    const name = normalizeProgramName(unquoteShellWord(trimmed))
-    return name || null
-  }
-  return null
-}
-
 function hostCommandKey(
   environmentId: string | null,
   worktreeId: string,
@@ -88,35 +38,6 @@ function hostCommandKey(
     ? JSON.stringify(Object.entries(env).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
     : ''
   return `${environmentId ?? 'local'}\0${worktreeId}\0${command}\0${envKey}`
-}
-
-function inspectionShowsSameRunningCommand(
-  inspection: TerminalProcessInspection | null,
-  expectedProgram: string | null
-): boolean {
-  if (
-    !inspection ||
-    isClientOnlyUnverifiableInspection(inspection) ||
-    !expectedProgram ||
-    isShellProcess(expectedProgram)
-  ) {
-    return false
-  }
-  if (
-    inspection.runningWork === 'idle' ||
-    inspection.idleShellProven === true ||
-    inspection.childProcessEvidence === 'unverifiable'
-  ) {
-    return false
-  }
-  const running =
-    inspection.runningWork === 'running' ||
-    inspection.childProcessEvidence === 'children' ||
-    (inspection.childProcessEvidence === undefined && inspection.hasChildProcesses)
-  if (!running || !inspection.foregroundProcess || isShellProcess(inspection.foregroundProcess)) {
-    return false
-  }
-  return normalizeProgramName(inspection.foregroundProcess) === expectedProgram
 }
 
 async function isCommandTabStillRunning(
@@ -135,16 +56,23 @@ async function isCommandTabStillRunning(
   ) {
     return true
   }
+  const expected = parseExpectedCommandInvocation(command)
+  if (!expected) {
+    return false
+  }
   const ptyId = tab.ptyId ?? store.ptyIdsByTabId[tab.id]?.[0] ?? null
   if (!ptyId) {
     return Date.now() - entry.createdAt < UNBOUND_TAB_GRACE_MS
   }
   const inspection = await withTimeout(
-    inspectRuntimeTerminalProcess(ptyId, { scanChildProcesses: true }).catch(() => null),
+    inspectRuntimeTerminalProcess(ptyId, {
+      scanChildProcesses: true,
+      includeForegroundCommandLines: true
+    }).catch(() => null),
     COMMAND_RUNNING_PROBE_TIMEOUT_MS,
     null
   )
-  return inspectionShowsSameRunningCommand(inspection, commandProgramName(command))
+  return inspectionShowsSameRunningCommand(inspection, expected)
 }
 
 export type NativeChatHostCommandTerminal = {

@@ -1,3 +1,4 @@
+import { parseNativeChatCommandEnvelope } from '../../../shared/native-chat/transcript/messages/native-chat-command-envelope'
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 import { isLocalCommandOutputText } from '../../../shared/native-chat/tools/native-chat-command-output'
 import { decodeClaudeTranscriptLine } from '../../native-chat/transcript-decoding/transcript-line-decoders-claude'
@@ -19,6 +20,22 @@ function isCommandOutput(row: Record<string, unknown>): boolean {
     typeof content === 'string' &&
     isLocalCommandOutputText(content)
   )
+}
+
+export function isCompletedClaudeLocalCommand(
+  command: Record<string, unknown>,
+  output: Record<string, unknown> | undefined
+): boolean {
+  if (
+    command.type !== 'user' ||
+    !output ||
+    output.parentUuid !== command.uuid ||
+    !isCommandOutput(output)
+  ) {
+    return false
+  }
+  const content = claudeRecord(command.message)?.content
+  return typeof content === 'string' && parseNativeChatCommandEnvelope(content) !== null
 }
 
 export function claudeTranscriptPrompt(

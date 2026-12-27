@@ -62,17 +62,21 @@ export function registerSystemResumeBroadcast(
 
   const onResume = (): void => {
     const suspendedForMs = suspendedAt === null ? null : Math.max(0, now() - suspendedAt)
-    suspendedAt = null
     if (suspendedForMs !== null && suspendedForMs >= MIN_REPORTABLE_SUSPEND_MS) {
       recordCrashBreadcrumb('system_slept', { suspendedForMs })
     }
     publishSystemResume()
+  }
+
+  // The heartbeat can recover a missed OS resume without going through onResume.
+  const unsubscribeResume = onSystemResume(() => {
+    suspendedAt = null
     for (const window of getWindows()) {
       if (!window.isDestroyed()) {
         window.webContents.send(SYSTEM_RESUMED_CHANNEL)
       }
     }
-  }
+  })
 
   const onActivity = (): void => {
     if (getSystemPowerState() === 'suspended') {
@@ -126,14 +130,13 @@ export function registerSystemResumeBroadcast(
   }
 
   activitySource?.on('browser-window-focus', onActivity)
-  const unsubscribeSelfHeal = onSystemResume(() => (suspendedAt = null))
   resumeSource.on('suspend', onSuspend)
   resumeSource.on('resume', onResume)
   return () => {
     resumeSource.off('suspend', onSuspend)
     resumeSource.off('resume', onResume)
     activitySource?.off('browser-window-focus', onActivity)
-    unsubscribeSelfHeal()
+    unsubscribeResume()
     for (const [event, listener] of standbyListeners) {
       resumeSource.off(event, listener)
     }

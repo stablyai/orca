@@ -49,14 +49,26 @@ type ButtonVariant =
   | 'ghost'
   | 'destructive'
   | 'destructive-chip'
+  | 'success'
+  | 'success-chip'
+  | 'warning'
+  | 'warning-chip'
+
+const TONE_VARIANT = {
+  danger: { solid: 'destructive', chip: 'destructive-chip' },
+  success: { solid: 'success', chip: 'success-chip' },
+  warning: { solid: 'warning', chip: 'warning-chip' }
+} as const
 
 /** The shared tone vocabulary on Orca's button variants: colour only where it marks a role. */
 function buttonVariant(props: PluginDeclarativeProps<'Button' | 'IconButton'>): ButtonVariant {
   const variant = props.variant ?? 'outline'
-  if (props.tone === 'danger') {
-    return variant === 'solid' ? 'destructive' : 'destructive-chip'
+  const solid = variant === 'solid'
+  if (props.tone === 'danger' || props.tone === 'success' || props.tone === 'warning') {
+    const toneVariant = TONE_VARIANT[props.tone]
+    return solid ? toneVariant.solid : toneVariant.chip
   }
-  if (variant === 'solid') {
+  if (solid) {
     return props.tone === 'accent' ? 'default' : 'secondary'
   }
   return variant
@@ -213,7 +225,7 @@ function PluginDeclarativeNodeView({
           <TooltipTrigger asChild>
             <Button
               type="button"
-              variant={node.props.variant ? buttonVariant(node.props) : 'ghost'}
+              variant={buttonVariant({ ...node.props, variant: node.props.variant ?? 'ghost' })}
               size={ICON_BUTTON_SIZE[node.props.size ?? 'sm']}
               disabled={node.props.disabled}
               aria-label={node.props.label}

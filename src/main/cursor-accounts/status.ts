@@ -1,5 +1,5 @@
 import type { CursorAccountStatus } from '../../shared/agent-usage/rate-limits/rate-limit-types'
-import { readCursorAuthSession } from '../rate-limits/providers/cursor/cursor-auth'
+import type { CursorAuthReadResult } from '../rate-limits/providers/cursor/cursor-auth'
 import { isCursorSessionTokenExpired } from '../rate-limits/providers/cursor/cursor-session-token'
 
 function signedOut(error: string | null): CursorAccountStatus {
@@ -14,8 +14,7 @@ function signedOut(error: string | null): CursorAccountStatus {
   }
 }
 
-export async function getCursorAccountStatus(): Promise<CursorAccountStatus> {
-  const readResult = await readCursorAuthSession()
+export function cursorAccountStatus(readResult: CursorAuthReadResult): CursorAccountStatus {
   if (readResult.status !== 'ok') {
     return signedOut(readResult.status === 'error' ? readResult.error : null)
   }

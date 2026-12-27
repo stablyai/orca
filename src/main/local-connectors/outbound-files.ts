@@ -9,6 +9,7 @@ import {
   IMAGE_SIGNATURE_BYTES,
   type ImageFileSignature
 } from '../../shared/file-content/image-file-signature'
+import { clipAtWord } from '../../shared/text/surrogate-safe-text-slice'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { connectorPostAttempts } from '../external-conversations/connector-post-attempts'
 import {
@@ -16,7 +17,10 @@ import {
   type ReplyDrainers
 } from '../external-conversations/connector-replies-filled'
 import { queueLocalReply } from '../external-conversations/local-connector-replies'
-import { ConnectorActError, localTextOnlyRefusal } from '../runtime/rpc/methods/connector-act-error'
+import {
+  ConnectorActError,
+  localTextOnlyRefusal
+} from '../runtime/rpc/methods/connectors/connector-act-error'
 import type { LocalConnectorSource } from './admission'
 
 export type OutboundFileItem = {
@@ -30,11 +34,14 @@ export type OutboundFileRefusalReason =
   | 'chat_blocks_files'
   | 'permission'
   | 'rejected'
+  | 'unreadable'
   | 'unreachable'
   | 'unknown_outcome'
 export type OutboundFileSendResult = {
   readonly sent: number
   readonly failed?: OutboundFileRefusalReason
+  /** The connector's own words, uncut; shown only for a refusal. */
+  readonly failedDetail?: string
 }
 
 type SenderHost = {
@@ -48,6 +55,7 @@ type SenderHost = {
 }
 
 const MB = 1024 * 1024
+const REFUSAL_DETAIL_MAX_CHARS = 200
 const LOCAL_FILE_OUT_LIMITS: Record<
   LocalConnectorSource,
   { maxBytes: number; maxImageBytes: number }
@@ -70,12 +78,22 @@ async function sniffImageMime(filePath: string): Promise<ImageFileSignature['mim
   }
 }
 
+/** Bounded to one line: the connector's API server can be a custom one. */
+function refusalEnding(detail = ''): string {
+  const line = clipAtWord(detail, REFUSAL_DETAIL_MAX_CHARS).replace(/\.+$/, '')
+  if (!line) {
+    return '.'
+  }
+  return line.endsWith('\u2026') ? `: ${line}` : `: ${line}.`
+}
+
 function refusalFor(
   source: LocalConnectorSource,
   name: string,
   reason: OutboundFileRefusalReason,
   textState: 'none' | 'queued' | 'posted',
-  postedFiles: readonly string[]
+  postedFiles: readonly string[],
+  detail?: string
 ): ConnectorActError {
   const s = CONNECTOR_SOURCE_NAMES[source]
   const posted = [
@@ -95,7 +113,7 @@ function refusalFor(
     reason === 'permission'
       ? [
           'connector_refused',
-          `${s} refused ${name}: ask your owner to check the app's file permissions in ${s}.`
+          `${s} refused ${name}${refusalEnding(detail)} Ask your owner to check the app's file permissions in ${s}.`
         ]
       : reason === 'unreachable'
         ? [
@@ -109,8 +127,50 @@ function refusalFor(
             ]
           : reason === 'chat_blocks_files'
             ? ['connector_refused', `This ${s} chat doesn't allow sending files (${name}).`]
-            : ['connector_refused', `${s} refused ${name}.`]
+            : reason === 'unreadable'
+              ? ['connector_invalid_request', `Can't send ${name}: the file couldn't be read.`]
+              : ['connector_refused', `${s} refused ${name}${refusalEnding(detail)}`]
   return new ConnectorActError(code, `${head}${tail}`)
+}
+
+/** Validates one local file against the connector's size limits and sniffs image headers. */
+export async function prepareLocalOutboundFile(
+  source: LocalConnectorSource,
+  file: { path: string; name: string }
+): Promise<
+  | { ok: true; item: OutboundFileItem }
+  | { ok: false; refusal: 'invalid_args' | 'too_large'; message: string }
+> {
+  const limits = LOCAL_FILE_OUT_LIMITS[source]
+  if (!limits) {
+    return { ok: false, refusal: 'invalid_args', message: localTextOnlyRefusal(source).message }
+  }
+  const info = await stat(file.path).catch(() => null)
+  const problem: [refusal: 'invalid_args' | 'too_large', detail: string] | null = !info
+    ? ['invalid_args', 'file not found']
+    : !info.isFile()
+      ? ['invalid_args', 'not a regular file']
+      : info.size === 0
+        ? ['invalid_args', 'the file is empty']
+        : info.size > limits.maxBytes
+          ? [
+              'too_large',
+              `too large (${(info.size / MB).toFixed(1)} MB); ${CONNECTOR_SOURCE_NAMES[source]} accepts files up to ${limits.maxBytes / MB} MB`
+            ]
+          : null
+  if (problem) {
+    return { ok: false, refusal: problem[0], message: `Can't send ${file.name}: ${problem[1]}.` }
+  }
+  const imageMime = info!.size <= limits.maxImageBytes ? await sniffImageMime(file.path) : null
+  return {
+    ok: true,
+    item: {
+      path: file.path,
+      name: file.name,
+      isImage: imageMime !== null,
+      ...(imageMime ? { imageMimeType: imageMime } : {})
+    }
+  }
 }
 
 /** Validates files, drains earlier queued words via the connector, and sends files synchronously. */
@@ -132,36 +192,19 @@ export async function sendLocalFiles(input: {
   const { paneKey, replyId, journal, runtime } = input
   const { key, place, turnId } = input.target
   const { source, externalId } = key
-  const limits = isLocal(source) ? LOCAL_FILE_OUT_LIMITS[source] : null
-  if (!isLocal(source) || !limits) {
+  if (!isLocal(source) || !LOCAL_FILE_OUT_LIMITS[source]) {
     throw localTextOnlyRefusal(source)
   }
-  const s = CONNECTOR_SOURCE_NAMES[source]
   const prepared: OutboundFileItem[] = []
   for (const f of input.files) {
-    const info = await stat(f.path).catch(() => null)
-    const bad = !info
-      ? 'file not found'
-      : !info.isFile()
-        ? 'not a regular file'
-        : info.size === 0
-          ? 'the file is empty'
-          : info.size > limits.maxBytes
-            ? `too large (${(info.size / MB).toFixed(1)} MB); ${s} accepts files up to ${limits.maxBytes / MB} MB`
-            : null
-    if (bad) {
+    const check = await prepareLocalOutboundFile(source, f)
+    if (!check.ok) {
       throw new ConnectorActError(
         'connector_invalid_request',
-        `Can't send ${f.name}: ${bad}. Nothing was posted.`
+        `${check.message} Nothing was posted.`
       )
     }
-    const imageMime = info!.size <= limits.maxImageBytes ? await sniffImageMime(f.path) : null
-    prepared.push({
-      path: f.path,
-      name: f.name,
-      isImage: imageMime !== null,
-      ...(imageMime ? { imageMimeType: imageMime } : {})
-    })
+    prepared.push(check.item)
   }
   const [liveHost, lifecycle] =
     source === 'lark'
@@ -178,14 +221,14 @@ export async function sendLocalFiles(input: {
     await queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId })
     wakeReplyDrainers(runtime)
   }
-  const { sent, failed } = await host.bridge.sendFiles(externalId, replyId, prepared)
+  const { sent, failed, failedDetail } = await host.bridge.sendFiles(externalId, replyId, prepared)
   if (sent > 0 || failed === 'unknown_outcome') {
     connectorPostAttempts.attempted(paneKey, replyId, externalId)
   }
   if (failed) {
     const postedFiles = prepared.slice(0, sent).map((f) => f.name)
     const textState = !text ? 'none' : sent === 0 && failed === 'unreachable' ? 'queued' : 'posted'
-    throw refusalFor(source, prepared[sent]!.name, failed, textState, postedFiles)
+    throw refusalFor(source, prepared[sent]!.name, failed, textState, postedFiles, failedDetail)
   }
   return {
     status: 'posted',

@@ -51,6 +51,7 @@ const SENSITIVE_COOKIE_NAMES = new Set([
   'bm_sz',
   'minimax_group_id_v2'
 ])
+const COOKIE_NAME_TOKEN_PATTERN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
 
 const MINIMAX_API_KEY_TIMEOUT_MS = 10_000
 
@@ -89,7 +90,9 @@ function parseCookiePairs(cookie: string): { name: string; value: string }[] {
         value: normalizedPart.slice(eq + 1).trim()
       }
     })
-    .filter((pair): pair is { name: string; value: string } => Boolean(pair?.name && pair.value))
+    .filter((pair): pair is { name: string; value: string } =>
+      Boolean(pair?.value && COOKIE_NAME_TOKEN_PATTERN.test(pair.name))
+    )
   // Accept Chromium storage-export name:"value" pairs as well as HTTP Cookie syntax.
   const quotedCookiePairPattern = /(?:^|[;\s])([A-Za-z0-9_.-]+)\s*:\s*["']([^"']+)["']/g
   const quotedPairs = [...cookie.matchAll(quotedCookiePairPattern)]

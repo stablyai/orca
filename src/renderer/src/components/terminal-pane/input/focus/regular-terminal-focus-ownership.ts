@@ -8,7 +8,7 @@ import {
   refreshTerminalImeInputContext,
   scheduleNextFrame,
   type TerminalImeInputContextRefocusScheduler
-} from '../ime/terminal-ime-input-context-refresh'
+} from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 
 export type TerminalInputFocusSync = (focused: boolean) => void
 

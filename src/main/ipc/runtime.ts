@@ -11,7 +11,7 @@ import { createRuntimeTerminalFitHandlers } from './runtime-terminal-fit-handler
 import {
   DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES,
   desktopRuntimeCaller
-} from './runtime-client/desktop-renderer-runtime-capabilities'
+} from '../runtime/client/desktop-renderer-runtime-capabilities'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { DESKTOP_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
@@ -23,14 +23,17 @@ import { DesktopRuntimeSenderLifecycle } from './runtime-client/desktop-runtime-
 import { windowOfSender } from '../window/app-window-registry'
 import { runWithWindowWriteAttribution } from '../observability/window-write-attribution'
 import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/mobile-project-sections-snapshot'
-import { setTeammateViewHost } from './runtime-environments/teammate-view/teammate-view-channel'
-import { ensureBundledMobileWebBundleCheckedAsync } from '../runtime/rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
+import { setTeammateViewHost } from '../runtime/environments/teammate-view/teammate-view-channel'
+import {
+  ensureBundledMobileWebBundleCheckedAsync,
+  warmBundledMobileWebBundle
+} from '../runtime/rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
 import { WindowAgentSenderDeltaEncoder } from '../../shared/orchestration/mailbox/agent-sender-publication-delta'
 
 export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
-  void ensureBundledMobileWebBundleCheckedAsync().catch(() => {})
+  warmBundledMobileWebBundle()
   const terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime)
   const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
   const trackedSenderWindowIds = new Set<number>()
@@ -80,7 +83,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
         throw new Error('Runtime graph sync requires a full app window')
       }
       const frame = event.senderFrame
-      const result = await runtime.syncWindowGraph(window.id, graph)
+      const result = await runtime.parts.graph.syncWindowGraph(window.id, graph)
       if (window.isDestroyed() || frame !== event.sender.mainFrame) {
         throw new Error('Runtime graph sender changed during publication')
       }
@@ -122,16 +125,17 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
     if (registered && registered.trust !== 'full') {
       return { accepted: false, reason: 'superseded' }
     }
-    return runtime.syncRendererAgentStatus(window.id, batch)
+    return runtime.rendererStatusBatches.apply(window.id, batch)
   })
 
   ipcMain.handle('runtime:getStatus', async (): Promise<RuntimeStatus> => {
+    warmBundledMobileWebBundle()
     // Match status.get's capped name wait; later reads pick up a lookup that is still running.
     await Promise.all([
       runtime.machineNameReady(),
-      warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS),
-      ensureBundledMobileWebBundleCheckedAsync()
+      warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
     ])
+    await ensureBundledMobileWebBundleCheckedAsync()
     return runtime.getStatus()
   })
 

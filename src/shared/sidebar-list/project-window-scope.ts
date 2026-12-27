@@ -18,12 +18,14 @@ import type { Worktree } from '../worktree/types'
 import type { HostSectionRow } from './hosts/host-section-rows'
 import {
   collectTabSubtreeIdentities,
-  scopeFolderWorkspacesForProjectWindow
+  createWindowBotClaimExcluder,
+  scopeFolderWorkspacesForProjectWindow,
+  shouldSkipBotHiddenFilter
 } from './project-window-folder-scope'
 import type { RepoOfWorktree, Row } from './row-types'
 import { ALL_GROUP_KEY, isProjectSectionGroupKey } from './sections/group-keys'
 
-export { scopeFolderWorkspacesForProjectWindow }
+export { scopeFolderWorkspacesForProjectWindow, shouldSkipBotHiddenFilter }
 
 export type ScopedRepoTarget = {
   readonly hostId: ExecutionHostId
@@ -53,12 +55,14 @@ export type ProjectWindowScope =
       readonly workspaceTargets?: readonly ScopedWorkspaceTarget[]
       readonly repoId: string | null
       readonly repoTargets?: readonly ScopedRepoTarget[]
+      /** Claimed bot home identities in a mixed window so bot worker trees stay under Bots, not Projects. */
+      readonly botHomeIdentities?: readonly string[]
       readonly snapshot: WindowOwnershipSnapshot
     }
 
 const EMPTY_ANCESTOR_MAP: ReadonlyMap<string, Worktree> = new Map()
 
-/** Collect every secondary workspace window nested under `parentWindowKey` according to O1's snapshot. */
+/** Collect every secondary workspace window nested under `parentWindowKey` according to main's ownership snapshot. */
 export function childWorkspaceWindowKeysOf(
   snapshot: WindowOwnershipSnapshot,
   parentWindowKey: string
@@ -73,8 +77,8 @@ export function childWorkspaceWindowKeysOf(
 }
 
 /**
- * True when `identity` belongs in `scope` according to O1's snapshot alone:
- * either O1 assigns it directly to this project window (`ownerByWorkspace[identity] === windowKey`)
+ * True when `identity` belongs in `scope` according to main's ownership snapshot alone:
+ * either it assigns it directly to this project window (`ownerByWorkspace[identity] === windowKey`)
  * or to a child workspace window nested under this project window (`parentWindowKey === windowKey`).
  */
 export function isWorkspaceInProjectWindow(
@@ -93,7 +97,7 @@ export function isWorkspaceInProjectWindow(
   return children.has(ownerWindowKey)
 }
 
-/** Resolve a worktree row's canonical O1 workspace identity using its resolved execution host. */
+/** Resolve a worktree row's canonical workspace identity using its resolved execution host. */
 export function worktreeOwnershipIdentity(
   worktree: Worktree,
   repoOf: RepoOfWorktree,
@@ -103,7 +107,7 @@ export function worktreeOwnershipIdentity(
   return workspaceIdentityOf(resolvedHostId, worktree.id)
 }
 
-/** Fixed project scope replaces main's repo and host filters while keeping row-level filters (W23). */
+/** Fixed project scope replaces main's repo and host filters while keeping row-level filters. */
 export function withoutProjectAndHostFilters(filters: WorkspaceRowFilters): WorkspaceRowFilters {
   return {
     ...filters,
@@ -112,13 +116,15 @@ export function withoutProjectAndHostFilters(filters: WorkspaceRowFilters): Work
   }
 }
 
-/** Keep only non-project/non-host collapse keys so a collapsed repo in main cannot hide a project window's list. */
+/** Keep the collapse keys that apply in a scoped window; a tab window's project never folds. */
 export function filterCollapsedGroupsForProjectWindow(
-  collapsedGroups: ReadonlySet<string>
+  collapsedGroups: ReadonlySet<string>,
+  scope: ProjectWindowScope
 ): Set<string> {
   const next = new Set<string>()
   for (const key of collapsedGroups) {
-    if (isProjectSectionGroupKey(key) || key.startsWith('host:') || key === ALL_GROUP_KEY) {
+    const foldsProject = scope.kind === 'tab' && isProjectSectionGroupKey(key)
+    if (foldsProject || key.startsWith('host:') || key === ALL_GROUP_KEY) {
       continue
     }
     next.add(key)
@@ -154,7 +160,10 @@ export function filterRowsForProjectWindow<TRow extends Row | HostSectionRow>(
     if (row.type === 'host-header') {
       continue
     }
-    if (row.type === 'header' && row.key === ALL_GROUP_KEY) {
+    if (
+      row.type === 'header' &&
+      (row.key === ALL_GROUP_KEY || (row.projectGroup && !row.repo && row.count === 0))
+    ) {
       continue
     }
     if (
@@ -186,9 +195,9 @@ export function filterRepoCandidateMapForProjectWindow<T extends { readonly repo
     return new Map()
   }
   const next = new Map<string, T>()
-  for (const [repoId, candidate] of map) {
-    if (matchesScopedRepoTarget(repoId, getRepoExecutionHostId(candidate.repo), scope)) {
-      next.set(repoId, candidate)
+  for (const [key, candidate] of map) {
+    if (matchesScopedRepoTarget(candidate.repo.id, getRepoExecutionHostId(candidate.repo), scope)) {
+      next.set(key, candidate)
     }
   }
   return next
@@ -243,7 +252,7 @@ export function scopeWorktreesForProjectWindow(args: {
       forcedVisibleWorktreeIds: args.forcedVisibleWorktreeIds ? [] : undefined
     }
   }
-  // Project and lineage-rooted workspace windows scope strictly from O1's ownership map; tab windows scope by workspace lineage.
+  // Project and lineage-rooted workspace windows scope strictly from main's ownership map; tab windows scope by workspace lineage.
   const matchesScope =
     scope.kind === 'tab'
       ? (() => {
@@ -266,12 +275,18 @@ export function scopeWorktreesForProjectWindow(args: {
         })()
       : (() => {
           const childWindowKeys = childWorkspaceWindowKeysOf(scope.snapshot, scope.windowKey)
-          return (worktree: Worktree) =>
-            isWorkspaceInProjectWindow(
-              worktreeOwnershipIdentity(worktree, repoOf, defaultHostId),
-              scope,
-              childWindowKeys
+          const excludeBotOwned = createWindowBotClaimExcluder(
+            scope,
+            args.worktreeLineageById,
+            args.lineageParentIdentities
+          )
+          return (worktree: Worktree) => {
+            const identity = worktreeOwnershipIdentity(worktree, repoOf, defaultHostId)
+            return (
+              isWorkspaceInProjectWindow(identity, scope, childWindowKeys) &&
+              !excludeBotOwned?.(identity)
             )
+          }
         })()
   const scopedWorktrees = allWorktrees.filter(matchesScope)
   const scopedAncestorByIdentity = new Map<string, Worktree>()

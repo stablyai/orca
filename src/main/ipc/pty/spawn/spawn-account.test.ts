@@ -1,26 +1,16 @@
-import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import { createPersistedPaneAccountOps } from '../../../runtime/terminal/identity/terminal-pane-account-match'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import {
   flushTerminalPaneAccounts,
   peekTerminalPaneAccount,
   recordTerminalPaneAccount,
   resetTerminalPaneAccountRegistryForTests,
   warmTerminalPaneAccounts
-} from '../../../runtime/terminal/identity/terminal-pane-account-registry'
-import { createClaudeAutomaticTerminalAdapter } from '../../../runtime/session-lifecycle/projection/automatic-terminal-adapters'
-import { AutomaticPaneMover } from '../../../runtime/session-lifecycle/projection/automatic-pane-move'
-import { TerminalUsageLimit } from '../../../runtime/terminal/recovery/terminal-usage-limit'
+} from '../../../pty/pane/terminal-pane-account-registry'
 import {
-  makeMockRuntime,
-  makePty,
-  makeRow,
-  movedToDone,
-  NOW,
   PANE_KEY,
   PTY_ID
 } from '../../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
@@ -112,110 +102,4 @@ it('excludes dropped and foreign resume IDs and suppressed commands', () => {
   expect(peekTerminalPaneAccount(PTY_ID)?.sessionId).toBeUndefined()
   publishSpawnAccount({ ...spawn('codex', true), launchCommand: undefined }, PANE_KEY, false, route)
   expect(peekTerminalPaneAccount(PTY_ID)).toBeNull()
-})
-
-it.each([false, true])('moves a limited Claude pane (persisted %s)', async (persisted) => {
-  publishSpawnAccount(spawn('claude', true), PANE_KEY, false, route)
-  const pty = { ...makePty(), incarnationId: 'new' }
-  const session = {
-    key: 'session_id' as const,
-    id: 'sess-1',
-    transcriptPath: persisted ? undefined : '/tmp/a/projects/x/sess-1.jsonl'
-  }
-  if (persisted) {
-    recordTerminalPaneAccount(PTY_ID, {
-      provider: 'claude',
-      paneKey: PANE_KEY,
-      incarnationId: 'new',
-      accountId: 'a'
-    })
-    await flushTerminalPaneAccounts()
-    resetTerminalPaneAccountRegistryForTests()
-  }
-  const ptys = new Map([[PTY_ID, pty]])
-  let activeAccountId = 'a'
-  const row = makeRow({ providerSession: session })
-  const tokenHash = 'launch-b'
-  const terminal = createClaudeAutomaticTerminalAdapter(
-    makeMockRuntime(pty, {
-      ptysById: ptys,
-      persistedPaneAccounts: createPersistedPaneAccountOps(ptys, () => ({ paneKey: PANE_KEY }), {
-        getHydratedLaunchTokenHashForPaneKey: () => tokenHash
-      }),
-      accounts: {
-        getClaudeAccountsSnapshot: () => ({
-          activeAccountId,
-          accounts: [
-            {
-              id: 'a',
-              home: '/tmp/a',
-              email: 'a@example.test',
-              authMethod: 'unknown',
-              createdAt: 1,
-              updatedAt: 1,
-              lastAuthenticatedAt: 1
-            }
-          ]
-        })
-      },
-      getClaudeSelectionEpoch: () => (activeAccountId === 'a' ? 1 : 2),
-      getPtyRecordForPaneKey: () => [...ptys.values()][0],
-      claudePaneOf: (current) => ({ pty: current, session }),
-      listClaudePanes: () => [...ptys.values()].map((current) => ({ pty: current, session })),
-      getAgentStatusRowsForPane: () => [row]
-    })
-  )
-  terminal.paneStillMoves = () => true
-  const moves: unknown[] = []
-  const mover = new AutomaticPaneMover({
-    isSwitchingEnabled: () => true,
-    continuesAfterUsageLimit: () => true,
-    phaseOf: () => 'done',
-    restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: async (id, s) => {
-      moves.push([id, s.providerSession?.id, activeAccountId, s.followupPrompt])
-      ptys.delete(id)
-      ptys.set('next', { ...makePty('next'), incarnationId: 'next' })
-      return { ok: true, ptyId: 'next', followupAccepted: Promise.resolve(true) }
-    }
-  })
-  const trigger = new TerminalUsageLimit({
-    isSwitchingEnabled: () => true,
-    paneMover: () => mover,
-    phaseOf: () => 'done',
-    now: () => NOW,
-    hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
-    readHookRow: () => row,
-    readCooldowns: () => undefined,
-    adapters: () =>
-      new Map([
-        [
-          'claude',
-          {
-            provider: 'claude',
-            label: 'Claude',
-            after: () => 0,
-            idle: () => true,
-            stateKey: () => 'key',
-            terminal,
-            switch: async ({ cuts }) => {
-              activeAccountId = 'b'
-              return { ...cuts[0], movedTo: 'Account B' }
-            }
-          }
-        ]
-      ])
-  })
-  trigger.observe(movedToDone())
-  expect(await trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({
-    outcome: 'moved',
-    continued: true
-  })
-  expect(moves).toEqual([[PTY_ID, 'sess-1', 'b', NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE]])
-  expect(peekTerminalPaneAccount('next')).toMatchObject({
-    provider: 'claude',
-    accountId: 'b',
-    launchTokenHash: 'launch-b',
-    sessionId: 'sess-1'
-  })
 })

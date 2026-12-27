@@ -96,8 +96,7 @@ function runtimeFolderWorkspaceRows(
 export function listRuntimeFolderWorkspaces(
   store: FolderWorkspaceStore,
   repo: Repo,
-  repoOwnerCount = store.getRepoRegistrations?.(repo.id).length ??
-    store.getRepos().filter((candidate) => candidate.id === repo.id).length
+  repoOwnerCount = store.getRepoRegistrations(repo.id).length
 ): Worktree[] {
   return runtimeFolderWorkspaceRows(store, repo, repoOwnerCount, true)
 }

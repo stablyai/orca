@@ -5,6 +5,7 @@ import * as TooltipPrimitive from 'radix-ui/tooltip'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus, lastPressWasTouch } from '@/lib/keyboard/keyboard-input-modality'
+import { InvertedSurfaceContext } from './inverted-surface-context'
 import { PortalContainerContext, usePortalContainer } from './portal-container-context'
 
 function TooltipProvider({
@@ -182,6 +183,7 @@ function TooltipContent({
     [instanceRef]
   )
   const composedRef = useComposedRefs(ref, trackContent)
+  const isInvertedSurface = (variant ?? 'default') === 'default'
 
   return (
     <PortalContainerContext value={container}>
@@ -209,7 +211,7 @@ function TooltipContent({
           className={cn(tooltipContentVariants({ variant, wrap }), className)}
           {...props}
         >
-          {children}
+          <InvertedSurfaceContext value={isInvertedSurface}>{children}</InvertedSurfaceContext>
           {showArrow ? (
             <TooltipPrimitive.Arrow
               data-slot="tooltip-arrow"

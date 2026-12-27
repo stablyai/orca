@@ -4,10 +4,10 @@ import {
   parseRoutableExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { projectGroupIdFromRepoId } from '../../../shared/folder-workspaces/folder-workspace-worktree'
-import type { ProjectMembershipInput } from '../../../shared/window-ownership/project-membership-roots'
 import { admitsClaim } from '../../../shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
+  claimItemIdentity,
   isFloatingTerminalWindowClaim,
   isTabWindowClaims,
   parseWindowClaim,
@@ -16,6 +16,7 @@ import {
   type Stage1WindowClaim,
   type WindowClaim,
   type WindowOwnershipView,
+  type WindowWorkspaceRef,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import type { WorkspaceOwnerDiff } from '../../../shared/window-ownership/window-owner-resolution'
@@ -24,7 +25,11 @@ import type {
   ClaimTarget
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { Worktree } from '../../../shared/worktree/types'
-import type { WindowOwnershipCatalogPort, WindowOwnershipPorts } from './window-ownership-ports'
+import type {
+  WindowMembershipInput,
+  WindowOwnershipCatalogPort,
+  WindowOwnershipPorts
+} from './window-ownership-ports'
 
 export function createNoopWindowOwnershipPorts(): WindowOwnershipPorts {
   return {
@@ -86,8 +91,9 @@ export function mergeWindowOwnershipPorts(
       : base.catalog
   }
 }
-export function normalizeMembershipInput(input: ProjectMembershipInput): {
-  readonly membershipInput: ProjectMembershipInput
+
+export function normalizeMembershipInput(input: WindowMembershipInput): {
+  readonly membershipInput: WindowMembershipInput
   readonly rows: readonly Worktree[]
 } {
   const rows: Worktree[] = []
@@ -103,8 +109,12 @@ export type ClaimableWindowClaim = Stage1WindowClaim | BotWindowClaim
 export function initialViewForClaim(
   claim: ClaimableWindowClaim,
   diff: WorkspaceOwnerDiff,
-  targetWindowKey: string
+  targetWindowKey: string,
+  front: WindowWorkspaceRef | null = null
 ): WindowOwnershipView {
+  if (front) {
+    return { activeWorkspace: front, activeRepoId: claim.kind === 'project' ? claim.repoId : null }
+  }
   if (claim.kind === 'workspace') {
     return {
       activeWorkspace: { hostId: claim.hostId, workspaceKey: claim.workspaceKey },
@@ -143,12 +153,34 @@ export function workspacesInDiff(
   return [...set]
 }
 
+export function currentOwnerOfClaim(
+  state: {
+    readonly applied: ReadonlyMap<WorkspaceIdentity, string>
+    readonly claimByItem: ReadonlyMap<string, string>
+  },
+  claim: ClaimableWindowClaim
+): string {
+  if (claim.kind === 'workspace') {
+    return (
+      state.applied.get(workspaceIdentityOf(claim.hostId, claim.workspaceKey)) ?? MAIN_WINDOW_KEY
+    )
+  }
+  if (claim.kind === 'bot') {
+    return (
+      state.applied.get(workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey)) ??
+      MAIN_WINDOW_KEY
+    )
+  }
+  return state.claimByItem.get(claimItemIdentity(claim)) ?? MAIN_WINDOW_KEY
+}
+
 export function validateWindowClaimRequest(
   claimsByWindow: ReadonlyMap<string, readonly WindowClaim[]>,
   ports: WindowOwnershipPorts,
   item: WindowClaim,
   target: ClaimTarget,
-  findWorkspaceRow?: WindowOwnershipCatalogPort['findWorkspaceRow']
+  findWorkspaceRow?: WindowOwnershipCatalogPort['findWorkspaceRow'],
+  closingWindows?: ReadonlySet<string>
 ): { ok: true; claim: ClaimableWindowClaim } | { ok: false; code: ClaimRefusalCode } {
   if (item.kind === 'group') {
     return { ok: false, code: 'group_unsupported' }
@@ -162,24 +194,25 @@ export function validateWindowClaimRequest(
   }
   const isFloatingClaim = isFloatingTerminalWindowClaim(normalized)
   if (isFloatingClaim && target === 'new-window') {
-    // W11: floating terminal can only attach as a secondary claim on a live window, never open as a standalone window.
+    // Floating terminal can only attach as a secondary claim on a live window, never open as a standalone window.
     return { ok: false, code: 'invalid_target' }
   }
   if (target !== 'new-window') {
     if (
       !target.windowKey ||
       target.windowKey === MAIN_WINDOW_KEY ||
-      !ports.windows.isLive(target.windowKey)
+      !ports.windows.isLive(target.windowKey) ||
+      closingWindows?.has(target.windowKey)
     ) {
       return { ok: false, code: 'invalid_target' }
     }
     const existingClaims = claimsByWindow.get(target.windowKey)
-    // S3: a tab window holds only group claims.
+    // A tab window holds only group claims.
     if (existingClaims && isTabWindowClaims(existingClaims)) {
       return { ok: false, code: 'invalid_target' }
     }
     if (isFloatingClaim) {
-      // W11: floating terminal may attach as an extra claim on any live secondary window that owns a primary item.
+      // Floating terminal may attach as an extra claim on any live secondary window that owns a primary item.
       if (!existingClaims || existingClaims.length === 0) {
         return { ok: false, code: 'invalid_target' }
       }
@@ -192,7 +225,9 @@ export function validateWindowClaimRequest(
     }
   }
   if (normalized.kind === 'project') {
-    return ports.catalog.hasProject(normalized.hostId, normalized.repoId)
+    // Main owns no catalog for a paired server, so a miss there is not a removal.
+    return ports.catalog.hasProject(normalized.hostId, normalized.repoId) ||
+      parseRoutableExecutionHostId(normalized.hostId)?.kind === 'runtime'
       ? { ok: true, claim: normalized }
       : { ok: false, code: 'item_not_found' }
   }
@@ -252,6 +287,13 @@ export function validateWindowClaimRequest(
   }
   if (row.isArchived) {
     return { ok: false, code: 'workspace_archived' }
+  }
+  if (
+    normalized.instanceId !== undefined &&
+    row.instanceId !== undefined &&
+    row.instanceId !== normalized.instanceId
+  ) {
+    return { ok: false, code: 'item_not_found' }
   }
   const claimWithInstance: ClaimableWindowClaim =
     normalized.instanceId === undefined && row.instanceId !== undefined

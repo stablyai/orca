@@ -18,7 +18,6 @@ import {
   captureAcceptedCheckoutGuard,
   type AcceptedCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
-import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { failedWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-table'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import type { RepoWorktreeRowDeps } from '../catalog/repo-worktree-row-resolution'
@@ -29,6 +28,7 @@ import {
   type WorktreeRemovalRepoOwner
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import { readExplicitRemovalCandidates } from './explicit-worktree-removal-candidates'
+import { assertWorktreeRemovalOnline } from '../../../workspaces/removal/local-worktree-removal-admission'
 
 export type ResolveWorktreeRemovalTargetOptions = {
   skipCheckoutGuard?: boolean
@@ -140,7 +140,12 @@ export async function captureCheckoutGuardForRemovalTarget(
   ) {
     return undefined
   }
-  return captureAcceptedCheckoutGuard(target.path, getLocalProjectWorktreeGitOptions(store, repo))
+  // The guard reads the checkout's marker; an offline workspace's files are never read, which could start its distro.
+  assertWorktreeRemovalOnline(repo, target.path)
+  return captureAcceptedCheckoutGuard(target.path, {
+    ...getLocalProjectWorktreeGitOptions(store, repo),
+    recognizeAnnexLink: Boolean(target.registered)
+  })
 }
 
 export async function resolveRuntimeWorktreeRemovalTarget(
@@ -160,11 +165,7 @@ export async function resolveRuntimeWorktreeRemovalTarget(
 }
 
 function removalTargetMeta(store: RuntimeStore, id: string, hostId?: ExecutionHostId) {
-  return hostId && store.peekWorktreeMetaForHost
-    ? store.peekWorktreeMetaForHost(id, hostId)
-    : hostId && store.getWorktreeMetaForHost
-      ? readWorktreeMetaForHost(store, id, hostId)
-      : store.getWorktreeMeta(id)
+  return hostId ? store.peekWorktreeMetaForHost(id, hostId) : store.getWorktreeMeta(id)
 }
 
 export function assertRuntimeWorktreeRemovalRepoUnchanged(
@@ -172,7 +173,7 @@ export function assertRuntimeWorktreeRemovalRepoUnchanged(
   target: RuntimeWorktreeRemovalTarget
 ): void {
   const repo = target.owner?.kind === 'resolved' ? target.owner.repo : undefined
-  if (!repo || !store.getRepoForHost) {
+  if (!repo) {
     return
   }
   const current = store.getRepoForHost(repo.id, getRepoExecutionHostId(repo))

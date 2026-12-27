@@ -33,10 +33,14 @@ function httpSpans(value: string): HttpLinkSpan[] {
   for (const [pieceIndex, piece] of splitAtProseUrlTerminators(value).entries()) {
     if (pieceIndex % 2 === 0) {
       for (const match of piece.matchAll(BARE_HTTP)) {
-        const start = offset + match.index
-        const span = httpCandidateNormalizer.normalize(value, start, start + match[0].length)
+        // Piece starts are confirmed boundaries; predecessor checks still apply inside each piece.
+        const span = httpCandidateNormalizer.normalize(
+          piece,
+          match.index,
+          match.index + match[0].length
+        )
         if (span) {
-          spans.push(span)
+          spans.push({ ...span, start: offset + span.start, end: offset + span.end })
         }
       }
     }
@@ -260,5 +264,7 @@ export function renderAdfInline(
   inTable = false,
   heading = false
 ): string {
-  return renderInlineMarkdown(adfInlineNodes(value, renderMedia, inTable), inTable, heading)
+  // A Markdown heading ends at its first newline, so its line breaks are `<br>`, as in tables.
+  const nodes = adfInlineNodes(value, renderMedia, inTable || heading)
+  return renderInlineMarkdown(nodes, inTable, heading)
 }

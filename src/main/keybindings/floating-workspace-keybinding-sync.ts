@@ -12,6 +12,7 @@ type FloatingWorkspaceKeybindingSyncArgs = {
   keybindings: Pick<
     KeybindingService,
     | 'reload'
+    | 'reloadForInactiveActions'
     | 'publishInactiveFloatingWorkspaceFallback'
     | 'committedFloatingWorkspaceShortcutsActive'
   >
@@ -23,7 +24,7 @@ function logFailure(step: string, error: unknown): void {
   console.error(`[keybindings] Floating workspace change: ${step} failed:`, error)
 }
 
-/** Republishes keybindings when the floating predicate flips, so no reader pairs it with a stale map. */
+/** Republishes keybindings when the floating predicate or the hidden or switched-off actions change, so no reader keeps a stale map. */
 export function installFloatingWorkspaceKeybindingSync({
   store,
   keybindings,
@@ -35,23 +36,25 @@ export function installFloatingWorkspaceKeybindingSync({
   onChanged
 }: FloatingWorkspaceKeybindingSyncArgs): () => void {
   return store.onSettingsChanged((updates, settings) => {
-    if (!('floatingTerminalEnabled' in updates)) {
-      return
-    }
     // Compare with what is published, not a private flag, so a failed reload retries next time.
-    if (
-      areFloatingWorkspaceShortcutsActive(settings) ===
-      keybindings.committedFloatingWorkspaceShortcutsActive()
-    ) {
-      return
-    }
-    let snapshot: KeybindingFileSnapshot
+    const floatingChanged =
+      'floatingTerminalEnabled' in updates &&
+      areFloatingWorkspaceShortcutsActive(settings) !==
+        keybindings.committedFloatingWorkspaceShortcutsActive()
+    let snapshot: KeybindingFileSnapshot | null
     try {
       // Synchronous, so main's next keydown already matches against the republished snapshot.
-      snapshot = keybindings.reload()
+      // A hidden or switched-off action's chord takes no key, so those actions decide which overrides the map keeps.
+      snapshot = floatingChanged ? keybindings.reload() : keybindings.reloadForInactiveActions()
     } catch (error) {
       logFailure('reload', error)
+      if (!floatingChanged) {
+        return
+      }
       snapshot = keybindings.publishInactiveFloatingWorkspaceFallback()
+    }
+    if (!snapshot) {
+      return
     }
     try {
       broadcast(snapshot)

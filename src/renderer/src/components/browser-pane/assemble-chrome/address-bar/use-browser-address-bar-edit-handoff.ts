@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type MutableRefObject, type RefObject } from 'react'
-import { saveBrowserAddressBarEditSession } from './browser-address-bar-edit-session'
+import { saveBrowserAddressBarEditSession } from '@/lib/browser/navigation/browser-address-bar-edit-session'
 import type { BrowserAddressBarEditSessionBinding } from './use-browser-address-bar-edit-session'
 
 /** Carry a live edit and suggestion-list state to the replacement bar for the same page. */

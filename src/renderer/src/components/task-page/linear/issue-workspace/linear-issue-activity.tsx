@@ -1,7 +1,6 @@
 import React from 'react'
 import { LoaderCircle, RefreshCw } from 'lucide-react'
 
-import '@/components/task-page/linear/item-drawer/LinearItemDrawer'
 import { LinearIssueCommentFooter } from '@/components/task-page/linear/item-drawer/linear-item-drawer-comment-footer'
 import type { LinearLocalComment } from '@/components/task-page/linear/item-drawer/linear-item-drawer-types'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'

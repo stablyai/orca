@@ -20,6 +20,16 @@ export function trimTerminalLineRight(line: string): string {
   return end === line.length ? line : line.slice(0, end)
 }
 
+// A later chunk can continue the line, so keep its trailing blanks unless they would crowd out its text.
+export function retainPartialLineBlanks(line: string): string {
+  return line.length > MAX_TAIL_PARTIAL_CHARS ? trimTerminalLineRight(line) : line
+}
+
+// After trailing blanks the cursor is kept, so a later carriage return overwrites instead of clearing.
+export function isDefaultTailCursor(partialLine: string, column: number): boolean {
+  return column === partialLine.length && trimTerminalLineRight(partialLine) === partialLine
+}
+
 export function splitRetainedTerminalTailSegments(value: string): {
   completeSegments: string[]
   partialSegment: string
@@ -86,7 +96,17 @@ export function splitRetainedTerminalTailSegments(value: string): {
 }
 
 // The splitter gives us a fresh array. Reuse it unless the character limit drops a prefix.
-export function consumeTerminalTailCompleteSegments(segments: string[]): string[] {
+export function consumeTerminalTailCompleteSegments(segments: string[], source: string): string[] {
+  // Plain rows together cannot exceed the length of the chunk they came from.
+  if (
+    segments.length > 1 &&
+    source.length <= MAX_TAIL_CHARS &&
+    !source.includes('\r') &&
+    !source.includes('\u001b') &&
+    !source.includes('\u0008')
+  ) {
+    return segments
+  }
   let totalChars = 0
   for (let index = segments.length - 1; index >= 0; index -= 1) {
     const line = applyTerminalLineControls(segments[index]!).text

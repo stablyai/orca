@@ -1,6 +1,11 @@
 import { escapeFenceLikeLine, openingFence } from './markdown-code-fence'
 import { protectWithOffsets, scanInlineCodeSpans } from './markdown-block-code-spans'
-import { HTML_BLOCK_OPEN, isBlockStart, isThematicBreak } from './markdown-list-parse'
+import {
+  HTML_BLOCK_OPEN,
+  SETEXT_UNDERLINE,
+  isBlockStart,
+  isThematicBreak
+} from './markdown-list-parse'
 import { createQuoteEscaper, takeWindow } from './markdown-quote-escape'
 import { isTableSeparator } from './markdown-table-rows'
 
@@ -56,6 +61,7 @@ function escapeParagraphSegment(
     let pi = 0
     let addedNew = false
     let tableEscapedNext = false
+    let previousLine = ''
     const quote = !escapeBlockStarts && !allowLineBreaks ? createQuoteEscaper() : null
     for (let i = 0; i < tokens.length; i += 2) {
       const origLine = tokens[i]!
@@ -83,12 +89,19 @@ function escapeParagraphSegment(
         }
         if (fenceOffset !== -1) {
           ;[line, localOffset] = [fenceEscaped, fenceOffset]
+        } else if (
+          pass === 0 &&
+          i > 0 &&
+          SETEXT_UNDERLINE.test(line) &&
+          (!quote || !isBlockStart(previousLine.trimStart()))
+        ) {
+          ;[line, localOffset] = escapeLineStart(line)
         } else if (quote) {
           ;[line, localOffset] = quote.escape(line, pass, sweep, safeOpeners, oldLineOffset)
         } else if (
           pass === 0 &&
           (escapeBlockStarts || listCont) &&
-          (isBlockStart(listCont ? trimmed : line) ||
+          (isBlockStart(listCont ? trimmed : line, !item && Boolean(previousLine.trim())) ||
             (listCont && isBlockStart(listLine)) ||
             (Boolean(item?.escapeBareMarkers) &&
               (/^(?:[-*+]|\d+[.)])$/.test(listLine) || HTML_BLOCK_OPEN.test(listLine))))
@@ -119,6 +132,7 @@ function escapeParagraphSegment(
         entityOffsets.push(prevOffsets[pi++]! + delta + lineGrowth)
       }
       tokens[i] = line
+      previousLine = origLine
       tableEscapedNext =
         pass === 0 &&
         (escapeBlockStarts || listCont) &&

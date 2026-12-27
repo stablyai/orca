@@ -20,7 +20,8 @@ export function parseWslUncPath(path: string): WslUncPathInfo | null {
     return null
   }
   const normalized = path.includes('\\') ? path.replace(/\\/g, '/') : path
-  const match = normalized.match(/^\/\/(wsl\.localhost|wsl\$)\/([^/]+)(\/.*)?$/i)
+  // Also the namespaced spellings (`\\?\UNC\wsl.localhost\...`, `\\.\UNC\...`) Windows APIs and typed paths carry.
+  const match = normalized.match(/^\/\/(?:[?.]\/UNC\/)?(wsl\.localhost|wsl\$)\/([^/]+)(\/.*)?$/i)
   if (!match) {
     return null
   }
@@ -87,7 +88,7 @@ export function toWindowsWslUncPath(linuxPath: string, distro: string): string {
  * WSL shows Linux name characters a Windows path cannot hold as U+F000 plus the character, on 9p
  * and drvfs alike. Without this, the file `a\b` would become the nested path `a` then `b`.
  */
-function toWindowsWslNameChars(linuxPath: string): string {
+export function toWindowsWslNameChars(linuxPath: string): string {
   return linuxPath.replace(/[\\:*?"<>|]/g, (char) =>
     String.fromCharCode(0xf000 + char.charCodeAt(0))
   )
@@ -167,10 +168,10 @@ export function isDrvfsLinuxPath(linuxPath: string): boolean {
   return DRVFS_LINUX_PATH.test(linuxPath)
 }
 
-// Rule D7: a repo on a Windows drive reached through the distro stays a Windows project.
+// A repo on a Windows drive reached through the distro stays a Windows project.
 const WINDOWS_DRIVE_MOUNT = /^\/mnt\/[a-z](\/|$)/i
 
-/** A `\\wsl.localhost` path's distro; `drive` when it is a Windows drive seen through it (D7). */
+/** A `\\wsl.localhost` path's distro; `drive` when it is a Windows drive seen through it. */
 export type WslUncPathSubject = { distro: string; drive: boolean }
 
 export function wslUncPathSubject(path: string): WslUncPathSubject | null {

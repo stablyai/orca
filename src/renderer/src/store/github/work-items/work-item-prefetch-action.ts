@@ -1,6 +1,5 @@
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import { PER_REPO_FETCH_LIMIT } from '../../../../../shared/work-items/work-item-pagination'
 import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
@@ -11,7 +10,7 @@ import { findGitHubWorkItemRepo, getWorkItemsCacheKeyForOwner } from './work-ite
 
 // Sync, so it stays in the boot slice while the async aggregate fetches load on demand.
 export const createWorkItemPrefetchAction = (
-  get: Parameters<StateCreator<AppState>>[1]
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'prefetchWorkItems'> => ({
   prefetchWorkItems: (repoId, repoPath, limit = PER_REPO_FETCH_LIMIT, query = '', options) => {
     if (isGitHubWorkItemsQueryTooLarge(query)) {

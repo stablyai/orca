@@ -32,7 +32,7 @@ export const readChatWorkerPrompt: ChatWorkerPromptReader = async (sessionId, it
   if (!host) {
     throw new Error('No chat host is running.')
   }
-  const item = await host.approvalPrompt(sessionId, itemId)
+  const item = await host.reads.approvalPrompt(sessionId, itemId)
   return item?.body.kind === 'approval' ? { revision: item.revision, body: item.body } : null
 }
 
@@ -48,14 +48,41 @@ export function chatApprovalCloseOutcome(
   ) {
     return null
   }
-  const decided = prompt ? workerApprovalDecisionOf(prompt.body) : { decision: null }
-  return {
-    by: resolution?.state === 'resolved' ? 'worker-chat' : 'unknown',
-    decision: decided.decision,
-    ...(decided.forSession ? { forSession: true as const } : {}),
-    reason: null,
-    reasonDelivered: false
+  return recordedOutcome(prompt, resolution?.state === 'resolved' ? 'worker-chat' : 'unknown')
+}
+
+/** The outcome of Orca's own answer from before `appStartedAt`, whose closing line a restart cut off;
+ *  null for a later answer, which still writes its own. */
+export function interruptedOrcaAnswerOutcome(
+  prompt: ChatWorkerPrompt | null,
+  appStartedAt: number
+): WorkerApprovalOutcome | null {
+  const { state, resolvedBy, resolvedAt } = prompt?.body.resolution ?? {}
+  if (
+    state !== 'resolved' ||
+    !resolvedBy?.startsWith(ORCHESTRATION_APPROVAL_CALLER_PREFIX) ||
+    typeof resolvedAt !== 'number' ||
+    resolvedAt >= appStartedAt
+  ) {
+    return null
   }
+  return recordedOutcome(
+    prompt,
+    resolvedBy.startsWith(ORCHESTRATION_COORDINATOR_APPROVAL_CALLER_PREFIX)
+      ? 'coordinator'
+      : resolvedBy.startsWith(ORCHESTRATION_PERSON_APPROVAL_CALLER_PREFIX)
+        ? 'person'
+        : 'unknown'
+  )
+}
+
+/** The journal keeps the decision, never a reason. */
+function recordedOutcome(
+  prompt: ChatWorkerPrompt | null,
+  by: WorkerApprovalOutcome['by']
+): WorkerApprovalOutcome {
+  const decided = prompt ? workerApprovalDecisionOf(prompt.body) : { decision: null }
+  return { by, ...decided, reason: null, reasonDelivered: false }
 }
 
 export type ChatWorkerApprovalAnswer =
@@ -153,7 +180,7 @@ export async function answerChatWorkerApproval(input: {
     return notOpen
   }
   const fields = { itemId: approvalId, expectedRevision: prompt.revision, optionId: option.id }
-  const result = await host.respondToPrompt(
+  const result = await host.mutations.respondToPrompt(
     { callerKey },
     {
       envelope: {

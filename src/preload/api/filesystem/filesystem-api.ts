@@ -26,6 +26,7 @@ import type {
   LocalLogTailWatchArgs
 } from '../../../shared/file-content/local-log-tail-types'
 import type { SshMutationExpectation } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { LocalFileContent } from '../../../shared/file-content/local-file-content'
 import type { LocalFileAccess } from '../../../shared/file-access/local-file-access'
 import type { RemoteFilePreviewAddress } from '../../../shared/file-preview/remote-file-preview-address'
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
@@ -49,7 +50,8 @@ import type {
 import type { ConvertedImageDestination } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
 import type {
   PrepareDroppedPathsRequest,
-  PreparedDroppedPaths
+  PreparedDroppedPaths,
+  StoreLocalChatImageResult as LocalChatImageResult
 } from '../../../shared/file-import/native-file-drop-preparation'
 
 export type ExportApi = {
@@ -85,19 +87,15 @@ export type FilesystemApi = {
       wakeWslDistro?: boolean
       /** A viewer that reads images and PDFs by URL; other readers keep their base64. */
       rangePreview?: boolean
+      /** Only the text editor sets this: decode BOM-marked UTF-16, which it refuses to save lossily. */
+      decodeUtf16Bom?: boolean
       /** The editor's notebook view: a local .ipynb may read up to the notebook limit. */
       notebookLimit?: boolean
-    }) => Promise<{
-      content: string
-      isBinary: boolean
-      mediaUrl?: string
-      size?: number
-      isImage?: boolean
-      mimeType?: string
-      fileIdentity?: string
-    }>
+    }) => Promise<LocalFileContent>
     /** A PDF preview's bytes, for the renderer that minted its orca-media URL only. */
     readPreviewRange: (args: { url: string; offset: number; length: number }) => Promise<Uint8Array>
+    /** The next read of this preview's file gets a new URL, even when the file looks unchanged. */
+    forgetPreviewRevision: (args: { url: string }) => Promise<void>
     grantRuntimeFilePreview: (args: RemoteFilePreviewAddress) => Promise<{
       content: string
       isBinary: true
@@ -198,6 +196,7 @@ export type FilesystemApi = {
       wakeWslDistro?: boolean
       includeFileIdentity?: boolean
     }) => Promise<PathStat & { fileIdentity?: string }>
+    storeLocalChatImage: (filePath: string, remainingMs: number) => Promise<LocalChatImageResult>
     /** Saves a JPEG converted from an attached HEIC/HEIF/TIFF where its chat keeps attachments. */
     saveConvertedImage: (args: {
       name: string
@@ -206,6 +205,8 @@ export type FilesystemApi = {
     }) => Promise<string>
     /** Removes temp copies once their upload or staging settled. */
     discardConvertedImages: (paths: string[]) => Promise<void>
+    /** Local only: whether the symlinked folder at `path`, below `rootPath`, is small enough for its own recursive watch. */
+    canWatchLinkedFolder: (args: { rootPath: string; path: string }) => Promise<boolean>
     /** Local only: the first or deepest symlink below `rootPath` on the way to `path`, or null (the root watch can't see past one). */
     findSymlinkBelowRoot: (args: {
       rootPath: string
@@ -298,17 +299,23 @@ export type FilesystemApi = {
       runWorkspaceInterpreters: boolean
     }) => Promise<PythonEnvironments>
     describePython: (args: { path: string }) => Promise<PythonEnvironment | null>
-    startKernel: (args: { filePath: string; python: string }) => Promise<KernelStartResult>
+    startKernel: (args: {
+      kernelId: string
+      filePath: string
+      python: string
+    }) => Promise<KernelStartResult>
     installIpykernel: (args: { python: string }) => Promise<{ ok: boolean; detail: string }>
     createVenv: (args: {
       filePath: string
       rootPath: string | null
       python: string
     }) => Promise<CreateVenvResult>
-    execute: (args: { filePath: string; code: string }) => Promise<void>
-    interrupt: (args: { filePath: string }) => Promise<void>
-    shutdownKernel: (args: { filePath: string }) => Promise<void>
+    execute: (args: { kernelId: string; code: string }) => Promise<void>
+    interrupt: (args: { kernelId: string }) => Promise<void>
+    shutdownKernel: (args: { kernelId: string }) => Promise<void>
     onKernelFrame: (callback: (event: KernelFrameEvent) => void) => () => void
+    /** Fires in desktop backend mode when the backend disconnects and running kernels are lost. */
+    onBackendDisconnected?: (callback: () => void) => () => void
   }
   export: ExportApi
 }

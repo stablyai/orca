@@ -1,0 +1,10 @@
+# Cloud files over the size cap, with their code lines (not blank, not comment).
+# This is a RATCHET: sizes may only go DOWN. Split the file instead of raising one.
+# Prune after a fix: pnpm check:ratchets cloud-file-size --prune
+762 cloud/apps/relay-edge/src/splice-relay.ts
+653 cloud/apps/relay/src/assignment/assignment-store.ts
+767 cloud/apps/relay/src/assignment/reserve-placement/reserve-assignment.ts
+747 cloud/apps/relay/src/cell/seats/shadow-seat-directory.ts
+888 cloud/apps/relay/src/credentials/credential-store.ts
+815 cloud/apps/relay/src/observability/relay-observability.ts
+621 cloud/packages/cloud-database/src/cloud-database.ts

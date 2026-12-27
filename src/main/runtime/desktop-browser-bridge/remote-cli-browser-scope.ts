@@ -103,6 +103,14 @@ export function assertRemoteCliBrowserAccess(webContentsId?: number): void {
   captureRemoteCliBrowserRevocation()(webContentsId)
 }
 
+/** Check access before placement, then forward both lifetimes through any remaining waits. */
+export function checkedBrowserCommandSignal(signal?: AbortSignal): AbortSignal | undefined {
+  assertRemoteCliBrowserAccess()
+  signal?.throwIfAborted()
+  const revoked = scope.getStore()?.revoked
+  return revoked && signal ? AbortSignal.any([revoked, signal]) : (revoked ?? signal)
+}
+
 export function resolveRemoteCliBrowserScopeSelector(
   selector: string
 ): Promise<{ id: string; hostId?: ExecutionHostId }> | null {

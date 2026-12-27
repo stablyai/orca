@@ -20,6 +20,8 @@ export type WslWorktreeRepairResult =
       outcome: 'repaired'
       /** Worktrees whose links now name paths this Git can follow; 0 when nothing needed it. */
       repaired: number
+      /** Worktrees still linked for the other Git after some were repaired, as that Git names them. */
+      remaining?: string[]
     }
   /** All or nothing: some record can't be repaired, so none was touched. */
   | {
@@ -35,6 +37,8 @@ export type WslWorktreeRepairResult =
   | { outcome: 'git-too-old'; distro: string | null; version: string }
   /** The distro isn't running; Repair never starts it. */
   | { outcome: 'distro-stopped'; distro: string }
+  /** The repository's own worktree records at `path` couldn't be read, so nothing is known about them. */
+  | { outcome: 'records-unreadable'; path: string }
   /** `detail` is for logs, never shown. */
   | { outcome: 'failed'; detail: string }
 

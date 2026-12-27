@@ -8,7 +8,7 @@ import {
   BOT_PACKAGE_SOUL_PATH,
   type BotPackageV1,
   type BotShareLeftOut
-} from '../../../shared/bots/bot-package'
+} from '../../../shared/bots/sharing/bot-package'
 import type { BotPackageContent, BotPackageRawFile } from './bot-package-content'
 import type { BotTransportManifest } from './bot-package-transport'
 import type { BotShareable } from './bot-share-sources'
@@ -95,7 +95,9 @@ export function rewrittenPaths(
   return content.files
     .filter((file) => {
       const source = raw.find((entry) => entry.path === file.path)
-      return !source || Buffer.from(source.bytes).toString('utf8') !== file.text
+      return (
+        !source || Buffer.from(source.bytes).toString('utf8').replace(/\r\n?/g, '\n') !== file.text
+      )
     })
     .map((file) => file.path)
 }

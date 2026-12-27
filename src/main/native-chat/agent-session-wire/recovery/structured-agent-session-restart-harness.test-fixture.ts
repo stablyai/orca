@@ -61,7 +61,7 @@ export async function createRestartHarness(input: Parameters<typeof seedRestartS
 
   const wiredSurfaces = structuredAgentSessionRestartResumeSurfaces(
     {
-      revealSession: async () => ({ readable: true }),
+      reads: { revealSession: async () => ({ readable: true }) },
       send: async (_caller, params) => {
         await params.beforeRun?.()
         const {

@@ -1,4 +1,6 @@
+import { OrchestrationStore } from '../orchestration-store'
 import type { DispatchStatus } from '../orchestration-records'
+import type { WorkerAutoCloseState } from '../../../../../shared/orchestration/workers/worker-auto-close'
 import type { TerminalExitCause } from '../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
   deriveWorkerTerminalListState,
@@ -8,16 +10,18 @@ import {
 } from '../../terminal-authority/release/worker-terminal-ownership'
 
 import { OrchestrationError } from '../../orchestration-error'
-import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
+import type { OrchestrationDbConnection } from '../orchestration-db'
 import { WORKER_TERMINAL_RESOURCE_COLUMN_LIST } from '../row-column-lists'
 import {
   getWorkerAttentionFacts,
-  getWorkerAttentionFactsForDispatches
+  getWorkerAttentionFactsForDispatches,
+  type WorkerAttentionFacts
 } from './worker-terminal-attention-query'
 import {
   countWorkerTerminalInventory,
   selectMatchingTerminalStateRowIds,
-  WORKER_TERMINAL_HANDED_ON_TO_SQL
+  WORKER_TERMINAL_HANDED_ON_TO_SQL,
+  type WorkerTerminalInventoryParams
 } from './worker-terminal-inventory-counts'
 import {
   getWorkerTerminalListingSnapshot,
@@ -25,7 +29,6 @@ import {
   readFormerlyOwnedResources,
   readOwnedResources
 } from './worker-terminal-listing-resources'
-export { getWorkerTerminalListingSnapshot, getWorkerTerminalOrderingKey }
 import {
   allowWorkerTerminalAutoClose,
   getWorkerAutoCloseState,
@@ -43,27 +46,13 @@ export type WorkerTerminalListingSnapshot =
   | { databaseId: number }
   | { createdAt: string; dispatchId: string }
 
-export function listWorkerTerminalReleaseBacklog(
-  this: OrchestrationDb,
-  limit?: number
-): WorkerTerminalResourceRow[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow.
-  return this.db
-    .prepare(
-      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
-        WHERE release_state IN ('requested', 'releasing')
-        ORDER BY release_requested_at ASC LIMIT ?`
-    )
-    .all(limit ?? -1) as WorkerTerminalResourceRow[]
-}
-
 export const WORKER_LIST_CURSOR_EXPIRED_MESSAGE =
   'The worker inventory changed destructively while paging. Restart without --cursor.'
 
 /** The anchor must still belong to the filtered set. An anchor from another Run resolved to a
  *  rowid past this Run's rows, so the page read as a finished, empty inventory. */
 function resolveAnchorRowId(
-  this: OrchestrationDbConnection,
+  connection: OrchestrationDbConnection,
   after: WorkerTerminalOrderingKey,
   runId: string | undefined
 ): number {
@@ -77,26 +66,25 @@ function resolveAnchorRowId(
     conditions.push('rowid = ?')
     values.push(after.databaseId)
   }
-  const anchor = this.db
+  const anchor = connection.db
     .prepare(`SELECT rowid AS rowid FROM dispatch_contexts WHERE ${conditions.join(' AND ')}`)
-    .get(...values) as { rowid: number } | undefined
-  if (!anchor) {
+    .get(...values)
+  if (typeof anchor?.rowid !== 'number') {
     throw new OrchestrationError('worker_list_cursor_expired', WORKER_LIST_CURSOR_EXPIRED_MESSAGE)
   }
   return anchor.rowid
 }
 
-export function listWorkerTerminalResources(
-  this: OrchestrationDbConnection,
-  params: {
-    runId?: string
-    limit?: number
-    after?: WorkerTerminalOrderingKey
-    snapshot?: WorkerTerminalListingSnapshot
-    terminalState?: WorkerTerminalListState
-    dispatchIds?: string[]
-  } = {}
-): {
+type WorkerTerminalListingParams = {
+  runId?: string
+  limit?: number
+  after?: WorkerTerminalOrderingKey
+  snapshot?: WorkerTerminalListingSnapshot
+  terminalState?: WorkerTerminalListState
+  dispatchIds?: string[]
+}
+
+type ListedWorkerTerminal = {
   dispatchId: string
   taskId: string
   runId: string
@@ -118,7 +106,12 @@ export function listWorkerTerminalResources(
   coordinatedFrom: string | null
   createdAt: string
   databaseId: number
-}[] {
+}
+
+export function listWorkerTerminalResources(
+  connection: OrchestrationDbConnection,
+  params: WorkerTerminalListingParams = {}
+): ListedWorkerTerminal[] {
   const orderExpression = 'COALESCE(w.created_at, d.created_at)'
   const where: string[] = []
   const values: (string | number)[] = []
@@ -145,15 +138,15 @@ export function listWorkerTerminalResources(
   if (params.after) {
     // Fence and order by rowid; resolve old cursors from their anchor and reject missing anchors after reset.
     where.push('d.rowid < ?')
-    values.push(resolveAnchorRowId.call(this, params.after, params.runId))
+    values.push(resolveAnchorRowId(connection, params.after, params.runId))
   }
   let detailWhere = where
   let detailValues = values
   let detailLimit = params.limit
   if (params.terminalState) {
     // Push selective terminal-state filters into SQL with LIMIT instead of scanning all dispatches into JS.
-    const pageRowIds = selectMatchingTerminalStateRowIds.call(
-      this,
+    const pageRowIds = selectMatchingTerminalStateRowIds(
+      connection,
       where,
       values,
       params.terminalState,
@@ -172,7 +165,7 @@ export function listWorkerTerminalResources(
   }
   // Compute handed_on_to once per row (previously 3x correlated subqueries) and mask handle/pane in JS.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this cast is unchanged and matches every other row cast in db/; the gate flags it only because this diff edits the SELECT list inside its span.
-  const rows = this.db
+  const rows = connection.db
     .prepare(
       `SELECT d.id AS dispatch_id,
               d.rowid AS database_id,
@@ -221,12 +214,12 @@ export function listWorkerTerminalResources(
     created_at: string
     database_id: number
   }[]
-  const resourceByOwner = readOwnedResources.call(
-    this,
+  const resourceByOwner = readOwnedResources(
+    connection,
     rows.map((row) => row.dispatch_id)
   )
-  const resourceByFormerOwner = readFormerlyOwnedResources.call(
-    this,
+  const resourceByFormerOwner = readFormerlyOwnedResources(
+    connection,
     rows.filter((row) => row.handed_on_to).map((row) => row.dispatch_id)
   )
   return rows.map((row) => {
@@ -265,32 +258,67 @@ export function listWorkerTerminalResources(
     }
   })
 }
-export type WorkerTerminalListingMethods = {
-  allowWorkerTerminalAutoClose: typeof allowWorkerTerminalAutoClose
-  getWorkerAutoCloseState: typeof getWorkerAutoCloseState
-  keepWorkerTerminalOpen: typeof keepWorkerTerminalOpen
-  listWorkerTerminalReleaseBacklog: typeof listWorkerTerminalReleaseBacklog
-  listWorkerTerminalResources: typeof listWorkerTerminalResources
-  getWorkerTerminalListingSnapshot: typeof getWorkerTerminalListingSnapshot
-  getWorkerTerminalOrderingKey: typeof getWorkerTerminalOrderingKey
-  countWorkerTerminalInventory: typeof countWorkerTerminalInventory
-  getWorkerAttentionFacts: typeof getWorkerAttentionFacts
-  getWorkerAttentionFactsForDispatches: typeof getWorkerAttentionFactsForDispatches
-  listWorkerReportWaitCandidates: typeof listWorkerReportWaitCandidates
-}
 
-export function attachWorkerTerminalListing(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    allowWorkerTerminalAutoClose,
-    getWorkerAutoCloseState,
-    keepWorkerTerminalOpen,
-    listWorkerTerminalReleaseBacklog,
-    listWorkerTerminalResources,
-    getWorkerTerminalListingSnapshot,
-    getWorkerTerminalOrderingKey,
-    countWorkerTerminalInventory,
-    getWorkerAttentionFacts,
-    getWorkerAttentionFactsForDispatches,
-    listWorkerReportWaitCandidates
-  })
+export class WorkerTerminalListingStore extends OrchestrationStore {
+  listWorkerTerminalReleaseBacklog(limit?: number): WorkerTerminalResourceRow[] {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow.
+    return this.db
+      .prepare(
+        `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
+        WHERE release_state IN ('requested', 'releasing')
+        ORDER BY release_requested_at ASC LIMIT ?`
+      )
+      .all(limit ?? -1) as WorkerTerminalResourceRow[]
+  }
+
+  keepWorkerTerminalOpen(paneKey: string): number {
+    return keepWorkerTerminalOpen(this.orchestration, paneKey)
+  }
+
+  allowWorkerTerminalAutoClose(
+    paneKey: string,
+    restAt: (resource: WorkerTerminalResourceRow) => number | null
+  ): number {
+    return allowWorkerTerminalAutoClose(this.orchestration, paneKey, restAt)
+  }
+
+  getWorkerAutoCloseState(paneKey: string): WorkerAutoCloseState | null | undefined {
+    return getWorkerAutoCloseState(this.orchestration, paneKey)
+  }
+
+  getWorkerAttentionFactsForDispatches(
+    dispatchIds: readonly string[],
+    authorityNow: number
+  ): Map<string, WorkerAttentionFacts> {
+    return getWorkerAttentionFactsForDispatches(this.orchestration, dispatchIds, authorityNow)
+  }
+
+  getWorkerAttentionFacts(dispatchId: string, authorityNow: number): WorkerAttentionFacts {
+    return getWorkerAttentionFacts(this.orchestration, dispatchId, authorityNow)
+  }
+
+  countWorkerTerminalInventory(params: WorkerTerminalInventoryParams = {}): {
+    total: number
+    counts: Partial<Record<WorkerTerminalListState, number>>
+  } {
+    return countWorkerTerminalInventory(this.orchestration, params)
+  }
+
+  getWorkerTerminalListingSnapshot(runId?: string): { databaseId: number } | null {
+    return getWorkerTerminalListingSnapshot(this.orchestration, runId)
+  }
+
+  getWorkerTerminalOrderingKey(
+    dispatchId: string
+  ): { createdAt: string; dispatchId: string; databaseId: number } | null {
+    return getWorkerTerminalOrderingKey(this.orchestration, dispatchId)
+  }
+
+  listWorkerReportWaitCandidates(runId: string): string[][] {
+    return listWorkerReportWaitCandidates(this.orchestration, runId)
+  }
+
+  listWorkerTerminalResources(params: WorkerTerminalListingParams = {}): ListedWorkerTerminal[] {
+    return listWorkerTerminalResources(this.orchestration, params)
+  }
 }

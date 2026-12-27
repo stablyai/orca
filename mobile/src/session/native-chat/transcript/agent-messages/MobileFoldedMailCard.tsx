@@ -1,6 +1,6 @@
-import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../../../../bots/avatars/MobileBotAvatar'
 import { useMobileAgentMessageBotAvatar } from './mobile-agent-message-bot-avatar'
-import { Fragment, memo, useContext, useMemo, useState } from 'react'
+import { memo, useContext, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Bot, ChevronRight, Terminal } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -21,10 +21,12 @@ import {
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
+import { MobileAgentMessageOpenSender } from './MobileAgentMessageOpenSender'
+import { MobileMergedAgentMessages } from './MobileMergedAgentMessages'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { pressedStyle, radii, spacing, typography, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import {
@@ -34,10 +36,12 @@ import {
   useMobileAgentMessageView
 } from './mobile-agent-message-context'
 import {
-  EVENT_GLYPH_SIZE,
-  MobileNativeChatEventName,
-  MobileNativeChatEventRow
-} from '../messages/MobileNativeChatEventRow'
+  MAIL_TILE_AVATAR,
+  MAIL_TILE_LOGO,
+  MobileAgentMailRow,
+  mobileAgentMailNames,
+  useMobileAgentMailSenderNames
+} from './MobileAgentMailRow'
 
 type MobileFoldedMailCardProps = {
   message: NativeChatMessage
@@ -50,9 +54,9 @@ type MobileFoldedMailCardProps = {
   status?: React.ReactNode
 }
 
-/** Folded orchestration mail burst on mobile: the latest sender's icon, sender names, then
- *  "N messages" (after the first subject + "and N more" for a single sender).
- *  Expanded, each message renders its own row with sender icon, type badge and subject. */
+/** Folded orchestration mail burst on mobile: one notification row with the latest sender's icon and
+ *  the count on it, the sender names, then the first subject "and N more".
+ *  Opened, each message renders its own row with sender icon, type badge and subject. */
 export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
   message,
   from,
@@ -76,38 +80,42 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
   const countLabel = t('chat.agentMessage.foldedCount', '{{count}} messages', {
     count: folded.messageCount
   })
-  const singleSenderPreview =
-    folded.singleSender && folded.firstSubject
-      ? t('chat.agentMessage.foldedSinglePreview', '{{subject}}, and {{more}} more', {
-          subject: folded.firstSubject,
-          more: folded.moreMessageCount
-        })
-      : ''
-  const spokenNames = folded.shownSenders
-    .map((sender) => foldedMailSenderLabel(sender, sender.name, unnamed))
+  const names = useMobileAgentMailSenderNames(folded.shownSenders, unnamed)
+  const title = mobileAgentMailNames(names, folded.overflowSenderCount, t)
+  const spokenNames = names
     .join(', ')
     .concat(folded.overflowSenderCount > 0 ? ` +${folded.overflowSenderCount}` : '')
+  const subjects = folded.firstSubject
+    ? t('chat.agentMessage.foldedSinglePreview', '{{subject}}, and {{more}} more', {
+        subject: folded.firstSubject,
+        more: folded.moreMessageCount
+      })
+    : ''
 
-  const row = (
-    <MobileNativeChatEventRow
+  return (
+    <MobileAgentMailRow
       testID={waiting ? 'agent-message-card-waiting' : 'agent-message-card'}
       badge={badge}
-      icon={
+      count={folded.messageCount}
+      leading={
         <MobileFoldedSenderGlyph
           sender={folded.items.at(-1)?.sender ?? folded.shownSenders[0]!}
-          size={EVENT_GLYPH_SIZE}
+          size={MAIL_TILE_LOGO}
+          avatarSize={MAIL_TILE_AVATAR}
         />
       }
-      label={`${words} ${spokenNames}${singleSenderPreview ? `: ${singleSenderPreview}` : ''}, ${countLabel}${
+      title={title}
+      preview={subjects || countLabel}
+      timestamp={message.timestamp}
+      waiting={waiting}
+      label={`${words} ${spokenNames}${subjects ? `: ${subjects}` : ''}, ${countLabel}${
         waiting ? `, ${t('chat.agentMessage.row.notSentYet', 'not sent yet')}` : ''
       }`}
-      timestamp={waiting ? null : message.timestamp}
       fontScale={fontScale}
       sheetTitle={spokenNames}
       sheetSubtitle={countLabel}
       onLongPress={onLongPress}
-      preview={(open) => [open ? '' : singleSenderPreview, countLabel].filter(Boolean).join(' · ')}
-      details={
+      details={(close) => (
         <View style={styles.list}>
           {folded.items.map((item) => (
             <MobileFoldedMailItemRow
@@ -116,6 +124,8 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
               item={item}
               unnamed={unnamed}
               prose={prose}
+              fontScale={fontScale}
+              close={close}
               onLongPress={onLongPress}
             />
           ))}
@@ -128,6 +138,13 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
             />
           ) : null}
           {status}
+          <MobileMergedAgentMessages
+            merged={message.mergedEvents ?? []}
+            newerLead={words}
+            prose={prose}
+            fontScale={fontScale}
+            onLongPress={onLongPress}
+          />
           {canCopy ? (
             <View style={styles.copy}>
               <MobileSourceCopyButton
@@ -138,26 +155,25 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
             </View>
           ) : null}
         </View>
-      }
-    >
-      {folded.shownSenders.map((sender, index) => (
-        <Fragment key={sender.party.address}>
-          {index > 0 ? ', ' : null}
-          <MobileFoldedSenderName sender={sender} unnamed={unnamed} />
-        </Fragment>
-      ))}
-      {folded.overflowSenderCount > 0 ? ` +${folded.overflowSenderCount}` : null}
-    </MobileNativeChatEventRow>
+      )}
+    />
   )
-  return waiting ? <View style={styles.waiting}>{row}</View> : row
 })
 
-function MobileFoldedSenderGlyph({ sender, size }: { sender: AgentMessageSender; size: number }) {
+function MobileFoldedSenderGlyph({
+  sender,
+  size,
+  avatarSize = size
+}: {
+  sender: AgentMessageSender
+  size: number
+  avatarSize?: number
+}) {
   const colors = useMobileColors()
   const avatar = useMobileAgentMessageBotAvatar(sender)
   const view = useMobileAgentMessageView(avatar ? undefined : sender)
   if (avatar) {
-    return <MobileBotAvatar avatar={avatar} size={size} />
+    return <MobileBotAvatar avatar={avatar} size={avatarSize} />
   }
   if (view.agentType) {
     return <MobileAgentIcon agentId={view.agentType} size={size} />
@@ -168,32 +184,21 @@ function MobileFoldedSenderGlyph({ sender, size }: { sender: AgentMessageSender;
   return <Bot size={size} color={colors.textMuted} strokeWidth={2} />
 }
 
-function MobileFoldedSenderName({
-  sender,
-  unnamed
-}: {
-  sender: AgentMessageSender
-  unnamed: string
-}) {
-  const resolved = useMobileAgentMessageName(sender)
-  return (
-    <MobileNativeChatEventName>
-      {foldedMailSenderLabel(sender, resolved, unnamed)}
-    </MobileNativeChatEventName>
-  )
-}
-
 function MobileFoldedMailItemRow({
   from,
   item,
   unnamed,
   prose,
+  fontScale,
+  close,
   onLongPress
 }: {
   from: AgentMessageSource
   item: FoldedMailItem
   unnamed: string
   prose: ReturnType<typeof useNativeChatProseText>
+  fontScale: number
+  close: (after?: () => void) => void
   onLongPress?: () => void
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -204,6 +209,8 @@ function MobileFoldedMailItemRow({
   const [bodyOpen, setBodyOpen] = useState(false)
   const hasBody = item.body.length > 0
   const canOpen = Boolean(openSender && agentMessageSenderCanOpen(item.sender))
+  // Scripts and Orca's own senders have a plain address: nothing to open.
+  const { terminalHandle, orcaSessionId } = item.sender.party
 
   const rowContent = (
     <View style={styles.itemRow}>
@@ -211,7 +218,7 @@ function MobileFoldedMailItemRow({
         <MobileFoldedSenderGlyph sender={item.sender} size={13} />
       </View>
       {canOpen && !hasBody ? (
-        <Pressable onPress={() => openSender?.(from, item.sender)}>
+        <Pressable onPress={() => close(() => openSender?.(from, item.sender))}>
           <Text numberOfLines={1} style={styles.itemSender}>
             {label}
           </Text>
@@ -262,6 +269,18 @@ function MobileFoldedMailItemRow({
             {...prose}
             onLongPress={onLongPress}
           />
+          {/* The row's own tap opens and closes the message, so the sender's link sits under it. */}
+          {terminalHandle || orcaSessionId ? (
+            <View style={styles.itemOpenSender}>
+              <MobileAgentMessageOpenSender
+                from={from}
+                sender={item.sender}
+                unnamed={unnamed}
+                fontScale={fontScale}
+                close={close}
+              />
+            </View>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -269,7 +288,6 @@ function MobileFoldedMailItemRow({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  waiting: { opacity: 0.7 },
   list: { gap: spacing.xs },
   copy: { alignSelf: 'flex-start', marginTop: spacing.xs },
   itemContainer: { gap: spacing.xxs },
@@ -300,7 +318,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 0
   },
   typePillText: {
-    fontSize: 10,
+    fontSize: type.badge.fontSize,
     color: colors.textMuted
   },
   itemSubject: {
@@ -312,6 +330,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   chevronOpen: {
     transform: [{ rotate: '90deg' }]
   },
+  itemOpenSender: { flexDirection: 'row' },
   itemBody: {
     marginLeft: 20,
     paddingTop: spacing.xxs
