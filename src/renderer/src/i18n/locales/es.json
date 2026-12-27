@@ -10886,7 +10886,7 @@
           "fac13f8c1e": "autoritativo",
           "0518758f38": "ambos",
           "d2b3016c20": "compartido",
-          "4611b78617": "origen de comandos",
+          "4611b78617": "origen de comandos, fuente de comando",
           "c5a55a2d2e": "avanzado",
           "0ce113fd7b": "Los scripts locales están guardados, pero el origen de comandos está configurado en «orca.yaml solamente».",
           "7f78e5eea6": "Los scripts locales están guardados. Orca sigue comprobando orca.yaml antes de poder recomendar qué origen de comandos usar.",
