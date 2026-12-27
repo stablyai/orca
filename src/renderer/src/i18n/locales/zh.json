@@ -22092,8 +22092,13 @@
         "notDeliveredSendAgain": "此消息未送达，请重新发送以继续",
         "commandRefused": "此命令未运行",
         "commandRefusedTryAgain": "此命令未运行，请重试",
+        "contextFull": "上下文已满",
+        "contextFullNotFreed": "上下文已满，压缩后仍无法释放足够的空间。请开始新的聊天，或缩短 CLAUDE.md 等较大的指令文件",
         "compactionFailed": "压缩失败",
         "compactionFailedQuoted": "压缩失败：{{detail}}",
+        "compactionTooFewMessages": "压缩失败：可压缩的先前消息太少",
+        "compactionNotEnoughFreed": "压缩失败：无法释放足够的空间",
+        "compactionMediaTooLarge": "压缩失败：附加的图片或文件过大",
         "compactionUnconfirmed": "未确认压缩是否完成",
         "cancelUnconfirmed": "未确认取消",
         "backgroundTaskNotStopped": "后台任务未停止",
@@ -28530,10 +28535,12 @@
     },
     "automaticSwitch": {
       "saveFailed": "无法保存自动切换账户设置",
-      "title": "自动切换账户"
+      "title": "自动切换账户",
+      "codexSystemDefaultNote": "自动切换只会切换到保存在 Orca 中的账户。"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} 用量已用尽。你只保存了一个 {{agent}} 账户，因此没有可切换的其他账户",
+      "noOtherCodexAccount": "{{agent}} 用量已用尽，且没有其他已保存的 {{agent}} 账户可切换。自动切换只会切换到保存在 Orca 中的账户，不会切换到“系统默认”。",
       "allCoolingDown": "所有已保存的 {{agent}} 账户用量均已用尽。任一账户重置后，此对话将继续",
       "allCoolingDownModel": "所有已保存的 {{agent}} 账户的 {{model}} 用量均已用尽。任一账户重置后，此对话将继续。",
       "allCoolingDownUnnamedModel": "所有已保存的 {{agent}} 账户的此模型用量均已用尽。任一账户重置后，此对话将继续。",
