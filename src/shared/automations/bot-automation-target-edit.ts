@@ -14,6 +14,20 @@ import {
 import { sameBotAgentSetup } from '../bots/settings/bot-agent-setup'
 import { botResultsPlace } from '../automation-bot-target'
 
+/** A chat has its own agent. Only a fresh conversation can use launch overrides. */
+export function withBotRunsIn(
+  target: AutomationBotTarget,
+  runsIn: AutomationBotTarget['runsIn']
+): AutomationBotTarget {
+  const { agentSetup, fallbackSetup, secondFallbackSetup, ...rest } = target
+  return {
+    ...rest,
+    runsIn,
+    chat: undefined,
+    ...(runsIn === 'new' ? { agentSetup, fallbackSetup, secondFallbackSetup } : {})
+  }
+}
+
 type PostedResultsTo = Extract<AutomationBotResultsTo, object>
 
 /** The same kind of post, to `place`; the host looks a typed name or link up again on save. */
@@ -105,7 +119,9 @@ export function isSameBotTarget(
     left.chat?.sessionId === right.chat?.sessionId &&
     resultsKey(left) === resultsKey(right) &&
     Boolean(left.letBotReact) === Boolean(right.letBotReact) &&
-    sameBotAgentSetup(left.agentSetup, right.agentSetup)
+    sameBotAgentSetup(left.agentSetup, right.agentSetup) &&
+    sameBotAgentSetup(left.fallbackSetup, right.fallbackSetup) &&
+    sameBotAgentSetup(left.secondFallbackSetup, right.secondFallbackSetup)
   )
 }
 

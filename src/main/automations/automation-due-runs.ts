@@ -55,6 +55,9 @@ export async function runDueAutomations(input: {
       continue
     }
     try {
+      if (automation.once && automation.bot?.fallbackSetup && ctx.deferForQuota?.(automation)) {
+        continue
+      }
       if (automation.once) {
         await runOnceDue(ctx, automation.id, now, runs)
       } else if (retryFor !== null) {

@@ -2,6 +2,8 @@ import type { ClaudeRateLimitResetOutcome, ClaudeResetGrantsState } from './clau
 export type * from './claude-reset-grants'
 
 export type RateLimitWindow = {
+  /** Original sample time if a partial live report carried this window forward. */
+  observedAt?: number
   /** Percentage of the window consumed (0–100). */
   usedPercent: number
   /** Window duration in minutes: 300 (5h) or 10080 (7d). */
@@ -53,6 +55,8 @@ export type PrepaidAccountBalance = {
 }
 
 export type RateLimitBucket = RateLimitWindow & {
+  /** Provider-reported balance before rounding for display. */
+  remainingFraction?: number
   /** Stable provider bucket id when reported (e.g. Antigravity gemini-weekly, 3p-5h). */
   id?: string
   name: string

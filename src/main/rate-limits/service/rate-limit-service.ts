@@ -288,6 +288,10 @@ export class RateLimitService {
     this.parts.antigravity.accounts.setTarget(target)
   }
 
+  cachedHostGeminiUsage() {
+    return this.parts.antigravity.accounts.hostCliReading()
+  }
+
   cachedAntigravityAccounts(): AntigravityAccountUsage[] {
     return this.parts.antigravity.accounts.list
   }
