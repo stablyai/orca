@@ -24,7 +24,10 @@ import { readWorkingTreeSymlink } from './git-symlink-blob-read'
 import { workingTreeReadFailure } from './working-tree-read-failure'
 import { subprojectCommitText } from '../submodules/submodule-gitlink-oid'
 
-export type GitDiffContentOptions = GitDiffEncodingOptions & { maxContentBytes?: number }
+export type GitDiffContentOptions = GitDiffEncodingOptions & {
+  maxContentBytes?: number
+  stagedInSubmodule?: boolean
+}
 export type GitDiffReadOptions = GitRuntimeOptions & GitDiffContentOptions
 
 export type GitBlobReadResult = {
@@ -118,7 +121,7 @@ export async function readComparedBlobAtOidPath(
   throw new UnreadableGitBlobError(filePath, oid)
 }
 
-/** Runs only after a failed read. The index can also list unmerged stages or files below a directory. */
+/** The index can also list unmerged stages or files below a directory. */
 export async function readDiffEntry(
   worktreePath: string,
   oid: string | undefined,

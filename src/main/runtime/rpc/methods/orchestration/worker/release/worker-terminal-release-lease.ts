@@ -23,7 +23,8 @@ export function workerTerminalLeaseIsCurrent(
     worker?.agent_terminal_handle === resource.terminal_handle &&
     (authority
       ? resource.host_scope === JSON.stringify(authority.hostScope)
-      : runtime.getTerminalLivenessVerdict(liveTerminalHandle)?.status === 'exited') &&
+      : runtime.parts.registry.getTerminalLivenessVerdict(liveTerminalHandle)?.status ===
+        'exited') &&
     db.workerStops.isDispatchProcessCurrent({
       dispatchId,
       paneKey: runtime.getTerminalPaneKey(liveTerminalHandle),

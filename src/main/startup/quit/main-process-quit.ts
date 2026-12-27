@@ -24,7 +24,8 @@ import { waitForMacMenuBarRetirement } from '../../tray/mac-menu-bar-tray'
 import {
   applyTeamPolicyBeforeQuit,
   isNativeUpdateInstallUnderWay,
-  isQuittingForUpdate
+  isQuittingForUpdate,
+  recordInstallOnNormalQuit
 } from '../../updater/updater-service-slot'
 import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
@@ -164,6 +165,7 @@ function installWillQuitHandler(): void {
     stopQuitService('keep-awake', () => state.agentAwakeService?.dispose())
     state.agentAwakeService = null
     const updateQuitInProgress = isQuittingForUpdate()
+    const installOnQuitRecorded = recordInstallOnNormalQuit()
     const isBackendOwned = isDesktopCoreOwnerBackend() && !state.isServeMode
     const hasDesktopCore = !isBackendOwned && Boolean(state.core.runtime || state.store)
     // Not awaited: signals catalog git to stop without delaying quit; the startup sweep catches leftovers.
@@ -227,7 +229,8 @@ function installWillQuitHandler(): void {
                   }
                 ]
               },
-              isDevParentShutdown: isDevParentShutdownRequested
+              isDevParentShutdown: isDevParentShutdownRequested,
+              installOnQuitRecorded
             }
           )
         } else {
@@ -256,6 +259,7 @@ function installWillQuitHandler(): void {
             // Set by afterPushStopped above; quit observes the helper's exit.
             { name: 'menu-bar-helper', promise: waitForMacMenuBarRetirement() },
             { name: 'speech', promise: stopSpeechBeforeExit() },
+            { name: 'install-on-quit-record', promise: installOnQuitRecorded },
             {
               name: 'install-park',
               promise: import('../../updater/lifecycle/serve-supervisor-install-park').then(

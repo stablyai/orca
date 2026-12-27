@@ -300,7 +300,7 @@ export function runtimeBotChatTreeHost(
       return readDispatchWorkers(runtime, dispatchIds, { lostTerminalsEnded: true })
     },
     backgroundRuns: runtime.lookAround,
-    unreadForTree: () => botChatUnreadForTree(runtime),
+    unreadForTree: () => botChatUnreadForTree(runtime.parts.events),
     ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),
     workerCache: runtime.botChatTreeWorkers,
     pairedServerCards: (botId) => hasPairedServerCards(runtime.getOrchestrationDb(), botId),

@@ -1,5 +1,4 @@
 import type { PreloadApi } from '../../../preload/api-types'
-import type { StatsSummary } from '../../../shared/diagnostics/process-stats-types'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { createWebE2EApi } from './preload-api/app/web-e2e-api'
 import {
@@ -59,7 +58,6 @@ import { createPtyApi, createSshApi } from './preload-api/host-capabilities/web-
 import { createWebUiApi } from './preload-api/preferences/web-ui-api'
 import { createUpdaterApi } from './preload-api/app/web-updater-api'
 import { createWebWorkspacePortsApi } from './preload-api/host-capabilities/web-workspace-ports-api'
-import { createWebLinkPreviewApi } from './preload-api/browser/web-link-preview-api'
 import { createWorkspaceCleanupApi } from './preload-api/workspaces/web-workspace-cleanup-api'
 import { createWebWorkspaceSpaceApi } from './preload-api/workspaces/web-workspace-space-api'
 import { createWebWorkspaceSessionApi } from './preload-api/workspaces/web-workspace-session-api'
@@ -83,7 +81,6 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     ...createWebStarNagApi(),
     ...createWebPlatformApi(),
     ...createWebWorkspacePortsApi(),
-    linkPreview: createWebLinkPreviewApi(),
     ...createWebOrcaProfilesApi(),
     ...createWebE2EApi(),
     ...createWebSettingsApi(),
@@ -130,15 +127,6 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     linear: createRuntimeNamespaceApi('linear'),
     jira: createWebJiraApi(),
     hooks: createHooksApi(),
-    stats: {
-      getSummary: async () =>
-        callRuntimeResult<StatsSummary>('stats.summary').catch(() => ({
-          totalAgentsSpawned: 0,
-          totalPRsCreated: 0,
-          totalAgentTimeMs: 0,
-          firstEventAt: null
-        }))
-    },
     memory: {
       getSnapshot: () => Promise.resolve(null),
       // The web client reads no local host, so it has nothing to warn about.
