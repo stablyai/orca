@@ -95,14 +95,17 @@ function readTextRuns(html: string): TextRun[] {
   let midLine = false
   // Whether an OWN_LINE break came last, so a line break or block end right after it adds no blank line.
   let ownBreak = false
+  // Whether a line break in the source right here belongs to that break. HTML drops one right after `<pre>`.
+  let dropNewline = false
   let inPre = false
   let last = 0
   for (let match = markup.exec(html); match; match = markup.exec(html)) {
     const source = html.slice(last, match.index)
-    const between: string = ownBreak ? source.replace(/^[ \t\r]*\n/, '') : source
+    const between: string = dropNewline ? source.replace(/^[ \t\r]*\n/, '') : source
     text += between
     if (between) {
       ownBreak &&= !/\S/.test(between)
+      dropNewline = ownBreak
       const shown = between.includes('&') ? decodeText(between) : between
       const lineStart = shown.lastIndexOf('\n') + 1
       midLine = (midLine && lineStart === 0) || /\S/.test(shown.slice(lineStart))
@@ -134,7 +137,7 @@ function readTextRuns(html: string): TextRun[] {
     const ownLine = midLine && OWN_LINE.test(tagName)
     const breaksLine = ownLine || (midLine && !slash && tagName !== 'li' && BLOCK_END.test(tagName))
     if (ownBreak && slash && BLOCK_END.test(tagName)) {
-      ownBreak = false
+      ownBreak = dropNewline = false
       continue
     }
     const tagText = breaksLine ? '\n' : tagToText(tagName, Boolean(slash))
@@ -142,13 +145,13 @@ function readTextRuns(html: string): TextRun[] {
     if (tagText) {
       midLine = false
       ownBreak = ownLine || (ownBreak && tagText === '\0')
+      dropNewline = ownBreak
     } else if (inPre && !slash && tagName !== 'pre') {
-      // HTML drops only the line break right after `<pre>` itself.
-      ownBreak = false
+      dropNewline = false
     }
   }
   const rest = html.slice(last)
-  runs.push({ text: text + (ownBreak ? rest.replace(/^[ \t\r]*\n/, '') : rest), href })
+  runs.push({ text: text + (dropNewline ? rest.replace(/^[ \t\r]*\n/, '') : rest), href })
   return runs
 }
 
