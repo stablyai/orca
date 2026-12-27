@@ -65,4 +65,11 @@ describe('rich markdown table source style', () => {
       source.replace('apple', 'pineapples')
     )
   })
+
+  it('keeps compact tables without leading pipes compact', () => {
+    const source = ['Name | Qty', '--- | ---', 'apple | 1', 'kiwi | 2'].join('\n')
+    expect(saveAfterEdit(source, (md) => md.replace('apple', 'pine'))).toBe(
+      source.replace('apple', 'pine')
+    )
+  })
 })

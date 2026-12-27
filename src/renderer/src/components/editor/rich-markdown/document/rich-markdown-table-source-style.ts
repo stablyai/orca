@@ -1,6 +1,7 @@
 import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
 
-const DELIMITER_ROW = /^\|(?:[ \t]*:?-+:?[ \t]*\|)+[ \t]*$/
+const DELIMITER_ROW =
+  /^(?=[^\n]*[:|]) {0,3}(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/
 
 /** `end` is exclusive; the delimiter row is `start + 1`. */
 type PipeTable = { start: number; end: number; header: string }
@@ -13,13 +14,13 @@ function findTopLevelTables(lines: readonly string[]): PipeTable[] {
     if (
       fences.consume(line) ||
       fences.insideFence ||
-      !line.startsWith('|') ||
+      !line.includes('|') ||
       !DELIMITER_ROW.test(lines[start + 1] ?? '')
     ) {
       continue
     }
     let end = start + 2
-    while (end < lines.length && lines[end].startsWith('|')) {
+    while (end < lines.length && lines[end].includes('|')) {
       end += 1
     }
     const header = line
