@@ -45,6 +45,8 @@ import {
   MobileNativeChatQueueAbovePromptContext,
   useMobileNativeChatLowerRegion
 } from '../../lower-region/mobile-native-chat-lower-region-context'
+import { useNativeChatFontScale } from '../../preferences/native-chat-text-settings'
+import { chatMetaType } from '../../transcript/messages/mobile-native-chat-message-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
 // Use NUL-prefixed header keys because message ids cannot contain NUL.
@@ -119,6 +121,7 @@ export function MobileNativeChatQueuedMessages({
   steerInterrupts = false
 }: MobileNativeChatQueuedMessagesProps): React.JSX.Element | null {
   const styles = useThemedStyles(queuedMessageStylesSheet)
+  const type = chatMetaType(useNativeChatFontScale())
   const colors = useMobileColors()
   const lowerRegion = useMobileNativeChatLowerRegion()
   useLayoutEffect(() => lowerRegion?.layoutChanged())
@@ -229,9 +232,9 @@ export function MobileNativeChatQueuedMessages({
           'chat.queuedMessages.resumeSending',
           'Resume sending the queued messages'
         )}
-        icon={<Play size={12} color={colors.textPrimary} strokeWidth={2} />}
+        icon={<Play size={type.fontSize} color={colors.textPrimary} strokeWidth={2} />}
         style={pausedActionStyle}
-        labelStyle={[styles.actionLabel, { fontWeight: '600' }]}
+        labelStyle={[styles.actionLabel, type, { fontWeight: '600' }]}
         spinnerColor={colors.textPrimary}
         pending={busyIds.get(QUEUE_KEY) === 'resume'}
         disabled={queueBusy}
@@ -240,7 +243,7 @@ export function MobileNativeChatQueuedMessages({
       {onClearAll && clearIds.length > 0 ? (
         <MobilePendingButton
           label={t('chat.queuedMessages.deleteAll', 'Delete all')}
-          icon={<Trash2 size={12} color={colors.textPrimary} strokeWidth={2} />}
+          icon={<Trash2 size={type.fontSize} color={colors.textPrimary} strokeWidth={2} />}
           iconOnly
           style={[styles.headerAction, styles.card]}
           spinnerColor={colors.textPrimary}

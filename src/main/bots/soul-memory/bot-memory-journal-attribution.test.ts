@@ -113,6 +113,9 @@ describe("the journal's attribution of each close", () => {
     // A close that kept no askers says it can't tell.
     store.set(add('Unattributed'), { status: 'done' }, HOME, now())
     store.set(add('Set by teammate'), { status: 'done', closedFor: [DANA] }, HOME, now())
+    // A teammate the owner shared the bot with asks from Orca itself.
+    const orcaTeammate = { ...person('acct-lee', 'Lee', 'member'), source: 'orca' } as const
+    store.set(add('Asked in Orca'), { status: 'done', closedFor: [orcaTeammate] }, HOME, now())
     const { pass, read } = journalOf(store)
     const journal = [
       '# Journal 2026-11',
@@ -123,6 +126,7 @@ describe("the journal's attribution of each close", () => {
       '- 2026-11-21 | item #5 | done | Owner closed',
       '- 2026-11-21 | item #6 | done | Unattributed | asker unknown, not known to be your owner',
       '- 2026-11-21 | item #7 | done | Set by teammate | for Dana via Slack, not your owner',
+      '- 2026-11-21 | item #8 | done | Asked in Orca | for Lee via Orca, not your owner',
       ''
     ].join('\n')
     expect(await pass()).toBe(journal)

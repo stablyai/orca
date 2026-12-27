@@ -21,7 +21,10 @@ import {
   type JournalDomainQueueRow
 } from '../journal-domain-queue-rows'
 import { readJournalDomainQueuePauseContext } from '../queued-messages/journal-domain-queue-pauses'
-import { queuePauseHoldingInContext } from '../queued-messages/queued-message-pause'
+import {
+  queuePauseHoldingInContext,
+  type QueuePauseContext
+} from '../queued-messages/queued-message-pause'
 import { assertQueuedCardConsumable } from '../queued-messages/journal-queue-mail-eligibility'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { QueuedMessageNotOwedError } from '../queued-messages/queued-message-consume-error'
@@ -80,6 +83,45 @@ export function journalQueuePickAnswer(pick: JournalDomainQueuePick): JournalQue
   return pick.kind === 'needs-custody'
     ? { card: null, custody: pick.source }
     : { card: pick.kind === 'selected' ? pick.card : null }
+}
+
+type CardPauseDisposition = 'ready' | 'held' | 'needs-owed-work'
+
+function cardPauseDisposition(
+  context: QueuePauseContext,
+  card: QueuedMessageRow,
+  picks: JournalQueuePicks | undefined,
+  pick: JournalQueuePicks | undefined,
+  pastHeldCard: boolean,
+  isMail: boolean
+): CardPauseDisposition {
+  if (pastHeldCard) {
+    return queuePauseHoldingInContext(context, card, false) ? 'held' : 'ready'
+  }
+  if (pick) {
+    return queuePauseHoldingInContext(context, card, true) ? 'held' : 'ready'
+  }
+  if (!queuePauseHoldingInContext(context, card, false)) {
+    return 'ready'
+  }
+  const savedSwitch = picks?.saved !== undefined && picks.saved !== picks.owner ? picks : undefined
+  // Orchestration mail without a pick also moves to the room's saved agent once the old agent
+  // owes no work. Not under a personal Stop: the switch then leaves the usage-limit pause standing.
+  const canPassFailure =
+    isMail &&
+    savedSwitch !== undefined &&
+    !card.targetSelection &&
+    !card.body.command &&
+    card.recovers === undefined &&
+    !queuePauseHoldingInContext(context, card, true) &&
+    !context.pauses.some((pause) => pause.reason === 'stopped')
+  if (!canPassFailure) {
+    return 'held'
+  }
+  if (savedSwitch.owes === undefined) {
+    return 'needs-owed-work'
+  }
+  return savedSwitch.owes ? 'held' : 'ready'
 }
 
 /** Current ordered cards and exact edit holds are selected on one snapshot, a bounded page at a time. */
@@ -160,16 +202,20 @@ export function nextJournalDomainQueueCard(
       if (card.state !== 'waiting' || card.holdReason !== null) {
         continue
       }
+      const mail = orchestrationMailNotice(card.body.from)
       const picks = selection.picks
       const picked =
         card.targetSelection?.agent ?? (queuedForSavedAgent(card) ? picks?.saved : undefined)
       const pick = picked !== undefined && picked !== picks?.owner ? picks : undefined
       // A failed turn holds only its own agent's work, and a held card keeps every pick behind it.
-      if (queuePauseHoldingInContext(context, card, pick !== undefined && !pastHeldCard)) {
+      const pause = cardPauseDisposition(context, card, picks, pick, pastHeldCard, mail !== null)
+      if (pause === 'needs-owed-work') {
+        return { kind: 'needs-owed-work' }
+      }
+      if (pause === 'held') {
         pastHeldCard = true
         continue
       }
-      const mail = orchestrationMailNotice(card.body.from)
       if (pick) {
         if (pick.owes === undefined) {
           return { kind: 'needs-owed-work' }

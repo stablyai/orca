@@ -3,6 +3,8 @@ import type { ParsedTerminalFileLink } from './terminal-links'
 const SUMMARY_PREFIXES = [' rename ', ' copy ']
 const SUMMARY_SIMILARITY = / \(\d+%\)$/
 const STAT_SUFFIX = /^ \| +(?:\d+(?: [+-]*)?|Bin(?: .*)?)$/
+// Why spaces: git separates `--numstat` fields with tabs, but a terminal only moves the cursor, so its rows hold blanks.
+const NUMSTAT_PREFIX = /^(?:-|\d+)[\t ]+(?:-|\d+)[\t ]+/
 
 // Why: git prints a stat or summary path field as `prefix{old => new}suffix` when both paths share
 // directories (diff.c pprint_rename); the field may contain spaces, so read it by the line's shape.
@@ -14,6 +16,10 @@ function readGitPathField(lineText: string): { start: number; field: string } | 
     return similarity
       ? { start: summaryPrefix.length, field: line.slice(summaryPrefix.length, similarity.index) }
       : null
+  }
+  const numstatPrefix = NUMSTAT_PREFIX.exec(line)?.[0]
+  if (numstatPrefix) {
+    return { start: numstatPrefix.length, field: line.slice(numstatPrefix.length) }
   }
   // Why: the path itself may contain ` | `; the stat counts after the last one never do.
   const bar = line.lastIndexOf(' | ')
@@ -40,7 +46,7 @@ function renameBraces(field: string): { open: number; arrow: number; close: numb
   return open === -1 || close === -1 ? null : { open, arrow, close }
 }
 
-/** The renamed path on a git `--stat` or summary line written as `prefix{old => new}suffix`, read from the repo root. */
+/** The renamed path on a git `--stat`, `--numstat` or summary line written as `prefix{old => new}suffix`, read from the repo root. */
 export function detectGitBraceRenameLinks(lineText: string): ParsedTerminalFileLink[] {
   if (!lineText.includes(' => ')) {
     return []
