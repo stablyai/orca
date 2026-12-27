@@ -97,6 +97,14 @@ function valuesUnderControls(
   const tier = values.serviceTier?.value
   const control = controls.find((option) => option.id === 'serviceTier')
   if (
+    !control &&
+    !values.fastMode &&
+    (tier === 'fast' || tier === 'default') &&
+    controls.some((option) => option.id === 'fastMode')
+  ) {
+    return { ...values, fastMode: { value: tier === 'fast', source: values.serviceTier!.source } }
+  }
+  if (
     typeof tier !== 'string' ||
     !control ||
     (tier !== 'fast' &&

@@ -35,6 +35,18 @@ type StageOpts = { now?: () => number; publish?: () => void; botSync?: true }
 
 type StagedTarget = ps.StructuredAgentSessionStagedTargetSelection
 
+// Older clients echo the marker even after replacing its tier or choosing a toggle.
+const stagedSeed = ({ agent, options }: StagedTarget) =>
+  agent === 'codex' && !options?.fastMode && options?.seededSpeed
+
+export function targetForSend(target?: StagedTarget) {
+  if (target?.agent !== 'codex' || !target.options?.seededSpeed) {
+    return target
+  }
+  const { seededSpeed: _seed, ...options } = target.options
+  return { ...target, options }
+}
+
 export function resolveAdmittedTargetSelection(
   params: {
     targetSelection?: StructuredAgentSessionTargetSelection
@@ -66,7 +78,7 @@ export function resolveAdmittedTargetSelection(
   const base =
     incoming ?? (inheritedFromStaged && staged ? origin.stripTargetMeta(staged) : undefined)
   const targetSelection = base ? (extStaged ? { ...extStaged } : base) : undefined
-  return { targetSelection, inheritedFromStaged }
+  return { targetSelection: targetForSend(targetSelection), inheritedFromStaged }
 }
 
 export function refuseUnsupportedTargetPick(
@@ -182,6 +194,9 @@ export async function stageTargetOnRecord(
     return fail(refusal)
   }
   const options = filterSupportedSwitchOptions(deps.agents, target.agent, target.options)
+  if (options?.serviceTier && options.serviceTier === stagedSeed(target)) {
+    options.seededSpeed = options.serviceTier
+  }
   const modelLabel = await resolveSwitchModelDisplayLabel(
     deps,
     target.agent,

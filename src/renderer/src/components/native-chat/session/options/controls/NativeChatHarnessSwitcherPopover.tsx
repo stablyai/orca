@@ -1,3 +1,8 @@
+import { structuredTargetSelectionsEqual } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import {
+  codexSwitchSpeed,
+  normalizeCodexSwitchSpeed
+} from '#shared/native-chat/input/session-options/codex-chat-speed'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isFastServiceTier } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { useTranslate } from '@/i18n/use-translate'
@@ -20,6 +25,7 @@ import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui
 import {
   codexChatPickDefaults,
   codexLiveSwitchDefaults,
+  type AgentPickerDraft,
   type AgentPickerEntry
 } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentPickerEffectiveChoices } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-effective-choices'
@@ -98,6 +104,30 @@ type NativeChatHarnessSwitcherPopoverProps = {
   onSetOption: SessionOptionPickerWrite
   onClose: () => void
   onNotePick: () => void
+}
+
+function switchSpeed(
+  selection: { agent: Agent; options?: Record<string, string> },
+  chat?: AgentPickerDraft,
+  entry?: AgentPickerEntry,
+  retry?: NativeChatHarnessSwitchControl['targetSelection']
+) {
+  const { agent, options: picked } = selection
+  const listed = entry && picked ? switchModel(entry, { model: picked.model }) : undefined
+  if (agent === 'codex' && picked) {
+    normalizeCodexSwitchSpeed(
+      picked,
+      entry?.catalog,
+      picked.model,
+      listed?.serviceTiers?.length ? undefined : chat?.choices.options?.fastMode
+    )
+  }
+  const tier = listed?.serviceTiers?.find((item) => item.value === picked?.serviceTier)
+  const speed =
+    chat?.speedPicked || (retry && structuredTargetSelectionsEqual(retry, selection))
+      ? codexSwitchSpeed(agent, picked, entry?.catalog)
+      : undefined
+  return { listed, fastTier: tier && isFastServiceTier(tier), speed }
 }
 
 function HarnessSwitcherBody({
@@ -190,6 +220,7 @@ function HarnessSwitcherBody({
   )
   // The picker closes only once the pick it took is saved, so a refused one stays in view.
   const lastSwitch = useRef(Promise.resolve(true))
+  const refusedSpeed = useRef<NativeChatHarnessSwitchControl['targetSelection']>(undefined)
   const close = () => void lastSwitch.current.then((saved) => saved && onClose())
   const openingAgent = agentPickerOpeningAgent(
     chatEntries,
@@ -257,6 +288,8 @@ function HarnessSwitcherBody({
       return
     }
     onNotePick()
+    const retry = refusedSpeed.current
+    refusedSpeed.current = undefined
     const chat = draft && { ...draft, surface: 'chat' as const }
     if (agent !== activeAgent) {
       const choices = chat && entry ? agentLaunchSetupShownChoices(entry, chat) : chat?.choices
@@ -282,10 +315,17 @@ function HarnessSwitcherBody({
       const picked = choices
         ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...shownOptions } })
         : undefined
-      const listed = entry && choices ? switchModel(entry, choices) : undefined
-      const tier = listed?.serviceTiers?.find((item) => item.value === picked?.serviceTier)
-      const fast = tier && isFastServiceTier(tier)
-      lastSwitch.current = harnessSwitch.switchTo(agent, picked, listed?.label, fast)
+      const selection = { agent, options: picked }
+      const { listed, fastTier, speed } = switchSpeed(selection, chat, entry, retry)
+      const switched = harnessSwitch.switchTo(agent, picked, listed?.label, { fastTier, speed })
+      lastSwitch.current = switched
+      if (speed) {
+        void switched.then((saved) => {
+          if (!saved && lastSwitch.current === switched) {
+            refusedSpeed.current = selection
+          }
+        })
+      }
       return
     }
     const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices

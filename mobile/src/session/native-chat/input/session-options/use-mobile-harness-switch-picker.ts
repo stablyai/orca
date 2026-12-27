@@ -1,3 +1,11 @@
+import { isCodexFastId } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
+import {
+  codexChatSpeed,
+  codexLaunchOptions,
+  codexSwitchSpeed,
+  normalizeCodexSwitchSpeed,
+  switchModelTier
+} from '../../../../../../src/shared/native-chat/input/session-options/codex-chat-speed'
 import { useCallback, useMemo } from 'react'
 import type { AgentSessionModelCatalogResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
@@ -68,6 +76,14 @@ const targetEntry = (agent: string, catalog: AgentSessionModelCatalogResult) =>
       }
     : null
 
+function targetModelId(
+  model: string | undefined,
+  host: HostModelChoices | null,
+  models: ReturnType<typeof agentPickerModels>
+): string | undefined {
+  return model ?? host?.seed?.model ?? models.find((m) => m.isDefault)?.id
+}
+
 export function buildTargetSessionOptions(args: {
   pendingSwitch: MobileStructuredHarnessSwitch['pendingSwitch']
   host: HostModelChoices | null
@@ -80,7 +96,7 @@ export function buildTargetSessionOptions(args: {
     return { descriptors: [], modelLabel: p?.modelLabel }
   }
   const models = agentPickerModels(entry, 'chat')
-  const modelId = p.model ?? host?.seed?.model ?? models.find((m) => m.isDefault)?.id
+  const modelId = targetModelId(p.model, host, models)
   const modelLabel =
     (modelId ? listedModelDescribing(models, undefined, modelId)?.label : undefined) ?? p.modelLabel
   const descriptors: SessionOptionDescriptor[] =
@@ -108,14 +124,17 @@ export function buildTargetSessionOptions(args: {
         ]
       : []
   const seed = !p.model ? host?.seed : undefined
-  const tier = p.serviceTier ?? seed?.serviceTier
+  const speed = codexLaunchOptions(p.agent, codexChatSpeed(p) ?? {})
+  const tier = speed.serviceTier ?? seed?.serviceTier
   for (const opt of agentPickerEntryOptions(entry, modelId, 'chat', tier)) {
     if (!TARGET_IDS.has(opt.id)) {
       continue
     }
-    const seeded = listedOptionValue(opt, seed?.[opt.id])
-    const picked =
-      opt.id === 'fastMode' ? p.fastMode : opt.id === 'effort' ? p.effort : p.serviceTier
+    const seeded =
+      opt.id === 'fastMode' && tier !== undefined
+        ? String(tier === 'fast')
+        : listedOptionValue(opt, seed?.[opt.id])
+    const picked = opt.id === 'effort' ? p.effort : speed[opt.id]
     const base = {
       id: opt.id,
       label: opt.label,
@@ -134,7 +153,7 @@ export function buildTargetSessionOptions(args: {
       descriptors.push({
         ...base,
         kind: { type: 'boolean', currentValue },
-        valueSource: picked !== undefined ? 'applied' : 'default'
+        valueSource: picked !== undefined || speed.serviceTier !== undefined ? 'applied' : 'default'
       })
     } else if (opt.kind.choices.length > 0) {
       const { choices } = opt.kind
@@ -163,6 +182,31 @@ export function buildTargetSessionOptions(args: {
   return { descriptors, modelLabel }
 }
 
+function applySwitchSpeedSeed(
+  options: Record<string, string>,
+  host: HostModelChoices | null,
+  key: string,
+  value: SessionOptionValue
+) {
+  const seeded = !!options.seededSpeed && options.seededSpeed === options.serviceTier
+  delete options.seededSpeed
+  if (seeded) {
+    delete options.serviceTier
+  }
+  if (options.serviceTier || (options.model && !seeded) || (key !== 'model' && key !== 'effort')) {
+    return
+  }
+  const model = key === 'model' ? value : options.model
+  const { model: base, serviceTier: tier, seededSpeed } = host?.seed ?? {}
+  const scoped = !model || (seeded && model === base)
+  const inherits = !base || host?.inheritsChatSpeed
+  if (tier && (scoped || (inherits && (tier === 'fast' || tier === 'default')))) {
+    options.serviceTier = tier
+    const portable = base && tier === 'fast'
+    return !!seededSpeed || (scoped && (!inherits || (!portable && isCodexFastId(tier))))
+  }
+}
+
 export function buildTargetSwitchPatch(args: {
   harnessSwitch: MobileStructuredHarnessSwitch
   host: HostModelChoices | null
@@ -174,14 +218,17 @@ export function buildTargetSwitchPatch(args: {
   if (!pending) {
     return null
   }
-  const options: Record<string, string> = { ...harnessSwitch.pickedTargetSelection?.options }
+  const options = {
+    ...codexLaunchOptions(pending.agent, harnessSwitch.pickedTargetSelection?.options ?? {})
+  }
   const entry = host ? targetEntry(pending.agent, host.catalog) : null
   const models = entry ? agentPickerModels(entry, 'chat') : []
+  const active = targetModelId(options.model, host, models)
+  const seeded =
+    pending.agent === 'codex' && applySwitchSpeedSeed(options, host, descriptorId, value)
   if (descriptorId === 'model') {
-    const seed = host?.seed
-    const tier = !pending.model && (!seed?.model || host?.inheritsChatSpeed) && seed?.serviceTier
-    if (pending.agent === 'codex' && !options.fastMode && (tier === 'fast' || tier === 'default')) {
-      options.serviceTier ??= tier
+    if (pending.agent === 'codex' && active && options.serviceTier) {
+      options.serviceTier = switchModelTier(models, active, String(value), options.serviceTier)
     }
     options.model = String(value)
     const nextOptions = entry
@@ -193,6 +240,11 @@ export function buildTargetSwitchPatch(args: {
         continue
       }
       const next = nextOptions.get(id)
+      // Keep the guard through pruning so an unavailable Fast becomes an explicit Standard.
+      const keep = current === 'default' || (!next && isCodexFastId(current))
+      if (id === 'serviceTier' && pending.agent === 'codex' && keep) {
+        continue
+      }
       const mapped = next && listedOptionValue(next, current)
       if (
         !next ||
@@ -207,7 +259,13 @@ export function buildTargetSwitchPatch(args: {
   } else {
     options[descriptorId] = typeof value === 'boolean' ? String(value) : value
   }
-  const activeId = options.model ?? host?.seed?.model ?? models.find((m) => m.isDefault)?.id
+  const activeId = options.model ?? active
+  if (pending.agent === 'codex') {
+    normalizeCodexSwitchSpeed(options, host?.catalog, activeId, options.fastMode)
+    if (seeded && options.serviceTier) {
+      options.seededSpeed = options.serviceTier
+    }
+  }
   const keep = descriptorId === 'model' ? undefined : harnessSwitch
   const modelLabel =
     keep?.pickedModelLabel ??
@@ -291,15 +349,17 @@ export function useMobileHarnessSwitchPicker(args: {
     pendingSwitch && unavailableReason === null && pendingSwitch.agent !== activeAgent
       ? pendingSwitch.agent
       : null
+  const seeded = !!harnessSwitch.pickedTargetSelection?.options?.seededSpeed
   const host = useHostTargetModelChoices(client, connected, {
     agent: targetAgent,
     worktree: harnessSwitchTargetWorktree(worktreeId),
     scopeKey: `${hostId}\n${worktreeId}\n${targetAgent ?? ''}`,
+    refreshSeed: targetAgent === 'codex' && sheetOpen && (!pendingSwitch?.model || seeded),
     pickedModel: pendingSwitch?.model,
     supportsEffortDiscovery:
       hostCapabilities?.includes(AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY) === true
   })
-  const disabled = unavailableReason !== null || harnessSwitch.switching
+  const disabled = unavailableReason !== null || harnessSwitch.switching || !!host?.refreshing
   const { descriptors: targetDescriptors, modelLabel: targetModelLabel } = useMemo(
     () => buildTargetSessionOptions({ pendingSwitch, host, disabled, modelRowLabel }),
     [disabled, host, modelRowLabel, pendingSwitch]
@@ -312,9 +372,16 @@ export function useMobileHarnessSwitchPicker(args: {
   }, [detection, retryRegistered, settings])
   const setTargetOption = useCallback(
     async (id: string, value: SessionOptionValue) => {
+      if (host?.refreshing) {
+        return false
+      }
       const p = buildTargetSwitchPatch({ harnessSwitch, host, descriptorId: id, value })
       const perm = harnessSwitch.pickedTargetSelection?.permissionMode
-      return p ? harnessSwitch.switchTo(p.agent, p.options, p.modelLabel, perm) : false
+      const speed =
+        p && (id === 'serviceTier' || id === 'fastMode')
+          ? codexSwitchSpeed(p.agent, p.options, host?.catalog, host?.seed?.model)
+          : undefined
+      return p ? harnessSwitch.switchTo(p.agent, p.options, p.modelLabel, perm, speed) : false
     },
     [harnessSwitch, host]
   )

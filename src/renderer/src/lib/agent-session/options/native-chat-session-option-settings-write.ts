@@ -1,5 +1,7 @@
+import type { CodexSwitchSpeed } from '#shared/native-chat/input/session-options/codex-chat-speed'
 import {
-  AGENT_SESSION_EXPLICIT_CODEX_SPEED_CAPABILITY,
+  explicitCodexSpeedMutation,
+  type CodexSpeedEdit,
   codexSpeedPick,
   type NativeChatSessionOptionSettingsMutation
 } from '#shared/native-chat/input/native-chat-session-options'
@@ -12,11 +14,13 @@ export function rememberChosenModel(
   target: RuntimeClientTarget,
   agent: string,
   options: Readonly<Record<string, string>> | undefined,
-  sessionId: string
+  sessionId: string,
+  speed?: CodexSwitchSpeed
 ): void {
-  const picks = chosenModelOptionPicks(options)
+  const picks = chosenModelOptionPicks(options, speed)
   if (picks.length) {
-    void enqueueSessionOptionSettingsWrite(target, { type: 'apply-picks', agent, picks, sessionId })
+    const mutation = { type: 'apply-picks', agent, picks, sessionId } as const
+    void enqueueSessionOptionSettingsWrite(target, mutation, speed)
   }
 }
 
@@ -24,13 +28,9 @@ export function rememberChosenModel(
 export function enqueueSessionOptionSettingsWrite(
   target: RuntimeClientTarget,
   mutation: NativeChatSessionOptionSettingsMutation,
-  options: {
-    expectedEnvironmentPairingRevision?: number
-    implicitSpeed?: boolean
-    fastServiceTier?: string
-  } = {}
+  options: CodexSpeedEdit & { expectedEnvironmentPairingRevision?: number } = {}
 ): Promise<void> {
-  const { implicitSpeed, fastServiceTier, expectedEnvironmentPairingRevision } = options
+  const { implicitSpeed, expectedEnvironmentPairingRevision } = options
   if (mutation.type !== 'apply-picks' || !mutation.sessionId) {
     return Promise.resolve()
   }
@@ -39,10 +39,11 @@ export function enqueueSessionOptionSettingsWrite(
     paramsForStatus:
       !implicitSpeed && codexSpeedPick(mutation)
         ? (status) =>
-            target.kind === 'local' ||
-            status?.capabilities?.includes(AGENT_SESSION_EXPLICIT_CODEX_SPEED_CAPABILITY)
-              ? { ...mutation, explicitSpeed: true, ...(fastServiceTier && { fastServiceTier }) }
-              : mutation
+            explicitCodexSpeedMutation(
+              mutation,
+              options,
+              target.kind === 'local' ? 'local' : status?.capabilities
+            )
         : undefined
   })
     .then(() => undefined)

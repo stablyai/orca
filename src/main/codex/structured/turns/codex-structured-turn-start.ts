@@ -1,3 +1,4 @@
+import { isCodexFastId } from '#shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
 import { refuseLiveInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
@@ -300,5 +301,11 @@ export async function dispatchCodexTurn(
       answeredAt ?? session.dispatchEchoes.tick()
     )
   }
-  return { state: 'admitted', ranOptions: { ...session.appliedTurnOptions } }
+  const ranOptions = { ...session.appliedTurnOptions }
+  // A config fallback alone shouldn't become the next turn's saved Fast choice.
+  const inherited = !session.options.has('serviceTier') && !session.reportedOptions?.serviceTier
+  if (inherited && isCodexFastId(ranOptions.serviceTier)) {
+    delete ranOptions.serviceTier
+  }
+  return { state: 'admitted', ranOptions }
 }

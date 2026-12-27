@@ -119,6 +119,7 @@ export function agentLaunchSetupOptionRows(
   }).descriptors.find((row) => row.id === 'effort')
   const sharedEffort = agentPickerUsesComposerModelMenu(entry, draft.surface) ? effort : undefined
   const speed = agentPickerLiveSpeed(draft)
+  const tier = entry.agent === 'codex' ? argumentsView.choices.options?.serviceTier : undefined
   const rows: SessionOptionDescriptor[] = options
     .filter((option) => !sharedEffort || option.id !== 'effort')
     .map((option) => {
@@ -130,6 +131,7 @@ export function agentLaunchSetupOptionRows(
         option.id === 'serviceTier' && speed
           ? speed.tier
           : (argumentsView.choices.options?.[option.id] ??
+            (option.id === 'fastMode' && tier ? String(tier === 'fast') : undefined) ??
             (currentModel &&
             !defaultsPending &&
             (!draft.delegated?.includes(option.id) || option.id === 'serviceTier')

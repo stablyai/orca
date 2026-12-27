@@ -2,6 +2,7 @@ import type { AgentSessionExecutionOptions } from './protocol/agent-session-exec
 import { decodeStructuredAgentSessionOptionValue } from './selection/structured-agent-session-option-codec'
 import {
   effectiveServiceTier,
+  isCodexFastId,
   STANDARD_SERVICE_TIER
 } from './reconciliation/structured-agent-session-effective-tier'
 import { KNOWN_EFFORT_LEVELS, strongestEffortLevelUpTo } from './view/effort-level-order'
@@ -90,7 +91,7 @@ export function normalizeCodexMessageOptions(
       modelTiers: model.serviceTiers,
       fastServiceTier: model.fastServiceTier,
       listedTiers: input.listedServiceTiers,
-      reported: tier !== 'fast' && tier === input.reportedServiceTier
+      reported: !isCodexFastId(tier) && tier === input.reportedServiceTier
     })
   }
   if (options.effort && model?.efforts?.length) {
@@ -114,9 +115,15 @@ export function compileCodexMessageOptions(
       compiled[key] = choices[key]
     }
   }
-  if (choices.serviceTier === undefined && choices.fastMode !== undefined) {
+  const fast = isCodexFastId(input.reportedServiceTier)
+  if (choices.serviceTier === undefined && (fast || choices.fastMode !== undefined)) {
     const model = input.models.find((entry) => entry.id === (compiled.model ?? input.active.model))
-    compiled.serviceTier = codexServiceTierForFastMode(choices.fastMode, model?.fastServiceTier)
+    const tiers = model?.serviceTiers
+    if (choices.fastMode !== undefined) {
+      compiled.serviceTier = codexServiceTierForFastMode(choices.fastMode, model?.fastServiceTier)
+    } else if (tiers && !model?.fastServiceTier && !tiers.some(isCodexFastId)) {
+      compiled.serviceTier = STANDARD_SERVICE_TIER
+    }
   }
   return normalizeCodexMessageOptions(input, compiled)
 }

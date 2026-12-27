@@ -1,6 +1,9 @@
 import { isFastServiceTier } from '../model-catalog/structured-agent-session-discovered-model'
 import type { AgentSessionModelOption } from '../model-catalog/agent-session-model-option'
 
+export const isCodexFastId = (id: unknown) =>
+  typeof id === 'string' && /^(fast|priority)$/i.test(id)
+
 /** A model's standard tier, which every model runs. */
 export const STANDARD_SERVICE_TIER = 'default'
 

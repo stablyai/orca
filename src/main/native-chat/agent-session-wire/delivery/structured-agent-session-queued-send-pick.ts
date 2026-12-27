@@ -22,6 +22,7 @@ import {
 import { codexRunningTurnOptions } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import { QUEUE_BATCH_BLOCK_COPY } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { targetForSend } from '../operations/structured-agent-session-target-selection'
 import { providerDisplayName } from '../operations/structured-agent-session-provider-handoff'
 import {
   sessionProviderSwitchOwedWorkBlock,
@@ -234,7 +235,7 @@ export async function prepareQueuedSendDispatch(args: {
   const returned = row.state === 'returned'
   const retargeted =
     picksApply && returned && record?.stagedTargetSelection
-      ? { ...row, targetSelection: record.stagedTargetSelection }
+      ? { ...row, targetSelection: targetForSend(record.stagedTargetSelection) }
       : row
   const picksOtherAgent = queuedCardPicksOtherAgent(record, retargeted, picksApply)
   const refusal = picksOtherAgent

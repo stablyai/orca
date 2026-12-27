@@ -312,11 +312,13 @@ export function structuredAgentSessionOptionPicks(
   }
   const remembered = structuredAgentSessionRememberedPickModel(state, committed.model, existingChat)
   if (!remembered) {
-    // The listed row identifies the Fast control without becoming a model pick.
+    // The listed row identifies the Speed control without becoming a model pick.
     const row =
       state.record.agent === 'codex' &&
       committed.serviceTier === 'default' &&
-      state.catalog.models.find(codexListedFastTier)
+      state.catalog.models.find((model) =>
+        model.options.some((option) => option.id === 'serviceTier')
+      )
     const off = { optionId: 'serviceTier', value: 'default', adoptModelAsLaunchDefault: false }
     return row ? [{ modelId: row.id, ...off }] : []
   }

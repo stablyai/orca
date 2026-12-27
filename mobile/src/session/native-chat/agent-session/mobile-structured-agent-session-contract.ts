@@ -1,3 +1,4 @@
+import type { CodexSwitchSpeed } from '../../../../../src/shared/native-chat/input/session-options/codex-chat-speed'
 import type { MobileComposerWriter } from '../composer/drafts/mobile-native-chat-draft-store'
 import type { MobileSessionItemLink } from '../../mobile-session-item-target'
 import type { AgentSessionSlashCommand } from '../../../../../src/shared/agent-session/agent-session-wire'
@@ -66,7 +67,13 @@ export type MobileStructuredHarnessSwitch = {
   /** Label the pick or host stage carried; unset when targetModelLabel is a fallback. */
   pickedModelLabel?: string
   unavailableReason: MobileHarnessSwitchUnavailableReason | null
-  switchTo: (a: string, o?: HarnessSwitchOptions, m?: string, p?: string) => Promise<boolean>
+  switchTo: (
+    agent: string,
+    options?: HarnessSwitchOptions,
+    modelLabel?: string,
+    permissionMode?: string,
+    speed?: CodexSwitchSpeed
+  ) => Promise<boolean>
   cancelSwitch: () => Promise<boolean>
 }
 

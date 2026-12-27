@@ -27,6 +27,7 @@ import type {
   StructuredAgentSessionFirstMessage
 } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import '../../../../../native-chat/agent-session-wire/options/structured-agent-session-options-read'
+import { withoutCodexChatFast } from '../../../../../native-chat/agent-session-wire/options/structured-agent-session-execution-options'
 import { structuredAgentSessionOptionOverridesRefusal } from '../../../../../native-chat/agent-session-wire/options/structured-agent-session-option-intent'
 import type { StructuredAgentSessionCreateOptions } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-create'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -140,11 +141,14 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   const overlays = atRest
     ? args.optionsMode !== 'replace-model-selection'
     : Object.keys(args.options ?? {}).every((id) => id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
-  const picked = args.options
+  let picked = args.options
     ? overlays
       ? { ...resolved.options, ...args.options }
       : { ...seededPermissionMode(resolved.options), ...args.options }
     : resolved.options
+  if (args.agent === 'codex' && args.firstMessage?.skipChatFast && picked) {
+    picked = withoutCodexChatFast(picked)
+  }
   return {
     host,
     ...(hostLaunchDirectory ? { hostLaunchDirectory } : {}),

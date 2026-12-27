@@ -1,4 +1,7 @@
-import { codexChatSpeed } from '../../native-chat/input/session-options/codex-chat-speed'
+import {
+  codexChatSpeed,
+  switchModelTier
+} from '../../native-chat/input/session-options/codex-chat-speed'
 import { analyzeAgentChoiceArgs } from '../choices/agent-choice-args'
 import { reconcileAgentChoiceArgsDetailed } from '../choices/agent-choice-reconciliation'
 import { projectAgentLaunchProfile } from '../choices/agent-launch-profile'
@@ -145,10 +148,16 @@ function withCodexChatSpeed(
   draft: AgentPickerDraft,
   picked: AgentChoicePatch
 ): AgentChoicePatch {
+  if (entry.agent !== 'codex' || draft.surface !== 'chat' || entry.keptSetup) {
+    return picked
+  }
+  if (picked.options?.fastMode && draft.choices.options?.serviceTier) {
+    return { ...picked, options: { serviceTier: null, ...picked.options } }
+  }
+  if (picked.options?.serviceTier && draft.choices.options?.fastMode) {
+    return { ...picked, options: { fastMode: null, ...picked.options } }
+  }
   if (
-    entry.agent !== 'codex' ||
-    draft.surface !== 'chat' ||
-    entry.keptSetup ||
     !picked.model ||
     picked.options?.serviceTier !== undefined ||
     picked.options?.fastMode !== undefined
@@ -156,6 +165,16 @@ function withCodexChatSpeed(
     return picked
   }
   const tier = codexChatSpeed(draft.choices.options)
+  if (tier && entry.catalog.origin !== 'unknown') {
+    const { models } = entry.catalog
+    const from =
+      draft.choices.model ?? entry.structured.model ?? models.find((m) => m.isDefault)?.id
+    if (from && from !== picked.model) {
+      const current = tier.serviceTier ?? (tier.fastMode === 'true' ? 'fast' : 'default')
+      const serviceTier = switchModelTier(models, from, picked.model, current)
+      return { ...picked, options: { serviceTier, ...picked.options } }
+    }
+  }
   return tier ? { ...picked, options: { ...tier, ...picked.options } } : picked
 }
 

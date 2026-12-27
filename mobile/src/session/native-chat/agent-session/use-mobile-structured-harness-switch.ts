@@ -1,3 +1,7 @@
+import { isCodexFastId } from '../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
+import { readRuntimeStatusProbe } from '../../../transport/connection/runtime-status-probe'
+import { AGENT_SESSION_ORDERED_CODEX_SPEED_CAPABILITY } from '../../../../../src/shared/native-chat/input/native-chat-session-options'
+import type { CodexSwitchSpeed } from '../../../../../src/shared/native-chat/input/session-options/codex-chat-speed'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { recomputeOn } from '../../../hooks/recompute-on'
 import { chosenModelOptionPicks } from '../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-defaults'
@@ -144,7 +148,8 @@ export function useMobileStructuredHarnessSwitch(
       agent: string,
       options?: Readonly<Record<string, string>>,
       modelLabel?: string,
-      permissionMode?: string
+      permissionMode?: string,
+      speed?: CodexSwitchSpeed
     ): Promise<boolean> => {
       const cur = liveRef.current
       const { activeAgent: from, sessionId: sid, sessionKey: scope, mutate } = cur.args
@@ -161,6 +166,12 @@ export function useMobileStructuredHarnessSwitch(
         }
         return true
       }
+      if (cur.stagedSupported && options?.seededSpeed && isCodexFastId(options.serviceTier)) {
+        const caps = cur.args.client && readRuntimeStatusProbe(cur.args.client)?.capabilities
+        if (!caps?.includes(AGENT_SESSION_ORDERED_CODEX_SPEED_CAPABILITY)) {
+          options = { ...options, serviceTier: 'default' }
+        }
+      }
       const req: TargetSelection = {
         agent,
         ...(options && { options }),
@@ -169,12 +180,13 @@ export function useMobileStructuredHarnessSwitch(
       const next = toDraft(req, from, modelLabel)
       const remember = () => {
         if (next) {
-          const picks = [...chosenModelOptionPicks(options)]
+          const picks = [...chosenModelOptionPicks(options, speed)]
           void persistMobileStructuredOptionPicks({
             client: cur.args.client,
             agent,
             picks,
-            sessionId: sid
+            sessionId: sid,
+            speed
           })
         }
       }

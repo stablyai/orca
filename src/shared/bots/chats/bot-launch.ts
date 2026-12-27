@@ -173,7 +173,8 @@ export function seatOptionsAfterLaunchEdit(
 export function botLaunchWithPicks(
   agent: AgentType,
   launch: BotLaunch | undefined,
-  picks: readonly BotLaunchPick[]
+  picks: readonly BotLaunchPick[],
+  explicitSpeed = false
 ): BotLaunch | undefined {
   let model = launch?.model
   let options: Record<string, string> = { ...launch?.options }
@@ -195,7 +196,8 @@ export function botLaunchWithPicks(
     } else if (model !== pick.modelId) {
       // Standard is valid even when a bot inherits its model.
       const off = pick.optionId === 'serviceTier' && pick.value === 'default'
-      if (!model && agent === 'codex' && off && (options.serviceTier || options.fastMode)) {
+      const hasSpeed = explicitSpeed || options.serviceTier || options.fastMode
+      if (!model && agent === 'codex' && off && hasSpeed) {
         delete options.fastMode
         options.serviceTier = 'default'
       }
@@ -204,6 +206,9 @@ export function botLaunchWithPicks(
     }
     const encoded = encodeStructuredAgentSessionOptionValue(pick.optionId, pick.value)
     if (encoded !== null) {
+      if (agent === 'codex' && pick.optionId === 'serviceTier') {
+        delete options.fastMode
+      }
       options[pick.optionId] = encoded
     }
   }

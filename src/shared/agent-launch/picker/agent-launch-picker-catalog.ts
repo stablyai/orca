@@ -71,14 +71,16 @@ export function agentPickerEntryOptions(
   if (composer && !live && model) {
     options = []
   }
-  if (
-    !live &&
-    tier === 'fast' &&
-    surface === 'chat' &&
-    entry.agent === 'codex' &&
-    rows.some((row) => row.serviceTiers?.some(isFastServiceTier))
-  ) {
-    options.push(serviceTierOption([{ value: 'fast', label: 'Fast' }]))
+  if (!live && tier && tier !== 'default' && surface === 'chat' && entry.agent === 'codex') {
+    for (const row of rows) {
+      const named = row.serviceTiers?.find((choice) =>
+        tier === 'fast' ? isFastServiceTier(choice) : choice.value === tier
+      )
+      if (named) {
+        options.push(serviceTierOption([{ ...named, value: tier }]))
+        break
+      }
+    }
   }
   if (entry.catalog.origin === 'unknown' || !live) {
     // Options composed into the model id do nothing until there is a model.

@@ -14,6 +14,7 @@ import {
   selectedClaudeAccount,
   applyNativeChatSessionOptionSettingsMutation
 } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { codexSpeedOrder } from '../../../native-chat/agent-session-wire/options/codex-speed-order'
 import type { NativeChatSessionOptionSettingsMutation } from '../../../../shared/native-chat/input/native-chat-session-options'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
 import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -259,13 +260,17 @@ export class RuntimeClientSettingsController {
         : undefined
     // A live chat can still be running on the previous account after an automatic switch.
     const owner = record?.provider === 'claude' ? provenAccountId(record) : undefined
+    const order = codexSpeedOrder(this, mutation)
     const next = applyNativeChatSessionOptionSettingsMutation(
       settings.nativeChatSessionOptions,
-      mutation,
+      mutation.type === 'apply-picks' && order?.stale()
+        ? { ...mutation, explicitSpeed: undefined }
+        : mutation,
       owner === undefined ? selectedClaudeAccount(settings) : owner
     )
     if (next) {
       this.store.updateSettings({ nativeChatSessionOptions: next }, { notifyListeners: true })
+      order?.remember()
     }
   }
 

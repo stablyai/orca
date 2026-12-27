@@ -41,6 +41,9 @@ export function structuredAgentSessionCurrentOptions({
   const effort = savedEffectiveEffort({ model, effort: storedEffort }, agent, restingOptions)
   const saved: Readonly<Record<string, string>> = effort ? { ...choices, effort } : choices
   const projected = projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
+  const confirmedTier = reported.current.confirmed?.includes('serviceTier')
+    ? reported.current.serviceTier
+    : undefined
   const current = {
     ...selected.current,
     ...reported.current,
@@ -63,7 +66,7 @@ export function structuredAgentSessionCurrentOptions({
         }
       : {}),
     serviceTier:
-      saved.serviceTier !== undefined
+      saved.serviceTier !== undefined && saved.serviceTier !== confirmedTier
         ? selected.current.serviceTier
         : (reported.current.serviceTier ?? selected.current.serviceTier)
   }

@@ -51,18 +51,13 @@ export function useBotChatHarnessSwitch(
     const { switchTo, activeAgent, selectedAgent } = control
     return {
       ...control,
-      switchTo: async (
-        agent: string,
-        options?: Readonly<Record<string, string>>,
-        modelLabel?: string
-      ): Promise<boolean> => {
+      switchTo: async (...args: Parameters<typeof switchTo>) => {
+        const [agent] = args
         // A model or effort change within the chosen agent, or going back, applies quietly.
         if (agent === activeAgent || agent === selectedAgent) {
-          return switchTo(agent, options, modelLabel)
+          return switchTo(...args)
         }
-        return (await confirmHomeSwitch(botName, agent))
-          ? switchTo(agent, options, modelLabel)
-          : false
+        return (await confirmHomeSwitch(botName, agent)) ? switchTo(...args) : false
       }
     }
   }, [control, place, botName, confirmHomeSwitch])
