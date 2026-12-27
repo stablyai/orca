@@ -204,10 +204,10 @@ export function botShareLarkState(
   return { apps: state.apps.filter((app) => app.botId === sharedBotId).map(larkApp) }
 }
 
-/** An error passes as a code; other words are the host's, Telegram's or the SDK's own. */
+/** An error passes as a code; other words are the host's, a service's or the SDK's own. */
 const errorCode = (error: string): string => (/^[a-z0-9_]+$/.test(error) ? error : 'connect_failed')
 
-/** A Telegram or Lark call's answer, with its Lark app seen as in the state and no raw error text. */
+/** A Telegram, Lark or Teams call's answer, with its Lark app seen as in the state and no raw error text. */
 export function botShareLocalConnectorAnswer<T>(
   answer: { ok: true; value: T } | { ok: false; error: string }
 ): { ok: true; value: T } | { ok: false; error: string } {

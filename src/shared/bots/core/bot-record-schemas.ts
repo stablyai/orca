@@ -21,7 +21,7 @@ import { DISCORD_SNOWFLAKE_PATTERN } from '../../connector-bot-discord-contract'
 import { BOT_AGENTS } from './bot-agents'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../../connector-bot-telegram-contract'
 import { LarkRegionSchema } from '../../connector-bot-lark-contract'
-import { BOT_TEAMS_STATES, TeamsId } from '../../connector-bot-teams-contract'
+import { BOT_TEAMS_STATES, TeamsCompanyDomain, TeamsId } from '../../connector-bot-teams-contract'
 import { salvagingArray } from '../../validation/zod-salvage'
 
 export { BOT_AGENTS, BOT_HELD_BACK_AGENTS } from './bot-agents'
@@ -138,7 +138,7 @@ const BotTeamsCompanySchema = lazyZodSchema(() =>
     since: z.number().int().nonnegative().catch(0),
     /** What the company is called here. The cloud says it once, when somebody of the company signs in, and
      *  keeps it nowhere. */
-    domain: z.string().min(1).max(253).optional().catch(undefined)
+    domain: TeamsCompanyDomain.optional().catch(undefined)
   })
 )
 

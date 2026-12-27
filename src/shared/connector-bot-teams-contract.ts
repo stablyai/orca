@@ -27,6 +27,16 @@ export const BOT_TEAMS_STATES = [
 
 export const TeamsId = lazyZodSchema(() => z.string().regex(TEAMS_ID_PATTERN))
 
+/** What a company is called here, as a sign-in names it and as it is saved. */
+export const TeamsCompanyDomain = lazyZodSchema(() =>
+  z
+    .string()
+    .toLowerCase()
+    .regex(
+      /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])$/
+    )
+)
+
 export const ConnectorBotTeamsCompany = lazyZodSchema(() =>
   z.object({
     companyId: TeamsId,
@@ -51,8 +61,10 @@ export const ConnectorBotTeamsSetupResponse = lazyZodSchema(() =>
 )
 export type ConnectorBotTeamsSetupResponse = z.infer<typeof ConnectorBotTeamsSetupResponse>
 
+// The cloud's holds a page of text and two pictures, the bigger of at most 64 KB: under 100,000 letters.
+const MAX_TEAMS_FILE_CHARS = 256 * 1024
 export const ConnectorBotTeamsFileResponse = lazyZodSchema(() =>
-  z.object({ zip: z.string().base64().min(1) })
+  z.object({ zip: z.string().max(MAX_TEAMS_FILE_CHARS).base64().min(1) })
 )
 
 /** `current`: whether Teams shows the bot's name of today; null while nobody can say. */
@@ -60,13 +72,16 @@ export const ConnectorBotTeamsNameResponse = lazyZodSchema(() =>
   z.object({ current: z.boolean().nullable() })
 )
 
-// One person this build can't read is skipped alone.
-export const ConnectorBotTeamsPeopleResponse = lazyZodSchema(() =>
-  z.object({
-    people: salvagingArray(z.object({ id: TeamsId, name: z.string(), detail: z.string() })),
-    complete: z.boolean()
-  })
-)
+// One person this build can't read is skipped alone, and then the list says that it isn't complete.
+export const ConnectorBotTeamsPeopleResponse = lazyZodSchema(() => {
+  const Person = z.object({ id: TeamsId, name: z.string(), detail: z.string() })
+  return z
+    .object({ people: z.array(z.unknown()), complete: z.boolean() })
+    .transform(({ people: listed, complete }) => {
+      const people = listed.flatMap((one) => Person.safeParse(one).data ?? [])
+      return { people, complete: complete && people.length === listed.length }
+    })
+})
 export type ConnectorBotTeamsPeopleResponse = z.infer<typeof ConnectorBotTeamsPeopleResponse>
 
 // Any success means it was removed: a 204, or an answer this build can't read, only names no page.

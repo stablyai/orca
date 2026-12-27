@@ -57,6 +57,7 @@ function savedBot(overrides: Record<string, unknown> = {}): Bot {
 
 let bot: Bot
 let account: string
+let told: number
 let fake: FakeConnectorCloud
 let cloud: ConnectorCloud
 let profile: string
@@ -66,6 +67,7 @@ beforeEach(() => {
   profile = mkdtempSync(join(tmpdir(), 'orca-connector-teams-'))
   bot = savedBot()
   account = 'ada'
+  told = 0
   fake = new FakeConnectorCloud()
   const machine = fakeMachine(() => seam)
   machine.bots = () => connectorBots({ getBots: () => [bot] }, true, [], cloud.cloudFeatures())
@@ -87,9 +89,9 @@ afterEach(async () => {
   rmSync(profile, { recursive: true, force: true })
 })
 
-function call(name: string, params: object): Promise<unknown> {
+function call(name: string, params: object, callerScope?: object): Promise<unknown> {
   const runtime = {
-    notifyConnectorStatusChanged: () => {},
+    notifyConnectorStatusChanged: () => void told++,
     getConnectorCloud: () => cloud,
     bots: {
       assertEnabled: () => {},
@@ -106,7 +108,7 @@ function call(name: string, params: object): Promise<unknown> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method's own parse.
   const parsed = method.params!.parse(params) as never
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the methods read only this much of the context.
-  return Promise.resolve(method.handler(parsed, { runtime } as unknown as RpcContext))
+  return Promise.resolve(method.handler(parsed, { runtime, callerScope } as unknown as RpcContext))
 }
 const readState = () => call('bots.teams.state', { botId: 'scout' })
 const company = (companyId: string, state: string, since: number) => ({ companyId, state, since })
@@ -574,6 +576,68 @@ describe('what the screens for Teams ask', () => {
     })
   })
 
+  it('never calls a list complete that it could not read whole', async () => {
+    fake.features = ['teams']
+    for (const lost of [
+      { id: 'someone', name: 'Ivo', detail: '' },
+      null,
+      { ...people[0], name: 7 }
+    ]) {
+      fake.forced.set(at('people'), {
+        status: 200,
+        body: { people: [lost, ...people], complete: true }
+      })
+      expect(await ask('people', { query: '' })).toEqual({
+        ok: true,
+        value: { people, complete: false }
+      })
+    }
+  })
+
+  it.each(asks)(
+    'changes nothing by asking for the %s, so no window looks again',
+    async (what, params, body) => {
+      fake.features = ['teams']
+      fake.forced.set(at(what), { status: 200, body })
+      await ask(what, params)
+      fake.forced.set(at(what), { status: 503, body: { error: 'unanswered' } })
+      await ask(what, params)
+      expect(fake.requestsTo(at(what))).toHaveLength(2)
+      expect(told).toBe(0)
+    }
+  )
+
+  it.each(asks)(
+    'tells a teammate no more than a code when the %s is refused',
+    async (what, params) => {
+      fake.features = ['teams']
+      const teammate = { kind: 'bot-share', botId: 'scout' }
+      const mail = 'owner@other.example'
+      for (const [body, error] of [
+        [{ error: 'not_ready', message: `Waiting for ${mail}` }, 'not_ready'],
+        [{ error: `Failed for ${mail}`, message: `Failed for ${mail}` }, 'connect_failed'],
+        [`<p>${mail}</p>`, expect.stringMatching(/^[a-z0-9_]+$/)]
+      ] as const) {
+        fake.forced.set(at(what), { status: 409, body })
+        const asked = { botId: 'scout', companyId: ACME, ...params }
+        expect(await call(`bots.teams.${what}`, asked, teammate)).toEqual({ ok: false, error })
+      }
+      // Its owner still reads why.
+      fake.forced.set(at(what), { status: 409, body: { error: 'not_ready', message: 'Why' } })
+      expect(await ask(what, params)).toMatchObject({ detail: 'Why' })
+    }
+  )
+
+  it('takes no file bigger than the cloud makes one', async () => {
+    fake.features = ['teams']
+    const answer = async (chars: number) => {
+      fake.forced.set(at('file'), { status: 200, body: { zip: 'A'.repeat(chars) } })
+      return await ask('file')
+    }
+    expect(await answer(256 * 1024)).toMatchObject({ ok: true })
+    expect(await answer(256 * 1024 + 4)).toMatchObject({ ok: false })
+  })
+
   it('links who pressed “It’s me”, and makes no assistant', async () => {
     fake.features = ['teams']
     const start = `${CONNECTOR_PATHS.teams}/connect`
@@ -636,6 +700,29 @@ describe('the company’s name', () => {
     expect(saved()).toMatchObject([{ since: 7, domain: 'acme-group.example' }])
     // The cloud is never told it.
     expect(JSON.stringify(fake.hellos)).not.toContain('.example')
+  })
+
+  it('is never replaced by a broken one, whose setup goes on all the same', async () => {
+    await signIn('Acme.example', 5)
+    let since = 5
+    for (const broken of [
+      '',
+      'acme',
+      'not a domain',
+      'acme.example\n\u202espoof',
+      'a'.repeat(300),
+      7
+    ]) {
+      since++
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: what a broken cloud sends.
+      expect(await signIn(broken as string, since)).toMatchObject({ ok: true })
+      expect(bot.teamsCompanies).toMatchObject([{ since, domain: 'acme.example' }])
+      // Read back from the disk it is none.
+      const row = { ...company(ACME, 'making', since), domain: broken }
+      expect(savedBot({ teamsCompanies: [row] }).teamsCompanies).toEqual([
+        company(ACME, 'making', since)
+      ])
+    }
   })
 
   it('is never another company’s, and goes with a disconnect that came in between', async () => {
