@@ -1,0 +1,48 @@
+# SCRATCH, never merged: the 8 measured jobs of lab/cause/RULE.md. Starts only when the frozen commit is pushed to the -go branch.
+name: scratch host cause measure
+on:
+  push:
+    branches: [nwparker/scratch-host-cause-go]
+permissions:
+  contents: read
+  actions: read
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  rounds:
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        arch: [arm64, x64]
+        n: [1, 2, 3, 4]
+    env: { NAME: '${{ matrix.arch }}-${{ matrix.n }}', JOB_N: '${{ matrix.n }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/cause, path: src }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with:
+          {
+            name: 'lab-${{ matrix.arch }}',
+            path: ~/dl,
+            run-id: 52126115207,
+            github-token: '${{ github.token }}'
+          }
+      - name: Check that these are the frozen files and programs
+        run: |
+          set -euo pipefail
+          (cd src/lab/cause && sha256sum -c FROZEN.sha256)
+          tar -C "$HOME" --zstd -xf ~/dl/lab.tar.zst; cd ~/lab; sha256sum -c --quiet "$GITHUB_WORKSPACE/src/lab/cause/programs-${{ matrix.arch }}.sha256"
+      - name: Measure
+        run: sudo sync; cd ~/lab && timeout 8100 taskset -c 3 node perf.mjs 10 "result-$NAME.jsonl"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'result-${{ matrix.arch }}-${{ matrix.n }}-try${{ github.run_attempt }}',
+            path: '~/lab/result-*.jsonl',
+            retention-days: 30
+          }
