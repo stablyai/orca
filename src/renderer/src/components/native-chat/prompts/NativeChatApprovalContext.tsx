@@ -1,4 +1,5 @@
 // @protected-copy: drawn inside the approval card's SecuritySurface.
+import { useContext } from 'react'
 import type React from 'react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -6,6 +7,7 @@ import { isPlanApprovalSubject } from '../../../../../shared/agent-session/reque
 import type { ChatApproval } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
+import { NativeChatInSubagentSheet } from '../subagents/native-chat-subagent-sheet-context'
 import { NativeChatApprovalDetail } from './NativeChatApprovalDetail'
 import { NativeChatUrlTarget } from './NativeChatUrlRequest'
 
@@ -43,6 +45,7 @@ export function NativeChatApprovalContext({
   /** The request itself. */
   children: React.ReactNode
 }): React.JSX.Element {
+  const inSheet = useContext(NativeChatInSubagentSheet)
   const t = useTranslate()
   return (
     <div
@@ -60,7 +63,14 @@ export function NativeChatApprovalContext({
           ? 'shrink-0'
           : cn(
               'shrink overflow-auto scrollbar-sleek scrollbar-sleek-persistent',
-              roomy ? 'max-h-96' : 'max-h-72'
+              inSheet
+                ? // The sheet's prompt slot is half the pane: what the title and answers leave of it.
+                  roomy
+                  ? 'max-h-[clamp(calc(var(--spacing)*30),calc(50cqh-var(--spacing)*50),calc(var(--spacing)*96))]'
+                  : 'max-h-[clamp(calc(var(--spacing)*30),calc(50cqh-var(--spacing)*32),calc(var(--spacing)*72))]'
+                : roomy
+                  ? 'max-h-96'
+                  : 'max-h-72'
             ),
         roomy ? 'space-y-3' : 'space-y-2',
         roomy ? 'has-[>p:first-child]:-mt-2.5' : 'has-[>p:first-child]:-mt-1',

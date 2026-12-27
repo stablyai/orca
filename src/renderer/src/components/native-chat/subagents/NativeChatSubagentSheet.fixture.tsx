@@ -154,7 +154,7 @@ function Pane({
     <div
       data-native-chat-root="true"
       tabIndex={-1}
-      className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} relative flex flex-col overflow-hidden`}
+      className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} relative flex flex-col overflow-hidden [container-type:size]`}
       style={{ ...nativeChatAppearanceStyle({}), height }}
     >
       <NativeChatSubagentSheetLayer
