@@ -1,6 +1,6 @@
 # Orca architecture
 
-A map of the processes, what each one owns, and where new code goes. For setup, see [`development.md`](./development.md).
+A map of the processes, what each one owns, and where new code goes. For setup, see [`development.md`](./development.md); for words such as pane, leaf, handle and host, the [glossary](./GLOSSARY.md); for a check that failed, [the list of ratchets](../config/scripts/static-analysis/README.md).
 
 The one idea to keep in mind: the **runtime** (`OrcaRuntimeService` in [`src/main/runtime/orca-runtime.ts`](../src/main/runtime/orca-runtime.ts)) owns projects, workspaces, terminals and agents on one machine, and answers one RPC protocol. The desktop app hosts a runtime, and so does the headless server (`orcad`). Windows, the CLI, phones and other computers are clients of it.
 
@@ -60,7 +60,7 @@ flowchart TB
 | Renderer                       | The React UI and its store. The web client is the same UI with `window.api` [reimplemented over the runtime connection](../src/renderer/src/web/web-preload-api.ts).                                                                                     | [`src/renderer/src/main.tsx`](../src/renderer/src/main.tsx)                                                                                           |
 | CLI                            | Parses arguments, calls the runtime, prints the result.                                                                                                                                                                                                  | [`src/cli/index.ts`](../src/cli/index.ts)                                                                                                             |
 | Mobile                         | The iOS and Android app. It pairs with a runtime and connects directly or through the relay.                                                                                                                                                             | [`mobile/`](../mobile/README.md)                                                                                                                      |
-| Relay and other cloud services | Pairs a phone's outbound socket with a host's and passes frames between them. `cloud/` also holds the push gateway and the wire contracts; it is its own pnpm workspace.                                                                                 | [`cloud/`](../cloud/README.md)                                                                                                                        |
+| Relay and other cloud services | Pairs the outbound socket of a phone or another desktop with a host's and passes frames between them. `cloud/` also holds the push gateway and the wire contracts; it is its own pnpm workspace.                                                         | [`cloud/`](../cloud/README.md)                                                                                                                        |
 | WSL guest scripts              | Small Node programs that run inside a distro, for example to forward agent hooks to Windows. The full in-distro server is `orcad`, not this.                                                                                                             | [`src/wsl-guest/`](../src/wsl-guest)                                                                                                                  |
 | Native helpers                 | File watching (`orca-sidecar`), computer use, the Wayland clipboard and similar. Some are child processes, others are addons loaded into the app.                                                                                                        | [`native/`](../native)                                                                                                                                |
 
@@ -87,6 +87,16 @@ Every subprocess should start through [`@orca/process-host`](../src/packages/pro
 | Installing, updating or connecting to a remote server            | [`src/main/managed-server/`](../src/main/managed-server) for `orcad` itself, [`src/main/ssh/`](../src/main/ssh) for SSH, [`src/main/wsl/`](../src/main/wsl) for WSL                                                                                                                                                                                                                                                                                                                      |
 | Calls, streams and status with other Orca servers                | [`src/main/runtime/environments/`](../src/main/runtime/environments)                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | CPU-heavy or blocking work in the desktop app                    | A worker, with an entry in [`main-build-entry-points.ts`](../config/build-plugins/main-build-entry-points.ts)                                                                                                                                                                                                                                                                                                                                                                            |
+
+### Naming a component file
+
+In [`src/renderer/src/components/`](../src/renderer/src/components):
+
+- Name a new `.tsx` file after the component it exports, in PascalCase, like [`HostCombobox.tsx`](../src/renderer/src/components/host-picker/HostCombobox.tsx).
+- Use kebab-case instead only in [`ui/`](../src/renderer/src/components/ui), or when every component file directly in that folder already does, as in [`discuss-item/`](../src/renderer/src/components/github-item-dialog/discuss-item). In any other folder with both styles, use PascalCase.
+- Name a new `.ts` file in kebab-case, hooks included, like [`use-bounded-host-rows.ts`](../src/renderer/src/components/host-picker/use-bounded-host-rows.ts).
+
+About one component file in eight is in kebab-case today. Do not rename a file only to fit this.
 
 ### Inside the runtime
 
