@@ -1,12 +1,6 @@
 // Share one host client across screens.
 import { useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { AppState } from 'react-native'
-import {
-  hasTailscale,
-  readTailscale,
-  setTailscaleForeground,
-  subscribeTailscale
-} from '../../tailscale/tailscale'
+import { useTailscaleConnection } from './use-tailscale-connection'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
 import { subscribeConnectionRevivalTriggers } from '../../diagnostics/connection/connection-revival-triggers'
@@ -355,47 +349,11 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  useEffect(() => {
-    if (!hasTailscale()) {
-      return
-    }
-    let connected = false
-    const unsubscribe = subscribeTailscale(() => {
-      const next = readTailscale().state === 'connected'
-      if (next === connected) {
-        return
-      }
-      connected = next
-      for (const { client } of storeRef.current.values()) {
-        const path = client.getActivePath?.()
-        if (path === 'tailscale' && next && client.getState() !== 'connected') {
-          client.notifyForeground('focus')
-        } else if (path === 'tailscale' || path === 'relay') {
-          client.notifyForeground('network-change')
-        }
-      }
-    })
-    setTailscaleForeground(AppState.currentState !== 'background')
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'background') {
-        setTailscaleForeground(false)
-      } else if (state === 'active') {
-        setTailscaleForeground(true)
-      }
-    })
-    return () => {
-      sub.remove()
-      unsubscribe()
-      setTailscaleForeground(false)
-    }
-  }, [])
+  useTailscaleConnection(storeRef)
 
   // Use OS revival signals to recover live sessions without restart.
   useEffect(() => {
     return subscribeConnectionRevivalTriggers((reason) => {
-      if (reason === 'network-change' && AppState.currentState === 'active') {
-        setTailscaleForeground(true)
-      }
       for (const hostId of pendingAcquisitionsRef.current.keys()) {
         retrySchedulerRef.current?.expedite(hostId)
       }
