@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { classifyTerminalOscLinkTarget } from './terminal-osc-link-target'
 import {
   extractTerminalFileLinks,
   isPathInsideWorktree,
   toWorktreeRelativePath
-} from '#shared/terminal/links/terminal-links'
-import { classifyTerminalOscLinkTarget } from '#shared/terminal/links/terminal-osc-link-target'
-import { readingsAt } from '#shared/terminal/links/terminal-file-link-readings.test-support'
+} from './terminal-links'
+import { readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal path helpers', () => {
   it('links a spaced Markdown file destination after an image label and keeps later offsets', () => {
