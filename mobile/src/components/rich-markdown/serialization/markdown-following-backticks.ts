@@ -1,11 +1,22 @@
-import { isWrapBreak } from './html-emphasis-delimiter'
-import { textContent } from './html-inline-elements'
+import { isBareUrl, isWrapBreak } from './html-emphasis-delimiter'
+import { textContent, type InlineLineBreaks } from './html-inline-elements'
 import { WORKSPACE_IMAGE_PATH_ATTRIBUTE } from './markdown-inline-render'
-import { recordBacktickRuns } from './markdown-code-span-boundaries'
+import {
+  backtickRuns,
+  recordBacktickRuns,
+  type BacktickRuns
+} from './markdown-code-span-boundaries'
 
-const EMPTY_RUNS: ReadonlySet<number> = new Set()
-const INLINE_FLUSH_RE = /^(?:em|i|strong|b|s|del|strike|a|img|br|ul|ol|pre)$/
-const ITEM_FLUSH_RE = /^(?:em|i|strong|b|s|del|strike|a|img|br|p|div|ul|ol|pre)$/
+const FLUSH_RE = {
+  newline: /^(?:em|i|strong|b|s|del|strike|a|img|br|ul|ol|pre)$/,
+  item: /^(?:em|i|strong|b|s|del|strike|a|img|br|p|div|ul|ol|pre)$/,
+  cell: /^(?:em|i|strong|b|s|del|strike|a|img|br|li|th|td)$/
+}
+
+function visitContents(tag: string, breaks: InlineLineBreaks): boolean {
+  return breaks === 'cell' || (tag !== 'ul' && tag !== 'ol' && tag !== 'pre')
+}
+
 const codeText = (node: Node) => textContent(node).replace(/\r\n?|\n/g, ' ')
 
 function attrValues(el: Element, tag: string): (string | null)[] {
@@ -15,7 +26,9 @@ function attrValues(el: Element, tag: string): (string | null)[] {
     : [el.getAttribute('href'), el.getAttribute('title')]
 }
 
-function pushChildren(target: (Node | null)[], node: Node): void {
+type Visit = Node | null | 'end-code'
+
+function pushChildren(target: Visit[], node: Node): void {
   for (let i = 0; i < node.childNodes.length; i++) {
     target.push(node.childNodes[i]!)
   }
@@ -57,8 +70,9 @@ export function hasMarkContent(root: Element, itemMode: boolean): boolean {
 function collectNonEmpty(
   nodes: Iterable<Node>,
   hasInherited: boolean,
-  itemMode: boolean
+  breaks: InlineLineBreaks
 ): [Set<Node>, Set<Node>] | null {
+  const itemMode = breaks === 'item'
   const order: Node[] = Array.from(nodes)
   let hasBacktickOrCode = hasInherited
   for (let i = 0; i < order.length; i++) {
@@ -67,14 +81,14 @@ function collectNonEmpty(
       hasBacktickOrCode ||= Boolean(node.textContent?.includes('`'))
     } else if (node instanceof Element) {
       const tag = node.tagName.toLowerCase()
-      if (tag === 'code') {
+      if (tag === 'code' && node.parentElement?.localName !== 'pre') {
         hasBacktickOrCode = true
       } else if (tag === 'img' || tag === 'a') {
         hasBacktickOrCode ||= attrValues(node, tag).some((a) => a?.includes('`'))
         if (tag === 'a') {
           pushChildren(order, node)
         }
-      } else if (tag !== 'ul' && tag !== 'ol' && tag !== 'pre' && tag !== 'label') {
+      } else if (tag !== 'label' && visitContents(tag, breaks)) {
         pushChildren(order, node)
       }
     }
@@ -118,27 +132,28 @@ function collectNonEmpty(
  * consecutive `<code>` spans and text across transparent wrappers the same way `runInline` does.
  */
 export function createFollowingBacktickRuns(
-  inherited: ReadonlySet<number> | null,
+  inherited: BacktickRuns | null,
   nodes: Iterable<Node>,
-  itemMode: boolean
-): (node: Node) => ReadonlySet<number> | null {
-  let runsByNode: Map<Node, ReadonlySet<number>> | null = null
-  const build = (): Map<Node, ReadonlySet<number>> => {
-    const map = new Map<Node, ReadonlySet<number>>()
-    const sets = collectNonEmpty(nodes, inherited !== null && inherited.size > 0, itemMode)
+  breaks: InlineLineBreaks
+): (node: Node) => BacktickRuns | null {
+  const itemMode = breaks === 'item'
+  let runsByNode: Map<Node, BacktickRuns> | null = null
+  const build = (): Map<Node, BacktickRuns> => {
+    const map = new Map<Node, BacktickRuns>()
+    const sets = collectNonEmpty(nodes, inherited !== null, breaks)
     if (!sets) {
       return map
     }
     const [nonEmptyBlocks, nonEmptyMarks] = sets
-    const running = new Set<number>(inherited ?? undefined)
-    let snapshot: ReadonlySet<number> = running.size > 0 ? new Set(running) : EMPTY_RUNS
-    let prevSize = running.size
+    const running = new Set<number>()
+    let snapshot = inherited
+    let prevSize = 0
     const codeChunks: string[] = []
     const textChunks: string[] = []
-    const flushRe = itemMode ? ITEM_FLUSH_RE : INLINE_FLUSH_RE
+    const flushRe = FLUSH_RE[breaks]
     const sync = () => {
       if (running.size !== prevSize) {
-        snapshot = new Set(running)
+        snapshot = backtickRuns(inherited, new Set(running))
         prevSize = running.size
       }
     }
@@ -156,10 +171,19 @@ export function createFollowingBacktickRuns(
       }
     }
     // `null` sentinels mark exit from a flushing element so inner `<code>` or text cannot merge outward.
-    const stack: (Node | null)[] = Array.from(nodes)
+    const stack: Visit[] = Array.from(nodes)
+    let inCode = false
     while (stack.length > 0) {
       const node = stack.pop()
-      if (!node) {
+      if (node === 'end-code') {
+        inCode = false
+      } else if (inCode && node && (node.nodeType === Node.TEXT_NODE || node.nodeName === 'BR')) {
+        const raw = codeText(node)
+        if (raw) {
+          flushChunks(textChunks, false)
+          codeChunks.push(raw)
+        }
+      } else if (!node) {
         flushChunks(codeChunks, true)
         flushChunks(textChunks, false)
       } else if (node.nodeType === Node.TEXT_NODE) {
@@ -169,12 +193,13 @@ export function createFollowingBacktickRuns(
         }
       } else if (node instanceof Element) {
         const tag = node.tagName.toLowerCase()
-        if (tag === 'code') {
-          const raw = codeText(node)
-          if (raw) {
-            flushChunks(textChunks, false)
-            codeChunks.push(raw)
-          }
+        // Match runInline: a link or image splits code, but wrappers and adjacent code merge.
+        if (inCode && tag !== 'img' && (tag !== 'a' || isBareUrl(node))) {
+          pushChildren(stack, node)
+        } else if (tag === 'code' && node.parentElement?.localName !== 'pre') {
+          inCode = true
+          stack.push('end-code')
+          pushChildren(stack, node)
         } else if (
           tag !== 'label' &&
           !(MARK_TAG_RE.test(tag) && !nonEmptyMarks.has(node)) &&
@@ -185,8 +210,8 @@ export function createFollowingBacktickRuns(
             flushChunks(codeChunks, true)
             flushChunks(textChunks, false)
           }
-          if (tag !== 'ul' && tag !== 'ol' && tag !== 'pre') {
-            if (tag === 'a' || (itemMode && (tag === 'p' || tag === 'div'))) {
+          if (visitContents(tag, breaks)) {
+            if ((tag === 'a' || (itemMode && (tag === 'p' || tag === 'div'))) && snapshot) {
               map.set(node, snapshot)
             }
             if (tag === 'img' || tag === 'a') {
@@ -213,7 +238,6 @@ export function createFollowingBacktickRuns(
   }
   return (node: Node) => {
     runsByNode ??= build()
-    const runs = runsByNode.get(node)
-    return runs && runs.size > 0 ? runs : null
+    return runsByNode.get(node) ?? null
   }
 }

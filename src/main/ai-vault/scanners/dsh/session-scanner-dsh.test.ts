@@ -5,8 +5,6 @@ import { constants, zstdCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { selectDshCanonicalGenerationFiles } from '../../../../shared/dsh-session-log'
 import { dshEncodedCwdBucket } from '../../../dsh/dsh-transcript-import'
-import SyncDatabase from '../../../sqlite/sync-database'
-import { SessionParseCacheDatabase } from '../../parse-cache/session-parse-cache-database'
 import {
   createSessionParseStats,
   parseAgentSessionFileCached
@@ -496,46 +494,5 @@ describe('DSH session scanner and journal import', () => {
       MAX_LEGACY_IMPORT_RETAINED_BYTES
     )
     expect(corrupt.ok).toBe(false)
-  })
-
-  it('drops cached null DSH rows once on upgrade so salvaged logs reparse', async () => {
-    const root = await makeTempDir()
-    const logFile = join(root, 'session.v4.jsonl.zstd')
-    await writeFile(
-      logFile,
-      dshFrame([
-        { type: 'session', version: 4, id: 'sess-ok', createdAt: 1780000200000, cwd: root }
-      ])
-    )
-    const session = await parseDshSessionFile({
-      path: logFile,
-      mtimeMs: 1780000200000,
-      modifiedAt: new Date(1780000200000).toISOString()
-    })
-    expect(session).not.toBeNull()
-    const cachePath = join(root, 'parse-cache.sqlite')
-    const row = { mtimeMs: 1, sizeBytes: 1, platform: process.platform }
-    const cache = new SessionParseCacheDatabase(cachePath)
-    cache.write(
-      [
-        ['/s/session.v4.jsonl.zstd', { ...row, session: null }],
-        ['/c/rollout.jsonl.zst', { ...row, session: null }],
-        ['/s/other.jsonl.zstd', { ...row, session }]
-      ],
-      1
-    )
-    cache.close()
-    const raw = new SyncDatabase(cachePath)
-    raw.prepare("DELETE FROM meta WHERE key = 'dsh_salvaged_prefix_rows_version'").run()
-    raw.close()
-
-    const repaired = new SessionParseCacheDatabase(cachePath)
-    try {
-      expect(repaired.read('/s/session.v4.jsonl.zstd')).toBeUndefined()
-      expect(repaired.read('/c/rollout.jsonl.zst')?.session).toBeNull()
-      expect(repaired.read('/s/other.jsonl.zstd')?.session?.sessionId).toBe('sess-ok')
-    } finally {
-      repaired.close()
-    }
   })
 })

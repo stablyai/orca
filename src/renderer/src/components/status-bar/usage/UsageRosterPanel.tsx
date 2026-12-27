@@ -1,21 +1,25 @@
 import React from 'react'
 import { ChevronRight } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { DropdownMenuLateItemsFocus } from '@/components/ui/dropdown-menu-late-items-focus'
 import { cn } from '@/lib/class-names'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { formatCompactExtraUsage } from './format-compact-extra-usage'
 import { ProviderIcon } from './provider-usage-labels'
 import { UsageRefreshButton } from './UsageRefreshButton'
 import { UsageProviderRefreshContext } from './ProviderDetailsMenu'
 import { needsUsageRefresh } from './usage-row-actions'
 import {
   getUsageWindowSections,
+  isSpendWithoutLimit,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
 import { createPoolGroupLabelIndex } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
-import { formatPlanLabel } from './usage-roster-formatting'
+import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
 import { getUsageRowProviderName } from './usage-chip-title'
 import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster-row-state'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
@@ -60,7 +64,8 @@ export function UsageRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const sections = usedSections(p, t)
-  const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance)
+  const showSpend = isSpendWithoutLimit(p.extraUsage)
+  const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance) || showSpend
   const name = getUsageRowProviderName(p)
   const plan = formatPlanLabel(p.planType, p.provider)
   const isCompact = mode === 'compact'
@@ -166,6 +171,11 @@ export function UsageRow({
                 {soonestReset}
               </span>
             ) : null}
+            {showSpend ? (
+              <span className="ml-auto shrink-0 text-[12px] font-medium tabular-nums">
+                {formatCompactExtraUsage(p.extraUsage, t)}
+              </span>
+            ) : null}
             {action ? <span className="ml-auto shrink-0">{action}</span> : null}
           </>
         ) : (
@@ -264,7 +274,9 @@ export function UsageRosterPanel({
     })
   )
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
-  const sorted = sortUsageRosterProviders(providers)
+  const sorted = sortUsageRosterProviders(
+    providers.map((provider) => usageAfterReset(provider, now))
+  )
 
   const refreshContext = React.useMemo(
     () =>
@@ -306,6 +318,8 @@ export function UsageRosterPanel({
       </div>
       <div className="border-t border-border/70" />
       {sorted.map((p) => {
+        // Why: actions follow the raw reading; a passed reset changes only the numbers drawn.
+        const reading = providers.find(({ provider }) => provider === p.provider) ?? p
         const hasAnyWindow = hasUsageData(p)
         const state = getUsageRosterRowState(p, hasAnyWindow, t, statusBarUsageMode)
         const showSignInAction =
@@ -316,7 +330,7 @@ export function UsageRosterPanel({
           actionsAvailable &&
           !showSignInAction &&
           Boolean(onRefreshProvider) &&
-          needsUsageRefresh(p, now)
+          needsUsageRefresh(reading, now)
         const buildRow = (action?: React.ReactNode): React.ReactNode => (
           <UsageRow
             noteId={noteId}
@@ -343,7 +357,7 @@ export function UsageRosterPanel({
             </DropdownMenuItem>
           )
         }
-        const custom = actionsAvailable ? renderRow?.(p, rowNode, buildRow) : null
+        const custom = actionsAvailable ? renderRow?.(reading, rowNode, buildRow) : null
         if (custom) {
           return (
             <UsageProviderRefreshContext.Provider key={p.provider} value={refreshContext}>
@@ -380,6 +394,7 @@ export function UsageRosterPanel({
         {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
         <ChevronRight size={14} className="text-muted-foreground" />
       </DropdownMenuItem>
+      <DropdownMenuLateItemsFocus />
     </div>
   )
 }

@@ -207,7 +207,7 @@ export function TabSections({
             },
           tasksView === 'for-you' &&
             shownSources.includes('gitlab') &&
-            model.hostedRepos.length > 1 && {
+            (model.hostedRepos.length > 1 || model.selectedGitLabTodoRepoId !== null) && {
               page: 'gitlabInbox',
               title: t('tasks.filterSheet.gitlabInbox', 'Inbox source'),
               value:

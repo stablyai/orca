@@ -27,6 +27,7 @@ function referenceBlocks(body: AgentSessionAttachmentReferrer): readonly Referen
       ? (body.resolution.answers ?? []).flatMap((answer) => answer.attachments ?? [])
       : [
           ...(body.outputImagePaths ?? []),
+          ...(body.readImagePaths ?? []),
           ...(body.mcpApp ? [body.mcpApp.snapshotPath, body.mcpApp.documentPath] : [])
         ]
   return paths.map((path): ReferenceBlock => ({ type: 'image-ref', path }))

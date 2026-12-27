@@ -1,5 +1,4 @@
 import { selectSmallestChunk } from './session-search-antigravity-prefetch'
-export { selectSmallestChunk }
 
 export const MAX_RECENT_CHECKED_PATHS = 2_048
 export const MAX_PARTIAL_FAILURE_SWEEPS = 1

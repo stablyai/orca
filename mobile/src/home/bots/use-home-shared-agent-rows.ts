@@ -8,19 +8,19 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
-import type { SharedBotHostView } from '../../../../src/shared/bots/shared-bot-hosts'
+import type { SharedBotHostView } from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
 import { phoneSharedAgents } from '../../bots/shared-agents/phone-shared-agents'
 import { routeSharedAgentCalls } from '../../bots/shared-agents/shared-agent-call-routing'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
-import { hostBotsKey } from '../../bots/host-bots-read'
+import { hostBotsKey } from '../../bots/core/host-bots-read'
 import { readSharedAgentBot } from '../../bots/shared-agents/shared-agent-bot-read'
-import type { PhoneBot } from '../../bots/host-bots-operations'
+import type { PhoneBot } from '../../bots/core/host-bots-operations'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { HomeBotRow, HomeRowBase } from './home-bot-row-views'
-import type { BotRowStatus } from '../../../../src/shared/bots/bot-row-status'
+import type { BotRowStatus } from '../../../../src/shared/bots/sidebar/bot-row-status'
 import type { MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 
 export type HomeSharedAgentRow = HomeRowBase & {

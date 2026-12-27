@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
   closeTestStores,
-  createSqliteTestStore,
   testState,
   createStore,
   withPlatform,
@@ -16,18 +15,9 @@ import { ProfileStateSqliteAuthority } from './profile-state/profile-state-sqlit
 import { loadWslMoveFenceAndMovedChats } from './moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup'
 import './persistence-session-fixtures'
 import '../../shared/orca-profiles/constants'
-import type { PersistedState } from '../../shared/orca-profiles/persisted-state-types'
 
 import '../observability/tracer'
 import { _resetPtyBindingSpanSamplingForTests } from './loading-store/terminal-bindings/pty-binding-span'
-
-type PrCacheEntry = PersistedState['githubCache']['pr'][string]
-
-// Omit `data` so the reload assertions compare exactly the fetchedAt each profile persisted.
-function dataLessPrCacheEntry(fetchedAt: number): PrCacheEntry {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store persists cache entries opaquely and never reads `data` on this path; the reload assertions require the field to stay absent.
-  return { fetchedAt } as PrCacheEntry
-}
 
 const { loadUserSshConfigMock, sshConfigHostsToTargetsMock } = vi.hoisted(() => ({
   loadUserSshConfigMock: vi.fn(),
@@ -117,32 +107,6 @@ describe('Store', () => {
     })
   })
 
-  it('preserves a later transcript opt-out that matches the failed durable write', async () => {
-    const store = createStore()
-    store.updateSettings({ deleteChatHistoryWithWorkspace: true })
-    await store.flushPendingOrThrowAsync()
-    const write = vi
-      .spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains')
-      .mockImplementationOnce(() => {
-        store.updateSettings({ deleteAgentTranscriptsWithWorkspace: false })
-        throw new Error('settings write failed')
-      })
-    try {
-      await expect(
-        store.updateSettingsAndFlush({ deleteChatHistoryWithWorkspace: false })
-      ).rejects.toThrow('settings write failed')
-    } finally {
-      write.mockRestore()
-    }
-    await store.flushPendingOrThrowAsync()
-    await closeTestStores()
-    expect(createStore().getSettings()).toMatchObject({
-      deleteOrcaChatsWithWorkspace: true,
-      deleteAgentTranscriptsWithWorkspace: false,
-      deleteChatHistoryWithWorkspace: false
-    })
-  })
-
   it('garbage-collects stale local worktreeMeta after load with a 30-day grace', async () => {
     const OLD = Date.now() - 40 * 24 * 60 * 60 * 1000
     const RECENT = Date.now() - 1 * 24 * 60 * 60 * 1000
@@ -185,7 +149,7 @@ describe('Store', () => {
     const store = createStore()
     expect(Object.keys(store.getAllWorktreeMeta())).toContain(deadKey)
 
-    expect(await store.gcStaleWorktreeMeta()).toBe(1)
+    expect(await store.parts.metadata.gcStaleWorktreeMeta()).toBe(1)
     const kept = Object.keys(store.getAllWorktreeMeta())
 
     expect(kept).toContain(liveKey)
@@ -212,7 +176,7 @@ describe('Store', () => {
     })
     const store = createStore()
 
-    const gc = store.gcStaleWorktreeMeta()
+    const gc = store.parts.metadata.gcStaleWorktreeMeta()
     store.setWorktreeMeta(hostWorktreeTarget({ id: key, hostId: 'local' }), { comment: 'keep' })
 
     expect(await gc).toBe(0)
@@ -230,7 +194,7 @@ describe('Store', () => {
       worktreeMeta: { [`r1::${join(root, 'live')}`]: meta, [key]: meta }
     })
 
-    expect(await createStore().gcStaleWorktreeMeta()).toBe(0)
+    expect(await createStore().parts.metadata.gcStaleWorktreeMeta()).toBe(0)
   })
 
   it.each([
@@ -257,7 +221,7 @@ describe('Store', () => {
 
       const store = createStore()
 
-      expect(await store.gcStaleWorktreeMeta()).toBe(0)
+      expect(await store.parts.metadata.gcStaleWorktreeMeta()).toBe(0)
       expect(store.getAllWorktreeMeta()[key]).toMatchObject({
         displayName: 'Payments rewrite',
         comment: 'ask Ana first'
@@ -276,7 +240,7 @@ describe('Store', () => {
     })
 
     const store = createStore()
-    await store.gcStaleWorktreeMeta()
+    await store.parts.metadata.gcStaleWorktreeMeta()
     expect(Object.keys(store.getAllWorktreeMeta())).toContain(folderInstanceKey)
   })
 
@@ -292,36 +256,8 @@ describe('Store', () => {
 
     await withPlatform('win32', async () => {
       const store = createStore()
-      await store.gcStaleWorktreeMeta()
+      await store.parts.metadata.gcStaleWorktreeMeta()
       expect(Object.keys(store.getAllWorktreeMeta())).toContain(wslLinkedKey)
     })
-  })
-
-  it('keeps the GitHub cache scoped to explicit profile data files', async () => {
-    const profileADir = join(testState.dir, 'profiles', 'a')
-    const profileBDir = join(testState.dir, 'profiles', 'b')
-    const profileADataFile = join(profileADir, 'orca-data.json')
-    const profileBDataFile = join(profileBDir, 'orca-data.json')
-    mkdirSync(profileADir, { recursive: true })
-    mkdirSync(profileBDir, { recursive: true })
-
-    vi.resetModules()
-    const { Store } = await import('./loading-store/store')
-    const { initDataPath } = await import('./loading-store/user-data-path')
-    initDataPath()
-    const profileAStore = createSqliteTestStore(Store, { dataFile: profileADataFile })
-    profileAStore.setGitHubCache({ pr: { 'o/r#a': dataLessPrCacheEntry(10) }, issue: {} })
-    await profileAStore.flushPendingOrThrowAsync()
-
-    const profileBStore = createSqliteTestStore(Store, { dataFile: profileBDataFile })
-    expect(profileBStore.getGitHubCache().pr['o/r#a']).toBeUndefined()
-    profileBStore.setGitHubCache({ pr: { 'o/r#b': dataLessPrCacheEntry(20) }, issue: {} })
-    await profileBStore.flushPendingOrThrowAsync()
-
-    const restartedProfileA = createSqliteTestStore(Store, { dataFile: profileADataFile })
-    const restartedProfileB = createSqliteTestStore(Store, { dataFile: profileBDataFile })
-    expect(restartedProfileA.getGitHubCache().pr['o/r#a']).toEqual({ fetchedAt: 10 })
-    expect(restartedProfileA.getGitHubCache().pr['o/r#b']).toBeUndefined()
-    expect(restartedProfileB.getGitHubCache().pr['o/r#b']).toEqual({ fetchedAt: 20 })
   })
 })

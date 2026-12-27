@@ -4,7 +4,7 @@ import type {
   GoogleCookieClearResult
 } from '../../../../../shared/browser/cookies/browser-google-cookie-clear'
 import { BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
-import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -128,7 +128,7 @@ export async function confirmAndClearGoogleCookies(
     result =
       'local' in target
         ? await window.api.browser.sessionClearGoogleCookies(target.local)
-        : await callRuntimeRpc<GoogleCookieClearResult>(
+        : await callRuntimeRpc(
             { kind: 'environment', environmentId: target.environmentId },
             'browser.profileClearGoogleCookies',
             { profileId: target.profileId, executorRuntimeId: target.executorRuntimeId },

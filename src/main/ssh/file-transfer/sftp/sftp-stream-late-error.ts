@@ -1,3 +1,5 @@
+import { errorMessage } from '../../../../shared/errors/error-message'
+
 /** Keep error listeners past transfer settlement: late ssh2 STATUS callbacks emit synchronously from the socket parser, and an unhandled error kills main (#15479). Session-level protection does not cover stream emitters. */
 
 const SSH_FX_NO_SUCH_FILE = 2
@@ -20,9 +22,7 @@ export function latchLateSftpStreamErrors(
       // The transfer's own listener owns this error and will reject with it.
       return
     }
-    console.warn(
-      `[sftp] Ignored late stream error for ${remotePath}: ${err instanceof Error ? err.message : String(err)}`
-    )
+    console.warn(`[sftp] Ignored late stream error for ${remotePath}: ${errorMessage(err)}`)
   })
   return {
     markTransferSettled: () => {
@@ -38,7 +38,7 @@ export function isSandboxedSftpNamespaceError(error: unknown): boolean {
 
 /** POSIX can fall back to exec stdin; bundled ssh2 on Windows must report the namespace failure with actionable guidance. */
 export function describeSandboxedSftpFailure(error: unknown, remotePath: string): Error {
-  const detail = error instanceof Error ? error.message : String(error)
+  const detail = errorMessage(error)
   return Object.assign(
     new Error(
       `Relay install could not reach ${remotePath} over SFTP (${detail}). ` +

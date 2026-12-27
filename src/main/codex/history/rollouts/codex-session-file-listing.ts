@@ -1,10 +1,10 @@
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { openDirectory } from '../../../../shared/open-directory'
+import { sleep } from '#shared/timers/sleep'
 
 export type CodexSessionBridgeIncrementalOptions = {
   /** Directory entries to process before yielding back to the event loop. */
-  includeSymlinks?: boolean
   batchSize?: number
   /** Delay after each processed batch; zero still yields on a timer turn. */
   yieldMs?: number
@@ -39,16 +39,13 @@ export async function* listCodexSessionRolloutFilesIncrementally(
         const childPath = join(currentDirectory, entry.name)
         if (entry.isDirectory()) {
           pendingDirectories.push(childPath)
-        } else if (
-          (entry.isFile() || (options.includeSymlinks && entry.isSymbolicLink())) &&
-          isCodexSessionRolloutFileName(entry.name)
-        ) {
+        } else if (entry.isFile() && isCodexSessionRolloutFileName(entry.name)) {
           yield childPath
         }
         entriesSinceYield += 1
         if (entriesSinceYield >= batchSize) {
           entriesSinceYield = 0
-          await delayIncrementalBridge(yieldMs)
+          await sleep(yieldMs)
         }
       }
     } catch (error) {
@@ -63,10 +60,4 @@ function warnUnlessAbsent(error: unknown): void {
   if (!isDefinitiveAbsence(error)) {
     console.warn('[codex-session-bridge] Failed to list system Codex sessions:', error)
   }
-}
-
-function delayIncrementalBridge(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
 }

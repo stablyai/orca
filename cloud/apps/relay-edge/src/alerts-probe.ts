@@ -9,21 +9,34 @@ export const PROBE_TIMEOUT_MS = 5_000
 
 // null when the edge answered 401 in time; otherwise what went wrong.
 export function probeEdge(baseUrl: string, now: () => number = Date.now): Promise<string | null> {
-  return probeUnauthenticatedUpgrade(`${baseUrl.replace(/\/+$/, '')}/v1/host/control`, 'control', now)
+  return probeUnauthenticatedUpgrade(
+    `${baseUrl.replace(/\/+$/, '')}/v1/host/control`,
+    'control',
+    now
+  )
 }
 
 // Shared with the connector wake alerts (its own upgrade path); `what` names the upgrade in messages.
-export async function probeUnauthenticatedUpgrade(url: string, what: string, now: () => number = Date.now): Promise<string | null> {
+export async function probeUnauthenticatedUpgrade(
+  url: string,
+  what: string,
+  now: () => number = Date.now
+): Promise<string | null> {
   const started = now()
   const abort = new AbortController()
-  const timer = setTimeout(() => abort.abort(new DOMException('probe timed out', 'TimeoutError')), PROBE_TIMEOUT_MS)
+  const timer = setTimeout(
+    () => abort.abort(new DOMException('probe timed out', 'TimeoutError')),
+    PROBE_TIMEOUT_MS
+  )
   try {
     const response = await fetch(url, {
       headers: {
         upgrade: 'websocket',
         connection: 'Upgrade',
         'sec-websocket-version': '13',
-        'sec-websocket-key': btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))))
+        'sec-websocket-key': btoa(
+          String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))
+        )
       },
       signal: abort.signal
     })
@@ -34,8 +47,12 @@ export async function probeUnauthenticatedUpgrade(url: string, what: string, now
       socket.accept()
       socket.close(1000, 'probe')
     }
-    if (response.status !== 401) { return `unauthenticated ${what} upgrade got ${response.status}, expected 401` }
-    if (elapsed > PROBE_TIMEOUT_MS) { return `unauthenticated ${what} upgrade took ${elapsed} ms` }
+    if (response.status !== 401) {
+      return `unauthenticated ${what} upgrade got ${response.status}, expected 401`
+    }
+    if (elapsed > PROBE_TIMEOUT_MS) {
+      return `unauthenticated ${what} upgrade took ${elapsed} ms`
+    }
     return null
   } catch (error) {
     const name = (error as Error).name
@@ -51,17 +68,27 @@ export async function probeUnauthenticatedUpgrade(url: string, what: string, now
 export const OBJECT_PROBE_SLOW_MS = 2_000
 
 // null when the canary object answered 200 {ok:true} within OBJECT_PROBE_SLOW_MS.
-export async function probeObject(baseUrl: string, now: () => number = Date.now): Promise<string | null> {
+export async function probeObject(
+  baseUrl: string,
+  now: () => number = Date.now
+): Promise<string | null> {
   const url = `${baseUrl.replace(/\/+$/, '')}/__health/object`
   const started = now()
   const abort = new AbortController()
-  const timer = setTimeout(() => abort.abort(new DOMException('probe timed out', 'TimeoutError')), PROBE_TIMEOUT_MS)
+  const timer = setTimeout(
+    () => abort.abort(new DOMException('probe timed out', 'TimeoutError')),
+    PROBE_TIMEOUT_MS
+  )
   try {
     const response = await fetch(url, { signal: abort.signal })
     const body = (await response.json().catch(() => null)) as { ok?: unknown } | null
     const elapsed = now() - started
-    if (response.status !== 200 || body?.ok !== true) { return `object health check got ${response.status}, expected 200` }
-    if (elapsed > OBJECT_PROBE_SLOW_MS) { return `object health check took ${elapsed} ms` }
+    if (response.status !== 200 || body?.ok !== true) {
+      return `object health check got ${response.status}, expected 200`
+    }
+    if (elapsed > OBJECT_PROBE_SLOW_MS) {
+      return `object health check took ${elapsed} ms`
+    }
     return null
   } catch (error) {
     const name = (error as Error).name

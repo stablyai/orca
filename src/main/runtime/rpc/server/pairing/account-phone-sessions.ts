@@ -7,6 +7,7 @@ import {
 } from '../../../../../shared/phone-pass-contract'
 import type { PhoneAccountAccess } from '../../../../phone-account-access/phone-account-access'
 import type { AuthenticatedMobileSocket } from '../../mobile/mobile-socket-wiring'
+import type { RemovedPhoneSignOut } from '../../../../phone-account-access/signed-in-phones'
 import type { PhonePass } from '../../../../phone-account-access/phone-pass-verifier'
 import type { AccountPhone, DeviceEntry } from './device-entry'
 
@@ -93,8 +94,8 @@ export class AccountPhoneSessions<Device extends SignedInDevice = DeviceEntry> {
   }
 
   /** Remove, as a person asks for it: a phone opened by sign-in is signed out of Orca too, which
-   *  `signedOut` tells once tried. */
-  remove(device: Device): { revoked: boolean; signedOut?: Promise<boolean> } {
+   *  `signOut` tells once tried. */
+  remove(device: Device): { revoked: boolean; signOut?: Promise<RemovedPhoneSignOut> } {
     const { access, devices, revoke } = this.deps
     const { accountPhone, deviceId } = device
     // A damaged record names no sign-in to end.
@@ -102,10 +103,10 @@ export class AccountPhoneSessions<Device extends SignedInDevice = DeviceEntry> {
     if (!accountPhone || !phones) {
       return { revoked: revoke(device) }
     }
-    const signedOut = phones.remove(accountPhone)
+    const signOut = phones.remove(accountPhone)
     // Not every caller waits for it.
-    signedOut.catch((error: unknown) => console.warn('[phone-access] sign-out failed', error))
-    return { revoked: !devices().some((each) => each.deviceId === deviceId), signedOut }
+    signOut.catch((error: unknown) => console.warn('[phone-access] sign-out failed', error))
+    return { revoked: !devices().some((each) => each.deviceId === deviceId), signOut }
   }
 
   private holds(phone: AccountPhone): boolean {

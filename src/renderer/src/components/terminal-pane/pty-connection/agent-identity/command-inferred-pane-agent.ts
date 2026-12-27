@@ -21,8 +21,21 @@ import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-ag
 import { MANUAL_AGENT_COMMAND_MAX_CHARS } from './agent-command-inference-limit'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { CommandInferredPaneAgent } from './command-inferred-pane-agent-members'
+import type { PaneSessionBase, PaneAgentTurn } from '../pane-session-field-groups'
 
-export function installCommandInferredPaneAgent(session: ConnectPanePtySession): void {
+export type CommandInferredPaneAgentSession = PaneSessionBase &
+  CommandInferredPaneAgent &
+  PaneAgentTurn &
+  Pick<
+    ConnectPanePtySession,
+    | 'shellCommandInferenceSuspendedUntilCommandEnd'
+    | 'startAcceptedInferredCommand'
+    | 'requestKnownWindowsShiftEnterReconfirmation'
+    | 'suppressNativeWindowsIdleCodexFocusReports'
+  >
+
+export function installCommandInferredPaneAgent(session: CommandInferredPaneAgentSession): void {
   const detectAgentStatusFromTitle =
     session.deps.detectAgentStatusFromTitle ?? detectAgentStatusFromTitleDefault
   const isClaudeAgent = session.deps.isClaudeAgent ?? isClaudeAgentDefault

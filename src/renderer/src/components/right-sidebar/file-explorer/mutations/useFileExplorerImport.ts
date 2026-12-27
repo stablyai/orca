@@ -1,4 +1,4 @@
-import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
+import { fileExplorerOwnerReadOnly } from '@/lib/files/explorer/file-explorer-types'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -14,13 +14,16 @@ import {
   describeSharedDropFailureReason,
   describeSharedDropSkipReason
 } from '@/lib/files/drop/drop-skip-reason-copy'
-import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
+import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 import {
   captureFileExplorerOperationGuard,
   type FileExplorerOperationGuard
-} from '../navigation/file-explorer-operation-owner'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { dropFileExplorerHistoryThrough, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
+import {
+  dropFileExplorerHistoryThrough,
+  getFileExplorerHistoryMark
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
 
 export const FILE_EXPLORER_DROP_DIR_ATTRIBUTE = 'data-file-explorer-drop-dir'
 

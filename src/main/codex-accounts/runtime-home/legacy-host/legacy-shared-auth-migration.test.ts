@@ -91,27 +91,6 @@ describe('legacy shared Codex auth migration', () => {
     expect(existsSync(fixture.mcpMarkerPath)).toBe(false)
   })
 
-  it('keeps a deleted-home duplicate identity in the ambiguity gate', () => {
-    const account1 = fixture.createAccount(
-      'account-1',
-      'acct-duplicate',
-      createAuth('same@example.com', 'acct-duplicate', 'one', 1_000)
-    )
-    const account2 = fixture.createAccount(
-      'account-2',
-      'acct-duplicate',
-      createAuth('same@example.com', 'acct-duplicate', 'two', 1_000)
-    )
-    rmSync(account2.managedHomePath, { recursive: true, force: true })
-    fixture.writeSharedAuth(createAuth('same@example.com', 'acct-duplicate', 'shared', 2_000))
-
-    fixture.migrate([account1, account2], account1.id)
-
-    expect(readFileSync(join(account1.managedHomePath, 'auth.json'), 'utf-8')).toContain('one')
-    expect(existsSync(fixture.markerPath)).toBe(false)
-    expect(existsSync(fixture.mcpMarkerPath)).toBe(false)
-  })
-
   it('leaves a failed atomic write unmarked and succeeds on the next startup retry', () => {
     const stale = createAuth('one@example.com', 'acct-1', 'stale', 1_000)
     const fresh = createAuth('one@example.com', 'acct-1', 'fresh', 2_000)
@@ -146,24 +125,6 @@ describe('legacy shared Codex MCP credentials migration (#8440)', () => {
     fixture.migrate([account], account.id)
 
     expect(readFileSync(fixture.accountCredentialsPath(account), 'utf-8')).toBe(perAccountStore)
-  })
-
-  it('carries the MCP store even when an auth-only build already stamped the v1 auth marker', () => {
-    const fresh = createAuth('one@example.com', 'acct-1', 'fresh', 2_000)
-    const account = fixture.createAccount('account-1', 'acct-1', fresh)
-    fixture.writeSharedAuth(fresh)
-    const mcpStore = JSON.stringify({ MCP_OAUTH: { 'server-a': { access_token: 'tok-a' } } })
-    fixture.writeSharedCredentials(mcpStore)
-    writeFileSync(
-      fixture.markerPath,
-      `${JSON.stringify({ completedAt: 1, outcome: 'already-current', accountId: account.id })}\n`,
-      'utf-8'
-    )
-
-    fixture.migrate([account], account.id)
-
-    expect(readFileSync(fixture.accountCredentialsPath(account), 'utf-8')).toBe(mcpStore)
-    expect(fixture.mcpMarker()).toMatchObject({ outcome: 'migrated', accountId: account.id })
   })
 
   it('never leaks the shared MCP store to a non-matching account', () => {

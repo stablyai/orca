@@ -13,6 +13,7 @@ import type { HomeBotAskLine } from './MobileHomeBotListRow'
 export function useHomeBotAskLines(input: {
   asks: readonly FeedAsk[]
   rows: readonly HomeBotRow[]
+  unfetchedItemsByBot?: ReadonlyMap<string, number>
   now: number
   onOpenBot: (row: HomeBotRow, paneKey?: string) => void
 }): {
@@ -20,7 +21,7 @@ export function useHomeBotAskLines(input: {
   askCount: number
 } {
   const t = useMobileTranslation()
-  const { asks, rows, now, onOpenBot } = input
+  const { asks, rows, unfetchedItemsByBot, now, onOpenBot } = input
   // A bot's chat asking: open the bot on that chat.
   const openChat = useCallback(
     (agent: AgentListRow) => {
@@ -34,7 +35,7 @@ export function useHomeBotAskLines(input: {
   const { openBotLine } = useOpenFeedAsk(openChat)
   const { askLines, askCount } = useMemo(() => {
     const lines = new Map<string, HomeBotAskLine>()
-    const listed = feedAskRows(asks, rows)
+    const listed = feedAskRows(asks, rows, unfetchedItemsByBot)
     for (const line of listed) {
       if (line.kind === 'bot') {
         lines.set(line.bot.key, {
@@ -46,6 +47,6 @@ export function useHomeBotAskLines(input: {
       }
     }
     return { askLines: lines, askCount: botAskCount(listed) }
-  }, [asks, rows, now, t, openBotLine])
+  }, [asks, rows, unfetchedItemsByBot, now, t, openBotLine])
   return { askLines, askCount }
 }

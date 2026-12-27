@@ -16,7 +16,7 @@ export type WorkerProjection = {
   liveness: { verdict: string; detail?: string }
   evidence?: { lastObservedAt: number | null }
   nextAction: { argv: string[] }
-  attention?: { categories: string[] }
+  attention?: { categories: string[]; requiresAction?: boolean }
   // An absent resource carries only its state.
   resource?: { state?: string; terminalState?: string | null } | null
   autoReleaseAt?: string
@@ -29,6 +29,8 @@ export type WorkerShowResult = {
     runId?: string
     status: string
     followUpOf?: string | null
+    /** The newest Dispatch that continued this worker; absent when unread, on a paired server or an older host. */
+    followedBy?: string | null
     progressNote?: string | null
     progressUpdatedAt?: string | null
   } | null

@@ -31,7 +31,7 @@ const EZA_LONG_LISTING_HEADER_REGEX = new RegExp(
   'uy'
 )
 const LS_MODE_TOKEN_PATTERN = /^[-.dlbcpsD][r-][w-][xsStT-][r-][w-][xsStT-][r-][w-][xsStT-][.+@]?$/
-const LS_COLUMN_ENTRY_BODY = /^\.?[\p{L}\p{N}_$@][\p{L}\p{N}\p{M}._+$,~@-]*$/u
+const LS_COLUMN_ENTRY_BODY = /^\.*[\p{L}\p{N}_$@][\p{L}\p{N}\p{M}._+$,~@-]*$/u
 const LS_CLASSIFIER_MARKS = new Set(['/', '*', '@', '=', '|'])
 const TRAILING_FILENAME_CHAR = /[\p{L}\p{N}\p{M}]$/u
 

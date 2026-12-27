@@ -16,7 +16,10 @@ import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { ensureBundledMobileWebBundleCheckedAsync } from '../runtime/rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
+import {
+  ensureBundledMobileWebBundleCheckedAsync,
+  warmBundledMobileWebBundle
+} from '../runtime/rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
 import type { RuntimeRendererReloadFence } from '../runtime/session-graph/renderer-reload-fence'
 import { assertUniqueRuntimeGraphTabIds } from '../runtime/session-graph/runtime-graph-tab-ids'
 import { assertBrowserPageInventoryFrames } from '../runtime/session-tabs/inventory/mobile-session-inventory-base'
@@ -31,7 +34,7 @@ export function registerBackendWindowGraphIpcHandlers({
   readonly registrar: AgentHookIpcRegistrar
   readonly runtime: OrcaRuntimeService
 }): () => void {
-  void ensureBundledMobileWebBundleCheckedAsync().catch(() => {})
+  warmBundledMobileWebBundle()
   const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
   const windows = new Map<number, 'attached' | 'closed'>()
   const activeReloadFences = new Map<
@@ -39,11 +42,12 @@ export function registerBackendWindowGraphIpcHandlers({
     { reloadToken: number; fence: RuntimeRendererReloadFence | null }
   >()
   let disposed = false
+  const graphPart = runtime.parts.graph
 
   const attachOnce = (windowId: number): void => {
     if (!windows.has(windowId)) {
       windows.set(windowId, 'attached')
-      runtime.attachWindow(windowId)
+      graphPart.attachWindow(windowId)
     }
   }
 
@@ -75,9 +79,11 @@ export function registerBackendWindowGraphIpcHandlers({
         return
       }
       if (ev.isMain) {
-        runtime.withholdAgentList()
+        runtime.agentList.withhold()
       }
-      const fence = runtime.hasHeadlessAuthority ? null : runtime.markRendererReloading(ev.windowId)
+      const fence = runtime.graphAuthority.isHeadless
+        ? null
+        : graphPart.graphLifecycle.markRendererReloading(ev.windowId)
       activeReloadFences.set(ev.windowId, { reloadToken: ev.reloadToken, fence })
       return
     }
@@ -88,18 +94,18 @@ export function registerBackendWindowGraphIpcHandlers({
       }
       activeReloadFences.delete(ev.windowId)
       if (active.fence) {
-        runtime.markRendererReloadCancelled(ev.windowId, active.fence)
+        graphPart.graphLifecycle.markRendererReloadCancelled(ev.windowId, active.fence)
       }
       if (ev.isMain) {
-        runtime.restoreAgentList()
+        runtime.agentList.restore()
       }
       return
     }
     if (ev.op === 'rendererFailed') {
       activeReloadFences.delete(ev.windowId)
-      runtime.markGraphReloadFailed(ev.windowId, ev.reason)
+      graphPart.graphLifecycle.markGraphReloadFailed(ev.windowId, ev.reason)
       if (ev.isMain) {
-        runtime.setAgentListPublication(null)
+        runtime.agentList.set(null)
       }
       return
     }
@@ -107,9 +113,9 @@ export function registerBackendWindowGraphIpcHandlers({
     windows.set(ev.windowId, 'closed')
     senderDeltaEncoder.deleteWindow(ev.windowId)
     if (ev.isMain) {
-      runtime.setAgentListPublication(null)
+      runtime.agentList.set(null)
     }
-    runtime.markGraphUnavailable(ev.windowId)
+    graphPart.graphLifecycle.markGraphUnavailable(ev.windowId)
   }
 
   registrar.on('window:visibility', onVisibility)
@@ -131,11 +137,11 @@ export function registerBackendWindowGraphIpcHandlers({
       }
       assertUniqueRuntimeGraphTabIds(graph.tabs)
       assertBrowserPageInventoryFrames(graph.mobileSessionTabs)
-      runtime.releaseEndedHeadlessPromotion()
+      runtime.graphAuthority.releaseEndedHeadlessPromotion()
       windows.set(windowId, 'attached')
-      runtime.attachWindow(windowId)
+      graphPart.attachWindow(windowId)
       const activeReload = activeReloadFences.get(windowId)
-      const result = await runtime.syncWindowGraph(windowId, graph)
+      const result = await graphPart.syncWindowGraph(windowId, graph)
       if (windows.get(windowId) === 'closed' || event.sender.isDestroyed()) {
         throw new Error('Runtime graph sender changed during publication')
       }
@@ -166,15 +172,16 @@ export function registerBackendWindowGraphIpcHandlers({
     if (!senderWindow || typeof windowId !== 'number' || windowId <= 0) {
       return { accepted: false, reason: 'superseded' }
     }
-    return runtime.syncRendererAgentStatus(windowId, batch)
+    return runtime.rendererStatusBatches.apply(windowId, batch)
   })
 
   registrar.handle('runtime:getStatus', async (): Promise<RuntimeStatus> => {
+    warmBundledMobileWebBundle()
     await Promise.all([
       runtime.machineNameReady(),
-      warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS),
-      ensureBundledMobileWebBundleCheckedAsync()
+      warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
     ])
+    await ensureBundledMobileWebBundleCheckedAsync()
     return runtime.getStatus()
   })
 

@@ -16,6 +16,7 @@ import {
   googleEnableApisUrl,
   withGoogleAccount
 } from '../../../../../../shared/google/google-console-setup'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import {
   importGoogleApp,
   openInMyBrowser,
@@ -28,10 +29,6 @@ import type { useGoogleSignIn } from '../use-google-sign-in'
 import { googleSetupActionText, googleSetupBlockerText } from './google-setup-blocker-copy'
 import { answerGoogleSetup } from './google-setup-run-store'
 import { useNativeChatViewGuard } from '../../../native-chat/pane/ownership/native-chat-view-memory'
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
 
 export function GoogleSetupBlockerPanel({
   bot,
@@ -122,7 +119,7 @@ export function GoogleSetupBlockerPanel({
   const act = (action: GoogleSetupAction): void => {
     setBusy(true)
     void press(action)
-      .catch((error: unknown) => toast.error(errorText(error)))
+      .catch((error: unknown) => toast.error(errorMessage(error)))
       .finally(() => setBusy(false))
   }
   const [primary, quieter] = blocker.actions

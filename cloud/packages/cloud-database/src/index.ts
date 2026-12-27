@@ -12,3 +12,4 @@ export {
   type ListenHandlers
 } from './cloud-notifications.js'
 export { acquireLeadership, type Leadership } from './cloud-leader-lock.js'
+export { PreparedStatements } from './prepared-statements.js'

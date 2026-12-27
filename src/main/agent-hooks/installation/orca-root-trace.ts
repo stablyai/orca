@@ -9,7 +9,7 @@ import {
 
 let traceAtEntry: OrcaRootTrace = 'unknown'
 
-export { knownOrcaAccountRoots, readOrcaRootTrace, savedOrcaProfileMarkers, type OrcaRootTrace }
+export type { OrcaRootTrace }
 
 export function captureOrcaRootTraceAtEntry(
   roots: readonly string[],

@@ -30,7 +30,7 @@ export async function provisionClaudeAccountProfile(args: {
   /** The user's own CLAUDE_CONFIG_DIR; defaults to `~/.claude`. */
   userConfigDir?: string
   /** Runs after settings are copied so hook entries survive; null disables installation. */
-  installHooks: ((target: { configDir: string }) => AgentHookInstallStatus) | null
+  installHooks: ((target: { configDir: string }) => Promise<AgentHookInstallStatus>) | null
   skipManagedHooks?: boolean
   resumeHooksOnly?: boolean
   platform?: NodeJS.Platform
@@ -95,11 +95,11 @@ export async function provisionClaudeAccountProfile(args: {
     }
   }
   const installHooks = args.installHooks
-  await runClaudeProfileSurface(report, 'hooks', () => {
+  await runClaudeProfileSurface(report, 'hooks', async () => {
     if (!installHooks || args.skipManagedHooks) {
       return 'absent'
     }
-    const status = installHooks({ configDir: home })
+    const status = await installHooks({ configDir: home })
     if (status.state !== 'installed') {
       throw new Error(status.detail ?? `Claude hooks ${status.state}`)
     }

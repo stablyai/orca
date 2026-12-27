@@ -1,3 +1,4 @@
+import type { TaskPageGroups } from '../task-page-groups'
 import { useEffect, useEffectEvent, useRef } from 'react'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -5,36 +6,25 @@ import { useAppStore } from '@/store'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GitLabTodo } from '../../../../../shared/gitlab/gitlab-types'
-import type { TaskPageProviderMetadataModel } from '../use-task-page-provider-metadata'
 import { gitLabTaskRepoSelector } from './gitlab-task-repo-selector'
 
-type GitLabTodosLoadingInput = Pick<
-  TaskPageProviderMetadataModel,
-  | 'taskSource'
-  | 'gitlabView'
-  | 'gitlabRefreshNonce'
-  | 'primaryRepo'
-  | 'setGitlabTodos'
-  | 'setGitlabTodosLoading'
-  | 'setGitlabTodosError'
->
-
 /** Todos are user-scoped and ignore repo/chip filters, so they load on their own. */
-export function useTaskPageGitLabTodosLoading({
-  taskSource,
-  gitlabView,
-  gitlabRefreshNonce,
-  primaryRepo,
-  setGitlabTodos,
-  setGitlabTodosLoading,
-  setGitlabTodosError
-}: GitLabTodosLoadingInput): void {
+export function useTaskPageGitLabTodosLoading(
+  groups: Pick<TaskPageGroups, 'repoScope' | 'sourceState' | 'gitlabTodoList' | 'gitlabPage'>
+): void {
+  const { primaryRepo } = groups.repoScope
+  const { taskSource } = groups.sourceState
+  const { setGitlabTodos, setGitlabTodosLoading, setGitlabTodosError } = groups.gitlabTodoList
+  const {
+    gitlabView,
+    gitlabReloads: { user: gitlabRefreshNonce, itemsChanged: gitlabItemsChangedNonce }
+  } = groups.gitlabPage
   // A rewritten repo row is a new object; only its identity re-reads todos.
   const primaryRepoKey = primaryRepo
     ? JSON.stringify([primaryRepo.id, getRepoExecutionHostId(primaryRepo), primaryRepo.path])
     : null
   const readPrimaryRepo = useEffectEvent(() => primaryRepo)
-  // The act a settled read answered: entering the view or a Refresh may start a stopped distro (E9).
+  // The act a settled read answered: entering the view or a Refresh may start a stopped distro.
   // `inGitLab`: a GitLab tab already showed here, so switching to todos is the user's tab click.
   const settledAct = useRef({ inTodos: false, inGitLab: false, nonce: gitlabRefreshNonce })
   // The user's entry into todos, held until a todos read settles: a re-run before then still wakes.
@@ -113,6 +103,7 @@ export function useTaskPageGitLabTodosLoading({
     taskSource,
     gitlabView,
     gitlabRefreshNonce,
+    gitlabItemsChangedNonce,
     primaryRepoKey,
     setGitlabTodos,
     setGitlabTodosError,

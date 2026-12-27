@@ -5,6 +5,7 @@ import { normalizeTelegramUsername } from '../../shared/connector-bot-telegram-c
 import { inlineUntrusted } from '../../shared/quoted-text-fence'
 import { localGroupAllowed, localSenderRole } from '../local-connectors/sender-role'
 import { abortedLocalAction, type LocalChatActions } from '../local-connectors/chat-actions'
+import { localLinksState } from '../local-connectors/local-links-state'
 import { isPrivateTelegramChatId } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { handleTelegramRead } from './telegram-action-read-download'
@@ -15,6 +16,7 @@ import {
   parseTelegramRef,
   resolveTelegramHost,
   sendTelegramActionPost,
+  telegramLinkProblem,
   type PostableTelegramRef,
   type TelegramActionHost
 } from './telegram-action-refs'
@@ -255,21 +257,14 @@ export const telegramChatActions: LocalChatActions = {
       }
     }
     const host = await resolveTelegramHost(runtime)
-    const available = Boolean(
-      host &&
-      bots.some(({ telegramBotId: id }) => {
-        const c = host.getCredential(id)
-        return host.getClient(id) !== null && c?.botId === bot.id && Boolean(c.ownerUserId)
-      })
-    )
     return {
       ...base,
-      available,
-      ...(!available
-        ? { unavailableReason: 'Telegram connection is starting, offline, or unclaimed.' }
-        : {}),
-      verbs: ['find', 'read', 'post'],
-      restrictions: ['read: --download only (no history)', 'find lists owner & seen Who can ask']
+      ...localLinksState(
+        bots.map((link) => telegramLinkProblem(host, bot, link.telegramBotId)),
+        'Telegram connection is starting, offline, or unclaimed.',
+        ['read: --download only (no history)', 'find lists owner & seen Who can ask']
+      ),
+      verbs: ['find', 'read', 'post']
     }
   },
   async act({ verb, ref, args }, context) {

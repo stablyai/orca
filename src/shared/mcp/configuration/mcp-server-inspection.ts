@@ -62,10 +62,6 @@ export function summarizeMcpServer(name: string, entry: unknown): McpServerSumma
   }
 }
 
-export function maskMcpEnv(env: unknown): Record<string, string> | undefined {
-  return inspectMcpEnv(env).value
-}
-
 function inspectMcpEnv(env: unknown): BoundedEnv {
   if (!env || typeof env !== 'object' || Array.isArray(env)) {
     return { oversized: false }

@@ -8,7 +8,7 @@ import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/cont
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import { isAntigravityPredictionPermissionDeniedText } from '../../../acp/acp-dialects/antigravity-executor-error'
 import { antigravityQuotaFailure } from '../../../acp/acp-dialects/antigravity-quota-notice'
-import { agyQuotaGroup } from '../../../antigravity/agy-quota-group'
+import { agyQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
 import { claudeStopFailureFact } from '../../../claude/structured/journal/claude-usage-limits'
 import { codexUsageLimitResetFromText } from '../../../codex/structured/catalog/codex-usage-limits'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
@@ -35,7 +35,10 @@ export type TerminalUsageLimitDeps = {
   hostLaunchHome: (provider: AutomaticSwitchProvider) => Promise<AgentSessionAccountHome | null>
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   phaseOf: (paneKey: string) => AgentPhase
-  readCooldowns: (provider: AutomaticSwitchProvider) => Readonly<Record<string, number>> | undefined
+  readCooldowns: (
+    provider: AutomaticSwitchProvider,
+    now: number
+  ) => Readonly<Record<string, number>> | undefined
   attemptTimeoutMs?: number
   now: () => number
 }
@@ -152,11 +155,13 @@ export function noteTerminalLimitReached(args: {
   isTurnEnd: boolean
   isRemote: boolean
   switchingEnabled: boolean
+  repeatAccount?: () => boolean | undefined
 }): void {
   const turnEndedAt = args.row.mainAgent?.stateStartedAt ?? args.row.stateStartedAt
   if (args.isTurnEnd || turnEndedAt >= args.startedAt) {
     args.deduper.emitOnce(`terminal:${args.paneKey}:${turnEndedAt}`, {
       provider: args.provider,
+      repeatAccount: args.repeatAccount,
       surface: 'terminal',
       runtime: args.isRemote ? 'remote' : 'local',
       automaticSwitchingEnabled: args.switchingEnabled
@@ -212,7 +217,8 @@ export function noteLocalTerminalLimit(
   adapter: AutomaticSwitchAdapter | undefined,
   limit: AutomaticSwitchTerminalLimit | null,
   startedAt: number,
-  isTurnEnd: boolean
+  isTurnEnd: boolean,
+  repeatAccount?: () => boolean | undefined
 ): void {
   if (row && adapter && limit !== null && limit.cause !== 'prediction-denied') {
     noteTerminalLimitReached({
@@ -220,6 +226,7 @@ export function noteLocalTerminalLimit(
       paneKey,
       row,
       provider: adapter.provider,
+      repeatAccount,
       startedAt,
       isTurnEnd,
       isRemote: false,
@@ -267,14 +274,13 @@ export function terminalSwitchReasonOutcome(
 }
 
 export function terminalCut(turnEndedAt: number, limit: AutomaticSwitchTerminalLimit) {
+  const { group: _group, cause, ...facts } = limit
   return {
     chain: 0,
+    ...facts,
     turnItemId: String(turnEndedAt),
     turnEndedAt,
-    ...(limit.resetsAt !== undefined && { resetsAt: limit.resetsAt }),
-    ...(limit.window && { window: limit.window }),
-    ...(limit.blockers && { blockers: limit.blockers }),
-    ...(limit.cause === 'prediction-denied' && { switchOnly: true as const })
+    ...(cause === 'prediction-denied' && { switchOnly: true as const })
   }
 }
 

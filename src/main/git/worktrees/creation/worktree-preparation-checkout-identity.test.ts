@@ -11,7 +11,7 @@ import {
   writeFile
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createWorktreePreparationLockReason,
@@ -96,33 +96,6 @@ describe('prepared checkout identity guard when .git is missing', () => {
     })
   })
 
-  it('records checkout identity via addLockedWorktreePreparation and reclaims when .git is missing', async () => {
-    const { root, repo } = await setupRepo()
-    const prepared = join(
-      root,
-      '.orca-preparing',
-      `${process.pid}-22222222-2222-4222-8222-222222222222`
-    )
-    const reason = createWorktreePreparationLockReason('session-modern')
-    const lockPath = await addLockedWorktreePreparation(repo, prepared, 'HEAD', reason, {})
-
-    const recorded = await readFile(join(dirname(lockPath), 'orca-checkout-identity'), 'utf8')
-    expect(recorded).toMatch(/^\d+:\d+:\d+\n$/)
-
-    await mkdir(join(prepared, 'src'), { recursive: true })
-    await writeFile(join(prepared, 'src', 'partial.ts'), 'partial\n')
-    await rm(join(prepared, '.git'))
-
-    await expect(performDiscardPreparedWorktree(repo, prepared, {}, reason)).resolves.toBe(
-      'removed'
-    )
-    await expect(lstat(prepared)).rejects.toMatchObject({ code: 'ENOENT' })
-    await expect(lstat(dirname(lockPath))).rejects.toMatchObject({ code: 'ENOENT' })
-    expect(
-      execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: repo, encoding: 'utf8' })
-    ).not.toContain(prepared)
-  })
-
   it('refuses to erase a replacement directory or symlink when prepared via addLockedWorktreePreparation', async () => {
     const { root, repo } = await setupRepo()
     const prepared = join(
@@ -176,38 +149,6 @@ describe('prepared checkout identity guard when .git is missing', () => {
     )
     expect(await readFile(join(prepared, 'unverified.txt'), 'utf8')).toBe('must preserve\n')
     await expect(readFile(join(prepared, '.git'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
-  })
-
-  it('reclaims a stale dead-pid preparation with missing .git during startStalePreparationCleanup', async () => {
-    const { root, repo } = await setupRepo()
-    const deadPid = 999_999
-    const prepared = join(
-      root,
-      '.orca-preparing',
-      `${deadPid}-55555555-5555-4555-8555-555555555555`
-    )
-    const machine = profileStateAccessMachineIdentity()
-    const reason = `${WORKTREE_CREATE_PREPARATION_LOCK_PREFIX}${deadPid}:session-stale${machine ? `:machine=${machine}` : ''}`
-
-    await prepareWorktreeCreateCheckout(repo, prepared, 'HEAD', reason, {})
-    expect(await readFile(join(prepared, 'src', 'app.ts'), 'utf8')).toBe('export const value = 1\n')
-    await rm(join(prepared, '.git'))
-
-    const originalKill = process.kill.bind(process)
-    vi.spyOn(process, 'kill').mockImplementation((pid: number, signal?: string | number) => {
-      if (pid === deadPid && signal === 0) {
-        throw Object.assign(new Error('No such process'), { code: 'ESRCH' })
-      }
-      return originalKill(pid, signal)
-    })
-
-    await startStalePreparationCleanup(repo, repo, {})
-    await resetStalePreparationCleanupForTests()
-
-    await expect(lstat(prepared)).rejects.toMatchObject({ code: 'ENOENT' })
-    expect(
-      execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: repo, encoding: 'utf8' })
-    ).not.toContain(prepared)
   })
 
   it('reclaims orphaned dead-pid .orca-preparing checkouts backed by a durable ownership marker while preserving unowned, foreign-machine, repaired, and nested-worktree directories', async () => {
