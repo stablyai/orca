@@ -238,7 +238,7 @@ test('adds bot chats from the bot row menu and preserves their drafts @golden', 
     await botRow(name).click()
     const home = page
       .locator('[data-structured-agent-session-overlay-tab-id]:visible')
-      .filter({ has: page.getByRole('button', { name: `Copy ${name}`, exact: true }) })
+      .filter({ has: page.getByText(name, { exact: true }) })
     await expect(home.getByRole('textbox')).toBeVisible()
     tabIds.push(
       z
