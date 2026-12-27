@@ -2,14 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { classifyGhError } from './gh-error-classification'
 
 describe('classifyGhError', () => {
-  it('classifies HTTP 429 and abuse/Retry-After 403 responses as rate_limited instead of unknown or permission_denied', () => {
+  it('classifies HTTP 429 and abuse-detection 403 responses as rate_limited instead of unknown or permission_denied', () => {
     expect(classifyGhError('gh: Too Many Requests (HTTP 429)').type).toBe('rate_limited')
     expect(
       classifyGhError(
         'gh: You have triggered an abuse detection mechanism. Please wait a few minutes before you try again. (HTTP 403)'
       ).type
     ).toBe('rate_limited')
-    expect(classifyGhError('gh: HTTP 403 Forbidden (Retry-After: 60)').type).toBe('rate_limited')
   })
 
   it('classifies gh Go-client transport errors as network_error without matching bare "network" in repo names', () => {

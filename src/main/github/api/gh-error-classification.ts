@@ -7,11 +7,7 @@ export function classifyGhError(stderr: string): ClassifiedError {
   const trimmed = stderr.trim()
   const unavailable = classifyGitHubUnavailable(stderr)
   // Rate limits also carry HTTP 403; classify them before permission failures.
-  if (
-    unavailable === 'rate_limited' ||
-    ((s.includes('http 403') || s.includes('http 429')) && s.includes('retry-after')) ||
-    s.includes('you have triggered an abuse')
-  ) {
+  if (unavailable === 'rate_limited') {
     return classified('rate_limited', 'github.rateLimited')
   }
   if (s.includes('http 403') || s.includes('resource not accessible')) {
