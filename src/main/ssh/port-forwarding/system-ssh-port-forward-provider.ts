@@ -13,6 +13,7 @@ import {
 } from '../system-transport/forwarding/system-ssh-muxed-forward'
 import type {
   ForwardChannelOpenFailure,
+  PortForwardCloseReason,
   PortForwardStartOptions,
   SshPortForwardProvider,
   StartedPortForward
@@ -120,15 +121,26 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
     let closed = false
     let replacing: Promise<void> | undefined
     // A jump host can refuse the silent login long after start() returned it.
-    const replaceLogin = async (entry: StartedPortForward['entry']): Promise<void> => {
+    const replaceLogin = async (
+      entry: StartedPortForward['entry'],
+      reason: PortForwardCloseReason
+    ): Promise<void> => {
+      // Hours may have passed, so the master found at the start may be gone or replaced.
+      const liveMaster = await findCommandMaster(conn)
+      if (closed) {
+        return
+      }
+      if (!liveMaster) {
+        // The link may be down, where a new login would hang and still count as live.
+        options.onUnexpectedClose?.(entry, reason)
+        return
+      }
       const samePort: PortForwardStartOptions = {
         ...options,
         localPort: entry.localPort,
-        onUnexpectedClose: (_, reason) => options.onUnexpectedClose?.(entry, reason)
+        onUnexpectedClose: (_, laterReason) => options.onUnexpectedClose?.(entry, laterReason)
       }
-      // Hours may have passed, so the master found at the start may be gone or replaced.
-      const liveMaster = await findCommandMaster(conn)
-      const joined = liveMaster && !closed ? await joinMaster(liveMaster, samePort) : null
+      const joined = await joinMaster(liveMaster, samePort)
       if (joined) {
         current = joined
       } else if (!closed) {
@@ -140,11 +152,11 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
         conn,
         {
           ...options,
-          onUnexpectedClose: (entry) => {
+          onUnexpectedClose: (entry, reason) => {
             if (closed) {
               return
             }
-            replacing = replaceLogin(entry)
+            replacing = replaceLogin(entry, reason)
               .catch((error: unknown) =>
                 options.onUnexpectedClose?.(entry, {
                   kind: 'unexpected-exit',
