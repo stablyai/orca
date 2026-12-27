@@ -262,10 +262,16 @@ export async function runCleanupScenario(args: {
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub exposes only cleanup host methods and delegates deletion to real removeWorktree.
   const runtime = {
-    parts: { events: { notifyWorkspaceCleanupRunFinished: () => {} }, overview: { getWorktreePs } },
+    parts: {
+      commands: {
+        hostPRCache: null,
+        listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] })
+      },
+      events: { notifyWorkspaceCleanupRunFinished: () => {} },
+      overview: { getWorktreePs }
+    },
     getExistingOrchestrationDb: () => db,
     onClientEvent: () => () => {},
-    listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] }),
     listConnectedClientSessions: () => [],
     registerSubscriptionCleanup: () => {},
     listTerminals: () =>

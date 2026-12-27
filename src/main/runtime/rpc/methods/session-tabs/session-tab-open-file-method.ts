@@ -12,7 +12,7 @@ export const SESSION_TAB_OPEN_FILE_METHOD = defineLayoutWriteMethod({
   params: OpenFileTab,
   handler: async (params, context) => {
     const tabTarget = await resolveSessionTabTarget(params, context)
-    return context.runtime.tabListFiles.open(
+    return context.runtime.parts.commands.tabListFiles.open(
       params.worktree,
       {
         relativePath: params.relativePath,

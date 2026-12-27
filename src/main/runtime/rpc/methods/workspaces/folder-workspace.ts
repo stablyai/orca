@@ -88,7 +88,7 @@ export const FOLDER_WORKSPACE_METHODS = [
                 ...params.updates,
                 workspaceStatus: resolveWorkspaceStatusInput(
                   workspaceStatus,
-                  () => context.runtime.getUIState().workspaceStatuses
+                  () => context.runtime.parts.commands.getUIState().workspaceStatuses
                 )
               },
           { requireUniqueId: params.requireUniqueId }

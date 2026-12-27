@@ -282,18 +282,22 @@ export function createHostPRCache(deps: {
   }
 }
 
+/** The runtime as the keeper of this host's own PR cache, null where a window fills it instead. */
+export type HostPRCacheRuntime = { parts: { commands: { hostPRCache: HostPRCache | null } } }
+
 /** orcad only: served PR reads and on-demand backfill fill the cache no renderer writes here. */
 export function installHostPRCache(
   store: HostPRCacheStore,
-  runtime: HostPRBackfillRuntime & { hostPRCache: HostPRCache | null }
+  runtime: HostPRBackfillRuntime & HostPRCacheRuntime
 ): void {
-  runtime.hostPRCache = createHostPRCache({
+  const { commands } = runtime.parts
+  commands.hostPRCache = createHostPRCache({
     store,
     listWorktrees: (worktreeIds, options) =>
       options
-        ? runtime.listHostPRCacheWorktrees(worktreeIds, options)
-        : runtime.listHostPRCacheWorktrees(worktreeIds),
-    // getRepoPRForBranch records its own outcome through runtime.hostPRCache.
+        ? commands.listHostPRCacheWorktrees(worktreeIds, options)
+        : commands.listHostPRCacheWorktrees(worktreeIds),
+    // getRepoPRForBranch records its own outcome through commands.hostPRCache.
     readPR: (repo, branch, linkedPR, head, signal, linkedPRUrl) =>
       readHostPRForBackfill(runtime, repo, branch, linkedPR, head, signal, linkedPRUrl)
   })

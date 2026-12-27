@@ -115,10 +115,12 @@ function createContext(repo: Repo, mainWindow: BrowserWindow): WorktreeRemovalCo
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      acquireFileWatcherRemoval: async () => ({ finish: async () => {} }),
-      closeFileWatchersForRemoval: async () => {},
       clearOptimisticReconcileToken: () => {},
       parts: {
+        commands: {
+          acquireFileWatcherRemoval: async () => ({ finish: async () => {} }),
+          closeFileWatchersForRemoval: async () => {}
+        },
         stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
         workspaceRemoval: {
           publishWorktreeRemovalChange: (repoId: string) =>

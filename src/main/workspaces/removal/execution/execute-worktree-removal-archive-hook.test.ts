@@ -83,10 +83,12 @@ function makeCtx(
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      acquireFileWatcherRemoval: async () => ({ finish: opts.onGateFinish ?? asyncNoop }),
-      closeFileWatchersForRemoval: asyncNoop,
       clearOptimisticReconcileToken: noop,
       parts: {
+        commands: {
+          acquireFileWatcherRemoval: async () => ({ finish: opts.onGateFinish ?? asyncNoop }),
+          closeFileWatchersForRemoval: asyncNoop
+        },
         stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
         workspaceRemoval: { publishWorktreeRemovalChange: noop }
       },

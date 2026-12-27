@@ -1,4 +1,5 @@
 import { registerAgentCliConsent } from '../runtime/host-runtime-capabilities'
+import { agentCliAutoUpdate } from '../runtime/construction/runtime-agent-cli-auto-update'
 import { randomUUID } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -298,6 +299,6 @@ export async function composeDesktopCore(
   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
   await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime.parts)
   registerAgentCliConsent(runtime, store)
-  runtime.agentCliAutoUpdate().activate()
+  agentCliAutoUpdate(runtime).activate()
   logStartupMilestone('services-initialized')
 }
