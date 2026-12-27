@@ -18,6 +18,7 @@ import {
 } from './native-chat-composer-draft-addition'
 import {
   parseStoredNativeChatComposerDraft,
+  type NativeChatComposerDraftOwner,
   type StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
 import {
@@ -44,6 +45,7 @@ type DraftEntry = EntryBase & {
 type AdditionEntry = EntryBase & {
   readonly addition: NativeChatComposerDraftAddition
   readonly priorCopies?: number
+  readonly destinationOwner?: NativeChatComposerDraftOwner
 }
 type JournalEntry = DraftEntry | AdditionEntry
 
@@ -82,6 +84,8 @@ function parseEntry(entry: unknown, pane: boolean): JournalEntry[] {
   }
   const parsed = parseStoredNativeChatComposerDraft({
     ...addition,
+    // Older moves journaled the source workspace in addition.owner.
+    owner: entry.destinationOwner,
     text: typeof addition.text === 'string' ? addition.text : '',
     images: Array.isArray(addition.images) ? addition.images : [],
     savedAt: at
@@ -93,6 +97,7 @@ function parseEntry(entry: unknown, pane: boolean): JournalEntry[] {
           at,
           run,
           priorCopies: typeof entry.priorCopies === 'number' ? entry.priorCopies : undefined,
+          destinationOwner: parsed.owner,
           addition: {
             ...parseLaunchAddition(addition),
             text: parsed.text,
@@ -171,7 +176,7 @@ export function replayNativeChatComposerDraftJournal(
     changed.add(scope)
   }
   const additions = entries.filter(isAddition).sort((left, right) => left.at - right.at)
-  for (const { scopeKey, at, addition, priorCopies } of additions) {
+  for (const { scopeKey, at, addition, priorCopies, destinationOwner } of additions) {
     // Launch additions replay with their source and receipt in one transaction, once the chat exists.
     if (addition.launchSource) {
       continue
@@ -183,7 +188,7 @@ export function replayNativeChatComposerDraftJournal(
     }
     const from = base ?? { text: '', images: [], savedAt: 0 }
     const next = recoverAddition(from, addition, priorCopies)
-    drafts.set(scopeKey, { ...from, ...next, savedAt: at })
+    drafts.set(scopeKey, { ...from, ...next, owner: from.owner ?? destinationOwner, savedAt: at })
     changed.add(scopeKey)
   }
   return changed
@@ -338,16 +343,17 @@ export function journalNativeChatComposerDraftAddition(
   scopeKey: string,
   addition: NativeChatComposerDraftAddition,
   at: number,
-  before?: string
+  before?: string,
+  destinationOwner?: NativeChatComposerDraftOwner
 ): boolean {
   const entries = readEntries(JOURNAL_KEY)
   const copies = before === undefined ? undefined : trailingCopies(before, addition.text)
   const priorCopies = copies || addition.images?.length ? copies : undefined
-  entries.push({ scopeKey, at, run: THIS_RUN, addition, priorCopies })
-  // Hints stay outside the cap so none can displace a returned message.
+  entries.push({ scopeKey, at, run: THIS_RUN, addition, priorCopies, destinationOwner })
+  // Recovery metadata must not displace a returned message at the input limit.
   const additions = entries
     .filter(isAddition)
-    .map((entry) => ({ ...entry, priorCopies: undefined }))
+    .map((entry) => ({ ...entry, priorCopies: undefined, destinationOwner: undefined }))
   if (JSON.stringify(additions).length > MAX_JOURNAL_ADDITIONS_CHARS) {
     return false
   }
