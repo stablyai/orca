@@ -208,7 +208,12 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
     ].flatMap(([label, group]) => {
       const texts = Object.values(group ?? {})
         .filter(({ content }) => hasText(content))
-        .map(({ content }) => render(content).join('\n').trim())
+        .map(({ content }) =>
+          render(content)
+            .join('\n')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim()
+        )
       // The first or even pages may have one of their own, often the same.
       return [...new Set(texts)].map((text) => `[${label}]\n${text}`)
     })
