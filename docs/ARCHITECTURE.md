@@ -60,7 +60,7 @@ flowchart TB
 | Renderer                       | The React UI and its store. The web client is the same UI with `window.api` [reimplemented over the runtime connection](../src/renderer/src/web/web-preload-api.ts).                                                                                     | [`src/renderer/src/main.tsx`](../src/renderer/src/main.tsx)                                                                                           |
 | CLI                            | Parses arguments, calls the runtime, prints the result.                                                                                                                                                                                                  | [`src/cli/index.ts`](../src/cli/index.ts)                                                                                                             |
 | Mobile                         | The iOS and Android app. It pairs with a runtime and connects directly or through the relay.                                                                                                                                                             | [`mobile/`](../mobile/README.md)                                                                                                                      |
-| Relay and other cloud services | Pairs a phone's outbound socket with a host's and passes frames between them. `cloud/` also holds the push gateway and the wire contracts; it is its own pnpm workspace.                                                                                 | [`cloud/`](../cloud/README.md)                                                                                                                        |
+| Relay and other cloud services | Pairs the outbound socket of a phone or another desktop with a host's and passes frames between them. `cloud/` also holds the push gateway and the wire contracts; it is its own pnpm workspace.                                                         | [`cloud/`](../cloud/README.md)                                                                                                                        |
 | WSL guest scripts              | Small Node programs that run inside a distro, for example to forward agent hooks to Windows. The full in-distro server is `orcad`, not this.                                                                                                             | [`src/wsl-guest/`](../src/wsl-guest)                                                                                                                  |
 | Native helpers                 | File watching (`orca-sidecar`), computer use, the Wayland clipboard and similar. Some are child processes, others are addons loaded into the app.                                                                                                        | [`native/`](../native)                                                                                                                                |
 
@@ -92,11 +92,11 @@ Every subprocess should start through [`@orca/process-host`](../src/packages/pro
 
 In [`src/renderer/src/components/`](../src/renderer/src/components):
 
-- A `.tsx` file named after the component it exports is in PascalCase, like [`HostCombobox.tsx`](../src/renderer/src/components/host-picker/HostCombobox.tsx).
+- Name a `.tsx` file after the component it exports, in PascalCase, like [`HostCombobox.tsx`](../src/renderer/src/components/host-picker/HostCombobox.tsx).
+- Use kebab-case instead only in [`ui/`](../src/renderer/src/components/ui), or when every component file directly in that folder already does, as in [`discuss-item/`](../src/renderer/src/components/github-item-dialog/discuss-item). In a folder with both styles, use PascalCase.
 - A `.ts` file is in kebab-case, hooks included, like [`use-bounded-host-rows.ts`](../src/renderer/src/components/host-picker/use-bounded-host-rows.ts).
-- [`ui/`](../src/renderer/src/components/ui) and a few feature folders, such as [`github-item-dialog/`](../src/renderer/src/components/github-item-dialog), use kebab-case for components too. There, follow the folder.
 
-Do not rename a file only to fit this.
+About one component file in eight is in kebab-case today. Do not rename a file only to fit this.
 
 ### Inside the runtime
 

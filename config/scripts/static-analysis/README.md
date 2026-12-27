@@ -120,11 +120,11 @@ Two lists have their own command:
 These hold strings that are deliberately not translated. A new untranslated one fails: translate it, or get the
 exclusion reviewed ([how](../../localization-audit.md)).
 
-| List                                                                                  | Covers                                | Command                                              |
-| ------------------------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------- |
-| [`localization-coverage`](../../localization-coverage-allowlist.json)                 | the desktop app                       | `pnpm verify:localization-coverage`                  |
-| [`mobile-localization-coverage`](../../mobile-localization-coverage-allowlist.json)   | the mobile app                        | `pnpm verify:mobile-localization-coverage`           |
-| [`startup-worktree-localization`](../../startup-worktree-localization-allowlist.json) | startup and worktree messages in main | `pnpm verify:startup-worktree-localization-coverage` |
+| List                                                                                  | Covers                                                   | Command                                              |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------- |
+| [`localization-coverage`](../../localization-coverage-allowlist.json)                 | the desktop app                                          | `pnpm verify:localization-coverage`                  |
+| [`mobile-localization-coverage`](../../mobile-localization-coverage-allowlist.json)   | the mobile app                                           | `pnpm verify:mobile-localization-coverage`           |
+| [`startup-worktree-localization`](../../startup-worktree-localization-allowlist.json) | messages in `src/main/startup` and `src/shared/worktree` | `pnpm verify:startup-worktree-localization-coverage` |
 
 ## Function length and complexity
 
