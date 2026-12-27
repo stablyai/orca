@@ -52,6 +52,15 @@ function relayHostCopy(
         "Check it's awake, Orca is running, and you're signed in"
       )
     },
+    // The computer is on, so this is a problem and not a computer that is only off.
+    'host-unresponsive': {
+      kind: 'unreachable',
+      label: () => t('connection.connectionHealth.connectFailed', "Can't connect"),
+      detail: t(
+        'worktree.hostWorkspaceListStates.checkHost',
+        'Check that your computer is awake and Orca is running'
+      )
+    },
     // Relay refuses missing, expired and revoked credentials alike; one direct connection refreshes the first two.
     'credential-refused': {
       kind: 'unreachable',
