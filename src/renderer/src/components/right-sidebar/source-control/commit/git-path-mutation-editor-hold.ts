@@ -60,15 +60,13 @@ export async function saveEditorsBeforeStage(
     return runtimeEnvironmentId === null && !!hostId && !!fileHostId && fileHostId !== hostId
   }
   // Same view match as autosave holds: every workspace's view of this physical file.
-  const dirtyState = { ...state, openFiles: dirtyFiles }
   const keys = new Set(
     savedPaths.flatMap((relativePath) => [
-      ...pathMutationHoldKeys(dirtyState, {
-        worktreeId,
-        worktreePath,
-        relativePath,
-        runtimeEnvironmentId
-      })
+      ...pathMutationHoldKeys(
+        state,
+        { worktreeId, worktreePath, relativePath, runtimeEnvironmentId },
+        dirtyFiles
+      )
     ])
   )
   const fileIdByBuffer = new Map(
