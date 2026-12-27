@@ -20,6 +20,7 @@ import {
 import { translate } from '@/i18n/i18n'
 
 export type { ProviderAccountsSnapshot } from './provider-accounts-stream-payload'
+export { withCodebuddyStateFallback } from './provider-accounts-stream-payload'
 
 const REMOTE_ACCOUNTS_FIRST_SNAPSHOT_TIMEOUT_MS = 15_000
 // Selection applies before slow usage refreshes; allow time so broken auth does not report an already-applied switch as failed.

@@ -9,6 +9,7 @@ import {
   applyOwnerAccountsSnapshot,
   currentOwnerAccountsStream
 } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
+import { withCodebuddyStateFallback } from '@/runtime/provider-accounts/observations/provider-accounts-stream-payload'
 import type {
   ProviderRateLimits,
   RateLimitState
@@ -54,11 +55,13 @@ export async function refreshRemoteCliUsage(args: {
 }): Promise<void> {
   const startedOn = currentOwnerAccountsStream(args.environmentId)
   try {
-    const snapshot = await callRuntimeRpc(
-      { kind: 'environment', environmentId: args.environmentId },
-      'accounts.list',
-      { refreshUsage: true, refreshProvider: args.provider },
-      { timeoutMs: REMOTE_REFRESH_TIMEOUT_MS }
+    const snapshot = withCodebuddyStateFallback(
+      await callRuntimeRpc(
+        { kind: 'environment', environmentId: args.environmentId },
+        'accounts.list',
+        { refreshUsage: true, refreshProvider: args.provider },
+        { timeoutMs: REMOTE_REFRESH_TIMEOUT_MS }
+      )
     )
     applyOwnerAccountsSnapshot(args.environmentId, snapshot, startedOn)
     if (args.isActive()) {

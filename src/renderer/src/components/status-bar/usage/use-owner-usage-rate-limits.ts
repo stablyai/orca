@@ -6,7 +6,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
+import {
+  withCodebuddyStateFallback,
+  type ProviderAccountsSnapshot
+} from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import {
   applyOwnerAccountsSnapshot,
   currentOwnerAccountsStream,
@@ -69,7 +72,7 @@ async function requestRemoteAccountsRefresh(
       { timeoutMs: REMOTE_USAGE_REFRESH_TIMEOUT_MS }
     )
   try {
-    return await send(explicitProvider)
+    return withCodebuddyStateFallback(await send(explicitProvider))
   } catch (error) {
     // Older remote hosts only accept the prior 6 refreshProvider enum values; fall back on invalid_argument.
     if (
@@ -77,7 +80,7 @@ async function requestRemoteAccountsRefresh(
       EXPANDED_REMOTE_PROVIDERS.has(explicitProvider) &&
       hasRuntimeRpcErrorCode(error, 'invalid_argument')
     ) {
-      return await send(undefined)
+      return withCodebuddyStateFallback(await send(undefined))
     }
     throw error
   }

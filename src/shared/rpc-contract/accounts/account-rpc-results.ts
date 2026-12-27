@@ -13,6 +13,7 @@ import type {
 } from '../../agent-accounts/managed-account-types'
 import type {
   CodexRateLimitResetOutcome,
+  ProviderRateLimits,
   RateLimitState
 } from '../../agent-usage/rate-limits/rate-limit-types'
 import type {
@@ -26,7 +27,8 @@ type AccountsSnapshot = {
   codex: CodexRateLimitAccountsState
   opencode?: ManagedDataAccountsState
   devin?: ManagedDataAccountsState
-  rateLimits: RateLimitState
+  // Older hosts predate CodeBuddy and answer without it.
+  rateLimits: Omit<RateLimitState, 'codebuddy'> & { codebuddy?: ProviderRateLimits | null }
 }
 
 export type AccountRpcResults = {

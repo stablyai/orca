@@ -6,7 +6,10 @@ import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
 } from '../../../../../shared/agent-accounts/managed-account-types'
-import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitState
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 // Mirrors OrcaRuntime.getAccountsSnapshot() / the accounts.subscribe payload.
 export type ProviderAccountsSnapshot = {
@@ -15,6 +18,19 @@ export type ProviderAccountsSnapshot = {
   rateLimits: RateLimitState | null
   // Partial local failures substitute empty state; that half is not an authoritative roster.
   failedProviders?: ('claude' | 'codex')[]
+}
+
+/** Older hosts predate CodeBuddy and answer accounts.list without it; their snapshot reads as null. */
+export function withCodebuddyStateFallback(snapshot: {
+  claude: ClaudeRateLimitAccountsState
+  codex: CodexRateLimitAccountsState
+  rateLimits: Omit<RateLimitState, 'codebuddy'> & { codebuddy?: ProviderRateLimits | null }
+  failedProviders?: ('claude' | 'codex')[]
+}): ProviderAccountsSnapshot {
+  return {
+    ...snapshot,
+    rateLimits: { ...snapshot.rateLimits, codebuddy: snapshot.rateLimits.codebuddy ?? null }
+  }
 }
 
 export type ProviderAccountsHandlers = {
