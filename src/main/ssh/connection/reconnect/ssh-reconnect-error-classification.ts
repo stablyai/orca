@@ -1,4 +1,4 @@
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../../config/ssh-g-config-resolution'
 import { isHostKeyVerificationError } from '../../host-keys/ssh-host-key-decision'
 import {
@@ -6,7 +6,7 @@ import {
   SSH_DEFINITE_HOST_FAILURE_FRAGMENTS,
   SSH_NETWORK_LIKE_FAILURE_FRAGMENTS,
   SSH_TRANSIENT_ERRNO_CODES
-} from '../../../../shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
+} from '#shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
 
 export function isPassphraseError(err: Error): boolean {
   const msg = err.message.toLowerCase()
@@ -42,6 +42,14 @@ export function isAuthError(err: Error): boolean {
     ) ||
     sshErrorLevel(err) === 'client-authentication'
   )
+}
+
+// Matches the end of the message: a jump host's denial is followed by the closed proxy.
+const GSSAPI_ONLY_DENIAL = /Permission denied \(gssapi-[a-z-]+(?:,gssapi-[a-z-]+)*\)\.$/
+
+/** OpenSSH was refused by a host that accepts nothing but Kerberos. */
+export function isGssapiOnlyDenial(err: unknown): boolean {
+  return err instanceof Error && GSSAPI_ONLY_DENIAL.test(err.message)
 }
 
 export function isAgentFallbackError(err: Error): boolean {

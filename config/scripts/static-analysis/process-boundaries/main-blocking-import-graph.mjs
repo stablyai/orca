@@ -1,4 +1,5 @@
 import { build } from 'esbuild'
+import { hash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript-api'
@@ -8,6 +9,8 @@ import {
   listTrackedFiles,
   readTrackedSourcesConcurrently
 } from '../ratchet-baseline/ratchet-baseline.mjs'
+import { analysisSignature } from '../clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../clone-result-cache/clone-result-cache.mjs'
 import { unwrap } from '../module-requests/static-module-specifiers.mjs'
 import {
   isMainBlockingSource,
@@ -159,6 +162,23 @@ export async function collectImportGraph(
   }
   const { preload, resolve, usesRootConfig } = createRepoSourceResolver(root)
   await preload(files)
+  const scans = openCloneResultCache(root, {
+    name: 'static-import-scans',
+    disableVariable: 'ORCA_IMPORT_SCAN_CACHE',
+    signature: () =>
+      analysisSignature(path.join(import.meta.dirname, 'source-import-scan.mjs'), []),
+    maxEntries: 60_000
+  })
+  const scanImports = (file) => {
+    const text = sources?.get(file) ?? readFileSync(path.join(root, file), 'utf8')
+    const key = hash('sha256', `${path.extname(file)}\0${text}`, 'base64url')
+    let specifiers = scans.get(key)
+    if (specifiers === undefined) {
+      specifiers = scanStaticImports(file, text)
+      scans.set(key, specifiers)
+    }
+    return specifiers
+  }
   const graph = new Map()
   const seen = new Set(files)
   const pending = [...seen]
@@ -174,9 +194,7 @@ export async function collectImportGraph(
     const uncertain = []
     while (pending.length > 0) {
       const file = pending.pop()
-      const specifiers = usesRootConfig(file)
-        ? scanStaticImports(file, sources?.get(file) ?? readFileSync(path.join(root, file), 'utf8'))
-        : null
+      const specifiers = usesRootConfig(file) ? scanImports(file) : null
       const targets = specifiers?.map((specifier) => resolve(file, specifier))
       if (!targets || targets.includes(undefined)) {
         uncertain.push(file)
@@ -208,6 +226,7 @@ export async function collectImportGraph(
       }
     }
   }
+  scans.save()
   return graph
 }
 

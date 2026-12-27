@@ -1,4 +1,4 @@
-import type { RuntimeMobileSessionTabsResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { SessionTabListName } from '../client/navigation/client-session-tab-selection'
 
 export type MobileSessionTabSubscription = {

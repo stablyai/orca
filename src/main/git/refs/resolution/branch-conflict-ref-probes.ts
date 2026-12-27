@@ -1,5 +1,5 @@
-import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
-import { isSafeGitRefName } from '../../../../shared/git/status/git-status-upstream-ref'
+import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
+import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
 import { resolveConfiguredRemoteBranchName } from '../snapshot/branch-ref-snapshot-data'
 import { foldGitRefNameCase } from './branch-namespace-conflict'
 import {

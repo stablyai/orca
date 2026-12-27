@@ -1202,9 +1202,6 @@
   "auto.components.right.sidebar.AiVaultPanel.resumeCommandCopied": {
     "ko": "재개 명령이 복사됨"
   },
-  "auto.components.right.sidebar.AiVaultPanel.resumePastSessions": {
-    "ko": "이전 세션 재개"
-  },
   "auto.components.right.sidebar.AiVaultPanel.searchSessions": {
     "ko": "세션 검색"
   },
@@ -1285,9 +1282,6 @@
   },
   "auto.components.right.sidebar.AiVaultSessionRow.copySessionId": {
     "ko": "세션 ID 복사"
-  },
-  "auto.components.right.sidebar.AiVaultSessionRow.messageCount": {
-    "ko": "메시지 {{value0}}개"
   },
   "auto.components.right.sidebar.AiVaultSessionRow.openLog": {
     "ko": "로그 열기"

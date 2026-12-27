@@ -1,17 +1,13 @@
 import { dirname } from 'node:path'
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import {
-  isFolderWorkspaceInstanceId,
-  splitWorktreeId,
-  worktreeIdsEqual
-} from '../../../../shared/worktree/id'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { isFolderWorkspaceInstanceId, splitWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   areWorktreePathsEqual,
   isWorktreePathDescendant
@@ -23,6 +19,7 @@ import { listRegisteredWorktreeGraph } from '../../../workspaces/catalog/worktre
 import { presence } from '../../../workspaces/cleanup/chat-history/folder-presence'
 import type { ProjectRuntimeResolutionStore } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
+import { worktreesNotProvenRemoved } from '../../../workspaces/removal/unlisted-worktree-proof'
 import {
   resolveWorktreeRemovalRepoOwner,
   type WorktreeRemovalRepoSource
@@ -96,11 +93,14 @@ async function proveRemoved(store: RemovedWorktreeStore, worktreeId: string): Pr
   )
   return (
     registered.length > 0 &&
-    !registered.some((worktree) => areWorktreePathsEqual(worktree.path, worktreePath))
+    !registered.some((worktree) => areWorktreePathsEqual(worktree.path, worktreePath)) &&
+    // On Windows a registration written by the other Git names the path in another spelling.
+    (await worktreesNotProvenRemoved(owner.repo, [worktreeId])).length === 0
   )
 }
 
-function orcaStillListsWorktree(
+/** Whether a local row names this worktree, by its current ID or one it had before a rename. */
+export function orcaStillListsWorktree(
   store: RemovedWorktreeStore,
   repoId: string,
   worktreeId: string

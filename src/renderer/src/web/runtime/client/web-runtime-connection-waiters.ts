@@ -48,7 +48,8 @@ export class WebRuntimeConnectionWaiters {
             withRemoteRuntimeConnectionHint(
               'Timed out while connecting to the remote Orca runtime.',
               this.options.endpoint
-            )
+            ),
+            { requestSent: false }
           )
         )
       }, timeoutMs)
