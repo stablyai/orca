@@ -39,7 +39,8 @@ export type HistoryCatchUpJournalView = { physicalCursor: AgentJournalCursor }
 export async function captureHistoryCatchUpView<View>(
   history: StructuredAgentSessionHistoryJournal,
   read: (physicalCursor: AgentJournalCursor) => Promise<View>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: { singleSnapshot?: boolean }
 ): Promise<View & HistoryCatchUpJournalView> {
   signal?.throwIfAborted()
   const physicalCursor = await history.readInOrder(async () => {
@@ -49,9 +50,11 @@ export async function captureHistoryCatchUpView<View>(
   signal?.throwIfAborted()
   const view = await read(physicalCursor)
   signal?.throwIfAborted()
-  const after = await history.reads.physicalCursor(signal)
-  if (physicalCursor.epoch !== after.epoch || physicalCursor.sequence !== after.sequence) {
-    throw new StaleHistoryError()
+  if (!options?.singleSnapshot) {
+    const after = await history.reads.physicalCursor(signal)
+    if (physicalCursor.epoch !== after.epoch || physicalCursor.sequence !== after.sequence) {
+      throw new StaleHistoryError()
+    }
   }
   return { ...view, physicalCursor }
 }

@@ -76,6 +76,8 @@ export async function readCodexHistoryJournalView(
         ? journal.reads.codexHistory({ ...query, blocked: relay.heldThreads() }, signal)
         : view
     },
-    signal
+    signal,
+    // Each codexHistory read is one WAL snapshot; the writer still enforces physicalCursor.
+    { singleSnapshot: true }
   )
 }
