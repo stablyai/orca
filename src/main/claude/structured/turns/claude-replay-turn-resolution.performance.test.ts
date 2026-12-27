@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { withClaudeReplaySettlements } from './claude-replay-turn-resolution'
-import * as content from '../journal/claude-internal-message-content'
+import * as replay from './claude-replay-turn-resolution'
 import { openClaudeSessionHarness } from '../journal/claude-steer-handoff.test-support'
 
 // #80611 scheduled a held-send scan for every ordinary Claude stream frame.
@@ -25,7 +25,7 @@ it('leaves held sends alone when publication has no settlements', () => {
 it('checks which inputs a result answers once per root result', async () => {
   vi.useFakeTimers()
   try {
-    const answers = vi.spyOn(content, 'claudeFrameAnswers')
+    const answers = vi.spyOn(replay, 'claudeCommandAnswer')
     for (const count of [300, 3000, 30000]) {
       const h = openClaudeSessionHarness()
       await h.startSession()

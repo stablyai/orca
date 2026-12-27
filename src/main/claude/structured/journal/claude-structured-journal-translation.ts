@@ -203,7 +203,7 @@ export function createClaudeJournalTranslator(
       prompts.retryPendingCancellations()
       prompts.cancel(event.promptKey, event.agentEnded)
     } else if (event.type === 'message' && event.message.type === 'result') {
-      claudeResults.journalClaudeResult(resultContext, event.message, at, event.answersSends)
+      claudeResults.journalClaudeResult(resultContext, event.message, at, event.commandAnswer)
     } else if (event.type === 'message') {
       backgroundTasks.observe(event.message, at)
       messageContext.assistantFailures.observe(event.message)
@@ -234,9 +234,8 @@ export function createClaudeJournalTranslator(
       if (claudeSessionStateEndsTurn(event.message)) {
         corrections.abandon()
         turnActivity.reset()
-        if (turn.command && event.answersSends === 'none') {
+        if (event.commandAnswer === 'waits') {
           releaseClaudeCommandEvidence(deps.sink, turn, usageLimits)
-          turn.command.heldAtIdle = true
         } else {
           claudeResults.settleClaudeIdle(messageContext, at)
         }

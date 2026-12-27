@@ -1,4 +1,4 @@
-import type { ClaudeTurnAnswers } from './claude-internal-message-content'
+import type { ClaudeCommandAnswer } from '../turns/claude-replay-turn-resolution'
 import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
@@ -15,7 +15,6 @@ import type { ClaudeContextFacts } from '../../context-usage/claude-context-fact
 import {
   claudeCommandEnd,
   releaseClaudeCommandEvidence,
-  writeClaudeGatheredCompaction,
   type ClaudeCommandTurn
 } from '../turns/claude-command-turn'
 import { writeClaudeAutoCompactionFailure } from './claude-journal-compactions'
@@ -137,7 +136,7 @@ export function journalClaudeResult(
   ctx: ClaudeResultJournalContext,
   message: Record<string, unknown>,
   observedAt: number,
-  answersSends?: ClaudeTurnAnswers
+  commandAnswer?: ClaudeCommandAnswer
 ): void {
   const { sink, turn, assistantFailures } = ctx
   // Child results can report failures but must never settle the root turn.
@@ -156,10 +155,10 @@ export function journalClaudeResult(
   }
   const command = settlesTurn ? turn.command : null
   const commandResult = command
-    ? claudeCommandEnd(command, message, observedAt, answersSends)
+    ? claudeCommandEnd(command, message, observedAt, commandAnswer)
     : null
   if (command && !commandResult) {
-    if (answersSends === 'none') {
+    if (commandAnswer === 'waits') {
       releaseClaudeCommandEvidence(sink, turn, ctx.usageLimits)
     }
     return
@@ -267,6 +266,5 @@ export function settleClaudeIdle(
   ) {
     writeClaudeTerminalFailure(sink, identity, refusal)
   }
-  writeClaudeGatheredCompaction(sink, turn)
   turn.settle({ state: 'completed', completedAt: at })
 }

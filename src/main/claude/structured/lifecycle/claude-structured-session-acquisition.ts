@@ -28,7 +28,6 @@ import {
   verifyClaudeTargetAuth
 } from '../launch/claude-structured-acquisition-launch'
 import * as journal from '../journal/claude-structured-session-journal-control'
-import { claudeFrameAnswers } from '../journal/claude-internal-message-content'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import * as outcome from '../startup/claude-structured-startup-outcome'
 import { claudeStartupResultError } from '../../sdk-transport/claude-stream-json-exit-error'
@@ -121,18 +120,15 @@ export async function acquireClaudeSession(
         settleClaudeTurnEndWaiters(liveSession)
       }
     }
-    const answersSends =
+    const commandAnswer =
       liveSession && (idle || (message.type === 'result' && isRootClaudeFrame(message)))
-        ? claudeFrameAnswers(message, liveSession)
+        ? replay.claudeCommandAnswer(liveSession, message)
         : undefined
     // Publish the echoed turn before settling its send to avoid transient idle status.
     const settlements: ClaudeLateDispatchOutcome[] = []
     const turnOrigin = liveSession
-      ? replay.resolveClaudeReplayTurn(
-          liveSession,
-          message,
-          (settlement) => settlements.push(settlement),
-          answersSends
+      ? replay.resolveClaudeReplayTurn(liveSession, message, (settlement) =>
+          settlements.push(settlement)
         )
       : null
     const startsTurn = turnOrigin !== null
@@ -166,7 +162,7 @@ export async function acquireClaudeSession(
             ...(requestedAt === null || requestedAt === undefined ? {} : { requestedAt }),
             ...(turnOrigin?.clientMessageId ? { clientMessageId: turnOrigin.clientMessageId } : {}),
             ...sendFacts,
-            ...(answersSends && { answersSends }),
+            ...(commandAnswer && { commandAnswer }),
             ...observedAt
           })
           // Final snapshots and the turn settlement must reach the journal before its leaf can move.

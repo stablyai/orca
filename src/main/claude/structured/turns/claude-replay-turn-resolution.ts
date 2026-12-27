@@ -1,8 +1,4 @@
 import {
-  claudeResultUserMessageUuids,
-  type ClaudeTurnAnswers
-} from '../journal/claude-internal-message-content'
-import {
   observeClaudeCommandLifecycle,
   releaseClaudeDispatchesUnansweredAtIdle
 } from './claude-command-lifecycle'
@@ -35,11 +31,9 @@ export type ClaudeReplayTurnOrigin = {
 export function resolveClaudeReplayTurn(
   session: ClaudeSession,
   message: Record<string, unknown>,
-  onSettledLate?: ClaudeLateDispatchSettlement,
-  answersSends?: ClaudeTurnAnswers
+  onSettledLate?: ClaudeLateDispatchSettlement
 ): ClaudeReplayTurnOrigin | null {
   if (message.type === 'command_lifecycle') {
-    session.reportsLifecycle = true
     observeClaudeCommandLifecycle(session, message, onSettledLate)
     return null
   }
@@ -143,23 +137,33 @@ export function resolveClaudeReplayTurn(
     }
     return null
   }
-  // Only unnamed results remain. Eviction makes queue-order joins unsafe.
   const current = session.dispatchWaiters[0]
-  if (!current?.acceptsResult || session.replayContentFallbackBlocked) {
+  if (isCompletedCommand && !current?.acceptsResult) {
     return null
   }
-  if (answersSends && current.sentUuid === session.translator?.turnCycle.command?.sentUuid) {
+  if (current?.commandLifecycle === 'queued' && current === openCommandWaiter(session)) {
     return null
   }
-  // A retired waiter that can still match by result or content makes queue order ambiguous.
+  // Any non-UUID-only retired waiter makes queue-order correlation ambiguous for uncorrelated legacy results.
   if (
+    isCompletedCommand &&
     session.retiredDispatchWaiters.some(
       (candidate) => candidate.acceptsResult || candidate.replayContentKey !== ''
     )
   ) {
     return null
   }
-  settleWaiter(session, current, uuid, onSettledLate)
+  // Eviction makes later queue-order joins unsafe.
+  if (isCompletedCommand && session.replayContentFallbackBlocked) {
+    return null
+  }
+  const waiter = uuid ? session.dispatchWaiters[0] : undefined
+  if (waiter && uuid) {
+    settleWaiter(session, waiter, uuid, onSettledLate)
+    return isUserReplay
+      ? { requestedAt: waiter.requestedAt, clientMessageId: waiter.clientMessageId }
+      : null
+  }
   return null
 }
 
@@ -187,6 +191,42 @@ function settleLiveDispatch(
   return isUserReplay && !joinsTurn
     ? { requestedAt: waiter.requestedAt, clientMessageId: waiter.clientMessageId }
     : null
+}
+
+/** Whether a turn end is the open command's own, or arrives while Claude still holds the command
+ *  queued. Undefined when Claude says neither. */
+export type ClaudeCommandAnswer = 'own' | 'waits'
+
+function openCommandWaiter(session: ClaudeSession): ClaudeDispatchWaiter | undefined {
+  const command = session.translator?.turnCycle.command
+  return command
+    ? session.dispatchWaiters.find((waiter) => waiter.sentUuid === command.sentUuid)
+    : undefined
+}
+
+/** Read at receipt: replay removes waiters, and journal delivery can be deferred. */
+export function claudeCommandAnswer(
+  session: ClaudeSession,
+  message: Record<string, unknown>
+): ClaudeCommandAnswer | undefined {
+  const waiter = openCommandWaiter(session)
+  if (!waiter?.commandLifecycle) {
+    return undefined
+  }
+  if (
+    readClaudeFrameString(message, 'user_message_uuid') === waiter.sentUuid ||
+    claudeResultUserMessageUuids(message).includes(waiter.sentUuid)
+  ) {
+    return 'own'
+  }
+  return waiter.commandLifecycle === 'queued' ? 'waits' : undefined
+}
+
+function claudeResultUserMessageUuids(message: Record<string, unknown>): string[] {
+  const uuids = message.user_message_uuids
+  return Array.isArray(uuids)
+    ? uuids.filter((member): member is string => typeof member === 'string' && member.length > 0)
+    : []
 }
 
 /** The provider's current turn; output can open it for this send before the echo arrives. */

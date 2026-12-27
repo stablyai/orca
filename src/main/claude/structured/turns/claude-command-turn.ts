@@ -1,6 +1,6 @@
 // Command output stays off the reply timeline; only the command's result ends its turn.
 
-import type { ClaudeTurnAnswers } from '../journal/claude-internal-message-content'
+import type { ClaudeCommandAnswer } from './claude-replay-turn-resolution'
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -38,8 +38,6 @@ export type ClaudeCommandTurn = {
   /** The hidden reply's sign-in notice, written only if the command's failure selects it. */
   notice: AgentJournalItemBody | null
   idle?: true
-  /** An idle passed while Claude had not reported this send. */
-  heldAtIdle?: true
 }
 
 export type ClaudeCommandStart = StructuredAgentSessionCommandRun & {
@@ -120,18 +118,7 @@ export function absorbClaudeCommandFrame(
   return true
 }
 
-/** Without the command's own result, the compaction Claude did still gets its row. */
-export function writeClaudeGatheredCompaction(
-  sink: StructuredAgentSessionEventSink,
-  { command, turnScope }: Pick<ClaudeOpenTurn, 'command' | 'turnScope'>
-): void {
-  if (command?.compacted && command.compactedRow) {
-    sink.appendItem(command.compacted, command.compactedRow, { turnScope, lifecycle: true })
-    sink.publish()
-  }
-}
-
-/** Another reply ended while the command waits: what was gathered so far belongs to that reply. */
+/** Another reply ended while the command is queued: what was gathered so far belongs to that reply. */
 export function releaseClaudeCommandEvidence(
   sink: StructuredAgentSessionEventSink,
   turn: ClaudeOpenTurn,
@@ -141,7 +128,13 @@ export function releaseClaudeCommandEvidence(
   if (!command) {
     return
   }
-  writeClaudeGatheredCompaction(sink, turn)
+  if (command.compacted && command.compactedRow) {
+    sink.appendItem(command.compacted, command.compactedRow, {
+      turnScope: turn.turnScope,
+      lifecycle: true
+    })
+    sink.publish()
+  }
   command.compacted = command.compactedRow = command.failed = command.notice = null
   turn.usageLimitEvidence = null
   usageLimits.forgetAttempt(turn.usageLimitAttempt)
@@ -160,9 +153,9 @@ export function claudeCommandEnd(
   command: ClaudeCommandTurn,
   message: Record<string, unknown>,
   completedAt: number,
-  answersSends?: ClaudeTurnAnswers
+  answer?: ClaudeCommandAnswer
 ): { end: ClaudeTurnEnd; row: AgentJournalItemBody | null } | null {
-  if (answersSends === 'none' || (answersSends && !answersSends.includes(command.sentUuid))) {
+  if (answer === 'waits' || (answer !== 'own' && !claudeCommandAnswers(command, message))) {
     return null
   }
   // Stopped and finished compactions can both return success; use compaction evidence.
