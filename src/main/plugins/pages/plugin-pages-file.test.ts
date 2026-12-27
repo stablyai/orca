@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { pluginUpdateAccessGrowth } from '../../../shared/plugins/approval/plugin-update-access-growth'
 import { pluginManifestSchema } from '../../../shared/plugins/manifest/plugin-manifest'
+import { projectPluginPage } from '../../../shared/plugins/pages/plugin-pages'
 import { validateDeclaredPluginArtifacts } from '../artifacts/plugin-artifact-validation'
 import { discoverPlugins, isInvalidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { inspectPluginInstallTree } from '../installation/plugin-install-staging'
@@ -107,6 +108,30 @@ it('loads a page whose id an earlier page without a file also names', async () =
   expect(await loadedPanels()).toEqual([
     SIDE,
     { id: 'home', title: 'Home', entry: 'page.html', page: true }
+  ])
+})
+
+it('reads what a page asks of the workspace list, and leaves out only a page that asks wrongly', async () => {
+  await declare({
+    pages: [
+      { id: 'board', title: 'Board', entry: 'page.html', workspaceList: 'keep' },
+      // The same page again, for an Orca that has pages and leaves one out over a setting it lacks.
+      { id: 'board', title: 'Board', entry: 'page.html' },
+      { id: 'odd', title: 'Odd', entry: 'page.html', workspaceList: 'beside' },
+      { id: 'report', title: 'Report', entry: 'page.html', workspaceList: 'hide' }
+    ]
+  })
+  const panels = await loadedPanels()
+  expect(panels).toEqual([
+    SIDE,
+    { id: 'board', title: 'Board', entry: 'page.html', workspaceList: 'keep', page: true },
+    { id: 'report', title: 'Report', entry: 'page.html', workspaceList: 'hide', page: true }
+  ])
+  // A panel is drawn in the sidebar, beside the list already.
+  expect(panels.map((panel) => projectPluginPage(Object(panel)))).toEqual([
+    {},
+    { page: true, keepsWorkspaceList: true },
+    { page: true }
   ])
 })
 

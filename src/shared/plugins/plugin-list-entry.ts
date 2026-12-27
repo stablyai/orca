@@ -22,6 +22,8 @@ export type PluginHostPanel = {
   retainWhenHidden?: true
   /** A full page opened from the app rail, not a right-sidebar tab. Absent on older hosts. */
   page?: true
+  /** The page set `workspaceList: "keep"`: the workspace list stays beside it. */
+  keepsWorkspaceList?: true
 }
 
 /** pending awaits consent; idle defers worker startup; errored exhausted retries or failed startup. */

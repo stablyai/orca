@@ -62,7 +62,7 @@ export function useWorktreeCardsIntroNotice(): WorktreeCardsIntroNoticeState | n
     selectOnboardingSettled
   )
   const hiddenByRailPage = useAppStoreFields(
-    ['settings', 'activeView', 'appRailIntroStage'],
+    ['settings', 'activeView', 'appRailIntroStage', 'pluginPageKeepsWorkspaceList'],
     selectRailPageHidesWorkspaceList
   )
   const railIntroOpen = useAppStoreKey('appRailIntroStage', (stage) => stage != null)

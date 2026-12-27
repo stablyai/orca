@@ -21,10 +21,25 @@ const pluginPagesFileSchema = lazyZodSchema(() =>
   })
 )
 
-type PluginPageContribution = PluginPanelContribution & { page: true }
+/** What only a page may set. `workspaceList: "keep"` leaves the workspace list as the person has it,
+ *  instead of hiding it while the page is open. */
+const pluginPageLayoutSchema = lazyZodSchema(() =>
+  z.looseObject({ workspaceList: z.enum(['hide', 'keep']).optional() })
+)
+type PluginPageLayout = { workspaceList?: 'hide' | 'keep' }
+
+type PluginPageContribution = PluginPanelContribution & PluginPageLayout & { page: true }
 
 export function isPluginPage(panel: object): panel is PluginPageContribution {
   return 'page' in panel && panel.page === true
+}
+
+/** What the plugin list says about a page; nothing for a sidebar panel. */
+export function projectPluginPage(panel: object): { page?: true; keepsWorkspaceList?: true } {
+  if (!isPluginPage(panel)) {
+    return {}
+  }
+  return { page: true, ...(panel.workspaceList === 'keep' ? { keepsWorkspaceList: true } : {}) }
 }
 
 /** Adds the pages the file declares. One that breaks a panel rule, or whose entry has a problem, is
@@ -54,20 +69,29 @@ export async function mergePluginPages<Manifest extends PluginManifest>(
     return refuse(file.error.issues.map((issue) => issue.message).join('; '))
   }
   const warnings: string[] = []
-  const pages: PluginPanelContribution[] = []
+  const accepted: PluginPanelContribution[] = []
+  const pages: PluginPageContribution[] = []
   const { contributes } = manifest
-  for (const [index, page] of file.data.pages.entries()) {
+  for (const [index, declared] of file.data.pages.entries()) {
+    const layout = pluginPageLayoutSchema.safeParse(declared)
+    if (!layout.success) {
+      const reason = layout.error.issues.map((issue) => issue.message).join('; ')
+      warnings.push(`${PLUGIN_PAGES_FILENAME}: page ${index + 1} is left out: ${reason}`)
+      continue
+    }
+    const { workspaceList, ...page } = layout.data
     // The manifest's own parser, so a page meets every rule a panel does, unique ids included.
-    const panels = [...contributes.panels, ...pages, page]
+    const panels = [...contributes.panels, ...accepted, page]
     const parsed = parseHostPluginManifest({ ...manifest, contributes: { ...contributes, panels } })
-    const accepted = parsed.ok ? parsed.manifest.contributes.panels.at(-1) : undefined
+    const panel = parsed.ok ? parsed.manifest.contributes.panels.at(-1) : undefined
     const problem = !parsed.ok
       ? parsed.error.replaceAll(`contributes.panels[${panels.length - 1}]`, `pages[${index}]`)
-      : accepted
-        ? await entryProblem(accepted.entry)
+      : panel
+        ? await entryProblem(panel.entry)
         : 'not a page'
-    if (parsed.ok && accepted && problem === null) {
-      pages.push(accepted)
+    if (parsed.ok && panel && problem === null) {
+      accepted.push(panel)
+      pages.push({ ...panel, ...(workspaceList ? { workspaceList } : {}), page: true })
       warnings.push(...(parsed.warnings ?? []))
     } else {
       warnings.push(`${PLUGIN_PAGES_FILENAME}: page ${index + 1} is left out: ${problem}`)
@@ -78,7 +102,7 @@ export async function mergePluginPages<Manifest extends PluginManifest>(
       ...manifest,
       contributes: {
         ...contributes,
-        panels: [...contributes.panels, ...pages.map((page) => ({ ...page, page: true as const }))]
+        panels: [...contributes.panels, ...pages]
       }
     },
     warnings

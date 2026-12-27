@@ -23,7 +23,7 @@ export function SidebarActivityBody({
   countTarget?: HTMLElement | null
 }): React.JSX.Element | null {
   const hiddenByRailPage = useAppStoreFields(
-    ['activeView', 'settings', 'appRailIntroStage'],
+    ['activeView', 'settings', 'appRailIntroStage', 'pluginPageKeepsWorkspaceList'],
     selectRailPageHidesWorkspaceList
   )
   const visible = props.active && !hiddenByRailPage

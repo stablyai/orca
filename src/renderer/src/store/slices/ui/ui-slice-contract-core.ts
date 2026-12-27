@@ -194,6 +194,9 @@ export type UISliceCore = {
   previousViewBeforeMobile: Exclude<UiViewHistory, 'mobile'>
   previousViewBeforePlugins: Exclude<UiViewHistory, 'plugins'>
   previousViewBeforeArtifacts: Exclude<UiViewHistory, 'artifacts'>
+  /** The plugin page in the Plugins view leaves the workspace list as the person has it. */
+  pluginPageKeepsWorkspaceList: boolean
+  setPluginPageKeepsWorkspaceList: (keeps: boolean) => void
   setActiveView: (view: UISliceCore['activeView']) => void
   taskPageData: TaskPageData
   taskResumeState: TaskResumeState | undefined

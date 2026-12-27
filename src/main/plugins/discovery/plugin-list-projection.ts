@@ -32,7 +32,7 @@ import {
   customEditorContentKind,
   customEditorFrame
 } from '../../../shared/plugins/contributions/plugin-custom-editor-contribution'
-import { isPluginPage } from '../../../shared/plugins/pages/plugin-pages'
+import { projectPluginPage } from '../../../shared/plugins/pages/plugin-pages'
 import { pluginExecutionProfile } from '../../../shared/plugins/contributions/plugin-execution-profile'
 import { isRequiredTeamPluginInstall } from '../installation/plugin-team-install-policy'
 import { installedPluginReleasePolicyError } from '../activation/plugin-activation-policy'
@@ -232,7 +232,7 @@ export async function buildPluginList(
           ...projectPluginPanelIcon(panel.icon),
           tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id),
           ...projectPluginPanelRetention(panel),
-          ...(isPluginPage(panel) ? { page: true as const } : {})
+          ...projectPluginPage(panel)
         })),
         customEditors: plugin.manifest.contributes.customEditors.map((editor, index) => ({
           id: editor.id,

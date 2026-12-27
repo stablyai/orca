@@ -5,7 +5,11 @@ import { rewindHistoryIndexPastView } from './workspace-navigation-history'
 import { isAutomationsHistoryEntry } from './automations-page-location'
 import { appendAutomationsPageEntry } from './automations-page-history'
 import type { AppStoreGet, AppStoreSet } from '../../types'
-import { setPluginPageRoute } from '../../plugins/navigation/plugin-page-route'
+import {
+  readPluginPageKeepsList,
+  savePluginPageKeepsList,
+  setPluginPageRoute
+} from '../../plugins/navigation/plugin-page-route'
 
 export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
@@ -191,6 +195,11 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
         previousViewBeforePlugins:
           state.activeView === 'plugins' ? state.previousViewBeforePlugins : state.activeView
       }))
+    },
+    pluginPageKeepsWorkspaceList: readPluginPageKeepsList(),
+    setPluginPageKeepsWorkspaceList: (keeps) => {
+      savePluginPageKeepsList(keeps)
+      set({ pluginPageKeepsWorkspaceList: keeps })
     },
     closePluginsPage: () =>
       set((state) => ({
