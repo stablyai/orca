@@ -10,12 +10,12 @@ import {
 } from '../../media/text/native-chat-attachment-click'
 import { isPairedStagedAttachmentTarget } from '../../media/text/native-chat-text-attachment-read'
 import { NativeChatAttachmentOpener } from '../../media/text/NativeChatTextAttachments'
-import { NativeChatMarkdownImageOwnerContext } from '../../media/images/native-chat-markdown-image-owner'
-import { useNativeChatImageThumbnail } from '../../media/images/native-chat-image-thumbnail'
+import { NativeChatMarkdownImageOwnerContext } from '@/components/native-chat/media/images/native-chat-markdown-image-owner'
+import { useNativeChatImageThumbnail } from '@/components/native-chat/media/images/native-chat-image-thumbnail'
 import {
   LOCAL_STAGED_IMAGE_CONTEXT,
   useTranscriptImageSrc
-} from '../../media/images/transcript-image-source'
+} from '@/components/native-chat/media/images/transcript-image-source'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useIsNativeChatStagedFileInScope } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import {

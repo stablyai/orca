@@ -46,6 +46,8 @@ type Props = {
   attachment: NativeChatComposerImageAttachment
   /** Structured-chat image position, shared by prompt chips and send markers. */
   number?: number
+  /** Temporary uploads in text-only chats become inline files at their reserved text positions. */
+  canReorder?: boolean
   /** The paired server the chat runs on; a file stored there is read back through it. */
   hostEnvironmentId?: string
   terminalHost?: NativeChatImageRuntimeContext
@@ -62,6 +64,7 @@ export function NativeChatImageAttachmentPreview({
   terminalHost,
   notesScopeKey,
   number,
+  canReorder,
   onRemove
 }: Props): React.JSX.Element {
   if (attachment.unavailableName !== undefined) {
@@ -81,6 +84,7 @@ export function NativeChatImageAttachmentPreview({
       terminalHost={terminalHost}
       notesScopeKey={notesScopeKey}
       number={number}
+      canReorder={canReorder}
       onRemove={onRemove}
     />
   )
@@ -178,6 +182,7 @@ function NativeChatImageThumbnail({
   terminalHost,
   notesScopeKey,
   number,
+  canReorder,
   onRemove
 }: Props): React.JSX.Element {
   const t = useTranslate()
@@ -292,7 +297,7 @@ function NativeChatImageThumbnail({
     !converting &&
     !isAgentInlineImagePath(attachment.pendingName)
   const KindIcon = isFile ? FileText : ImageIcon
-  const draggable = Boolean(notesScopeKey && onRemove && !isFile)
+  const draggable = Boolean(canReorder && onRemove && !isFile)
 
   return (
     <>

@@ -148,10 +148,11 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       [targetPtyId]
     )
 
+    const acceptsImages = structuredTransport?.acceptsImages !== false
     const attachments = useNativeChatComposerAttachments({
       attachmentScopeKey: draftScopeKey,
       allowWithoutTarget: Boolean(structuredTransport),
-      acceptsImages: structuredTransport?.acceptsImages !== false,
+      acceptsImages,
       imageReferences: Boolean(structuredTransport),
       caret,
       disabled,
@@ -185,7 +186,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     const handlePasteEvent = useNativeChatComposerHandle(localHandle, {
       resend: (text, imagePaths) => !structuredTransport && sendPty({ text, imagePaths }),
       attachmentScopeKey: draftScopeKey,
-      acceptsImages: structuredTransport?.acceptsImages !== false,
+      acceptsImages,
       textareaRef,
       isComposing: imeEnterGesture.isComposing,
       caret,
@@ -397,6 +398,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             activeSuggestion={mentions.activeIndex ?? activeSuggestion}
             notices={up.notices}
             numberImages={Boolean(structuredTransport)}
+            acceptsImages={acceptsImages}
             attachmentEnvironmentId={structuredTransport?.runtimeEnvironmentId ?? undefined}
             terminalHost={structuredTransport ? undefined : imageOwner?.runtimeContext}
             {...sendButton}

@@ -386,6 +386,7 @@ function BotItemCommentField({
                 notesScopeKey={scopeKey}
                 hostEnvironmentId={attachTo?.runtimeEnvironmentId ?? undefined}
                 number={index + 1}
+                canReorder
                 onRemove={attachments.removeImageAttachment}
               />
             ))}
