@@ -56,6 +56,13 @@ async function addAgain(w, host, t = 'added again') {
   await hostLog('added again'); await q.shot('added-again'); log(J(await host())); verdict(`${t}: the folder is on the host`, hit !== null, { seconds: hit, host: await host() }); return hit !== null
 }
 const cases = {
+  // the add after an unfinished Remove and a second one that worked, several times in one run
+  async pendingmany(tag, w) {
+    const { id } = await setUp(tag, w, D, 'wsl', true), host = () => js(`return (await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>({id:x.environmentId,state:x.state,detail:x.detail,pending:x.removalPending??false}))`), sig = (n) => inside(D, `pkill -${n} -u u -f 'orca-remote'; sleep 1; ps -u u -o stat,args | grep '[.]orca-remote' | cut -c1-60`); q.hold(D); await sleep(4000); let ok = 0, n = 0
+    for (let i = 1; i <= 6; i++) { const h = (await host())[0]; if (!h) { verdict(`add ${i}`, null, 'no host to remove'); break } const remove = () => js(`return await window.api.runtimeEnvironments.wslHosts.remove({environmentId:A.i}).then(r=>JSON.stringify(r??null),e=>'ERR '+e.message)`, { i: h.id }).catch(String)
+      log('connect ' + J(await js(`return await window.api.runtimeEnvironments.wslHosts.connect({environmentId:A.i}).then(()=>'connected',e=>String(e.message))`, { i: h.id }).catch(String))); await sleep(3000); log('frozen ' + J(sig('STOP'))); log('Remove ' + J(await remove(), 300)); await sleep(3000); const pending = (await host())[0]?.pending; await openSide(id); await sleep(2000); log('going on ' + J(sig('CONT'))); if (!pending) { verdict(`add ${i}`, null, 'the Remove is not unfinished'); continue }
+      log('Remove again ' + J(await remove())); await sleep(5000); await openSide(id); await sleep(4000); const y = await strip(); if ((await host()).length || !y?.buttons.some((b) => /^Add on/.test(b))) { verdict(`add ${i}`, null, { host: await host(), y }); break } n++; if (await addAgain(w, host, `add ${i}`)) ok++; else await q.shot('lost-' + i); await js(`for(const b of document.querySelectorAll('[role=dialog] button'))if(b.innerText.trim()==='Close'||b.getAttribute('aria-label')==='Close')b.click();await zz(1000);return 1`) }
+    log(`REPORT adds that worked: ${ok} of ${n}`) },
   // the same add several times in one run, each time after a normal Remove of the host: how often is it lost
   async readdmany(tag, w) {
     const { id } = await setUp(tag, w, D, 'wsl', true), host = () => js(`return (await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>({id:x.environmentId,state:x.state,detail:x.detail,pending:x.removalPending??false}))`); q.hold(D); await sleep(4000); let ok = 0, n = 0
