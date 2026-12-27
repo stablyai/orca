@@ -136,7 +136,8 @@ export async function openBotItemNumber(
 
 export function openBotItemReference(home: BotItemLinkHome, number: number, always?: Bot): void {
   void runBotItemLinkOpen(
-    [home.bot.hostId, home.bot.id, 'item', number],
+    // Only Activity asks to open the page even when the item belongs to the home bot.
+    [home.bot.hostId, home.bot.id, 'item', number, always ? 'page' : 'panel'],
     async (signal, openPage) =>
       sayBotItemNotOpened(
         await openBotItemNumber(home, number, openPage, { signal, always }),
