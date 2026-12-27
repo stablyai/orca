@@ -115,16 +115,16 @@ The study is over and arm64 stays on Node. **One diagnosis is named now, and it 
 
 ## Running it
 
-1. **Shakedown, 1 job of about 30 minutes.** 8 rounds. `gate2.py --shape` prints only errors, dialog answers, whether the order was balanced, and round time. **Done: run 52028331739, on the frozen programs.** 8 rounds, 211 to 218 s each, no failed operation, order balanced, all 64 dialog answers right and none early. Before it, one round on a local x64 machine with older builds was used to find harness faults. Its data is deleted on the runner and never uploaded. Faults found here may be fixed and the shakedown run again; after it, nothing changes.
+1. **Shakedown, 1 job of about 30 minutes.** 8 rounds. `gate2.py --shape` prints only errors, dialog answers, whether the order was balanced, and round time. **Done: run 52034973670, on the frozen programs.** 8 rounds, 188 to 192 s each, no failed operation, order balanced, all 64 dialog answers right and none early. Before it, one round on a local x64 machine with older builds was used to find harness faults. Its data is deleted on the runner and never uploaded. Faults found here may be fixed and the shakedown run again; after it, nothing changes.
 2. **48 jobs** at a fixed 40 rounds each, 200-minute limit. They start when the frozen commit is pushed to `nwparker/scratch-bun-server-arm-study2-go`, and at no other time.
 3. A job lost to the CI service before its first round may be restarted once, before any result is opened. If any job still lacks its 40 rounds, or a round fails (the harness stops that job at once), the study is void and reported as "not proven".
 4. All results are opened together, once.
 
 ## Cost
 
-About 214 s a round in the shakedown (167 s in Study 1), so about 2.4 hours a job.
+About 190 s a round in this shakedown and 214 s in the one before the rebase, so 2.1 to 2.4 hours a job.
 
-- **48 jobs, about 115 arm64 runner-hours.** Study 1 used 24 jobs and about 60 hours.
+- **48 jobs, about 100 to 115 arm64 runner-hours.** Study 1 used 24 jobs and about 60 hours.
 - About 7 to 8 hours of waiting, because at most 20 jobs run at a time (`max-parallel`).
 
 ## What it still would not show

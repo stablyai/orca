@@ -26,7 +26,7 @@ jobs:
       - uses: actions/setup-node@v6
         with: { node-version: 24 }
       - uses: actions/download-artifact@v8
-        with: { name: lab, path: ~/dl, run-id: PREPARE_RUN, github-token: '${{ github.token }}' }
+        with: { name: lab, path: ~/dl, run-id: 52034973670, github-token: '${{ github.token }}' }
       - name: Check that these are the frozen files and programs
         run: |
           set -euo pipefail
