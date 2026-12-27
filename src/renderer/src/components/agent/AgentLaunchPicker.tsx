@@ -347,7 +347,6 @@ export const AgentLaunchPicker = memo(
                   }
                 : undefined
             }
-            surface={isSwitcher && tabbed ? 'translucent' : undefined}
             variant={tabbed ? 'picker' : 'default'}
             onKeyDown={zeroReady ? undefined : onLoadingKeyDown}
             onOpenAutoFocus={(event) => {

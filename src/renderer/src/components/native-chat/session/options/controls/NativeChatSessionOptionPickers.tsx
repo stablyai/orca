@@ -246,7 +246,6 @@ function SessionOptionPopover(props: {
         }}
       />
       <PopoverContent
-        tone="translucent"
         // Why end: the pill's label changes under an open picker; only its right edge stays put.
         align="end"
         side="top"
@@ -299,17 +298,19 @@ function SessionOptionPopover(props: {
         }}
       >
         {harnessSwitch ? (
-          <NativeChatHarnessSwitcherPopover
-            harnessSwitch={harnessSwitch}
-            model={model}
-            options={options}
-            pendingIds={pendingIds}
-            cliUpdate={props.cliUpdate}
-            onActiveCliUpdated={demandModelCatalog}
-            onSetOption={set}
-            onClose={() => setOpen(false)}
-            onNotePick={focusReturn.notePick}
-          />
+          open ? (
+            <NativeChatHarnessSwitcherPopover
+              harnessSwitch={harnessSwitch}
+              model={model}
+              options={options}
+              pendingIds={pendingIds}
+              cliUpdate={props.cliUpdate}
+              onActiveCliUpdated={demandModelCatalog}
+              onSetOption={set}
+              onClose={() => setOpen(false)}
+              onNotePick={focusReturn.notePick}
+            />
+          ) : null
         ) : (
           <>
             {model.kind.type === 'select' && !model.action ? (
