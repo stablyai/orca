@@ -62,7 +62,8 @@ export function listedBotHomePaths(store: RuntimeStore, botsRoot?: string | null
   if (!root || parseWslUncPath(root)) {
     return []
   }
-  return (store.getBotsIncludingPending?.() ?? store.getBots?.() ?? [])
+  return store
+    .getBotsIncludingPending()
     .filter((bot) => bot.hostId === LOCAL_EXECUTION_HOST_ID && Boolean(bot.folder))
     .map((bot) => botHomeFolder(bot, root))
 }

@@ -51,9 +51,11 @@ export function openBotItem(
 
 /** A chat's item chip: the Items panel of the chat's home, a bot's or a group's, opens the item. */
 export function openBotItemInHome(uid: string, ownerBotId?: string): void {
-  const workspaceId = useAppStore.getState().activeWorktreeId
+  const { activeWorktreeId: workspaceId, activeWorkspaceExecutionHostId: hostId } =
+    useAppStore.getState()
   const home =
-    findBotByWorkspace(readBots(), workspaceId) ?? botOfHomeWorkspace(readBotGroups(), workspaceId)
+    findBotByWorkspace(readBots(), workspaceId, hostId ?? undefined) ??
+    botOfHomeWorkspace(readBotGroups(), workspaceId)
   if (home) {
     openBotItem(home, uid, ownerBotId)
   }

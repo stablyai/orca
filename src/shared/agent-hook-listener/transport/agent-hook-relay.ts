@@ -81,9 +81,9 @@ export type AgentHookRelayEnvelope = {
   grokPromptBoundary?: true
   /** A new Claude prompt_id opened a turn on this event, ahead of the turn's prompt event. */
   opensTurn?: true
-  /** Live Claude /clear SessionStart continuing the pane's owning session in place; never replayed. */
+  /** Live Claude /clear or /resume SessionStart continuing the pane's owning session in place; never replayed. */
   continuesOwnerSession?: true
-  /** Session id replaced by a live Claude /clear SessionStart; never replayed. */
+  /** Session id replaced by that SessionStart; never replayed. */
   continuesFromSession?: string
   /** Active Claude compact generation, keyed by provider prompt identity. */
   compactTrigger?: 'manual' | 'auto'

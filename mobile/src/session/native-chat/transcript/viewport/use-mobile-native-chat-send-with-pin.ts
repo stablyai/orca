@@ -30,6 +30,10 @@ export function useMobileNativeChatSendWithPin(args: {
       const mine = (sends.latest += 1)
       listRef.current?.expectSentRow?.()
       const sent = await send()
+      // A reader can suppress the jump while the previous pin still needs its queue answer.
+      if (sends.pinned === mine) {
+        listRef.current?.sentRowAnswered?.()
+      }
       if (sent) {
         // Not pinned, as when sent mid-reply without a row: it lands below the fold.
         if (mine > sends.ignoreThrough && sends.pinned < mine) {
