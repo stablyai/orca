@@ -112,7 +112,9 @@ export function appendSshTargetDestinationArgs(
   }
 
   if (!useConfigHost && target.identityAgent) {
-    args.push('-o', `IdentityAgent=${target.identityAgent}`)
+    const agent = target.identityAgent
+    const value = /^#|[\s"'\\]/.test(agent) ? `"${agent.replace(/["\\]/g, '\\$&')}"` : agent
+    args.push('-o', `IdentityAgent=${value}`)
   }
 
   if (!useConfigHost && target.identitiesOnly) {
