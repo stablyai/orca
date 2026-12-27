@@ -39,6 +39,8 @@ export type TelegramTrackedThread = {
   messageIds: number[]
   updatedAt: number
   lastHandledMessageId?: number
+  /** An automation's run opened it: until a chat takes it, only a mention asks the bot there. */
+  openedByRun?: true
 }
 
 export type TelegramBotRuntimeState = {
@@ -182,7 +184,8 @@ function parseThreads(raw: unknown): Record<string, TelegramTrackedThread> {
         updatedAt: typeof v.updatedAt === 'number' ? v.updatedAt : 0,
         ...(typeof v.lastHandledMessageId === 'number'
           ? { lastHandledMessageId: v.lastHandledMessageId }
-          : {})
+          : {}),
+        ...(v.openedByRun === true ? { openedByRun: true as const } : {})
       }
     }
   }

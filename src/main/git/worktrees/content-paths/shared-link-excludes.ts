@@ -1,8 +1,8 @@
 import { lstat, mkdir, readFile, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
 import { durableWriteTempPath, writeFileDurable } from '../../../filesystem/durable-file-write'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import {
@@ -15,7 +15,7 @@ import { listWorktreesStrict } from '../catalog/worktree-listing'
 const BLOCK_START = '# >>> Orca shared directory links >>>'
 const BLOCK_END = '# <<< Orca shared directory links <<<'
 // Only rule lines may sit between the markers, so a damaged block never swallows the user's own lines.
-const BLOCK = new RegExp(`^${BLOCK_START}\\r?\\n((?:!?/.*\\n)*)${BLOCK_END}(?:\\r?\\n|$)`, 'm')
+const BLOCK = new RegExp(`^${BLOCK_START}\\r?\\n((?:!?/.*\\r?\\n)*)${BLOCK_END}(?:\\r?\\n|$)`, 'm')
 
 const updatesByCommonDir = new Map<string, Promise<void>>()
 

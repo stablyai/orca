@@ -47,6 +47,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   sectionHeight,
   worktreeId,
   noteSource = NO_RESOURCE_EVIDENCE,
+  draftScope,
   newModelLineEnding = null,
   loadSection,
   loadDeferredSection,
@@ -142,6 +143,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   )
 
   useDiffCommentDecorator({
+    draftKey: `${draftScope}\0${section.key}`,
     imageUploadAddress,
     captureCreateComment: !onAddLineComment,
     commentOwner,

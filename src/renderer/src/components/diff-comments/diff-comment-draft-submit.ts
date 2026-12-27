@@ -40,6 +40,7 @@ function takeQueuedDraft(
 /** Manages protected per-submission retry queuing when a failed submit is displaced by another draft. */
 export function useFailedDiffCommentSubmitQueue(args: {
   unmountedRef: MutableRefObject<boolean>
+  keepUnmountedDraft: (draft: CarriedDiffCommentDraft) => void
   draftZoneRef: MutableRefObject<DraftZoneEntry | null>
   pendingDraftRef: MutableRefObject<CarriedDiffCommentDraft | null>
   failedSubmitQueueRef: MutableRefObject<QueuedDiffCommentDraft[]>
@@ -51,6 +52,7 @@ export function useFailedDiffCommentSubmitQueue(args: {
 } {
   const {
     unmountedRef,
+    keepUnmountedDraft,
     draftZoneRef,
     pendingDraftRef,
     failedSubmitQueueRef,
@@ -140,6 +142,7 @@ export function useFailedDiffCommentSubmitQueue(args: {
   const restoreFailedSubmit = useCallback(
     (pending: CarriedDiffCommentDraft): void => {
       if (unmountedRef.current) {
+        keepUnmountedDraft(pending)
         return
       }
       if (draftZoneRef.current || pendingDraftRef.current) {
@@ -162,6 +165,7 @@ export function useFailedDiffCommentSubmitQueue(args: {
       discardQueuedFailedSubmit,
       draftZoneRef,
       failedSubmitQueueRef,
+      keepUnmountedDraft,
       pendingDraftRef,
       reopenDraftRef,
       restoreQueuedFailedSubmit,

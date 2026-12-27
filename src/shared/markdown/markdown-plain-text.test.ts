@@ -26,6 +26,7 @@ describe('markdownPlainText HTML comments', () => {
     ['`<!-- keep -->`', '<!-- keep -->'],
     ['`<!--` and `-->`', '<!-- and -->'],
     ['```html\n<!-- keep -->\n```', '<!-- keep -->'],
+    ['Example:\n\n    <!-- keep -->\n\nDone', 'Example: <!-- keep --> Done'],
     ['\\<!-- keep -->', '<!-- keep -->'],
     ['<!-- unclosed\nAll checks passed.', '<!-- unclosed All checks passed.']
   ])('preserves literal comments in %j', (markdown, expected) => {

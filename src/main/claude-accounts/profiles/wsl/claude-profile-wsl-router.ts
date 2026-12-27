@@ -28,9 +28,37 @@ import { wslClaudeProfile, wslClaudeProfilePointer } from './claude-profile-wsl-
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
 import {
   findClaudeAccount,
-  getClaudeWslSelectionKey,
-  getSelectedClaudeAccountIdForTarget
+  findSelectedClaudeAccount,
+  getClaudeWslSelectionKey
 } from '../../selection/runtime-selection'
+
+const LOGIN_REMAINS = 'login'
+const REMOVE_SAVED_PROFILE = `
+home="$1/home"
+if [ -L "$1" ] || [ -L "$home" ]; then
+  rm -rf -- "$1"
+  exit 0
+fi
+for dir in "$home" "$1"/.reauth-*; do
+  [ ! -L "$dir" ] && [ -d "$dir" ] || continue
+  rm -rf -- "$dir/.credentials.json" "$dir/.claude.json" "$dir/.config.json" "$dir/settings.json"
+done
+if [ ! -L "$home/projects" ] && [ ! -L "$home/transcripts" ]; then
+  rm -rf -- "$1"
+else
+  for entry in "$1"/* "$1"/.[!.]* "$1"/..?* "$home"/* "$home"/.[!.]* "$home"/..?*; do
+    [ "$entry" = "$home" ] && continue
+    case "$entry" in
+      "$home/projects"|"$home/transcripts") [ -L "$entry" ] && continue ;;
+    esac
+    rm -rf -- "$entry"
+  done
+fi
+for dir in "$home" "$1"/.reauth-*; do
+  [ ! -L "$dir" ] || continue
+  if [ -e "$dir/.credentials.json" ] || [ -L "$dir/.credentials.json" ]; then echo ${LOGIN_REMAINS}; break; fi
+done
+exit 0`
 
 /** Route each distro through guest-owned profiles, history links, and selection pointers. */
 export class ClaudeWslProfileRouter {
@@ -106,11 +134,11 @@ export class ClaudeWslProfileRouter {
   }
 
   private selectedProfile(home: string, distro: string): ClaudeProfileDescriptor | null {
-    const id = getSelectedClaudeAccountIdForTarget(this.args.getSettings(), {
+    const account = findSelectedClaudeAccount(this.args.getSettings(), {
       runtime: 'wsl',
       wslDistro: distro
     })
-    return id ? wslClaudeProfile(home, distro, id).profile : null
+    return account ? wslClaudeProfile(home, distro, account.id).profile : null
   }
 
   private pointerIn(home: string): string {
@@ -219,11 +247,25 @@ export class ClaudeWslProfileRouter {
 
   /** Wait for setup so it cannot recreate the folder; guest rm preserves linked history. */
   async removeAccount(distro: string, accountId: string): Promise<void> {
-    await this.setups.get(accountId)?.catch(() => {})
-    await this.checks.remove(accountId)
-    const { home } = await this.resolve(distro, 'remove')
-    const folder = posix.dirname(wslClaudeProfile(home, distro, accountId).profile.home)
-    await runGuest(distro, { script: 'rm -rf -- "$1"', args: [folder], loginPath: 'none' })
+    try {
+      await this.setups.get(accountId)?.catch(() => {})
+      await this.checks.remove(accountId)
+      const { home } = await this.resolve(distro, 'remove')
+      const folder = posix.dirname(wslClaudeProfile(home, distro, accountId).profile.home)
+      const saved = findClaudeAccount(this.args.getSettings(), accountId)
+      const result = await runGuest(distro, {
+        script: saved ? REMOVE_SAVED_PROFILE : 'rm -rf -- "$1"',
+        args: [folder],
+        loginPath: 'none'
+      })
+      if (!saved || result !== LOGIN_REMAINS) {
+        return
+      }
+    } catch (error) {
+      console.warn(`[claude-profile] Could not remove the account folder in WSL ${distro}:`, error)
+      return
+    }
+    throw new Error('The Claude login remains in the WSL account folder.')
   }
 
   /** Falling back would run the wrong account. */
@@ -332,6 +374,9 @@ async function runGuest(distro: string, spec: WslSpec, timeoutMs = 15_000): Prom
   const result = await runWslProcess({ ...spec, distro, timeoutMs, maxOutputBytes: 256 * 1024 })
   if (result.code !== 0 || result.timedOut) {
     throw new Error(`WSL ${distro}: ${describeWslProcessFailure(result)}`)
+  }
+  if (spec.script === REMOVE_SAVED_PROFILE && result.stderr?.trim()) {
+    console.warn(`[claude-profile] WSL ${distro} cleanup: ${result.stderr.trim()}`)
   }
   return result.stdout.trim()
 }

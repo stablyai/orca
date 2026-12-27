@@ -24,7 +24,7 @@ import {
 import { cancelLocalGeneration } from '../../text-generation/execution/source-control-generation-lanes'
 import type { AcpHostBackendSettings } from '../../acp/launch/acp-launch-contract'
 import { selectAcpHostAccountHome } from '../../acp/launch/acp-launch-command'
-import { acpLaunchSpecFor } from '../../acp/launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import type { StructuredAgentSessionAdapter } from '../agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
 import {

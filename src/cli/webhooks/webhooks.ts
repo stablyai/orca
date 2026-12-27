@@ -3,20 +3,20 @@ import {
   automationWebhookTrigger,
   isWebhookTrigger,
   type AutomationEventTrigger
-} from '../../shared/automation-event-triggers'
-import type { Automation } from '../../shared/automations/automation-definition'
-import { hookIdOfRule, type WebhookFilters } from '../../shared/connector-webhook-contract'
+} from '#shared/automation-event-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
+import { hookIdOfRule, type WebhookFilters } from '#shared/connector-webhook-contract'
 import type {
   WebhookCallRow,
   WebhookCallText,
   WebhookCheckResult,
   WebhookSummary
-} from '../../shared/rpc-contract/webhooks-params'
+} from '#shared/rpc-contract/webhooks-params'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { formatAutomationShow, printAutomationResult } from '../automations/automation-format'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getEventTriggersFlag } from '../automations/automation-event-triggers-cli'
 import { findBot } from '../bots/bot'

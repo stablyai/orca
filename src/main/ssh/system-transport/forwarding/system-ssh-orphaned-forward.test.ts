@@ -72,4 +72,27 @@ describe('findOrphanedOrcaSshForward', () => {
       expect(findOrphanedOrcaSshForward([duplicatedPair], forwardArgs(target), platform)).toBeNull()
     }
   })
+
+  it('recovers a managed tunnel started before its login stopped asking for credentials', () => {
+    const tunnelArgs = buildSystemSshPortForwardArgs(target, 4100, 'localhost', 4100, {
+      logChannelFailures: true,
+      nonInteractive: true,
+      skipSecurityKeys: true
+    })
+    for (const platform of PLATFORMS) {
+      const askingTunnel = parentlessSsh(PRE_KEEPALIVE_ARGS, platform)
+
+      expect(findOrphanedOrcaSshForward([askingTunnel], tunnelArgs, platform)).toBe(askingTunnel)
+    }
+  })
+
+  it('brackets bare IPv6 remoteHost values in -L specs without double-bracketing', () => {
+    const bareIpv6 = buildSystemSshPortForwardArgs(target, 8080, '::1', 3000)
+    const bracketedIpv6 = buildSystemSshPortForwardArgs(target, 8080, '[::1]', 3000)
+    const ipv4 = buildSystemSshPortForwardArgs(target, 8080, '127.0.0.1', 3000)
+
+    expect(bareIpv6).toContain('127.0.0.1:8080:[::1]:3000')
+    expect(bracketedIpv6).toContain('127.0.0.1:8080:[::1]:3000')
+    expect(ipv4).toContain('127.0.0.1:8080:127.0.0.1:3000')
+  })
 })

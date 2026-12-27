@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { ScriptedRelay } from './codex-shared-server-relayed.test-fixture'
 
 export const RequestLine = lazyZodSchema(() =>

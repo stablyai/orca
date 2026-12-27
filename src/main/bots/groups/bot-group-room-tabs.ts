@@ -24,8 +24,9 @@ export function openGroupRoomTabs(
       rooms.push(group.id)
     } else {
       const hasTabs =
-        (groups.runtime.getWorkspaceSessionForWorktree(workspace)?.unifiedTabs?.[workspace]
-          ?.length ?? 0) > 0
+        (groups.runtime.parts.sessions.getWorkspaceSessionForWorktree(workspace)?.unifiedTabs?.[
+          workspace
+        ]?.length ?? 0) > 0
       if (!hasTabs) {
         rooms.push(group.id)
       }
@@ -33,7 +34,7 @@ export function openGroupRoomTabs(
     }
     for (const botGroupId of rooms) {
       try {
-        const reply = await groups.runtime.applyLayoutCommand({
+        const reply = await groups.runtime.parts.layout.applyLayoutCommand({
           type: 'openRoomTab',
           workspace,
           tabId: randomUUID(),
