@@ -33,7 +33,6 @@ import {
 } from '../../../../bots/items/bot-items-linked-worker-print-reads'
 import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
-import { readBotItemCommentMailRow } from '../messages/bot-item-comment-mail-read'
 import { readInboxReply } from '../messages/inbox-reply-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
@@ -91,7 +90,9 @@ const IN_PLACE: {
     reports: batchDispatchReports(connection, args.reportDispatchIds),
     reasons: readWorkerDockReasons(connection, args.reasonDispatchIds)
   }),
-  botItemCommentMail: (connection, args) => readBotItemCommentMailRow(connection, args.messageId),
+  botItemCommentMail: () => {
+    throw new Error('botItemCommentMail needs an orchestration database file')
+  },
   inboxReply: readInboxReply,
   // Why: importing this query here would load it on main; only the thread runs it.
   mailboxesHoldingMail: () => {

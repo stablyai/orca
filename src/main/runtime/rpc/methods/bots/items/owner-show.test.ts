@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as z from 'zod'
+import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { BOT_ITEM_MAIL_ID_PREFIX } from '#shared/bots/items/bot-item-note-runs'
 import type { Bot } from '#shared/bot-types'
 import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import {
@@ -74,7 +76,8 @@ function makeHost(store: BotItemsStore): BotItemsHost {
 async function callOwnerShow(
   host: BotItemsHost,
   rawParams: Record<string, unknown>,
-  getOrchestrationDb = () => null
+  openedDb?: OrchestrationDb,
+  orchestrationDbPath = () => 'unused.db'
 ) {
   const method = BOT_ITEMS_OWNER_METHODS.find((entry) => entry.name === 'bots.items.owner.show')!
   const params = method.params.parse(rawParams)
@@ -82,7 +85,7 @@ async function callOwnerShow(
     runtime: {
       bots: { assertEnabled: () => {}, list: () => [BOT] },
       botItems: host,
-      getOrchestrationDb
+      parts: { orchestration: { openedDb, orchestrationDbPath } }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only these context fields.
@@ -90,11 +93,33 @@ async function callOwnerShow(
 }
 
 describe('bots.items.owner.show', () => {
+  it('reads unanswered mail from the injected database even with a configured file', async () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const store = openStore()
+      const { uid } = seedItem(store)
+      store.ownerComment(uid, 'Still there?', { kind: 'owner' })
+      const eventId = `e${store.get(uid)!.lastEventId}`
+      db.db
+        .prepare(`INSERT INTO messages (id, run_id, from_handle, to_handle, subject, body, type, priority, read, created_at)
+        VALUES (?, 'run_legacy_local', 'owner', 'orca_session_id:chat-1', 'note', 'body', 'status', 'normal', 1, '2026-12-27T00:00:00Z')`)
+        .run(BOT_ITEM_MAIL_ID_PREFIX + eventId)
+      const params = { item: uid, botId: 'bot-1' }
+      const result = await callOwnerShow(makeHost(store), params, db)
+      expect(result).toMatchObject({
+        item: { commentMail: { eventId, sessionId: 'chat-1', read: true } }
+      })
+    } finally {
+      db.close()
+    }
+  })
+
   it('returns detail when optional mail acquisition throws', async () => {
     const store = openStore()
     const { uid } = seedItem(store)
     store.ownerComment(uid, 'Still there?', { kind: 'owner' })
-    const result = await callOwnerShow(makeHost(store), { item: uid, botId: 'bot-1' }, () => {
+    const params = { item: uid, botId: 'bot-1' }
+    const result = await callOwnerShow(makeHost(store), params, undefined, () => {
       throw new Error('closed')
     })
     expect(result).toMatchObject({ item: { uid } })

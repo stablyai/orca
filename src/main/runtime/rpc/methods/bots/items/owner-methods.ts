@@ -74,31 +74,33 @@ const SHOW = defineMethod({
     const limit = BOT_ITEM_LIMITS.eventsPage
     const newest = params.newest === true
     const eventsOnly = params.eventsOnly === true
+    const query = {
+      ref: params.item,
+      botId: params.botId,
+      newest,
+      before,
+      after,
+      limit,
+      recentLimit: RECENT_EVENTS,
+      viewer: itemsViewerOf(context),
+      eventsOnly
+    }
     const {
       record,
       item: view,
       events,
       commentMail,
       workersTimedOut
-    } = await botItems.ownerShow(
-      {
-        ref: params.item,
-        botId: params.botId,
-        newest,
-        before,
-        after,
-        limit,
-        recentLimit: RECENT_EVENTS,
-        viewer: itemsViewerOf(context),
-        eventsOnly
-      },
-      {
-        orchestrationDb: () => {
-          const path = context.runtime.parts?.orchestration?.orchestrationDbPath()
-          return path && path !== ':memory:' ? path : context.runtime.getOrchestrationDb()
-        }
+    } = await botItems.ownerShow(query, {
+      orchestrationDb: () => {
+        const orchestration = context.runtime.parts?.orchestration
+        return (
+          orchestration?.openedDb ??
+          orchestration?.orchestrationDbPath() ??
+          context.runtime.getOrchestrationDb()
+        )
       }
-    )
+    })
     assertItemsOfBot(params.botId, [record])
     const page = newest ? events.slice(-limit) : events.slice(0, limit)
     const cursor = newest

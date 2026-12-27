@@ -146,7 +146,7 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
     const { uid } = await items.add(itemInput('Idle'), AGENT)
     const list = () => items.list(LIST_WORKING)
     const burst = async () => {
-      for (const n of [1, 2, 5, 10]) {
+      for (const n of [1, 2, 5, 10, 20]) {
         await Promise.all(Array.from({ length: n }, list))
         await Promise.all([items.viewRows([uid], true), items.ownerShowRows(showQuery(uid))])
       }
@@ -193,6 +193,35 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
     exit.resolve(1)
   })
 
+  it('holds one WAL snapshot across list counts and rows, and across items and links', () => {
+    const path = join(tempDir('bots-snapshot-'), 'items.sqlite')
+    const writer = BotItemsStore.open(path)
+    const { uid } = writer.add(itemInput('Snapshot', [{ kind: 'dispatch', ref: 'ctx_1' }]), AGENT)
+    writer.dispose()
+    const db = new SyncDatabase(path, { readonly: true })
+    const reader = new BotItemsStore(db, true, true)
+    cleanups.push(() => reader.dispose())
+    const other = new SyncDatabase(path)
+    cleanups.push(() => other.close())
+    const prepare = db.prepare.bind(db)
+    vi.spyOn(db, 'prepare').mockImplementation((sql) => {
+      if (sql.includes('FROM items WHERE') && sql.includes('ORDER BY')) {
+        other.exec("UPDATE items SET status = 'done'")
+      }
+      if (sql.includes('FROM item_links')) {
+        other.exec('DELETE FROM item_links')
+      }
+      return prepare(sql)
+    })
+    const list = reader.list(LIST_WORKING)
+    expect(list.counts.working).toBe(1)
+    expect.soft(list.items).toHaveLength(1)
+    const view = reader.viewRows([uid])
+    expect(view.items[0]?.status).toBe('done')
+    expect.soft(view.links[uid]?.[0]?.ref).toBe('ctx_1')
+    expect(reader.viewRows([uid]).links[uid]).toBeUndefined()
+  })
+
   it.each([8, 80])(
     'completes ownerShowRows, list, and viewRows immediately on the WAL reader while %i writes queue behind a blocked writer',
     async (queuedWrites) => {
@@ -202,13 +231,8 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
       const { uid } = await items.add(itemInput('Initial title'), AGENT)
 
       // Hold a real SQLite WAL write transaction beside the blocked writer queue.
-      const externalWriter = new SyncDatabase(path, { timeout: 5000 })
-      cleanups.push(() => {
-        if (externalWriter.isTransaction) {
-          externalWriter.exec('ROLLBACK')
-        }
-        externalWriter.close()
-      })
+      const externalWriter = new SyncDatabase(path)
+      cleanups.push(() => externalWriter.close())
       externalWriter.exec('BEGIN IMMEDIATE')
 
       const releaseWriter = Promise.withResolvers<void>()
@@ -386,6 +410,7 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
     const getOrchestrationDb = vi.fn(() => null)
     const runtime = {
       bots: { assertEnabled: () => {} },
+      parts: { orchestration: { orchestrationDbPath: getOrchestrationDb } },
       getOrchestrationDb,
       botItems: {
         ownerShow: (
@@ -551,38 +576,29 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
       )
       itemsStore.comment(uid, 'Agent update', AGENT)
 
-      let readerRequests = 0
-      const readerWorker = inProcessWorker<OrchestrationReaderRequest>((request) => {
-        readerRequests += 1
-        return handleOrchestrationRead(request)
-      })
+      const read = vi.fn(handleOrchestrationRead)
+      const readerWorker = inProcessWorker<OrchestrationReaderRequest>(read)
       const readerClient = new OrchestrationReaderClient(readerWorker.factory)
       cleanups.push(() => readerClient.dispose())
 
       let releaseLinkedWorkers: PromiseWithResolvers<void> | null = null
-      let linkedWorkersStarted = false
-      const { deps, remoteStore } = makeShowFixture(itemsStore, async () => {
-        linkedWorkersStarted = true
-        if (releaseLinkedWorkers) {
-          await releaseLinkedWorkers.promise
-        }
+      const linked = vi.fn(async () => {
+        await releaseLinkedWorkers?.promise
         return new Map()
       })
+      const { deps, remoteStore } = makeShowFixture(itemsStore, linked)
 
       const show = () =>
         ownerShowBotItem(deps, remoteStore, showQuery(uid), {
-          orchestrationDb: () => join(dir, 'orchestration.db'),
+          orchestrationDb: () => orchDb,
           orchestrationReader: readerClient
         })
 
-      // 1. Common case (no unanswered owner comment): 0 main-thread calls, 0 reader calls.
       const mainPrepare = vi.spyOn(orchDb.db, 'prepare')
-      const noOwner = await show()
-      expect(noOwner.commentMail).toBeUndefined()
+      expect((await show()).commentMail).toBeUndefined()
       expect(mainPrepare).not.toHaveBeenCalled()
-      expect(readerRequests).toBe(0)
+      expect(read).toHaveBeenCalledTimes(0)
 
-      // 2. Unanswered owner comment: 0 main-thread calls, 1 indexed worker lookup (unread then read).
       itemsStore.ownerComment(uid, 'Please check this', OWNER)
       const eventId = botItemEventId(itemsStore.get(uid)!.lastEventId)
       const delivery = { eventId, sessionId: 'chat-1' }
@@ -592,12 +608,12 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
       const protoPrepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
       const unreadResult = await show()
       const workerSqls = protoPrepare.mock.calls
-        .map(([sql]) => String(sql).trim())
+        .flat()
         .filter((sql) => sql.includes('FROM messages'))
       protoPrepare.mockRestore()
 
       expect(mainPrepare).not.toHaveBeenCalled()
-      expect(readerRequests).toBe(1)
+      expect(read).toHaveBeenCalledTimes(1)
       expect(workerSqls).toEqual(['SELECT to_handle, read FROM messages WHERE id = ?'])
       expect(unreadResult.commentMail).toEqual(delivery)
 
@@ -610,20 +626,19 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
 
       orchDb.db.prepare('UPDATE messages SET read = 1 WHERE id = ?').run(mailId)
       mainPrepare.mockClear()
-      readerRequests = 0
-      const readResult = await show()
+      read.mockClear()
+      expect((await show()).commentMail).toEqual({ ...delivery, read: true })
       expect(mainPrepare).not.toHaveBeenCalled()
-      expect(readerRequests).toBe(1)
-      expect(readResult.commentMail).toEqual({ ...delivery, read: true })
+      expect(read).toHaveBeenCalledTimes(1)
 
-      // 3. Runs in parallel with botItemViewsFromRows (starts before readLinkedWorkers finishes).
-      readerRequests = 0
+      read.mockClear()
       releaseLinkedWorkers = Promise.withResolvers<void>()
+      linked.mockClear()
       const inParallel = show()
       await nextLoopTurn()
       await nextLoopTurn()
-      expect(linkedWorkersStarted).toBe(true)
-      expect(readerRequests).toBe(1)
+      expect(linked).toHaveBeenCalledOnce()
+      expect(read).toHaveBeenCalledTimes(1)
       releaseLinkedWorkers.resolve()
       await inParallel
     }
@@ -666,8 +681,7 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
 
     const lookup = (readFile: OrchestrationReaderClient['readFile']) =>
       readBotItemCommentMail(shown.recent, orchestrationDb, OWNER_DETAIL_DEADLINE_MS, { readFile })
-    const errored = await lookup(() => Promise.reject(new Error('sqlite busy')))
-    expect(errored).toBeUndefined()
+    expect(await lookup(() => Promise.reject(new Error('sqlite busy')))).toBeUndefined()
     expect(vi.getTimerCount()).toBe(timersBefore)
 
     const hit = await lookup(async () => ({ to_handle: 'orca_session_id:chat-1', read: 1 }))

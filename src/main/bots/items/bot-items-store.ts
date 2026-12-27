@@ -167,13 +167,28 @@ export class BotItemsStore {
     this.reads.linkedDispatchRefs(...args)
   workingDispatchItemUids: BotItemsReads['workingDispatchItemUids'] = (...args) =>
     this.reads.workingDispatchItemUids(...args)
-  list: BotItemsReads['list'] = (...args) => this.reads.list(...args)
+  private readSnapshot<T>(read: () => T): T {
+    if (!this.readOnly || this.db.isTransaction) {
+      return read()
+    }
+    this.db.exec('BEGIN')
+    try {
+      return read()
+    } finally {
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK')
+      }
+    }
+  }
+
+  list: BotItemsReads['list'] = (...args) => this.readSnapshot(() => this.reads.list(...args))
   chatsHoldingItems: BotItemsReads['chatsHoldingItems'] = (...args) =>
     this.reads.chatsHoldingItems(...args)
   openInChats: BotItemsReads['openInChats'] = (...args) => this.reads.openInChats(...args)
   markFacts: BotItemsReads['markFacts'] = (...args) => this.reads.markFacts(...args)
   closes: BotItemsReads['closes'] = (...args) => this.reads.closes(...args)
-  viewRows: BotItemsReads['viewRows'] = (...args) => this.reads.viewRows(...args)
+  viewRows: BotItemsReads['viewRows'] = (...args) =>
+    this.readSnapshot(() => this.reads.viewRows(...args))
   showRows: BotItemsReads['showRows'] = (...args) => this.reads.showRows(...args)
   ownerShowRows: BotItemsReads['ownerShowRows'] = (...args) => this.reads.ownerShowRows(...args)
   latestEventId: BotItemsReads['latestEventId'] = (...args) => this.reads.latestEventId(...args)

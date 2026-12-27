@@ -12,72 +12,49 @@ import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestrati
 import { listenForQuestionEdges } from '../../runtime/orchestration/db/messages/question-edges'
 import {
   orchestrationReader,
+  readUntilAborted,
   type OrchestrationReaderClient
 } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { OWNER_DETAIL_DEADLINE_MS } from './bot-items-link-join-deadline'
 
 const CHAT = 'orca_session_id:'
 
-function commentMailFromRow(
-  eventId: string,
-  row: { to_handle: string; read: number } | null | undefined
-): BotItemCommentMail | undefined {
-  if (!row?.to_handle.startsWith(CHAT)) {
-    return undefined
-  }
-  const sessionId = row.to_handle.slice(CHAT.length)
-  return { eventId, sessionId, ...(row.read ? { read: true as const } : {}) }
-}
-
-/** `recent`: the item's newest events, oldest first. Runs off-thread and fails open past `deadlineMs`. */
+/** `recent`: the item's newest events, oldest first. */
 export async function readBotItemCommentMail(
   recent: readonly BotItemEvent[],
   resolveDb: (() => string | OrchestrationDb | null) | undefined,
   deadlineMs = OWNER_DETAIL_DEADLINE_MS,
   reader?: Pick<OrchestrationReaderClient, 'readFile'>
 ): Promise<BotItemCommentMail | undefined> {
-  const comment = botItemUnansweredComment(recent)
-  const eventId = comment?.id
-  if (!comment || !eventId || !resolveDb || deadlineMs <= 0) {
+  const eventId = botItemUnansweredComment(recent)?.id
+  if (!eventId || !resolveDb || deadlineMs <= 0) {
     return undefined
   }
   const messageId = `${BOT_ITEM_MAIL_ID_PREFIX}${eventId}`
-  const abort = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const db = resolveDb()
-    if (!db) {
+    const path = typeof db === 'string' ? db : db?.dbPath
+    let mail
+    if (path && path !== ':memory:') {
+      const abort = new AbortController()
+      timer = setTimeout(() => abort.abort(), deadlineMs)
+      timer.unref?.()
+      const client = reader ?? orchestrationReader()
+      const lookup = client.readFile(path, 'botItemCommentMail', { messageId }, abort.signal)
+      mail = await readUntilAborted(lookup, abort.signal)
+    } else if (db && typeof db !== 'string') {
+      mail = db.inbox.getMessageById(messageId)
+    }
+    if (!mail?.to_handle.startsWith(CHAT)) {
       return undefined
     }
-    const lookup =
-      typeof db === 'string'
-        ? (reader ?? orchestrationReader()).readFile(
-            db,
-            'botItemCommentMail',
-            { messageId },
-            abort.signal
-          )
-        : orchestrationReader().read(db, 'botItemCommentMail', { messageId }, abort.signal)
-    const settled = await new Promise<
-      { ok: true; row: { to_handle: string; read: number } | null } | { ok: false }
-    >((resolve) => {
-      timer = setTimeout(() => {
-        abort.abort()
-        resolve({ ok: false })
-      }, deadlineMs)
-      timer.unref?.()
-      lookup.then(
-        (row) => resolve({ ok: true, row }),
-        () => resolve({ ok: false })
-      )
-    })
-    return settled.ok ? commentMailFromRow(eventId, settled.row) : undefined
+    const sessionId = mail.to_handle.slice(CHAT.length)
+    return { eventId, sessionId, ...(mail.read ? { read: true as const } : {}) }
   } catch {
     return undefined
   } finally {
-    if (timer !== undefined) {
-      clearTimeout(timer)
-    }
+    clearTimeout(timer)
   }
 }
 

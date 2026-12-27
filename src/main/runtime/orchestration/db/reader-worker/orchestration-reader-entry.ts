@@ -27,7 +27,6 @@ import {
 } from '../../../../bots/items/bot-items-linked-worker-print-reads'
 import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
-import { readBotItemCommentMailRow } from '../messages/bot-item-comment-mail-read'
 import { readInboxReply } from '../messages/inbox-reply-read'
 import { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import {
@@ -139,8 +138,14 @@ function runRead(
         reports: batchDispatchReports(connection, request.args.reportDispatchIds),
         reasons: readWorkerDockReasons(connection, request.args.reasonDispatchIds)
       }
-    case 'botItemCommentMail':
-      return readBotItemCommentMailRow(connection, request.args.messageId)
+    case 'botItemCommentMail': {
+      const row = connection.db
+        .prepare('SELECT to_handle, read FROM messages WHERE id = ?')
+        .get(request.args.messageId)
+      return typeof row?.to_handle === 'string'
+        ? { to_handle: row.to_handle, read: Number(row.read) }
+        : null
+    }
     case 'inboxReply':
       return readInboxReply(connection, request.args)
     case 'mailboxesHoldingMail':
