@@ -318,11 +318,13 @@ function isReportMailboxCaller(
   if (sessionCaller && runBoundToCoordinator(run, sessionCaller)) {
     return true
   }
-  const coordinator = currentCoordinatorAddress(runtime, db, run)
+  // The stored handle stays a valid name after a restart: run-show still prints it.
+  const coordinatorNames = [run.coordinator_handle, currentCoordinatorAddress(runtime, db, run)]
   if (sessionCaller) {
     return (
-      coordinator === sessionCaller.address ||
-      (sessionCaller.terminalHandle !== null && coordinator === sessionCaller.terminalHandle)
+      coordinatorNames.includes(sessionCaller.address) ||
+      (sessionCaller.terminalHandle !== null &&
+        coordinatorNames.includes(sessionCaller.terminalHandle))
     )
   }
   if (!from) {
@@ -331,6 +333,6 @@ function isReportMailboxCaller(
   const fromSession = parseOrcaSessionAddress(from)
   return (
     (fromSession !== null && currentRunCoordinatorOrcaSessionId(run) === fromSession) ||
-    coordinator === from
+    coordinatorNames.includes(from)
   )
 }
