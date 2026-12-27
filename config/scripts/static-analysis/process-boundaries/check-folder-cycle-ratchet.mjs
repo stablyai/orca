@@ -9,7 +9,7 @@ import {
   isProductTypeScriptPath,
   readTrackedSources
 } from '../ratchet-baseline/ratchet-baseline.mjs'
-import { stripComments } from '../ratchet-baseline/strip-comments.mjs'
+import { commentSpans } from '../ratchet-baseline/strip-comments.mjs'
 import { isTestOnlySourcePath } from './test-only-source-path.mjs'
 
 // Two folders that import each other cannot be read, tested or moved apart.
@@ -67,16 +67,18 @@ function findFolderImports(file, text, { folder }) {
   if (!from) {
     return []
   }
-  const find = (code) =>
-    [...code.matchAll(IMPORT)].flatMap(({ index, 2: specifier }) => {
-      const to = folder.exec(`${sourceImportPath(file, specifier) ?? ''}/index`)?.[1]
-      return to && to !== from ? [{ edge: `${from} -> ${to}`, specifier, index }] : []
-    })
-  const imports = find(text)
+  const imports = [...text.matchAll(IMPORT)].flatMap(({ index, 2: specifier }) => {
+    const to = folder.exec(`${sourceImportPath(file, specifier) ?? ''}/index`)?.[1]
+    return to && to !== from ? [{ edge: `${from} -> ${to}`, specifier, index }] : []
+  })
   // Only a parse tells for sure, and parsing every file would make this check several times slower.
-  return imports.some(({ index }) => mayBeInComment(text, index))
-    ? find(stripComments(text, file))
-    : imports
+  if (!imports.some(({ index }) => mayBeInComment(text, index))) {
+    return imports
+  }
+  const comments = commentSpans(text, file)
+  return imports.filter(
+    ({ index }) => !comments.some(({ start, end }) => start <= index && index < end)
+  )
 }
 
 /** `{ 'bots -> git': ['src/main/bots/x.ts imports ../git/y', ...] }` for each folder of a tree that imports another. */
