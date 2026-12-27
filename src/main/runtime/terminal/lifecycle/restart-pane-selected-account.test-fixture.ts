@@ -1,3 +1,5 @@
+import { vi } from 'vitest'
+import * as sessionFileListing from '../../../codex/history/rollouts/codex-session-file-listing'
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { WRITER_LOCKS } from '../../../codex/history/shared-store/codex-thread-writer-locks'
@@ -97,8 +99,12 @@ export function codexSpawnDeps(settings: GlobalSettings, homeA: string, homeB: s
       return true
     },
     getRuntimeHome: () => ({
-      getHostCodexHomePathsForSessionDiscovery: () => [homeA, homeB],
-      getRetainedHostCodexHookHomePaths: () => [homeA],
+      getHostCodexHomePathsForSessionDiscovery: () =>
+        settings.codexManagedAccounts?.length
+          ? settings.codexManagedAccounts.map((a) => a.managedHomePath)
+          : [homeA, homeB],
+      getRetainedHostCodexHookHomePaths: () =>
+        settings.codexManagedAccounts?.some((a) => a.id === 'acc-a') ? [homeA] : [],
       isHostSystemDefaultRealHomeSelected: () => false,
       prepareAccountHistoryForPinnedHome: async () => {},
       resolveSelectedHostAccountCodexHomePathForResume: selected
@@ -153,4 +159,32 @@ export async function addAccountC(dataDir: string, settings: GlobalSettings) {
     managedHomePath: home
   })
   return home
+}
+
+export async function loseParentPath(
+  env: {
+    saved: () => { providerSession: { transcriptPath?: string } }
+    stoppedAndWaited: string[]
+  },
+  mode: string
+) {
+  const session = env.saved().providerSession
+  if (mode === '/review') {
+    session.transcriptPath = session.transcriptPath!.replace(
+      THREAD_ID,
+      '00000000-0000-4000-8000-000000000999'
+    )
+    await writeFile(session.transcriptPath, '{"type":"session_meta"}\n')
+  } else {
+    delete session.transcriptPath
+  }
+  const original = sessionFileListing.listCodexSessionRolloutFilesIncrementally
+  const listedBeforeStop: boolean[] = []
+  vi.spyOn(sessionFileListing, 'listCodexSessionRolloutFilesIncrementally').mockImplementation(
+    (...args) => {
+      listedBeforeStop.push(env.stoppedAndWaited.length === 0)
+      return original(...args)
+    }
+  )
+  return listedBeforeStop
 }

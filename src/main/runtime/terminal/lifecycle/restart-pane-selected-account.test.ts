@@ -4,7 +4,7 @@ import { localProvider, setLocalPtyProvider } from '../../../providers/pty/regis
 import { shutdownProviderAndDetectExit } from '../../../ipc/pty/provider/shutdown-detect'
 import { installPtyRuntimeController } from '../../../ipc/pty/runtime/controller'
 import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
-import { mkdir, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -22,7 +22,6 @@ import {
   _internals as paneAccountRegistryInternals,
   recordCodexPaneAccount
 } from '../../../codex/configuration/homes/codex-pane-account-registry'
-import * as sessionFileListing from '../../../codex/history/rollouts/codex-session-file-listing'
 import * as writerLocks from '../../../codex/history/shared-store/codex-thread-writer-locks'
 import {
   CODEX_WINDOWS_RESTART_KEPT_RUNNING,
@@ -53,6 +52,7 @@ import {
   PANE_KEY,
   TAB_ID,
   THREAD_ID,
+  loseParentPath,
   codexSession,
   codexSpawnDeps,
   codexAccountHomes,
@@ -411,27 +411,6 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     expect(env.spawned.command).toContain(THREAD_ID)
   }
 
-  async function loseParentPath(env: Awaited<ReturnType<typeof switchingPane>>, mode: string) {
-    const session = env.saved().providerSession
-    if (mode === '/review') {
-      session.transcriptPath = session.transcriptPath!.replace(
-        THREAD_ID,
-        '00000000-0000-4000-8000-000000000999'
-      )
-      await writeFile(session.transcriptPath, '{"type":"session_meta"}\n')
-    } else {
-      delete session.transcriptPath
-    }
-    const original = sessionFileListing.listCodexSessionRolloutFilesIncrementally
-    const listedBeforeStop: boolean[] = []
-    vi.spyOn(sessionFileListing, 'listCodexSessionRolloutFilesIncrementally').mockImplementation(
-      (...args) => {
-        listedBeforeStop.push(env.stoppedAndWaited.length === 0)
-        return original(...args)
-      }
-    )
-    return listedBeforeStop
-  }
   const failedReply = { ok: false, code: CODEX_WINDOWS_RESTART_UNAVAILABLE }
   const keptReply = { ok: false, code: CODEX_WINDOWS_RESTART_KEPT_RUNNING }
   for (const p of ['linux', 'darwin'] as const) {
@@ -478,18 +457,29 @@ describe('main restarting a Codex pane after a manual account switch', () => {
         await expectMoved(env)
         expect(searches).toEqual([true])
       })
-      posix(`recovers on A if B hits its limit during stop (${mode}, ${p})`, async () => {
-        const env = await startOn(p, true)
-        const searches = await loseParentPath(env, mode)
-        const controller = env.runtime.parts.ptyHost.ptyController!
-        const stop = controller.stopAndWait!
-        controller.stopAndWait = async (id) => {
-          env.settings.accountCooldowns = { codex: { 'acc-b': Date.now() + 60000 } }
-          return stop(id)
+      posix.each(['known', 'unrecorded', 'removed'])(
+        `recovers if B hits its limit during stop (%s, ${mode}, ${p})`,
+        async (owner) => {
+          const env = await startOn(p, true)
+          const searches = await loseParentPath(env, mode)
+          const home = owner === 'known' ? env.homeA : await addAccountC(dataDir, env.settings)
+          if (owner === 'unrecorded') {
+            recordCodexPaneAccount(OLD_PTY, { selectionKey: 'host', accountId: 'acc-a' })
+          } else if (owner === 'removed') {
+            env.settings.codexManagedAccounts = env.settings.codexManagedAccounts!.filter(
+              (a) => a.id !== 'acc-a'
+            )
+          }
+          const controller = env.runtime.parts.ptyHost.ptyController!
+          const stop = controller.stopAndWait!
+          controller.stopAndWait = async (id) => {
+            env.settings.accountCooldowns = { codex: { 'acc-b': Date.now() + 60000 } }
+            return stop(id)
+          }
+          await expectMoved(env, home, owner === 'known' ? true : undefined)
+          expect(searches).toEqual([true])
         }
-        await expectMoved(env, env.homeA, true)
-        expect(searches).toEqual([true])
-      })
+      )
     }
     posix.each([false, true])(
       `moves archived conversation from same home to B (${p}, auto %s)`,
