@@ -198,6 +198,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         parts: {
+          commands: { hostPRCache: null },
           overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
         },
         getExistingOrchestrationDb: () => {
@@ -395,6 +396,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         parts: {
+          commands: { hostPRCache: null },
           overview: {
             getWorktreePs: async () => ({
               truncated: false,

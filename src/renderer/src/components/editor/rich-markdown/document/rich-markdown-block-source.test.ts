@@ -40,6 +40,58 @@ function appendToText(editor: Editor, text: string, suffix: string): void {
   editor.view.dispatch(editor.state.tr.insertText(suffix, position))
 }
 
+it.each([
+  ['LF', '\n'],
+  ['CRLF', '\r\n']
+])(
+  'keeps neighboring bullet lists separate across a save after typing a space with %s',
+  (_, eol) => {
+    const source = ['- Eggs', '- Milk', '', '* Call Sam', ''].join(eol)
+    const editor = createEditor(source)
+    try {
+      const refs = {
+        originalSourceRef: { current: source },
+        baseCanonicalRef: { current: editor.getMarkdown() },
+        lastCommittedMarkdownRef: { current: source }
+      }
+
+      appendToText(editor, 'Call Sam', ' ')
+      const afterSpace = commitRichMarkdownSerialization(editor, refs, roundTrip).markdown
+      appendToText(editor, 'Call Sam ', 'today')
+      const afterWord = commitRichMarkdownSerialization(editor, refs, roundTrip).markdown
+
+      expect(afterSpace).toBe(['- Eggs', '- Milk', '', '* Call Sam ', ''].join(eol))
+      expect(afterWord).toBe(['- Eggs', '- Milk', '', '* Call Sam today', ''].join(eol))
+    } finally {
+      editor.destroy()
+    }
+  }
+)
+
+it('preserves list boundaries after a nested fence containing literal Markdown', () => {
+  const firstList = ['- ```md', '  > ```', '  - literal code ', '  ```', '- Milk', '']
+  const source = [...firstList, '* Call Sam', ''].join('\n')
+  const editor = createEditor(source)
+  try {
+    const refs = {
+      originalSourceRef: { current: source },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: source }
+    }
+
+    appendToText(editor, 'Call Sam', ' ')
+    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+      [...firstList, '* Call Sam ', ''].join('\n')
+    )
+    appendToText(editor, 'Call Sam ', 'today')
+    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+      [...firstList, '* Call Sam today', ''].join('\n')
+    )
+  } finally {
+    editor.destroy()
+  }
+})
+
 const sections = Array.from(
   { length: 600 },
   (_, index) =>

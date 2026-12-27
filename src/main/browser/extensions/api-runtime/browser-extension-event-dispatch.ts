@@ -24,6 +24,8 @@ export type BrowserExtensionEventTarget = {
   extensionId?: string
   /** The calling page frame or worker, which delivers this event to itself. */
   exceptCaller?: { frame?: Electron.WebFrameMain; fromWorker?: boolean }
+  /** Fired by network traffic, so an unreadable permission file is not retried for each event. */
+  perRequest?: boolean
 }
 
 /** Per-extension args let an event hide fields an extension may not see; null skips it. */
@@ -157,7 +159,10 @@ export function dispatchBrowserExtensionEvent(
         continue
       }
       const extension = sess.extensions.getExtension(extensionId)
-      if (!extension || !extensionHasNamespacePermission(extension, permission, sess)) {
+      if (
+        !extension ||
+        !extensionHasNamespacePermission(extension, permission, sess, target.perRequest)
+      ) {
         continue
       }
       const worker = target.exceptCaller?.fromWorker ? undefined : state.workers.get(extension.id)

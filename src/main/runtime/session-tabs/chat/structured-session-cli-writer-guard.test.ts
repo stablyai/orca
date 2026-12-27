@@ -32,7 +32,7 @@ function setupRuntimeWithWorkerPty(
   const runtime = new OrcaRuntimeService(mailboxLayoutStore(), undefined, {
     getAgentProviderSessionSnapshot: () => providerRows
   })
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   registerBoundPty(runtime, WORKER_PTY, WORKTREE_ID, null, {
     tabId: WORKER_TAB,
     leafId: WORKER_LEAF,

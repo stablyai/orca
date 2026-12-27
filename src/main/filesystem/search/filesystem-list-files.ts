@@ -3,7 +3,7 @@ import {
   FileInventoryCapacityError
 } from '../../../shared/file-listing/file-inventory-budget'
 import { quickOpenListingPathFilter } from '../../../shared/quick-open/quick-open-listing-path-filter'
-import { RipgrepFilenameDecoder } from '../../../shared/ripgrep/ripgrep-filename-decoder'
+import { RipgrepFilenameDecoder } from '#shared/file-listing/ripgrep-filename-decoder'
 import { sep } from 'node:path'
 import type { RuntimeStore as Store } from '../../runtime/construction/runtime-store-contract'
 import { resolveAuthorizedPath } from '../access/filesystem-auth'

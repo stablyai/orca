@@ -2,6 +2,7 @@ import type { Terminal } from '@xterm/headless'
 import type { SerializeAddon } from '@xterm/addon-serialize'
 import {
   buildAbsoluteCursorRestoreSequence,
+  CLOSE_OSC_LINK,
   readSavedCursorRegister,
   serializeCurrentPenState,
   type SavedCursorRegister
@@ -34,7 +35,8 @@ function buildTerminalFrameRestoreSequences(
   savedCursor: SavedCursorRegister | null
 ): string {
   const terminalModes = terminal.modes
-  const seqs: string[] = ['\x1b[0m\x1b[?1049h', serializeCurrentPenState(serializer, terminal)]
+  const livePen = serializeCurrentPenState(serializer, terminal)
+  const seqs: string[] = [CLOSE_OSC_LINK, '\x1b[0m\x1b[?1049h', livePen]
   if (terminalModes.applicationCursorKeysMode) {
     seqs.push('\x1b[?1h')
   }
@@ -84,7 +86,8 @@ function buildTerminalFrameRestoreSequences(
   seqs.push(buildTabStopRestoreSequence(terminal))
   seqs.push(
     buildAbsoluteCursorRestoreSequence(terminal, savedCursor, {
-      restoreModesWithoutCursor: true
+      restoreModesWithoutCursor: true,
+      cursorSave: savedCursor ? serializer.serializeCursorSave() : undefined
     })
   )
   return seqs.join('')
