@@ -4,11 +4,21 @@ name: scratch bun server ui build
 on:
   push:
     branches: [nwparker/scratch-bun-server-ui]
-    paths: [lab/build.env, .github/workflows/scratch-bun-server-ui-build.yml]
+    paths: [lab/sides.json, .github/workflows/scratch-bun-server-ui-build.yml]
 permissions:
   contents: read
 jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { sides: '${{ steps.m.outputs.sides }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "sides=$(jq -c .sides lab/sides.json)" >> "$GITHUB_OUTPUT"
   build:
+    needs: plan
+    strategy: { fail-fast: false, matrix: { side: '${{ fromJSON(needs.plan.outputs.sides) }}' } }
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -21,8 +31,8 @@ jobs:
       - uses: actions/checkout@v6
         with: { path: scratch, persist-credentials: false }
       - id: env
-        run: cat scratch/lab/build.env >> "$GITHUB_OUTPUT"
-      - run: cp scratch/lab/cache-fix.patch ../lab-cache-fix.patch
+        run: "{ echo \"COMMIT=$(jq -r .commit scratch/lab/sides.json)\"; echo \"VERSION=$(jq -r .version scratch/lab/sides.json)\"; } >> \"$GITHUB_OUTPUT\""
+      - run: cp scratch/lab/sides.patch ../sides.patch
       - uses: actions/checkout@v6
         with: { ref: '${{ steps.env.outputs.COMMIT }}', persist-credentials: false }
       - uses: ./.github/actions/install-node-dependencies
@@ -34,8 +44,12 @@ jobs:
           bun-version-file: config/.bun-version
           no-cache: true
       - name: Stamp the hourly version
-        env: { VERSION: '${{ steps.env.outputs.VERSION }}' }
-        run: npm pkg set version="$VERSION" && git rev-parse HEAD && git apply -v ../lab-cache-fix.patch && git diff --stat
+        env: { VERSION: '${{ steps.env.outputs.VERSION }}', SIDE: '${{ matrix.side }}' }
+        run: |
+          set -euo pipefail
+          npm pkg set version="$VERSION"; git rev-parse HEAD; echo "side $SIDE"
+          if [ "$SIDE" = patched ]; then git apply -v ../sides.patch; fi
+          git diff --stat
       - name: Build the native helpers
         run: |
           set -euo pipefail
@@ -90,7 +104,7 @@ jobs:
           { echo "### $ASSET"; echo '```'; ls -l "$ARCHIVE" "${ASSET%.zst}" "$ASSET"; cat "$ASSET.sha256"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
-          name: bun-server
+          name: 'bun-server-${{ matrix.side }}'
           path: |
             out/orca-server/orca-server-bun-linux-x64.tar.zst*
           compression-level: 0

@@ -4,11 +4,21 @@ name: scratch bun server ui app
 on:
   push:
     branches: [nwparker/scratch-bun-server-ui]
-    paths: [lab/freeze.patch, .github/workflows/scratch-bun-server-ui-app.yml]
+    paths: [lab/sides.json, .github/workflows/scratch-bun-server-ui-app.yml]
 permissions:
   contents: read
 jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { sides: '${{ steps.m.outputs.sides }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "sides=$(jq -c .sides lab/sides.json)" >> "$GITHUB_OUTPUT"
   app:
+    needs: plan
+    strategy: { fail-fast: false, matrix: { side: '${{ fromJSON(needs.plan.outputs.sides) }}' } }
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -17,17 +27,18 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=4096
       ORCA_LINUX_HOURLY: '1'
       TARGET: linux-x64-glibc
+      SIDE: '${{ matrix.side }}'
     steps:
       - uses: actions/checkout@v6
         with: { path: scratch, persist-credentials: false }
       - id: env
         run: |
-          cat scratch/lab/build.env >> "$GITHUB_OUTPUT"; . scratch/lab/build.env
+          { echo "COMMIT=$(jq -r .commit scratch/lab/sides.json)"; echo "VERSION=$(jq -r .version scratch/lab/sides.json)"; } | tee lab.env >> "$GITHUB_OUTPUT"; . ./lab.env
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"; echo "ORCA_HOURLY_BUILD_VERSION=$VERSION" >> "$GITHUB_ENV"
-          cp scratch/lab/freeze.patch ../freeze.patch
+          cp scratch/lab/sides.patch ../sides.patch
       - uses: actions/checkout@v6
         with: { ref: '${{ steps.env.outputs.COMMIT }}', persist-credentials: false }
-      - run: git apply -v ../freeze.patch && git diff --stat
+      - run: if [ "$SIDE" = patched ]; then git apply -v ../sides.patch; fi; git rev-parse HEAD; echo "side $SIDE"; git diff --stat
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm
       - uses: pnpm/setup@v2
         with: { install: false }
@@ -66,6 +77,7 @@ jobs:
           node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
           pnpm exec electron-builder --config config/electron-builder.config.cjs --linux deb --x64 --publish never
           ls -l dist; ls dist/linux-unpacked/resources/orcad-template/targets
-          grep -rl coveredThroughSeq dist/linux-unpacked/resources/app.asar.unpacked/out/renderer
+          n=$(grep -rl coveredThroughSeq dist/linux-unpacked/resources/app.asar.unpacked/out/renderer | wc -l || true); echo "side $SIDE, files with the change: $n"
+          if [ "$SIDE" = patched ]; then [ "$n" -gt 0 ]; else [ "$n" = 0 ]; fi
       - uses: actions/upload-artifact@v7
-        with: { name: patched-app, path: 'dist/*.deb', compression-level: 0, if-no-files-found: error, retention-days: 14 }
+        with: { name: 'app-${{ matrix.side }}', path: 'dist/*.deb', compression-level: 0, if-no-files-found: error, retention-days: 14 }
