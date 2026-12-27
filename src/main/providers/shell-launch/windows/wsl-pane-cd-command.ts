@@ -10,6 +10,7 @@ const HOME_FALLBACK = 'cd "$HOME" 2>/dev/null || cd /'
  * Shell function: whether the folder just entered is on Windows drive `letter`. A distro can have a
  * folder of its own there or mount one over it. The kernel names the folder's mount through an open
  * file; where it doesn't (WSL 1), the folder counts as the drive's. Behind a symlink any drive will do.
+ * A share mounted at the drive's own folder (`$1`) counts too: WSL never mounts network drives itself.
  */
 function onDriveFunction(letter: string): string {
   return `orca_on_drive() {
@@ -19,6 +20,7 @@ function onDriveFunction(letter: string): string {
   while read -r orca_id orca_parent orca_device orca_root orca_point orca_rest; do
     [ "$orca_id" = "$orca_mount" ] || continue
     orca_rest=\${orca_rest#* - }
+    case "$orca_rest" in "cifs "*|"smb3 "*) [ "$orca_point" = "$1" ]; return ;; esac
     case "$orca_rest" in "drvfs "*|"virtiofs "*|"9p "*aname=drvfs*) ;; *) return 1 ;; esac
     [ "$(pwd -P)" = "$PWD" ] || return 0
     [ "$orca_root" = / ] || return 1
@@ -48,9 +50,9 @@ export function buildWslPaneCdCommand(cwd: string | null): string {
   const tail = defaultPath.slice(`/mnt/${letter}`.length) || '/'
   return `{ ${onDriveFunction(letter)}
 orca_other=
-orca_open() { cd "$1" 2>/dev/null || return 1; orca_on_drive || { orca_other=$PWD; return 1; }; }
-{ orca_drive=$(wslpath -u '${upper}:\\' 2>/dev/null) && case "$orca_drive" in /*) ;; *) false ;; esac && orca_open "\${orca_drive%/}"${quotePosixShell(tail)}; } ||
-orca_open ${quotePosixShell(defaultPath)} || {
+orca_open() { cd "$1$2" 2>/dev/null || return 1; orca_on_drive "$1" || { orca_other=$PWD; return 1; }; }
+{ orca_drive=$(wslpath -u '${upper}:\\' 2>/dev/null) && case "$orca_drive" in /*) ;; *) false ;; esac && orca_open "\${orca_drive%/}" ${quotePosixShell(tail)}; } ||
+orca_open /mnt/${letter} ${quotePosixShell(tail)} || {
   if [ -n "$orca_other" ]; then
     printf '%s\\n' "Orca did not open $orca_other: in this WSL distro it is not the folder on your Windows drive ${upper}:. Starting in your home folder." >&2
   else
