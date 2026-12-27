@@ -5,6 +5,7 @@
  * repo's worktrees.
  */
 import { win32 } from 'node:path'
+import { errorMessage } from '#shared/errors/error-message'
 import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
 import type { Project } from '../../../shared/project/project-types'
@@ -172,7 +173,17 @@ type LineEndingDeps = Pick<
   'getProjects' | 'getRepos' | 'runWindowsGit' | 'driveMapsIntoWsl'
 >
 
-/** The opt-in line-ending write once the project's Git is saved; throws if a repo can't be read. */
+/** The repos whose `core.autocrlf` couldn't be read or written; the others were done. */
+export class LineEndingsNotSetError extends Error {
+  constructor(
+    readonly repoPaths: string[],
+    options: ErrorOptions
+  ) {
+    super(`${repoPaths.join(', ')}: ${errorMessage(options.cause)}`, options)
+  }
+}
+
+/** The opt-in line-ending write once the project's Git is saved; one repo's failure stops no other. */
 export async function alignWslDriveProjectLineEndings(
   deps: LineEndingDeps,
   projectId: string
@@ -182,11 +193,22 @@ export async function alignWslDriveProjectLineEndings(
     throw new Error('wsl_drive_project_missing')
   }
   const repos = localWindowsDriveRepos(deps, project)
-  const previews: WslDriveProjectPreview['repos'] = []
+  const aligned: string[] = []
+  const failed: string[] = []
+  let cause: unknown
   for (const repo of repos) {
-    previews.push(await readRepoLineEndings(deps.runWindowsGit, repo, true))
+    try {
+      const preview = await readRepoLineEndings(deps.runWindowsGit, repo, true)
+      aligned.push(...(await alignRepoLineEndings(deps.runWindowsGit, [preview])))
+    } catch (error) {
+      failed.push(repo.path)
+      cause ??= error
+    }
   }
-  return alignRepoLineEndings(deps.runWindowsGit, previews)
+  if (failed.length > 0) {
+    throw new LineEndingsNotSetError(failed, { cause })
+  }
+  return aligned
 }
 
 async function readRepoLineEndings(

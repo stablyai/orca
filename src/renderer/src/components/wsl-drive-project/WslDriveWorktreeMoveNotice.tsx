@@ -91,7 +91,7 @@ export function WslDriveWorktreeMoveNoticeView({
 /** Where the workspaces are now, and what only the old folders have. */
 function FinishedMove({ notice }: { notice: FinishedDistroWorktreeMoveNotice }): React.JSX.Element {
   const t = useTranslate()
-  const { distro, worktrees, lineEndingsNotSet } = notice
+  const { distro, worktrees, lineEndingsNotSet, lineEndingsNotSetIn = [] } = notice
   const hasFiles = worktrees.some(({ onlyInOldFolder }) => onlyInOldFolder.total > 0)
   const hasEnvFile = worktrees.some(({ onlyInOldFolder }) => onlyInOldFolder.names.some(isEnvFile))
   const copyPath = async (path: string): Promise<void> => {
@@ -131,6 +131,15 @@ function FinishedMove({ notice }: { notice: FinishedDistroWorktreeMoveNotice }):
             'Orca could not set core.autocrlf in this project’s repository, so Git in WSL terminals may show every file as changed. To fix it, run git config core.autocrlf true there.'
           )}
         </p>
+      ) : null}
+      {lineEndingsNotSetIn.length > 0 ? (
+        <ul>
+          {lineEndingsNotSetIn.map((path) => (
+            <li key={path} className="break-all text-foreground">
+              {path}
+            </li>
+          ))}
+        </ul>
       ) : null}
       {hasFiles ? (
         <p>
