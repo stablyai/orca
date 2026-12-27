@@ -332,6 +332,8 @@ function HeldMessageRow({
   return (
     <NativeChatUserMessageRow
       message={message}
+      runtimeContext={null}
+      pendingStagedScope={pendingCreationChatDraftScopeKey(creationId)}
       markdown={markdown}
       prose={prose}
       rowRef={rowRef}
