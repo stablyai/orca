@@ -19,7 +19,7 @@ export function listDistroWorktreeMoveNotices(
         isDistroWorktreeMoveSettled(move) &&
         !move.noticeDismissed
     )
-    .map(({ phase, migrationId, distro, worktrees, lineEndings }) =>
+    .map(({ phase, migrationId, distro, worktrees, lineEndings, lineEndingsNotSetIn }) =>
       phase === 'left'
         ? {
             kind: 'not-given-back',
@@ -41,7 +41,7 @@ export function listDistroWorktreeMoveNotices(
               targetPath,
               onlyInOldFolder
             })),
-            ...(lineEndings === 'failed' && { lineEndingsNotSet: true })
+            ...(lineEndings === 'failed' && { lineEndingsNotSet: true, lineEndingsNotSetIn })
           }
     )
 }
