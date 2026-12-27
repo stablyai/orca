@@ -7,6 +7,8 @@ import {
   agentSessionRefusalFromReference,
   isAgentSessionRefusalError
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { journalOpenRefusal } from '../../agent-session-journal/replay/journal-open-failure'
+import { commandReceiptReadFailure } from './structured-agent-session-command-read-failure'
 import type { AgentSessionOperationOutcome } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import type { AgentSessionMutationResult } from '../../../../shared/agent-session/agent-session-wire'
 import {
@@ -63,6 +65,11 @@ export async function admitCommandReceiptMutation<TValue>(
       operationId: envelope.clientOperationId,
       error
     })
+    // The read can meet the same closed database a send does: name a full disk instead of leaving
+    // a refused send looking as if its outcome were unknown.
+    if (commandReceiptReadFailure(error) === 'journalStorageFull') {
+      return refuseAgentSessionMutation(journalOpenRefusal(error))
+    }
     return unknown(request)
   }
   if (read.verdict !== 'absent') {
