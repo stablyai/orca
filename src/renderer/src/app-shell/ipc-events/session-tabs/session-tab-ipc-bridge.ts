@@ -116,7 +116,7 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
       const visibleId = browserTarget?.workspaceId ?? localTabId
       const closeUnlessPinned = (): void => {
         const currentStore = useAppStore.getState()
-        const isPinned = isUnifiedTabPinned(currentStore, worktreeId, visibleId)
+        const isPinned = !force && isUnifiedTabPinned(currentStore, worktreeId, visibleId)
         const unsentNotes = browserTarget
           ? hasUnsentBrowserNotes(currentStore, browserTarget.workspaceId)
           : false

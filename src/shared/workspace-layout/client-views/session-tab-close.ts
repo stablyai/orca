@@ -10,7 +10,7 @@ export type SessionTabCloseRequest = {
   tabId: string
   worktreeId: string
   expiresAt?: number
-  /** The caller already agreed to lose the tab's unsaved text. */
+  /** The caller already confirmed this close: its pin, and losing its unsaved text. */
   force?: boolean
 }
 
