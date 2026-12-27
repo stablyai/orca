@@ -11,7 +11,12 @@ import { checkWslDriveProject, type WslDriveProjectCheck } from './wsl-drive-pro
 import { WslDriveLineEndingsChoice } from './WslDriveLineEndingsChoice'
 import { WslDriveProjectBlockers } from './WslDriveProjectBlockers'
 import { WslDriveWorktreeMoveCard } from './WslDriveWorktreeMoveCard'
-import { WslDriveConvertedWorktreeLinks } from './WslDriveConvertedWorktreeLinks'
+import {
+  offersLineEndings as canOfferLineEndings,
+  useWorktreesToMoveFirst,
+  WslDriveLinkedWorktrees
+} from './WslDriveLinkedWorktrees'
+import { WslDriveWorktreesInDistro } from './WslDriveWorktreesInDistro'
 import {
   reportWslWorktreeRepair,
   reportWslWorktreeRepairThrew
@@ -66,13 +71,23 @@ export function WslDriveProjectGitRow({
     const ids = useAppStore.getState().settings?.wslDriveLegacyGitRepoIds ?? []
     void updateSettings({ wslDriveLegacyGitRepoIds: ids.filter((id) => !repoIds.includes(id)) })
   }
-  if (!isWslDriveProject(resolution, repoPath)) {
+  const isWslDrive = isWslDriveProject(resolution, repoPath)
+  const offersWindowsGit = isWslDrive && resolution.runtime.git !== 'windows-host' && acceptsNewWork
+  const moveFirst = useWorktreesToMoveFirst(
+    projectId,
+    offersWindowsGit && (step.kind === 'idle' || step.kind === 'checking')
+  )
+  const linkedWorktrees = (distro: string, isDistroMissing: boolean): React.JSX.Element => (
+    <WslDriveLinkedWorktrees
+      key={projectId}
+      {...{ projectId, repoIds, distro, isDistroMissing, runsWindowsGit, onMoveResultCleared }}
+    />
+  )
+  if (!isWslDrive) {
     // Its distro is missing, but links on the Windows drive are still repairable without it.
-    return resolution.status === 'repair-required' &&
-      runsWindowsGit &&
-      isWindowsDrivePath(repoPath) ? (
-      <WslDriveConvertedWorktreeLinks key={projectId} projectId={projectId} />
-    ) : null
+    return resolution.status === 'repair-required' && isWindowsDrivePath(repoPath)
+      ? linkedWorktrees(resolution.repair.preferredRuntime.distro ?? 'WSL', true)
+      : null
   }
   if (resolution.runtime.git === 'windows-host') {
     return (
@@ -86,19 +101,21 @@ export function WslDriveProjectGitRow({
           )}
           control={null}
         />
-        <WslDriveConvertedWorktreeLinks key={projectId} projectId={projectId} />
+        {linkedWorktrees(resolution.runtime.distro, false)}
       </div>
     )
   }
-  // The converted state above always shows, since its preference still applies; the offer does not.
-  if (!acceptsNewWork) {
-    return null
+  // Leaving WSL needs no host, so only the way out of the distro shows; the offer does not.
+  if (!offersWindowsGit) {
+    return linkedWorktrees(resolution.runtime.distro, false)
   }
+  const look = (startDistro: boolean): Promise<WslDriveProjectCheck> =>
+    checkWslDriveProject(projectId, startDistro, { target: 'windows-git', runsWindowsGit: false })
   const check = async ({ startDistro } = { startDistro: false }): Promise<void> => {
     const shown = 'found' in step ? step.found : null
     setStep(shown ? { kind: 'checking-again', found: shown } : { kind: 'checking' })
     try {
-      setStep({ kind: 'review', found: await checkWslDriveProject(projectId, startDistro) })
+      setStep({ kind: 'review', found: await look(startDistro) })
     } catch {
       setStep(shown ? { kind: 'review', found: shown } : { kind: 'idle' })
       toast.error(t('wslDriveProject.checkFailed', 'Orca could not check this project.'))
@@ -110,7 +127,7 @@ export function WslDriveProjectGitRow({
       const result = await window.api.wslDriveProject.convert({ projectId, alignLineEndings })
       if (!result.ok) {
         // Checked again, as workspaces in the distro have a card of their own.
-        setStep({ kind: 'review', found: await checkWslDriveProject(projectId, false) })
+        setStep({ kind: 'review', found: await look(false) })
         return
       }
       await updateProject(projectId, { localWindowsRuntimePreference: result.preference })
@@ -136,10 +153,7 @@ export function WslDriveProjectGitRow({
   }
   const found = 'found' in step ? step.found : null
   const preview = found?.preview ?? null
-  const offersLineEndings =
-    preview?.repos.some(
-      (repo) => repo.windowsAutocrlf === 'true' && repo.localAutocrlf === null
-    ) === true
+  const offersLineEndings = found !== null && canOfferLineEndings(found)
   return (
     <div className="space-y-2">
       <SettingsRow
@@ -166,19 +180,30 @@ export function WslDriveProjectGitRow({
                   {t('wslDriveProject.useWslGit', 'Use WSL Git')}
                 </Button>
               ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={step.kind === 'checking'}
-                onClick={() => void check()}
-              >
-                {t('wslDriveProject.useWindowsGit', 'Use Git for Windows')}
-              </Button>
+              {moveFirst ? null : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={step.kind === 'checking'}
+                  onClick={() => void check()}
+                >
+                  {t('wslDriveProject.useWindowsGit', 'Use Git for Windows')}
+                </Button>
+              )}
             </div>
           )
         }
       />
+      {moveFirst ? (
+        <WslDriveWorktreesInDistro
+          distro={resolution.runtime.distro}
+          paths={moveFirst}
+          isDistroMissing={false}
+          isChecking={step.kind === 'checking'}
+          onCheck={() => void check()}
+        />
+      ) : null}
       {found && found.otherBlockers.length > 0 ? (
         <WslDriveProjectBlockers blockers={found.otherBlockers} onRepair={repairWorktrees} />
       ) : null}
@@ -186,6 +211,7 @@ export function WslDriveProjectGitRow({
         <WslDriveWorktreeMoveCard
           projectId={projectId}
           plan={found.worktreeMoves}
+          runsWindowsGit={false}
           isChecking={step.kind !== 'review'}
           hasOtherBlockers={found.otherBlockers.length > 0}
           offersLineEndings={offersLineEndings}
