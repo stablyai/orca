@@ -11,6 +11,8 @@ import type { NativeChatMessage } from '../../native-chat-types'
 export type NativeChatLiveReasoning = {
   message: NativeChatMessage
   markdown: string
+  /** The words of the thoughts before it, joined only by an open body: they repeat on every update. */
+  earlier?: readonly string[]
   /** Every row it stands for, where that can be more than `message`. */
   rowIds?: readonly string[]
 }
@@ -54,9 +56,10 @@ export function nativeChatPauseReasoning(
   thoughts: readonly NativeChatMessage[]
 ): NativeChatLiveReasoning | null {
   const words = thoughts.map((row) => deriveNativeChatRowContent(row.blocks).markdown)
-  const markdown = words.filter((text) => text.trim()).join('\n\n')
+  const earlier = words.filter((text) => /\S/.test(text))
+  const markdown = earlier.pop()
   const [message] = thoughts
-  if (!message || !markdown) {
+  if (!message || markdown === undefined) {
     return null
   }
   // A save of any of them is a save of the whole.
@@ -64,6 +67,7 @@ export function nativeChatPauseReasoning(
   return {
     message: thoughts.length === 1 ? message : { ...message, journalRevision },
     markdown,
+    earlier,
     rowIds: thoughts.map(({ id }) => id)
   }
 }
