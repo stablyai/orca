@@ -1,7 +1,7 @@
 import type { Bot } from '#shared/bot-types'
 import { botFallbackMode, effectiveBotFallbackEntries } from '#shared/bots/bot-fallback-agents'
-import type { SharedFallbackAgentsSettings } from '#shared/settings/shared-fallback-agents'
-import { formatFallbackEntry } from '#shared/settings/fallback-agent-entry-spec'
+import type { SharedFallbackAgentsSettings } from '#shared/bots/fallback/shared-fallback-agents'
+import { formatFallbackEntry } from '#shared/bots/fallback/fallback-agent-entry-spec'
 import { botLastFallbackSides } from '#shared/bots/bot-last-fallback-sides'
 
 type FallbackBot = Pick<

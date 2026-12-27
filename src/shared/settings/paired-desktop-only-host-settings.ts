@@ -1,6 +1,5 @@
 // Host settings only a person at a paired Orca desktop app may change.
 import type { HostOwnedSettingKey } from './host-owned-settings'
-import { SHARED_FALLBACK_SETTINGS } from './shared-fallback-agents'
 
 /** These limit what agents and the CLI may do, so only a person at a paired Orca desktop app may change them. */
 export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey[] = [
@@ -16,5 +15,7 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   // Selects host executables and env vars, so only a person at a paired desktop app may change them.
   'customAcpAgents',
   'customCliAgents',
-  ...SHARED_FALLBACK_SETTINGS.keys
+  // They pick the agents and models every bot on the shared list moves its chats to.
+  'sharedFallbackAgents',
+  'sharedFallbackEntries'
 ]

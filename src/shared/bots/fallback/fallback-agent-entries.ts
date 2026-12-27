@@ -1,12 +1,12 @@
 // A fallback list entry: an agent, optionally on a model and effort of its own.
-import { BotLaunchSchema, optionsModelOffers } from '../bots/chats/bot-launch'
+import { BotLaunchSchema, optionsModelOffers } from '../chats/bot-launch'
 import {
   findCatalogModel,
   getAgentSessionOptionLaunchCatalog
-} from '../agent-session/options/agent-session-option-catalog'
-import { optionCatalogAgent } from '../agent-session/options/option-catalog-agent'
-import { piModelOptionIdRefusal } from '../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
-import type { AgentType } from '../agent-status/contracts/agent-status-types'
+} from '../../agent-session/options/agent-session-option-catalog'
+import { optionCatalogAgent } from '../../agent-session/options/option-catalog-agent'
+import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
+import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import {
   FALLBACK_AGENT_CHOICES,
   FALLBACK_AGENTS_MAX,

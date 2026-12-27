@@ -14,12 +14,12 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
-import { FALLBACK_AGENTS_MAX } from '#shared/settings/shared-fallback-agents'
+import { FALLBACK_AGENTS_MAX } from '#shared/bots/fallback/shared-fallback-agents'
 import {
   fallbackEntryKey,
   isCurrentFallbackEntry,
   type FallbackAgentEntry
-} from '#shared/settings/fallback-agent-entries'
+} from '#shared/bots/fallback/fallback-agent-entries'
 import {
   addFallbackEntry,
   addableFallbackAgents,

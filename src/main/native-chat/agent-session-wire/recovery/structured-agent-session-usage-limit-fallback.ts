@@ -5,7 +5,7 @@ import {
   fallbackEntryKey,
   fallbackEntryTarget,
   isCurrentFallbackEntry
-} from '#shared/settings/fallback-agent-entries'
+} from '#shared/bots/fallback/fallback-agent-entries'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
 import {

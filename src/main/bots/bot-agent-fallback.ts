@@ -2,7 +2,7 @@
 import type { Bot, BotLastFallback } from '#shared/bot-types'
 import { isBotAgent } from '#shared/bot-types'
 import { remainingBotFallbackEntries } from '#shared/bots/bot-fallback-agents'
-import type { SharedFallbackAgentsSettings } from '#shared/settings/shared-fallback-agents'
+import type { SharedFallbackAgentsSettings } from '#shared/bots/fallback/shared-fallback-agents'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
   UsageLimitFallbackEntry,
