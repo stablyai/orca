@@ -6599,7 +6599,7 @@
             "tooltipAutoActive": "Mantener la computadora activa: Activo",
             "tooltipAutoIdle": "Mantener la computadora activa: Inactivo",
             "tooltipOff": "Mantener la computadora activa: Desactivado",
-            "onDescription": "Mantener este equipo activo en todo momento",
+            "onDescription": "Mantener la computadora activa en todo momento",
             "autoDescription": "Mantener la computadora activa mientras un agente está trabajando",
             "offDescription": "Permitir que el sistema entre en suspensión normalmente"
           },
