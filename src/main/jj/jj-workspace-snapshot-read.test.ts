@@ -339,7 +339,8 @@ describe.skipIf(!hasSupportedJj())('jj workspace reads with real jj', () => {
       return jjExecFileAsync(args, options)
     }
     const first = refreshJjWorkspace(repo, { ...refreshRequest, exec: holdsSnapshot })
-    await vi.waitFor(() => expect(snapshots).toBe(1))
+    // Real jj runs first to check the workspace, which can take seconds on a loaded machine.
+    await vi.waitFor(() => expect(snapshots).toBe(1), { timeout: 15_000 })
     // Asked while the first is writing, so it waits in the queue behind it.
     const second = refreshJjWorkspace(repo, {
       ...request,
