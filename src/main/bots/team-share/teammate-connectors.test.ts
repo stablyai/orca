@@ -137,7 +137,8 @@ afterEach(() => {
 async function call(
   scope: RpcCallerScope | undefined,
   method: string,
-  params: unknown
+  params: unknown,
+  agent?: true
 ): Promise<unknown> {
   const response = await dispatcher.dispatch(
     { id: 'r', authToken: '', method, params },
@@ -145,7 +146,7 @@ async function call(
       callerScope: scope,
       pairedDeviceId: 'share-device',
       clientKind: 'runtime',
-      caller: { kind: 'paired-device', deviceId: 'share-device' }
+      caller: { kind: 'paired-device', deviceId: 'share-device', ...(agent ? { agent } : {}) }
     }
   )
   if (!response.ok) {
@@ -308,12 +309,16 @@ it('answers a pressed card only in the presser’s Home, and holds an app for on
       project: ''
     })
   )
-  const press = (scope?: RpcCallerScope) =>
-    call(scope, 'bots.composio.connect', {
-      botId: AGENT.id,
-      app: 'notion',
-      card: { name: 'Notion', sessionId: 'owner-home' }
-    })
+  const app = { botId: AGENT.id, app: 'notion' }
+  const press = (scope?: RpcCallerScope, agent?: true) =>
+    call(
+      scope,
+      'bots.composio.connect',
+      { ...app, card: { name: 'Notion', sessionId: 'owner-home' } },
+      agent
+    )
+  const cancel = (scope?: RpcCallerScope, agent?: true) =>
+    call(scope, 'bots.composio.cancelConnect', app, agent)
   const answers = (home: string, of: string) => [
     `${home}: Notion connected`,
     `${home}: Notion is connected through Composio.`,
@@ -330,7 +335,10 @@ it('answers a pressed card only in the presser’s Home, and holds an app for on
   await expect(press(TEAMMATE)).rejects.toThrow('Someone else is signing in')
   link.resolve({ url: 'https://link.example', accountId: 'new' })
   await owner
-  await expect(press(TEAMMATE)).rejects.toThrow('Someone else is signing in')
+  for (const agent of [undefined, true] as const) {
+    await expect(press(TEAMMATE, agent)).rejects.toThrow('Someone else is signing in')
+    await expect(cancel(TEAMMATE, agent)).rejects.toThrow('Someone else is signing in')
+  }
   expect(connectLink).toHaveBeenCalledTimes(2)
   await composioSetupHomes().set(AGENT.id, { accountId: 'acct-mate' })
   await vi.advanceTimersByTimeAsync(2_000)
@@ -341,7 +349,12 @@ it('answers a pressed card only in the presser’s Home, and holds an app for on
   expect(reached.list.splice(0)).toEqual(answers('owner-home', 'owner'))
 
   await composioSetupHomes().set(AGENT.id, 'owner')
-  await press(TEAMMATE)
+  // Their own they may cancel, and the owner anyone's.
+  for (const canceller of [TEAMMATE, undefined]) {
+    await press(TEAMMATE)
+    await cancel(canceller)
+  }
+  await press(TEAMMATE, true)
   await vi.advanceTimersByTimeAsync(2_000)
   expect(reached.list).toEqual(answers('mate-home', 'account:acct-mate'))
 })

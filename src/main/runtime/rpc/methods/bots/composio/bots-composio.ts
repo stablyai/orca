@@ -262,7 +262,7 @@ export const BOT_COMPOSIO_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioApp,
     handler: ({ botId, app }, context) => {
-      composio(context, botId).cancelConnect(botId, app)
+      composio(context, botId).cancelConnect(botId, app, callerSetupHome(context, botId))
       return { cancelled: app }
     }
   }),

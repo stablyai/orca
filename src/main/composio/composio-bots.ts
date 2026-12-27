@@ -204,8 +204,8 @@ export class ComposioBots extends ComposioKeyAccess {
     }
   }
 
-  cancelConnect(botId: string, app: string): void {
-    this.waits.cancel(botId, app)
+  cancelConnect(botId: string, app: string, by: BotHomeOf | null): void {
+    this.waits.cancel(botId, app, by)
   }
 
   /** Signs the app out at Composio; only one of this bot's own sign-ins. */

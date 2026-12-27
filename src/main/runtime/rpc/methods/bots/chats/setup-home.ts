@@ -84,9 +84,13 @@ export function callerSetupHome(
   botId: string,
   callerSessionId?: string
 ): BotHomeOf | null {
+  // First: a teammate is that teammate, whatever else their client is.
+  const teammate = actingTeammateOf(context)
+  if (teammate) {
+    return { accountId: teammate.accountId }
+  }
   if (!isAgentRpcCaller(context.caller)) {
-    const teammate = actingTeammateOf(context)
-    return teammate ? { accountId: teammate.accountId } : 'owner'
+    return 'owner'
   }
   const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
   if (

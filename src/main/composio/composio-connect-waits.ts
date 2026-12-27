@@ -88,10 +88,14 @@ export class ComposioConnectWaits {
     this.deps.onChange()
   }
 
-  cancel(botId: string, app: string): void {
+  /** `by` a teammate ends only their own; the owner, or with none named, anyone's. */
+  cancel(botId: string, app: string, by: BotHomeOf | null = null): void {
     const wait = this.waits.get(botId)?.get(app)
     if (!wait) {
       return
+    }
+    if (by && by !== 'owner' && !(wait.by && sameBotHome(wait.by, by))) {
+      throw new Error(SIGN_IN_BUSY)
     }
     clearTimeout(wait.timer)
     this.waits.get(botId)?.delete(app)
