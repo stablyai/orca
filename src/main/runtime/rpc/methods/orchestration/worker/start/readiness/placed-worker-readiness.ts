@@ -143,7 +143,7 @@ function watchLaunchSetupEnd(args: PlacedWorkerReadiness): SetupEndWatch | null 
     return null
   }
   const ptyId = workerPanePtyId(args.runtime, terminalHandle, args.readiness)
-  return ptyId ? watchSetupEnd(args.runtime, ptyId) : null
+  return ptyId ? watchSetupEnd(args.runtime.parts.output, ptyId) : null
 }
 
 /** Waits, within the caller's budget, for the placed worker to take its brief. Null: it can now. Else

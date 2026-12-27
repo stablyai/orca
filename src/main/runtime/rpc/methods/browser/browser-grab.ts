@@ -1,5 +1,5 @@
 import { defineMethod, defineStreamingMethod } from '../../core'
-import { BrowserTarget } from '../../../../../shared/rpc-contract/rpc-param-primitives'
+import { BrowserTarget } from '#shared/rpc-contract/rpc-param-primitives'
 import {
   GrabAwait,
   GrabCancel,
@@ -8,7 +8,7 @@ import {
   GrabCaptureSelection,
   GrabSetMode,
   GrabViewportBridge
-} from '../../../../../shared/rpc-contract/browser/browser-grab-params'
+} from '#shared/rpc-contract/browser/browser-grab-params'
 
 /** Element selection for viewers of a streamed page; see BROWSER_GRAB_RUNTIME_CAPABILITY. */
 export const BROWSER_GRAB_METHODS = [

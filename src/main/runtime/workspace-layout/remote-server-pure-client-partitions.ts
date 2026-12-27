@@ -3,11 +3,11 @@
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PureClientDesktopOverlayPatch } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { RemoteServerDesktopOverlayStore } from './remote-server-desktop-overlay-store'
 import { runtimeEnvIdOf } from './remote-server-overlay-drafts'
 import {

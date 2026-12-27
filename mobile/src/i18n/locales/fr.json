@@ -7385,7 +7385,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Planification invalide",
-              "ba20c92073": "Planification personnalisée",
               "a95afb7483": "Toutes les heures à :{{minute}}",
               "280ccd2701": "Chaque jour à {{time}}",
               "3f1422adc1": "En semaine à {{time}}",

@@ -14,7 +14,7 @@ import {
 } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
-  installStructuredAgentSessionUploadTeardown,
+  installStructuredAgentSessionSendTeardown,
   type StructuredAgentSessionSendOutcome,
   type StructuredAgentSessionSendSettlement,
   type StructuredAgentSessionSent
@@ -135,7 +135,8 @@ export type StructuredAgentSessionCreateSend = StructuredAgentSessionSent & {
 
 /** Reserve a send slot unless a session hold (such as /clear) blocks sends. */
 export function takeStructuredAgentSessionSendSlot(
-  input: StructuredAgentSessionSendInput
+  input: StructuredAgentSessionSendInput,
+  externallyReserved = false
 ): StructuredAgentSessionPendingSend | null {
   if (structuredAgentSessionSendsHeld(input.sessionId)) {
     return null
@@ -171,8 +172,9 @@ export function takeStructuredAgentSessionSendSlot(
     phase: 'sending',
     issued: false
   }
-  if (input.uploadState !== undefined) {
-    installStructuredAgentSessionUploadTeardown()
+  if (input.uploadState !== undefined || (!externallyReserved && !input.callerKeepsText)) {
+    entry.returnOnPageHide = true
+    installStructuredAgentSessionSendTeardown()
   }
   publishStructuredAgentSessionSends(input.sessionId, {
     entries: [...getStructuredAgentSessionPendingSends(input.sessionId), entry],

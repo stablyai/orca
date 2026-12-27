@@ -7161,7 +7161,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Geçersiz zamanlama",
-              "ba20c92073": "Özel zamanlama",
               "a95afb7483": "Saat başı :{{minute}}'de",
               "280ccd2701": "Her gün {{time}}'de",
               "3f1422adc1": "Hafta içi {{time}}'de",

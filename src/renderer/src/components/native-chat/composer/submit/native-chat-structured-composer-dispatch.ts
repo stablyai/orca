@@ -133,6 +133,7 @@ export async function dispatchNativeChatStructuredComposerText(
     'alternate' | 'prepareAttachments' | 'onSettled' | 'replyCustody' | 'targetSelection'
   > & {
     interactionModeCommand?: string
+    onLaunchAbandoned?: () => void
     files?: ReturnType<typeof stageComposerInput>
   } = {},
   onPending?: () => void

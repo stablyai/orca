@@ -245,6 +245,10 @@ export function useNativeChatStructuredComposerSend({
           restoreNativeChatReplyTarget(draftScopeKey, reply, replyTakenAt)
         }
       }
+      const returnDraft = () => {
+        finishNativeChatComposerSubmission(draftScopeKey, submission, recoversDraft())
+        returnReply()
+      }
       if (interactionPrefix) {
         pendingModeScopeRef.current = draftScopeKey
       }
@@ -256,6 +260,7 @@ export function useNativeChatStructuredComposerSend({
         {
           ...intent,
           files,
+          ...(structuredTransport.sessionPending ? { onLaunchAbandoned: returnDraft } : {}),
           ...(interactionPrefix ? { interactionModeCommand: interactionPrefix.token } : {}),
           ...(targetSelection ? { targetSelection } : {}),
           ...(stagedInput && {
@@ -272,8 +277,7 @@ export function useNativeChatStructuredComposerSend({
             structuredTransport.onError(error, refusedWhile ? { refusedWhile } : undefined)
           }
           if (!accepted) {
-            finishNativeChatComposerSubmission(draftScopeKey, submission, recoversDraft())
-            returnReply()
+            returnDraft()
             return false
           }
           transferred = true
@@ -287,8 +291,7 @@ export function useNativeChatStructuredComposerSend({
           return true
         })
         .catch((error) => {
-          finishNativeChatComposerSubmission(draftScopeKey, submission, recoversDraft())
-          returnReply()
+          returnDraft()
           if (hostCommand && !isCurrent()) {
             return false
           }

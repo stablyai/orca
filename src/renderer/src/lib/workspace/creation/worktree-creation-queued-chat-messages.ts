@@ -27,7 +27,10 @@ import {
   MAX_SKILL_REFS,
   structuredAgentSessionBlocksTooLarge
 } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
-import { offsetSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import {
+  offsetSentImagePromptMarkers,
+  sentImagePromptMarkers
+} from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import {
   pendingCreationHeldChatMessage,
   type PendingQueuedChatMessage,
@@ -118,6 +121,18 @@ export function batchPendingChatMessages(
     )
     appendAudioBefore(message.text.length)
     attachments.push(...images)
+  }
+  // A typed marker matching no picture of its own message would pass for one of the joined pictures.
+  const typedMarkerWouldMatchPicture = [
+    { text: first, attachments: pending.heldChatAttachments },
+    ...queued
+  ].some((message) =>
+    sentImagePromptMarkers(message.text).some(
+      ({ number }) => number > (message.attachments?.length ?? 0) && number <= attachments.length
+    )
+  )
+  if (typedMarkerWouldMatchPicture) {
+    return pending
   }
   const skills = [
     ...(pending.heldChatSkills ?? []),

@@ -6,7 +6,11 @@ import {
   type SetStateAction
 } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { subscribeWslDistroRunning } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
+import {
+  wslBridgeOfflineRefusal,
+  wslNotRunningRefusalDistro
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { DiffContent, FileContent } from './editor-panel-content-types'
 
 function without<T>(contents: Record<string, T>, refused: (content: T) => boolean) {
@@ -15,10 +19,10 @@ function without<T>(contents: Record<string, T>, refused: (content: T) => boolea
 }
 
 /**
- * Forgets what the offline WSL bridge refused once it is back, so shown tabs read again now and the
- * rest when shown. The returned count changes with it.
+ * Forgets what the offline WSL bridge or a stopped distro refused once that is over, so shown tabs
+ * read again now and the rest when shown. The returned count changes with it.
  */
-export function useOfflineRefusedContentReload({
+export function useRefusedContentReload({
   fileLoadRetryAttemptsRef,
   setFileContents,
   setDiffContents
@@ -43,5 +47,21 @@ export function useOfflineRefusedContentReload({
       setForgotten((count) => count + 1)
     }
   }, [bridgeOffline, fileLoadRetryAttemptsRef, setDiffContents, setFileContents])
+  useEffect(
+    () =>
+      subscribeWslDistroRunning((distro) => {
+        // Null: the backend restarted and lost its wait, so any refused read asks again.
+        const over = (refusedBy: string | null | undefined): boolean =>
+          !!refusedBy && (distro === null || refusedBy === distro)
+        setFileContents((prev) =>
+          without(prev, ({ loadError }) => over(wslNotRunningRefusalDistro(loadError)))
+        )
+        setDiffContents((prev) =>
+          without(prev, ({ refusedByStoppedDistro }) => over(refusedByStoppedDistro))
+        )
+        setForgotten((count) => count + 1)
+      }),
+    [setDiffContents, setFileContents]
+  )
   return forgotten
 }

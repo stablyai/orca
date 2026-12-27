@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import type { SkillDiscoveryTargetSchema } from '../../../../../shared/skills/discovery/skills'
+import type { SkillDiscoveryTargetSchema } from '#shared/skills/discovery/skills'
 import { resolveSkillDiscoveryTarget } from '../../../../skills/discovery/skill-discovery-target'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 
