@@ -492,6 +492,18 @@ export async function runOther() {
     const before = await look(name), { request, targets } = await ask(name), answer = await move(name, request); if (answer.outcome !== 'restarting') setup('not accepted ' + J(answer)); await comesBack(name); await finished(name); log(killAll()); await sleep(4000); await start('start after the move'); await finished(name)
     await moved('terminal of one worktree, last used in the other: both moved', name, before, targets, targets.b); const all = String(await allLines()); verdict('its last text is there', { 'LAST-IN-B': all.includes('LAST-IN-B') }) })
   await endRun() }
+/** #86941: a sleeping terminal whose project moved out of the distro wakes in the moved folder; with a folder of the distro over it, at home with a line that says so */
+export async function runCovered() {
+  app(); FULL = ['m-back', 'm-go']; NAMES = [...FULL, 'm-ctl']
+  await part('sleeping terminal, its folder covered', async () => {
+    await prepare(); await saved(); const name = 'm-back', before = await look(name), { request, targets } = await ask(name); await open(main('m-ctl')); await sleep(3000); const answer = await move(name, request); if (answer.outcome !== 'restarting') setup('not accepted ' + J(answer)); await comesBack(name); await finished(name); log(killAll()); await sleep(4000)
+    const at = '/mnt/c' + targets.a.slice(2).replaceAll('\\', '/'), root = (s) => q.wsl('-d', 'qarun', '-u', 'root', '--exec', 'sh', '-c', s); q.hold('qarun'); log('cover ' + at + ' ' + root(`mount -t tmpfs none '${at}' && mkdir '${at}/sub' && chmod 777 '${at}' '${at}/sub' && echo unrelated > '${at}/who'; ls -A '${at}'; grep qamove /proc/self/mountinfo`)); if (!/unrelated/.test(root(`cat '${at}/who'`))) setup('the folder is not covered')
+    await start('start with the covered folder'); await finished(name); await terminal(targets.a).catch((e) => log(e.message)); const text = String(await allLines()); await enter('echo "HERE=$PWD"'); const now = String(await allLines()); await q.shot('covered'); log('covered: ' + J(now, 4000)); const flat = now.replace(/\s+/g, ' ')
+    verdict('covered folder: the terminal starts at home and says why', { 'at home': /HERE=\/home\/u(?![\w/])/.test(flat), 'not in the unrelated folder': !flat.includes('HERE=/mnt/'), 'names the folder and the drive': flat.replace(/\s/g, '').includes(`Orcadidnotopen${at}`) && /not the folder on your Windows drive C:/.test(flat), 'text from before is there': text.includes(`MARK-${name}`) })
+    verdict('covered folder: nothing written in it', { same: root(`ls -A '${at}'`).trim().split(/\s+/).sort().join() === 'sub,who' }); log('uncover ' + root(`umount -l '${at}'`)) })
+  await part('sleeping terminal, nothing over its folder', async () => {
+    const name = 'm-go', before = await look(name), { request, targets } = await ask(name), answer = await move(name, request); if (answer.outcome !== 'restarting') setup('not accepted ' + J(answer)); await comesBack(name); await finished(name); log(killAll()); await sleep(4000); await start('start after the move'); await finished(name); await moved('nothing over the folder: moved, the terminal wakes in it', name, before, targets) })
+  await endRun() }
 /** #86962: the choice to set core.autocrlf. window: taken in the dialog; crash: killed before and during the start that follows; locked, readonly: Git's config can't be written */
 export async function runEndings(how) {
   app(); const name = 'm-go'; FULL = [name, ...(how === 'crash' ? ['m-back', 'm-own'] : [])]; NAMES = [...FULL, 'm-ctl']; const value = (n = name) => git(main(n), 'config', '--local', '--get', 'core.autocrlf').replace(/\s*\[exit 1\]\s*$/, '').trim(), config = (n = name) => join(main(n), '.git', 'config')
