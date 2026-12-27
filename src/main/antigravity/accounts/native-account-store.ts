@@ -1,5 +1,6 @@
 import {
   credentialFileExists,
+  hardenCredentialFile,
   inCredentialFileOrder,
   stageCredentialFile
 } from '../../credentials/credential-file-io'
@@ -14,7 +15,11 @@ import { writeCredentialFileAtomic } from '../../credentials/integration-credent
 import type { AntigravityAccountSummary } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH } from '../../../shared/agent-accounts/managed-account-display-names'
 import { parseAntigravityNativeCredential } from '../credentials/native-credential-codec'
-import { readPrivateWindowsCredentialFile } from '../../../shared/secure-storage/windows-credential-file-io'
+import {
+  hardenWindowsCredentialPath,
+  readPrivateWindowsCredentialFile,
+  WindowsCredentialDaclError
+} from '#shared/secure-storage/windows-credential-file-io'
 import {
   sanitizeStoredAntigravityUsage,
   type StoredAntigravityUsage
@@ -159,6 +164,19 @@ async function ensureVaultProtection(
   return null
 }
 
+async function readWindowsVault(path: string): Promise<Buffer | null> {
+  try {
+    return await readPrivateWindowsCredentialFile(path, MAX_VAULT_BYTES)
+  } catch (error) {
+    if (!(error instanceof WindowsCredentialDaclError)) {
+      throw error
+    }
+    // A relocated/junctioned userData dir can inherit broad parent ACEs; repair the ACL and re-verify.
+    await hardenCredentialFile(path)
+    return await readPrivateWindowsCredentialFile(path, MAX_VAULT_BYTES)
+  }
+}
+
 export function createEncryptedAntigravityAccountStore(
   path: string,
   parseCredential = parseAntigravityNativeCredential,
@@ -184,9 +202,7 @@ export function createEncryptedAntigravityAccountStore(
             throw new Error('unsafe vault')
           }
           const raw =
-            process.platform === 'win32'
-              ? await readPrivateWindowsCredentialFile(path, MAX_VAULT_BYTES)
-              : await readFile(path)
+            process.platform === 'win32' ? await readWindowsVault(path) : await readFile(path)
           if (!raw) {
             throw new Error('vault disappeared')
           }
@@ -290,9 +306,14 @@ export function createEncryptedAntigravityAccountStore(
                 }
               : {})
           }
-        } catch {
+        } catch (error) {
+          const detail =
+            stage !== 'JSON parsing' && error instanceof Error && error.message
+              ? `: ${error.message}`
+              : ''
           throw new Error(
-            `Antigravity account snapshots could not be read (failed stage: ${stage}); the existing vault was preserved.`
+            `Antigravity account snapshots could not be read (failed stage: ${stage}${detail}); the existing vault was preserved.`,
+            { cause: error }
           )
         }
       })
@@ -302,6 +323,9 @@ export function createEncryptedAntigravityAccountStore(
         const secrets = getSecretStore()
         const asyncProtection = await ensureVaultProtection(secrets, cryptoTimeoutMs)
         await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+        if (process.platform === 'win32') {
+          await hardenWindowsCredentialPath(dirname(path), true)
+        }
         try {
           const serialized = JSON.stringify(vault)
           const encrypted = asyncProtection

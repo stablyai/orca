@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -13,7 +21,13 @@ import { AntigravityAccountService } from './native-account-service'
 import { credential, harness, refreshedWithoutIdToken } from './native-account-test-fixtures'
 import { createAntigravityWindowsCredentialBackend } from '../credentials/native-windows-credentials'
 import { parseAntigravityWindowsSnapshot } from '../credentials/native-windows-token-decode'
-import { createFakeWindowsSecurity } from '../../../shared/secure-storage/windows-security-addon.test-fixture'
+import {
+  createFakeWindowsSecurity,
+  FAKE_USER_SID,
+  INHERITED_SDDL
+} from '#shared/secure-storage/windows-security-addon.test-fixture'
+import { WindowsCredentialDaclError } from '#shared/secure-storage/windows-credential-file-io'
+import { findSecureDaclViolation } from '#shared/secure-storage/windows-secure-dacl'
 import {
   resetWindowsSecurityLoadForTests,
   setWindowsSecurityForTests
@@ -337,4 +351,64 @@ describe('protected Antigravity account snapshots', () => {
       await expect(store.read()).rejects.toThrow('preserved')
     }
   )
+
+  it('re-hardens a Windows vault and parent directory with inherited broad ACEs before retrying read', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const fake = createFakeWindowsSecurity()
+    setWindowsSecurityForTests(fake)
+    const h = harness()
+    await h.service.addCurrentAccount()
+    const vaultDir = join(dir, 'relocated-antigravity-accounts')
+    const path = join(vaultDir, 'vault')
+    mkdirSync(vaultDir, { recursive: true })
+    writeFileSync(path, getSecretStore().encryptString(JSON.stringify(h.getVault())))
+    fake.dacls.set(vaultDir, INHERITED_SDDL)
+    fake.dacls.set(path, INHERITED_SDDL)
+
+    const read = await createEncryptedAntigravityAccountStore(path).read()
+
+    expect(read).toEqual(h.getVault())
+    expect(findSecureDaclViolation(fake.getDaclAces(vaultDir), FAKE_USER_SID, true)).toBeNull()
+    expect(findSecureDaclViolation(fake.getDaclAces(path), FAKE_USER_SID, false)).toBeNull()
+  })
+
+  it('hardens the vault parent directory on Windows write', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const fake = createFakeWindowsSecurity()
+    setWindowsSecurityForTests(fake)
+    const h = harness()
+    await h.service.addCurrentAccount()
+    const vaultDir = join(dir, 'written-antigravity-accounts')
+    const path = join(vaultDir, 'vault')
+
+    await createEncryptedAntigravityAccountStore(path).write(h.getVault())
+
+    expect(findSecureDaclViolation(fake.getDaclAces(vaultDir), FAKE_USER_SID, true)).toBeNull()
+  })
+
+  it('surfaces the underlying Windows DACL violation when re-hardening cannot repair the vault', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const fake = createFakeWindowsSecurity()
+    setWindowsSecurityForTests(fake)
+    const h = harness()
+    await h.service.addCurrentAccount()
+    const vaultDir = join(dir, 'unfixable-antigravity-accounts')
+    const path = join(vaultDir, 'vault')
+    mkdirSync(vaultDir, { recursive: true })
+    writeFileSync(path, getSecretStore().encryptString(JSON.stringify(h.getVault())))
+    fake.dacls.set(path, INHERITED_SDDL)
+    fake.failing.add(path)
+
+    const error = await createEncryptedAntigravityAccountStore(path)
+      .read()
+      .catch((caught: unknown) => caught)
+
+    if (!(error instanceof Error)) {
+      throw new Error('expected Error from unreadable vault')
+    }
+    expect(error.message).toContain(
+      'failed stage: file access: The Windows credential file permits access by another user (unexpected rule for S-1-5-11).'
+    )
+    expect(error.cause).toBeInstanceOf(WindowsCredentialDaclError)
+  })
 })

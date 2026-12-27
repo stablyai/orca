@@ -242,6 +242,15 @@ async function hardenWindowsPath(path: string, directory: boolean): Promise<bool
   }
 }
 
+export class WindowsCredentialDaclError extends Error {
+  readonly violation: string
+  constructor(violation: string) {
+    super(`The Windows credential file permits access by another user (${violation}).`)
+    this.name = 'WindowsCredentialDaclError'
+    this.violation = violation
+  }
+}
+
 export async function readPrivateWindowsCredentialFile(
   path: string,
   maxBytes: number
@@ -254,8 +263,9 @@ export async function readPrivateWindowsCredentialFile(
   if (!file) {
     return null
   }
-  if (findPrivateDaclViolation(file.dacl, security.userSid)) {
-    throw new Error('The Windows credential file permits access by another user.')
+  const violation = findPrivateDaclViolation(file.dacl, security.userSid)
+  if (violation) {
+    throw new WindowsCredentialDaclError(violation)
   }
   return Buffer.from(file.data)
 }
