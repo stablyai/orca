@@ -80,6 +80,15 @@ export function hasUsageData(provider: ProviderRateLimits): boolean {
   )
 }
 
+/** Credits-only reading: the balance is the whole value, so an error beside it must stay visible. */
+export function hasCreditsOnlyBalance(provider: ProviderRateLimits): boolean {
+  return (
+    provider.extraUsage?.unit === 'credits' &&
+    provider.extraUsage.enabled &&
+    !hasWindowsOrPrepaidBalance(provider)
+  )
+}
+
 export function hasWindowsOrPrepaidBalance(provider: ProviderUsageWindows): boolean {
   return Boolean(
     provider.session ||

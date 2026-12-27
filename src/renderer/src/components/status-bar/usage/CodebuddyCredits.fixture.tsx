@@ -47,7 +47,21 @@ const sampleClaude: ProviderRateLimits = {
   status: 'ok'
 }
 
-function Roster({ mode }: { mode: 'verbose' | 'compact' }) {
+const codebuddyLapsedLogin: ProviderRateLimits = {
+  ...codebuddyCreditsOnly,
+  error:
+    'CodeBuddy session expired — run codebuddy on the computer running Orca, then retry usage.',
+  status: 'error',
+  usageMetadata: { failureKind: 'delegated-refresh-required', authProvenance: 'host' }
+}
+
+function Roster({
+  mode,
+  providers
+}: {
+  mode: 'verbose' | 'compact'
+  providers: ProviderRateLimits[]
+}) {
   return (
     <DropdownMenu open modal={false}>
       <DropdownMenuTrigger asChild>
@@ -55,7 +69,7 @@ function Roster({ mode }: { mode: 'verbose' | 'compact' }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-[420px]" variant="picker">
         <UsageRosterPanel
-          providers={[sampleClaude, codebuddyCreditsOnly]}
+          providers={providers}
           display="used"
           statusBarUsageMode={mode}
           isRefreshing={false}
@@ -73,10 +87,15 @@ function Roster({ mode }: { mode: 'verbose' | 'compact' }) {
 
 export const verbose = defineFixture({
   width: 460,
-  render: () => <Roster mode="verbose" />
+  render: () => <Roster mode="verbose" providers={[sampleClaude, codebuddyCreditsOnly]} />
 })
 
 export const compact = defineFixture({
   width: 460,
-  render: () => <Roster mode="compact" />
+  render: () => <Roster mode="compact" providers={[sampleClaude, codebuddyCreditsOnly]} />
+})
+
+export const errorKeepsBalance = defineFixture({
+  width: 460,
+  render: () => <Roster mode="verbose" providers={[sampleClaude, codebuddyLapsedLogin]} />
 })

@@ -15,6 +15,7 @@ import { needsUsageRefresh } from './usage-row-actions'
 import {
   getUsageWindowSections,
   isSpendWithoutLimit,
+  hasCreditsOnlyBalance,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
@@ -177,6 +178,18 @@ export function UsageRow({
                 {soonestReset}
               </span>
             ) : null}
+            {state.statusLabel ? (
+              <span
+                data-usage-status
+                title={state.statusLabel}
+                className={cn(
+                  'min-w-0 max-w-48 shrink truncate text-[11px] text-muted-foreground',
+                  pulseClass
+                )}
+              >
+                {state.statusLabel}
+              </span>
+            ) : null}
             {showSpend || showCreditsOnly ? (
               <span className="ml-auto shrink-0 text-[12px] font-medium tabular-nums">
                 {formatCompactExtraUsage(p.extraUsage, t)}
@@ -187,6 +200,15 @@ export function UsageRow({
         ) : (
           // Why the huge shrink: the window name gives way before the provider name truncates.
           <span className="ml-auto flex shrink-9999 items-center gap-2 whitespace-nowrap">
+            {state.statusLabel ? (
+              <span
+                data-usage-status
+                title={state.statusLabel}
+                className={cn('max-w-40 truncate text-[11px] text-muted-foreground', pulseClass)}
+              >
+                {state.statusLabel}
+              </span>
+            ) : null}
             {action}
             <span className={pulseClass}>
               <UsageRosterRowSummary p={p} display={display} now={now} />
@@ -330,7 +352,13 @@ export function UsageRosterPanel({
         // Why: actions follow the raw reading; a passed reset changes only the numbers drawn.
         const reading = providers.find(({ provider }) => provider === p.provider) ?? p
         const hasAnyWindow = hasUsageData(p)
-        const state = getUsageRosterRowState(p, hasAnyWindow, t, statusBarUsageMode)
+        // A kept credits balance beside an error must not suppress the failure label.
+        const state = getUsageRosterRowState(
+          p,
+          hasAnyWindow && !(p.status === 'error' && hasCreditsOnlyBalance(p)),
+          t,
+          statusBarUsageMode
+        )
         const showSignInAction =
           actionsAvailable && state.kind === 'sign-in' && canSignIn(p.provider)
         const noteId = state.note ? `${panelId}-note-${p.provider}` : undefined
