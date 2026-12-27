@@ -2,7 +2,7 @@ import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { getDiff } from '../diffs/file-diff'
@@ -224,3 +224,20 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     })
   }
 )
+
+it('reports an unreadable commit range apart from the complete working rows', async () => {
+  const missingCommit = '1'.repeat(40)
+  await git(parent, ['update-index', '--cacheinfo', `160000,${missingCommit},vendor`])
+  await writeFile(join(child, 'working.txt'), 'working local edit\n')
+  const edited = await getSubmoduleStatus(parent, 'vendor', { includeLineStats: false })
+  expect(edited.entries.map((entry) => entry.path)).toEqual(['working.txt'])
+  expect(edited.submoduleRangeReadError).toContain(missingCommit)
+
+  await git(child, ['checkout', '-q', '--', 'working.txt'])
+  const reverted = await getSubmoduleStatus(parent, 'vendor', { includeLineStats: false })
+  expect(reverted.entries).toEqual([])
+  expect(reverted.readError).toBeUndefined()
+  expect(reverted.submoduleRangeReadError).toContain(missingCommit)
+  const staged = await getSubmoduleStatus(parent, 'vendor', { staged: true })
+  expect(staged.readError).toContain(missingCommit)
+})

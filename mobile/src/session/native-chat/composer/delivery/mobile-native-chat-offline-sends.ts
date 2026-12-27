@@ -226,13 +226,19 @@ export function beginMobileNativeChatOfflineSend(
 
 /** A sent message leaves; one that didn't go stays in its place, paused. */
 export function settleMobileNativeChatOfflineSend(scope: string, id: string, sent: boolean): void {
-  write(scope, (current) =>
-    sent
-      ? current.filter((send) => send.id !== id)
-      : current.map(({ sending: _sending, ...send }) =>
-          send.id === id ? { ...send, paused: 'failed' as const } : send
-        )
-  )
+  write(scope, (current) => {
+    const queued = current.find((send) => send.id === id)
+    if (!queued) {
+      return current
+    }
+    if (sent) {
+      return current.filter((send) => send !== queued)
+    }
+    const { sending: _sending, ...failed } = queued
+    return current.map((send) =>
+      send === queued ? { ...failed, paused: 'failed' as const } : send
+    )
+  })
 }
 
 /** Messages saved before Orca closed come back paused: nothing goes out later without a tap. */
@@ -244,8 +250,8 @@ export function restoreMobileNativeChatOfflineSends(
     if (saved.length === 0) {
       return current
     }
-    // Sent before anything queued while they loaded, so they go first.
-    const first = Math.min(nextSeq, ...current.map((send) => send.seq).filter(Number.isFinite))
+    // Live sends start at zero, even in a reopened tab this queue may move to.
+    const first = Math.min(0, ...current.map((send) => send.seq).filter(Number.isFinite))
     const restored = saved.map((send, index) => ({
       ...send,
       images: restoredImages(send.images),

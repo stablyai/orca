@@ -111,8 +111,10 @@ export function classifyPluginInstallSource(ctx: HandlerContext, value: string):
         'Pass the version once: either @ref/#ref, a page URL, or --ref.'
       )
     }
+    // Why no query: `?tab=readme-ov-file` would make `#readme` read as GitHub's own anchor.
+    return { kind: 'git', input: `${parsed.ok ? input.split('?')[0] : input}#${ref}` }
   }
-  return { kind: 'git', input: ref ? `${input}#${ref}` : input }
+  return { kind: 'git', input }
 }
 
 function approvalText(approval: string): string {

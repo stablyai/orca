@@ -3,19 +3,19 @@ import type Database from '../../../sqlite/sync-database'
 import type {
   AgentJournalCursor,
   AgentSessionJournalProviderHandle
-} from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   journalHistoryOrigin,
   sameJournalConversation,
   type JournalHistoryOrigin
 } from './journal-history-origin'
 import { journalRowBase } from '../writing/journal-row-builders'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   agentJournalLinkageFields,
   isRootAgentJournalItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-producer'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-producer'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalEpochRow, AgentJournalEpochReason } from '../durable-rows/journal-row-schema'
 import { journalContextEpoch } from './journal-context-epoch'
 import type { JournalReplacementItem } from './journal-epoch-replacement'

@@ -1,4 +1,4 @@
-import type { AgentSessionTurnActivity } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionTurnActivity } from '#shared/agent-session/agent-session-wire'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 
 export type AcpTurnRetryObserver = {

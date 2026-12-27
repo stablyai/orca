@@ -57,7 +57,6 @@ const NEVER_CANCEL_COMPOSER_SUBMIT = (): boolean => false
 const COMPOSER_TARGET_ACTIONS = {
   setNewWorkspaceDraft: appStoreActions.setNewWorkspaceDraft,
   clearNewWorkspaceDraft: appStoreActions.clearNewWorkspaceDraft,
-  updateRepo: appStoreActions.updateRepo,
   createFolderWorkspace: appStoreActions.createFolderWorkspace,
   closeModal: appStoreActions.closeModal,
   openSettingsPage: appStoreActions.openSettingsPage,

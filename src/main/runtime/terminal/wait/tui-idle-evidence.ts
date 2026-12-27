@@ -280,8 +280,13 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
   ) {
     return WORKING
   }
+  // CodeBuddy sets its `✳ <topic>` title before its input box mounts; a launch waits for quiet paint (#86421).
+  const readyMayPrecedeInput = input.agent === 'codebuddy' && input.launchReadiness
   // Both settle at tier 1; prefer memoized title lookup over a multi-KB body scan.
-  if (hasExplicitIdleTitle(input.record) || input.readPositiveBodyEvidence()) {
+  if (
+    !readyMayPrecedeInput &&
+    (hasExplicitIdleTitle(input.record) || input.readPositiveBodyEvidence())
+  ) {
     return READY_STRONG
   }
   // Why beside the title lane, not after the veto: both are tier 1, and a first-party `done`

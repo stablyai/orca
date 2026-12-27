@@ -20,9 +20,9 @@ export const SHARE = '\\\\wsl.localhost\\orca-qa-own'
 export async function logonMaps(
   shares: Record<string, string | null> | 'no answer' | 'no addon'
 ): Promise<void> {
-  const security = await import('../../../shared/secure-storage/windows-security-addon')
+  const security = await import('#shared/secure-storage/windows-security-addon')
   const { createFakeWindowsSecurity } =
-    await import('../../../shared/secure-storage/windows-security-addon.test-fixture')
+    await import('#shared/secure-storage/windows-security-addon.test-fixture')
   security.setWindowsSecurityForTests({
     ...createFakeWindowsSecurity(),
     hasNativeExport: () => shares !== 'no addon',

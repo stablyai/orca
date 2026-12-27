@@ -140,7 +140,12 @@ export function createAgentModelCatalogRefreshes(context: {
       })
       projecting = bound.projecting
       void projecting.finally(defaults.resolve)
-      const scopeParams = { agent, workspacePath, savedOnly: launch.passive, legacy: launch.legacy }
+      const scopeParams = {
+        agent,
+        workspacePath: folder ?? workspacePath,
+        savedOnly: launch.passive,
+        legacy: launch.legacy
+      }
       const scope = await bounded(
         resolveAgentModelCatalogScope(
           deps,
@@ -192,6 +197,24 @@ export function createAgentModelCatalogRefreshes(context: {
             fingerprint,
             agent,
             (selected, owner, publish) => {
+              if (agent === 'dsh' && publish && resolved?.inputStamp) {
+                publish.priorOnFallback = () => {
+                  const prior = deps.store.observation(fingerprint)
+                  if (!prior || prior.inputStamp !== resolved.inputStamp) {
+                    return undefined
+                  }
+                  if (!prior.startupFallback) {
+                    return prior.verifiedAt === undefined ? undefined : prior.models
+                  }
+                  if (relisting) {
+                    return undefined
+                  }
+                  const demanded = publish.demanded?.()
+                  return demanded?.size
+                    ? prior.models.filter((row) => !demanded.has(row.id))
+                    : prior.models
+                }
+              }
               const task = lister(selected, owner, publish)
               tasks.add(task)
               void task.finally(() => tasks.delete(task)).catch(() => {})

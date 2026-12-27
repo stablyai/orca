@@ -42,7 +42,7 @@ it('holds queued notices while the user types or leaves an unsent draft in an ag
     size: { cols: 120, rows: 40 }
   })
   try {
-    await runtime.listTerminals()
+    await runtime.parts.queries.listTerminals()
     // Live idle agy (e.g. OSC 7501 / shell title already verified idle).
     runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b]0;agy\x07${composer()}`, 1)
     await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
@@ -125,7 +125,7 @@ async function createBannerRuntime(prefix: string, foregroundProcess = 'agy') {
     foregroundProcess,
     size: { cols: 100, rows: 24 }
   })
-  await harness.runtime.listTerminals()
+  await harness.runtime.parts.queries.listTerminals()
   return { db, ...harness }
 }
 
@@ -158,7 +158,7 @@ it('delivers queued mail to a statusless agy terminal with running background ta
     size: { cols: 120, rows: 40 }
   })
   try {
-    await runtime.listTerminals()
+    await runtime.parts.queries.listTerminals()
     const rule = '─'.repeat(60)
     const screen = [
       'All done.',

@@ -67,7 +67,7 @@ export async function attachPtyFromRuntimeController(
     hideRuntimeOwnedRendererDelivery(deps, ptyId)
   }
   try {
-    const sequenceBeforeProviderAttach = deps.runtime?.getPtyOutputSequence?.(ptyId) ?? 0
+    const sequenceBeforeProviderAttach = deps.runtime?.parts.output.getPtyOutputSequence(ptyId) ?? 0
     const sizeBeforeAttach = ptySizes.get(ptyId)
     const attachResult = await provider.attach(ptyId)
     if (attachResult?.providerSequence) {

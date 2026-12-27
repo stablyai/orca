@@ -28,6 +28,8 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
   repoPath: string,
   path: string,
   options: LocalWorktreeFilesystemOptions,
+  /** Thrown instead of deleting an existing folder; null when the deletion is forced. */
+  leftoverRefusal: Error | null,
   closeWatchers: (path: string) => Promise<void>,
   signal?: AbortSignal,
   markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {},
@@ -51,6 +53,10 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
     markerOptions
   )
   throwIfSignalAborted(signal)
+  // Git can't read an orphan's changes, so only a forced deletion may lose them.
+  if (guard && leftoverRefusal && !guard.alreadyAbsent) {
+    throw leftoverRefusal
+  }
   if (guard) {
     await closeWatchers(path)
     throwIfSignalAborted(signal)

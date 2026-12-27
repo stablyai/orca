@@ -1,5 +1,5 @@
 import type { BrowserWindow, Event as ElectronEvent, Input, WebContents } from 'electron'
-import { textInputOwnsComposition } from '../../../shared/keybindings/text-input-shortcut-policy'
+import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
 import { isAgentInjectingInput } from '../../browser/cdp/input/agent-input-injection'
 import { isRendererShortcutRecorderFocused } from '../renderer-focus-mirror'
 
