@@ -1,4 +1,4 @@
-// Desktop main's store load decides the bridge offline rollout for this install. Only a desktop
+// Desktop main's store load decides whether the bridge goes offline for this install. Only a desktop
 // main runs the move orchestrator, so a serve launch never goes offline; nor does an install whose
 // automatic moves are off (the WSL hosts setting, or ORCA_WSL_MOVE_AUTO=0).
 // The WSL hosts setting is read once, at this load: turning it off mid-run doesn't re-decide offline

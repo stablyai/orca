@@ -13,13 +13,6 @@ import type { WslHostsAutoMove } from '../remote-runtime/wsl-hosts/wsl-hosts-pol
 export const WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT = 100
 
 /**
- * The bridge's end state (local `\\wsl.localhost` projects offline), staged the same way and by the
- * same bucket, so it only ever reaches installs Stage 2 already moves for. Its kill switch is a
- * patch release setting 0. Raise it only once a failed host setup brings the projects back online.
- */
-export const WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT = 0
-
-/**
  * A finished move's retained local rows leave once their host holds the project and the
  * grace has passed. Staged by the same bucket; dormant at 0 until a release raises it. Its kill
  * switch is a patch release setting 0: rows already purged stay purged, and nothing else changes.

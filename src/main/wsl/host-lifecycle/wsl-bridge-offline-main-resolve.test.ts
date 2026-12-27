@@ -132,13 +132,13 @@ const phone = (lastSeenAt: number) => ({
 })
 
 async function launch(
-  percent = 100,
+  allowed = true,
   roots: () => readonly WslBridgeOfflineRoot[] = () => projects
 ): Promise<void> {
   await lastLaunchSaved()
   const hostSetupFailed = loadWslHostSetupFailures(userData, roots)
   noteWslMoveAutoMoveAtLaunch(100, true)
-  noteWslBridgeOfflineAtLaunch({ percent })
+  noteWslBridgeOfflineAtLaunch({ allowed })
   await resolveMainWslBridgeOffline(
     { getSettings: () => ({ experimentalWslHosts: true }) },
     {
@@ -209,16 +209,16 @@ it('comes back online for the run and the next launch once a host fails to set u
   expect(wslBridgeOfflineState()).toBe('on')
 })
 
-it('remembers a failure from before the rollout reached this install', async () => {
+it('remembers a failure from before this install could go offline', async () => {
   projects = [REPO]
   wsl.running = ['Ubuntu']
-  await launch(0)
+  await launch(false)
   await noteWslHostSetupError('Ubuntu', NO_NODE, ADD)
   expect(wslBridgeOfflineState()).toBe('off')
-  await launch(100)
+  await launch()
   expect(wslBridgeOfflineState()).toBe('setup_hold')
   wsl.registered = ['Debian']
-  await launch(100)
+  await launch()
   expect(wslBridgeOfflineState()).toBe('on')
 })
 
@@ -300,7 +300,7 @@ it("ends every hold once the user's own moves or a removal leave no project", as
     notingLeftBehind('Ubuntu', moved(id), false)
   }
   loadWslMoveFence(userData)
-  await launch(100, roots)
+  await launch(true, roots)
   moves.save(parked)
   notingLeftBehind('Ubuntu', leaving('mixed-locations'))
   await vi.waitFor(() => expect(savedFailures()).toContain('left:ubuntu'))
@@ -310,7 +310,7 @@ it("ends every hold once the user's own moves or a removal leave no project", as
   await noteWslMoveOpenWork('Ubuntu', 'stuck')
   await noteWslMoveOpenWork('Ubuntu', null)
   expect(savedFailures()).toContain('left:ubuntu')
-  await launch(100, roots)
+  await launch(true, roots)
   expect(wslBridgeOfflineState()).toBe('setup_hold')
 
   repos = repos.filter(({ id }) => id !== 'b')
@@ -320,7 +320,7 @@ it("ends every hold once the user's own moves or a removal leave no project", as
   moves.save(parked)
   await noteWslMoveStopped('Ubuntu', 'stuck')
   expect(savedFailures()).toBe('{}')
-  await launch(100, roots)
+  await launch(true, roots)
   expect(wslBridgeOfflineState()).toBe('on')
 })
 

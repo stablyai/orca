@@ -2,8 +2,8 @@
  * The bridge's end state: local `\\wsl.localhost` projects that were never moved show
  * offline, and nothing reaches them through the bridge (terminals, agents, Git, file access). So do
  * `\\wsl.localhost\<d>\mnt\<x>` projects (a Windows drive seen through WSL), which offer their drive
- * path instead of a move. Its rollout (the code's percent, a cached policy, or a prerelease QA
- * override; see wsl-bridge-offline-rollout) reaches only installs Stage 2 moves for. It can only turn
+ * path instead of a move. It reaches every install Stage 2 moves for, unless a policy, a QA
+ * override or a hold keeps the bridge on (see wsl-bridge-offline-rollout). It can only turn
  * off mid-run, never on: turning on could pull a live terminal from under the user. Deciding it never
  * touches a distro.
  */
@@ -29,7 +29,7 @@ import {
 
 let offline = false
 let tellBackOnline: (() => void) | null = null
-// While on from a rollout: whether Stage 2 still moves for this install. Stage 2 can widen once
+// While on: whether Stage 2 still moves for this install. Stage 2 can widen once
 // mid-run (a download confirms a policy-decided Stage 2), so the latch is sticky: the first no turns
 // offline off for the rest of the run, and a later yes never turns it back on (fails safe).
 let stillAllowed: (() => boolean) | null = null

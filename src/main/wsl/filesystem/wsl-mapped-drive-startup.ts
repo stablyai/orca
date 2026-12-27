@@ -68,8 +68,8 @@ type WslMainLaunchStore = WslMappedDriveLaunchStore &
 /**
  * Windows launch: seeds the saved drive answers before the store loads, and returns the classifier
  * to run on the store's drive letters once it has, before any scan can read a project's drive.
- * `main`: set only by desktop main, the one launch whose store load decides the bridge
- * offline rollout (a backend or orcad core leaves it unset).
+ * `main`: set only by desktop main, the one launch whose store load decides whether
+ * the bridge goes offline (a backend or orcad core leaves it unset).
  */
 export async function loadWslMappedDriveStartup(
   userDataPath: string,

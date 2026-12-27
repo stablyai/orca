@@ -61,7 +61,7 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       /** Stage 2 auto-move for this run; a percent rollout says whether it reaches this install. */
       wsl_move_auto_move: z.enum(['off', 'on', 'rollout_in', 'rollout_out']).optional(),
       /**
-       * The bridge offline for this run; a percent rollout says whether it reaches this install.
+       * The bridge offline for this run; only older builds send `rollout_in` and `rollout_out`.
        * `phone_hold`: it does, but a phone holds automatic moves, so the bridge stays online.
        * `setup_hold`: likewise, as the WSL host of a distro with bridge projects can't be set up or take them.
        */
@@ -69,7 +69,7 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
         .enum(['off', 'on', 'rollout_in', 'rollout_out', 'phone_hold', 'setup_hold'])
         .optional(),
       /**
-       * What holds the bridge online, or would once a rollout reaches this install: each reason once.
+       * What holds the bridge online, or would once it could go offline: each reason once.
        * Held now only with `setup_hold`; never offline anyway while `wsl_hosts_setting_on` is false.
        */
       wsl_bridge_hold_reasons: z
