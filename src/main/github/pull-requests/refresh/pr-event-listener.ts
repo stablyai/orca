@@ -84,16 +84,13 @@ class PREventListener {
     let attachedAt = 0
     try {
       await sleep(DWELL_MS, signal)
-      const createArgs = ['subscription', 'create', '--resource', current.url]
-      const created = await this.gh(
-        current,
-        [...createArgs, '--event', EVENT_TYPES, '--json', 'id,createdAt'],
-        signal
-      )
-      const { id: subscription, createdAt }: { id: string; createdAt: string } = JSON.parse(created)
-      attachedAt = Date.now()
       // gh returns an existing subscription when one matches; deleting it would end its other listeners.
-      if (attachedAt - Date.parse(createdAt) < DWELL_MS) {
+      const listArgs = ['subscription', 'list', '--limit', '100', '--json', 'id', '--jq', '.[].id']
+      const existing = await this.gh(current, listArgs, signal)
+      const createArgs = ['subscription', 'create', '--resource', current.url]
+      const subscription = await this.gh(current, [...createArgs, '--event', EVENT_TYPES], signal)
+      attachedAt = Date.now()
+      if (!existing.split(/\r?\n/).includes(subscription)) {
         ownedSubscription = subscription
       }
       current.coveredFrom = attachedAt + ATTACH_MS

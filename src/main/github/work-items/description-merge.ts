@@ -117,14 +117,13 @@ function isRewordedInPlace(from: string[], edit: LineEdit): boolean {
   )
 }
 
-/** Whether we only added lines between ones they reworded, so both can be kept. */
-function isAddedBetween(from: string[], ours: LineEdit, theirs: LineEdit): boolean {
+/** Whether we only added lines strictly inside their edit. */
+function isAddedBetween(ours: LineEdit, theirs: LineEdit): boolean {
   return (
     isAddition(ours) &&
     theirs.start < ours.start &&
     ours.start < theirs.end &&
-    !hasMarkup(ours.lines) &&
-    isRewordedInPlace(from, theirs)
+    !hasMarkup(ours.lines)
   )
 }
 
@@ -143,7 +142,11 @@ function isSharedAddition(ours: LineEdit, theirs: LineEdit): boolean {
 /** Splits their edit where we added lines between the ones they reworded, if we changed none of those. */
 function splitAtAdditions(from: string[], ours: LineEdit[], theirs: LineEdit): LineEdit[] {
   const inside = ours.filter((edit) => edit.start < theirs.end && theirs.start < edit.end)
-  if (!inside.every((edit) => isAddedBetween(from, edit, theirs))) {
+  const canSplit =
+    inside.length > 0 &&
+    inside.every((edit) => isAddedBetween(edit, theirs)) &&
+    isRewordedInPlace(from, theirs)
+  if (!canSplit) {
     return [theirs]
   }
   const parts: LineEdit[] = []
