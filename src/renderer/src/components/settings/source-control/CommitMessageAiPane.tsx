@@ -29,6 +29,11 @@ import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/setti
 import { searchKeywords } from '../search/settings-search-keywords'
 import { getSettingOwnershipSummary } from '../page/setting-ownership'
 import { useTranslate } from '@/i18n/use-translate'
+import { useServerSettingValue } from '../host-scope/use-host-setting'
+import {
+  readRemoteTextActionHostAgents,
+  remoteTextActionHostAgentProps
+} from './remote-text-action-host-agents'
 import { HostedReviewCreationDefaults } from './HostedReviewCreationDefaults'
 import {
   getHostedReviewCreationDefaultsSearchEntry,
@@ -66,6 +71,16 @@ export function CommitMessageAiPane({
   const storeSearchQuery = useAppStoreKey('settingsSearchQuery')
   const searchQuery = settingsSearchQuery ?? storeSearchQuery
   const config = readSettings(settings)
+  const remoteHostAgents = useServerSettingValue({
+    environmentId:
+      config.enabled && hostScope?.available && remoteEnvironmentId ? remoteEnvironmentId : null,
+    read: readRemoteTextActionHostAgents,
+    updateFailedMessage: 'Could not update the selected host.'
+  })
+  const hostAgents =
+    remoteEnvironmentId && remoteHostAgents.setting.state === 'ready'
+      ? remoteHostAgents.setting.value
+      : undefined
   const ownership = getSettingOwnershipSummary('sourceControlAiDefaults', t)
   const settingsWriteQueueRef = useRef<Promise<void>>(RESOLVED_WRITE_QUEUE)
 
@@ -194,6 +209,7 @@ export function CommitMessageAiPane({
       searchQuery={searchQuery}
       writeConfig={writeConfig}
       remoteEnvironmentId={remoteEnvironmentId}
+      {...remoteTextActionHostAgentProps(remoteEnvironmentId, hostAgents)}
     />
   )
 
