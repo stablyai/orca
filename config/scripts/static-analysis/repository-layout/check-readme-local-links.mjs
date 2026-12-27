@@ -23,7 +23,7 @@ const CODE_GUIDES = [
 // Directly in config/, where the checks keep their lists; product data lives elsewhere.
 const RATCHET_LIST = /^config\/([^/]+)-(?:baseline\.txt|allowlist\.json)$/
 const HIDDEN_MARKDOWN = /<!--[^]*?(?:-->|$)|```[^]*?```/g
-const NAMED_LINK = /\[`([^`]+)`\]\(([^)\s]+)\)/g
+const NAMED_LINK = /\[`([^`]+)`\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g
 const REPOSITORY_URL = /^https:\/\/github\.com\/stablyai\/orca\/(?:blob|tree)\/main\//
 const EXTERNAL_TARGET = /^(?:[a-z][a-z0-9+.-]*:|#|\/\/)/i
 const HTML_ATTRIBUTE = /\b(src|srcset|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi

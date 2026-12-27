@@ -20,13 +20,14 @@ pnpm check:ratchets <name>                   # one: `max-lines` runs check-max-l
 pnpm check:ratchets <name> --prune           # drop what you fixed, then commit the list
 ```
 
-`--prune` never adds an allowance. In count lists it also carries a renamed file's row to its new path.
+`--prune` never adds an allowance. In count lists whose rows start with the path it also
+carries a renamed file's row to its new path; the flaky-test list starts with the rule, so edit that one by hand.
 
 CI and `pnpm lint` find scripts by name (`check-*-ratchet.mjs` or `check-*-ratchets.mjs`), so a new one needs no
 workflow step or `package.json` script. Add its row below: `pnpm check:readme-local-links` fails until every such
 script in `config/scripts/`, and every `*-baseline.txt` and `*-allowlist.json` directly in `config/`, is linked by
-name from a table row here. It also fails on a link to a file that is gone. It cannot tell whether a row's text is
-right, or whether a link is in the right row.
+name from a table row here. It also fails on a link to a file that is gone. It reads lines that
+start with `|`, and cannot tell whether a row's text is right or whether a link is in the right row.
 
 Locally, `react-compiler-compat` caches per-file results in the clone's Git directory under
 `orca-cache/react-compiler-ratchet-v1/`, shared by its worktrees. CI never uses it; set
@@ -75,8 +76,8 @@ To rewrite only the new relative imports, run
 that check for a pull request whose branch is older than it.
 
 This one compares with the base too, but `pnpm check:ratchets` cannot run it. The `cross-version-wire` CI job does.
-Locally, give it the commit your branch started from:
-`pnpm check:runtime-launcher-protocol-ratchet --base <commit>`.
+Locally:
+`pnpm check:runtime-launcher-protocol-ratchet --base "$(git merge-base HEAD origin/main)"`.
 
 | Check                                                                                                   | Forbids                                                                                               | Do this instead                     |
 | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------- |
