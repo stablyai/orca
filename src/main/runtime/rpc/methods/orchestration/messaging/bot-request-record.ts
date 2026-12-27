@@ -119,15 +119,7 @@ export function botRequestSender(
     pairedDevice,
     params
   }: Pick<SendBotRequestArgs, 'from' | 'pairedSender' | 'pairedDevice' | 'params'>
-): Pick<
-  BotRequestRecord,
-  | 'fromBotId'
-  | 'fromBotName'
-  | 'fromPairedComputer'
-  | 'cardless'
-  | 'fromLocalCommand'
-  | 'answersKeptFor'
-> {
+): Partial<BotRequestRecord> & Pick<BotRequestRecord, 'fromBotId' | 'fromBotName'> {
   if (paired) {
     return {
       fromBotId: null,

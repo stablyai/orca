@@ -155,18 +155,9 @@ function originLine(record: BotRequestRecord): Record<string, string> {
 /** Asked in a chat read in Orca, not on a connector conversation's turn, so Orca shows the answer
  *  there on its own card, whoever asked. A worker's request has no card: its answer goes to the
  *  worker; a program outside Orca reads its own. */
-export function answeredOnCard(
-  record: Pick<
-    BotRequestRecord,
-    'fromWorker' | 'askedInConversation' | 'cardless' | 'answersKeptFor'
-  >
-): boolean {
-  return (
-    !record.fromWorker &&
-    record.askedInConversation === undefined &&
-    !record.cardless &&
-    record.answersKeptFor === undefined
-  )
+export function answeredOnCard(record: Partial<BotRequestRecord>): boolean {
+  const { fromWorker, askedInConversation, cardless, answersKeptFor } = record
+  return !(fromWorker || askedInConversation || cardless || answersKeptFor)
 }
 
 /** Shown on the card, and the sending turn answers no one outside its chat, so the card is enough;
