@@ -7,12 +7,13 @@ import { botAvatarRead, groupAvatarRead, type ListedBot } from '../core/host-bot
 // Pictures no screen draws, kept so a screen drawn again needn't read them over the link; least recently
 // drawn go first past this many base64 characters (bytes, as Hermes stores them).
 const UNDRAWN_PICTURES_BUDGET = 8 * 1024 * 1024
+const GROUP_PICTURE_RETRY_MS = 10_000
 
 type Picture = { hostKey: string; botId: string; avatar: string; group: boolean }
 
 // Group pictures use the same host connection as the bots but are read by group id and exact version.
 const listedBy = new Map<string, { client: RpcClient; bots: Map<string, string | null> }>()
-const waiting = new Map<string, Picture>()
+const waiting = new Map<string, Picture & { retryAt?: number }>()
 // Each bot's last picture and the upload versions already asked for; the host answers a bot's current
 // picture whichever version asks, so an older version drawn in a room shows it too. Least recently drawn first.
 const uploads = new Map<string, { uri: string | null; asked: Set<string> }>()
@@ -26,10 +27,14 @@ function uploadId(hostKey: string, botId: string): string {
   return `${hostKey}\0${botId}`
 }
 
-/** Whether a picture under `hostKey` is still to be read, once that host's bots are listed again. */
+function readyToRead(retryAt: number | undefined): boolean {
+  return retryAt === undefined || Date.now() >= retryAt
+}
+
+/** Whether listing this host's bots now would let a queued picture be read. */
 export function hasWaitingBotAvatar(hostKey: string): boolean {
   for (const picture of waiting.values()) {
-    if (picture.hostKey === hostKey) {
+    if (picture.hostKey === hostKey && readyToRead(picture.retryAt)) {
       return true
     }
   }
@@ -49,7 +54,6 @@ export function noteListedBots(
       picture.hostKey === key &&
       (picture.group || listed.get(picture.botId) === picture.avatar)
     ) {
-      waiting.delete(id)
       readUpload(id, picture)
     }
   }
@@ -115,6 +119,10 @@ function draw(id: string): () => void {
 
 function readUpload(id: string, picture: Picture): void {
   const { botId, hostKey, avatar, group } = picture
+  const retryAt = waiting.get(id)?.retryAt
+  if (!readyToRead(retryAt)) {
+    return
+  }
   const upload = uploads.get(id) ?? { uri: null, asked: new Set<string>() }
   if (upload.asked.has(avatar)) {
     return
@@ -144,10 +152,11 @@ function readUpload(id: string, picture: Picture): void {
     .catch(() => null)
     .then((read) => {
       if (read?.kind !== 'answered' || (group && !read.value.png)) {
-        // Asked again once the host lists the bot again.
         upload.asked.delete(avatar)
         if (uploads.get(id) === upload && (!group || drawn.has(id))) {
-          waiting.set(id, picture)
+          // Retry on the next listing. After a second miss, skip frequent listings for this version.
+          const delay = retryAt === undefined ? 0 : GROUP_PICTURE_RETRY_MS
+          waiting.set(id, group ? { ...picture, retryAt: Date.now() + delay } : picture)
         }
         if (group) {
           uploads.delete(id)

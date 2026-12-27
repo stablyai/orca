@@ -42,8 +42,6 @@ export function MobileBotFaceStack({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const uri = useBotAvatarUpload(group?.id ?? null, group?.avatar ?? null, hostKey, true)
-  const [loaded, setLoaded] = useState<string | null>(null)
-  const showPicture = uri !== null && loaded === uri
   const surface = ringColor ?? colors.bgBase
   const scale = slot / BOT_GROUP_FACE_SLOT
   const gap = BOT_GROUP_FACE_GAP * scale
@@ -73,39 +71,54 @@ export function MobileBotFaceStack({
         )
     }
   })
+  const portraits = pop ? (
+    <PoppingFaces drawn={drawn} />
+  ) : (
+    drawn.map((face) => (
+      <View key={face.key} style={face.style}>
+        {face.content}
+      </View>
+    ))
+  )
   return (
     <View
       style={{ width: slot, height: slot }}
       accessibilityElementsHidden
       importantForAccessibility="no"
     >
-      {uri && (
-        <Image
-          key={group?.avatar}
-          source={{ uri }}
-          accessibilityIgnoresInvertColors
-          onLoad={() => setLoaded(uri)}
-          onError={() => setLoaded(null)}
-          style={{
-            position: 'absolute',
-            width: slot,
-            height: slot,
-            borderRadius: slot / 2,
-            backgroundColor: colors.bgRaised,
-            opacity: showPicture ? 1 : 0
-          }}
-        />
-      )}
-      {showPicture ? null : pop ? (
-        <PoppingFaces drawn={drawn} />
+      {uri ? (
+        <GroupPicture key={group?.avatar} uri={uri} slot={slot}>
+          {portraits}
+        </GroupPicture>
       ) : (
-        drawn.map((face) => (
-          <View key={face.key} style={face.style}>
-            {face.content}
-          </View>
-        ))
+        portraits
       )}
     </View>
+  )
+}
+
+/** Each mounted image must load, even when a removed picture is restored from the cache. */
+function GroupPicture({ uri, slot, children }: { uri: string; slot: number; children: ReactNode }) {
+  const colors = useMobileColors()
+  const [loaded, setLoaded] = useState(false)
+  return (
+    <>
+      <Image
+        source={{ uri }}
+        accessibilityIgnoresInvertColors
+        onLoad={() => setLoaded(true)}
+        onError={() => setLoaded(false)}
+        style={{
+          position: 'absolute',
+          width: slot,
+          height: slot,
+          borderRadius: slot / 2,
+          backgroundColor: colors.bgRaised,
+          opacity: loaded ? 1 : 0
+        }}
+      />
+      {!loaded && children}
+    </>
   )
 }
 

@@ -16,8 +16,8 @@ import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
 import { loadOrchestrationDbClass } from '../../../../orchestration/db/orchestration-db-class'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
-import { isPersonRpcCaller } from '../../../callers/rpc-caller-identity'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
+import { isPersonCaller } from '../../orchestration/access/worker-approval-access'
 
 async function botGroups(runtime: OrcaRuntimeService) {
   // Room storage may create the orchestration DB synchronously.
@@ -36,7 +36,11 @@ export function assertBotGroupOwner(context: Pick<RpcContext, 'caller'>): void {
 }
 
 function assertGroupPictureOwner(context: RpcContext): void {
-  if (!isPersonRpcCaller(context) || context.orchestrationCaller !== undefined) {
+  if (
+    context.plugin !== undefined ||
+    context.orchestrationCaller !== undefined ||
+    !isPersonCaller(context)
+  ) {
     throw new InvalidArgumentError('Only a person using Orca can access group pictures.')
   }
 }
