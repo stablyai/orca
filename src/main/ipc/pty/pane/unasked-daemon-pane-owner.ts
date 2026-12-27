@@ -28,9 +28,11 @@ export async function mayUnaskedDaemonOwnMissedPane(provider: IPtyProvider): Pro
       }),
       monotonicNow() + UNASKED_DAEMON_CHECK_MS
     )
+    console.error(`[proof] unasked check: verdict=${String(verdict)} asked=${[...asked].join(',')} installed=${daemon !== null} same=${daemon === provider}`)
     // A passed deadline is not false: it holds.
     return verdict !== false
-  } catch {
+  } catch (error) {
+    console.error('[proof] unasked check threw', String(error))
     return true
   }
 }

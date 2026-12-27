@@ -1,4 +1,4 @@
-// SCRATCH, never merged: the sidebar banner's own buttons after a failed daemon start
+// SCRATCH, never merged: the tab from the last session after a failed daemon start
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@stablyai/playwright-test'
@@ -8,6 +8,7 @@ import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } fro
 import { createSeededTestRepo } from '../../workspaces/repository-fixtures/seeded-test-repo'
 import { cleanupTestRepository } from '../../global-teardown'
 import { waitForActivePanePtyId } from '../../terminal/input/terminal'
+import { getTerminalContent } from '../../terminal/layout/terminal-pane-identity'
 import { execInTerminal } from '../../terminal/layout/terminal-pane-operations'
 import { createTerminalTabFromMenu } from '../../terminal/layout/terminal-tab-menu'
 
@@ -46,174 +47,155 @@ async function shellPid(page: Page): Promise<number> {
 }
 const shot = (page: Page, name: string) => page.screenshot({ path: path.join(OUT, `${name}.png`) })
 
-const bannerText = 'New terminals end when Orca quits'
-const unkept = (page: Page) =>
-  page.evaluate(async () => (await window.api.pty.management.unkeptTerminals()).unkept)
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const HELD = /could not start:[^\n]*/
 
-test('banner buttons', async ({}, testInfo) => {
-  test.setTimeout(900_000)
-  fs.mkdirSync(OUT, { recursive: true })
-  const repo = createSeededTestRepo({ publishPath: false })
-  const session = createRestartSession(testInfo)
-  const daemonDir = path.join(session.userDataDir, 'daemon')
-  let log = ''
-  let app: Awaited<ReturnType<typeof session.launch>>['app'] | undefined
-  say(`${process.platform} ${process.arch}, ${process.env.PROOF_HEAD}`)
-  const open = async () => {
-    const from = log.length
-    const launched = await session.launch({ onStderr: (chunk) => (log += chunk) })
-    app = launched.app
-    await waitForSessionReady(launched.page)
-    await waitForActiveWorktree(launched.page)
-    await ensureTerminalVisible(launched.page)
-    await expect.poll(() => log.slice(from).includes('STARTUP FAILED'), { timeout: 90_000 }).toBe(true)
-    expect(await unkept(launched.page)).toBe(true)
-    return launched.page
-  }
-  const quit = async () => {
-    await session.close(app!)
-    app = undefined
-  }
-  const parts = (page: Page) => {
-    const banner = page.locator('[data-sidebar-content-shell] section[role=alert]', { hasText: bannerText })
-    return {
-      banner,
-      restart: banner.getByRole('button', { name: 'Restart service' }),
-      dismiss: banner.getByRole('button', { name: 'Dismiss' }),
-      dialog: page.getByRole('dialog').filter({ hasText: 'Restart the terminal service?' })
+type Scenario = {
+  name: string
+  /** Folder: the daemon folder is a file, so it can't be listed. Token: listable, with the old daemon's records. */
+  block: 'folder' | 'token'
+  oldDaemon: 'dead' | 'alive'
+  restart: boolean
+}
+const SCENARIOS: Scenario[] = [
+  { name: 'A folder, old dead, restart then reopen', block: 'folder', oldDaemon: 'dead', restart: true },
+  { name: 'B folder, old dead, reopen only', block: 'folder', oldDaemon: 'dead', restart: false },
+  { name: 'C token, old dead, restart then reopen', block: 'token', oldDaemon: 'dead', restart: true },
+  { name: 'D token, old dead, reopen only', block: 'token', oldDaemon: 'dead', restart: false },
+  { name: 'E folder, old ALIVE, reopen only', block: 'folder', oldDaemon: 'alive', restart: false },
+  { name: 'F folder, old ALIVE, restart', block: 'folder', oldDaemon: 'alive', restart: true }
+]
+
+for (const scenario of SCENARIOS) {
+  test(scenario.name, async ({}, testInfo) => {
+    test.setTimeout(420_000)
+    fs.mkdirSync(OUT, { recursive: true })
+    const tag = scenario.name[0]
+    const note = (line: string) => say(`${tag} ${line}`)
+    const marker = `SAVED-${tag}-${Date.now()}`
+    const repo = createSeededTestRepo({ publishPath: false })
+    const session = createRestartSession(testInfo)
+    const daemonDir = path.join(session.userDataDir, 'daemon')
+    const aside = path.join(session.userDataDir, 'daemon-aside')
+    let log = ''
+    let app: Awaited<ReturnType<typeof session.launch>>['app'] | undefined
+    let oldShell = 0
+    say(`\n#### ${scenario.name} (${process.platform} ${process.arch})`)
+    const launch = async () => {
+      const launched = await session.launch({ onStderr: (chunk) => (log += chunk) })
+      app = launched.app
+      await waitForSessionReady(launched.page)
+      return launched.page
     }
-  }
-  // Promotion cards lie over the lower sidebar; close them as a user would.
-  const closeCards = async (page: Page) => {
-    for (let i = 0; i < 8; i += 1) {
-      for (const name of ['Not now', 'Got it']) {
-        const button = page.getByRole('button', { name, exact: true }).last()
-        if (await button.isVisible()) {
-          await button.click({ timeout: 3000 }).catch(() => undefined)
+    const quit = async () => {
+      await session.close(app!)
+      app = undefined
+    }
+    const readTab = async (page: Page, when: string) => {
+      await wait(8000)
+      const from = log.length
+      const toast = page.getByText('The terminal could not start', { exact: false }).first()
+      const held = await toast.isVisible()
+      const text = held ? (await toast.innerText()).match(HELD)?.[0] : 'none'
+      const content = await getTerminalContent(page, 20000)
+      note(`${when}: error=${text}; saved output shown=${content.includes(marker)}; old shell alive=${alive(oldShell)}`)
+      await shot(page, `${tag}-${when.replaceAll(' ', '-')}`)
+      void from
+      return held
+    }
+    const proofLines = (when: string) => {
+      const lines = [...new Set(log.split('\n').filter((l) => l.includes('[proof]') || l.includes('STARTUP FAILED')))]
+      note(`main process, ${when}: ${lines.map((l) => l.slice(0, 260)).join(' | ') || 'nothing'}`)
+      log = ''
+    }
+    try {
+      const first = await launch()
+      await attachRepoAndOpenTerminal(first, repo)
+      await waitForActiveWorktree(first)
+      await ensureTerminalVisible(first)
+      oldShell = await shellPid(first)
+      const pty = await waitForActivePanePtyId(first)
+      await execInTerminal(first, pty, `echo ${marker}`)
+      await wait(8000)
+      note(`first session: pty ${pty}, shell ${oldShell}, output there=${(await getTerminalContent(first)).includes(marker)}`)
+      await quit()
+      if (scenario.oldDaemon === 'dead') {
+        await cleanupE2EDaemons(session.userDataDir)
+        await wait(2000)
+      }
+      note(`old shell alive=${alive(oldShell)}; folder: ${fs.readdirSync(daemonDir).join(' ')}`)
+      if (scenario.block === 'folder') {
+        fs.renameSync(daemonDir, aside)
+        fs.writeFileSync(daemonDir, 'blocked')
+      } else {
+        const token = fs.readdirSync(daemonDir).find((f) => /^daemon-v\d+\.token$/.test(f)) ??
+          `${fs.readdirSync(daemonDir).find((f) => /^daemon-v\d+\.pid$/.test(f))!.replace('.pid', '')}.token`
+        fs.rmSync(path.join(daemonDir, token), { force: true })
+        fs.mkdirSync(path.join(daemonDir, token, 'blocked'), { recursive: true })
+      }
+      const unblock = () => {
+        if (scenario.block === 'folder') {
+          fs.rmSync(daemonDir)
+          fs.renameSync(aside, daemonDir)
+        } else {
+          const token = fs.readdirSync(daemonDir).find((f) => /^daemon-v\d+\.token$/.test(f))!
+          fs.rmSync(path.join(daemonDir, token), { recursive: true, force: true })
         }
       }
-      const setup = page.getByRole('button', { name: 'Dismiss setup scripts' })
-      if (await setup.isVisible()) {
-        await setup.click({ timeout: 3000 }).catch(() => undefined)
+      let page = await launch()
+      log = `${log}`
+      await expect.poll(() => log.includes('STARTUP FAILED'), { timeout: 90_000 }).toBe(true)
+      await readTab(page, 'failed start')
+      proofLines('failed start')
+      unblock()
+      const retry = async (when: string) => {
+        const button = page.getByRole('button', { name: 'Retry', exact: true }).first()
+        if (await button.isVisible()) {
+          await button.click({ timeout: 5000 }).catch((e) => note(`retry click failed ${String(e).slice(0, 200)}`))
+          const held = await readTab(page, when)
+          note(`${when}: text ${await page.getByText('Still held').isVisible() ? '"Still held"' : 'no "Still held"'}`)
+          proofLines(when)
+          return held
+        }
+        note(`${when}: no Retry button`)
+        return false
       }
-      await wait(1000)
+      if (scenario.restart) {
+        const result = await page.evaluate(() => window.api.pty.management.restart())
+        note(`restart: ${JSON.stringify(result)}; old shell alive=${alive(oldShell)}`)
+        await readTab(page, 'after restart')
+        proofLines('after restart')
+        if (!result.success && 'adoptedNonce' in result) {
+          await retry('retry before confirming')
+          const confirmed = await page.evaluate((nonce) => window.api.pty.management.restart(nonce), result.adoptedNonce)
+          note(`confirmed restart: ${JSON.stringify(confirmed)}; old shell alive=${alive(oldShell)}`)
+        }
+        await retry('retry after restart')
+      } else if (scenario.oldDaemon === 'alive') {
+        await retry('retry with old daemon alive and no daemon here')
+      }
+      await quit()
+      page = await launch()
+      await readTab(page, 'after reopen')
+      proofLines('after reopen')
+      const shell = await shellPid(page).catch(() => 0)
+      note(`after reopen: working shell=${shell > 0}, same process as before=${shell === oldShell}, old shell alive=${alive(oldShell)}`)
+    } catch (error) {
+      note(`ENDED EARLY ${String(error).slice(0, 600)}`)
+      throw error
+    } finally {
+      fs.writeFileSync(path.join(OUT, `log-${tag}.txt`), log)
+      if (app) {
+        await session.close(app)
+      }
+      if (fs.existsSync(daemonDir) && fs.statSync(daemonDir).isFile()) {
+        fs.rmSync(daemonDir)
+      }
+      if (fs.existsSync(aside) && !fs.existsSync(daemonDir)) {
+        fs.renameSync(aside, daemonDir)
+      }
+      await session.dispose()
+      await cleanupTestRepository(repo)
     }
-  }
-  try {
-    const first = await session.launch()
-    app = first.app
-    await waitForSessionReady(first.page)
-    await attachRepoAndOpenTerminal(first.page, repo)
-    await waitForActiveWorktree(first.page)
-    await ensureTerminalVisible(first.page)
-    await shellPid(first.page)
-    await expect(parts(first.page).banner).toHaveCount(0)
-    say('0 healthy start: no banner')
-    await quit()
-    await cleanupE2EDaemons(session.userDataDir)
-    fs.rmSync(daemonDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
-    fs.writeFileSync(daemonDir, 'blocked')
-
-    let page = await open()
-    let ui = parts(page)
-    await expect(ui.banner).toBeVisible({ timeout: 90_000 })
-    await closeCards(page)
-    await createTerminalTabFromMenu(page)
-    const shell = await shellPid(page)
-    await shot(page, '1-banner-light')
-    await page.evaluate(() => window.__store!.getState().updateSettings({ theme: 'dark' }))
-    await wait(1500)
-    await shot(page, '1-banner-dark')
-    await page.evaluate(() => window.__store!.getState().updateSettings({ theme: 'light' }))
-    await ui.restart.click()
-    await expect(ui.dialog).toContainText('Restarting ends everything running in your open terminals')
-    await wait(1000)
-    await shot(page, '1-confirmation')
-    await ui.dialog.getByRole('button', { name: 'Cancel' }).click()
-    await expect(ui.dialog).toHaveCount(0)
-    await wait(3000)
-    say(`1 cancel: shell alive ${alive(shell)}, banner visible ${await ui.banner.isVisible()}`)
-    expect(alive(shell)).toBe(true)
-    await expect(ui.banner).toBeVisible()
-
-    await ui.restart.click()
-    await ui.dialog.getByRole('button', { name: 'Restart', exact: true }).click()
-    await expect(ui.dialog).toContainText('Couldn’t restart the terminal service.', { timeout: 90_000 })
-    await wait(3000)
-    await expect(ui.dialog).toBeVisible()
-    await shot(page, '2-second-failure')
-    await ui.dialog.getByRole('button', { name: 'Cancel' }).click()
-    await expect(ui.dialog).toHaveCount(0)
-    await wait(2000)
-    say(`2 cause still there: error shown, dialog stayed open, banner after closing ${await ui.banner.isVisible()}`)
-    await expect(ui.banner).toBeVisible()
-
-    await closeCards(page)
-    await ui.dismiss.click()
-    await expect(ui.banner).toHaveCount(0)
-    const marked = () =>
-      page.evaluate(() =>
-        [...document.querySelectorAll('[data-sidebar-content-shell] *')].some((e) => 'proofMark' in e)
-      )
-    await page.evaluate(() => {
-      const search = [...document.querySelectorAll('[data-sidebar-content-shell] button')]
-      search.forEach((e) => Object.assign(e, { proofMark: true }))
-    })
-    expect(await marked()).toBe(true)
-    await page.evaluate(() => window.__store!.getState().setSidebarOpen(false))
-    await expect.poll(marked).toBe(false)
-    await page.evaluate(() => window.__store!.getState().setSidebarOpen(true))
-    await expect(page.locator('[data-sidebar-content-shell]').getByText('main', { exact: true }).first()).toBeVisible()
-    expect(await marked()).toBe(false)
-    // Its own refresh on focus must not bring it back either.
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await wait(5000)
-    say(`4 dismissed: sidebar mounted anew, still unkept ${await unkept(page)}, banners ${await ui.banner.count()}`)
-    expect(await unkept(page)).toBe(true)
-    await expect(ui.banner).toHaveCount(0)
-    await shot(page, '4-dismissed-after-remount')
-    await quit()
-
-    page = await open()
-    ui = parts(page)
-    await expect(ui.banner).toBeVisible({ timeout: 90_000 })
-    say('4 app started again, failed again: banner is back')
-    await closeCards(page)
-    fs.rmSync(daemonDir)
-    await ui.restart.click()
-    await ui.dialog.getByRole('button', { name: 'Restart', exact: true }).click()
-    await expect(ui.dialog).toHaveCount(0, { timeout: 90_000 })
-    await expect(ui.banner).toHaveCount(0, { timeout: 15_000 })
-    say(`3 cause gone: dialog closed, banner gone, unkept ${await unkept(page)}`)
-    expect(await unkept(page)).toBe(false)
-    await wait(3000)
-    await shot(page, '3-restarted')
-    // Observation only: the tab from the last session, which never opened after the failed start.
-    const issue = page.getByText('The terminal could not start', { exact: false }).first()
-    say(`observed after the restart: tab from last session still shows its error ${await issue.isVisible()}`)
-    const retry = page.getByRole('button', { name: 'Retry', exact: true }).first()
-    if (await retry.isVisible()) {
-      await retry.click({ timeout: 5000 }).catch(() => undefined)
-      await wait(8000)
-      say(`observed after Retry: error shown ${await issue.isVisible()}`)
-      await shot(page, '3-after-retry')
-    }
-    await createTerminalTabFromMenu(page)
-    const kept = await shellPid(page)
-    await quit()
-    await wait(5000)
-    say(`3 new terminal alive after quit ${alive(kept)}`)
-    expect(alive(kept)).toBe(true)
-  } finally {
-    fs.writeFileSync(path.join(OUT, 'app-log.txt'), log)
-    if (app) {
-      await session.close(app)
-    }
-    if (fs.existsSync(daemonDir) && fs.statSync(daemonDir).isFile()) {
-      fs.rmSync(daemonDir)
-    }
-    await session.dispose()
-    await cleanupTestRepository(repo)
-  }
-})
+  })
+}

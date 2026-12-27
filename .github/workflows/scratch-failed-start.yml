@@ -2,7 +2,7 @@
 name: scratch failed start
 on:
   push:
-    branches: [nwparker/scratch-failed-start-proof]
+    branches: [nwparker/scratch-held-tab]
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, ubuntu-24.04, windows-2022]
-        build: [banner]
+        build: [held]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:

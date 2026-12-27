@@ -65,6 +65,7 @@ export async function attemptStablePaneAttach(
       onPtySpawnCommitted: undefined
     })
   } catch (error) {
+    console.error(`[proof] attach of ${owner.ptyId} through ${provider.constructor.name}: ${String(error)}`)
     if (error instanceof TerminalSessionOwnerUnverifiedError) {
       throw new Error('terminal_pane_owner_unverified')
     }
