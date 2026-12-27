@@ -45,6 +45,8 @@ export type HostServerOnConnectResult =
       automationsLeftDisabled?: string[]
       /** Another desktop's update held the host; recheck until it clears. Never published. */
       fenceHeld?: true
+      /** An earlier update never finished; it is finished after this connect. Never published. */
+      updateInterrupted?: true
     }
   | {
       route: 'unserved'

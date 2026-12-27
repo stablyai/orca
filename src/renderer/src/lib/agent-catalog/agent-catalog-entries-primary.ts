@@ -62,6 +62,20 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://opencode.ai/docs/cli/'
     },
     {
+      id: 'pi',
+      label: translate('auto.lib.agent.catalog.302934c5d9', 'Pi'),
+      cmd: 'pi',
+      homepageUrl: 'https://pi.dev'
+    },
+    {
+      id: 'omp',
+      label: translate('auto.lib.agent.catalog.09973b4d84', 'OMP'),
+      cmd: 'omp',
+      searchAliases: ['oh-my-pi', 'oh my pi'],
+      // OmpIcon supplies the glyph, so no favicon fallback is needed.
+      homepageUrl: 'https://omp.sh'
+    },
+    {
       id: 'mimo-code',
       label: translate('auto.lib.agent.catalog.mimo_code_label', 'MiMo Code'),
       cmd: 'mimo',
@@ -118,20 +132,6 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       label: translate('auto.lib.agent.catalog.zcode_label', 'ZCode'),
       cmd: 'zcode',
       homepageUrl: 'https://zcode.z.ai/en/docs'
-    },
-    {
-      id: 'pi',
-      label: translate('auto.lib.agent.catalog.302934c5d9', 'Pi'),
-      cmd: 'pi',
-      homepageUrl: 'https://pi.dev'
-    },
-    {
-      id: 'omp',
-      label: translate('auto.lib.agent.catalog.09973b4d84', 'OMP'),
-      cmd: 'omp',
-      searchAliases: ['oh-my-pi', 'oh my pi'],
-      // OmpIcon supplies the glyph, so no favicon fallback is needed.
-      homepageUrl: 'https://omp.sh'
     },
     {
       id: 'prime-agent',
