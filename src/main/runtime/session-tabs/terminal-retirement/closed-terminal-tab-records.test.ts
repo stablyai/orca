@@ -100,7 +100,7 @@ it('records nothing for a tab that is only absent', async () => {
 
 const closers = {
   'layout command': (runtime: Runtime, tabId: string, reason: RuntimeSessionTabCloseReason) =>
-    runtime.applyLayoutCommand({
+    runtime.parts.layout.applyLayoutCommand({
       type: 'closeTabs',
       workspace: WORKTREE_ID,
       tabIds: [tabId],
