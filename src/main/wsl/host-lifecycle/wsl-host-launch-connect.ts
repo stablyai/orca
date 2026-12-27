@@ -187,7 +187,6 @@ async function attemptWslHostLaunchConnect(
       port.publish(record, connection ? READY : CLOSED, connection)
     }
   } catch (error) {
-    port.connectFailed(record, error)
     // A real failure publishes Failed itself (Connect stays offered); a quiet one published
     // nothing, so take back the spinner.
     if (!retry && port.status(environmentId) === shown) {
@@ -200,7 +199,14 @@ async function attemptWslHostLaunchConnect(
     }
     if (isNoBootRefusal(error)) {
       deferral.untilRunning(record)
-    } else if (!isFinalLaunchFailure(error)) {
+      return
+    }
+    const final = isFinalLaunchFailure(error)
+    // A retry may follow a wait that connected nothing: then this is the first failure.
+    if (final || (retry && shown?.state === 'failed')) {
+      port.connectFailed(record, error)
+    }
+    if (!final) {
       deferral.retryLater(record)
     }
   }

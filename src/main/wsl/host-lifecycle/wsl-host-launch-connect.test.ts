@@ -192,6 +192,25 @@ describe('connecting WSL hosts at launch', () => {
     expect(h.connects).toHaveLength(0)
   })
 
+  it('counts a failed connect only once its retry failed too', async () => {
+    vi.useFakeTimers()
+    const h = harness([record()], RUNNING, {
+      connect: async (_distro, { setState }) => {
+        setState(ID, 'failed')
+        throw new Error('no answer')
+      }
+    })
+    const counted = vi.fn()
+    h.port.connectFailed = counted
+    await connectWslHostsAtLaunch(h.port)
+    expect(h.connects).toHaveLength(1)
+    expect(counted).not.toHaveBeenCalled()
+    await vi.runOnlyPendingTimersAsync()
+    expect(h.connects).toHaveLength(2)
+    expect(counted).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
   it('never re-dials a host Orca stopped idle while its distro stays up', async () => {
     const id = 'wsl:idle'
     noteWslHostIdleStop(id)

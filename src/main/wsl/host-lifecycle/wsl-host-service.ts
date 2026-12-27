@@ -191,7 +191,7 @@ export class WslHostService {
    */
   async connect(
     environmentId: string,
-    { withdrawPendingRemoval = false, ...options }: WslHostConnectRequest = {}
+    { withdrawPendingRemoval = false, onlyWayBack = false, ...options }: WslHostConnectRequest = {}
   ): Promise<void> {
     const record = await this.recordForEnvironment(environmentId)
     if (!record) {
@@ -207,7 +207,7 @@ export class WslHostService {
         connectWslHostForUser(port, record, { ...options, withdrawPendingRemoval })
       )
       .catch((error: unknown) => {
-        this.noteConnectFailed(record, error, options.background === true)
+        this.noteConnectFailed(record, error, options.background === true, onlyWayBack)
         throw error
       })
   }
@@ -309,7 +309,8 @@ export class WslHostService {
   private noteConnectFailed(
     { environmentId, distro }: WslHostDeploymentRecord,
     error: unknown,
-    background: boolean
+    background: boolean,
+    settingUp = false
   ): void {
     const stillWanted = async (): Promise<boolean> => {
       const record = await this.recordForEnvironment(environmentId)
@@ -322,7 +323,7 @@ export class WslHostService {
         !(background && isRuntimeEnvironmentManuallyDisconnected(environmentId))
       )
     }
-    void noteWslHostSetupError(distro, error, { stillWanted, background })
+    void noteWslHostSetupError(distro, error, { settingUp, stillWanted, background })
   }
 
   /** Hosts with open work across windows; this never connects anything by itself. */

@@ -11,6 +11,8 @@ import { isPlainRecord } from '#shared/validation/plain-record'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { readSettledConfirmedRunningWslDistros } from '../discovery/wsl-background-distro-gate'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
+import { readWslDistroRegistrations } from '../discovery/wsl-distro-registry-id'
+import { WslDistroVersion1Error } from '../discovery/wsl-distro-unsupported'
 import { wslHostAddFailureReason } from './wsl-host-failure-note'
 import { wslHostFailureReason } from './wsl-host-failure-reason'
 import { bridgeDistroOf, wslBridgeOffline, type WslBridgeOfflineRoot } from './wsl-bridge-offline'
@@ -18,9 +20,8 @@ import { holdWslBridgeOnlineForSetup } from './wsl-bridge-offline-rollout'
 
 const FILE_NAME = 'wsl-host-setup-failures.json'
 
-/** Add refusals before any connect, whether or not the distro runs. */
+/** Add refusals before any connect. Not WSL 1: its projects are offered the conversion instead. */
 const LASTING_REFUSALS: ReadonlySet<string> = new Set([
-  'unsupported-wsl1',
   'unsupported-distro',
   'ssh-managed',
   'server-files-missing'
@@ -51,7 +52,7 @@ const HOLDS_ON_FIRST_SETUP: ReadonlySet<WslHostFailureReason> = new Set([
 type WslHostSetupFailure = { at: number; reason: WslHostFailureReason }
 
 export type WslHostSetupAttempt = {
-  /** An Add: the host has never been ready. */
+  /** An Add, or the connect an unfinished move waits for: nothing else brings the projects back. */
   settingUp?: boolean
   /** Nobody asked for this connect. */
   background?: boolean
@@ -83,7 +84,8 @@ class WslHostSetupFailures {
     if (this.unreadable) {
       return true
     }
-    return this.haveBridgeProjects(new Set(this.failed.keys()))
+    const keys = new Set(this.failed.keys())
+    return this.haveBridgeProjects(keys) && this.haveBridgeProjects(await onlyRegistered(keys))
   }
 
   async noteFailed(
@@ -185,6 +187,13 @@ export function loadWslHostSetupFailures(
   return () => loading.holdBridge()
 }
 
+/** An uninstalled distro's projects don't work online either. Reads the registry only. */
+async function onlyRegistered(keys: ReadonlySet<string>): Promise<ReadonlySet<string>> {
+  const registered = await readWslDistroRegistrations().catch(() => null)
+  const names = registered && new Set(registered.map(({ distro }) => wslDistroHolderKey(distro)))
+  return names ? new Set([...keys].filter((key) => names.has(key))) : keys
+}
+
 /** Only a distro confirmed running failed anything: else it was stopped, or WSL hangs. Starts none. */
 async function confirmedRunning(distro: string): Promise<boolean> {
   const read = await readSettledConfirmedRunningWslDistros(distro, performance.now()).catch(
@@ -207,7 +216,11 @@ export async function noteWslHostSetupError(
   { settingUp = false, background = false, stillWanted = () => true }: WslHostSetupAttempt
 ): Promise<void> {
   const reason = wslHostFailureReason(error)
-  if (NEVER_HOLDS.has(reason) || (HOLDS_ON_FIRST_SETUP.has(reason) && !settingUp)) {
+  if (
+    error instanceof WslDistroVersion1Error ||
+    NEVER_HOLDS.has(reason) ||
+    (HOLDS_ON_FIRST_SETUP.has(reason) && !settingUp)
+  ) {
     return
   }
   await failures?.noteFailed(distro, reason, background, async () => {

@@ -15,7 +15,9 @@ import {
   noteWslHostSetupError,
   type WslHostSetupAttempt
 } from './wsl-host-setup-failures'
+import { WslDistroVersion1Error } from '../discovery/wsl-distro-unsupported'
 import { WslOrcadConnectionSupersededError } from '../orcad/wsl-orcad-connection-errors'
+import type * as RegistryId from '../discovery/wsl-distro-registry-id'
 import type * as DistroGate from '../discovery/wsl-background-distro-gate'
 import {
   noteWslMoveAutoMoveAtLaunch,
@@ -27,13 +29,21 @@ const NOW = 400 * DAY
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 let userData: string
 let projects: string[] = []
-const wsl = vi.hoisted((): { running: string[] } => ({ running: [] }))
+const wsl = vi.hoisted((): { running: string[]; registered: string[] | null } => ({
+  running: [],
+  registered: null
+}))
 vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroGate>()),
   readSettledConfirmedRunningWslDistros: async () => ({
     status: 'confirmed',
     distros: wsl.running
   })
+}))
+vi.mock('../discovery/wsl-distro-registry-id', async (importOriginal) => ({
+  ...(await importOriginal<typeof RegistryId>()),
+  readWslDistroRegistrations: async () =>
+    wsl.registered?.map((distro) => ({ id: distro, distro, version: 2 })) ?? null
 }))
 
 beforeEach(() => {
@@ -45,6 +55,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   projects = []
+  wsl.registered = null
   vi.useRealTimers()
   Object.defineProperty(process, 'platform', platform)
   resetWslBridgeOfflineForTests()
@@ -142,12 +153,16 @@ it('remembers a failure from before the rollout reached this install', async () 
   expect(wslBridgeOfflineState()).toBe('off')
   await launch(100)
   expect(wslBridgeOfflineState()).toBe('setup_hold')
+  wsl.registered = ['Debian']
+  await launch(100)
+  expect(wslBridgeOfflineState()).toBe('on')
 })
 
 it.each<[string, string[], unknown, WslHostSetupAttempt, string[]]>([
   ['a stopped distro', [], NO_NODE, ADD, [REPO]],
   ['a removed host', ['Ubuntu'], NO_NODE, { ...ADD, stillWanted: () => false }, [REPO]],
   ['a closed connect', ['Ubuntu'], new WslOrcadConnectionSupersededError('x'), ADD, [REPO]],
+  ['a WSL 1 distro', ['Ubuntu'], new WslDistroVersion1Error('Ubuntu'), ADD, [REPO]],
   ['an unknown fault of a host that was set up', ['Ubuntu'], NO_NODE, {}, [REPO]],
   ['a distro without bridge projects', ['Ubuntu'], NO_NODE, ADD, []]
 ])('stays offline after %s', async (_name, running, error, attempt, roots) => {

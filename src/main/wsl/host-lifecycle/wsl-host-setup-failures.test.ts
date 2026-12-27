@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type * as DistroGate from '../discovery/wsl-background-distro-gate'
 import { WslOrcadConnectionManager } from '../orcad/wsl-orcad-connection'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
@@ -39,10 +40,7 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(userData, { recursive: true, force: true }))
 
-function hostService(
-  deploy: (manager: WslOrcadConnectionManager) => Promise<never>,
-  version: 1 | 2 = 2
-) {
+function hostService(deploy: (manager: WslOrcadConnectionManager) => Promise<never>) {
   const service = new WslHostService({
     userDataPath: () => userData,
     isEnabled: () => true,
@@ -61,7 +59,7 @@ function hostService(
   const readOrcadPublicKey = vi.fn<WslHostConnector['readOrcadPublicKey']>(async () => null)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what an Add uses
   service.attach({
-    listDistros: async () => [{ name: 'Ubuntu', id: 'guid', version, state: 'running' }],
+    listDistros: async () => [{ name: 'Ubuntu', id: 'guid', version: 2, state: 'running' }],
     readOrcadPublicKey,
     connect,
     get: (distro) => manager.get(distro),
@@ -69,6 +67,15 @@ function hostService(
     releaseHolder: async () => {}
   } as Partial<WslHostConnector> as WslHostConnector)
   return { service, connect, readOrcadPublicKey }
+}
+
+const RECORD: WslHostDeploymentRecord = {
+  kind: 'wsl',
+  distro: 'Ubuntu',
+  environmentId: 'wsl:ubuntu',
+  localPort: 1,
+  remotePort: 2,
+  createdAt: 1
 }
 
 const failed = async (): Promise<never> => {
@@ -97,31 +104,32 @@ it("never lets Orca's own Add start a distro that stopped after the list was rea
   expect(connect).toHaveBeenCalledWith('Ubuntu', expect.objectContaining({ noBoot: true }))
 })
 
-// WSL 1 can't be added at all, so its projects have no way in while the bridge is offline.
-it('saves an Add refused because the distro runs WSL 1', async () => {
-  await hostService(failed, 1).service.add({ distro: 'Ubuntu' })
+// Offline with a failed connect, the waiting projects have no other way back.
+it('saves an unknown failure of a set-up host only while an unfinished move waits for it', async () => {
+  const { service } = hostService(failed)
+  vi.spyOn(service, 'recordForEnvironment').mockResolvedValue(RECORD)
+  const automatic = { noBoot: true, background: true }
+  await expect(service.connect('wsl:ubuntu', automatic)).rejects.toThrow()
+  noteWslHostAddResult('Debian', { ok: false, kind: 'ssh-managed', message: '' })
   await vi.waitFor(() => expect(saved()).toBe(true))
+  expect(await holdsUbuntu()).toBe(false)
+
+  await expect(service.connect('wsl:ubuntu', { ...automatic, onlyWayBack: true })).rejects.toThrow()
+  await vi.waitFor(async () => expect(await holdsUbuntu()).toBe(true))
 })
 
 it('waits for the second try with the paired account before it saves a failed connect', async () => {
   const { service, connect } = hostService(async () => {
     throw new WslHostAccountChangedError('Ubuntu', { uid: '1000', name: 'u' })
   })
-  vi.spyOn(service, 'recordForEnvironment').mockResolvedValue({
-    kind: 'wsl',
-    distro: 'Ubuntu',
-    environmentId: 'wsl:ubuntu',
-    localPort: 1,
-    remotePort: 2,
-    createdAt: 1
-  })
+  vi.spyOn(service, 'recordForEnvironment').mockResolvedValue(RECORD)
   connect.mockImplementationOnce(connect.getMockImplementation()!)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the service never reads it here
   connect.mockResolvedValue({} as WslOrcadConnection)
   await service.connect('wsl:ubuntu')
   expect(connect).toHaveBeenCalledTimes(2)
   // Another distro's save comes after anything the first try could have noted.
-  noteWslHostAddResult('Debian', { ok: false, kind: 'unsupported-wsl1', message: '' })
+  noteWslHostAddResult('Debian', { ok: false, kind: 'ssh-managed', message: '' })
   await vi.waitFor(() => expect(saved()).toBe(true))
   expect(await holdsUbuntu()).toBe(false)
 })
