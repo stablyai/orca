@@ -64,10 +64,7 @@ async function mirrorFolders(layout: FolderLayout): Promise<void> {
   }
   const botSidebarFolders = botFolderMirrorOf(layout)
   if (manual) {
-    const lostMembers = layout.folders.some(
-      (folder, index) => folder.keys.length !== botSidebarFolders.folders[index]?.keys.length
-    )
-    botSidebarFolders.manual = lostMembers ? { ...manual, truncated: true } : manual
+    botSidebarFolders.manual = manual
   }
   const signature = JSON.stringify(botSidebarFolders)
   if (signature === requested) {

@@ -16,6 +16,8 @@ type Folder = {
 }
 export type BotFolderMirror = {
   folders: Folder[]
+  /** Folders can be refreshed before the desktop has loaded the manual order. */
+  foldersTruncated?: true
   /** Desktop only. The phone has its own pins and gets just the normalized folders. */
   manual?: { order: string[]; pins: string[]; truncated?: true }
 }
@@ -104,7 +106,15 @@ export function botFolderMirrorOf(layout: {
     icon?: string | RepoIcon
   })[]
 }): BotFolderMirror {
-  return readMirror(layout, true)
+  const mirror = readMirror(layout, true)
+  if (
+    layout.folders.some(
+      (folder, index) => folder.keys.length !== mirror.folders[index]?.keys.length
+    )
+  ) {
+    mirror.foldersTruncated = true
+  }
+  return mirror
 }
 
 export function arrangeByFolders<T>(

@@ -22,6 +22,7 @@ export function withRosterSidebar(
   }
   // A cut-off pin list could make a pinned bot look unpinned. Keep the flat roster authoritative.
   if (
+    mirror?.foldersTruncated ||
     manual.truncated ||
     Math.max(manual.order.length, manual.pins.length) > BOT_SIDEBAR_KEY_LIMIT
   ) {
