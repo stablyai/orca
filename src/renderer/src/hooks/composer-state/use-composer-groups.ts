@@ -27,10 +27,10 @@ import {
   type ComposerStateInput,
   useComposerTargetStore
 } from './workspace-target/composer-target-store'
-import { useDraftTargetSync } from './workspace-target/draft-target-sync'
 import { useHostRuntimeEffects } from './workspace-target/host-runtime-effects'
 import { useComposerInitialTargetState } from './workspace-target/initial-target-state'
 import { useProjectTargetActions } from './workspace-target/project-target-actions'
+import { useRepoSelectionDefaults } from './workspace-target/repo-selection-defaults'
 import { useComposerRuntimeTargetSelection } from './workspace-target/runtime-target-selection'
 import { useTargetChangeActions } from './workspace-target/target-change-actions'
 import type { ComposerGroups } from './composer-groups'
@@ -85,15 +85,13 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     workspaceIdentityState,
     asyncComposerState
   })
-  useDraftTargetSync({
+  useRepoSelectionDefaults({
     composerTargetStore,
     initialTargetState,
     runtimeTargetSelection,
-    sourceContextState,
-    workspaceIdentityState
+    sourceContextState
   })
   const hostRuntimeEffects = useHostRuntimeEffects({
-    composerTargetStore,
     runtimeTargetSelection,
     workspaceIdentityState,
     asyncComposerState,

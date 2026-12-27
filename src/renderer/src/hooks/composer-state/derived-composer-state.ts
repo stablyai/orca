@@ -43,7 +43,7 @@ export function useDerivedComposerState(
     selectedRepoHookContextKey,
     selectedRepoIsGit
   } = groups.runtimeTargetSelection
-  const { agentPrompt, name } = groups.sourceContextState
+  const { name } = groups.sourceContextState
   const { linkedGitLabMR, linkedIssue, linkedPR } = groups.workspaceIdentityState
   const {
     checkedHooksContextKey,
@@ -183,13 +183,13 @@ export function useDerivedComposerState(
     () =>
       getWorkspaceSeedName({
         explicitName: name,
-        prompt: agentPrompt,
+        prompt: '',
         linkedIssueNumber: parsedLinkedIssueNumber,
         linkedPR,
         linkedGitLabMR,
         fallbackName: fallbackCreatureName
       }),
-    [agentPrompt, fallbackCreatureName, linkedGitLabMR, linkedPR, name, parsedLinkedIssueNumber]
+    [fallbackCreatureName, linkedGitLabMR, linkedPR, name, parsedLinkedIssueNumber]
   )
 
   return {
