@@ -55,6 +55,7 @@ export const ORCHESTRATION_SESSION_WORKERS_METHODS = [
     access: { kind: 'reads', targets: { session: 'session' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused', viewWindow: 'own-fact' },
     params: SessionWorkersParams,
     handler: async (params, { runtime }): Promise<OrchestrationSessionWorkersResult> => ({
       workers: await readSessionWorkers(runtime, params.session, { lostTerminalsEnded: true }),

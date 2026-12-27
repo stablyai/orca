@@ -41,6 +41,7 @@ export type AutomationLaunchContext<Target extends RunTarget = RunTarget> = {
     run: Promise<AutomationRun>
   }
   runPrecheck: (signal: AbortSignal) => Promise<AutomationPrecheckResult | null>
+  finishPrecheck: () => Promise<void>
   markDispatchResult: (result: AutomationDispatchResult) => Promise<AutomationRun>
   watchRun: (run: AutomationRun) => void
   /** The run still waits on this launch; read synchronously. */
@@ -82,12 +83,19 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       ? precheckStep(automation.precheck.timeoutSeconds)
       : null
   try {
-    precheckResult = precheck ? await withinStep(ctx.runPrecheck(gate.signal), precheck) : null
+    precheckResult = precheck
+      ? await withinStep(ctx.runPrecheck(gate.signal), precheck)
+          .catch((error: unknown) => {
+            // Stops a timed-out SSH check even while a removal is still saving.
+            gate.withdraw()
+            throw error
+          })
+          .finally(ctx.finishPrecheck)
+      : null
   } catch (error) {
     if (!(error instanceof AwakeDeadlineError) || !precheck) {
       throw error
     }
-    gate.withdraw()
     return timedOut(
       ctx,
       ctx.transition({

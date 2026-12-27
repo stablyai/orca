@@ -17,6 +17,7 @@ import {
   partitionMobileRelayHostRoutingState,
   waitForMobileRelayOverlayMutations
 } from './mobile-relay-host-overlay-store'
+import { seedUserDisconnectedHosts } from './host-user-disconnect'
 
 const orphanedRelayCleanupsInFlight = new Set<string>()
 
@@ -70,6 +71,7 @@ export async function loadHostListSnapshotData(args: {
   if (!storedHosts) {
     return { catalog: [], profiles: [] }
   }
+  seedUserDisconnectedHosts(storedHosts)
   const overlayState = partitionMobileRelayHostRoutingState(
     overlays,
     new Set(storedHosts.map(({ id }) => id))
@@ -82,15 +84,17 @@ export async function loadHostListSnapshotData(args: {
       removeOrphanOverlayIfUnpaired: args.removeOrphanOverlayIfUnpaired
     })
   }
-  if (storedHosts.length === 0) {
+  // Before anything is read or kept of them. The orphan check above still needs every stored one.
+  const hosts = await withoutOtherSignIns(storedHosts)
+  if (hosts.length === 0) {
     return { catalog: [], profiles: [] }
   }
   // Overlap device-key cache warm-up with token reads instead of running a second sequential keychain wave.
   const deviceKeyWarmups = new Map(
-    storedHosts.map(({ id }) => [id, readHostDeviceKey(id).catch(() => null)])
+    hosts.map(({ id }) => [id, readHostDeviceKey(id).catch(() => null)])
   )
   const joined = await joinHostCatalogCredentials({
-    storedHosts,
+    storedHosts: hosts,
     relays: overlayState.relays,
     tokenCache: args.tokenCache,
     readToken: readHostDeviceToken,
@@ -107,6 +111,7 @@ export async function loadHostListSnapshotData(args: {
   if (readRevision === args.getRevision()) {
     seedHostInstallations(joined.profiles)
   }
+  // Again, as the sign-in can end during those reads.
   const catalog = await withoutOtherSignIns(joined.catalog)
   return { catalog, profiles: catalog.flatMap(({ profile }) => profile ?? []) }
 }

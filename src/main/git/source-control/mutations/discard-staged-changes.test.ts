@@ -42,6 +42,29 @@ describe('discardStagedChanges', () => {
     await rm(repo, { recursive: true, force: true })
   })
 
+  it('keeps edits hidden by index flags while discarding ordinary staged changes', async () => {
+    await write('settings.json', 'original\n')
+    commitAll()
+    await write('settings.json', 'staged\n')
+    await write('notes.txt', 'staged\n')
+    await write('ordinary.txt', 'staged\n')
+    git('add', '-A')
+    git('update-index', '--assume-unchanged', 'settings.json')
+    git('update-index', '--skip-worktree', 'notes.txt')
+    await write('settings.json', 'local settings\n')
+    await write('notes.txt', 'new draft\n')
+
+    const paths = ['settings.json', 'notes.txt', 'ordinary.txt']
+    expect((await discardStagedChanges(repo, paths)).keptWorktreePaths).toEqual([
+      'settings.json',
+      'notes.txt'
+    ])
+    expect(await read('settings.json')).toBe('local settings\n')
+    expect(await read('notes.txt')).toBe('new draft\n')
+    expect(exists('ordinary.txt')).toBe(false)
+    expect(git('diff', '--cached', '--name-only')).toBe('')
+  })
+
   it('only unstages a file that also has unstaged edits, keeping the working copy', async () => {
     await write('file.txt', 'initial\n')
     commitAll()
