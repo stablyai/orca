@@ -16,6 +16,7 @@ import {
   setInstalledBunAotRuntimePath
 } from '../../../../src/shared/runtime/desktop-bun-aot-runtime'
 import {
+  fetchJitHelper,
   freshProfile,
   INSTALLED_VERSION,
   JIT_VERSION,
@@ -29,7 +30,7 @@ import {
   resourcesPath,
   stop
 } from './launchd-proof-app'
-import { check } from './macos-process-inspection'
+import { check, isAlive } from './macos-process-inspection'
 
 /** What the app does at startup, with a policy cached in this profile only. */
 export async function startApp(version: string): Promise<void> {
@@ -94,4 +95,35 @@ export async function proveOneStrike(kind: 'exits' | 'hangs' | 'planted'): Promi
   check(daemonJitSelection() === 'on', 'the next app version tries it again')
   quitApp()
   report[`strike-${kind}`] = { refusedAfterMs, firstMs: first.readyMs, secondMs: second.readyMs }
+}
+
+/** One crash of a daemon that had started well counts, also while no app runs; a requested stop does not. */
+export async function proveOneCrash(crash: 'SIGKILL' | 'SIGSEGV'): Promise<void> {
+  freshProfile(`crash-${crash.toLowerCase()}`)
+  await fetchJitHelper('good')
+  const end = async (signal: 'SIGTERM' | typeof crash): Promise<void> => {
+    const { session } = await launch()
+    await proveIdentity(session, 'bun-jit')
+    process.kill(session.pid, signal)
+    session.release()
+    for (let i = 0; i < 100 && isAlive(session.pid); i++) {
+      await delay(100)
+    }
+    check(!isAlive(session.pid), `the daemon ends on ${signal}`)
+    await startApp(JIT_VERSION)
+  }
+  await startApp(JIT_VERSION)
+  const planned = await launch()
+  await proveIdentity(planned.session, 'bun-jit')
+  await stop(planned.session)
+  await end('SIGTERM')
+  await end(crash)
+  for (const when of ['after the crash', 'after another app start']) {
+    const next = await launch()
+    await proveIdentity(next.session, 'node')
+    check(daemonJitSelection() === 'failed', `the Bun daemon is off ${when}`)
+    await stop(next.session)
+    await startApp(JIT_VERSION)
+  }
+  quitApp()
 }
