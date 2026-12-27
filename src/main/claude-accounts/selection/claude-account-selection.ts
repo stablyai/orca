@@ -1,4 +1,3 @@
-import type { AccountChangeOptions } from '../../rate-limits/service/selected-account-refresh'
 import type {
   ClaudeManagedAccount,
   ClaudeManagedAccountSummary,
@@ -71,7 +70,7 @@ export type ClaudeAccountUsage = Pick<
   RateLimitService,
   'evictInactiveClaudeCache' | 'refreshForClaudeAccountChange'
 > &
-  Partial<Pick<RateLimitService, 'deleteAccountReadings' | 'inactiveReading'>>
+  Partial<Pick<RateLimitService, 'deleteAccountReadings'>>
 
 export class ClaudeAccountSelection {
   constructor(
@@ -253,10 +252,6 @@ export class ClaudeAccountSelection {
       effectiveTarget,
       beforeCommit ? 'automatic' : 'person'
     )
-    const incoming =
-      beforeCommit && accountId
-        ? this.rateLimits.inactiveReading?.('claude', this.requireAccount(accountId))
-        : null
     await this.applySelection(previous, effectiveTarget, {
       activeClaudeManagedAccountId:
         effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
@@ -266,7 +261,7 @@ export class ClaudeAccountSelection {
     this.refreshUsage(
       outgoingAccountId ?? hostSystemDefaultUsageId('claude', effectiveTarget),
       effectiveTarget,
-      beforeCommit ? { skipFetch: true, incoming } : undefined
+      beforeCommit ? { skipFetch: true } : undefined
     )
     return this.list()
   }
@@ -275,7 +270,7 @@ export class ClaudeAccountSelection {
   refreshUsage(
     outgoingAccountId: string | null | undefined,
     target: ClaudeAccountSelectionTarget | undefined,
-    options?: AccountChangeOptions
+    options?: { skipFetch?: boolean }
   ): void {
     void this.rateLimits
       .refreshForClaudeAccountChange(outgoingAccountId ?? undefined, target, options)

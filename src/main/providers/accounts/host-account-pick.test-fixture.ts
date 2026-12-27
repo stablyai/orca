@@ -95,7 +95,6 @@ export function makeCodex(store: ReturnType<typeof createStore>) {
   const rateLimits = {
     refreshForCodexAccountChange: vi.fn(async () => createEmptyRateLimitState()),
     evictInactiveCodexCache: vi.fn(),
-    inactiveReading: vi.fn(),
     deleteAccountReadings: vi.fn()
   }
   const runtimeHome = new CodexRuntimeHomeService(store)

@@ -12,6 +12,15 @@ vi.mock('../../telemetry/client', async (original) => ({
   track: (event: string, props: Record<string, unknown>) => tracked.push({ event, props })
 }))
 
+vi.mock('../../rate-limits/providers/codex/codex-fetcher', () => ({
+  fetchCodexRateLimits: async () => null
+}))
+vi.mock('../../rate-limits/providers/claude/claude-managed-account-usage', () => ({
+  fetchInactiveClaudeAccountUsage: async () => {
+    throw new Error('offline')
+  }
+}))
+
 const DAY = 24 * HOUR
 const UNTIL = NOW + DAY
 let open: Awaited<ReturnType<typeof createRenewalRig>> | undefined
