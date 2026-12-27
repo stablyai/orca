@@ -117,7 +117,14 @@ export class LastStatusDocument {
         ...(turnBootId ? { turnBootId } : {}),
         ...persistedPayload,
         agentPresence: toSavedAgentPresence(persistedPayload.agentPresence),
-        payload: persistedStatus,
+        payload: {
+          ...persistedStatus,
+          // The watch ends with this runtime; only a new hook starts another.
+          mainAgent: persistedStatus.mainAgent && {
+            ...persistedStatus.mainAgent,
+            shellEndWatched: undefined
+          }
+        },
         ...(launchTokenHash ? { launchTokenHash } : {}),
         ...(enrichedPayload.attachedFrom
           ? {

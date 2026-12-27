@@ -3,11 +3,15 @@ import type { StructuredAgentSessionEvictedBy } from '../../../native-chat/agent
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { prepareClosingBotSideChatHandover } from '../../../bots/runs/bot-side-chat-handover'
+import {
+  prepareClosingBotSideChatHandover,
+  type ClosingBotSideChatRuntime
+} from '../../../bots/runs/bot-side-chat-handover'
 import {
   observeStructuredSession,
   structuredSessionCloseSettled
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import type { SessionTabClosingPart } from '../../session-lifecycle/close/session-tab-closing-part'
 import { isHeldInChatTab } from './structured-agent-session-tab-guard'
 import { errorMessage } from '../../../../shared/errors/error-message'
 
@@ -30,8 +34,8 @@ export type StructuredSessionSurfaceRuntime = Pick<
   | 'removeCapturedStructuredSessionSavedTabs'
   | 'chatTabPersonOf'
   | 'chatTabPeople'
-  | 'closeChatTabs'
->
+> &
+  ClosingBotSideChatRuntime & { parts: { tabClose: Pick<SessionTabClosingPart, 'closeChatTabs'> } }
 
 export type StructuredSessionSurface = {
   tableId: string | null
@@ -179,7 +183,7 @@ export function captureStructuredSessionSurface(
 ): StructuredSessionSurface | null {
   try {
     return {
-      tableId: host.getSessionTabId(sessionId),
+      tableId: host.tabs.getSessionTabId(sessionId),
       ...(runtime
         ? { presentation: runtime.captureStructuredAgentSessionPresentation(sessionId) }
         : {})
@@ -202,7 +206,7 @@ export function structuredSessionSurfaceIsCurrent(
   hidden = false
 ): boolean {
   try {
-    if (!surface || host.getSessionTabId(sessionId) !== (hidden ? null : surface.tableId)) {
+    if (!surface || host.tabs.getSessionTabId(sessionId) !== (hidden ? null : surface.tableId)) {
       return false
     }
     if (!surface.presentation || !runtime) {
@@ -241,7 +245,7 @@ async function retireClosedChatTabs(
   const person = runtime && !chatGone ? runtime.chatTabPersonOf(sessionId) : 'no-one'
   const closed = !runtime
     ? { hostList: true }
-    : await runtime.closeChatTabs({
+    : await runtime.parts.tabClose.closeChatTabs({
         people: person === 'no-one' ? runtime.chatTabPeople(sessionId) : [person],
         sessionId
       })
@@ -270,7 +274,7 @@ export async function retireCapturedStructuredSessionSurface(
   let failure: unknown
   const obsolete = new Error('Chat tab was replaced')
   try {
-    await host.setSessionTabVisibility(sessionId, false, undefined, {
+    await host.tabs.setSessionTabVisibility(sessionId, false, undefined, {
       deferHiddenNotice: true,
       ...(background ? { background } : {}),
       check: () => {
@@ -317,7 +321,7 @@ export function finishCapturedTabRetirement(
       if (presentation) {
         runtime?.removeCapturedStructuredSessionSavedTabs(sessionId, presentation.saved)
       }
-      host.notifySessionTabHidden?.(sessionId)
+      host.tabs.notifySessionTabHidden?.(sessionId)
     }
   } catch (error) {
     const scope = 'tab-close-presentation-cleanup'

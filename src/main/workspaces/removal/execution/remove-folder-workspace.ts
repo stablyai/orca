@@ -15,6 +15,7 @@ import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import type { RemoveWorktreeArgs, WorktreeRemovalContext } from './worktree-removal-request'
 import { getFolderWorkspaceRootId } from '../../catalog/folder-workspace-model'
 import { preservedBranchCleanupByScope } from './preserved-branch-cleanup'
+import { cancelLocalNaming } from '../../../text-generation/execution/source-control-generation-lanes'
 import { removeWorktreeMetadataAndTransientState } from './worktree-removal-ownership'
 import { teardownStops } from '../../../runtime/workspaces/removal/owned-session-teardown-policy'
 import {
@@ -103,6 +104,7 @@ export async function removeFolderWorkspace(
       })
     })
     if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
+      cancelLocalNaming(existingMeta.taskFolderRoot)
       await cleanupCompanionMembersForWorktree({
         taskFolderRoot: existingMeta.taskFolderRoot,
         members: existingMeta.taskFolderMembers,

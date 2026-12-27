@@ -1,6 +1,6 @@
 // Window-only: this desktop's view of the agents shared with its Orca account. Their hosts are reached
 // as paired servers through runtimeEnvironments (shared-host-keys.ts); this computer's own phones only
-// ask for keys of their own (bots-share-phone.ts).
+// ask for keys of their own (rpc/methods/bots/sharing/share-phone.ts).
 import { BrowserWindow, ipcMain } from 'electron'
 import { z } from 'zod'
 import { BotShareIdSchema } from '../../shared/bots/sharing/bot-team-shares'
@@ -19,7 +19,7 @@ import {
   SharedBotHostFailures
 } from '../bots/shared-with-me/shared-bot-host-failures'
 import { setSharedHostsOwner } from '../bots/shared-with-me/runtime-environment-shared-hosts'
-import { retireStateOfEndedSharedHosts } from './runtime-environments/runtime-environments'
+import { retireStateOfEndedSharedHosts } from '../runtime/environments/saved-runtime-environments'
 import { setSharedHosts } from '../../shared/remote-runtime/pairing/shared-host-keys'
 import { keptSharedHostRegistry } from '../bots/shared-with-me/shared-bot-host-key'
 import {

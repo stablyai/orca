@@ -8,6 +8,7 @@ import {
 import { isSnapshotCaptureCommand } from './testing/orcad-snapshot-capture-command'
 import { ORCAD_LAUNCH_SPAWNED_MARKER } from '../install/orcad-remote-pid-marker'
 import { sshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
+import { ORCAD_ACTIVE_PROBE_SECTION_END } from './orcad-active-readiness'
 
 export const OLD = '0.1.0+aa01'
 export const NEW = '0.2.0+bb01'
@@ -128,7 +129,11 @@ export class FakeOrcadHost {
 
   exec(command: string): string {
     this.commands.push(command)
-    return this.execInner(command)
+    // A folded probe answers section by section, each followed by its marker line, as a shell does.
+    return command
+      .split(`\nprintf '\\n%s\\n' ${ORCAD_ACTIVE_PROBE_SECTION_END}\n`)
+      .map((section) => this.execInner(section))
+      .join(`\n\n${ORCAD_ACTIVE_PROBE_SECTION_END}\n`)
   }
 
   private execInner(command: string): string {

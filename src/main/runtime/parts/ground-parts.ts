@@ -77,6 +77,7 @@ export function createGroundParts(
     host,
     orchestration,
     records,
+    events: later.events,
     sessions: later.sessions,
     tabs: later.tabs,
     commands: later.commands

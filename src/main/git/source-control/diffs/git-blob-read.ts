@@ -88,6 +88,12 @@ export function readGitBlobAtOidPath(
   return readGitBlob(worktreePath, oid, filePath, options, conversion)
 }
 
+export class UnreadableGitBlobError extends Error {
+  constructor(filePath: string, oid: string) {
+    super(`Git could not read ${filePath} at ${oid.slice(0, 7)}.`)
+  }
+}
+
 /** For fixed commit and branch diffs: an unreadable side throws instead of showing an empty file. */
 export async function readComparedBlobAtOidPath(
   worktreePath: string,
@@ -101,7 +107,7 @@ export async function readComparedBlobAtOidPath(
     return blob
   }
   // Gitlinks and directories have no blob; a gitlink shows its pointer as the working-tree diff does.
-  const entry = await readTreeEntry(worktreePath, oid, filePath, options)
+  const entry = await readDiffEntry(worktreePath, oid, filePath, options)
   if (entry?.type === 'commit') {
     return { content: subprojectCommitText(entry.oid), isBinary: false, exists: true }
   }
@@ -109,24 +115,31 @@ export async function readComparedBlobAtOidPath(
     return blob
   }
   options.signal?.throwIfAborted()
-  throw new Error(`Git could not read ${filePath} at ${oid.slice(0, 7)}.`)
+  throw new UnreadableGitBlobError(filePath, oid)
 }
 
-/** Runs only after a failed read. */
-async function readTreeEntry(
+/** The index can also list unmerged stages or files below a directory. */
+export async function readDiffEntry(
   worktreePath: string,
-  oid: string,
+  oid: string | undefined,
   filePath: string,
   options: GitRuntimeOptions
 ): Promise<{ type: string; oid: string } | undefined> {
+  const gitPath = gitReportedPath(filePath, worktreePath, options)
   const stdout = await listPathEntry(
     worktreePath,
     oid,
-    gitReportedPath(filePath, worktreePath, options),
+    gitPath,
     options,
     // The failed read already tried any partial-clone fetch; don't wait on the network again.
     offlineGitEnv()
   )
+  if (oid === undefined) {
+    const entry = stdout?.toString('utf8').match(/^(\d+) ([0-9a-f]+) 0\t([^\0]+)\0$/)
+    return entry?.[3] === gitPath
+      ? { type: entry[1] === '160000' ? 'commit' : 'blob', oid: entry[2] }
+      : undefined
+  }
   // `<mode> SP <type> SP <oid> TAB <path>`
   const match = stdout?.toString('utf8').match(/^\d+ (\w+) ([0-9a-f]+)\t/)
   return match ? { type: match[1], oid: match[2] } : undefined
@@ -143,7 +156,8 @@ async function readGitBlob(
   const gitPath = gitReportedPath(filePath, worktreePath, options)
   // Peeling reads the tree, so "path does not exist in <rev>" cannot come from a missing commit.
   const rev = oid === undefined ? undefined : `${oid}^{tree}`
-  const spec = `${rev ?? ''}:${gitPath}`
+  // Without the stage, Git reads a file named '1:a' as stage 1 of 'a'.
+  const spec = `${rev ?? ':0'}:${gitPath}`
   const readOptions = {
     ...gitReadOptionsForWorktree(worktreePath, options),
     maxBuffer: MAX_GIT_SHOW_BYTES
@@ -235,7 +249,7 @@ async function verifyMissingBlobPath(
     !('code' in error) ||
     error.code !== 128 ||
     readGitCommandFailureStderr(error)?.replace(/\r?\n$/, '') !==
-      `fatal: Not a valid object name ${rev ?? ''}:${gitPath}` ||
+      `fatal: Not a valid object name ${rev ?? ':0'}:${gitPath}` ||
     options.signal?.aborted
   ) {
     return false

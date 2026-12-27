@@ -293,6 +293,7 @@ it('asks beforePtyStop last, right before the first PTY stop, and keeps the chec
         holding = true
         evidence = await readWorkspaceCleanupRemovalEvidence(
           runtime,
+          runtime.parts.overview,
           `${repo.id}::${canonicalPath}`
         )
         holding = false

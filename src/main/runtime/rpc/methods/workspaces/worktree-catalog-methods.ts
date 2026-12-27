@@ -111,7 +111,7 @@ export const WORKTREE_CATALOG_METHODS = [
       const teammate = await teammateWorkspaceLists(context)
       const listed = markWorktreePsOtherClientRows(
         projectWorktreePsRemovals(
-          await context.runtime.getWorktreePs(
+          await context.runtime.parts.overview.getWorktreePs(
             // A teammate's page is cut after filtering, so the owner's rows never use it up.
             teammate ? Number.MAX_SAFE_INTEGER : params.limit,
             supportsWorktreeVisibilitySourceDefaults(

@@ -201,7 +201,7 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies runtime methods invoked by collectWorkspaceCleanupWorkspaces.
     const runtime = {
       hostPRCache,
-      getWorktreePs,
+      parts: { overview: { getWorktreePs } },
       getExistingOrchestrationDb,
       readStoreInstallationId: async () => 'i1',
       listConnectedClientSessions: () => [],

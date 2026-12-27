@@ -7,7 +7,7 @@ import {
 import { isStructuredWorkerSession } from '../../runtime/orchestration/addressing/orchestration-party'
 import type { AgentSessionRecordReader } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { SessionPartyReader } from '../../runtime/orchestration/addressing/session-party-reader'
-import { botChatRecordRow } from '../../runtime/rpc/methods/bots-chat-list'
+import { botChatRecordRow } from '../../runtime/rpc/methods/bots/chats/chat-list'
 
 /** A session whose party can't be read is not proven a chat. */
 function mayBeStructuredWorker(

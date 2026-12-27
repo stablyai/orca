@@ -1,4 +1,5 @@
 /** Journal only additions made after conversion to the same server; retain the full journal chain and source rows. Stage conflicts leave the changed mark and source intact; uncertain outcomes keep the journal for resume. */
+import { whileOrcadDeltaMoveRuns } from './orcad-delta-moves-running'
 import {
   ORCAD_MIGRATION_SOURCE_CUTOVER_VERSION,
   type OrcadMigrationSourceCutover
@@ -102,7 +103,9 @@ export async function runOrcadDeltaMove(args: OrcadDeltaMoveArgs): Promise<Orcad
       )
     }
     const cutover = plan.resumes ?? journalDelta(args, plan, planned, settled, now)
-    return commitDelta(args, plan, cutover, changedAt, now)
+    return whileOrcadDeltaMoveRuns(target.id, () =>
+      commitDelta(args, plan, cutover, changedAt, now)
+    )
   })
 }
 
