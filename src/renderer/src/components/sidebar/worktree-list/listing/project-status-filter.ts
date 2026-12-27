@@ -36,13 +36,10 @@ export function createProjectStatusFilter(
     }
   }
   return hidden.size
-    ? {
-        repoIds: new Set(hidden.keys()),
-        accepts: (worktree) =>
-          !hidden
-            .get(worktree.repoId)
-            ?.has(getWorkspaceStatus(worktree, statusesForWorktree(worktree)))
-      }
+    ? (worktree) =>
+        !hidden
+          .get(worktree.repoId)
+          ?.has(getWorkspaceStatus(worktree, statusesForWorktree(worktree)))
     : undefined
 }
 

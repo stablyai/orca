@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   forgetRemovedStatuses,
   parseProjectStatusPreferences,
+  readProjectStatusPreferences,
   setProjectStatusVisibility
 } from './project-status-preferences'
 
@@ -18,6 +19,16 @@ it('recovers valid project filters when a neighboring persisted entry is corrupt
     ])
   )
   expect(parseProjectStatusPreferences('{"project:a":')).toEqual(new Map())
+})
+
+it('reads another window’s changes between shortcut calculations without a subscriber', () => {
+  let stored: string | null = null
+  vi.stubGlobal('localStorage', { getItem: () => stored })
+  expect(readProjectStatusPreferences().size).toBe(0)
+  stored = '{"project:a":["completed"]}'
+  expect(readProjectStatusPreferences().get('project:a')).toEqual(new Set(['completed']))
+  stored = null
+  expect(readProjectStatusPreferences().size).toBe(0)
 })
 
 it('preserves another window’s changes when toggling, deleting a status and resetting one project', () => {

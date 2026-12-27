@@ -12,6 +12,7 @@ import {
 } from '../../../../../../shared/sidebar-list/project-window-scope'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { Repo } from '#shared/repository/repo-types'
+import { applyProjectStatusFilter } from '#shared/sidebar-list/selection/visible-worktrees'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import { useSidebarHostVisibleScope } from './use-host-visible-scope'
@@ -74,7 +75,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
   })
   const repoOf = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
   const lineageParentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
-  const visibleWorktrees = useMemo(() => {
+  const { visibleWorktrees, statusFilteredRepoIds } = useMemo(() => {
     const { scopedWorktrees } = scopeWorktreesForProjectWindow({
       scope: projectWindowScope,
       allWorktrees: rawVisibleWorktrees,
@@ -83,10 +84,13 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
       worktreeLineageById: args.worktreeLineageById,
       lineageParentIdentities
     })
-    return args.projectStatusFilter
-      ? scopedWorktrees.filter(args.projectStatusFilter.accepts)
-      : scopedWorktrees
+    return applyProjectStatusFilter(
+      scopedWorktrees,
+      args.projectStatusFilter,
+      args.agentSendTargetWorktreeId ? [args.agentSendTargetWorktreeId] : undefined
+    )
   }, [
+    args.agentSendTargetWorktreeId,
     args.projectStatusFilter,
     projectWindowScope,
     rawVisibleWorktrees,
@@ -164,7 +168,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     [args.collapsedGroups, projectWindowScope]
   )
   const rawRowModel = useSidebarSectionRows({
-    statusFilteredRepoIds: args.projectStatusFilter?.repoIds,
+    statusFilteredRepoIds,
     groupBy: args.groupBy,
     sortBy: args.sortBy,
     projectOrderBy: args.projectOrderBy,

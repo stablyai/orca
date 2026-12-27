@@ -27,14 +27,16 @@ export function parseProjectStatusPreferences(raw: string | null): Preferences {
 }
 
 export function readProjectStatusPreferences(): Preferences {
-  if (!snapshot) {
-    try {
-      snapshot = parseProjectStatusPreferences(localStorage.getItem(KEY))
-    } catch {
-      snapshot = new Map()
-    }
+  try {
+    return parseProjectStatusPreferences(localStorage.getItem(KEY))
+  } catch {
+    return new Map()
   }
-  return snapshot
+}
+
+// Only subscribers receive storage events that invalidate the React snapshot.
+function getSnapshot(): Preferences {
+  return (snapshot ??= readProjectStatusPreferences())
 }
 
 function onStorage(event: StorageEvent) {
@@ -61,7 +63,7 @@ function subscribe(listener: () => void) {
 }
 
 export function useProjectStatusPreferences(): Preferences {
-  return useSyncExternalStore(subscribe, readProjectStatusPreferences)
+  return useSyncExternalStore(subscribe, getSnapshot)
 }
 
 function save(change: (next: Map<string, ReadonlySet<string>>) => void): boolean {

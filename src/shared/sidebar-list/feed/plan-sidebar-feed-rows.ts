@@ -42,6 +42,7 @@ import type { SidebarFeedDomains } from './sidebar-feed-domains'
 import { planSidebarRows } from '../sidebar-row-plan'
 import { orderFolderWorkspaces } from '../folders/folder-workspace-order'
 import {
+  applyProjectStatusFilter,
   selectVisibleSidebarWorktrees,
   withoutBotListedWorktrees
 } from '../selection/visible-worktrees'
@@ -189,10 +190,11 @@ export function planSidebarFeedRows(
     relayedWslCopies
   )
 
-  // Apply after global filters have added lineage ancestors, so a hidden parent stays hidden.
-  const visibleWorktrees = extras.projectStatusFilter
-    ? listedWorktrees.filter(extras.projectStatusFilter.accepts)
-    : listedWorktrees
+  const { visibleWorktrees, statusFilteredRepoIds } = applyProjectStatusFilter(
+    listedWorktrees,
+    extras.projectStatusFilter,
+    forcedVisibleWorktreeIds
+  )
   const visibleHostIdSet = getVisibleSidebarHostIdSet(
     view.visibleWorkspaceHostIds,
     view.workspaceHostScope
@@ -233,21 +235,16 @@ export function planSidebarFeedRows(
     { repos: visibleRepos, folderWorkspaces: foldersHere }
   )
   const hostOptions = buildFeedHostOptions(domains, repos, view)
-  const placeholderRepoIds = projectWindowScope
-    ? new Set(
-        visibleRepos
-          .filter((repo) => extras.projectStatusFilter?.repoIds.has(repo.id))
-          .map((repo) => repo.id)
-      )
-    : getEmptyProjectPlaceholderRepoIds({
-        groupBy,
-        repos: visibleRepos,
-        worktreesByRepo,
-        visibleWorktrees,
-        filterRepoIds: view.filters.filterRepoIds,
-        statusFilteredRepoIds: extras.projectStatusFilter?.repoIds,
-        hiddenProjects
-      })
+  const placeholderRepoIds = getEmptyProjectPlaceholderRepoIds({
+    groupBy,
+    repos: visibleRepos,
+    worktreesByRepo,
+    visibleWorktrees,
+    filterRepoIds: effectiveFilters.filterRepoIds,
+    statusFilteredRepoIds,
+    statusOnly: !!projectWindowScope,
+    hiddenProjects
+  })
   const hostScoped = projectWindowScope
     ? false
     : view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE || view.visibleWorkspaceHostIds !== null

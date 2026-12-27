@@ -14,12 +14,14 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
   visibleWorktrees: readonly Worktree[]
   filterRepoIds: readonly string[]
   statusFilteredRepoIds?: ReadonlySet<string>
+  /** Scoped planners only keep a header to let the user undo a status filter. */
+  statusOnly?: boolean
   /** Over every loaded repo row: a filter id with no listed copy is ignored, as the row filter does. */
   hiddenProjects: HiddenProjects
   /** Repos whose checkout a VM create in progress has not adopted; its pending row stands for them. */
   pendingVmRepoIds?: ReadonlySet<string>
 }): Set<string> {
-  if (args.groupBy !== 'repo') {
+  if (args.groupBy !== 'repo' || (args.statusOnly && !args.statusFilteredRepoIds?.size)) {
     return new Set()
   }
 
@@ -29,7 +31,9 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
   const placeholderRepoIds = new Set<string>()
   for (let i = 0; i < args.repos.length; i += 1) {
     const repo = args.repos[i]
+    const statusFiltered = args.statusFilteredRepoIds?.has(repo.id)
     if (
+      (args.statusOnly && !statusFiltered) ||
       (filterSet && !filterSet.has(repo.id)) ||
       args.pendingVmRepoIds?.has(repo.id) ||
       isRepoHiddenFromProjects(repo)
@@ -42,7 +46,7 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
       continue
     }
     // Workspace filters must not change persisted Project Group membership (#8865).
-    if (repo.projectGroupId != null || args.statusFilteredRepoIds?.has(repo.id)) {
+    if (repo.projectGroupId != null || statusFiltered) {
       if (!visibleRepoIds) {
         visibleRepoIds = new Set<string>()
         for (let j = 0; j < args.visibleWorktrees.length; j += 1) {

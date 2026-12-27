@@ -5,6 +5,7 @@ import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-w
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import { createFolderParentListing } from '../../project/catalog/hidden-projects'
 import { isWorktreeRetiredByRemoval } from '../../worktree/removal/removal-visibility'
+import type { SidebarProjectStatusFilter } from '../sidebar-feed-extras'
 import {
   filterWorkspaceRows,
   NO_WORKSPACE_ROW_FILTERS,
@@ -35,6 +36,26 @@ export type VisibleSidebarWorktreeInputs = {
   forcedVisibleWorktreeIds?: readonly string[]
   /** Identities hidden by Hide bot workspaces; excluded from lineage ancestor injection. */
   botListedWorktreeIdentities?: ReadonlySet<string>
+}
+
+/** Run after lineage injection. Only rows removed here justify a status placeholder. */
+export function applyProjectStatusFilter<T extends readonly Worktree[]>(
+  rows: T,
+  accepts?: SidebarProjectStatusFilter,
+  forcedVisibleWorktreeIds?: readonly string[]
+) {
+  if (!accepts) {
+    return { visibleWorktrees: rows, statusFilteredRepoIds: undefined }
+  }
+  const statusFilteredRepoIds = new Set<string>()
+  const visibleWorktrees = rows.filter((row) => {
+    if (forcedVisibleWorktreeIds?.includes(row.id) || accepts(row)) {
+      return true
+    }
+    statusFilteredRepoIds.add(row.repoId)
+    return false
+  })
+  return { visibleWorktrees, statusFilteredRepoIds }
 }
 
 /** The sidebar's visible worktrees, in display order, before grouping. */

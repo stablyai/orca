@@ -51,6 +51,7 @@ import { visibleSidebarFolders } from './use-host-visible-scope'
 import { folderWorkspacesForRows } from './rank-folder-workspaces'
 import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import { getHiddenMainCheckouts } from '#shared/sidebar-list/selection/hidden-main-checkouts'
+import { applyProjectStatusFilter } from '#shared/sidebar-list/selection/visible-worktrees'
 import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import {
   selectWorkspaceBoardStatuses,
@@ -134,9 +135,10 @@ export function computeRenderedSidebarRows(
           selectWorkspaceStatusesForHost(state, worktree)
         )
       : undefined
-  const visibleWorktrees = projectStatusFilter
-    ? listedWorktrees.filter(projectStatusFilter.accepts)
-    : listedWorktrees
+  const { visibleWorktrees, statusFilteredRepoIds } = applyProjectStatusFilter(
+    listedWorktrees,
+    projectStatusFilter
+  )
   const worktreesByRepo = selectWorktreesByRepo(state)
   const hiddenProjects =
     projectWindowScope?.kind === 'tab'
@@ -180,22 +182,17 @@ export function computeRenderedSidebarRows(
     settings: state.settings,
     visibilityDefaultsByHost: state.worktreeVisibilityDefaultsByHost
   }
-  const placeholderRepoIds = projectWindowScope
-    ? new Set(
-        visibleRepos
-          .filter((repo) => projectStatusFilter?.repoIds.has(repo.id))
-          .map((repo) => repo.id)
-      )
-    : getEmptyProjectPlaceholderRepoIds({
-        groupBy: state.groupBy,
-        repos: visibleRepos,
-        worktreesByRepo,
-        visibleWorktrees,
-        filterRepoIds: effectiveFilterRepoIds,
-        hiddenProjects,
-        statusFilteredRepoIds: projectStatusFilter?.repoIds,
-        pendingVmRepoIds: readHiddenVmCheckouts().repoIds
-      })
+  const placeholderRepoIds = getEmptyProjectPlaceholderRepoIds({
+    groupBy: state.groupBy,
+    repos: visibleRepos,
+    worktreesByRepo,
+    visibleWorktrees,
+    filterRepoIds: effectiveFilterRepoIds,
+    hiddenProjects,
+    statusFilteredRepoIds,
+    statusOnly: !!projectWindowScope,
+    pendingVmRepoIds: readHiddenVmCheckouts().repoIds
+  })
   const importedWorktreesByRepo = buildImportedWorktreesCardCandidates(noticeInputs)
   const hiddenDevices = visibility?.hideWorkspacesFromOtherDevices
     ? visibility.pairedDeviceIdsByEnvironment

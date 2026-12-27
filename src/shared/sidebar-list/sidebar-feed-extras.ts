@@ -7,10 +7,7 @@ import type { RelayedWslCopies } from '../remote-runtime/relay/relayed-wsl-liste
 import type { ProjectWindowScope } from './project-window-scope'
 import type { Worktree } from '../worktree/types'
 
-export type SidebarProjectStatusFilter = {
-  repoIds: ReadonlySet<string>
-  accepts: (worktree: Worktree) => boolean
-}
+export type SidebarProjectStatusFilter = (worktree: Worktree) => boolean
 
 /** What a reader adds over the inputs: the desktop window's transient reveals and cards, and either side's Bots listing. */
 export type SidebarFeedWindowExtras = {

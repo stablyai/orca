@@ -79,7 +79,7 @@ export function SidebarWorktreeStatus({
                   status: label
                 })}
                 aria-busy={saving}
-                disabled={disabled || saving}
+                disabled={disabled}
               >
                 <meta.icon className={cn('size-3.5', meta.tone)} />
               </Button>
