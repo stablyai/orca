@@ -3,6 +3,7 @@ import {
   isRemoteDefaultBranch
 } from '#shared/git/remotes/git-configured-branch-target'
 import type { GitCommandRunner } from '#shared/git/remotes/git-effective-upstream'
+import { sourceRefsForTarget } from '#shared/git/branches/git-branch-cleanup-fetch'
 import { gitRefTargetsBranchOnRemote } from '#shared/git/remotes/git-remote-branch-name'
 import { escapeRegex } from '#shared/text/regex-escaping'
 
@@ -46,22 +47,28 @@ function mayPushBranch(refspec: string, branchRef: string): boolean {
   )
 }
 
-/** Refs of the branches configured to merge `upstreamBranch`, or all local branches if it cannot list them. */
+/** Refs of the branches that may track `upstreamRef`, or all local branches if it cannot list them. */
 async function readTrackingBranchRefs(
   runGit: GitCommandRunner,
-  upstreamBranch: string
+  upstreamBranch: string,
+  upstreamRef: string
 ): Promise<string[]> {
   const { stdout } = await runGit([
     'config',
     '--null',
-    '--name-only',
     '--get-regexp',
-    '^branch\\..*\\.merge$',
-    // The fetch refspec or a `.` remote can put another prefix before the name.
-    `(^|/)${escapeRegex(upstreamBranch)}$`
+    '^(branch\\..*\\.merge|remote\\..*\\.fetch)$',
+    // The fetch refspec or a `.` remote can put another prefix before the name; only refspecs have a colon.
+    `(^|/)${escapeRegex(upstreamBranch)}$|:`
   ])
-  const keys = stdout.split('\0').filter(Boolean)
-  return keys.length > MAX_LISTED_TRACKING_BRANCHES
+  const entries = stdout.split('\0').map((entry) => entry.split('\n'))
+  const keys = entries.flatMap(([key]) => (key.startsWith('branch.') ? [key] : []))
+  const refspecs = entries.flatMap(([key, value]) => (key.startsWith('remote.') ? [value] : []))
+  // A refspec can also store a branch with another name there, so its trackers are not listed.
+  const isRenamed = sourceRefsForTarget(refspecs, upstreamRef).some(
+    (source) => !source.endsWith(`/${upstreamBranch}`)
+  )
+  return isRenamed || keys.length > MAX_LISTED_TRACKING_BRANCHES
     ? ['refs/heads/']
     : keys.map((key) => `refs/heads/${key.slice('branch.'.length, -'.merge'.length)}`)
 }
@@ -79,7 +86,7 @@ export async function readSoleFormerBranchTip(
   const formerRef = `refs/heads/${formerName}`
   const upstreamRef = `refs/remotes/origin/${formerName}`
   const [{ stdout }, pushRefspecs] = await Promise.all([
-    readTrackingBranchRefs(runGit, formerName)
+    readTrackingBranchRefs(runGit, formerName, upstreamRef)
       .catch(() => ['refs/heads/'])
       .then((trackingRefs) =>
         runGit([

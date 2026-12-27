@@ -84,19 +84,27 @@ async function nestedWorktreePrefixes(rootPath: string, signal: AbortSignal): Pr
   const prefixes = await mapWithConcurrency(entries, READ_CONCURRENCY, async (name) => {
     throwIfSignalAborted(signal)
     const entry = join(adminDir, name)
-    const reading = dotGitByEntry.get(name) ?? readDotGitPath(entry)
-    dotGitByEntry.set(name, reading)
-    const dotGit = await reading
-    // Git 2.48+ may write it relative to the entry.
-    const paths = dotGit ? [resolve(entry, dotGit, '..')] : []
-    const prefix = roots.flatMap((from) => buildExcludePathPrefixes(from, paths))[0]
-    const nested =
-      prefix && (await isCheckoutOf(join(root, prefix), entry, join(realAdminDir, name)))
-    // Git creates an entry before its pointer, and a folder that no longer matches may have moved.
-    if (!dotGit || (prefix && !nested)) {
-      dotGitByEntry.delete(name)
+    const readPrefix = async (reading: Promise<string>): Promise<string | undefined> => {
+      dotGitByEntry.set(name, reading)
+      const dotGit = await reading
+      // Git creates an entry before its pointer.
+      if (!dotGit) {
+        dotGitByEntry.delete(name)
+        return undefined
+      }
+      // Git 2.48+ may write it relative to the entry.
+      const paths = [resolve(entry, dotGit, '..')]
+      return roots.flatMap((from) => buildExcludePathPrefixes(from, paths))[0]
     }
-    return nested ? prefix : null
+    const known = dotGitByEntry.get(name)
+    let prefix = await readPrefix(known ?? readDotGitPath(entry))
+    // A stale pointer may only keep a folder in the search, never leave it out.
+    if (known && prefix) {
+      prefix = await readPrefix(readDotGitPath(entry))
+    }
+    return prefix && (await isCheckoutOf(join(root, prefix), entry, join(realAdminDir, name)))
+      ? prefix
+      : null
   })
   return prefixes.filter((prefix) => prefix !== null)
 }
