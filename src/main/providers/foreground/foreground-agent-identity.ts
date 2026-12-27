@@ -1,4 +1,3 @@
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   collectDescendantsFromIndex,
   getProcessTableIndex
@@ -30,8 +29,13 @@ import {
 import {
   exactArgvReader,
   verifyForegroundProcessAgentIdentity,
+  waitForCallerDeadline,
   type ForegroundIdentityVerificationDeps
 } from './foreground-agent-identity-verification'
+import {
+  verifiedForegroundProcessProof,
+  type VerifiedForegroundProcessProof
+} from './verified-foreground-process-proof'
 
 export {
   isLiveProcessState,
@@ -42,11 +46,11 @@ export {
 export type { ForegroundIdentityVerificationDeps } from './foreground-agent-identity-verification'
 export { verifyForegroundProcessAgentIdentity } from './foreground-agent-identity-verification'
 
-export async function resolveVerifiedPosixForegroundAgent(
+export async function resolveVerifiedPosixForegroundAgentProof(
   rows: readonly ProcessTableRow[],
   rootPid: number,
   deps: ForegroundIdentityVerificationDeps = {}
-): Promise<TuiAgent | null> {
+): Promise<VerifiedForegroundProcessProof | null> {
   const platform = deps.platform ?? process.platform
   const readArgv = exactArgvReader(deps, platform)
   const selected = await selectPosixForegroundAgent(rows, rootPid, platform, readArgv)
@@ -68,14 +72,22 @@ export async function resolveVerifiedPosixForegroundAgent(
     return null
   }
   const fresh = await selectPosixForegroundAgent(freshRows, rootPid, platform, readArgv)
-  return fresh && samePosixSelection(selected, fresh) ? fresh.agent : null
+  return fresh && samePosixSelection(selected, fresh)
+    ? verifiedForegroundProcessProof(
+        fresh.agent,
+        platform,
+        fresh.candidate.pid,
+        fresh.candidate.startToken
+      )
+    : null
 }
 
-export async function resolveVerifiedTtyGroupForegroundAgent(
+async function resolveVerifiedTtyGroupForegroundAgentProofCore(
   rows: readonly ProcessTableRow[],
   foregroundPgid: number,
-  deps: ForegroundIdentityVerificationDeps = {}
-): Promise<TuiAgent | null> {
+  deps: ForegroundIdentityVerificationDeps,
+  platform: NodeJS.Platform
+): Promise<VerifiedForegroundProcessProof | null> {
   const foreground = rows.filter(
     (row) => row.pgid === foregroundPgid && isLiveProcessState(row.stat)
   )
@@ -85,7 +97,6 @@ export async function resolveVerifiedTtyGroupForegroundAgent(
   ) {
     return null
   }
-  const platform = deps.platform ?? process.platform
   const matched = await selectVerificationRowWithArgv(
     foreground,
     platform,
@@ -111,14 +122,35 @@ export async function resolveVerifiedTtyGroupForegroundAgent(
     command: matched.row.command,
     ...(matched.exactArgv ? { exactArgv: matched.exactArgv } : {})
   }
-  return (await verifyForegroundProcessAgentIdentity(candidate, deps)) ? matched.agent : null
+  if (!(await verifyForegroundProcessAgentIdentity(candidate, { ...deps, platform }))) {
+    return null
+  }
+  return verifiedForegroundProcessProof(matched.agent, platform, candidate.pid, startToken)
 }
 
-export async function resolveVerifiedWindowsForegroundAgent(
+export async function resolveVerifiedTtyGroupForegroundAgentProof(
+  rows: readonly ProcessTableRow[],
+  foregroundPgid: number,
+  deps: ForegroundIdentityVerificationDeps = {}
+): Promise<VerifiedForegroundProcessProof | null> {
+  if (deps.deadlineMs !== undefined && Date.now() >= deps.deadlineMs) {
+    return null
+  }
+  const platform = deps.platform ?? process.platform
+  const pending = resolveVerifiedTtyGroupForegroundAgentProofCore(
+    rows,
+    foregroundPgid,
+    deps,
+    platform
+  ).catch(() => null)
+  return await waitForCallerDeadline(pending, deps.deadlineMs)
+}
+
+export async function resolveVerifiedWindowsForegroundAgentProof(
   rows: readonly WindowsProcessRow[],
   rootPid: number,
   deps: ForegroundIdentityVerificationDeps = {}
-): Promise<TuiAgent | null> {
+): Promise<VerifiedForegroundProcessProof | null> {
   const index = getProcessTableIndex(rows)
   const root = index.byPid.get(rootPid)
   if (!root) {
@@ -162,7 +194,9 @@ export async function resolveVerifiedWindowsForegroundAgent(
     return null
   }
   const confirmedConsole = await readConsole(rootPid).catch(() => null)
-  return confirmedConsole?.has(candidate.pid) ? matched.agent : null
+  return confirmedConsole?.has(candidate.pid)
+    ? verifiedForegroundProcessProof(matched.agent, 'win32', candidate.pid, candidate.startToken)
+    : null
 }
 
 /** @internal - tests need an isolated static identity cache between cases. */

@@ -2,15 +2,16 @@ import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, describe, expect, it, vi } from 'vitest'
 import type { ProcessTableRow } from '#shared/process-observation/tables/process-table-snapshot'
 import {
   _resetForegroundAgentIdentityCache,
-  resolveVerifiedPosixForegroundAgent,
-  resolveVerifiedTtyGroupForegroundAgent,
-  resolveVerifiedWindowsForegroundAgent,
+  resolveVerifiedPosixForegroundAgentProof,
+  resolveVerifiedTtyGroupForegroundAgentProof,
+  resolveVerifiedWindowsForegroundAgentProof,
   verifyForegroundProcessAgentIdentity
 } from './foreground-agent-identity'
+import type { VerifiedForegroundProcessProof } from './verified-foreground-process-proof'
 
 type ScanGate = {
   target: string | null
@@ -79,6 +80,10 @@ async function writeFakeCli(dir: string, name: string, lines: readonly string[])
   return filePath
 }
 
+async function writeStepCli(lines: readonly string[] = STEP_CODE_LINES): Promise<string> {
+  return writeFakeCli(await createTempDir(), 'step', lines)
+}
+
 function makePosixPaneRows(foreground: {
   pid: number
   command: string
@@ -108,6 +113,30 @@ function makePosixPaneRows(foreground: {
   ]
 }
 
+async function readAgentName<Args extends unknown[]>(
+  resolve: (...args: Args) => Promise<VerifiedForegroundProcessProof | null>,
+  ...args: Args
+): Promise<string | null> {
+  return (await resolve(...args))?.verifiedForegroundAgent ?? null
+}
+
+function posixStepDeps(executablePath: string, startTime = '1000') {
+  return {
+    platform: 'linux' as const,
+    readExecutablePath: async () => executablePath,
+    readStartToken: async () => startTime,
+    readProcessArgv: async () => ['step']
+  }
+}
+
+function expectStepProcessKey(proof: VerifiedForegroundProcessProof | null): string {
+  expect(proof?.verifiedForegroundAgent).toBe('step')
+  const key = proof?.verifiedForegroundProcessKey
+  expect(key).toBeTruthy()
+  assert(key)
+  return key
+}
+
 afterEach(async () => {
   scanGate.target = null
   scanGate.entered = null
@@ -119,10 +148,8 @@ afterEach(async () => {
 
 describe('foreground Step Code process identity verification', () => {
   it('accepts verified Step Code and rejects Smallstep or missing incarnation evidence', async () => {
-    const stepCodeDir = await createTempDir()
-    const smallstepDir = await createTempDir()
-    const stepCodePath = await writeFakeCli(stepCodeDir, 'step', STEP_CODE_LINES)
-    const smallstepPath = await writeFakeCli(smallstepDir, 'step', SMALLSTEP_LINES)
+    const stepCodePath = await writeStepCli()
+    const smallstepPath = await writeStepCli(SMALLSTEP_LINES)
 
     const verifiedRows = makePosixPaneRows({
       pid: 201,
@@ -130,7 +157,7 @@ describe('foreground Step Code process identity verification', () => {
       startTime: 'Fri Dec 11 10:01:00 2026'
     })
     await expect(
-      resolveVerifiedPosixForegroundAgent(verifiedRows, 100, {
+      readAgentName(resolveVerifiedPosixForegroundAgentProof, verifiedRows, 100, {
         platform: 'darwin',
         readExecutablePath: async () => stepCodePath,
         readStartToken: async () => 'Fri Dec 11 10:01:00 2026',
@@ -145,7 +172,7 @@ describe('foreground Step Code process identity verification', () => {
       startTime: 'Fri Dec 11 10:02:00 2026'
     })
     await expect(
-      resolveVerifiedPosixForegroundAgent(smallstepRows, 100, {
+      readAgentName(resolveVerifiedPosixForegroundAgentProof, smallstepRows, 100, {
         platform: 'darwin',
         readExecutablePath: async () => smallstepPath,
         readStartToken: async () => 'Fri Dec 11 10:02:00 2026',
@@ -156,7 +183,7 @@ describe('foreground Step Code process identity verification', () => {
     // Missing startTime or unreadable executable path fails closed.
     const missingStartRows = makePosixPaneRows({ pid: 203, command: 'step' })
     await expect(
-      resolveVerifiedPosixForegroundAgent(missingStartRows, 100, {
+      readAgentName(resolveVerifiedPosixForegroundAgentProof, missingStartRows, 100, {
         platform: 'darwin',
         readExecutablePath: async () => stepCodePath,
         readProcessArgv: async () => ['step']
@@ -164,7 +191,7 @@ describe('foreground Step Code process identity verification', () => {
     ).resolves.toBeNull()
 
     await expect(
-      resolveVerifiedPosixForegroundAgent(verifiedRows, 100, {
+      readAgentName(resolveVerifiedPosixForegroundAgentProof, verifiedRows, 100, {
         platform: 'darwin',
         readExecutablePath: async () => null,
         readStartToken: async () => 'Fri Dec 11 10:01:00 2026',
@@ -174,62 +201,44 @@ describe('foreground Step Code process identity verification', () => {
   })
 
   it('invalidates prior Step Code verification on switch to Smallstep and on PID reuse', async () => {
-    const stepCodeDir = await createTempDir()
-    const smallstepDir = await createTempDir()
-    const stepCodePath = await writeFakeCli(stepCodeDir, 'step', STEP_CODE_LINES)
-    const smallstepPath = await writeFakeCli(smallstepDir, 'step', SMALLSTEP_LINES)
+    const stepCodePath = await writeStepCli()
+    const smallstepPath = await writeStepCli(SMALLSTEP_LINES)
 
     // Pane starts with Step Code on PID 301.
     const firstStepRows = makePosixPaneRows({ pid: 301, command: 'step', startTime: '1000' })
     await expect(
-      resolveVerifiedPosixForegroundAgent(firstStepRows, 100, {
-        platform: 'linux',
-        readStartToken: async () => '1000',
-        readExecutablePath: async () => stepCodePath,
-        readProcessArgv: async () => ['step'],
+      readAgentName(resolveVerifiedPosixForegroundAgentProof, firstStepRows, 100, {
+        ...posixStepDeps(stepCodePath),
         readFreshSnapshot: async () => firstStepRows
       })
     ).resolves.toBe('step')
 
     // Step Code exits and the user runs Smallstep in the same pane on PID 302.
     await expect(
-      resolveVerifiedPosixForegroundAgent(
+      readAgentName(
+        resolveVerifiedPosixForegroundAgentProof,
         makePosixPaneRows({ pid: 302, command: 'step', startTime: '2000' }),
         100,
-        {
-          platform: 'linux',
-          readStartToken: async () => '2000',
-          readExecutablePath: async () => smallstepPath,
-          readProcessArgv: async () => ['step']
-        }
+        posixStepDeps(smallstepPath, '2000')
       )
     ).resolves.toBeNull()
 
     // PID 301 is reused later with a different startTime by Smallstep; cached proof for 301@1000 must not apply.
     await expect(
-      resolveVerifiedPosixForegroundAgent(
+      readAgentName(
+        resolveVerifiedPosixForegroundAgentProof,
         makePosixPaneRows({ pid: 301, command: 'step', startTime: '3000' }),
         100,
-        {
-          platform: 'linux',
-          readStartToken: async () => '3000',
-          readExecutablePath: async () => smallstepPath,
-          readProcessArgv: async () => ['step']
-        }
+        posixStepDeps(smallstepPath, '3000')
       )
     ).resolves.toBeNull()
 
     // Replacing the executable at the same path or exec'ing Smallstep in place invalidates the prior proof.
-    await writeFakeCli(stepCodeDir, 'step', SMALLSTEP_LINES)
+    await writeFakeCli(path.dirname(stepCodePath), 'step', SMALLSTEP_LINES)
     await expect(
       verifyForegroundProcessAgentIdentity(
         { agent: 'step', pid: 301, startToken: '1000', command: 'step' },
-        {
-          platform: 'linux',
-          readExecutablePath: async () => stepCodePath,
-          readStartToken: async () => '1000',
-          readProcessArgv: async () => ['step']
-        }
+        posixStepDeps(stepCodePath)
       )
     ).resolves.toBe(false)
 
@@ -239,8 +248,7 @@ describe('foreground Step Code process identity verification', () => {
       verifyForegroundProcessAgentIdentity(
         { agent: 'step', pid: 301, startToken: '1000', command: 'step' },
         {
-          platform: 'linux',
-          readExecutablePath: async () => stepCodePath,
+          ...posixStepDeps(stepCodePath),
           readStartToken: async () => '9999',
           readProcessArgv: argvSpy
         }
@@ -250,8 +258,7 @@ describe('foreground Step Code process identity verification', () => {
   })
 
   it('verifies script-runtime Step Code wrappers and rejects Smallstep or missing scripts', async () => {
-    const dir = await createTempDir()
-    const stepScript = path.join(dir, 'step.mjs')
+    const stepScript = path.join(await createTempDir(), 'step.mjs')
     await writeFile(stepScript, STEP_CODE_LINES.join('\n'), 'utf8')
     const otherDir = await createTempDir()
     const fakeSmallstepScript = path.join(otherDir, 'step.mjs')
@@ -264,7 +271,7 @@ describe('foreground Step Code process identity verification', () => {
       startTime: 'Fri Dec 11 10:05:00 2026'
     })
     await expect(
-      resolveVerifiedPosixForegroundAgent(stepRows, 100, {
+      readAgentName(resolveVerifiedPosixForegroundAgentProof, stepRows, 100, {
         platform: process.platform === 'win32' ? 'win32' : 'darwin',
         readExecutablePath: async () => process.execPath,
         readStartToken: async () => 'Fri Dec 11 10:05:00 2026',
@@ -279,7 +286,7 @@ describe('foreground Step Code process identity verification', () => {
       startTime: 'Fri Dec 11 10:06:00 2026'
     })
     await expect(
-      resolveVerifiedPosixForegroundAgent(smallstepRows, 100, {
+      readAgentName(resolveVerifiedPosixForegroundAgentProof, smallstepRows, 100, {
         platform: process.platform === 'win32' ? 'win32' : 'darwin',
         readExecutablePath: async () => process.execPath,
         readStartToken: async () => 'Fri Dec 11 10:06:00 2026',
@@ -293,7 +300,7 @@ describe('foreground Step Code process identity verification', () => {
       startTime: 'Fri Dec 11 10:07:00 2026'
     })
     await expect(
-      resolveVerifiedPosixForegroundAgent(missingRows, 100, {
+      readAgentName(resolveVerifiedPosixForegroundAgentProof, missingRows, 100, {
         platform: process.platform === 'win32' ? 'win32' : 'darwin',
         readExecutablePath: async () => process.execPath,
         readStartToken: async () => 'Fri Dec 11 10:07:00 2026',
@@ -303,8 +310,7 @@ describe('foreground Step Code process identity verification', () => {
   })
 
   it('includes the PTY root when exec replaces the shell with Step Code', async () => {
-    const dir = await createTempDir()
-    const stepPath = await writeFakeCli(dir, 'step', STEP_CODE_LINES)
+    const stepPath = await writeStepCli()
     const rows: ProcessTableRow[] = [
       {
         pid: 500,
@@ -318,11 +324,8 @@ describe('foreground Step Code process identity verification', () => {
       }
     ]
     await expect(
-      resolveVerifiedPosixForegroundAgent(rows, 500, {
-        platform: 'linux',
-        readExecutablePath: async () => stepPath,
-        readStartToken: async () => '1000',
-        readProcessArgv: async () => ['step'],
+      readAgentName(resolveVerifiedPosixForegroundAgentProof, rows, 500, {
+        ...posixStepDeps(stepPath),
         readFreshSnapshot: async () => rows
       })
     ).resolves.toBe('step')
@@ -332,8 +335,7 @@ describe('foreground Step Code process identity verification', () => {
     if (process.platform === 'win32') {
       return
     }
-    const dir = await createTempDir()
-    const spacedDir = path.join(dir, 'space path')
+    const spacedDir = path.join(await createTempDir(), 'space path')
     await mkdir(spacedDir)
     const stepScript = path.join(spacedDir, 'step.js')
     await writeFile(stepScript, STEP_CODE_LINES.join('\n'), 'utf8')
@@ -357,14 +359,9 @@ describe('foreground Step Code process identity verification', () => {
     const readArgv = vi.fn(async (pid: number) =>
       pid === 801 ? ['node', stepScript, '--hold'] : null
     )
-    const deps = {
-      platform: 'linux' as const,
-      readExecutablePath: async () => process.execPath,
-      readStartToken: async () => '1000',
-      readProcessArgv: readArgv
-    }
+    const deps = { ...posixStepDeps(process.execPath), readProcessArgv: readArgv }
     await expect(
-      resolveVerifiedPosixForegroundAgent(rows, 100, {
+      readAgentName(resolveVerifiedPosixForegroundAgentProof, rows, 100, {
         ...deps,
         readFreshSnapshot: async () => rows
       })
@@ -372,7 +369,11 @@ describe('foreground Step Code process identity verification', () => {
     expect(readArgv).toHaveBeenCalledWith(801)
     expect(readArgv.mock.calls.every(([pid]) => pid === 801)).toBe(true)
 
-    await expect(resolveVerifiedTtyGroupForegroundAgent(rows, 801, deps)).resolves.toBe('step')
+    await expect(
+      readAgentName(resolveVerifiedTtyGroupForegroundAgentProof, rows, 801, deps)
+    ).resolves.toBe('step')
+    const ttyGroupProof = await resolveVerifiedTtyGroupForegroundAgentProof(rows, 801, deps)
+    expectStepProcessKey(ttyGroupProof)
     expect(readArgv.mock.calls.every(([pid]) => pid === 801)).toBe(true)
 
     const unreadableRows = makePosixPaneRows({
@@ -382,10 +383,15 @@ describe('foreground Step Code process identity verification', () => {
     })
     const unreadableDeps = { ...deps, readProcessArgv: async () => null }
     await expect(
-      resolveVerifiedPosixForegroundAgent(unreadableRows, 100, unreadableDeps)
+      readAgentName(resolveVerifiedPosixForegroundAgentProof, unreadableRows, 100, unreadableDeps)
     ).resolves.toBeNull()
     await expect(
-      resolveVerifiedTtyGroupForegroundAgent(unreadableRows, 802, unreadableDeps)
+      readAgentName(
+        resolveVerifiedTtyGroupForegroundAgentProof,
+        unreadableRows,
+        802,
+        unreadableDeps
+      )
     ).resolves.toBeNull()
   })
 
@@ -393,8 +399,7 @@ describe('foreground Step Code process identity verification', () => {
     if (process.platform === 'win32') {
       return
     }
-    const dir = await createTempDir()
-    const spacedDir = path.join(dir, 'space path')
+    const spacedDir = path.join(await createTempDir(), 'space path')
     await mkdir(spacedDir)
     const unrelatedScript = path.join(spacedDir, 'unrelated.js')
     await writeFile(unrelatedScript, STEP_CODE_LINES.join('\n'), 'utf8')
@@ -406,24 +411,23 @@ describe('foreground Step Code process identity verification', () => {
     const readArgv = vi.fn(async (pid: number) =>
       pid === 803 ? ['node', unrelatedScript, '--prompt', 'step.js', '--hold'] : null
     )
-    const deps = {
-      platform: 'linux' as const,
-      readExecutablePath: async () => process.execPath,
-      readStartToken: async () => '1000',
-      readProcessArgv: readArgv
-    }
-    await expect(resolveVerifiedPosixForegroundAgent(rows, 100, deps)).resolves.toBeNull()
+    const deps = { ...posixStepDeps(process.execPath), readProcessArgv: readArgv }
+    await expect(
+      readAgentName(resolveVerifiedPosixForegroundAgentProof, rows, 100, deps)
+    ).resolves.toBeNull()
     expect(readArgv).toHaveBeenCalledWith(803)
-    await expect(resolveVerifiedTtyGroupForegroundAgent(rows, 803, deps)).resolves.toBeNull()
+    await expect(
+      readAgentName(resolveVerifiedTtyGroupForegroundAgentProof, rows, 803, deps)
+    ).resolves.toBeNull()
 
     const unrelatedPathRows = makePosixPaneRows({
       pid: 804,
-      command: `node ${path.join(dir, 'step.js', 'other.js')} --hold`,
+      command: `node ${path.join(path.dirname(spacedDir), 'step.js', 'other.js')} --hold`,
       startTime: '1000'
     })
     const pathArgv = vi.fn(async () => ['node', 'fake'])
     await expect(
-      resolveVerifiedPosixForegroundAgent(unrelatedPathRows, 100, {
+      readAgentName(resolveVerifiedPosixForegroundAgentProof, unrelatedPathRows, 100, {
         ...deps,
         readProcessArgv: pathArgv
       })
@@ -432,64 +436,43 @@ describe('foreground Step Code process identity verification', () => {
   })
 
   it('rejects a POSIX foreground candidate that loses the foreground or evidence during async verification', async () => {
-    const dir = await createTempDir()
-    const stepPath = await writeFakeCli(dir, 'step', STEP_CODE_LINES)
+    const stepPath = await writeStepCli()
     const initialRows = makePosixPaneRows({ pid: 701, command: 'step', startTime: '1000' })
-    const deps = {
-      platform: 'linux' as const,
-      readExecutablePath: async () => stepPath,
-      readStartToken: async () => '1000',
-      readProcessArgv: async () => ['step']
-    }
+    const deps = posixStepDeps(stepPath)
+    const resolveFresh = (readFreshSnapshot: () => Promise<readonly ProcessTableRow[] | null>) =>
+      readAgentName(resolveVerifiedPosixForegroundAgentProof, initialRows, 100, {
+        ...deps,
+        readFreshSnapshot
+      })
 
     // Another job takes the foreground while verification runs; PID 701 stays alive with the same start time.
     const lostForeground = [
       ...makePosixPaneRows({ pid: 702, command: 'sleep 30', startTime: '2000' }),
       { ...initialRows[1], tpgid: 702 }
     ]
-    await expect(
-      resolveVerifiedPosixForegroundAgent(initialRows, 100, {
-        ...deps,
-        readFreshSnapshot: async () => lostForeground
-      })
-    ).resolves.toBeNull()
+    await expect(resolveFresh(async () => lostForeground)).resolves.toBeNull()
 
     // Same agent pid, but a different command or start token in the fresh snapshot is not the same selection.
     await expect(
-      resolveVerifiedPosixForegroundAgent(initialRows, 100, {
-        ...deps,
-        readFreshSnapshot: async () =>
-          makePosixPaneRows({ pid: 701, command: 'step --model other', startTime: '1000' })
-      })
+      resolveFresh(async () =>
+        makePosixPaneRows({ pid: 701, command: 'step --model other', startTime: '1000' })
+      )
     ).resolves.toBeNull()
     await expect(
-      resolveVerifiedPosixForegroundAgent(initialRows, 100, {
-        ...deps,
-        readFreshSnapshot: async () =>
-          makePosixPaneRows({ pid: 701, command: 'step', startTime: '1001' })
-      })
+      resolveFresh(async () => makePosixPaneRows({ pid: 701, command: 'step', startTime: '1001' }))
     ).resolves.toBeNull()
 
     // Transient fresh snapshot failures yield no verification.
+    await expect(resolveFresh(async () => null)).resolves.toBeNull()
     await expect(
-      resolveVerifiedPosixForegroundAgent(initialRows, 100, {
-        ...deps,
-        readFreshSnapshot: async () => null
-      })
-    ).resolves.toBeNull()
-    await expect(
-      resolveVerifiedPosixForegroundAgent(initialRows, 100, {
-        ...deps,
-        readFreshSnapshot: async () => {
-          throw new Error('ps failed')
-        }
+      resolveFresh(async () => {
+        throw new Error('ps failed')
       })
     ).resolves.toBeNull()
   })
 
   it('only verifies Windows foreground agents attached to the pane console', async () => {
-    const dir = await createTempDir()
-    const stepPath = await writeFakeCli(dir, 'step', STEP_CODE_LINES)
+    const stepPath = await writeStepCli()
     const rows = [
       {
         pid: 100,
@@ -508,19 +491,19 @@ describe('foreground Step Code process identity verification', () => {
     }
 
     await expect(
-      resolveVerifiedWindowsForegroundAgent(rows, 100, {
+      readAgentName(resolveVerifiedWindowsForegroundAgentProof, rows, 100, {
         ...deps,
         readConsoleAttachedProcessIds: async () => new Set([100, 200])
       })
     ).resolves.toBeNull()
     await expect(
-      resolveVerifiedWindowsForegroundAgent(rows, 100, {
+      readAgentName(resolveVerifiedWindowsForegroundAgentProof, rows, 100, {
         ...deps,
         readConsoleAttachedProcessIds: async () => null
       })
     ).resolves.toBeNull()
     await expect(
-      resolveVerifiedWindowsForegroundAgent(rows, 100, {
+      readAgentName(resolveVerifiedWindowsForegroundAgentProof, rows, 100, {
         ...deps,
         readConsoleAttachedProcessIds: async () => new Set([100, 200, 201])
       })
@@ -528,20 +511,10 @@ describe('foreground Step Code process identity verification', () => {
 
     // A member that leaves the pane console while verification runs is not accepted. A new root
     // incarnation keeps the reusable pane-console cache from hiding the second read.
-    const freshRows = [
-      {
-        pid: 100,
-        ppid: 1,
-        name: 'powershell.exe',
-        command: 'C:/Windows/powershell.exe',
-        creationTimeMs: 4_000
-      },
-      { pid: 200, ppid: 100, name: 'node.exe', command: 'C:/node/node.exe', creationTimeMs: 4_001 },
-      { pid: 201, ppid: 100, name: 'step.exe', command: 'C:/step/step.exe', creationTimeMs: 4_002 }
-    ]
+    const freshRows = rows.map((row, index) => ({ ...row, creationTimeMs: 4_000 + index }))
     let lostConsoleReads = 0
     await expect(
-      resolveVerifiedWindowsForegroundAgent(freshRows, 100, {
+      readAgentName(resolveVerifiedWindowsForegroundAgentProof, freshRows, 100, {
         ...deps,
         readStartToken: async (pid: number) => (pid === 201 ? '4002' : null),
         readConsoleAttachedProcessIds: async () => {
@@ -554,54 +527,45 @@ describe('foreground Step Code process identity verification', () => {
   })
 
   it('keeps transient foreground verification failures retryable', async () => {
-    const dir = await createTempDir()
-    const stepPath = path.join(dir, 'step')
+    const stepPath = await writeStepCli()
     const candidate = { agent: 'step' as const, pid: 601, startToken: '1000', command: 'step' }
+    const verify = (readProcessArgv: () => Promise<readonly string[] | null>) =>
+      verifyForegroundProcessAgentIdentity(candidate, {
+        ...posixStepDeps(stepPath),
+        readProcessArgv
+      })
     let argvCalls = 0
 
     await expect(
-      verifyForegroundProcessAgentIdentity(candidate, {
-        platform: 'linux',
-        readExecutablePath: async () => stepPath,
-        readStartToken: async () => '1000',
-        readProcessArgv: async () => {
-          argvCalls += 1
-          throw new Error('transient argv failure')
-        }
+      verify(async () => {
+        argvCalls += 1
+        throw new Error('transient argv failure')
       })
     ).resolves.toBe(false)
 
-    await writeFakeCli(dir, 'step', STEP_CODE_LINES)
+    await writeFakeCli(path.dirname(stepPath), 'step', STEP_CODE_LINES)
     await expect(
-      verifyForegroundProcessAgentIdentity(candidate, {
-        platform: 'linux',
-        readExecutablePath: async () => stepPath,
-        readStartToken: async () => '1000',
-        readProcessArgv: async () => {
-          argvCalls += 1
-          return ['step']
-        }
+      verify(async () => {
+        argvCalls += 1
+        return ['step']
       })
     ).resolves.toBe(true)
     expect(argvCalls).toBe(3)
   })
 
   it('rejects a candidate whose live incarnation or executable changes while verification runs', async () => {
-    const dir = await createTempDir()
-    const stepPath = await writeFakeCli(dir, 'step', STEP_CODE_LINES)
-    const otherPath = await writeFakeCli(dir, 'step-other', STEP_CODE_LINES)
+    const stepPath = await writeStepCli()
+    const otherPath = await writeFakeCli(path.dirname(stepPath), 'step-other', STEP_CODE_LINES)
     let startReads = 0
     const candidate = { agent: 'step' as const, pid: 602, startToken: '1000', command: 'step' }
 
     await expect(
       verifyForegroundProcessAgentIdentity(candidate, {
-        platform: 'linux',
-        readExecutablePath: async () => stepPath,
+        ...posixStepDeps(stepPath),
         readStartToken: async () => {
           startReads += 1
           return startReads === 1 ? '1000' : '2000'
-        },
-        readProcessArgv: async () => ['step']
+        }
       })
     ).resolves.toBe(false)
 
@@ -610,13 +574,11 @@ describe('foreground Step Code process identity verification', () => {
       verifyForegroundProcessAgentIdentity(
         { agent: 'step', pid: 604, startToken: '1000', command: 'step' },
         {
-          platform: 'linux',
+          ...posixStepDeps(stepPath),
           readExecutablePath: async () => {
             execReads += 1
             return execReads === 1 ? stepPath : otherPath
-          },
-          readStartToken: async () => '1000',
-          readProcessArgv: async () => ['step']
+          }
         }
       )
     ).resolves.toBe(false)
@@ -628,11 +590,7 @@ describe('foreground Step Code process identity verification', () => {
       command: `node ${stepPath}`,
       exactArgv: ['node', stepPath]
     }
-    const wrapperDeps = {
-      platform: 'linux' as const,
-      readExecutablePath: async () => process.execPath,
-      readStartToken: async () => '1000'
-    }
+    const wrapperDeps = posixStepDeps(process.execPath)
     await expect(
       verifyForegroundProcessAgentIdentity(wrapperCandidate, {
         ...wrapperDeps,
@@ -661,9 +619,7 @@ describe('foreground Step Code process identity verification', () => {
         command: `node --env-file "${envFile}" "${stepScript}"`
       }
       const deps = {
-        platform: 'linux' as const,
-        readExecutablePath: async () => process.execPath,
-        readStartToken: async () => '1000',
+        ...posixStepDeps(process.execPath),
         readProcessArgv: async () => ['node', '--env-file', envFile, stepScript]
       }
 
@@ -701,9 +657,7 @@ describe('foreground Step Code process identity verification', () => {
         verifyForegroundProcessAgentIdentity(
           { agent: 'step', pid: 605, startToken: '1000', command: 'node ~/step.mjs' },
           {
-            platform: 'linux',
-            readExecutablePath: async () => process.execPath,
-            readStartToken: async () => '1000',
+            ...posixStepDeps(process.execPath),
             readProcessCwd: async () => dir,
             readProcessArgv: async () => ['node', '~/step.mjs']
           }
@@ -716,15 +670,9 @@ describe('foreground Step Code process identity verification', () => {
     vi.useFakeTimers()
     try {
       vi.setSystemTime(0)
-      const dir = await createTempDir()
-      const stepPath = await writeFakeCli(dir, 'step', STEP_CODE_LINES)
+      const stepPath = await writeStepCli()
       const candidate = { agent: 'step' as const, pid: 606, startToken: '1000', command: 'step' }
-      const deps = {
-        platform: 'linux' as const,
-        readExecutablePath: async () => stepPath,
-        readStartToken: async () => '1000',
-        readProcessArgv: async () => ['step']
-      }
+      const deps = posixStepDeps(stepPath)
       scanGate.target = await realpath(stepPath)
       scanGate.entered = Promise.withResolvers<void>()
       scanGate.release = Promise.withResolvers<void>()
@@ -753,15 +701,12 @@ describe('foreground Step Code process identity verification', () => {
     vi.useFakeTimers()
     try {
       vi.setSystemTime(0)
-      const dir = await createTempDir()
-      const stepPath = await writeFakeCli(dir, 'step', STEP_CODE_LINES)
+      const stepPath = await writeStepCli()
       const candidate = { agent: 'step' as const, pid: 607, startToken: '1000', command: 'step' }
       const started = Promise.withResolvers<void>()
       let first = true
       const deps = {
-        platform: 'linux' as const,
-        readExecutablePath: async () => stepPath,
-        readStartToken: async () => '1000',
+        ...posixStepDeps(stepPath),
         readProcessArgv: async (): Promise<readonly string[] | null> => {
           if (first) {
             first = false
@@ -783,6 +728,56 @@ describe('foreground Step Code process identity verification', () => {
       await expect(verifyForegroundProcessAgentIdentity(candidate, deps)).resolves.toBe(true)
     } finally {
       late.resolve(null)
+      vi.useRealTimers()
+    }
+  })
+
+  it('derives stable process keys per process and changes them across processes and PID reuse', async () => {
+    const stepPath = await writeStepCli()
+    const proofFor = (pid: number, startTime: string) => {
+      const rows = makePosixPaneRows({ pid, command: 'step', startTime })
+      return resolveVerifiedPosixForegroundAgentProof(rows, 100, {
+        ...posixStepDeps(stepPath, startTime),
+        readFreshSnapshot: async () => rows
+      })
+    }
+    const first = expectStepProcessKey(await proofFor(901, '1000'))
+    const stable = expectStepProcessKey(await proofFor(901, '1000'))
+    const other = expectStepProcessKey(await proofFor(902, '1000'))
+    const reused = expectStepProcessKey(await proofFor(901, '3000'))
+    expect(stable).toBe(first)
+    expect(other).not.toBe(first)
+    expect(reused).not.toBe(first)
+    await expect(
+      resolveVerifiedPosixForegroundAgentProof(
+        makePosixPaneRows({ pid: 903, command: 'step', startTime: '4000' }),
+        100,
+        { ...posixStepDeps(stepPath), readStartToken: async () => '9999' }
+      )
+    ).resolves.toBeNull()
+  })
+
+  it('bounds tty verification by the caller deadline while argv is unread', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(0)
+      const stepScript = path.join(await createTempDir(), 'space path', 'step.mjs')
+      const rows = makePosixPaneRows({
+        pid: 810,
+        command: `node "${stepScript}"`,
+        startTime: '1000'
+      })
+      const argv = Promise.withResolvers<readonly string[] | null>()
+      const pending = resolveVerifiedTtyGroupForegroundAgentProof(rows, 810, {
+        ...posixStepDeps(process.execPath),
+        readProcessArgv: () => argv.promise,
+        deadlineMs: 150
+      })
+      await vi.advanceTimersByTimeAsync(150)
+      await expect(pending).resolves.toBeNull()
+      argv.resolve(null)
+      await vi.advanceTimersByTimeAsync(0)
+    } finally {
       vi.useRealTimers()
     }
   })

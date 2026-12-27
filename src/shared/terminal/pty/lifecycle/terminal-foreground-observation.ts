@@ -16,6 +16,7 @@ export type TerminalForegroundSample =
       foregroundKind: 'shell' | 'non-shell'
       processName: string | null
       verifiedForegroundAgent?: TerminalAgent | null
+      verifiedForegroundProcessKey?: string
       tty?: string
       foregroundPgid?: number
     }
@@ -23,7 +24,42 @@ export type TerminalForegroundSample =
       verdict: 'unverifiable'
       reason: string
       source?: 'pty-master' | 'posix-process-table' | 'windows-console'
+      verifiedForegroundAgent?: never
+      verifiedForegroundProcessKey?: never
     }
+
+const VERIFIED_PROCESS_KEY_MAX_LENGTH = 256
+const VERIFIED_PROCESS_KEY_TOKEN = /^[!-~]+$/
+
+export function verifiedProcessKeyValue(value: unknown): string | undefined {
+  return typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= VERIFIED_PROCESS_KEY_MAX_LENGTH &&
+    VERIFIED_PROCESS_KEY_TOKEN.test(value)
+    ? value
+    : undefined
+}
+
+export function verifiedProcessKeyFor(
+  source:
+    | {
+        verifiedForegroundAgent?: TerminalAgent | null
+        verifiedForegroundProcessKey?: string
+      }
+    | null
+    | undefined,
+  agent: string | null | undefined
+): string | undefined {
+  if (
+    !source ||
+    typeof agent !== 'string' ||
+    agent.length === 0 ||
+    source.verifiedForegroundAgent !== agent
+  ) {
+    return undefined
+  }
+  return verifiedProcessKeyValue(source.verifiedForegroundProcessKey)
+}
 
 export function isTerminalForegroundObservation(
   value: unknown
@@ -58,8 +94,16 @@ export function isTerminalForegroundObservation(
   ) {
     return false
   }
+  if (
+    'verifiedForegroundProcessKey' in value &&
+    (verifiedProcessKeyValue(value.verifiedForegroundProcessKey) === undefined ||
+      !('verifiedForegroundAgent' in value) ||
+      !text(value.verifiedForegroundAgent))
+  ) {
+    return false
+  }
   if (value.verdict === 'unverifiable') {
-    return 'reason' in value && text(value.reason)
+    return !('verifiedForegroundProcessKey' in value) && 'reason' in value && text(value.reason)
   }
   return (
     value.verdict === 'observed' &&

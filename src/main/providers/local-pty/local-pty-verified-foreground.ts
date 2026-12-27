@@ -1,4 +1,3 @@
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   isAgentForegroundWrapperProcess,
   recognizeAgentProcess,
@@ -10,15 +9,16 @@ import {
   getProcessTableSnapshot
 } from '#shared/process-observation/tables/process-table-snapshot-reader'
 import {
-  resolveVerifiedPosixForegroundAgent,
-  resolveVerifiedWindowsForegroundAgent
+  resolveVerifiedPosixForegroundAgentProof,
+  resolveVerifiedWindowsForegroundAgentProof
 } from '../foreground/foreground-agent-identity'
 import {
   readWindowsProcessTable,
   readWindowsProcessTableFresh
 } from '../../windows/windows-process-table'
 import { ptyPaneKey } from '../../pty/pane/key-state'
-import { resolveVerifiedWslForegroundAgent } from '../foreground/wsl-foreground-agent-identity'
+import { resolveVerifiedWslForegroundAgentProof } from '../foreground/wsl-foreground-agent-identity'
+import type { VerifiedForegroundProcessOutcome } from '../foreground/verified-foreground-process-proof'
 import { ptyShellPath, ptyWslDistroById } from './local-pty-provider-state'
 
 function foregroundNeedsVerification(foregroundProcess: string | null): boolean {
@@ -29,13 +29,13 @@ function foregroundNeedsVerification(foregroundProcess: string | null): boolean 
   )
 }
 
-export async function resolveLocalPtyVerifiedForegroundAgent(args: {
+export async function resolveLocalPtyVerifiedForegroundProof(args: {
   id: string
   foregroundProcess: string | null
   steadyState: boolean
   procPid: number
   shellPid: number
-}): Promise<TuiAgent | null | undefined> {
+}): Promise<VerifiedForegroundProcessOutcome> {
   if (process.platform === 'win32') {
     const distro = ptyWslDistroById.get(args.id)
     const isWsl = Boolean(distro) || isWslShellName(ptyShellPath.get(args.id))
@@ -46,7 +46,7 @@ export async function resolveLocalPtyVerifiedForegroundAgent(args: {
       if (!guestForegroundHidden && !foregroundNeedsVerification(args.foregroundProcess)) {
         return undefined
       }
-      return resolveVerifiedWslForegroundAgent({
+      return resolveVerifiedWslForegroundAgentProof({
         distro: distro || undefined,
         paneKey: ptyPaneKey.get(args.id)
       })
@@ -60,7 +60,7 @@ export async function resolveLocalPtyVerifiedForegroundAgent(args: {
       const rows = args.steadyState
         ? await readWindowsProcessTable()
         : await readWindowsProcessTableFresh()
-      return await resolveVerifiedWindowsForegroundAgent(rows, args.shellPid)
+      return await resolveVerifiedWindowsForegroundAgentProof(rows, args.shellPid)
     } catch {
       return null
     }
@@ -69,7 +69,7 @@ export async function resolveLocalPtyVerifiedForegroundAgent(args: {
     const rows = args.steadyState
       ? await getProcessTableSnapshot()
       : await getFreshProcessTableSnapshot()
-    return await resolveVerifiedPosixForegroundAgent(rows, args.procPid)
+    return await resolveVerifiedPosixForegroundAgentProof(rows, args.procPid)
   } catch {
     return null
   }

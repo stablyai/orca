@@ -3,6 +3,7 @@ import { recognizeAgentProcess } from '#shared/agent-status/process/agent-proces
 import type { HostProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot, TerminalSnapshotReadOptions } from '../protocol/terminal-snapshot'
+import { verifiedForegroundProcessEvidence } from '../../providers/foreground/verified-foreground-process-proof'
 
 export function retiredIncarnationInspection(args: {
   sessionId: string
@@ -57,9 +58,9 @@ export async function observeForegroundOnlyInspection(args: {
   }
   return {
     foregroundProcess: current && sample.verdict === 'observed' ? sample.processName : null,
-    ...(current && sample.verdict === 'observed' && sample.verifiedForegroundAgent !== undefined
-      ? { verifiedForegroundAgent: sample.verifiedForegroundAgent }
-      : {}),
+    ...verifiedForegroundProcessEvidence(
+      current && sample.verdict === 'observed' ? sample : undefined
+    ),
     hasChildProcesses: true,
     childProcessEvidence: 'unverifiable',
     foregroundObservation: {

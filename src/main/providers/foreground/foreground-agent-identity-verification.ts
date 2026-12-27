@@ -91,7 +91,7 @@ async function resolveVerificationTokens(
     : null
 }
 
-async function waitForCallerDeadline<T>(
+export async function waitForCallerDeadline<T>(
   pending: Promise<T>,
   deadlineMs: number | undefined
 ): Promise<T | null> {

@@ -34,11 +34,13 @@ export function revealWslHiddenAgentProcess(
   return TUI_AGENT_CONFIG[verifiedForegroundAgent].expectedProcess
 }
 
-export function applyWslHiddenAgentProcess(
+export function applyWslHiddenAgentProcess<
+  T extends { verifiedForegroundAgent?: TerminalAgent | null }
+>(
   foregroundProcess: string | null,
-  result: { verifiedForegroundAgent?: TerminalAgent | null },
+  result: T,
   isWslPane: boolean
-): { foregroundProcess: string | null; verifiedForegroundAgent?: TerminalAgent | null } {
+): { foregroundProcess: string | null } & T {
   return {
     foregroundProcess: revealWslHiddenAgentProcess(
       foregroundProcess,

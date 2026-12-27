@@ -41,7 +41,8 @@ import {
 import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
 import { revealWslHiddenAgentProcess } from '../foreground/foreground-agent-name'
 import { ptyShellProcessId } from '../../windows/windows-pty-job'
-import { resolveLocalPtyVerifiedForegroundAgent } from './local-pty-verified-foreground'
+import { resolveLocalPtyVerifiedForegroundProof } from './local-pty-verified-foreground'
+import { verifiedForegroundProcessEvidence } from '../foreground/verified-foreground-process-proof'
 import {
   clearLocalPtyBuffer,
   closeLocalPtyStartupQueryAuthority,
@@ -185,9 +186,7 @@ export class LocalPtyProvider implements IPtyProvider {
       )
       return {
         foregroundProcess: sample.verdict === 'observed' ? sample.processName : null,
-        ...(sample.verdict === 'observed' && sample.verifiedForegroundAgent !== undefined
-          ? { verifiedForegroundAgent: sample.verifiedForegroundAgent }
-          : {}),
+        ...verifiedForegroundProcessEvidence(sample.verdict === 'observed' ? sample : undefined),
         hasChildProcesses: true,
         childProcessEvidence: 'unverifiable',
         foregroundObservation: {
@@ -215,10 +214,10 @@ export class LocalPtyProvider implements IPtyProvider {
     const isWslPane =
       process.platform === 'win32' &&
       (Boolean(ptyWslDistroById.get(id)) || isWslShellName(ptyShellPath.get(id)))
-    const verifiedForegroundAgent =
+    const verified =
       options?.steadyState === true && isWslPane
         ? undefined
-        : await resolveLocalPtyVerifiedForegroundAgent({
+        : await resolveLocalPtyVerifiedForegroundProof({
             id,
             foregroundProcess,
             steadyState: options?.steadyState === true,
@@ -233,13 +232,14 @@ export class LocalPtyProvider implements IPtyProvider {
         childProcessEvidence: 'unverifiable'
       }
     }
+    const verifiedEvidence = verifiedForegroundProcessEvidence(verified)
     return {
       foregroundProcess: revealWslHiddenAgentProcess(
         foregroundProcess,
-        verifiedForegroundAgent,
+        verifiedEvidence.verifiedForegroundAgent,
         isWslPane
       ),
-      ...(verifiedForegroundAgent !== undefined ? { verifiedForegroundAgent } : {}),
+      ...verifiedEvidence,
       hasChildProcesses: childProcessEvidence !== 'no-children',
       childProcessEvidence
     }

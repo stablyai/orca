@@ -3,9 +3,10 @@ import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import {
   buildWslForegroundVerificationScript,
   parseWslForegroundProcessRows,
-  resolveVerifiedWslForegroundAgent,
+  resolveVerifiedWslForegroundAgentProof,
   selectWslForegroundAgentCandidate
 } from './wsl-foreground-agent-identity'
+import type { VerifiedForegroundProcessProof } from './verified-foreground-process-proof'
 
 vi.mock('../../wsl/execution/wsl-runner', () => ({
   runWslProcess: vi.fn()
@@ -106,6 +107,16 @@ const BACKGROUND_STEP_ROW = tableRow({
   commandTokens: ['/home/u/.stepcode/bin/step']
 })
 
+function proofAgentName(proof: VerifiedForegroundProcessProof | null) {
+  return proof?.verifiedForegroundAgent ?? null
+}
+
+async function resolveWslAgentName(
+  ...args: Parameters<typeof resolveVerifiedWslForegroundAgentProof>
+) {
+  return proofAgentName(await resolveVerifiedWslForegroundAgentProof(...args))
+}
+
 afterEach(() => {
   gate.running = true
   vi.mocked(runWslProcess).mockReset()
@@ -131,9 +142,9 @@ describe('WSL guest foreground Step Code identity', () => {
     vi.mocked(runWslProcess)
       .mockResolvedValueOnce(wslResult(0, tableOutput([SHELL_ROW, STEP_ROW])))
       .mockResolvedValueOnce(wslResult(0, `${VERIFIED}\n`))
-    await expect(
-      resolveVerifiedWslForegroundAgent({ distro: 'Ubuntu', paneKey: 'pane:one' })
-    ).resolves.toBe('step')
+    await expect(resolveWslAgentName({ distro: 'Ubuntu', paneKey: 'pane:one' })).resolves.toBe(
+      'step'
+    )
 
     const tableCall = vi.mocked(runWslProcess).mock.calls[0]?.[0]
     expect(tableCall?.script).toContain("export PATH='/usr/bin:/bin'")
@@ -157,14 +168,14 @@ describe('WSL guest foreground Step Code identity', () => {
       .mockResolvedValueOnce(wslResult(0, tableOutput([SHELL_ROW, STEP_ROW])))
       .mockResolvedValueOnce(wslResult(0, `${VERIFIED}\n`))
     await expect(
-      resolveVerifiedWslForegroundAgent({ distro: 'Ubuntu', paneKey: 'pane:smallstep' })
+      resolveWslAgentName({ distro: 'Ubuntu', paneKey: 'pane:smallstep' })
     ).resolves.toBe('step')
 
     vi.mocked(runWslProcess)
       .mockResolvedValueOnce(wslResult(0, tableOutput([SHELL_ROW, STEP_ROW])))
       .mockResolvedValueOnce(wslResult(1))
     await expect(
-      resolveVerifiedWslForegroundAgent({ distro: 'Ubuntu', paneKey: 'pane:smallstep' })
+      resolveWslAgentName({ distro: 'Ubuntu', paneKey: 'pane:smallstep' })
     ).resolves.toBeNull()
   })
 
@@ -326,49 +337,35 @@ describe('WSL guest foreground Step Code identity', () => {
       )
     ).toBeNull()
 
-    await expect(
-      resolveVerifiedWslForegroundAgent({ distro: 'Ubuntu', paneKey: null })
-    ).resolves.toBeNull()
+    await expect(resolveWslAgentName({ distro: 'Ubuntu', paneKey: null })).resolves.toBeNull()
     expect(runWslProcess).not.toHaveBeenCalled()
 
     vi.mocked(runWslProcess).mockResolvedValueOnce(wslResult(1))
-    await expect(
-      resolveVerifiedWslForegroundAgent({ distro: 'Ubuntu', paneKey: 'pane:one' })
-    ).resolves.toBeNull()
+    await expect(resolveWslAgentName({ distro: 'Ubuntu', paneKey: 'pane:one' })).resolves.toBeNull()
 
     vi.mocked(runWslProcess).mockResolvedValueOnce(wslResult(0, `${BEGIN}\n${SHELL_ROW}\n`))
-    await expect(
-      resolveVerifiedWslForegroundAgent({ distro: 'Ubuntu', paneKey: 'pane:one' })
-    ).resolves.toBeNull()
+    await expect(resolveWslAgentName({ distro: 'Ubuntu', paneKey: 'pane:one' })).resolves.toBeNull()
 
     vi.mocked(runWslProcess).mockResolvedValueOnce(
       wslResult(0, tableOutput([SHELL_ROW, STEP_ROW]), { outputTruncated: true })
     )
-    await expect(
-      resolveVerifiedWslForegroundAgent({ distro: 'Ubuntu', paneKey: 'pane:one' })
-    ).resolves.toBeNull()
+    await expect(resolveWslAgentName({ distro: 'Ubuntu', paneKey: 'pane:one' })).resolves.toBeNull()
 
     vi.mocked(runWslProcess)
       .mockResolvedValueOnce(wslResult(0, tableOutput([SHELL_ROW, STEP_ROW])))
       .mockResolvedValueOnce(wslResult(0, `${VERIFIED}\n`, { outputTruncated: true }))
-    await expect(
-      resolveVerifiedWslForegroundAgent({ distro: 'Ubuntu', paneKey: 'pane:one' })
-    ).resolves.toBeNull()
+    await expect(resolveWslAgentName({ distro: 'Ubuntu', paneKey: 'pane:one' })).resolves.toBeNull()
 
     // Missing the verified fence marker after code 0 still fails closed.
     vi.mocked(runWslProcess)
       .mockResolvedValueOnce(wslResult(0, tableOutput([SHELL_ROW, STEP_ROW])))
       .mockResolvedValueOnce(wslResult(0, ''))
-    await expect(
-      resolveVerifiedWslForegroundAgent({ distro: 'Ubuntu', paneKey: 'pane:one' })
-    ).resolves.toBeNull()
+    await expect(resolveWslAgentName({ distro: 'Ubuntu', paneKey: 'pane:one' })).resolves.toBeNull()
   })
 
   it('does not start a stopped distro for passive foreground reads', async () => {
     gate.running = false
-    await expect(
-      resolveVerifiedWslForegroundAgent({ distro: 'Ubuntu', paneKey: 'pane:one' })
-    ).resolves.toBeNull()
+    await expect(resolveWslAgentName({ distro: 'Ubuntu', paneKey: 'pane:one' })).resolves.toBeNull()
     expect(runWslProcess).not.toHaveBeenCalled()
   })
 
@@ -393,9 +390,7 @@ describe('WSL guest foreground Step Code identity', () => {
     expect(script?.match(/_orca_verify_live \|\| exit 1/g)).toHaveLength(2)
     expect(script).not.toMatch(/\bexec\b/)
 
-    await expect(
-      resolveVerifiedWslForegroundAgent({ distro: 'Ubuntu', paneKey: 'pane:one' })
-    ).resolves.toBeNull()
+    await expect(resolveWslAgentName({ distro: 'Ubuntu', paneKey: 'pane:one' })).resolves.toBeNull()
   })
 
   it('resolves runtime wrappers without returning prompt content and checks env-file dependencies', async () => {
@@ -438,9 +433,9 @@ describe('WSL guest foreground Step Code identity', () => {
     vi.mocked(runWslProcess)
       .mockResolvedValueOnce(wslResult(0, tableOutput([wrapperShell, wrapperRow])))
       .mockResolvedValueOnce(wslResult(0, `${VERIFIED}\n`))
-    await expect(
-      resolveVerifiedWslForegroundAgent({ distro: 'Ubuntu', paneKey: 'pane:node' })
-    ).resolves.toBe('step')
+    await expect(resolveWslAgentName({ distro: 'Ubuntu', paneKey: 'pane:node' })).resolves.toBe(
+      'step'
+    )
 
     const script = vi.mocked(runWslProcess).mock.calls[1]?.[0]?.script ?? ''
     expect(script).toContain("_orca_static_script='./step.mjs'")
@@ -448,5 +443,74 @@ describe('WSL guest foreground Step Code identity', () => {
     expect(script).toContain('if [ ! -f "$_orca_static_env" ]; then exit 1; fi')
     expect(script).not.toContain('prompt')
     expect(script).not.toMatch(/\bexec\b/)
+  })
+
+  it('derives guest process keys per pid and start token and none when verification fails', async () => {
+    const proofFor = async (pid: number, start: string) => {
+      const shell = tableRow({
+        pid: 100,
+        ppid: 1,
+        pgid: 100,
+        tpgid: pid,
+        start: '10',
+        state: 'S',
+        comm: 'bash',
+        exe: '/usr/bin/bash',
+        commandTokens: ['bash']
+      })
+      const step = tableRow({
+        pid,
+        ppid: 100,
+        pgid: pid,
+        tpgid: pid,
+        start,
+        comm: 'step',
+        exe: '/home/u/.stepcode/bin/step',
+        commandTokens: ['/home/u/.stepcode/bin/step']
+      })
+      vi.mocked(runWslProcess)
+        .mockResolvedValueOnce(wslResult(0, tableOutput([shell, step])))
+        .mockResolvedValueOnce(wslResult(0, `${VERIFIED}\n`))
+      return resolveVerifiedWslForegroundAgentProof({
+        distro: 'Ubuntu',
+        paneKey: `pane:${pid}:${start}`
+      })
+    }
+    const first = await proofFor(200, '500')
+    expect(first?.verifiedForegroundAgent).toBe('step')
+    expect(first?.verifiedForegroundProcessKey).toBeTruthy()
+    const reused = await proofFor(200, '501')
+    const otherPid = await proofFor(201, '500')
+    expect(reused?.verifiedForegroundAgent).toBe('step')
+    expect(reused?.verifiedForegroundProcessKey).toBeTruthy()
+    expect(otherPid?.verifiedForegroundAgent).toBe('step')
+    expect(otherPid?.verifiedForegroundProcessKey).toBeTruthy()
+    expect(reused?.verifiedForegroundProcessKey).not.toBe(first?.verifiedForegroundProcessKey)
+    expect(otherPid?.verifiedForegroundProcessKey).not.toBe(first?.verifiedForegroundProcessKey)
+    vi.mocked(runWslProcess)
+      .mockResolvedValueOnce(wslResult(0, tableOutput([SHELL_ROW, STEP_ROW])))
+      .mockResolvedValueOnce(wslResult(1))
+    await expect(
+      resolveVerifiedWslForegroundAgentProof({ distro: 'Ubuntu', paneKey: 'pane:fail' })
+    ).resolves.toBeNull()
+  })
+
+  it('propagates one shared in-flight proof to concurrent callers', async () => {
+    vi.mocked(runWslProcess)
+      .mockResolvedValueOnce(wslResult(0, tableOutput([SHELL_ROW, STEP_ROW])))
+      .mockResolvedValueOnce(wslResult(0, `${VERIFIED}\n`))
+    const firstRead = resolveVerifiedWslForegroundAgentProof({
+      distro: 'Ubuntu',
+      paneKey: 'pane:shared'
+    })
+    const secondRead = resolveVerifiedWslForegroundAgentProof({
+      distro: 'ubuntu',
+      paneKey: 'pane:shared'
+    })
+    const [first, second] = await Promise.all([firstRead, secondRead])
+    expect(first?.verifiedForegroundAgent).toBe('step')
+    expect(first?.verifiedForegroundProcessKey).toBeTruthy()
+    expect(second).toBe(first)
+    expect(runWslProcess).toHaveBeenCalledTimes(2)
   })
 })

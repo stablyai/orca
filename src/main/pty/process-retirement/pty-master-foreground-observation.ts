@@ -6,7 +6,7 @@ import {
 import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
 import { selectForegroundProcessCandidate } from '../../../shared/agent-status/process/foreground-process-selection'
 import { resolveOuterWrapperForegroundProcess } from '../../../shared/agent-status/process/foreground-wrapper-agent'
-import { resolveVerifiedTtyGroupForegroundAgent } from '../../providers/foreground/foreground-agent-identity'
+import { resolveVerifiedTtyGroupForegroundAgentProof } from '../../providers/foreground/foreground-agent-identity'
 import {
   unreadableArgvName,
   type ProcessTableRow
@@ -205,9 +205,9 @@ export async function observePtyForeground(
       return observeKiroRelayedForeground(front[0].pid, tty, owns, deadlineMs)
     }
     const sample = resolvePtyForegroundMembers(rows, before)
-    const verifiedForegroundAgent =
+    const verified =
       sample.verdict === 'observed'
-        ? await resolveVerifiedTtyGroupForegroundAgent(rows, before, { deadlineMs })
+        ? await resolveVerifiedTtyGroupForegroundAgentProof(rows, before, { deadlineMs })
         : null
     if (!alive() || Date.now() > deadlineMs) {
       return unknown('session_changed')
@@ -224,14 +224,19 @@ export async function observePtyForeground(
         continue
       }
     }
+    const source = group === undefined ? 'posix-process-table' : 'pty-master'
+    if (sample.verdict === 'unverifiable') {
+      return { ...sample, source }
+    }
     return {
       ...sample,
-      source: group === undefined ? 'posix-process-table' : 'pty-master',
-      ...(sample.verdict === 'observed'
+      source,
+      tty: normalizePtyTty(tty) ?? tty,
+      foregroundPgid: before,
+      ...(verified !== null
         ? {
-            tty: normalizePtyTty(tty) ?? tty,
-            foregroundPgid: before,
-            ...(verifiedForegroundAgent !== null ? { verifiedForegroundAgent } : {})
+            verifiedForegroundAgent: verified.verifiedForegroundAgent,
+            verifiedForegroundProcessKey: verified.verifiedForegroundProcessKey
           }
         : {})
     }

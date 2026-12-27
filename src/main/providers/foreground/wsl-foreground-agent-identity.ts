@@ -1,4 +1,3 @@
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import {
   isWslDistroRunning,
@@ -15,6 +14,10 @@ import {
   WSL_FOREGROUND_VERIFIED,
   buildWslForegroundVerificationScript
 } from './wsl-foreground-agent-verification-script'
+import {
+  verifiedForegroundProcessProof,
+  type VerifiedForegroundProcessProof
+} from './verified-foreground-process-proof'
 
 export { buildWslForegroundProcessScript } from './wsl-foreground-agent-processes'
 export {
@@ -29,10 +32,21 @@ export type {
 
 const FOREGROUND_TABLE_TIMEOUT_MS = 5_000
 const FOREGROUND_VERIFY_TIMEOUT_MS = 8_000
-const readsInFlight = new Map<string, Promise<TuiAgent | null>>()
+const readsInFlight = new Map<string, Promise<VerifiedForegroundProcessProof | null>>()
 
-async function canReadWslDistro(distro: string | undefined): Promise<boolean> {
-  return distro ? isWslDistroRunning(distro) : isWslDistroRunningForBackgroundWork(undefined)
+async function canReadWslDistro(
+  distro: string | undefined,
+  options?: { startedAfter?: number }
+): Promise<boolean> {
+  return distro
+    ? options
+      ? isWslDistroRunning(distro, options)
+      : isWslDistroRunning(distro)
+    : isWslDistroRunningForBackgroundWork(undefined)
+}
+
+function canStartWslForegroundRead(distro: string | undefined): Promise<boolean> {
+  return canReadWslDistro(distro, { startedAfter: performance.now() })
 }
 
 async function readWslForegroundRows(
@@ -45,7 +59,8 @@ async function readWslForegroundRows(
       script: buildWslForegroundProcessScript(paneKey),
       loginPath: 'none',
       timeoutMs: FOREGROUND_TABLE_TIMEOUT_MS,
-      maxOutputBytes: 1_048_576
+      maxOutputBytes: 1_048_576,
+      canStart: () => canStartWslForegroundRead(distro)
     })
     if (result.code !== 0 || result.timedOut || result.outputTruncated) {
       return null
@@ -70,7 +85,8 @@ async function verifyWslForegroundCandidate(
       script,
       loginPath: 'none',
       timeoutMs: FOREGROUND_VERIFY_TIMEOUT_MS,
-      maxOutputBytes: 32_768
+      maxOutputBytes: 32_768,
+      canStart: () => canStartWslForegroundRead(distro)
     })
     return (
       !result.timedOut &&
@@ -83,10 +99,10 @@ async function verifyWslForegroundCandidate(
   }
 }
 
-async function resolveWslForegroundAgent(
+async function resolveWslForegroundProof(
   distro: string | undefined,
   paneKey: string
-): Promise<TuiAgent | null> {
+): Promise<VerifiedForegroundProcessProof | null> {
   if (!(await canReadWslDistro(distro))) {
     return null
   }
@@ -101,14 +117,16 @@ async function resolveWslForegroundAgent(
   if (!(await canReadWslDistro(distro))) {
     return null
   }
-  return (await verifyWslForegroundCandidate(distro, candidate)) ? candidate.agent : null
+  return (await verifyWslForegroundCandidate(distro, candidate))
+    ? verifiedForegroundProcessProof(candidate.agent, 'wsl', candidate.pid, candidate.startToken)
+    : null
 }
 
 /** Resolve and statically verify a WSL pane's foreground agent without executing the candidate. */
-export function resolveVerifiedWslForegroundAgent(args: {
+export function resolveVerifiedWslForegroundAgentProof(args: {
   distro?: string | null
   paneKey?: string | null
-}): Promise<TuiAgent | null> {
+}): Promise<VerifiedForegroundProcessProof | null> {
   const paneKey = args.paneKey?.trim()
   if (!paneKey) {
     return Promise.resolve(null)
@@ -120,7 +138,7 @@ export function resolveVerifiedWslForegroundAgent(args: {
   if (existing) {
     return existing
   }
-  const read = resolveWslForegroundAgent(distro, paneKey)
+  const read = resolveWslForegroundProof(distro, paneKey)
     .catch(() => null)
     .finally(() => {
       readsInFlight.delete(key)

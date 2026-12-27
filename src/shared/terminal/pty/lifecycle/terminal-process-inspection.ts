@@ -18,6 +18,7 @@ export type ClientOnlyUnverifiableReason =
 export type ClientOnlyUnverifiableInspection = {
   foregroundProcess: null
   verifiedForegroundAgent?: never
+  verifiedForegroundProcessKey?: never
   hasChildProcesses: false
   verdict: 'unverifiable'
   reason: string
@@ -41,6 +42,8 @@ export type HostProcessInspection = {
   foregroundProcess: string | null
   /** Host-verified identity of the current foreground process for agents whose name is ambiguous (e.g. `step`). */
   verifiedForegroundAgent?: TerminalAgent | null
+  /** Host-verified opaque identity of the same verified foreground process; emitted only with a positive verifiedForegroundAgent. */
+  verifiedForegroundProcessKey?: string
   hasChildProcesses: boolean
   /** Optional on old hosts; the renderer treats an omitted field as old-host unverifiable. */
   foregroundProcessEvidence?: RemoteForegroundEvidence
