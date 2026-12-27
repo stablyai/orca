@@ -162,3 +162,40 @@ export function nativeChatLiveLineYields(
   }
   return label.source === 'status' && label.key !== 'stopping'
 }
+
+/** Host milliseconds each finished thought is said to last, by row id. */
+export type NativeChatThoughtTimes = ReadonlyMap<string, number>
+
+/** "Thought for" counts what "Thinking for" did: from the end of the text above to the agent's next
+ *  row. Notices and a person's messages stand between without ending a pause. */
+export function nativeChatThoughtTimes(
+  rows: readonly NativeChatMessage[],
+  turnKeys: readonly (string | undefined)[]
+): NativeChatThoughtTimes {
+  const times = new Map<string, number>()
+  let open: { id: string; key: string | undefined; start: number; end: number } | undefined
+  let text: { key: string | undefined; end: number } | undefined
+  for (const [index, row] of rows.entries()) {
+    if (row.role === 'system' || row.role === 'user') {
+      continue
+    }
+    const { id, timestamp, completedAt } = row
+    const key = turnKeys[index]
+    if (open && open.key === key && timestamp !== null) {
+      times.set(open.id, Math.max(open.end, timestamp) - open.start)
+    }
+    open = undefined
+    if (isNativeChatThought(row)) {
+      if (timestamp !== null && completedAt !== undefined) {
+        const start = text && text.key === key ? Math.min(timestamp, text.end) : timestamp
+        open = { id, key, start, end: completedAt }
+        times.set(id, completedAt - start)
+      }
+      text = undefined
+      continue
+    }
+    const endsOnText = row.blocks.at(-1)?.type === 'text' && completedAt !== undefined
+    text = endsOnText ? { key, end: completedAt } : undefined
+  }
+  return times
+}
