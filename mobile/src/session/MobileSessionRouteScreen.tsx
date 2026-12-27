@@ -272,7 +272,7 @@ function MobileSessionRouteContent() {
               message
                 ? {
                     label: t('common.back', 'Back'),
-                    onPress: controller.markdownActions.requestLeaveSession
+                    onPress: () => controller.markdownActions.requestLeaveSession()
                   }
                 : null
             }

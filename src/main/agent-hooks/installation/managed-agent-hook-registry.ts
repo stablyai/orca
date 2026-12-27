@@ -1,6 +1,7 @@
 import { isAgentHookInstallFailure } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { reportAgentHookFailure } from './agent-hook-failure-sink'
 import { errorStatus } from './managed-agent-hook-status-report'
+import { placeWindowsHookPostProgram } from './scripts/windows-hook-post-program'
 import { codebuddyHookService } from '../../codebuddy/hook-service'
 import { qwenCodeHookService } from '../../qwen-code/hook-service'
 import { qoderCnHookService, qoderHookService } from '../../qoder/hook-service'
@@ -192,6 +193,8 @@ export function selectedInstallers(options: {
   return MANAGED_AGENT_HOOK_INSTALLERS.filter(([agent]) => allowed.has(agent))
 }
 
+const SCRIPT_HOOK_AGENTS = new Set(MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS.map(([agent]) => agent))
+
 export async function runInstaller(
   entry: ManagedAgentHookInstaller,
   onInstallError: ((agent: AgentHookTarget, error: unknown) => void) | undefined,
@@ -200,12 +203,11 @@ export async function runInstaller(
   const [agent, install] = entry
   try {
     const status = await install(options)
-    if (
-      isAgentHookInstallFailure(status) &&
-      status.failureKind !== 'version' &&
-      options.shouldContinue?.() !== false
-    ) {
+    const enabled = options.shouldContinue?.() !== false
+    if (isAgentHookInstallFailure(status) && status.failureKind !== 'version' && enabled) {
       reportAgentHookFailure('setup', agent, status)
+    } else if (status.state === 'installed' && SCRIPT_HOOK_AGENTS.has(agent) && enabled) {
+      void placeWindowsHookPostProgram(() => options.shouldContinue?.() !== false)
     }
     return status
   } catch (error) {

@@ -1,3 +1,4 @@
+import type { GitLabProjectRef } from '../../../src/shared/gitlab/gitlab-types'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { GitRemoteIdentity } from '../../../src/shared/git/remotes/git-remote-identity'
 import type { ProviderCheckSummary } from '../../../src/shared/github/pull-requests/pull-request-types'
@@ -42,6 +43,7 @@ export type GitHubWorkItem = {
   repoId: string
   repoName: string
   prRepo?: GitHubOwnerRepo
+  apiHost?: string
   reviewDecision?: string | null
   reviewRequests?: GitHubAssignableUser[]
   latestReviews?: GitHubPRReviewSummary[]
@@ -100,7 +102,7 @@ export type GitLabWorkItem = {
   branchName?: string
   baseRefName?: string
   isCrossRepository?: boolean
-  projectRef?: { host: string; path: string }
+  projectRef?: GitLabProjectRef
   checksSummary?: ProviderCheckSummary
   mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
   reviewDecision?: HostedReviewDecision

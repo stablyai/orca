@@ -4,7 +4,7 @@ import type { ConnectorContextItem } from '../../shared/connectors/connector-clo
 import { botPausedSentence } from '../../shared/connectors/connector-failure-copy'
 import { threadMuteSaving } from '../connector-cloud/connector-thread-mute-saves'
 import { LocalBotAsks } from './bot-asks'
-import { localGroupAllowed, localSenderRole, type SenderRole } from './sender-role'
+import { localGroupAllowed, localSenderRole, refusedText, type SenderRole } from './sender-role'
 
 export type LocalConnectorSource = 'lark' | 'telegram' | 'imessage'
 export type AdmissionNoticeKind = 'not_allowed' | 'bot_paused'
@@ -84,7 +84,7 @@ export const localTurnAwayNotice = (
 ): string | null =>
   bot.paused
     ? role && botPausedSentence(bot.name, role === 'owner')
-    : `Only the owner or invited people can ask ${bot.name}.`
+    : refusedText(`ask ${bot.name}`)
 
 function deletePrefixed(map: Map<string, unknown>, prefix: string): void {
   for (const key of map.keys()) {

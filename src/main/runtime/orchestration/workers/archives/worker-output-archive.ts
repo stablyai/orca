@@ -8,7 +8,7 @@ import {
   type OrchestrationWorkerReadFallbackReason
 } from '../../../../../shared/orchestration/workers/orchestration-worker-output'
 import { isWslHookRelayConnectionId } from '../../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import type { WorkerTerminalReleaseRuntime } from '../../terminal-authority/release/worker-terminal-release-runtime'
+import type { AgentWorkersPart } from '../agent-workers-part'
 import type {
   WorkerTerminalArchiveKind,
   WorkerTerminalArchiveRow,
@@ -80,7 +80,7 @@ export type WorkerOutputArchiveCapture = {
 
 /** Record where a worker's output lives before its terminal or session closes. */
 export function captureWorkerOutputReference(args: {
-  runtime: Pick<WorkerTerminalReleaseRuntime, 'getExactWorkerProviderSession'>
+  workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession'>
   terminalHandle: string
   attachedAtMs: number
   /** Present when the worker IS a structured session; its chat history is its output. */
@@ -99,7 +99,7 @@ export function captureWorkerOutputReference(args: {
       }
     }
   }
-  const session = args.runtime.getExactWorkerProviderSession(args.terminalHandle, args.attachedAtMs)
+  const session = args.workers.getExactWorkerProviderSession(args.terminalHandle, args.attachedAtMs)
   const unreachable = transcriptUnreachableReason(session)
   if (!session || unreachable) {
     return {

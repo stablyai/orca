@@ -191,7 +191,7 @@ export function agentLaunchSurfaceFactory(
         `id:${worktreeId}`,
         context.callerScope
       )
-      const created = context.runtime.createTerminal(`id:${worktreeId}`, {
+      const created = context.runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
         ...(holder ? { holder } : {}),
         // An agent launch the caller asked for (CLI, window or paired client) is the user's act.
         wslUserAct: true,
@@ -237,7 +237,7 @@ export function agentLaunchSurfaceFactory(
       )
       if (earlyTab?.closedByUser()) {
         // Close a terminal created after its tab was closed before pasting; command-line prompts may already have reached it.
-        await context.runtime.closeTerminal(terminal.handle).catch(() => {})
+        await context.runtime.parts.tabClose.closeTerminal(terminal.handle).catch(() => {})
         throw new AgentLaunchTabClosedError()
       }
       if (startupDraft) {
