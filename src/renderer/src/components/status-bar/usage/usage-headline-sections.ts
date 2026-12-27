@@ -25,7 +25,7 @@ import {
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getWindowSections } from './provider-usage-labels'
-import { formatPoolRosterLabel } from './usage-pool-label'
+import { formatPoolRosterLabel, formatShortPoolWindowName } from './usage-pool-label'
 
 /** Used % at which a row flags its other pool or model limit. Visibility, not color. */
 const NEARLY_SPENT_PERCENT = 90
@@ -230,6 +230,20 @@ export function getHeadlineLimits(
     null
   )
   return usedSections(p, t).filter(({ window }) => window === headline || window === other?.window)
+}
+
+/** Short length ("5h", "wk") naming a headline's window; null when its own name already tells it apart. */
+export function formatHeadlineWindowLabel(
+  p: ProviderRateLimits,
+  window: RateLimitWindow,
+  t?: Translate
+): string | null {
+  if (isGroupedUsagePool(window)) {
+    return formatShortPoolWindowName(window, t) || null
+  }
+  const isNamed =
+    isScopedUsageWindow(p, window) || (p.buckets?.some((bucket) => bucket === window) ?? false)
+  return isNamed || window.windowMinutes <= 0 ? null : formatWindowLabel(window.windowMinutes)
 }
 
 /** The most-used scoped (Fable/MCP) window at or above minUsedPercent, labeled for the roster. */

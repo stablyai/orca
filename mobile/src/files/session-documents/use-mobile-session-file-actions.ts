@@ -1,11 +1,12 @@
 import type { MobileSessionGroups } from '../../session/mobile-session-groups'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Platform } from 'react-native'
-import { useBackClaim } from '../../navigation/use-back-claim'
+import { useBackClaim, type BackClaim } from '../../navigation/use-back-claim'
 import { useMobileFileTapHandlers } from './use-mobile-file-tap-handlers'
 import { resolveMobileNativeChatSessionId } from '../../session/native-chat/conversation/mobile-native-chat-eligibility'
 import { useProvideSessionScreenHandlers } from '../../session/session-screen-handlers'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
+import { useItemChatReturn } from '../../session/tabs/use-item-chat-return'
 import { isGestureMouseTrackingMode } from '../../terminal/session/input-controls/terminal-gesture-input-policy'
 
 export function useMobileSessionFileActions(
@@ -58,7 +59,18 @@ export function useMobileSessionFileActions(
     setChatFile(null)
   }
   const canReturnToChat = Boolean(chat && onFile)
-  // Returning to a tab keeps all drafts. Only leaving the workspace needs the exit guard.
+  const itemReturn = useItemChatReturn(scope, chat && onFile ? chat : null)
+  const botDraftBack = useRef<BackClaim>(null)
+  const closeActivityItem = (popItem: () => void, leave: () => void) => {
+    const drafts = scope.markdownActions.getDirtyMarkdownDrafts()
+    if (drafts.length === 0) {
+      leave()
+      return
+    }
+    // Uncover the session so its Save changes sheet is visible.
+    popItem()
+    scope.markdownActions.requestLeaveSession(drafts)
+  }
   const handleBack = () => {
     if (chat && onFile) {
       setChatFile(null)
@@ -71,6 +83,10 @@ export function useMobileSessionFileActions(
           }
         }
       })
+    } else if (botDraftBack.current?.()) {
+      return true
+    } else if (itemReturn.canReturnToItem) {
+      itemReturn.returnToItem()
     } else {
       scope.markdownActions.requestLeaveSession()
     }
@@ -80,7 +96,8 @@ export function useMobileSessionFileActions(
     Platform.OS !== 'web' ||
     scope.dictationControls.dictationLeaveHold.holdsLeave ||
     scope.markdownActions.getDirtyMarkdownDrafts().length > 0
-  useBackClaim(guardExit || canReturnToChat ? handleBack : null, 'screen-guard')
+  const returns = canReturnToChat || itemReturn.holdsBack
+  useBackClaim(guardExit || returns ? handleBack : null, 'screen-guard')
 
   const { handleFileTap, handleNativeChatFileTap } = useMobileFileTapHandlers<MobileSessionTab>({
     client,
@@ -124,6 +141,9 @@ export function useMobileSessionFileActions(
     handleFileTap,
     handleNativeChatFileTap,
     handleBack,
-    canReturnToChat
+    botDraftBack,
+    closeActivityItem,
+    canReturnToChat,
+    itemReturn
   }
 }
