@@ -59,6 +59,16 @@ export function commitDocumentRead<Doc extends { status: string }>(
   return next
 }
 
+export function dropClosedDocuments<Doc extends FileDocState | MarkdownDocState>(
+  prev: Map<string, Doc>,
+  openTabIds: ReadonlySet<string>
+): Map<string, Doc> {
+  const kept = [...prev].filter(
+    ([tabId, doc]) => openTabIds.has(tabId) || ('isDirty' in doc && doc.isDirty)
+  )
+  return kept.length === prev.size ? prev : new Map(kept)
+}
+
 /** Edits and saves made during a reread win; unchanged content and metadata keep the view. */
 export function settleMarkdownRead(
   current: MarkdownDocState,

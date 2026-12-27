@@ -2,6 +2,7 @@ import {
   followTerminalRows,
   withReplacedTerminalHandles
 } from '../../terminal/session/pane-layout/mobile-terminal-pane-layout'
+import { dropClosedDocuments } from '../../files/session-documents/mobile-session-document-read-settlement'
 import { useOrphanedMarkdownDrafts } from '../../files/session-documents/use-orphaned-markdown-drafts'
 import {
   pendingSelectionHandle,
@@ -154,6 +155,11 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
           }
           return next
         })
+      }
+      if (fromHost && hostSnapshotAffirmsWorktreeContents(result)) {
+        const openTabIds = new Set(nextTabs.map((tab) => tab.id))
+        s.documents.setFileDocs((prev) => dropClosedDocuments(prev, openTabIds))
+        s.documents.setMarkdownDocs((prev) => dropClosedDocuments(prev, openTabIds))
       }
       sessionTabsRef.current = nextTabs
       s.initialSessionAutoCreateRef.current.sawSessionTabs ||= nextTabs.length > 0
