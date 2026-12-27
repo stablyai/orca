@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import {
   partialRuntimeStore,
@@ -21,12 +21,55 @@ import { RuntimeFileReads } from './file-reads'
 import { DOC_PREVIEW_PATH_AUTHORIZATION_ERROR } from '../../../shared/document-preview/doc-preview-file-access'
 import type { ResolvedRuntimeFileWorktree } from './file-target'
 import { RuntimeFileWatches } from './watch/file-watches'
+import type * as WslDrivePath from '../../wsl/filesystem/wsl-unc-drive-fs-path'
+import type * as ArtifactIntegrity from '../terminal/artifacts/artifact-integrity'
+import type * as ArtifactStat from '../terminal/artifacts/artifact-stat'
 import { RuntimeTerminalArtifacts } from '../terminal/artifacts/terminal-artifacts'
 import { RuntimeTerminalPathResolver } from '../terminal/terminal-path-resolver'
+
+const syntheticWsl = vi.hoisted(
+  (): { alias?: string; mappedPath?: string; failCommittedStat?: boolean } => ({})
+)
+
+vi.mock('../../wsl/filesystem/wsl-unc-drive-fs-path', async (importOriginal) => {
+  const actual = await importOriginal<typeof WslDrivePath>()
+  return {
+    ...actual,
+    wslUncDriveFsPath: (path: string) =>
+      path === syntheticWsl.alias ? 'C:\\notes.txt' : actual.wslUncDriveFsPath(path)
+  }
+})
+
+vi.mock('../terminal/artifacts/artifact-integrity', async (importOriginal) => {
+  const actual = await importOriginal<typeof ArtifactIntegrity>()
+  return {
+    ...actual,
+    resolveTerminalArtifactPaths: (path: string) =>
+      path === syntheticWsl.alias
+        ? Promise.resolve({ canonicalPath: path, diskPath: syntheticWsl.mappedPath ?? path })
+        : actual.resolveTerminalArtifactPaths(path)
+  }
+})
+
+vi.mock('../terminal/artifacts/artifact-stat', async (importOriginal) => {
+  const actual = await importOriginal<typeof ArtifactStat>()
+  return {
+    ...actual,
+    statTerminalArtifactAtDiskPath: async (path: string) => {
+      if (syntheticWsl.failCommittedStat) {
+        throw new Error('synthetic post-rename stat failure')
+      }
+      return actual.statTerminalArtifactAtDiskPath(path)
+    }
+  }
+})
 
 let base: string
 
 afterEach(async () => {
+  syntheticWsl.alias = undefined
+  syntheticWsl.mappedPath = undefined
+  syntheticWsl.failCommittedStat = undefined
   await rm(base, { recursive: true, force: true })
 })
 
@@ -144,6 +187,62 @@ it('opens the same-host original in the caller workspace only while the host gra
       'paired'
     )
   ).resolves.toEqual({ ok: true })
+  syntheticWsl.alias = original
+  const resolveAlias = async () => resolved
+  await expect(
+    access.openHostFile(resolveAlias, 'folder:caller', original, 'caller')
+  ).rejects.toThrow('could not verify the Windows drive')
+  syntheticWsl.mappedPath = outside
+  await expect(
+    access.openHostFile(resolveAlias, 'folder:caller', original, 'caller')
+  ).rejects.toThrow(PATH_OUTSIDE_ALLOWED_DIRECTORIES)
+  syntheticWsl.mappedPath = external
+  await expect(
+    access.openHostFile(resolveAlias, 'folder:caller', original, 'caller')
+  ).resolves.toMatchObject({
+    absolutePath: external
+  })
+  expect(opened.at(-1)).toEqual([
+    'folder:caller',
+    external,
+    external,
+    null,
+    'caller',
+    undefined,
+    { hostAuthorizedPath: true }
+  ])
+  syntheticWsl.alias = undefined
+
+  syntheticWsl.failCommittedStat = true
+  await expect(
+    artifacts.writeTerminalArtifactFile(
+      'folder:caller',
+      restrictedId,
+      original,
+      'allowed edit',
+      'paired'
+    )
+  ).resolves.toEqual({ ok: true })
+  syntheticWsl.failCommittedStat = false
+  await expect(
+    artifacts.readTerminalArtifactFile('folder:caller', restrictedId, original, 'paired')
+  ).rejects.toThrow('terminal_file_grant_expired')
+
+  const retry = await resolve(
+    'folder:caller',
+    original,
+    null,
+    'paired',
+    null,
+    false,
+    null,
+    false,
+    true
+  )
+  if (retry.openTarget?.kind !== 'absolute-file') {
+    throw new Error('Expected a renewed scoped terminal file grant')
+  }
+  const activeRestrictedId = retry.openTarget.grantId
   // The ordinary grant should remain valid after revocation without testing a stale file identity.
   const ordinary = await resolve('folder:caller', original, null, 'paired')
   if (ordinary.openTarget?.kind !== 'absolute-file') {
@@ -155,12 +254,12 @@ it('opens the same-host original in the caller workspace only while the host gra
     resolve('folder:caller', original, null, 'paired', null, false, null, false, true)
   ).rejects.toThrow(PATH_OUTSIDE_ALLOWED_DIRECTORIES)
   await expect(
-    artifacts.readTerminalArtifactFile('folder:caller', restrictedId, original, 'paired')
+    artifacts.readTerminalArtifactFile('folder:caller', activeRestrictedId, original, 'paired')
   ).rejects.toThrow(PATH_OUTSIDE_ALLOWED_DIRECTORIES)
   await expect(
     artifacts.writeTerminalArtifactFile(
       'folder:caller',
-      restrictedId,
+      activeRestrictedId,
       original,
       'denied edit',
       'paired'
@@ -175,7 +274,7 @@ it('opens the same-host original in the caller workspace only while the host gra
       'paired'
     )
   ).resolves.toMatchObject({ content: 'allowed edit' })
-  expect(opened).toHaveLength(2)
+  expect(opened).toHaveLength(3)
 })
 
 it.skipIf(process.platform === 'win32')('rejects a FIFO without waiting for a writer', async () => {

@@ -24,6 +24,8 @@ import {
 } from '../../../shared/file-access/path-existence-batch'
 import { readHostFilePathsExistence, readRuntimeFilePathExistence } from './file-path-existence'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
+import { wslUncDriveFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { resolveTerminalArtifactPaths } from '../terminal/artifacts/artifact-integrity'
 import {
   isMobileBinaryPath,
   isMobileMarkdownPath,
@@ -181,24 +183,52 @@ export class RuntimeFileAccess {
       )
     }
 
-    const kind = isMobilePreviewableImagePath(filePath)
+    const editorPath = await this.resolveHostEditorPath(filePath)
+    const kind = isMobilePreviewableImagePath(editorPath)
       ? 'image'
-      : isMobileBinaryPath(filePath)
+      : isMobileBinaryPath(editorPath)
         ? 'binary'
-        : isMobileMarkdownPath(filePath)
+        : isMobileMarkdownPath(editorPath)
           ? 'markdown'
           : 'text'
-    await this.host.openFile(target.worktree.id, filePath, filePath, null, navigation, position, {
-      hostAuthorizedPath: true,
-      ...(grant.readOnly === true ? { readOnly: true } : {})
-    })
+    await this.host.openFile(
+      target.worktree.id,
+      editorPath,
+      editorPath,
+      null,
+      navigation,
+      position,
+      {
+        hostAuthorizedPath: true,
+        ...(grant.readOnly === true ? { readOnly: true } : {})
+      }
+    )
     return {
       worktree: target.worktree.id,
-      relativePath: filePath,
-      absolutePath: filePath,
+      relativePath: editorPath,
+      absolutePath: editorPath,
       kind,
       opened: true
     }
+  }
+
+  private async resolveHostEditorPath(filePath: string): Promise<string> {
+    if (!wslUncDriveFsPath(filePath)) {
+      return filePath
+    }
+    // Desktop IPC would reinterpret this UNC spelling. Use the verified drive path only when
+    // it has its own root authorization, which desktop I/O can continue to check.
+    const { canonicalPath, diskPath } = await resolveTerminalArtifactPaths(filePath)
+    if (
+      canonicalPath !== filePath ||
+      diskPath === filePath ||
+      (await resolveRuntimeAuthorizedPath(diskPath, this.host.requireStore())) !== diskPath
+    ) {
+      throw new Error(
+        'The host could not verify the Windows drive for this WSL path. Open the file on its host.'
+      )
+    }
+    return diskPath
   }
 
   private async assertOpenTargetIsFile(

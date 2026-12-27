@@ -13,13 +13,17 @@ import {
   assertTerminalArtifactContentUnchanged,
   assertTerminalFileGrantFresh,
   readFileHandleBufferBounded,
+  terminalArtifactContentDigest,
   terminalFileStatIdentity
 } from './artifact-integrity'
-import { statLocalTerminalArtifact } from './artifact-stat'
+import { statTerminalArtifactAtDiskPath } from './artifact-stat'
 import { runSerializedLocalFileWrite } from '../../../filesystem/local-file-io/local-disk-write-precondition'
 
 export async function writeTerminalArtifactFile(
-  grants: Pick<RuntimeTerminalFileGrants, 'requireTerminalFileGrant' | 'refreshTerminalFileGrant'>,
+  grants: Pick<
+    RuntimeTerminalFileGrants,
+    'requireTerminalFileGrant' | 'refreshTerminalFileGrant' | 'invalidateTerminalFileGrant'
+  >,
   worktreeSelector: string,
   grantId: string,
   absolutePath: string,
@@ -85,11 +89,20 @@ export async function writeTerminalArtifactFile(
           throw new Error('terminal_file_grant_stale')
         }
         await rename(tempPath, diskPath)
-        const committed = await statLocalTerminalArtifact(grant.absolutePath)
-        grant.statIdentity = terminalFileStatIdentity(committed.stats)
-        grant.contentDigest = committed.contentDigest
-        grant.contentBlocks = committed.contentBlocks
-        grants.refreshTerminalFileGrant(grant)
+        // The disk path is pinned before rename. A failed refresh cannot undo a committed save.
+        try {
+          const committed = await statTerminalArtifactAtDiskPath(diskPath)
+          if (committed.contentDigest !== terminalArtifactContentDigest(Buffer.from(content))) {
+            grants.invalidateTerminalFileGrant(grant)
+          } else {
+            grant.statIdentity = terminalFileStatIdentity(committed.stats)
+            grant.contentDigest = committed.contentDigest
+            grant.contentBlocks = committed.contentBlocks
+            grants.refreshTerminalFileGrant(grant)
+          }
+        } catch {
+          grants.invalidateTerminalFileGrant(grant)
+        }
         return { ok: true }
       } finally {
         await rm(tempPath, { force: true }).catch(() => {})

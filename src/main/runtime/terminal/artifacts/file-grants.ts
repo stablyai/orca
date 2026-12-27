@@ -116,6 +116,12 @@ export class RuntimeTerminalFileGrants {
     this.scheduleTerminalFileGrantExpiry(grant)
   }
 
+  invalidateTerminalFileGrant(grant: TerminalFileGrant): void {
+    if (this.terminalFileGrants.get(grant.id) === grant) {
+      this.releaseTerminalFileGrant(grant.id, grant)
+    }
+  }
+
   revokeTerminalFileGrantsForClient(clientId: string): void {
     for (const [id, grant] of this.terminalFileGrants) {
       if (grant.clientId === clientId) {

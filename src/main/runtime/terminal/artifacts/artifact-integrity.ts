@@ -5,7 +5,7 @@ import {
   wslUncDriveFsPath
 } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { wslMountedDrivePath } from '../../../wsl/filesystem/wsl-mounted-drive-path'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import type { FileHandle } from 'node:fs/promises'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import type {

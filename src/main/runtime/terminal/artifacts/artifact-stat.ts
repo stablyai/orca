@@ -1,4 +1,4 @@
-import { open } from 'node:fs/promises'
+import { constants, open } from 'node:fs/promises'
 import { assertLocalTerminalArtifactPathStillCanonical } from './local-artifact-read'
 import {
   LOCAL_READ_OPEN_FLAGS,
@@ -7,16 +7,21 @@ import {
 import { localTerminalArtifactContentDigest } from './artifact-integrity'
 import type { RuntimeFileStatLike, TerminalFileContentBlocks } from './file-grants'
 
-/** Stat and content digest come from one handle to retain the existing swap protection. */
-export async function statLocalTerminalArtifact(absolutePath: string): Promise<{
+export async function statLocalTerminalArtifact(absolutePath: string) {
+  return statTerminalArtifactAtDiskPath(
+    await assertLocalTerminalArtifactPathStillCanonical(absolutePath)
+  )
+}
+
+/** The caller pins the disk path before opening it; the stat and digest come from one handle. */
+export async function statTerminalArtifactAtDiskPath(diskPath: string): Promise<{
   stats: RuntimeFileStatLike & { isDirectory: () => boolean }
   contentDigest: string | null
   contentBlocks: TerminalFileContentBlocks | null
   /** Null for a folder or a file too large to read whole. */
   binary: boolean | null
 }> {
-  const diskPath = await assertLocalTerminalArtifactPathStillCanonical(absolutePath)
-  const handle = await open(diskPath, LOCAL_READ_OPEN_FLAGS)
+  const handle = await open(diskPath, LOCAL_READ_OPEN_FLAGS | (constants.O_NOFOLLOW ?? 0))
   try {
     const stats = await handle.stat()
     if (!stats.isDirectory() && !stats.isFile()) {
