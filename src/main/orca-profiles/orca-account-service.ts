@@ -1,3 +1,8 @@
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import type {
+  OrcaAccountAvatarIdentity,
+  OrcaAccountAvatarLifecycle
+} from '#shared/orca-profiles/orca-account-avatar-lifecycle'
 import { agentCliPolicy } from '../../shared/updater/agent-cli-update-mode'
 import type {
   AccountDeletionPreviewResult,
@@ -45,6 +50,7 @@ export type OrcaAccountLifecycleHooks = {
   onAuthMutation?: () => void
   /** After `onAuthMutation`, for a completed sign-in only (never a refresh), even as the same account. */
   onSignedIn?: () => void
+  onAvatarLifecycle?: (event: OrcaAccountAvatarLifecycle) => void
   /** Before sign-out touches the network, so nothing keeps running as the old account. */
   onBeforeSignOut?: () => void
   onAfterSignOut?: () => void
@@ -77,12 +83,25 @@ export class OrcaAccountService {
   private readonly hooks: OrcaAccountLifecycleHooks
   private readonly accountBoundLinks: AccountBoundLinks | undefined
   private readonly signOutListeners = new Set<() => void>()
+  private readonly avatarAuthorityId = createNonSecureContextUuid()
+  private avatarGeneration = 0
+  private readonly avatarLifecycleByAccount = new Map<string, OrcaAccountAvatarLifecycle>()
 
   constructor(ports: OrcaAccountServicePorts) {
     this.openBrowser = ports.openBrowser
     this.userDataPath = ports.userDataPath ?? getProfileUserDataPath
     this.hooks = ports.hooks ?? {}
     this.accountBoundLinks = ports.accountBoundLinks
+    const account = this.avatarIdentity(this.getAuthStatus())
+    if (account) {
+      const event = {
+        authorityId: this.avatarAuthorityId,
+        generation: ++this.avatarGeneration,
+        account,
+        phase: 'signed-in'
+      } satisfies OrcaAccountAvatarLifecycle
+      this.avatarLifecycleByAccount.set(JSON.stringify(account), event)
+    }
   }
 
   /** Checked against the exchanged identity right before an account is committed. */
@@ -99,6 +118,31 @@ export class OrcaAccountService {
 
   getAuthStatus(): OrcaProfileAuthStatus {
     return getCurrentOrcaProfileAuthStatus(this.userDataPath())
+  }
+
+  avatarLifecycleSnapshot(): OrcaAccountAvatarLifecycle[] {
+    return [...this.avatarLifecycleByAccount.values()]
+  }
+
+  private avatarIdentity(auth: OrcaProfileAuthStatus): OrcaAccountAvatarIdentity | null {
+    return auth.cloud?.userId
+      ? { signInOrigin: auth.signInOrigin ?? null, userId: auth.cloud.userId }
+      : null
+  }
+
+  private publishAvatarLifecycle(
+    account: OrcaAccountAvatarIdentity,
+    phase: OrcaAccountAvatarLifecycle['phase']
+  ): OrcaAccountAvatarLifecycle {
+    const event = {
+      authorityId: this.avatarAuthorityId,
+      generation: ++this.avatarGeneration,
+      account,
+      phase
+    } satisfies OrcaAccountAvatarLifecycle
+    this.avatarLifecycleByAccount.set(JSON.stringify(account), event)
+    this.hooks.onAvatarLifecycle?.(event)
+    return event
   }
 
   /** What a sign-in's approval page shows before it moves this host to another account: the
@@ -120,6 +164,10 @@ export class OrcaAccountService {
       this.mayCommit
     )
     if (result.status === 'connected') {
+      const account = this.avatarIdentity(result.auth)
+      if (account) {
+        this.publishAvatarLifecycle(account, 'signed-in')
+      }
       this.hooks.onAuthMutation?.()
       this.hooks.onSignedIn?.()
     } else if (result.status === 'failed') {
@@ -142,6 +190,10 @@ export class OrcaAccountService {
       mayCommit: this.mayCommit
     })
     if (result.status === 'connected') {
+      const account = this.avatarIdentity(result.auth)
+      if (account) {
+        this.publishAvatarLifecycle(account, 'signed-in')
+      }
       this.hooks.onAuthMutation?.()
       this.hooks.onSignedIn?.()
     }
@@ -209,17 +261,38 @@ export class OrcaAccountService {
 
   async signOut(args?: SignOutCurrentOrcaProfileArgs): Promise<SignOutCurrentOrcaProfileResult> {
     // Checked before anything stops or a pending sign-in is dropped: both may be the new account's.
-    if (args) {
-      const auth = this.getAuthStatus()
-      if (auth.cloud?.userId !== args.expectedUserId) {
-        return { status: 'account-changed', auth }
-      }
+    const auth = this.getAuthStatus()
+    if (args && auth.cloud?.userId !== args.expectedUserId) {
+      return { status: 'account-changed', auth }
+    }
+    const account = this.avatarIdentity(auth)
+    if (account) {
+      this.publishAvatarLifecycle(account, 'sign-out-started')
     }
     for (const listener of this.signOutListeners) {
       listener()
     }
     this.hooks.onBeforeSignOut?.()
-    return signOutCurrentOrcaProfile(this.userDataPath()).finally(this.hooks.onAfterSignOut)
+    try {
+      const result = await signOutCurrentOrcaProfile(this.userDataPath())
+      if (account) {
+        const current = this.avatarIdentity(result.auth)
+        this.publishAvatarLifecycle(
+          account,
+          current?.userId === account.userId && current.signInOrigin === account.signInOrigin
+            ? 'signed-in'
+            : 'signed-out'
+        )
+      }
+      return result
+    } catch (error) {
+      if (account) {
+        this.publishAvatarLifecycle(account, 'sign-out-failed')
+      }
+      throw error
+    } finally {
+      this.hooks.onAfterSignOut?.()
+    }
   }
 }
 

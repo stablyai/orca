@@ -1,3 +1,4 @@
+import type { OrcaAccountAvatarLifecycle } from '#shared/orca-profiles/orca-account-avatar-lifecycle'
 import type {
   AccountDeletionPreviewResult,
   AccountDeletionStartArgs,
@@ -36,6 +37,8 @@ export type OrcaProfileApi = {
   authStatus: () => Promise<OrcaProfileAuthStatus>
   /** Fires when main changed the stored auth status on its own (e.g. a revoked session). */
   onAuthStatusChanged: (callback: () => void) => () => void
+  avatarLifecycle: () => Promise<OrcaAccountAvatarLifecycle[]>
+  onAvatarLifecycleChanged: (callback: (event: OrcaAccountAvatarLifecycle) => void) => () => void
   createLocal: (args?: CreateLocalOrcaProfileArgs) => Promise<CreateLocalOrcaProfileResult>
   createCloudLinked: (
     args?: CreateCloudLinkedOrcaProfileArgs

@@ -2,9 +2,11 @@ import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PreloadApi } from '../../api-types'
 import {
+  ORCA_ACCOUNT_AVATAR_LIFECYCLE_CHANNEL,
   ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
   ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL
 } from '../../../shared/orca-profiles/orca-profile-channels'
+import type { OrcaAccountAvatarLifecycle } from '#shared/orca-profiles/orca-account-avatar-lifecycle'
 import type {
   OrcaCloudSignInProgress,
   OrcaProfileListResult,
@@ -21,6 +23,14 @@ export const orcaProfilesApi = {
   onAuthStatusChanged: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
     return subscribeToIpc(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL, listener)
+  },
+  avatarLifecycle: () => ipcRenderer.invoke('orcaProfiles:avatarLifecycle'),
+  onAvatarLifecycleChanged: (
+    callback: (event: OrcaAccountAvatarLifecycle) => void
+  ): (() => void) => {
+    const listener = (_event: unknown, lifecycle: OrcaAccountAvatarLifecycle): void =>
+      callback(lifecycle)
+    return subscribeToIpc(ORCA_ACCOUNT_AVATAR_LIFECYCLE_CHANNEL, listener)
   },
   onSignInProgressChanged: (
     callback: (progress: OrcaCloudSignInProgress | null) => void

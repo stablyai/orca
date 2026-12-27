@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
+import type { OrcaAccountAvatarLifecycle } from '#shared/orca-profiles/orca-account-avatar-lifecycle'
 import type {
   OrcaCloudSignInProgress,
   OrcaProfileAuthStatus,
@@ -52,6 +53,10 @@ export function registerOrcaProfileHandlers(
 
   ipcMain.handle('orcaProfiles:authStatus', (): OrcaProfileAuthStatus =>
     orcaAccount.getAuthStatus()
+  )
+
+  ipcMain.handle('orcaProfiles:avatarLifecycle', (): OrcaAccountAvatarLifecycle[] =>
+    orcaAccount.avatarLifecycleSnapshot()
   )
 
   ipcMain.handle('orcaProfiles:signInProgress', (): OrcaCloudSignInProgress | null =>

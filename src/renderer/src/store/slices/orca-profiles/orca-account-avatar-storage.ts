@@ -1,9 +1,10 @@
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import type { OrcaAccountAvatarLifecycle } from '#shared/orca-profiles/orca-account-avatar-lifecycle'
 import type { OrcaProfileAuthStatus } from '#shared/orca-profiles/orca-profiles'
 
 const AVATAR_PREFIX = 'orca:account-avatar:'
 const PENDING_PREFIX = 'orca:account-avatar-pending:'
-const SIGNED_OUT_PREFIX = 'orca:account-avatar-signed-out:'
+const LIFECYCLE_PREFIX = 'orca:account-avatar-lifecycle:'
 const listeners = new Set<() => void>()
 
 export type OrcaAccountAvatarWrite = {
@@ -11,45 +12,50 @@ export type OrcaAccountAvatarWrite = {
   token: string
 }
 
-export type OrcaAccountAvatarSignOut = OrcaAccountAvatarWrite
-
-type SignOutFence = {
-  signedOut: boolean
-  attempts: string[]
+function suffix(key: string): string {
+  return key.slice(AVATAR_PREFIX.length)
 }
 
 function pendingKey(key: string): string {
-  return PENDING_PREFIX + key.slice(AVATAR_PREFIX.length)
+  return PENDING_PREFIX + suffix(key)
 }
 
-function signOutKey(key: string): string {
-  return SIGNED_OUT_PREFIX + key.slice(AVATAR_PREFIX.length)
+function lifecycleKey(key: string): string {
+  return LIFECYCLE_PREFIX + suffix(key)
 }
 
-function readSignOutFence(key: string): SignOutFence {
+function lifecycleAvatarKey(event: OrcaAccountAvatarLifecycle): string {
+  return (
+    AVATAR_PREFIX + JSON.stringify([event.account.signInOrigin ?? undefined, event.account.userId])
+  )
+}
+
+function readLifecycle(key: string): OrcaAccountAvatarLifecycle | null {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(signOutKey(key)) ?? 'null')
+    const value: unknown = JSON.parse(localStorage.getItem(lifecycleKey(key)) ?? 'null')
     if (
       value &&
       typeof value === 'object' &&
-      'signedOut' in value &&
-      typeof value.signedOut === 'boolean' &&
-      'attempts' in value &&
-      Array.isArray(value.attempts) &&
-      value.attempts.every((attempt) => typeof attempt === 'string')
+      'authorityId' in value &&
+      typeof value.authorityId === 'string' &&
+      'generation' in value &&
+      typeof value.generation === 'number' &&
+      'phase' in value &&
+      (value.phase === 'sign-out-started' ||
+        value.phase === 'sign-out-failed' ||
+        value.phase === 'signed-out' ||
+        value.phase === 'signed-in')
     ) {
-      return { signedOut: value.signedOut, attempts: value.attempts }
+      const event: OrcaAccountAvatarLifecycle = {
+        authorityId: value.authorityId,
+        generation: value.generation,
+        account: { signInOrigin: null, userId: '' },
+        phase: value.phase
+      }
+      return event
     }
   } catch {}
-  return { signedOut: false, attempts: [] }
-}
-
-function writeSignOutFence(key: string, fence: SignOutFence): void {
-  if (!fence.signedOut && fence.attempts.length === 0) {
-    localStorage.removeItem(signOutKey(key))
-  } else {
-    localStorage.setItem(signOutKey(key), JSON.stringify(fence))
-  }
+  return null
 }
 
 async function withAvatarLock<T>(key: string, run: () => T): Promise<T> {
@@ -107,11 +113,11 @@ export async function commitOrcaAccountAvatarWrite(
   src: string
 ): Promise<boolean> {
   return withAvatarLock(write.key, () => {
-    const signOut = readSignOutFence(write.key)
+    const lifecycle = readLifecycle(write.key)
     if (
       localStorage.getItem(pendingKey(write.key)) !== write.token ||
-      signOut.signedOut ||
-      signOut.attempts.length > 0
+      lifecycle?.phase === 'sign-out-started' ||
+      lifecycle?.phase === 'signed-out'
     ) {
       return false
     }
@@ -121,36 +127,17 @@ export async function commitOrcaAccountAvatarWrite(
   })
 }
 
-export async function beginOrcaAccountAvatarSignOut(
-  key: string
-): Promise<OrcaAccountAvatarSignOut> {
-  return withAvatarLock(key, () => {
-    const token = createNonSecureContextUuid()
-    const fence = readSignOutFence(key)
-    writeSignOutFence(key, { ...fence, attempts: [...fence.attempts, token] })
-    localStorage.removeItem(pendingKey(key))
-    return { key, token }
-  })
-}
-
-export async function completeOrcaAccountAvatarSignOut(
-  signOut: OrcaAccountAvatarSignOut,
-  succeeded: boolean
+export async function applyOrcaAccountAvatarLifecycle(
+  event: OrcaAccountAvatarLifecycle
 ): Promise<void> {
-  await withAvatarLock(signOut.key, () => {
-    const fence = readSignOutFence(signOut.key)
-    writeSignOutFence(signOut.key, {
-      signedOut: fence.signedOut || succeeded,
-      attempts: fence.attempts.filter((attempt) => attempt !== signOut.token)
-    })
-    localStorage.removeItem(pendingKey(signOut.key))
-  })
-}
-
-export async function clearOrcaAccountAvatarSignOut(key: string): Promise<void> {
+  const key = lifecycleAvatarKey(event)
   await withAvatarLock(key, () => {
-    const fence = readSignOutFence(key)
-    writeSignOutFence(key, { signedOut: false, attempts: fence.attempts })
+    const current = readLifecycle(key)
+    if (current?.authorityId === event.authorityId && current.generation >= event.generation) {
+      return
+    }
+    localStorage.setItem(lifecycleKey(key), JSON.stringify(event))
+    localStorage.removeItem(pendingKey(key))
   })
 }
 

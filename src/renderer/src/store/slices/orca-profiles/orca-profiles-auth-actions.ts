@@ -1,12 +1,5 @@
 import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
-import {
-  beginOrcaAccountAvatarSignOut,
-  clearOrcaAccountAvatarSignOut,
-  completeOrcaAccountAvatarSignOut,
-  orcaAccountAvatarKey,
-  type OrcaAccountAvatarSignOut
-} from './orca-account-avatar-storage'
 import { translate } from '@/i18n/i18n'
 import { hostCopyCodeText } from '@/lib/host-copy/host-copy-text'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -15,8 +8,7 @@ import type {
   CreateCloudLinkedOrcaProfileResult,
   RefreshCurrentOrcaProfileAuthResult,
   SelectOrcaProfileOrgResult,
-  SignOutCurrentOrcaProfileResult,
-  OrcaProfileAuthStatus
+  SignOutCurrentOrcaProfileResult
 } from '../../../../../shared/orca-profiles/orca-profiles'
 import type { AppState } from '../../types'
 import { SIGN_IN_FAILED_TOAST_ID } from './orca-sign-in-failed-toast-id'
@@ -31,49 +23,6 @@ function showSignInFailedToast(description: string): void {
       description
     }
   )
-}
-
-async function clearAvatarSignOutFence(auth: OrcaProfileAuthStatus): Promise<void> {
-  const key = orcaAccountAvatarKey(auth)
-  if (!key) {
-    return
-  }
-  try {
-    await clearOrcaAccountAvatarSignOut(key)
-  } catch (error) {
-    console.error('Failed to clear Orca avatar sign-out fence:', error)
-  }
-}
-
-async function beginAvatarSignOutFence(
-  auth: OrcaProfileAuthStatus | null,
-  expectedUserId: string | undefined
-): Promise<OrcaAccountAvatarSignOut | null> {
-  const key =
-    !expectedUserId || auth?.cloud?.userId === expectedUserId ? orcaAccountAvatarKey(auth) : null
-  if (!key) {
-    return null
-  }
-  try {
-    return await beginOrcaAccountAvatarSignOut(key)
-  } catch (error) {
-    console.error('Failed to fence Orca avatar writes during sign-out:', error)
-    return null
-  }
-}
-
-async function settleAvatarSignOutFence(
-  signOut: OrcaAccountAvatarSignOut | null,
-  succeeded: boolean
-): Promise<void> {
-  if (!signOut) {
-    return
-  }
-  try {
-    await completeOrcaAccountAvatarSignOut(signOut, succeeded)
-  } catch (error) {
-    console.error('Failed to settle Orca avatar sign-out fence:', error)
-  }
 }
 
 export type OrcaProfilesAuthActions = {
@@ -169,7 +118,6 @@ export const createOrcaProfilesAuthActions: StateCreator<
             : {})
         })
         if (result.status === 'connected') {
-          await clearAvatarSignOutFence(result.auth)
           appliedConnectAttempt = attempt
           if (!alreadyConnected) {
             toast.success(
@@ -261,13 +209,10 @@ export const createOrcaProfilesAuthActions: StateCreator<
       if (!expectedUserId) {
         supersedeOlderConnects()
       }
-      let avatarSignOut: OrcaAccountAvatarSignOut | null = null
       try {
-        avatarSignOut = await beginAvatarSignOutFence(get().orcaProfileAuthStatus, expectedUserId)
         const result = await window.api.orcaProfiles.signOutCurrent(
           expectedUserId ? { expectedUserId } : undefined
         )
-        await settleAvatarSignOutFence(avatarSignOut, result.status === 'signed-out')
         // Another account's pending sign-in must still land when its account was left alone.
         if (expectedUserId && result.status === 'signed-out') {
           supersedeOlderConnects()
@@ -288,7 +233,6 @@ export const createOrcaProfilesAuthActions: StateCreator<
         }
         return result
       } catch (err) {
-        await settleAvatarSignOutFence(avatarSignOut, false)
         console.error('Failed to sign out of Orca profile:', err)
         toast.error(translate('auto.store.slices.orca.profiles.83600521e7', 'Failed to sign out'), {
           description: readIpcErrorDetail(err) ?? String(err)

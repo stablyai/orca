@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { OrcaAccountAvatarLifecycle } from '#shared/orca-profiles/orca-account-avatar-lifecycle'
 import { setSecretStore, type SecretSealing } from '../../../shared/secure-storage/secret-store'
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
@@ -248,6 +249,39 @@ describe('commitExchangedCloudSession', () => {
         cloud: ensureActiveOrcaProfile(userDataPath).profile.cloud
       })
     ).toBe('pending')
+  })
+
+  it('publishes authoritative avatar lifecycle around every sign-out path', async () => {
+    vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
+    vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'client-sample')
+    const lifecycle: OrcaAccountAvatarLifecycle[] = []
+    const leave = Promise.withResolvers<void>()
+    left.mockImplementationOnce(async () => leave.promise)
+    const account = new OrcaAccountService({
+      openBrowser: async () => {},
+      userDataPath: () => userDataPath,
+      hooks: { onAvatarLifecycle: (event) => lifecycle.push(event) }
+    })
+
+    const signingOut = account.signOut()
+    await vi.waitFor(() => expect(lifecycle).toHaveLength(1))
+    expect(lifecycle[0]).toMatchObject({
+      generation: 2,
+      account: { userId: 'user-a' },
+      phase: 'sign-out-started'
+    })
+
+    await commit(exchangeFor('user-b', 'b-token'))
+    leave.resolve()
+    await expect(signingOut).resolves.toMatchObject({
+      status: 'signed-out',
+      auth: { state: 'connected', cloud: { userId: 'user-b' } }
+    })
+    expect(lifecycle[1]).toMatchObject({
+      generation: 3,
+      account: { userId: 'user-a' },
+      phase: 'signed-out'
+    })
   })
 
   it('signs out only the expected account, and leaves a replacement and its services running', async () => {
