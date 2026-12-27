@@ -32,6 +32,7 @@ import { findWslSessionPath } from './transcript-discovery/wsl-session-path-scan
 import { findClaudeCwdSessionFile } from './transcript-discovery/session-file-resolver-claude-probe'
 import {
   findHostSessionFile,
+  indexedCodexContinuation,
   type HostSessionLookupOptions
 } from './transcript-discovery/session-file-host-lookup'
 import { parseSshTranscriptPath } from './transcript-filesystem/ssh-transcript-path'
@@ -74,8 +75,11 @@ export type ResolveSessionFileOptions = {
   cwdBucketOnly?: boolean
   /** Defaults to managed Codex then CODEX_HOME/~/.codex, in order. */
   codexSessionsDirs?: string[]
+  onCodexStore?: (root: string) => void
   /** Codex only: a host store's `.jsonl.zst` counts when it holds no plain rollout. */
   includeCompressedCodex?: boolean
+  /** Opt-in for chat readers that echo `transcriptSource`; everyone else keeps the original file. */
+  followCodexContinuation?: boolean
   copilotSessionsDir?: string
   grokSessionsDir?: string
   ompSessionsDir?: string
@@ -198,6 +202,8 @@ async function resolveSessionFileById(
       findInDirs: (dirs, lookupOptions, resolveHit) =>
         findFirstInDirs('codex', trimmedId, dirs, lookupOptions, resolveHit),
       lookupBase: {
+        followCodexContinuation: options.followCodexContinuation,
+        onCodexStore: options.onCodexStore,
         signal,
         assertCurrent: options.assertCurrent,
         strictErrors: options.strictErrors
@@ -291,16 +297,30 @@ async function findFirstInDirs(
   options: HostSessionLookupOptions,
   resolveHit?: (hit: string, dir: string) => Promise<string | null>
 ): Promise<string | null> {
-  const { signal, strictErrors } = options
+  const { signal, strictErrors, followCodexContinuation, includeCompressed } = options
   let unavailable: WslTranscriptFsError | undefined
   for (const dir of dirs) {
     try {
-      const hit = isWslUncPath(dir)
+      const wsl = isWslUncPath(dir)
+      if (!wsl && agent === 'codex' && followCodexContinuation && !includeCompressed) {
+        const indexed = await indexedCodexContinuation(dir, sessionId, signal)
+        signal?.throwIfAborted()
+        options.assertCurrent?.()
+        // A newer compressed twin can disqualify the segment, not the rest of this home.
+        if (indexed && (!resolveHit || (await resolveHit(indexed, dir)))) {
+          options.onCodexStore?.(dir)
+          return indexed
+        }
+      }
+      const hit = wsl
         ? await findWslDirSessionFile(agent, dir, sessionId, options)
         : await findHostSessionFile(agent, dir, sessionId, options)
       if (hit) {
         const resolved = resolveHit ? await resolveHit(hit, dir) : hit
         if (resolved) {
+          if (!wsl && agent === 'codex') {
+            options.onCodexStore?.(dir)
+          }
           return resolved
         }
       }

@@ -27,7 +27,8 @@ export function createWebNativeChatApi(): NativeChatApi {
           limit,
           transcriptPath,
           beforeOffset: options?.beforeOffset,
-          capabilities: { transcriptSourceOrder: 1 }
+          beforeSource: options?.beforeSource,
+          capabilities: { transcriptSourceOrder: 1, transcriptContinuation: 1 }
         })
       ),
     subscribe: (args, onFrame) => {
@@ -57,7 +58,11 @@ export function createWebNativeChatApi(): NativeChatApi {
             subscriptionId: args.subscriptionId,
             transcriptPath: args.transcriptPath,
             limit: args.limit,
-            capabilities: { transcriptPending: 1, transcriptSourceOrder: 1 }
+            capabilities: {
+              transcriptPending: 1,
+              transcriptSourceOrder: 1,
+              transcriptContinuation: 1
+            }
           },
           {
             onResponse: (response) => {

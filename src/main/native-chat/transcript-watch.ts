@@ -7,14 +7,18 @@ import {
   toHostReadableTranscriptPath,
   type WslTranscriptResolutionSnapshot
 } from './transcript-discovery/host-readable-transcript-path'
-import { resolveSessionFilePath } from './session-file-resolver'
+import { resolveChatSource } from './transcript-discovery/codex-transcript-segments'
 import { installCompressedTranscriptWatcher } from './transcript-watching/compressed-transcript-watcher'
 import { installTranscriptWatcher } from './transcript-watching/transcript-watch-engine'
 import type {
   NativeChatTranscriptSubscription,
   SubscribeNativeChatTranscriptArgs
 } from './transcript-watching/transcript-watch-contract'
-import { nativeChatLineDecoderForAgent } from './transcript-tail-reader'
+import {
+  nativeChatLineDecoderForAgent,
+  readNativeChatTranscriptTailFile
+} from './transcript-tail-reader'
+import { withCodexHistoryBefore } from './transcript-discovery/codex-history-window'
 import {
   WslTranscriptFsError,
   wslTranscriptFsRefusal
@@ -32,17 +36,22 @@ async function attemptInstall(
   decode: NativeChatLineDecoder,
   signal?: AbortSignal
 ): Promise<NativeChatTranscriptSubscription | null> {
-  const opts = { ...args, includeCompressedCodex: args.includeCompressedCodex ?? true }
-  const filePath =
-    args.filePath ?? (await resolveSessionFilePath(args.agent, args.sessionId, opts, signal))
-  signal?.throwIfAborted()
-  if (!filePath) {
+  const source = await resolveChatSource(args, signal)
+  if (!source) {
     return null
   }
+  const { filePath } = source
+  const watched = await withCodexHistoryBefore(
+    readNativeChatTranscriptTailFile,
+    source,
+    decode,
+    args,
+    signal
+  )
   if (isZstdTranscriptPath(filePath)) {
-    return installCompressedTranscriptWatcher(filePath, decode, args, signal)
+    return installCompressedTranscriptWatcher(filePath, decode, watched, signal)
   }
-  const installed = await installTranscriptWatcher(filePath, decode, args, signal)
+  const installed = await installTranscriptWatcher(filePath, decode, watched, signal)
   if (signal?.aborted) {
     installed?.unsubscribe()
     signal.throwIfAborted()
