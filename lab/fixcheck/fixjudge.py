@@ -69,4 +69,4 @@ for op in ops:
         others = [(B, A)] + [(v, w) for v in arms[2:] for w in (A, B)]
         print(f'{op:12}{kind:4}', '  '.join(f'{v} {level(op, kind, v):.2f}' for v in arms), '  |  ',
               '   '.join('{}-{} {:+.2f} [{:+.2f}, {:+.2f}]'.format(x, y, *diff(op, kind, x, y)) for x, y in others), 'WORSE' if flag else '')
-print('=> B is worse than A on: ' + ', '.join(worse) if worse else '=> the fix holds' if diff('typingFlood', 'p50', B, A)[2] < 0 else '=> not shown')
+print(f'=> {B} is worse than {A} on: ' + ', '.join(worse) if worse else f'=> {B} helps' if diff('typingFlood', 'p50', B, A)[2] < 0 else '=> not shown')

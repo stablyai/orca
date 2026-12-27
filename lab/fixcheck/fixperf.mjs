@@ -31,6 +31,8 @@ const ARMS = {
   D: node('D'),
   bunA: { slot: 'new', host: hostOf('A') },
   bunB: { slot: 'new', host: hostOf('B') },
+  bunP: { slot: 'new', host: hostOf('P') },
+  P: node('P'),
   bunD: { slot: 'new', host: hostOf('D') }
 }
 const sha = (f) => createHash('sha256').update(readFileSync(f)).digest('hex')

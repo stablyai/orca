@@ -12,3 +12,12 @@ Per job, medians are paired by round and the median is taken; p95 is over all of
 - **Not shown:** anything else. That is not a finding against the fix.
 
 A failed round makes that platform **no answer**. A one-round trial per platform comes first; its times are never printed or kept. No second attempt after that.
+
+## Second part: does gathering on macOS (#87170) also hold on Intel and on Bun?
+
+Written before any of its measured jobs. Host P is built from #87170 (`fbdbfcb0735`, gathers on macOS), B is main (does not gather). The server is that of main `7ed1b2694ea`.
+
+- **Intel:** the Node server with B and P on `macos-15-intel`, 4 jobs of 15 rounds.
+- **Bun on Apple silicon:** the Bun server with B and P on `macos-15`, 4 jobs of 15 rounds.
+
+Rows, numbers, limits and the trial round are as above, with B in the place of A and P in the place of B: "P is worse than B" means gathering hurts there and is reported at once; "P helps" means typing p50 beside a flood is wholly below 0 and no row is worse.
