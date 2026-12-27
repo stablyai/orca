@@ -1,4 +1,3 @@
-import { isGitProxyDnsFailure } from '#shared/git/remotes/git-access-failure'
 import { isExecKilledError } from '#shared/git/remotes/git-remote-error'
 
 import { isMissingRemoteRefGitError } from '#shared/git/refs/git-missing-remote-ref'
@@ -12,6 +11,7 @@ const TRANSIENT_FETCH_ERROR_PATTERNS = [
   'network error',
   'network is unreachable',
   'could not resolve host',
+  'could not resolve proxy',
   'temporary failure in name resolution',
   'connection refused',
   'no route to host',
@@ -33,8 +33,5 @@ export function isTransientReviewHeadFetchError(error: unknown): boolean {
   }
   const message = errorMessage(error)
   const normalized = message.toLowerCase()
-  return (
-    isGitProxyDnsFailure(message) ||
-    TRANSIENT_FETCH_ERROR_PATTERNS.some((pattern) => normalized.includes(pattern))
-  )
+  return TRANSIENT_FETCH_ERROR_PATTERNS.some((pattern) => normalized.includes(pattern))
 }
