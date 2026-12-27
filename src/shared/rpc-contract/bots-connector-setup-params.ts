@@ -184,8 +184,9 @@ export const BotTelegramConnectToken = lazyZodSchema(() =>
 )
 export const BotTelegramPairingId = lazyZodSchema(() => z.object({ pairingId: Id }))
 export const BotTelegramId = lazyZodSchema(() => z.object({ telegramBotId: TelegramNumericId }))
+/** `apps`: the caller tells another bot from a person; without it, none is listed. */
 export const BotTelegramPeople = lazyZodSchema(() =>
-  z.object({ telegramBotId: TelegramNumericId, query: Query })
+  z.object({ telegramBotId: TelegramNumericId, query: Query, apps: z.literal(true).optional() })
 )
 export const BotTelegramDisconnect = lazyZodSchema(() =>
   z.object({ botId: Id, telegramBotId: TelegramNumericId })

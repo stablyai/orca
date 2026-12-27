@@ -166,7 +166,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
       return {
         dispatchId: params.dispatchId,
         runtimeEpoch: runtime.getRuntimeId(),
-        terminal: await runtime.readTerminal(observation.terminal.handle, {
+        terminal: await runtime.parts.queries.readTerminal(observation.terminal.handle, {
           cursor: params.cursor,
           limit: params.limit
         })
