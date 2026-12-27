@@ -79,6 +79,9 @@ export async function repairWorktreesAsDistroMounts(
   /** Null when the project runs on Windows or its distro is gone. */
   distro: string | null
 ): Promise<WslWorktreeRepairResult> {
+  if (isOnOtherHost(deps, request)) {
+    return { outcome: 'other-host' }
+  }
   if (!distro) {
     return repairWslDriveProjectWorktreesForRuntime(deps, request)
   }
@@ -104,6 +107,19 @@ export async function repairWorktreesAsDistroMounts(
   return mounts === 'stopped'
     ? { outcome: 'distro-stopped', distro }
     : { outcome: 'failed', detail: 'distro-unverifiable' }
+}
+
+function isOnOtherHost(
+  deps: ConvertedWorktreeLinkDeps,
+  { projectId, repoId }: WslDriveProjectWorktreeRepairRequest
+): boolean {
+  const project = deps.getProjects().find(({ id }) => id === projectId)
+  const repos = deps.getRepos().filter(({ id }) => id === repoId)
+  return (
+    project?.sourceRepoIds.includes(repoId) === true &&
+    repos.length > 0 &&
+    !repos.some(isRepoOnCatalogHost)
+  )
 }
 
 /** Repair on the user's click: the pair rewrite where Orca runs Git for Windows, else Git's own. */

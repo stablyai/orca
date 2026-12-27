@@ -1,5 +1,5 @@
 import { realpath, stat } from 'node:fs/promises'
-import { dirname, isAbsolute, parse, relative, sep } from 'node:path'
+import { dirname, extname, isAbsolute, parse, relative, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 export type BrowserFileWebRequest = {
@@ -30,6 +30,13 @@ function tryFileUrlToPath(rawUrl: string): string | null {
 function folderOf(filePath: string): string {
   // A directory listing is its own folder, not its parent.
   return filePath.endsWith(sep) ? filePath : dirname(filePath)
+}
+
+/** Matches a commit to its request across a fragment, a directory's trailing slash and Windows case. */
+export function fileLoadKey(url: string): string {
+  const hash = url.indexOf('#')
+  const key = (hash === -1 ? url : url.slice(0, hash)).replace(/\/+$/, '')
+  return process.platform === 'win32' ? key.toLowerCase() : key
 }
 
 /** The folder a file URL's page lives in, or null for non-file URLs. */
@@ -93,6 +100,76 @@ function isOnSameVolume(folder: string, targetPath: string): boolean {
   return fold(parse(folder).root) === fold(parse(targetPath).root)
 }
 
+const MEDIA_AND_IMAGE_EXTENSIONS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.avif',
+  '.ico',
+  '.bmp',
+  '.svg',
+  '.mp4',
+  '.webm',
+  '.ogg',
+  '.mp3',
+  '.wav',
+  '.flac',
+  '.m4a',
+  '.aac',
+  '.opus'
+])
+const FRAME_EXTENSIONS = new Set(['.html', '.htm', '.xhtml', '.pdf', ...MEDIA_AND_IMAGE_EXTENSIONS])
+const SCRIPT_EXTENSIONS = new Set(['.js', '.mjs', '.cjs'])
+const STYLESHEET_EXTENSIONS = new Set(['.css'])
+const FONT_EXTENSIONS = new Set(['.woff', '.woff2', '.ttf', '.otf', '.eot'])
+const OTHER_EXTENSIONS = new Set([
+  ...SCRIPT_EXTENSIONS,
+  ...STYLESHEET_EXTENSIONS,
+  ...MEDIA_AND_IMAGE_EXTENSIONS,
+  ...FONT_EXTENSIONS,
+  '.wasm',
+  '.map',
+  '.webmanifest',
+  '.vtt'
+])
+
+function hasRelativeDotSegment(directoryPath: string, targetPath: string): boolean {
+  const rel = relative(directoryPath, targetPath)
+  if (!rel) {
+    return false
+  }
+  return rel.split(sep).some((segment) => segment.startsWith('.'))
+}
+
+function isAllowedSubresourceExtension(
+  resourceType: string | undefined,
+  filePath: string
+): boolean {
+  if (!resourceType) {
+    return false
+  }
+  const ext = extname(filePath).toLowerCase()
+  switch (resourceType) {
+    case 'subFrame':
+    case 'object':
+      return FRAME_EXTENSIONS.has(ext)
+    case 'script':
+      return SCRIPT_EXTENSIONS.has(ext)
+    case 'stylesheet':
+      return STYLESHEET_EXTENSIONS.has(ext)
+    case 'image':
+    case 'font':
+    case 'media':
+      return true
+    case 'other':
+      return OTHER_EXTENSIONS.has(ext)
+    default:
+      return false
+  }
+}
+
 // The folder itself counts as inside: a directory listing never leaves it.
 function isInsideDirectory(directoryPath: string, targetPath: string): boolean {
   const rel = relative(directoryPath, targetPath)
@@ -141,7 +218,22 @@ export async function isAllowedBrowserFileRequest(
       resolveRealPath(targetPath),
       resolveRealPath(folder)
     ])
-    return isInsideDirectory(canonicalFolder, canonicalTarget)
+    if (!isInsideDirectory(canonicalFolder, canonicalTarget)) {
+      return false
+    }
+    if (request.resourceType === 'mainFrame') {
+      return true
+    }
+    if (
+      hasRelativeDotSegment(folder, targetPath) ||
+      hasRelativeDotSegment(canonicalFolder, canonicalTarget)
+    ) {
+      return false
+    }
+    return (
+      isAllowedSubresourceExtension(request.resourceType, targetPath) &&
+      isAllowedSubresourceExtension(request.resourceType, canonicalTarget)
+    )
   } catch {
     return false
   }

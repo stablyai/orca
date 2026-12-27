@@ -181,8 +181,8 @@ export function reduceStructuredAgentSession(
     })
   }
   if (action.type === 'older-page') {
-    const requested = action.requestedCursor
-    if (state.epoch !== requested.epoch || action.page.epoch !== requested.epoch) {
+    const { page, requestedCursor: requested } = action
+    if (state.epoch !== requested.epoch || page.epoch !== requested.epoch) {
       return state
     }
     const head = state.items[0]
@@ -190,16 +190,18 @@ export function reduceStructuredAgentSession(
     if (head && head.sequence > requested.sequence) {
       return state
     }
-    const items = mergeItems(state.items, action.page.items, action.page.removedItemIds)
+    const order =
+      page.liveCursor && !admitsAgentSessionBatch(state, page.liveCursor) ? 'stale' : 'current'
+    const items = mergeItems(state.items, page.items, page.removedItemIds, order)
     return withCurrentRequestsRetention({
       ...state,
       items,
       retainedOwnItemLimit: Math.max(state.retainedOwnItemLimit, ownItemCount(items)),
       retainedItemCap: Math.max(state.retainedItemCap, items.length),
-      subagentRoster: foldStructuredAgentSubagentRosterPage(state.subagentRoster, action.page),
-      submissions: mergeSubmissions(state.submissions, action.page.submissions, items),
-      hasOlder: agentSessionHasOlderTranscript(items, action.page.hasOlder),
-      ...hostClockField(action.page.hostNow, receivedAt, state.hostClock)
+      subagentRoster: foldStructuredAgentSubagentRosterPage(state.subagentRoster, page),
+      submissions: mergeSubmissions(state.submissions, page.submissions, items, order),
+      hasOlder: agentSessionHasOlderTranscript(items, page.hasOlder),
+      ...hostClockField(page.hostNow, receivedAt, state.hostClock)
     })
   }
   const event = action.event
