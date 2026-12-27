@@ -1,6 +1,8 @@
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { toast } from 'sonner'
+import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
+import { requestBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
 import { useAppStore } from '@/store/index'
 import { buildAgentResumeStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import { tuiAgentToAgentKind } from '../../../../../shared/agent-status/identity/agent-kind'
@@ -100,6 +102,10 @@ export function launchSleepingAgentSession(
   }
 
   const expectedStatus = state.agentStatusByPaneKey.get(record.paneKey)
+  // Inventory can finish after the user has selected a chat in this workspace.
+  const preserveChat =
+    selectActiveTabForWorktree(state, record.worktreeId)?.contentType === 'agent-session'
+  const activate = !options?.suppressNavigation && !preserveChat
   const tab = state.createTab(record.worktreeId, undefined, undefined, {
     launchAgent: record.agent,
     pendingStartup: {
@@ -139,15 +145,17 @@ export function launchSleepingAgentSession(
       providerSession: record.providerSession,
       recordPaneKey: record.paneKey
     },
-    ...(options?.suppressNavigation ? { activate: false, recordInteraction: false } : {})
+    ...(!activate ? { activate: false, recordInteraction: false } : {})
   })
   state.clearSleepingAgentSession(record.paneKey)
-  if (!options?.suppressNavigation) {
+  if (activate) {
     state.setActiveTabType('terminal', record.worktreeId)
   }
   persistAgentLaunchTabOrder(record.worktreeId, tab.id)
-  if (requested) {
-    options?.onSessionLaunched?.(tab.id)
+  if (requested && options?.onSessionLaunched) {
+    options.onSessionLaunched(tab.id)
+  } else if (preserveChat && !options?.suppressNavigation) {
+    requestBackgroundTerminalWorktreeMount({ worktreeId: record.worktreeId, tabIds: [tab.id] })
   }
   return true
 }

@@ -1,6 +1,7 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { takePendingBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { useAppStore } from '@/store/index'
 import { registerHibernatedAgentWakeOwner } from '../../agent-session/resume/hibernated-agent-wake-owners'
 import { getProviderSessionClaimKey } from '#shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
@@ -104,6 +105,27 @@ function expectMountedTab() {
   expect(state.sleepingAgentSessionsByPaneKey[paneKey]).toBeUndefined()
   return tabId
 }
+
+it.each(['desktop', 'joined phone'] as const)(
+  'keeps the selected chat during %s terminal recovery',
+  async (caller) => {
+    const { started, firstInventory } = setupWake()
+    if (caller === 'joined phone') {
+      void wakeSleepingAgentsForWorktreeInBackground(worktreeId)
+    }
+    const pending = gateWorktreeAgentActivation(worktreeId)
+    await started.promise
+    const chat = useAppStore.getState().createUnifiedTab(worktreeId, 'agent-session', {
+      agentSessionAgent: 'claude',
+      executionHostId: 'local'
+    })
+    firstInventory.resolve([])
+    await pending
+    const state = useAppStore.getState()
+    expect(selectActiveTabForWorktree(state, worktreeId)?.id).toBe(chat.id)
+    expectMountedTab()
+  }
+)
 
 it.each(['ssh:other', 'runtime:paired'] as const)(
   'rechecks inventory after a mobile wake via %s',
