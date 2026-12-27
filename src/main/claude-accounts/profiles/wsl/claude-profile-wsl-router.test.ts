@@ -188,3 +188,147 @@ it('sets up the folder for a launch that joined a background setup the distro st
     vi.useRealTimers()
   }
 })
+
+it('re-prepares and returns the newly selected WSL account when selection switches during setup', async () => {
+  const accountB = {
+    ...SAVED_ACCOUNT,
+    id: 'acct-2',
+    email: 'bob@example.com',
+    accountUuid: 'uuid-bob',
+    managedAuthPath: '/home/alice/.orca/claude-profiles/acct-2'
+  }
+  let activeId = SAVED_ACCOUNT.id
+  getWslHomeAsync.mockResolvedValue(String.raw`\\wsl.localhost\Ubuntu\home\alice`)
+  readClaudeFolderLoginAsync.mockImplementation(async (path: string) =>
+    path.includes('acct-2') ? { email: accountB.email } : { email: SAVED_ACCOUNT.email }
+  )
+  lstat.mockResolvedValue(null)
+  guest.run.mockResolvedValue({ code: 0, stdout: '' })
+  guest.guard.mockReset().mockResolvedValue(undefined)
+
+  const setupA = Promise.withResolvers<void>()
+  const setupIds: string[] = []
+  guest.helper.mockReset().mockImplementation(async ({ input, helperArgs }) => {
+    if (!input) {
+      const id = String(helperArgs[2] ?? '')
+      setupIds.push(id)
+      if (id === SAVED_ACCOUNT.id) {
+        await setupA.promise
+      }
+    }
+    return ''
+  })
+
+  const router = new ClaudeWslProfileRouter({
+    getSettings: () => ({
+      claudeManagedAccounts: [SAVED_ACCOUNT, accountB],
+      activeClaudeManagedAccountId: null,
+      activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: activeId } },
+      agentStatusHooksEnabled: false,
+      disabledTuiAgents: []
+    }),
+    dataRoot: '/tmp/orca-data'
+  })
+
+  const launch = router.prepareLaunch('Ubuntu')
+  await vi.waitFor(() => expect(setupIds).toEqual(['acct-1']))
+  activeId = accountB.id
+  setupA.resolve()
+
+  const prep = await launch
+  expect(setupIds).toEqual(['acct-1', 'acct-2'])
+  expect(prep.provenance).toBe('profile:acct-2:wsl:Ubuntu')
+  expect(prep.envPatch.CLAUDE_CONFIG_DIR).toBe(
+    '/home/alice/.local/share/orca/claude-profiles/acct-2/home'
+  )
+  const lastPointerInput = guest.run.mock.calls.at(-1)?.[0]?.input
+  expect(lastPointerInput).toBe('/home/alice/.local/share/orca/claude-profiles/acct-2/home')
+})
+
+it('fails instead of returning an unprepared WSL account when selection keeps switching past retries', async () => {
+  const accounts = ['acct-1', 'acct-2', 'acct-3', 'acct-4'].map((id) => ({
+    ...SAVED_ACCOUNT,
+    id,
+    email: `${id}@example.com`,
+    accountUuid: `uuid-${id}`,
+    managedAuthPath: `/home/alice/.orca/claude-profiles/${id}`
+  }))
+  let activeIndex = 0
+  getWslHomeAsync.mockResolvedValue(String.raw`\\wsl.localhost\Ubuntu\home\alice`)
+  readClaudeFolderLoginAsync.mockImplementation(async (path: string) => ({
+    email: `${accounts.find((a) => path.includes(a.id))?.id ?? 'acct-1'}@example.com`
+  }))
+  lstat.mockResolvedValue(null)
+  guest.run.mockResolvedValue({ code: 0, stdout: '' })
+  guest.guard.mockReset().mockResolvedValue(undefined)
+  guest.helper.mockReset().mockImplementation(async ({ input }) => {
+    if (!input) {
+      activeIndex = Math.min(activeIndex + 1, accounts.length - 1)
+    }
+    return ''
+  })
+
+  const router = new ClaudeWslProfileRouter({
+    getSettings: () => ({
+      claudeManagedAccounts: accounts,
+      activeClaudeManagedAccountId: null,
+      activeClaudeManagedAccountIdsByRuntime: {
+        host: null,
+        wsl: { ubuntu: accounts[activeIndex]?.id ?? null }
+      },
+      agentStatusHooksEnabled: false,
+      disabledTuiAgents: []
+    }),
+    dataRoot: '/tmp/orca-data'
+  })
+
+  await expect(router.prepareLaunch('Ubuntu')).rejects.toThrow(
+    'The selected Claude account could not be set up. Try again or choose another account.'
+  )
+})
+
+it('re-prepares when WSL selection switches during the post-pointer routing check', async () => {
+  const accountB = {
+    ...SAVED_ACCOUNT,
+    id: 'acct-2',
+    email: 'bob@example.com',
+    accountUuid: 'uuid-bob',
+    managedAuthPath: '/home/alice/.orca/claude-profiles/acct-2'
+  }
+  let activeId = SAVED_ACCOUNT.id
+  let switchedAfterPointer = false
+  getWslHomeAsync.mockResolvedValue(String.raw`\\wsl.localhost\Ubuntu\home\alice`)
+  lstat.mockImplementation(async (path: string) =>
+    path.endsWith('profile.json') ? { isFile: () => true } : null
+  )
+  guest.run.mockReset().mockResolvedValue({ code: 0, stdout: '' })
+  guest.guard.mockReset().mockResolvedValue(undefined)
+  guest.helper.mockReset().mockResolvedValue('')
+  readClaudeFolderLoginAsync.mockImplementation(async (path: string) => {
+    if (guest.run.mock.calls.length > 0 && !switchedAfterPointer) {
+      switchedAfterPointer = true
+      activeId = accountB.id
+    }
+    return path.includes('acct-2') ? { email: accountB.email } : { email: SAVED_ACCOUNT.email }
+  })
+
+  const router = new ClaudeWslProfileRouter({
+    getSettings: () => ({
+      claudeManagedAccounts: [SAVED_ACCOUNT, accountB],
+      activeClaudeManagedAccountId: null,
+      activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: activeId } },
+      agentStatusHooksEnabled: false,
+      disabledTuiAgents: []
+    }),
+    dataRoot: '/tmp/orca-data'
+  })
+
+  const prep = await router.prepareLaunch('Ubuntu')
+  expect(prep.provenance).toBe('profile:acct-2:wsl:Ubuntu')
+  expect(prep.envPatch.CLAUDE_CONFIG_DIR).toBe(
+    '/home/alice/.local/share/orca/claude-profiles/acct-2/home'
+  )
+  expect(guest.run.mock.calls.at(-1)?.[0]?.input).toBe(
+    '/home/alice/.local/share/orca/claude-profiles/acct-2/home'
+  )
+})
