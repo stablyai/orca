@@ -49,6 +49,7 @@ export type AcpSessionStartOptions = NewSessionRequest & {
   authMethodId?: string
   authenticateBeforeSession?: boolean
   authMethodUnavailableMessage?: string
+  takesUnadvertisedDirectories?: true
 }
 
 /** Auth setup options for `connection.start()`, shared by chat starts and discovery sessions. */
@@ -137,13 +138,15 @@ function advertisedMcpServers(servers: McpServer[], initialized: InitializeRespo
   })
 }
 
-function advertisedAdditionalDirectories(
+function acceptedAdditionalDirectories(
   directories: readonly string[] | undefined,
-  initialized: InitializeResponse
+  initialized: InitializeResponse,
+  takesUnadvertised: boolean
 ): string[] | undefined {
   if (
     !directories?.length ||
-    initialized.agentCapabilities?.sessionCapabilities?.additionalDirectories == null
+    (!takesUnadvertised &&
+      initialized.agentCapabilities?.sessionCapabilities?.additionalDirectories == null)
   ) {
     return undefined
   }
@@ -163,11 +166,13 @@ export async function setupAcpSession(
     authenticateBeforeSession: _before,
     authMethodUnavailableMessage: _unavailable,
     additionalDirectories: requestedAdditionalDirectories,
+    takesUnadvertisedDirectories,
     ...rest
   } = options
-  const additionalDirectories = advertisedAdditionalDirectories(
+  const additionalDirectories = acceptedAdditionalDirectories(
     requestedAdditionalDirectories,
-    initialized
+    initialized,
+    takesUnadvertisedDirectories === true
   )
   const params = {
     ...rest,

@@ -160,7 +160,7 @@ export function antigravityFamilyEfforts(
       result.set(family, { efforts: collectOrderedEfforts(levels), levelVariants: true })
     }
   }
-  if (!modelOption) {
+  if (!modelOption || models.length === 0) {
     return result
   }
   const choices = acpSelectChoices(modelOption)

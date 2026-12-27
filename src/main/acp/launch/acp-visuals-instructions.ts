@@ -28,7 +28,8 @@ export function canLoadAcpVisuals(
 }
 
 export type AcpVisualsLaunchFields = AcpInstructionsLaunchFields & {
-  /** Per-chat directories granted to the session (such as the inline visuals scratch folder). */
+  /** Per-chat directories granted to the session: the inline visuals scratch folder and the
+   *  instructions' own. */
   additionalDirectories?: readonly string[]
   /** This chat's own inline visuals scratch folder, when visuals were prepared for the launch. */
   visualsScratchFolder?: string
@@ -48,6 +49,10 @@ export function acpVisualsLaunch(
   envToDelete: readonly string[]
 } {
   const dirs = visuals ? [visuals.folder] : undefined
+  const sessionDirs = [
+    ...(dirs ?? []),
+    ...(instructions?.directory ? [instructions.directory] : [])
+  ]
   const sharedToolVisualsPrompt =
     spec.sharedToolProcess?.deliverVisuals && visuals
       ? nativeChatSharedToolVisualsSection(visuals.skill, visuals.folder)
@@ -57,7 +62,7 @@ export function acpVisualsLaunch(
     ...(!spec.sharedServer && !spec.sharedToolProcess && dirs ? { cliDirs: dirs } : {}),
     fields: {
       ...acpInstructionsLaunchFields(instructions),
-      ...(dirs ? { additionalDirectories: dirs } : {}),
+      ...(sessionDirs.length ? { additionalDirectories: sessionDirs } : {}),
       ...(visuals ? { visualsScratchFolder: visuals.folder } : {}),
       ...(sharedToolVisualsPrompt ? { sharedToolVisualsPrompt } : {})
     },

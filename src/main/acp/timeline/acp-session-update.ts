@@ -45,7 +45,7 @@ export const ACP_SUBSTANTIVE_UPDATES = [
 
 export function isAcpSubstantiveUpdate(update: SessionUpdate, dialect: AcpDialect): boolean {
   return (
-    ACP_SUBSTANTIVE_UPDATES.includes(update.sessionUpdate) ||
+    (ACP_SUBSTANTIVE_UPDATES.includes(update.sessionUpdate) && !dialect.opensNoTurn?.(update)) ||
     (dialect.structuredPlanTasks === true &&
       update.sessionUpdate === 'plan_update' &&
       hasStructuredPlanSteps(update))

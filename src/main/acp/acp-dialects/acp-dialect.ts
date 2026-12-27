@@ -25,6 +25,7 @@ import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
 import type { AcpSessionSteering } from './acp-steering-dialect'
+import type { AcpReopenDialect } from './acp-reopen-dialect'
 import type { AcpUpdateNormalization } from './acp-update-normalization-dialect'
 import type { AcpAgentTaskKill, AcpBackgroundTaskStop } from './acp-background-task-kill-dialect'
 import type {
@@ -235,7 +236,10 @@ export type AcpListedChatModel = {
   thinking: 'true' | 'false'
 }
 
-type AcpDialectBase = AcpHiddenCommands & AcpProtocolDialect & AcpUpdateNormalization
+type AcpDialectBase = AcpHiddenCommands &
+  AcpProtocolDialect &
+  AcpReopenDialect &
+  AcpUpdateNormalization
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
 export type AcpDialect = AcpDialectBase & {
@@ -342,7 +346,7 @@ export type AcpDialect = AcpDialectBase & {
   ): (reported: number) => number
   modelEfforts?(model: ModelInfo, hasModelOption: boolean): AcpAdvertisedEfforts | undefined
   /** Efforts of listed model families that `models` advertises only as per-effort variants, and of
-   *  `modelOption` choices that group those variants. */
+   *  `modelOption` choices that group those variants or name their own efforts. */
   familyEfforts?(
     models: readonly ModelInfo[],
     modelOption: Extract<SessionConfigOption, { type: 'select' }> | null
@@ -393,16 +397,8 @@ export type AcpDialect = AcpDialectBase & {
   staleModelOptionError?(error: AcpAgentError, value: string): boolean
   /** The agent refused a model write as unknown; its list may be incomplete, so the model may still exist. */
   unknownModelOption?(error: AcpAgentError): boolean
-  /** The agent refused to reopen this session from `cwd` because it keeps it in another folder. */
-  sessionInOtherFolder?(error: AcpAgentError, sessionId: string, cwd: string): boolean
-  /** Reopen refusal (such as an already-active session) that must fail instead of starting a replacement chat. */
-  reopenRefusedKeepSession?(error: AcpAgentError): boolean
-  /** Reopening moves a session into the folder it is reopened from, so reopen it where it is listed. */
-  reopenMovesSession?: true
   /** A permission-mode write refused only because the session is mid-turn; it applies once idle. */
   modeChangeBusy?(error: AcpAgentError): boolean
-  /** Loading an external session must not raise its permission level. */
-  keepStricterAdoptedMode?: true
   hookBlock?(meta: unknown): AcpHookBlock | undefined
   /** Context the agent reports in the prompt result's `_meta`. */
   promptUsage?(meta: unknown, at: number): AgentSessionContextUsage | undefined
