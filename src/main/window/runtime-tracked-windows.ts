@@ -1,7 +1,7 @@
 import type { BrowserWindow } from 'electron'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { PtyRendererDelivery } from '../ipc/pty/session'
-import { fullAppWindows, onAppWindowsChanged } from './app-window-registry'
+import { isFullAppWindowKind, fullAppWindows, onAppWindowsChanged } from './app-window-registry'
 import { createRuntimeRendererNotificationSender } from './renderer-relays/runtime-renderer-notification-sender'
 import { registerRendererDocumentNavigation } from './security/renderer-document-navigation'
 
@@ -107,7 +107,7 @@ export function getRuntimeTrackedWindowSet(runtime: OrcaRuntimeService): Runtime
         unsubscribeRegistry = null
         return
       }
-      if (change.type === 'registered' && change.entry.trust === 'full') {
+      if (change.type === 'registered' && isFullAppWindowKind(change.entry.kind)) {
         trackFullWindow(change.entry.window, false)
       }
     })

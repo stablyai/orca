@@ -1,5 +1,10 @@
 import type { RuntimeRehydrationBarrier } from '../../runtime/window-ownership/runtime-rehydration-barrier'
-import { fullAppWindows, onAppWindowsChanged, type AppWindowEntry } from '../app-window-registry'
+import {
+  isFullAppWindowKind,
+  fullAppWindows,
+  onAppWindowsChanged,
+  type AppWindowEntry
+} from '../app-window-registry'
 
 /**
  * Clear any pending runtime rehydration barrier when a full window reloads, crashes, or closes,
@@ -11,7 +16,7 @@ export function installDesktopWindowRehydrationLifecycle(
   const detachByWebContentsId = new Map<number, () => void>()
 
   const attach = (entry: AppWindowEntry): void => {
-    if (entry.trust !== 'full' || detachByWebContentsId.has(entry.webContentsId)) {
+    if (!isFullAppWindowKind(entry.kind) || detachByWebContentsId.has(entry.webContentsId)) {
       return
     }
     const contents = entry.window.webContents
@@ -67,7 +72,7 @@ export function installDesktopWindowRehydrationLifecycle(
       return
     }
     detach(event.entry)
-    if (event.entry.trust === 'full') {
+    if (isFullAppWindowKind(event.entry.kind)) {
       barrier.clearWindow(event.entry.windowKey, 'window-unregistered')
     }
   })

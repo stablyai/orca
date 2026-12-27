@@ -8,7 +8,7 @@ import {
 import type { WorkspaceSleepNotice } from '../../../shared/workspace/lifecycle/workspace-sleep'
 import { getLoadedBrowserHub } from '../../browser/hub/browser-hub-loader'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { appWindowByKey, fullAppWindows } from '../app-window-registry'
+import { appWindowByKey, fullTrustAppWindows } from '../app-window-registry'
 import type { RuntimeTrackedWindowSet } from '../runtime-tracked-windows'
 
 export type ProcessRuntimeNotifierState = {
@@ -36,7 +36,7 @@ export function createRuntimeNotifierTargets(
 
   const sendToAllFull = (channel: string, payload?: unknown): boolean => {
     let sent = 0
-    for (const entry of fullAppWindows()) {
+    for (const entry of fullTrustAppWindows()) {
       if (sendToWindow(entry.window, channel, payload)) {
         sent += 1
       }

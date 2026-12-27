@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { isManagedAuthBlocked } from '#shared/orca-profiles/orca-managed-auth-gate'
 import { useDocumentAppearance } from '@/app-shell/appearance/use-document-appearance'
 import {
   hasCustomWindowControls,
@@ -45,7 +46,12 @@ export default function ActivityWindowApp(): React.JSX.Element {
   const [listed, setListed] = useState(false)
   const isFullScreen = useAppStoreKey('isFullScreen')
   const readFilter = useAppStoreKey('agentsReadFilter')
-  const activityOff = useAppStore((s) => s.settings !== null && !selectActivityInboxEnabled(s))
+  // The main window shows the managed sign-in; nothing may be read here until then.
+  const activityOff = useAppStore(
+    (s) =>
+      isManagedAuthBlocked(s.orcaProfileAuthStatus) ||
+      (s.settings !== null && !selectActivityInboxEnabled(s))
+  )
   const tilingWindowMode = useAppStoreKey(
     'settings',
     (settings) => supportsLinuxTilingWindowMode && settings?.linuxTilingWindowMode === true
@@ -101,7 +107,7 @@ export default function ActivityWindowApp(): React.JSX.Element {
             />
             <div className="window-controls-titlebar-spacer" />
           </header>
-          {listed ? (
+          {listed && !activityOff ? (
             <ActivityInbox
               actionsTarget={actionsTarget}
               countTarget={countTarget}

@@ -80,10 +80,7 @@ export function installWindowTitleCoordinator(source: WindowTitleSource): {
 
   const coordinator = new WindowTitleStatusCoordinator({
     ownerOf: (ws, paneKey) => ownerOfTab(ws, paneKey ? parsePaneKey(paneKey)?.tabId : undefined),
-    listFullWindowKeys: () =>
-      fullAppWindows()
-        .filter((entry) => isFullAppWindowKind(entry.kind))
-        .map((entry) => entry.windowKey),
+    listFullWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
     getBaseTitle: (windowKey) =>
       formatFullWindowBaseTitle(windowKey, source.describeWindowTitle(windowKey)),
     getAllBaseTitles: () => {

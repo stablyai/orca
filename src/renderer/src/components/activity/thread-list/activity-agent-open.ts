@@ -1,21 +1,33 @@
+import { toast } from 'sonner'
 import type { ActivityAgentTarget } from '#shared/agent-status/presentation/activity-agent-target'
 import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { revealFloatingWorkspacePanel } from '@/store/workspaces/floating/floating-workspace-panel-reveal'
 
 /** The Activity window draws no agent: the window that does comes forward and opens it. */
 export function openAgentInItsWindow(target: ActivityAgentTarget): void {
-  void window.api.activityWindow?.openAgent(target).catch((error: unknown) => {
-    console.error('[activity] could not open the agent in its window', error)
-  })
+  void window.api.activityWindow
+    ?.openAgent(target)
+    .catch((error: unknown) => {
+      console.error('[activity] could not open the agent in its window', error)
+      return false
+    })
+    .then((opened) => {
+      if (!opened) {
+        toast.error(translate('activityInbox.openAgentFailed', 'Could not open this agent'))
+      }
+    })
 }
 
 export function openActivityAgent({
@@ -24,6 +36,9 @@ export function openActivityAgent({
   tabId,
   paneKey
 }: ActivityAgentTarget): ExecutionHostId | undefined {
+  // A chat still opening from an earlier row must not take focus from this one, even one already shown.
+  cancelPendingChatOpen()
+  cancelPendingBotThreadOpen()
   const isFloatingTerminal = worktreeId === FLOATING_TERMINAL_WORKTREE_ID
   const chatSessionId = chatPaneKeySessionId(paneKey)
   // Activate before probing residency: cold SSH tabs are revived/seeded here; probing first made remote row clicks no-ops (#16731).

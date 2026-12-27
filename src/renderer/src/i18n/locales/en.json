@@ -36284,7 +36284,8 @@
     "filterByStatusActive": "Filter: {{status}}",
     "rowCount_one": "{{count}} item",
     "rowCount_other": "{{count}} items",
-    "openWindow": "Open Activity in its own window"
+    "openWindow": "Open Activity in its own window",
+    "openAgentFailed": "Could not open this agent"
   },
   "orchestration": {
     "progressNote": {

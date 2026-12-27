@@ -21,7 +21,7 @@ import {
   appWindowByKey,
   focusedFullWindow,
   focusedWindow,
-  fullAppWindows,
+  fullTrustAppWindows,
   hasLiveFullWindowOrFallback as hasLiveRegisteredFullWindowOrFallback,
   mainWindowWebContents,
   windowOfSender,
@@ -113,7 +113,7 @@ export function routeMenuZoomToFocusedWindow(direction: UIZoomDirection): boolea
 /** All-window (full trust): broadcast to every live full app window. */
 export function sendToAllFullWindows(channel: string, ...args: unknown[]): number {
   let sent = 0
-  for (const entry of fullAppWindows()) {
+  for (const entry of fullTrustAppWindows()) {
     if (safeSend(entry.window.webContents, channel, args)) {
       sent += 1
     }
@@ -128,7 +128,7 @@ export function sendToOtherFullWindows(
   ...args: unknown[]
 ): number {
   let sent = 0
-  for (const entry of fullAppWindows()) {
+  for (const entry of fullTrustAppWindows()) {
     if (entry.webContentsId === excludedWebContentsId) {
       continue
     }
@@ -147,7 +147,7 @@ export function sendToAllFullWindowsOrFallback(
 ): number {
   let sent = 0
   const sentIds = new Set<number>()
-  for (const entry of fullAppWindows()) {
+  for (const entry of fullTrustAppWindows()) {
     if (safeSend(entry.window.webContents, channel, args)) {
       sent += 1
       sentIds.add(entry.webContentsId)

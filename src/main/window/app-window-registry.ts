@@ -218,14 +218,14 @@ export function appWindows(): AppWindowEntry[] {
   return entries
 }
 
+/** Every window that draws workspaces. */
 export function fullAppWindows(): AppWindowEntry[] {
-  const entries: AppWindowEntry[] = []
-  for (const entry of entriesByWebContentsId.values()) {
-    if (entry.trust === 'full' && isLive(entry)) {
-      entries.push(entry)
-    }
-  }
-  return entries
+  return appWindows().filter((entry) => isFullAppWindowKind(entry.kind))
+}
+
+/** The full windows and the Activity window, for state that every app renderer follows. */
+export function fullTrustAppWindows(): AppWindowEntry[] {
+  return appWindows().filter((entry) => entry.trust === 'full')
 }
 
 export function appWindowByKey(windowKey: string): AppWindowEntry | null {
@@ -293,11 +293,7 @@ export function focusedFullWindow(): AppWindowEntry | null {
       return lastFocused
     }
   }
-  return (
-    appWindowsOfKind('main').at(-1) ??
-    fullAppWindows().findLast((entry) => isFullAppWindowKind(entry.kind)) ??
-    null
-  )
+  return appWindowsOfKind('main').at(-1) ?? fullAppWindows().at(-1) ?? null
 }
 
 export function hasFullTrustWindow(): boolean {

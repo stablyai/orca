@@ -162,7 +162,7 @@ export function installBackendWorktreeVisibility(backend: BackendRuntimeControlC
     watch(window)
   }
   const unsubscribe = onAppWindowsChanged(({ type, entry }) => {
-    if (entry.trust !== 'full') {
+    if (!isFullAppWindowKind(entry.kind)) {
       return
     }
     if (type === 'registered') {

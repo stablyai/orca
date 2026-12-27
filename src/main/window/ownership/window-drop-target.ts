@@ -1,4 +1,9 @@
-import { appWindowFocusRank, appWindows, type AppWindowEntry } from '../app-window-registry'
+import {
+  isFullAppWindowKind,
+  appWindowFocusRank,
+  appWindows,
+  type AppWindowEntry
+} from '../app-window-registry'
 
 export function resolveWindowDropTarget(
   source: AppWindowEntry | null,
@@ -26,7 +31,7 @@ export function resolveWindowDropTarget(
     return null
   }
   if (hits.length === 1) {
-    return hits[0].trust === 'full' ? hits[0].windowKey : source.windowKey
+    return isFullAppWindowKind(hits[0].kind) ? hits[0].windowKey : source.windowKey
   }
   // Resolve overlapping candidates by Orca's observed focus order; if undecided, cancel silently.
   let winner: AppWindowEntry | null = null
@@ -45,5 +50,5 @@ export function resolveWindowDropTarget(
   if (!winner || tied) {
     return source.windowKey
   }
-  return winner.trust === 'full' ? winner.windowKey : source.windowKey
+  return isFullAppWindowKind(winner.kind) ? winner.windowKey : source.windowKey
 }

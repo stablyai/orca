@@ -3,13 +3,20 @@ import type { KeybindingOverrides } from '#shared/keybindings/types'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { translateMain } from '../i18n/main-i18n'
 import { openAppWindow } from './app-window-factory'
-import { appWindowOfKind } from './app-window-registry'
+import {
+  appWindowByKey,
+  appWindowOfKind,
+  hasFullTrustWindow,
+  isFullAppWindowKind,
+  onAppWindowsChanged
+} from './app-window-registry'
 
 export function createOrFocusActivityWindow(
   nativeSettings: NativeSettingsProjection,
   getKeybindings?: () => KeybindingOverrides | undefined
 ): BrowserWindow {
-  return openAppWindow({
+  const open = appWindowOfKind('activity')
+  const window = openAppWindow({
     kind: 'activity',
     html: 'index.html',
     restore: 'own',
@@ -26,8 +33,23 @@ export function createOrFocusActivityWindow(
     nativeSettings,
     getKeybindings
   })
+  if (window !== open) {
+    followWorkspaceWindows(window)
+  }
+  return window
 }
 
-export function closeActivityWindow(): void {
-  appWindowOfKind('activity')?.close()
+/** It lists the workspace windows' agents: it drops a closed window's and closes with the last one. */
+function followWorkspaceWindows(window: BrowserWindow): void {
+  const unsubscribe = onAppWindowsChanged(({ type, entry }) => {
+    if (type !== 'unregistered' || !isFullAppWindowKind(entry.kind) || window.isDestroyed()) {
+      return
+    }
+    if (!hasFullTrustWindow()) {
+      window.close()
+    } else if (!appWindowByKey(entry.windowKey)) {
+      window.webContents.send('activityWindow:windowClosed', entry.windowKey)
+    }
+  })
+  window.once('closed', unsubscribe)
 }

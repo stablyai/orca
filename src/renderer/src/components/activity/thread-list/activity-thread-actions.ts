@@ -3,8 +3,6 @@ import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
-import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { jumpToWorktreeFromSidebar } from '@/lib/workspace/activation/worktree-jump-navigation'
 import { useAppStore } from '@/store/index'
 import {
@@ -95,9 +93,6 @@ export function createActivityThreadActions({
   const markThreadUnread = (thread: AgentPaneThread): void => markThreadsUnread([thread])
 
   const selectThread = (thread: AgentPaneThread): ExecutionHostId | undefined => {
-    // A chat still opening from an earlier row must not take focus from this one, even one already shown.
-    cancelPendingChatOpen()
-    cancelPendingBotThreadOpen()
     setSelectedPaneKey?.(thread.paneKey)
     const target = {
       worktreeId: thread.worktree.id,

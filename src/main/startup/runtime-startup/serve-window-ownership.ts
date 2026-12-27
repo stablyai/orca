@@ -3,6 +3,7 @@ import {
   applyServeDesktopWindowActivationPolicy
 } from '../../window/activation/foreground-activation-policy'
 import {
+  isFullAppWindowKind,
   appWindowByKey,
   fullAppWindows,
   hasFullTrustWindow,
@@ -46,7 +47,7 @@ export function installWindowOwnershipOnFirstServeWindow(runtime: RuntimeService
 // Main's opener and close handler already cover main itself.
 function followServePopOutWindow(runtime: RuntimeService, change: AppWindowsChangeEvent): void {
   const { type, entry } = change
-  if (entry.trust !== 'full' || entry.kind === 'main') {
+  if (!isFullAppWindowKind(entry.kind) || entry.kind === 'main') {
     return
   }
   if (type === 'registered') {

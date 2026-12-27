@@ -20,7 +20,7 @@ import { scheduleRebuildAppMenu } from '../../menu/app-menu-rebuild-scheduler'
 import { rebuildAppMenu } from '../../menu/register-app-menu'
 import { rebuildSystemTrayMenu } from '../../tray/system-tray'
 import {
-  fullAppWindows,
+  fullTrustAppWindows,
   windowOfSender,
   type AppWindowKind
 } from '../../window/app-window-registry'
@@ -85,7 +85,7 @@ export function registerBackendUiChromeBridge(options: {
     if (prev && !hasSharedPersistedUIChange(prev, ui)) {
       return
     }
-    for (const entry of fullAppWindows()) {
+    for (const entry of fullTrustAppWindows()) {
       if (entry.windowKey === MAIN_WINDOW_KEY || entry.window.isDestroyed()) {
         continue
       }

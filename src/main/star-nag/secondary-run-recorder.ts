@@ -1,4 +1,5 @@
 import {
+  isFullAppWindowKind,
   fullAppWindows,
   isAppWindowRendererCrashed,
   mainWindow,
@@ -56,7 +57,7 @@ export function watchSecondaryRunRecorder(onNoSecondaries: () => void): () => vo
     attach(entry)
   }
   const unsubscribe = onAppWindowsChanged(({ type, entry }) => {
-    if (entry.trust !== 'full') {
+    if (!isFullAppWindowKind(entry.kind)) {
       return
     }
     if (type === 'registered') {

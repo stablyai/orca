@@ -1,4 +1,3 @@
-import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import type { AgentStatusReplacement } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
@@ -9,68 +8,77 @@ import { markPatchFullResync } from '@/store/workspace-layout/seam-record-fields
 const CHANNEL = 'orca:activity-window-mirror'
 const PUBLISH_INTERVAL_MS = 100
 
-const MIRRORED_FIELDS = [
+const MIRRORED_RECORDS = [
   'tabsByWorktree',
   'unifiedTabsByWorktree',
   'ptyIdsByTabId',
   'runtimeAgentOrchestrationByPaneKey',
-  'remoteAgentOrchestrationByHost'
+  'remoteAgentOrchestrationByHost',
+  'migrationUnsupportedByPtyId'
 ] as const satisfies readonly (keyof AppState)[]
+const STATUSES = 'agentStatusByPaneKey'
+const MIRRORED_FIELDS = [...MIRRORED_RECORDS, STATUSES] as const
 
-type MirroredFields = Pick<AppState, (typeof MIRRORED_FIELDS)[number]>
+type MirroredField = (typeof MIRRORED_FIELDS)[number]
+type MirroredRows = Map<MirroredField, Map<string, unknown>>
 
-type MirrorUpdate = {
-  type: 'update'
-  windowKey: string
-  /** Everything the window holds, replacing what it sent before; otherwise only what changed. */
-  full: boolean
-  fields: Partial<MirroredFields>
-  statuses: AgentStatusReplacement[]
-}
+/** One key of one field; null once the window no longer holds it. */
+type MirrorChange = readonly [field: MirroredField, key: string, value: unknown]
 
 type MirrorMessage =
-  | MirrorUpdate
   /** The Activity window opened, or met a new window: send everything. */
   | { type: 'request' }
   | { type: 'window-opened' }
-  | { type: 'window-closed'; windowKey: string }
   | { type: 'activity-closed' }
+  /** `full` replaces all this window sent before. */
+  | { type: 'update'; windowKey: string; full: boolean; changes: MirrorChange[] }
+
+function readRows(state: AppState): MirroredRows {
+  return new Map(
+    MIRRORED_FIELDS.map((field) => [
+      field,
+      new Map<string, unknown>(
+        field === STATUSES ? state.agentStatusByPaneKey : Object.entries(state[field])
+      )
+    ])
+  )
+}
+
+function changesBetween(before: MirroredRows, after: MirroredRows): MirrorChange[] {
+  const changes: MirrorChange[] = []
+  for (const field of MIRRORED_FIELDS) {
+    const previous = before.get(field)
+    const next = after.get(field)
+    for (const [key, value] of next ?? []) {
+      if (previous?.get(key) !== value) {
+        changes.push([field, key, value])
+      }
+    }
+    for (const key of previous?.keys() ?? []) {
+      if (!next?.has(key)) {
+        changes.push([field, key, null])
+      }
+    }
+  }
+  return changes
+}
 
 /** Runs in every window that draws workspaces; it sends nothing until an Activity window asks. */
 export function installActivityWindowPublisher(): () => void {
   const channel = new BroadcastChannel(CHANNEL)
   const windowKey = currentWindowKey()
   const post = (message: MirrorMessage): void => channel.postMessage(message)
-  let sentFields: Partial<MirroredFields> = {}
-  let sentStatuses = new Map<string, AgentStatusEntry>()
+  let sent: MirroredRows = new Map()
   let timer: ReturnType<typeof setTimeout> | null = null
   let stopWatching: (() => void) | null = null
 
   const publish = (full: boolean): void => {
-    const state = useAppStore.getState()
-    const fields: Partial<MirroredFields> = Object.fromEntries(
-      MIRRORED_FIELDS.filter((field) => full || state[field] !== sentFields[field]).map((field) => [
-        field,
-        state[field]
-      ])
-    )
-    const current = new Map(state.agentStatusByPaneKey)
-    const statuses: AgentStatusReplacement[] = []
-    for (const [paneKey, entry] of current) {
-      if (full || sentStatuses.get(paneKey) !== entry) {
-        statuses.push([paneKey, entry])
-      }
+    const rows = readRows(useAppStore.getState())
+    const changes = changesBetween(full ? new Map() : sent, rows)
+    if (full || changes.length > 0) {
+      post({ type: 'update', windowKey, full, changes })
     }
-    for (const paneKey of full ? [] : sentStatuses.keys()) {
-      if (!current.has(paneKey)) {
-        statuses.push([paneKey, null])
-      }
-    }
-    sentFields = { ...sentFields, ...fields }
-    sentStatuses = current
-    if (full || statuses.length > 0 || Object.keys(fields).length > 0) {
-      post({ type: 'update', windowKey, full, fields, statuses })
-    }
+    sent = rows
   }
   const stop = (): void => {
     stopWatching?.()
@@ -79,11 +87,10 @@ export function installActivityWindowPublisher(): () => void {
       clearTimeout(timer)
       timer = null
     }
-    sentFields = {}
-    sentStatuses = new Map()
+    sent = new Map()
   }
   const watch = (): (() => void) =>
-    useAppStore.subscribeKeys([...MIRRORED_FIELDS, 'agentStatusByPaneKey'], () => {
+    useAppStore.subscribeKeys(MIRRORED_FIELDS, () => {
       timer ??= setTimeout(() => {
         timer = null
         publish(false)
@@ -97,107 +104,110 @@ export function installActivityWindowPublisher(): () => void {
       stop()
     }
   }
-  const onPageHide = (): void => post({ type: 'window-closed', windowKey })
-  window.addEventListener('pagehide', onPageHide)
   post({ type: 'window-opened' })
   return () => {
-    window.removeEventListener('pagehide', onPageHide)
-    onPageHide()
     stop()
     channel.close()
   }
 }
 
-type WindowMirror = { fields: Partial<MirroredFields>; statuses: Map<string, AgentStatusEntry> }
+function hasId(value: unknown): value is { id: unknown } {
+  return typeof value === 'object' && value !== null && 'id' in value
+}
 
-function mergedField<K extends keyof MirroredFields>(
-  mirrors: Iterable<WindowMirror>,
-  field: K
-): MirroredFields[K] {
-  return Object.assign({}, ...Array.from(mirrors, (mirror) => mirror.fields[field]))
+/** Windows can share a workspace or a host, each holding its own part of the value under that key. */
+function mergeValues(field: MirroredField, values: readonly unknown[]): unknown {
+  if (values.length < 2) {
+    return values[0]
+  }
+  if (field === 'tabsByWorktree' || field === 'unifiedTabsByWorktree') {
+    const tabs = values.flat().filter(hasId)
+    return Array.from(new Map(tabs.map((tab) => [tab.id, tab])).values())
+  }
+  return field === 'remoteAgentOrchestrationByHost' ? Object.assign({}, ...values) : values.at(-1)
 }
 
 /** Runs in the Activity window: keeps its store on what the other windows hold. */
 export function receiveActivityWindowMirror(onFirstUpdate: () => void): () => void {
   const channel = new BroadcastChannel(CHANNEL)
   const post = (message: MirrorMessage): void => channel.postMessage(message)
-  const mirrors = new Map<string, WindowMirror>()
+  const rowsByWindow = new Map<string, MirroredRows>()
 
-  const apply = (
-    changedFields: readonly (keyof MirroredFields)[],
-    statuses: readonly AgentStatusReplacement[]
-  ): void => {
-    const fields: Partial<MirroredFields> = Object.fromEntries(
-      changedFields.map((field) => [field, mergedField(mirrors.values(), field)])
-    )
-    useAppStore.setState((state) => ({
-      ...markPatchFullResync(fields, 'host-mirror-frame', state),
+  const apply = (changes: readonly MirrorChange[]): void => {
+    const state = useAppStore.getState()
+    const records = new Map<MirroredField, Record<string, unknown>>()
+    const statuses: AgentStatusReplacement[] = []
+    for (const [field, key] of changes) {
+      const values = Array.from(rowsByWindow.values(), (rows) => rows.get(field)?.get(key)).filter(
+        (value) => value !== undefined && value !== null
+      )
+      const merged = mergeValues(field, values)
+      if (field === STATUSES) {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readRows took this value from the same field of another window's store.
+        statuses.push([key, merged ?? null] as AgentStatusReplacement)
+        continue
+      }
+      const record = records.get(field) ?? { ...state[field] }
+      records.set(field, record)
+      if (merged === undefined) {
+        delete record[key]
+      } else {
+        record[key] = merged
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each value came from the same field of another window's store.
+    const patch = Object.fromEntries(records) as Partial<AppState>
+    useAppStore.setState((current) => ({
+      ...markPatchFullResync(patch, 'host-mirror-frame', current),
       ...(statuses.length > 0
         ? {
-            agentStatusByPaneKey: state.agentStatusByPaneKey.replace(statuses),
-            agentStatusEpoch: state.agentStatusEpoch + 1
+            agentStatusByPaneKey: current.agentStatusByPaneKey.replace(statuses),
+            agentStatusEpoch: current.agentStatusEpoch + 1
           }
         : {})
     }))
-  }
-  /** A pane this window stopped listing may have moved to another one, whose row then stays. */
-  const heldElsewhere = (paneKey: string): AgentStatusEntry | null => {
-    for (const mirror of mirrors.values()) {
-      const entry = mirror.statuses.get(paneKey)
-      if (entry) {
-        return entry
-      }
-    }
-    return null
-  }
-  const receive = (update: MirrorUpdate): void => {
-    const previous = mirrors.get(update.windowKey)
-    const statuses = new Map(update.full ? [] : previous?.statuses)
-    for (const [paneKey, entry] of update.statuses) {
-      if (entry) {
-        statuses.set(paneKey, entry)
-      } else {
-        statuses.delete(paneKey)
-      }
-    }
-    mirrors.set(update.windowKey, {
-      fields: { ...previous?.fields, ...update.fields },
-      statuses
-    })
-    const dropped = Array.from(previous?.statuses.keys() ?? []).filter((key) => !statuses.has(key))
-    apply(
-      MIRRORED_FIELDS.filter((field) => field in update.fields),
-      [
-        ...update.statuses.filter(([, entry]) => entry !== null),
-        ...dropped.map((key) => [key, heldElsewhere(key)] as const)
-      ]
-    )
   }
   let first = true
   channel.onmessage = ({ data }: MessageEvent<MirrorMessage>) => {
     if (data.type === 'window-opened') {
       post({ type: 'request' })
-    } else if (data.type === 'window-closed') {
-      const closed = mirrors.get(data.windowKey)
-      if (mirrors.delete(data.windowKey) && closed) {
-        apply(
-          MIRRORED_FIELDS,
-          Array.from(closed.statuses.keys(), (key) => [key, heldElsewhere(key)] as const)
-        )
-      }
-    } else if (data.type === 'update') {
-      receive(data)
-      if (first) {
-        first = false
-        onFirstUpdate()
+      return
+    }
+    if (data.type !== 'update') {
+      return
+    }
+    const previous: MirroredRows = rowsByWindow.get(data.windowKey) ?? new Map()
+    const rows: MirroredRows = data.full ? new Map() : previous
+    for (const [field, key, value] of data.changes) {
+      const held = rows.get(field) ?? new Map<string, unknown>()
+      rows.set(field, held)
+      if (value === null) {
+        held.delete(key)
+      } else {
+        held.set(key, value)
       }
     }
+    rowsByWindow.set(data.windowKey, rows)
+    apply(data.full ? changesBetween(previous, rows) : data.changes)
+    if (first) {
+      first = false
+      onFirstUpdate()
+    }
   }
+  // A destroyed or crashed window says nothing itself, so main reports it.
+  const stopWindowClosed = window.api.activityWindow?.onWindowClosed((windowKey) => {
+    const rows = rowsByWindow.get(windowKey)
+    if (rows) {
+      rowsByWindow.delete(windowKey)
+      apply(changesBetween(rows, new Map()))
+    }
+  })
   const onPageHide = (): void => post({ type: 'activity-closed' })
   window.addEventListener('pagehide', onPageHide)
   post({ type: 'request' })
   return () => {
     window.removeEventListener('pagehide', onPageHide)
+    stopWindowClosed?.()
     onPageHide()
     channel.close()
   }
