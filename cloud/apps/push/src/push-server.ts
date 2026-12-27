@@ -41,6 +41,7 @@ import { PushDispatcher } from './delivery/push-dispatcher.js'
 import { PushObservability } from './push-observability.js'
 import { reserveRequestConnection } from './database/push-background-database.js'
 import { createPushReadiness } from './http/push-readiness.js'
+import { answerRequestError } from './http/push-request-error.js'
 import { PushRequestDrain } from './http/push-request-drain.js'
 
 export type PushServerOptions = {
@@ -133,17 +134,7 @@ export function createPushServer(
   const app = new Hono<{ Variables: PushVariables }>()
   const requestDrain = new PushRequestDrain()
   app.use('*', requestDrain.middleware)
-  // Default Hono logging exposes pg row detail; log only error names.
-  app.onError((error, context) => {
-    observability.record('request_error')
-    console.warn(
-      JSON.stringify({
-        event: 'orca_push_request_failed',
-        error: error instanceof Error ? error.name : 'unknown'
-      })
-    )
-    return context.json({ error: 'internal' }, 500)
-  })
+  app.onError(answerRequestError(observability))
 
   app.get('/health', (context) =>
     context.json({ ok: true, pushProtocol: 1, deliveryProtocol: 2, mode: config.mode })
