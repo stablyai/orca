@@ -251,7 +251,8 @@ export class LarkRouter {
         !mentionsApp(current.app, event) &&
         !author.fromBot &&
         !event.writtenFor &&
-        !this.admission.isIgnoredSender(author, current.app.botOpenId)
+        Boolean(author.id) &&
+        author.id !== current.app.botOpenId
       ) {
         await this.passOnUnasked(current.app, current.bot, event, text, attachments.length > 0)
       }
