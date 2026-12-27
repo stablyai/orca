@@ -110,6 +110,15 @@ export class Bf16Usage {
     })
     const settled = await fetchBf16FromConfig(resolved, fetchSignal)
     if (!stillValid() || generation !== this.generation.current) {
+      if (
+        generation === this.generation.current &&
+        this.host.currentState().bf16?.status === 'fetching'
+      ) {
+        this.host.updateState({
+          ...this.host.currentState(),
+          bf16: configChanged ? null : previous
+        })
+      }
       return
     }
     const bf16 = settleSiblingProviderResult('bf16', settled)

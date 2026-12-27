@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import * as httpClient from '../../network/http-client'
+import { ProviderUsageGate } from './provider-usage-gate'
 import { startBf16UsageFetch, hashBf16Config } from './service-bf16-usage-fetch'
 import { withFetchingStatus } from './service-result-policy'
+import { Bf16Usage } from './sibling-providers/bf16-usage'
+import type { InternalRateLimitState } from './service-types'
 
 function makeBalanceReading(total: number, provenance: string): ProviderRateLimits {
   return {
@@ -81,5 +85,49 @@ describe('startBf16UsageFetch', () => {
     task.restoreIfAborted()
 
     expect(current).toBeNull()
+  })
+
+  it('clears fetching state when a standalone Bf16Usage.runCycle refresh is cancelled', async () => {
+    let releaseFetch!: () => void
+    const fetchStarted = new Promise<void>((resolve) => {
+      vi.spyOn(httpClient, 'getMainHttpClient').mockReturnValue({
+        fetch: vi.fn(
+          () =>
+            new Promise<Response>((_res, rej) => {
+              resolve()
+              releaseFetch = () => rej(new DOMException('aborted', 'AbortError'))
+            })
+        ),
+        proxySession: () => null
+      })
+    })
+
+    const gate = new ProviderUsageGate()
+    let state: InternalRateLimitState = createEmptyRateLimitState()
+    const bf16Usage = new Bf16Usage({
+      applyStalePolicy: (fresh) => fresh,
+      currentState: () => state,
+      isProviderUsageEnabled: (provider) => gate.isEnabled(provider),
+      providerUsageAbortSignal: (provider) => gate.signal(provider),
+      providerUsageGate: gate,
+      trackActiveFailureStreak: () => {},
+      updateState: (next) => {
+        state = next
+      },
+      withFetchingStatus: (prev, provider) => withFetchingStatus(prev, provider)
+    })
+    bf16Usage.configResolver = async () => ({ apiKey: 'bf16-key-a', source: 'saved' })
+
+    const controller = new AbortController()
+    const runPromise = bf16Usage.runCycle(controller.signal, { force: true })
+
+    await fetchStarted
+    expect(state.bf16).toMatchObject({ provider: 'bf16', status: 'fetching' })
+
+    controller.abort()
+    releaseFetch()
+    await runPromise
+
+    expect(state.bf16).toBeNull()
   })
 })
