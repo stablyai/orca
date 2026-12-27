@@ -8078,7 +8078,7 @@
                   "442552c656": "Abre Ajustes e inténtalo de nuevo.",
                   "dismiss": "Descartar",
                   "confirmedTitle": "Sincronización automática activada",
-                  "confirmedBody": "Orca actualiza {{branch}} cuando creas un workspace. <settings>Ajustes</settings>",
+                  "confirmedBody": "Orca actualiza {{branch}} cuando creas un espacio de trabajo. <settings>Ajustes</settings>",
                   "promptTitle": "¿Mantener {{branch}} actualizado?",
                   "promptBody_one": "{{branch}} local está <count>{{count}} commit por detrás</count>. Orca puede sincronizarlo para que las diferencias de IA sigan siendo precisas.",
                   "promptBody_other": "{{branch}} local está <count>{{count}} commits por detrás</count>. Orca puede sincronizarlo para que las diferencias de IA sigan siendo precisas.",
@@ -8122,7 +8122,7 @@
           "8db50afe1a": "Importar repositorios desde carpeta",
           "aa0247680d": "Importar por separado",
           "24eda6c8b2": "Escaneando... {{value0}}",
-          "6149d5203f": "No hay repositorios seleccionados. Abre la carpeta principal para usar el editor, la terminal y la búsqueda sin funciones de Git.",
+          "6149d5203f": "No hay repositorios seleccionados. Abre la carpeta padre para usar el editor, la terminal y la búsqueda sin funciones de Git.",
           "e52454b7f6": "Abrir como carpeta",
           "foundRepositories_one": "Se encontró {{count}} repositorio en {{path}}.",
           "foundRepositories_other": "Se encontraron {{count}} repositorios en {{path}}.",
@@ -8134,7 +8134,7 @@
           "createMultiRepoProject": "Crear proyecto multirrepo"
         },
         "AddRepoRemoteStep": {
-          "6680289908": "/inicio/usuario/proyecto",
+          "6680289908": "/home/user/project",
           "ef410aa881": "Ruta del host",
           "44637f43bd": "Destino SSH",
           "serverDescription": "Elige un host SSH al que se conecta {{server}} e introduce la ruta a un repositorio Git en él.",
@@ -8151,14 +8151,14 @@
           "e1710bf831": "Abrir como carpeta",
           "8da4d1a5be": "Agregar proyecto Git",
           "ac66a3ed2d": "Explorar el sistema de archivos del host",
-          "92d25420a0": "/inicio/usuario/proyecto",
+          "92d25420a0": "/home/user/project",
           "867692f505": "Ruta del host",
           "423b5d3d31": "Agrega un repositorio Git o carpeta que ya exista en el host seleccionado.",
           "3d0c035483": "Abrir proyecto del host",
           "438493f214": "Introducir ruta del host",
           "6b9958492a": "¿Quieres importar muchos repositorios a la vez? Busca la carpeta padre.",
           "d40d751517": "Nuevo repositorio o carpeta",
-          "a81ffa0a99": "Crear en el servidor",
+          "a81ffa0a99": "Crear en el host",
           "a2ea37d549": "Repositorio remoto de Git",
           "47759c9491": "Clonar desde URL",
           "516187414c": "Proyecto o carpeta existente",
@@ -8176,7 +8176,7 @@
           "3bb655c117": "Atrás"
         },
         "AddRepoSteps": {
-          "569326d9cc": "Elige carpeta",
+          "569326d9cc": "Elegir carpeta",
           "a93ef169b5": "Explorar el sistema de archivos del host",
           "2ce3f6edf8": "/ruta/al/destino",
           "b698a4a29d": "https://github.com/user/repo.git",
@@ -8197,7 +8197,7 @@
         },
         "AutoRenameFailedDialog": {
           "aed1623b1e": "Cerrar",
-          "eab8b45238": "Error al copiar",
+          "eab8b45238": "Copiar error",
           "a23b22d16f": "Copiado",
           "74fc00776f": "Detalles del error",
           "tryAgain": "Volver a intentarlo",
@@ -8217,7 +8217,7 @@
           "reasonUnavailable": "Orca ya no puede nombrar esta rama."
         },
         "CreateProjectLocationField": {
-          "95548e33bf": "Elige carpeta padre...",
+          "95548e33bf": "Elegir carpeta padre...",
           "632b456b1b": "Cambiar",
           "afaf54f245": "Cambiar carpeta padre",
           "f520f83a97": "Explorar el sistema de archivos del host",
@@ -8395,10 +8395,10 @@
           "homeFolder": "Carpeta personal"
         },
         "SleepTwinWorkspaceDialog": {
-          "title": "Sleep Workspace",
+          "title": "Suspender espacio de trabajo",
           "alsoSleeps": "También suspende la copia en {{hosts}}",
-          "cancel": "Cancel",
-          "confirm": "Sleep"
+          "cancel": "Cancelar",
+          "confirm": "Suspender"
         },
         "RemoveFolderDialog": {
           "4dc5b5065b": "Quitar",
@@ -8416,7 +8416,7 @@
         },
         "SetupGuideSidebarEntry": {
           "b0a7bfc34c": "Ocultar de la barra lateral",
-          "88d402b71d": "Checklist de onboarding"
+          "88d402b71d": "Lista de configuración inicial"
         },
         "SetupScriptCodeBlock": {
           "showLess": "Mostrar menos",
@@ -9037,8 +9037,8 @@
         "sleep": {
           "worktree": {
             "flow": {
-              "c460fecc4a": "No se pudieron poner en reposo algunos espacios de trabajo",
-              "8bc3fc0671": "No se pudo poner en reposo el espacio de trabajo",
+              "c460fecc4a": "No se pudieron suspender algunos espacios de trabajo",
+              "8bc3fc0671": "No se pudo suspender el espacio de trabajo",
               "legacy": {
                 "unverified": "La versión antigua del entorno de ejecución del host no pudo confirmar el cierre de las terminales. El espacio de trabajo se mantuvo abierto; actualiza el host y vuelve a intentarlo."
               },
@@ -11162,7 +11162,7 @@
           "c9ca101a3b": "Integraciones",
           "7807c11c4d": "General",
           "6855b0f77d": "Termina los flujos de trabajo principales que hacen que Orca sea útil para el trabajo de agentes en paralelo.",
-          "6d119427ef": "Lista de verificación de incorporación",
+          "6d119427ef": "Lista de configuración inicial",
           "5063bb47a5": "Voz",
           "7118953f14": "Permite que los agentes controlen cualquier app en tu computadora.",
           "475980f53d": "Coordina varios agentes de codificación a través de Orca.",
@@ -11214,8 +11214,8 @@
           "5c9669ff9c": "Proyectos",
           "dbceaa8840": "Buscar ajustes",
           "60f8a673a7": "Volver a la app",
-          "6503182299": "Checklist de onboarding",
-          "82db1b7de4": "Checklist de onboarding, {{value0}} de {{value1}} completados. Mostrar guía de configuración.",
+          "6503182299": "Lista de configuración inicial",
+          "82db1b7de4": "Lista de configuración inicial, {{value0}} de {{value1}} completados. Mostrar guía de configuración.",
           "df38d612b7": "Aún no se han agregado proyectos.",
           "progressComplete": "{{value0}}/{{value1}} completado"
         },
