@@ -1,5 +1,5 @@
 import path from 'node:path'
-import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import { withCheckoutLock } from '../../git/worktrees/checkout/branch-switch'
 import {
   assertRealTaskFolderRoot,
