@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { AgentHookEventPayload } from '../../shared/agent-hook-listener/listener-event'
-import { ClaudePermissionHookHolds } from '../agent-hooks/server/claude-permission-hook-hold'
+import { ClaudePermissionHookHolds } from '../agent-hooks/server/claude/claude-permission-hook-hold'
 import { respondWithClaudeProfileMemoryPermission } from '../agent-hooks/tool-events/agent-tool-plugin-hooks'
 import { wrapPosixClaudeDecisionPost } from './hooks/claude-hook-decision-script'
 import {
