@@ -128,6 +128,9 @@ async function assertPackagePaths(root: string, directory: string): Promise<void
     if (isOsMetadataSkillEntryName(entry.name)) {
       continue
     }
+    if (DEV_FOLDER_SKIPPED_DIRECTORIES.has(entry.name)) {
+      throw new Error(`holds a ${entry.name} file, which a skill may not`)
+    }
     const packagePath = relative(root, full).split(sep).join('/')
     try {
       validateSkillPackagePath(packagePath)
@@ -145,6 +148,11 @@ async function readSkill(
   path: string,
   providers: PluginSkillContribution['providers']
 ): Promise<PluginSkill> {
+  // Why: a dev folder's content hash skips these folders, so approval would not cover the skill.
+  const skipped = path.split('/').find((segment) => DEV_FOLDER_SKIPPED_DIRECTORIES.has(segment))
+  if (skipped !== undefined) {
+    throw new Error(`is inside a ${skipped} folder, which a skill may not be`)
+  }
   await assertPackageableSkill(folder)
   const text = await readContainedPluginArtifactText(
     rootDir,
