@@ -279,7 +279,10 @@ export function NativeChatTurnActivityLine({
         <>
           {/* Announced once: the visible words change every second. */}
           <span className="sr-only">{label}</span>
-          <NativeChatThinkingLabel startedAt={line.startedAt ?? null} />
+          <NativeChatThinkingLabel
+            startedAt={line.startedAt ?? null}
+            pauseId={line.reasoning?.message.id}
+          />
         </>
       ) : (
         <>

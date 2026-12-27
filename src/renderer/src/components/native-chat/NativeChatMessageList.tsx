@@ -206,7 +206,7 @@ export function NativeChatMessageList({
     line: { ...tail, stopping, activityText: turnActivity?.text, retry: turnActivity?.retry }
   })
   const { slots: allSlots, foldedTurnOf, liveLine, barLine, liveStep } = transcript
-  const { forkPoint, botChat, unfoldedForFind, quietTurnKeys, thoughtTimes } = transcript
+  const { forkPoint, botChat, unfoldedForFind, quietTurnKeys } = transcript
   useNativeChatSettledTurnFold(turnChange, quietTurnKeys)
   useNativeChatSideChatForkPointReport(forkPoint)
   // A message waiting behind the live turn draws after that turn's live activity, not inside it.
@@ -389,7 +389,6 @@ export function NativeChatMessageList({
                 ref={measureContent}
                 botFindUnfolded={botChat ? unfoldedForFind : undefined}
                 liveStep={liveStep}
-                thoughtTimes={thoughtTimes}
               >
                 <NativeChatBotFindUnfoldedContext value={botChat ? unfoldedForFind : undefined}>
                   {scope.lead}

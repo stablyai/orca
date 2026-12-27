@@ -10,7 +10,6 @@ import type {
   NativeChatToolCallBlock
 } from '../../../../../../shared/native-chat/native-chat-types'
 import { nativeChatToolLineLabel } from '#shared/native-chat/tools/native-chat-tool-line-label'
-import { nativeChatCommandRow } from '#shared/native-chat/tools/native-chat-command-row'
 import { describeLatestToolCall } from '#shared/native-chat/tools/native-chat-tool-activity'
 import type { NativeChatToolRunHeader } from '#shared/native-chat/tools/native-chat-tool-run-header'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
@@ -48,8 +47,7 @@ export function nativeChatRunCallWords(
   }
   const { verb, target, fullCommand } = line
   // What the agent said a command is for names it running and finished alike.
-  const said = fullCommand ? nativeChatCommandRow(running.name, running.input) : null
-  const described = said?.described ? said.text : null
+  const described = fullCommand && line.described ? target : null
   const command =
     fullCommand && sliceAtCodeUnitLimit(fullCommand, MAX_LIVE_COMMAND_LENGTH).replace(/\s+/g, ' ')
   const words = described ?? (command || target)

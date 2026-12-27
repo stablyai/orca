@@ -3,7 +3,6 @@ import type {
   NativeChatBlock,
   NativeChatMessage
 } from '../../../../../../shared/native-chat/native-chat-types'
-import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import {
   nativeChatWorkRunEditKey,
   nativeChatWorkRunEntries
@@ -29,19 +28,21 @@ export const NativeChatWorkRunStreamedContext = createContext<ReadonlyMap<
   NativeChatMessage
 > | null>(null)
 
-/** A thought among a run's calls, drawn with its newest streamed text. */
-function NativeChatWorkRunThought({
-  message,
+/** The thoughts of one pause among a run's calls, drawn with their newest streamed text. */
+function NativeChatWorkRunThoughts({
+  thoughts,
+  nextStepAt,
   turnIsWorking
 }: {
-  message: NativeChatMessage
+  thoughts: readonly NativeChatMessage[]
+  nextStepAt: number | null | undefined
   turnIsWorking: boolean | undefined
 }): React.JSX.Element | null {
-  const current = useContext(NativeChatWorkRunStreamedContext)?.get(message.id) ?? message
+  const streamed = useContext(NativeChatWorkRunStreamedContext)
   return (
     <NativeChatReasoningRow
-      message={current}
-      markdown={deriveNativeChatRowContent(current.blocks).markdown}
+      thoughts={streamed ? thoughts.map((row) => streamed.get(row.id) ?? row) : thoughts}
+      nextStepAt={nextStepAt}
       turnIsWorking={turnIsWorking}
     />
   )
@@ -84,9 +85,11 @@ export function useNativeChatWorkRun(
   streamedMembers: readonly NativeChatMessage[] | undefined,
   {
     revealedDiff,
+    nextStepAt,
     activeTurnIsWorking
   }: {
     revealedDiff: NativeChatDiffReveal | undefined
+    nextStepAt: number | null | undefined
     activeTurnIsWorking: boolean | undefined
   }
 ): NativeChatWorkRun | undefined {
@@ -97,24 +100,28 @@ export function useNativeChatWorkRun(
     if (!members) {
       return undefined
     }
-    const { blocks, thoughtsBefore, thoughtsAfter } = nativeChatWorkRunEntries(members)
-    const thought = (message: NativeChatMessage): React.JSX.Element => (
-      // Keyed by the thought, so it stays mounted as calls arrive after it.
-      <NativeChatWorkRunThought
-        key={`thought:${message.id}`}
-        message={message}
+    const { blocks, thoughtsBefore, stepAt, thoughtsAfter } = nativeChatWorkRunEntries(members)
+    const pause = (
+      thoughts: readonly NativeChatMessage[],
+      stepAfter: number | null | undefined
+    ): React.JSX.Element => (
+      // Keyed by the first thought, so it stays mounted as calls arrive after it.
+      <NativeChatWorkRunThoughts
+        key={`thought:${thoughts[0]!.id}`}
+        thoughts={thoughts}
+        nextStepAt={stepAfter}
         turnIsWorking={activeTurnIsWorking}
       />
     )
     const before = new Map<NativeChatBlock, React.JSX.Element[]>()
     for (const [block, thoughts] of thoughtsBefore) {
-      before.set(block, thoughts.map(thought))
+      before.set(block, [pause(thoughts, stepAt.get(block))])
     }
     return {
       blocks,
-      asides: { before, after: thoughtsAfter.map(thought) }
+      asides: { before, after: thoughtsAfter.length > 0 ? [pause(thoughtsAfter, nextStepAt)] : [] }
     }
-  }, [members, activeTurnIsWorking])
+  }, [members, nextStepAt, activeTurnIsWorking])
   const runReveal = useMemo(() => {
     const editKey =
       entries && revealedDiff

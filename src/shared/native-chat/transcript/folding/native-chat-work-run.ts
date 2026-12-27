@@ -61,14 +61,17 @@ export type NativeChatWorkRunRow = {
   scope: string | undefined
 }
 
-/** Derive ascending run-member indexes: at least two members and one call. A lead can head but never join another run. */
-export function nativeChatWorkRunSpans(rows: readonly NativeChatWorkRunRow[]): number[][] {
+/** Derive ascending run-member indexes: at least two members and one call, or with `joinsThoughts` only thoughts. A lead can head but never join another run. */
+export function nativeChatWorkRunSpans(
+  rows: readonly NativeChatWorkRunRow[],
+  joinsThoughts = false
+): number[][] {
   const spans: number[][] = []
   let open: number[] = []
   let hasCall = false
   let scope: string | undefined
   const close = (): void => {
-    if (open.length > 1 && hasCall) {
+    if (open.length > 1 && (hasCall || joinsThoughts)) {
       spans.push(open)
     }
     open = []
@@ -102,6 +105,8 @@ export type NativeChatWorkRunEntries = {
   blocks: NativeChatBlock[]
   /** Thoughts drawn just before a block, keyed by that block. */
   thoughtsBefore: Map<NativeChatBlock, NativeChatMessage[]>
+  /** When each of those blocks' rows began. */
+  stepAt: Map<NativeChatBlock, number | null>
   /** Thoughts after the run's last block. */
   thoughtsAfter: NativeChatMessage[]
 }
@@ -111,6 +116,7 @@ export function nativeChatWorkRunEntries(
 ): NativeChatWorkRunEntries {
   const blocks: NativeChatBlock[] = []
   const thoughtsBefore = new Map<NativeChatBlock, NativeChatMessage[]>()
+  const stepAt = new Map<NativeChatBlock, number | null>()
   let waiting: NativeChatMessage[] = []
   for (const message of members) {
     if (message.role === 'reasoning') {
@@ -123,11 +129,12 @@ export function nativeChatWorkRunEntries(
     }
     if (waiting.length > 0) {
       thoughtsBefore.set(tools[0]!, waiting)
+      stepAt.set(tools[0]!, message.timestamp)
       waiting = []
     }
     blocks.push(...tools)
   }
-  return { blocks, thoughtsBefore, thoughtsAfter: waiting }
+  return { blocks, thoughtsBefore, stepAt, thoughtsAfter: waiting }
 }
 
 /** Map message-local diff target indexes into the run’s combined edit numbering. */

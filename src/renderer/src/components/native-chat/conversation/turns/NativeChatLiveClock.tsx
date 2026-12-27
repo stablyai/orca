@@ -1,10 +1,16 @@
-import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  type ReactNode
+} from 'react'
 import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
 import { useTranslate } from '@/i18n/use-translate'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import type { NativeChatToolCallBlock } from '#shared/native-chat/native-chat-types'
 import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-duration'
-import type { NativeChatThoughtTimes } from '#shared/native-chat/tools/native-chat-live-step'
 import { useNativeChatElapsedSeconds } from './use-native-chat-elapsed-seconds'
 
 /** A bright copy of a live label's words, seen only in a band sweeping over the muted ones. The label
@@ -35,10 +41,9 @@ export const NativeChatLiveStepContext = createContext<NativeChatLiveStep>({
   startedAt: null
 })
 
-/** Apart from the live step, so a finished thought redraws only when a thought's time changes. */
-export const NativeChatThoughtTimesContext = createContext<NativeChatThoughtTimes | undefined>(
-  undefined
-)
+/** The seconds "Thinking for" last showed for each pause, by its first thought, for the row that
+ *  follows it. Written as the clock moves and read as that row mounts, so it redraws nothing. */
+export const NativeChatShownPausesContext = createContext(new Map<string, number>())
 
 export const NativeChatTextsAppearingContext = createContext(0)
 const CountTextContext = createContext<React.Dispatch<React.SetStateAction<number>> | null>(null)
@@ -55,19 +60,16 @@ export function useNativeChatTextAppearing(appearing: boolean): void {
   }, [appearing, count])
 }
 
-export function NativeChatLiveStepScope(props: {
-  step: NativeChatLiveStep
-  thoughtTimes?: NativeChatThoughtTimes
-  children: ReactNode
-}) {
+export function NativeChatLiveStepScope(props: { step: NativeChatLiveStep; children: ReactNode }) {
+  const [shownPauses] = useState(() => new Map<string, number>())
   const [textsAppearing, setTextsAppearing] = useState(0)
   return (
     <NativeChatLiveStepContext value={props.step}>
       <CountTextContext value={setTextsAppearing}>
         <NativeChatTextsAppearingContext value={textsAppearing}>
-          <NativeChatThoughtTimesContext value={props.thoughtTimes}>
+          <NativeChatShownPausesContext value={shownPauses}>
             {props.children}
-          </NativeChatThoughtTimesContext>
+          </NativeChatShownPausesContext>
         </NativeChatTextsAppearingContext>
       </CountTextContext>
     </NativeChatLiveStepContext>
@@ -88,12 +90,21 @@ export function NativeChatLiveClock(): React.JSX.Element {
 
 /** Counts from when the turn went quiet. */
 export function NativeChatThinkingLabel({
-  startedAt
+  startedAt,
+  pauseId
 }: {
   startedAt: number | null
+  /** The pause's first thought, once it has one. */
+  pauseId?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const seconds = useNativeChatElapsedSeconds(startedAt, true)
+  const shownPauses = useContext(NativeChatShownPausesContext)
+  useEffect(() => {
+    if (pauseId !== undefined) {
+      shownPauses.set(pauseId, seconds)
+    }
+  }, [pauseId, seconds, shownPauses])
   const words = t('components.native-chat.status.thinkingFor', 'Thinking for {{duration}}', {
     duration: formatNativeChatDuration(seconds, t)
   })
