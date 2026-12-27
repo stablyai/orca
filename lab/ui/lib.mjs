@@ -77,7 +77,10 @@ export const results = []
 const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null
 export async function shot(name) {
   if (!app.page) return
+  // An idle page paints nothing, and the capture waits for a frame.
+  const nudge = setInterval(() => app.page.evaluate(() => { document.body.style.opacity = document.body.style.opacity === '0.999' ? '1' : '0.999' }).catch(() => {}), 150)
   try { const c = await app.page.context().newCDPSession(app.page); const { data } = await Promise.race([c.send('Page.captureScreenshot', { format: 'png' }), sleep(8000).then(() => { throw new Error('took over 8 s') })]); fs.writeFileSync(`${OUT}/${name}.png`, Buffer.from(data, 'base64')); await c.detach() } catch (e) { log('no screenshot', e.message.slice(0, 100)) }
+  clearInterval(nudge); await app.page.evaluate(() => { document.body.style.opacity = '' }).catch(() => {})
   fs.writeFileSync(`${OUT}/${name}.aria.txt`, (await app.page.locator('body').ariaSnapshot({ timeout: 5000 }).catch(() => '')) ?? '')
 }
 export async function step(name, f, { fatal = false } = {}) {
