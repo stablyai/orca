@@ -28,7 +28,7 @@ import { sameWslDistro, wslHostRunRefusal } from './wsl-host-add-admission'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import { WslHostAdds } from './wsl-host-adds'
 import type { WslHostAddRequest } from './wsl-host-registration'
-import { connectWslHostForUser } from './wsl-host-user-connect'
+import { connectWslHostForUser, mayRunAsPairedWslAccount } from './wsl-host-user-connect'
 import { WslHostStatusBoard } from './wsl-host-status-board'
 import { WslHostVisibleWork } from './wsl-host-visible-work'
 import { withWslHostIds } from './wsl-host-records'
@@ -372,7 +372,11 @@ export class WslHostService {
         mayWake: (record) => this.mayWake(record),
         status: (environmentId) => this.board.get(environmentId),
         publish: (record, status, connection) => this.setStatus(record, status, connection),
-        connectFailed: (record, error) => this.noteConnectFailed(record, error, true),
+        connectFailed: (record, error) => {
+          if (!mayRunAsPairedWslAccount(record, error)) {
+            this.noteConnectFailed(record, error, true)
+          }
+        },
         onStatusesChanged: (listener) => this.board.onChanged(listener)
       })
     }
