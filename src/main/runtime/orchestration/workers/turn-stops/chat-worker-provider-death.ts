@@ -86,7 +86,7 @@ export function reportChatWorkerStop(
 /** A person closed a running chat worker: like a closed terminal worker, its Dispatch fails and its
  *  coordinator hears that it is gone, since the worker never reports for itself. */
 export function reportChatWorkerClosedByUser(
-  closed: { sessionId: string; fence: number },
+  closed: { sessionId: string; fence: number; dispatchId?: string },
   runtimeId: string,
   deps: WorkerTurnStopReportDeps
 ): void {
@@ -96,6 +96,12 @@ export function reportChatWorkerClosedByUser(
       return
     }
     for (const { dispatch, from } of chatWorkerDispatches(closed.sessionId, db)) {
+      if (
+        closed.dispatchId !== undefined &&
+        (dispatch.id !== closed.dispatchId || dispatch.assignee_handle !== from)
+      ) {
+        continue
+      }
       observeWorkerEnd(
         db,
         runtimeId,

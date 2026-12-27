@@ -11,7 +11,7 @@ import {
   type BotRemoteOfferReceipt,
   type BotRemoteOfferReservation
 } from '../../../shared/rpc-contract/bot-remote-offer-params'
-import type { BotOfferStore } from '../core/bot-controller-store'
+import type { BotStore } from '../core/bot-controller-store'
 
 export function botOfferCreateDigest(create: BotRemoteOfferCreateParams): string {
   return createHash('sha256').update(serializeOrcadMigrationValue(create)).digest('hex')
@@ -24,12 +24,12 @@ function sameReservation(
   return serializeOrcadMigrationValue(left) === serializeOrcadMigrationValue(right)
 }
 
-export function readBotOfferSource(store: BotOfferStore, offer: BotOfferKey) {
+export function readBotOfferSource(store: BotStore, offer: BotOfferKey) {
   return store.parts.bots.getBotOfferRow('botOfferSource', botOfferSourceKey(offer)) ?? null
 }
 
 export function reserveBotOffer(
-  store: BotOfferStore,
+  store: BotStore,
   offer: BotOfferKey,
   sourceInstallationId: string,
   destinationInstallationId: string,
@@ -72,7 +72,7 @@ export function reserveBotOffer(
 }
 
 export function settleBotOffer(
-  store: BotOfferStore,
+  store: BotStore,
   { reservation, result }: BotRemoteOfferReceipt
 ): { state: BotOfferSourceState | null; changed: boolean } {
   const { offer } = reservation
@@ -121,10 +121,7 @@ export function botOfferDestinationKey({
   return JSON.stringify([sourceInstallationId, offer.botId, offer.offerId, attemptId])
 }
 
-export function readBotOfferDestination(
-  store: BotOfferStore,
-  reservation: BotRemoteOfferReservation
-) {
+export function readBotOfferDestination(store: BotStore, reservation: BotRemoteOfferReservation) {
   const current = store.parts.bots.getBotOfferRow(
     'botOfferDestination',
     botOfferDestinationKey(reservation)
@@ -136,7 +133,7 @@ export function readBotOfferDestination(
 }
 
 export function writeBotOfferDestination(
-  store: BotOfferStore,
+  store: BotStore,
   next: BotOfferDestinationState,
   draft?: Bot
 ): void {

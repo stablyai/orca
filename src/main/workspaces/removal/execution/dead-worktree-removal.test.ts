@@ -96,10 +96,12 @@ function createTestContext(
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      acquireFileWatcherRemoval: async () => ({ finish: async () => {} }),
-      closeFileWatchersForRemoval: async () => {},
       clearOptimisticReconcileToken: () => {},
       parts: {
+        commands: {
+          acquireFileWatcherRemoval: async () => ({ finish: async () => {} }),
+          closeFileWatchersForRemoval: async () => {}
+        },
         stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
         workspaceRemoval: { publishWorktreeRemovalChange: () => {} }
       },

@@ -19,9 +19,7 @@ export function botOwnerUnderParent(
   ) {
     return undefined
   }
-  const bot = store
-    .getBots?.()
-    .find((entry) => entry.folderWorkspaceId === parent.folderWorkspace.id)
+  const bot = store.getBots().find((entry) => entry.folderWorkspaceId === parent.folderWorkspace.id)
   return bot && ownerUnderBotHome(store, target, { installationId, botId: bot.id })
 }
 
