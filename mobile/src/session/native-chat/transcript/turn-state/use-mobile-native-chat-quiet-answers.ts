@@ -24,6 +24,7 @@ export function useMobileNativeChatQuietAnswers({
 }): {
   automationTurns: ReadonlySet<string>
   actingTurns: ReadonlySet<string>
+  answeredTurns: ReadonlySet<string>
   /** The replies alone. */
   undrawnReplies: ReadonlySet<number>
   undrawnRows: ReadonlySet<number>
@@ -37,7 +38,7 @@ export function useMobileNativeChatQuietAnswers({
     () => nativeChatQuietAnswers(rows, turnKeys, { changedTurns, botAnswers }),
     [botAnswers, changedTurns, rows, turnKeys]
   )
-  const { actingTurns } = quietAnswers
+  const { actingTurns, answeredTurns } = quietAnswers
   const undrawnReplies = useMemo(
     () =>
       enabled
@@ -60,7 +61,7 @@ export function useMobileNativeChatQuietAnswers({
   }, [rows, undrawnReplies])
   // One object across renders, so rows that read it keep their memoized props.
   return useMemo(
-    () => ({ automationTurns, actingTurns, undrawnReplies, undrawnRows }),
-    [actingTurns, automationTurns, undrawnReplies, undrawnRows]
+    () => ({ automationTurns, actingTurns, answeredTurns, undrawnReplies, undrawnRows }),
+    [actingTurns, answeredTurns, automationTurns, undrawnReplies, undrawnRows]
   )
 }

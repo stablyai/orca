@@ -1,6 +1,7 @@
 import type { NativeChatMessage } from '../../native-chat-types'
-import { isQuietBotResult } from '../../../bot-quiet-result'
+import { isExactQuietMarker, isQuietBotResult } from '../../../bot-quiet-result'
 import { isAgentSessionReplyBoundary } from '../../../agent-session/journal/agent-session-reply-boundary'
+import { deriveNativeChatRowContent } from '../row-content/native-chat-row-content'
 import { nativeChatTurnHasReportBeforeMarker } from './native-chat-quiet-turns'
 import { nativeChatBotMessageCardOf } from '../../bot-cards/native-chat-bot-card-kind'
 
@@ -45,17 +46,14 @@ function rowActs(message: NativeChatMessage): boolean {
 export type NativeChatQuietAnswers = {
   /** The replies that hold the quiet marker, by row index. */
   markerRows: readonly number[]
-  markerTurns: ReadonlySet<string | undefined>
-  /** The quiet turns where the agent said or showed something (outside a bot's chat, only words that
-   *  stay in view), or did something others see: changed a file or an item, started a worker, saved an automation or
-   *  posted to a source. Its quiet result there is not "nothing to report". */
+  markerTurns: ReadonlySet<string>
+  /** The quiet turns where the agent said or showed something, or did something others see: changed
+   *  a file or an item, started a worker, saved an automation or posted to a source. Its quiet
+   *  result there is not "nothing to report". */
   actingTurns: ReadonlySet<string>
-}
-
-const NO_QUIET_ANSWERS: NativeChatQuietAnswers = {
-  markerRows: [],
-  markerTurns: new Set(),
-  actingTurns: new Set()
+  /** Outside a bot's chat, the quiet turns whose answer stays in view above the marker. */
+  answeredTurns: ReadonlySet<string>
+  botAnswers: boolean
 }
 
 export function nativeChatQuietAnswers(
@@ -70,27 +68,28 @@ export function nativeChatQuietAnswers(
     botAnswers?: boolean
   }
 ): NativeChatQuietAnswers {
+  const isMarker = botAnswers ? isQuietBotResult : isExactQuietMarker
   const markerRows = rows.flatMap((message, index) =>
     message.role === 'assistant' &&
-    message.blocks.some((block) => block.type === 'text' && isQuietBotResult(block.text))
+    message.blocks.some((block) => block.type === 'text' && isMarker(block.text)) &&
+    (botAnswers || isMarker(deriveNativeChatRowContent(message.blocks).markdown))
       ? [index]
       : []
   )
-  if (markerRows.length === 0) {
-    return NO_QUIET_ANSWERS
-  }
-  const markerTurns = new Set(markerRows.map((index) => turnKeys[index]))
+  const markerTurns = new Set(markerRows.flatMap((index) => turnKeys[index] ?? []))
   const actingTurns = new Set<string>()
+  const answeredTurns = new Set<string>()
   const newestFirst = new Map<string, NativeChatMessage[]>()
-  for (let index = rows.length - 1; index >= 0; index -= 1) {
+  for (let index = rows.length - 1; index >= 0 && markerTurns.size > 0; index -= 1) {
     const message = rows[index]!
     const key = turnKeys[index]
-    if (key === undefined || !markerTurns.has(key) || actingTurns.has(key)) {
+    if (key === undefined || !markerTurns.has(key)) {
       continue
     }
     if (changedTurns?.has(key) || rowActs(message) || (botAnswers && rowSays(message))) {
       actingTurns.add(key)
-    } else if (message.role === 'assistant' || isAgentSessionReplyBoundary(message)) {
+    }
+    if (!botAnswers && (message.role === 'assistant' || isAgentSessionReplyBoundary(message))) {
       const turnRows = newestFirst.get(key)
       if (turnRows) {
         turnRows.push(message)
@@ -101,9 +100,10 @@ export function nativeChatQuietAnswers(
   }
   for (const [key, turnRows] of newestFirst) {
     // Words that work followed fold away with it.
-    if (!actingTurns.has(key) && nativeChatTurnHasReportBeforeMarker(turnRows)) {
+    if (nativeChatTurnHasReportBeforeMarker(turnRows, isMarker)) {
+      answeredTurns.add(key)
       actingTurns.add(key)
     }
   }
-  return { markerRows, markerTurns, actingTurns }
+  return { markerRows, markerTurns, actingTurns, answeredTurns, botAnswers }
 }

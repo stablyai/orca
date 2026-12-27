@@ -168,29 +168,23 @@ export function useMobileNativeChatTurnDisclosure({
   const { effectProps, drawn } = useMobileNativeChatTurnEffects(
     { rows, setupRows: ordered, turnKeys, inLiveWorkingTurn, isWorking },
     answers.undrawnRows,
+    answers.answeredTurns,
     quiet?.ids,
     receipts
   )
-  const {
-    fold,
-    replyActionIndices,
-    trailingRunIndex,
-    workRuns,
-    rowGaps,
-    turnLines,
-    turnSummaries
-  } = useMobileNativeChatTranscriptRows({
-    enabled,
-    rows,
-    turnKeys,
-    receipts,
-    completedByTurn,
-    expandedTurnKeys: expandedTurnIds,
-    liveReasoningId,
-    turnDiffs: drawnDiffs,
-    turnBars: { bars, quiet, active, activeTurnKey },
-    ...drawn
-  })
+  const { fold, trailingRunIndex, workRuns, rowGaps, turnLines, turnSummaries } =
+    useMobileNativeChatTranscriptRows({
+      enabled,
+      rows,
+      turnKeys,
+      receipts,
+      completedByTurn,
+      expandedTurnKeys: expandedTurnIds,
+      liveReasoningId,
+      turnDiffs: drawnDiffs,
+      turnBars: { bars, quiet, active, activeTurnKey },
+      ...drawn
+    })
   const linePlacement = mobileNativeChatLiveLinePlacement(line, {
     active,
     activeTurnKey,
@@ -255,14 +249,14 @@ export function useMobileNativeChatTurnDisclosure({
         ...(turnKey !== undefined && answers.actingTurns.has(turnKey)
           ? { inActingTurn: true as const }
           : {}),
-        // An answer that drew only its marker keeps just its turn's bar, as a folded row does.
+        // A bot's answer that drew only its marker keeps just its turn's bar, as a folded row does.
         ...(fold.foldedRows.has(index) || drawn.undrawnRows.has(index) ? { foldedAway: true } : {}),
         ...(receipts?.has(message.id) ? { hasReceipt: true } : {}),
         // Without a user boundary, session working state remains authoritative; bridge chat knows only its synthetic stream row is live.
         activeTurnIsWorking: enabled
           ? inLiveWorkingTurn(index)
           : isWorking && message.id === NATIVE_CHAT_STREAMING_ID,
-        withoutMeta: message.role === 'assistant' && !replyActionIndices.has(index),
+        withoutMeta: message.role === 'assistant' && !drawn.replyActionIndices.has(index),
         trailingRun:
           index === trailingRunIndex ||
           (workRuns.heads.get(index)?.includes(rows[trailingRunIndex]!) ?? false),
@@ -286,7 +280,6 @@ export function useMobileNativeChatTurnDisclosure({
       turnKeys,
       answers,
       drawn,
-      replyActionIndices,
       effectProps,
       drawnDiffs,
       waiting,

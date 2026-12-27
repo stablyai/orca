@@ -109,7 +109,10 @@ export function nativeChatReportBeforeMarker(
   return result
 }
 
-function readReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): {
+function readReportBeforeMarker(
+  newestFirst: readonly NativeChatMessage[],
+  isMarker = isQuietBotResult
+): {
   result?: MarkerPredecessor
   inspected: number
 } {
@@ -134,7 +137,7 @@ function readReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): {
         if (!teardown) {
           return { result: 'work', inspected }
         }
-      } else if (block?.type === 'text' && block.text.trim() && !isQuietBotResult(block.text)) {
+      } else if (block?.type === 'text' && block.text.trim() && !isMarker(block.text)) {
         const result = teardown?.kind === 'lookup' ? 'work' : teardown ? 'teardown' : 'prose'
         return { result, inspected }
       }
@@ -145,14 +148,18 @@ function readReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): {
 
 /** Checks each reply-boundary-delimited step newest-first using the shared single-step cache. */
 export function nativeChatTurnHasReportBeforeMarker(
-  newestFirst: readonly NativeChatMessage[]
+  newestFirst: readonly NativeChatMessage[],
+  isMarker = isQuietBotResult
 ): boolean {
   let step: NativeChatMessage[] = []
   const checkStep = (): boolean => {
     if (step.length === 0) {
       return false
     }
-    const report = nativeChatReportBeforeMarker(step)
+    const report =
+      isMarker === isQuietBotResult
+        ? nativeChatReportBeforeMarker(step)
+        : readReportBeforeMarker(step, isMarker).result
     step = []
     return report === 'prose' || report === 'teardown'
   }
@@ -326,7 +333,8 @@ function heldReply(
 }
 
 /** Replies that take no row, so they leave no gap and never split a tool run: the one still held
- *  back, and marker-only answers, of which a settled turn's last may still read "Nothing to report". */
+ *  back, and marker-only answers, of which a settled one may still read "Nothing to report" (in a
+ *  bot's chat, only its turn's last). */
 export function nativeChatUndrawnQuietAnswers(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
@@ -353,12 +361,14 @@ function undrawnMarkerAnswers(
   return new Set(
     markerOnly.filter((index) => {
       const turnKey = turnKeys[index]
-      const endsSettledTurn = !turns.working(index) && lastByTurn.get(turnKey) === index
+      const answers =
+        !turns.working(index) &&
+        (!turns.botAnswers || turnKey === undefined || lastByTurn.get(turnKey) === index)
       const nothingToReport = quietBotSaysNothingToReport({
         inAutomationTurn: turnKey !== undefined && turns.automationTurns.has(turnKey),
         inActingTurn: turnKey !== undefined && turns.actingTurns.has(turnKey)
       })
-      return !(endsSettledTurn && nothingToReport)
+      return !(answers && nothingToReport)
     })
   )
 }

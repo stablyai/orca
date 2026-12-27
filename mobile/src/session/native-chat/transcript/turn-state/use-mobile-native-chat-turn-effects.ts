@@ -23,6 +23,8 @@ export function useMobileNativeChatTurnEffects(
     isWorking: boolean
   },
   undrawn: ReadonlySet<number>,
+  /** Quiet turns whose answer stays in view above the marker. */
+  answeredTurns: ReadonlySet<string>,
   /** Turns that said nothing worth a row, by their rows' ids. */
   quietIds: ReadonlySet<string> | undefined,
   /** Rows drawn as an answered prompt, without their Copy. */
@@ -43,8 +45,17 @@ export function useMobileNativeChatTurnEffects(
 } {
   // Copy and ⋯ mark the end of the agent's work: none on its newest reply while it still works.
   const replyActionIndices = useMemo(
-    () => mobileNativeChatSettledReplyActions(rows, turnKeys, inLiveWorkingTurn, isWorking),
-    [isWorking, rows, turnKeys, inLiveWorkingTurn]
+    () =>
+      mobileNativeChatSettledReplyActions(
+        rows,
+        turnKeys,
+        inLiveWorkingTurn,
+        isWorking,
+        answeredTurns.size === 0
+          ? undefined
+          : (index) => undrawn.has(index) && answeredTurns.has(turnKeys[index] ?? '')
+      ),
+    [answeredTurns, isWorking, rows, turnKeys, inLiveWorkingTurn, undrawn]
   )
   const effects = useMemo(
     () =>

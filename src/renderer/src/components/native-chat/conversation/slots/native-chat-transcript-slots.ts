@@ -214,7 +214,7 @@ export function buildNativeChatTranscript(
       turnKeys[index],
       receipts.get(message.id),
       // The answer given before a quiet marker stays in view in any chat.
-      input.botAnswers || markerTurns.has(turnKeys[index])
+      input.botAnswers || markerTurns.has(turnKeys[index] ?? '')
     )
   )
   const { foldedRows, foldableTurnKeys } = nativeChatTurnFold({

@@ -7,7 +7,7 @@ import {
   agentMessageShownName
 } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { agentMessageRowLead, agentMessageRowFallback } from '../rows/agent-message-row-lead'
-import { nativeChatNothingToReportLabel } from '../rows/native-chat-nothing-to-report-label'
+import { nativeChatNothingToReportLabel } from '../rows/native-chat-message-row-words'
 import { nativeChatStoppedBeforeStartLabel } from '../rows/native-chat-stopped-before-start-row'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { nativeChatUsageLimitNoticeBlock } from '../../conversation/slots/native-chat-usage-limit-notice-row'

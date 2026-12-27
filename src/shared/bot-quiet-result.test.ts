@@ -1,6 +1,7 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { isQuietBotResult, quietBotAnswer } from './bot-quiet-result'
 import type { NativeChatMessage } from './native-chat/native-chat-types'
+import { nativeChatQuietAnswers } from './native-chat/transcript/turns/native-chat-acting-turns'
 import { nativeChatUndrawnQuietAnswers } from './native-chat/transcript/turns/native-chat-quiet-turns'
 
 it('reads a message as only the marker however the model dressed it', () => {
@@ -146,8 +147,8 @@ it('holds back only the reply still being written, while it may be exactly the m
       rows.push({ ...rows.at(-1)!, id: 'thought', role: 'reasoning' })
     }
     const none = new Set<string>()
-    const turns = { automationTurns: none, actingTurns: none, markerRows: [], markerTurns: none }
     const keys = rows.map(() => 't')
+    const turns = { ...nativeChatQuietAnswers(rows, keys, {}), automationTurns: none }
     return [...nativeChatUndrawnQuietAnswers(rows, keys, { ...turns, working: () => working })]
   }
   // A finished reply shows as soon as a newer one starts.
@@ -160,6 +161,31 @@ it('holds back only the reply still being written, while it may be exactly the m
   // A real reply shows once its words or its turn's end rule the marker out.
   expect([leftOut(['NO, one is open.']), leftOut(['NO'], false)]).toEqual([[], []])
   expect(leftOut(['```\nNO_REPLY'])).toEqual([])
+})
+
+describe('outside a bot chat', () => {
+  const undrawn = (texts: string[], turnKey: string | undefined): number[] => {
+    const rows = texts.map((text, at): NativeChatMessage => ({
+      id: `${at}`,
+      role: 'assistant',
+      blocks: [{ type: 'text', text }],
+      timestamp: at,
+      source: 'transcript'
+    }))
+    const keys = rows.map(() => turnKey)
+    const turns = { ...nativeChatQuietAnswers(rows, keys, {}), automationTurns: new Set<string>() }
+    return [...nativeChatUndrawnQuietAnswers(rows, keys, { ...turns, working: () => false })]
+  }
+
+  it('never loses a real answer that starts with the marker', () => {
+    const row = { botAnswer: false, streaming: false, inAutomationTurn: false, inActingTurn: true }
+    expect(quietBotAnswer('NO_REPLY.md', row).words).toBe('NO_REPLY.md')
+    expect(undrawn(['NO_REPLY.md', 'NO_REPLY=false'], 't')).toEqual([])
+  })
+
+  it('never drops an answer whose turn is unknown for a later one', () => {
+    expect(undrawn(['NO_REPLY', 'NO_REPLY'], undefined)).toEqual([])
+  })
 })
 
 it('keeps NO_REPLY inside unclosed code blocks and inline code while streaming', () => {

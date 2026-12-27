@@ -14,7 +14,9 @@ function speaks(row: NativeChatMessage): boolean {
 export function mobileNativeChatReplyActionIndices(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
-  inLiveWorkingTurn: (index: number) => boolean
+  inLiveWorkingTurn: (index: number) => boolean,
+  /** A reply that draws nothing under one that stays in view, which keeps the actions. */
+  givesWay?: (index: number) => boolean
 ): ReadonlySet<number> {
   const indices = new Set<number>()
   const seenTurns = new Set<string>()
@@ -33,7 +35,7 @@ export function mobileNativeChatReplyActionIndices(
       }
       continue
     }
-    if (!seenTurns.has(turnKey) && speaks(row)) {
+    if (!seenTurns.has(turnKey) && speaks(row) && !givesWay?.(index)) {
       if (!inLiveWorkingTurn(index)) {
         indices.add(index)
       }
@@ -48,9 +50,10 @@ export function mobileNativeChatSettledReplyActions(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
   inLiveWorkingTurn: (index: number) => boolean,
-  isWorking: boolean
+  isWorking: boolean,
+  givesWay?: (index: number) => boolean
 ): ReadonlySet<number> {
-  const indices = mobileNativeChatReplyActionIndices(rows, turnKeys, inLiveWorkingTurn)
+  const indices = mobileNativeChatReplyActionIndices(rows, turnKeys, inLiveWorkingTurn, givesWay)
   if (!isWorking) {
     return indices
   }
@@ -64,7 +67,9 @@ export function mobileNativeChatSettledReplyActions(
     const row = rows[index]!
     if (
       row.role === 'user' ||
-      (row.role === 'assistant' && deriveNativeChatRowContent(row.blocks).hasText)
+      (row.role === 'assistant' &&
+        deriveNativeChatRowContent(row.blocks).hasText &&
+        !givesWay?.(index))
     ) {
       return indices
     }
@@ -72,29 +77,4 @@ export function mobileNativeChatSettledReplyActions(
   const settled = new Set(indices)
   settled.delete(newest)
   return settled
-}
-
-/** A turn's actions sit under its last reply that draws, as on desktop. */
-export function mobileNativeChatDrawnReplyActions(
-  rows: readonly NativeChatMessage[],
-  turnKeys: readonly (string | undefined)[],
-  actions: ReadonlySet<number>,
-  undrawnRows: ReadonlySet<number>,
-  foldedRows: ReadonlySet<number>
-): ReadonlySet<number> {
-  const undrawn = [...actions].filter((index) => undrawnRows.has(index))
-  if (undrawn.length === 0) {
-    return actions
-  }
-  const drawn = new Set(actions)
-  for (const last of undrawn) {
-    drawn.delete(last)
-    for (let index = last - 1; index >= 0 && turnKeys[index] === turnKeys[last]; index -= 1) {
-      if (!undrawnRows.has(index) && !foldedRows.has(index) && speaks(rows[index]!)) {
-        drawn.add(index)
-        break
-      }
-    }
-  }
-  return drawn
 }

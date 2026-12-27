@@ -5,8 +5,10 @@ import { cn } from '@/lib/class-names'
 import { quietBotAnswer } from '../../../../../../shared/bot-quiet-result'
 import { useNativeChatBotAnswers } from './native-chat-bot-answer-context'
 import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
-import { nativeChatAgentRowWords } from './native-chat-message-row-words'
-import { nativeChatNothingToReportLabel } from './native-chat-nothing-to-report-label'
+import {
+  nativeChatAgentRowWords,
+  nativeChatNothingToReportLabel
+} from './native-chat-message-row-words'
 import { isNativeChatNarration } from '#shared/native-chat/transcript/row-content/native-chat-narration'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
