@@ -15,10 +15,11 @@ jobs:
       max-parallel: 9
       matrix:
         include:
-          - { os: macos-15, part: young }
-          - { os: macos-15-intel, part: young }
-          - { os: macos-26, part: young }
-          - { os: xcode-27, part: young }
+          - { os: macos-15, part: direct }
+          - { os: macos-15-intel, part: direct }
+          - { os: macos-26, part: direct }
+          - { os: xcode-27, part: direct }
+          - { os: xcode-27, part: privacy }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     steps:

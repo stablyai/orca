@@ -14,6 +14,7 @@ import { recordPrivacy } from './launchd-privacy-proof'
 import {
   check,
   codeIdentity,
+  isAlive,
   memoryMb,
   run,
   runtimeOf,
@@ -207,8 +208,50 @@ async function measureColdLaunch(runtime: Runtime): Promise<void> {
   )
 }
 
+/** SIGTERM to daemons 0 to 600 ms after they answer, a third of them with a terminal. */
+async function endYoungDaemons(): Promise<void> {
+  for (const runtime of ['node', 'bun-jit'] as const) {
+    freshProfile(`young-${runtime}`)
+    selectRuntime(runtime)
+    await prepareCopy(runtime)
+    const took: number[] = []
+    for (let n = 0; n < 60; n++) {
+      const { session } = await launch()
+      const { pid } = session
+      check(runtimeOf(pid) === runtime, `young ${n} runs on ${runtime}`)
+      if (n % 3 === 2) {
+        await session.openShell('young')
+      }
+      await delay([0, 50, 150, 300, 600][n % 5])
+      const startedAt = performance.now()
+      process.kill(pid, 'SIGTERM')
+      while (isAlive(pid) && performance.now() - startedAt < 10_000) {
+        await delay(20)
+      }
+      if (isAlive(pid)) {
+        console.log(
+          `[young] ${runtime} ${n}: ${pid} STILL THERE after 10 s\n${run('/bin/sh', ['-c', `sudo /usr/bin/sample ${pid} 2 2>&1 | head -400; ps -o stat=,etime=,time= -p ${pid}; tail -5 "${profile.userData}"/logs/daemon.log`])}`
+        )
+        while (isAlive(pid) && performance.now() - startedAt < 60_000) {
+          await delay(200)
+        }
+        if (isAlive(pid)) {
+          process.kill(pid, 'SIGKILL')
+        }
+      }
+      took.push(Math.round(performance.now() - startedAt))
+      session.release()
+      await delay(300)
+    }
+    console.log(`[young] ${runtime} ${took.join(' ')}`)
+    check(Math.max(...took) < 10_000, `60 young ${runtime} daemons end within 10 s of SIGTERM`)
+  }
+}
+
 async function main(): Promise<void> {
-  if (phase === 'privacy-node') {
+  if (phase === 'young') {
+    await endYoungDaemons()
+  } else if (phase === 'privacy-node') {
     await recordPrivacy('node')
   } else if (phase === 'privacy-bun-jit') {
     await recordPrivacy('bun-jit')

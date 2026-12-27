@@ -14,7 +14,7 @@ const USER_DB = join(homedir(), 'Library/Application Support/com.apple.TCC/TCC.d
 const ALLOWED = 2
 const DENIED = 0
 /** Camera, Contacts and the rest stay undecided, so a lost or invented decision would show. */
-const GRANTS = [
+const ALL_GRANTS = [
   [SYSTEM_DB, 'Accessibility', ALLOWED],
   [SYSTEM_DB, 'ScreenCapture', ALLOWED],
   [SYSTEM_DB, 'ListenEvent', DENIED],
@@ -31,6 +31,19 @@ const read = (program, args) =>
   execFileSync(program, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
 const sh = (script) => read('/bin/sh', ['-c', script])
 const sql = (db, statement) => read('sudo', ['/usr/bin/sqlite3', db, statement])
+
+/** A macOS 27 runner has no per-user file where older ones keep it. */
+const DATABASES = [SYSTEM_DB, USER_DB].filter((db) => {
+  try {
+    sql(db, 'SELECT count(*) FROM access;')
+    return true
+  } catch {
+    console.log(`[privacy] FINDING no ${db}\n${sh(`sudo ls -la "${join(db, '..')}" 2>&1 || true`)}`)
+    return false
+  }
+})
+const GRANTS =
+  process.platform === 'darwin' ? ALL_GRANTS.filter(([db]) => DATABASES.includes(db)) : []
 
 function requirementBlob(scratch, target) {
   const requirement = sh(`/usr/bin/codesign -d -r- "${target}" 2>/dev/null`)
@@ -58,7 +71,7 @@ function grant(scratch, appPath) {
 
 /** Every Orca row, which is what System Settings lists. */
 const privacyRows = () =>
-  [SYSTEM_DB, USER_DB].flatMap((db) =>
+  DATABASES.flatMap((db) =>
     sql(
       db,
       "SELECT service, client, auth_value, hex(csreq) FROM access WHERE client LIKE '%orca%' ORDER BY 1, 2;"
@@ -222,7 +235,7 @@ export async function repeatFirstPrivacyChecks({ scratch, proof, next }) {
     for (let pair = 0; pair < 10; pair++) {
       for (const runtime of pair % 2 === 0 ? ['node', 'bun-jit'] : ['bun-jit', 'node']) {
         if (history === 'new') {
-          for (const db of [SYSTEM_DB, USER_DB]) {
+          for (const db of DATABASES) {
             sql(db, `DELETE FROM access WHERE client = '${APP_ID}';`)
           }
           sh('sudo /usr/bin/killall tccd || true; sleep 2')

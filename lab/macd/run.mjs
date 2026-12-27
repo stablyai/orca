@@ -330,6 +330,11 @@ if (what === 'identity') {
         say('  ', /^\[cold\].*$/m.exec(o)?.[0] ?? 'no numbers')
       }
     }
+  } else if (what === 'direct') {
+    const o = phase(proof, 'young')
+    for (const l of o.match(/^\[young\].*$/gm) ?? []) {
+      say('  ', l)
+    }
   } else if (what === 'performance') {
     const o = phase(proof, 'performance')
     for (const l of o.match(/^\[(?:load|idle)\].*$/gm) ?? []) {
