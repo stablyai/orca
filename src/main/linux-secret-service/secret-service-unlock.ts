@@ -1,5 +1,5 @@
 import { runProcess } from '@orca/process-host'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { DBUS_DAEMON, openSessionBus, type DbusSessionConnection } from './dbus-session-connection'
 import { dbusString, dbusStringArray } from './dbus-wire-types'
 

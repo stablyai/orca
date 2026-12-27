@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { access, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { BROWSER_SIDECAR_COOKIE_WARNING } from '../../../../shared/browser/runtime/browser-sidecar-lifetime'
+import { BROWSER_SIDECAR_COOKIE_WARNING } from '#shared/browser/runtime/browser-sidecar-lifetime'
 import { readLinuxBackend } from '../../../host/electron-secret-store'
 import { isBrowserEngineSidecarLaunch } from '../../../runtime/rpc/callers/browser-engine-sidecar-launch'
 import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
