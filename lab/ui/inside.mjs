@@ -50,65 +50,89 @@ export async function look(send, wanted, objectId) {
   if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400))
   return JSON.parse(r.result.value)
 }
-// Maps only: listing every object crashes a renderer that just printed a million lines.
-const STREAMS = `function () { const r = []; for (const m of this) { let n = 0; for (const v of m.values()) { if (n++ > 60) break; if (v && typeof v === 'object' && Object.hasOwn(v, 'pendingAckBytes') && Object.hasOwn(v, 'expectedSeq') && !r.includes(v)) r.push(v) } } return r }`
-async function sessionOf(send, fn) {
-  const queue = [fn]
-  const seen = new Set()
-  for (let steps = 0; queue.length && steps < 400; steps++) {
-    const f = queue.shift()
-    const props = await send('Runtime.getProperties', { objectId: f, ownProperties: true })
-    const scopes = props.internalProperties?.find((x) => x.name === '[[Scopes]]')?.value.objectId
-    if (!scopes) continue
-    for (const s of (await send('Runtime.getProperties', { objectId: scopes, ownProperties: true }))
-      .result) {
-      if (!s.value?.objectId || !/^(Closure|Block|Local|With)/.test(s.value.description ?? ''))
-        continue
-      for (const v of (
-        await send('Runtime.getProperties', { objectId: s.value.objectId, ownProperties: true })
-      ).result) {
-        const o = v.value
-        if (!o?.objectId || (o.type !== 'object' && o.type !== 'function')) continue
-        const kind = await send('Runtime.callFunctionOn', {
-          objectId: o.objectId,
-          functionDeclaration: `function () { try { if (typeof this === 'function') return 'f:' + this.toString().slice(0, 200); return Object.hasOwn(this, 'hiddenRestore') && Object.hasOwn(this, 'reattachDeferral') ? 'session' : typeof this.onReplayData === 'function' ? 'callbacks' : '' } catch { return '' } }`,
-          returnByValue: true
-        })
-        const k = kind.result.value
-        if (k === 'session') return o.objectId
-        if (k === 'callbacks')
-          queue.unshift(
-            (await call(send, o.objectId, 'function () { return this.onReplayData }')).result
-              .objectId
-          )
-        else if (k.startsWith('f:') && !seen.has(k) && steps < 60) {
-          seen.add(k)
-          queue.push(o.objectId)
-        }
-      }
-    }
+// Runtime.queryObjects crashes this renderer, so start from the pane's React ref and follow function scopes.
+const TRANSPORTS = `(() => {
+  const el = [...document.querySelectorAll('.xterm')].find((e) => e.checkVisibility())
+  let node = el
+  let fiber = null
+  while (node && !fiber) { const k = Object.keys(node).find((x) => x.startsWith('__reactFiber$')); fiber = k ? node[k] : null; node = node.parentElement }
+  const found = []
+  const good = (m) => m instanceof Map && m.size > 0 && [...m.values()].every((v) => v && typeof v.getPtyId === 'function')
+  const visit = (v, d) => {
+    if (!v || typeof v !== 'object' || d > 3) return
+    if (good(v)) { for (const t of v.values()) if (!found.includes(t)) found.push(t); return }
+    if (Array.isArray(v) || Object.getPrototypeOf(v) === Object.prototype) for (const k of Object.keys(v)) { try { visit(v[k], d + 1) } catch {} }
   }
-  return null
+  for (let i = 0; fiber && i < 80 && !found.length; i++, fiber = fiber.return) {
+    visit(fiber.memoizedProps, 1)
+    for (let h = fiber.memoizedState, n = 0; h && n < 400 && 'next' in h; h = h.next, n++) visit(h.memoizedState, 1)
+  }
+  return found
+})()`
+const KIND = `function () { try {
+  if (typeof this === 'function') return 'f:' + this.toString().slice(0, 300)
+  if (Object.hasOwn(this, 'hiddenRestore') && Object.hasOwn(this, 'reattachDeferral')) return 'session'
+  if (Object.hasOwn(this, 'pendingAckBytes') && Object.hasOwn(this, 'expectedSeq')) return 'stream'
+  if (typeof Node !== 'undefined' && this instanceof Node) return ''
+  const n = Object.values(this).filter((v) => typeof v === 'function').length
+  return n > 0 && n < 120 ? 'o:' + Object.keys(this).join().slice(0, 300) : ''
+} catch { return '' } }`
+async function follow(send, first) {
+  const queue = [first]
+  const seen = new Set()
+  const got = {}
+  const props = async (id) =>
+    await send('Runtime.getProperties', { objectId: id, ownProperties: true })
+  const admit = async (o) => {
+    if (!o?.objectId || (o.type !== 'object' && o.type !== 'function')) return
+    const k = (
+      await send('Runtime.callFunctionOn', {
+        objectId: o.objectId,
+        functionDeclaration: KIND,
+        returnByValue: true
+      })
+    ).result.value
+    if (!k || seen.has(k)) return
+    if (k === 'session' || k === 'stream') {
+      got[k] ??= o.objectId
+      return
+    }
+    seen.add(k)
+    queue.push(o.objectId)
+  }
+  for (let steps = 0; queue.length && steps < 700 && !(got.session && got.stream); steps++) {
+    const { result, internalProperties } = await props(queue.shift())
+    const scopes = internalProperties?.find((x) => x.name === '[[Scopes]]')?.value.objectId
+    if (scopes) {
+      for (const s of (await props(scopes)).result) {
+        if (!s.value?.objectId || !/^(Closure|Block|Local|With)/.test(s.value.description ?? ''))
+          continue
+        for (const v of (await props(s.value.objectId)).result) await admit(v.value)
+      }
+    } else for (const v of result) if (v.value?.type === 'function') await admit(v.value)
+  }
+  return got
 }
 export async function inApp(page) {
   const c = await page.context().newCDPSession(page)
   const send = (m, a) => c.send(m, a)
+  const one = async (id, keys, depth) => {
+    if (!id) return 'not found'
+    const l = await call(send, id, 'function () { return [this] }')
+    return (await look(send, [['x', keys, depth]], l.result.objectId)).x?.[0]
+  }
   try {
-    const streams = (await call(send, await all(send, 'Map.prototype'), STREAMS)).result.objectId
-    const out = await look(send, [['stream', ['pendingAckBytes'], 1]], streams)
-    out.session = []
-    for (let i = 0; i < (out.stream?.length ?? 0); i++) {
-      const f = await call(send, streams, 'function (i) { return this[i].callbacks.onData }', {
-        value: i
+    const t = await send('Runtime.evaluate', { expression: TRANSPORTS })
+    const list = (
+      await send('Runtime.getProperties', { objectId: t.result.objectId, ownProperties: true })
+    ).result.filter((x) => /^\d+$/.test(x.name))
+    const out = { transports: list.length, panes: [] }
+    for (const x of list.slice(0, 3)) {
+      const got = await follow(send, x.value.objectId)
+      out.panes.push({
+        stream: await one(got.stream, ['pendingAckBytes'], 1),
+        session: await one(got.session, ['hiddenRestore'], 2)
       })
-      const id = await sessionOf(send, f.result.objectId)
-      if (!id) {
-        out.session.push('not found')
-        continue
-      }
-      const one = await call(send, id, 'function () { return [this] }')
-      const r = await look(send, [['session', ['hiddenRestore'], 2]], one.result.objectId)
-      out.session.push({ terminal: out.stream[i].terminal, ...r.session?.[0] })
     }
     return out
   } finally {
