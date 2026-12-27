@@ -65,7 +65,7 @@ export function JiraLinkedWorkspaceAction({
         hasReachableBot ? (
           <>
             {items}
-            <SendToBotMenuItem target={jiraSendTarget(issue, 'list')} />
+            <SendToBotMenuItem target={jiraSendTarget(issue, 'list')} iconClassName="size-3.5" />
           </>
         ) : null
       }
