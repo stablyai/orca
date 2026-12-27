@@ -20,7 +20,7 @@ const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
 // Shell grammar rejects `;` after an unescaped operator, or after a word that opens a block.
 const ENDS_WITH_OPERATOR_RE = /(?<!\\)(?:\\\\)*[|&;]$/
 const ENDS_WITH_BLOCK_OPENER_RE =
-  /(?:^|(?<!\\)(?:\\\\)*[;&|(])\s*(?:then|do|[{(])$|\)\s*[{(]$|\$\($/
+  /(?:^|(?<!\\)(?:\\\\)*[;&|(])\s*(?:(?:then|do|else|if|elif|while|until|time|!)\s+)*(?:then|do|if|elif|while|until|function\s+[^\s()]+\s+\{|[{(])$|\)\s*[{(]$|\$\($/
 const ENDS_WITH_ELSE_RE = /(?:^|(?<!\\)(?:\\\\)*[;&|(])\s*else$/
 const FISH_END_RE = /(?:^|[;&|(])[^\S\n]*end(?=[\s;&|)]|$)/m
 const ESAC_RE = /(?:^|[;&|()])[^\S\n]*esac(?=[\s;&|)`]|$)/m
