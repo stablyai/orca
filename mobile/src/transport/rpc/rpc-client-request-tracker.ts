@@ -42,7 +42,9 @@ export class RpcClientRequestTracker {
       throw new Error(`Not connected: ${method}`)
     }
     await waitForPromiseWithSignal(
-      this.options.waitForConnected(requestOptions?.timeoutMs),
+      // With no caller deadline, bound the wait by the post-connect default so a parked
+      // pre-connect call cannot hold a bridge slot for the whole reconnect.
+      this.options.waitForConnected(requestOptions?.timeoutMs ?? REQUEST_TIMEOUT_MS),
       requestOptions?.signal
     )
     throwIfSignalAborted(requestOptions?.signal)
