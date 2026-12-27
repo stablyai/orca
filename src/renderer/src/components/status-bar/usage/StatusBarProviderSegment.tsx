@@ -341,10 +341,19 @@ export function ProviderSegment({
     isExtraUsageActive(p) || (sections.length > 0 && isSpendWithoutLimit(p.extraUsage))
   const showGroupedPools =
     mode === 'verbose' && groupedBuckets.length > 0 && groupedBuckets.length === sections.length
-  // Why the fallback: a spent week hides an equally spent 5h limit, so the headline may not be drawn.
+  // Why the fallback: the headline may not be drawn, e.g. a monthly limit kept in the details or a 5h limit hidden by a spent week.
   const tightestShown =
     sections.find((section) => section.window === tightest?.window) ??
-    sections.find((section) => clampUsedPercent(section.window.usedPercent) >= 100)
+    sections
+      .filter((section) => section.window !== p.fableWeekly)
+      .reduce<StatusBarUsageSection | undefined>(
+        (top, section) =>
+          top &&
+          clampUsedPercent(top.window.usedPercent) >= clampUsedPercent(section.window.usedPercent)
+            ? top
+            : section,
+        undefined
+      )
   const showsReset = (section: StatusBarUsageSection): boolean =>
     mode === 'verbose' &&
     section === tightestShown &&
