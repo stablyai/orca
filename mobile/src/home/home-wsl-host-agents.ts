@@ -104,7 +104,11 @@ function wslHostAgentEntries(
 }
 
 type Added = {
-  wslWorkspaces?: { hostId: MobileRelayHost['hostId']; rows: readonly Worktree[] }[]
+  wslWorkspaces?: {
+    hostId: MobileRelayHost['hostId']
+    installationId?: string
+    rows: readonly Worktree[]
+  }[]
   agents: HomeAgentEntry[]
   totalWorktrees: number
   activeCount: number
