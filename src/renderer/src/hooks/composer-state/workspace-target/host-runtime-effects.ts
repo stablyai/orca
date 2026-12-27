@@ -19,10 +19,7 @@ import { getRepoExecutionHostId } from '../../../../../shared/execution-host/exe
 export function useHostRuntimeEffects(
   groups: Pick<
     ComposerGroups,
-    | 'runtimeTargetSelection'
-    | 'workspaceIdentityState'
-    | 'asyncComposerState'
-    | 'setupHookCheck'
+    'runtimeTargetSelection' | 'workspaceIdentityState' | 'asyncComposerState' | 'setupHookCheck'
   >
 ) {
   const {
@@ -45,7 +42,6 @@ export function useHostRuntimeEffects(
   const { selectedRepoConnectionIdRef } = groups.asyncComposerState
   const { commitHookCheckIfCurrent, loadHookCheckForRepo } = groups.setupHookCheck
 
-  // `disabledTuiAgents` is here to ask a host that reported no agents again.
   useEffect(() => {
     if (isRemote && selectedRepoSshStatus !== 'connected') {
       return
@@ -59,7 +55,7 @@ export function useHostRuntimeEffects(
     }
   }, [
     connectionId,
-    disabledTuiAgents,
+    disabledTuiAgents, // a change re-asks a host that reported no agents
     ensureDetectedAgents,
     ensureRemoteDetectedAgents,
     ensureRuntimeDetectedAgents,
