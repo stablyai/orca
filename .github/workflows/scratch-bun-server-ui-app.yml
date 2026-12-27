@@ -60,6 +60,9 @@ jobs:
           ORCA_BUNDLED_BUN_AOT_RUNTIME: .build/bun-aot-runtime/orca-runtime-linux-x64
           ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: '1'
         run: |
+          # Only the lab host's platform was built, so only that one is checked.
+          v=config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs
+          sed -i "s/const expectedTargets = .*/const expectedTargets = ['linux-x64-glibc']/" $v; grep -n "const expectedTargets = \['linux" $v
           node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
           pnpm exec electron-builder --config config/electron-builder.config.cjs --linux deb --x64 --publish never
           ls -l dist; ls dist/linux-unpacked/resources/orcad-template/targets
