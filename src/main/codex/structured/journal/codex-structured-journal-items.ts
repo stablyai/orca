@@ -145,7 +145,8 @@ export class CodexJournalItems {
         active,
         this.streams
       ),
-      lifecycle
+      lifecycle,
+      source === 'live' && event.method === 'item/completed' ? receivedAt : undefined
     )
     const command = readCodexJournalString(item, 'command')
     if (command) {

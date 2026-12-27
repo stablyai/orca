@@ -29,13 +29,19 @@ function codexActiveItemBody(
   return held && body?.kind === 'tool-call' ? { ...body, output: held } : body
 }
 
-/** Empty reasoning completions still close the row built from streamed text. */
+/** An empty reasoning or reply completion still closes the row built from streamed text. */
 export function codexCompletedItem(
   completed: CodexJournalItem,
   active: CodexActiveJournalItem | undefined,
   streams: Pick<CodexStructuredItemStreams, 'snapshot' | 'heldOutput'>
 ): CodexJournalItem {
-  if (completed.body || !active || active.item.type !== 'reasoning') {
+  if (completed.body || !active) {
+    return completed
+  }
+  const streamedReply =
+    active.item.type === 'agentMessage' &&
+    streams.snapshot(active.threadId, active.item.id)?.text.trim()
+  if (active.item.type !== 'reasoning' && !streamedReply) {
     return completed
   }
   return { body: codexActiveItemBody(active, streams), handled: true }
@@ -43,8 +49,13 @@ export function codexCompletedItem(
 
 export function withCodexItemLifecycle(
   item: CodexJournalItem,
-  state: JournalReasoningLifecycle
+  state: JournalReasoningLifecycle,
+  /** When the agent was seen to finish the item; absent while it runs and for history. */
+  endedAt?: number
 ): CodexJournalItem {
+  if (endedAt !== undefined && item.body?.kind === 'message' && item.body.role === 'assistant') {
+    return { ...item, body: { ...item.body, ...endedJournalReasoning(endedAt) } }
+  }
   return item.body ? { ...item, body: withJournalReasoningLifecycle(item.body, state) } : item
 }
 
