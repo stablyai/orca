@@ -46,6 +46,7 @@ import {
 import { readAllWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import { classifyWorktreeScanFailure } from '../../../../shared/worktree/catalog/worktree-scan-failure'
 import { scanUntilNotOvertaken } from '../../../workspaces/catalog/overtaken-scan-rerun'
+import { keptUnlistedWorktreeIds } from '../../../workspaces/removal/kept-unlisted-worktrees'
 import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/worktree-create-in-flight'
 import { releaseWslStoppedWorktreeRescan } from '../../../wsl/discovery/wsl-stopped-worktree-rescan-registry'
 import { isUnavailableWorktreeCatalogRoot } from '../../../workspaces/catalog/worktree-catalog-scan-availability'
@@ -168,6 +169,7 @@ export async function listDetectedWorktreesForCapturedRepo(
           activeRepo.id,
           withoutInFlightWorktreeCreates(activeRepo.id, gitWorktrees)
         )
+        const keptWorktreeIds = await keptUnlistedWorktreeIds(store, activeRepo, localRows)
         const aborted = abortedResult()
         if (aborted || !isCurrent()) {
           return { superseded: false, result: aborted ?? null }
@@ -251,7 +253,8 @@ export async function listDetectedWorktreesForCapturedRepo(
               (worktree) => worktree.id,
               true,
               pendingAtScan
-            )
+            ),
+            ...(keptWorktreeIds.length > 0 ? { keptWorktreeIds } : {})
           }
         }
       },
