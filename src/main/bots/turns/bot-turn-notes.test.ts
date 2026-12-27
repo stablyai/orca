@@ -88,7 +88,7 @@ const runtime = (writes = { value: 0 }) =>
       views: async (records: BotItemRecord[]) =>
         records.map((record) => ({ ...record, links: [], wait: null, chat: { id: record.chatId } }))
     },
-    botWork: { listActive: async () => [] }
+    botWork: { startRevision: 0, listActive: async () => [] }
   }) as never
 
 async function turnText(

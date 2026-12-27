@@ -280,6 +280,10 @@ export function createBotActiveWorkReader() {
         if (inFlight.get(key)?.section === section) {
           inFlight.delete(key)
         }
+        // A superseded scan must not advance the next turn past Planned items it never saw.
+        if (reads.revision() !== revision) {
+          return
+        }
         if (nextPlannedCursor) {
           plannedCursors.set(key, nextPlannedCursor)
         } else {
@@ -326,7 +330,8 @@ export function readBotActiveWork(
   const staleDays = botItemStaleDays(bot?.itemsStale)
   const turnKey = `${turn.agent ?? ''}\n${turn.cliCommand ?? ''}`
   return reader(`${botId}\n${scopeKey(scope)}\n${staleDays ?? 'never'}\n${turnKey}`, {
-    revision: () => runtime.botItems.activeWorkRevision,
+    revision: () =>
+      runtime.botItems.activeWorkRevision + (scope.workers ? runtime.botWork.startRevision : 0),
     items: (status, limit, cursor, options) =>
       runtime.botItems.store().list({
         botId,
