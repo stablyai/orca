@@ -23,7 +23,7 @@ export async function assertDataAccountsSupported(ctx: HandlerContext): Promise<
   if (!status.result.capabilities?.includes(DATA_ACCOUNT_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
-      'Update or restart this Orca host to manage OpenCode and Devin accounts.'
+      'Update or restart this Orca host to manage OpenCode, Devin, and Muse accounts.'
     )
   }
 }
@@ -81,6 +81,7 @@ export async function addDataAccount(
     },
     async () => {
       const dataHome = join(directory, 'data')
+      const configHome = join(directory, 'config')
       await login(
         provider,
         provider === 'opencode'
@@ -91,19 +92,28 @@ export async function addDataAccount(
               ...loginOptions,
               '--standalone'
             ]
-          : ['auth', 'login', '--force-manual-token-flow'],
+          : provider === 'muse'
+            ? ['login']
+            : ['auth', 'login', '--force-manual-token-flow'],
         {
           XDG_DATA_HOME: dataHome,
-          XDG_CONFIG_HOME: join(directory, 'config'),
+          XDG_CONFIG_HOME: configHome,
           XDG_CACHE_HOME: join(directory, 'cache'),
           XDG_STATE_HOME: join(directory, 'state'),
           ...(provider === 'opencode'
             ? {
-                OPENCODE_CONFIG_DIR: join(directory, 'config', 'opencode'),
+                OPENCODE_CONFIG_DIR: join(configHome, 'opencode'),
                 OPENCODE_AUTH_CONTENT: '',
                 OPENCODE_DB: 'opencode.db'
               }
-            : {})
+            : provider === 'muse'
+              ? {
+                  TBH_CREDENTIAL_BACKEND: 'file',
+                  META_API_KEY: '',
+                  MUSE_NO_AUTO_UPDATE: '1',
+                  MUSE_LAUNCHER_INSTALL: '0'
+                }
+              : {})
         },
         ctx.json,
         session
@@ -112,6 +122,7 @@ export async function addDataAccount(
       return ctx.client.call<ManagedDataAccountsState>('accounts.addDataFromHome', {
         provider,
         sourceDataHome: dataHome,
+        ...(provider === 'muse' ? { sourceConfigHome: configHome } : {}),
         label: label.trim()
       })
     }
@@ -167,8 +178,11 @@ function readOpenCodeLoginOptions(
 }
 
 export async function listDataAccounts(ctx: HandlerContext, provider: unknown): Promise<void> {
-  if (provider !== 'opencode' && provider !== 'devin') {
-    throw new RuntimeClientError('invalid_argument', 'Use --agent opencode or --agent devin.')
+  if (provider !== 'opencode' && provider !== 'devin' && provider !== 'muse') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Use --agent opencode, --agent devin, or --agent muse.'
+    )
   }
   await assertDataAccountsSupported(ctx)
   const result =

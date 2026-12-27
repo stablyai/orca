@@ -7,7 +7,9 @@ import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions
 import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { requireLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
+import { restoreManagedDataAccountEnvironment } from '#shared/agent-launch/environment/managed-data-account-environment'
 import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
+import { museManagedAccountEnvForDataDir } from '../muse-managed-account-env'
 import { expandLeadingHomePath, resolveHomeDirOverride } from '../../filesystem/home-path-expansion'
 import { resolveMuseInstall } from '../../rate-limits/providers/muse/muse-install-layout'
 import {
@@ -180,8 +182,9 @@ export async function resolveMuseMspInvocation(deps: {
           env[key] = value
         }
       }
+      restoreManagedDataAccountEnvironment(env)
       inheritWindowsDiscoveryPath(sourceEnv, env)
-      Object.assign(env, MUSE_MSP_BASE_ENV)
+      Object.assign(env, MUSE_MSP_BASE_ENV, museManagedAccountEnvForDataDir(deps.accountDir))
       env.XDG_DATA_HOME = deps.accountDir
       const command = await resolveMuseMspCommandAsync(env, deps.commandSettings)
       return { env, ...command }

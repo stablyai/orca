@@ -20,6 +20,7 @@ import type {
   StructuredAgentSessionLifecycleEvent
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
+import { noteProfileSignIn } from '../../managed-data-accounts/profile-sign-in-marks'
 import type { MspConnection } from './msp-connection'
 import { buildMuseSessionConfig, type MuseMspResolvedLaunch } from './msp-launch'
 import { buildMuseReportedOptions, parseMuseModelCatalog } from './msp-options'
@@ -27,6 +28,7 @@ import type { MuseMspPrompts } from './msp-prompts'
 import {
   MSP_ERROR_CODES,
   MspRpcError,
+  isMspAuthError,
   mspSessionResumeResultSchema,
   mspSessionStartResultSchema,
   type MspSessionConfig,
@@ -261,7 +263,13 @@ export async function initializeAndOpenMuseSession(input: {
       sessionConfig,
       signal
     })
+    noteProfileSignIn('muse', launch.env, true)
     return { ...opened, catalog }
+  } catch (error) {
+    if (isMspAuthError(error)) {
+      noteProfileSignIn('muse', launch.env, false)
+    }
+    throw error
   } finally {
     if (startingMcp.length > 0) {
       onStartingMcpServers?.([])

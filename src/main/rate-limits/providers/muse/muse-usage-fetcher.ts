@@ -10,7 +10,9 @@ import { resolveCommandOnLocalPath } from '../../../command-path/command-path-re
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
+import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { resolveHiddenProbeCwd, withHiddenProbeCwdRecovery } from '../../../lib/hidden-probe-cwd'
+import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import { parseMuseUsageStdout } from './muse-usage-response'
 import {
   MUSE_ACCOUNT_ARGS,
@@ -135,7 +137,15 @@ export async function fetchMuseRateLimits(
   try {
     // Muse lives on the login-shell PATH, not Electron's.
     const baseEnv = await resolveEnvironment()
-    const env = { ...baseEnv, ...MUSE_PROBE_ENV }
+    let managedMuseEnv: Record<string, string> = {}
+    if (hasAppEnvironment()) {
+      try {
+        managedMuseEnv = getManagedDataAccountService().launchEnvironment('muse')
+      } catch {
+        // Ignore unavailable managed account metadata and probe the system login.
+      }
+    }
+    const env = { ...baseEnv, ...managedMuseEnv, ...MUSE_PROBE_ENV }
     inheritWindowsDiscoveryPath(baseEnv, env, options.platform ?? process.platform)
     const program = await resolve(TUI_AGENT_CONFIG.muse.detectCmd, {
       platform: options.platform ?? process.platform,
