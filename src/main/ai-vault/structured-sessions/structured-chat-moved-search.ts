@@ -18,6 +18,7 @@ export function historyRowsOfMovedChats(): MovedChatHistoryRow[] {
     return []
   }
   let folderPaths: Readonly<Record<string, string>> | undefined
+  let taskFolderRoots: Readonly<Record<string, string>> | undefined
   const rows: MovedChatHistoryRow[] = []
   for (const chat of store.listConversations()) {
     // A WSL launch folder is a Linux path no scope holds. A move clears it, so a moved WSL chat
@@ -29,12 +30,15 @@ export function historyRowsOfMovedChats(): MovedChatHistoryRow[] {
     const folder = workspaceId.startsWith('folder:')
     if (folder) {
       folderPaths ??= getAiVaultSessionSources().getFolderWorkspacePathsById?.()
+    } else {
+      taskFolderRoots ??= getAiVaultSessionSources().getTaskFolderRootsByWorkspaceId?.()
     }
     const cwd = resolveOrcaJournalRecordCwd(
       chat.launchDirectory ?? null,
       workspaceId,
       folder ? 'folder' : 'git-worktree',
-      folderPaths
+      folderPaths,
+      taskFolderRoots
     )
     if (cwd) {
       rows.push(...historyRowsOfChats([chat]).map((row) => ({ ...row, cwd })))
