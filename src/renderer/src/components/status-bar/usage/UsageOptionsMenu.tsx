@@ -6,7 +6,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuTrigger
+  DropdownMenuTrigger,
+  useInsideDropdownMenuContent
 } from '@/components/ui/dropdown-menu'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -80,25 +81,34 @@ export function UsageHeaderRefreshButton({
   )
 }
 
-/** Header options button (sliders) for the usage popover: Left/Used. */
+/** Header options button (sliders) for the usage popover and Usage details: Left/Used. */
 export function UsageOptionsMenu(): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)
   const title = t('auto.components.status.bar.UsageOptionsMenu.title', 'Usage options')
   const triggerItem = useTriggerMenuItem(setOpen)
+  // Why: only inside a menu (the popover) must the button join its roving focus as an item.
+  const insideMenu = useInsideDropdownMenuContent()
+  const trigger = (
+    <DropdownMenuTrigger asChild>
+      <Button variant="ghost-muted" size="icon-xs" type="button" aria-label={title}>
+        <SlidersHorizontal className="size-3.5" />
+      </Button>
+    </DropdownMenuTrigger>
+  )
 
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <Tooltip>
         <TooltipTrigger asChild>
-          <DropdownMenuItem asChild {...triggerItem}>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost-muted" size="icon-xs" type="button" aria-label={title}>
-                <SlidersHorizontal className="size-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-          </DropdownMenuItem>
+          {insideMenu ? (
+            <DropdownMenuItem asChild {...triggerItem}>
+              {trigger}
+            </DropdownMenuItem>
+          ) : (
+            trigger
+          )}
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={6}>
           {title}

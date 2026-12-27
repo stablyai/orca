@@ -141,7 +141,10 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     // Saved agy accounts belong to the host whose chats run agy.
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: paramsSchema.AntigravityAccountListParams,
-    handler: accountsAnswer((service) => service.listAccounts(), 'sync')
+    handler: async ({ rosterOnly, ...target }, ctx) =>
+      rosterOnly
+        ? (await getAntigravityAccountService(target)).readSelection()
+        : accountsAnswer((service) => service.listAccounts(), 'sync')(target, ctx)
   }),
   defineMethod({
     // Settings' Show account: reading agy's login may raise a keychain dialog, which List avoids.

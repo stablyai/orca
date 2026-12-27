@@ -144,7 +144,6 @@ function RosterHarness({ providers }: { providers: ProviderRateLimits[] }): Reac
             onSignIn={noop}
             canSignIn={() => false}
             onManageAccounts={noop}
-            onUsageDetails={noop}
             renderRow={(p, row) => (
               <ProviderDetailsMenu
                 provider={p}

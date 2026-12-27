@@ -25,13 +25,15 @@ export function UsageBar({
   display,
   tone = 'plain',
   className,
-  trackClassName = 'bg-muted'
+  trackClassName = 'bg-muted',
+  fillClassName
 }: {
   usedPercent: number
   display: UsagePercentageDisplay
   tone?: UsageBarTone
   className?: string
   trackClassName?: string
+  fillClassName?: string
 }): React.JSX.Element {
   const fill = usageFill(usedPercent, display, tone, useContext(FullSpentBarContext))
   return (
@@ -41,7 +43,10 @@ export function UsageBar({
     >
       {fill ? (
         <span
-          className={`block h-full rounded-full transition-all duration-300 ${fill.className}`}
+          className={cn(
+            'block h-full rounded-full transition-all duration-300',
+            fillClassName ?? fill.className
+          )}
           style={{ width: `${fill.width}%` }}
         />
       ) : null}

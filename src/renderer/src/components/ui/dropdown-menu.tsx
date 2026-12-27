@@ -39,6 +39,13 @@ function useDropdownMenuClose() {
   return React.useContext(DropdownMenuCloseContext)
 }
 
+const InsideDropdownMenuContentContext = React.createContext(false)
+
+/** True inside a dropdown menu's content, where a control may join the menu's roving focus as an item. */
+function useInsideDropdownMenuContent(): boolean {
+  return React.useContext(InsideDropdownMenuContentContext)
+}
+
 function DropdownMenu({
   open: controlledOpen,
   defaultOpen,
@@ -107,32 +114,34 @@ function DropdownMenuContent({
       >
         <OverlayFocusScope value={scope}>
           <MenuDensityProvider value={density}>
-            <DropdownMenuPrimitive.Content
-              data-slot="dropdown-menu-content"
-              sideOffset={sideOffset}
-              className={cn(
-                'z-[70] max-h-(--radix-dropdown-menu-content-available-height) min-w-[11rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto scrollbar-sleek',
-                MENU_SURFACE_CLASS,
-                surface === 'translucent' && TRANSLUCENT_MENU_SURFACE,
-                surface === 'security' && SECURITY_SURFACE_CLASS,
-                dropdownMenuContentVariants({ density, variant }),
-                surface === 'translucent'
-                  ? TRANSLUCENT_MENU_MOTION
-                  : 'data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:duration-150 data-[state=open]:zoom-in-[0.98]',
-                className
-              )}
-              // Disable native dragging: titlebar drag regions intercept menu clicks regardless of z-index.
-              style={{ ...style, WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-              {...props}
-              onCloseAutoFocus={(event) =>
-                handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)
-              }
-              {...pointerHighlight}
-              ref={focusScopeRef}
-              onEscapeKeyDown={(event) => handleImeOverlayEscape(event, props.onEscapeKeyDown)}
-            >
-              {children}
-            </DropdownMenuPrimitive.Content>
+            <InsideDropdownMenuContentContext value>
+              <DropdownMenuPrimitive.Content
+                data-slot="dropdown-menu-content"
+                sideOffset={sideOffset}
+                className={cn(
+                  'z-[70] max-h-(--radix-dropdown-menu-content-available-height) min-w-[11rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto scrollbar-sleek',
+                  MENU_SURFACE_CLASS,
+                  surface === 'translucent' && TRANSLUCENT_MENU_SURFACE,
+                  surface === 'security' && SECURITY_SURFACE_CLASS,
+                  dropdownMenuContentVariants({ density, variant }),
+                  surface === 'translucent'
+                    ? TRANSLUCENT_MENU_MOTION
+                    : 'data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:duration-150 data-[state=open]:zoom-in-[0.98]',
+                  className
+                )}
+                // Disable native dragging: titlebar drag regions intercept menu clicks regardless of z-index.
+                style={{ ...style, WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+                {...props}
+                onCloseAutoFocus={(event) =>
+                  handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)
+                }
+                {...pointerHighlight}
+                ref={focusScopeRef}
+                onEscapeKeyDown={(event) => handleImeOverlayEscape(event, props.onEscapeKeyDown)}
+              >
+                {children}
+              </DropdownMenuPrimitive.Content>
+            </InsideDropdownMenuContentContext>
           </MenuDensityProvider>
         </OverlayFocusScope>
       </ContentPortal>
@@ -164,6 +173,7 @@ function DropdownMenuItem({
     | 'create'
     | 'account-row'
     | 'account-row-action'
+    | 'roster-row'
   density?: MenuDensity
 }) {
   const rowDensity = useMenuDensity(density)
@@ -178,6 +188,7 @@ function DropdownMenuItem({
         'data-[variant=create]:rounded-[7px] data-[variant=create]:px-2 data-[variant=create]:py-1.5 data-[variant=create]:text-[12px] data-[variant=create]:leading-5 data-[variant=create]:font-medium',
         'data-[variant=account-row]:min-h-9 data-[variant=account-row]:rounded-[8px] data-[variant=account-row]:focus:bg-transparent data-[variant=account-row]:data-[current=true]:bg-transparent dark:data-[variant=account-row]:focus:bg-transparent',
         'data-[variant=account-row-action]:gap-1 data-[variant=account-row-action]:px-2.5 data-[variant=account-row-action]:text-xs data-[variant=account-row-action]:font-medium data-[variant=account-row-action]:focus:bg-transparent dark:data-[variant=account-row-action]:focus:bg-transparent',
+        'data-[variant=roster-row]:w-full data-[variant=roster-row]:cursor-pointer data-[variant=roster-row]:justify-between data-[variant=roster-row]:rounded-none data-[variant=roster-row]:px-3.5 data-[variant=roster-row]:py-2.5 data-[variant=roster-row]:text-[13px] data-[variant=roster-row]:text-foreground',
         className
       )}
       onPointerMove={keepItemFromStealingFocus(onPointerMove)}
@@ -328,7 +339,7 @@ function DropdownMenuSubTrigger({
   density?: MenuDensity
   // Why: collision-flipped submenus open leftward, where a right-pointing chevron misleads.
   hideChevron?: boolean
-  variant?: 'default' | 'launch-row' | 'header-chip' | 'icon-row'
+  variant?: 'default' | 'launch-row' | 'header-chip' | 'icon-row' | 'roster-row'
 }) {
   const rowDensity = useMenuDensity(density)
   return (
@@ -396,28 +407,30 @@ function DropdownMenuSubContent({
       <DropdownMenuPrimitive.Portal container={container ?? undefined}>
         <OverlayFocusScope value={scope}>
           <MenuDensityProvider value={subDensity}>
-            <DropdownMenuPrimitive.SubContent
-              data-slot="dropdown-menu-sub-content"
-              data-variant={variant}
-              // Level the first submenu row with its trigger (border + padding).
-              alignOffset={resolvedAlignOffset}
-              className={cn(
-                'z-[70] min-w-[11rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden',
-                MENU_SURFACE_CLASS,
-                'data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:duration-150 data-[state=open]:zoom-in-[0.98]',
-                skipOpenAnimation && 'data-[state=open]:animate-none',
-                dropdownMenuContentVariants({ density: subDensity, variant }),
-                scrollable &&
-                  'max-h-(--radix-dropdown-menu-content-available-height) overflow-x-hidden overflow-y-auto scrollbar-sleek',
-                className
-              )}
-              // Disable native dragging where submenu content overlaps the titlebar.
-              style={{ ...style, WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-              {...props}
-              {...pointerHighlight}
-              ref={focusScopeRef}
-              onEscapeKeyDown={(event) => handleImeOverlayEscape(event, props.onEscapeKeyDown)}
-            />
+            <InsideDropdownMenuContentContext value>
+              <DropdownMenuPrimitive.SubContent
+                data-slot="dropdown-menu-sub-content"
+                data-variant={variant}
+                // Level the first submenu row with its trigger (border + padding).
+                alignOffset={resolvedAlignOffset}
+                className={cn(
+                  'z-[70] min-w-[11rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden',
+                  MENU_SURFACE_CLASS,
+                  'data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:duration-150 data-[state=open]:zoom-in-[0.98]',
+                  skipOpenAnimation && 'data-[state=open]:animate-none',
+                  dropdownMenuContentVariants({ density: subDensity, variant }),
+                  scrollable &&
+                    'max-h-(--radix-dropdown-menu-content-available-height) overflow-x-hidden overflow-y-auto scrollbar-sleek',
+                  className
+                )}
+                // Disable native dragging where submenu content overlaps the titlebar.
+                style={{ ...style, WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+                {...props}
+                {...pointerHighlight}
+                ref={focusScopeRef}
+                onEscapeKeyDown={(event) => handleImeOverlayEscape(event, props.onEscapeKeyDown)}
+              />
+            </InsideDropdownMenuContentContext>
           </MenuDensityProvider>
         </OverlayFocusScope>
       </DropdownMenuPrimitive.Portal>
@@ -428,6 +441,7 @@ function DropdownMenuSubContent({
 export {
   DropdownMenu,
   useDropdownMenuClose,
+  useInsideDropdownMenuContent,
   DropdownMenuPortal,
   DropdownMenuTrigger,
   DropdownMenuContent,

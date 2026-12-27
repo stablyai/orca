@@ -14,12 +14,13 @@ type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>
 export function StatusBarUsageMenuPanel({
   controller,
   providers,
-  resetNow
+  resetNow,
+  onOpenUsageDetails
 }: {
   controller: StatusBarController
 } & Pick<
   React.ComponentProps<typeof UsageRosterPanel>,
-  'providers' | 'resetNow'
+  'providers' | 'resetNow' | 'onOpenUsageDetails'
 >): React.JSX.Element {
   const t = useTranslate()
   const {
@@ -29,7 +30,6 @@ export function StatusBarUsageMenuPanel({
     handleOpenProviderAccounts,
     handleRefresh,
     handleRefreshProvider,
-    handleUsageDetails,
     isProviderRefreshing,
     isRefreshing,
     ownerUsage,
@@ -58,7 +58,7 @@ export function StatusBarUsageMenuPanel({
       onSignIn={handleOpenProviderAccounts}
       canSignIn={canSignInFromUsageRow}
       onManageAccounts={handleManageAccounts}
-      onUsageDetails={handleUsageDetails}
+      onOpenUsageDetails={onOpenUsageDetails}
       renderRow={(shown, rowNode, renderRowWithAction) => {
         // Why: actions follow the raw reading; a passed reset changes only the numbers drawn.
         const p = rosterProviders.find(({ provider }) => provider === shown.provider) ?? shown

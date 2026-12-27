@@ -134,7 +134,6 @@ const rosterFixture = (providers: ProviderRateLimits[]) =>
               onSignIn={noop}
               canSignIn={() => true}
               onManageAccounts={noop}
-              onUsageDetails={noop}
             />
           </DropdownMenuContent>
         </DropdownMenu>

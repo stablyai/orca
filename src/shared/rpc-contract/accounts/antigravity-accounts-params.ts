@@ -12,7 +12,10 @@ export const AntigravityAccountTargetParams = lazyZodSchema(() =>
 )
 
 export const AntigravityAccountListParams = lazyZodSchema(() =>
-  AntigravityAccountTargetParams.extend({ usageMenu: z.literal(true).optional() })
+  AntigravityAccountTargetParams.extend({
+    usageMenu: z.literal(true).optional(),
+    rosterOnly: z.literal(true).optional()
+  })
 )
 
 export const AntigravityAccountMutationParams = lazyZodSchema(() =>

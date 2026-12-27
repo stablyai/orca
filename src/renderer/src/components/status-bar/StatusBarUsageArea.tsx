@@ -37,6 +37,9 @@ import { sortUsageRosterProviders } from './usage/usage-headline-sections'
 import { useResetExpiryClock } from './usage/useResetCountdownClock'
 import { usageResetTimes } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { usageAfterReset } from '../../../../shared/agent-usage/display/usage-after-reset'
+import { getAccountOwnerKey } from './accounts/owner-account-rows'
+import { getUsageOwnerHostScope } from './usage/use-owner-usage-rate-limits'
+import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 import type { StatusBarUsageView } from './usage/status-bar-usage-view'
 
@@ -65,18 +68,109 @@ function UsageNotices(p: {
   )
 }
 
+const UsageDetailsDialog = lazyWithPreload(
+  () =>
+    import('./usage/UsageDetailsDialog').then((module) => ({
+      default: module.UsageDetailsDialog
+    })),
+  { reloadKey: 'status-bar-usage-details', canRecover: () => false }
+)
+
 type UsageAreaProps = { view: StatusBarUsageView; menu?: StatusBarController }
 
 /** The status bar's usage chips, their roster popover and the refresh button. */
-export function StatusBarUsageArea(props: UsageAreaProps): React.JSX.Element {
+export function StatusBarUsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  // Why a ref too: the closing menu's focus handler runs before a render carries the state.
+  const detailsOpenRef = useRef(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const changeDetailsOpen = (open: boolean): void => {
+    detailsOpenRef.current = open
+    setDetailsOpen(open)
+  }
   return (
-    <UsageReadingSurface>
-      <UsageArea {...props} />
-    </UsageReadingSurface>
+    <>
+      <UsageReadingSurface>
+        <UsageArea
+          view={view}
+          menu={menu}
+          usageTriggerRef={triggerRef}
+          detailsOpenRef={detailsOpenRef}
+          onOpenDetails={() => changeDetailsOpen(true)}
+        />
+      </UsageReadingSurface>
+      {/* Mounted with the menu so the dialog's code is ready by the click. */}
+      {menu && (menu.usageMenuOpen || detailsOpen) ? (
+        <UsageDetails
+          menu={menu}
+          open={detailsOpen}
+          onOpenChange={changeDetailsOpen}
+          triggerRef={triggerRef}
+        />
+      ) : null}
+    </>
   )
 }
 
-function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
+function UsageDetails({
+  menu,
+  open,
+  onOpenChange,
+  triggerRef
+}: {
+  menu: StatusBarController
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  triggerRef: React.RefObject<HTMLButtonElement | null>
+}): React.JSX.Element {
+  const { ownerUsage, remoteOwner, handleOpenProviderAccounts, handleManageAccounts } = menu
+  const openAccounts = (provider: ProviderRateLimits['provider']): void => {
+    onOpenChange(false)
+    handleOpenProviderAccounts(provider)
+  }
+  return (
+    <RecoverableRenderErrorBoundary
+      boundaryId="status-bar.usage-details"
+      surface="overlay"
+      compact
+    >
+      <UsageDetailsDialog.WithFallback
+        recoveryEnabled={false}
+        fallback={null}
+        key={ownerUsage.owner ? getAccountOwnerKey(ownerUsage.owner) : 'none'}
+        open={open}
+        onOpenChange={onOpenChange}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          triggerRef.current?.focus()
+        }}
+        providers={menu.rosterProviders}
+        ownerUsage={ownerUsage}
+        machine={menu.usageMachine}
+        display={menu.usagePercentageDisplay}
+        canSignIn={menu.canSignInFromUsageRow}
+        onSignIn={openAccounts}
+        onManageAccounts={() => {
+          onOpenChange(false)
+          handleManageAccounts()
+        }}
+        onOpenAccounts={getUsageOwnerHostScope(remoteOwner) ? openAccounts : undefined}
+      />
+    </RecoverableRenderErrorBoundary>
+  )
+}
+
+function UsageArea({
+  view,
+  menu,
+  usageTriggerRef,
+  detailsOpenRef,
+  onOpenDetails
+}: UsageAreaProps & {
+  usageTriggerRef: React.RefObject<HTMLButtonElement | null>
+  detailsOpenRef: React.RefObject<boolean>
+  onOpenDetails: () => void
+}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const [usageAreaRef, usageWidths] = useUsageRowWidths()
@@ -127,7 +221,6 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
       .filter((p) => !getUsageChipDescription(p, t))
       .map((p) => formatUsageChipReading(p, usagePercentageDisplay, t, intlLocale, { named: true }))
       .join('. ')
-  const usageTriggerRef = useRef<HTMLButtonElement>(null)
   const lastMenuInputWasPointerRef = useRef(false)
 
   // Why: usage gives way first, but keeps enough width to stay clickable; its popover holds
@@ -242,6 +335,11 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
                   lastMenuInputWasPointerRef.current = false
                 }}
                 onCloseAutoFocus={(event) => {
+                  if (detailsOpenRef.current) {
+                    lastMenuInputWasPointerRef.current = false
+                    event.preventDefault()
+                    return
+                  }
                   menu?.usageMenuFocusHandoff.onCloseAutoFocus(event)
                   const closedByPointer = lastMenuInputWasPointerRef.current
                   lastMenuInputWasPointerRef.current = false
@@ -269,6 +367,7 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
                       controller={menu}
                       providers={rosterProviders}
                       resetNow={now}
+                      onOpenUsageDetails={onOpenDetails}
                     />
                   ) : null}
                 </RecoverableRenderErrorBoundary>
