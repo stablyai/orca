@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { readNetworkEntries } from './browser-older-host-replies'
 import { printBrowserResult } from './browser-result-output'
 import { browserTextForTerminal } from './browser-text-for-terminal'
 
 const CLEAR = '\u001b[2J'
 const CLIPBOARD = '\u001b]52;c;aGk=\u0007'
-const TOKEN_URL = 'https://kagi.com/search?token=secret&q=cats'
+const URL_AS_SENT = 'https://kagi.com/search?token=t&q=%FF'
 
 describe('browser text for the terminal', () => {
   afterEach(() => vi.restoreAllMocks())
@@ -20,26 +19,14 @@ describe('browser text for the terminal', () => {
     expect(browserTextForTerminal(ordinary)).toBe(ordinary)
   })
 
-  it.each([
-    [TOKEN_URL, 'https://kagi.com/search?q=cats'],
-    // Only the host decides whose token it is.
-    ...[
-      'https://example.org/preview;host=kagi.com?token=keep&lang=en',
-      'https://example.org/go?next=https://kagi.com/search?q=cats&token=keep'
-    ].map((url) => [url, url])
-  ])('drops only the Kagi token from the request URL %s', (url, printed) => {
-    const reply = { entries: [{ url, method: 'GET' }], truncated: false }
-    expect(readNetworkEntries(reply, undefined)).toEqual([{ url: printed, method: 'GET' }])
-  })
-
   it('covers the lines printed after an action, and leaves --json as sent', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const effects = { settled: true, page: 'unchanged', url: TOKEN_URL, title: `T${CLEAR}` }
+    const effects = { settled: true, page: 'unchanged', url: URL_AS_SENT, title: `T${CLEAR}` }
     const response = { id: '1', ok: true, result: { effects }, _meta: { runtimeId: 'r' } } as const
     printBrowserResult(response, false, () => `Clicked${CLEAR}`)
     printBrowserResult(response, true, () => '')
     expect(log.mock.calls).toEqual([
-      ['Clicked\nNow at https://kagi.com/search?q=cats — T\n(no changes)'],
+      [`Clicked\nNow at ${URL_AS_SENT} — T\n(no changes)`],
       [JSON.stringify(response, null, 2)]
     ])
   })

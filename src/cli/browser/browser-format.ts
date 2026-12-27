@@ -1,6 +1,5 @@
 import { readBrowserActionEffects } from '../../shared/browser/automation/browser-action-effects'
 import { formatBrowserPasskeyRequest } from '../../shared/browser/prompts/browser-passkey-request'
-import { browserUrlForDisplay } from './browser-text-for-terminal'
 import { writeCliScreenshotTempFile } from '../screenshots/cli-screenshot-temp-file'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { formatBrowserAnnotationsAsMarkdown } from '../../shared/browser/annotations/browser-annotation-output'
@@ -21,7 +20,7 @@ import type {
 
 export function formatSnapshot(result: BrowserSnapshotResult): string {
   // Older runtimes leave url and title unset.
-  const location = [result.title, browserUrlForDisplay(result.url)].filter(Boolean).join(' — ')
+  const location = [result.title, result.url].filter(Boolean).join(' — ')
   const statusLine = formatHttpAuthStatusLine(result.httpStatus, result.authNotice)
   const header = [
     `page: ${result.browserPageId}`,
@@ -164,7 +163,7 @@ export function formatTabList(
       const unloaded = t.loaded === false ? '  (not loaded)' : ''
       const status =
         t.httpStatus !== undefined && t.httpStatus >= 400 ? `  [HTTP ${t.httpStatus}]` : ''
-      return `${marker}[${t.index}] ${t.browserPageId}  ${t.title} — ${browserUrlForDisplay(t.url)}${profile}${popup}${unloaded}${status}`
+      return `${marker}[${t.index}] ${t.browserPageId}  ${t.title} — ${t.url}${profile}${popup}${unloaded}${status}`
     })
     .join('\n')
 }
@@ -192,7 +191,7 @@ export function formatTabShow(result: BrowserTabShowResult | BrowserTabCurrentRe
   return [
     `page: ${tab.browserPageId}`,
     `title: ${tab.title}`,
-    `url: ${browserUrlForDisplay(tab.url)}`,
+    `url: ${tab.url}`,
     ...(tab.httpStatus !== undefined && tab.httpStatus >= 400 ? [`status: ${tab.httpStatus}`] : []),
     `active: ${tab.active}`,
     `worktree: ${tab.worktreeId ?? 'unknown'}`,
@@ -229,7 +228,7 @@ export function formatBrowserActionEffects(result: unknown): string {
   }
   const lines: string[] = []
   if (effects.url !== undefined) {
-    lines.push(`Now at ${browserUrlForDisplay(effects.url)} — ${effects.title ?? ''}`)
+    lines.push(`Now at ${effects.url} — ${effects.title ?? ''}`)
   } else if (effects.title !== undefined) {
     lines.push(`Title is now ${effects.title}`)
   }
@@ -243,8 +242,8 @@ export function formatBrowserActionEffects(result: unknown): string {
   for (const tab of effects.newTabs ?? []) {
     lines.push(
       tab.browserPageId
-        ? `Opened tab ${tab.browserPageId}: ${browserUrlForDisplay(tab.url)}`
-        : `Opening a new tab: ${browserUrlForDisplay(tab.url)} (not ready yet; find it with \`tab list\`)`
+        ? `Opened tab ${tab.browserPageId}: ${tab.url}`
+        : `Opening a new tab: ${tab.url} (not ready yet; find it with \`tab list\`)`
     )
   }
   for (const popup of effects.popups ?? []) {

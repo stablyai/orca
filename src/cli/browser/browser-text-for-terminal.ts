@@ -1,4 +1,3 @@
-import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import { terminalSafe } from '#shared/terminal/output/terminal-safe-text'
 
 const JSON_CONTROLS = /[\u007f-\u009f]/g
@@ -34,9 +33,4 @@ export function browserTextForTerminal(text: string): string {
     .split(/\n|\r(?!\n)/)
     .map(terminalSafe)
     .join('\n')
-}
-
-/** For a field that holds one URL, not for text around URLs. Hosts do not validate every field. */
-export function browserUrlForDisplay<T extends string | undefined>(url: T): T | string {
-  return typeof url === 'string' ? redactKagiSessionToken(url) : url
 }

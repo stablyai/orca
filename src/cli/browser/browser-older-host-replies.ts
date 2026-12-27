@@ -13,7 +13,6 @@ import type {
 } from '#shared/browser/runtime/runtime-browser-contracts'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { terminalSafe, terminalSafeLine } from '#shared/terminal/output/terminal-safe-text'
-import { browserUrlForDisplay } from './browser-text-for-terminal'
 
 /** Hosts that answer the helper's own output also ignore `limit`, so it is applied here. */
 export function readConsoleEntries(
@@ -34,7 +33,7 @@ export function readNetworkEntries(
   limit: number | undefined
 ): BrowserNetworkEntry[] {
   if (typeof reply !== 'object' || 'entries' in reply || !('requests' in reply)) {
-    return reply.entries.map((entry) => ({ ...entry, url: browserUrlForDisplay(entry.url) }))
+    return reply.entries
   }
   return toBrowserNetworkLogResult(reply, limit).entries.map((entry) => ({
     status: typeof entry.status === 'number' ? entry.status : undefined,
@@ -59,7 +58,7 @@ export function readInterceptedRequests(
 ): BrowserInterceptedRequest[] {
   return reply.requests.map((request) =>
     typeof request !== 'object' || 'id' in request || request.requestId === undefined
-      ? { ...request, url: browserUrlForDisplay(request.url) }
+      ? request
       : {
           ...request,
           id: printableField(request.requestId),
