@@ -22,18 +22,29 @@ export function attach(model: m.editor.ITextModel, file: string) {
       m.editor.setModelMarkers(model, 'java-lsp', list)
     }
   }
-  function warning(message: string) {
-    markers([
-      {
-        severity: m.MarkerSeverity.Warning,
-        source: 'JDT LS',
-        message,
-        startLineNumber: 1,
-        startColumn: 1,
-        endLineNumber: 1,
-        endColumn: 2
-      }
-    ])
+  let hasWarning = false
+  function warning(message?: string) {
+    if (model.isDisposed() || (!message && !hasWarning)) {
+      return
+    }
+    hasWarning = Boolean(message)
+    m.editor.setModelMarkers(
+      model,
+      'java-lsp-request',
+      message
+        ? [
+            {
+              severity: m.MarkerSeverity.Warning,
+              source: 'JDT LS',
+              message,
+              startLineNumber: 1,
+              startColumn: 1,
+              endLineNumber: 1,
+              endColumn: 2
+            }
+          ]
+        : []
+    )
   }
   async function run(
     method: 'sync' | 'completion' | 'signature' | 'hover' | 'fixes',
@@ -69,6 +80,8 @@ export function attach(model: m.editor.ITextModel, file: string) {
             'Java assistance is active in another editor. Close that editor to use it here.'
           )
         )
+      } else {
+        warning()
       }
       return result
     } catch (e) {
@@ -82,6 +95,7 @@ export function attach(model: m.editor.ITextModel, file: string) {
     const generation = ++epoch
     enabled = false
     markers([])
+    warning()
     const status = await request({ method: 'status' }).catch((error: unknown) => {
       if (!disposed && generation === epoch) {
         warning(String(error))
@@ -155,6 +169,7 @@ export function attach(model: m.editor.ITextModel, file: string) {
     unsubscribe()
     subs.forEach((s) => s.dispose())
     markers([])
+    warning()
     if (!enabled) {
       return
     }

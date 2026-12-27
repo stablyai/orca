@@ -46,7 +46,9 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
   }),
   ...getVisibleEditorTypographySearchDescriptors(),
   generalSetting(GENERAL_SETTING_ANCHORS.editorKeybindings, getEditorKeybindingsSearchEntry()),
-  generalSetting(GENERAL_SETTING_ANCHORS.java, getJavaSearchEntry()),
+  ...(typeof window !== 'undefined' && window.api?.app?.java
+    ? [generalSetting(GENERAL_SETTING_ANCHORS.java, getJavaSearchEntry())]
+    : []),
   generalSetting(GENERAL_SETTING_ANCHORS.ambiguousCharacters, getAmbiguousCharactersSearchEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.editorWrap, {
     title: translate(
