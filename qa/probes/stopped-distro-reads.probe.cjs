@@ -91696,6 +91696,7 @@ var import_promises80 = require("node:fs/promises");
 var import_node_path81 = __toESM(require("node:path"));
 init_app_environment();
 init_wsl_unc_access_gate();
+init_wsl_distro_registration_check();
 
 // ../../orca/src/main/persistence/restoring-sessions/floating-workspace-normalization.ts
 var import_node_fs22 = require("node:fs");
@@ -91807,13 +91808,26 @@ async function ensureDefaultFloatingWorkspacePath() {
   await (0, import_promises80.mkdir)(cwd, { recursive: true });
   return cwd;
 }
-async function resolveFloatingTerminalCwd(store, args) {
+async function canonicalFloatingDirectory(cwd, userAct) {
+  const blocked = await blockedWslDistroForPath(cwd);
+  if (!blocked) {
+    return canonicalizeAccessibleDirectory(cwd);
+  }
+  if (blocked.state === "offline") {
+    return cwd;
+  }
+  if (await isWslDistroKnownUnregistered(blocked.distro)) {
+    return null;
+  }
+  return userAct ? runAsWslUserAct2(blocked.distro, () => canonicalizeAccessibleDirectory(cwd)) : cwd;
+}
+async function resolveFloatingTerminalCwd(store, args, { userAct = false } = {}) {
   const configuredPath = typeof args?.path === "string" ? args.path.trim() : "";
   if (!configuredPath) {
     return args?.requireTrusted === true ? ensureDefaultFloatingWorkspacePath() : resolveFloatingWorkspaceInput("~");
   }
   const cwd = resolveFloatingWorkspaceInput(configuredPath);
-  const canonicalCwd = await blockedWslDistroForPath(cwd) ? cwd : await canonicalizeAccessibleDirectory(cwd);
+  const canonicalCwd = await canonicalFloatingDirectory(cwd, userAct);
   if (!canonicalCwd) {
     return ensureDefaultFloatingWorkspacePath();
   }
@@ -91824,12 +91838,14 @@ async function resolveFloatingTerminalCwd(store, args) {
 }
 async function checkedFloatingTerminalStartCwd(settings, cwd, userAct) {
   const configuredPath = settings.floatingTerminalCwd?.trim();
-  const distro2 = wslDistroForPath(cwd);
-  if (!distro2 || !configuredPath || resolveFloatingWorkspaceInput(configuredPath) !== cwd) {
+  if (!configuredPath || !wslDistroForPath(cwd) || resolveFloatingWorkspaceInput(configuredPath) !== cwd) {
     return cwd;
   }
-  const check2 = () => resolveFloatingTerminalCwd({ getSettings: () => settings }, { path: configuredPath });
-  return userAct ? runAsWslUserAct2(distro2, check2) : check2();
+  return resolveFloatingTerminalCwd(
+    { getSettings: () => settings },
+    { path: configuredPath },
+    { userAct }
+  );
 }
 
 // ../../orca/src/main/runtime/files/chat-scratch-file-root.ts

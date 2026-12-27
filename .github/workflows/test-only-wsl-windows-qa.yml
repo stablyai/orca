@@ -298,7 +298,7 @@ jobs:
       - name: Do file reads start a stopped distro
         run: |
           New-Item -ItemType Directory -Force $env:QA_OUT | Out-Null; wsl --terminate qarun | Out-Null; wsl --version | Out-File -Encoding utf8 "$env:QA_OUT\log.txt"; wsl -l -v | Out-File -Append -Encoding utf8 "$env:QA_OUT\log.txt"
-          node qa/probes/stopped-distro-reads.probe.cjs qastop 2>&1 | Tee-Object -Append -Encoding utf8 "$env:QA_OUT\log.txt"; "probe exit $LASTEXITCODE" | Tee-Object -Append -Encoding utf8 "$env:QA_OUT\log.txt"; exit 0
+          node qa/probes/stopped-distro-reads.probe.cjs qastop 2>&1 | Tee-Object -Append -Encoding utf8 "$env:QA_OUT\log.txt"; $code = $LASTEXITCODE; "probe exit $code" | Tee-Object -Append -Encoding utf8 "$env:QA_OUT\log.txt"; exit $code
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -894,3 +894,9 @@ jobs:
           path: qa-out/r16
           retention-days: 3
           if-no-files-found: warn
+      - name: Red when a verdict is FAIL
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $l = Get-ChildItem qa-out -Recurse -Filter log.txt -ErrorAction SilentlyContinue | Select-String -CaseSensitive 'VERDICT FAIL' | ForEach-Object { $_.Line -replace '^[\d:.]+ ', '' } | Sort-Object -Unique
+          if ($l) { $l; exit 1 }
