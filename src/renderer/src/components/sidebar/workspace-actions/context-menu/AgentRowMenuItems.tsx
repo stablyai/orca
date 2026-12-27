@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Archive, Bell, BellOff, Folder, SquareArrowOutUpRight } from 'lucide-react'
+import { Bell, BellOff, Check, Folder, SquareArrowOutUpRight } from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -155,8 +155,8 @@ function AgentRowMenuItems({
       ) : null}
       {isThread && archive ? (
         <DropdownMenuItem disabled={running} onSelect={() => archive(agent.paneKey)}>
-          <Archive className="size-3.5" />
-          {t('threads.archive', 'Archive')}
+          <Check className="size-3.5" />
+          {t('threads.markDone', 'Mark as done')}
           {running ? (
             <span className="ml-auto pl-4 text-xs">{t('threads.running', 'Running')}</span>
           ) : null}

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Archive, ArchiveRestore, SquareArrowOutUpRight, Trash2 } from 'lucide-react'
+import { Check, Undo2, SquareArrowOutUpRight, Trash2 } from 'lucide-react'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -40,13 +40,13 @@ export function UnifiedThreadMenu({
         </ContextMenuItem>
         {archived ? (
           <ContextMenuItem onSelect={() => actions.restore(thread.paneKey)}>
-            <ArchiveRestore />
-            {t('threads.unarchive', 'Unarchive')}
+            <Undo2 />
+            {t('threads.markNotDone', 'Mark as not done')}
           </ContextMenuItem>
         ) : (
           <ContextMenuItem disabled={!archivable} onSelect={() => actions.archive(thread.paneKey)}>
-            <Archive />
-            {t('threads.archive', 'Archive')}
+            <Check />
+            {t('threads.markDone', 'Mark as done')}
           </ContextMenuItem>
         )}
         <ContextMenuSeparator />

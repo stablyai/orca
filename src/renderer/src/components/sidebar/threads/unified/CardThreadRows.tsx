@@ -11,7 +11,7 @@ import type { SidebarThread } from '../thread-record'
 import { useStartPageFocused } from '../../use-start-page-focused'
 import { useFrontThreadKey } from '../use-front-thread-key'
 import { plainTerminalKey } from './plain-terminal-threads'
-import { RowArchiveButton } from './RowArchiveButton'
+import { ThreadMenuButton } from './ThreadMenuButton'
 import { ThreadRowTime } from './ThreadRowTime'
 import { UnifiedThreadMenu } from './UnifiedThreadMenu'
 import {
@@ -154,13 +154,7 @@ function CardThreadRow({
       title={title}
       selected={selected}
       onOpen={() => actions.open(thread)}
-      end={
-        thread.saved ? (
-          <RowArchiveButton onArchive={() => actions.archive(thread.paneKey)} time={time} />
-        ) : (
-          time
-        )
-      }
+      end={thread.saved ? <ThreadMenuButton time={time} /> : time}
     />
   )
   return thread.saved ? (

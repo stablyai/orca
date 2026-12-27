@@ -1,4 +1,4 @@
-import { Archive, FolderTree } from 'lucide-react'
+import { Check, FolderTree } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
@@ -90,7 +90,7 @@ export function UnifiedThreadGroupHeader({
             showsRepoColor={repo !== undefined}
             visual={
               row.key === ARCHIVED_GROUP_KEY
-                ? { icon: Archive, tone: 'text-muted-foreground' }
+                ? { icon: Check, tone: 'text-muted-foreground' }
                 : { icon: FolderTree, tone: 'text-foreground' }
             }
           />

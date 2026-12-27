@@ -7,7 +7,7 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { useAgentPresentation, useWorktreeAgentRow } from './useWorktreeAgentRows'
 import { useHostRootKeys } from './use-worktree-agent-host-roots'
 import { useUnarchivedAgentKeys } from '../../threads/unified/unarchived-agent-rows'
-import { useRowArchive } from '../../threads/unified/use-row-archive'
+import { useUnifiedThreads } from '../../threads/unified/unified-threads-store'
 import { KeyedSummary } from './worktree-card-agent-keyed-summary'
 import { isAgentRowUnvisited } from './worktree-card-agent-ack-inputs'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -271,7 +271,9 @@ const AgentBranch = React.memo(function AgentBranch({
     )
   )
   const acknowledgedAt = useAppStoreEntry('acknowledgedAgentsByPaneKey', paneKey) ?? 0
-  const archive = useRowArchive(paneKey)
+  const threadMenu = useUnifiedThreads((state) =>
+    Boolean(state.actions && state.threadPanes.has(paneKey))
+  )
   const t = useTranslate()
   if (!row) {
     return null
@@ -324,14 +326,14 @@ const AgentBranch = React.memo(function AgentBranch({
               : undefined
           }
           cacheTimerActive={timerActive}
-          onArchive={archive.onArchive}
+          threadMenu={threadMenu}
         />
       ) : (
         <DashboardAgentRow
           {...common}
           now={context.now}
-          onDismiss={archive.onArchive ?? context.onDismiss}
-          dismissAs={archive.dismissAs}
+          onDismiss={context.onDismiss}
+          threadMenu={threadMenu}
           stateDotSize="sm"
           hideExpand
           hideLineageConnectors

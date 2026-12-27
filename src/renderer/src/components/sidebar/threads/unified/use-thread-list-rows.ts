@@ -64,7 +64,7 @@ export function useThreadListRows(
         threads: active,
         archived,
         workspaces,
-        archivedLabel: t('threads.archived', 'Archived'),
+        archivedLabel: t('threads.done', 'Done'),
         noProjectLabel: t('startPage.noProject', 'No project'),
         view: { threadGroupBy, threadSortBy },
         folded: folds,

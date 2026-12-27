@@ -27,7 +27,7 @@ import { getCompactAgentLineOrder } from './worktree-card-compact-agent-line-ord
 import type { ProgramStatusPresentation } from '../../../../../../shared/program-status/presentation'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
-import { RowArchiveButton } from '../../threads/unified/RowArchiveButton'
+import { ThreadMenuButton } from '../../threads/unified/ThreadMenuButton'
 import { useAgentRowMenuTrigger } from '../../workspace-actions/context-menu/agent-row-menu-target'
 
 function getCompactAgentPrimary(
@@ -142,8 +142,7 @@ type CompactAgentRowProps = {
   hideIdentityIcon?: boolean
   cacheTimerActive?: boolean
   isUnvisited?: boolean
-  /** Unified sidebar only, and only while the thread can be archived. */
-  onArchive?: (paneKey: string) => void
+  threadMenu?: boolean
 }
 
 export const CompactAgentRow = React.memo(function CompactAgentRow({
@@ -163,7 +162,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   hideIdentityIcon = false,
   cacheTimerActive = true,
   isUnvisited = false,
-  onArchive
+  threadMenu
 }: CompactAgentRowProps) {
   const t = useTranslate()
   const view = useClaudeAgentRowView(agent)
@@ -228,15 +227,14 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   )
   const menuTrigger = useAgentRowMenuTrigger(agent, handleActivate, sendTargetStatus)
   const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
-  const archive =
-    onArchive && sendTargetStatus === undefined ? () => onArchive(agent.paneKey) : undefined
+  const showMenu = threadMenu && sendTargetStatus === undefined
   const timestamp =
     at === null ? null : <CompactAgentTime at={at} highlighted={highlighted} now={fixedNow} />
-  // The chevron takes the time's place here, so Archive opens before "+N" and moves nothing at rest.
-  const archiveBeforeBadges =
-    archive && hasChildDisclosure ? (
+  // The chevron takes the time's place here, so the menu appears before "+N" and moves nothing at rest.
+  const menuBeforeBadges =
+    showMenu && hasChildDisclosure ? (
       <span className="inline-flex shrink-0 can-hover:-ms-1 can-hover:w-0 can-hover:overflow-hidden can-hover:focus-within:ms-0 can-hover:focus-within:w-auto can-hover:group-hover/compact-agent-row:ms-0 can-hover:group-hover/compact-agent-row:w-auto">
-        <RowArchiveButton onArchive={archive} />
+        <ThreadMenuButton />
       </span>
     ) : null
 
@@ -331,14 +329,14 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
           {modelChip ? (
             <span className="flex min-w-0 flex-1 items-center gap-1">
               {line}
-              {archiveBeforeBadges}
+              {menuBeforeBadges}
               {rowBadges}
               {modelChip}
             </span>
           ) : (
             <>
               {line}
-              {archiveBeforeBadges}
+              {menuBeforeBadges}
               {rowBadges}
             </>
           )}
@@ -351,8 +349,8 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
           onToggleChildAgents={onToggleChildAgents}
           timestamp={timestamp}
         />
-      ) : archive ? (
-        <RowArchiveButton onArchive={archive} time={timestamp} />
+      ) : showMenu ? (
+        <ThreadMenuButton time={timestamp} />
       ) : (
         timestamp
       )}

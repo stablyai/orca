@@ -18,7 +18,7 @@ function threadStatus(
   t: Translate
 ): string {
   if (archived) {
-    return t('threads.archived', 'Archived')
+    return t('threads.done', 'Done')
   }
   if (thread.saved) {
     return t('threads.closed', 'Closed')

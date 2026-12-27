@@ -3,7 +3,7 @@ import { cn } from '@/lib/class-names'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import type { SidebarThread } from '../thread-record'
-import { RowArchiveButton } from './RowArchiveButton'
+import { ThreadMenuButton } from './ThreadMenuButton'
 import { isThreadRunning } from './thread-archive-rule'
 import { useThreadRowFacts } from './thread-row-facts'
 import { threadRowPlaces } from './thread-row-places'
@@ -41,7 +41,7 @@ export function UnifiedThreadRow({
     false
   )
   const facts = useThreadRowFacts(thread, archived, namesHomeHosts)
-  const isThread = recorded || thread.saved !== undefined
+  const isThread = archived || recorded || thread.saved !== undefined
   const archivable = isThread && !running
   const detailed = view.threadRows === 'detailed'
   // Busy, or read with nothing new: only what is news or wants an answer stands out.
@@ -87,22 +87,11 @@ export function UnifiedThreadRow({
                 'flex h-5 min-w-0 items-center',
                 // Keeps the agents of one-line rows in a column.
                 !detailed && 'min-w-6 justify-end',
-                // As wide as the Archive that always shows on the other rows where nothing hovers.
-                !(archivable || archived) && '[@media(hover:none)]:pr-5.75'
+                // As wide as the menu button that always shows on the other rows where nothing hovers.
+                !isThread && '[@media(hover:none)]:pr-5.75'
               )}
             >
-              {archivable || archived ? (
-                <RowArchiveButton
-                  archived={archived}
-                  onArchive={() =>
-                    archived ? actions.restore(thread.paneKey) : actions.archive(thread.paneKey)
-                  }
-                  time={state}
-                  besideTime
-                />
-              ) : (
-                state
-              )}
+              {isThread ? <ThreadMenuButton time={state} besideTime /> : state}
             </span>
           }
         />
