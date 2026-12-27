@@ -15514,6 +15514,10 @@
           "noServers": "Sin servidores",
           "makeLocalDefault": "Abrir proyectos nuevos en este equipo",
           "updateArrow": "→ {{version}}",
+          "wslProjectsMoved": "Algunos proyectos WSL solo se abren en la aplicación Orca de ese equipo.",
+          "wslProjectsMovedHelp": "La aplicación Orca de ese equipo movió algunos proyectos a un host WSL y orca serve no puede abrirlos. Detén orca serve en ese equipo y abre la aplicación Orca para usarlos.",
+          "wslProjectsNeedApp": "Sus proyectos WSL necesitan la aplicación Orca.",
+          "wslProjectsNeedAppHelp": "Este servidor tiene proyectos dentro de una distribución WSL. Los hosts WSL solo funcionan en la aplicación Orca, así que para estos proyectos usa la aplicación Orca de ese equipo como servidor en lugar de orca serve.",
           "sharedLinks_one": "Compartido · {{count}} enlace",
           "sharedLinks_many": "Compartido · {{count}} enlaces",
           "sharedLinks_other": "Compartido · {{count}} enlaces"
