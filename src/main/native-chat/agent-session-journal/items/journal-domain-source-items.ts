@@ -2,9 +2,9 @@ import { boundedStoredJson, boundedStoredJsonSql } from '../output/journal-store
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { agentJournalLinkageFields } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalLinkageFields } from '#shared/agent-session/journal/agent-session-journal-producer'
 import {
   hydrateJournalItemOwner,
   hydrateJournalMessageBodyOwner

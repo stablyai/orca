@@ -157,6 +157,10 @@ function registerWindowsTargetHandlers(
       'knownOnly' in options &&
       options.knownOnly === true
     ) {
+      // Guesses constrain reads but cannot identify a drive for the move advisory.
+      if ('forReadLimit' in options && options.forReadLimit === true) {
+        return wslMappedDriveAnswers().map(({ letter, share }) => ({ letter, share }))
+      }
       return known
     }
     const unknown = (Array.isArray(letters) ? letters : [])

@@ -68,7 +68,7 @@ async function sendBrief(
   await screens.headlessTerminals.get(PTY)!.writeChain
   const send = sendAgentTurn({
     kind: 'terminal',
-    runtime,
+    input: runtime.parts.input,
     handle,
     turn: { purpose, body, operationId: 'req-1' },
     withholdSubmitOnDialog,
