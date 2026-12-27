@@ -1,3 +1,4 @@
+import { cleanupGate, cleanupTarget } from '../../../workspaces/removal/cleanup-gate'
 import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type {
   RuntimeWorktreeTerminalSleepState,
@@ -60,26 +61,41 @@ export class WorktreeTerminalLeases {
       return () => {}
     }
     const worktreeId = target.id
-    const release = await this.acquire(worktreeId, 'shared')
-    const key = hostSleepKey(target.hostId, listSleepWorkspaceId(worktreeId, opts.list))
-    const sleepState = this.sleepStates.get(key)
-    // Why: re-checked under the lock, since a sleep can commit while an automatic spawn waits for it.
-    if (sleepState && opts.refuseSleptWorktree) {
+    const leave = cleanupGate.admit(cleanupTarget(worktreeId, target.hostId))
+    const unlock = await this.acquire(worktreeId, 'shared').catch((error: unknown) => {
+      leave()
+      throw error
+    })
+    const release = () => {
+      try {
+        unlock()
+      } finally {
+        leave()
+      }
+    }
+    try {
+      const key = hostSleepKey(target.hostId, listSleepWorkspaceId(worktreeId, opts.list))
+      const sleepState = this.sleepStates.get(key)
+      // Why: re-checked under the lock, since a sleep can commit while an automatic spawn waits for it.
+      if (sleepState && opts.refuseSleptWorktree) {
+        throw new Error(WORKTREE_TERMINALS_SLEEPING_ERROR)
+      }
+      if (sleepState?.phase === 'sleeping' || sleepState?.phase === 'partial') {
+        this.sleepStates.delete(key)
+        this.emitClientEvent({
+          type: 'worktreeTerminalSleepState',
+          worktreeId: sleepState.worktreeId,
+          generation: sleepState.generation,
+          phase: 'woken',
+          ptyIds: sleepState.ptyIds,
+          terminalHandles: sleepState.terminalHandles
+        })
+      }
+      return release
+    } catch (error) {
       release()
-      throw new Error(WORKTREE_TERMINALS_SLEEPING_ERROR)
+      throw error
     }
-    if (sleepState?.phase === 'sleeping' || sleepState?.phase === 'partial') {
-      this.sleepStates.delete(key)
-      this.emitClientEvent({
-        type: 'worktreeTerminalSleepState',
-        worktreeId: sleepState.worktreeId,
-        generation: sleepState.generation,
-        phase: 'woken',
-        ptyIds: sleepState.ptyIds,
-        terminalHandles: sleepState.terminalHandles
-      })
-    }
-    return release
   }
 
   /** Whether the host itself has put (or is putting) this worktree's terminals to sleep. */

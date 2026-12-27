@@ -296,6 +296,7 @@ export class RuntimeRepositoryCloneController {
     })
     const repo: Repo = {
       id: randomUUID(),
+      guardedDraftCoverage: true as const,
       path: repoPath,
       displayName: displayName?.trim() || getRepoName(typedClonePath),
       badgeColor: DEFAULT_REPO_BADGE_COLOR,

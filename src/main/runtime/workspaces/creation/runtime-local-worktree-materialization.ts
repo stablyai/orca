@@ -136,6 +136,15 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     }
     throw error
   }
+  if (repo.guardedDraftCoverage && meta.instanceId && store.getProfileStorageDirectory?.()) {
+    const { registerDraftCoverage } = await import('../../../workspaces/removal/guarded-cleanup')
+    await registerDraftCoverage(store.getProfileStorageDirectory(), {
+      id: worktreeId,
+      host: getRepoExecutionHostId(repo),
+      instance: meta.instanceId,
+      roots: [created.path]
+    })
+  }
   releaseForgottenWorktreePaths(store, repo, created.path, materializedTaskFolder?.members)
   const worktree = {
     ...mergeWorktree(repo.id, created, meta),

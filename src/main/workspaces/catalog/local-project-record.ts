@@ -10,6 +10,7 @@ export function createLocalProjectRecord(input: {
 }): Repo {
   return {
     id: randomUUID(),
+    guardedDraftCoverage: true as const,
     path: input.path,
     displayName: input.displayName,
     badgeColor: DEFAULT_REPO_BADGE_COLOR,

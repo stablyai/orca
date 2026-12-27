@@ -73,6 +73,8 @@ export type WorkspaceSessionApi = {
     /** One key per file whose unsaved text this computer stores for a paired server. */
     listUnsavedServerFiles?: (environmentId: string) => Promise<string[]>
     /** Save incremental desktop-only view changes (local webview pages, unsaved drafts) for a pure-client paired server outside profile-state.db. */
+    beginEdit?: (environment: string | null, id: string) => Promise<string>
+    endEdit?: (ticket: string) => Promise<boolean>
     savePureClientDesktopOverlay?: (
       environmentId: string,
       patch: PureClientDesktopOverlayPatch

@@ -218,6 +218,7 @@ export class RuntimeNestedRepoImport {
         }
         const repo: Repo = {
           id: randomUUID(),
+          guardedDraftCoverage: true as const,
           path: importRepoPath,
           displayName: getRepoName(importRepoPath),
           badgeColor: DEFAULT_REPO_BADGE_COLOR,

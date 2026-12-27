@@ -98,7 +98,12 @@ export async function assertWorktreeCleanForRemoval(
   options: WorktreeRemovalPreflightOptions = {},
   adminDirectory?: string
 ): Promise<void> {
-  const { ignoredUntrackedPaths = [], discardSubmoduleWork = false, ...gitOptions } = options
+  const {
+    readOnly,
+    ignoredUntrackedPaths = [],
+    discardSubmoduleWork = false,
+    ...gitOptions
+  } = options
   if (force && discardSubmoduleWork) {
     return
   }
@@ -122,7 +127,12 @@ export async function assertWorktreeCleanForRemoval(
     }
     const gitDir = await resolveGitDir(worktreePath, gitOptions)
     const found = await containsSubmoduleCheckout(hostWorktreePath, execution, gitDir).catch(
-      () => false
+      (error: unknown) => {
+        if (readOnly) {
+          throw error
+        }
+        return false
+      }
     )
     return found ? gitDir : null
   }
@@ -132,7 +142,9 @@ export async function assertWorktreeCleanForRemoval(
     (await submoduleCheckoutGitDir) ? SUBMODULE_DIRTY_REMOVAL_DETAIL : DIRTY_WORKTREE_REMOVAL_DETAIL
   const useNullTerminatedStatus = ignoredUntrackedPaths.length > 0
   const { stdout } = await gitExecFileAsync(
-    cleanStatusArgs(useNullTerminatedStatus),
+    readOnly
+      ? ['--no-optional-locks', ...cleanStatusArgs(useNullTerminatedStatus)]
+      : cleanStatusArgs(useNullTerminatedStatus),
     execution
   ).catch(async (error: unknown) => {
     // A partial status listing is not an orphan-checkout diagnostic.

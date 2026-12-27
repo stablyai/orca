@@ -1,3 +1,4 @@
+import { CleanupPreconditions } from '../workspaces/cleanup-preconditions'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalString, requiredString } from '../rpc-param-primitives'
@@ -100,7 +101,9 @@ export const TerminalStop = lazyZodSchema(() =>
   })
 )
 
-export const TerminalCloseAll = TerminalStop
+export const TerminalCloseAll = lazyZodSchema(() =>
+  TerminalStop.extend({ preconditions: CleanupPreconditions.optional() })
+)
 
 export const TerminalSleep = TerminalStop
 

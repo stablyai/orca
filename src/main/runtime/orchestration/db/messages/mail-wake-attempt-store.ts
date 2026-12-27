@@ -50,8 +50,8 @@ export class MailWakeAttemptStore {
     )
   }
 
-  /** Every stored attempt as the slept record it resumes; an unreadable row is dropped. */
-  listMailWakeAttempts(): SleptMailRecord[] {
+  /** Startup may drop unreadable rows. A cleanup probe must preserve them and refuse. */
+  listMailWakeAttempts(mode: 'restore' | 'inspect' = 'restore'): SleptMailRecord[] {
     const attempts: SleptMailRecord[] = []
     for (const row of this.db.prepare('SELECT * FROM mail_wake_attempts').all()) {
       const parsed =
@@ -64,6 +64,9 @@ export class MailWakeAttemptStore {
         typeof row.pane_key !== 'string' ||
         typeof row.started_at !== 'number'
       ) {
+        if (mode === 'inspect') {
+          throw new Error('Could not verify pending mail wakes.')
+        }
         this.db.prepare('DELETE FROM mail_wake_attempts WHERE pane_key = ?').run(row.pane_key)
         continue
       }

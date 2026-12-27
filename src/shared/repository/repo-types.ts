@@ -43,6 +43,8 @@ export type WorktreeVisibilityDefaults = {
 
 export type Repo = {
   id: string
+  /** Only registrations minted after draft admission started can exclude older offline caches. */
+  guardedDraftCoverage?: true
   path: string
   displayName: string
   badgeColor: string

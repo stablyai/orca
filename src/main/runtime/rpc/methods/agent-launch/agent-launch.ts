@@ -1,6 +1,7 @@
 /** Capability-gated surface routing; callers must inspect outcome.kind and receipt for fallback reasons.
  * Keep worktree.create's PTY/handle contract for older clients.
  * operationId adds durable at-most-once execution and recorded replay; unknown outcomes refuse, while stranded-surface recovery remains separate. */
+import { admitSelector } from '../../../../workspaces/removal/cleanup-gate'
 import { agentLaunchFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { AgentLaunchTabClosedError } from '../../../../../shared/agent-launch/contracts/agent-launch-tab-closed'
 import { computeAgentLaunchFingerprint } from '../../../../../shared/agent-launch/contracts/agent-launch-operation'
@@ -268,10 +269,14 @@ export const AGENT_LAUNCH_METHODS = [
         throw new Error('agent_launch_replay_unsupported')
       }
       assertAgentLaunchTargetAuthorized(params.target, context)
+      const leave =
+        params.target.kind === 'existing' ? admitSelector(params.target.worktree) : undefined
       try {
         return await runReplaySafeAgentLaunch(params, context)
       } catch (error) {
         throw agentLaunchReplayAnswer(error, context)
+      } finally {
+        leave?.()
       }
     }
   }),
@@ -301,16 +306,24 @@ export async function launchAgentOnHost(
     throw new Error('agent_launch_unsupported')
   }
   assertAgentLaunchTargetAuthorized(params.target, host)
-  if (!operationId) {
-    return runLegacyAgentLaunch(params, host)
-  }
-  return runReplaySafeAgentLaunch({ ...params, operationId }, host).catch((error: unknown) => {
-    // Preserve the original error contract for callers of the optional-identity method.
-    if (error instanceof AgentLaunchExecutionError) {
-      throw error.cause instanceof AgentLaunchTabClosedError
-        ? agentLaunchTabClosedAnswer(host)
-        : error.cause
+  const leave =
+    params.target.kind === 'existing' ? admitSelector(params.target.worktree) : undefined
+  try {
+    if (!operationId) {
+      return await runLegacyAgentLaunch(params, host)
     }
-    throw error
-  })
+    return await runReplaySafeAgentLaunch({ ...params, operationId }, host).catch(
+      (error: unknown) => {
+        // Preserve the original error contract for callers of the optional-identity method.
+        if (error instanceof AgentLaunchExecutionError) {
+          throw error.cause instanceof AgentLaunchTabClosedError
+            ? agentLaunchTabClosedAnswer(host)
+            : error.cause
+        }
+        throw error
+      }
+    )
+  } finally {
+    leave?.()
+  }
 }

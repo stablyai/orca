@@ -2,6 +2,7 @@
  * Best-effort only: unresolved workspace, chat default, absent layout owner or occupied pane falls back to publication at spawn.
  * After restart the pane behaves as an ordinary pane. */
 
+import { cleanupGate, cleanupTarget } from '../../../../workspaces/removal/cleanup-gate'
 import { randomUUID } from 'node:crypto'
 import type {
   AgentLaunchPlacementReceipt,
@@ -163,6 +164,14 @@ export async function publishAgentLaunchTabEarly(
   }
   const address = { worktreeId: workspace.id, tabId: pane.tabId, leafId: pane.leafId }
   // Before the window hears of the tab, so a pane that mounts at once already waits.
+  const leave = cleanupGate.admit(
+    cleanupTarget(
+      workspace.id,
+      workspace.connectionId ? `ssh:${workspace.connectionId}` : 'local',
+      '',
+      workspace.path
+    )
+  )
   const running = trackRunningAgentLaunchPane({ worktreeId: workspace.id, paneKey })
   let publishing: ReturnType<typeof runtime.publishAgentLaunchTab>
   try {
@@ -182,17 +191,25 @@ export async function publishAgentLaunchTabEarly(
       runtime.parts.tabEdits.mainLayoutLaunchTabs.publish(request) ??
       runtime.publishAgentLaunchTab(request)
   } catch (error) {
+    leave()
     running.finish({ kind: 'proceed' })
     throw error
   }
   if (!publishing) {
+    leave()
     running.finish({ kind: 'proceed' })
     return null
   }
   return trackEarlyAgentLaunchTab({
     paneKey,
     publishing,
-    finishRunning: (verdict) => running.finish(verdict),
+    finishRunning: (verdict) => {
+      try {
+        running.finish(verdict)
+      } finally {
+        leave()
+      }
+    },
     agentBound: () => {
       running.agentBound()
       const ptyId = runtime.getLivePtyIdForPaneKey(paneKey)

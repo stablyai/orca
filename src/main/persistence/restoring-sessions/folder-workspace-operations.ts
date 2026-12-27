@@ -1,3 +1,5 @@
+import { cleanupGate, cleanupTarget } from '../../workspaces/removal/cleanup-gate'
+import { getFolderWorkspaceWorktreeHostId } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { FOLDER_WORKSPACE_REMOVAL_DOMAINS, type ProfileSaveDomains } from '../profile-save-domains'
 import { randomUUID } from 'node:crypto'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
@@ -115,6 +117,14 @@ export class FolderWorkspacePersistenceOperations {
       createdAt: now,
       updatedAt: now
     }
+    const target = cleanupTarget(
+      folderWorkspaceKey(workspace.id),
+      getFolderWorkspaceWorktreeHostId(workspace),
+      workspace.id,
+      workspace.folderPath
+    )
+    cleanupGate.assertWritable(target)
+    cleanupGate.changed(target)
     this.state.folderWorkspaces = [workspace, ...(this.state.folderWorkspaces ?? [])]
     this.operations.scheduleSave(['folderWorkspaces'])
     return workspace
@@ -156,7 +166,17 @@ export class FolderWorkspacePersistenceOperations {
     if (!workspace) {
       return null
     }
-    const { isUnread, isArchived, folderPath } = workspace
+    const { isUnread, isArchived, folderPath, isPinned } = workspace
+    const target = cleanupTarget(
+      folderWorkspaceKey(id),
+      getFolderWorkspaceWorktreeHostId(workspace),
+      id,
+      folderPath
+    )
+    cleanupGate.assertWritable(target)
+    if (updates.folderPath) {
+      cleanupGate.assertWritable({ ...target, roots: [updates.folderPath] })
+    }
     const linkedUpdates = normalizeWorkspaceAttachmentUpdate(
       {
         linkedItems: workspace.linkedItems,
@@ -186,6 +206,7 @@ export class FolderWorkspacePersistenceOperations {
       const previous = workspace.folderPath
       workspace.folderPath = updates.folderPath
       if (previous !== workspace.folderPath) {
+        cleanupGate.retireFolder(workspace.id)
         retireAtRestCommandContext(folderWorkspaceKey(workspace.id))
       }
     }
@@ -254,6 +275,16 @@ export class FolderWorkspacePersistenceOperations {
     if ('botOwner' in updates) {
       workspace.botOwner = updates.botOwner
     }
+    if (
+      workspace.isPinned !== isPinned ||
+      workspace.isArchived !== isArchived ||
+      workspace.folderPath !== folderPath
+    ) {
+      cleanupGate.changed(target)
+      if (workspace.folderPath !== folderPath) {
+        cleanupGate.changed({ ...target, roots: [workspace.folderPath] })
+      }
+    }
     workspace.updatedAt = Date.now()
     this.operations.scheduleSave(
       ['folderWorkspaces'],
@@ -264,6 +295,18 @@ export class FolderWorkspacePersistenceOperations {
 
   removeFolderWorkspace(id: string): boolean {
     const existing = this.state.folderWorkspaces?.find((workspace) => workspace.id === id)
+    if (existing) {
+      const target = cleanupTarget(
+        folderWorkspaceKey(id),
+        getFolderWorkspaceWorktreeHostId(existing),
+        id,
+        existing.folderPath
+      )
+      cleanupGate.assertWritable(target)
+      cleanupGate.changed(target)
+      cleanupGate.forget(target)
+      cleanupGate.retireFolder(id)
+    }
     const before = this.state.folderWorkspaces?.length ?? 0
     this.state.folderWorkspaces = (this.state.folderWorkspaces ?? []).filter(
       (workspace) => workspace.id !== id

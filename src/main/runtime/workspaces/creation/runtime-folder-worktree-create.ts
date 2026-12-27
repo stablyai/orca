@@ -163,6 +163,15 @@ export async function createRuntimeFolderWorktree(args: {
       ...(request.workspaceStatus !== undefined ? { workspaceStatus: request.workspaceStatus } : {})
     })
   )
+  if (deps.store.getProfileStorageDirectory?.()) {
+    const { registerDraftCoverage } = await import('../../../workspaces/removal/guarded-cleanup')
+    await registerDraftCoverage(deps.store.getProfileStorageDirectory(), {
+      id: worktreeId,
+      host: meta.hostId ?? 'local',
+      instance: instanceId,
+      roots: []
+    })
+  }
   args.onWorkspaceCreated?.(worktreeId)
   const worktree = mergeRuntimeFolderWorkspace(repo, worktreeId, meta)
   deps.invalidateResolvedWorktrees()

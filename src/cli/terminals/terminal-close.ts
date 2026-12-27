@@ -1,3 +1,8 @@
+import {
+  cleanupConditions,
+  requireCleanupCapability,
+  separateCleanupSocketRefusal
+} from '../workspaces/cleanup-conditions'
 import type {
   RuntimeTerminalClose,
   RuntimeWorktreeTerminalCloseResult
@@ -50,6 +55,10 @@ function terminalCloseAllFailure(
 }
 
 export const terminalCloseHandler: CommandHandler = async ({ flags, client, cwd, json }) => {
+  const preconditions = cleanupConditions(
+    flags,
+    flags.get('all') === true ? 'terminal.closeAll' : 'terminal.close'
+  )
   if (flags.get('all') === true) {
     if (flags.has('terminal') || flags.get('tab') === true) {
       throw new RuntimeClientError(
@@ -58,9 +67,25 @@ export const terminalCloseHandler: CommandHandler = async ({ flags, client, cwd,
       )
     }
     try {
-      const result = await client.call<RuntimeWorktreeTerminalCloseResult>('terminal.closeAll', {
-        worktree: await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
-      })
+      const params = {
+        worktree: await getRequiredWorktreeSelector(flags, 'worktree', cwd, client),
+        ...(preconditions ? { preconditions } : {})
+      }
+      const result = await client.call<RuntimeWorktreeTerminalCloseResult>(
+        'terminal.closeAll',
+        params,
+        preconditions
+          ? {
+              requestSelection: {
+                separateSocketRefusal: separateCleanupSocketRefusal,
+                paramsForStatus(raw) {
+                  requireCleanupCapability(raw)
+                  return params
+                }
+              }
+            }
+          : undefined
+      )
       const failure = terminalCloseAllFailure(result.result)
       if (failure) {
         reportCliError(failure, json)

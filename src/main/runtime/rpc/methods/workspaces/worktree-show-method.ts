@@ -1,7 +1,11 @@
+import { cleanupGate, cleanupTarget } from '../../../../workspaces/removal/cleanup-gate'
 import { mobileTaskFileRoot } from '../../../files/mobile-task-file-root'
 import { defineMethod, notShared } from '../../core'
 import { WorktreeShow } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
-import { workspaceKeyOfRow } from '../../../../../shared/workspace/identity/workspace-scope'
+import {
+  folderIdOfSelector,
+  workspaceKeyOfRow
+} from '../../../../../shared/workspace/identity/workspace-scope'
 
 export const WORKTREE_SHOW_METHOD = defineMethod({
   name: 'worktree.show',
@@ -9,9 +13,36 @@ export const WORKTREE_SHOW_METHOD = defineMethod({
   callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: WorktreeShow,
   handler: async (params, { runtime, clientKind, clientCapabilities }) => {
-    const worktree = await runtime.showManagedWorktree(params.worktree, undefined, {
-      matchFolders: params.matchFolderWorkspaces === true
-    })
+    const read = () =>
+      runtime.showManagedWorktree(params.worktree, undefined, {
+        matchFolders: params.matchFolderWorkspaces === true
+      })
+    let before = cleanupGate.generation
+    let worktree = await read()
+    if (before !== cleanupGate.generation) {
+      const original = worktree
+      before = cleanupGate.generation
+      worktree = await read()
+      if (
+        worktree.id !== original.id ||
+        worktree.hostId !== original.hostId ||
+        worktree.instanceId !== original.instanceId
+      ) {
+        throw new Error('The workspace changed during inspection. Inspect it again.')
+      }
+    }
+    const folderId = folderIdOfSelector(worktree.id)
+    const instance =
+      worktree.instanceId ??
+      (folderId ? cleanupGate.folderInstance(folderId, worktree.path) : undefined)
+    const target = cleanupTarget(
+      worktree.id,
+      worktree.identity?.executionHostId ?? worktree.hostId,
+      worktree.instanceId ?? folderId,
+      worktree.path
+    )
+    const stateRevision =
+      before === cleanupGate.generation ? cleanupGate.revision(target) : undefined
     const prov = worktree.orchestrationProvenance
     // Output-only task provenance when the workspace has no saved parent of any kind (#61985).
     const shown =
@@ -37,7 +68,11 @@ export const WORKTREE_SHOW_METHOD = defineMethod({
         ? mobileTaskFileRoot(worktree, worktree.identity?.executionHostId ?? worktree.hostId)
         : undefined
     return {
-      worktree: shown,
+      worktree: {
+        ...shown,
+        ...(instance ? { instanceId: instance } : {}),
+        ...(stateRevision ? { stateRevision } : {})
+      },
       ...(mobileFileRoot ? { mobileFileRoot } : {}),
       ...(runtime.readBotWorkspacePlace(worktree.id, worktree.hostId) !== null
         ? { botOwned: true as const }

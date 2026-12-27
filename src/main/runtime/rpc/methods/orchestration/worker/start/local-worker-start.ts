@@ -1,3 +1,4 @@
+import { cleanupGate, cleanupTarget } from '../../../../../../workspaces/removal/cleanup-gate'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
@@ -77,227 +78,246 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  let resolvedWorktree: { id: string; repoId: string } | undefined =
-    await refuseUnmatchedWorkerSelector(targetLabel, () =>
-      resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
+  const resolvedWorktree = await refuseUnmatchedWorkerSelector(targetLabel, () =>
+    resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
+  )
+  const leave =
+    resolvedWorktree &&
+    cleanupGate.admit(
+      cleanupTarget(
+        resolvedWorktree.id,
+        resolvedWorktree.hostId,
+        resolvedWorktree.instanceId,
+        resolvedWorktree.path
+      )
     )
-  if (terminal) {
-    await assertExplicitWorkerUsable({
-      runtime,
-      db,
-      terminal,
-      origin: params.origin,
-      from: params.from,
-      coordinator,
-      resolvedWorktreeId: resolvedWorktree?.id
-    })
-  }
-  const preflight = await preflightWorkerLaunchMode({
-    ...args,
-    params,
-    agent,
-    resolvedWorktree,
-    creationTarget,
-    chat,
-    reopensTerminal: followUp?.reopensTerminal,
-    resolvedLaunch
-  })
-  let { mode } = preflight
-  const { warning: retryLaunchWarning } = preflight
-  if (followUp?.retainedChat) {
-    await runtime.ensureStructuredAgentSessionHost()
-  }
-  const launch = terminal
-    ? {
-        ...preflight.launch,
-        receipt: reusedWorkerLaunchReceipt(runtime, preflight.launch.receipt, terminal)
-      }
-    : preflight.launch
-  const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
-    params,
-    requestedWorktree,
-    createsWorktree,
-    mode,
-    resolvedWorktreeId: resolvedWorktree?.id,
-    repoSelector: creationTarget?.repoSelector,
-    agent,
-    launchReceipt: launch.receipt
-  })
-  releaseRetriedWorkerTerminal(runtime, db, params)
-  if (params.terminal) {
-    getWorkerTerminalAutoReleaseScheduler(runtime).holdForStart(
-      started.dispatch.id,
-      runtime.getTerminalPaneKey(params.terminal)
-    )
-  }
-  const task = started.task
-  let terminalHandle = params.terminal
-  let placed: Awaited<ReturnType<typeof placeWorkerAgent>> | undefined
-  let failedStage = 'terminal_create'
-  const onStage = (stage: string) => void (failedStage = stage)
-  let result: unknown
-  const failStart = (error: unknown, stage = failedStage): Promise<unknown> =>
-    failWorkerStartWithReceipt({
-      runtime,
-      structuredSession: placed?.structuredSession ?? null,
-      db,
-      runId: run.id,
-      taskId: task.id,
-      dispatchId: started.dispatch.id,
-      failedStage: stage,
-      error,
-      setup: placed?.setupReceipt ?? EXISTING_WORKTREE_SETUP,
-      launch: placed?.launch ?? launch.receipt,
-      mode,
-      warning: joinWorkerStartWarnings(retryLaunchWarning, placed?.warning)
-    })
-  const recordOutcome = (outcome: unknown): void => {
-    closeFailedSetupOnceRetryReady(runtime, db, params.retryOf, outcome)
-    recordWorkerStartOutcome(recordStart, outcome, {
-      reusedTerminal: Boolean(params.terminal),
-      dispatchId: started.dispatch.id,
-      taskId: task.id,
-      workerAddress: terminalHandle,
-      task: task.spec,
-      agent: agent ?? null,
-      followUp: args.followUp && { of: args.followUp.of, reopened: Boolean(placed?.reopened) }
-    })
-  }
   try {
-    placed = await placeWorkerAgent({
-      runtime,
-      db,
-      dispatchId: started.dispatch.id,
-      taskId: task.id,
-      terminalTitle: task.display_name || `worker-${task.id}`,
-      params,
-      requestedWorktree,
-      creationTarget,
-      orchestrationRunId: run.id,
-      resolvedWorktree,
-      mode,
-      parentPermission: args.parentPermission,
-      agent,
-      launch,
-      effects,
-      onStage,
-      followUp:
-        retained && followUp && !terminal ? { ...followUp, reopen: retained.publish } : followUp
-    })
-    // New worktrees resolve host support after creation, so the final mode receipt may differ from preflight.
-    mode = placed.mode
-    terminalHandle = placed.terminalHandle
-    const { structuredSession, setupReceipt, worktree } = placed
-    const { workerChat, external, created, authority } = placedWorkerParty(placed, chat, terminal)
-    const setupStage = {
-      db,
-      dispatchId: started.dispatch.id,
-      worktreeId: worktree.id,
-      terminalHandle,
-      setup: setupReceipt,
-      effects
-    }
-    recordCreatedWorkerTerminalCustody(runtime, setupStage, created && !structuredSession)
-    if (persistGatedSetupSpawnFailure(setupStage)) {
-      failedStage = 'setup_start'
-      throw new Error('Setup terminal failed to start before the gated agent launch.')
-    }
-    if (!retained) {
-      persistWorkerReadinessStage(setupStage)
-    }
-
-    const launchedAt = Date.now()
-    failedStage = 'agent_readiness'
-    // A structured worker's setup gate and its preamble's wait share one deadline: the timeout.
-    const timeoutMs = params.timeoutMs ?? 60_000
-    const readinessDeadline = Date.now() + timeoutMs
-    const { requestId, readiness, carriedDelivery } = buildWorkerReadinessState({
-      runtime,
-      setupStage,
-      agent,
-      reusesTerminal: Boolean(params.terminal),
-      placed,
-      requestId: orchestrationMutation?.requestId ?? started.dispatch.id
-    })
-    const slept = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
-    // Fixed now: the hand-over may run later, from the background wait.
-    const [placement, handle] = [placed, terminalHandle]
-    const reusedProcess =
-      readiness.reusesTerminal && !workerChat
-        ? runtime.getTerminalPromptRequestBinding(handle)
-        : undefined
-    const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
-    const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
-    const bindTerminal = createWorkerTerminalBinder({
-      runtime,
-      setupStage,
-      authority,
-      external,
-      sleptProcessIncarnation: slept?.processIncarnation,
-      retained,
-      reusedProcess
-    })
-    if (placement.startupPromptCarried) {
-      bindTerminal()
-    }
-    const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
-      if (!reusedProcess) {
-        bindTerminal()
-      }
-      if (workerChat) {
-        rebindReusedStructuredWorker(handle, db)
-      }
-      return deliverAndSettleWorkerStartReadiness({
+    if (terminal) {
+      await assertExplicitWorkerUsable({
         runtime,
         db,
-        run,
-        task: placement.extraSpec
-          ? { ...task, spec: `${task.spec}\n\n${placement.extraSpec}` }
-          : task,
-        dispatchId: started.dispatch.id,
-        dispatchDepth: started.dispatch.depth,
-        structuredSession,
-        terminalHandle: handle,
-        coordinatorHandle: params.from,
-        devMode: params.devMode,
-        requestId,
-        agent: agent ?? null,
-        launchedAgent: external || workerChat ? null : (agent ?? null),
-        reusedProcess,
-        bindReusedTerminal: reusedProcess && bindTerminal,
-        wokenAgent: slept?.agent,
-        ...carriedDelivery(),
-        setupReceipt,
-        launchReceipt: placement.launch,
-        mode,
-        timeoutMs,
-        readinessDeadline: deliveryDeadline,
-        effects,
-        terminalRevealWarning: warning,
-        onStage
+        terminal,
+        origin: params.origin,
+        from: params.from,
+        coordinator,
+        resolvedWorktreeId: resolvedWorktree?.id
       })
     }
-    result = await handOverWhenReady({
-      runtime,
-      structuredSession,
-      workerChat: Boolean(workerChat),
-      inStartupTerminal: Boolean(placement.inStartupTerminal),
-      setupStage,
-      readiness,
-      reusedProcess,
-      timeoutMs,
-      readinessDeadline,
-      launchedAt,
-      receipt: awaitingReceipt,
-      onSetupFailed: () => onStage('setup_wait'),
-      handOver,
-      bindTerminal,
-      onHandedOver: recordOutcome,
-      fail: failStart
+    const preflight = await preflightWorkerLaunchMode({
+      ...args,
+      params,
+      agent,
+      resolvedWorktree,
+      creationTarget,
+      chat,
+      reopensTerminal: followUp?.reopensTerminal,
+      resolvedLaunch
     })
-  } catch (error) {
-    result = await failStart(error)
+    let { mode } = preflight
+    const { warning: retryLaunchWarning } = preflight
+    if (followUp?.retainedChat) {
+      await runtime.ensureStructuredAgentSessionHost()
+    }
+    const launch = terminal
+      ? {
+          ...preflight.launch,
+          receipt: reusedWorkerLaunchReceipt(runtime, preflight.launch.receipt, terminal)
+        }
+      : preflight.launch
+    const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
+      params,
+      requestedWorktree,
+      createsWorktree,
+      mode,
+      resolvedWorktreeId: resolvedWorktree?.id,
+      repoSelector: creationTarget?.repoSelector,
+      agent,
+      launchReceipt: launch.receipt
+    })
+    releaseRetriedWorkerTerminal(runtime, db, params)
+    if (params.terminal) {
+      getWorkerTerminalAutoReleaseScheduler(runtime).holdForStart(
+        started.dispatch.id,
+        runtime.getTerminalPaneKey(params.terminal)
+      )
+    }
+    const task = started.task
+    let terminalHandle = params.terminal
+    let placed: Awaited<ReturnType<typeof placeWorkerAgent>> | undefined
+    let failedStage = 'terminal_create'
+    const onStage = (stage: string) => void (failedStage = stage)
+    let result: unknown
+    const failStart = (error: unknown, stage = failedStage): Promise<unknown> =>
+      failWorkerStartWithReceipt({
+        runtime,
+        structuredSession: placed?.structuredSession ?? null,
+        db,
+        runId: run.id,
+        taskId: task.id,
+        dispatchId: started.dispatch.id,
+        failedStage: stage,
+        error,
+        setup: placed?.setupReceipt ?? EXISTING_WORKTREE_SETUP,
+        launch: placed?.launch ?? launch.receipt,
+        mode,
+        warning: joinWorkerStartWarnings(retryLaunchWarning, placed?.warning)
+      })
+    const recordOutcome = (outcome: unknown): void => {
+      closeFailedSetupOnceRetryReady(runtime, db, params.retryOf, outcome)
+      recordWorkerStartOutcome(recordStart, outcome, {
+        reusedTerminal: Boolean(params.terminal),
+        dispatchId: started.dispatch.id,
+        taskId: task.id,
+        workerAddress: terminalHandle,
+        task: task.spec,
+        agent: agent ?? null,
+        followUp: args.followUp && { of: args.followUp.of, reopened: Boolean(placed?.reopened) }
+      })
+    }
+    try {
+      placed = await placeWorkerAgent({
+        runtime,
+        db,
+        dispatchId: started.dispatch.id,
+        taskId: task.id,
+        terminalTitle: task.display_name || `worker-${task.id}`,
+        params,
+        requestedWorktree,
+        creationTarget,
+        orchestrationRunId: run.id,
+        resolvedWorktree,
+        mode,
+        parentPermission: args.parentPermission,
+        agent,
+        launch,
+        effects,
+        onStage,
+        followUp:
+          retained && followUp && !terminal ? { ...followUp, reopen: retained.publish } : followUp
+      })
+      // New worktrees resolve host support after creation, so the final mode receipt may differ from preflight.
+      mode = placed.mode
+      terminalHandle = placed.terminalHandle
+      const { structuredSession, setupReceipt, worktree } = placed
+      const { workerChat, external, created, authority } = placedWorkerParty(placed, chat, terminal)
+      const setupStage = {
+        db,
+        dispatchId: started.dispatch.id,
+        worktreeId: worktree.id,
+        terminalHandle,
+        setup: setupReceipt,
+        effects
+      }
+      recordCreatedWorkerTerminalCustody(runtime, setupStage, created && !structuredSession)
+      if (persistGatedSetupSpawnFailure(setupStage)) {
+        failedStage = 'setup_start'
+        throw new Error('Setup terminal failed to start before the gated agent launch.')
+      }
+      if (!retained) {
+        persistWorkerReadinessStage(setupStage)
+      }
+
+      const launchedAt = Date.now()
+      failedStage = 'agent_readiness'
+      // A structured worker's setup gate and its preamble's wait share one deadline: the timeout.
+      const timeoutMs = params.timeoutMs ?? 60_000
+      const readinessDeadline = Date.now() + timeoutMs
+      const { requestId, readiness, carriedDelivery } = buildWorkerReadinessState({
+        runtime,
+        setupStage,
+        agent,
+        reusesTerminal: Boolean(params.terminal),
+        placed,
+        requestId: orchestrationMutation?.requestId ?? started.dispatch.id
+      })
+      const slept = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
+      // Fixed now: the hand-over may run later, from the background wait.
+      const [placement, handle] = [placed, terminalHandle]
+      const reusedProcess =
+        readiness.reusesTerminal && !workerChat
+          ? runtime.getTerminalPromptRequestBinding(handle)
+          : undefined
+      const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
+      const awaitingReceipt = {
+        runId: run.id,
+        taskId: task.id,
+        launch: placed.launch,
+        mode,
+        warning
+      }
+      const bindTerminal = createWorkerTerminalBinder({
+        runtime,
+        setupStage,
+        authority,
+        external,
+        sleptProcessIncarnation: slept?.processIncarnation,
+        retained,
+        reusedProcess
+      })
+      if (placement.startupPromptCarried) {
+        bindTerminal()
+      }
+      const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
+        if (!reusedProcess) {
+          bindTerminal()
+        }
+        if (workerChat) {
+          rebindReusedStructuredWorker(handle, db)
+        }
+        return deliverAndSettleWorkerStartReadiness({
+          runtime,
+          db,
+          run,
+          task: placement.extraSpec
+            ? { ...task, spec: `${task.spec}\n\n${placement.extraSpec}` }
+            : task,
+          dispatchId: started.dispatch.id,
+          dispatchDepth: started.dispatch.depth,
+          structuredSession,
+          terminalHandle: handle,
+          coordinatorHandle: params.from,
+          devMode: params.devMode,
+          requestId,
+          agent: agent ?? null,
+          launchedAgent: external || workerChat ? null : (agent ?? null),
+          reusedProcess,
+          bindReusedTerminal: reusedProcess && bindTerminal,
+          wokenAgent: slept?.agent,
+          ...carriedDelivery(),
+          setupReceipt,
+          launchReceipt: placement.launch,
+          mode,
+          timeoutMs,
+          readinessDeadline: deliveryDeadline,
+          effects,
+          terminalRevealWarning: warning,
+          onStage
+        })
+      }
+      result = await handOverWhenReady({
+        runtime,
+        structuredSession,
+        workerChat: Boolean(workerChat),
+        inStartupTerminal: Boolean(placement.inStartupTerminal),
+        setupStage,
+        readiness,
+        reusedProcess,
+        timeoutMs,
+        readinessDeadline,
+        launchedAt,
+        receipt: awaitingReceipt,
+        onSetupFailed: () => onStage('setup_wait'),
+        handOver,
+        bindTerminal,
+        onHandedOver: recordOutcome,
+        fail: failStart
+      })
+    } catch (error) {
+      result = await failStart(error)
+    }
+    recordOutcome(result)
+    return result
+  } finally {
+    leave?.()
   }
-  recordOutcome(result)
-  return result
 }

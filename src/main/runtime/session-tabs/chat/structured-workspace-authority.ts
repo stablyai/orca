@@ -1,3 +1,4 @@
+import { cleanupGate, cleanupTarget } from '../../../workspaces/removal/cleanup-gate'
 import { dirname } from 'node:path'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredSessionRemovedWorkspaceKind } from '../../../../shared/agent-session/view/open-structured-agent-session'
@@ -199,7 +200,24 @@ export async function prepareStructuredWorkspaceAuthority(
       )
     }
   }
-  const install = beginWatcherInstall(path, connectionId)
+  const leave = cleanupGate.admit(cleanupTarget(workspaceId, executionHostId, '', path))
+  let install: ReturnType<typeof beginWatcherInstall>
+  try {
+    install = beginWatcherInstall(path, connectionId)
+  } catch (error) {
+    leave()
+    throw error
+  }
+  const release = Object.assign(
+    () => {
+      try {
+        install()
+      } finally {
+        leave()
+      }
+    },
+    { isCurrent: install.isCurrent }
+  )
   try {
     if (repo && !isFolderRepo(repo)) {
       const scan = await scanRuntimeWorktreesUntilNotOvertaken(store, repo, (owner) =>
@@ -252,9 +270,9 @@ export async function prepareStructuredWorkspaceAuthority(
       }
     }
     check()
-    return { current, check, release: install }
+    return { current, check, release }
   } catch (error) {
-    install()
+    release()
     throw error
   }
 }

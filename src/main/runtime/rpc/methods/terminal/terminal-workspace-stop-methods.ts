@@ -1,3 +1,4 @@
+import { guardedCleanup } from '../../../../workspaces/removal/cleanup-preflight'
 import {
   closeOutcome,
   observeTerminals,
@@ -49,14 +50,30 @@ export const TERMINAL_WORKSPACE_STOP_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalCloseAll,
-    handler: async (params, { runtime, callerScope }) => {
+    handler: async (params, context) => {
+      const { runtime, callerScope } = context
       const list = await callerTerminalList(runtime, params.worktree, callerScope)
       return queueTerminalWorkspaceCommand(
         runtime,
         params.worktree,
         {
           kind: 'close',
-          run: () => runtime.parts.stops.closeTerminalsForWorktree(params.worktree, { list }),
+          run: () =>
+            params.preconditions
+              ? guardedCleanup(
+                  runtime,
+                  'terminal.closeAll',
+                  params.worktree,
+                  params.preconditions,
+                  (id, recheckCleanup) =>
+                    runtime.parts.stops.closeTerminalsForWorktree(`id:${id}`, {
+                      list,
+                      recheckCleanup
+                    }),
+                  false,
+                  context
+                )
+              : runtime.parts.stops.closeTerminalsForWorktree(params.worktree, { list }),
           outcome: closeOutcome,
           lostContact: terminalLostContact,
           observe: observeTerminals(runtime, params.worktree)

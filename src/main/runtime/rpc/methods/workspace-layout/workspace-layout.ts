@@ -14,11 +14,13 @@ import {
 
 import {
   LayoutApplyParams,
+  LayoutDraftHoldParams,
   LayoutReportViewParams,
   LayoutSubscribeParams,
   LayoutUnsubscribeParams
 } from '../../../../../shared/rpc-contract/workspace-layout/workspace-layout-params'
 import { LayoutReopenHeldPanesParams } from '../../../../../shared/rpc-contract/workspace-layout/workspace-layout-held-panes-params'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 import type {
   WorkspaceLayoutStreamEvent,
   WorkspaceLayoutStreamFrame
@@ -36,6 +38,23 @@ const layoutCleanupKey = (connectionId: string | undefined, subscriptionId: stri
   `layout:${connectionId ?? 'local'}:${subscriptionId}`
 
 export const WORKSPACE_LAYOUT_METHODS = [
+  defineMethod({
+    name: 'layout.draftHold',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: LayoutDraftHoldParams,
+    handler: async (params, { runtime, pairedDeviceId, callerScope }) => {
+      if (
+        !pairedDeviceId ||
+        (callerScope && callerScope.kind !== 'runtime-paired' && callerScope.kind !== 'owner')
+      ) {
+        throw new Error('forbidden')
+      }
+      const { changeDraftHold } = await import('../../../../workspaces/removal/desktop-draft-hold')
+      return changeDraftHold(runtime, pairedDeviceId, params)
+    }
+  }),
   defineStreamingMethod({
     name: 'layout.subscribe',
     permission: 'workspace',
@@ -45,6 +64,14 @@ export const WORKSPACE_LAYOUT_METHODS = [
     handler: async (params, context, emitFrame) => {
       const { runtime, connectionId, windowKey, signal, clientCapabilities, pairedDeviceId } =
         context
+      let beforeDelivery: ((ids: readonly string[]) => void) | undefined
+      if (pairedDeviceId && context.clientKind !== 'mobile' && !params?.draftHolds) {
+        const { profileDraftHolds } = await import('../../../../workspaces/removal/guarded-cleanup')
+        const directory = runtime.requireStore().getProfileStorageDirectory()
+        if (directory) {
+          beforeDelivery = (ids) => profileDraftHolds(directory).noteLegacyDesktop(ids)
+        }
+      }
       const { layout } = runtime.parts
       // Main's and secondary windows' first snapshot waits for the restore reserve.
       if (windowKey !== undefined) {
@@ -63,8 +90,13 @@ export const WORKSPACE_LAYOUT_METHODS = [
         hiddenKinds.add('pull-request')
       }
       const project = hiddenKinds.size > 0 ? createGitGraphFrameProjection(hiddenKinds) : null
-      const emit = (frame: WorkspaceLayoutStreamFrame): void =>
+      const emit = (frame: WorkspaceLayoutStreamFrame): void => {
+        if (beforeDelivery && frame.type !== 'end' && frame.type !== 'removed') {
+          const rows = frame.type === 'workspace' ? [frame] : frame.workspaces
+          beforeDelivery(rows.map((row) => normalizeWorkspaceSessionKeyToWorkspaceId(row.key)))
+        }
         emitFrame(project ? project(frame) : frame)
+      }
       const keys = params?.workspaces
       const wanted = (key: string) => !Array.isArray(keys) || keys.includes(key)
       const remoteEnvId = params?.environmentId

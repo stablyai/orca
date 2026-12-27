@@ -186,6 +186,7 @@ export type StructuredAgentSessionHostSession = {
 }
 
 export type StructuredAgentSessionHostDeps = {
+  admitWorkspaceSend?: (id: string, host: string) => () => void
   bindWorkerRuntime?: (id: string) => ((ran?: Record<string, string>) => void) | undefined
   readWorkerDockPresence?: (sessionId: string) => WorkerDockPresence | undefined
   /** The read gate's group membership, as a non-throwing predicate; absent means every session. */

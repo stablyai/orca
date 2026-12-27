@@ -44,6 +44,10 @@ export class StructuredConversationCommandController {
         )
       }
     }
+    const { deps } = this.context()
+    const location = deps.store.getRecord(sessionId)?.location
+    const leave =
+      location && deps.admitWorkspaceSend?.(location.workspaceId, location.executionHostId)
     this.heldSends.set(key, (this.heldSends.get(key) ?? 0) + 1)
     try {
       return await watchChatSwitchSend(
@@ -57,6 +61,7 @@ export class StructuredConversationCommandController {
           })
       )
     } finally {
+      leave?.()
       const left = (this.heldSends.get(key) ?? 0) - 1
       if (left > 0) {
         this.heldSends.set(key, left)

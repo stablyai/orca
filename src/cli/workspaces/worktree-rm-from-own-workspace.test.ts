@@ -16,7 +16,11 @@ afterEach(() => {
 const WORKTREE_ID = 'repo-1::/work/probe'
 
 /** Runs `worktree rm` from a terminal inside the target against a host advertising `capabilities`. */
-async function runRmFromOwnTerminal(selector: string, capabilities: string[]) {
+async function runRmFromOwnTerminal(
+  selector: string,
+  capabilities: string[],
+  extra: string[] = []
+) {
   vi.stubEnv('ORCA_TERMINAL_HANDLE', 'term_self')
   vi.stubEnv('ORCA_PANE_KEY', '')
   vi.stubEnv('ORCA_AGENT_SESSION_ID', '')
@@ -47,7 +51,8 @@ async function runRmFromOwnTerminal(selector: string, capabilities: string[]) {
         sent.push({ method, params: selected })
         result = { removed: false, removing: true, stopsCaller: true }
       } else if (method === 'folderWorkspace.delete') {
-        sent.push({ method, params })
+        const selected = options?.requestSelection?.paramsForStatus({ capabilities }) ?? params
+        sent.push({ method, params: selected })
         result = { deleted: false, removing: true, stopsCaller: true }
       } else {
         throw new Error(`unexpected ${method}`)
@@ -57,7 +62,7 @@ async function runRmFromOwnTerminal(selector: string, capabilities: string[]) {
   )
   vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  await runCliMain(['worktree', 'rm', '--worktree', selector], process.cwd())
+  await runCliMain(['worktree', 'rm', '--worktree', selector, ...extra], process.cwd())
   return sent
 }
 
@@ -86,5 +91,24 @@ it('asks a capable host to answer before stopping the calling terminal, for work
     const [request] = await runRmFromOwnTerminal(selector, capable)
     expect(request?.params).toMatchObject({ replyBeforeCallerStop: true })
     expect(process.exitCode).toBeUndefined()
+  }
+})
+
+it('never downgrades a guarded removal to an ordinary deletion for a legacy server', async () => {
+  for (const selector of [`id:${WORKTREE_ID}`, 'folder:f1']) {
+    vi.restoreAllMocks()
+    process.exitCode = undefined
+    const sent = await runRmFromOwnTerminal(
+      selector,
+      [
+        FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
+        WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY,
+        'worktree.remove-branch-policy.v1'
+      ],
+      ['--require-no-live-sessions', '--expect-instance', 'original']
+    )
+    expect(sent).toEqual([])
+    expect(process.exitCode).toBe(1)
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('guarded cleanup'))
   }
 })

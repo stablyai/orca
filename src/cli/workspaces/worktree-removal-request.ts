@@ -1,3 +1,5 @@
+import type { CleanupConditions } from '#shared/rpc-contract/workspaces/cleanup-preconditions'
+import { requireCleanupCapability, separateCleanupSocketRefusal } from './cleanup-conditions'
 import { z } from 'zod'
 import {
   WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY,
@@ -19,6 +21,7 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 export type WorktreeRemovalRequest = {
   worktree: string
   hostId: string
+  preconditions?: CleanupConditions
   force: boolean
   deleteBranch?: boolean
   runHooks: boolean
@@ -46,7 +49,11 @@ export async function requestWorktreeRemoval(
     return await client.call<RpcResultByMethod['worktree.rm']>('worktree.rm', legacy, {
       timeoutMs: worktreeRemovalReplyTimeoutMs(request.runHooks),
       requestSelection: {
+        ...(request.preconditions ? { separateSocketRefusal: separateCleanupSocketRefusal } : {}),
         paramsForStatus: (raw) => {
+          if (request.preconditions) {
+            requireCleanupCapability(raw, [WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY])
+          }
           const parsed = BranchPolicyStatus.safeParse(raw)
           if (!parsed.success) {
             throw new RuntimeClientError(

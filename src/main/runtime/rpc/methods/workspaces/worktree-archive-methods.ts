@@ -1,3 +1,4 @@
+import { guardedCleanup } from '../../../../workspaces/removal/cleanup-preflight'
 import {
   WorktreeArchive,
   WorktreeRestore
@@ -17,22 +18,41 @@ export const WORKTREE_ARCHIVE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeArchive,
-    handler: async (params, { runtime }) => {
+    handler: async (params, context) => {
+      const { runtime } = context
       const hostId = resolvePairedCallerHostId(
         () => runtime.listRepos(),
         params.worktree,
         params.hostId
       )
+      const conditions = params.preconditions
       return queueWorkspaceArchive(
         runtime,
         params.worktree,
         hostId,
         () => runtime.resolveWorktreeRemovalTarget(params.worktree, hostId),
         (target, selectedHost) =>
-          runtime.archiveManagedWorktree(`id:${target.id}`, {
-            ...(selectedHost ? { hostId: selectedHost } : {}),
-            resolvedTarget: target
-          })
+          conditions
+            ? guardedCleanup(
+                runtime,
+                'worktree.archive',
+                `id:${target.id}`,
+                conditions,
+                (id, beforePtyStop) =>
+                  runtime.archiveManagedWorktree(`id:${id}`, {
+                    hostId: selectedHost,
+                    resolvedTarget: target,
+                    beforePtyStop
+                  }),
+                false,
+                context,
+                target.instanceId ?? target.registered?.instanceId
+              )
+            : runtime.archiveManagedWorktree(`id:${target.id}`, {
+                ...(selectedHost ? { hostId: selectedHost } : {}),
+                resolvedTarget: target
+              }),
+        !!conditions
       )
     }
   }),

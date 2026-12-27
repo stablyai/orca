@@ -42,6 +42,7 @@ type ParentlessLineage = Omit<WorkspaceLineage, 'parentWorkspaceKey'> & {
 }
 
 export type ShownWorktree = Omit<WorktreeWithLineage, 'workspaceLineage'> & {
+  stateRevision?: string
   workspaceLineage?: WorkspaceLineage | ParentlessLineage | null
 }
 

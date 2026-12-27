@@ -2024,6 +2024,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'jira.testConnection': { phone: 'refused', teammate: 'refused' },
   'jira.updateIssue': { phone: 'refused', teammate: 'refused' },
   'layout.apply': { phone: 'refused', teammate: 'refused' },
+  'layout.draftHold': { phone: 'refused', teammate: 'refused' },
   'layout.getRemoteSnapshots': { phone: 'refused', teammate: 'refused' },
   'layout.reopenHeldPanes': { phone: 'refused', teammate: 'refused' },
   'layout.reportView': { phone: 'refused', teammate: 'refused' },

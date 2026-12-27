@@ -72,6 +72,7 @@ export async function removeOrphanOrFolderWorktree({
   force = false,
   allowUnverifiedPtyStop = false,
   archive,
+  recheckCleanup,
   beforeCallerStop
 }: {
   runtime: WorkspaceRegistrationRemovalRuntime
@@ -86,9 +87,13 @@ export async function removeOrphanOrFolderWorktree({
   /** Same opt-in as worktree removal: archive runs only when the caller asked for hooks. */
   archive: { runHooks: boolean; allowFailedArchiveHook: boolean }
   /** Replies to a caller inside the target after every refusal, just before the PTY teardown. */
+  recheckCleanup?: () => Promise<void>
   beforeCallerStop?: BeforeCallerStop
 }): Promise<(RemoveWorktreeResult & { warning?: string }) | undefined> {
   if (!repo) {
+    if (recheckCleanup) {
+      throw new Error('Cannot verify an orphaned checkout.')
+    }
     await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
     const orphanHost = parseExecutionHostId(store.getWorktreeMeta(removalTarget.id)?.hostId)
     if (cleanupHostId && orphanHost?.id !== cleanupHostId) {
@@ -175,6 +180,9 @@ export async function removeOrphanOrFolderWorktree({
     })
   }
   // Archive failure must refuse before watcher, PTY or metadata teardown (#19334).
+  if (recheckCleanup && hasCompanions(existingMeta)) {
+    throw new Error('Cannot verify companion workspaces.')
+  }
   const archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({
     store,
     repo,
@@ -205,6 +213,7 @@ export async function removeOrphanOrFolderWorktree({
         }
       : {})
   }
+  await recheckCleanup?.()
   const gate = await runtime.parts.commands.acquireFileWatcherRemoval(
     repo.path,
     folderConnectionId ?? undefined
@@ -245,4 +254,10 @@ export async function removeOrphanOrFolderWorktree({
   } finally {
     await gate.finish(false)
   }
+}
+
+function hasCompanions(
+  meta: { taskFolderMembers?: readonly unknown[] } | null | undefined
+): boolean {
+  return !!meta?.taskFolderMembers?.length
 }

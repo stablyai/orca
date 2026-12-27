@@ -253,6 +253,7 @@ export type WorktreeBranchDeleteOutcome =
   | 'detached'
 
 export type RemoveWorktreeResult = {
+  stopped?: number
   /** The catalog this removal produced; additive, older hosts omit it. */
   catalogVersion?: WorktreeCatalogVersion
   /** Whether Orca deleted the worktree's local branch. Additive, older hosts and unsettled removals omit it. */

@@ -110,11 +110,21 @@ export class RuntimeWorkspaceArchive {
       const { hostId } = await resolveArchivableCheckout(store, target, requiredHostId)
       let warning: string | undefined
       let keptOutcome = false
+      let marked = false
       try {
         const removal = await this.host.removeManagedWorktree(`id:${target.id}`, {
           archive: {
             markArchived: (worktree) =>
-              markWorktreeCheckoutArchived(store, target.id, hostId, worktree)
+              markWorktreeCheckoutArchived(
+                store,
+                target.id,
+                hostId,
+                worktree,
+                options.beforePtyStop,
+                () => {
+                  marked = true
+                }
+              )
           },
           runHooks: true,
           deleteBranch: false,
@@ -134,9 +144,12 @@ export class RuntimeWorkspaceArchive {
         warning = removal.warning
       } catch (error) {
         // A kept outcome means the archive didn't finish; roll back regardless of certainty.
-        await unmarkArchiveIfCheckoutRemains(store, target, hostId, {
-          checkoutKnownPresent: keptOutcome
-        })
+        if (marked) {
+          await unmarkArchiveIfCheckoutRemains(store, target, hostId, {
+            recheck: options.beforePtyStop,
+            checkoutKnownPresent: keptOutcome
+          })
+        }
         throw error
       }
       const archived = readWorktreeMetaForHost(store, target.id, hostId)?.archivedCheckout

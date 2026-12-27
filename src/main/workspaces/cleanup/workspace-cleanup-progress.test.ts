@@ -1,3 +1,5 @@
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { registerDraftCoverage } from '../removal/guarded-cleanup'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -202,6 +204,24 @@ it('durably saves the new rules before deleting only the confirmed workspace', a
   expect(existsSync(worktree.path)).toBe(true)
   await store.updateSettingsAndFlush({ workspaceCleanupPolicy: expectedRules })
 
+  // A checkout discovered without draft history must survive even when its branch matches.
+  expect(await runner.applyRules(input)).toEqual({
+    status: 'done',
+    deleted: 0,
+    freedBytes: 0,
+    kept: 1
+  })
+  expect(existsSync(worktree.path)).toBe(true)
+  await store.updateSettingsAndFlush({ workspaceCleanupPolicy: expectedRules })
+  const meta = store.setWorktreeMeta(hostWorktreeTarget({ id: worktree.id, hostId: 'local' }), {
+    instanceId: 'test-cleanup-instance'
+  })
+  await registerDraftCoverage(store.getProfileStorageDirectory(), {
+    id: worktree.id,
+    host: 'local',
+    instance: meta.instanceId!,
+    roots: [worktree.path]
+  })
   expect(await runner.applyRules(input)).toEqual({
     status: 'done',
     deleted: 1,

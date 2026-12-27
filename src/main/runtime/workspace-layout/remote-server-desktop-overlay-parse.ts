@@ -72,11 +72,14 @@ export function isOverlayEntryEmpty(entry: PersistedServerOverlay): boolean {
   )
 }
 
-function parseBucket(raw: unknown): WindowOverlayBucket | null {
+function parseBucket(raw: unknown, invalid?: () => void): WindowOverlayBucket | null {
   if (!isPlainRecord(raw)) {
     return null
   }
   const bucket = emptyOverlayBucket()
+  if (raw.drafts !== undefined && !isPlainRecord(raw.drafts)) {
+    invalid?.()
+  }
   if (isPlainRecord(raw.browserPages)) {
     for (const [wsId, pages] of Object.entries(raw.browserPages)) {
       if (wsId && Array.isArray(pages) && pages.length > 0) {
@@ -110,6 +113,8 @@ function parseBucket(raw: unknown): WindowOverlayBucket | null {
       ) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: validated persisted open file from own JSON file.
         bucket.drafts[tabKey] = file as PersistedOpenFile
+      } else {
+        invalid?.()
       }
     }
   }
@@ -142,20 +147,32 @@ function withoutWindowOwners(byWindow: PersistedServerOverlay['byWindow']): type
   return out
 }
 
-export function parsePersistedOverlayFile(raw: unknown): Map<string, PersistedServerOverlay> {
+export function parsePersistedOverlayFile(
+  raw: unknown,
+  invalid?: () => void
+): Map<string, PersistedServerOverlay> {
   const out = new Map<string, PersistedServerOverlay>()
   if (!isPlainRecord(raw) || raw.version !== OVERLAY_VERSION || !isPlainRecord(raw.servers)) {
+    invalid?.()
     return out
   }
   for (const [envId, serverRaw] of Object.entries(raw.servers)) {
     if (!envId || !isPlainRecord(serverRaw)) {
+      invalid?.()
       continue
     }
     const byWindow: Record<string, WindowOverlayBucket> = {}
+    if (serverRaw.byWindow !== undefined && !isPlainRecord(serverRaw.byWindow)) {
+      invalid?.()
+    }
     if (isPlainRecord(serverRaw.byWindow)) {
       for (const [winKey, bucketRaw] of Object.entries(serverRaw.byWindow)) {
+        if (!winKey || !isPlainRecord(bucketRaw)) {
+          invalid?.()
+        }
         const parsed =
-          parseBucket(bucketRaw) ?? (isStagedDraftsKey(winKey) ? emptyOverlayBucket() : null)
+          parseBucket(bucketRaw, invalid) ??
+          (isStagedDraftsKey(winKey) ? emptyOverlayBucket() : null)
         if (winKey && parsed) {
           byWindow[winKey] = parsed
         }

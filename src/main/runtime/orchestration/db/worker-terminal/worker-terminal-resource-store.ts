@@ -1,3 +1,4 @@
+import { cleanupGate, cleanupTarget } from '../../../../workspaces/removal/cleanup-gate'
 import { OrchestrationStore } from '../orchestration-store'
 import type {
   WorkerTerminalResourceRow,
@@ -196,6 +197,10 @@ export class WorkerTerminalStore extends OrchestrationStore {
           `Worker terminal resource ${params.resourceId} was not found.`
         )
       }
+      const target = resource.worktree_id ? cleanupTarget(resource.worktree_id) : null
+      if (target) {
+        cleanupGate.assertWritable(target)
+      }
       const priorOwners = JSON.parse(resource.prior_owner_dispatch_ids) as string[]
       priorOwners.push(resource.owner_dispatch_id)
       // Keep open, from the user or the coordinator, belongs to the worker until it is released.
@@ -226,6 +231,9 @@ export class WorkerTerminalStore extends OrchestrationStore {
           params.hostScope,
           params.resourceId
         )
+      if (target) {
+        cleanupGate.changed(target)
+      }
       return this.getWorkerTerminalResource(params.resourceId) as WorkerTerminalResourceRow
     })
   }

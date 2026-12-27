@@ -48,6 +48,10 @@ export type BackgroundWorktreeRemovalJob = {
 }
 
 const jobsByWorktreeId = new Map<string, Promise<void>>()
+
+export function backgroundRemovalSettlement(id: string): Promise<void> | undefined {
+  return jobsByWorktreeId.get(id)
+}
 // Loaded removals' terminal/watcher fences, held until the resumed job takes its own gate.
 const startupFencesByWorktreeId = new Map<string, WatcherRemovalGate>()
 

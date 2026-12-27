@@ -71,6 +71,10 @@ export class RemoteServerDesktopOverlayStore {
     addEntry: (id, entry) => this.entries.set(id, entry)
   })
 
+  private incomplete = false
+  get canVerifyDrafts(): boolean {
+    return !this.incomplete && this.file.readable
+  }
   constructor(
     debounceMs?: number,
     hasGroup?: (environmentId: string, worktreeId: string, groupId: string) => boolean
@@ -78,7 +82,10 @@ export class RemoteServerDesktopOverlayStore {
     this.file = new PerServerJsonFile(
       REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME,
       OVERLAY_VERSION,
-      parsePersistedOverlayFile,
+      (raw) =>
+        parsePersistedOverlayFile(raw, () => {
+          this.incomplete = true
+        }),
       debounceMs,
       addUnreadEntry
     )

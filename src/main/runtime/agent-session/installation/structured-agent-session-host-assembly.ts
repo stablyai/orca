@@ -1,3 +1,4 @@
+import { cleanupGate, cleanupTarget } from '../../../workspaces/removal/cleanup-gate'
 import { structuredQuestionStatusObserver } from './structured-agent-session-question-status-observer'
 import { pruneSharedCodexProofs } from '../../../codex/app-server/shared-servers/codex-shared-server-pool'
 // Loaded on first host install: the host, router and every provider adapter stay out of startup.
@@ -96,6 +97,7 @@ export async function installOnJournal(
     }
   }
   host = new StructuredAgentSessionHost({
+    admitWorkspaceSend: (id, hostId) => cleanupGate.admit(cleanupTarget(id, hostId)),
     store,
     adapter,
     sidecarPromptSuggestions: createHostSidecarPromptSuggestions(deps, store, adapter, () => host),

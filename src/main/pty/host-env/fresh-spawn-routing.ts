@@ -1,3 +1,4 @@
+import { cleanupGate } from '../../workspaces/removal/cleanup-gate'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
@@ -43,6 +44,16 @@ export function beginPtySpawnForWorktree(
   }
   const finishes: (() => void)[] = []
   try {
+    if (worktreeId || installPaths.size) {
+      finishes.push(
+        cleanupGate.admit({
+          id: worktreeId ?? '',
+          host: connectionId ? `ssh:${connectionId}` : 'local',
+          instance: '',
+          roots: [...installPaths.values()]
+        })
+      )
+    }
     for (const candidate of installPaths.values()) {
       finishes.push(beginTerminalInstall(candidate, connectionId ?? undefined))
     }

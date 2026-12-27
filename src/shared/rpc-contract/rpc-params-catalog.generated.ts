@@ -1217,6 +1217,7 @@ import {
   TerminalCloseAll,
   TerminalCreateParams,
   TerminalSetViewerColors,
+  TerminalSleep,
   TerminalStopExact
 } from './terminal/terminal-unary-params'
 import { TerminalGetAutoRestoreFitParams } from './terminal/terminal-viewport-methods-params'
@@ -1260,6 +1261,7 @@ import { WorkspaceCleanupScanParams } from './workspace-cleanup/workspace-cleanu
 import { LayoutReopenHeldPanesParams } from './workspace-layout/workspace-layout-held-panes-params'
 import {
   LayoutApplyParams,
+  LayoutDraftHoldParams,
   LayoutReportViewParams,
   LayoutSubscribeParams,
   LayoutUnsubscribeParams
@@ -2210,6 +2212,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'jira.testConnection': SiteSelection,
   'jira.updateIssue': IssueUpdate,
   'layout.apply': LayoutApplyParams,
+  'layout.draftHold': LayoutDraftHoldParams,
   'layout.getRemoteSnapshots': null,
   'layout.reopenHeldPanes': LayoutReopenHeldPanesParams,
   'layout.reportView': LayoutReportViewParams,
@@ -2633,9 +2636,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.setPaneTitle': TerminalSetPaneTitle,
   'terminal.setViewerColors': TerminalSetViewerColors,
   'terminal.show': TerminalHandle,
-  'terminal.sleep': TerminalCloseAll,
+  'terminal.sleep': TerminalSleep,
   'terminal.split': TerminalSplit,
-  'terminal.stop': TerminalCloseAll,
+  'terminal.stop': TerminalSleep,
   'terminal.stopExact': TerminalStopExact,
   'terminal.subscribe': TerminalSubscribe,
   'terminal.subscribeClaudeAgentViews': null,

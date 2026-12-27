@@ -123,3 +123,58 @@ describe('prepareStructuredWorkspaceAuthority', () => {
     }
   })
 })
+
+it('protects a chat still scanning its checkout until publication, and refuses reopening during cleanup', async () => {
+  const { cleanupGate, cleanupTarget } = await import('../../../workspaces/removal/cleanup-gate')
+  const repo = { id: 'demo', path: '/workspace', displayName: 'Demo', badgeColor: '', addedAt: 1 }
+  const store = storeWithRepos([repo])
+  const location = {
+    executionHostId: 'local' as const,
+    wslDistro: null,
+    workspaceId: 'demo::/workspace/branch',
+    workspaceKind: 'git-worktree' as const
+  }
+  const scope = cleanupTarget(location.workspaceId, 'local', 'one')
+  let resume!: () => void
+  const blocked = new Promise<void>((resolve) => {
+    resume = resolve
+  })
+  const open = () =>
+    prepareStructuredWorkspaceAuthority(store, location, async () => {
+      await blocked
+      return {
+        ok: true,
+        worktrees: [
+          {
+            path: '/workspace/branch',
+            head: 'b',
+            branch: 'refs/heads/branch',
+            isBare: false,
+            isMainWorktree: false
+          }
+        ]
+      }
+    })
+  const before = cleanupGate.revision(scope)
+  const opening = open()
+  try {
+    expect(() => cleanupGate.reserve(scope)).toThrow('workspace_busy')
+    expect(cleanupGate.revision(scope)).not.toBe(before)
+  } finally {
+    resume()
+  }
+  const authority = await opening
+  try {
+    expect(authority.current()).toBe(true)
+    expect(() => cleanupGate.reserve(scope)).toThrow('workspace_busy')
+  } finally {
+    authority.release()
+  }
+  const release = cleanupGate.reserve(scope)
+  try {
+    await expect(open()).rejects.toThrow('removal_in_progress')
+  } finally {
+    release()
+    cleanupGate.forget(scope)
+  }
+})

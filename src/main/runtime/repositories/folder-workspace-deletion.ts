@@ -1,3 +1,5 @@
+import { getFolderWorkspaceWorktreeHostId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { cleanupGate, cleanupTarget } from '../../workspaces/removal/cleanup-gate'
 import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
 import {
   holdsUnsavedTextExcept,
@@ -38,6 +40,7 @@ export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   assertNoLiveChildWorker?: (targetId: string) => void
   /** Replies to a caller inside the target after every refusal, just before the PTY teardown. */
   beforeCallerStop?: BeforeCallerStop
+  recheckCleanup?: () => Promise<void>
 }
 
 function hasUnsavedDraft(
@@ -122,6 +125,18 @@ export async function deleteFolderWorkspaceRow(
   let cleanupState: void | Promise<void> = undefined
   let archiveHookOverride: ArchiveHookOverride | undefined
   let archiveHookSkipped: ArchiveHookSkipped | undefined
+  const target =
+    workspace &&
+    cleanupTarget(
+      folderWorkspaceKey(folderWorkspaceId),
+      getFolderWorkspaceWorktreeHostId(workspace),
+      folderWorkspaceId,
+      workspace.folderPath
+    )
+  const leave =
+    target && !cleanupGate.owns(target, options.recheckCleanup)
+      ? cleanupGate.admit(target)
+      : undefined
   try {
     if (workspace) {
       const worktreeId = folderWorkspaceKey(folderWorkspaceId)
@@ -157,6 +172,12 @@ export async function deleteFolderWorkspaceRow(
       } catch (error) {
         console.warn(`[folder-workspace] skipping PTY teardown for ${worktreeId}:`, error)
       }
+      if (options.recheckCleanup) {
+        if (connectionId !== null) {
+          throw new Error('Could not verify the folder terminal host.')
+        }
+        await options.recheckCleanup()
+      }
       if (connectionId !== undefined) {
         gate = await deps.acquireFileWatcherRemoval(workspace.folderPath, connectionId ?? undefined)
         await options.beforeCallerStop?.({
@@ -182,7 +203,9 @@ export async function deleteFolderWorkspaceRow(
         cleanupState = deps.cleanupRemovedFolderWorkspaceState(worktreeId)
       }
     }
-    const deleted = store.removeFolderWorkspace(folderWorkspaceId)
+    const deleted = cleanupGate.commit(options.recheckCleanup, () =>
+      store.removeFolderWorkspace(folderWorkspaceId)
+    )
     if (deleted) {
       deps.notifyReposChanged()
       // The same removal a worktree announces, so its consumers end work held there too.
@@ -202,6 +225,10 @@ export async function deleteFolderWorkspaceRow(
       ...(archiveHookSkipped ? { archiveHookSkipped } : {})
     }
   } finally {
-    await gate?.finish(false)
+    try {
+      await gate?.finish(false)
+    } finally {
+      leave?.()
+    }
   }
 }

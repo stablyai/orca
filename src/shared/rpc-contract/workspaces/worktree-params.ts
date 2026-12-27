@@ -1,3 +1,4 @@
+import { CleanupPreconditions } from './cleanup-preconditions'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
@@ -124,6 +125,7 @@ export const WorktreeSet = lazyZodSchema(() =>
 
 export const WorktreeRemove = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    preconditions: CleanupPreconditions.optional(),
     // Omission retains legacy/UI metadata policy; explicit CLI intent overrides it.
     deleteBranch: OptionalBoolean,
     hostId: OptionalExecutionHostId,
@@ -168,6 +170,7 @@ export const WorktreeRemoveRequest = lazyZodSchema(() =>
 /** Archive: delete the checkout, keep the branch and the workspace. Not exposed to users yet. */
 export const WorktreeArchive = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    preconditions: CleanupPreconditions.optional(),
     hostId: OptionalExecutionHostId
   })
 )

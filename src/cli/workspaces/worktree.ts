@@ -1,3 +1,4 @@
+import { cleanupConditions } from './cleanup-conditions'
 import { withFolderSetupSupportWarning } from './folder-setup-support-warning'
 import { resolveCliSetupCreateFields } from './worktree-setup-approval'
 import {
@@ -254,6 +255,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatWorktreeShow)
   },
   'worktree rm': async ({ flags, client, cwd, json }) => {
+    const preconditions = cleanupConditions(flags, 'worktree.rm')
     await refuseCurrentForRemoval(flags, cwd, client)
     const worktree = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
     if (await removeIfFolderWorkspace(client, flags, worktree, json)) {
@@ -282,6 +284,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         worktree,
         hostId,
         ...(caller ? { caller } : {}),
+        ...(preconditions ? { preconditions } : {}),
         force: flags.get('force') === true,
         deleteBranch: flags.get('delete-branch') === true,
         runHooks: flags.get('run-hooks') === true,

@@ -1,3 +1,4 @@
+import { cleanupGate } from '../../../workspaces/removal/cleanup-gate'
 import {
   getRepoExecutionHostId,
   type ExecutionHostId
@@ -77,17 +78,22 @@ export async function markWorktreeCheckoutArchived(
   store: RuntimeStore,
   worktreeId: string,
   hostId: ExecutionHostId,
-  worktree: GitWorktreeInfo
+  worktree: GitWorktreeInfo,
+  recheck?: () => Promise<void>,
+  marked?: () => void
 ): Promise<void> {
   const branch = normalizeLocalBranchRef(worktree.branch)
   if (!branch) {
     throw new Error('Only a workspace on a branch can be archived.')
   }
   const wasArchived = readWorktreeMetaForHost(store, worktreeId, hostId)?.isArchived === true
-  store.setWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId }), {
-    isArchived: true,
-    archivedCheckout: { branch, archivedAt: Date.now(), ...(wasArchived ? { wasArchived } : {}) }
-  })
+  cleanupGate.commit(recheck, () =>
+    store.setWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId }), {
+      isArchived: true,
+      archivedCheckout: { branch, archivedAt: Date.now(), ...(wasArchived ? { wasArchived } : {}) }
+    })
+  )
+  marked?.()
   await flushArchiveChange(store)
 }
 
@@ -119,7 +125,7 @@ export async function unmarkArchiveIfCheckoutRemains(
   store: RuntimeStore,
   target: RuntimeWorktreeRemovalTarget,
   hostId: ExecutionHostId,
-  options?: { checkoutKnownPresent?: boolean }
+  options?: { checkoutKnownPresent?: boolean; recheck?: () => Promise<void> }
 ): Promise<void> {
   const mark = readWorktreeMetaForHost(store, target.id, hostId)?.archivedCheckout
   if (!mark) {
@@ -139,10 +145,12 @@ export async function unmarkArchiveIfCheckoutRemains(
     }
   }
   try {
-    store.setWorktreeMeta(hostWorktreeTarget({ id: target.id, hostId }), {
-      isArchived: mark.wasArchived === true,
-      archivedCheckout: undefined
-    })
+    cleanupGate.commit(options?.recheck, () =>
+      store.setWorktreeMeta(hostWorktreeTarget({ id: target.id, hostId }), {
+        isArchived: mark.wasArchived === true,
+        archivedCheckout: undefined
+      })
+    )
     await flushArchiveChange(store).catch((error) => {
       console.warn('[archive] Failed to save rollback, retrying', error)
       return flushArchiveChange(store)

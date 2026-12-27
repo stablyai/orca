@@ -1,3 +1,4 @@
+import { cleanupGate, cleanupTarget } from '../../../workspaces/removal/cleanup-gate'
 import type {
   RuntimePtyWorktreeRecord,
   RuntimeWorktreeTerminalSleepState,
@@ -49,7 +50,22 @@ export class WorktreeTerminalSleep {
     }: { soleLivePtyId?: string; workerRelease?: ChatWorkerRelease } = {}
   ): Promise<RuntimeWorktreeTerminalSleepResult> {
     const sleepDeadline = Date.now() + WORKTREE_TERMINAL_SLEEP_TIMEOUT_MS
-    const releaseMutation = await this.leases.acquire(worktree.id, 'exclusive', sleepDeadline)
+    const leave = cleanupGate.admit(
+      cleanupTarget(worktree.id, worktree.hostId, worktree.instanceId, worktree.path)
+    )
+    const unlock = await this.leases
+      .acquire(worktree.id, 'exclusive', sleepDeadline)
+      .catch((error: unknown) => {
+        leave()
+        throw error
+      })
+    const releaseMutation = () => {
+      try {
+        unlock()
+      } finally {
+        leave()
+      }
+    }
     const { key, fence, list, listWorkspaceId } = scope
     // The list's own terminals, fenced: a same-id twin's PTYs are another host's; a cwd guess may
     // be a same-path sibling's (#36716).

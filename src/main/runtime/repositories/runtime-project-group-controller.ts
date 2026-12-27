@@ -227,6 +227,15 @@ export class RuntimeProjectGroupController {
         creatorProvenance: request.creatorProvenance ?? { kind: 'host' }
       })
     )
+    if (store.getProfileStorageDirectory?.()) {
+      const { registerDraftCoverage } = await import('../../workspaces/removal/guarded-cleanup')
+      await registerDraftCoverage(store.getProfileStorageDirectory(), {
+        id: `folder:${workspace.id}`,
+        host: workspace.executionHostId ?? 'local',
+        instance: workspace.id,
+        roots: [workspace.folderPath]
+      })
+    }
     input.onWorkspaceCreated?.(`folder:${workspace.id}`)
     this.deps.notifyReposChanged()
     try {

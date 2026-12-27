@@ -41,7 +41,7 @@ export function createRemoteServerLayoutTransport(
         getUserDataPath(),
         environmentId,
         'layout.subscribe',
-        {},
+        { draftHolds: 1 },
         REMOTE_LAYOUT_TIMEOUT_MS,
         {
           onEvent: (payload) => {

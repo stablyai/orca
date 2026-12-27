@@ -29,6 +29,8 @@ export const sessionApi = {
     }
   },
   listPureClientFrozen: () => ipcRenderer.invoke('session:list-pure-client-frozen'),
+  beginEdit: (environment, id) => ipcRenderer.invoke('session:begin-edit', environment, id),
+  endEdit: (ticket) => ipcRenderer.invoke('session:end-edit', ticket),
   listUnsavedServerFiles: (environmentId) =>
     ipcRenderer.invoke('session:list-unsaved-server-files', environmentId),
   savePureClientDesktopOverlay: (environmentId, overlay) =>

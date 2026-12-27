@@ -21,6 +21,8 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'current-sqlite',
   'debug',
   'delete-branch',
+  'expect-unpinned',
+  'require-no-live-sessions',
   'delta',
   'dry-run',
   'enter',

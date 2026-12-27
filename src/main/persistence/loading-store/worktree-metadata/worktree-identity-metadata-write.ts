@@ -1,3 +1,4 @@
+import { cleanupGate, cleanupTarget } from '../../../workspaces/removal/cleanup-gate'
 import {
   invalidateLocalTaskFolderRootsIndex,
   invalidateWorktreeMetaStructureIndex
@@ -44,6 +45,14 @@ type AppliedWorktreeMetaUpdate = {
   options: StateWriteOptions | undefined
 }
 
+function changesCleanupState(existing: WorktreeMeta | undefined, updated: WorktreeMeta): boolean {
+  return (
+    existing?.isPinned !== updated.isPinned ||
+    existing?.isArchived !== updated.isArchived ||
+    existing?.instanceId !== updated.instanceId
+  )
+}
+
 function applyWorktreeMetaUpdateForHost(
   runtime: MetadataRuntime,
   worktreeId: string,
@@ -53,6 +62,8 @@ function applyWorktreeMetaUpdateForHost(
 ): AppliedWorktreeMetaUpdate {
   const state = runtime.state
   const executionHostId = worktreeMetaHostFor(worktreeId, requestedHostId)
+  const target = cleanupTarget(worktreeId, executionHostId)
+  cleanupGate.assertWritable(target)
   const beforeLegacy = state.worktreeMeta[worktreeId]
   const migrated = migrateLegacyWorktreeMetadata(state, worktreeId, executionHostId)
   const alias = composeWorktreeHostIdentity(executionHostId, worktreeId)
@@ -87,6 +98,9 @@ function applyWorktreeMetaUpdateForHost(
     instanceId,
     hostId: executionHostId
   })
+  if (changesCleanupState(existing, updated)) {
+    cleanupGate.changed(target)
+  }
   state.worktreeMetaByIdentity ??= {}
   state.worktreeIdentityAliases ??= {}
   if (existingIdentityKey && existingIdentityKey !== identityKey) {
@@ -203,6 +217,11 @@ export function setWorktreeMetaBatchForHost(
   if (entries.length === 1) {
     const only = entries[0]!
     return [setWorktreeMetaForHost(runtime, scheduling, only.worktreeId, only.hostId, only.meta)]
+  }
+  for (const entry of entries) {
+    cleanupGate.assertWritable(
+      cleanupTarget(entry.worktreeId, worktreeMetaHostFor(entry.worktreeId, entry.hostId))
+    )
   }
   const applied: AppliedWorktreeMetaUpdate[] = []
   let migratedOnFailure = false
