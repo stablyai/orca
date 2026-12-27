@@ -3,18 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
-import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../shared/agent-accounts/host-system-default-usage'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { resolveCodexPaneLaunchAccount } from '../../configuration/homes/codex-pane-launch-account'
 import * as writerLocks from '../shared-store/codex-thread-writer-locks'
-import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../ipc/pty/host-env/codex-home'
-import { prepareCodexResumeHome } from '../../../ipc/pty/host-env/codex-resume'
-import { prepareWindowsCodexAccountRestart } from '../../../ipc/pty/host-env/codex-restart-runtime'
+import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../pty/host-env/codex-home'
+import { prepareCodexResumeHome } from '../../../pty/host-env/codex-resume'
+import { prepareWindowsCodexAccountRestart } from '../../../pty/host-env/codex-restart-runtime'
 import { createCodexSessionResumeLaunchPreparation } from './codex-session-resume-launch-preparation'
-import {
-  isCodexHostAccountBlocked,
-  resolveCodexHostHomeOwner
-} from './codex-resume-account-eligibility'
+import { resolveCodexHostHomeOwner } from './codex-resume-account-eligibility'
 import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
 
 const THREAD_ID = '00000000-0000-4000-8000-000000001490'
@@ -36,6 +32,9 @@ async function setupSeededHomes(overrides: Partial<GlobalSettings> = {}) {
   const root = await mkdtemp(join(tmpdir(), 'orca-r1490-'))
   dirsToClean.push(root)
   vi.stubEnv('ORCA_USER_DATA_PATH', root)
+  // Preparing a home installs its hooks, whose scripts live in ~/.orca.
+  vi.stubEnv('HOME', root)
+  vi.stubEnv('USERPROFILE', root)
   const systemHome = join(root, 'system-codex')
   const homeA = join(root, 'account-a')
   const homeB = join(root, 'account-b')
@@ -389,50 +388,5 @@ describe('R1490 real-start Codex resume routing', () => {
     } finally {
       Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
     }
-  })
-
-  it('evaluates system default null key, expired cooldowns, and unknown owners', () => {
-    const base = {
-      accountCooldowns: {
-        codex: {
-          [HOST_SYSTEM_DEFAULT_USAGE_IDS.codex]: NOW + 10_000,
-          'acc-expired': NOW - 1
-        }
-      },
-      codexManagedAccounts: [
-        {
-          id: 'acc-expired',
-          email: 'exp@example.test',
-          managedHomePath: '/tmp/exp',
-          createdAt: 1,
-          updatedAt: 1,
-          lastAuthenticatedAt: 10
-        }
-      ]
-    }
-    expect(
-      isCodexHostAccountBlocked({
-        accountId: undefined,
-        settings: base,
-        observations: undefined,
-        now: NOW
-      })
-    ).toBe(true)
-    expect(
-      isCodexHostAccountBlocked({
-        accountId: null,
-        settings: base,
-        observations: undefined,
-        now: NOW
-      })
-    ).toBe(true)
-    expect(
-      isCodexHostAccountBlocked({
-        accountId: 'acc-expired',
-        settings: base,
-        observations: undefined,
-        now: NOW
-      })
-    ).toBe(false)
   })
 })

@@ -41,6 +41,7 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
     for (const channel of [
       'browser:session:createProfile',
       'browser:session:deleteProfile',
+      'browser:session:setDefaultProfile',
       'browser:session:ensureManagedProfile',
       'browser:identity:get',
       'browser:identity:set',
@@ -103,6 +104,18 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
       return browserSessionRegistry.deleteProfile(args.profileId)
     }
   )
+
+  ipc.handle('browser:session:setDefaultProfile', (event, args: { profileId: string | null }) => {
+    if (
+      !isTrustedBrowserRenderer(event.sender) ||
+      (args?.profileId !== null && typeof args?.profileId !== 'string')
+    ) {
+      return null
+    }
+    return browserSessionRegistry.setDefaultProfile(args.profileId)
+      ? { defaultProfileId: browserSessionRegistry.getDefaultProfileId() }
+      : null
+  })
 
   ipc.handle(
     'browser:session:importCookies',

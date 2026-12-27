@@ -4,7 +4,7 @@ import type {
   BrowserScreencastPointer
 } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { RemoteBrowserScreencastEvents } from './remote-browser-screencast-subscription'
-import { createStreamedBrowserAgentCursor } from '../agent-cursor/browser-agent-activity-state'
+import { createStreamedBrowserAgentCursor } from '@/lib/browser/agent-activity/browser-agent-activity-state'
 
 export type RemoteBrowserPageDriver = Omit<BrowserScreencastDriverResult, 'type'>
 

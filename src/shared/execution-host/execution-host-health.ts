@@ -29,6 +29,8 @@ export type EphemeralVmHostLifecycle = {
   status: EphemeralVmRuntimeStatus
   /** A resume is in flight for this VM (the record only flips once it finishes). */
   waking: boolean
+  /** When the VM record last changed; pre-transition available snapshots do not override it. */
+  updatedAt?: number
 }
 
 /** An SSH host's health; a target with no lifecycle state has never connected. */

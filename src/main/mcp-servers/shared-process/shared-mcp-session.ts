@@ -24,11 +24,24 @@ const SESSION_IDLE_MS = 15 * 60_000
 const STREAM_GONE_MS = 30_000
 const MAX_SESSIONS = 256
 
+class AgentSessionTransport extends StreamableHTTPServerTransport {
+  // Request ids still owed an answer, so shutdown fails each exactly once.
+  readonly pending = new Set<string | number>()
+
+  override send(...args: Parameters<StreamableHTTPServerTransport['send']>): Promise<void> {
+    const [message] = args
+    if (!('method' in message) && message.id !== undefined) {
+      this.pending.delete(message.id)
+    }
+    return super.send(...args)
+  }
+}
+
 export type AgentSession = {
   server: McpPeer
   wants: (level: LoggingLevel) => boolean
   logLevel: () => LoggingLevel | null
-  transport: StreamableHTTPServerTransport
+  transport: AgentSessionTransport
   requestAborts: Map<string | number, AbortController>
   normalizeRequestIds: Set<string | number>
   open: number
@@ -54,7 +67,7 @@ export async function openAgentSession(
     server,
     wants,
     logLevel: level,
-    transport: new StreamableHTTPServerTransport({
+    transport: new AgentSessionTransport({
       sessionIdGenerator: randomUUID,
       onsessioninitialized: (id) => callbacks.onInitialized(id, session)
     }),
@@ -110,6 +123,7 @@ export async function serveAgentSession(
   const controllers = requestIds.map((id) => {
     const controller = new AbortController()
     session.requestAborts.set(id, controller)
+    session.transport.pending.add(id)
     if (normalizeIds?.has(id)) {
       session.normalizeRequestIds.add(id)
     }
@@ -124,6 +138,7 @@ export async function serveAgentSession(
     for (const [id, controller] of controllers) {
       if (session.requestAborts.get(id) === controller) {
         session.requestAborts.delete(id)
+        session.transport.pending.delete(id)
         session.normalizeRequestIds.delete(id)
       }
       if (!res.writableFinished) {
@@ -142,6 +157,15 @@ export async function serveAgentSession(
 
 export function closeAgentSession(session: AgentSession): void {
   clearTimeout(session.expiry)
+  for (const id of session.transport.pending) {
+    void session.transport
+      .send({
+        jsonrpc: '2.0',
+        id,
+        error: { code: -32000, message: 'The shared MCP server stopped.' }
+      })
+      .catch(() => {})
+  }
   abortAll(session.requestAborts)
   session.normalizeRequestIds.clear()
   void session.server.close()

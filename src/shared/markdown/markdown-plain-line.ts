@@ -1,4 +1,6 @@
+import { GLOB_DOUBLE_STAR_PATTERN } from './markdown-glob-stars'
 import { replaceInlineCodeSpans } from './markdown-inline-code-spans'
+import { findDunderEnd } from './markdown-plain-delimiters'
 
 // Code spans stand aside as numbered placeholders, so marks around them still pair. Built at runtime:
 // a literal control or private-use character in source is rewritten raw by the formatter and bundler.
@@ -13,13 +15,11 @@ const SINGLE_STAR_EMPHASIS = new RegExp(
   String.raw`(^|[^\w*/\\]|${SEPARATOR_BESIDE_NON_GLOB})\*((?:[^\s*][^*]*?)?(?:[^\s*/\\]|${SEPARATOR_BESIDE_NON_GLOB}))\*(?=[^\w*]|$)`,
   'g'
 )
-// A `/**/` glob (`src/**/x`) is text, as markdown-plain-delimiters reads it, even inside bold, and so is one
-// that would open bold in math (`2**10`, `x**2`); a closer after or before a digit still closes (`**1**st`). A
-// mark has no space on its inner side (`a ** b`, `**kwargs and **opts`).
-const GLOB_STARS = String.raw`(?<=[/\\])\*\*(?=[/\\])`
+// `**` that would open bold in math (`2**10`, `x**2`) is text; a closer after or before a digit still closes
+// (`**1**st`). A mark has no space on its inner side (`a ** b`, `**kwargs and **opts`).
 const MATH_STARS = String.raw`(?<=\d)\*\*(?=[A-Za-z0-9])|(?<=[A-Za-z])\*\*(?=\d)`
 const DOUBLE_STAR_EMPHASIS = new RegExp(
-  String.raw`(?!${GLOB_STARS}|${MATH_STARS})\*\*(?=\S)((?:${GLOB_STARS}|(?!\*\*).)+?)(?<=\S)(?!${GLOB_STARS})\*\*`,
+  String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN}|${MATH_STARS})\*\*(?=\S)((?:${GLOB_DOUBLE_STAR_PATTERN}|(?!\*\*).)+?)(?<=\S)(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*`,
   'g'
 )
 const MAX_DOUBLE_STAR_PASSES = 8
@@ -165,7 +165,10 @@ function plainDoubleStars(line: string): string {
 
 function plainInline(line: string): string {
   return plainDoubleStars(plainLinks(line))
-    .replace(DOUBLE_UNDERSCORE_EMPHASIS, '$1')
+    .replace(DOUBLE_UNDERSCORE_EMPHASIS, (mark: string, body: string, at: number, text: string) =>
+      // A dunder (`__init__.py`, `__tests__/`) is a name, as markdownPlainText reads it.
+      findDunderEnd(text, at) === at + mark.length ? mark : body
+    )
     .replace(SINGLE_UNDERSCORE_EMPHASIS, '$1')
     .replace(SINGLE_STAR_EMPHASIS, '$1$2')
 }

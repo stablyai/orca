@@ -1,0 +1,51 @@
+name: Label Issues by Kind
+
+on:
+  issues:
+    types:
+      - opened
+
+permissions:
+  issues: write
+
+jobs:
+  apply-kind:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Add the label and type that the matching issue form would set
+        uses: actions/github-script@v8
+        with:
+          script: |
+            // Mirrors title, labels and type in .github/ISSUE_TEMPLATE.
+            const KINDS = [
+              { prefix: "[Bug]:", label: "bug", type: "Bug" },
+              { prefix: "[Feature]:", label: "enhancement", type: "Feature" },
+            ];
+            const issueRef = { ...context.repo, issue_number: context.payload.issue.number };
+
+            const { data: issue } = await github.rest.issues.get(issueRef);
+            const kind = KINDS.find(({ prefix }) => issue.title.startsWith(prefix));
+            if (!kind) {
+              return;
+            }
+
+            const labels = issue.labels.map((label) => (typeof label === "string" ? label : label.name));
+            const hasOtherKind =
+              (issue.type && issue.type.name !== kind.type) ||
+              KINDS.some((other) => other !== kind && labels.includes(other.label));
+            if (hasOtherKind) {
+              core.info(`Issue #${issue.number} is already triaged as another kind. Left untouched.`);
+              return;
+            }
+
+            if (!labels.includes(kind.label)) {
+              await github.rest.issues.addLabels({ ...issueRef, labels: [kind.label] });
+            }
+            if (!issue.type) {
+              const { data: updated } = await github.rest.issues.update({ ...issueRef, type: kind.type });
+              // GitHub silently drops a type change the token may not make.
+              if (updated.type?.name !== kind.type) {
+                core.setFailed(`Issue #${issue.number} did not get the ${kind.type} type.`);
+              }
+            }

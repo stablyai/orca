@@ -4,7 +4,7 @@
 import {
   isPendingPaneStartStatus,
   resolvePtyBoundActiveLeafId
-} from '../../../components/terminal-pane/layout/ownership/terminal-layout-active-leaf'
+} from '@/lib/terminal/layout/terminal-layout-active-leaf'
 import type { AppState } from '@/store/types'
 import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
 import { shownLiveTitle } from '@/store/workspace-layout/frames/frame-slice-live-titles'

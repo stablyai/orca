@@ -96,7 +96,7 @@ export function useMarkdownPreviewAnnotationRenderers({
           side: 'modified'
         })
         if (result) {
-          setActiveAnnotationBlockKey(null)
+          setActiveAnnotationBlockKey((current) => (current === blockKey ? null : current))
           return true
         }
         // The composer keeps the draft for retry.
@@ -153,6 +153,7 @@ export function useMarkdownPreviewAnnotationRenderers({
                 } ${attentionReviewCommentId === comment.id ? 'is-attention' : ''}`.trim()}
               >
                 <DiffCommentCard
+                  editKey={`${diffCommentOwnerKey(commentOwner)}:${comment.id}`}
                   lineNumber={comment.lineNumber}
                   startLine={comment.startLine}
                   label={null}

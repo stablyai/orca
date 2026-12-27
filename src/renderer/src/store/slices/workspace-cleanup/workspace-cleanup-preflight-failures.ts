@@ -1,6 +1,7 @@
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 import {
+  type WorkspaceCleanupBlocker,
   type WorkspaceCleanupCandidate,
   type WorkspaceCleanupScanError,
   type WorkspaceCleanupUnverifiedRemovalConsent,
@@ -39,10 +40,19 @@ export function hasWorkspaceCleanupRiskEscalated(
     (shouldForceWorkspaceCleanupRemoval(candidate) &&
       !shouldForceWorkspaceCleanupRemoval(approvedCandidate)) ||
     (approvedCandidate.git.missingCheckout === true && candidate.git.missingCheckout !== true) ||
-    WORKSPACE_CLEANUP_CONCRETE_RISK_BLOCKERS.some(
-      (blocker) =>
-        candidate.blockers.includes(blocker) && !approvedCandidate.blockers.includes(blocker)
+    hasNewConcreteRisk(candidate.blockers, approvedCandidate.blockers) ||
+    Object.entries(candidate.git.blockersByRepo ?? {}).some(([repo, blockers]) =>
+      hasNewConcreteRisk(blockers, approvedCandidate.git.blockersByRepo?.[repo])
     )
+  )
+}
+
+function hasNewConcreteRisk(
+  blockers: readonly WorkspaceCleanupBlocker[],
+  approved: readonly WorkspaceCleanupBlocker[] = []
+): boolean {
+  return WORKSPACE_CLEANUP_CONCRETE_RISK_BLOCKERS.some(
+    (blocker) => blockers.includes(blocker) && !approved.includes(blocker)
   )
 }
 
@@ -125,9 +135,12 @@ export function getWorkspaceCleanupGitUnavailableFailure(
   }
 }
 
-export function getWorkspaceCleanupBlockerReasonCode(
+function getWorkspaceCleanupBlockerReasonCode(
   blockers: readonly WorkspaceCleanupCandidate['blockers'][number][]
 ): WorkspaceCleanupFailure['reasonCode'] {
+  if (blockers.includes('locked-by-git')) {
+    return 'locked-by-git'
+  }
   if (blockers.includes('live-agent')) {
     return 'agent-running'
   }
@@ -138,6 +151,18 @@ export function getWorkspaceCleanupBlockerReasonCode(
     return 'git-status-unavailable'
   }
   return 'removal-failed'
+}
+
+export function getWorkspaceCleanupBlockedFailure(
+  target: PreflightFailureTarget,
+  candidate: WorkspaceCleanupCandidate
+): WorkspaceCleanupFailure {
+  const reasonCode = getWorkspaceCleanupBlockerReasonCode(candidate.blockers)
+  const message =
+    reasonCode === 'locked-by-git'
+      ? translate('workspaceCleanup.removal.toast.reason.lockedByGit', 'Locked by Git')
+      : candidate.blockers.join(', ') || 'Workspace needs another look before removal.'
+  return getWorkspaceCleanupPreflightFailure(target, candidate, message, reasonCode)
 }
 
 export function getWorkspaceCleanupPreflightFailure(

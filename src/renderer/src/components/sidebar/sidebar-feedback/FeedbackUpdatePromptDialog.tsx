@@ -9,7 +9,6 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { DialogCancel, DialogError, DialogWarning } from '@/components/ui/dialog-parts'
-import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -86,7 +85,10 @@ export function FeedbackUpdatePromptDialog({
       <DialogContent
         size="confirm"
         initialFocus="cancel"
-        onCloseAutoFocus={(event) => restoreFocusOnClose(event, () => returnFocusTo?.focus())}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          returnFocusTo?.focus()
+        }}
       >
         <DialogHeader>
           <DialogTitle>

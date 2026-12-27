@@ -7,6 +7,7 @@ import {
   slackTeamState,
   type SlackErrorSource
 } from '../../../../src/shared/connector-bot-slack-contract'
+import { slackOrcaLimit, slackOrcaWorkspace } from '../../../../src/shared/bots/slack-orca-setup'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 
 export type SlackRowFace = {
@@ -58,6 +59,12 @@ export function slackErrorMessage(
     case 'slack_unavailable':
       return t('bots.slack.errors.slackUnavailable', 'Slack did not answer. Try again.')
     case 'slack_refused':
+      if (slackOrcaLimit(reason)) {
+        return t(
+          'bots.slack.errors.orcaLimit',
+          'Orca can’t add more bots to this Slack workspace right now. You can still connect only this one.'
+        )
+      }
       return reason
         ? t('bots.slack.errors.slackRefusedReason', 'Slack refused to set up the app: {{reason}}', {
             reason
@@ -124,7 +131,10 @@ export function slackRowFace(
       next: 'retry'
     }
   }
-  const slack = slackTeamState(view.slack, teamId)
+  const slack =
+    teamId !== undefined && slackOrcaWorkspace(view.slack, teamId)
+      ? { state: 'created' as const }
+      : slackTeamState(view.slack, teamId)
   switch (slack.state) {
     case 'installed':
       return {

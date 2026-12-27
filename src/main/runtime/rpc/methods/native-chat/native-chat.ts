@@ -21,7 +21,8 @@ import { sanitizeNativeChatRpcBlock } from './native-chat-rpc-block-sanitize'
 import {
   boundNativeChatRpcPageByBytes,
   nativeChatRpcAppendBatches,
-  openCodeHistoryBudget
+  openCodeHistoryBudget,
+  windowNativeChatRpcMessages
 } from './native-chat-rpc-page-bounds'
 import { resumeIndex } from './native-chat-resume-index'
 import {
@@ -51,15 +52,7 @@ function sanitizeForClient(
   return messages.map((message) => sanitizeMessage(message, clientKind))
 }
 
-/** Window every RPC client by message count; apply mobile-only character clipping separately. */
-function windowTranscript(
-  messages: readonly NativeChatMessage[],
-  limit: number
-): NativeChatMessage[] {
-  const window = Math.min(Math.max(limit, 1), MOBILE_NATIVE_CHAT_MAX_WINDOW)
-  return messages.length > window ? messages.slice(-window) : messages.slice()
-}
-
+/** Window every RPC client by message count; keep whole transcript rows so a frame is never cut. */
 function pageForClient(
   messages: readonly NativeChatMessage[],
   hasMore: boolean,
@@ -69,11 +62,21 @@ function pageForClient(
   agent: NativeChatTranscriptAgent | null,
   budget: number | undefined
 ): NativeChatTranscriptPage {
-  const windowed = agent === 'opencode' ? messages : windowTranscript(messages, limit)
-  const sanitized = sanitizeForClient(windowed, clientKind)
+  const windowed =
+    agent === 'opencode'
+      ? { messages, dropped: false }
+      : windowNativeChatRpcMessages(
+          messages,
+          Math.min(Math.max(limit, 1), MOBILE_NATIVE_CHAT_MAX_WINDOW)
+        )
+  const sanitized = sanitizeForClient(windowed.messages, clientKind)
+  const cursor = windowed.messages[0]
+  const pageCursor = cursor?.transcriptOffset ?? cursor?.transcriptOrder
+  const pageHasMore = hasMore || windowed.dropped
+  const pageBeforeOffset = windowed.dropped && pageCursor !== undefined ? pageCursor : beforeOffset
   return budget === undefined
-    ? { messages: sanitized, hasMore, beforeOffset }
-    : boundNativeChatRpcPageByBytes(sanitized, hasMore, beforeOffset, budget)
+    ? { messages: sanitized, hasMore: pageHasMore, beforeOffset: pageBeforeOffset }
+    : boundNativeChatRpcPageByBytes(sanitized, pageHasMore, pageBeforeOffset, budget)
 }
 
 export const NATIVE_CHAT_METHODS = [
@@ -81,6 +84,7 @@ export const NATIVE_CHAT_METHODS = [
     name: 'nativeChat.readSession',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: NativeChatSession,
     handler: async (params, { runtime, clientKind, signal }) => {
       const limit = params.limit ?? MOBILE_NATIVE_CHAT_DEFAULT_WINDOW
@@ -120,6 +124,7 @@ export const NATIVE_CHAT_METHODS = [
     name: 'nativeChat.subscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: NativeChatSession,
     handler: async (
       params,
@@ -285,6 +290,7 @@ export const NATIVE_CHAT_METHODS = [
     name: 'nativeChat.unsubscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: NativeChatUnsubscribe,
     handler: async (params, { runtime, connectionId }) => {
       const connection = connectionId ?? 'local'

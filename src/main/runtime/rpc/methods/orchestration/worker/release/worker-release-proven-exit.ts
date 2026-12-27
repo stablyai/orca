@@ -25,6 +25,8 @@ export async function settleProvenExitedWorkerTerminal(args: {
   chatForgotten?: boolean
   /** The keep-open revision read with `resource`; a keep-open during the proof refuses the settle. */
   expectedAttempt?: number
+  /** Only an explicit release that proved the worktree removed may set this. */
+  allowUserKept?: boolean
 }): Promise<WorkerTerminalResourceRow | null> {
   const { runtime, db, dispatchId, resource } = args
   const processIncarnation = resource.process_incarnation
@@ -44,7 +46,7 @@ export async function settleProvenExitedWorkerTerminal(args: {
     return null
   }
   const structuredWorker = resolveStructuredWorkerForDispatch(db, resource.owner_dispatch_id)
-  const settled = db.settleDeadWorkerTerminalRelease({
+  const settled = db.terminalReleases.settleDeadWorkerTerminalRelease({
     requestingDispatchId: dispatchId,
     resourceId: resource.id,
     processIncarnation,
@@ -52,6 +54,7 @@ export async function settleProvenExitedWorkerTerminal(args: {
       args.expectedAttempt === undefined
         ? resource
         : { ...resource, releaseAttempt: args.expectedAttempt },
+    allowUserKept: args.allowUserKept,
     // The saved session may have moved during the proof; read it from the row being settled.
     output: (current) =>
       releaseCommitFieldsForCapturedArchive(
@@ -83,7 +86,7 @@ export function readRetainedWorkerReleaseState(
       resource: WorkerTerminalResourceRow | null
       reason: WorkerTerminalRetainedReason
     } {
-  const current = db.getWorkerTerminalResource(seen.id)
+  const current = db.workerTerminals.getWorkerTerminalResource(seen.id)
   if (!current) {
     return { disposition: 'retained', resource: null, reason: 'no_owned_resource' }
   }
@@ -130,7 +133,7 @@ export function readRequestedWorkerReleaseState(
   dispatchId: string,
   resourceId: string
 ): WorkerReleaseReceipt | null {
-  const current = db.getWorkerTerminalResource(resourceId)
+  const current = db.workerTerminals.getWorkerTerminalResource(resourceId)
   const stillThisRelease =
     current?.owner_dispatch_id === dispatchId &&
     current.release_state !== 'released' &&

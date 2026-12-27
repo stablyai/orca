@@ -1,28 +1,26 @@
 // Apply a WindowViewRecord onto an already-loaded SavedPartition read without whole-partition reload/resave.
 
-import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
-import { structuralValuesEqual } from '../../shared/collections/structural-value-equality'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import {
   presentViewRecordMaps,
   type WindowViewRecord
-} from '../../shared/workspace-layout/persistence/window-view-record'
-import type { DesktopLayoutView } from '../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { LoadedWorkspaceLayoutRead } from '../../shared/workspace-layout/persistence/workspace-layout-load-types'
+} from '#shared/workspace-layout/persistence/window-view-record'
+import type { DesktopLayoutView } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
 import {
   wasFoldedRowAdopted,
   type TouchedSessionRecords
-} from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
-import { saveWorkspaceFieldsForViewRecord } from '../../shared/workspace-layout/persistence/workspace-layout-save-view-fields'
-import { setSafeProp } from '../../shared/workspace-layout/persistence/stored-record-fields'
+} from '#shared/workspace-layout/persistence/workspace-layout-record-patch'
+import { saveWorkspaceFieldsForViewRecord } from '#shared/workspace-layout/persistence/workspace-layout-save-view-fields'
+import { setSafeProp } from '#shared/workspace-layout/persistence/stored-record-fields'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../shared/workspace-session/workspace-session-state-types'
-import { isLayoutSessionField } from '../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { ShutdownReconnectFacts } from '../runtime/terminal/recovery/shutdown-reconnect-facts'
+} from '#shared/workspace-session/workspace-session-state-types'
+import { isLayoutSessionField } from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import { patchSlicedSession } from './terminal-topology/pane-admission/pane-admission-change'
 import type { PartitionLoad } from '../runtime/terminal/surface/workspace-layout-partition-reload'
-import { MAX_SLICED_WORKSPACES } from '../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import { MAX_SLICED_WORKSPACES } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import {
   applyTerminalTabViewMaps,
   collectAffectedWorkspaces,
@@ -49,33 +47,6 @@ export type CachedViewRecordMergeResult = {
   session: WorkspaceSessionState
   kept?: WindowViewRecord
   advance: CachedViewPatchAdvance
-}
-
-export type ReconnectFactsFor = (
-  session: WorkspaceSessionState,
-  partition: ExecutionHostId
-) => ShutdownReconnectFacts
-
-export const RECONNECT_FACT_FIELDS = [
-  'activeWorktreeIdsOnShutdown',
-  'remoteSessionIdsByTabId',
-  'activeConnectionIdsAtShutdown'
-] as const satisfies readonly (keyof ShutdownReconnectFacts)[]
-
-export function withReconnectFacts<T extends WorkspaceSessionPatch>(
-  session: T,
-  facts: ShutdownReconnectFacts,
-  fields: readonly (keyof ShutdownReconnectFacts)[]
-): T {
-  const next: T = { ...session }
-  for (const field of fields) {
-    if (facts[field] === undefined) {
-      delete next[field]
-    } else {
-      Object.assign(next, { [field]: facts[field] })
-    }
-  }
-  return next
 }
 
 export function withMainLayoutFields<T extends WorkspaceSessionPatch>(

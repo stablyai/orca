@@ -140,7 +140,12 @@ export function createAgentModelCatalogRefreshes(context: {
       })
       projecting = bound.projecting
       void projecting.finally(defaults.resolve)
-      const scopeParams = { agent, workspacePath, savedOnly: launch.passive, legacy: launch.legacy }
+      const scopeParams = {
+        agent,
+        workspacePath: folder ?? workspacePath,
+        savedOnly: launch.passive,
+        legacy: launch.legacy
+      }
       const scope = await bounded(
         resolveAgentModelCatalogScope(
           deps,

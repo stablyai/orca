@@ -1,5 +1,6 @@
 import type { AgentWorkingMode } from '../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
@@ -36,7 +37,13 @@ export type HomeAgentEntry = Readonly<{
   executionHost?: Readonly<{ id: ExecutionHostId; label: string }>
 }>
 
-export type HomeAgentBot = Readonly<{ id: string; name: string; avatar: string | null }>
+export type HomeAgentBot = Readonly<{
+  id: string
+  name: string
+  avatar: string | null
+  /** Its Home Chat; null until the bot has one. */
+  chatSessionId: string | null
+}>
 
 export type HostWorktreeInfo = {
   hostId: string
@@ -47,7 +54,11 @@ export type HostWorktreeInfo = {
   /** This connection's rows and folder records from its latest list read, for its bots' workers. */
   rows?: readonly Worktree[]
   botHomeWorktreeIds?: readonly string[]
-  wslWorkspaces?: readonly { hostId: ExecutionHostId; rows: readonly Worktree[] }[]
+  wslWorkspaces?: readonly {
+    hostId: MobileRelayHost['hostId']
+    installationId?: string
+    rows: readonly Worktree[]
+  }[]
   workspaceLineage?: Readonly<Record<string, WorkspaceLineage>>
   /** This connection's unread rows, by worktree id. */
   unreadWorktreeIds?: readonly string[]
@@ -62,28 +73,45 @@ export type HostWorktreeInfo = {
   countsProvenAt?: number
 }
 
-export function homeAgentEntries(
-  // A WSL host's rows carry these too, so its agents list as the desktop's own do.
-  worktrees: readonly Pick<
-    HomeWorktreeSummary,
-    'worktreeId' | 'displayName' | 'repo' | 'branch' | 'agents'
-  >[],
-  botByHomeId: ReadonlyMap<string, HomeAgentBot> = new Map()
-): HomeAgentEntry[] {
-  return worktrees.flatMap((worktree) => {
-    if (!Array.isArray(worktree.agents)) {
-      return []
+type AgentWorkspace = Pick<
+  HomeWorktreeSummary,
+  'worktreeId' | 'displayName' | 'repo' | 'branch' | 'agents'
+>
+
+export function appendHomeAgentEntries(
+  entries: HomeAgentEntry[],
+  worktree: AgentWorkspace,
+  bot?: HomeAgentBot
+): void {
+  const { agents } = worktree
+  if (!Array.isArray(agents)) {
+    return
+  }
+  for (let i = 0; i < agents.length; i++) {
+    if (!(i in agents)) {
+      continue
     }
-    const bot = botByHomeId.get(worktree.worktreeId)
-    return worktree.agents.map((agent) => ({
+    const agent = agents[i]
+    entries.push({
       worktreeId: worktree.worktreeId,
       workspaceName: bot?.name || worktree.displayName || worktree.repo,
       repo: worktree.repo,
       branch: worktree.branch,
       agent,
       ...(bot ? { bot } : {})
-    }))
+    })
+  }
+}
+
+export function homeAgentEntries(
+  worktrees: readonly AgentWorkspace[],
+  botByHomeId?: ReadonlyMap<string, HomeAgentBot>
+): HomeAgentEntry[] {
+  const entries: HomeAgentEntry[] = []
+  worktrees.forEach((worktree) => {
+    appendHomeAgentEntries(entries, worktree, botByHomeId?.get(worktree.worktreeId))
   })
+  return entries
 }
 
 /** One desktop's counts read, as its card and the Agents list see it. */

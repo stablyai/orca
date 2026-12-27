@@ -38,20 +38,13 @@ export function useSetupGuideComputerUsePermissions(enabled: boolean): {
     const handleFocus = (): void => {
       void refresh()
     }
-    const handleVisibilityChange = (): void => {
-      if (document.visibilityState === 'visible') {
-        void refresh()
-      }
-    }
-    // Users grant OS permissions elsewhere; refresh on return without remounting.
+    // Visibility alone (e.g. another app leaving full screen) must not launch the permission helper.
     window.addEventListener('focus', handleFocus)
     window.addEventListener(COMPUTER_USE_PERMISSION_REFRESH_EVENT, refresh)
-    document.addEventListener('visibilitychange', handleVisibilityChange)
     return () => {
       stale = true
       window.removeEventListener('focus', handleFocus)
       window.removeEventListener(COMPUTER_USE_PERMISSION_REFRESH_EVENT, refresh)
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
   }, [enabled, readPermissions])
 

@@ -40,7 +40,7 @@ export function MobileEmulatorAgentSetupGuide({
       className="overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-[0_10px_24px_rgba(0,0,0,0.18)]"
     >
       <div className="flex items-center gap-2 px-3 py-2">
-        <p className="min-w-0 flex-1 text-[11px] leading-4 text-muted-foreground">
+        <p role="status" className="min-w-0 flex-1 text-[11px] leading-4 text-muted-foreground">
           {setup.setupComplete ? (
             <span className="font-medium text-foreground">
               {t(

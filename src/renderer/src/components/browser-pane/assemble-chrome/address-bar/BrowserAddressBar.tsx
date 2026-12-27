@@ -44,6 +44,8 @@ type BrowserAddressBarProps = {
   onNavigate: (url: string) => void
   /** Selecting a previewed-document suggestion; without it those rows fall back to onNavigate. */
   onOpenWorkspaceDoc?: (docLocation: BrowserPageDocLocation) => void
+  /** Suppress dropdown rows and inline completion for queries handled outside web navigation. */
+  suppressSuggestionsForQuery?: (query: string) => boolean
   inputRef: React.RefObject<HTMLInputElement | null>
   dismissSuggestionsRef?: React.MutableRefObject<(() => void) | null>
   /** Carry a live edit across pane replacement for the same page; omit on panes that never remount. */
@@ -65,6 +67,7 @@ export default function BrowserAddressBar({
   onSubmit,
   onNavigate,
   onOpenWorkspaceDoc,
+  suppressSuggestionsForQuery,
   inputRef,
   dismissSuggestionsRef,
   editSession,
@@ -100,16 +103,26 @@ export default function BrowserAddressBar({
     (browserDefaultSearchEngine as SearchEngine | null) ?? DEFAULT_SEARCH_ENGINE
 
   const buildSuggestions = useCallback(
-    (query: string, inline: true | string | null) =>
-      buildBrowserAddressBarSuggestions({
+    (query: string, inline: true | string | null) => {
+      if (suppressSuggestionsForQuery?.(query)) {
+        return []
+      }
+      return buildBrowserAddressBarSuggestions({
         browserUrlHistory,
         workspaceDocHistory,
         kagiSessionLink: browserKagiSessionLink,
         searchEngine,
         value: query,
         inline
-      }),
-    [browserUrlHistory, workspaceDocHistory, searchEngine, browserKagiSessionLink]
+      })
+    },
+    [
+      browserUrlHistory,
+      workspaceDocHistory,
+      searchEngine,
+      browserKagiSessionLink,
+      suppressSuggestionsForQuery
+    ]
   )
   const { inlineText, completeTyping, clearInline, showInline, acceptOnCaretMove } =
     useBrowserAddressBarInlineCompletion({ inputRef, value, buildSuggestions, prePreviewValueRef })
@@ -159,7 +172,7 @@ export default function BrowserAddressBar({
     inputRef,
     value,
     committedValue: committedValue ?? pageAddress,
-    open,
+    open: open && !suppressSuggestionsForQuery?.(autocompleteQuery),
     previewing:
       prePreviewValueRef.current !== null && !(inlineText !== null && value === inlineText),
     restoreTypedQuery: () => {
@@ -218,6 +231,8 @@ export default function BrowserAddressBar({
       setOpen(false)
       clearSuggestionPreview()
       noteTyped(null)
+      // A focused bar ignores the page's address updates.
+      inputRef.current?.blur()
       // Document suggestions need a fresh grant; their path identity still uses detection on the fallback route.
       const docLocation = suggestions.find(
         (suggestion) => suggestion.url === url && suggestion.docLocation
@@ -233,7 +248,7 @@ export default function BrowserAddressBar({
         closingRef.current = false
       }, 100)
     },
-    [clearSuggestionPreview, noteTyped, onNavigate, onOpenWorkspaceDoc, suggestions]
+    [clearSuggestionPreview, inputRef, noteTyped, onNavigate, onOpenWorkspaceDoc, suggestions]
   )
 
   const submitTypedValue = useCallback((): void => {
@@ -280,6 +295,7 @@ export default function BrowserAddressBar({
     'Search or enter URL'
   )
   const unfocusedAddress = !focused && !open ? splitUnfocusedBrowserAddress(value) : null
+  const suggestionsVisible = open && suggestions.length > 0
 
   return (
     // Keep the globe clickable when squeezed and stretch to the toolbar’s fixed slot height.
@@ -362,7 +378,7 @@ export default function BrowserAddressBar({
                     onChange(completed ?? nextValue)
                   }}
                   role="combobox"
-                  aria-expanded={open}
+                  aria-expanded={suggestionsVisible}
                   aria-controls="browser-history-listbox"
                   aria-autocomplete="list"
                 />
@@ -395,7 +411,7 @@ export default function BrowserAddressBar({
             <BrowserLoadProgress loading={loading} failed={loadFailed} />
           </form>
         </PopoverAnchor>
-        {suggestions.length > 0 && (
+        {suggestionsVisible && (
           <PopoverContent
             align="start"
             sideOffset={4}

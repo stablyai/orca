@@ -1,17 +1,11 @@
 // Snapshots serialize cells, not xterm’s pending parser bytes. Carry the incomplete escape after the screen so the next live chunk completes it instead of printing it (Bug E).
 
+import { ownRetainedString } from '../../../text/own-retained-string'
 import { classifyTerminalEscapeIntroducer } from './terminal-escape-introducer'
+import { shouldDetachTerminalTail } from './terminal-mode-scan-tail'
 
 // Mirror xterm’s VT500 states; C0 controls except ESC/CAN/SUB execute without aborting the sequence.
-type ScanState =
-  | 'ground'
-  | 'esc'
-  | 'escIntermediate'
-  | 'csi'
-  | 'osc'
-  | 'oscEsc'
-  | 'string'
-  | 'stringEsc'
+type ScanState = 'ground' | 'esc' | 'escIntermediate' | 'csi' | 'osc' | 'string'
 
 const ESC = 0x1b
 const CAN = 0x18
@@ -27,10 +21,11 @@ export const MAX_PARTIAL_ESCAPE_TAIL_LENGTH = 4096
 const INERT_OSC_PREFIX = '\x1b]x;'
 // A private marker after a parameter enters DCS_IGNORE until ST.
 const INERT_DCS_PREFIX = '\x1bP0<'
+const INERT_CSI_PREFIX = '\x1b[0<'
 const INERT_PREFIX_BY_STATE_PREFIX: Record<string, string> = {
   '\x1b]': INERT_OSC_PREFIX,
   '\x1bP': INERT_DCS_PREFIX,
-  '\x1b[': '\x1b[0<' // the same marker enters CSI_IGNORE until the final byte
+  '\x1b[': INERT_CSI_PREFIX
 }
 const INERT_STRING_PREFIXES = new Set([INERT_OSC_PREFIX, INERT_DCS_PREFIX])
 // oxlint-disable-next-line no-control-regex -- C0/C1 bytes (including 8-bit ST 0x9c) that can end an open OSC/DCS string.
@@ -81,9 +76,17 @@ const STATE_PREFIX: Record<ScanState, string> = {
   escIntermediate: '\x1b ',
   csi: '\x1b[',
   osc: '\x1b]',
-  oscEsc: '\x1b',
-  string: '\x1bP',
-  stringEsc: '\x1b'
+  string: '\x1bP'
+}
+
+/** More input can extend a capped prefix. A bare ESC still reproduces the original ESC state. */
+export function mayBeCappedPartialEscapeTail(tail: string): boolean {
+  return (
+    tail.startsWith(INERT_OSC_PREFIX) ||
+    tail.startsWith(INERT_DCS_PREFIX) ||
+    tail.startsWith(INERT_CSI_PREFIX) ||
+    tail.startsWith(STATE_PREFIX.escIntermediate)
+  )
 }
 
 /** Boundary-only fold; its constant-size state is NOT a replayable application tail. */
@@ -110,106 +113,35 @@ const INERT_DCS_TAIL_STATE: PartialEscapeTailState = {
 }
 
 function scanPartialEscapeTailWithState(stream: string): PartialEscapeTailState {
-  let state: ScanState = 'ground'
-  let start = 0
-  for (let i = 0; i < stream.length; i++) {
-    if (state === 'ground') {
-      // Only ESC leaves ground; skip plain runs. Check dense-stream ESC directly to avoid indexOf setup per sequence.
-      const escape = stream.charCodeAt(i) === ESC ? i : stream.indexOf('\x1b', i)
-      if (escape === -1) {
-        return GROUND_PARTIAL_ESCAPE_TAIL_STATE
-      }
-      start = escape
-      i = escape
-      state = 'esc'
-      continue
-    }
-    const code = stream.charCodeAt(i)
-    if (code >= 0x80 && code <= 0x9f) {
-      // 8-bit C1 controls (including ST 0x9c) abort any open sequence; openers start a fresh one.
-      state = stateAfterC1Byte(code)
-      if (state !== 'ground') {
-        start = i
-      }
-      continue
-    }
-    if (
-      code === ESC &&
-      state !== 'osc' &&
-      state !== 'string' &&
-      state !== 'oscEsc' &&
-      state !== 'stringEsc'
-    ) {
-      // ESC aborts a pending ESC/CSI sequence and starts a new one.
-      start = i
-      state = 'esc'
-      continue
-    }
-    // ESC/intermediate states need the same CAN/SUB abort as CSI/OSC/string or they retain bogus tails.
-    if ((code === CAN || code === SUB) && (state === 'esc' || state === 'escIntermediate')) {
-      state = 'ground'
-      continue
-    }
-    switch (state) {
-      case 'esc':
-        state = stateAfterEscByte(code)
-        break
-      case 'escIntermediate':
-        if (code >= 0x30 && code <= 0x7e) {
-          state = 'ground'
-        }
-        // 0x20–0x2f stays; other C0 executes and stays (CAN/SUB handled above).
-        break
-      case 'csi':
-        if (code === CAN || code === SUB) {
-          state = 'ground'
-        } else if (code >= 0x40 && code <= 0x7e) {
-          state = 'ground' // final byte completes the CSI
-        }
-        // params/intermediates (0x20–0x3f), C0, DEL stay in-sequence.
-        break
-      case 'osc':
-        if (code === BEL || code === CAN || code === SUB) {
-          state = 'ground'
-        } else if (code === ESC) {
-          state = 'oscEsc'
-        }
-        break
-      case 'oscEsc':
-        if (code === 0x5c) {
-          state = 'ground' // ESC \ = ST terminates the OSC
-        } else {
-          // The ESC aborted the OSC and opened a new sequence at i-1 — except a
-          // second ESC starts its own sequence at i, and CAN/SUB abort to ground.
-          start = code === ESC ? i : i - 1
-          state =
-            code === ESC ? 'esc' : code === CAN || code === SUB ? 'ground' : stateAfterEscByte(code)
-        }
-        break
-      case 'string':
-        if (code === CAN || code === SUB) {
-          state = 'ground'
-        } else if (code === ESC) {
-          state = 'stringEsc'
-        }
-        break
-      case 'stringEsc':
-        if (code === 0x5c) {
-          state = 'ground'
-        } else {
-          start = code === ESC ? i : i - 1
-          state =
-            code === ESC ? 'esc' : code === CAN || code === SUB ? 'ground' : stateAfterEscByte(code)
-        }
-        break
-    }
+  // Only ESC leaves ground, and ESC restarts every open sequence, including OSC and DCS.
+  let start = stream.lastIndexOf('\x1b')
+  if (start < 0) {
+    return GROUND_PARTIAL_ESCAPE_TAIL_STATE
   }
-  // ESC already ends a string in xterm; replay only its pending escape state.
-  if (state === 'oscEsc' || state === 'stringEsc') {
+  if (start === stream.length - 1) {
     return ESC_PARTIAL_ESCAPE_TAIL_STATE
   }
-  if (state === 'ground') {
-    return GROUND_PARTIAL_ESCAPE_TAIL_STATE
+  let state: ScanState = 'esc'
+  for (let i = start + 1; i < stream.length; i++) {
+    const code = stream.charCodeAt(i)
+    if (code === CAN || code === SUB) {
+      return GROUND_PARTIAL_ESCAPE_TAIL_STATE
+    }
+    if (code >= 0x80 && code <= 0x9f) {
+      state = stateAfterC1Byte(code)
+      start = i
+    } else if (state === 'esc') {
+      state = stateAfterEscByte(code)
+    } else if (
+      (state === 'escIntermediate' && code >= 0x30 && code <= 0x7e) ||
+      (state === 'csi' && code >= 0x40 && code <= 0x7e) ||
+      (state === 'osc' && code === BEL)
+    ) {
+      return GROUND_PARTIAL_ESCAPE_TAIL_STATE
+    }
+    if (state === 'ground') {
+      return GROUND_PARTIAL_ESCAPE_TAIL_STATE
+    }
   }
   const statePrefix = STATE_PREFIX[state]
   // Normalize C1 openers to 7-bit ESC prefixes so ground-state re-ingest preserves fold equivalence.
@@ -281,10 +213,6 @@ export function openEscapeContinuationLength(statePrefix: string, chunk: string)
           return chunk.charCodeAt(i + 1) === 0x5c ? i + 2 : i
         }
         break
-      // Unreachable from a statePrefix (both map to 'esc'); an ESC inside a string either finishes ST or starts a kept sequence.
-      case 'oscEsc':
-      case 'stringEsc':
-        return code === 0x5c ? i + 1 : i
     }
   }
   return state === 'ground' ? chunk.length : -1
@@ -309,11 +237,11 @@ export function advancePartialEscapeTailWithState(
   if (INERT_STRING_PREFIXES.has(pendingTail) && !STRING_END_BYTE.test(chunk)) {
     return pendingTail === INERT_OSC_PREFIX ? INERT_OSC_TAIL_STATE : INERT_DCS_TAIL_STATE
   }
-  const result = scanPartialEscapeTailWithState(
-    pendingTail.length === 0 ? chunk : pendingTail + chunk
-  )
+  const result = scanPartialEscapeTailWithState(pendingTail ? pendingTail + chunk : chunk)
   if (result.tail.length <= MAX_PARTIAL_ESCAPE_TAIL_LENGTH) {
-    return result
+    return shouldDetachTerminalTail(chunk, result.tail)
+      ? { tail: ownRetainedString(result.tail), statePrefix: result.statePrefix }
+      : result
   }
   return {
     tail: INERT_PREFIX_BY_STATE_PREFIX[result.statePrefix] ?? result.statePrefix,

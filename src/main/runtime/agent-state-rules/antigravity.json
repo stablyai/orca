@@ -469,7 +469,7 @@
     },
     {
       "id": "composer_ready_custom_status_line",
-      "why": "A custom statusLine replaces the hint row, so `esc to cancel` never shows; agy 1.5.2 then marks a turn only with a braille spinner row above the composer. Status rows may not hold a rule run, a hint, or agy's own `[mode · ]model · effort` footer (with optional quota, reset, task, or needs-you segments), which drops its hint while the composer holds a draft. Pickers between the composer and status rows break the run. A custom row shaped like that footer holds; a mode-shaped draft above a custom statusLine still reads idle.",
+      "why": "A custom statusLine replaces the hint row, so `esc to cancel` never shows; agy 1.5.2 then marks a turn only with a braille spinner row above the composer. Status rows may not hold a rule run, a hint, or agy's own `[mode · ]model · effort` footer (with optional quota, reset, task, subagent, or needs-you segments), which drops its hint while the composer holds a draft. Pickers between the composer and status rows break the run. A custom row shaped like that footer holds; a mode-shaped draft above a custom statusLine still reads idle.",
       "priority": 400,
       "when": {
         "region": "screen",
@@ -524,7 +524,7 @@
                 { "regex": "──" },
                 { "regex": "esc to cancel|for shortcuts", "ignoreCase": true },
                 {
-                  "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)(?: · (?:[▁-█] \\d{1,3}%(?:\\([^)]+\\))?|resets [^·]+|(?:[^\\s·]+ )?\\d+ (?:task\\(s\\)|needs? you))(?: · .+)?)?$"
+                  "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)(?: · (?:[▁-█] \\d{1,3}%(?:\\([^)]+\\))?|resets [^·]+|(?:[^\\s·]+ )?\\d+ (?:task\\(s\\)|subagent\\(s\\)|needs? you))(?: · .+)?)?$"
                 }
               ]
             }
@@ -535,7 +535,7 @@
                 { "regex": "──" },
                 { "regex": "esc to cancel|for shortcuts", "ignoreCase": true },
                 {
-                  "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)(?: · (?:[▁-█] \\d{1,3}%(?:\\([^)]+\\))?|resets [^·]+|(?:[^\\s·]+ )?\\d+ (?:task\\(s\\)|needs? you))(?: · .+)?)?$"
+                  "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)(?: · (?:[▁-█] \\d{1,3}%(?:\\([^)]+\\))?|resets [^·]+|(?:[^\\s·]+ )?\\d+ (?:task\\(s\\)|subagent\\(s\\)|needs? you))(?: · .+)?)?$"
                 }
               ]
             }
@@ -545,11 +545,194 @@
               { "regex": "──" },
               { "regex": "esc to cancel|for shortcuts", "ignoreCase": true },
               {
-                "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)(?: · (?:[▁-█] \\d{1,3}%(?:\\([^)]+\\))?|resets [^·]+|(?:[^\\s·]+ )?\\d+ (?:task\\(s\\)|needs? you))(?: · .+)?)?$"
+                "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)(?: · (?:[▁-█] \\d{1,3}%(?:\\([^)]+\\))?|resets [^·]+|(?:[^\\s·]+ )?\\d+ (?:task\\(s\\)|subagent\\(s\\)|needs? you))(?: · .+)?)?$"
               }
             ]
           }
         ]
+      },
+      "answer": { "state": "idle", "strength": "strong", "requiresQuiet": true }
+    },
+    {
+      "id": "composer_ready_background_tasks_custom_status_line",
+      "why": "Combines agy's active background-task/subagent tray (1 to 4 `●`/`○` rows closed by a divider) with a replacing custom statusLine (1 to 3 rows without `? for shortcuts`). Holds under a dismiss banner or any braille spinner row above (a busy turn may put a `└ Tip:` row under its spinner), and rejects dividers, hints, pickers, and agy's built-in footer in the status rows.",
+      "priority": 390,
+      "when": {
+        "region": "screen",
+        "rows": [
+          {
+            "none": [
+              { "regex": "^[\\u2800-\\u28ff]" },
+              {
+                "regex": "^(?:[┃│║|]\\s*)?(?:press\\s+)?(?:enter\\/)?esc to dismiss(?:\\s*[┃│║|])?$",
+                "ignoreCase": true
+              }
+            ]
+          },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
+          {
+            "any": [
+              { "regex": "^>$" },
+              {
+                "regex": "^>\\s+auto mode: edits & safe commands auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+accept-edits mode: file edits auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+plan mode: research & plan only\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+request-review mode: file edits need approval\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+best-of-n mode: parallel arms, /model to pick models\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+(?:auto|accept-edits|plan|request-review|best-of-n)\\s+m.*\\.\\.\\.$",
+                "ignoreCase": true
+              }
+            ]
+          },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
+          { "optional": { "regex": "^[●○]\\s+\\S" } },
+          { "optional": { "regex": "^[●○]\\s+\\S" } },
+          { "optional": { "regex": "^[●○]\\s+\\S" } },
+          { "regex": "^[●○]\\s+\\S" },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
+          {
+            "optional": {
+              "none": [
+                { "regex": "──" },
+                { "regex": "esc to cancel|for shortcuts", "ignoreCase": true },
+                { "regex": "↑/↓|enter\\s+(?:select|confirm)|tab\\s+complete", "ignoreCase": true },
+                {
+                  "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)(?: · (?:[▁-█] \\d{1,3}%(?:\\([^)]+\\))?|resets [^·]+|(?:[^\\s·]+ )?\\d+ (?:task\\(s\\)|subagent\\(s\\)|needs? you))(?: · .+)?)?$"
+                }
+              ]
+            }
+          },
+          {
+            "optional": {
+              "none": [
+                { "regex": "──" },
+                { "regex": "esc to cancel|for shortcuts", "ignoreCase": true },
+                { "regex": "↑/↓|enter\\s+(?:select|confirm)|tab\\s+complete", "ignoreCase": true },
+                {
+                  "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)(?: · (?:[▁-█] \\d{1,3}%(?:\\([^)]+\\))?|resets [^·]+|(?:[^\\s·]+ )?\\d+ (?:task\\(s\\)|subagent\\(s\\)|needs? you))(?: · .+)?)?$"
+                }
+              ]
+            }
+          },
+          {
+            "none": [
+              { "regex": "──" },
+              { "regex": "esc to cancel|for shortcuts", "ignoreCase": true },
+              { "regex": "↑/↓|enter\\s+(?:select|confirm)|tab\\s+complete", "ignoreCase": true },
+              {
+                "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)(?: · (?:[▁-█] \\d{1,3}%(?:\\([^)]+\\))?|resets [^·]+|(?:[^\\s·]+ )?\\d+ (?:task\\(s\\)|subagent\\(s\\)|needs? you))(?: · .+)?)?$"
+              }
+            ]
+          }
+        ],
+        "noneAbove": { "regex": "^[\\u2800-\\u28ff]" }
+      },
+      "answer": { "state": "idle", "strength": "strong", "requiresQuiet": true }
+    },
+    {
+      "id": "composer_ready_background_tasks_overflow_custom_status_line",
+      "why": "Combines agy 1.5's paginated background-task/subagent tray (`↑ N more` / `↓ N more` with 1 to 4 `●`/`○` rows) with a replacing 1 to 2 row custom statusLine within the 12-row engine-v1 schema budget, keeping the same spinner, banner, picker, and built-in footer guards.",
+      "priority": 385,
+      "when": {
+        "region": "screen",
+        "rows": [
+          {
+            "none": [
+              { "regex": "^[\\u2800-\\u28ff]" },
+              {
+                "regex": "^(?:[┃│║|]\\s*)?(?:press\\s+)?(?:enter\\/)?esc to dismiss(?:\\s*[┃│║|])?$",
+                "ignoreCase": true
+              }
+            ]
+          },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
+          {
+            "any": [
+              { "regex": "^>$" },
+              {
+                "regex": "^>\\s+auto mode: edits & safe commands auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+accept-edits mode: file edits auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+plan mode: research & plan only\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+request-review mode: file edits need approval\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+best-of-n mode: parallel arms, /model to pick models\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+(?:auto|accept-edits|plan|request-review|best-of-n)\\s+m.*\\.\\.\\.$",
+                "ignoreCase": true
+              }
+            ]
+          },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
+          { "optional": { "regex": "^(?:↑\\s+\\d+\\s+more$|[●○]\\s+\\S)" } },
+          { "optional": { "regex": "^[●○]\\s+\\S" } },
+          { "optional": { "regex": "^[●○]\\s+\\S" } },
+          { "regex": "^[●○]\\s+\\S" },
+          { "optional": { "regex": "^↓\\s+\\d+\\s+more$" } },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
+          {
+            "optional": {
+              "none": [
+                { "regex": "──" },
+                { "regex": "esc to cancel|for shortcuts", "ignoreCase": true },
+                { "regex": "↑/↓|enter\\s+(?:select|confirm)|tab\\s+complete", "ignoreCase": true },
+                {
+                  "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)(?: · (?:[▁-█] \\d{1,3}%(?:\\([^)]+\\))?|resets [^·]+|(?:[^\\s·]+ )?\\d+ (?:task\\(s\\)|subagent\\(s\\)|needs? you))(?: · .+)?)?$"
+                }
+              ]
+            }
+          },
+          {
+            "none": [
+              { "regex": "──" },
+              { "regex": "esc to cancel|for shortcuts", "ignoreCase": true },
+              { "regex": "↑/↓|enter\\s+(?:select|confirm)|tab\\s+complete", "ignoreCase": true },
+              {
+                "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)(?: · (?:[▁-█] \\d{1,3}%(?:\\([^)]+\\))?|resets [^·]+|(?:[^\\s·]+ )?\\d+ (?:task\\(s\\)|subagent\\(s\\)|needs? you))(?: · .+)?)?$"
+              }
+            ]
+          }
+        ],
+        "noneAbove": { "regex": "^[\\u2800-\\u28ff]" }
       },
       "answer": { "state": "idle", "strength": "strong", "requiresQuiet": true }
     },
