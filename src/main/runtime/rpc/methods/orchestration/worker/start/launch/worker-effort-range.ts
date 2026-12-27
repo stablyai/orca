@@ -112,13 +112,18 @@ export function withEffortForOlderServer<
   runtime: Pick<OrcaRuntimeService, 'bots'>,
   params: T,
   caller: OrchestrationEntryCaller | undefined,
-  serverName: string
+  serverName: string,
+  runsItsOwnStart = false
 ): { params: T; warning?: string } {
   const range = workerStartEffortRange(runtime, params, caller)
   if (!range || params.terminal) {
     return { params }
   }
   const { agent, model, effort: asked } = params
+  // Such a server checks an Antigravity level against its own listing; the built-in one is shorter.
+  if (runsItsOwnStart && agent === 'antigravity' && asked && effortIsInRange(asked, range)) {
+    return { params }
+  }
   const offered = agent && model && asked ? builtInEfforts(agent, model) : undefined
   const effort =
     offered && asked

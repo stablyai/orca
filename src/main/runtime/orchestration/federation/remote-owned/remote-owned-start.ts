@@ -138,7 +138,7 @@ export async function startRemoteOwnedWorker(
     (await serverSupports(runtime, server, ORCHESTRATION_WORKER_EFFORT_RANGE_RUNTIME_CAPABILITY))
   const ranged = takesRange
     ? { params, warning: undefined }
-    : withEffortForOlderServer(runtime, params, ctx.orchestrationCaller, server.name)
+    : withEffortForOlderServer(runtime, params, ctx.orchestrationCaller, server.name, true)
   const launch = await prepareRemoteOwnedRetryLaunch(ranged.params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
