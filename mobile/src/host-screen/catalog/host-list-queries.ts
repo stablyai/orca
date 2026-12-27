@@ -180,7 +180,7 @@ export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, Se
     const snapshots = input.deltas ? serverRowSnapshots.deltas : serverRowSnapshots.full
     const fetched = await fetchServerWorkspaces(client, snapshots)
     const held = previous ?? NO_SERVER_WORKSPACES
-    return fetched ? applyServerWorkspaces(held, fetched) : held
+    return applyServerWorkspaces(held, fetched)
   },
   staleTime: HOST_LIST_POLL_MS,
   gcTime: 30 * 60_000,

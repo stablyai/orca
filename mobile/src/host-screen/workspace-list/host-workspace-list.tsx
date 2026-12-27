@@ -37,6 +37,7 @@ import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-s
 import { swipeable, unsavedRename } from './host-workspace-row-edits'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { SimpleSectionBlock } from '../../home/list-style/SimpleSectionHeading'
+import { useWorkspaceAgentLayout } from '../../home/list-style/workspace-agent-layout'
 import { SimpleWorkspaceRow } from '../../home/list-style/SimpleWorkspaceRow'
 import { isLastLineageChild } from '../../home/list-style/simple-workspace-fold'
 import {
@@ -166,7 +167,10 @@ export function HostWorkspaceList({
     },
     [isReadOnly, openWorktreeSession]
   )
+  const showAgentRows = useWorkspaceAgentLayout() === 'full'
   const statusLive = connState === 'connected'
+  const catalogLive = !state.catalogError
+  const staleServers = state.serverWorkspaces.staleHostIds
 
   const renderSectionHeader = useCallback(
     ({ section }: { section: Section }) => {
@@ -219,6 +223,14 @@ export function HostWorkspaceList({
                   hideProject={groupBy === 'repo' && !view.showProjectName}
                   onBase
                   showChat
+                  showAgentRows={showAgentRows}
+                  statusLive={
+                    statusLive &&
+                    !view.hostContextHealthLabel &&
+                    (item.hostId?.startsWith('runtime:')
+                      ? !staleServers?.includes(item.hostId)
+                      : catalogLive)
+                  }
                   childrenNeedingYou={childrenNeedingYou.get(getWorktreeRowIdentity(item)) ?? 0}
                   lastChild={isLastLineageChild(section.data, index)}
                   isReadOnly={isReadOnly}
@@ -294,6 +306,9 @@ export function HostWorkspaceList({
       agentActivityDisplayMode,
       openRow,
       statusLive,
+      showAgentRows,
+      catalogLive,
+      staleServers,
       setActionTarget,
       isSearching,
       toggleWorktreeLineage,

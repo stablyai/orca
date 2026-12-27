@@ -111,19 +111,21 @@ export function useHomeWslAgents(
     )
   }, [homeHosts, picks])
   const combineRows = useCallback(
-    (results: QueryObserverResult<HomeWslHostRows>[]) =>
-      picks.map((pick, at) => {
+    (results: QueryObserverResult<HomeWslHostRows>[]) => ({
+      failed: results.map((result) => result.isError),
+      rows: picks.map((pick, at) => {
         const result = results[at]
         return result?.data && isLive(pick.desktopHostId, result.dataUpdatedAt)
           ? result.data
           : undefined
-      }),
+      })
+    }),
     [picks, isLive]
   )
-  const rows = useQueries({ queries: rowQueries, combine: combineRows, subscribed })
+  const { rows, failed } = useQueries({ queries: rowQueries, combine: combineRows, subscribed })
   const pairings = useDirectPairingInstallations()
   return useMemo(
-    () => withWslHostAgents(worktreeInfo, picks, rows, { pairings, hostStates }),
-    [worktreeInfo, picks, rows, pairings, hostStates]
+    () => withWslHostAgents(worktreeInfo, picks, rows, { pairings, hostStates }, failed),
+    [worktreeInfo, picks, rows, pairings, hostStates, failed]
   )
 }

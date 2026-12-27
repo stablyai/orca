@@ -23,6 +23,8 @@ export type ServerWorkspaces = {
   hiddenHostIds?: readonly string[]
   /** Servers a shown value leaves out because their rows list under this phone's own pairing. */
   unlistedHostIds?: readonly string[]
+  /** Keep the last rows on a failed read, but do not present their agent status as current. */
+  staleHostIds?: readonly string[]
 }
 
 export const NO_SERVER_WORKSPACES: ServerWorkspaces = { hosts: [], worktrees: [] }
@@ -234,8 +236,15 @@ export async function fetchServerWorkspaces(
 // Preserve identity on unchanged polls so consumers avoid rebuilding.
 export function applyServerWorkspaces(
   previous: ServerWorkspaces,
-  fetched: FetchedServerWorkspaces
+  fetched: FetchedServerWorkspaces | null
 ): ServerWorkspaces {
+  const staleHostIds = (fetched?.hosts ?? previous.hosts)
+    .filter((_, index) => !fetched?.rows[index])
+    .map((host) => host.hostId)
+  const sameStaleHosts = staleHostIds.join('\n') === (previous.staleHostIds ?? []).join('\n')
+  if (!fetched) {
+    return sameStaleHosts ? previous : { ...previous, staleHostIds }
+  }
   let previousByHost: Map<ExecutionHostId | undefined, Worktree[]> | undefined
   const previousRows = (hostId: ExecutionHostId): readonly Worktree[] => {
     if (previousByHost === undefined) {
@@ -268,9 +277,15 @@ export function applyServerWorkspaces(
     hosts === previous.hosts &&
     hiddenHostIds === previous.hiddenHostIds &&
     areWorktreeListsEqual(worktrees, previous.worktrees)
-  return unchanged
-    ? previous
-    : { hosts, worktrees, ...(hiddenHostIds?.length ? { hiddenHostIds } : {}) }
+  if (unchanged && sameStaleHosts) {
+    return previous
+  }
+  return {
+    hosts,
+    worktrees: unchanged ? previous.worktrees : worktrees,
+    ...(hiddenHostIds?.length ? { hiddenHostIds } : {}),
+    ...(staleHostIds.length ? { staleHostIds } : {})
+  }
 }
 
 // Per reply: the same reply and listing give the same rows, so a list does not rebuild every poll.
@@ -302,6 +317,9 @@ export function listedServerWorkspaces(
       : {
           hosts: workspaces.hosts.filter((host) => isShown(host.hostId)),
           worktrees: workspaces.worktrees.filter((row) => !row.hostId || isShown(row.hostId)),
+          ...(workspaces.staleHostIds
+            ? { staleHostIds: workspaces.staleHostIds.filter(isShown) }
+            : {}),
           unlistedHostIds: unlistedIds
         }
   listedByReply.set(workspaces, { listed, shown })

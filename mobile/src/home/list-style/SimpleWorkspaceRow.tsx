@@ -5,6 +5,10 @@ import type { PRState } from '../../../../src/shared/github/pull-requests/pull-r
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { AgentAgedPressable, AgentRelativeTime } from '../../agents/presentation/AgentRelativeTime'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
+import { useAgentSpinnerActive } from '../../agents/presentation/agent-spinner-visibility'
+import { AgentStateDot } from '../../agents/presentation/AgentStateDot'
+import { agentDotState, agentStateLabel } from '../../worktree/agent-lineage/agent-row-display'
+import { useSharedNow } from '../../hooks/use-now'
 import { FailedLabel } from '../../components/feedback/FailedLabel'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { LIST_LEADING_SLOT } from '../../components/list/ListRow'
@@ -64,6 +68,8 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   onBase?: boolean
   /** A computer's page names the latest chat before where and when; Home keeps the line to those. */
   showChat?: boolean
+  showAgentRows: boolean
+  statusLive: boolean
 }) {
   const { item, view, swipe } = props
   const status = settledStatus(props.status, item)
@@ -73,18 +79,37 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const sleeping = status !== null && !isWorktreeActive(item)
   const name = item.displayName || item.repo
   const prState = item.linkedPR?.state ?? ''
-  // Newest first: the right side shows each kind of agent once, the second line names the latest chat.
+  // Both layouts use the same newest-first order; only the compact summary groups by agent type.
   const agents = [...(item.agents ?? [])].sort((a, b) => b.updatedAt - a.updatedAt)
+  const active = useAgentSpinnerActive()
+  const now = useSharedNow(
+    30_000,
+    active &&
+      props.showAgentRows &&
+      props.statusLive &&
+      agents.some((agent) => !agent.activity?.listed && agent.state !== 'done')
+  )
+  const agentRows = props.showAgentRows
+    ? agents.map((agent) => {
+        const verdict = agent.activity?.listed ? agent.activity : undefined
+        const title = (verdict?.title.trim() || agentListTitle(agent)).replace(/\s+/g, ' ')
+        const state = !props.statusLive
+          ? 'unverifiable'
+          : (verdict?.status ?? agentDotState(agent, now))
+        return { agent, title, state, label: agentStateLabel(state, t) }
+      })
+    : []
+  const summary = props.showAgentRows ? [] : agents
   const agentKinds = [
     ...new Map(
-      agents.flatMap((agent) =>
+      summary.flatMap((agent) =>
         agent.agentType
           ? [[agent.agentType, { paneKey: agent.paneKey, agentType: agent.agentType }]]
           : []
       )
     ).values()
   ]
-  const latest = agents[0]
+  const latest = summary[0]
   const latestTitle = latest ? agentListTitle(latest) : null
   const session =
     props.showChat &&
@@ -125,7 +150,11 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
       : null,
     failed ? t('agents.sections.failed', 'Failed') : null,
     where,
-    health
+    health,
+    ...agentRows.map(({ agent, title, label }) => {
+      const tool = formatAgentTypeLabel(agent.agentType, '')
+      return tool && tool !== title ? `${tool}, ${title}, ${label}` : `${title}, ${label}`
+    })
   ]
     .filter(Boolean)
     .join(', ')
@@ -276,6 +305,23 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                   {at !== null ? <AgentRelativeTime at={at} style={styles.when} /> : null}
                 </View>
               ) : null}
+              {agentRows.map(({ agent, title, state, label }) => (
+                <View key={agent.paneKey} style={styles.agentLine}>
+                  <AgentStateDot state={state} decorative />
+                  <MobileAgentIcon agentId={agent.agentType || 'blank'} size={14} />
+                  <Text style={styles.agentName} numberOfLines={1}>
+                    {title}
+                  </Text>
+                  <Text
+                    style={[styles.agentStatus, state === 'monitoring' && styles.monitoring]}
+                    numberOfLines={1}
+                  >
+                    {state === 'monitoring'
+                      ? t('session.backgroundTask.stateMonitoring', 'monitoring')
+                      : label}
+                  </Text>
+                </View>
+              ))}
               {props.unsavedName ? <WorktreeUnsavedName name={props.unsavedName} /> : null}
             </View>
           </AgentAgedPressable>
@@ -351,6 +397,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   titleUnread: { fontWeight: '500' },
   spacer: { flex: 1, minWidth: spacing.sm },
+  agentLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xsm,
+    marginTop: spacing.xxs
+  },
+  agentName: { ...type.rowSubtitle, flex: 1, minWidth: 0, color: colors.textSecondary },
+  agentStatus: { ...type.meta, maxWidth: '40%', color: colors.textMuted },
+  monitoring: { textTransform: 'capitalize' },
   faces: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
   face: {
     width: 16,

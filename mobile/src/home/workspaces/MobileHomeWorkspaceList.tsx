@@ -40,6 +40,7 @@ export function MobileHomeWorkspaceList(props: {
   byComputer: boolean
   /** The paired computer a row came from: two computers may list the same workspace id. */
   computerOf: (row: Worktree) => string | undefined
+  agentStatusLive: (row: Worktree) => boolean
   tabTitle: MobileHomeTabTitleState
   onOpen: (row: Worktree, paneKey?: string) => void
   onToggleCollapsed: (key: string) => void
@@ -108,6 +109,7 @@ export function MobileHomeWorkspaceList(props: {
     searching,
     computerOf,
     computerTitle: props.computerTitle,
+    agentStatusLive: props.agentStatusLive,
     groupByRepo,
     onOpen: openRow,
     onToggleCollapsed,

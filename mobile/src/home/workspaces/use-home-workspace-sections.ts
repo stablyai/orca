@@ -86,7 +86,8 @@ export function useHomeWorkspaceSections(args: {
     () => new Map(hosts.map((host) => [host.id, homeComputerTitle(host)])),
     [hosts]
   )
-  const { rows, computerOf, rowsByComputer, originals } = useMemo(() => {
+  const { rows, computerOf, rowsByComputer, originals, staleRows } = useMemo(() => {
+    const staleRows = new WeakSet<Worktree>()
     const byComputer = new Map<string, Worktree[]>()
     const owner = new WeakMap<Worktree, string>()
     const originals = new WeakMap<Worktree, Worktree>()
@@ -97,7 +98,7 @@ export function useHomeWorkspaceSections(args: {
       if (!info?.rows || catalogs[host.id]?.pending) {
         continue
       }
-      const listed = listedWorkspaces(info).map((row) => {
+      const listed = listedWorkspaces(info, staleRows).map((row) => {
         const edge =
           row.workspaceLineage ??
           (!row.hostId || row.hostId === LOCAL_EXECUTION_HOST_ID
@@ -132,6 +133,7 @@ export function useHomeWorkspaceSections(args: {
     }
     return {
       originals,
+      staleRows,
       rows: [...byComputer.values()].flat(),
       computerOf: owner,
       rowsByComputer: byComputer
@@ -261,6 +263,7 @@ export function useHomeWorkspaceSections(args: {
     rawSections,
     rows,
     computerOf,
+    staleRows,
     collapsedGroups,
     uniqueRepos,
     repoById,

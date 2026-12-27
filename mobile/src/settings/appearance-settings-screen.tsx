@@ -15,6 +15,11 @@ import {
   setFileExplorerCompactFolders,
   useFileExplorerCompactFolders
 } from '../files/explorer/file-explorer-compact-folders-preference'
+import { activityLayoutChoices } from '../host-screen/workspace-options/workspace-option-controls-copy'
+import {
+  setWorkspaceAgentLayout,
+  useWorkspaceAgentLayout
+} from '../home/list-style/workspace-agent-layout'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsScreen, SettingsSection } from './settings-screen-frame'
@@ -42,6 +47,7 @@ export default function AppearanceSettingsScreen() {
   const router = useRouter()
   const preference = useMobileAppearancePreference()
   const usageDisplay = useUsagePercentageDisplay()
+  const agentLayout = useWorkspaceAgentLayout()
   const compactFolders = useFileExplorerCompactFolders()
   const compactFoldersLabel = t('settings.appearance.files.compactFolders', 'Compact folders')
 
@@ -85,6 +91,23 @@ export default function AppearanceSettingsScreen() {
             title={label}
             selected={usageDisplay === value}
             onPress={() => setUsagePercentageDisplay(value)}
+          />
+        ))}
+      </SettingsSection>
+
+      <SettingsSection
+        radioGroup
+        title={[
+          t('homeSessions.segments.workspaces', 'Workspaces'),
+          t('hostScreen.workspaceOptionControls.agentActivity', 'Agent activity')
+        ].join(' · ')}
+      >
+        {activityLayoutChoices(t).map(({ id, label }) => (
+          <ListRow
+            key={id}
+            title={label}
+            selected={agentLayout === id}
+            onPress={() => setWorkspaceAgentLayout(id)}
           />
         ))}
       </SettingsSection>
