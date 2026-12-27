@@ -19,7 +19,7 @@ import {
   isWordlessProviderFrame
 } from '../../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import { unwrapBeginPatch } from '../../../../../shared/native-chat/tools/native-chat-begin-patch'
-import { EDIT_TOOL_NAMES } from '../../../../../shared/native-chat/tools/native-chat-diff'
+import { carriesFileEdit } from '../../../../../shared/native-chat/tools/native-chat-diff'
 import { utf8Head } from '../../../agent-session-journal/item-lifecycle/journal-payload-bounds'
 import {
   BOUNDED_FRAME_CONTENT_BUDGET_BYTES,
@@ -107,7 +107,7 @@ function compactInputValue(value: unknown, key: string, depth = 0): unknown {
 
 function preservesToolInput(body: AgentJournalToolCallItem): boolean {
   if (
-    EDIT_TOOL_NAMES.has(body.name) ||
+    carriesFileEdit(body.name, body.input) ||
     body.name === 'Diff' ||
     TASK_LIST_TOOL_NAMES.has(body.name.trim().toLowerCase())
   ) {

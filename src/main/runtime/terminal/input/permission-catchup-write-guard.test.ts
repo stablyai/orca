@@ -57,7 +57,7 @@ async function createSeededRuntime(opts?: {
     getSize: () => ({ cols: 120, rows: 40 })
   })
   const { records, screens } = runtime.parts
-  runtime.registerPty('pty-agy', 'wt-agy')
+  runtime.parts.registry.registerPty('pty-agy', 'wt-agy')
   const pty = records.ptysById.get('pty-agy')!
   pty.launchAgent = opts?.launchAgent ?? 'antigravity'
   records.terminalIdentity.setPtyIncarnationId(pty, 'inc-1')
@@ -153,7 +153,7 @@ describe('permission catch-up re-checks writability and submit holds before PTY 
         expect(hitFinalCatchUp).toBe(true)
         expect(ctx.writes).toEqual([])
       } finally {
-        await ctx.runtime.onPtyExit('pty-agy', 0)
+        await ctx.runtime.parts.exits.onPtyExit('pty-agy', 0)
       }
     }
   )
@@ -200,7 +200,7 @@ describe('permission catch-up re-checks writability and submit holds before PTY 
         expect(ctx.writes).toHaveLength(1)
         expect(ctx.writes.includes('\r')).toBe(false)
       } finally {
-        await ctx.runtime.onPtyExit('pty-agy', 0)
+        await ctx.runtime.parts.exits.onPtyExit('pty-agy', 0)
       }
     }
   )
@@ -252,7 +252,7 @@ describe('permission catch-up re-checks writability and submit holds before PTY 
         expect(ctx.writes.includes('\r')).toBe(false)
         expect(sent.prompt?.submit).toMatchObject({ withheldFor: expectedHold })
       } finally {
-        await ctx.runtime.onPtyExit('pty-agy', 0)
+        await ctx.runtime.parts.exits.onPtyExit('pty-agy', 0)
       }
     }
   )
