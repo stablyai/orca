@@ -104,7 +104,9 @@ function createWindowDirectory(
       existing.row = row
       if (!wasCrashed && row.crashed) {
         markCrashed(existing)
-      } else if (wasCrashed && !row.crashed) {
+      } else if (row.loading && !row.crashed) {
+        markReload(row.windowId)
+      } else if (!row.crashed) {
         markLoaded(row.windowId, false)
       }
       return
@@ -152,7 +154,7 @@ function createWindowDirectory(
     entryOf.set(win, created)
     if (row.crashed) {
       markCrashed(created)
-    } else if (pendingReload.delete(row.windowId)) {
+    } else if (pendingReload.delete(row.windowId) || row.loading) {
       markReload(row.windowId)
     }
   }

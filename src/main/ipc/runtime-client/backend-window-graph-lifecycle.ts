@@ -20,7 +20,10 @@ type WatchedWindow = {
 }
 
 /** Relays full-window attach, reload start/cancel, crash, and close lifecycle to the backend graph. */
-export function installBackendWindowGraphLifecycle(backend: BackendRuntimeControlClient) {
+export function installBackendWindowGraphLifecycle(
+  backend: BackendRuntimeControlClient,
+  onReloadStarted?: () => void
+) {
   const watchedByWindowId = new Map<number, WatchedWindow>()
   const windowIdByWebContentsId = new Map<number, number>()
   let connected = false
@@ -57,6 +60,7 @@ export function installBackendWindowGraphLifecycle(backend: BackendRuntimeContro
         ? registerRendererDocumentNavigation(contents, () => {
             const reloadToken = ++nextReloadToken
             watched.openReloadToken = reloadToken
+            onReloadStarted?.()
             send({ op: 'reloadStarted', windowId, isMain, reloadToken })
             return () => {
               if (watched.openReloadToken === reloadToken) {
@@ -129,6 +133,7 @@ export function installBackendWindowGraphLifecycle(backend: BackendRuntimeContro
   })
 
   return {
+    isLoading: (id: number): boolean => watchedByWindowId.get(id)?.openReloadToken != null,
     connectionChanged(next: boolean): void {
       connected = next
       if (!next) {
