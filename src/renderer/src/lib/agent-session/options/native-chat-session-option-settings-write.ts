@@ -1,5 +1,5 @@
 import type { NativeChatSessionOptionSettingsMutation } from '../../../../../shared/native-chat/input/native-chat-session-options'
-import { chosenModelOptionPicks } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { chosenModelOptionPicks } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
