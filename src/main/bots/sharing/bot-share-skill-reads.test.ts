@@ -34,10 +34,10 @@ vi.mock('node:fs/promises', async (original) => {
     }
   }
 })
-import { BOT_SHARE_ERRORS } from '../../../shared/bots/bot-share-errors'
+import { BOT_SHARE_ERRORS } from '../../../shared/bots/sharing/bot-share-errors'
 import type { Repo } from '../../../shared/repository/repo-types'
-import { makeTestBot } from '../bot.test-fixture'
-import { useBotToolCredentialsRoot } from '../bot-tool-credentials'
+import { makeTestBot } from '../core/bot.test-fixture'
+import { useBotToolCredentialsRoot } from '../tools/bot-tool-credentials'
 import { BotShareCandidates } from './bot-package-export'
 import { BotShareSkillReads, type BotShareSkillListing } from './bot-share-skill-reads'
 import { readBotShareable } from './bot-share-sources'

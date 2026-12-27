@@ -13,7 +13,7 @@ function retireCoordinatorRuns(
   coordinator: OrchestrationCoordinatorKey
 ): void {
   const changed = runLifecycleWriteTransaction(db.db, 'retire_coordinator_runs', () =>
-    db.unbindOtherRunsForCoordinator(coordinator, '')
+    db.runs.unbindOtherRunsForCoordinator(coordinator, '')
   )
   if (changed.length > 0) {
     db.crewChanges.notify(
@@ -31,7 +31,7 @@ export function retireCoordinatorChatRuns(db: OrchestrationDb, sessionId: string
 /** The Runs coordinated from a pane whose terminal ended with no successor in that pane. */
 export function retireCoordinatorPaneRuns(db: OrchestrationDb, paneKey: string): void {
   // Read first: most terminals coordinate nothing, and their exit needn't take the write lock.
-  if (db.runsBoundToPane(paneKey).length === 0) {
+  if (db.runs.runsBoundToPane(paneKey).length === 0) {
     return
   }
   retireCoordinatorRuns(db, { orcaSessionId: null, paneKey, terminalHandle: null })

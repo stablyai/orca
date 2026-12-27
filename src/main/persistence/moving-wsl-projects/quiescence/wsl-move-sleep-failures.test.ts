@@ -8,8 +8,12 @@ import {
   symlinkSync,
   writeFileSync
 } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type * as ProcessHost from '@orca/process-host'
+import { runProcess } from '@orca/process-host'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorkspaceSleepOutcome } from '../../../../shared/workspace/lifecycle/workspace-sleep'
@@ -17,6 +21,7 @@ import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../../runtime/workspaces/catalog/workspace-selector-candidates'
 import type * as WorktreeScanCache from '../../../git/worktrees/catalog/worktree-scan-cache'
+import { lastKnownWslMappedDrives } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { proveWslMoveTerminalsExited } from './wsl-move-exit-proof'
 import { quiesceWslMove, sleepUntilPaused } from './wsl-move-quiesce'
 import { wslMoveSleepFailures, type WslMoveSleepFacts } from './wsl-move-sleep-failures'
@@ -28,6 +33,15 @@ vi.mock('../../../git/worktrees/catalog/worktree-scan-cache', async (importOrigi
     ...original,
     listWorktreeGraphSharedStrict: vi.fn(original.listWorktreeGraphSharedStrict)
   }
+})
+
+vi.mock('@orca/process-host', async (importOriginal) => {
+  const original = await importOriginal<typeof ProcessHost>()
+  return { ...original, runProcess: vi.fn(original.runProcess) }
+})
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const original = await importOriginal<typeof FsPromises>()
+  return { ...original, lstat: vi.fn(original.lstat) }
 })
 
 let root: string
@@ -79,6 +93,7 @@ function sleep(
     stopChats?: WslMoveSleepFacts['stopChats']
     pausedIds?: readonly string[]
     exitCheckFollows?: boolean
+    distroRunningState?: WslMoveSleepFacts['distroRunningState']
   } = {}
 ) {
   const repo: Repo = {
@@ -95,6 +110,7 @@ function sleep(
     hasLiveTerminal: facts.hasLiveTerminal ?? (() => false),
     pausedIds: facts.pausedIds ?? [],
     exitCheckFollows: facts.exitCheckFollows ?? true,
+    distroRunningState: facts.distroRunningState ?? (async () => 'unverifiable'),
     stopChats: facts.stopChats ?? (() => Promise.reject(new Error('no chat host')))
   })
 }
@@ -192,6 +208,78 @@ describe('a saved worktree Sleep cannot find', () => {
     await expect(sleep([{ ...notFound(path), receipts: [] }])).resolves.toEqual(
       refused(path, 'chat_unproven')
     )
+  })
+})
+
+describe('a saved worktree on another share or in another distro', () => {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  const repo = { path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\app' }
+  beforeEach(() => {
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' })
+    vi.mocked(runProcess).mockClear()
+    vi.mocked(lstat).mockClear()
+  })
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', platform)
+    lastKnownWslMappedDrives.clear()
+  })
+
+  // Git's own spelling, which counts as absolute on any OS this runs on.
+  it.each(['//nas/team/wt', '//wsl.localhost/Debian/home/me/wt'])(
+    'is skipped without a look at %s, unless a terminal of it may run',
+    async (path) => {
+      await expect(sleep([notFound(path)], { repo })).resolves.toEqual(PAUSED)
+      await expect(sleep([notFound(path)], { repo, hasLiveTerminal: () => true })).resolves.toEqual(
+        refused(path)
+      )
+      await expect(
+        sleep([notFound(path)], { repo, refreshTerminals: async () => false })
+      ).resolves.toEqual(refused(path))
+      expect(runProcess).not.toHaveBeenCalled()
+      expect(lstat).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    ['//wsl.localhost/Ubuntu/home/me/wt', 'Ubuntu'],
+    ['//wsl.localhost/UBUNTU/home/me/wt', 'UBUNTU'],
+    ['//wsl$/ubuntu/home/me/wt', 'ubuntu']
+  ])("is looked at when it is in the project's own distro, at %s", async (path, distro) => {
+    vi.mocked(runProcess).mockRejectedValueOnce(new Error('no answer'))
+    await expect(sleep([notFound(path)], { repo })).resolves.toEqual(refused(path))
+    expect(vi.mocked(runProcess).mock.calls[0][0].args).toContain(distro)
+  })
+
+  it('starts no other distro in a pause without a plan', async () => {
+    const pause = (path: string, state: 'running' | 'stopped' | 'unverifiable') =>
+      sleep([notFound(path)], {
+        repo,
+        exitCheckFollows: false,
+        distroRunningState: async (distro) => (distro === 'Debian' ? state : 'unverifiable')
+      })
+    const onDebian = '//wsl.localhost/Debian/home/me/wt'
+    await expect(pause(onDebian, 'stopped')).resolves.toEqual(PAUSED)
+    await expect(pause(onDebian, 'unverifiable')).resolves.toEqual(refused(onDebian))
+    await expect(pause('//nas/team/wt', 'unverifiable')).resolves.toEqual(PAUSED)
+    expect(runProcess).not.toHaveBeenCalled()
+    expect(lstat).not.toHaveBeenCalled()
+
+    // Running already: its folder is looked at, and one that can't be read is not taken for gone.
+    vi.mocked(runProcess).mockRejectedValueOnce(new Error('no answer'))
+    await expect(pause(onDebian, 'running')).resolves.toEqual(refused(onDebian))
+    expect(vi.mocked(runProcess).mock.calls[0][0].args).toContain('Debian')
+  })
+
+  it('goes by where a mapped drive leads, for the project and for the workspace', async () => {
+    lastKnownWslMappedDrives.set('W', { share: '\\\\wsl.localhost\\Ubuntu\\home', at: 0 })
+    lastKnownWslMappedDrives.set('Z', { share: '\\\\wsl.localhost\\Debian\\home', at: 0 })
+    const onDebian = '//wsl.localhost/Debian/home/me/wt'
+    await expect(sleep([notFound(onDebian)], { repo: { path: 'W:\\app' } })).resolves.toEqual(
+      PAUSED
+    )
+    await expect(sleep([notFound('Z:\\me\\wt')], { repo })).resolves.toEqual(PAUSED)
+    expect(runProcess).not.toHaveBeenCalled()
+    expect(lstat).not.toHaveBeenCalled()
   })
 })
 

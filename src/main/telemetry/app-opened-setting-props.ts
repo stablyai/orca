@@ -15,6 +15,8 @@ export function appOpenedSettingProps(settings: GlobalSettings) {
     app_rail_enabled: appRail,
     activity_center_enabled: appRail && settings.experimentalActivityCenter === true,
     app_rail_auto_hide: appRail && settings.appRailAutoHide === true,
+    slack_question_cards_enabled: settings.experimentalSlackQuestionCards === true,
+    bot_workspace_cleanup_enabled: settings.workspaceCleanupPolicy?.botWorkspaces.enabled !== false,
     ...(isHealthSampled(settings.telemetry?.installId) ? { health_sampled: true as const } : {}),
     ...(birthProofPending ? {} : { hook_profile: agentHookProfile(settings) }),
     hooks: agentHookState(settings, birthProofPending),

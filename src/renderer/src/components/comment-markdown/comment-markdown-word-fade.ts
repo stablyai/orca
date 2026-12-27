@@ -6,6 +6,9 @@ import { SPACELESS_SCRIPT_RANGES } from '../../../../shared/native-chat/transcri
 /** Elements whose renderers read their text, or that are faded in as a whole. */
 const UNSPLIT_TAGS = new Set(['a', 'code', 'pre', 'kbd', 'svg', 'math'])
 
+/** A tag of its own: siblings are keyed by tag, so authored spans keep their nodes when groups go. */
+export const WORD_GROUP_TAG = 'word-group'
+
 /** Whitespace, one character of a script written without spaces, or a run of anything else. */
 const WORD_PATTERN = new RegExp(
   `\\s+|[${SPACELESS_SCRIPT_RANGES}]|[^\\s${SPACELESS_SCRIPT_RANGES}]+`,
@@ -33,24 +36,28 @@ export type MarkdownFadeHold = { from: number; to: number }
 
 type WordFade = { from: number; base: number; hold?: MarkdownFadeHold }
 
-/** Every text node becomes a word group, so the groups keep their places while the window moves;
- *  each records where in its text the window starts. Text that plugins added has no position, so
- *  it is placed after what came before it. */
+/** Every text node but the space between list items becomes a word group, so the groups keep their
+ *  places while the window moves; each records where in its text the window starts. Text that
+ *  plugins added has no position, so it is placed after what came before it. */
 function splitWords(node: Root | Element, fade: WordFade, cursor: { at: number }): void {
   const { from, base, hold } = fade
+  const isList = node.type === 'element' && (node.tagName === 'ul' || node.tagName === 'ol')
   node.children.forEach((child, index) => {
     const start = child.position?.start.offset
     const end = child.position?.end.offset
     if (child.type === 'text') {
       const at = start ?? cursor.at
       cursor.at = end ?? at + child.value.length
+      // Line breaks between items never show; as elements, removing them stalls a long list.
+      if (isList && !/[^ \t\r\n]/.test(child.value)) {
+        return
+      }
       const held = hold && at < hold.to && at + child.value.length > hold.from
       const groupFrom = held ? Math.min(from, hold.from) : from
       node.children[index] = {
         type: 'element',
-        tagName: 'span',
+        tagName: WORD_GROUP_TAG,
         properties: {
-          dataWordGroup: '',
           dataFadeFrom: Math.min(child.value.length, Math.max(0, groupFrom - at)),
           dataFadeOffset: base + at
         },

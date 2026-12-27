@@ -43,6 +43,7 @@ export function registerRuntimeWindowLifecycle(
   const main = trackedWindows.bindMainWindow(mainWindow, claimRuntimeNotifier(runtime))
   ensureProcessRuntimeNotifier(runtime, trackedWindows)
 
+  const { graphLifecycle } = runtime.parts.graph
   const mainWebContents = mainWindow.webContents
   const rendererNotifications = main.notifications
   // Only this window's live document speaks for the Agents list; a gone one leaves no verdicts behind.
@@ -55,13 +56,16 @@ export function registerRuntimeWindowLifecycle(
       }
     }
   )
-  const releaseSleepingMailAvailability = registerSleepingMailAvailability(mainWindow, runtime)
+  const releaseSleepingMailAvailability = registerSleepingMailAvailability(
+    mainWindow,
+    runtime.parts.resume
+  )
   registerRendererDocumentNavigation(mainWebContents, () => {
     rendererNotifications.onMainFrameReloadStarted()
     runtime.agentList.withhold()
-    const fence = runtime.markRendererReloading(mainWindow.id)
+    const fence = graphLifecycle.markRendererReloading(mainWindow.id)
     return () => {
-      if (fence && runtime.markRendererReloadCancelled(mainWindow.id, fence)) {
+      if (fence && graphLifecycle.markRendererReloadCancelled(mainWindow.id, fence)) {
         rendererNotifications.onMainFrameReloadCancelled()
       }
       // The surviving document only re-sends on change.
@@ -71,7 +75,7 @@ export function registerRuntimeWindowLifecycle(
   mainWebContents.on('did-finish-load', () => {
     rendererNotifications.onMainFrameLoadFinished()
     // Sleeping-mail changes sent while the page loaded were dropped.
-    runtime.resendSleepingMailWorktrees()
+    runtime.parts.resume.resendSleepingMailWorktrees()
   })
   mainWebContents.on('render-process-gone', () => {
     rendererNotifications.onRendererProcessGone()
@@ -82,7 +86,7 @@ export function registerRuntimeWindowLifecycle(
     releaseSleepingMailAvailability()
     runtime.agentList.set(null)
     rendererNotifications.close()
-    runtime.markGraphUnavailable(mainWindow.id)
+    graphLifecycle.markGraphUnavailable(mainWindow.id)
     trackedWindows.removeMainWindow(mainWindow.id)
   })
 }

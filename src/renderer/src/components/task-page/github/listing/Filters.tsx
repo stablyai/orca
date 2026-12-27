@@ -1,4 +1,5 @@
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../../task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { getIssueTaskQueryPresets } from '@/components/task-page/task-page-localized-options'
 import { cn } from '@/lib/class-names'
 import PRFilterDropdowns, {
@@ -8,7 +9,7 @@ import PRFilterDropdowns, {
 import { filterStateLabel } from '@/components/github/PRFilterSections'
 import { RailPagePrimaryButton, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
 import { RailPageSearch } from '@/components/rail-page/RailPageSearch'
-import { TaskPageListBands } from '../../ListBands'
+import { TaskPageListBands, type TaskPageListBandsGroups } from '../../ListBands'
 import { TaskPageRepositoryScope } from '../../RepositoryScope'
 import { TaskPageGitHubViews } from './ModeControls'
 import {
@@ -73,48 +74,64 @@ function PresetChip({
   )
 }
 export function TaskPageGitHubListChrome({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    | 'taskPage'
+    | 'repoScope'
+    | 'githubModeState'
+    | 'githubSearch'
+    | 'githubLoad'
+    | 'githubSources'
+    | 'newGitHubIssue'
+    | 'githubMutations'
+    | 'githubListing'
+    | 'githubPaging'
+    | 'githubSearchActions'
+    | 'githubActivity'
+  > &
+    TaskPageListBandsGroups
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { selectedRepos } = groups.repoScope
   const {
-    setTaskResumeState,
-    setIssueSourcePreference,
-    selectedRepos,
     taskSearchInput,
     setTaskSearchInput,
     appliedTaskSearch,
     setAppliedTaskSearch,
     taskSearchInputRef,
-    setActiveTaskPreset,
-    setTaskRefreshNonce,
-    perRepoSourceState,
-    githubSourceDisplayState,
-    handleRefreshGithubTasks,
+    setActiveTaskPreset
+  } = groups.githubSearch
+  const { setTaskRefreshNonce } = groups.githubLoad
+  const { perRepoSourceState, githubSourceDisplayState, handleRefreshGithubTasks } =
+    groups.githubSources
+  const {
     setNewIssueOpen,
     setNewIssueTitle,
     setNewIssueBody,
     setNewIssueLabels,
     setNewIssueAssignees,
     setNewIssueRepoId,
-    newIssueTargetRepo,
-    activeGithubTaskKind,
-    appliedTaskQuery,
-    loadedGitHubAuthorLogins,
-    primaryGithubFilterSlug,
+    newIssueTargetRepo
+  } = groups.newGitHubIssue
+  const { activeGithubTaskKind, appliedTaskQuery } = groups.githubMutations
+  const { loadedGitHubAuthorLogins, primaryGithubFilterSlug } = groups.githubListing
+  const {
     applyPRFilterChange,
     handleTaskSearchChange,
     handleSetDefaultTaskPreset,
     handleResetGithubTaskSearch,
-    handleTaskSearchKeyDown,
-    githubTasksBusy
-  } = model
+    handleTaskSearchKeyDown
+  } = groups.githubSearchActions
+  const { filteredDraftResumeRef } = groups.githubPaging
+  const { githubTasksBusy } = groups.githubActivity
+  const { setTaskResumeState, setIssueSourcePreference } = appStoreActions
   const searchPlaceholder =
     activeGithubTaskKind === 'prs'
       ? t('auto.components.TaskPage.eee4df4c66', 'Search GitHub PRs...')
       : t('auto.components.TaskPage.b15ceb409d', 'Search GitHub issues...')
-  const savedPreset = normalizeGitHubTaskPreset(model.settings?.defaultTaskViewPreset)
+  const savedPreset = normalizeGitHubTaskPreset(groups.taskPage.settings?.defaultTaskViewPreset)
   const savedQuery = getTaskPresetQuery(savedPreset)
   const defaultQuery =
     getGitHubTaskKind(savedPreset, savedQuery) === activeGithubTaskKind
@@ -136,10 +153,10 @@ export function TaskPageGitHubListChrome({
       getGitHubRepoRoutingTarget(s, primaryGithubFilterRepoId, null, primaryGithubFilterHostId)
     )
   )
-  const views = <TaskPageGitHubViews model={model} />
-  const scope = <TaskPageRepositoryScope model={model} />
-  if (model.githubMode !== 'items') {
-    return <TaskPageListBands model={model} scope={scope} views={views} />
+  const views = <TaskPageGitHubViews groups={groups} />
+  const scope = <TaskPageRepositoryScope groups={groups} />
+  if (groups.githubModeState.githubMode !== 'items') {
+    return <TaskPageListBands groups={groups} scope={scope} views={views} />
   }
   const stateLabel = t('auto.components.TaskPage.issueFilterState', 'State')
   const presetLabel = t('auto.components.TaskPage.issueFilterPreset', 'Preset')
@@ -174,7 +191,7 @@ export function TaskPageGitHubListChrome({
                 label={label}
                 active={highlightedPreset === id}
                 onSelect={() => {
-                  model.filteredDraftResumeRef.current = null
+                  filteredDraftResumeRef.current = null
                   setTaskSearchInput(query)
                   setAppliedTaskSearch(query)
                   setActiveTaskPreset(id)
@@ -255,7 +272,7 @@ export function TaskPageGitHubListChrome({
   })()
   return (
     <TaskPageListBands
-      model={model}
+      groups={groups}
       scope={scope}
       views={views}
       actions={

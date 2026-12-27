@@ -4,6 +4,7 @@ import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { createSessionTabsCensusBuffer } from '../../rpc/methods/session-tabs/session-tabs-inventory-census-buffer'
 import { projectStructuredSessionTab } from './structured-session-tab-publication'
+import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 
 vi.mock('electron', () => ({
   BrowserWindow: { fromId: vi.fn(() => null) },
@@ -43,7 +44,7 @@ function rendererSnapshot(worktree: string): RuntimeMobileSessionTabsSnapshot {
 }
 
 function publishRendererGraph(runtime: OrcaRuntimeService, worktree: string): void {
-  runtime.syncWindowGraph(1, {
+  runtime.parts.graph.syncWindowGraph(1, {
     tabs: [
       {
         tabId: 'tab',
@@ -80,17 +81,36 @@ function createRuntime(
     addedAt: 0,
     ...(connectionId ? { connectionId } : {})
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only repo lookup and mobile selection persistence methods are read by session-tab snapshot alias routing.
-  const runtime = new OrcaRuntimeService({
-    getRepo: (id: string) => (id === repo.id ? repo : undefined),
-    getRepos: () => [repo],
-    getMobileClientTabSelections: () => initialPersistedSelections,
-    setMobileClientTabSelections: (next: PersistedMobileClientTabSelections) =>
-      onPersistSelections?.(next)
-  } as never)
-  runtime.attachWindow(1)
+  const runtime = new OrcaRuntimeService(
+    partialRuntimeStore({
+      getRepo: (id: string) => (id === repo.id ? repo : undefined),
+      getRepos: () => [repo],
+      parts: {
+        mobileTabSelections: {
+          getMobileClientTabSelections: () => initialPersistedSelections,
+          setMobileClientTabSelections: (next: PersistedMobileClientTabSelections) =>
+            onPersistSelections?.(next)
+        }
+      }
+    })
+  )
+  runtime.parts.graph.attachWindow(1)
   return runtime
 }
+
+/** The runtime as its chat tab publisher sees it. */
+const chatSurfaces = (
+  runtime: OrcaRuntimeService
+): Parameters<typeof projectStructuredSessionTab>[0] => ({
+  mobileSessionTabsByWorktree: runtime.mobileSessionTabsByWorktree,
+  storeMobileSessionSnapshot: (...stored) => runtime.storeMobileSessionSnapshot(...stored),
+  reopenClosedMobileSessionTab: (...tab) =>
+    runtime.parts.tabEdits.reopenClosedMobileSessionTab(...tab),
+  resolveLocalStructuredSessionSnapshotWorktreeId: (id) =>
+    runtime.resolveLocalStructuredSessionSnapshotWorktreeId(id),
+  hydrateHeadlessMobileSessionTabsFromWorkspaceSession: (...list) =>
+    runtime.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(...list)
+})
 
 describe('structured session snapshot worktree alias unification', () => {
   const realPlatform = process.platform
@@ -105,7 +125,7 @@ describe('structured session snapshot worktree alias unification', () => {
     Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
     const projectNfdChat = (runtime: OrcaRuntimeService): void =>
       projectStructuredSessionTab(
-        runtime,
+        chatSurfaces(runtime),
         { workspaceId: NFD_WORKTREE, sessionId: SESSION_ID, agent: 'claude', activate: false },
         () => {}
       )
@@ -129,7 +149,7 @@ describe('structured session snapshot worktree alias unification', () => {
     publishRendererGraph(runtime, NFC_WORKTREE)
 
     projectStructuredSessionTab(
-      runtime,
+      chatSurfaces(runtime),
       {
         workspaceId: NFD_WORKTREE,
         sessionId: SESSION_ID,
@@ -148,7 +168,7 @@ describe('structured session snapshot worktree alias unification', () => {
     expect(byNfc.tabs.map((tab) => tab.type)).toEqual(['terminal', 'agent-session'])
     expect(byNfd.tabs.map((tab) => tab.type)).toEqual(['terminal', 'agent-session'])
 
-    const reopened = await runtime.clientTabNavigation.reopenChat(
+    const reopened = await runtime.parts.tabEdits.clientTabNavigation.reopenChat(
       NFD_WORKTREE,
       SESSION_ID,
       'phone-1'
@@ -160,7 +180,7 @@ describe('structured session snapshot worktree alias unification', () => {
     const runtime = createRuntime()
 
     projectStructuredSessionTab(
-      runtime,
+      chatSurfaces(runtime),
       {
         workspaceId: NFD_WORKTREE,
         sessionId: SESSION_ID,
@@ -256,7 +276,7 @@ describe('structured session snapshot worktree alias unification', () => {
     publishRendererGraph(runtime, NFC_WORKTREE)
 
     projectStructuredSessionTab(
-      runtime,
+      chatSurfaces(runtime),
       {
         workspaceId: NFD_WORKTREE,
         sessionId: SESSION_ID,

@@ -8,10 +8,10 @@ import {
   OWNER_ACTS_FOR,
   soleTeammateOfActsFor,
   type BotRequestAsker
-} from '../../../shared/bots/bot-acts-for'
+} from '../../../shared/bots/access/bot-acts-for'
 import { askedByLine } from './bot-owner-writes'
-import { journalSubmission } from '../bot-journal-submission.test-fixture'
-import { requestAskersOf } from './bot-request-askers-of'
+import { journalSubmission } from '../chats/bot-journal-submission.test-fixture'
+import { requestAskersOf, withCarriedAskers } from './bot-request-askers-of'
 import { botRequestAskerLabel, botRequestView } from '../requests/bot-request-view'
 import { connectorAskerHeader } from '../../../shared/connector-asker-prompt'
 import { ConnectorAsker } from '../../../shared/connector-asker-contract'
@@ -329,6 +329,35 @@ describe('a turn the owner typed in Orca', () => {
     // The owner's own turn sends the owner's request, as before.
     expect(requestAskersOf(readChat(OWNER_ACTS_FOR, typed, [[typed, OWNER_SEND]]))).toEqual([
       { kind: 'owner' }
+    ])
+  })
+
+  it('drops a stale unnamed asker only from a turn the owner alone typed', () => {
+    const owner: BotRequestAsker = { kind: 'owner' }
+    const unknown: BotRequestAsker = { kind: 'unknown' }
+    const unclaimed = { ...message, typedBy: { by: 'device', deviceId: 'd4' } }
+    const tainted = (...turns: Turn[]) => readChat([owner, unknown], typed, turns)
+    const ownerTurn = tainted([typed, OWNER_SEND])
+    expect(requestAskersOf(ownerTurn)).toEqual([owner])
+    expect(requestAskersOf(readChat([unknown], typed, [[typed, OWNER_SEND]]))).toEqual([owner])
+
+    const stillUnnamed = [
+      tainted([typed, OWNER_SEND, [unclaimed]]),
+      tainted([unclaimed, OWNER_SEND]),
+      tainted([sameAccountDevice, OWNER_SEND]),
+      tainted([message, OWNER_SEND]),
+      tainted([typed, OWNER_SEND], [workerMail, null]),
+      tainted([{ ...typed, carriedAskers: [null] }, OWNER_SEND]),
+      // Mail from a paired computer brings its own unnamed asker.
+      withCarriedAskers(ownerTurn, [unknown])
+    ]
+    for (const turn of stillUnnamed) {
+      expect(requestAskersOf(turn)).toEqual([owner, unknown])
+    }
+    // A teammate stays, and never becomes the only one the request is for.
+    expect(requestAskersOf(readChat([DANA, unknown], typed, [[typed, OWNER_SEND]]))).toEqual([
+      DANA,
+      unknown
     ])
   })
 

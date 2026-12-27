@@ -4,7 +4,8 @@ import type {
   AgentJournalToolCallItem
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { boundJournalKeyComponent } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { BOT_CREATE_OFFER_DESTINATION_FRAME_KIND } from '../../../../../shared/bots/bot-proposal'
+import { BOT_SENT_FILES_FRAME_KIND } from '#shared/bots/connectors/bot-sent-files'
+import { BOT_CREATE_OFFER_DESTINATION_FRAME_KIND } from '../../../../../shared/bots/create/bot-proposal'
 import { CODEX_AUTO_REVIEW_COMPLETED_FRAME } from '../../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
 import { ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { isTaskListProviderFrame } from '../../../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
@@ -56,7 +57,8 @@ const SEMANTIC_PROVIDER_FRAMES = new Set([
   `codex:${CODEX_AUTO_REVIEW_COMPLETED_FRAME}`,
   `orca:${AGENT_ACCOUNT_SWITCH_FRAME_KIND}`,
   `orca:${AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND}`,
-  `orca:${BOT_CREATE_OFFER_DESTINATION_FRAME_KIND}`
+  `orca:${BOT_CREATE_OFFER_DESTINATION_FRAME_KIND}`,
+  `orca:${BOT_SENT_FILES_FRAME_KIND}`
 ])
 
 function exceedsUtf8Bytes(text: string, maxBytes: number): boolean {

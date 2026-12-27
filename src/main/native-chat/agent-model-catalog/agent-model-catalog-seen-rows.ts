@@ -44,10 +44,14 @@ function listedAsGroupedSelector(
     return false
   }
   const [match, rival] = listed.filter(
-    ({ label, efforts, effortsKnown, runningOnly }) =>
-      label === row.label && effortsKnown !== false && !runningOnly && efforts.length > 0
+    ({ label, runningOnly }) => label === row.label && !runningOnly
   )
-  return match !== undefined && rival === undefined
+  return (
+    match !== undefined &&
+    rival === undefined &&
+    match.effortsKnown !== false &&
+    match.efforts.length > 0
+  )
 }
 
 /** A probe at least as long as what was seen replaces it. A shorter one, or a chat's listing, adds

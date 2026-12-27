@@ -5,7 +5,7 @@ import { terminalTabHasOwnerOutside } from '../ownership/terminal-tab-owner-inde
 import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
-} from '@/components/terminal-pane/provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { releaseTerminalLayoutPtyIds } from '../hydration/terminal-session-row-hydration'
 import { discardPreHandlerPtyState } from '@/components/terminal-pane/pty-transport/delivery/pty-pre-handler-buffer'
 import type { RetainedTerminalWorkspace } from '../terminal-actions'

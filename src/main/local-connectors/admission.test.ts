@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 import { LocalConnectorAdmission, MAX_TEAMMATE_CONTEXT_LINES } from './admission'
 
 function makeBot(

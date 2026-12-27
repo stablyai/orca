@@ -6,7 +6,7 @@ import { cloneBrowserClientPage } from '../client-pages/browser-client-page-clon
 import type { RuntimeBrowserTabCatalog } from '../tabs/browser-tab-catalog'
 import type { RuntimeBrowserTabCreation } from '../tabs/browser-tab-creation'
 import { createBrowserTabInRenderer } from '../tabs/browser-tab-renderer-create'
-import { waitForTabRegistration } from '../../../ipc/browser/browser-tab-registration-wait'
+import { waitForTabRegistration } from '../../../browser/guest-lifecycle/browser-tab-registration-wait'
 import type {
   BrowserCommandTargetParams,
   RuntimeBrowserCommandHost

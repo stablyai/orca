@@ -27,7 +27,7 @@ export type ContextMenuTarget = {
   selectionText?: string
 }
 
-export type ContextMenuParamsLike = {
+type ContextMenuParamsLike = {
   pageURL?: string
   frameURL?: string
   linkURL?: string
@@ -35,15 +35,6 @@ export type ContextMenuParamsLike = {
   mediaType?: string
   selectionText?: string
   isEditable?: boolean
-}
-
-/** Chromium: 'page' applies only when no link, selection, editable or media context does. */
-export function contextMenuTargetFromParams(
-  params: ContextMenuParamsLike,
-  pageUrl: string,
-  inSubframe: boolean
-): ContextMenuTarget {
-  return redactContextMenuTarget(contextMenuTargetForChecks(params, pageUrl, inSubframe))
 }
 
 function isFileUrl(url: string | undefined): boolean {
@@ -142,7 +133,7 @@ function itemApplies(item: StoredContextMenuItem, target: ContextMenuTarget): bo
 const MAX_SELECTION_IN_TITLE = 50
 
 /** %s → the selection (as Chrome truncates it); in the title, single & are mnemonics and && a literal &. */
-export function formatContextMenuTitle(title: string, selectionText: string | undefined): string {
+function formatContextMenuTitle(title: string, selectionText: string | undefined): string {
   const selection = ellipsizeCodeUnits(selectionText ?? '', MAX_SELECTION_IN_TITLE)
   // Why split first: Chrome substitutes %s in the raw title, and only the title's own & are mnemonics.
   return title

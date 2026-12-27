@@ -19,7 +19,7 @@ import {
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
 import { createPoolGroupLabelIndex } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
-import { formatPlanLabel } from './usage-roster-formatting'
+import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
 import { getUsageRowProviderName } from './usage-chip-title'
 import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster-row-state'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
@@ -271,7 +271,9 @@ export function UsageRosterPanel({
       return typeof retryAtMs === 'number' && Number.isFinite(retryAtMs)
         ? [...resets, retryAtMs]
         : resets
-    })
+    }),
+    true,
+    true // Submenus also show ages, such as "Last read 5m ago".
   )
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
   const sorted = sortUsageRosterProviders(

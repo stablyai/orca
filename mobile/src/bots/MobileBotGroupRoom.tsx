@@ -1,4 +1,4 @@
-import { botGroupRoom } from '../../../src/shared/bots/bot-group'
+import { botGroupRoom } from '../../../src/shared/bots/groups/bot-group'
 import type { BotGroupRoomPlace } from './bot-group-room-host'
 import { hostBotsKey } from './core/host-bots-read'
 import { botFailureMessage } from './core/bot-failure-message'
@@ -25,7 +25,7 @@ import {
 import { MobileBotGroupItems } from './MobileBotGroupItems'
 import { MobileBotGroupRepliesSheet } from './MobileBotGroupRepliesSheet'
 import { MobileBotGroupApprovalDock } from './MobileBotGroupApprovalDock'
-import { botGroupReplyDraft } from '../../../src/shared/bots/bot-group-mentions'
+import { botGroupReplyDraft } from '../../../src/shared/bots/groups/bot-group-mentions'
 import { useMobileBotGroupComposer } from './use-mobile-bot-group-composer'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
 import { botGroupMenuActions } from './bot-group-menu-actions'
@@ -37,6 +37,7 @@ import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import { useMobileBotGroupTranscript } from './use-mobile-bot-group-transcript'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
+import { useMobileBotGroupFileOpener } from './use-mobile-bot-group-file-opener'
 import { MobileBotGroupPost } from './MobileBotGroupPost'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ModelPill } from '../session/native-chat/input/session-options/MobileNativeChatSessionOptionRows'
@@ -132,6 +133,14 @@ export function MobileBotGroupRoom({
     () => new Map(bots.map((bot) => [bot.id, bot.folderWorkspaceId] as const)),
     [bots]
   )
+  const openFile = useMobileBotGroupFileOpener({
+    bots,
+    client,
+    place,
+    roomId,
+    active: visible && connected && !itemsOpen,
+    onError: setError
+  })
   const group = data?.group
   const { recipientId, roomMentions, faces, audience, photos, attachPhotos, imageSource } =
     useMobileBotGroupComposer(group, bots, composerDraft, client, takesPhotos, setError)
@@ -271,6 +280,7 @@ export function MobileBotGroupRoom({
                 fontScale={fontScale}
                 onStop={stopBot}
                 onReply={replyToBot}
+                onOpenFile={openFile}
               />
             ))
           }

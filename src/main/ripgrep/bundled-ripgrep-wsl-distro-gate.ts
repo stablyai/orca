@@ -1,5 +1,5 @@
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
-import { getLocalGitOptionsForRegisteredWorktree } from '../ipc/worktrees/local-worktree-runtime-options'
+import { getLocalGitOptionsForRegisteredWorktree } from '../workspaces/execution-host/local-worktree-runtime-options'
 import {
   blockedWslDistroForPath,
   WslBridgeOfflineError,

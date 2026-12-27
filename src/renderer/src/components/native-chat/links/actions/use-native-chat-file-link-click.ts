@@ -6,8 +6,8 @@ import {
   mapTerminalFilePath,
   terminalLinkWslDistro
 } from '@/components/terminal-pane/host-files/terminal-file-path-mapping'
-import type { ExplicitFileOpenDestination } from '@/components/terminal-pane/links/files/terminal-file-open-failure'
-import { isHtmlFilePath } from '@/components/terminal-pane/links/files/local-html-file-destinations'
+import type { ExplicitFileOpenDestination } from '@/lib/files/open/terminal-file-open-failure'
+import { isHtmlFilePath } from '@/lib/files/open/local-html-file-destinations'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
 import type { AppState } from '@/store/types'
 import { isTerminalLinkActionActivation } from '@/components/terminal-pane/links/gestures/terminal-link-activation'
@@ -16,10 +16,8 @@ import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-a
 import { resolveNativeChatFileLink } from './native-chat-file-link'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 import { nativeChatPlainLinkClickBehavior } from './native-chat-link-click-behavior'
-import {
-  showFileLinkUnresolvedToast,
-  showFileOrcaBrowserOpenFailureToast
-} from './native-chat-file-link-toasts'
+import { showFileOrcaBrowserOpenFailureToast } from '@/lib/files/open/native-chat-file-link-toasts'
+import { reportUnresolvedChatFileLink } from './wsl-moved-chat-host-access'
 import {
   nativeChatFileLinkActions,
   nativeChatFileOpenDeps
@@ -102,7 +100,7 @@ function openNativeChatFileHref(
   }
   const target = resolveNativeChatFileLink(href, context)
   if (!target) {
-    showFileLinkUnresolvedToast(route.pathText)
+    reportUnresolvedChatFileLink(route.pathText, context)
     return
   }
   openDetectedFilePath(target.absolutePath, target.line, target.column, {
@@ -156,7 +154,7 @@ export function useNativeChatFileLinkClick(
           )
       // A video opens where notes can be made on its frames; Shift keeps the default app.
       const videoRoute =
-        videoPath && !event.shiftKey
+        videoPath && !event.shiftKey && !context.wslMove
           ? nativeChatVideoLinkRoute(state, {
               absolutePath: videoPath,
               worktreeId: context.worktreeId,
@@ -180,7 +178,7 @@ export function useNativeChatFileLinkClick(
       }
       const target = resolved
       if (!target) {
-        showFileLinkUnresolvedToast(route.pathText)
+        reportUnresolvedChatFileLink(route.pathText, context)
         return
       }
       // A keyboard-activated link has no pointer position; anchor under the link instead.

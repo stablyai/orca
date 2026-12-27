@@ -8,10 +8,10 @@ import {
   opencodeToolReceiptRunning
 } from '../acp-dialects/opencode-background-shells'
 import { AcpLiveChildWork } from '../journal/acp-live-child-work'
-import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import { acpRelayWorkMarkers } from '../process/acp-relay-work-markers'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
-import type { AcpLocalPidProbe } from './acp-background-task-timeline'
+import type { AcpLocalPidProbe, AcpLocalPidProbeResult } from './acp-background-task-timeline'
 
 const SESSION = 'oc-session-1'
 const OPENCODE_DIALECT = acpLaunchSpecFor('opencode2')!.dialect
@@ -185,5 +185,26 @@ describe('OpenCode background shell tasks', () => {
         )
       )
     ).toMatchObject([{ taskId: 'sh_1', state: 'unverifiable', summary: 'ok' }])
+  })
+
+  it('settles an idle wake-pinned shell once its observed local process exits, without another turn', () => {
+    let probed: AcpLocalPidProbeResult = 'alive'
+    const h = createHarness(OPENCODE_DIALECT, () => probed)
+    h.translator.openPrompt('msg-1', 10)
+    launchShell(h, 20)
+    h.apply(h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 100), 100)
+    const reconcile = (at: number) =>
+      h.blocks(h.apply(h.translator.backgroundTasks.expireWakePinned(at, SESSION), at))
+
+    expect(reconcile(200)).toEqual([])
+    probed = 'unknown'
+    expect(reconcile(300)).toEqual([])
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_1'])
+
+    probed = 'exited'
+    expect(reconcile(400)).toMatchObject([
+      { taskId: 'sh_1', state: 'unverifiable', settledAt: 400 }
+    ])
+    expect(h.translator.backgroundTasks.runningIds).toEqual([])
   })
 })

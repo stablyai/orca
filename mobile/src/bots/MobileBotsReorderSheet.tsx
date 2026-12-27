@@ -7,7 +7,10 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue
 } from 'react-native-reanimated'
-import { sortBotsBySidebarOrder, type BotHomeOwner } from '../../../src/shared/bots/bot-homes'
+import {
+  sortBotsBySidebarOrder,
+  type BotHomeOwner
+} from '../../../src/shared/bots/workspaces/bot-homes'
 import { errorMessage } from '../../../src/shared/errors/error-message'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'

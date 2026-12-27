@@ -47,12 +47,11 @@ import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-cor
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { installBackendWindowGraphLifecycle } from '../ipc/runtime-client/backend-window-graph-lifecycle'
 import { publishHeadlessRuntimeGraph } from '../runtime/session-graph/headless-runtime-graph'
-import { registerBoundPty } from '../runtime/terminal/layout/bind-first-pane.test-fixture'
+import { registerBoundPty, storeOf } from '../runtime/terminal/layout/bind-first-pane.test-fixture'
 import {
   setupLayoutOwnerRuntime,
   WORKTREE_ID as WORKTREE_A
 } from '../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
-import { storeOf } from '../runtime/terminal/layout/profile-session-store.test-fixture'
 import { reportProfileStateSaveDelay } from '../startup/profile-startup/profile-state-save-delay'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../window/app-window-registry'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
@@ -70,8 +69,8 @@ function createRealRuntime() {
   registerBoundPty(runtime, 'pty-a', WORKTREE_A, null, { tabId: TAB_A, leafId: LEAF_A })
   registerBoundPty(runtime, 'pty-b', WORKTREE_B, null, { tabId: TAB_B, leafId: LEAF_B })
   const store = storeOf(runtime)!
-  const session = store.getWorkspaceSession!('local')!
-  store.setWorkspaceSession!(
+  const session = store.getWorkspaceSession('local')
+  store.parts.sessionSnapshots.setWorkspaceSession(
     {
       ...session,
       tabGroups: {
@@ -200,7 +199,7 @@ function createHarness(initialRuntime = createRealRuntime()) {
         registrar: coreHost.registrar,
         runtime
       })
-      publishHeadlessRuntimeGraph(runtime, { permanentHeadless: false })
+      publishHeadlessRuntimeGraph(runtime.parts.graph, { permanentHeadless: false })
       lifecycle.connectionChanged(true)
       return runtime
     },
@@ -230,10 +229,10 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
 
   it('keeps reload separate from close: cancelled reload preserves live panes, close calls markGraphUnavailable', async () => {
     const runtime = createRealRuntime()
-    publishHeadlessRuntimeGraph(runtime, { permanentHeadless: false })
+    publishHeadlessRuntimeGraph(runtime.parts.graph, { permanentHeadless: false })
     const h = createHarness(runtime)
-    const unavailableSpy = vi.spyOn(runtime, 'markGraphUnavailable')
-    const reloadFailedSpy = vi.spyOn(runtime, 'markGraphReloadFailed')
+    const unavailableSpy = vi.spyOn(runtime.parts.graph.graphLifecycle, 'markGraphUnavailable')
+    const reloadFailedSpy = vi.spyOn(runtime.parts.graph.graphLifecycle, 'markGraphReloadFailed')
     const mainWin = makeFakeWindow(41, 'main', MAIN_WINDOW_KEY)
     try {
       await h.invoke('runtime:syncWindowGraph', mainWin.event, {
@@ -301,7 +300,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
   it('keeps headless authority when a graph is rejected after promotion times out', async () => {
     vi.useFakeTimers()
     const runtime = createRealRuntime()
-    publishHeadlessRuntimeGraph(runtime, { permanentHeadless: false })
+    publishHeadlessRuntimeGraph(runtime.parts.graph, { permanentHeadless: false })
     const h = createHarness(runtime)
     const main = makeFakeWindow(94, 'main', MAIN_WINDOW_KEY)
     const tab = {

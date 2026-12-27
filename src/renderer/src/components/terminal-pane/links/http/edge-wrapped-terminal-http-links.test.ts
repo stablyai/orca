@@ -213,4 +213,76 @@ describe('edge-wrapped terminal HTTP links', () => {
     expect(openUrlMock).toHaveBeenCalledOnce()
     expect(openUrlMock).toHaveBeenCalledWith('https://example.com/repo/')
   })
+
+  it('drops closing underscore emphasis on an edge-wrapped URL', () => {
+    const firstRow = `(__https://example.com/${'a'.repeat(COLS - '(__https://example.com/'.length)}`
+    const secondRow = 'tail_part__).'
+    const expectedUrl = `${firstRow.slice(3)}tail_part`
+    const rows = [makeBufferLine(firstRow), makeBufferLine(secondRow)]
+    const buffer = { getLine: (y: number) => rows[y] }
+
+    for (const position of [
+      { x: 6, y: 1 },
+      { x: 3, y: 2 }
+    ]) {
+      openUrlMock.mockReset()
+      expect(
+        openHttpLinkAtBufferPosition(buffer, position, COLS, {
+          worktreeId: 'wt-1',
+          modifierHeld: true
+        })
+      ).toBe(true)
+      expect(openUrlMock).toHaveBeenCalledExactlyOnceWith(expectedUrl)
+    }
+
+    openUrlMock.mockReset()
+    expect(
+      openHttpLinkAtBufferPosition(buffer, { x: 2, y: 1 }, COLS, {
+        worktreeId: 'wt-1',
+        modifierHeld: true
+      })
+    ).toBe(false)
+    expect(
+      openHttpLinkAtBufferPosition(buffer, { x: 10, y: 2 }, COLS, {
+        worktreeId: 'wt-1',
+        modifierHeld: true
+      })
+    ).toBe(false)
+  })
+
+  it('opens a PowerShell list URL that stops one column short of the edge from any row', () => {
+    const rows = [
+      'Uri : https://example.com/docs/aaaaaaaa',
+      '      bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      '      ?page=2'
+    ].map((row) => makeBufferLine(row))
+    for (const y of [1, 2, 3]) {
+      openUrlMock.mockReset()
+      expect(
+        openHttpLinkAtBufferPosition({ getLine: (y) => rows[y] }, { x: 8, y }, COLS, {
+          worktreeId: 'wt-1',
+          modifierHeld: true
+        })
+      ).toBe(true)
+      expect(openUrlMock).toHaveBeenCalledExactlyOnceWith(
+        'https://example.com/docs/aaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb?page=2'
+      )
+    }
+  })
+
+  it.each([
+    ['a bare host', 'Uri : https://aaaaaaaaaaaaa.example.com', '      @other.example/'],
+    ['another indent', 'Uri : https://example.com/docs/aaaaaaaa', '    summary'],
+    ['several words', 'Uri : https://example.com/docs/aaaaaaaa', '      summary available'],
+    ['an earlier end', 'Uri : https://example.com/docs/aaaaaaa', '      summary']
+  ])('does not extend a PowerShell list URL after %s', (_case, firstRow, secondRow) => {
+    const rows = [makeBufferLine(firstRow), makeBufferLine(secondRow)]
+    openHttpLinkAtBufferPosition({ getLine: (y) => rows[y] }, { x: 8, y: 1 }, COLS, {
+      worktreeId: 'wt-1',
+      modifierHeld: true
+    })
+    expect(openUrlMock).toHaveBeenCalledExactlyOnceWith(
+      new URL(firstRow.slice('Uri : '.length)).toString()
+    )
+  })
 })

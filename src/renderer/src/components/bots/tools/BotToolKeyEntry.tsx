@@ -11,7 +11,7 @@ import {
   botToolDraftInput,
   draftFromServer,
   type SecretDraft
-} from '../../../../../shared/bots/bot-tool-draft'
+} from '../../../../../shared/bots/tools/bot-tool-draft'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { BotConnectorFix } from '../connectors/bot-connector-row-parts'
 import { botToolErrorMessage, readBotToolDetails, saveBotTool } from './bot-tools-client'

@@ -81,7 +81,7 @@ export type WslHostCodedText = { text: string; code: string; params?: WslHostCop
 export const WSL_LIST_DISTROS_COMMAND = 'wsl --list --verbose'
 
 export function wslSetVersion2Command(distro: string): string {
-  return `wsl --set-version ${distro} 2`
+  return `wsl --set-version ${/^[\w.-]+$/.test(distro) ? distro : `"${distro}"`} 2`
 }
 
 // One pass, so a distro name containing "{{detail}}" stays verbatim.

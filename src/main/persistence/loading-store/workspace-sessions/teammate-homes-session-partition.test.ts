@@ -68,7 +68,9 @@ describe("the teammates' session partition", () => {
     const store = await storeWithTeammateTab()
     const local = structuredClone(store.getWorkspaceSession('local'))
     // A person's workspace runs on this machine; removal finds its partition from the key.
-    store.removeWorkspaceSessionStateForWorktree(hostWorktreeTarget({ id: K, hostId: 'local' }))
+    store.parts.sessions.removeWorkspaceSessionStateForWorktree(
+      hostWorktreeTarget({ id: K, hostId: 'local' })
+    )
     expect(store.getWorkspaceSession(TEAM).unifiedTabs?.[K] ?? []).toEqual([])
     expect(store.getWorkspaceSession('local')).toEqual(local)
   })

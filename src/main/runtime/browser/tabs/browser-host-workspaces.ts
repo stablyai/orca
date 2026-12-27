@@ -57,7 +57,7 @@ export function ownsBrowserTabBarWorkspace(
   }
   const scope = parseWorkspaceKey(id)
   return scope?.type === 'folder'
-    ? (store?.getFolderWorkspaces?.() ?? []).some(
+    ? (store?.getFolderWorkspaces() ?? []).some(
         (workspace) => workspace.id === scope.folderWorkspaceId
       )
     : (store?.getRepos() ?? []).some((repo) => repo.id === getRepoIdFromWorktreeId(id))

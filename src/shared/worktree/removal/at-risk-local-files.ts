@@ -1,6 +1,6 @@
-/** Git-ignored files `git worktree remove` would delete that exist nowhere else (.env, local config). */
+/** Git-ignored files and hidden tracked edits `git worktree remove` would delete that exist nowhere else (.env, local config). */
 export type WorktreeAtRiskLocalFiles = {
-  /** Ignored files or whole ignored directories holding content the main checkout lacks. */
+  /** Files or whole ignored directories holding content the main checkout lacks. */
   count: number
   /** A few notable worktree-relative paths, `.env*` first; directories end in `/`. */
   samplePaths: string[]

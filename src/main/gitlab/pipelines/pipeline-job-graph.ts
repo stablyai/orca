@@ -7,7 +7,7 @@ import {
 } from '../requests/gitlab-paginated-list'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
-import { resolveGitLabRemoteProjectPath } from '../projects/gitlab-project-ref-resolution'
+import { resolveGitLabRemoteProjectPath } from '../projects/glab-remote-web-origin'
 import { isSameGitLabProjectRef } from '../../../shared/gitlab/gitlab-project-ref'
 
 // Child CI jobs live under bridge pipelines, not the parent pipeline's jobs endpoint.

@@ -4,7 +4,6 @@ import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import type { BrowserPageZoomDirection } from '../../../../../shared/browser/site-settings/browser-page-zoom'
-import type { BrowserPageSiteDisplay } from '../../../../../shared/browser/site-settings/browser-site-display'
 import type { BrowserPageFeedbackBadgeHandle } from '../assemble-chrome/feedback/browser-page-feedback-badge'
 import {
   addBrowserPageZoomEventListener,
@@ -87,7 +86,7 @@ export function useRemoteBrowserPageZoom({
         return
       }
       inFlightRef.current = true
-      callRuntimeRpc<BrowserPageSiteDisplay | null>(
+      callRuntimeRpc(
         target,
         'browser.zoom',
         { worktree: runtimeWorktree, page: pageId, direction },

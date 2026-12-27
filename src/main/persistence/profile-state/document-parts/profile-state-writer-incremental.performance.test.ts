@@ -70,7 +70,7 @@ describe('profile-state-writer incremental performance contract', () => {
 
     // Warm the baseline with one workspaceSession edit + flush.
     const initialSession = store.getWorkspaceSession()
-    store.setWorkspaceSession({ ...initialSession, activeTabId: 'tab-warm' })
+    store.parts.sessionSnapshots.setWorkspaceSession({ ...initialSession, activeTabId: 'tab-warm' })
     await store.flushPendingOrThrowAsync()
 
     authority.captures.length = 0
@@ -78,10 +78,14 @@ describe('profile-state-writer incremental performance contract', () => {
 
     // Mutate 1 key in workspaceSession AND record an automation run in the same write batch.
     const nextSession = { ...store.getWorkspaceSession(), activeTabId: 'tab-patched-with-auto' }
-    store.setWorkspaceSession(nextSession)
+    store.parts.sessionSnapshots.setWorkspaceSession(nextSession)
     const [automation] = store.listAutomations()
     expect(automation).toBeDefined()
-    const createdRun = store.createAutomationRun(automation!, 1_700_000_000_123, 'scheduled')
+    const createdRun = store.parts.automations.createAutomationRun(
+      automation!,
+      1_700_000_000_123,
+      'scheduled'
+    )
     await store.flushPendingOrThrowAsync()
 
     const wholeDomains = authority.captures.flat().map(({ domain }) => domain)

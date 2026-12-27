@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { parseGrowingMobileMarkdownTree } from './parsing/mobile-markdown-growing-tree'
+import { parseMobileMarkdownTree } from './parsing/mobile-markdown-tree'
 import { normalizeMobileMarkdownPreviewHtml } from './parsing/mobile-markdown-preview-html'
 
 describe('normalizeMobileMarkdownPreviewHtml', () => {
@@ -124,4 +126,70 @@ describe('normalizeMobileMarkdownPreviewHtml', () => {
       `${'x'.repeat(4095)}\nx`
     )
   })
+
+  // İ lowercases to two code units; tag offsets must still index the source text.
+  it.each(['I', 'İ'])('keeps tags after %s in place', (letter) => {
+    expect(normalizeMobileMarkdownPreviewHtml(`<p>${letter}stanbul</p>next`)).toBe(
+      `${letter}stanbul\nnext`
+    )
+    expect(
+      normalizeMobileMarkdownPreviewHtml(`${letter} <a href="https://x.dev">guide</a> now`)
+    ).toBe(`${letter} [guide](https://x.dev) now`)
+    expect(normalizeMobileMarkdownPreviewHtml(`${letter} <b>bold</b> end`)).toBe(
+      `${letter} **bold** end`
+    )
+  })
+})
+
+it('parses indented README anchors after a break without turning code examples into links', () => {
+  const source = [
+    '# Project',
+    '',
+    '<div align="center">',
+    '  <p>',
+    '    Description<br />',
+    '    <a href="https://example.org/docs">Docs</a>',
+    '    <a href="https://example.org/api">API</a> for &lt;div&gt; <code>&lt;T&gt;</code>',
+    '    pnpm install',
+    '~~~html',
+    '    <a href="/inside">one &lt;K&gt;',
+    '    two</a>',
+    '~~~',
+    '  </p>',
+    '    ```html',
+    '    <a href="/sample">Sample</a>',
+    '    ```',
+    '<pre><code>#include &lt;stdio.h&gt;',
+    'int main() {}</code></pre>',
+    '</div>'
+  ].join('\n')
+
+  const guide = parseMobileMarkdownTree(source, false, false, undefined, true)
+  const link = () => {}
+  const start = source.slice(0, source.indexOf('API'))
+  const { cache } = parseGrowingMobileMarkdownTree(null, start, true, true, link)
+  const { root } = parseGrowingMobileMarkdownTree(cache, source, true, true, link)
+  for (const tree of [guide, root]) {
+    expect(tree.children).toMatchObject([
+      { type: 'heading' },
+      { type: 'paragraph' },
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'link', url: 'https://example.org/docs' },
+          { type: 'text' },
+          { type: 'link', url: 'https://example.org/api' },
+          { type: 'text', value: ' for <div> ' },
+          { type: 'inlineCode', value: '<T>' }
+        ]
+      },
+      { type: 'code', value: 'pnpm install' },
+      { type: 'code', value: '    [one <K>\n    two](/inside)' },
+      { type: 'code', value: '```html\n[Sample](/sample)\n```' },
+      {
+        type: 'paragraph',
+        children: [{ type: 'inlineCode', value: '#include <stdio.h> int main() {}' }]
+      }
+    ])
+  }
 })

@@ -1,7 +1,7 @@
 import type { RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
 import type { Context } from 'hono'
-import type { RelayAssignment } from '../assignment/assignment-store.js'
-import { isRelayDatabaseTransientError } from '../database/database.js'
+import type { RelayAssignment } from '../assignment/assignment-types.js'
+import { isRelayDatabaseTransientError } from '../database/relay-database-transient-error.js'
 import { postgresErrorCodeCategory } from '../database/postgres-query-failure.js'
 import {
   EDGE_MOVE_BUSY_RETRY_AFTER_SECONDS,
@@ -74,7 +74,9 @@ export async function placeOnEdge(
       if (error instanceof EdgeMoveDeferredError) {
         // Nothing moved (old-cell units still held, or the edge did not take the push): today's
         // lanes keep the host where it is, and a later ask moves it. Never a 503 loop.
-        console.warn(JSON.stringify({ event: 'orca_relay_edge_move_deferred', reason: error.message }))
+        console.warn(
+          JSON.stringify({ event: 'orca_relay_edge_move_deferred', reason: error.message })
+        )
         return { kind: 'elsewhere', leftEdge: false }
       }
       return rejectEdgeAssignment(context, operations, ask, 'enter', error)
