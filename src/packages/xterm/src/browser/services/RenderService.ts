@@ -162,17 +162,19 @@ export class RenderService extends Disposable implements IRenderService {
   }
 
   public refreshRows(start: number, end: number, sync: boolean = false, isRedrawOnly: boolean = false): void {
+    // Retire a closed frame's timeout even while hidden so it can't end the next frame.
+    const synchronized = this._coreService.decPrivateModes.synchronizedOutput;
+    const buffered = synchronized ? undefined : this._syncOutputHandler.flush();
     if (this._isPaused) {
       this._needsFullRefresh = true;
       return;
     }
 
-    if (this._coreService.decPrivateModes.synchronizedOutput) {
+    if (synchronized) {
       this._syncOutputHandler.bufferRows(start, end);
       return;
     }
 
-    const buffered = this._syncOutputHandler.flush();
     if (buffered) {
       start = Math.min(start, buffered.start);
       end = Math.max(end, buffered.end);
@@ -207,6 +209,11 @@ export class RenderService extends Disposable implements IRenderService {
 
   private _renderRows(start: number, end: number): void {
     if (!this._renderer.value) {
+      return;
+    }
+    // A frame queued before the viewport was hidden must not arm the synchronized output timeout.
+    if (this._isPaused) {
+      this._needsFullRefresh = true;
       return;
     }
 

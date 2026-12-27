@@ -179,7 +179,8 @@ export async function publishAgentLaunchTabEarly(
     }
     // A workspace main owns gets its tab in main's layout; any other, the window's.
     publishing =
-      runtime.mainLayoutLaunchTabs.publish(request) ?? runtime.publishAgentLaunchTab(request)
+      runtime.parts.tabEdits.mainLayoutLaunchTabs.publish(request) ??
+      runtime.publishAgentLaunchTab(request)
   } catch (error) {
     running.finish({ kind: 'proceed' })
     throw error
@@ -205,7 +206,7 @@ export async function publishAgentLaunchTabEarly(
     report: (verdict) => {
       // Main withdraws panes it owns; the window still receives the verdict to release retained launch state.
       if (verdict.kind === 'withdrawn') {
-        runtime.mainLayoutLaunchTabs.withdraw(address)
+        runtime.parts.tabEdits.mainLayoutLaunchTabs.withdraw(address)
       }
       runtime.reportAgentLaunchPaneVerdict(address, verdict)
     }

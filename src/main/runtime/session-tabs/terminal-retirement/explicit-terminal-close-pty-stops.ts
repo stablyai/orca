@@ -18,7 +18,7 @@ export type OwedPtyIncarnations = ReadonlyMap<string, PtyIncarnationId | null | 
 export const NO_STOP: ExplicitCloseStop = { stopped: false }
 
 // Unknown to known is the same process registering its incarnation, as registration treats it.
-function isSuccessor(
+export function isSuccessor(
   expected: PtyIncarnationId | null | undefined,
   current: PtyIncarnationId | null | undefined
 ): boolean {

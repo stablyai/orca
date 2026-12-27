@@ -22,6 +22,7 @@ export function attachDocPreviewWebview({
   onRenderProcessGone,
   onNavigated,
   onDocumentCommitted,
+  onMainFrameHttpStatus,
   onTitleUpdated,
   onViewportMessage
 }: {
@@ -29,13 +30,14 @@ export function attachDocPreviewWebview({
   container: HTMLDivElement
   url: string
   ariaLabel: string
-  onLoadStarted: () => void
+  onLoadStarted: (url: string) => void
   onLoadStopped: () => void
   onLoadFailed: (event: Electron.DidFailLoadEvent) => void
   onRenderProcessGone: () => void
   onNavigated: () => void
   /** Main-frame document commits only; subframe loads and fragment changes keep the document. */
   onDocumentCommitted: (event: Electron.DidNavigateEvent) => void
+  onMainFrameHttpStatus?: (httpResponseCode: number, url: string) => void
   onTitleUpdated: (event: Electron.PageTitleUpdatedEvent) => void
   onViewportMessage: (event: { message?: string }) => void
 }): { webview: Electron.WebviewTag; detach: () => void; reload: () => void } {
@@ -52,7 +54,12 @@ export function attachDocPreviewWebview({
   // Why not did-start-loading: it also fires for iframe loads, so lazy frames would re-cover the page.
   const onNavigationStarted = (event: Electron.DidStartNavigationEvent): void => {
     if (isPageDocumentNavigationStart(event)) {
-      onLoadStarted()
+      onLoadStarted(event.url)
+    }
+  }
+  const onFrameNavigated = (event: Electron.DidFrameNavigateEvent): void => {
+    if (event.isMainFrame && typeof event.httpResponseCode === 'number') {
+      onMainFrameHttpStatus?.(event.httpResponseCode, event.url)
     }
   }
   // A remote grant can finish while hidden, before getWebContentsId is available.
@@ -66,6 +73,7 @@ export function attachDocPreviewWebview({
   webview.addEventListener('did-navigate', onNavigated)
   webview.addEventListener('did-navigate-in-page', onNavigated)
   webview.addEventListener('did-navigate', onDocumentCommitted)
+  webview.addEventListener('did-frame-navigate', onFrameNavigated)
   // Let document titles name the tab while keeping the internal grant origin hidden.
   webview.addEventListener('page-title-updated', onTitleUpdated)
   webview.addEventListener('console-message', onViewportMessage)
@@ -87,6 +95,7 @@ export function attachDocPreviewWebview({
       webview.removeEventListener('did-navigate', onNavigated)
       webview.removeEventListener('did-navigate-in-page', onNavigated)
       webview.removeEventListener('did-navigate', onDocumentCommitted)
+      webview.removeEventListener('did-frame-navigate', onFrameNavigated)
       webview.removeEventListener('page-title-updated', onTitleUpdated)
       webview.removeEventListener('console-message', onViewportMessage)
       moveFocusToRendererBeforeWebviewDetach(webview)

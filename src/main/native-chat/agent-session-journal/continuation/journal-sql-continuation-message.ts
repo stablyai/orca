@@ -1,16 +1,13 @@
 import type Database from '../../../sqlite/sync-database'
-import type {
-  NativeChatBlock,
-  NativeChatTextBlock
-} from '../../../../shared/native-chat/native-chat-types'
-import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isInlineDataUrl } from '../../../../shared/native-chat/attachments/native-chat-inline-data-url'
-import { withoutNativeChatVisualDirectiveLines } from '../../../../shared/native-chat/visuals/native-chat-visual-directive'
+import type { NativeChatBlock, NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isInlineDataUrl } from '#shared/native-chat/attachments/native-chat-inline-data-url'
+import { withoutNativeChatVisualDirectiveLines } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import {
   sliceAtCodeUnitLimit,
   sliceTailAtCodeUnitLimit
-} from '../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/text/surrogate-safe-text-slice'
 import { jsonBytes } from '../../agent-session-wire/publication/history/json-string-shortening'
 import {
   CONTINUED_ROW_BYTES,

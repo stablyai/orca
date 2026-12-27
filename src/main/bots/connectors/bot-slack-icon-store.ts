@@ -4,16 +4,16 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { crc32, inflate } from 'node:zlib'
-import { isBotAvatarImage } from '../../../shared/bot-avatar'
-import type { Bot } from '../../../shared/bot-types'
+import { isBotAvatarImage } from '#shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
 import {
   botSlackIconFile,
   botSlackIconLegacyLook,
   botSlackIconLook,
   isBotSlackIconFile
-} from '../../../shared/bots/connectors/bot-slack-icon'
+} from '#shared/bots/connectors/bot-slack-icon'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
-import { createBotLookupIndex } from '../../../shared/bots/core/bot-lookup-index'
+import { createBotLookupIndex } from '#shared/bots/core/bot-lookup-index'
 import { type BotSlackIconShown, BotSlackIconShownRecords } from './bot-slack-icon-shown'
 
 type LookedBot = Pick<Bot, 'id' | 'avatar' | 'avatarColor' | 'avatarOutfit'>

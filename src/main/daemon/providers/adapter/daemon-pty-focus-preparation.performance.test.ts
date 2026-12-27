@@ -13,7 +13,7 @@ import {
 } from '../testing/daemon-pty-adapter-harness.test-fixture'
 import { RuntimeTerminalWriter } from '../../../runtime/terminal/input/runtime-terminal-writer'
 import { createTerminalWriteGuards } from '../../../runtime/terminal/input/terminal-input-admission'
-import { countIo, expectIoAtScale } from '../../../../shared/testing/operation-count.test-support'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 
 async function startDaemonWithSession() {
   const dir = mkdtempSync(join(tmpdir(), 'daemon-focus-prep-'))
