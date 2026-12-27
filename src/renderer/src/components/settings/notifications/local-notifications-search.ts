@@ -41,6 +41,21 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
   },
   {
     title: translate(
+      'auto.components.settings.notifications.search.suppressMicActiveTitle',
+      'Suppress sound while mic is active'
+    ),
+    description: translate(
+      'auto.components.settings.notifications.search.suppressMicActiveDescription',
+      'Skip the notification sound while the microphone is in use, like on a call.'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.notifications.search.mic', 'mic'],
+      ['auto.components.settings.notifications.search.microphone', 'microphone'],
+      ['auto.components.settings.notifications.search.call', 'call']
+    ])
+  },
+  {
+    title: translate(
       'auto.components.settings.notifications.search.8517a2dd51',
       'Notification sound'
     ),

@@ -30,6 +30,7 @@ if (process.env.ORCA_REUSE_MACOS_NATIVE_HELPERS === '1') {
     'native/computer-use-macos/.build/release/Orca Computer Use.app/Contents/MacOS/orca-computer-use-macos',
     'native/keyboard-layout-macos/.build/release/orca-keyboard-layout',
     'native/menu-bar-macos/.build/release/Orca Menu Bar.app/Contents/MacOS/orca-menu-bar',
+    'native/mic-active-status-macos/.build/release/orca-mic-active-status',
     'native/notification-status-macos/.build/release/orca-notification-status',
     'native/process-footprint-macos/.build/release/orca-process-footprint',
     'native/socket-owner-macos/.build/release/orca-socket-owner',
@@ -71,7 +72,8 @@ const exitCodes = await Promise.all(
     'build:process-footprint-macos',
     'build:menu-bar-macos',
     'build:socket-owner-macos',
-    'build:worktree-cow-clone'
+    'build:worktree-cow-clone',
+    'build:mic-active-status-macos'
   ].map((scriptName) => runPnpmScript(scriptName))
 )
 clearTimeout(forceTimer)

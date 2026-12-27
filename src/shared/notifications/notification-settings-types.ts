@@ -20,6 +20,7 @@ export type NotificationSettings = {
   agentNeedsInput: boolean
   terminalBell: boolean
   suppressWhenFocused: boolean
+  suppressWhileMicActive: boolean
   customSoundId:
     | 'system'
     | 'none'
@@ -157,6 +158,8 @@ export type NotificationDispatchResult = {
     | 'invalid-request'
     | 'already-read'
     | 'quiet-bot-reply'
+  /** Delivered with the native and renderer custom sound withheld (mic in use). */
+  soundSuppressed?: boolean
 }
 
 export type NotificationDismissResult = {

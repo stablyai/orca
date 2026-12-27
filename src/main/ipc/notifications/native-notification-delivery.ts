@@ -36,9 +36,11 @@ export function deliverNativeNotification(
   args: NotificationDispatchRequest,
   notificationOptions: ReturnType<typeof buildNotificationOptions>,
   settings: NotificationSettings,
-  runtime?: NotificationWorkspaceRuntime
+  runtime?: NotificationWorkspaceRuntime,
+  options?: { suppressSound?: boolean }
 ): NotificationDispatchResult | Promise<NotificationDispatchResult> {
-  if (getEffectiveNotificationSoundId(settings) !== 'system') {
+  const suppressSound = options?.suppressSound === true
+  if (suppressSound || getEffectiveNotificationSoundId(settings) !== 'system') {
     notificationOptions.silent = true
   }
   const notification = new Notification({
@@ -123,15 +125,17 @@ export function deliverNativeNotification(
         return { delivered: false, reason: 'not-displayed' }
       }
       recordNotificationDeliveryOutcome('delivered')
-      return { delivered: true }
+      return { delivered: true, ...(suppressSound ? { soundSuppressed: true } : {}) }
     })
   }
 
   if (submitted instanceof Promise) {
     // Why: a stalled Linux service never receives the banner, so it is not announced.
     return submitted.then((shown) =>
-      shown ? { delivered: true } : { delivered: false, reason: 'not-displayed' }
+      shown
+        ? { delivered: true, ...(suppressSound ? { soundSuppressed: true } : {}) }
+        : { delivered: false, reason: 'not-displayed' }
     )
   }
-  return { delivered: true }
+  return { delivered: true, ...(suppressSound ? { soundSuppressed: true } : {}) }
 }
