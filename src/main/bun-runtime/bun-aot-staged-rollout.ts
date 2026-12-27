@@ -33,6 +33,7 @@ import { resolveAvailableBunAotBinary } from './bun-aot-runtime-download'
 import {
   setBunAotHelperSwitch,
   setBunAotStagedRoleHealth,
+  setBunDaemonFailureHandler,
   type BunAotHealthRole
 } from './bun-aot-runtime-health'
 
@@ -154,22 +155,29 @@ export async function prepareStagedBunAotHelpers(options: {
       if (!role) {
         return
       }
+      const recordFailure = async (fallbackReason: string): Promise<void> => {
+        const { tripped, reason } = breaker.recordFailure(role, fallbackReason)
+        if (!tripped) {
+          return
+        }
+        if (reportTrip) {
+          reportTrip(reason, enrollment)
+        } else {
+          unreportedTrips.push({ reason, enrollment })
+        }
+        await writeBunAotDisabledAfterFailureMarker(userDataPath, appVersion, reason, helper)
+      }
       setBunAotStagedRoleHealth(role, {
         enrollment,
         onReady: () => breaker.recordSuccess(role),
-        onFallback: (fallbackReason) => {
-          const { tripped, reason } = breaker.recordFailure(role, fallbackReason)
-          if (!tripped) {
-            return
-          }
-          void writeBunAotDisabledAfterFailureMarker(userDataPath, appVersion, reason, helper)
-          if (reportTrip) {
-            reportTrip(reason, enrollment)
-          } else {
-            unreportedTrips.push({ reason, enrollment })
-          }
-        }
+        onFallback: (fallbackReason) => void recordFailure(fallbackReason)
       })
+      if (role === 'jit_daemon') {
+        setBunDaemonFailureHandler(async (reason) => {
+          await recordFailure(reason)
+          return hasBunAotDisabledAfterFailureMarker(userDataPath, appVersion, helper)
+        })
+      }
     })
   ])
   daemonJitPath = foundDaemonJit
@@ -205,7 +213,7 @@ export async function prepareStagedBunAotHelpers(options: {
       return null
     }
     const decision = decide(helper)
-    const helperPath = (helper === 'macos-daemon-v3' ? daemonJitPath : binaryPath) ?? null
+    const helperPath = (helper === 'macos-daemon-v4' ? daemonJitPath : binaryPath) ?? null
     setBunAotHelperSwitch(
       role,
       decision.enabled
