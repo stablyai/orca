@@ -29,6 +29,7 @@ import type {
   TerminalTurnStopTarget,
   TerminalTurnStops
 } from '../stop/terminal-turn-stops'
+import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import type { TerminalViews } from '../view/terminal-views-contract'
 import type { TerminalInputHolds } from '../wait/terminal-input-holds'
 import type { WaitBlockedChecks } from '../wait/wait-blocked-checks'
@@ -91,6 +92,8 @@ export type TerminalInput = {
     blockedReason: RuntimeTerminalWaitBlockedReason | null
   ): RuntimeTerminalWait
   readTerminalAgentPromptAftermath: AgentPromptReceipts['readAftermath']
+  /** Settles a hook report's turn start as it arrives; a prompt's own observer may have stopped waiting. */
+  settleHookTurnStart(row: { paneKey: string; terminalHandle?: string }): void
   resolvePtyExitWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void
   resolvePtyTuiIdleWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void
   /** The PTY exited or was pruned: its hold ends and its mail is retried through the current owner. */
@@ -118,6 +121,7 @@ export type TerminalInput = {
 }
 
 export type TerminalInputDeps = {
+  mainSurfaces: MainSurfaces
   host: RuntimeHost
   orchestration: RuntimeOrchestration
   records: TerminalRecords
@@ -149,7 +153,7 @@ export type TerminalInputDeps = {
 
 /** What the runtime service offers its callers from here. */
 export const TERMINAL_INPUT_API = [
-  'composerHoldsUnsentText',
+  'assertTerminalPromptBinding',
   'evaluateLaunchDraftPluginHook',
   'forgetTerminalAgentPromptRequest',
   'getTerminalInteractiveWait',
@@ -157,7 +161,7 @@ export const TERMINAL_INPUT_API = [
   'noteRuntimeTerminalInput',
   'observeTerminalAgentPrompt',
   'readOpenCodeStartupPromptOwner',
-  'readUnsentText',
+  'readTerminalPersonHold',
   'registerCarriedLaunchPromptDelivery',
   'sendTerminal',
   'sendTerminalAgentPrompt',

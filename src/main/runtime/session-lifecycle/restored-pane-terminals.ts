@@ -1,6 +1,6 @@
 import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
-import { armRuntimeCodexAccountRestart } from '../../ipc/pty/host-env/codex-restart-runtime'
+import { armRuntimeCodexAccountRestart } from '../../pty/host-env/codex-restart-runtime'
 import { OBSERVED_EXIT_RECORD_WAIT_MS } from '../../ipc/pty/runtime/kill'
 import type {
   RestoredPane,
@@ -24,7 +24,7 @@ export class RestoredPaneTerminals {
     plan: RestoredPaneStartPlan,
     { replacesPtyId, ...trigger }: RestoredPaneTrigger
   ): Promise<StartedPty> {
-    const { host, ptyHost } = this.deps
+    const { window, records, ptyHost } = this.deps
     // Codex's writer lock is per CODEX_HOME: only a certified exit lets it resume in another home.
     const exited =
       replacesPtyId !== undefined &&
@@ -36,7 +36,7 @@ export class RestoredPaneTerminals {
         })
       : undefined
     try {
-      return await startPaneBehindLaunch(host.service, pane, trigger, () =>
+      return await startPaneBehindLaunch({ window, records }, pane, trigger, () =>
         this.materialize(pane, plan, trigger)
       )
     } finally {
@@ -84,7 +84,7 @@ export class RestoredPaneTerminals {
       session.tabsByWorktree?.[pane.worktreeId] ?? [],
       session,
       false,
-      host.store?.getWorkspaceSession?.()
+      host.store?.getWorkspaceSession()
     ).find((tab) => tab.parentTabId === pane.tabId && tab.leafId === pane.leafId)
   }
 }

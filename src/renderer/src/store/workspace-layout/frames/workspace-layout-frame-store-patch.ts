@@ -9,9 +9,15 @@ import { omitStoredFields } from '../../../../../shared/workspace-layout/persist
 import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { unseenMovedText, movedDraft } from '../../slices/editor/hydration/moved-project-edits'
+import {
+  textOfClosedTab,
+  unseenMovedText,
+  movedDraft
+} from '../../slices/editor/hydration/moved-project-edits'
 import { linkMarkdownPreviewSources } from '../../slices/editor/file-ids/markdown-preview-source-links'
+import { editorBufferSiblingViewIds } from '../../slices/editor/buffers/editor-buffer-views'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
+import type { OpenFile } from '../../slices/editor/types/open-file'
 import type { AppState } from '../../types'
 import { frameFocusedGroupId } from './workspace-layout-frame-focused-group'
 import type { LayoutFrameSlices } from './workspace-layout-frame-slices'
@@ -85,8 +91,9 @@ export function buildLayoutFrameStorePatch(
   held: HeldDrawnTabs = NO_HELD_TABS,
   /** Set when frames bring a text only with the file's tab. */
   arrivingFileIds: ReadonlySet<string> | false = false,
-  /** Another window shows the workspace or some of its tabs, with their unsaved text. */
-  isShownInAnotherWindow: (key: string) => boolean = () => false
+  /** Its workspace is gone from the frames, or another window shows the file with its unsaved text. */
+  leftThisWindow: (file: OpenFile) => boolean = ({ worktreeId }) =>
+    frameSlices.groupsByWorktree[worktreeId] === undefined
 ): Partial<LayoutFrameStoreState & DroppedTabRecordsState> {
   advanceFrameOutsideIndexesIfWarm(state)
   const built = withHeldTabsAsDrawn(state, frameSlices, keys, held)
@@ -190,9 +197,11 @@ export function buildLayoutFrameStorePatch(
   const editorElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
   const isDrawn = (id: string): boolean =>
     builtFileIds.has(id) || stillShown.has(id) || pendingEntities.has(id) || editorElsewhere(id)
-  // Asks the frame, not `built`: a held tab keeps a workspace there that moved to another window.
-  const leftThisWindow = (key: string): boolean =>
-    frameSlices.groupsByWorktree[key] === undefined || isShownInAnotherWindow(key)
+  const { editorBufferIdOf = {}, editorBufferViews = {} } = state
+  const isInOtherView = ({ id }: OpenFile): boolean =>
+    editorBufferSiblingViewIds({ editorBufferIdOf, editorBufferViews }, id).some(
+      (view) => view !== id && isDrawn(view)
+    )
   let builtFileById: Map<string, AppState['openFiles'][number]> | null = null
   const keptFiles: AppState['openFiles'] = []
   const droppedFileIds: string[] = []
@@ -201,10 +210,14 @@ export function buildLayoutFrameStorePatch(
     const movedText =
       file.fromProjectMove === true ? unseenMovedText(file, state.editorDrafts) : undefined
     const drawn = (wasShown || movedText !== undefined) && isDrawn(file.id)
-    const recover = movedText !== undefined && !drawn && !leftThisWindow(file.worktreeId)
+    // A close by this window is still pending here, so another client took the tab away.
+    const text =
+      movedText ??
+      (wasShown && !drawn && !isInOtherView(file) ? textOfClosedTab(state, file) : undefined)
+    const recover = text !== undefined && !drawn && !leftThisWindow(file)
     if (recover) {
       const drafts = (patch.strandedEditorDrafts ??= { ...state.strandedEditorDrafts })
-      drafts[file.worktreeId] = [...(drafts[file.worktreeId] ?? []), movedDraft(file, movedText)]
+      drafts[file.worktreeId] = [...(drafts[file.worktreeId] ?? []), movedDraft(file, text)]
     }
     if (drawn || (!wasShown && !recover)) {
       if (file.isUntitled === true && built.openFiles.length > 0) {

@@ -1,0 +1,55 @@
+import {
+  BACKEND_CORE_IPC_HOST_SEND_CHANNELS,
+  type BackendCoreIpcHostSendChannel
+} from '../../shared/backend/backend-runtime-contract'
+import { setAllWindowBroadcaster } from '../host/full-window-broadcast-port'
+
+export type BackendHostSend = (
+  senderId: number | null,
+  channel: BackendCoreIpcHostSendChannel,
+  args: unknown[]
+) => Promise<void> | void
+
+const ALLOWED_HOST_SEND_CHANNELS = new Set<string>(BACKEND_CORE_IPC_HOST_SEND_CHANNELS)
+const warnedUnlistedHostPushChannels = new Set<string>()
+
+export function isBackendHostSendChannel(
+  channel: string
+): channel is BackendCoreIpcHostSendChannel {
+  return ALLOWED_HOST_SEND_CHANNELS.has(channel)
+}
+
+/** Sends a backend-to-renderer push when allow-listed, logging any unlisted channel once instead of dropping it silently. */
+export function sendBackendHostPush(
+  hostSend: BackendHostSend,
+  senderId: number | null,
+  channel: string,
+  args: unknown[]
+): Promise<void> | void {
+  if (!isBackendHostSendChannel(channel)) {
+    if (!warnedUnlistedHostPushChannels.has(channel)) {
+      warnedUnlistedHostPushChannels.add(channel)
+      console.warn(`[backend-ipc] Dropped unlisted host push channel: ${channel}`)
+    }
+    return
+  }
+  return hostSend(senderId, channel, args)
+}
+
+/** Wires `broadcastToAllWindows` in the desktop backend for every allow-listed push channel. */
+export function installBackendWindowBroadcast(hostSend: BackendHostSend): () => void {
+  let disposed = false
+  setAllWindowBroadcaster((channel, ...args) => {
+    if (disposed) {
+      return
+    }
+    void Promise.resolve(sendBackendHostPush(hostSend, null, channel, args)).catch(() => {})
+  })
+  return () => {
+    if (disposed) {
+      return
+    }
+    disposed = true
+    setAllWindowBroadcaster(null)
+  }
+}

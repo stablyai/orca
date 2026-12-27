@@ -73,11 +73,11 @@ export function structuredChatNamingDeps(
     getSettings: () => getStore().getSettings(),
     readFirstPrompt: async (sessionId, hostStartedAt) => {
       const host = getStructuredAgentSessionHost()
-      return host ? host.namingPrompt(sessionId, hostStartedAt) : ''
+      return host ? host.reads.namingPrompt(sessionId, hostStartedAt) : ''
     },
     readJournalFirstPrompt: async (sessionId) => {
       const host = getStructuredAgentSessionHost()
-      return host ? host.namingPrompt(sessionId) : ''
+      return host ? host.reads.namingPrompt(sessionId) : ''
     },
     readOwnTitle: async (sessionId) =>
       (await getStructuredAgentSessionHost()?.deps.adapter.readOwnTitle?.(sessionId)) ?? null,
@@ -210,7 +210,7 @@ export function structuredChatNamingDeps(
       const result = await generateConversationNameFromContext(
         { firstPrompt },
         settings.params,
-        target,
+        { ...target, laneId: record.sessionId },
         shouldExecute
       )
       if (result.success) {
