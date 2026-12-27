@@ -230,6 +230,7 @@ export type AutomaticSwitchTerminalPane = {
   paneKey: string
   session: AgentProviderSessionMetadata | null
   cannotFollow?: boolean
+  cannotFollowReason?: 'shared_session' | 'team_lead' | 'missing_session'
 }
 
 export type AutomaticSwitchTerminalLimit = AgentSessionUsageLimit & {
