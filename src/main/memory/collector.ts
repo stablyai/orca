@@ -14,11 +14,7 @@ import { TeammateUsage } from './teammate-resource-usage'
 import { collectHostMemory } from './host-memory'
 import { readElectronAppMetrics } from './electron-app-metrics'
 import { enumerateHostProcesses } from './host-process-index'
-import {
-  claimProcessTree,
-  claimPtyProcessTrees,
-  rootAgentTreesAtReapers
-} from './pty-process-trees'
+import { claimProcessTree, claimPtyProcessTrees } from './pty-process-trees'
 import {
   agentRegistrationMark,
   hasAgentProcessRegistrations,
@@ -100,7 +96,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     throw new Error('memory_snapshot_unavailable: host process list unavailable')
   }
   const { hasPrivateMemory } = processIndex
-  const agentRoots = await rootAgentTreesAtReapers(processIndex, listAgentProcessRoots(agentMark))
+  const agentRoots = listAgentProcessRoots(agentMark)
   const registered = partitionRegisteredPtys()
   if (os.platform() === 'linux') {
     // Before any row is read: procps reports CPU averaged over each process's whole life.
