@@ -60,7 +60,8 @@ export async function reserveGroupTurns(
         ...(avatarColor ? { avatarColor } : {}),
         ...(avatarOutfit ? { avatarOutfit } : {}),
         agent,
-        sessionId: member.sessionId
+        sessionId: member.sessionId,
+        placed: true as const
       }
     ]
   })

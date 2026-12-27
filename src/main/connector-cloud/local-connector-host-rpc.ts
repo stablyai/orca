@@ -1,5 +1,5 @@
 // Shared RPC host resolution and setup-recovery runners for local connector hosts (Lark, Telegram).
-import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '../../shared/connectors/local-connector-host-contract'
+import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '#shared/connectors/local-connector-host-contract'
 import {
   classifyLocalConnectorHostError,
   type LocalConnectorHostHandle,

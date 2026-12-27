@@ -3827,6 +3827,20 @@
           "localBaseRefNotUpdatedDirty": "{{value0}} içinde commit edilmemiş değişiklikler var.",
           "localBaseRefNotUpdatedNotFastForward": "{{value0}} üzerinde yalnızca yerel commit'ler var.",
           "localBaseRefNotUpdatedError": "Git hatası.",
+          "staleBaseTitle": "{{value0}} getirilemedi",
+          "staleBaseTimedOutTitle": "{{value0}} getirilirken zaman aşımı oluştu",
+          "staleBaseMissingTitle": "{{value0}} artık mevcut değil",
+          "staleBaseImpact": "Bu çalışma alanı güncel olmayabilir.",
+          "staleBaseCheckNetwork": "Ağ bağlantınızı kontrol edin.",
+          "staleBaseCheckCredentials": "{{value0}} için Git kimlik bilgilerinizi kontrol edin.",
+          "staleBaseCheckNetworkAndCredentials": "Ağınızı ve Git kimlik bilgilerinizi kontrol edin.",
+          "staleBaseChooseAnother": "Bir dahaki sefere başka bir temel dal seçin.",
+          "staleBaseTryAgain": "Tekrar dene",
+          "staleBaseFetching": "Getiriliyor…",
+          "staleBaseUpdated": "En son {{value0}} sürümüne güncellendi",
+          "staleBaseFetched": "{{value0}} getirildi",
+          "staleBaseNotMoved": "Bu çalışma alanı değiştirilmedi.",
+          "staleBaseRebase": "Güncellemek için Kaynak Denetimi'nde {{value0}} üzerinden rebase yapın.",
           "localBaseRefShallowHistoryTitle": "Yerel {{value0}} güncellenemedi: sığ klon",
           "localBaseRefShallowHistoryNamed": "\"{{value0}}\", {{value1}} temel alınarak oluşturuldu ve bu durumdan etkilenmedi. Orca'da yerel {{value2}} branch'iniz de güncellenemedi çünkü bu klon yalnızca yakın geçmişi içeriyor ve Git, yerel {{value2}} branch'inin yalnızca geride kaldığını doğrulayamıyor. Bu sorunu tüm yeni çalışma alanları için gidermek üzere şu komutu bir kez çalıştırın:",
           "localBaseRefShallowHistory": "Çalışma alanınız {{value0}} temel alınarak oluşturuldu ve bu durumdan etkilenmedi. Orca'da yerel {{value1}} branch'iniz de güncellenemedi çünkü bu klon yalnızca yakın geçmişi içeriyor ve Git, yerel {{value1}} branch'inin yalnızca geride kaldığını doğrulayamıyor. Bu sorunu tüm yeni çalışma alanları için gidermek üzere şu komutu bir kez çalıştırın:",
@@ -4338,7 +4352,7 @@
         "wslDefault": "WSL varsayılanı"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Geçici VM çalışma alanı uyandırılamadı"
+        "wakeEphemeralVmFailed": "Sanal makine uyandırılamadı"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Tarif ile oluşturulan proje kökü çalışma zamanına kaydedilemedi.",
@@ -9616,7 +9630,7 @@
           "checksStatus": "Kontroller: {{status}}"
         },
         "WorktreeCardPorts": {
-          "3240f320d7": "Canlı Portlar",
+          "3240f320d7": "Canlı portlar",
           "2f854442ff": "İşlemi Durdur",
           "c8067a829a": "{{value0}} kopyala",
           "33bc7d7495": "Tarayıcıda Aç",
@@ -17235,7 +17249,6 @@
             "476b77745b": "Base Ref'i Değiştir",
             "ed34038d0d": "Branch karşılaştırmasını yenile",
             "a9bf7c171a": "Commit Başarısız Oldu",
-            "011f9713fc": "Commit engellendi",
             "cc199ccc5f": "Diğer commit ve remote işlemleri",
             "4d6e1fd7f3": "Diğer işlemler",
             "37a81f29ad": "Commit mesajı oluşturuluyor. Durdurmak için tıklayın.",
@@ -17384,7 +17397,6 @@
               "9e5ccd00aa": "Push hatası bağlamı kullanılamıyor",
               "054ead86b1": "Push Hatasını AI ile Düzelt",
               "15b7f210d7": "Başlatmadan önce ajanı seçin ve tam komut girişini düzenleyin.",
-              "011f9713fc": "Push engellendi",
               "60bd988f0b": "AI Düzeltmesi",
               "03d238218c": "Ayrıntılar",
               "a9bf7c171a": "Push Başarısız Oldu",
@@ -23217,8 +23229,13 @@
         "notDeliveredSendAgain": "Bu mesaj iletilmedi. Devam etmek için yeniden gönderin.",
         "commandRefused": "Bu komut çalışmadı.",
         "commandRefusedTryAgain": "Bu komut çalışmadı. Yeniden deneyin.",
+        "contextFull": "Bağlam doldu.",
+        "contextFullNotFreed": "Bağlam doldu ve sıkıştırma yeterince yer açamadı. Yeni bir sohbet başlatın veya CLAUDE.md gibi büyük talimat dosyalarını kısaltın.",
         "compactionFailed": "Bağlam sıkıştırılamadı.",
         "compactionFailedQuoted": "Bağlam sıkıştırılamadı: {{detail}}.",
+        "compactionTooFewMessages": "Bağlam sıkıştırılamadı: sıkıştırılacak önceki ileti sayısı çok az.",
+        "compactionNotEnoughFreed": "Bağlam sıkıştırılamadı: yeterince yer açılamadı.",
+        "compactionMediaTooLarge": "Bağlam sıkıştırılamadı: ekli görseller veya dosyalar çok büyük.",
         "compactionUnconfirmed": "Bağlam sıkıştırmanın tamamlandığı doğrulanamadı.",
         "cancelUnconfirmed": "İptal işlemi doğrulanamadı.",
         "backgroundTaskNotStopped": "Arka plan görevi durdurulamadı.",
@@ -23476,7 +23493,7 @@
         "changedInChat": "Bu sohbette değiştirildi · {{when}}",
         "changedAt": "Değiştirildi · {{when}}",
         "automaticSwitchMoved": "{{account}} hesabına geçildi",
-        "automaticSwitchOnwardMoved": "{{from}} oturumu açık değil. {{to}} hesabına geçildi",
+        "automaticSwitchOnwardMoved": "{{from}} oturumu kapalı. {{to}} hesabına geçildi",
         "permissionNextMessage": "{{mode}} sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
         "permissionOwnNextMessage": "{{agent}} ayarları sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
         "codexModelRerouted": "Codex model değiştirdi: {{from}} → {{to}}."
@@ -23590,6 +23607,7 @@
         "permissionAsk": "Onay iste",
         "permissionAskDescription": "Ayarlarınızın izin vermediği düzenleme ve komutlardan önce sorar",
         "permissionAskSharedDescription": "Önceden izin verilmemiş düzenleme veya komutlardan önce sorar",
+        "permissionAskMiniMaxDescription": "Proje dosyalarını sormadan düzenler; diğer düzenlemelerden ve daha riskli komutlardan önce sorar",
         "permissionAcceptEdits": "Düzenlemeleri kabul et",
         "permissionAcceptEditsDescription": "Dosya düzenlemelerini ve dosya komutlarını onaylar; diğer işlemler için sorar",
         "permissionAcceptEditsAntigravityDescription": "Dosya düzenlemelerini onaylar; diğer işlemler için sorar",
@@ -24942,6 +24960,9 @@
           "other": "Olay",
           "lark": {
             "message": "Mesaj"
+          },
+          "telegram": {
+            "message": "Mesaj"
           }
         },
         "afterThirtyDays": "30 gün sonra",
@@ -24965,7 +24986,8 @@
         "updatedAutomation": "Otomasyon güncellendi",
         "waiting": "Bekliyor",
         "waitsFor": "Şunu bekler",
-        "lark": "Feishu / Lark"
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "{{bot}} ile özel yazışmanıza da gönderilir",
@@ -25020,9 +25042,10 @@
         "signedIn": "Oturum açıldı. Yeniden gönderin.",
         "notSent": "Gönderilmedi: {{agent}} oturumu açık değil.",
         "notSignedIn": "{{agent}} oturumu açık değil.",
-        "notSignedInOnAccount": "{{agent}} için “{{account}}” hesabında oturum açık değil.",
+        "notSignedInOnAccount": "{{account}} oturumu kapalı.",
+        "notSignedInNextAccount": "{{account}} oturumu kapalı. Sonraki mesajınız {{nextAccount}} hesabından gönderilecek.",
         "notSignedInOnHost": "{{host}} üzerinde {{agent}} oturumu açık değil.",
-        "switchedAccountNotSignedIn": "Orca bu sohbeti “{{account}}” hesabına geçirdi ancak bu hesapta oturum açık değil.",
+        "switchedAccountNotSignedIn": "Orca bu sohbeti “{{account}}” hesabına geçirdi ancak bu hesabın oturumu kapalı.",
         "opensAntigravitySettings": "Ayarlar → Hesaplar → Antigravity bölümünü açar",
         "signIn": "Oturum aç",
         "signsInClaudeAccount": "Bu Claude hesabında oturum açar",
@@ -25365,7 +25388,9 @@
         "replyingToYouName": "<name>Kendi mesajınıza</name> yanıt veriliyor"
       },
       "notes": {
-        "add": "Ekle",
+        "saveNote": "Notu kaydet",
+        "keep": "Tut",
+        "discardAll": "Notlar silinsin mi?",
         "addNote": "Notu ekle",
         "annotate": "Not al",
         "annotateUnavailable": "Bu görsele not çizilemez.",
@@ -25374,7 +25399,6 @@
         "captureFailed": "Bu kare yakalanamadı. Yeniden denemek için tekrar işaretle.",
         "clear": "Temizle",
         "close": "Kapat",
-        "closeEditor": "Düzenleyiciyi kapat",
         "copied": "PNG olarak kopyalandı",
         "copy": "Görseli kopyala",
         "discard": "Sil",
@@ -28576,20 +28600,22 @@
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} kullanım hakkı doldu. Kayıtlı yalnızca bir {{agent}} hesabınız var, bu yüzden geçiş yapılacak başka hesap yok.",
+      "noOtherCodexAccount": "{{agent}} kullanım hakkı doldu ve geçiş yapılacak başka kayıtlı {{agent}} hesabı yok. Otomatik geçiş yalnızca Orca'da kayıtlı hesaplara yapılır, “Sistem varsayılanı” seçeneğine yapılmaz.",
       "allCoolingDown": "Kayıtlı tüm {{agent}} hesaplarının kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek.",
       "allPaused": "{{agent}} kullanım hakkı doldu ve diğer hesaplarınız duraklatılmış. Geçiş yapmak için Ayarlar bölümünden birini sürdürün.",
       "notSignedIn": "{{agent}} kullanım hakkı doldu. Orca'nın geçiş yapabilmesi için diğer hesaplarınızda yeniden oturum açmanız gerekiyor.",
       "couldNotCheck": "Diğer {{agent}} hesapları kontrol edilemediği için bu sohbet mevcut hesapta kalıyor.",
       "historyCannotMove": "{{agent}} kullanım hakkı doldu ancak bu sohbet başka bir hesapta devam edemez. Başka bir hesap kullanmak için yeni bir sohbet başlatın.",
-      "onwardMoved": "{{from}} hesabında oturum açık değil. {{to}} hesabına geçildi.",
-      "onwardStopped": "{{from}} hesabında oturum açık değil ve kullanıma hazır başka bir {{agent}} hesabı yok. Devam etmek için {{from}} hesabında oturum açın.",
+      "onwardMoved": "{{from}} oturumu kapalı. {{to}} hesabına geçildi.",
+      "onwardStopped": "{{from}} oturumu kapalı ve kullanıma hazır başka bir {{agent}} hesabı yok. Devam etmek için {{from}} hesabında oturum açın.",
       "staysOnProfile": "Bu sohbet {{from}} profilinde kalır. Yeni sohbetler {{to}} kullanır.",
       "allCoolingDownModel": "Kayıtlı tüm {{agent}} hesaplarının {{model}} kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek.",
       "allCoolingDownUnnamedModel": "Kayıtlı tüm {{agent}} hesaplarının bu modeldeki kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek."
     },
     "automaticSwitch": {
       "saveFailed": "Otomatik hesap değiştirme kaydedilemedi",
-      "title": "Hesapları otomatik değiştir"
+      "title": "Hesapları otomatik değiştir",
+      "codexSystemDefaultNote": "Otomatik geçiş yalnızca Orca'da kayıtlı hesaplara yapılır."
     },
     "pause": {
       "pause": "Hesabı otomatik geçişten duraklat",
@@ -30588,12 +30614,17 @@
         "larkGroup_one": "bir Feishu / Lark grubu",
         "larkApp_one": "bir Feishu / Lark uygulaması",
         "larkGroup_other": "{{count}} Feishu / Lark grubu",
-        "larkApp_other": "{{count}} Feishu / Lark uygulaması"
+        "larkApp_other": "{{count}} Feishu / Lark uygulaması",
+        "telegramGroup_one": "bir Telegram grubu",
+        "telegramBot_one": "bir Telegram botu",
+        "telegramGroup_other": "{{count}} Telegram grubu",
+        "telegramBot_other": "{{count}} Telegram botu"
       },
       "newDraft": "Şu durumda çalışacak bir otomasyon kur: ",
       "addDraft": "“{{name}}” otomasyonunu şu durumda da çalışacak şekilde değiştir: ",
       "editDraft": "“{{name}}” otomasyonunu şöyle değiştir: ",
       "nextRun": "Olay gerçekleştiğinde çalışır",
+      "telegramTopic": "{{group}} grubundaki bir konuda",
       "except": "{{people}} hariç",
       "project": "{{projects}} projesinde"
     },
@@ -32500,7 +32531,8 @@
         "webhookCall": "Botun webhook’u çağrıldığında",
         "gmailNewEmail": "Yeni bir e-posta geldiğinde",
         "calendarStartingSoon": "Toplantı başlamadan önce",
-        "larkMessage": "Bir Feishu / Lark mesajı geldiğinde"
+        "larkMessage": "Bir Feishu / Lark mesajı geldiğinde",
+        "telegramMessage": "Bir Telegram mesajı geldiğinde"
       },
       "google": {
         "minutesBefore": "{{count}} dakika önce",
@@ -32706,7 +32738,6 @@
       "whoAnswers": "Varsayılan olarak kim yanıtlar?",
       "peerAsked": "{{from}}, {{to}} botuna sordu",
       "peerTold": "{{from}}, {{to}} botuna bildirdi",
-      "peerFollowedUp": "{{bot}} takip mesajı gönderdi",
       "peerReadItems": "{{bot}}, öğeleriyle ilgili bir güncellemeyi okudu",
       "peerReplyRead": "{{reader}}, {{peer}} tarafından verilen yanıtı okudu",
       "deleteTitle": "{{name}} silinsin mi?",
@@ -34947,7 +34978,10 @@
         "appNotEnabledDetail": "Doğrudan mesajların veya <code>@{{name}}</code> etiketlemelerinin çalışması için {{org}} içindeki bir kuruluş yöneticisinin {{name}} adlı botu etkinleştirmesi gerekir.",
         "cantSendReplies": "Yanıt gönderilemiyor",
         "cantSendRepliesDetail": "“Send messages as an app” izni etkinleştirilip değişiklikler yayımlanana kadar {{name}} botu {{service}} üzerinden yanıt veremez.",
-        "openPermissions": "{{service}} izinlerini aç"
+        "openPermissions": "{{service}} izinlerini aç",
+        "planLimitReached": "{{service}} plan sınırına ulaşıldı",
+        "planLimitDetail": "Şirketinizin {{service}} planında bu ay için uygulama kullanım hakkı kalmadı.",
+        "openAdmin": "{{service}} yönetim panelini aç"
       }
     },
     "toolOauth": {
@@ -35632,6 +35666,7 @@
     "loading": "Yükleniyor…",
     "choose": "Seç…",
     "automaticHelp": "Oturumlar arasında desteklenen CLI’ları güncelle",
+    "automaticOnceChosen": "Otomatik güncellemek için Ayarlar’da “{{mode}}” seçeneğini yeniden seçin: {{clis}}",
     "veto": "{{host}} üzerinde otomatik güncelleme kullanılamıyor",
     "saved": "Kaydedildi",
     "unchanged": "Değişmedi",
@@ -36394,6 +36429,8 @@
       "runsOnTargetHost": "Klonlama, deponun saklanacağı makinede etkileşimsiz olarak (BatchMode=yes) çalışır ve bu bilgisayardakiler yerine o makinedeki SSH anahtarlarını ve aracısını kullanır.",
       "sshPassphrase": "Parola ile korunan bir anahtar orada parola girmenizi isteyemez. Bu nedenle anahtarı o makinedeki bir aracıya yükleyin (ssh-add) ve yeniden deneyin.",
       "untrustedHostKey": "O makine bu sunucu anahtarına henüz güvenmiyor — anahtarı o makinenin known_hosts dosyasına kaydetmek için o makinedeki bir kabuktan bir kez bağlanın.",
+      "destinationNotEmpty": "Hedef zaten var ve boş değil. Farklı bir klasör adıyla klonlayın, mevcut klasörü silin veya bunun yerine mevcut depoyu ekleyin.",
+      "destinationNotEmptyAtPath": "Hedef zaten var ve boş değil: {{path}}. Farklı bir klasör adıyla klonlayın, mevcut klasörü silin veya bunun yerine mevcut depoyu ekleyin.",
       "httpsSignIn": "Bu klonlama işlemi oturum açmanızı isteyemez. Bu nedenle Git, klonlamayı yapan makinede bu sunucu için kayıtlı kimlik bilgilerine ihtiyaç duyar (GitHub için gh auth login ile oturum açın, ardından gh auth setup-git komutunu çalıştırın). Birden fazla hesap kayıtlıysa kullanılacak hesabı URL'de belirtin: https://<username>@<host>/<owner>/<repo>.git"
     }
   }
