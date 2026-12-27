@@ -92,7 +92,7 @@ it.each(['restartPane', 'terminal.create'])(
     })
     const started =
       route === 'restartPane'
-        ? runtime.applyLayoutCommand({
+        ? runtime.parts.layout.applyLayoutCommand({
             type: 'restartPane',
             workspace: WORKTREE_ID,
             tabId,
