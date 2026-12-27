@@ -2,10 +2,8 @@
 // host and re-read when its items or workers change; and the owner's writes to them.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
-import { botRefKey, botTarget, callBotRpc, type BotRef } from '@/lib/bot-hosts'
+import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import { noteRelayedHostCatchUp } from '@/runtime/rpc/calls/runtime-rpc-background-read'
-import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import {
@@ -54,6 +52,8 @@ export type BotItemsRead = BotItemsListRead
 const ITEMS_MIN_READ_GAP_MS = 500
 const ITEMS_REVALIDATE_ON_RETURN_MS = 30_000
 
+const documentHidden = (): boolean => document.visibilityState !== 'visible'
+
 const ITEMS_KINDS: readonly BotChangeKind[] = ['items', 'workers']
 
 /** Rows need no description, done means or close note: the opened item reads its own. */
@@ -64,16 +64,22 @@ const noMoreItems = async (): Promise<BotItemsRead | null> => null
 function listCall(
   bot: BotRef,
   chatIds: readonly string[] | null,
-  whose: BotItemsWhose
+  whose: BotItemsWhose,
+  background: boolean
 ): BotItemsListCall {
   return (params) =>
-    callBotRpc<BotItemsRead>(bot, 'bots.items.owner.list', {
-      botId: bot.id,
-      ...chatScope(chatIds),
-      ...botItemsWhoseParams(whose),
-      ...SUMMARY,
-      ...params
-    })
+    callBotRpc<BotItemsRead>(
+      bot,
+      'bots.items.owner.list',
+      {
+        botId: bot.id,
+        ...chatScope(chatIds),
+        ...botItemsWhoseParams(whose),
+        ...SUMMARY,
+        ...params
+      },
+      background ? { background: true } : undefined
+    )
 }
 
 const itemsRead: BotHostRead<BotItemsRead> = createBotHostRead<BotItemsRead>(
@@ -91,15 +97,15 @@ const itemsRead: BotHostRead<BotItemsRead> = createBotHostRead<BotItemsRead>(
     // The first read after a reopen builds on the kept list, whose deeper pages missed the notices while
     // it was closed: it reads every loaded page again, not only once the first page moves.
     load: (bot, previous, ask, show, live, waiting) =>
-      loadBotItemsList(listCall(bot, null, 'default'), previous, ask, {
+      loadBotItemsList(listCall(bot, null, 'default', ask.background), previous, ask, {
         show,
         live,
         waiting,
-        pageUnmoved: !itemsRead.landed(botRefKey(bot))
+        pause: ask.background ? documentHidden : undefined,
+        pageUnmoved: !ask.background && !itemsRead.landed(botRefKey(bot))
       }),
     compactForKeep: compactBotItemsForKeep,
-    compactKeepLimit: KEPT_COMPACT_ITEM_LISTS,
-    revalidateOnReturnMs: ITEMS_REVALIDATE_ON_RETURN_MS
+    compactKeepLimit: KEPT_COMPACT_ITEM_LISTS
   }
 )
 
@@ -112,7 +118,8 @@ export function useBotItems(
   bot: Bot | null,
   kinds?: readonly BotChangeKind[],
   /** See `useBotHostRead`. */
-  rereadHeld = true
+  rereadHeld = true,
+  shown = true
 ): {
   read: BotItemsRead | null
   state: BotHostReadState
@@ -124,7 +131,14 @@ export function useBotItems(
   pending: boolean
   retry: () => void
 } {
-  const read = useBotHostRead(itemsRead, bot, undefined, kinds, rereadHeld)
+  const read = useBotHostRead(
+    itemsRead,
+    bot,
+    undefined,
+    kinds,
+    rereadHeld,
+    shown ? ITEMS_REVALIDATE_ON_RETURN_MS : undefined
+  )
   const pending = useBotHostReadPending(itemsRead, bot)
   return { read, ...useBotHostReadState(itemsRead, bot), pending }
 }
@@ -191,7 +205,7 @@ export function useBotChatItems(
       setLandedKey(null)
       return
     }
-    const call = listCall({ hostId, id }, chats, whose)
+    const remote = hostId !== LOCAL_EXECUTION_HOST_ID
     const key = scopeKey
     let live = true
     const scopeLease = acquireActiveScopedBotItemsRead(
@@ -232,7 +246,13 @@ export function useBotChatItems(
           setRead(kept.current)
         }
       }
-      loadBotItemsList(call, last, ask, { show: land, live: () => live, pageUnmoved: true })
+      const call = listCall({ hostId, id }, chats, whose, ask.background)
+      loadBotItemsList(call, last, ask, {
+        show: land,
+        live: () => live,
+        pageUnmoved: !ask.background,
+        pause: ask.background ? documentHidden : undefined
+      })
         .then((value) => {
           if (live) {
             landed = value
@@ -272,7 +292,7 @@ export function useBotChatItems(
           }
         })
     }
-    const load = (uids: readonly string[] | null): void => {
+    const load = (uids: readonly string[] | null | 'background'): void => {
       waiting = addBotReadAsk(waiting, uids, BOT_ITEM_LIMITS.listPageMax)
       start()
     }
@@ -306,38 +326,27 @@ export function useBotChatItems(
       if (!live || document.visibilityState !== 'visible') {
         return
       }
-      if (deferredNotice || (missed && !reading && !waiting)) {
-        deferredNotice = false
-        const environmentId = runtimeTargetEnvironmentId(botTarget({ hostId }))
-        if (environmentId) {
-          noteRelayedHostCatchUp(environmentId)
-        }
-        load(null)
-        return
-      }
       if (
-        hostId !== LOCAL_EXECUTION_HOST_ID &&
-        readBotHostState(hostId) === 'live' &&
-        !reading &&
-        !waiting &&
-        Date.now() - lastLandedAt >= ITEMS_REVALIDATE_ON_RETURN_MS
+        deferredNotice ||
+        (remote &&
+          readBotHostState(hostId) === 'live' &&
+          !reading &&
+          !waiting &&
+          (missed || Date.now() - lastLandedAt >= ITEMS_REVALIDATE_ON_RETURN_MS))
       ) {
-        const environmentId = runtimeTargetEnvironmentId(botTarget({ hostId }))
-        if (environmentId) {
-          noteRelayedHostCatchUp(environmentId)
-        }
-        load(null)
+        deferredNotice = false
+        load('background')
       }
     }
     const stopVisibility = onBotDocumentVisibilityChange(onReturn)
-    const stopFocus = onBotWindowFocus(onReturn)
-    const stopResume = onBotSystemResumed(onReturn)
+    const stopFocus = remote ? onBotWindowFocus(onReturn) : undefined
+    const stopResume = remote ? onBotSystemResumed(onReturn) : undefined
     return () => {
       live = false
       stop()
       stopVisibility()
-      stopFocus()
-      stopResume()
+      stopFocus?.()
+      stopResume?.()
       const inflight = [...inFlightMore]
       inFlightMore.clear()
       inflight.forEach((told) => told(null))

@@ -98,55 +98,57 @@ describe('SharedControlAppHeartbeat wake probes', () => {
     heartbeat.stop()
   })
 
-  it('triggers an immediate 30s wake probe on a post-sleep late tick instead of resetting lastAnswerAt', async () => {
-    const timeouts: number[] = []
-    const wakeOutcomes: ('ok' | 'unresponsive')[] = []
-    const pending: {
-      resolve: (value: RuntimeRpcResponse<unknown>) => void
-      reject: (error: unknown) => void
-    }[] = []
-    const onUnresponsive = vi.fn()
-    const heartbeat = new SharedControlAppHeartbeat(
-      { onWakeProbeResult: (result) => wakeOutcomes.push(result) },
-      {
-        probe: (timeoutMs) => {
-          timeouts.push(timeoutMs)
-          return new Promise<RuntimeRpcResponse<unknown>>((resolve, reject) =>
-            pending.push({ resolve, reject })
-          )
-        },
-        isCurrent: () => true,
-        shouldProbe: () => true,
-        onUnresponsive,
-        onRecovered: vi.fn(),
-        now: () => clock
-      }
-    )
+  it.each([300_000, -3_600_000])(
+    'probes silent sockets on the first tick after a %i ms clock jump',
+    async (jump) => {
+      const timeouts: number[] = []
+      const wakeOutcomes: ('ok' | 'unresponsive')[] = []
+      const pending: {
+        resolve: (value: RuntimeRpcResponse<unknown>) => void
+        reject: (error: unknown) => void
+      }[] = []
+      const onUnresponsive = vi.fn()
+      const heartbeat = new SharedControlAppHeartbeat(
+        { onWakeProbeResult: (result) => wakeOutcomes.push(result) },
+        {
+          probe: (timeoutMs) => {
+            timeouts.push(timeoutMs)
+            return new Promise<RuntimeRpcResponse<unknown>>((resolve, reject) =>
+              pending.push({ resolve, reject })
+            )
+          },
+          isCurrent: () => true,
+          shouldProbe: () => true,
+          onUnresponsive,
+          onRecovered: vi.fn(),
+          now: () => clock
+        }
+      )
 
-    heartbeat.start(2)
-    // Simulate a 5-minute OS suspend before the next interval tick fires.
-    clock += 300_000
-    vi.advanceTimersByTime(SHARED_CONTROL_APP_HEARTBEAT_INTERVAL_MS)
-    await flushMicrotasks()
-    expect(timeouts).toEqual([30_000])
+      heartbeat.start(2)
+      clock += jump
+      vi.advanceTimersByTime(SHARED_CONTROL_APP_HEARTBEAT_INTERVAL_MS)
+      await flushMicrotasks()
+      expect(timeouts).toEqual([30_000])
 
-    // Retires in 30s on timeout, not 60s.
-    clock += 30_000
-    pending[0].reject(timeoutError())
-    await flushMicrotasks()
-    expect(onUnresponsive).toHaveBeenCalledTimes(1)
-    expect(onUnresponsive).toHaveBeenCalledWith(2)
-    expect(wakeOutcomes).toEqual(['unresponsive'])
+      // Retires in 30s on timeout, not 60s.
+      clock += 30_000
+      pending[0].reject(timeoutError())
+      await flushMicrotasks()
+      expect(onUnresponsive).toHaveBeenCalledTimes(1)
+      expect(onUnresponsive).toHaveBeenCalledWith(2)
+      expect(wakeOutcomes).toEqual(['unresponsive'])
 
-    // A normal tick right after with a fresh answer does not re-trigger a wake probe.
-    heartbeat.noteAnswer()
-    clock += SHARED_CONTROL_APP_HEARTBEAT_INTERVAL_MS - 1
-    vi.advanceTimersByTime(SHARED_CONTROL_APP_HEARTBEAT_INTERVAL_MS)
-    await flushMicrotasks()
-    expect(timeouts).toEqual([30_000])
+      // A normal tick right after with a fresh answer does not re-trigger a wake probe.
+      heartbeat.noteAnswer()
+      clock += SHARED_CONTROL_APP_HEARTBEAT_INTERVAL_MS - 1
+      vi.advanceTimersByTime(SHARED_CONTROL_APP_HEARTBEAT_INTERVAL_MS)
+      await flushMicrotasks()
+      expect(timeouts).toEqual([30_000])
 
-    heartbeat.stop()
-  })
+      heartbeat.stop()
+    }
+  )
 
   it('skips wake probes when answered within 3s or when shouldProbe returns false', async () => {
     const probe = vi.fn(async () => okReply('p'))

@@ -93,7 +93,10 @@ export class SharedControlAppHeartbeat {
       return
     }
     const now = this.now()
-    if (now - this.lastAnswerAt < SHARED_CONTROL_APP_HEARTBEAT_WAKE_RECENT_ANSWER_MS) {
+    const sinceAnswer = now - this.lastAnswerAt
+    if (sinceAnswer < 0) {
+      this.lastAnswerAt = now
+    } else if (sinceAnswer < SHARED_CONTROL_APP_HEARTBEAT_WAKE_RECENT_ANSWER_MS) {
       return
     }
     this.lastTickAt = now
@@ -119,7 +122,7 @@ export class SharedControlAppHeartbeat {
       return
     }
     // Why: a late tick means this process slept or stalled; probe at once with the full 30s timeout.
-    if (sinceTickMs < 0 || sinceTickMs > intervalMs * 1.5) {
+    if (now < this.lastAnswerAt || sinceTickMs < 0 || sinceTickMs > intervalMs * 1.5) {
       this.probeNow()
       return
     }

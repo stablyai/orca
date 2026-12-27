@@ -112,7 +112,8 @@ export function useBotHostRead<T, S = T>(
   bot: Bot | null,
   select?: (value: T) => S,
   kinds?: readonly BotChangeKind[],
-  rereadHeld = true
+  rereadHeld = true,
+  revalidateOnReturnMs?: number
 ): S | null {
   const observedKinds = kinds ?? read.kinds
   const botId = bot?.id ?? null
@@ -199,45 +200,36 @@ export function useBotHostRead<T, S = T>(
         read.noteMissed(ref)
       }
     }
+    const remote = hostId !== LOCAL_EXECUTION_HOST_ID
     const onReturn = (): void => {
       if (document.visibilityState !== 'visible') {
         return
       }
-      if (read.hasMissed(entryKey) || (read.refreshFailed(entryKey) && !read.reading(entryKey))) {
-        const environmentId = runtimeTargetEnvironmentId(botTarget(ref))
-        if (environmentId) {
-          noteRelayedHostCatchUp(environmentId)
-        }
-        read.request(ref)
-        return
-      }
-      const revalidateMs = read.revalidateOnReturnMs
       if (
-        revalidateMs !== undefined &&
-        hostId !== LOCAL_EXECUTION_HOST_ID &&
-        readBotHostState(hostId) === 'live' &&
-        !read.reading(entryKey) &&
-        Date.now() - read.lastLandedAt(entryKey) >= revalidateMs
+        read.hasMissed(entryKey) ||
+        (revalidateOnReturnMs !== undefined &&
+          remote &&
+          readBotHostState(hostId) === 'live' &&
+          !read.reading(entryKey) &&
+          (read.refreshFailed(entryKey) ||
+            Date.now() - read.lastLandedAt(entryKey) >= revalidateOnReturnMs))
       ) {
-        const environmentId = runtimeTargetEnvironmentId(botTarget(ref))
-        if (environmentId) {
-          noteRelayedHostCatchUp(environmentId)
-        }
-        read.request(ref)
+        read.request(ref, 'background')
       }
     }
+    const watchReturn = remote && revalidateOnReturnMs !== undefined
     // Only a change to this bot of a kind the read shows; an older host's notice names none and counts.
     const stopListening = onBotsChanged(onChanged, hostId, { botId, kinds: observedKinds })
     const stopVisibility = onBotDocumentVisibilityChange(onReturn)
-    const stopFocus = onBotWindowFocus(onReturn)
-    const stopResume = onBotSystemResumed(onReturn)
+    const stopFocus = watchReturn ? onBotWindowFocus(onReturn) : undefined
+    const stopResume = watchReturn ? onBotSystemResumed(onReturn) : undefined
     return () => {
       stopListening()
       stopVisibility()
-      stopFocus()
-      stopResume()
+      stopFocus?.()
+      stopResume?.()
     }
-  }, [read, botId, hostId, observedKinds])
+  }, [read, botId, hostId, observedKinds, revalidateOnReturnMs])
 
   const refresh = useCallback(() => {
     if (botId && hostId) {

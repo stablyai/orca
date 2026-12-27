@@ -32,6 +32,8 @@ export type BotItemsListLoadOptions = {
   /** True once a newer ask waits: paging down the loaded depth stops after the page in hand, and the
    *  next read takes it up from there. */
   waiting?: () => boolean
+  /** A background refresh can defer even the first continuation while hidden. */
+  pause?: () => boolean
 }
 
 /** A value whose loaded depth was read again only down to this Closed cursor; the rows below it are
@@ -208,7 +210,7 @@ async function readBelow(
   const joined = () =>
     last === top ? top : appendBotItemsClosedPage(top, { ...last, items: below })
   while (isLive(options) && last.nextClosedCursor && loaded < want) {
-    if (kept && paged && options.waiting?.()) {
+    if (kept && (options.pause?.() || (paged && options.waiting?.()))) {
       const stopped = joined()
       const value = reuseEqualJson(kept, withLoadedBelow(stopped, kept))
       unread.set(value, stopped.nextClosedCursor!)

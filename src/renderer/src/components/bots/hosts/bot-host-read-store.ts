@@ -30,7 +30,7 @@ export type BotHostRead<T> = {
   /** The kinds of change to the bot that can change this read. */
   kinds: readonly BotChangeKind[]
   /** `parts`: only these changed (`BotHostReadOptions`); absent: read whole. */
-  request: (bot: BotRef, parts?: readonly string[] | null) => void
+  request: (bot: BotRef, parts?: readonly string[] | null | 'background') => void
   /** More of the value (its next page), read at once in turn with the rest; the value it lands, or
    *  null when that read failed or the last surface closed. */
   requestMore: (bot: BotRef) => Promise<T | null>
@@ -57,8 +57,6 @@ export type BotHostRead<T> = {
   reading: (key: string) => boolean
   /** A notice arrived while the window was hidden and has not yet started a refresh. */
   hasMissed: (key: string) => boolean
-  /** Staleness floor for remote visible-panel return revalidation, when opted in. */
-  revalidateOnReturnMs?: number
   /** Reading, or owed a read a hidden window deferred: the value may be behind. */
   pending: (key: string) => boolean
   /** Told when this bot's `pending` flips, separately from its value. */
@@ -112,7 +110,6 @@ export function createBotHostRead<T>(
   const read = async (key: string, entry: BotReadEntry<T>, whole: boolean): Promise<void> => {
     const current = ++entry.latest
     entry.inFlight = true
-    entry.missed = false
     entry.startedAt = Date.now()
     // Parts only onto a good value: after a failed read, what it missed is unknown.
     const previous = entry.value
@@ -121,6 +118,9 @@ export function createBotHostRead<T>(
       entry.more.length > 0,
       Boolean(previous && !entry.failure)
     )
+    if (ask.whole) {
+      entry.missed = false
+    }
     const reportWholeRead = ask.whole ? options?.watchWholeRead?.(key) : undefined
     const waiters = entry.more
     entry.parts = null
@@ -215,7 +215,7 @@ export function createBotHostRead<T>(
   }
 
   // Asks from one commit's consumers, and those while a read runs, share one read.
-  const request = (bot: BotRef, named?: readonly string[] | null): void => {
+  const request = (bot: BotRef, named?: readonly string[] | null | 'background'): void => {
     const entry = entryFor(bot)
     entry.parts = addBotReadAsk(
       entry.parts,
@@ -349,7 +349,6 @@ export function createBotHostRead<T>(
     lastLandedAt: (key) => entries.get(key)?.lastLandedAt ?? 0,
     reading: (key) => Boolean(entries.get(key)?.inFlight || entries.get(key)?.scheduled),
     hasMissed: (key) => Boolean(entries.get(key)?.missed),
-    revalidateOnReturnMs: options?.revalidateOnReturnMs,
     ...botReadPendingApi(entries, pendingListeners),
     refreshFailed: (key) => {
       const entry = entries.get(key)
