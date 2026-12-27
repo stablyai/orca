@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { createWindowsHookRootEvidenceReader } from './windows-hook-root-evidence'
-import { previewHookPresence } from '../../../shared/agent-hook-listener/presence/agent-hook-presence-transition'
-import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+import { previewHookPresence } from '#shared/agent-hook-listener/presence/agent-hook-presence-transition'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 
 const consolePids = vi.hoisted(() => ({ current: new Set([100, 200, 300]) }))
 

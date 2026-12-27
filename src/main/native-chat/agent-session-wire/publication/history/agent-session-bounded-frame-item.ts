@@ -4,12 +4,14 @@ import type {
   AgentJournalToolCallItem
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { boundJournalKeyComponent } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { BOT_SENT_FILES_FRAME_KIND } from '#shared/bots/connectors/bot-sent-files'
 import { BOT_CREATE_OFFER_DESTINATION_FRAME_KIND } from '../../../../../shared/bots/create/bot-proposal'
 import { CODEX_AUTO_REVIEW_COMPLETED_FRAME } from '../../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
 import { ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { isTaskListProviderFrame } from '../../../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { AGENT_ACCOUNT_SWITCH_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
 import { AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/agent-permission-next-message-notice'
+import { BOT_OFFLINE_SKILLS_FRAME_KIND } from '#shared/native-chat/transcript/notices/bot-offline-skills-notice'
 import { CLAUDE_MODEL_FALLBACK_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/claude-model-fallback'
 import { CLAUDE_SUCCESS_RESULT_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/claude-unchecked-actions-result'
 import { CODEX_MODEL_REROUTE_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/codex-model-reroute'
@@ -18,7 +20,7 @@ import {
   isWordlessProviderFrame
 } from '../../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import { unwrapBeginPatch } from '../../../../../shared/native-chat/tools/native-chat-begin-patch'
-import { EDIT_TOOL_NAMES } from '../../../../../shared/native-chat/tools/native-chat-diff'
+import { carriesFileEdit } from '../../../../../shared/native-chat/tools/native-chat-diff'
 import { utf8Head } from '../../../agent-session-journal/item-lifecycle/journal-payload-bounds'
 import {
   BOUNDED_FRAME_CONTENT_BUDGET_BYTES,
@@ -56,7 +58,9 @@ const SEMANTIC_PROVIDER_FRAMES = new Set([
   `codex:${CODEX_AUTO_REVIEW_COMPLETED_FRAME}`,
   `orca:${AGENT_ACCOUNT_SWITCH_FRAME_KIND}`,
   `orca:${AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND}`,
-  `orca:${BOT_CREATE_OFFER_DESTINATION_FRAME_KIND}`
+  `orca:${BOT_OFFLINE_SKILLS_FRAME_KIND}`,
+  `orca:${BOT_CREATE_OFFER_DESTINATION_FRAME_KIND}`,
+  `orca:${BOT_SENT_FILES_FRAME_KIND}`
 ])
 
 function exceedsUtf8Bytes(text: string, maxBytes: number): boolean {
@@ -105,7 +109,7 @@ function compactInputValue(value: unknown, key: string, depth = 0): unknown {
 
 function preservesToolInput(body: AgentJournalToolCallItem): boolean {
   if (
-    EDIT_TOOL_NAMES.has(body.name) ||
+    carriesFileEdit(body.name, body.input) ||
     body.name === 'Diff' ||
     TASK_LIST_TOOL_NAMES.has(body.name.trim().toLowerCase())
   ) {

@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { useRouter } from 'expo-router'
@@ -41,6 +41,7 @@ export function useHostWorktreeActions(args: {
   forgetHostClient: ReturnType<typeof useForgetHostClient>
   hostCapabilities: readonly string[]
   hostId: string | undefined
+  onRowTaken?: (row: Worktree, taken: boolean) => void
   pathname: string
   router: ReturnType<typeof useRouter>
   state: HostScreenState
@@ -53,6 +54,7 @@ export function useHostWorktreeActions(args: {
     forgetHostClient,
     hostCapabilities,
     hostId,
+    onRowTaken,
     pathname,
     router,
     state
@@ -119,32 +121,48 @@ export function useHostWorktreeActions(args: {
     [hostId]
   )
 
+  // Taps on a list drawn elsewhere, by the row tapped: the list's next version of that row replaces its tap.
+  const [tappedPins] = useState(() => new WeakMap<Worktree, boolean>())
+  const isRowPinned = useCallback(
+    (row: Worktree) =>
+      onRowTaken ? (tappedPins.get(row) ?? row.isPinned) : isWorktreePinned(row, pinnedIds),
+    [onRowTaken, pinnedIds, tappedPins]
+  )
+
   const togglePin = useCallback(
     (item: Worktree) => {
+      const writePin = (rowClient: RpcClient, isPinned: boolean) => {
+        tappedPins.set(item, isPinned)
+        void worktreePinWrite
+          .request(rowClient, { worktree: `id:${item.worktreeId}`, isPinned })
+          .then((reply) => worktreePinWrite.interpret(reply).accepted)
+          .catch(() => false)
+          .then((accepted) => {
+            if (!accepted && tappedPins.get(item) === isPinned) {
+              tappedPins.delete(item)
+            }
+          })
+      }
       // Why: the desktop pins a server's workspace on that server (worktree.set at its owner).
       if (item.hostId?.startsWith('runtime:')) {
         const rowClient = clientForRow(item)
         if (!rowClient) {
           return
         }
-        const isPinned = !item.isPinned
+        const isPinned = !isRowPinned(item)
         setServerWorkspaces((prev) => ({
           ...prev,
           worktrees: prev.worktrees.map((w) =>
             isSameWorktreeRow(w, item) ? { ...w, isPinned } : w
           )
         }))
-        void worktreePinWrite
-          .request(rowClient, { worktree: `id:${item.worktreeId}`, isPinned })
-          .catch(() => {})
+        writePin(rowClient, isPinned)
         return
       }
       const { worktreeId } = item
-      const worktree = worktrees.find((w) => w.worktreeId === worktreeId)
-      const currentlyPinned = worktree
-        ? isWorktreePinned(worktree, pinnedIds)
-        : pinnedIds.has(worktreeId)
-      const newPinned = !currentlyPinned
+      // A list drawn elsewhere leaves this one unread, so the pressed row decides.
+      const worktree = onRowTaken ? item : worktrees.find((w) => w.worktreeId === worktreeId)
+      const newPinned = !(worktree ? isRowPinned(worktree) : pinnedIds.has(worktreeId))
 
       setWorktrees((prev) =>
         prev.map((w) => (w.worktreeId === worktreeId ? { ...w, isPinned: newPinned } : w))
@@ -156,15 +174,19 @@ export function useHostWorktreeActions(args: {
       updateLocalPins(worktreeId, newPinned)
 
       if (client) {
-        worktreePinWrite
-          .request(client, {
-            worktree: `id:${worktreeId}`,
-            isPinned: newPinned
-          })
-          .catch(() => {})
+        writePin(client, newPinned)
       }
     },
-    [client, clientForRow, worktrees, pinnedIds, updateLocalPins]
+    [
+      client,
+      clientForRow,
+      isRowPinned,
+      onRowTaken,
+      worktrees,
+      pinnedIds,
+      tappedPins,
+      updateLocalPins
+    ]
   )
 
   const putWorktreeToSleep = useCallback(
@@ -213,7 +235,13 @@ export function useHostWorktreeActions(args: {
     [mutateWorkspaceName, hostCapabilities, fetchWorktrees]
   )
 
-  const worktreeDelete = useHostWorktreeDelete({ client, clientForRow, fetchWorktrees, state })
+  const worktreeDelete = useHostWorktreeDelete({
+    client,
+    clientForRow,
+    fetchWorktrees,
+    onRowTaken,
+    state
+  })
   const rowWrites = useHostWorktreeRowWrites({ clientForRow, state })
 
   const handleRemoveHost = useCallback(async () => {
@@ -331,6 +359,7 @@ export function useHostWorktreeActions(args: {
     putWorktreeToSleep,
     renameWorktree,
     workspaceRenameWrite,
+    isRowPinned,
     togglePin
   }
 }

@@ -1,10 +1,14 @@
 import { diffArrays, type ChangeObject } from 'diff'
+import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
 import {
   detectDominantEol,
   restoreEol,
   toLf
 } from '../../../../../../shared/editor/saving/editor-line-endings'
-import { matchInsertedListMarkers } from './rich-markdown-list-marker-style'
+import {
+  matchInsertedListMarkers,
+  onlyDropsTrailingListItemSpaces
+} from './rich-markdown-list-marker-style'
 import { createTablePaddingMatcher } from './rich-markdown-table-source-style'
 import { mergeEdits, mergeWords3Way, type BaseEdit } from './rich-markdown-three-way-merge'
 
@@ -51,12 +55,18 @@ export function reconcileSerializedMarkdown({
 
   // Canonical source needs no reparse; restrict trailing newlines to avoid adding &nbsp; paragraphs or dropping real empty blocks.
   const originalTrailingNewlines = originalSourceLf.match(/\n+$/)?.[0] ?? ''
+  const matchTightLists = createTightListMatcher(originalSourceLf)
+  const tightBase = matchTightLists(baseLf)
+  const isTightened = tightBase !== baseLf
   if (
     originalTrailingNewlines.length <= 1 &&
     !editedLf.endsWith('\n') &&
-    stripTrailingNewlines(originalSourceLf) === stripTrailingNewlines(baseLf)
+    stripTrailingNewlines(originalSourceLf) ===
+      stripTrailingNewlines(isTightened ? matchTightLists(baseLf, true) : baseLf)
   ) {
-    return restoreEol(editedLf + originalTrailingNewlines, eol)
+    // No reparse proves this path, so only blank lines between unedited lines may go.
+    const unprovedEdit = isTightened ? matchTightLists(editedLf, true) : editedLf
+    return restoreEol(unprovedEdit + originalTrailingNewlines, eol)
   }
 
   if (
@@ -73,9 +83,9 @@ export function reconcileSerializedMarkdown({
 
   const matchTablePadding = createTablePaddingMatcher(mergeOurs)
   const mergedLf = mergeLines3Way(
-    matchTablePadding(baseLf),
+    matchTablePadding(tightBase),
     mergeOurs,
-    matchTablePadding(editedLf),
+    matchTablePadding(isTightened ? matchTightLists(editedLf) : editedLf),
     timeLeft
   )
   if (mergedLf === null) {
@@ -94,7 +104,9 @@ export function reconcileSerializedMarkdown({
     if (reparsed === null) {
       return null
     }
-    if (toLf(reparsed) !== editedLf) {
+    const reparsedLf = toLf(reparsed)
+    // Prefer matching the live list boundaries before comparing with the potentially joined canonical reparse.
+    if (reparsedLf !== editedLf && !onlyDropsTrailingListItemSpaces(editedLf, reparsedLf)) {
       reopenedEdit ??= roundTrip(editedLf)
       if (reparsed !== reopenedEdit) {
         return null
@@ -102,12 +114,82 @@ export function reconcileSerializedMarkdown({
     }
     return reconciledLf
   }
-  // An edited item's own marker can fail the proof (a trailing space, say) where its list's passes.
+  // An edited item's own marker can still fail the proof where its list's passes.
+  const provedMerge = (merged: string | null): string | null =>
+    merged === null
+      ? null
+      : (provedSource(matchInsertedListMarkers(merged, mergeOurs)) ??
+        provedSource(matchInsertedListMarkers(merged, mergeOurs, false)) ??
+        provedSource(merged))
+  // Without the blank line, some edits would turn the list below into text.
   const provedLf =
-    provedSource(matchInsertedListMarkers(mergedLf, mergeOurs)) ??
-    provedSource(matchInsertedListMarkers(mergedLf, mergeOurs, false)) ??
-    provedSource(mergedLf)
+    provedMerge(mergedLf) ??
+    (isTightened
+      ? provedMerge(
+          mergeLines3Way(
+            matchTablePadding(baseLf),
+            mergeOurs,
+            matchTablePadding(editedLf),
+            timeLeft
+          )
+        )
+      : null)
   return restoreEol(provedLf ?? editedLf, eol)
+}
+
+/** The writer adds a blank line before some nested numbered lists; leave it out, except in code, where the source has none. */
+function createTightListMatcher(
+  source: string
+): (markdown: string, betweenSourceLinesOnly?: boolean) => string {
+  const tightNumbers = new Set<string>()
+  const tightLines = new Set<string>()
+  for (const match of source.matchAll(/(?<=\S[ \t]*\n)[ \t]+(\d+)[.)][ \t]/g)) {
+    tightNumbers.add(match[1])
+    const lines = linesAround(source, match.index, match.index)
+    // Changing the kind of list around a quote can turn the steps below it into text, so that needs the reparse.
+    if (!lines.startsWith('>')) {
+      tightLines.add(lines)
+    }
+  }
+  if (tightNumbers.size === 0) {
+    return (markdown) => markdown
+  }
+  return (markdown, betweenSourceLinesOnly = false) => {
+    const fences = createMarkdownFenceTracker()
+    let fenceIndent = ''
+    return markdown.replace(
+      /^([ \t]*)(?:\n(?=[ \t]+(\d+)\. )|(?=```|~~~).*)/gm,
+      (text, indent: string, number: string | undefined, offset: number) => {
+        if (number === undefined) {
+          // The serializer closes a fence at its opening's indentation.
+          if (!fences.insideFence || indent === fenceIndent) {
+            fences.consumeRange(text, indent.length, text.length)
+            fenceIndent = indent
+          }
+          return text
+        }
+        return !fences.insideFence &&
+          tightNumbers.has(number) &&
+          (!betweenSourceLinesOnly ||
+            tightLines.has(linesAround(markdown, offset, offset + text.length)))
+          ? ''
+          : text
+      }
+    )
+  }
+}
+
+/** The line that ends at `end` and the line that starts at `start`, alike when a step is only renumbered or indented. */
+function linesAround(text: string, end: number, start: number): string {
+  const lineEnd = text.indexOf('\n', start)
+  const lines =
+    text.slice(end < 2 ? 0 : text.lastIndexOf('\n', end - 2) + 1, end) +
+    text.slice(start, lineEnd === -1 ? undefined : lineEnd)
+  return lines.replace(
+    /^( *)(\d+(\. ))?(.*\n)\1( *)/,
+    (_, _indent, number = '', mark = '', step: string, gap: string) =>
+      `${mark}${step}${gap.length - number.length} `
+  )
 }
 
 function stripTrailingNewlines(lfText: string): string {
@@ -143,6 +225,7 @@ function normalizeLineForAlignment(line: string): string {
     .replace(/\[([^\]]+)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1')
     .replace(/[*_~`]/g, '')
     .replace(/\s+/g, ' ')
+    .replace(/^\| ?| ?\|$/g, '')
     .trim()
   return stripped.length > 0 ? stripped : trimmed
 }
@@ -289,6 +372,10 @@ function mergeLines3Way(
     applyCluster: applyLineEdits,
     toText: (lines) => lines.join(''),
     seqToText: (lines) => lines.join(''),
-    resolveConflict: (b, o, t) => mergeWords3Way(b, o, t, timeLeft)
+    // A deleted line takes its source-only indent along instead of leaving it on the next line.
+    resolveConflict: (b, o, t) =>
+      t === '' && normalizeLineForAlignment(b) === normalizeLineForAlignment(o)
+        ? ''
+        : mergeWords3Way(b, o, t, timeLeft)
   })
 }

@@ -32,6 +32,9 @@ import {
   resolveAvailableWindowsTerminalShell
 } from '../../../shared/shell/launch/windows-terminal-shell'
 import { isGitBashAvailableAsync } from '../shell-startup/git-bash'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { checkedFloatingTerminalStartCwd } from '../../workspaces/paths/floating-workspace-directory'
 import { getCodexSelectionTargetForPty } from './codex-home'
 import { probeLocalStartupCwdDirectory } from './startup-cwd-directory-exists'
 
@@ -75,7 +78,12 @@ type PtySpawnStartupArgs = {
   projectRuntimeSource: PtySpawnProjectRuntimeSource
   /** A known live pane never uses the cwd, so it skips the existence probe. */
   preAdopted: boolean
-  getSettings: (() => Parameters<typeof resolveLocalPtyOptions>[0]) | undefined
+  getSettings:
+    | (() =>
+        | (NonNullable<Parameters<typeof resolveLocalPtyOptions>[0]> &
+            Partial<Pick<GlobalSettings, 'floatingTerminalCwd' | 'floatingTerminalTrustedCwds'>>)
+        | undefined)
+    | undefined
   resolveStartupCwd: (
     worktreeId: string | undefined,
     cwd: string | undefined,
@@ -86,6 +94,16 @@ type PtySpawnStartupArgs = {
     PtySpawnOptions,
     'wslPassiveRestore' | 'wslBackgroundStart' | 'sessionId' | 'isNewSession' | 'attachOnly'
   >
+}
+
+async function checkedStartCwd(
+  { worktreeId, cwd, getSettings, wslStartHold }: PtySpawnStartupArgs,
+  isRemoteConnection: boolean
+): Promise<string | undefined> {
+  const settings = getSettings?.()
+  return cwd && settings && worktreeId === FLOATING_TERMINAL_WORKTREE_ID && !isRemoteConnection
+    ? checkedFloatingTerminalStartCwd(settings, cwd, !wslStartHold)
+    : cwd
 }
 
 export async function resolvePtySpawnStartupTarget(
@@ -159,7 +177,10 @@ export async function resolvePtySpawnStartupTarget(
     ? { cwd: args.cwd }
     : args.wslStartHold?.attachOnly
       ? { cwd: startupArgs.resolveStartupCwd(args.worktreeId, args.cwd) }
-      : await resolveStartupCwdWithFallback(startupArgs, rawTerminalRuntimeOptions)
+      : await resolveStartupCwdWithFallback(
+          { ...startupArgs, cwd: await checkedStartCwd(args, isRemoteConnection) },
+          rawTerminalRuntimeOptions
+        )
   const expectedWslDistro =
     resolveWslSessionContext({
       cwd: startup.cwd,

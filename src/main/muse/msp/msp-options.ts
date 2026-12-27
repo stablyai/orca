@@ -1,0 +1,196 @@
+// Model catalog mapping, reasoning effort conversion, and live option mutations for Muse MSP.
+
+import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { MspConnection } from './msp-connection'
+import { museApprovalModeForPermission } from './msp-launch'
+import {
+  mspModelListResultSchema,
+  type MspApprovalMode,
+  type MspModelCatalogEntry,
+  type MspReasoningEffort
+} from './msp-protocol'
+
+const EFFORT_LABELS: Readonly<Record<string, string>> = {
+  none: 'None',
+  minimal: 'Minimal',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra high',
+  max: 'Max',
+  ultra: 'Ultra'
+}
+
+const VALID_EFFORTS: ReadonlySet<string> = new Set<MspReasoningEffort>([
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+  'ultra'
+])
+
+/** Contributor models may use user content for product improvement; never list them silently. */
+export function isMuseContributorModel(
+  entry: Pick<MspModelCatalogEntry, 'modelId' | 'displayLabel' | 'profileId'>
+): boolean {
+  const id = entry.modelId.toLowerCase()
+  const label = entry.displayLabel.toLowerCase()
+  const profile = entry.profileId?.toLowerCase() ?? ''
+  return (
+    id.includes('contributor') || label.includes('contributor') || profile.includes('contributor')
+  )
+}
+
+export function isMuseMspOptionKey(key: string): boolean {
+  return key === 'model' || key === 'effort'
+}
+
+function effortChoice(effort: string, description?: string | null): AgentSessionOptionChoice {
+  return {
+    value: effort,
+    label: EFFORT_LABELS[effort] ?? effort,
+    ...(description?.trim() ? { description: description.trim() } : {})
+  }
+}
+
+export function mapMuseModelCatalogEntry(entry: MspModelCatalogEntry): AgentSessionModelOption {
+  const described = entry.reasoningEffortVariants ?? []
+  const efforts: AgentSessionOptionChoice[] =
+    described.length > 0
+      ? described.map((variant) => effortChoice(variant.effort, variant.description))
+      : (entry.variants ?? [])
+          .filter((tier) => VALID_EFFORTS.has(tier))
+          .map((tier) => effortChoice(tier))
+  return {
+    id: entry.modelId,
+    label: entry.displayLabel || entry.modelId,
+    ...(entry.description?.trim() ? { description: entry.description.trim() } : {}),
+    isDefault: entry.isDefault === true,
+    efforts,
+    ...(efforts.length === 0 ? { effortsKnown: false as const } : {}),
+    ...(entry.defaultReasoningEffort ? { defaultEffort: entry.defaultReasoningEffort } : {})
+  }
+}
+
+export function parseMuseModelCatalog(raw: unknown): {
+  entries: MspModelCatalogEntry[]
+  models: AgentSessionModelOption[]
+  activeModelId?: string
+  defaultModelId?: string
+  contextLimits: Map<string, number>
+} {
+  const parsed = mspModelListResultSchema.parse(raw)
+  const visible = parsed.models.filter((entry) => !isMuseContributorModel(entry))
+  const contextLimits = new Map<string, number>()
+  let activeModelId: string | undefined
+  let defaultModelId: string | undefined
+  for (const entry of visible) {
+    if (entry.contextLimit && entry.contextLimit > 0) {
+      contextLimits.set(entry.modelId, entry.contextLimit)
+    }
+    if (entry.isActive) {
+      activeModelId = entry.modelId
+    }
+    if (entry.isDefault) {
+      defaultModelId = entry.modelId
+    }
+  }
+  return {
+    entries: visible,
+    models: visible.map(mapMuseModelCatalogEntry),
+    ...(activeModelId ? { activeModelId } : {}),
+    ...(defaultModelId ? { defaultModelId } : {}),
+    contextLimits
+  }
+}
+
+export function buildMuseModelSelection(
+  modelId: string,
+  entries: readonly MspModelCatalogEntry[]
+): Record<string, unknown> {
+  const matched = entries.find((entry) => entry.modelId === modelId)
+  return {
+    modelId,
+    ...(matched?.providerId ? { providerId: matched.providerId } : {}),
+    ...(matched?.profileId ? { profileId: matched.profileId } : {}),
+    ...(matched?.displayLabel ? { displayLabel: matched.displayLabel } : {})
+  }
+}
+
+export async function applyMuseMspOption(input: {
+  connection: MspConnection
+  sessionId: string
+  key: string
+  value: string
+  entries: readonly MspModelCatalogEntry[]
+  signal?: AbortSignal
+}): Promise<Readonly<Record<string, string>>> {
+  const { connection, sessionId, key, value, entries, signal } = input
+  if (key === 'model') {
+    await connection.command(
+      'session/setModel',
+      {
+        sessionId,
+        model: buildMuseModelSelection(value, entries)
+      },
+      { signal }
+    )
+    return { model: value }
+  }
+  if (key === 'effort') {
+    if (!VALID_EFFORTS.has(value)) {
+      throw new Error(`Unsupported Muse reasoning effort: ${value}`)
+    }
+    await connection.command(
+      'session/setReasoningEffort',
+      {
+        sessionId,
+        reasoningEffort: value
+      },
+      { signal }
+    )
+    return { effort: value }
+  }
+  throw new Error(`Unsupported Muse session option: ${key}`)
+}
+
+export async function applyMuseMspApprovalMode(input: {
+  connection: MspConnection
+  sessionId: string
+  mode: AgentChatPermissionChoice
+  signal?: AbortSignal
+}): Promise<MspApprovalMode | undefined> {
+  const wireMode = museApprovalModeForPermission(input.mode)
+  if (!wireMode) {
+    return undefined
+  }
+  await input.connection.command(
+    'session/setApprovalMode',
+    {
+      sessionId: input.sessionId,
+      mode: wireMode
+    },
+    { signal: input.signal }
+  )
+  return wireMode
+}
+
+export function buildMuseReportedOptions(state: {
+  model?: string
+  effort?: string
+}): AgentSessionOptionsResult['current'] {
+  const current: Record<string, string> = {}
+  if (state.model) {
+    current.model = state.model
+  }
+  if (state.effort) {
+    current.effort = state.effort
+  }
+  return current
+}

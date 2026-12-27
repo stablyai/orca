@@ -93,14 +93,14 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.syncHiddenRendererPtyDelivery()
       session.predictiveEcho?.onVisibilityChange(session.deps.isVisibleRef.current)
       if (!session.deps.isVisibleRef.current) {
-        session.pendingVisibleRemoteViewportClaim = false
+        session.viewportClaim.dropPending()
       }
     },
     // Why: visible-resume size readback repairs dropped hidden resizes without refitting against xterm's transient hidden DOM fallback.
     noteVisibilityResume() {
       session.gridDriftProbe.noteGeometryChange()
-      session.armVisibleRemoteViewportClaim()
-      session.claimPendingVisibleRemoteViewport()
+      session.viewportClaim.armOnReveal()
+      session.viewportClaim.claimPending()
       session.ptySizeReassertion.request({ fit: false })
       session.consumeHibernatedAgentWake()
       consumeRestartReplacement(session)
@@ -114,8 +114,8 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
     },
     reassertPtySizeAfterWindowWake() {
       session.gridDriftProbe.noteGeometryChange()
-      session.armVisibleRemoteViewportClaim()
-      session.claimPendingVisibleRemoteViewport()
+      session.viewportClaim.armOnReveal()
+      session.viewportClaim.claimPending()
       session.ptySizeReassertion.request({ fit: false })
     },
     wakeHibernatedAgentIfArmed(claimedProviderSessions, paneKey, skipDeferredRetry) {
@@ -175,7 +175,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       // Why: park/reconnect/remount doesn't advance the recovery epoch, so invalidate this xterm or its delayed retry could hit the next instance.
       session.terminalRecoveryInstance.unregister()
       session.unregisterUndeliverableWriteHandler()
-      session.unsubscribeFitOverrideChange()
+      session.viewportClaim.dispose()
       session.cancelHiddenOutputSnapshotScrollRestore()
       session.liveScrollbackRestore?.dispose()
       session.liveScrollbackRestore = null
@@ -218,9 +218,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.releaseUnattemptedStartupDraftPasteDelivery()
       session.unregisterAgentHookTerminalLifecycle()
       session.clearSuppressedTitleSideEffects()
-      session.clearPendingAgentTaskCompleteNotification()
-      session.pendingTerminalBellNotification = false
-      session.clearTerminalBellNotificationTimer()
+      session.bellCompletionArbitration.cancelPending()
       session.clearReattachIdleAgentCursorResetTimer()
       session.hiddenRestore.cancelTimers()
       session.restoreFlood.cancelRepaint()
@@ -235,10 +233,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.clearPanePtyFitBinding()
       discardTerminalOutput(session.pane.terminal)
       session.unregisterE2ePtyDataInjection()
-      if (session.agentTaskCompleteSettingsUnsubscribe !== null) {
-        session.agentTaskCompleteSettingsUnsubscribe()
-        session.agentTaskCompleteSettingsUnsubscribe = null
-      }
+      session.bellCompletionArbitration.dispose()
       session.windowsPtyModel.dispose()
       if (session.unsubscribeWindowsDoneTerminalModeReset !== null) {
         session.unsubscribeWindowsDoneTerminalModeReset()

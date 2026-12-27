@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { BrowserClientAutomationMethod } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
-import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientAutomationMethod } from '#shared/browser/client-hosting/browser-client-automation-protocol'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserClientRetainedPage } from '../lifecycle/browser-client-page-retained-state'
 import { executeBrowserClientPageAutomationCommand } from './browser-client-page-command-execution'
 

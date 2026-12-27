@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { useBots } from '@/lib/bot-catalog'
 import { isSameBot, type BotRef } from '@/lib/bot-hosts'
-import type { BotOwnTool, BotToolProblem, BotTools } from '../../../../../shared/bot-tools'
+import type { BotToolProblem, BotTools, ListedBotOwnTool } from '#shared/bot-tools'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { subscribe, toolsRevision } from '@/lib/bots/settings/bot-tools-revision'
 import {
@@ -55,9 +55,9 @@ const LOADING: BotToolsView = { status: 'loading' }
  */
 export type BotToolsCheck = 'check' | 'apps' | 'finished' | 'none'
 
-const ownTools = (tools: BotTools): BotOwnTool[] => ('own' in tools ? tools.own : [])
+const ownTools = (tools: BotTools): ListedBotOwnTool[] => ('own' in tools ? tools.own : [])
 
-const unconfirmed = (tools: readonly BotOwnTool[], detail?: string): Problems =>
+const unconfirmed = (tools: readonly ListedBotOwnTool[], detail?: string): Problems =>
   Object.fromEntries(
     tools.map((tool) => [
       tool.name,
@@ -89,7 +89,7 @@ function useKeptWhileLoading(view: BotToolsView, reader: string): BotToolsView {
 export function useBotTools(
   bot: BotRef | null,
   check: BotToolsCheck = 'check'
-): { view: BotToolsView } {
+): { view: BotToolsView; refreshing: boolean } {
   const current = useSyncExternalStore(subscribe, toolsRevision)
   const agent = useBots(bot !== null).find((entry) => bot && isSameBot(entry, bot))?.agent ?? null
   const botId = bot?.id ?? null
@@ -201,7 +201,8 @@ export function useBotTools(
     return finishedView(list, finished)
   }, [list, finished])
   const view = passive ? passiveView : result?.request === request ? result.view : LOADING
-  return { view: useKeptWhileLoading(view, JSON.stringify([hostId, botId, agent, check])) }
+  const shown = useKeptWhileLoading(view, JSON.stringify([hostId, botId, agent, check]))
+  return { view: shown, refreshing: shown !== view }
 }
 
 export function readFinishedTools(bot: BotRef): BotToolsView {

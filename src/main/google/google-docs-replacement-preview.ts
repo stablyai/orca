@@ -1,4 +1,5 @@
-import { yieldToEventLoop } from '../../shared/concurrency/event-loop-yield'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { quoteAcrossBreaks } from './google-docs-text'
 
 const MAX_CODE_UNITS = 2_000_000
 const YIELD_AFTER_MS = 8
@@ -82,6 +83,20 @@ export async function createDocReplacementPreview(
         }
       }
       return { count, found }
+    },
+
+    /** Whether `docs read` shows `needle` somewhere one of its `<br>` is a cell's line break. */
+    async spansBreak(needle: string): Promise<boolean> {
+      const acrossBreaks = quoteAcrossBreaks(fold(needle))
+      for (const text of acrossBreaks ? texts : []) {
+        if (yieldDue(text.folded.length + STEP_UNITS)) {
+          await pause()
+        }
+        if (acrossBreaks && text.folded.search(acrossBreaks) !== -1) {
+          return true
+        }
+      }
+      return false
     },
 
     /** False when the text would grow too large; the preview is unusable after that. */
