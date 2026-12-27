@@ -11,7 +11,7 @@ import {
   type ClaudeReadOnlyOptions,
   claudeReadOnlyOptions
 } from '../../claude-structured-read-only-options'
-import { CLAUDE_AUTO_COMPACT_PERCENT_ENV } from '../../../../shared/bots/chats/bot-launch'
+import { CLAUDE_AUTO_COMPACT_PERCENT_ENV } from '#shared/bots/chats/bot-launch'
 import type { StructuredAgentLaunchBasis } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { claudeLookAroundSuggestServer } from './claude-look-around-suggest-server'
 import type { ClaudeLaunchFlags } from './claude-structured-launch-flags'

@@ -8,8 +8,8 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+import type { Bot } from '#shared/bot-types'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { SettingsInsetRow } from './BotSettingsRows'
 
 const PRESET_PERCENTS = [30, 40, 50, 60, 70, 80, 90] as const

@@ -32,7 +32,7 @@ import {
   BOT_AUTO_COMPACT_MIN_PERCENT,
   botAutoCompactSupported,
   parseBotAutoCompactPercent
-} from '../../shared/bots/chats/bot-launch'
+} from '#shared/bots/chats/bot-launch'
 
 /** `--percent <n>` as the saved percent, or `--off` as null to clear it. */
 function autoCompactPercentFlag(flags: Map<string, string | boolean>): number | null {

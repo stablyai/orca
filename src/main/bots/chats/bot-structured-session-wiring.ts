@@ -48,7 +48,7 @@ import {
 import { linkedSkillsSection, NO_LINKED_SKILLS } from '../../native-chat/native-chat-skill-roots'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { botSessionAutoCompactPercent } from '../../../shared/bots/chats/bot-launch'
+import { botSessionAutoCompactPercent } from '#shared/bots/chats/bot-launch'
 import {
   getBotProjectDisabledSkills,
   mergeBotEffectiveSkillRepoIds,

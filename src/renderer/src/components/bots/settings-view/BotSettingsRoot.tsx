@@ -66,7 +66,7 @@ import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
 import { appStoreActions } from '@/store/actions'
 import { BotAutoCompactRow } from './BotAutoCompactRow'
-import { botAutoCompactSupported } from '../../../../../shared/bots/bot-launch'
+import { botAutoCompactSupported } from '#shared/bots/chats/bot-launch'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
