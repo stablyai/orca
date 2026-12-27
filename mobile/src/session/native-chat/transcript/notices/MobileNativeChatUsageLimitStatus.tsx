@@ -40,17 +40,18 @@ function useLimitTimes(actions: MobileNativeChatUsageLimit | null, resetsAt: num
   // Continue applies at the cut's own reset, or earlier once the host says the chat moved accounts;
   // a move onto an account itself out of quota waits for that account, even past this reset.
   const movedOutOfQuota = actions?.limitedAccount !== undefined
-  const resetPassed = useUsageLimitTimePassed(
+  const resetAt =
     resetsAt !== undefined && actions?.continueAt !== undefined
       ? movedOutOfQuota
         ? actions.continueAt
         : Math.min(resetsAt, actions.continueAt)
-      : resetsAt,
-    live
-  )
+      : resetsAt
+  const resetPassed = useUsageLimitTimePassed(resetAt, live)
   // The card names the time the host waits for.
   const shownAt = actions?.continueAt ?? resetsAt
-  const shownPassed = useUsageLimitTimePassed(shownAt, live)
+  const sameTime = shownAt === resetAt
+  const shownLaterPassed = useUsageLimitTimePassed(sameTime ? undefined : shownAt, live)
+  const shownPassed = sameTime ? resetPassed : shownLaterPassed
   const switchPassed = useUsageLimitTimePassed(actions?.switchAt, live)
   return {
     resetPassed,
