@@ -1,0 +1,9 @@
+diff --git a/src/renderer/src/lib/workspace/creation/work-item/launch-work-item-direct.ts b/src/renderer/src/lib/workspace/creation/work-item/launch-work-item-direct.ts
+index 56b40bd66f9d4129ebb8307502d2465af1c8ab73..b5149bc994526f57e4ddf65875704ad8cac645d3 100644
+--- a/src/renderer/src/lib/workspace/creation/work-item/launch-work-item-direct.ts
++++ b/src/renderer/src/lib/workspace/creation/work-item/launch-work-item-direct.ts
+@@ -278,3 +278,4 @@ export async function launchWorkItemDirect(
+     return reportFailure(readIpcErrorDetail(error) ?? 'Failed to create workspace.')
+   }
+ }
++Object.assign(window, { __qaLaunchWorkItemDirect: launchWorkItemDirect })
