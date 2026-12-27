@@ -11,7 +11,7 @@ import {
   findHtmlCommentEnd,
   indexCodeSpans
 } from './markdown-plain-delimiters'
-import { scanRunEnd, stripInlineMarkdown } from './markdown-plain-inline'
+import { stripInlineMarkdown } from './markdown-plain-inline'
 
 const THEMATIC_BREAK = /^(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/
 const SETEXT_UNDERLINE = /^(?:=+|-+)$/
@@ -169,11 +169,68 @@ function collectBlockLines(markdown: string): BlockLine[] {
       blocks.push({ text: '', isCode: false })
       continue
     }
-    for (const item of expandFlattenedTableLine(unquoted) ?? [{ text: unquoted, isCode: false }]) {
-      blocks.push(item)
+    if (rawLines.length === 1 && unquoted.includes('~~~')) {
+      appendFoldedFences(blocks, unquoted)
+    } else {
+      appendProse(blocks, unquoted)
     }
   }
   return blocks
+}
+
+function appendProse(blocks: BlockLine[], text: string): void {
+  for (const row of expandFlattenedTableLine(text) ?? [{ text, isCode: false }]) {
+    blocks.push(row)
+  }
+}
+
+// Restore folded code blocks before table cells or inline delimiters can pair across them.
+function appendFoldedFences(blocks: BlockLine[], text: string): void {
+  const matchFence = createTildeFenceMatcher(text)
+  const spans = indexCodeSpans(text)
+  const lastCommentClose = text.lastIndexOf('-->')
+  let start = 0
+  let inlineEnd = 0
+  let skipUntil = 0
+  for (const { index, 0: marker } of text.matchAll(/<!--|`|~{3,}/g)) {
+    if (index < start || index < skipUntil) {
+      continue
+    }
+    if (marker === '`') {
+      const end = spans.get(index)
+      // A standalone tick before a fence can pair with the opener of the next word.
+      if (
+        end &&
+        !(text[index + 1] === ' ' && text[end - 2] === ' ' && /\w/.test(text[end] ?? ''))
+      ) {
+        inlineEnd = end
+      }
+      continue
+    }
+    if (marker === '<!--') {
+      if (index >= inlineEnd) {
+        skipUntil = findHtmlCommentEnd(text, index, lastCommentClose)
+      }
+      continue
+    }
+    const fence = matchFence('~', index, index + marker.length)
+    if (!fence) {
+      continue
+    }
+    // A literal inline example encloses the whole fence, not just its opener.
+    if (index < inlineEnd && (fence.unclosed || inlineEnd > fence.end)) {
+      skipUntil = inlineEnd
+      continue
+    }
+    if (index > start) {
+      appendProse(blocks, text.slice(start, index).trim())
+    }
+    blocks.push({ text: fence.text, isCode: true })
+    start = fence.end
+  }
+  if (start < text.length) {
+    appendProse(blocks, text.slice(start).trim())
+  }
 }
 
 function findUnescapedPipes(text: string): number[] {
@@ -181,18 +238,11 @@ function findUnescapedPipes(text: string): number[] {
     return []
   }
   const codeSpans = indexCodeSpans(text)
-  const matchTildeFence = createTildeFenceMatcher(text)
   const positions: number[] = []
   for (let index = 0; index < text.length;) {
     const skip = text[index] === '\\' && index + 1 < text.length ? index + 2 : codeSpans.get(index)
     if (skip !== undefined) {
       index = skip
-      continue
-    }
-    // A saved reply can contain a whole fenced table on one line.
-    if (text[index] === '~') {
-      const end = scanRunEnd(text, index, '~')
-      index = matchTildeFence('~', index, end)?.end ?? end
       continue
     }
     if (text[index] === '|') {

@@ -298,7 +298,11 @@ type TildeCloseRun = { start: number; end: number; len: number; suffixMax: numbe
 /** O(n) matcher for flattened tilde fences (`~~~lang ... ~~~` or unclosed `~~~lang ...`). */
 export function createTildeFenceMatcher(
   text: string
-): (ch: string, openStart: number, runEnd: number) => { text: string; end: number } | null {
+): (
+  ch: string,
+  openStart: number,
+  runEnd: number
+) => { text: string; end: number; unclosed?: boolean } | null {
   if (!text.includes('~~~')) {
     return () => null
   }
@@ -344,7 +348,7 @@ export function createTildeFenceMatcher(
     }
     const m = execAt(FLATTENED_FENCE_LANG, text, runEnd)
     if (m && KNOWN_FENCE_LANGUAGES.has(m[1].toLowerCase())) {
-      return { text: text.slice(runEnd + m[0].length).trim(), end: text.length }
+      return { text: text.slice(runEnd + m[0].length).trim(), end: text.length, unclosed: true }
     }
     return null
   }

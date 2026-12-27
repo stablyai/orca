@@ -16,9 +16,14 @@ describe('botChatPreviewText', () => {
     ['```ts\nconst a = 1\n```\nDone.', 'const a = 1 Done.'],
     ['Run this:\n~~~bash\nnpm test\n~~~', 'Run this: npm test'],
     ['Run this:\n~~~bash\nnpm test', 'Run this: npm test'],
+    ['~~~js\n`\n~~~\n`a`\n~~~js\n`\n~~~\n`b`', '` a ` b'],
     ['~~~ts\nconst a = 1\n~~~\nDone.', 'const a = 1 Done.'],
     ['~~~~ts\n~~~\nconst a = 1\n~~~~\nDone.', '~~~ const a = 1 Done.'],
     ['~~~md\n**bold** and *italic*\n~~~', '**bold** and *italic*'],
+    [
+      'Before:\n~~~js\nconst delimiter = "`"\n~~~\nAfter: `npm test`.',
+      'Before: const delimiter = "`" After: npm test.'
+    ],
     [
       '~~~md\n| 1 | 2 |\n| --- | --- |\n| **a** | **b** |\n~~~',
       '| 1 | 2 | | --- | --- | | **a** | **b** |'
