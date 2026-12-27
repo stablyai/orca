@@ -102,6 +102,20 @@ export function strandMissingWorkspaceTexts(
   return { strandedEditorDrafts: stranded }
 }
 
+/** A paired server's texts are that server's to keep. */
+export function unsavedTextsOfWorkspaces(
+  s: AppState,
+  workspaceIds: ReadonlySet<string>
+): PersistedOpenFile[] {
+  const fileIds = s.openFiles.flatMap((file) =>
+    workspaceIds.has(file.worktreeId) && !file.runtimeEnvironmentId ? [file.id] : []
+  )
+  return lastViewUnsavedFiles(s, new Set(fileIds)).flatMap((file) => {
+    const content = currentUnsavedText(s, file)
+    return content === undefined ? [] : [movedDraft(file, content)]
+  })
+}
+
 /** Whether the saved session is known to hold no text of the file; refusing a saved one would delete it. */
 function isKnownUnsaved(s: AppState, workspaceId: string, filePath: string): boolean {
   const repo = s.repos.find(({ id }) => id === getRepoIdFromWorktreeId(workspaceId))
