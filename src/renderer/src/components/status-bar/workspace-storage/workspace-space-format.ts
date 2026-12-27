@@ -104,15 +104,16 @@ export function getWorkspaceSpaceStatusLabel(
 
 export function getWorkspaceSpaceBranchLabel(
   worktree: WorkspaceSpaceWorktree,
-  t: Translate = translate
+  t: Translate = translate,
+  inspectedBranch?: string
 ): string {
   if (worktree.isFolder) {
     return t('workspaceSpace.folder', 'folder')
   }
-  const branch = worktree.branch.replace(/^refs\/heads\//, '').trim()
+  const branch = (inspectedBranch ?? worktree.branch).replace(/^refs\/heads\//, '').trim()
   return (
     branch ||
-    (worktree.isMainWorktree
+    (worktree.isMainWorktree && inspectedBranch === undefined
       ? t('auto.components.status.bar.workspaceSpaceFormat.mainWorktree', 'main worktree')
       : t('auto.components.status.bar.workspaceSpaceFormat.detached', 'detached'))
   )

@@ -1,3 +1,4 @@
+import { isIP } from 'node:net'
 import { createRemoteRefProbeCache } from '../git/remotes/remote-ref-probe-cache'
 import {
   rawSshTransportHost,
@@ -162,7 +163,8 @@ async function withSshConfigHostname(
   }
   const aliasNamesServer =
     owner === 'gitea' ||
-    isUnresolvedSshHostAlias(ref.host) ||
+    // An IP may be an SSH-only address for a web name such as `gitea`.
+    (isUnresolvedSshHostAlias(ref.host) && isIP(resolvedHost) === 0) ||
     (await configuredGiteaApiBaseUrlForHost(resolvedRef.apiBaseUrl))
   return aliasNamesServer ? resolvedRef : ref
 }

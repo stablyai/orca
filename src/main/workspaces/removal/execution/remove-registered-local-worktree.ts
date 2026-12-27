@@ -113,7 +113,8 @@ export async function removeRegisteredLocalWorktree(
       worktree: registeredWorktree,
       deleteBranch,
       localOptions: localWorktreeGitOptions,
-      acquireWatcherRemoval: (path) => context.runtime.acquireFileWatcherRemoval(path),
+      acquireWatcherRemoval: (path) =>
+        context.runtime.parts.commands.acquireFileWatcherRemoval(path),
       teardown: () =>
         stopPtysForDestructiveWorktreeRemoval(context.runtime, args.worktreeId, {
           allowUnverifiedStop: args.allowUnverifiedPtyStop
@@ -138,7 +139,7 @@ export async function removeRegisteredLocalWorktree(
   )
   const prepare = async (): Promise<RemoveWorktreeResult> => {
     const removalGate = await withWorktreeRemoveStageSpan('watcher_gate', 'local', async () =>
-      context.runtime.acquireFileWatcherRemoval(canonicalWorktreePath)
+      context.runtime.parts.commands.acquireFileWatcherRemoval(canonicalWorktreePath)
     )
     let accepted = false
     try {
@@ -214,7 +215,8 @@ export async function removeRegisteredLocalWorktree(
             localWorktreeGitOptions: cleanupOptions,
             registeredWorktree: refreshedRegisteredWorktree,
             deleteBranch,
-            closeWatcher: (path) => context.runtime.closeFileWatchersForRemoval(path),
+            closeWatcher: (path) =>
+              context.runtime.parts.commands.closeFileWatchersForRemoval(path),
             signal: checkoutDeleteSignal,
             onTrashed,
             ...guard.markerOptions
@@ -231,7 +233,7 @@ export async function removeRegisteredLocalWorktree(
               repo.path,
               canonicalWorktreePath,
               cleanupOptions,
-              (path) => context.runtime.closeFileWatchersForRemoval(path),
+              (path) => context.runtime.parts.commands.closeFileWatchersForRemoval(path),
               checkoutDeleteSignal,
               guard.markerOptions,
               onTrashed
