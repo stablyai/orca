@@ -3,6 +3,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { SignJWT } from 'jose'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { ADMIN_JTI_MAX } from '../src/admin-jti'
 import { EDGE_URL, baseEnv, hostNamespace, stubObjectGlobals } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
@@ -52,13 +53,14 @@ async function sign({
     .sign(new TextEncoder().encode(key))
 }
 
-function edge() {
+function edge(overrides: Record<string, unknown> = {}) {
   const env: Record<string, unknown> = {
     ...baseEnv('{"keys":[]}'),
     ERASE_SIGNING_KEY: ERASE_KEY,
     ERASE_ISSUER,
     LOOKUP_SIGNING_KEY: LOOKUP_KEY,
-    LOOKUP_ISSUER
+    LOOKUP_ISSUER,
+    ...overrides
   }
   const hosts = hostNamespace((ctx) => new HostRelay(ctx, env))
   const users = hostNamespace((ctx) => new UserHosts(ctx, env))
@@ -177,6 +179,42 @@ describe('erasure index admin ops', () => {
       expect([op, (await e.call(op, body, token)).status]).toEqual([op, 401])
     }
     expect((await e.call('list-hosts', user)).body).toMatchObject({ relayHostIds: [HOST] })
+  })
+
+  it('lookups are single use and cannot use up the ids an erasure needs', async () => {
+    const e = edge()
+    const user = { userId: 'user-1' }
+    await e.call('index-host', { ...user, relayHostId: HOST })
+    const listed = () =>
+      sign({
+        op: 'list-hosts',
+        body: JSON.stringify(user),
+        key: LOOKUP_KEY,
+        issuer: LOOKUP_ISSUER
+      })
+    const token = await listed()
+    expect((await e.call('list-hosts', user, token)).status).toBe(200)
+    expect((await e.call('list-hosts', user, token)).body).toEqual({ outcome: 'replay' })
+    for (let i = 1; i < ADMIN_JTI_MAX; i++) {
+      await e.call('list-hosts', user, await listed())
+    }
+    expect((await e.call('list-hosts', user, await listed())).body).toEqual({ outcome: 'jti_full' })
+    expect((await e.call('erase-user-index', user)).body).toEqual({ outcome: 'erased' })
+  })
+
+  it('a bad lookup key is ignored and never stops the relay', async () => {
+    const user = { userId: 'user-1' }
+    for (const key of ['short', ADMIN_KEY, ERASE_KEY]) {
+      const e = edge({ LOOKUP_SIGNING_KEY: key })
+      const token = await sign({
+        op: 'list-hosts',
+        body: JSON.stringify(user),
+        key,
+        issuer: LOOKUP_ISSUER
+      })
+      expect((await e.call('list-hosts', user, token)).status).toBe(401)
+      expect((await worker.fetch(new Request(`${EDGE_URL}/health`), e.env)).status).toBe(200)
+    }
   })
 
   it('a token is single use: a replay is 409 replay and changes nothing', async () => {

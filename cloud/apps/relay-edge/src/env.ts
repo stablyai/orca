@@ -69,7 +69,9 @@ export type Env = {
   ERASE_SIGNING_KEY?: string
   ERASE_SIGNING_KEY_NEXT?: string
   ERASE_ISSUER?: string
-  // Optional third signer for `list-hosts` only (support looking up one user's hosts): read-only.
+  // Optional third signer for `list-hosts` only (support looking up one user's hosts). A key
+  // that is short or equal to another signer's is ignored, never a config error: this check runs on
+  // every request, and a support key must not be able to stop the relay.
   LOOKUP_SIGNING_KEY?: string
   LOOKUP_ISSUER?: string
   // Secret(s) shared with the ingress proxies (secret binding; comma-separated while rotating,
@@ -163,9 +165,6 @@ export function edgeConfig(env: Env): EdgeConfig {
   }
   if (env.ERASE_SIGNING_KEY_NEXT && env.ERASE_SIGNING_KEY_NEXT.length < 32) {
     throw new Error('relay_edge_config_erase_next')
-  }
-  if (env.LOOKUP_SIGNING_KEY && env.LOOKUP_SIGNING_KEY.length < 32) {
-    throw new Error('relay_edge_config_lookup')
   }
   if (backend === 'postgres' && !env.HYPERDRIVE) {
     throw new Error('relay_edge_config_hyperdrive')

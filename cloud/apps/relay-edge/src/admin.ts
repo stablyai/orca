@@ -48,7 +48,7 @@ export const USER_INDEX_ADMIN_OPS: readonly string[] = [
 ] satisfies UserIndexAdminOp[]
 // Ops the erasure job's key may sign (besides the director's): erase and reading/erasing the index.
 const ERASER_OPS: readonly AdminOp[] = ['erase', 'list-hosts', 'erase-user-index']
-// The only op the support lookup's key may sign: it reads one user's hosts and can change nothing.
+// The only op the support lookup's key may sign: it reads one user's hosts.
 const LOOKUP_OP: AdminOp = 'list-hosts'
 
 const HOST_ID = /^[A-Za-z0-9_-]{16}$/
@@ -183,32 +183,44 @@ export async function verifyAdminRequest(
   const requireJti = env.ADMIN_REQUIRE_JTI === '1'
   const signers = signingKeys(env.ADMIN_SIGNING_KEY, env.ADMIN_SIGNING_KEY_NEXT).map((key) => ({
     key,
-    issuer: adminIssuer,
-    requireJti
+    issuer: adminIssuer
   }))
   if (ERASER_OPS.includes(op) && env.ERASE_ISSUER) {
     const issuer = env.ERASE_ISSUER
     signers.push(
       ...signingKeys(env.ERASE_SIGNING_KEY, env.ERASE_SIGNING_KEY_NEXT).map((key) => ({
         key,
-        issuer,
-        requireJti
+        issuer
       }))
     )
   }
-  if (op === LOOKUP_OP && env.LOOKUP_ISSUER) {
-    const issuer = env.LOOKUP_ISSUER
-    signers.push(
-      ...signingKeys(env.LOOKUP_SIGNING_KEY).map((key) => ({ key, issuer, requireJti: true }))
-    )
-  }
   for (const signer of signers) {
-    const verified = await verifyWith(token, signer.key, signer.issuer, op, raw, signer.requireJti)
+    const verified = await verifyWith(token, signer.key, signer.issuer, op, raw, requireJti)
     if (verified) {
       return verified
     }
   }
-  return null
+  return op === LOOKUP_OP ? verifyLookup(env, token, raw) : null
+}
+
+// A key another signer also uses is ignored: its holder could sign that signer's ops.
+async function verifyLookup(
+  env: Env,
+  token: string,
+  raw: ArrayBuffer
+): Promise<VerifiedAdmin | null> {
+  const [key] = signingKeys(env.LOOKUP_SIGNING_KEY)
+  const others = [
+    env.ADMIN_SIGNING_KEY,
+    env.ADMIN_SIGNING_KEY_NEXT,
+    env.ERASE_SIGNING_KEY,
+    env.ERASE_SIGNING_KEY_NEXT
+  ]
+  if (!key || !env.LOOKUP_ISSUER || others.includes(key)) {
+    return null
+  }
+  const verified = await verifyWith(token, key, env.LOOKUP_ISSUER, LOOKUP_OP, raw, true)
+  return verified?.replay ? { ...verified, replay: { ...verified.replay, lookup: true } } : null
 }
 
 export async function verifyWith(
