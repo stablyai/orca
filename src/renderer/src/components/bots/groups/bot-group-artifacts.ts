@@ -75,7 +75,8 @@ function replyFiles(text: string | null): FileLink[] {
       route.pathKind === 'literal'
         ? route.pathText
         : parseFileLinkLocation(route.pathText)?.pathText
-    return path && filePreviewExtension(path) ? [{ path, href }] : []
+    // Bare Markdown destinations can be navigation labels. A path can name an extensionless file.
+    return path && (filePreviewExtension(path) || /[\\/]/.test(path)) ? [{ path, href }] : []
   })
 }
 
@@ -119,7 +120,7 @@ export function groupRoomArtifacts(
   const result: GroupArtifact[] = []
   function collect(source: Source, links: FileLink[], canOpen: boolean) {
     for (const { path, href } of links) {
-      if (basename(path) && !/^[\\/]{2}/.test(path)) {
+      if (basename(path) && !/^[\\/]{2}|(?:^|[\\/])\.{0,2}$/.test(path)) {
         result.push({ ...source, path, kind: kindOf(path), href: canOpen ? href : undefined })
       }
     }

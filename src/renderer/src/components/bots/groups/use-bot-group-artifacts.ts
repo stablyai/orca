@@ -1,28 +1,24 @@
-import { useEffect, useState } from 'react'
-import { toast } from 'sonner'
+import { useEffect, useRef, useState } from 'react'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { botGroupRoomTimeline } from '#shared/bots/groups/bot-group-room-order'
 import {
   readBotGroupTranscript,
   type BotGroupTranscript
 } from '#shared/bots/groups/bot-group-transcript'
-import {
-  useNativeChatViewState,
-  writeNativeChatViewMemory
-} from '@/components/native-chat/pane/ownership/native-chat-view-memory'
-import { openBotGroup, roomTab, roomTabIsElsewhere } from '@/lib/bot-group-catalog'
 import { callBotRpc } from '@/lib/bot-hosts'
-import { useAppStore } from '@/store'
-import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { botErrorMessage } from '../core/bot-presentation'
 import { groupRoomArtifacts, type GroupArtifact } from './bot-group-artifacts'
 
-const SOURCE_KEY = 'bot-group-artifact-source'
 type Page = { roomId: string; before?: number }
 const PAGES_PER_BATCH = 3
 
 /** Read the other rooms' recent replies while open. Older pages are opt-in, newest page of each room first. */
-export function useGroupArtifactHistory(group: BotGroup, roomId: string, before?: number) {
+export function useGroupArtifactHistory(
+  group: BotGroup,
+  roomId: string,
+  open: boolean,
+  before?: number
+) {
   const { hostId, id: groupId } = group
   const [queue, setQueue] = useState<Page[]>(() => {
     const others = [group.id, ...(group.threads ?? []).map((thread) => thread.id)].filter(
@@ -35,9 +31,11 @@ export function useGroupArtifactHistory(group: BotGroup, roomId: string, before?
   )
   const [files, setFiles] = useState<GroupArtifact[]>([])
   const [error, setError] = useState<string | null>(null)
+  const preview = useRef<AbortController | null>(null)
+  useEffect(() => () => preview.current?.abort(), [open])
   useEffect(() => {
     const next = queue[0]
-    if (!next || !remaining) {
+    if (!open || !next || !remaining) {
       return
     }
     const threadId = next.roomId === groupId ? undefined : next.roomId
@@ -61,6 +59,11 @@ export function useGroupArtifactHistory(group: BotGroup, roomId: string, before?
         }
         const rows = botGroupRoomTimeline(page.messages, page.replies, page.hasEarlier)
         const found = groupRoomArtifacts(groupId, next.roomId, rows)
+        if (page.group.revision !== group.revision) {
+          for (const file of found) {
+            file.href = undefined
+          }
+        }
         const more = queue.slice(1)
         const earlier = page.messages[0]?.sequence
         if (page.hasEarlier && earlier && (next.before === undefined || earlier < next.before)) {
@@ -77,50 +80,43 @@ export function useGroupArtifactHistory(group: BotGroup, roomId: string, before?
         }
       })
     return () => controller.abort()
-  }, [groupId, hostId, queue, remaining])
+  }, [groupId, group.revision, hostId, queue, remaining, open])
   return {
     files,
     error,
     loading: remaining > 0,
     hasMore: queue.length > 0,
+    // Removing a member revokes its turns and bumps the revision in the same transaction.
+    async previewFile(file: GroupArtifact, show: () => void, reveal: () => void) {
+      preview.current?.abort()
+      if (!files.includes(file)) {
+        show()
+        return
+      }
+      const controller = new AbortController()
+      preview.current = controller
+      const { signal } = controller
+      const current = await callBotRpc<{ groups: BotGroup[] }>(
+        { hostId },
+        'bots.groups.list',
+        {},
+        { signal, abortableLocal: true }
+      ).then(
+        ({ groups }) =>
+          groups.some((entry) => entry.id === groupId && entry.revision === group.revision),
+        () => false
+      )
+      if (!signal.aborted) {
+        if (current) {
+          show()
+        } else {
+          reveal()
+        }
+      }
+    },
     loadMore() {
       setError(null)
       setRemaining(Math.min(PAGES_PER_BATCH, queue.length))
     }
-  }
-}
-
-export function useGroupArtifactSource(
-  ready: boolean,
-  reveal: (id: string, focus: boolean) => void
-) {
-  const [source, setSource] = useNativeChatViewState<string | null>(SOURCE_KEY, null)
-  useEffect(() => {
-    if (source && ready) {
-      setSource(null)
-      reveal(source, true)
-    }
-  }, [ready, source, setSource, reveal])
-}
-
-export async function openGroupArtifactSource(
-  group: BotGroup,
-  { roomId, messageId }: GroupArtifact
-) {
-  try {
-    if (!(await openBotGroup(group, roomId))) {
-      return
-    }
-    const state = useAppStore.getState()
-    const tab = roomTab(state, group, roomId)
-    if (tab && tab === selectFrontTab(state) && !roomTabIsElsewhere(group, tab.id)) {
-      writeNativeChatViewMemory(
-        { tabId: tab.id, worktreeId: tab.worktreeId },
-        SOURCE_KEY,
-        messageId
-      )
-    }
-  } catch (error) {
-    toast.error(botErrorMessage(error))
   }
 }

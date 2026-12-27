@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { botErrorText } from '@/components/bots/core/bot-presentation'
+import { revealOpenGroupSource } from '@/components/bots/groups/bot-group-artifact-source'
 import { translate } from '@/i18n/i18n'
 import {
   botThreadOpenRevision,
@@ -83,9 +84,15 @@ export async function openRoutedGroupRoom(
     }
     const label = botGroupRoomLabel(room.group, room.threadId)
     const current = () => !intent.moved()
-    return await runFromOwnerRouting(() =>
-      openBotGroupRoom(room.group, room.threadId ?? room.group.id, label, current, signal)
+    const source = request.target.kind === 'groupRoom' ? request.target.source : undefined
+    const destination = room.threadId ?? room.group.id
+    const opened = await runFromOwnerRouting(() =>
+      openBotGroupRoom(room.group, destination, label, current, signal, source)
     )
+    if (opened && source) {
+      revealOpenGroupSource(room.group, destination, source)
+    }
+    return opened
   } finally {
     intent.stop()
   }

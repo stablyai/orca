@@ -28,7 +28,8 @@ import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { basename } from '@/lib/path'
 import { useNow } from '@/lib/window-activity/use-now'
 import { groupRoomArtifacts, type GroupArtifact } from './bot-group-artifacts'
-import { useGroupArtifactHistory, openGroupArtifactSource } from './use-bot-group-artifacts'
+import { useGroupArtifactHistory } from './use-bot-group-artifacts'
+import { openGroupArtifactSource } from './bot-group-artifact-source'
 import type { BotGroupSession } from './BotGroupSessionReader'
 
 type Props = {
@@ -84,12 +85,14 @@ function ArtifactRow({
   file,
   room,
   context,
+  previewFile,
   close,
   reveal
 }: {
   file: GroupArtifact
   room?: string
   context: NativeChatFileLinkContext | null
+  previewFile: ReturnType<typeof useGroupArtifactHistory>['previewFile']
   close: () => void
   reveal: () => void
 }) {
@@ -109,9 +112,16 @@ function ArtifactRow({
             className="h-auto min-w-0 flex-1 justify-start"
             aria-label={`${open ? preview : jump} · ${name} · ${file.botName}`}
             onClick={() => {
-              if (opener && file.href) {
-                close()
-                opener.open(file.href, { destination: 'editor' })
+              const { href } = file
+              if (opener && href) {
+                void previewFile(
+                  file,
+                  () => {
+                    close()
+                    opener.open(href, { destination: 'editor' })
+                  },
+                  reveal
+                )
               } else {
                 reveal()
               }
@@ -169,8 +179,9 @@ function ArtifactList({
   sessions,
   fileContexts,
   reveal,
+  open,
   close
-}: Props & { close: () => void }) {
+}: Props & { open: boolean; close: () => void }) {
   const t = useTranslate()
   const [bot, setBot] = useState('all')
   const [kind, setKind] = useState('all')
@@ -179,7 +190,7 @@ function ArtifactList({
   const now = useNow(60_000)
   const { group } = transcript
   const before = transcript.hasEarlier ? transcript.messages[0]?.sequence : undefined
-  const history = useGroupArtifactHistory(group, roomId, before)
+  const history = useGroupArtifactHistory(group, roomId, open, before)
   const current = useMemo(
     () => groupRoomArtifacts(group.id, roomId, messages, sessions),
     [group.id, roomId, messages, sessions]
@@ -259,6 +270,7 @@ function ArtifactList({
               key={key}
               file={file}
               context={context}
+              previewFile={history.previewFile}
               room={
                 group.threads?.length
                   ? botGroupRoomLabel(group, file.roomId === group.id ? undefined : file.roomId)
@@ -355,7 +367,7 @@ export function BotGroupArtifacts(props: Props) {
       </Tooltip>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent className="w-full sm:max-w-md">
-          <ArtifactList {...props} close={() => setOpen(false)} />
+          <ArtifactList {...props} open={open} close={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
     </>

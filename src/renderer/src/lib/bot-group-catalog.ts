@@ -3,7 +3,8 @@ import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-sign
 import { botGroupRoomLabel } from './bot-group-room-label'
 import { bringHomeUpWithReturn } from './bot-group-home-return'
 import { homeUnavailable, roomNotOpened } from './bot-group-room-open-error'
-import { lastShownThread, roomTab } from './bot-group-room-tab'
+import { lastShownThread, roomTab, roomTabIsElsewhere } from './bot-group-room-tab'
+import type { GroupRoomSource } from '#shared/window-ownership/bot-open-request'
 import { watchTabPicks, type TabPicks } from './bot-group-tab-picks'
 import { refreshBotHostGroups } from './bot-group-list'
 import { botTarget, callBotRpc } from './bot-hosts'
@@ -54,7 +55,11 @@ function showRoomTab(workspace: string, tabId: string): void {
  * Restores the group's last local thread when returning, or opens the requested room. With no thread
  * asked for, a window elsewhere holding the home picks the room it last showed.
  */
-export async function openBotGroup(group: BotGroup, threadId?: string): Promise<string | null> {
+export async function openBotGroup(
+  group: BotGroup,
+  threadId?: string,
+  source?: GroupRoomSource
+): Promise<string | null> {
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
   const state = useAppStore.getState()
@@ -69,7 +74,11 @@ export async function openBotGroup(group: BotGroup, threadId?: string): Promise<
       }
     : undefined
   const label = botGroupRoomLabel(group, roomId === group.id ? undefined : roomId)
-  const opened = await openRoom(group, roomId, label, { current, picked: threadId !== undefined })
+  const opened = await openRoom(group, roomId, label, {
+    current,
+    picked: threadId !== undefined,
+    source
+  })
   return opened ? roomId : null
 }
 
@@ -128,9 +137,10 @@ export async function openBotGroupRoom(
   roomId: string,
   label: string,
   current?: () => boolean,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  source?: GroupRoomSource
 ): Promise<boolean> {
-  return openRoom(group, roomId, label, { current, signal, picked: true })
+  return openRoom(group, roomId, label, { current, signal, picked: true, source })
 }
 
 async function openRoom(
@@ -139,7 +149,13 @@ async function openRoom(
   label: string,
   // `picked`: the person chose this very room, so a window taking it opens no other.
   // `picks`: tab picks recorded since before this call; else they are recorded from here.
-  request: { current?: () => boolean; signal?: AbortSignal; picked: boolean; picks?: TabPicks }
+  request: {
+    current?: () => boolean
+    signal?: AbortSignal
+    picked: boolean
+    picks?: TabPicks
+    source?: GroupRoomSource
+  }
 ): Promise<boolean> {
   const { current, signal, picked } = request
   const picks = request.picks ?? watchTabPicks()
@@ -150,7 +166,7 @@ async function openRoom(
   const superseded = () =>
     current?.() === false || intent?.moved() === true || signal?.aborted === true
   try {
-    const open = { fromOwnerRouting, superseded, signal, picked, picks }
+    const open = { fromOwnerRouting, superseded, signal, picked, picks, source: request.source }
     return await openRoomWhileCurrent(group, roomId, label, open)
   } finally {
     picks.stop()
@@ -168,13 +184,14 @@ async function openRoomWhileCurrent(
     signal?: AbortSignal
     picked: boolean
     picks: TabPicks
+    source?: GroupRoomSource
   }
 ): Promise<boolean> {
-  const { fromOwnerRouting, superseded, signal, picked, picks } = open
+  const { fromOwnerRouting, superseded, signal, picked, picks, source } = open
   const handOff = async (): Promise<boolean> => {
     const routed = fromOwnerRouting
       ? null
-      : routeGroupRoomToOwner(group, picked ? roomId : undefined)
+      : routeGroupRoomToOwner(group, picked ? roomId : undefined, source)
     if (routed && !(await waitForPromiseWithSignal(routed, signal))) {
       throw roomNotOpened()
     }
@@ -228,6 +245,16 @@ async function openRoomWhileCurrent(
   }
   const before = useAppStore.getState()
   const existing = roomTab(before, group, roomId)
+  // A split tab may have moved while main delivered the request. Never forward it a second time.
+  if (
+    source?.tabId &&
+    (existing?.id !== source.tabId ||
+      existing.worktreeId !== workspace ||
+      (existing.executionHostId !== undefined && existing.executionHostId !== group.hostId) ||
+      roomTabIsElsewhere(group, source.tabId))
+  ) {
+    throw roomNotOpened()
+  }
   if (existing) {
     return picks.pickedOtherThan(existing.id) ? false : showHere(() => existing.id)
   }
@@ -284,7 +311,7 @@ async function openRoomWhileCurrent(
     throw roomNotOpened()
   }
   const drawn = useAppStore.getState().getTab(shownId) !== null
-  const raised = drawn ? null : raiseGroupRoomTab(group, shownId)
+  const raised = drawn ? null : raiseGroupRoomTab(group, shownId, roomId, source)
   if (!raised) {
     return showHere(() => shownId)
   }

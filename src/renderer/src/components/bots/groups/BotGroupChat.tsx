@@ -39,7 +39,7 @@ import {
 } from '../../native-chat/pane/dock/NativeChatDock'
 import { useNativeChatSurface } from '../../native-chat/use-native-chat-surface'
 import { BotGroupArtifacts } from './BotGroupArtifacts'
-import { useGroupArtifactSource } from './use-bot-group-artifacts'
+import { useGroupArtifactSource } from './bot-group-artifact-source'
 import { BotGroupChatHeader } from './BotGroupChatHeader'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../../native-chat/NativeChatSurface'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
