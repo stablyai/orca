@@ -1134,8 +1134,6 @@
       "pastedText": "Texto pegado",
       "textAttachment": "Adjunto de texto",
       "byteSize": "{{size}} bytes",
-      "saveUpdate": "Guardar estará disponible en una actualización del teléfono.",
-      "fullCopySaveUpdate": "Copiar todo y Guardar para este adjunto estarán disponibles en una actualización del teléfono.",
       "hostUpdateFeature": "Los adjuntos de texto requieren una versión más reciente."
     },
     "newChat": {
@@ -1780,7 +1778,6 @@
     },
     "attachmentPreview": {
       "tooLarge": "Este archivo es demasiado grande para previsualizarlo.",
-      "openOnComputer": "Este tipo de archivo no se puede previsualizar en el teléfono. Abre {{name}} en tu equipo.",
       "hostUpdateFeature": "Las vistas previas de adjuntos requieren una versión más reciente.",
       "loading": "Cargando archivo adjunto…",
       "markdownTruncated": "Mostrando los primeros {{loaded}} de {{total}}. Toca Código fuente para ver el resto.",

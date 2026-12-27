@@ -10,6 +10,7 @@ import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-hando
 import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { MobileAttachmentSaveAction } from '../preview/MobileSaveFileAction'
 import { chatAttachmentPreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import { formatPreviewByteLength } from '../preview/mobile-file-preview-response'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
@@ -69,11 +70,7 @@ export function MobileChatAttachmentFilePreview({
     body = (
       <View style={styles.state}>
         <Text style={styles.stateText}>
-          {t(
-            'chat.attachmentPreview.openOnComputer',
-            "This file type can't be previewed on the phone. Open {{name}} on your computer.",
-            { name }
-          )}
+          {t('files.filePreviewResponse.binaryUnavailable', 'Binary preview unavailable')}
         </Text>
       </View>
     )
@@ -155,6 +152,7 @@ export function MobileChatAttachmentFilePreview({
         />
       </SafeAreaView>
       {body}
+      <MobileAttachmentSaveAction path={path} />
     </SafeAreaView>
   )
 }

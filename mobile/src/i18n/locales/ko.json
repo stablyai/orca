@@ -1461,8 +1461,6 @@
       "pastedText": "붙여넣은 텍스트",
       "textAttachment": "텍스트 첨부 파일",
       "byteSize": "{{size}}바이트",
-      "saveUpdate": "저장 기능은 휴대폰 업데이트에서 제공될 예정입니다.",
-      "fullCopySaveUpdate": "이 첨부 파일의 전체 복사와 저장 기능은 휴대폰 업데이트에서 제공될 예정입니다.",
       "hostUpdateFeature": "텍스트 첨부 파일을 사용하려면 더 최신 버전이 필요합니다."
     },
     "agentMessage": {
@@ -1724,7 +1722,6 @@
     },
     "attachmentPreview": {
       "tooLarge": "이 파일은 너무 커서 미리 볼 수 없습니다.",
-      "openOnComputer": "이 파일 형식은 휴대폰에서 미리 볼 수 없습니다. 컴퓨터에서 {{name}}을(를) 여세요.",
       "hostUpdateFeature": "첨부 파일 미리 보기를 사용하려면 더 최신 버전이 필요합니다.",
       "loading": "첨부 파일 불러오는 중…",
       "markdownTruncated": "전체 {{total}} 중 처음 {{loaded}}을(를) 표시 중입니다. 나머지를 보려면 소스를 탭하세요.",

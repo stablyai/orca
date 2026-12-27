@@ -1151,8 +1151,6 @@
       "pastedText": "Texte collé",
       "textAttachment": "Pièce jointe texte",
       "byteSize": "{{size}} octets",
-      "saveUpdate": "L’enregistrement sera disponible dans une mise à jour du téléphone.",
-      "fullCopySaveUpdate": "La copie intégrale et l’enregistrement de cette pièce jointe seront disponibles dans une mise à jour du téléphone.",
       "hostUpdateFeature": "Les pièces jointes texte nécessitent une version plus récente."
     },
     "newChat": {
@@ -1780,7 +1778,6 @@
     },
     "attachmentPreview": {
       "tooLarge": "Ce fichier est trop volumineux pour être prévisualisé.",
-      "openOnComputer": "Ce type de fichier ne peut pas être prévisualisé sur le téléphone. Ouvrez {{name}} sur votre ordinateur.",
       "hostUpdateFeature": "L’aperçu des pièces jointes nécessite une version plus récente.",
       "loading": "Chargement de la pièce jointe…",
       "markdownTruncated": "Affichage des {{loaded}} premiers sur {{total}}. Appuyez sur Source pour le reste.",

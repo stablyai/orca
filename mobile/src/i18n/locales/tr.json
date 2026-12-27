@@ -1034,8 +1034,6 @@
       "pastedText": "Yapıştırılan metin",
       "textAttachment": "Metin eki",
       "byteSize": "{{size}} bayt",
-      "saveUpdate": "Kaydetme özelliği bir telefon güncellemesiyle kullanılabilecek.",
-      "fullCopySaveUpdate": "Bu ek için Tümünü Kopyala ve Kaydet özellikleri bir telefon güncellemesiyle kullanılabilecek.",
       "hostUpdateFeature": "Metin ekleri daha yeni bir sürüm gerektirir."
     },
     "newChat": {
@@ -1560,7 +1558,6 @@
     },
     "attachmentPreview": {
       "tooLarge": "Bu dosya önizleme için çok büyük.",
-      "openOnComputer": "Bu dosya türü telefonda önizlenemiyor. {{name}} dosyasını bilgisayarınızda açın.",
       "hostUpdateFeature": "Ek önizlemeleri için daha yeni bir sürüm gerekiyor.",
       "loading": "Ek yükleniyor…",
       "markdownTruncated": "{{total}} öğeden ilk {{loaded}} tanesi gösteriliyor. Kalanını görmek için Kaynak sekmesine dokunun.",

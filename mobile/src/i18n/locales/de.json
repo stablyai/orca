@@ -1109,8 +1109,6 @@
       "pastedText": "Eingefügter Text",
       "textAttachment": "Textanhang",
       "byteSize": "{{size}} Byte",
-      "saveUpdate": "Speichern wird mit einem Smartphone-Update verfügbar sein.",
-      "fullCopySaveUpdate": "„Vollständig kopieren“ und Speichern werden für diesen Anhang mit einem Smartphone-Update verfügbar sein.",
       "hostUpdateFeature": "Textanhänge erfordern eine neuere Version."
     },
     "agentMessage": {
@@ -1730,7 +1728,6 @@
     },
     "attachmentPreview": {
       "tooLarge": "Diese Datei ist für eine Vorschau zu groß.",
-      "openOnComputer": "Dieser Dateityp hat auf dem Smartphone keine Vorschau. Öffne {{name}} auf deinem Computer.",
       "hostUpdateFeature": "Anhang-Vorschauen erfordern eine neuere Version.",
       "loading": "Anhang wird geladen…",
       "markdownTruncated": "Die ersten {{loaded}} von {{total}} werden angezeigt. Tippe für den Rest auf „Quelltext“.",

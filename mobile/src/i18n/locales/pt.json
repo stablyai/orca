@@ -1143,8 +1143,6 @@
       "pastedText": "Texto colado",
       "textAttachment": "Anexo de texto",
       "byteSize": "{{size}} bytes",
-      "saveUpdate": "Salvar estará disponível em uma atualização do celular.",
-      "fullCopySaveUpdate": "Copiar tudo e Salvar para este anexo estarão disponíveis em uma atualização do celular.",
       "hostUpdateFeature": "Os anexos de texto requerem uma versão mais recente."
     },
     "agentMessage": {
@@ -1756,7 +1754,6 @@
     },
     "attachmentPreview": {
       "tooLarge": "Este arquivo é grande demais para pré-visualizar.",
-      "openOnComputer": "Este tipo de arquivo não pode ser pré-visualizado no telefone. Abra {{name}} no seu computador.",
       "hostUpdateFeature": "A pré-visualização de anexos precisa de uma versão mais recente.",
       "loading": "Carregando anexo…",
       "markdownTruncated": "Exibindo os primeiros {{loaded}} de {{total}}. Toque em Código-fonte para ver o restante.",

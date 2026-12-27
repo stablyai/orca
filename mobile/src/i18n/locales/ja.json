@@ -1104,8 +1104,6 @@
       "pastedText": "貼り付けたテキスト",
       "textAttachment": "テキスト添付ファイル",
       "byteSize": "{{size}} バイト",
-      "saveUpdate": "保存はスマートフォンのアップデートで利用可能になります。",
-      "fullCopySaveUpdate": "この添付ファイルの全内容のコピーと保存は、スマートフォンのアップデートで利用可能になります。",
       "hostUpdateFeature": "テキスト添付ファイルを使用するには新しいバージョンが必要です。"
     },
     "agentMessage": {
@@ -1724,7 +1722,6 @@
     },
     "attachmentPreview": {
       "tooLarge": "このファイルは大きすぎるためプレビューできません。",
-      "openOnComputer": "このファイル形式はスマートフォンでプレビューできません。コンピューターで {{name}} を開いてください。",
       "hostUpdateFeature": "添付ファイルのプレビューには新しいバージョンが必要です。",
       "loading": "添付ファイルを読み込み中…",
       "markdownTruncated": "{{total}} 中の先頭 {{loaded}} を表示しています。残りは「ソース」をタップしてください。",

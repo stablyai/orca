@@ -1052,8 +1052,6 @@
       "pastedText": "粘贴的文本",
       "textAttachment": "文本附件",
       "byteSize": "{{size}} 字节",
-      "saveUpdate": "保存功能将在手机更新中提供",
-      "fullCopySaveUpdate": "完整复制和保存此附件的功能将在手机更新中提供",
       "hostUpdateFeature": "文本附件需要更高版本。"
     },
     "agentMessage": {
@@ -1673,7 +1671,6 @@
     },
     "attachmentPreview": {
       "tooLarge": "此文件过大，无法预览。",
-      "openOnComputer": "此文件类型无法在手机上预览。请在电脑上打开 {{name}}。",
       "hostUpdateFeature": "附件预览需要更新版本。",
       "loading": "正在加载附件…",
       "markdownTruncated": "正在显示前 {{loaded}} / {{total}}。轻按“源码”查看其余内容。",
@@ -2980,6 +2977,12 @@
     }
   },
   "files": {
+    "fileDeviceSave": {
+      "action": "保存到设备",
+      "saving": "正在保存文件…",
+      "saved": "已保存到设备",
+      "failed": "无法保存文件。请检查连接，或重新打开文件后重试。"
+    },
     "fileExplorerPanel": {
       "backToSession": "返回会话",
       "closeFiles": "关闭文件",

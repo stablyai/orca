@@ -1052,8 +1052,6 @@
       "pastedText": "貼上的文字",
       "textAttachment": "文字附件",
       "byteSize": "{{size}} 位元組",
-      "saveUpdate": "儲存功能將在手機更新中提供。",
-      "fullCopySaveUpdate": "完整複製和儲存此附件的功能將在手機更新中提供。",
       "hostUpdateFeature": "文字附件需要較新的版本。"
     },
     "agentMessage": {
@@ -1673,7 +1671,6 @@
     },
     "attachmentPreview": {
       "tooLarge": "此檔案過大，無法預覽。",
-      "openOnComputer": "手機無法預覽此檔案類型。請在電腦上開啟 {{name}}。",
       "hostUpdateFeature": "預覽附件需要更新的版本。",
       "loading": "正在載入附件…",
       "markdownTruncated": "顯示前 {{loaded}} / {{total}}。點選「原始碼」以檢視其餘內容。",

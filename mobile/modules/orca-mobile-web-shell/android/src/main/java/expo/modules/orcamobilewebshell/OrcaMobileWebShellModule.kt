@@ -18,6 +18,7 @@ import java.io.File
 
 class OrcaMobileWebShellModule : Module() {
   private val main = Handler(Looper.getMainLooper())
+  private val fileSave = MobileWebShellFileSave()
   // Kept so teardown unregisters from the same context after React has let go of it.
   private var callbacksContext: Context? = null
 
@@ -156,6 +157,21 @@ class OrcaMobileWebShellModule : Module() {
       val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
       saveImageToGallery(context, Uri.parse(uri), mime)
     }.runOnQueue(appContext.backgroundCoroutineScope)
+
+    AsyncFunction("stageDownload") { uri: String, mime: String ->
+      val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      fileSave.stage(context, Uri.parse(uri), mime)
+    }
+
+    AsyncFunction("finishDownload") { uri: String, publish: Boolean ->
+      val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      fileSave.finish(context, Uri.parse(uri), publish)
+    }
+
+    AsyncFunction("copyToDocument") { uri: String, target: String ->
+      val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      fileSave.copyToDocument(context, Uri.parse(uri), Uri.parse(target))
+    }
 
     View(OrcaMobileWebShellView::class) {
       Events("onLoadState", "onBridgeMessage", "onExternalNavigation")

@@ -13,6 +13,7 @@ import { useMobileFilePreviewRetry } from './preview/use-mobile-file-preview-ret
 import { loadMobileFilePreview } from './preview/mobile-file-preview-request'
 import { MobileFilePreviewDiscardModal } from './preview/MobileFilePreviewDiscardModal'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
+import { MobileWorkspaceSaveAction } from './preview/MobileSaveFileAction'
 import { MobileFilePreviewBody } from './preview/MobileFilePreviewBody'
 import { usePreviewSourceMode } from './preview/documents/MobilePreviewSourceTabs'
 import { MobileFilePreviewHeader } from './preview/MobileFilePreviewHeader'
@@ -357,6 +358,7 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
         linkParams={previewParams}
         onOpenFileFailed={showToast}
       />
+      <MobileWorkspaceSaveAction key={previewSourceKey} source={previewSource} />
       <MobileFilePreviewEditDraft
         draftKey={editDraftKey}
         base={draftLoaded ? savedContent : null}
