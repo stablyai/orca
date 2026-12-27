@@ -26,6 +26,7 @@ import { readJournalSqlWork } from './current-work/journal-sql-work-read'
 import { readJournalSqlProjection } from './sql-reader/journal-sql-read-transaction'
 import type { JournalSqlScope } from './chat-reads/journal-sql-scope'
 import { readJournalSqlInput } from './input-order/journal-sql-input-reads'
+import { readJournalSqlTransientNetworkCut } from './continuation/journal-sql-transient-network-cut'
 import { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import {
   readJournalSqlUsageLimitCut,
@@ -214,6 +215,11 @@ function read(
       return {
         kind: operation.kind,
         status: readTerminalUsageLimitStatus(scope, operation.turnItemId)
+      }
+    case 'transient-network-cut':
+      return {
+        kind: operation.kind,
+        cut: readJournalSqlTransientNetworkCut(new JournalSqlStatusContext(scope), operation.now)
       }
     case 'usage-limit-cut':
     case 'usage-limit-sweep-cut':

@@ -251,16 +251,8 @@ function readTruncatedJsonObject(
   return result
 }
 
-/** Single-pass O(N) reader for JSON objects clipped by payload bounding. */
-function truncatedFrameJsonReadableText(trimmed: string): string | undefined {
-  const parsed = readTruncatedJsonObject({ source: trimmed, pos: 0 }, true, true)
-  return parsed ? readableFramePayloadText(parsed) : undefined
-}
-
-/** Readable provider error text from a status row's bounded provider frame payload. */
-export function providerFrameReadableText(
-  frame: AgentJournalStatusItem['providerFrame']
-): string | undefined {
+/** Retain message fields even when the journal clipped a JSON frame. */
+export function readProviderFramePayload(frame: AgentJournalStatusItem['providerFrame']): unknown {
   const head = frame?.payload?.head
   if (typeof head !== 'string') {
     return undefined
@@ -270,11 +262,18 @@ export function providerFrameReadableText(
     return undefined
   }
   try {
-    return readableFramePayloadText(JSON.parse(trimmed))
+    return JSON.parse(trimmed)
   } catch {
     if (frame?.payload?.truncated === true && trimmed.startsWith('{')) {
-      return truncatedFrameJsonReadableText(trimmed)
+      return readTruncatedJsonObject({ source: trimmed, pos: 0 }, true, true)
     }
     return trimmed.startsWith('{') || trimmed.startsWith('[') ? undefined : trimmed
   }
+}
+
+/** Readable provider error text from a status row's bounded provider frame payload. */
+export function providerFrameReadableText(
+  frame: AgentJournalStatusItem['providerFrame']
+): string | undefined {
+  return readableFramePayloadText(readProviderFramePayload(frame))
 }
