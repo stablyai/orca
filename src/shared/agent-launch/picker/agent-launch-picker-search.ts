@@ -67,7 +67,6 @@ const modelTokens = (model: AgentPickerModel): string[] => {
   return words
 }
 
-const EXTRA_HIGH_PATTERN = 'extra[\\s-]*high'
 const EXTRA_HIGH_RE = /extra[\s-]*high/g
 const XHIGH_HIGHLIGHT_LENGTH = 'extra high'.length
 
@@ -93,7 +92,7 @@ export function agentPickerSearchPattern(query: string): RegExp | null {
     .sort((a, b) => patternWeight(b) - patternWeight(a))
     .map((word) =>
       word === 'xhigh'
-        ? `(?:xhigh|${EXTRA_HIGH_PATTERN})`
+        ? `(?:xhigh|${EXTRA_HIGH_RE.source})`
         : word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     )
   return words.length ? new RegExp(words.join('|'), 'gi') : null
