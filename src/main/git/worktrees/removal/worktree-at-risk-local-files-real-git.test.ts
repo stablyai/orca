@@ -105,4 +105,23 @@ describe('readWorktreeAtRiskLocalFiles (real git)', () => {
       readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
     ).resolves.toMatchObject({ paths: ['assumed é.json', 'skipped.json'], complete: true })
   })
+
+  it('names edits a paused rebase set aside, which leave git status clean', async () => {
+    const readme = join('tools', 'README.md')
+    await writeFile(join(worktreePath, 'conflict.txt'), 'feature\n')
+    git(['add', '.'], worktreePath)
+    git(['commit', '-qm', 'feature'], worktreePath)
+    await writeFile(join(mainPath, 'conflict.txt'), 'main\n')
+    git(['add', '.'], mainPath)
+    git(['commit', '-qm', 'main'], mainPath)
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: mainPath, encoding: 'utf8' })
+    await writeFile(join(worktreePath, readme), 'unsaved\n')
+    expect(() => git(['rebase', '--autostash', base.trim()], worktreePath)).toThrow()
+    await writeFile(join(worktreePath, 'conflict.txt'), 'main\n')
+    git(['add', '.'], worktreePath)
+
+    await expect(
+      readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
+    ).resolves.toMatchObject({ count: 1, paths: ['tools/README.md'], complete: true })
+  })
 })
