@@ -143,7 +143,7 @@ export function createLocalWorkerStartDispatch(
     ...(chatLineage ? { chatLineage } : {})
   })
   if (params.budgetMinutes) {
-    runtime.rearmWorkerTimeBudgets()
+    runtime.parts.orchestration.rearmWorkerTimeBudgets()
   }
   return { run, started, retained, effects }
 }

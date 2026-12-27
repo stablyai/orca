@@ -177,7 +177,6 @@ export const RUNTIME_ORCHESTRATION_API = [
   'listOrchestrationWorkerServers',
   'maintainOrchestrationDbForQuit',
   'orchestrationSshAttachments',
-  'rearmWorkerTimeBudgets',
   'resolveOrchestrationWorkerServer',
   'startupWorkerAuthority',
   'stopOrchestrationFederationRelay',
