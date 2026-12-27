@@ -19,7 +19,12 @@ import {
 } from '../../avatars/bot-avatar-status-badge'
 import { BotBatchContextMenuContent } from '../ordering/BotBatchContextMenu'
 import { BotSidebarRowMenuContent } from './BotRowContextMenu'
-import { BOT_ROW_END_CLASS_NAME, BotRowText, type BotRowFold } from './BotRowText'
+import {
+  BOT_CURRENT_RAIL_CLASS_NAME,
+  BOT_ROW_END_CLASS_NAME,
+  BotRowText,
+  type BotRowFold
+} from './BotRowText'
 import type {
   BotSidebarRowSelection,
   BotSidebarSelectionEntry
@@ -50,6 +55,7 @@ export type BotSidebarRowProps = {
   stopTip?: UsageLimitStopBadgeTip | null
   isUnread: boolean
   isActive: boolean
+  hasCurrentChat?: boolean
   dimmed?: boolean
   /** Its host is disconnected: Rename and Mark Read/Unread are off, as the caller's items are. */
   actionsDisabled?: boolean
@@ -131,6 +137,7 @@ export function BotSidebarRow({
   stopTip = null,
   isUnread,
   isActive,
+  hasCurrentChat,
   dimmed = false,
   actionsDisabled = false,
   dragHandle = false,
@@ -194,9 +201,9 @@ export function BotSidebarRow({
             BOT_ROW_END_CLASS_NAME.card,
             // Two lines' height, so a bot with no activity yet doesn't grow on its first.
             'min-h-12',
-            isWindowMarker
-              ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
-              : !isActive && 'worktree-sidebar-card-hover',
+            hasCurrentChat && BOT_CURRENT_RAIL_CLASS_NAME,
+            hasCurrentChat && 'border-worktree-sidebar-foreground/50 after:left-0',
+            isWindowMarker ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME : 'bot-sidebar-card',
             isActive &&
               isMultiSelected &&
               selection?.isBatchSelection &&
@@ -277,7 +284,6 @@ export function BotSidebarRow({
                   <WorktreeTitleInlineRename
                     displayName={name}
                     showUnreadEmphasis={isUnread}
-                    dimReadTitle={!isWindowMarker}
                     className="text-[13px] leading-5"
                     editingClassName="flex-1"
                     editingPresentation="field"

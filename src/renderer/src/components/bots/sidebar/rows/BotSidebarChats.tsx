@@ -24,7 +24,7 @@ import { useConfirmedBotOthersWorkScope } from '@/lib/bot-own-work'
 import type { BotOthersWorkScope } from '#shared/bots/sharing/bot-others-work'
 import { useBotChatAsks } from '../../chats/use-bot-chat-asks'
 import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
-import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
+import { BOT_CURRENT_RAIL_CLASS_NAME, BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
 import type { BotChatTree } from '../../chat-tree/use-bot-chat-tree'
 import {
   BotChatContextMenu,
@@ -360,6 +360,7 @@ function BotSidebarChat({
         <div
           role="button"
           data-bot-sidebar-chat={chat.chatId}
+          data-current={active || undefined}
           aria-label={label}
           // The chat whose tab is in front reads as the current row, as the open workspace's does.
           aria-current={active ? 'true' : undefined}
@@ -368,7 +369,8 @@ function BotSidebarChat({
           className={cn(
             'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
             BOT_ROW_END_CLASS_NAME.line,
-            active && 'bg-sidebar-accent'
+            active && BOT_CURRENT_RAIL_CLASS_NAME,
+            active && 'relative bg-sidebar-accent after:left-0'
           )}
           onClick={pressRow}
           onKeyDown={(event) => {

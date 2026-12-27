@@ -141,6 +141,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
         bot={bot}
         home={home}
         isActive={isActive && !chatRowIsCurrent}
+        hasCurrentChat={chatRowIsCurrent}
         onOpen={onOpen}
         asks={asks}
         windowMarkerKey={windowMarkerKey}
