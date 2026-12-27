@@ -129,6 +129,22 @@ export class OrchestrationProjectionFacts {
     return this.withOwner(historicalOwner, read)
   }
 
+  /** Rereads all restored lineage, dropping facts only chats no longer restored had needed. */
+  rereadHistory<T>(read: () => T): T {
+    const previous = this.owned.get(historicalOwner)
+    this.owned.delete(historicalOwner)
+    try {
+      return this.withHistoricalReads(read)
+    } finally {
+      const current = this.owned.get(historicalOwner)
+      for (const key of previous ?? []) {
+        if (!current?.has(key)) {
+          this.disown(key, historicalOwner)
+        }
+      }
+    }
+  }
+
   private withOwner<T>(id: FactOwner, read: () => T): T {
     const previous = this.owner
     this.owner = id
@@ -224,13 +240,17 @@ export class OrchestrationProjectionFacts {
 
   private release(id: FactOwner): void {
     for (const key of this.owned.get(id) ?? []) {
-      const fact = this.facts.get(key)
-      fact?.owners.delete(id)
-      if (fact?.owners.size === 0) {
-        this.forget(key)
-      }
+      this.disown(key, id)
     }
     this.owned.delete(id)
+  }
+
+  private disown(key: string, owner: FactOwner): void {
+    const fact = this.facts.get(key)
+    fact?.owners.delete(owner)
+    if (fact?.owners.size === 0) {
+      this.forget(key)
+    }
   }
 
   private reset(): void {

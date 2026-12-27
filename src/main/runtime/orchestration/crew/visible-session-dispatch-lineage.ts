@@ -39,12 +39,14 @@ export function restoredSessionContexts(
   let snapshot = snapshots.get(facts)
   if (!snapshot || revisions.includes(undefined) || !sameInputs(snapshot.inputs, inputs)) {
     const ids = visibleLineage(records.listVisibleSessionIds(), records, records.listClearedFrom)
-    snapshot = readHistory(
-      facts,
-      inputs,
-      ids.filter((id) => !presented.has(id)),
-      resolve,
-      project
+    snapshot = facts.rereadHistory(() =>
+      readHistory(
+        facts,
+        inputs,
+        ids.filter((id) => !presented.has(id)),
+        resolve,
+        project
+      )
     )
     snapshots.set(facts, snapshot)
   }
