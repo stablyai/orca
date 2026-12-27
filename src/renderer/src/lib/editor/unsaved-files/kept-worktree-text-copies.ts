@@ -22,6 +22,7 @@ import {
 import { reopenClosedUnsavedFiles } from './closed-unsaved-files-toast'
 import { recoveredDraftPlace, siblingOfGoneWorkspace } from './gone-workspace-drafts'
 import { showTextsLeftInKeptWorktrees } from './kept-worktree-text-notice'
+import { warnOfTextsOnlyInWindow } from './kept-worktree-text-warning'
 import { showTextsOpenedOutOfView } from './text-opened-out-of-view-notice'
 import { currentUnsavedText } from './removal-unsaved-editor-files'
 
@@ -61,9 +62,10 @@ async function copyTexts(
   const keptIds = Object.values(selectDetectedWorktreesByRepo(useAppStore.getState())).flatMap(
     (listing) => listing.keptWorktreeIds ?? []
   )
-  noteListedAgain(copied, listedAgain)
+  noteListedAgain(copied, listedAgain, keptIds)
   if (!useAppStore.getState().workspaceSessionReady || keptIds.length === 0) {
     if (keptIds.length === 0) {
+      warnOfTextsOnlyInWindow(() => false)
       await showTextsLeftInKeptWorktrees([])
     }
     return
@@ -123,13 +125,19 @@ async function copyTexts(
     openedIn
   )
   // A start can save nothing until its session is read completely.
-  if (!shouldPersistWorkspaceSession(useAppStore.getState())) {
-    return
+  if (shouldPersistWorkspaceSession(useAppStore.getState())) {
+    if (unremembered.size > 0) {
+      await rememberCopies(copied, unremembered)
+    }
+    await showTextsLeftInKeptWorktrees(uncopied.filter((draft) => !openedIn.has(draft)))
   }
-  if (unremembered.size > 0) {
-    await rememberCopies(copied, unremembered)
-  }
-  await showTextsLeftInKeptWorktrees(uncopied.filter((draft) => !openedIn.has(draft)))
+  // Last, so that no other notice covers it.
+  warnOfTextsOnlyInWindow(
+    (file, text) =>
+      !file.runtimeEnvironmentId &&
+      text !== undefined &&
+      copied.get(fileKey(file))?.text === fingerprintString(text)
+  )
 }
 
 /** Already open from a start that ended before it was remembered: another copy at every such start would pile up. */
@@ -150,12 +158,21 @@ function openCopyOf(
   )?.id
 }
 
-function noteListedAgain(copied: ReadonlyMap<string, Copy>, listedAgain: Set<string>): void {
+function noteListedAgain(
+  copied: ReadonlyMap<string, Copy>,
+  listedAgain: Set<string>,
+  keptIds: readonly string[]
+): void {
   const state = useAppStore.getState()
+  // Git may list `C:/w/a` while `C:\w\a` is still kept: that is no return.
+  const kept = new Set(keptIds.map(windowsDriveSeparatorKey))
   for (const key of copied.keys()) {
     const worktreeId = worktreeIdOfKey(key)
     const rows = selectWorktreesByRepo(state)[getRepoIdFromWorktreeId(worktreeId)]
-    if (rows?.some(({ id }) => windowsDriveSeparatorKey(id) === worktreeId)) {
+    if (
+      !kept.has(worktreeId) &&
+      rows?.some(({ id }) => windowsDriveSeparatorKey(id) === worktreeId)
+    ) {
       listedAgain.add(worktreeId)
     }
   }
@@ -196,7 +213,8 @@ const worktreeIdOfKey = (key: string): string => key.slice(0, key.indexOf('\0'))
 // A start can respell a workspace id from `C:\…` to `C:/…`, which must not copy its texts again.
 const copyKey = (worktreeId: string, filePath: string): string =>
   `${windowsDriveSeparatorKey(worktreeId)}\0${filePath}`
-const fileKey = (draft: PersistedOpenFile): string => copyKey(draft.worktreeId, draft.filePath)
+const fileKey = (file: Pick<PersistedOpenFile, 'worktreeId' | 'filePath'>): string =>
+  copyKey(file.worktreeId, file.filePath)
 const textKey = (draft: PersistedOpenFile): string =>
   fingerprintString(draft.dirtyDraftContent ?? '')
 
