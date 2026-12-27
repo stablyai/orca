@@ -271,7 +271,7 @@
 3 src/main/codex/configuration/homes/codex-real-home-path.ts
 2 src/main/codex/configuration/homes/codex-runtime-home-launch-preparation.ts # +1: the deferred config mirror now runs here from data (it was a closure built in runtime-home-service-*); main runs it only when the trust worker did not
 1 src/main/codex/configuration/homes/codex-stale-pane-accounts.ts
-9 src/main/codex/configuration/homes/codex-windows-sandbox-read-grant.ts
+8 src/main/codex/configuration/homes/codex-windows-sandbox-read-grant.ts
 2 src/main/codex/configuration/settings/codex-config-guest-carry-forward.ts # writeFileAtomicallyIfUnchanged, writeCodexSettingsBaseline: one-time migration of kept values per WSL home, run by the guest helper inside the distro
 2 src/main/codex/configuration/settings/codex-config-mirror-source.ts # moved from codex-config-mirror.ts with the system-config preparation helpers; no new calls
 25 src/main/codex/configuration/settings/codex-config-mirror.ts
