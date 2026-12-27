@@ -17,6 +17,7 @@ import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useAgentMenuLaunchFacts } from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
 import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { appStoreActions } from '@/store/actions'
+import { useBaseBranchParentWorktreeId } from '../workspace-start-point/base-branch-parent-worktree'
 import { useComposerBaseBranch } from '../workspace-start-point/parent-branch-start-point'
 
 export function useWorkspaceIdentityState(
@@ -82,9 +83,16 @@ export function useWorkspaceIdentityState(
     updateBranchNameOverride(value)
   }, [])
 
-  const [parentWorktreeId, setParentWorktreeId] = useState<string | null>(
-    initialParentWorktreeId ?? null
+  // Undefined until the user picks, so an inferred parent follows the base; null is an explicit None.
+  const [chosenParentWorktreeId, setParentWorktreeId] = useState<string | null | undefined>(
+    initialParentWorktreeId
   )
+  const baseBranchParentWorktreeId = useBaseBranchParentWorktreeId(
+    baseBranchNamesWorkspace ? undefined : baseBranch,
+    groups
+  )
+  const parentWorktreeId =
+    chosenParentWorktreeId === undefined ? baseBranchParentWorktreeId : chosenParentWorktreeId
 
   const [branchNameOverridePreservesNameEdits, setBranchNameOverridePreservesNameEdits] = useState(
     Boolean(initialLinearBranchName)
@@ -176,6 +184,7 @@ export function useWorkspaceIdentityState(
     setBranchIntent,
     setBranchNameOverride,
     parentWorktreeId,
+    chosenParentWorktreeId,
     setParentWorktreeId,
     branchNameOverridePreservesNameEdits,
     setBranchNameOverridePreservesNameEdits,
