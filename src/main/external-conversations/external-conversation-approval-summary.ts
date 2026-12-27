@@ -54,9 +54,9 @@ export function formatConnectorApprovalSummary(
   const command = shell?.command ?? rawDetail
   const others = shell?.otherArguments ?? ''
   const join = (parts: string[], by: string) => parts.filter(Boolean).join(by)
-  // What stands under the description, given its words that are shown.
+  // What stands under the description, given its words that are shown. A word cut short is no command.
   const detailUnder = (shown: string): string => {
-    const has = descriptionContainsCommand(shown, command)
+    const has = [shown, description].every((text) => descriptionContainsCommand(text, command))
     return join([has ? '' : command, has && shown.includes(others) ? '' : others], '\n')
   }
 

@@ -82,10 +82,16 @@ it.each(['rest', 'Open', 'Orca', 'npm test'])(
   'shows the command %s under a long description, and says that words are missing',
   async (command) => {
     for (const source of APPS) {
-      const shown = await shownIn(source, approval(command, 'It cleans up. '.repeat(200)))
-      const words = shown.replace(REST, '').split('\n')
-      expect(words).toContain(command)
-      expect(said(shown)).toBe(1)
+      // The second is cut inside a word that starts like the command.
+      const upToCut = 'x'.repeat(1471 - command.length)
+      for (const long of [
+        'It cleans up. '.repeat(200),
+        `${upToCut} ${command}${'z'.repeat(3000)}`
+      ]) {
+        const shown = await shownIn(source, approval(command, long))
+        expect(shown.replace(REST, '').split('\n')).toContain(command)
+        expect(said(shown)).toBe(1)
+      }
     }
   }
 )
