@@ -32,6 +32,7 @@
 1 src/main/workspaces/watchers/git-directory/worktree-git-common-narrow-watch.ts
 1 src/main/workspaces/watchers/git-directory/worktree-git-common-native-upgrade-poll.ts
 1 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
+1 src/main/native-chat/agent-model-catalog/file-buffered-listing-launch.ts # why: a listing's stdout file never pushes back, so its size is checked once a second while the CLI runs; the interval stops with the listing
 1 src/main/native-chat/agent-session-attachments/agent-session-attachment-sweep.ts
 1 src/main/native-chat/agent-session-wire/host/structured-agent-session-lease-renewer.ts
 1 src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue.ts
