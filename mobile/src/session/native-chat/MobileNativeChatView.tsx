@@ -51,6 +51,7 @@ import { MobileNativeChatScrollRootsBoundary } from './transcript/viewport/Mobil
 import { MobileNativeChatRowList } from './transcript/MobileNativeChatRowList'
 import { useMobileNativeChatRowRenderer } from './transcript/projection/use-mobile-native-chat-row-renderer'
 import { MobileNativeChatOpenFileContext } from './links/mobile-native-chat-open-file-context'
+import { MobileNativeChatChangedFilesCardContext } from './transcript/tool-results/mobile-native-chat-changed-files-card-context'
 import { MobileNativeChatLowerRegion } from './lower-region/MobileNativeChatLowerRegion'
 import { MobileNativeChatQueueAbovePromptContext } from './lower-region/mobile-native-chat-lower-region-context'
 import { MobileNativeChatPromptStrip } from './input/prompts/MobileNativeChatPromptStrip'
@@ -82,6 +83,7 @@ export function MobileNativeChatView({
   workingStartedAt,
   settledTurns,
   turnJournal = null,
+  showsTurnDiffs = true,
   transcriptLoading = false,
   receipts = null,
   actionablePromptIds,
@@ -227,6 +229,7 @@ export function MobileNativeChatView({
   )
 
   const turnBot = useContext(MobileNativeChatBotIdentityContext)
+  const drawsChangedFilesCard = showsTurnDiffs && turnBot === null
   const firstScreen = useMobileBotFirstScreen(
     messages,
     transcriptLoading ? null : turnJournal,
@@ -246,7 +249,7 @@ export function MobileNativeChatView({
     lineYields: chatHasPrompt,
     receipts,
     scopeKey: sendSurfaceId,
-    showsTurnDiffs: turnBot === null
+    showsTurnDiffs: drawsChangedFilesCard
   })
 
   const workerReceipts = useMobileWorkerApprovalReceiptPlacement(turns, workerApprovals?.receipts)
@@ -381,13 +384,15 @@ export function MobileNativeChatView({
             >
               <MobileWorkerApprovalReceiptsContext value={workerReceipts}>
                 <MobileNativeChatWaitingOnYouContext value={waitingOnYou}>
-                  <MobileNativeChatRowList
-                    {...list}
-                    {...{ tail, rowKeys, footer, emptyStateView, onScroll, layoutKey }}
-                    {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
-                    {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
-                    {...{ itemJump, pinchGesture, promptCardState }}
-                  />
+                  <MobileNativeChatChangedFilesCardContext value={drawsChangedFilesCard}>
+                    <MobileNativeChatRowList
+                      {...list}
+                      {...{ tail, rowKeys, footer, emptyStateView, onScroll, layoutKey }}
+                      {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
+                      {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
+                      {...{ itemJump, pinchGesture, promptCardState }}
+                    />
+                  </MobileNativeChatChangedFilesCardContext>
                 </MobileNativeChatWaitingOnYouContext>
               </MobileWorkerApprovalReceiptsContext>
             </MobileNativeChatScrollRootsBoundary>

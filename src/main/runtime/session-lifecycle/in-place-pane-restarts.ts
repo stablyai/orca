@@ -43,18 +43,15 @@ export class InPlacePaneRestarts {
    *  manual move. `stillCurrent` confirms, last before the stop, that the pane still runs `session`
    *  and should move. A null `providerSession` starts the agent afresh. */
   async restart(
-    ptyId: string,
+    inspected: Extract<ReturnType<PaneRestartAdmission['inspect']>, { ok: true }>,
     session: PaneRestartSession,
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
   ): Promise<AgentPaneRestartResult> {
     const { host, restoredPanes, launches, resume, mobileTerminals, tabs, chatHost } = this.deps
     const manual = session.manualMove
-    const inspected = this.admission.inspect(ptyId, !!manual)
-    if (!inspected.ok) {
-      return inspected
-    }
-    const { pty, paneRef, key } = inspected
+    const { pty, paneRef } = inspected
+    const { ptyId } = pty
     const attempt = new PaneRestartAttempt(
       this.deps,
       this.admission,
@@ -63,7 +60,6 @@ export class InPlacePaneRestarts {
       beforeStop,
       stillCurrent
     )
-    this.admission.restarting.add(key)
     try {
       const starter = restoredPanes.paneStarter()
       const opening = starter.pending(paneRef)
@@ -203,7 +199,6 @@ export class InPlacePaneRestarts {
         reason: manual && !manual.stopBegan ? 'preflight_failed' : 'create_failed'
       }
     } finally {
-      this.admission.restarting.delete(key)
       attempt.releasePane()
     }
   }

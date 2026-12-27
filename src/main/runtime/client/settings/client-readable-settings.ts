@@ -64,6 +64,11 @@ const CLIENT_READABLE_SETTINGS = {
   // Paired clients render the same + menu customization they can edit.
   newTabMenuLayout: { read: normalizeNewTabMenuLayout },
   floatingTerminalNewTabMenuLayout: { read: normalizeNewTabMenuLayout },
+  nativeChatTurnDiffSummary: {
+    ...ON_UNLESS_OFF,
+    leftOutOfUpdateReply: true,
+    windowMustSendBoolean: true
+  },
   nativeChatLinkBareGitHubReferences: {
     ...ON_UNLESS_OFF,
     leftOutOfUpdateReply: true,

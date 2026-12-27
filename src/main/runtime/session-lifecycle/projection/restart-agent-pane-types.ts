@@ -26,6 +26,7 @@ export type PaneRestartSession = {
   worker?: PaneRestartWorker
   alreadyAtRest?: boolean
   useSelectedAccount?: true
+  pinDestination?: true
   claudeResumeFolder?: ClaudeResumeFolder
 }
 
