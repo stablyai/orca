@@ -9,14 +9,14 @@ import {
   WORK_ITEM_COMMENTS_CONNECTION,
   type WorkItemCommentConnection
 } from './work-item-comment-pages'
-import { normalizePRCheckHeadSha } from '../../../shared/github/checks/pr-check-head'
+import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
 import { issueStateReasonFieldFromUnknown } from '../client/map/work-item-field-coercion'
-import type { PRComment } from '../../../shared/github/comments/comment-types'
-import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
-import { extractGitHubLabelData } from '../../../shared/github/work-items/label-colors'
-import type { GitHubWorkItemDetails } from '../../../shared/github/work-items/work-item-types'
-import type { ProjectWorkItemDetailsBySlugResult } from '../../../shared/github/projects/project-result-types'
-import type { ProjectWorkItemDetailsBySlugArgs } from '../../../shared/github/projects/project-request-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import { extractGitHubLabelData } from '#shared/github/work-items/label-colors'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import type { ProjectWorkItemDetailsBySlugResult } from '#shared/github/projects/project-result-types'
+import type { ProjectWorkItemDetailsBySlugArgs } from '#shared/github/projects/project-request-types'
 
 type RawUser = { login?: string; name?: string | null; avatarUrl?: string | null }
 type RawLabel = { name?: string; color?: string }

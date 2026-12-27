@@ -6,10 +6,12 @@ import type { WorkerPresenceRow } from '../../db/worker-presence/worker-presence
 import { sessionIdFromStructuredWorkerIncarnation } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { reportChatWorkerStop } from './chat-worker-provider-death'
+import { chatWorkerRunLiveness } from './chat-worker-runtime-events'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
 import type { StructuredAgentSessionRestartResume } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
 export type RestartWorkerChats = {
+  closedFence?: (root: string) => Promise<number | undefined>
   releasedChat?: (root: string) => Promise<string | undefined>
   cutByLastRun: ReadonlySet<string>
   /** The /clear root a session continues, which its Dispatch names. */
@@ -33,20 +35,42 @@ export function workerRestartChats(
     restartResume,
     deps: { store, journalDatabase }
   } = host
+  const closedFence = (root: string): number | undefined => {
+    if (store.readOnly || !store.isSessionExplicitlyClosed(root)) {
+      return undefined
+    }
+    const live = resolveLineageRunningSession({ getRecord: store.getConversation }, root)
+    return live.kind === 'here' &&
+      live.sessionId === root &&
+      live.record.ownerObservation.claimStatus === 'released' &&
+      live.record.ownerObservation.deathEvidence &&
+      !host.reads.agentRunning(root)
+      ? live.record.currentFence
+      : undefined
+  }
   return {
     cutByLastRun: automatic ? cutByLastRun : new Set<string>(),
     lineageRoot,
-    open: (id: string) => host.revealSession(id).catch(() => null),
+    open: (id: string) => host.reads.revealSession(id).catch(() => null),
     lastOutput: (id: string) => host.readStatusSummary(id)?.lastAssistantMessage,
     offeredCuts: restartResume.offeredCuts,
     cutOf: restartResume.cutOf,
     stoppedTurn: automatic ? restartResume.stoppedTurn : undefined,
+    closedFence: async (root: string) => {
+      const fence = closedFence(root)
+      // A quit or lost connection releases the lease while the daemon can still run the agent.
+      return fence !== undefined &&
+        (await chatWorkerRunLiveness(root, true)) === 'exited' &&
+        closedFence(root) === fence
+        ? fence
+        : undefined
+    },
     releasedChat: async (root: string) => {
       const live = resolveLineageRunningSession({ getRecord: store.getConversation }, root)
       if (
         live.kind !== 'here' ||
         live.record.ownerObservation.claimStatus !== 'released' ||
-        host.agentRunning(live.sessionId)
+        host.reads.agentRunning(live.sessionId)
       ) {
         return
       }
@@ -60,7 +84,7 @@ export function workerRestartChats(
         result.kind === 'latest-stop' &&
         result.stop?.event.reason === 'host-stop' &&
         result.stop.event.turnId &&
-        !host.agentRunning(sessionId)
+        !host.reads.agentRunning(sessionId)
       ) {
         return sessionId
       }

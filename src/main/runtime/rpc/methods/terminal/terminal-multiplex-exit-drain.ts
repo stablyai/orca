@@ -67,7 +67,9 @@ async function queueFinalScreen(
     queueChunk(stream, chunk)
   }
   // Null once a new process reuses this PTY ID; the queued output still goes out.
-  const screen = await state.runtime.serializeMainTerminalBuffer(stream.ptyId).catch(() => null)
+  const screen = await state.runtime.parts.screens
+    .serializeMainTerminalBuffer(stream.ptyId)
+    .catch(() => null)
   if (!isMultiplexStreamAttached(state, stream)) {
     return
   }

@@ -1,13 +1,13 @@
 import { readFile, stat } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import {
   isWslUncPath,
   parseWslUncPath,
   toWindowsWslDrivePath,
   toWindowsWslPath
-} from '../../../../shared/file-access/wsl-paths'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+} from '#shared/file-access/wsl-paths'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export {
   REPACK_CONFIG_PROBE_REGEXP,

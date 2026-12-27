@@ -6,6 +6,8 @@ import { useBotGroupTurnRows } from './use-bot-group-turn-rows'
 import { createNativeChatMessageListProjection } from '../../native-chat/conversation/projection/native-chat-message-list-projection'
 import { Reply, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
+import { NATIVE_CHAT_ROW_LANDING_RING } from '../../native-chat/messages/rows/native-chat-row-landing-ring'
 import { NativeChatWorkingStatus } from '../../native-chat/conversation/turns/NativeChatWorkingStatus'
 import type { NativeChatTranscriptRowContext } from '../../native-chat/messages/rows/NativeChatTranscriptRow'
 import { NativeChatTranscriptRowStack } from '../../native-chat/viewport/virtualization/NativeChatTranscriptItems'
@@ -27,10 +29,11 @@ import {
   botGroupSavedTurnStatus,
   botGroupTurnHasSavedEnd,
   readBotGroupDisplayTurn,
-  type BotGroupMessage,
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
 } from '../../../../../shared/bots/groups/bot-group'
+import { isOwnLine, type BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
+import { BotGroupQuotedQuestion } from './BotGroupQuotedQuestion'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import type { NativeChatTurnStatus } from '../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
@@ -49,6 +52,8 @@ import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { botCodedText } from '../../../../../shared/bots/core/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../../../shared/bots/groups/bot-group-quiet-wake'
+import { botGroupNoReplyLabel } from './bot-group-no-reply-label'
+import { NativeChatHarnessSwitchedRow } from '../../native-chat/messages/notices/NativeChatHarnessSwitchedRow'
 import { BotGroupLimitLine } from './BotGroupLimitLine'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 const noItems: never[] = []
@@ -59,8 +64,8 @@ type BotGroupTurnProps = {
   groupId?: string
   threadId?: string
   turn: Turn
-  line?: BotGroupMessage
-  detached?: true
+  /** The member's own line, with nobody's post above its turn, so a quiet end draws nothing. */
+  line?: BotGroupRoomRow
   files: ReturnType<typeof useBotGroupFileContexts> extends Map<string, infer Context>
     ? Context | null
     : never
@@ -99,7 +104,6 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   threadId,
   turn,
   line,
-  detached,
   journalItems,
   openerKeepsTurn,
   workingElsewhere,
@@ -140,7 +144,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     () => ({ botId: turn.botId, botName: turn.botName }),
     [turn.botId, turn.botName]
   )
-  const { items, expanded, toggleExpanded } = useBotGroupTurnRows({
+  const { items, agentSwitch, expanded, toggleExpanded } = useBotGroupTurnRows({
     hostId,
     groupId,
     threadId,
@@ -148,11 +152,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     hasFrozenItems: turn.frozenItems !== undefined,
     journalItems
   })
-  const canHide = Boolean(line || detached)
-  const quiet = useMemo(
-    () => canHide && isQuietBotGroupWake(turn, items, detached),
-    [canHide, turn, items, detached]
-  )
+  const quiet = !!line && isOwnLine(line) && isQuietBotGroupWake(turn, items, true)
   const canonical = items.find((item) => item.body.kind === 'turn')
   const lifecycle = canonical?.body.kind === 'turn' ? canonical.body : null
   const settledLifecycle = lifecycle && lifecycle.state !== 'running' ? lifecycle : null
@@ -319,16 +319,9 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     (!settledLifecycle || turn.continuedBy !== undefined) && !rejection && messages.length === 0
       ? botGroupSavedTurnNoReplyKind(turn)
       : null
-  const noReplyLabel =
-    noReplyKind === 'stopped'
-      ? t('components.native-chat.subagents.stoppedBeforeReply', 'Stopped before replying')
-      : noReplyKind === 'no-reply'
-        ? t('components.native-chat.subagents.noReply', 'Ended without a reply')
-        : noReplyKind === 'continued'
-          ? t('bots.groups.continuedInNextMessage', 'Continued with your next message')
-          : null
+  const noReplyLabel = botGroupNoReplyLabel(noReplyKind, t)
   if (quiet) {
-    return null
+    return agentSwitch && <NativeChatHarnessSwitchedRow look={agentSwitch} />
   }
   if (openerKeepsTurn && (!working || workingElsewhere)) {
     return line ? <BotGroupPeerRequestLine message={line} /> : null
@@ -340,14 +333,21 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
       tabId={tabId}
       isVisible={isVisible}
     >
-      {line ? <BotGroupPeerRequestLine message={line} /> : null}
+      {line && (!line.question || line.answeredBy) ? (
+        <BotGroupPeerRequestLine message={line} />
+      ) : null}
+      {agentSwitch ? <NativeChatHarnessSwitchedRow look={agentSwitch} /> : null}
       <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
         <section
           data-group-turn={turn.operationId}
+          data-native-chat-message-id={turn.operationId}
           data-group-bot={turn.botId}
-          className="space-y-4"
+          className={cn('relative space-y-4', NATIVE_CHAT_ROW_LANDING_RING)}
           onKeyDown={(event) => closeNativeChatSubagentOnEscape(event, subagentKey)}
         >
+          {line?.question && roomLinks.openQuestion ? (
+            <BotGroupQuotedQuestion question={line.question} onOpen={roomLinks.openQuestion} />
+          ) : null}
           <NativeChatWorkingStatus
             bot={{ name: turn.botName, src, outfit, fallback: botFallback(bot), showName: true }}
             {...status}

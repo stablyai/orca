@@ -25,7 +25,7 @@ export function botItemMailImageBlocks(
   if (typeof payload !== 'object' || payload === null) {
     return []
   }
-  // A bot request's payload is Orca's own, never the sender's.
+  // A bot request's top-level fields are Orca's own; the sender's are nested under `senderPayload`.
   const orcas = message.from_handle === BOT_ITEM_MAIL_SENDER || 'botRequest' in payload
   const images = orcas && 'images' in payload ? payload.images : null
   return (Array.isArray(images) ? images : [])

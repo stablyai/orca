@@ -4,7 +4,7 @@ import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import {
   buildWslCapturedLoginShellCommand,
   buildWslExecArgs
-} from '../../../../shared/shell/wsl/wsl-login-shell-command'
+} from '#shared/shell/wsl/wsl-login-shell-command'
 import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
 
 export type WslGitReadEnvironment = { gitPath: string; home: string; path: string }
