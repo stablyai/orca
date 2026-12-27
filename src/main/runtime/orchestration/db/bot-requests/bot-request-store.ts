@@ -121,16 +121,14 @@ export class BotRequestStore {
   botRequestBlocked(input: AdmissionKey): Exclude<BotRequestAdmission, { kind: 'sent' }> | null {
     // Status holds no place: information sent twice is sent twice.
     if (input.sendKey && input.purpose !== 'status') {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot_requests schema above pins message_id as TEXT; the adapter exposes unknown.
-      const earlier = this.db
-        .prepare(
-          `SELECT r.message_id FROM bot_requests r
+      const earlier = this.firstMessageId(
+        `SELECT r.message_id FROM bot_requests r
          LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
-         WHERE r.send_key = ? AND o.message_id IS NULL`
-        )
-        .get(input.sendKey) as { message_id: string } | undefined
+         WHERE r.send_key = ? AND o.message_id IS NULL`,
+        input.sendKey
+      )
       if (earlier) {
-        return { kind: 'duplicate', messageId: earlier.message_id }
+        return { kind: 'duplicate', messageId: earlier }
       }
     }
     return null
@@ -214,6 +212,32 @@ export class BotRequestStore {
         `SELECT ${BOT_REQUEST_COLUMNS}, taken_by, awaiting FROM bot_requests WHERE message_id = ?`
       )
       .get(messageId) as BotRequestRow | undefined
+  }
+
+  /** True once a worker was started `--for` this question or its taker sent it on, settled or not. */
+  workedOnElsewhere(messageId: string): boolean {
+    // Without the index hint, table statistics can turn this into a scan of every stored record.
+    return (
+      this.firstMessageId(
+        `SELECT for_message_id AS message_id FROM dispatch_contexts WHERE for_message_id = ?
+         UNION ALL
+         SELECT q.message_id FROM bot_requests q
+         CROSS JOIN bot_requests f INDEXED BY idx_bot_requests_pair
+           ON f.from_bot_id = q.to_bot_id AND f.created_at >= q.created_at
+         WHERE q.message_id = ?
+           AND f.purpose <> 'status'
+           AND json_valid(f.record)
+           AND json_extract(f.record, '$.answersRequest') = q.message_id
+         LIMIT 1`,
+        messageId,
+        messageId
+      ) !== undefined
+    )
+  }
+
+  private firstMessageId(sql: string, ...params: string[]): string | undefined {
+    const id = this.db.prepare(sql).get(...params)?.message_id
+    return typeof id === 'string' ? id : undefined
   }
 
   /** Prunes settled/dropped bot requests and outcomes involving a deleted bot; unsettled ones stay. */

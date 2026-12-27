@@ -13,17 +13,20 @@ import { notifyPeerMailQueued } from '../../../../orchestration/federation/peer-
 import { botRequestRecord } from './bot-request-record'
 import { queueReplyToPeer } from './peer-mail-reply'
 
-/** The final text of the turn that took this question; null unless that turn succeeded and answered
- *  nothing else, since its words could then be meant for someone outside the room. */
+/** The final text of the turn that took this question; null unless that turn succeeded, answered
+ *  nothing else (its words could then be meant for someone outside the room) and left the work to
+ *  no worker or other bot (its words could then be only a promise). */
 export async function readFinalTextAnswer(
   runtime: OrcaRuntimeService,
   sessionId: string,
   question: MessageRow
 ): Promise<string | null> {
+  const db = runtime.getOrchestrationDb()
   const operationId = question.whole_offer_operation_id
   if (
     !operationId ||
-    !botRequestRecord(runtime.getOrchestrationDb(), question.id)?.takesFinalText
+    !botRequestRecord(db, question.id)?.takesFinalText ||
+    db.botRequests.workedOnElsewhere(question.id)
   ) {
     return null
   }
@@ -62,7 +65,7 @@ export function sendFinalTextAnswer(
 ): boolean {
   const route = db.peerMail.getPeerMailMessage(question.id)
   const conversation = route && db.peerMail.getPeerMailConversation(route.conversation_id)
-  if (conversation?.role !== 'peer') {
+  if (conversation?.role !== 'peer' || db.botRequests.workedOnElsewhere(question.id)) {
     return false
   }
   queueReplyToPeer(runtime, db, question, {

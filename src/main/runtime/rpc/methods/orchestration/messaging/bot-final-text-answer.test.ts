@@ -13,6 +13,7 @@ import {
 } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
 import { storePeerReply } from '../../../../orchestration/federation/peer-mail/peer-reply-store'
 import { reconcileQuestions } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { deliverPeerMailToBot } from '../federation/peer-mail-bot-delivery'
@@ -210,5 +211,48 @@ it.each([
   ['a silent turn', 'NO_REPLY', {}]
 ])('keeps the words of %s out of the room', async (_name, text, turn) => {
   await askedAndEnded(text, turn)
+  expect(await settle()).toEqual({ queued: 1, reply: { kind: 'notice' } })
+})
+
+function startWorker() {
+  const run = peer.db.runs.createRun({
+    objective: 'answer it',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null
+  })
+  const task = peer.db.tasks.createTask({ spec: 'answer it', runId: run.id })
+  const { id } = createRootDispatch(peer.db, task.id, 'term_worker')
+  peer.db.db.prepare('UPDATE dispatch_contexts SET for_message_id = ? WHERE id = ?').run(ASK, id)
+  return () =>
+    peer.db.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?").run(id)
+}
+
+function passOn() {
+  const from = peer.db.inbox.getMessageById(ASK)!.to_handle
+  const admission = peer.db.botRequests.admitBotRequest({
+    rootKey: ASK,
+    fromBotId: helper.bot.id,
+    toBotId: 'agent_other',
+    purpose: 'question',
+    depth: 1,
+    record: JSON.stringify({ purpose: 'question', answersRequest: ASK }),
+    message: { from, to: 'term_other', subject: '', body: 'Is it done?', type: 'question' }
+  })
+  if (admission.kind !== 'sent') {
+    throw new Error('the request was not stored')
+  }
+  const { id } = admission.message
+  peer.db.db.prepare('UPDATE bot_requests SET awaiting = 1 WHERE message_id = ?').run(id)
+  return () => peer.db.botRequestOutcomes.recordBotRequestOutcome(id, 'unanswered')
+}
+
+it.each([
+  ['a worker', startWorker],
+  ['another bot', passOn]
+])('never posts a promise as the answer once %s took over the question', async (_name, handOn) => {
+  await askedAndEnded("I started on it, I'll report back.")
+  const settleWork = handOn()
+  expect(await settle()).toEqual({ queued: 0, reply: undefined })
+  settleWork()
   expect(await settle()).toEqual({ queued: 1, reply: { kind: 'notice' } })
 })
