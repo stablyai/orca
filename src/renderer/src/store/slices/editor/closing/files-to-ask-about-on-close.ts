@@ -26,7 +26,7 @@ export function filesToAskAboutOnClose(state: AppState): OpenFile[] {
 }
 
 /** Another host's workspace can have the same id, and its files can be saved. */
-function isKeptOnlyHere(state: AppState, worktreeId: string): boolean {
+export function isKeptOnlyHere(state: AppState, worktreeId: string): boolean {
   const repoId = getRepoIdFromWorktreeId(worktreeId)
   const listing = selectDetectedWorktreesByRepo(state)[repoId]
   const listed = [...(listing?.worktrees ?? []), ...(selectWorktreesByRepo(state)[repoId] ?? [])]
@@ -53,8 +53,11 @@ export function isInSavedSession(state: AppState, file: OpenFile): boolean {
     LOCAL_EXECUTION_HOST_ID,
     'openFilesByWorktree'
   )
+  if (saved === undefined) {
+    return savedTextByFileId.get(file.id) === text
+  }
   const files = isPlainRecord(saved) ? saved[file.worktreeId] : undefined
-  if (
+  const isSaved =
     Array.isArray(files) &&
     !windowAcknowledgedSessionEntries.isUnkept(
       'openFilesByWorktree',
@@ -68,8 +71,10 @@ export function isInSavedSession(state: AppState, file: OpenFile): boolean {
         !entry.runtimeEnvironmentId &&
         entry.dirtyDraftContent === text
     )
-  ) {
+  if (isSaved) {
     savedTextByFileId.set(file.id, text)
+  } else {
+    savedTextByFileId.delete(file.id)
   }
-  return savedTextByFileId.get(file.id) === text
+  return isSaved
 }
