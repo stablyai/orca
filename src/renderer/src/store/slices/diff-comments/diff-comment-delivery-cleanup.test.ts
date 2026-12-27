@@ -38,8 +38,25 @@ describe('removing delivered review notes', () => {
     store.setState({ settings: { ...getDefaultSettings('/work'), keepSentReviewNotes: true } })
     host.notes = [note('a', 'Revised in a second window')]
     await store.getState().clearDeliveredDiffComments(OWNER, [submitted])
+    expect(shown(store)[0].body).toBe('Revised in a second window')
+    expect(shown(store)[0].sentAt).toBeUndefined()
     expect(host.notes[0].body).toBe('Revised in a second window')
     expect(host.notes[0].sentAt).toBeUndefined()
+  })
+
+  it('keeps a delivered revision out of the next batch if saving the receipt fails', async () => {
+    const submitted = note('a')
+    const store = createStore([submitted])
+    store.setState({ settings: { ...getDefaultSettings('/work'), keepSentReviewNotes: true } })
+    host.gate = async () => {
+      throw new Error('Host unreachable')
+    }
+    expect(await store.getState().clearDeliveredDiffComments(OWNER, [submitted])).toBe(false)
+    expect(shown(store)[0].sentAt).toEqual(expect.any(Number))
+    expect(host.notes[0].sentAt).toBeUndefined()
+    host.gate = null
+    await store.getState().updateDiffComment(OWNER, 'a', 'Revised after reconnect')
+    expect(shown(store)[0].sentAt).toBeUndefined()
   })
 
   it('leaves a note edited after delivery sendable when removal fails', async () => {

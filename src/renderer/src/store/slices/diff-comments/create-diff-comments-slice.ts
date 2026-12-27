@@ -61,7 +61,8 @@ function markDeliveredDiffCommentsSent(
   set: AppStoreSet,
   get: () => AppState,
   owner: DiffCommentOwner,
-  snapshots: readonly DiffCommentDeliverySnapshot[]
+  snapshots: readonly DiffCommentDeliverySnapshot[],
+  persist: boolean
 ): void {
   const sentAt = Date.now()
   const isDelivered = createDeliveredDiffCommentMatcher(snapshots)
@@ -77,7 +78,7 @@ function markDeliveredDiffCommentsSent(
     })
     return changed ? next : null
   })
-  if (mutation) {
+  if (mutation && persist) {
     enqueueDiffCommentPersist(set, owner.worktreeId, get, mutation).catch((err: unknown) => {
       console.error('Failed to persist diff comments:', err)
     })
@@ -198,36 +199,33 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     if (pending.length === 0) {
       return true
     }
-    if (retain) {
-      // Match the submitted revision above and mark it before yielding. A newer edit stays sendable.
-      const saved = await get().markDiffCommentsSent(
-        owner,
-        pending.map((note) => note.id)
-      )
-      if (!saved) {
-        toast.error(
-          translate(
-            'settings.sentReviewNotesSaveError',
-            'Notes sent, but the sent status could not be saved.'
-          )
-        )
-      }
-      return saved
-    }
     const keys = pending.map((note) => diffCommentSendKey(owner, note))
     for (const key of keys) {
       cleanupsInFlight.add(key)
     }
-    const outcome = enqueueDeliveredDiffCommentCleanup(set, get, owner, pending).then(
+    const outcome = enqueueDeliveredDiffCommentCleanup(set, get, owner, pending, retain).then(
       () => {
-        dismissSentNotesStillListedToast()
+        if (!retain) {
+          dismissSentNotesStillListedToast()
+        }
         return true
       },
       (err: unknown) => {
+        if (retain) {
+          // The recipient already has this revision. Keep it out of the next batch even if the host is offline.
+          markDeliveredDiffCommentsSent(set, get, owner, pending, false)
+          toast.error(
+            translate(
+              'settings.sentReviewNotesSaveError',
+              'Notes sent, but the sent status could not be saved.'
+            )
+          )
+          return false
+        }
         console.error('Failed to remove delivered review notes:', err)
         // Why: the recipient already has these notes. Mark them sent before the hold releases so they never
         // return to Send; an edit clears the mark, and Remove asks the host again.
-        markDeliveredDiffCommentsSent(set, get, owner, pending)
+        markDeliveredDiffCommentsSent(set, get, owner, pending, true)
         showSentNotesStillListedToast(
           () => void get().clearDeliveredDiffComments(owner, pending, 'remove')
         )
