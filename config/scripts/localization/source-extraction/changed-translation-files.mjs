@@ -24,7 +24,8 @@ export function findFilesNaming(root, texts) {
   if (texts.length === 0) {
     return []
   }
-  const args = ['grep', '-l', '-z', '-F', '--untracked', '-f', '-', '--', 'src']
+  // Git refuses --untracked where submodule.recurse is on.
+  const args = ['grep', '--no-recurse-submodules', '--untracked', '-lzF', '-f', '-', '--', 'src']
   return fields(git(root, args, `${texts.join('\n')}\n`))
 }
 
