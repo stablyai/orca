@@ -14,10 +14,12 @@ import type { ClientPageList } from '../client-pages/runtime-browser-client-page
 import { readBrowserTabAnnotations } from './browser-tab-annotations'
 import { publishSwitchedBrowserSessionTab } from './browser-tab-create-publication'
 import { BrowserTabCreateParams as BrowserTabCreateSchema } from '#shared/rpc-contract/browser/browser-tab-create-params'
-import { getBrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry-instance'
+import type { RuntimeKey } from '../../construction/runtime-key'
+import type { RuntimeBrowserPart } from '../runtime-browser-part'
 import { assertClientOpenableUrl } from '../client-pages/browser-client-page-opening'
 
-type OwnListHost = Parameters<typeof getBrowserHostLeaseRegistry>[0] & {
+type OwnListHost = RuntimeKey & {
+  parts: { browser: Pick<RuntimeBrowserPart, 'hostLeases'> }
   /** The list's rows, as this host renders client pages (`RuntimeBrowserCommands`). */
   browserOwnListTabs(list: string): Promise<BrowserTabListResult>
   notifyBrowserPageList(page: ClientPageList): void
@@ -97,7 +99,7 @@ const OWN_LIST_METHODS: Readonly<
     const { url } = OpenUrl.parse(params)
     assertClientOpenableUrl(url)
     const lease = context.pairedDeviceId
-      ? getBrowserHostLeaseRegistry(host).select(undefined, [], {
+      ? host.parts.browser.hostLeases.select(undefined, [], {
           ofDevice: context.pairedDeviceId
         })
       : undefined

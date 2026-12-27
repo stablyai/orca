@@ -214,10 +214,13 @@ export function HostScreenOverlays({
         <OrcaHookTrustDrawer
           visible={!controller.hidden && actions.archiveTrustRequest != null}
           prompt={actions.archiveTrustRequest?.prompt ?? null}
+          busy={actions.archiveTrustRequest?.checking}
           onRunOnce={() => void actions.approveArchiveTrust(false)}
           onAlwaysTrust={() => void actions.approveArchiveTrust(true)}
           onDontRun={actions.skipArchiveHook}
           onClose={actions.cancelArchiveTrust}
+          // The close ends after its animation, too late to stop an approval still being checked.
+          onDismissChange={(closing) => closing && actions.cancelArchiveTrustCheck()}
         />
 
         <ConfirmModal

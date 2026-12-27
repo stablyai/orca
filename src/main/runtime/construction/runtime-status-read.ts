@@ -35,7 +35,7 @@ export function readRuntimeStatus(host: StatusHost, deps: RuntimeHostDeps): Runt
   })
   const degradations = buildRuntimeStatusDegradations(
     service,
-    hostBrowserUnavailableCause(service, hasRenderer || hasOffscreen),
+    hostBrowserUnavailableCause(service, deps.browser().hostLeases, hasRenderer || hasOffscreen),
     inputs.canRecoverPersistentLocalPtys
   )
   const gitBashAvailable =

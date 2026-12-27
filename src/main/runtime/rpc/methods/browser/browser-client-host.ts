@@ -18,7 +18,6 @@ import {
 } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import { BROWSER_CLIENT_HOST_COMMAND_RESULT_CHUNK_METHOD } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import { BrowserError } from '../../../../browser/browser-error'
-import { getBrowserHostLeaseRegistry } from '../../../browser-host/leases/browser-host-lease-registry-instance'
 import { getRuntimeBrowserPageRegistry } from '../../../browser/client-pages/runtime-browser-page-registry'
 import { adoptRuntimeBrowserClientPagesFromInventory } from '../../../browser/client-pages/runtime-browser-client-page-adoption'
 import { recoverUnavailableRuntimeBrowserClientPages } from '../../../browser/client-pages/runtime-browser-client-page-recovery'
@@ -60,12 +59,11 @@ export const BROWSER_CLIENT_HOST_METHODS = [
         )
       }
 
-      const registry = getBrowserHostLeaseRegistry(runtime)
+      const registry = runtime.parts.browser.hostLeases
+      const pages = getRuntimeBrowserPageRegistry(runtime)
       // Attach inventory cannot describe pages created or replaced after readiness is published.
       const pagePlacementsAtAttach = new Map(
-        getRuntimeBrowserPageRegistry(runtime)
-          .everyPage()
-          .map((page) => [page.browserPageId, page.placement])
+        pages.everyPage().map((page) => [page.browserPageId, page.placement])
       )
       const handle = registry.attach(
         {
@@ -149,7 +147,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
         const adoption = await adoptRuntimeBrowserClientPagesFromInventory({
           lease: handle.lease,
           authority: registry,
-          pages: getRuntimeBrowserPageRegistry(runtime),
+          pages,
           notifyPageList: (page) => runtime.notifyBrowserPageList(page),
           resolveExecutionHostKey: (workspaceId) =>
             runtime.browserRpcRouting.executionHostKeyOf(workspaceId),
@@ -167,11 +165,16 @@ export const BROWSER_CLIENT_HOST_METHODS = [
         await recoverUnavailableRuntimeBrowserClientPages({
           lease: handle.lease,
           authority: registry,
-          pages: getRuntimeBrowserPageRegistry(runtime),
+          pages,
           pagePlacementsAtAttach,
           notifyPageList: (page) => runtime.notifyBrowserPageList(page),
           releaseUnrecoverablePage: (page) =>
-            releaseRuntimeBrowserClientPageRecord(runtime, page.browserPageId, page.placement),
+            releaseRuntimeBrowserClientPageRecord(
+              pages,
+              page.browserPageId,
+              page.placement,
+              (...row) => runtime.retireRuntimeOwnedBrowserSessionTab(...row)
+            ),
           resolveExecutionHostKey: (workspaceId) =>
             runtime.browserRpcRouting.executionHostKeyOf(workspaceId),
           adoptedPageIds: new Set(adoption.adoptedPageIds),
@@ -213,7 +216,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BrowserClientHostCommandResultParams,
     handler: (params, context) => {
-      const accepted = getBrowserHostLeaseRegistry(context.runtime).settleClientPageCommand(
+      const accepted = context.runtime.parts.browser.hostLeases.settleClientPageCommand(
         requireCommandResultIdentity(params, context),
         params
       )
@@ -227,7 +230,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BrowserClientHostCommandResultChunkParams,
     handler: (params, context) => {
-      getBrowserHostLeaseRegistry(context.runtime)
+      context.runtime.parts.browser.hostLeases
         .requireCommandResultLedger(requireCommandResultIdentity(params, context))
         .stageResultChunk(params)
       return { accepted: true }
@@ -276,7 +279,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
         browserHostGeneration: params.browserHostGeneration,
         pageHostGeneration: params.pageHostGeneration
       }
-      getBrowserHostLeaseRegistry(runtime).requireClientPageConnection({
+      runtime.parts.browser.hostLeases.requireClientPageConnection({
         browserPageId: params.browserPageId,
         placement,
         pairedDeviceId,

@@ -22,7 +22,6 @@ import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { useWorkspaceServer } from '../../worktree/execution-hosts/workspace-server'
-import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { parseWslUncPath } from '../../../../src/shared/file-access/wsl-paths'
 import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
@@ -71,7 +70,7 @@ export function useWorkspaceRowMenuActions(args: {
     return []
   }
   const close = () => state.setActionTarget(null)
-  const pinned = isWorktreePinned(row, state.pinnedIds)
+  const pinned = actions.isRowPinned(row)
   const muted = mutes?.[row.worktreeId] === true
   // A server row's writes go through the desktop; with that server unreachable they cannot land.
   const serverUnreachable =
