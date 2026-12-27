@@ -15,7 +15,8 @@ export function GitHubAccountSection({
   hostBots,
   online,
   teammate,
-  onPickDefault
+  onPickDefault,
+  onUnlink
 }: {
   account: ReturnType<typeof gitHubLinkedAccounts>[number]
   hostBots: readonly PhoneBot[]
@@ -23,6 +24,7 @@ export function GitHubAccountSection({
   /** The default is the owner's. */
   teammate: boolean
   onPickDefault: () => void
+  onUnlink: (() => void) | null
 }) {
   const t = useMobileTranslation()
   const defaultBot = account.defaultBotId
@@ -41,6 +43,15 @@ export function GitHubAccountSection({
           onPress={onPickDefault}
         />
       )}
+      {onUnlink ? (
+        <ListRow
+          title={t('bots.github.account.unlink', 'Unlink GitHub account')}
+          destructive
+          disabled={!online}
+          accessibilityRole="button"
+          onPress={onUnlink}
+        />
+      ) : null}
     </SettingsSection>
   )
 }

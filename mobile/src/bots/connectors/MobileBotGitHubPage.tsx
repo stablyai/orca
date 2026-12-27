@@ -151,7 +151,7 @@ export function MobileBotGitHubPage(props: {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuAnchor = useRef(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
-  const [pickingDefault, setPickingDefault] = useState(false)
+  const [pickingDefault, setPickingDefault] = useState<string | null>(null)
   // The installs as they were when GitHub's page opened; followed until they change.
   const [following, setFollowing] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -167,6 +167,9 @@ export function MobileBotGitHubPage(props: {
     ) ??
     accounts[0] ??
     null
+  // A teammate sees the one this org answers as; the rest are the owner's.
+  const listed = teammate ? accounts.filter((entry) => entry === account) : accounts
+  const picking = accounts.find((entry) => entry.userId === pickingDefault)
   const people = useConnectorPeople({
     bot,
     accessBot: props.accessBot,
@@ -183,7 +186,7 @@ export function MobileBotGitHubPage(props: {
       props.onBack()
     }
     setConfirmRemove(false)
-    setPickingDefault(false)
+    setPickingDefault(null)
     return true
   })
   const place = installation?.accountLogin ?? BOT_CONNECTOR_NAMES.github
@@ -203,23 +206,23 @@ export function MobileBotGitHubPage(props: {
   if (people.overlay) {
     return people.overlay
   }
-  if (pickingDefault && account) {
+  if (picking) {
     return (
       <ConnectorDefaultBotPage
         bots={props.hostBots.filter((other) => other.github !== null)}
-        current={account.defaultBotId}
+        current={picking.defaultBotId}
         online={props.online}
         banner={props.banner}
-        onBack={() => setPickingDefault(false)}
+        onBack={() => setPickingDefault(null)}
         onPick={(botId) => {
-          setPickingDefault(false)
+          setPickingDefault(null)
           const client = props.client
           if (client) {
             void slackCall(
               () =>
                 gitHubSetDefaultBot.request(
                   client,
-                  { botId, userId: account.userId },
+                  { botId, userId: picking.userId },
                   { failWhenDisconnected: true }
                 ),
               gitHubSetDefaultBot.interpret
@@ -291,12 +294,17 @@ export function MobileBotGitHubPage(props: {
           disabled: !props.online,
           onPress: () => props.onSetUp(true)
         },
-        {
-          label: t('bots.github.account.unlink', 'Unlink GitHub account'),
-          icon: Unlink,
-          disabled: !props.online,
-          onPress: () => unlink(account.userId)
-        }
+        // Several users each have their own Unlink on the page.
+        ...(accounts.length === 1
+          ? [
+              {
+                label: t('bots.github.account.unlink', 'Unlink GitHub account'),
+                icon: Unlink,
+                disabled: !props.online,
+                onPress: () => unlink(account.userId)
+              }
+            ]
+          : [])
       ]
     : []
   return (
@@ -347,15 +355,17 @@ export function MobileBotGitHubPage(props: {
           />
         </SettingsSection>
       ) : null}
-      {account ? (
+      {listed.map((entry) => (
         <GitHubAccountSection
-          account={account}
+          key={entry.userId}
+          account={entry}
           hostBots={props.hostBots}
           online={props.online}
           teammate={teammate}
-          onPickDefault={() => setPickingDefault(true)}
+          onPickDefault={() => setPickingDefault(entry.userId)}
+          onUnlink={!teammate && accounts.length > 1 ? () => unlink(entry.userId) : null}
         />
-      ) : null}
+      ))}
       {installation ? (
         <GitHubRepositoriesSection
           installation={installation}
