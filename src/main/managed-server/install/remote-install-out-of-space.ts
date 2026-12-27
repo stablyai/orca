@@ -7,7 +7,8 @@ import { dfAvailableKb, formatKb } from '../host-state/remote-filesystem-space'
 import { execHostCommand } from '../../ssh/remote-exec/remote-host-exec'
 import {
   isSshCommandExitError,
-  isUnconfirmedSshCommandTermination
+  isUnconfirmedSshCommandTermination,
+  type SshCommandExitError
 } from '../../ssh/remote-exec/remote-exec-command'
 import {
   isWindowsRemoteHost,
@@ -19,6 +20,8 @@ const DIAGNOSIS_TIMEOUT_MS = 15_000
 const SSH_FX_FAILURE = 4
 // Partial writes may consume room; only an effectively full filesystem proves exhaustion.
 const EXHAUSTED_KB = 1024
+// Fully written files that fail their check: the room they take up must not pass for the cause.
+const DIGEST_FAILURE = /ORCA_NODE_RUNTIME_HASH_MISMATCH|failed its digest check/u
 
 export class RemoteInstallOutOfSpaceError extends Error {
   constructor(
@@ -43,6 +46,12 @@ export function remoteFreeSpaceProbeCommand(remotePath: string): string {
     `while [ ! -d "$p" ] && [ "$p" != / ] && [ "$p" != . ]; do p=$(dirname "$p"); done; ` +
     `df -Pk "$p" 2>/dev/null | tail -n 1`
   )
+}
+
+/** What the command printed, without the command its message quotes, which names the markers too. */
+function commandOutput(error: SshCommandExitError): string {
+  const printed = error.message.split(` failed (exit ${error.exitCode}): `).slice(1)
+  return [error.stdout, ...printed].join('\n')
 }
 
 /** Match uploadDirectory: follow the root, skip interior symlinks. */
@@ -79,6 +88,7 @@ export async function explainRemoteInstallWriteFailure(
     isWindowsRemoteHost(host) ||
     signal?.aborted ||
     !(commandFailed || sftpFailed) ||
+    (commandFailed && DIGEST_FAILURE.test(commandOutput(error))) ||
     isUnconfirmedSshCommandTermination(error)
   ) {
     return error

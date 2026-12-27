@@ -33,20 +33,41 @@ export function wslHostSetupFailureActions(
   return actions
 }
 
-/**
- * Stays until dismissed when it holds something to act on. Every option is named, also when unused:
- * sonner merges a toast into the one with its id, which would keep the last failure's buttons.
- */
-export function wslHostSetupFailureToastOptions(failure: SetupFailure = {}): ExternalToast {
+/** Stays until dismissed when it holds something to act on. */
+function failureToastOptions(failure: SetupFailure): ExternalToast {
   const actions = wslHostSetupFailureActions(failure)
   const copy = actions.find(({ id }) => id === 'copy')
   const mirror = actions.find(({ id }) => id === 'mirror')
-  return {
-    duration: copy || mirror ? Number.POSITIVE_INFINITY : undefined,
-    classNames: copy || mirror ? TRAILING_ACTIONS_CLASS_NAMES : undefined,
-    cancel: copy ? { label: copy.label, onClick: copy.run } : undefined,
-    action: mirror ? { label: mirror.label, onClick: mirror.run } : undefined
+  if (!copy && !mirror) {
+    return {}
   }
+  return {
+    duration: Number.POSITIVE_INFINITY,
+    classNames: TRAILING_ACTIONS_CLASS_NAMES,
+    ...(copy ? { cancel: { label: copy.label, onClick: copy.run } } : {}),
+    ...(mirror ? { action: { label: mirror.label, onClick: mirror.run } } : {})
+  }
+}
+
+const shownFailures = new Map<string, string | number>()
+
+/** Closes the last failure of `key` (a surface and distro), as a new try starts. */
+export function dismissWslHostSetupFailure(key: string): void {
+  const shown = shownFailures.get(key)
+  if (shown !== undefined) {
+    shownFailures.delete(key)
+    toast.dismiss(shown)
+  }
+}
+
+/** One failure per `key`. Never reuses its id: sonner drops a toast sent to one still animating out. */
+export function toastWslHostSetupFailure(
+  key: string,
+  message: string,
+  { description, failure = {} }: { description?: string; failure?: SetupFailure } = {}
+): void {
+  dismissWslHostSetupFailure(key)
+  shownFailures.set(key, toast.error(message, { description, ...failureToastOptions(failure) }))
 }
 
 async function copyFailureDetail(detail: string): Promise<void> {

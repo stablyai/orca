@@ -14,7 +14,10 @@ import {
   subscribeWslDistroHostRuns
 } from '@/runtime/hosts/wsl/wsl-host-offer-actions'
 import { addWslHostDistro } from '@/runtime/hosts/wsl/add-wsl-host-distro'
-import { wslHostSetupFailureToastOptions } from '@/runtime/hosts/wsl/wsl-host-setup-failure-actions'
+import {
+  dismissWslHostSetupFailure,
+  toastWslHostSetupFailure
+} from '@/runtime/hosts/wsl/wsl-host-setup-failure-actions'
 import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import { openWslMoveDialogFor } from '@/components/wsl-move/wsl-move-entry'
 import {
@@ -154,8 +157,8 @@ export async function runWslHostChatOffer(
 }
 
 async function setUpWslHostForChat(distro: string): Promise<boolean> {
-  const failedId = `wsl-chat-host-setup-failed:${distro.toLowerCase()}`
-  toast.dismiss(failedId)
+  const failedKey = `wsl-chat-host-setup-failed:${distro.toLowerCase()}`
+  dismissWslHostSetupFailure(failedKey)
   const adding = toast.loading(
     translate(
       'auto.components.sidebar.AddWslHostFormPanel.addingHint',
@@ -169,18 +172,12 @@ async function setUpWslHostForChat(distro: string): Promise<boolean> {
       addWslHost: addWslHostDistro
     })
     if (refusal) {
-      toast.error(wslHostAddRefusalMessage(refusal), {
-        id: failedId,
-        ...wslHostSetupFailureToastOptions(refusal)
-      })
+      toastWslHostSetupFailure(failedKey, wslHostAddRefusalMessage(refusal), { failure: refusal })
       return false
     }
     return true
   } catch (cause) {
-    toast.error(readIpcErrorDetail(cause) ?? String(cause), {
-      id: failedId,
-      ...wslHostSetupFailureToastOptions()
-    })
+    toastWslHostSetupFailure(failedKey, readIpcErrorDetail(cause) ?? String(cause))
     return false
   } finally {
     toast.dismiss(adding)
