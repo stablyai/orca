@@ -43,8 +43,20 @@ export function withRosterSidebar(
     normalizeBotFolderMirror(mirror).folders.map((folder) => [`folder:${folder.id}`, folder])
   )
   const pins = new Set(manual.pins)
+  const roots = new Set([...pins, ...manual.order])
+  // A folder move can reach the mirror before the desktop refreshes its top-level order.
+  for (const [key, folder] of folderKeys) {
+    if (!roots.has(key)) {
+      continue
+    }
+    for (const member of folder.keys) {
+      if (!pins.has(member)) {
+        roots.delete(member)
+      }
+    }
+  }
   let position = 0
-  for (const key of new Set([...pins, ...manual.order])) {
+  for (const key of roots) {
     const pinned = pins.has(key)
     const folder = folderKeys.get(key)
     if (folder) {
