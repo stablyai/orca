@@ -151,9 +151,27 @@ describe('Grok usage-limit reset recovery', () => {
   it.each([
     ['notice-then-reply', BALANCE_402, WEEKLY, 'weekly'],
     ['reply-then-notice', API_402, MONTHLY, undefined],
-    ['notice-only', 'Request failed (402): usage balance exhausted', null, undefined]
+    ['notice-only', 'Request failed (402): usage balance exhausted', null, undefined],
+    [
+      'reply-then-notice',
+      'API error (status 402 Payment Required): insufficient_quota: Grok Build usage balance exhausted',
+      WEEKLY,
+      'weekly'
+    ],
+    [
+      'reply-then-notice',
+      'API error (status 402 Payment Required): RESOURCE_EXHAUSTED: Grok Build usage balance exhausted',
+      WEEKLY,
+      'weekly'
+    ],
+    [
+      'reply-then-notice',
+      'API error (status 402 Payment Required): Some resource has been exhausted: Grok Build usage balance exhausted',
+      WEEKLY,
+      'weekly'
+    ]
   ] as const)(
-    'gives one row, one end and one reset_found on %s',
+    'gives one row, one end and one reset_found on %s (%#)',
     async (order, words, type, win) => {
       const r = await openGrokRun()
       const end = `${iso().slice(0, 19)}+00:00`
@@ -259,7 +277,7 @@ describe('Grok usage-limit reset recovery', () => {
         },
         true
       ],
-      ['q5', { message: 'usage balance exhausted' }, true]
+      ['q5', { message: 'insufficient_quota: usage balance exhausted' }, true]
     ] as const
     for (const [id, data, notify] of rejected) {
       r.agent.on('session/prompt', (f) => {
@@ -280,7 +298,7 @@ describe('Grok usage-limit reset recovery', () => {
     ]).toEqual([0, false])
     r.agent.on('session/prompt', (f) => {
       r.complete('p2', 'rate_limit')
-      r.fail402(f, 'usage balance exhausted')
+      r.fail402(f, 'insufficient_quota: usage balance exhausted')
     })
     await r.send('p2')
     await r.readOf('p2')?.ready
