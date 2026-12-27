@@ -1,1 +1,6 @@
-{ "builds": false, "reuse": 52095605020, "linux": [], "win": ["updatenode update switch"] }
+{
+  "builds": false,
+  "reuse": 52095605020,
+  "linux": ["hung"],
+  "win": ["host324node host324bun host325node host325bun updatepublished", "switch"]
+}

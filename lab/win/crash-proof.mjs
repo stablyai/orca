@@ -107,9 +107,16 @@ const rewrite = (o, change) => {
   need(f, 'no run file after the kill')
   fs.writeFileSync(join(dir(o), f), JSON.stringify({ ...runs(o)[0], ...change }))
 }
-const update = async (o, d, ts) => {
+const hosts = () =>
+  spawnSync('tasklist', ['/FI', 'IMAGENAME eq orca-terminal-host.exe', '/FO', 'CSV', '/NH'], {
+    encoding: 'utf8'
+  })
+    .stdout.split('\n')
+    .map((l) => +l.split('","')[1])
+    .filter(Boolean)
+const update = async (o, d, ts, setup = SETUP_B, version = '1.4.326') => {
   await o.quit()
-  put(SETUP_B, '1.4.326', ['--updated', '/S'])
+  put(setup, version, ['--updated', '/S'])
   need(alive(d.pid), 'the update ended the daemon')
   o.was = d.pid
   await o.open()
@@ -205,6 +212,27 @@ const cases = {
     const r = await notCounted(o)
     return { ...r, version: now.version, same: now.pid === d.pid }
   },
+  /** From the published 1.4.324 on Bun, whose daemon has nothing of this change. */
+  async updatepublished(o) {
+    const { d, ts } = await live(o, true)
+    await update(o, d, ts, SETUP_A, '1.4.325')
+    await o.create()
+    const now = o.daemon()
+    return { kind: now.kind, version: now.version, same: now.pid === d.pid }
+  },
+  /** Does the process that holds the shells survive the end of its daemon? */
+  async hostlife(o) {
+    const out = {}
+    const { d } = await live(o, true, o.kind)
+    const before = hosts()
+    out.daemon = `${d.kind} ${d.version}`
+    out.before = before
+    await end(d.pid)
+    await sleep(1000)
+    out.after = hosts()
+    out.survives = before.length > 0 && before.every((p) => out.after.includes(p))
+    return out
+  },
   /** The same update with the terminals on Node, to tell a fault of this change from an old one. */
   async updatenode(o) {
     const { d, ts } = await live(o, false, 'node')
@@ -217,10 +245,17 @@ const cases = {
 setInterval(() => {}, 1000)
 const watch = await L.watcher('crash')
 const names = process.argv.slice(2)
+const PUBLISHED = ['control', 'updatepublished', 'host324bun', 'host324node']
 for (const name of names) {
-  const control = name === 'control'
+  const control = name === 'control',
+    published = PUBLISHED.includes(name)
+  const run = name.startsWith('host') ? 'hostlife' : name
+  const kind = name.endsWith('node') ? 'node' : 'bun'
   for (let round = 1; round <= (control ? 1 : 3); round++) {
-    if (control) {
+    if (published) {
+      if (L.appVersion() !== '1.4.324' && fs.existsSync(join(APP, 'Uninstall Orca.exe'))) {
+        spawnSync(join(APP, 'Uninstall Orca.exe'), ['/S', `_?=${APP}`], { timeout: 240000 })
+      }
       put(SETUP_NEW, '1.4.324')
     } else if (L.appVersion() !== '1.4.325') {
       if (fs.existsSync(join(APP, 'Uninstall Orca.exe'))) {
@@ -228,10 +263,11 @@ for (const name of names) {
       }
       put(SETUP_A, '1.4.325')
     }
-    const o = new Orca(newProfile(name === 'updatenode' ? 'node' : 'bun'))
+    const o = new Orca(newProfile(kind))
+    o.kind = kind
     await check(`${name} ${round}`, async () => {
       if (!control) {
-        return cases[name](o)
+        return cases[run](o)
       }
       const { d } = await live(o, true)
       await end(d.pid)
@@ -245,7 +281,7 @@ for (const name of names) {
       fs.cpSync(join(o.ud, 'logs'), join(out, 'logs'), { recursive: true })
       fs.writeFileSync(
         join(out, 'state.json'),
-        j({ was: o.was, daemon: o.daemon(), files: fs.readdirSync(dir(o)) }, 9000)
+        j({ was: o.was, files: fs.readdirSync(dir(o)) }, 9000)
       )
     }
     o.destroy()
