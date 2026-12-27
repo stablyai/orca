@@ -22,8 +22,7 @@ import {
   listRelayedWslBotHosts,
   relayedWslHostPairing
 } from './bot-host-listing-relayed'
-import { lastVerifiedRuntimeStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
-import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
+import { catalogServerCapabilities } from './catalog-server-capability'
 import type { AppState } from '@/store/types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
@@ -90,16 +89,15 @@ export function computeBotHostListing(
     ? []
     : [{ hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' }]
   const updateNeeded: ExecutionHostId[] = []
-  // Test stores and early startup may not have the server catalog yet.
-  for (const environment of input.runtimeEnvironments ?? []) {
-    const hostId = toRuntimeExecutionHostId(environment.id)
-    const entry = input.runtimeStatusByEnvironmentId?.get(environment.id)
-    const connection = runtimeHostConnectionStateForEntry(entry)
-    const connected = connection === 'connected' || connection === 'workspace-window-closed'
-    const status = connected ? lastVerifiedRuntimeStatus(entry) : null
-    if (status?.capabilities?.includes(BOTS_MOBILE_RUNTIME_CAPABILITY)) {
+  const servers = catalogServerCapabilities(
+    input.runtimeEnvironments,
+    input.runtimeStatusByEnvironmentId,
+    BOTS_MOBILE_RUNTIME_CAPABILITY
+  )
+  for (const { hostId, connected, serves } of servers) {
+    if (serves) {
       hosts.push({ hostId, state: 'live' })
-    } else if (status) {
+    } else if (serves === false) {
       updateNeeded.push(hostId)
     } else if (previous.state(hostId) !== null) {
       hosts.push({ hostId, state: connected ? 'live' : 'offline' })

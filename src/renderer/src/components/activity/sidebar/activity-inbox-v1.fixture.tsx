@@ -17,11 +17,14 @@ import {
   type SidebarActivityCounts
 } from './sidebar-activity-badge'
 import { INBOX_ENTRIES, THREADS, now } from './activity-inbox-v1-data-fixture'
+import { STUDIO_HOST } from './activity-inbox-messages-data-fixture'
+import { ActivityInboxMessagesReadFailed } from '../inbox/ActivityInboxMessagesReadFailed'
 import { ActivityInboxEmpty } from '../inbox/ActivityInboxEmpty'
 import { ActivityInboxEntryRow } from '../inbox/activity-inbox-entries'
 import { ActivityInboxViewSwitch } from '../inbox/ActivityInboxViewSwitch'
 import { matchesActivityInboxView } from '../inbox/activity-inbox-filters'
 import type { ActivityInboxView } from '#shared/agent-status/presentation/agents-view-thread-filters'
+import type { OwnerMessageHost } from '../inbox/owner-message-hosts'
 import { ActivityInboxToolbar } from '../inbox/ActivityInboxToolbar'
 import { ActivityInboxRowHandlersContext } from '../inbox/ActivityInboxRowControls'
 import { createActivityInboxSelection } from '../inbox/activity-inbox-selection'
@@ -114,9 +117,11 @@ const NO_PICKS: readonly string[] = []
 function InboxPreview({
   picked = NO_PICKS,
   unreadsOnly = false,
-  view = 'all'
+  view = 'all',
+  failedHosts
 }: {
   view?: ActivityInboxView
+  failedHosts?: readonly OwnerMessageHost[]
   picked?: readonly string[]
   unreadsOnly?: boolean
 }) {
@@ -134,6 +139,7 @@ function InboxPreview({
   return (
     <>
       <ActivityInboxViewSwitch view={view} onChange={noop} />
+      {failedHosts ? <ActivityInboxMessagesReadFailed hosts={failedHosts} /> : null}
       <ActivityInboxToolbar
         pickedCount={pickedEntries.length}
         pickableCount={pickable.length}
@@ -277,6 +283,18 @@ export const inboxMessages = defineFixture({
     <RailFrame height={560}>
       <ActivityHeader />
       <InboxPreview view="messages" />
+    </RailFrame>
+  )
+})
+
+/** A paired server could not be read: it says so above what the other computers hold. */
+export const inboxMessagesReadFailed = defineFixture({
+  width: 340,
+  setup: railSetup({ body: 'agents', activity: true }),
+  render: () => (
+    <RailFrame height={560}>
+      <ActivityHeader />
+      <InboxPreview view="messages" failedHosts={[STUDIO_HOST]} />
     </RailFrame>
   )
 })

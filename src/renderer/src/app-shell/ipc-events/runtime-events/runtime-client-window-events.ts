@@ -1,4 +1,3 @@
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { emitAutomationsChangedWindowEvent } from '@/components/automations/events/automations-changed-window-event'
 import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/runtime/workspace-cleanup/workspace-cleanup-run-finished-window-event'
 import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
@@ -6,10 +5,7 @@ import { emitOwnerMessagesChangedWindowEvent } from '@/lib/owner-messages-change
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/codex-history-size-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { noteRemoteAgentOrchestrationChanged } from '@/runtime/agent-orchestration/remote-agent-orchestration'
 import { noteRemoteActivityMarksChanged } from '@/runtime/activity-marks/activity-mark-host-reads'
 import { wakeSessionMirrorsForAgentAttention } from '@/runtime/web-session-tabs-sync/subscriptions/session-mirror-attention-wake'
@@ -35,10 +31,8 @@ export function emitRuntimeClientWindowEvent(
     return true
   }
   if (event.type === 'ownerMessagesChanged') {
-    // A web client reads its server's messages as its own.
-    emitOwnerMessagesChangedWindowEvent(
-      isPairedWebClientWindow() ? LOCAL_EXECUTION_HOST_ID : toRuntimeExecutionHostId(environmentId)
-    )
+    // A paired web window lists its server under this id too, as the bot catalog does.
+    emitOwnerMessagesChangedWindowEvent(toRuntimeExecutionHostId(environmentId))
     return true
   }
   if (event.type === 'mcpServersChanged') {

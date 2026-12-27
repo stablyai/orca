@@ -1,107 +1,123 @@
-// The open messages agents on this computer wrote for their owner, one read shared by the inbox and its dot.
+// The open messages agents wrote for their owner on each of the owner's computers, one read shared by the
+// inbox and its dot.
 import { useSyncExternalStore } from 'react'
-import { ownBotHost } from '@/lib/bot-hosts'
-import { onOwnerMessagesChanged } from '@/lib/owner-messages-changed-window-event'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { OwnerMessage } from '#shared/owner-messages/owner-message'
+import { createOwnerMessageHostReads } from './owner-message-host-reads'
+import { readOwnerMessageHosts, type OwnerMessageHost } from './owner-message-hosts'
 
-const NONE: readonly OwnerMessage[] = []
+/** A message with the computer that holds it: ids are per host, so never a bare id. */
+export type HostedOwnerMessage = { host: OwnerMessageHost; message: OwnerMessage }
+export type OwnerMessageRef = { hostId: ExecutionHostId; id: string }
 
-let messages: readonly OwnerMessage[] = NONE
+type OwnerMessagesSnapshot = {
+  messages: readonly HostedOwnerMessage[]
+  /** Hosts whose latest read failed: what waits there is unknown, never "nothing". */
+  failedHosts: readonly OwnerMessageHost[]
+}
+
+const EMPTY: OwnerMessagesSnapshot = { messages: [], failedHosts: [] }
+
+let snapshot = EMPTY
 // Cleared here, not yet confirmed: a read that started earlier must not bring them back.
 const clearing = new Set<string>()
-let reading = false
-let readAgain = false
-let stopNotices: (() => void) | null = null
 const listeners = new Set<() => void>()
 
-function publish(next: readonly OwnerMessage[]): void {
-  const open = next.filter((message) => !clearing.has(message.id))
-  messages = open.length > 0 ? open : NONE
+const refKey = (hostId: ExecutionHostId, id: string): string => `${hostId}\u0000${id}`
+
+const hostReads = createOwnerMessageHostReads({ onChange: publish })
+
+function publish(): void {
+  const messages: HostedOwnerMessage[] = []
+  const failedHosts: OwnerMessageHost[] = []
+  for (const host of readOwnerMessageHosts()) {
+    const read = hostReads.reads.get(host.hostId)
+    if (read?.failed) {
+      failedHosts.push(host)
+    }
+    for (const message of read?.value?.messages ?? []) {
+      if (!clearing.has(refKey(host.hostId, message.id))) {
+        messages.push({ host, message })
+      }
+    }
+  }
+  messages.sort((a, b) => a.message.createdAt - b.message.createdAt)
+  snapshot = messages.length === 0 && failedHosts.length === 0 ? EMPTY : { messages, failedHosts }
   for (const listener of listeners) {
     listener()
   }
 }
 
-async function read(): Promise<void> {
-  if (reading) {
-    readAgain = true
-    return
-  }
-  reading = true
-  do {
-    readAgain = false
-    try {
-      const answer = await callRuntimeRpc<{ messages: OwnerMessage[] }>(
-        ownBotHost().target,
-        'ownerMessages.owner.list',
-        undefined,
-        { background: true }
-      )
-      // Something changed while this one was on its way; the next read has it.
-      if (!readAgain) {
-        publish(answer.messages)
-      }
-    } catch (error) {
-      // The last list stays; the next notice, or opening Activity, reads again.
-      console.warn('Failed to read agent messages:', error)
-    }
-  } while (readAgain)
-  reading = false
-}
-
-const readOnReturn = (): void => void read()
+let stopReads: (() => void) | null = null
+const readOnReturn = (): void => hostReads.readAll()
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
-  if (!stopNotices) {
-    const stopEvents = onOwnerMessagesChanged(readOnReturn, ownBotHost().hostId)
+  if (stopReads) {
+    hostReads.readAll()
+  } else {
+    hostReads.start()
     // A notice sent while this window reloaded or was offline is not sent again.
     window.addEventListener('focus', readOnReturn)
     window.addEventListener('online', readOnReturn)
-    stopNotices = () => {
-      stopEvents()
+    stopReads = () => {
+      hostReads.stop()
       window.removeEventListener('focus', readOnReturn)
       window.removeEventListener('online', readOnReturn)
     }
   }
-  void read()
   return () => {
     listeners.delete(listener)
     if (listeners.size === 0) {
-      stopNotices?.()
-      stopNotices = null
+      stopReads?.()
+      stopReads = null
+      snapshot = EMPTY
     }
   }
 }
 
-export function useOwnerMessages(): readonly OwnerMessage[] {
-  return useSyncExternalStore(subscribe, () => messages)
+const readSnapshot = (): OwnerMessagesSnapshot => snapshot
+
+export function useOwnerMessages(): readonly HostedOwnerMessage[] {
+  return useSyncExternalStore(subscribe, readSnapshot).messages
 }
 
-/** Hides them at once; a refused clear brings its message back. */
-export function clearOwnerMessages(ids: readonly string[]): void {
-  const before = messages
-  ids.forEach((id) => clearing.add(id))
-  publish(before)
-  for (const id of ids) {
-    void callRuntimeRpc(ownBotHost().target, 'ownerMessages.owner.clear', { id }).then(
-      () => settleClear(id),
+/** The computers whose messages could not be read. */
+export function useOwnerMessageReadFailures(): readonly OwnerMessageHost[] {
+  return useSyncExternalStore(subscribe, readSnapshot).failedHosts
+}
+
+/** Reads every computer again, as after a failed read. */
+export const retryOwnerMessages = (): void => hostReads.readAll()
+
+/** Hides them at once, each cleared on the computer that holds it; a refused clear brings its message back. */
+export function clearOwnerMessages(refs: readonly OwnerMessageRef[]): void {
+  refs.forEach(({ hostId, id }) => clearing.add(refKey(hostId, id)))
+  publish()
+  for (const { hostId, id } of refs) {
+    const read = hostReads.reads.get(hostId)
+    if (!read) {
+      clearing.delete(refKey(hostId, id))
+      continue
+    }
+    void callRuntimeRpc(read.host.target, 'ownerMessages.owner.clear', { id }).then(
+      () => settleClear(hostId, id, true),
       (error: unknown) => {
         console.warn('Failed to clear an agent message:', error)
-        settleClear(
-          id,
-          before.find((message) => message.id === id)
-        )
+        settleClear(hostId, id, false)
       }
     )
   }
 }
 
-function settleClear(id: string, refused?: OwnerMessage): void {
-  clearing.delete(id)
-  if (refused && !messages.some((message) => message.id === id)) {
-    publish([...messages, refused].toSorted((a, b) => a.createdAt - b.createdAt))
+function settleClear(hostId: ExecutionHostId, id: string, cleared: boolean): void {
+  clearing.delete(refKey(hostId, id))
+  const read = hostReads.reads.get(hostId)
+  if (cleared && read?.value) {
+    read.value = { messages: read.value.messages.filter((message) => message.id !== id) }
   }
-  void read()
+  publish()
+  // A read still out from before the clear is dropped for this one.
+  hostReads.readOne(hostId)
 }

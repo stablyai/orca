@@ -2,8 +2,6 @@
 import React from 'react'
 import { CircleHelp, StickyNote } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
-import { BotItemClampedText } from '@/components/bots/items/comments/BotItemClampedText'
 import { activityThreadRowCopy } from '../threads/activity-thread-presentation'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { ActivityInboxRow } from './ActivityInboxRow'
@@ -11,6 +9,9 @@ import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { ThreadAgentMark, ThreadProjectMark } from './ActivityInboxThreadMarks'
 import { openOwnerMessageAgent } from './open-owner-message-agent'
 import type { MessageEntry } from './activity-inbox-message-entries'
+import { ActivityInboxMessageBody } from './ActivityInboxMessageBody'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { useOwnerMessagePlace } from './owner-message-place'
 
 export function ActivityInboxMessageRow({
   entry,
@@ -25,11 +26,13 @@ export function ActivityInboxMessageRow({
   onOpened: (entry: MessageEntry) => void
   onOpenThread: (thread: AgentPaneThread) => void
 }): React.JSX.Element {
-  const { message, thread } = entry
+  const { message, thread, host } = entry
   const t = useTranslate()
   const controls = useActivityInboxRowControls(entry)
   const copy = thread ? activityThreadRowCopy(thread, t) : null
-  const workspace = useWorktreeById(message.worktreeId)
+  const { workspace, repo } = useOwnerMessagePlace(message.worktreeId, host.hostId)
+  // Another computer's message names it; a paired web window shows its server's alone.
+  const computer = isPairedWebClientWindow() ? null : host.name
   const question = message.kind === 'question'
   const Icon = question ? CircleHelp : StickyNote
   const kind = question
@@ -54,11 +57,17 @@ export function ActivityInboxMessageRow({
       line={message.title}
       lineInFull
       contextIcon={<Icon className="size-3" aria-hidden />}
-      context={[kind, copy?.workspaceLabel].filter(Boolean).join(' · ')}
+      context={[kind, copy?.workspaceLabel ?? repo?.displayName, computer]
+        .filter(Boolean)
+        .join(' · ')}
       contextEnd={thread ? <ThreadAgentMark thread={thread} /> : undefined}
       detail={
         message.body ? (
-          <BotItemClampedText text={message.body} clampClassName="max-h-60" clampLines={12} />
+          <ActivityInboxMessageBody
+            text={message.body}
+            worktreeId={message.worktreeId}
+            hostId={host.hostId}
+          />
         ) : undefined
       }
       selected={selected}
@@ -67,7 +76,7 @@ export function ActivityInboxMessageRow({
         if (thread) {
           onOpenThread(thread)
         } else {
-          openOwnerMessageAgent(message)
+          openOwnerMessageAgent(message, host.hostId)
         }
       }}
     />
