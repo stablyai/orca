@@ -108,7 +108,12 @@ export async function readHostedReviewForBranch(
     return outcome.review
       ? {
           ...outcome,
-          review: withCachedGitLabApproval(outcome.review, input.repoPath, connectionId, input)
+          review: await withCachedGitLabApproval(
+            outcome.review,
+            input.repoPath,
+            connectionId,
+            input
+          )
         }
       : outcome
   }

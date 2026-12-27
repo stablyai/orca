@@ -383,6 +383,7 @@ export default function HostedReviewActions(props: {
             </DropdownMenu>
             <GitLabApprovalButton
               approval={review.approval}
+              headSha={review.headSha}
               disabled={menuDisabled}
               pending={model.approving}
               onApprovalChange={(change) => void model.handleApproval(change)}

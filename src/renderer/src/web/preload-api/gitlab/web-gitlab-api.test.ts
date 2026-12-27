@@ -46,6 +46,6 @@ it('never sends an approval to a server without the approval capability', async 
 })
 
 it('pins an approval to the server that proved it supports approvals', async () => {
-  await expect(approveOn(['gitlab.updateMR.approval.v1'])).resolves.toEqual({ ok: true })
+  await expect(approveOn(['gitlab.updateMR.approvalAtHead.v1'])).resolves.toEqual({ ok: true })
   expect(approvalWrites().map((call) => call.slice(4))).toEqual([[7, 'runtime-1']])
 })

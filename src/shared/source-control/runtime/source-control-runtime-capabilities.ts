@@ -44,7 +44,8 @@ export const GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE =
 export const GITLAB_ISSUE_SEARCH_RUNTIME_CAPABILITY = 'gitlab.listIssues.query.v1' as const
 export const GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE =
   'Searching issues requires a newer Orca server. Update the server and try again.'
-export const GITLAB_MR_APPROVAL_RUNTIME_CAPABILITY = 'gitlab.updateMR.approval.v1' as const
+// Hosts with this capability approve only the head the reviewer saw.
+export const GITLAB_MR_APPROVAL_RUNTIME_CAPABILITY = 'gitlab.updateMR.approvalAtHead.v1' as const
 export const GITLAB_MR_APPROVAL_UPDATE_REQUIRED_MESSAGE =
   'Approving a merge request requires a newer Orca server. Update the server and try again.'
 // Commit-message generation: the host plans Antigravity with the model the user configured.

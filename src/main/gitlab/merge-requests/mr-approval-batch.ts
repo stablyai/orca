@@ -2,12 +2,14 @@ import type {
   HostedReviewApproval,
   HostedReviewInfo
 } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from '../../source-control/hosted-review-git-options'
 import { acquire, release } from '../requests/glab-request-admission'
-import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { resolveAuthorizedGlabProjectRef } from '../projects/glab-host-trust'
+import { glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import type { ProjectRef } from '../projects/project-ref-parser'
 
@@ -15,6 +17,8 @@ import type { ProjectRef } from '../projects/project-ref-parser'
 const MR_APPROVAL_REFRESH_INTERVAL_MS = 30_000
 // shortcut: tracks the 100 most recently shown MRs per project (one GraphQL page); page if more are shown.
 const MAX_TRACKED_IIDS = 100
+/** How long a review lookup waits for the read that follows an approve or revoke. */
+const REREAD_WAIT_MS = 10_000
 
 type ProjectApprovals = {
   repoPath: string
@@ -25,6 +29,8 @@ type ProjectApprovals = {
   approvals: Map<number, HostedReviewApproval>
   fetchedAt: number
   refreshing: Promise<void> | null
+  /** The read that follows an approve or revoke; lookups wait for it. */
+  rereading: Promise<void> | null
 }
 
 const projects = new Map<string, ProjectApprovals>()
@@ -79,8 +85,17 @@ function parseApprovals(stdout: string): Map<number, HostedReviewApproval> {
 }
 
 async function fetchApprovals(entry: ProjectApprovals): Promise<Map<number, HostedReviewApproval>> {
-  const { repoPath, projectRef, connectionId } = entry
+  const { repoPath, connectionId } = entry
   const localGitOptions = getHostedReviewLocalGitOptions(entry.options)
+  const projectRef = await resolveAuthorizedGlabProjectRef(
+    repoPath,
+    entry.projectRef,
+    connectionId,
+    localGitOptions
+  )
+  if (!projectRef) {
+    return new Map()
+  }
   const iids = JSON.stringify([...entry.iids].map(String))
   const query = `query { currentUser { id } project(fullPath: ${JSON.stringify(projectRef.path)}) { mergeRequests(iids: ${iids}, first: ${MAX_TRACKED_IIDS}) { nodes { iid approvalsRequired approvalsLeft approvedBy { nodes { id } } userPermissions { canApprove } } } } }`
   await acquire()
@@ -88,7 +103,9 @@ async function fetchApprovals(entry: ProjectApprovals): Promise<Map<number, Host
     const { stdout } = await glabExecFileAsync(
       [
         'api',
-        ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
+        // The review names its host; the checkout's remote may have changed since.
+        '--hostname',
+        projectRef.host,
         'graphql',
         '-f',
         `query=${query}`
@@ -102,27 +119,29 @@ async function fetchApprovals(entry: ProjectApprovals): Promise<Map<number, Host
 }
 
 function refresh(entry: ProjectApprovals): Promise<void> {
-  entry.refreshing ??= (async () => {
-    let approvals = new Map<number, HostedReviewApproval>()
-    try {
-      approvals = await fetchApprovals(entry)
-    } catch {
-      // Best-effort: a failed read hides approval UI until the next interval.
-    }
-    entry.approvals = approvals
-    entry.fetchedAt = Date.now()
-    entry.refreshing = null
-  })()
-  return entry.refreshing
+  const read = fetchApprovals(entry)
+    // Best-effort: a failed read hides approval UI until the next interval.
+    .catch(() => new Map<number, HostedReviewApproval>())
+    .then((approvals) => {
+      // A read replaced by a newer one may predate an approve or revoke.
+      if (entry.refreshing === read) {
+        entry.approvals = approvals
+        entry.fetchedAt = Date.now()
+        entry.refreshing = null
+        entry.rereading = null
+      }
+    })
+  entry.refreshing = read
+  return read
 }
 
-/** Attaches the last batched approval read and schedules the next one; never issues a request inline. */
-export function withCachedGitLabApproval(
+/** Attaches the last batched approval read and schedules the next one; waits only for a read after approve or revoke. */
+export async function withCachedGitLabApproval(
   review: HostedReviewInfo,
   repoPath: string,
   connectionId: string | null,
   options: HostedReviewExecutionOptions
-): HostedReviewInfo {
+): Promise<HostedReviewInfo> {
   const projectRef = review.gitlabProject
   if (review.provider !== 'gitlab' || review.state !== 'open' || !projectRef) {
     return review
@@ -138,7 +157,8 @@ export function withCachedGitLabApproval(
       iids: new Set(),
       approvals: new Map(),
       fetchedAt: 0,
-      refreshing: null
+      refreshing: null,
+      rereading: null
     }
     projects.set(key, entry)
   }
@@ -151,20 +171,22 @@ export function withCachedGitLabApproval(
   if (!entry.refreshing && Date.now() - entry.fetchedAt >= MR_APPROVAL_REFRESH_INTERVAL_MS) {
     void refresh(entry)
   }
+  if (entry.rereading) {
+    await withTimeout(entry.rereading, REREAD_WAIT_MS, undefined)
+  }
   const approval = entry.approvals.get(review.number)
   return approval ? { ...review, approval } : review
 }
 
-/** After approve/revoke, re-read now so the sidebar's follow-up refresh shows the change. */
-export async function refreshGitLabApprovals(
+/** After approve or revoke: drops what was read before it and starts a new read, without waiting for it. */
+export function rereadGitLabApprovals(
   repoPath: string,
   connectionId: string | null,
   projectRef: ProjectRef
-): Promise<void> {
+): void {
   const entry = projects.get(projectKey(repoPath, connectionId, projectRef))
   if (entry) {
-    // Why: an in-flight read may predate the mutation.
-    await entry.refreshing
-    await refresh(entry)
+    entry.approvals = new Map()
+    entry.rereading = refresh(entry)
   }
 }

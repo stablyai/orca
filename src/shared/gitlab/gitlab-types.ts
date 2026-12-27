@@ -318,7 +318,7 @@ export type GitLabMRUpdate = {
   readyForReview?: true
   draft?: true
   approval?: 'approve' | 'unapprove'
-  /** With `approve`: the head the reviewer saw. */
+  /** Required with `approve`: the head the reviewer saw. */
   expectedHeadSha?: string
 }
 

@@ -29,15 +29,7 @@ export async function updateMR(
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GitLabMRUpdateResult> {
   if (updates.approval !== undefined) {
-    return setMRApproval(
-      repoPath,
-      iid,
-      updates,
-      preference,
-      connectionId,
-      projectRef,
-      localGitOptions
-    )
+    return setMRApproval(repoPath, iid, updates, connectionId, projectRef, localGitOptions)
   }
   if (updates.draft) {
     if (

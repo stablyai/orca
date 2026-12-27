@@ -32,11 +32,13 @@ export function GitLabApprovalProgress({
 
 export function GitLabApprovalButton({
   approval,
+  headSha,
   disabled,
   pending,
   onApprovalChange
 }: {
   approval: HostedReviewApproval | undefined
+  headSha: string | undefined
   disabled: boolean
   pending: boolean
   onApprovalChange: (change: GitLabApprovalChange) => void
@@ -44,7 +46,8 @@ export function GitLabApprovalButton({
   const t = useTranslate()
   const action = approval?.userHasApproved
     ? 'unapprove'
-    : approval?.userCanApprove
+    : // An approval must name the commit it is for.
+      approval?.userCanApprove && headSha
       ? 'approve'
       : null
   if (!action) {

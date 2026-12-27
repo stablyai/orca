@@ -7,7 +7,11 @@ vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
   glabExecFileAsync: glabExecFileAsyncMock
 }))
 
-import { refreshGitLabApprovals, withCachedGitLabApproval } from './mr-approval-batch'
+vi.mock('../projects/glab-host-trust', () => ({
+  resolveAuthorizedGlabProjectRef: async (_repoPath: string, projectRef: unknown) => projectRef
+}))
+
+import { rereadGitLabApprovals, withCachedGitLabApproval } from './mr-approval-batch'
 
 const project = { host: 'git.internal', path: 'g/p' }
 
@@ -16,7 +20,7 @@ function attach(
   number: number,
   gitlabProject = project,
   connectionId: string | null = null
-): HostedReviewInfo {
+): Promise<HostedReviewInfo> {
   return withCachedGitLabApproval(
     {
       provider: 'gitlab',
@@ -67,59 +71,75 @@ describe('GitLab approval batch', () => {
     glabExecFileAsyncMock.mockResolvedValue(
       response(approvedByMe, { ...awaitingMe, iid: '9', userPermissions: null })
     )
-    attach('/parse', 4)
-    attach('/parse', 9)
-    await refreshGitLabApprovals('/parse', null, project)
+    void attach('/parse', 4)
+    void attach('/parse', 9)
+    rereadGitLabApprovals('/parse', null, project)
 
-    expect(attach('/parse', 4).approval).toEqual({
+    expect((await attach('/parse', 4)).approval).toEqual({
       approvalsRequired: 2,
       approvalsLeft: 1,
       approvedCount: 1,
       userCanApprove: false,
       userHasApproved: true
     })
-    expect(attach('/parse', 9).approval).toBeUndefined()
+    expect((await attach('/parse', 9)).approval).toBeUndefined()
   })
 
-  it('replaces a read that started before the approval was written', async () => {
+  it('ignores a read that started before the approval was written', async () => {
     let finishOldRead: (value: { stdout: string }) => void = () => {}
     glabExecFileAsyncMock
       .mockReturnValueOnce(new Promise((resolve) => (finishOldRead = resolve)))
       .mockResolvedValueOnce(response(approvedByMe))
-    attach('/race', 4)
-    const refreshed = refreshGitLabApprovals('/race', null, project)
-    finishOldRead(response(awaitingMe))
-    await refreshed
+    await attach('/race', 4)
+    await vi.waitFor(() => expect(glabExecFileAsyncMock).toHaveBeenCalledTimes(1))
+    rereadGitLabApprovals('/race', null, project)
+    expect((await attach('/race', 4)).approval?.userHasApproved).toBe(true)
 
-    expect(attach('/race', 4).approval?.userHasApproved).toBe(true)
+    finishOldRead(response(awaitingMe))
+    await new Promise((resolve) => setImmediate(resolve))
+    expect((await attach('/race', 4)).approval?.userHasApproved).toBe(true)
+  })
+
+  it("reads from the review's host, not the one the checkout points at", async () => {
+    glabExecFileAsyncMock.mockResolvedValue(response(awaitingMe))
+    void attach('/host', 4)
+    rereadGitLabApprovals('/host', null, project)
+    await attach('/host', 4)
+
+    expect(glabExecFileAsyncMock.mock.lastCall?.[0]).toEqual(
+      expect.arrayContaining(['--hostname', 'git.internal'])
+    )
   })
 
   it('drops the previous approval when the next read fails', async () => {
     glabExecFileAsyncMock.mockResolvedValue(response(awaitingMe))
-    attach('/failure', 4)
-    await refreshGitLabApprovals('/failure', null, project)
-    expect(attach('/failure', 4).approval?.userCanApprove).toBe(true)
+    void attach('/failure', 4)
+    rereadGitLabApprovals('/failure', null, project)
+    expect((await attach('/failure', 4)).approval?.userCanApprove).toBe(true)
 
     glabExecFileAsyncMock.mockRejectedValue(new Error('HTTP 502'))
-    await refreshGitLabApprovals('/failure', null, project)
-    expect(attach('/failure', 4).approval).toBeUndefined()
+    rereadGitLabApprovals('/failure', null, project)
+    expect((await attach('/failure', 4)).approval).toBeUndefined()
   })
+
   it("never shows one project's approval on the same MR number in another", async () => {
     glabExecFileAsyncMock.mockResolvedValue(response(awaitingMe))
-    attach('/moved', 4)
-    await refreshGitLabApprovals('/moved', null, project)
-    expect(attach('/moved', 4).approval?.userCanApprove).toBe(true)
+    void attach('/moved', 4)
+    rereadGitLabApprovals('/moved', null, project)
+    expect((await attach('/moved', 4)).approval?.userCanApprove).toBe(true)
 
-    expect(attach('/moved', 4, { host: 'git.internal', path: 'g/other' }).approval).toBeUndefined()
+    expect(
+      (await attach('/moved', 4, { host: 'git.internal', path: 'g/other' })).approval
+    ).toBeUndefined()
   })
 
   it('does not wait for the same path on another connection', async () => {
     glabExecFileAsyncMock.mockReturnValueOnce(new Promise(() => {}))
-    attach('/shared', 4, project, 'ssh-1')
+    void attach('/shared', 4, project, 'ssh-1')
     glabExecFileAsyncMock.mockResolvedValue(response(approvedByMe))
-    attach('/shared', 4)
-    await refreshGitLabApprovals('/shared', null, project)
+    void attach('/shared', 4)
+    rereadGitLabApprovals('/shared', null, project)
 
-    expect(attach('/shared', 4).approval?.userHasApproved).toBe(true)
+    expect((await attach('/shared', 4)).approval?.userHasApproved).toBe(true)
   })
 })
