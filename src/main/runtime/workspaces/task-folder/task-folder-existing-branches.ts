@@ -19,10 +19,12 @@ function memberGitOptions(
 }
 
 /** A hook can leave a commit on a reused branch after every new checkout has been removed. */
-export async function existingMemberBranchChanged(
+export async function memberBranchRollbackError(
   plan: ProjectMultiMemberWorktreePlan,
-  anchorOptions: { wslDistro?: string }
-): Promise<boolean> {
+  cause: unknown,
+  anchorOptions?: { wslDistro?: string }
+): Promise<Error | undefined> {
+  const affected: string[] = []
   for (const member of [plan.anchor, ...plan.companions]) {
     const branch = member.existingBranch
     if (!branch) {
@@ -34,10 +36,17 @@ export async function existingMemberBranchChanged(
       memberGitOptions(plan, member, anchorOptions)
     )
     if (current.status !== 'present' || current.oid !== branch.head) {
-      return true
+      const state = current.status === 'present' ? 'moved' : 'could not be verified'
+      affected.push(`"${branch.name}" in "${member.displayName}" ${state}`)
     }
   }
-  return false
+  if (affected.length) {
+    return new Error(
+      `${errorMessage(cause)}\nCheck existing branches before retrying. ${affected.join('. ')}.`,
+      { cause }
+    )
+  }
+  return undefined
 }
 
 /** Validate all selected members before creating a directory or running a checkout hook. */

@@ -12,7 +12,7 @@ import {
   type ResolvedWorktreeMember
 } from './project-worktree-companion-members'
 import {
-  existingMemberBranchChanged,
+  memberBranchRollbackError,
   planExistingMemberBranches
 } from './task-folder-existing-branches'
 import { taskFolderAnchorBases } from './task-folder-remote-base'
@@ -212,19 +212,17 @@ describe('materializeCompanionMembersForWorktree', () => {
     await planExistingMemberBranches(plan, { web: 'ui', api: 'service', docs: 'manual' })
     git(web, 'worktree', 'add', anchor, 'ui')
 
-    await expect(
-      materializeCompanionMembersForWorktree({
-        plan,
-        taskRootPath: task,
-        anchorCheckoutPath: anchor,
-        branchName: 'ui'
-      })
-    ).rejects.toThrow()
+    const failure = await materializeCompanionMembersForWorktree({
+      plan,
+      taskRootPath: task,
+      anchorCheckoutPath: anchor,
+      branchName: 'ui'
+    }).catch((error: unknown) => memberBranchRollbackError(plan, error))
 
     expect(await fs.readdir(task)).toEqual(['web'])
     expect(git(api, 'log', '-1', '--format=%s', 'service')).toBe('init')
     expect(git(docs, 'log', '-1', '--format=%s', 'manual')).toBe('progress')
-    expect(await existingMemberBranchChanged(plan, {})).toBe(true)
+    expect(failure).toBeInstanceOf(Error)
     for (const repo of [api, docs]) {
       expect(git(repo, 'worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1)
     }

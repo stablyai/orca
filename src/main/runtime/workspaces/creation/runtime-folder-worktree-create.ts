@@ -107,6 +107,7 @@ export async function createRuntimeFolderWorktree(args: {
     baseBranch: request.baseBranch,
     memberBaseBranches: request.memberBaseBranches,
     memberBranches: request.memberBranches,
+    onUnregisteredBranchLeft: request.onUnregisteredBranchLeft,
     selectedGitMemberIds: request.selectedGitMemberIds,
     fallbackId: instanceId
   })

@@ -36,7 +36,10 @@ import {
   type ProjectMultiMemberWorktreePlan,
   type ResolvedWorktreeMember
 } from './project-worktree-companion-members'
-import { planExistingMemberBranches } from './task-folder-existing-branches'
+import {
+  memberBranchRollbackError,
+  planExistingMemberBranches
+} from './task-folder-existing-branches'
 import { assertTaskFolderInitialCommits } from './task-folder-initial-commits'
 import { assertTaskFolderGitMembersShareRootFilesystem } from './task-folder-wsl-member-placement'
 import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
@@ -208,12 +211,14 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   memberBaseBranches?: Record<string, string>
   selectedGitMemberIds?: string[]
   memberBranches?: Record<string, string>
+  onUnregisteredBranchLeft?: () => void
   fallbackId: string
 }): Promise<{
   taskFolderId: string
   warning?: string
   taskFolderRoot: string
   members: TaskFolderMemberCheckout[]
+  rethrowAfterRollback?: (error: unknown) => Promise<never>
 } | null> {
   const plan =
     getRepoExecutionHostId(args.repo) === LOCAL_EXECUTION_HOST_ID
@@ -248,7 +253,7 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     memberBaseBranches: args.memberBaseBranches,
     fallbackId: args.fallbackId
   })
-  return materializePlainFolderTaskFolder({
+  const materializing = materializePlainFolderTaskFolder({
     plan,
     taskRootPath,
     branchName,
@@ -257,6 +262,17 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     refreshRemoteBase: args.settings.refreshLocalBaseRefOnWorktreeCreate,
     memberBaseBranches: args.memberBaseBranches
   })
+  if (!args.memberBranches) {
+    return materializing
+  }
+  const rethrowAfterRollback = async (error: unknown): Promise<never> => {
+    const branchError = await memberBranchRollbackError(plan, error)
+    if (branchError) {
+      args.onUnregisteredBranchLeft?.()
+    }
+    throw branchError ?? error
+  }
+  return { ...(await materializing.catch(rethrowAfterRollback)), rethrowAfterRollback }
 }
 
 export function taskFolderMetaFields(
@@ -288,7 +304,11 @@ export function taskFolderMetaFields(
 
 /** Runs `persist` and rolls back a materialized plain-folder TaskFolder if persistence throws. */
 export async function persistWithTaskFolderRollback<T>(
-  materialized: { taskFolderRoot: string; members: TaskFolderMemberCheckout[] } | null,
+  materialized: {
+    taskFolderRoot: string
+    members: TaskFolderMemberCheckout[]
+    rethrowAfterRollback?: (error: unknown) => Promise<never>
+  } | null,
   persist: () => T
 ): Promise<T> {
   try {
@@ -303,6 +323,9 @@ export async function persistWithTaskFolderRollback<T>(
         forceBranchDelete: true,
         deleteBranch: true
       }).catch(() => undefined)
+      if (materialized.rethrowAfterRollback) {
+        return materialized.rethrowAfterRollback(error)
+      }
     }
     throw error
   }

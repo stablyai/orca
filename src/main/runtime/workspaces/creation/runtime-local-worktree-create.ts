@@ -8,7 +8,7 @@ import {
   type ProjectMultiMemberWorktreePlan
 } from '../task-folder/project-worktree-companion-members'
 import {
-  existingMemberBranchChanged,
+  memberBranchRollbackError,
   planExistingMemberBranches
 } from '../task-folder/task-folder-existing-branches'
 import { resolveTaskFolderForCheckout } from '../task-folder/task-folder-initial-commits'
@@ -41,7 +41,10 @@ import {
   resolveLocalWorktreeCreateBase,
   type RemoteTrackingBaseProbes
 } from '../../../workspaces/creation/local-worktree-create-base'
-import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
+import type {
+  RuntimeManagedWorktreeCreateArgs,
+  RuntimeLocalWorktreeCreateCandidate
+} from './runtime-managed-worktree-create-types'
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
 import { canCheckoutExistingLocalBranch } from '../../../workspaces/creation/worktree-create-branch'
 import { isRefusedWorktreeAdd } from '../../../workspaces/creation/worktree-create-exact-name'
@@ -91,7 +94,7 @@ async function createEffectMayRemain(args: {
   branchName: string
   checkoutExistingBranch: boolean
   gitOptions: LocalGitExecOptions
-  project: ProjectMultiMemberWorktreePlan | null
+  companions: ProjectMultiMemberWorktreePlan['companions'] | undefined
 }): Promise<boolean> {
   const mayExist = (repoPath: string, gitOptions: LocalGitExecOptions): Promise<boolean> =>
     localBranchExists(repoPath, args.branchName, gitOptions).catch(() => true)
@@ -102,16 +105,51 @@ async function createEffectMayRemain(args: {
   if (await primaryMayRemain) {
     return true
   }
-  if (args.project?.anchor.existingBranch) {
-    return existingMemberBranchChanged(args.project, args.gitOptions)
-  }
-  for (const { kind, sourcePath } of args.project?.companions ?? []) {
+  for (const { kind, sourcePath } of args.companions ?? []) {
     const wslDistro = parseWslUncPath(sourcePath)?.distro
     if (kind === 'git' && (await mayExist(sourcePath, wslDistro ? { wslDistro } : {}))) {
       return true
     }
   }
   return false
+}
+
+async function unregisteredCreateError(args: {
+  error: unknown
+  request: RuntimeManagedWorktreeCreateArgs
+  repo: Repo
+  candidate: RuntimeLocalWorktreeCreateCandidate
+  checkoutAdded: boolean
+  project: ProjectMultiMemberWorktreePlan | null
+  gitOptions: LocalGitExecOptions
+}): Promise<unknown> {
+  const { error, request, repo, candidate, checkoutAdded, project, gitOptions } = args
+  const branchError = project?.anchor.existingBranch
+    ? await memberBranchRollbackError(project, error, gitOptions)
+    : undefined
+  // A refused add made no checkout, so whatever is at the path belongs to someone else.
+  if (
+    request.onUnregisteredCheckoutLeft &&
+    (checkoutAdded || !isRefusedWorktreeAdd(error)) &&
+    (error instanceof GitCommandTimeoutError ||
+      (await runtimePathExists(candidate.worktreePath).catch(() => true)))
+  ) {
+    request.onUnregisteredCheckoutLeft(composeWorktreeId(repo.id, candidate.worktreePath))
+  } else if (
+    request.onUnregisteredBranchLeft &&
+    (branchError ||
+      (await createEffectMayRemain({
+        repoPath: repo.path,
+        worktreePath: candidate.worktreePath,
+        branchName: candidate.branchName,
+        checkoutExistingBranch: candidate.checkoutExistingBranch,
+        gitOptions,
+        companions: checkoutAdded && !request.memberBranches ? project?.companions : undefined
+      })))
+  ) {
+    request.onUnregisteredBranchLeft()
+  }
+  return branchError ?? error
 }
 
 async function prepareProjectRootBranch(
@@ -344,31 +382,18 @@ async function performRuntimeLocalWorktreeCreate<T>(
       ...(base.baseFallback ? { baseFallback: base.baseFallback } : {})
     }
   } catch (error) {
-    // Checked after any rollback; a timed-out add skips its rollback and can leave only its branch.
-    // A refused add made no checkout, so whatever is at the path belongs to someone else.
-    if (
-      !registered &&
-      request.onUnregisteredCheckoutLeft &&
-      (checkoutAdded || !isRefusedWorktreeAdd(error)) &&
-      (error instanceof GitCommandTimeoutError ||
-        (await runtimePathExists(candidate.worktreePath).catch(() => true)))
-    ) {
-      request.onUnregisteredCheckoutLeft(composeWorktreeId(repo.id, candidate.worktreePath))
-    } else if (
-      !registered &&
-      request.onUnregisteredBranchLeft &&
-      (await createEffectMayRemain({
-        repoPath: repo.path,
-        worktreePath: candidate.worktreePath,
-        branchName: candidate.branchName,
-        checkoutExistingBranch: candidate.checkoutExistingBranch,
-        gitOptions: worktreeGitOptions,
-        project: request.memberBranches ? anchorMemberPlan : checkoutAdded ? multiMemberPlan : null
-      }))
-    ) {
-      request.onUnregisteredBranchLeft()
+    if (registered) {
+      throw error
     }
-    throw error
+    throw await unregisteredCreateError({
+      error,
+      request,
+      repo,
+      candidate,
+      checkoutAdded,
+      gitOptions: worktreeGitOptions,
+      project: request.memberBranches ? anchorMemberPlan : multiMemberPlan
+    })
   } finally {
     releaseInFlightHold()
   }
