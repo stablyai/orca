@@ -319,6 +319,9 @@ var init_TextDecoder = __esm({
       constructor() {
         this._interim = 0;
       }
+      get hasPendingHighSurrogate() {
+        return this._interim !== 0;
+      }
       /**
        * Clears interim and resets decoder to clean state.
        */
@@ -1292,9 +1295,6 @@ var init_FastPath = __esm({
 
 // src/packages/xterm/headless/source/src/common/fast/LineCells.ts
 function lastUsedCell(data, cols) {
-  if (!isFastPathOn) {
-    return cols - 1;
-  }
   let i = cols * 3 - 3;
   while (i >= 0 && (data[i] ^ EMPTY_CONTENT | data[i + 1] | data[i + 2]) === 0) {
     i -= 3;
@@ -1315,35 +1315,51 @@ function utf16Text(data, cols) {
   }
   return $utf16.ucs2Slice(0, cols * 2);
 }
-function readCellCodes(data, codes) {
-  if (!isFastPathOn) {
-    return 0;
+function recordStyle(from, end, index) {
+  if (end <= MAX_TEXT_COLS) {
+    $styleHash = (from === 0 ? 0 : $styleHash * 31) + end * 7 + index | 0;
+    $indices.fill(index, from, end);
   }
-  const cols = codes.length;
-  for (let i = 0, at = 0; i < cols; i++, at += 3) {
-    codes[i] = data[at] & 65535;
-  }
-  return cols;
 }
-function readStyledCells(data, codes, palette, indices) {
-  const cols = readCellCodes(data, codes);
-  let current = 0;
-  let fg = palette[0];
-  let bg = palette[1];
-  for (let i = 0, at = 0; i < cols; i++, at += 3) {
-    const cellFg = data[at + 1];
-    const cellBg = data[at + 2];
-    if (cellFg !== fg || cellBg !== bg) {
-      fg = cellFg;
-      bg = cellBg;
-      current = 0;
-      while (palette[current * 2] !== fg || palette[current * 2 + 1] !== bg) {
-        current++;
-      }
+function compactIndices(cols) {
+  const slot = ($styleHash ^ $styleHash >>> 16) & 255;
+  const cached = indexCache[slot];
+  if (cached && cached.length === cols) {
+    let i = 0;
+    while (i < cols && cached[i] === $indices[i]) {
+      i++;
     }
-    indices[i] = current;
+    if (i === cols) {
+      return cached;
+    }
   }
-  return cols;
+  const indices = $indices.slice(0, cols);
+  indexCache[slot] = indices;
+  return indices;
+}
+function compactPalette(palette, count) {
+  const length = count * 2;
+  let hash = 0;
+  for (let i = 0; i < length; i++) {
+    hash = hash * 31 + palette[i] | 0;
+  }
+  const slot = (hash ^ hash >>> 16) & 255;
+  const cached = paletteCache[slot];
+  if (cached && cached.length === length) {
+    let i = 0;
+    while (i < length && cached[i] === palette[i]) {
+      i++;
+    }
+    if (i === length) {
+      return cached;
+    }
+  }
+  const colors = palette.slice(0, length);
+  paletteCache[slot] = colors;
+  return colors;
+}
+function packedText(data, cols, wide) {
+  return isFastPathOn && cols <= MAX_TEXT_COLS ? wide ? utf16Text(data, cols) : latin1Text(data, cols) : null;
 }
 function sameStyleEnd(data, from, to) {
   const fg = data[from * 3 + 1];
@@ -1363,20 +1379,24 @@ function sameStyleEnd(data, from, to) {
 function isWideRun() {
   return ($runBits & 65280) !== 0;
 }
-function packUniform(line, cols, noData, noCombined, noExtended) {
+function packUniform(line, cols, noData) {
   const data = line._data;
-  if (!isFastPathOn || cols === 0 || cols > MAX_TEXT_COLS || (data[2] & 268435456 /* HAS_EXTENDED */) !== 0 || sameStyleEnd(data, 0, cols) !== cols) {
-    return false;
+  if (!isFastPathOn || cols > MAX_TEXT_COLS || data[2] & 268435456 /* HAS_EXTENDED */) {
+    return 0;
+  }
+  const end = sameStyleEnd(data, 0, cols);
+  if (end < cols) {
+    return end;
   }
   line._compactChars = isWideRun() ? utf16Text(data, cols) : latin1Text(data, cols);
   line._compactFg = data[1];
   line._compactBg = data[2];
   line._data = noData;
-  line._combined = noCombined;
-  line._extendedAttrs = noExtended;
+  line._combined = void 0;
+  line._extendedAttrs = void 0;
   line._cache = "";
   line._cacheValid = false;
-  return true;
+  return cols;
 }
 function fillCells(line, from, to, cell) {
   const content = cell.content;
@@ -1395,15 +1415,15 @@ function fillPlainCells(data, from, to, content, fg, bg) {
     data[i + 2] = bg;
   }
 }
-function movePlainCells(line, to, from, count, noCombined, noExtended) {
-  if (!isFastPathOn || line._combined !== noCombined || line._extendedAttrs !== noExtended) {
+function movePlainCells(line, to, from, count) {
+  if (!isFastPathOn || line._combined !== void 0 || line._extendedAttrs !== void 0) {
     return false;
   }
   line._ensureUnpacked();
   line._data.copyWithin(to * 3, from * 3, (from + count) * 3);
   return true;
 }
-var EMPTY_CONTENT, MAX_TEXT_COLS, $latin1, $utf16Codes, $utf16, $runBits;
+var EMPTY_CONTENT, MAX_TEXT_COLS, $latin1, $utf16Codes, $utf16, $runBits, $indices, $styleHash, indexCache, paletteCache;
 var init_LineCells = __esm({
   "src/packages/xterm/headless/source/src/common/fast/LineCells.ts"() {
     "use strict";
@@ -1415,10 +1435,28 @@ var init_LineCells = __esm({
     $utf16Codes = new Uint16Array(MAX_TEXT_COLS);
     $utf16 = Buffer.from($utf16Codes.buffer);
     $runBits = 0;
+    $indices = new Uint8Array(MAX_TEXT_COLS);
+    $styleHash = 0;
+    indexCache = [];
+    paletteCache = [];
   }
 });
 
 // src/packages/xterm/headless/source/src/common/buffer/BufferLine.ts
+function writeAsciiCells(cells, at, data, start, end, fg, bg) {
+  let i = start;
+  for (; i < end; i++) {
+    const code = data[i];
+    if (code < 32 || code > 126) {
+      break;
+    }
+    cells[at] = code | DEFAULT_EMPTY_CONTENT;
+    cells[at + 1] = fg;
+    cells[at + 2] = bg;
+    at += 3;
+  }
+  return i - start;
+}
 function compactText(codes) {
   const block = 4096;
   if (codes.length <= block) {
@@ -1450,7 +1488,7 @@ function getSplitPalette() {
   splitPalettes[slot] = palette;
   return palette;
 }
-var DEFAULT_ATTR_DATA, EMPTY_LINE_DATA, DEFAULT_EMPTY_CONTENT, EMPTY_COMBINED, EMPTY_EXTENDED, MAX_COMPACT_PALETTE, $startIndex, $workCell, $extended, $compactPalette, splitIndices, splitPalettes, BufferLine;
+var DEFAULT_ATTR_DATA, EMPTY_LINE_DATA, DEFAULT_EMPTY_CONTENT, SparseCells, MAX_COMPACT_PALETTE, $startIndex, $workCell, $extended, $compactPalette, splitIndices, splitPalettes, BufferLine;
 var init_BufferLine = __esm({
   "src/packages/xterm/headless/source/src/common/buffer/BufferLine.ts"() {
     "use strict";
@@ -1463,8 +1501,26 @@ var init_BufferLine = __esm({
     DEFAULT_ATTR_DATA = Object.freeze(new AttributeData());
     EMPTY_LINE_DATA = new Uint32Array(0);
     DEFAULT_EMPTY_CONTENT = NULL_CELL_WIDTH << 22 /* WIDTH_SHIFT */;
-    EMPTY_COMBINED = Object.freeze({});
-    EMPTY_EXTENDED = Object.freeze({});
+    SparseCells = class {
+      constructor(_start) {
+        this._start = _start;
+        this._values = [];
+      }
+      get(col) {
+        return this._values[col - this._start];
+      }
+      set(col, value) {
+        this._values[col - this._start] = value;
+      }
+      trim(cols) {
+        for (const key of Object.keys(this._values)) {
+          const offset = Number(key);
+          if (this._start + offset >= cols) {
+            delete this._values[offset];
+          }
+        }
+      }
+    };
     MAX_COMPACT_PALETTE = 32;
     $startIndex = 0;
     $workCell = new CellData();
@@ -1483,9 +1539,9 @@ var init_BufferLine = __esm({
         this._compactFg = 0;
         this._compactBg = 0;
         /** Sparse cache; lazily allocated and only read when `IS_COMBINED_MASK` is set in `_data`. */
-        this._combined = EMPTY_COMBINED;
+        this._combined = void 0;
         /** Sparse cache; lazily allocated and only read when `HAS_EXTENDED` is set in `_data`. */
-        this._extendedAttrs = EMPTY_EXTENDED;
+        this._extendedAttrs = void 0;
         /** line text cache */
         this._cacheValid = false;
         this._cache = "";
@@ -1528,31 +1584,41 @@ var init_BufferLine = __esm({
           return;
         }
         const storedCols = Math.min(this.length, this._data.length / 3 /* CELL_INDICIES */ | 0);
-        let lastUsed = true ? lastUsedCell(this._data, storedCols) : storedCols - 1;
-        while (lastUsed >= 0) {
-          const idx = lastUsed * 3 /* CELL_INDICIES */;
-          if (this._data[idx + 0 /* CONTENT */] !== DEFAULT_EMPTY_CONTENT || this._data[idx + 1 /* FG */] !== 0 || this._data[idx + 2 /* BG */] !== 0) {
-            break;
+        let lastUsed = storedCols - 1;
+        if (isFastPathOn) {
+          lastUsed = lastUsedCell(this._data, storedCols);
+        } else {
+          while (lastUsed >= 0) {
+            const idx = lastUsed * 3 /* CELL_INDICIES */;
+            if (this._data[idx + 0 /* CONTENT */] !== DEFAULT_EMPTY_CONTENT || this._data[idx + 1 /* FG */] !== 0 || this._data[idx + 2 /* BG */] !== 0) {
+              break;
+            }
+            lastUsed--;
           }
-          lastUsed--;
         }
         const usedCols = lastUsed + 1;
-        if (packUniform(this, usedCols, EMPTY_LINE_DATA, EMPTY_COMBINED, EMPTY_EXTENDED)) {
-          return;
-        }
         if (usedCols === 0) {
           this._data = EMPTY_LINE_DATA;
-          this._combined = EMPTY_COMBINED;
-          this._extendedAttrs = EMPTY_EXTENDED;
+          this._combined = void 0;
+          this._extendedAttrs = void 0;
         } else {
-          let canPack = true;
+          const last = lastUsed * 3 /* CELL_INDICIES */;
+          let canPack = (this._data[last + 0 /* CONTENT */] & ~65535) === DEFAULT_EMPTY_CONTENT && !(this._data[last + 2 /* BG */] & 268435456 /* HAS_EXTENDED */);
+          let firstRunEnd = 0;
+          if (canPack) {
+            firstRunEnd = packUniform(this, usedCols, EMPTY_LINE_DATA);
+            if (firstRunEnd === usedCols) {
+              return;
+            }
+            canPack = (this._data[firstRunEnd * 3 /* CELL_INDICIES */] & ~65535) === DEFAULT_EMPTY_CONTENT;
+          }
           let needsU16 = false;
           let paletteCount = 0;
           let lastPalIdx = -1;
           let split = 0;
           let lastFg = 0;
           let lastBg = 0;
-          for (let i = 0; i < usedCols; i++) {
+          for (let i = canPack ? 0 : usedCols; i < usedCols; i++) {
             const idx = i * 3 /* CELL_INDICIES */;
             const content = this._data[idx + 0 /* CONTENT */];
             const bg = this._data[idx + 2 /* BG */];
@@ -1588,30 +1654,41 @@ var init_BufferLine = __esm({
               lastBg = bg;
             }
             if (isFastPathOn) {
-              i = sameStyleEnd(this._data, i | 0, usedCols | 0) - 1;
+              const end = i === 0 && firstRunEnd ? firstRunEnd : sameStyleEnd(this._data, i | 0, usedCols | 0);
+              recordStyle(i, end, lastPalIdx);
+              i = end - 1;
               needsU16 = needsU16 || isWideRun();
             }
           }
           const charsBytes = needsU16 ? usedCols * 2 : usedCols;
           const attrBytes = paletteCount > 1 ? usedCols + paletteCount * 8 : 0;
           if (canPack && (charsBytes + attrBytes) * 2 <= this._data.byteLength) {
-            const chars = new Array(usedCols);
+            const text2 = true ? packedText(this._data, usedCols, needsU16) : null;
             const singleSplit = split > 0 && usedCols <= 256;
-            if (paletteCount === 1 || singleSplit) {
-              for (let i = true ? readCellCodes(this._data, chars) : 0; i < usedCols; i++) {
+            if (text2 !== null) {
+              this._compactChars = text2;
+              this._compactAttrIdx = paletteCount > 1 ? compactIndices(usedCols) : null;
+              this._compactPalette = paletteCount > 1 ? compactPalette($compactPalette, paletteCount) : null;
+              this._compactFg = paletteCount > 1 ? 0 : $compactPalette[0];
+              this._compactBg = paletteCount > 1 ? 0 : $compactPalette[1];
+            } else if (paletteCount === 1 || singleSplit) {
+              const chars = new Array(usedCols);
+              for (let i = 0; i < usedCols; i++) {
                 chars[i] = this._data[i * 3 /* CELL_INDICIES */ + 0 /* CONTENT */] & 65535;
               }
+              this._compactChars = compactText(chars);
               this._compactAttrIdx = singleSplit ? getSplitIndices(usedCols, split) : null;
               this._compactPalette = singleSplit ? getSplitPalette() : null;
               this._compactFg = singleSplit ? 0 : $compactPalette[0];
               this._compactBg = singleSplit ? 0 : $compactPalette[1];
             } else {
+              const chars = new Array(usedCols);
               const attrIdx = new Uint8Array(usedCols);
               const palette = $compactPalette.slice(0, paletteCount * 2);
               let curPal = 0;
               let curFg = palette[0];
               let curBg = palette[1];
-              for (let i = true ? readStyledCells(this._data, chars, palette, attrIdx) : 0; i < usedCols; i++) {
+              for (let i = 0; i < usedCols; i++) {
                 const idx = i * 3 /* CELL_INDICIES */;
                 chars[i] = this._data[idx + 0 /* CONTENT */] & 65535;
                 const fg = this._data[idx + 1 /* FG */];
@@ -1629,15 +1706,15 @@ var init_BufferLine = __esm({
                 }
                 attrIdx[i] = curPal;
               }
+              this._compactChars = compactText(chars);
               this._compactAttrIdx = attrIdx;
               this._compactPalette = palette;
               this._compactFg = 0;
               this._compactBg = 0;
             }
-            this._compactChars = compactText(chars);
             this._data = EMPTY_LINE_DATA;
-            this._combined = EMPTY_COMBINED;
-            this._extendedAttrs = EMPTY_EXTENDED;
+            this._combined = void 0;
+            this._extendedAttrs = void 0;
           } else if (usedCols * 3 /* CELL_INDICIES */ < this._data.length && usedCols * 4 <= this.length * 3) {
             this._data = this._data.slice(0, usedCols * 3 /* CELL_INDICIES */);
           }
@@ -1719,9 +1796,9 @@ var init_BufferLine = __esm({
         const cp = content & 2097151 /* CODEPOINT_MASK */;
         return [
           this._data[startIndex + 1 /* FG */],
-          content & 2097152 /* IS_COMBINED_MASK */ ? this._combined[index] : cp ? stringFromCodePoint(cp) : "",
+          content & 2097152 /* IS_COMBINED_MASK */ ? this._combined.get(index) : cp ? stringFromCodePoint(cp) : "",
           content >> 22 /* WIDTH_SHIFT */,
-          content & 2097152 /* IS_COMBINED_MASK */ ? this._combined[index].charCodeAt(this._combined[index].length - 1) : cp
+          content & 2097152 /* IS_COMBINED_MASK */ ? this._combined.get(index).charCodeAt(this._combined.get(index).length - 1) : cp
         ];
       }
       /**
@@ -1733,10 +1810,7 @@ var init_BufferLine = __esm({
         this._cacheValid = false;
         this._data[index * 3 /* CELL_INDICIES */ + 1 /* FG */] = value[CHAR_DATA_ATTR_INDEX];
         if (value[CHAR_DATA_CHAR_INDEX].length > 1) {
-          if (this._combined === EMPTY_COMBINED) {
-            this._combined = {};
-          }
-          this._combined[index] = value[1];
+          (this._combined ??= new SparseCells(index)).set(index, value[1]);
           this._data[index * 3 /* CELL_INDICIES */ + 0 /* CONTENT */] = index | 2097152 /* IS_COMBINED_MASK */ | value[CHAR_DATA_WIDTH_INDEX] << 22 /* WIDTH_SHIFT */;
         } else {
           this._data[index * 3 /* CELL_INDICIES */ + 0 /* CONTENT */] = value[CHAR_DATA_CHAR_INDEX].charCodeAt(0) | value[CHAR_DATA_WIDTH_INDEX] << 22 /* WIDTH_SHIFT */;
@@ -1804,7 +1878,7 @@ var init_BufferLine = __esm({
         }
         const content = this._data[startIndex + 0 /* CONTENT */];
         if (content & 2097152 /* IS_COMBINED_MASK */) {
-          return this._combined[index].charCodeAt(this._combined[index].length - 1);
+          return this._combined.get(index).charCodeAt(this._combined.get(index).length - 1);
         }
         return content & 2097151 /* CODEPOINT_MASK */;
       }
@@ -1831,7 +1905,7 @@ var init_BufferLine = __esm({
         }
         const content = this._data[startIndex + 0 /* CONTENT */];
         if (content & 2097152 /* IS_COMBINED_MASK */) {
-          return this._combined[index];
+          return this._combined.get(index);
         }
         if (content & 2097151 /* CODEPOINT_MASK */) {
           return stringFromCodePoint(content & 2097151 /* CODEPOINT_MASK */);
@@ -1890,7 +1964,7 @@ var init_BufferLine = __esm({
         cell.fg = this._data[$startIndex + 1 /* FG */];
         cell.bg = this._data[$startIndex + 2 /* BG */];
         if (cell.content & 2097152 /* IS_COMBINED_MASK */) {
-          cell.combinedData = this._combined[index];
+          cell.combinedData = this._combined.get(index);
         } else {
           cell.combinedData = "";
         }
@@ -1913,7 +1987,7 @@ var init_BufferLine = __esm({
       getExtended(index) {
         $startIndex = index * 3 /* CELL_INDICIES */;
         if ($startIndex < this._data.length && this._data[$startIndex + 2 /* BG */] & 268435456 /* HAS_EXTENDED */) {
-          return this._extendedAttrs[index];
+          return this._extendedAttrs.get(index);
         }
         $extended._ext = 0;
         $extended._urlId = 0;
@@ -1927,16 +2001,10 @@ var init_BufferLine = __esm({
         this._ensureUnpacked();
         this._cacheValid = false;
         if (cell.content & 2097152 /* IS_COMBINED_MASK */) {
-          if (this._combined === EMPTY_COMBINED) {
-            this._combined = {};
-          }
-          this._combined[index] = cell.combinedData;
+          (this._combined ??= new SparseCells(index)).set(index, cell.combinedData);
         }
         if (cell.bg & 268435456 /* HAS_EXTENDED */) {
-          if (this._extendedAttrs === EMPTY_EXTENDED) {
-            this._extendedAttrs = {};
-          }
-          this._extendedAttrs[index] = cell.extended;
+          (this._extendedAttrs ??= new SparseCells(index)).set(index, cell.extended);
         }
         this._data[index * 3 /* CELL_INDICIES */ + 0 /* CONTENT */] = cell.content;
         this._data[index * 3 /* CELL_INDICIES */ + 1 /* FG */] = cell.fg;
@@ -1951,10 +2019,7 @@ var init_BufferLine = __esm({
         this._ensureUnpacked();
         this._cacheValid = false;
         if (attrs.bg & 268435456 /* HAS_EXTENDED */) {
-          if (this._extendedAttrs === EMPTY_EXTENDED) {
-            this._extendedAttrs = {};
-          }
-          this._extendedAttrs[index] = attrs.extended;
+          (this._extendedAttrs ??= new SparseCells(index)).set(index, attrs.extended);
         }
         const $idx = index * 3 /* CELL_INDICIES */;
         this._data[$idx + 0 /* CONTENT */] = codePoint | width << 22 /* WIDTH_SHIFT */;
@@ -1972,16 +2037,13 @@ var init_BufferLine = __esm({
         this._cacheValid = false;
         let content = this._data[index * 3 /* CELL_INDICIES */ + 0 /* CONTENT */];
         if (content & 2097152 /* IS_COMBINED_MASK */) {
-          if (this._combined === EMPTY_COMBINED) {
-            this._combined = {};
-          }
-          this._combined[index] += stringFromCodePoint(codePoint);
+          const combined = this._combined;
+          combined.set(index, combined.get(index) + stringFromCodePoint(codePoint));
         } else {
           if (content & 2097151 /* CODEPOINT_MASK */) {
-            if (this._combined === EMPTY_COMBINED) {
-              this._combined = {};
-            }
-            this._combined[index] = stringFromCodePoint(content & 2097151 /* CODEPOINT_MASK */) + stringFromCodePoint(codePoint);
+            const baseCodePoint = content & 2097151 /* CODEPOINT_MASK */;
+            const combined = this._combined ??= new SparseCells(index);
+            combined.set(index, stringFromCodePoint(baseCodePoint) + stringFromCodePoint(codePoint));
             content &= ~2097151 /* CODEPOINT_MASK */;
             content |= 2097152 /* IS_COMBINED_MASK */;
           } else {
@@ -2001,7 +2063,7 @@ var init_BufferLine = __esm({
           this.setCellFromCodepoint(pos - 1, 0, 1, fillCellData);
         }
         if (n < this.length - pos) {
-          for (let i = movePlainCells(this, pos + n, pos, this.length - pos - n, EMPTY_COMBINED, EMPTY_EXTENDED) ? -1 : this.length - pos - n - 1; i >= 0; --i) {
+          for (let i = movePlainCells(this, pos + n, pos, this.length - pos - n) ? -1 : this.length - pos - n - 1; i >= 0; --i) {
             this.setCell(pos + n + i, this.loadCell(pos + i, $workCell));
           }
           for (let i = true ? fillCells(this, pos, pos + n, fillCellData) - pos : 0; i < n; ++i) {
@@ -2020,7 +2082,7 @@ var init_BufferLine = __esm({
         this._cacheValid = false;
         pos %= this.length;
         if (n < this.length - pos) {
-          for (let i = movePlainCells(this, pos, pos + n, this.length - pos - n, EMPTY_COMBINED, EMPTY_EXTENDED) ? this.length : 0; i < this.length - pos - n; ++i) {
+          for (let i = movePlainCells(this, pos, pos + n, this.length - pos - n) ? this.length : 0; i < this.length - pos - n; ++i) {
             this.setCell(pos + i, this.loadCell(pos + n + i, $workCell));
           }
           for (let i = true ? fillCells(this, this.length - n, this.length, fillCellData) : this.length - n; i < this.length; ++i) {
@@ -2117,24 +2179,8 @@ var init_BufferLine = __esm({
           if (uint32Cells < this._data.length) {
             this._data = this._data.subarray(0, uint32Cells);
           }
-          if (this._combined !== EMPTY_COMBINED) {
-            const keys = Object.keys(this._combined);
-            for (let i = 0; i < keys.length; i++) {
-              const key = parseInt(keys[i], 10);
-              if (key >= cols) {
-                delete this._combined[key];
-              }
-            }
-          }
-          if (this._extendedAttrs !== EMPTY_EXTENDED) {
-            const extKeys = Object.keys(this._extendedAttrs);
-            for (let i = 0; i < extKeys.length; i++) {
-              const key = parseInt(extKeys[i], 10);
-              if (key >= cols) {
-                delete this._extendedAttrs[key];
-              }
-            }
-          }
+          this._combined?.trim(cols);
+          this._extendedAttrs?.trim(cols);
           if (cols && this.getWidth(cols - 1) === 2) {
             this.setCellFromCodepoint(cols - 1, 0, 1, fillCellData);
           }
@@ -2175,8 +2221,8 @@ var init_BufferLine = __esm({
           }
           return;
         }
-        this._combined = EMPTY_COMBINED;
-        this._extendedAttrs = EMPTY_EXTENDED;
+        this._combined = void 0;
+        this._extendedAttrs = void 0;
         if ((this._compactChars !== null || this._data.length < this.length * 3 /* CELL_INDICIES */) && fillCellData.content === DEFAULT_EMPTY_CONTENT && fillCellData.fg === 0 && fillCellData.bg === 0) {
           this._compactChars = null;
           this._compactAttrIdx = null;
@@ -2211,8 +2257,8 @@ var init_BufferLine = __esm({
           this._compactBg = line._compactBg;
           this._data = EMPTY_LINE_DATA;
           this.length = line.length;
-          this._combined = EMPTY_COMBINED;
-          this._extendedAttrs = EMPTY_EXTENDED;
+          this._combined = void 0;
+          this._extendedAttrs = void 0;
           this._cache = "";
           this._cacheValid = false;
           this._isWrapped = line._isWrapped;
@@ -2230,8 +2276,8 @@ var init_BufferLine = __esm({
         }
         this.length = line.length;
         if (blank) {
-          this._combined = EMPTY_COMBINED;
-          this._extendedAttrs = EMPTY_EXTENDED;
+          this._combined = void 0;
+          this._extendedAttrs = void 0;
         } else {
           this._copySparseMapsFrom(line);
         }
@@ -2276,6 +2322,47 @@ var init_BufferLine = __esm({
           }
         }
         return 0;
+      }
+      // Orca: each code unit of a serialization run must reproduce one cell with the first cell's style.
+      getSameStyleText(start, limit) {
+        if (start + 1 >= limit) {
+          return;
+        }
+        const chars = this._compactChars;
+        if (chars !== null) {
+          if (!chars.charCodeAt(start)) {
+            return;
+          }
+          const styles = this._compactAttrIdx;
+          let end = start + 1;
+          while (end < limit && (!styles || styles[end] === styles[start]) && chars.charCodeAt(end)) {
+            end++;
+          }
+          return end > start + 1 ? chars.slice(start, end) : void 0;
+        }
+        const data = this._data;
+        const at = start * 3 /* CELL_INDICIES */;
+        const fg = data[at + 1 /* FG */];
+        const bg = data[at + 2 /* BG */];
+        if (bg & 268435456 /* HAS_EXTENDED */) {
+          return;
+        }
+        let text2 = "";
+        for (let i = at; i < limit * 3 /* CELL_INDICIES */; i += 3 /* CELL_INDICIES */) {
+          const content = data[i];
+          if ((content & ~65535) !== DEFAULT_EMPTY_CONTENT || !(content & 65535) || data[i + 1 /* FG */] !== fg || data[i + 2 /* BG */] !== bg) {
+            break;
+          }
+          text2 += String.fromCharCode(content & 65535);
+        }
+        return text2.length > 1 ? text2 : void 0;
+      }
+      mayHaveExtendedAttrs() {
+        return this._extendedAttrs !== void 0;
+      }
+      // Orca: compact and trimmed rows omit only default trailing blanks.
+      getStoredLength() {
+        return this._compactChars !== null ? this._compactChars.length : this._data.length / 3 /* CELL_INDICIES */;
       }
       getNoBgTrimmedLength() {
         if (this._compactChars !== null) {
@@ -2446,7 +2533,7 @@ var init_BufferLine = __esm({
             const idx = startCol * 3 /* CELL_INDICIES */;
             const content = idx < dataLen ? this._data[idx + 0 /* CONTENT */] : DEFAULT_EMPTY_CONTENT;
             const cp = content & 2097151 /* CODEPOINT_MASK */;
-            const chars = content & 2097152 /* IS_COMBINED_MASK */ ? this._combined[startCol] : cp ? stringFromCodePoint(cp) : WHITESPACE_CELL_CHAR;
+            const chars = content & 2097152 /* IS_COMBINED_MASK */ ? this._combined.get(startCol) : cp ? stringFromCodePoint(cp) : WHITESPACE_CELL_CHAR;
             cellContents.push(chars);
             if (outColumns) {
               for (let i = 0; i < chars.length; ++i) {
@@ -2474,23 +2561,17 @@ var init_BufferLine = __esm({
           return;
         }
         if (src._data[srcStart + 0 /* CONTENT */] & 2097152 /* IS_COMBINED_MASK */) {
-          if (this._combined === EMPTY_COMBINED) {
-            this._combined = {};
-          }
-          this._combined[destCol] = src._combined[srcCol];
+          (this._combined ??= new SparseCells(destCol)).set(destCol, src._combined.get(srcCol));
         }
         if (src._data[srcStart + 2 /* BG */] & 268435456 /* HAS_EXTENDED */) {
-          if (this._extendedAttrs === EMPTY_EXTENDED) {
-            this._extendedAttrs = {};
-          }
-          this._extendedAttrs[destCol] = src._extendedAttrs[srcCol];
+          (this._extendedAttrs ??= new SparseCells(destCol)).set(destCol, src._extendedAttrs.get(srcCol));
         }
       }
       /** Rebuild sparse maps from another line, keyed only by `_data` flags. */
       _copySparseMapsFrom(line) {
-        this._combined = EMPTY_COMBINED;
-        this._extendedAttrs = EMPTY_EXTENDED;
-        if (line._combined === EMPTY_COMBINED && line._extendedAttrs === EMPTY_EXTENDED) {
+        this._combined = void 0;
+        this._extendedAttrs = void 0;
+        if (line._combined === void 0 && line._extendedAttrs === void 0) {
           return;
         }
         const limit = Math.min(line.length, line._data.length / 3 /* CELL_INDICIES */ | 0);
@@ -5012,6 +5093,35 @@ var init_EscapeSequences = __esm({
   }
 });
 
+// src/packages/xterm/headless/source/src/common/fast/ParseBuffer.ts
+function borrowParseBuffer(size2) {
+  if (isFastPathOn && size2 > LOCAL_LIMIT && spare.length >= size2) {
+    const buffer = spare;
+    spare = EMPTY;
+    return buffer;
+  }
+  return new Uint32Array(Math.max(4096, size2));
+}
+function releaseParseBuffer(buffer) {
+  if (!isFastPathOn || buffer.length <= LOCAL_LIMIT) {
+    return buffer;
+  }
+  if (buffer.length > spare.length) {
+    spare = buffer.fill(0);
+  }
+  return EMPTY;
+}
+var LOCAL_LIMIT, EMPTY, spare;
+var init_ParseBuffer = __esm({
+  "src/packages/xterm/headless/source/src/common/fast/ParseBuffer.ts"() {
+    "use strict";
+    init_FastPath();
+    LOCAL_LIMIT = 16384;
+    EMPTY = new Uint32Array(0);
+    spare = EMPTY;
+  }
+});
+
 // src/packages/xterm/headless/source/src/common/parser/Types.ts
 var init_Types2 = __esm({
   "src/packages/xterm/headless/source/src/common/parser/Types.ts"() {
@@ -6339,7 +6449,7 @@ var init_EscapeSequenceParser = __esm({
         }
         for (let i = start; i < length; ++i) {
           code = data[i];
-          if (isFastPathOn && this.currentState === 0 /* GROUND */ && (code >= 32 || code === 27) && this.groundRun) {
+          if (isFastPathOn && this.currentState === 0 /* GROUND */ && this.groundRun && (code >= 32 || code === 27 && i + 2 < length && (data[i + 1] !== 91 || data[i + 2] !== 63))) {
             const next = this.groundRun(data, i, length);
             if (next > i) {
               i = next - 1;
@@ -6359,6 +6469,16 @@ var init_EscapeSequenceParser = __esm({
             if (ch >= 60 && ch <= 63) {
               this._collect = ch;
               k++;
+            }
+            if (isFastPathOn) {
+              const end = Math.min(k + 4, length);
+              let value = 0;
+              for (; k < end; k++) {
+                const digit = data[k] - 48;
+                if (digit < 0 || digit > 9) break;
+                value = value * 10 + digit;
+              }
+              this._params.params[0] = value;
             }
             let csiDone = false;
             for (; k < length; k++) {
@@ -6695,6 +6815,7 @@ var init_InputHandler = __esm({
     init_EscapeSequences();
     init_Charsets();
     init_FastPath();
+    init_ParseBuffer();
     init_EscapeSequenceParser();
     init_Lifecycle();
     init_TextDecoder();
@@ -6952,6 +7073,13 @@ var init_InputHandler = __esm({
       _getCurrentLinkId() {
         return this._curAttrData.extended.urlId;
       }
+      _decode(data) {
+        const size2 = data.length + (typeof data === "string" && this._stringDecoder.hasPendingHighSurrogate ? 1 : 0);
+        if (this._parseBuffer.length < size2) {
+          this._parseBuffer = true ? borrowParseBuffer(size2) : new Uint32Array(size2);
+        }
+        return typeof data === "string" ? this._stringDecoder.decode(data, this._parseBuffer) : this._utf8Decoder.decode(data, this._parseBuffer);
+      }
       /**
        * Parse call with async handler support.
        *
@@ -6992,18 +7120,13 @@ var init_InputHandler = __esm({
             typeof data === "string" ? data.split("").map((e) => e.charCodeAt(0)) : data
           );
         }
-        if (this._parseBuffer.length < data.length) {
-          if (this._parseBuffer.length < 131072 /* MAX_PARSEBUFFER_LENGTH */) {
-            this._parseBuffer = new Uint32Array(Math.min(data.length, 131072 /* MAX_PARSEBUFFER_LENGTH */));
-          }
-        }
         if (!wasPaused) {
           this._dirtyRowTracker.clearRange();
         }
         if (data.length > 131072 /* MAX_PARSEBUFFER_LENGTH */) {
           for (let i = start; i < data.length; i += 131072 /* MAX_PARSEBUFFER_LENGTH */) {
             const end = i + 131072 /* MAX_PARSEBUFFER_LENGTH */ < data.length ? i + 131072 /* MAX_PARSEBUFFER_LENGTH */ : data.length;
-            const len = typeof data === "string" ? this._stringDecoder.decode(data.substring(i, end), this._parseBuffer) : this._utf8Decoder.decode(data.subarray(i, end), this._parseBuffer);
+            const len = this._decode(typeof data === "string" ? data.substring(i, end) : data.subarray(i, end));
             if (result = this._parser.parse(this._parseBuffer, len)) {
               this._preserveStack(cursorStartX, cursorStartY, len, i);
               this._logSlowResolvingAsync(result);
@@ -7012,13 +7135,16 @@ var init_InputHandler = __esm({
           }
         } else {
           if (!wasPaused) {
-            const len = typeof data === "string" ? this._stringDecoder.decode(data, this._parseBuffer) : this._utf8Decoder.decode(data, this._parseBuffer);
+            const len = this._decode(data);
             if (result = this._parser.parse(this._parseBuffer, len)) {
               this._preserveStack(cursorStartX, cursorStartY, len, 0);
               this._logSlowResolvingAsync(result);
               return result;
             }
           }
+        }
+        if (true) {
+          this._parseBuffer = releaseParseBuffer(this._parseBuffer);
         }
         if (this._activeBuffer.x !== cursorStartX || this._activeBuffer.y !== cursorStartY) {
           this._onCursorMove.fire();
@@ -7053,6 +7179,8 @@ var init_InputHandler = __esm({
         if (keepsColor) {
           curAttr.bg |= 268435456 /* HAS_EXTENDED */;
         }
+        const version = this._unicodeService.activeVersion;
+        const batchAscii = false;
         let precedingJoinState = this._parser.precedingJoinState;
         for (let pos = start; pos < end; ++pos) {
           code = data[pos];
@@ -7134,6 +7262,14 @@ var init_InputHandler = __esm({
             }
           }
           bufferRow.setCellFromCodepoint(this._activeBuffer.x++, code, chWidth, curAttr);
+          if (batchAscii && chWidth === 1 && code >= 32 && code <= 126 && pos + 1 < end && bufferRow instanceof BufferLine) {
+            const x = this._activeBuffer.x;
+            const stop = Math.min(end, pos + 1 + cols - x);
+            const written = writeAsciiCells(bufferRow._data, x * 3, data, pos + 1, stop, curAttr.fg, curAttr.bg);
+            this._activeBuffer.x += written;
+            pos += written;
+            continue;
+          }
           if (chWidth > 0) {
             while (--chWidth) {
               bufferRow.setCellFromCodepoint(this._activeBuffer.x++, 0, 0, curAttr);
@@ -8629,10 +8765,12 @@ var init_InputHandler = __esm({
             case 2004:
               this._coreService.decPrivateModes.bracketedPasteMode = false;
               break;
-            case 2026:
+            case 2026: {
+              const partial = false;
               this._coreService.decPrivateModes.synchronizedOutput = false;
-              this._onRequestRefreshRows.fire(void 0);
+              this._onRequestRefreshRows.fire(partial ? { start: this._dirtyRowTracker.start, end: this._dirtyRowTracker.end } : void 0);
               break;
+            }
             case 2031:
               if (this._optionsService.rawOptions.vtExtensions?.colorSchemeQuery ?? true) {
                 this._coreService.decPrivateModes.colorSchemeUpdates = false;
@@ -9924,13 +10062,50 @@ var init_Async = __esm({
 });
 
 // src/packages/xterm/headless/source/src/common/input/WriteBuffer.ts
-var WriteBuffer;
+var BrowserWriteTimer, WriteBuffer;
 var init_WriteBuffer = __esm({
   "src/packages/xterm/headless/source/src/common/input/WriteBuffer.ts"() {
     "use strict";
     init_Async();
     init_Lifecycle();
     init_Event();
+    BrowserWriteTimer = class _BrowserWriteTimer {
+      constructor() {
+        this._id = 0;
+      }
+      static {
+        this._pending = /* @__PURE__ */ new Map();
+      }
+      static {
+        this._nextId = 0;
+      }
+      cancelAndSet(runner) {
+        this.cancel();
+        if (!_BrowserWriteTimer._channel) {
+          _BrowserWriteTimer._channel = new window.MessageChannel();
+          _BrowserWriteTimer._channel.port1.onmessage = ({ data }) => {
+            const callback = _BrowserWriteTimer._pending.get(data);
+            _BrowserWriteTimer._pending.delete(data);
+            callback?.();
+          };
+        }
+        this._id = ++_BrowserWriteTimer._nextId;
+        _BrowserWriteTimer._pending.set(this._id, runner);
+        _BrowserWriteTimer._channel.port2.postMessage(this._id);
+      }
+      cancel() {
+        _BrowserWriteTimer._pending.delete(this._id);
+      }
+      dispose() {
+        this.cancel();
+        const channel = _BrowserWriteTimer._channel;
+        if (channel && _BrowserWriteTimer._pending.size === 0) {
+          channel.port1.close();
+          channel.port2.close();
+          _BrowserWriteTimer._channel = void 0;
+        }
+      }
+    };
     WriteBuffer = class extends Disposable {
       constructor(_action) {
         super();
@@ -9944,7 +10119,9 @@ var init_WriteBuffer = __esm({
         this._didUserInput = false;
         // Set while the chunk at _bufferOffset waits on an async parser handler.
         this._isAwaitingAsyncHandler = false;
-        this._innerWriteTimer = this._register(new TimeoutTimer());
+        this._innerWriteTimer = this._register(
+          false ? new BrowserWriteTimer() : new TimeoutTimer()
+        );
         this._onWriteParsed = this._register(new Emitter());
         this.onWriteParsed = this._onWriteParsed.event;
         this._register(toDisposable(() => {
@@ -10158,15 +10335,18 @@ var init_WriteBuffer = __esm({
 });
 
 // src/packages/xterm/headless/source/src/common/services/OscLinkService.ts
-var OscLinkService;
+var MIN_ALT_LINKS, OscLinkService;
 var init_OscLinkService = __esm({
   "src/packages/xterm/headless/source/src/common/services/OscLinkService.ts"() {
     "use strict";
     init_Services();
+    MIN_ALT_LINKS = 256;
     OscLinkService = class {
       constructor(_bufferService) {
         this._bufferService = _bufferService;
         this._nextId = 1;
+        this._altLinks = /* @__PURE__ */ new Set();
+        this._nextAltSweep = MIN_ALT_LINKS;
         /**
          * A map of the link key to link entry. This is used to add additional lines to links with ids.
          */
@@ -10180,33 +10360,32 @@ var init_OscLinkService = __esm({
       }
       registerLink(data) {
         const buffer = this._bufferService.buffer;
-        if (data.id === void 0) {
-          const marker2 = buffer.addMarker(buffer.ybase + buffer.y, true);
-          const entry2 = {
-            data,
-            id: this._nextId++,
-            lines: [marker2]
-          };
-          marker2.onDispose(() => this._removeMarkerFromLink(entry2, marker2));
-          this._dataByLinkId.set(entry2.id, entry2);
-          return entry2.id;
+        const key = data.id === void 0 ? void 0 : `${data.id};;${data.uri}`;
+        if (key !== void 0) {
+          const match = this._entriesWithId.get(key);
+          if (match) {
+            this.addLineToLink(match.id, buffer.ybase + buffer.y);
+            return match.id;
+          }
         }
-        const castData = data;
-        const key = this._getEntryIdKey(castData);
-        const match = this._entriesWithId.get(key);
-        if (match) {
-          this.addLineToLink(match.id, buffer.ybase + buffer.y);
-          return match.id;
+        const alt = buffer === this._bufferService.buffers.alt;
+        if (alt) {
+          const count = this._altLinks.size;
+          if (count >= this._nextAltSweep) {
+            this._discardOverwrittenLinks();
+          } else if (this._nextAltSweep > MIN_ALT_LINKS && count * 4 < this._nextAltSweep) {
+            this._nextAltSweep = Math.max(MIN_ALT_LINKS, count * 2);
+          }
         }
         const marker = buffer.addMarker(buffer.ybase + buffer.y, true);
-        const entry = {
-          id: this._nextId++,
-          key: this._getEntryIdKey(castData),
-          data: castData,
-          lines: [marker]
-        };
+        const entry = { data, key, id: this._nextId++, lines: [marker] };
         marker.onDispose(() => this._removeMarkerFromLink(entry, marker));
-        this._entriesWithId.set(entry.key, entry);
+        if (key !== void 0) {
+          this._entriesWithId.set(key, entry);
+        }
+        if (alt) {
+          this._altLinks.add(entry);
+        }
         this._dataByLinkId.set(entry.id, entry);
         return entry.id;
       }
@@ -10215,7 +10394,7 @@ var init_OscLinkService = __esm({
         if (!entry) {
           return;
         }
-        if (entry.lines.every((e) => e.line !== y)) {
+        if (entry.lines[entry.lines.length - 1]?.line !== y && entry.lines.every((e) => e.line !== y)) {
           const marker = this._bufferService.buffer.addMarker(y, true);
           entry.lines.push(marker);
           marker.onDispose(() => this._removeMarkerFromLink(entry, marker));
@@ -10224,8 +10403,31 @@ var init_OscLinkService = __esm({
       getLinkData(linkId) {
         return this._dataByLinkId.get(linkId)?.data;
       }
-      _getEntryIdKey(linkData) {
-        return `${linkData.id};;${linkData.uri}`;
+      // Orca: fullscreen redraws overwrite links without trimming lines. Alt markers die on buffer switch.
+      _discardOverwrittenLinks() {
+        const { normal, alt } = this._bufferService.buffers;
+        const live = /* @__PURE__ */ new Set([normal.savedCurAttrData.extended.urlId, alt.savedCurAttrData.extended.urlId]);
+        for (let row = 0; row < alt.lines.length; row++) {
+          const line = alt.lines.get(row);
+          if (line.mayHaveExtendedAttrs?.() === false) {
+            continue;
+          }
+          for (let col = 0; col < line.length; col++) {
+            const id = line.getExtended(col).urlId;
+            if (id) {
+              live.add(id);
+            }
+          }
+        }
+        this._nextAltSweep = this._altLinks.size * 2;
+        for (const entry of Array.from(this._altLinks)) {
+          if (!live.has(entry.id)) {
+            for (let i = entry.lines.length - 1; i >= 0; i--) {
+              entry.lines[i].dispose();
+            }
+          }
+        }
+        this._nextAltSweep = Math.max(MIN_ALT_LINKS, this._altLinks.size * 2);
       }
       _removeMarkerFromLink(entry, marker) {
         const index = entry.lines.indexOf(marker);
@@ -10234,9 +10436,10 @@ var init_OscLinkService = __esm({
         }
         entry.lines.splice(index, 1);
         if (entry.lines.length === 0) {
-          if (entry.data.id !== void 0) {
+          if (entry.key !== void 0) {
             this._entriesWithId.delete(entry.key);
           }
+          this._altLinks.delete(entry);
           this._dataByLinkId.delete(entry.id);
         }
       }
@@ -10525,20 +10728,6 @@ function widthsForVersion(version) {
   }
   return widths;
 }
-function writeAsciiCells(cells, at, data, start, end, fg, bg) {
-  let i = start;
-  for (; i < end; i++) {
-    const code = data[i];
-    if (code < 32 || code > 126) {
-      break;
-    }
-    cells[at] = code | 4194304;
-    cells[at + 1] = fg;
-    cells[at + 2] = bg;
-    at += 3;
-  }
-  return i - start;
-}
 function attachGroundRun(handler, bufferService, charsetService, coreService, optionsService, unicodeService) {
   const parser = handler._parser;
   if (!(parser instanceof EscapeSequenceParser)) {
@@ -10554,6 +10743,7 @@ var NO_CELLS, NO_WIDTHS, $params, CSI_FINALS, $charsetTables, $widthsByVersion, 
 var init_GroundRun = __esm({
   "src/packages/xterm/headless/source/src/common/fast/GroundRun.ts"() {
     "use strict";
+    init_BufferLine();
     init_EscapeSequenceParser();
     init_Constants();
     init_Charsets();
@@ -11479,45 +11669,57 @@ var require_addon_serialize = __commonJS({
           const r2 = t3._core?._oscLinkService?.getLinkData(e3);
           return r2 ? `\x1B]8;${void 0 === r2.id ? "" : `id=${r2.id}`};${r2.uri}\x1B\\` : "";
         }
-        function o(t3, e3, r2, s2) {
+        function o(t3) {
+          const e3 = t3._core?._inputHandler?._curAttrData;
+          return e3 ? n(t3, i(e3)) : "";
+        }
+        function l(t3, e3, r2, s2) {
           return e3 === r2 - 1 && t3.length > r2 && s2.getWidth() > 1;
         }
-        function l(t3, e3, r2) {
+        function a(t3, e3, r2) {
+          const s2 = t3.getStoredLength?.() ?? r2;
+          if (s2 < r2) return Math.max(e3, s2);
           if (!t3.getNoBgTrimmedLength || !t3.getWidth || !t3.getFg) return r2;
-          const s2 = Math.max(e3, t3.getNoBgTrimmedLength());
-          let i2 = r2;
-          for (; i2 > s2 && 1 === t3.getWidth(i2 - 1) && !(67108864 & t3.getFg(i2 - 1)); ) i2--;
-          return i2;
+          const i2 = Math.max(e3, t3.getNoBgTrimmedLength());
+          let n2 = r2;
+          for (; n2 > i2 && 1 === t3.getWidth(n2 - 1) && !(67108864 & t3.getFg(n2 - 1)); ) n2--;
+          return n2;
         }
-        function a(t3) {
+        function u(t3) {
           return t3.content = 4194304, t3;
         }
-        function u(t3, e3, r2) {
+        function h(t3, e3, r2) {
           return Math.max(e3, Math.min(t3, r2));
         }
-        class h {
+        class c {
           constructor(t3, e3) {
             this._buffer = t3, this._terminal = e3;
           }
           serialize(t3, e3) {
             const r2 = this._buffer.getNullCell(), s2 = this._buffer.getNullCell();
             let i2 = r2;
-            const n2 = t3.start.y, u2 = t3.end.y, h2 = t3.start.x, c2 = t3.end.x;
-            this._beforeSerialize(u2 - n2, n2, u2);
-            for (let e4 = n2; e4 <= u2; e4++) {
+            const n2 = t3.start.y, o2 = t3.end.y, h2 = t3.start.x, c2 = t3.end.x;
+            this._beforeSerialize(o2 - n2, n2, o2);
+            for (let e4 = n2; e4 <= o2; e4++) {
               const n3 = this._buffer.getLine(e4);
               if (n3) {
-                const u3 = e4 === t3.start.y ? h2 : 0, _2 = e4 === t3.end.y ? c2 : Math.min(n3.length, this._terminal.cols), C2 = l(n3, u3, _2);
-                for (let t4 = u3; t4 < _2 && !(t4 > C2 && this._skipBlankCells(_2 - t4)); t4++) {
-                  let l2 = n3.getCell(t4, i2 === r2 ? s2 : r2);
-                  l2 ? (o(n3, t4, this._terminal.cols, l2) && (l2 = a(l2)), this._nextCell(l2, i2, e4, t4), i2 = l2) : console.warn(`Can't get cell at row=${e4}, col=${t4}`);
+                const o3 = e4 === t3.start.y ? h2 : 0, _2 = e4 === t3.end.y ? c2 : Math.min(n3.length, this._terminal.cols), d2 = a(n3, o3, _2);
+                for (let t4 = o3; t4 < _2 && !(t4 > d2 && this._skipBlankCells(_2 - t4)); t4++) {
+                  let o4 = n3.getCell(t4, i2 === r2 ? s2 : r2);
+                  if (!o4) {
+                    console.warn(`Can't get cell at row=${e4}, col=${t4}`);
+                    continue;
+                  }
+                  l(n3, t4, this._terminal.cols, o4) && (o4 = u(o4));
+                  const a2 = this._nextCell(o4, i2, e4, t4, n3, d2);
+                  a2 && (t4 += a2), i2 = o4;
                 }
               }
-              this._rowEnd(e4, e4 === u2);
+              this._rowEnd(e4, e4 === o2);
             }
             return this._afterSerialize(), this._serializeString(e3);
           }
-          _nextCell(t3, e3, r2, s2) {
+          _nextCell(t3, e3, r2, s2, i2, n2) {
           }
           _skipBlankCells(t3) {
             return false;
@@ -11532,29 +11734,37 @@ var require_addon_serialize = __commonJS({
             return "";
           }
         }
-        function c(t3, e3) {
+        function _(t3, e3) {
           return t3.getFgColorMode() === e3.getFgColorMode() && t3.getFgColor() === e3.getFgColor();
         }
-        function _(t3, e3) {
+        function d(t3, e3) {
           return t3.getBgColorMode() === e3.getBgColorMode() && t3.getBgColor() === e3.getBgColor();
         }
-        function C(t3) {
+        function f(t3) {
           return !!t3.isUnderline() && !t3.isUnderlineColorDefault();
         }
-        function f(t3, e3) {
-          if (t3.getUnderlineStyle() !== e3.getUnderlineStyle()) return false;
-          const r2 = C(t3);
-          return r2 === C(e3) && (!r2 || t3.getUnderlineColor() === e3.getUnderlineColor() && t3.getUnderlineColorMode() === e3.getUnderlineColorMode());
-        }
-        function d(t3, e3) {
-          return t3.isInverse() === e3.isInverse() && t3.isBold() === e3.isBold() && f(t3, e3) && t3.isOverline() === e3.isOverline() && t3.isBlink() === e3.isBlink() && t3.isInvisible() === e3.isInvisible() && t3.isItalic() === e3.isItalic() && t3.isDim() === e3.isDim() && t3.isStrikethrough() === e3.isStrikethrough();
+        function C(t3) {
+          return t3.isAttributeDefault() && !t3.extended.underlineColor;
         }
         function g(t3, e3) {
-          const r2 = t3;
-          return "function" == typeof r2.attributesEquals ? r2.attributesEquals(e3) : c(t3, e3) && _(t3, e3) && d(t3, e3);
+          return e3 ? "58:2::" + (t3 >>> 16 & 255) + ":" + (t3 >>> 8 & 255) + ":" + (255 & t3) : "58:5:" + (255 & t3);
         }
-        const p = [];
-        class b extends h {
+        function p(t3, e3) {
+          if (t3.getUnderlineStyle() !== e3.getUnderlineStyle()) return false;
+          const r2 = f(t3);
+          return r2 === f(e3) && (!r2 || t3.getUnderlineColor() === e3.getUnderlineColor() && t3.getUnderlineColorMode() === e3.getUnderlineColorMode());
+        }
+        function m(t3, e3) {
+          return t3.isInverse() === e3.isInverse() && t3.isBold() === e3.isBold() && p(t3, e3) && t3.isOverline() === e3.isOverline() && t3.isBlink() === e3.isBlink() && t3.isInvisible() === e3.isInvisible() && t3.isItalic() === e3.isItalic() && t3.isDim() === e3.isDim() && t3.isStrikethrough() === e3.isStrikethrough();
+        }
+        function b(t3, e3) {
+          const r2 = t3;
+          return "function" == typeof r2.attributesEquals ? r2.attributesEquals(e3) : _(t3, e3) && d(t3, e3) && m(t3, e3);
+        }
+        function w(t3) {
+          return !!t3.isProtected?.();
+        }
+        class R extends c {
           constructor() {
             super(...arguments), this._rowIndex = 0, this._allRows = new Array(), this._allRowSeparators = new Array(), this._currentRow = "", this._nullCellCount = 0, this._cursorStyle = this._buffer.getNullCell(), this._cursorStyleRow = 0, this._cursorStyleCol = 0, this._backgroundCell = this._buffer.getNullCell(), this._defaultCell = this._buffer.getNullCell(), this._firstRow = 0, this._lastCursorRow = 0, this._lastCursorCol = 0, this._lastContentCursorRow = 0, this._lastContentCursorCol = 0, this._activeOscLinkId = 0, this._lastBackgroundCursorRow = -1, this._lastBackgroundCursorCol = 0, this._thisRowLastChar = this._buffer.getNullCell(), this._thisRowLastSecondChar = this._buffer.getNullCell(), this._nextRowFirstChar = this._buffer.getNullCell();
           }
@@ -11562,7 +11772,7 @@ var require_addon_serialize = __commonJS({
             this._allRows = new Array(t3), this._lastContentCursorRow = e3, this._lastCursorRow = e3, this._firstRow = e3;
           }
           _rowEnd(t3, e3) {
-            this._nullCellCount > 0 && !_(this._cursorStyle, this._backgroundCell) && (this._currentRow += `\x1B[${this._nullCellCount}X`, this._lastBackgroundCursorRow = this._lastCursorRow, this._lastBackgroundCursorCol = this._lastCursorCol);
+            this._nullCellCount > 0 && !d(this._cursorStyle, this._backgroundCell) && (this._currentRow += `\x1B[${this._nullCellCount}X`, this._lastBackgroundCursorRow = this._lastCursorRow, this._lastBackgroundCursorCol = this._lastCursorCol);
             let r2 = "";
             if (!e3) {
               t3 - this._firstRow >= this._terminal.rows && this._buffer.getLine(this._cursorStyleRow)?.getCell(this._cursorStyleCol, this._backgroundCell);
@@ -11570,10 +11780,10 @@ var require_addon_serialize = __commonJS({
               if (i2.isWrapped) {
                 r2 = "";
                 let n2 = e4.getCell(s2 - 1, this._thisRowLastChar);
-                o(e4, s2 - 1, this._terminal.cols, n2) && (n2 = a(n2));
-                const l2 = e4.getCell(s2 - 2, this._thisRowLastSecondChar), u2 = i2.getCell(0, this._nextRowFirstChar), h2 = u2.getWidth() > 1;
+                l(e4, s2 - 1, this._terminal.cols, n2) && (n2 = u(n2));
+                const o2 = e4.getCell(s2 - 2, this._thisRowLastSecondChar), a2 = i2.getCell(0, this._nextRowFirstChar), h2 = a2.getWidth() > 1;
                 let c2 = false;
-                if (u2.getChars() && (h2 ? this._nullCellCount <= 1 : this._nullCellCount <= 0) && ((n2.getChars() || 0 === n2.getWidth()) && _(n2, u2) && (c2 = true), h2 && (l2.getChars() || 0 === l2.getWidth()) && _(n2, u2) && _(l2, u2) && (c2 = true)), !c2) {
+                if (a2.getChars() && (h2 ? this._nullCellCount <= 1 : this._nullCellCount <= 0) && ((n2.getChars() || 0 === n2.getWidth()) && d(n2, a2) && (c2 = true), h2 && (o2.getChars() || 0 === o2.getWidth()) && d(n2, a2) && d(o2, a2) && (c2 = true)), !c2) {
                   if (r2 = "-".repeat(this._nullCellCount + 1), r2 += "\x1B[1D\x1B[1X", this._nullCellCount > 0) {
                     const t4 = s2 - this._nullCellCount;
                     r2 += "\x1B[A", t4 > 0 && (r2 += `\x1B[${t4}C`), r2 += `\x1B[${this._nullCellCount}X`, t4 > 0 && (r2 += `\x1B[${t4}D`), r2 += "\x1B[B";
@@ -11585,36 +11795,35 @@ var require_addon_serialize = __commonJS({
             this._allRows[this._rowIndex] = this._currentRow, this._allRowSeparators[this._rowIndex++] = r2, this._currentRow = "", this._nullCellCount = 0;
           }
           _diffStyle(t3, e3) {
-            if (t3.isAttributeDefault() && e3.isAttributeDefault() || g(t3, e3)) return p;
-            const r2 = [], s2 = !c(t3, e3), i2 = !_(t3, e3), n2 = !d(t3, e3);
-            if (s2 || i2 || n2) if (t3.isAttributeDefault()) e3.isAttributeDefault() || r2.push(0);
+            if (t3.isAttributeDefault() && e3.isAttributeDefault()) return "";
+            const r2 = w(t3), s2 = r2 === w(e3) ? "" : r2 ? '\x1B[1"q' : '\x1B[0"q';
+            if (b(t3, e3)) return s2;
+            const i2 = [], n2 = !_(t3, e3), o2 = !d(t3, e3), l2 = !m(t3, e3);
+            if (n2 || o2 || l2) if (t3.isAttributeDefault()) e3.isAttributeDefault() || i2.push(0);
             else {
-              if (s2) {
-                const e4 = t3.getFgColor();
-                t3.isFgRGB() ? r2.push(38, 2, e4 >>> 16 & 255, e4 >>> 8 & 255, 255 & e4) : t3.isFgPalette() ? e4 >= 16 ? r2.push(38, 5, e4) : r2.push(8 & e4 ? 90 + (7 & e4) : 30 + (7 & e4)) : r2.push(39);
-              }
-              if (i2) {
-                const e4 = t3.getBgColor();
-                t3.isBgRGB() ? r2.push(48, 2, e4 >>> 16 & 255, e4 >>> 8 & 255, 255 & e4) : t3.isBgPalette() ? e4 >= 16 ? r2.push(48, 5, e4) : r2.push(8 & e4 ? 100 + (7 & e4) : 40 + (7 & e4)) : r2.push(49);
-              }
               if (n2) {
-                t3.isInverse() !== e3.isInverse() && r2.push(t3.isInverse() ? 7 : 27);
-                const s3 = t3.isBold() !== e3.isBold(), i3 = t3.isDim() !== e3.isDim();
-                if (s3 || i3) {
-                  const e4 = s3 && !t3.isBold() || i3 && !t3.isDim();
-                  e4 && r2.push(22), t3.isBold() && (s3 || e4) && r2.push(1), t3.isDim() && (i3 || e4) && r2.push(2);
+                const e4 = t3.getFgColor();
+                t3.isFgRGB() ? i2.push(38, 2, e4 >>> 16 & 255, e4 >>> 8 & 255, 255 & e4) : t3.isFgPalette() ? e4 >= 16 ? i2.push(38, 5, e4) : i2.push(8 & e4 ? 90 + (7 & e4) : 30 + (7 & e4)) : i2.push(39);
+              }
+              if (o2) {
+                const e4 = t3.getBgColor();
+                t3.isBgRGB() ? i2.push(48, 2, e4 >>> 16 & 255, e4 >>> 8 & 255, 255 & e4) : t3.isBgPalette() ? e4 >= 16 ? i2.push(48, 5, e4) : i2.push(8 & e4 ? 100 + (7 & e4) : 40 + (7 & e4)) : i2.push(49);
+              }
+              if (l2) {
+                t3.isInverse() !== e3.isInverse() && i2.push(t3.isInverse() ? 7 : 27);
+                const r3 = t3.isBold() !== e3.isBold(), s3 = t3.isDim() !== e3.isDim();
+                if (r3 || s3) {
+                  const e4 = r3 && !t3.isBold() || s3 && !t3.isDim();
+                  e4 && i2.push(22), t3.isBold() && (r3 || e4) && i2.push(1), t3.isDim() && (s3 || e4) && i2.push(2);
                 }
-                if (!f(t3, e3)) {
-                  const s4 = t3.getUnderlineStyle(), i4 = C(t3);
-                  if (0 === s4 ? 0 !== e3.getUnderlineStyle() && r2.push(24) : 1 !== s4 || i4 ? r2.push("4:" + s4) : r2.push(4), i4) {
-                    const e4 = t3.getUnderlineColor();
-                    t3.isUnderlineColorRGB() ? r2.push("58:2::" + (e4 >>> 16 & 255) + ":" + (e4 >>> 8 & 255) + ":" + (255 & e4)) : r2.push("58:5:" + e4);
-                  } else C(e3) && r2.push(59);
+                if (!p(t3, e3)) {
+                  const r4 = t3.getUnderlineStyle(), s4 = f(t3);
+                  0 === r4 ? 0 !== e3.getUnderlineStyle() && i2.push(24) : 1 !== r4 || s4 ? i2.push("4:" + r4) : i2.push(4), s4 ? i2.push(g(t3.getUnderlineColor(), t3.isUnderlineColorRGB())) : f(e3) && i2.push(59);
                 }
-                t3.isOverline() !== e3.isOverline() && r2.push(t3.isOverline() ? 53 : 55), t3.isBlink() !== e3.isBlink() && r2.push(t3.isBlink() ? 5 : 25), t3.isInvisible() !== e3.isInvisible() && r2.push(t3.isInvisible() ? 8 : 28), t3.isItalic() !== e3.isItalic() && r2.push(t3.isItalic() ? 3 : 23), t3.isStrikethrough() !== e3.isStrikethrough() && r2.push(t3.isStrikethrough() ? 9 : 29);
+                t3.isOverline() !== e3.isOverline() && i2.push(t3.isOverline() ? 53 : 55), t3.isBlink() !== e3.isBlink() && i2.push(t3.isBlink() ? 5 : 25), t3.isInvisible() !== e3.isInvisible() && i2.push(t3.isInvisible() ? 8 : 28), t3.isItalic() !== e3.isItalic() && i2.push(t3.isItalic() ? 3 : 23), t3.isStrikethrough() !== e3.isStrikethrough() && i2.push(t3.isStrikethrough() ? 9 : 29);
               }
             }
-            return r2;
+            return i2.length ? `\x1B[${i2.join(";")}m${s2}` : s2;
           }
           _setOscLink(t3) {
             if (t3 === this._activeOscLinkId) return "";
@@ -11626,27 +11835,19 @@ var require_addon_serialize = __commonJS({
           _skipBlankCells(t3) {
             return this._nullCellCount += t3, true;
           }
-          _nextCell(t3, e3, r2, s2) {
-            const n2 = t3.getWidth(), o2 = 0 === n2 && 0 !== t3.getCode();
-            if (0 === n2 && !o2) return;
-            const l2 = t3.getChars(), a2 = "" === l2, u2 = a2 && t3.isInverse() ? this._buffer.getLine(r2 + 1) : void 0, h2 = u2?.getCell(0, this._nextRowFirstChar), c2 = s2 === this._terminal.cols - 1 && u2?.isWrapped && (h2?.getWidth() ?? 0) > 1 && !!h2 && g(t3, h2), C2 = a2 && !!t3.isInverse() && !c2, f2 = a2 && !C2;
-            if (f2 && _(this._cursorStyle, t3)) return void (this._nullCellCount += t3.getWidth());
-            const d2 = this._diffStyle(t3, this._cursorStyle);
-            if (f2 || d2.length > 0) {
-              this._nullCellCount > 0 && (_(this._cursorStyle, this._backgroundCell) || (this._currentRow += `\x1B[${this._nullCellCount}X`), this._currentRow += `\x1B[${this._nullCellCount}C`, this._nullCellCount = 0), this._lastContentCursorRow = this._lastCursorRow = r2, this._lastContentCursorCol = this._lastCursorCol = s2, this._currentRow += `\x1B[${d2.join(";")}m`;
-              const t4 = this._buffer.getLine(r2);
-              void 0 !== t4 && (t4.getCell(s2, this._cursorStyle), this._cursorStyleRow = r2, this._cursorStyleCol = s2);
-            }
-            if (f2) this._nullCellCount += t3.getWidth();
+          _nextCell(t3, e3, r2, s2, n2, o2) {
+            const l2 = t3.getWidth(), a2 = 0 === l2 && 0 !== t3.getCode();
+            if (0 === l2 && !a2) return;
+            const u2 = t3.getChars(), h2 = 1 === l2 && 1 === u2.length ? n2.getSameStyleText?.(s2, o2) : void 0, c2 = h2 ?? u2, _2 = "" === c2, f2 = _2 && t3.isInverse() ? this._buffer.getLine(r2 + 1) : void 0, C2 = f2?.getCell(0, this._nextRowFirstChar), g2 = s2 === this._terminal.cols - 1 && f2?.isWrapped && (C2?.getWidth() ?? 0) > 1 && !!C2 && b(t3, C2), p2 = _2 && !!t3.isInverse() && !g2, m2 = _2 && !p2;
+            if (m2 && d(this._cursorStyle, t3)) return void (this._nullCellCount += t3.getWidth());
+            const w2 = this._diffStyle(t3, this._cursorStyle);
+            if ((m2 || w2.length > 0) && (this._nullCellCount > 0 && (d(this._cursorStyle, this._backgroundCell) || (this._currentRow += `\x1B[${this._nullCellCount}X`), this._currentRow += `\x1B[${this._nullCellCount}C`, this._nullCellCount = 0), this._lastContentCursorRow = this._lastCursorRow = r2, this._lastContentCursorCol = this._lastCursorCol = s2, this._currentRow += w2, n2.getCell(s2, this._cursorStyle), this._cursorStyleRow = r2, this._cursorStyleCol = s2), m2) this._nullCellCount += t3.getWidth();
             else {
-              if (this._nullCellCount > 0 && (_(this._cursorStyle, this._backgroundCell) || (this._currentRow += `\x1B[${this._nullCellCount}X`), this._currentRow += `\x1B[${this._nullCellCount}C`, this._nullCellCount = 0), this._currentRow += this._setOscLink(i(t3)), C2) {
+              if (this._nullCellCount > 0 && (d(this._cursorStyle, this._backgroundCell) || (this._currentRow += `\x1B[${this._nullCellCount}X`), this._currentRow += `\x1B[${this._nullCellCount}C`, this._nullCellCount = 0), this._currentRow += this._setOscLink(i(t3)), p2) {
                 const e4 = !!t3.isUnderline() || !!t3.isStrikethrough() || !!t3.isOverline();
-                if (e4 && (this._currentRow += "\x1B[24;29;55m"), this._currentRow += " ".repeat(t3.getWidth()), e4) {
-                  const e5 = this._diffStyle(t3, this._defaultCell);
-                  this._currentRow += `\x1B[0m\x1B[${e5.join(";")}m`;
-                }
-              } else this._currentRow += o2 ? `\x1B[${t3.isBlink() ? 5 : 25}m${l2}` : l2;
-              this._lastContentCursorRow = this._lastCursorRow = r2, this._lastContentCursorCol = this._lastCursorCol = s2 + (n2 || 1);
+                e4 && (this._currentRow += "\x1B[24;29;55m"), this._currentRow += " ".repeat(t3.getWidth()), e4 && (this._currentRow += "\x1B[0m" + this._diffStyle(t3, this._defaultCell));
+              } else this._currentRow += a2 ? `\x1B[${t3.isBlink() ? 5 : 25}m${c2}` : c2;
+              if (this._lastContentCursorRow = this._lastCursorRow = r2, this._lastContentCursorCol = this._lastCursorCol = s2 + (h2?.length ?? (l2 || 1)), h2) return h2.length - 1;
             }
           }
           _serializeString(t3) {
@@ -11661,26 +11862,39 @@ var require_addon_serialize = __commonJS({
               (t4 !== this._lastCursorRow || e4 !== this._lastCursorCol) && ((s2 = t4 - this._lastCursorRow) > 0 ? r2 += `\x1B[${s2}B` : s2 < 0 && (r2 += `\x1B[${-s2}A`), i3(e4 - this._lastCursorCol));
             }
             var s2;
-            const i2 = this._terminal._core._inputHandler._curAttrData, n2 = this._diffStyle(i2, this._cursorStyle);
-            return n2.length > 0 && (r2 += `\x1B[${n2.join(";")}m`), r2;
+            const i2 = this._terminal._core._inputHandler._curAttrData;
+            return r2 + this.serializeStyle(i2, this._cursorStyle);
+          }
+          serializeStyle(t3, e3 = this._defaultCell) {
+            i(t3) && 0 !== t3.getUnderlineStyle() && ((t3 = t3.clone()).extended.urlId = 0, t3.updateExtended());
+            let r2 = this._diffStyle(t3, e3);
+            const s2 = t3.extended.underlineColor;
+            return s2 && !t3.isUnderline() && (r2 += "\x1B[" + g(s2, !(50331648 & ~s2)) + "m"), r2;
           }
         }
         t2.SerializeAddon = class {
           activate(t3) {
             this._terminal = t3;
           }
+          serializeCursorSave() {
+            if (!this._terminal) throw new Error("Cannot use addon until it has been loaded");
+            const t3 = this._terminal._core, e3 = t3?.buffer?.savedCurAttrData, r2 = t3?._inputHandler?._curAttrData;
+            if (!e3 || !r2 || C(e3) && C(r2)) return "\x1B7";
+            const s2 = new R(this._terminal.buffer.active, this._terminal), n2 = s2.serializeStyle(e3), l2 = s2.serializeStyle(r2), a2 = n2 === l2 ? "\x1B7" : `\x1B[0m${n2}\x1B7\x1B[0m${l2}`;
+            return i(r2) && i(r2) !== i(e3) ? `\x1B]8;;\x1B\\${a2}${o(this._terminal)}` : a2;
+          }
           _serializeBufferByScrollback(t3, e3, r2) {
-            const s2 = e3.length, i2 = void 0 === r2 ? s2 : u(r2 + t3.rows, 0, s2);
+            const s2 = e3.length, i2 = void 0 === r2 ? s2 : h(r2 + t3.rows, 0, s2);
             return this._serializeBufferByRange(t3, e3, { start: s2 - i2, end: s2 - 1 }, false);
           }
           _serializeBufferByRange(t3, e3, r2, s2) {
-            return new b(e3, t3).serialize({ start: { x: 0, y: "number" == typeof r2.start ? r2.start : r2.start.line }, end: { x: t3.cols, y: "number" == typeof r2.end ? r2.end : r2.end.line } }, s2);
+            return new R(e3, t3).serialize({ start: { x: 0, y: "number" == typeof r2.start ? r2.start : r2.start.line }, end: { x: t3.cols, y: "number" == typeof r2.end ? r2.end : r2.end.line } }, s2);
           }
           _serializeBufferAsHTML(t3, e3) {
-            const r2 = t3.buffer.active, s2 = new m(r2, t3, e3), i2 = e3.onlySelection ?? false, n2 = e3.range;
+            const r2 = t3.buffer.active, s2 = new y(r2, t3, e3), i2 = e3.onlySelection ?? false, n2 = e3.range;
             if (n2) return s2.serialize({ start: { x: n2.startCol, y: (n2.startLine, n2.startLine) }, end: { x: t3.cols, y: (n2.endLine, n2.endLine) } });
             if (!i2) {
-              const i3 = r2.length, n3 = e3.scrollback, o3 = void 0 === n3 ? i3 : u(n3 + t3.rows, 0, i3);
+              const i3 = r2.length, n3 = e3.scrollback, o3 = void 0 === n3 ? i3 : h(n3 + t3.rows, 0, i3);
               return s2.serialize({ start: { x: 0, y: i3 - o3 }, end: { x: t3.cols, y: i3 - 1 } });
             }
             const o2 = this._terminal?.getSelectionPosition();
@@ -11712,13 +11926,10 @@ var require_addon_serialize = __commonJS({
             if (!this._terminal) throw new Error("Cannot use addon until it has been loaded");
             let e3 = t3?.range ? this._serializeBufferByRange(this._terminal, this._terminal.buffer.normal, t3.range, true) : this._serializeBufferByScrollback(this._terminal, this._terminal.buffer.normal, t3?.scrollback);
             if (!t3?.excludeAltBuffer && "alternate" === this._terminal.buffer.active.type) {
-              const t4 = this._serializeBufferByScrollback(this._terminal, this._terminal.buffer.alternate, void 0);
-              e3 += `\x1B[?1049h\x1B[H${this._terminal._core._inputHandler._curAttrData.isAttributeDefault() ? "" : "\x1B[0m"}${t4}`;
+              const t4 = this._serializeBufferByScrollback(this._terminal, this._terminal.buffer.alternate, void 0), r2 = this._terminal._core, s2 = r2?.buffers?.normal?.savedCurAttrData, i2 = r2?._inputHandler?._curAttrData, n2 = s2 && !C(s2) ? new R(this._terminal.buffer.normal, this._terminal).serializeStyle(s2) : "";
+              (n2 || i2 && !C(i2)) && (e3 += "\x1B[0m"), n2 && (e3 += n2 + "\x1B7"), e3 += "\x1B[?1049h", n2 && (e3 += "\x1B[0m\x1B[2J"), e3 += "\x1B[H" + t4;
             }
-            return t3?.excludeModes || (e3 += this._serializeModes(this._terminal), e3 += this._serializeScrollRegion(this._terminal)), e3 += (function(t4) {
-              const e4 = t4._core?._inputHandler?._curAttrData;
-              return e4 ? n(t4, i(e4)) : "";
-            })(this._terminal), e3;
+            return t3?.excludeModes || (e3 += this._serializeModes(this._terminal), e3 += this._serializeScrollRegion(this._terminal)), e3 += o(this._terminal), e3;
           }
           serializeAsHTML(t3) {
             if (!this._terminal) throw new Error("Cannot use addon until it has been loaded");
@@ -11727,7 +11938,7 @@ var require_addon_serialize = __commonJS({
           dispose() {
           }
         };
-        class m extends h {
+        class y extends c {
           constructor(t3, r2, s2) {
             super(t3, r2), this._options = s2, this._currentRow = "", this._htmlContent = "", r2._core._themeService ? this._ansiColors = r2._core._themeService.colors.ansi : this._ansiColors = e2.DEFAULT_ANSI_COLORS;
           }
@@ -11770,8 +11981,8 @@ var require_addon_serialize = __commonJS({
           }
           _diffStyle(t3, e3) {
             const r2 = [];
-            if (g(t3, e3)) return;
-            const s2 = !c(t3, e3), i2 = !_(t3, e3), n2 = !d(t3, e3);
+            if (b(t3, e3)) return;
+            const s2 = !_(t3, e3), i2 = !d(t3, e3), n2 = !m(t3, e3);
             if (s2 || i2 || n2) {
               const e4 = this._getHexColor(t3, true);
               e4 && r2.push("color: " + e4 + ";");
@@ -11802,7 +12013,7 @@ var require_addon_serialize = __commonJS({
             return this._htmlContent;
           }
         }
-        t2.HTMLSerializeHandler = m;
+        t2.HTMLSerializeHandler = y;
       })(), s;
     })());
   }
@@ -12426,6 +12637,9 @@ var PARTIAL_COMMAND_MARK = /\x1b(?:\](?:1(?:3(?:3(?:;(?:[ACD][^\x07\x1b]{0,256}\
 var LaunchPromptCommandMarks = class {
   state = "idle";
   carry = "";
+  get hasHeldOutput() {
+    return this.carry.length > 0;
+  }
   launchQueued() {
     this.state = "launch-queued";
   }
@@ -16955,6 +17169,9 @@ var SessionShellReadyBarrier = class {
   get hasQueuedInput() {
     return this.preReadyStdinQueue.length > 0;
   }
+  get hasHeldOutput() {
+    return this.promptMarks.hasHeldOutput;
+  }
   /** Queues `data` when the gate is closed; false means the caller must write it through. */
   tryEnqueue(data) {
     if (!this.isGatingWrites) {
@@ -17230,6 +17447,223 @@ function dequeuePacedSuspend(target) {
   }
 }
 
+// src/shared/text/owned-utf16-suffix.ts
+var COPY_BLOCK_CODE_UNITS = 4 * 1024;
+function copyUtf16SuffixToOwnedString(value, suffixCodeUnits) {
+  const suffixLength = Math.max(0, Math.min(value.length, suffixCodeUnits));
+  const start = value.length - suffixLength;
+  const blocks = [];
+  const codeUnits = [];
+  codeUnits.length = Math.min(COPY_BLOCK_CODE_UNITS, suffixLength);
+  for (let offset = start; offset < value.length; offset += COPY_BLOCK_CODE_UNITS) {
+    const blockLength = Math.min(COPY_BLOCK_CODE_UNITS, value.length - offset);
+    codeUnits.length = blockLength;
+    for (let index = 0; index < blockLength; index += 1) {
+      codeUnits[index] = value.charCodeAt(offset + index);
+    }
+    blocks.push(String.fromCharCode(...codeUnits));
+  }
+  return blocks.join("");
+}
+
+// src/shared/text/own-retained-string.ts
+var MIN_SLICED_STRING_LENGTH = 13;
+var SCRATCH_MAX_CODE_UNITS = 4096;
+var ROUND_TRIP_PROBE = "\uD800a\uDFFF\0\u6F22";
+var copyString = null;
+function detectBufferCopier() {
+  const buffer = globalThis.Buffer;
+  if (typeof buffer?.from !== "function" || typeof buffer?.allocUnsafe !== "function") {
+    return null;
+  }
+  let scratch;
+  try {
+    scratch = buffer.allocUnsafe(SCRATCH_MAX_CODE_UNITS * 2);
+    const probeBytes = ROUND_TRIP_PROBE.length * 2;
+    scratch.write(ROUND_TRIP_PROBE, 0, probeBytes, "utf16le");
+    if (scratch.toString("utf16le", 0, probeBytes) !== ROUND_TRIP_PROBE || buffer.from(ROUND_TRIP_PROBE, "utf16le").toString("utf16le") !== ROUND_TRIP_PROBE) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+  return (value) => {
+    if (value.length <= SCRATCH_MAX_CODE_UNITS) {
+      const bytes = value.length * 2;
+      scratch.write(value, 0, bytes, "utf16le");
+      return scratch.toString("utf16le", 0, bytes);
+    }
+    return buffer.from(value, "utf16le").toString("utf16le");
+  };
+}
+function resolveCopyString() {
+  if (!copyString) {
+    copyString = detectBufferCopier() ?? ((value) => copyUtf16SuffixToOwnedString(value, value.length));
+  }
+  return copyString;
+}
+function ownRetainedString(value) {
+  if (value.length < MIN_SLICED_STRING_LENGTH) {
+    return value;
+  }
+  return resolveCopyString()(value);
+}
+
+// src/shared/terminal/protocol/escape/terminal-escape-introducer.ts
+function classifyTerminalEscapeIntroducer(code) {
+  if (code === 91) {
+    return "csi";
+  }
+  if (code === 93) {
+    return "osc";
+  }
+  if (code === 80 || code === 88 || code === 94 || code === 95) {
+    return "string";
+  }
+  if (code >= 32 && code <= 47) {
+    return "intermediate";
+  }
+  if (code < 32 || code === 127) {
+    return "execute";
+  }
+  return "final";
+}
+
+// src/shared/terminal/protocol/escape/terminal-mode-scan-tail.ts
+function terminalModeScanTail(input, limit) {
+  const last = input.charCodeAt(input.length - 1);
+  if (last === 27 || last === 155) {
+    return input.slice(-1);
+  }
+  if (last < 32 || last > 63 && last !== 91) {
+    return "";
+  }
+  const window2 = input.length > limit ? input.slice(-limit) : input;
+  const start = Math.max(window2.lastIndexOf("\x1B"), window2.lastIndexOf("\x9B"));
+  return start === -1 ? "" : window2.slice(start);
+}
+function shouldDetachTerminalTail(input, tail, normalizedLength = tail.length) {
+  if (tail.length < 13 || input.length < 300 * (normalizedLength + 80)) {
+    return false;
+  }
+  return tail.length >= 15 || input.endsWith(tail);
+}
+
+// src/shared/terminal/protocol/escape/terminal-partial-escape-tail.ts
+var CAN = 24;
+var SUB = 26;
+var BEL2 = 7;
+var MAX_PARTIAL_ESCAPE_TAIL_LENGTH = 4096;
+var INERT_OSC_PREFIX = "\x1B]x;";
+var INERT_DCS_PREFIX = "\x1BP0<";
+var INERT_CSI_PREFIX = "\x1B[0<";
+var INERT_PREFIX_BY_STATE_PREFIX = {
+  "\x1B]": INERT_OSC_PREFIX,
+  "\x1BP": INERT_DCS_PREFIX,
+  "\x1B[": INERT_CSI_PREFIX
+};
+var INERT_STRING_PREFIXES = /* @__PURE__ */ new Set([INERT_OSC_PREFIX, INERT_DCS_PREFIX]);
+var STRING_END_BYTE = /[\x07\x18\x1a\x1b\u0080-\u009f]/;
+var C1_TO_7BIT_PREFIX = {
+  144: "\x1BP",
+  152: "\x1BX",
+  155: "\x1B[",
+  157: "\x1B]",
+  158: "\x1B^",
+  159: "\x1B_"
+};
+function stateAfterC1Byte(code) {
+  return code === 155 ? "csi" : code === 157 ? "osc" : code === 144 || code === 152 || code === 158 || code === 159 ? "string" : "ground";
+}
+var ESC_STATE_BY_CLASS = {
+  csi: "csi",
+  osc: "osc",
+  string: "string",
+  intermediate: "escIntermediate",
+  execute: "esc",
+  final: "ground"
+};
+function stateAfterEscByte(code) {
+  return ESC_STATE_BY_CLASS[classifyTerminalEscapeIntroducer(code)];
+}
+var STATE_PREFIX = {
+  ground: "",
+  esc: "\x1B",
+  escIntermediate: "\x1B ",
+  csi: "\x1B[",
+  osc: "\x1B]",
+  string: "\x1BP"
+};
+function mayBeCappedPartialEscapeTail(tail) {
+  return tail.startsWith(INERT_OSC_PREFIX) || tail.startsWith(INERT_DCS_PREFIX) || tail.startsWith(INERT_CSI_PREFIX) || tail.startsWith(STATE_PREFIX.escIntermediate);
+}
+var GROUND_PARTIAL_ESCAPE_TAIL_STATE = {
+  tail: "",
+  statePrefix: ""
+};
+var ESC_PARTIAL_ESCAPE_TAIL_STATE = { tail: "\x1B", statePrefix: "\x1B" };
+var INERT_OSC_TAIL_STATE = {
+  tail: INERT_OSC_PREFIX,
+  statePrefix: "\x1B]"
+};
+var INERT_DCS_TAIL_STATE = {
+  tail: INERT_DCS_PREFIX,
+  statePrefix: "\x1BP"
+};
+function scanPartialEscapeTailWithState(stream) {
+  let start = stream.lastIndexOf("\x1B");
+  if (start < 0) {
+    return GROUND_PARTIAL_ESCAPE_TAIL_STATE;
+  }
+  if (start === stream.length - 1) {
+    return ESC_PARTIAL_ESCAPE_TAIL_STATE;
+  }
+  let state = "esc";
+  for (let i = start + 1; i < stream.length; i++) {
+    const code = stream.charCodeAt(i);
+    if (code === CAN || code === SUB) {
+      return GROUND_PARTIAL_ESCAPE_TAIL_STATE;
+    }
+    if (code >= 128 && code <= 159) {
+      state = stateAfterC1Byte(code);
+      start = i;
+    } else if (state === "esc") {
+      state = stateAfterEscByte(code);
+    } else if (state === "escIntermediate" && code >= 48 && code <= 126 || state === "csi" && code >= 64 && code <= 126 || state === "osc" && code === BEL2) {
+      return GROUND_PARTIAL_ESCAPE_TAIL_STATE;
+    }
+    if (state === "ground") {
+      return GROUND_PARTIAL_ESCAPE_TAIL_STATE;
+    }
+  }
+  const statePrefix = STATE_PREFIX[state];
+  const c1Prefix = C1_TO_7BIT_PREFIX[stream.charCodeAt(start)];
+  const tail = c1Prefix ? c1Prefix + stream.slice(start + 1) : stream.slice(start);
+  return { tail, statePrefix };
+}
+function advancePartialEscapeTailWithState(pendingTail, chunk) {
+  if (pendingTail.length === 0 && !chunk.includes("\x1B")) {
+    return GROUND_PARTIAL_ESCAPE_TAIL_STATE;
+  }
+  if (INERT_STRING_PREFIXES.has(pendingTail) && !STRING_END_BYTE.test(chunk)) {
+    return pendingTail === INERT_OSC_PREFIX ? INERT_OSC_TAIL_STATE : INERT_DCS_TAIL_STATE;
+  }
+  const result = scanPartialEscapeTailWithState(pendingTail ? pendingTail + chunk : chunk);
+  if (result.tail.length <= MAX_PARTIAL_ESCAPE_TAIL_LENGTH) {
+    return shouldDetachTerminalTail(chunk, result.tail) ? { tail: ownRetainedString(result.tail), statePrefix: result.statePrefix } : result;
+  }
+  return {
+    tail: INERT_PREFIX_BY_STATE_PREFIX[result.statePrefix] ?? result.statePrefix,
+    statePrefix: result.statePrefix
+  };
+}
+function advancePartialEscapeTail(pendingTail, chunk) {
+  return advancePartialEscapeTailWithState(pendingTail, chunk).tail;
+}
+function advancePreScannedPartialEscapeTail(pendingTail, chunk, preScanned) {
+  return preScanned !== void 0 && pendingTail === preScanned.before ? preScanned.after : advancePartialEscapeTail(pendingTail, chunk);
+}
+
 // src/shared/terminal/viewport/terminal-fresh-shell-viewport.ts
 function viewportRows(rows) {
   return Math.max(1, Math.floor(Number.isFinite(rows) ? rows : 24));
@@ -17400,287 +17834,6 @@ function activateOrcaTerminalUnicodeProvider(terminal) {
     unicode.register(new OrcaUnicodeProvider(baseProvider));
   }
   unicode.activeVersion = ORCA_UNICODE_VERSION;
-}
-
-// src/shared/text/owned-utf16-suffix.ts
-var COPY_BLOCK_CODE_UNITS = 4 * 1024;
-function copyUtf16SuffixToOwnedString(value, suffixCodeUnits) {
-  const suffixLength = Math.max(0, Math.min(value.length, suffixCodeUnits));
-  const start = value.length - suffixLength;
-  const blocks = [];
-  const codeUnits = [];
-  codeUnits.length = Math.min(COPY_BLOCK_CODE_UNITS, suffixLength);
-  for (let offset = start; offset < value.length; offset += COPY_BLOCK_CODE_UNITS) {
-    const blockLength = Math.min(COPY_BLOCK_CODE_UNITS, value.length - offset);
-    codeUnits.length = blockLength;
-    for (let index = 0; index < blockLength; index += 1) {
-      codeUnits[index] = value.charCodeAt(offset + index);
-    }
-    blocks.push(String.fromCharCode(...codeUnits));
-  }
-  return blocks.join("");
-}
-
-// src/shared/text/own-retained-string.ts
-var MIN_SLICED_STRING_LENGTH = 13;
-var SCRATCH_MAX_CODE_UNITS = 4096;
-var ROUND_TRIP_PROBE = "\uD800a\uDFFF\0\u6F22";
-var copyString = null;
-function detectBufferCopier() {
-  const buffer = globalThis.Buffer;
-  if (typeof buffer?.from !== "function" || typeof buffer?.allocUnsafe !== "function") {
-    return null;
-  }
-  let scratch;
-  try {
-    scratch = buffer.allocUnsafe(SCRATCH_MAX_CODE_UNITS * 2);
-    const probeBytes = ROUND_TRIP_PROBE.length * 2;
-    scratch.write(ROUND_TRIP_PROBE, 0, probeBytes, "utf16le");
-    if (scratch.toString("utf16le", 0, probeBytes) !== ROUND_TRIP_PROBE || buffer.from(ROUND_TRIP_PROBE, "utf16le").toString("utf16le") !== ROUND_TRIP_PROBE) {
-      return null;
-    }
-  } catch {
-    return null;
-  }
-  return (value) => {
-    if (value.length <= SCRATCH_MAX_CODE_UNITS) {
-      const bytes = value.length * 2;
-      scratch.write(value, 0, bytes, "utf16le");
-      return scratch.toString("utf16le", 0, bytes);
-    }
-    return buffer.from(value, "utf16le").toString("utf16le");
-  };
-}
-function resolveCopyString() {
-  if (!copyString) {
-    copyString = detectBufferCopier() ?? ((value) => copyUtf16SuffixToOwnedString(value, value.length));
-  }
-  return copyString;
-}
-function ownRetainedString(value) {
-  if (value.length < MIN_SLICED_STRING_LENGTH) {
-    return value;
-  }
-  return resolveCopyString()(value);
-}
-
-// src/shared/terminal/protocol/escape/terminal-escape-introducer.ts
-function classifyTerminalEscapeIntroducer(code) {
-  if (code === 91) {
-    return "csi";
-  }
-  if (code === 93) {
-    return "osc";
-  }
-  if (code === 80 || code === 88 || code === 94 || code === 95) {
-    return "string";
-  }
-  if (code >= 32 && code <= 47) {
-    return "intermediate";
-  }
-  if (code < 32 || code === 127) {
-    return "execute";
-  }
-  return "final";
-}
-
-// src/shared/terminal/protocol/escape/terminal-mode-scan-tail.ts
-function terminalModeScanTail(input, limit) {
-  const last = input.charCodeAt(input.length - 1);
-  if (last === 27 || last === 155) {
-    return input.slice(-1);
-  }
-  if (last < 32 || last > 63 && last !== 91) {
-    return "";
-  }
-  const window = input.length > limit ? input.slice(-limit) : input;
-  const start = Math.max(window.lastIndexOf("\x1B"), window.lastIndexOf("\x9B"));
-  return start === -1 ? "" : window.slice(start);
-}
-function shouldDetachTerminalTail(input, tail, normalizedLength = tail.length) {
-  if (tail.length < 13 || input.length < 300 * (normalizedLength + 80)) {
-    return false;
-  }
-  return tail.length >= 15 || input.endsWith(tail);
-}
-
-// src/shared/terminal/protocol/escape/terminal-partial-escape-tail.ts
-var ESC2 = 27;
-var CAN = 24;
-var SUB = 26;
-var BEL2 = 7;
-var MAX_PARTIAL_ESCAPE_TAIL_LENGTH = 4096;
-var INERT_OSC_PREFIX = "\x1B]x;";
-var INERT_DCS_PREFIX = "\x1BP0<";
-var INERT_PREFIX_BY_STATE_PREFIX = {
-  "\x1B]": INERT_OSC_PREFIX,
-  "\x1BP": INERT_DCS_PREFIX,
-  "\x1B[": "\x1B[0<"
-  // the same marker enters CSI_IGNORE until the final byte
-};
-var INERT_STRING_PREFIXES = /* @__PURE__ */ new Set([INERT_OSC_PREFIX, INERT_DCS_PREFIX]);
-var STRING_END_BYTE = /[\x07\x18\x1a\x1b\u0080-\u009f]/;
-var C1_TO_7BIT_PREFIX = {
-  144: "\x1BP",
-  152: "\x1BX",
-  155: "\x1B[",
-  157: "\x1B]",
-  158: "\x1B^",
-  159: "\x1B_"
-};
-function stateAfterC1Byte(code) {
-  return code === 155 ? "csi" : code === 157 ? "osc" : code === 144 || code === 152 || code === 158 || code === 159 ? "string" : "ground";
-}
-var ESC_STATE_BY_CLASS = {
-  csi: "csi",
-  osc: "osc",
-  string: "string",
-  intermediate: "escIntermediate",
-  execute: "esc",
-  final: "ground"
-};
-function stateAfterEscByte(code) {
-  return ESC_STATE_BY_CLASS[classifyTerminalEscapeIntroducer(code)];
-}
-var STATE_PREFIX = {
-  ground: "",
-  esc: "\x1B",
-  escIntermediate: "\x1B ",
-  csi: "\x1B[",
-  osc: "\x1B]",
-  oscEsc: "\x1B",
-  string: "\x1BP",
-  stringEsc: "\x1B"
-};
-var GROUND_PARTIAL_ESCAPE_TAIL_STATE = {
-  tail: "",
-  statePrefix: ""
-};
-var ESC_PARTIAL_ESCAPE_TAIL_STATE = { tail: "\x1B", statePrefix: "\x1B" };
-var INERT_OSC_TAIL_STATE = {
-  tail: INERT_OSC_PREFIX,
-  statePrefix: "\x1B]"
-};
-var INERT_DCS_TAIL_STATE = {
-  tail: INERT_DCS_PREFIX,
-  statePrefix: "\x1BP"
-};
-function scanPartialEscapeTailWithState(stream) {
-  let state = "ground";
-  let start = 0;
-  let restartFrom = stream.length - 128;
-  for (let i = 0; i < stream.length; i++) {
-    if (state === "ground") {
-      const escape = stream.charCodeAt(i) === ESC2 ? i : stream.indexOf("\x1B", i);
-      if (escape === -1) {
-        return GROUND_PARTIAL_ESCAPE_TAIL_STATE;
-      }
-      start = escape;
-      if (escape < restartFrom && i > 0) {
-        start = Math.max(escape, stream.indexOf("\x1B", restartFrom));
-        restartFrom = 0;
-      }
-      i = start;
-      state = "esc";
-      continue;
-    }
-    const code = stream.charCodeAt(i);
-    if (code >= 128 && code <= 159) {
-      state = stateAfterC1Byte(code);
-      if (state !== "ground") {
-        start = i;
-      }
-      continue;
-    }
-    if (code === ESC2 && state !== "osc" && state !== "string" && state !== "oscEsc" && state !== "stringEsc") {
-      start = i;
-      state = "esc";
-      continue;
-    }
-    if ((code === CAN || code === SUB) && (state === "esc" || state === "escIntermediate")) {
-      state = "ground";
-      continue;
-    }
-    switch (state) {
-      case "esc":
-        state = stateAfterEscByte(code);
-        break;
-      case "escIntermediate":
-        if (code >= 48 && code <= 126) {
-          state = "ground";
-        }
-        break;
-      case "csi":
-        if (code === CAN || code === SUB) {
-          state = "ground";
-        } else if (code >= 64 && code <= 126) {
-          state = "ground";
-        }
-        break;
-      case "osc":
-        if (code === BEL2 || code === CAN || code === SUB) {
-          state = "ground";
-        } else if (code === ESC2) {
-          state = "oscEsc";
-        }
-        break;
-      case "oscEsc":
-        if (code === 92) {
-          state = "ground";
-        } else {
-          start = code === ESC2 ? i : i - 1;
-          state = code === ESC2 ? "esc" : code === CAN || code === SUB ? "ground" : stateAfterEscByte(code);
-        }
-        break;
-      case "string":
-        if (code === CAN || code === SUB) {
-          state = "ground";
-        } else if (code === ESC2) {
-          state = "stringEsc";
-        }
-        break;
-      case "stringEsc":
-        if (code === 92) {
-          state = "ground";
-        } else {
-          start = code === ESC2 ? i : i - 1;
-          state = code === ESC2 ? "esc" : code === CAN || code === SUB ? "ground" : stateAfterEscByte(code);
-        }
-        break;
-    }
-  }
-  if (state === "oscEsc" || state === "stringEsc") {
-    return ESC_PARTIAL_ESCAPE_TAIL_STATE;
-  }
-  if (state === "ground") {
-    return GROUND_PARTIAL_ESCAPE_TAIL_STATE;
-  }
-  const statePrefix = STATE_PREFIX[state];
-  const c1Prefix = C1_TO_7BIT_PREFIX[stream.charCodeAt(start)];
-  const tail = c1Prefix ? c1Prefix + stream.slice(start + 1) : stream.slice(start);
-  return { tail, statePrefix };
-}
-function advancePartialEscapeTailWithState(pendingTail, chunk) {
-  if (pendingTail.length === 0 && !chunk.includes("\x1B")) {
-    return GROUND_PARTIAL_ESCAPE_TAIL_STATE;
-  }
-  if (INERT_STRING_PREFIXES.has(pendingTail) && !STRING_END_BYTE.test(chunk)) {
-    return pendingTail === INERT_OSC_PREFIX ? INERT_OSC_TAIL_STATE : INERT_DCS_TAIL_STATE;
-  }
-  const result = scanPartialEscapeTailWithState(pendingTail ? pendingTail + chunk : chunk);
-  if (result.tail.length <= MAX_PARTIAL_ESCAPE_TAIL_LENGTH) {
-    return shouldDetachTerminalTail(chunk, result.tail) ? { tail: ownRetainedString(result.tail), statePrefix: result.statePrefix } : result;
-  }
-  return {
-    tail: INERT_PREFIX_BY_STATE_PREFIX[result.statePrefix] ?? result.statePrefix,
-    statePrefix: result.statePrefix
-  };
-}
-function advancePartialEscapeTail(pendingTail, chunk) {
-  return advancePartialEscapeTailWithState(pendingTail, chunk).tail;
-}
-function advancePreScannedPartialEscapeTail(pendingTail, chunk, preScanned) {
-  return preScanned !== void 0 && pendingTail === preScanned.before ? preScanned.after : advancePartialEscapeTail(pendingTail, chunk);
 }
 
 // src/shared/terminal/protocol/queries/conpty-device-attributes.ts
@@ -18049,7 +18202,11 @@ function readHeadlessExtraSuspendState(terminal) {
   if (terminal.options.convertEol) {
     state.convertEol = true;
   }
-  const pjs = core?._inputHandler?._parser?.precedingJoinState;
+  const parser = core?._inputHandler?._parser;
+  if (parser?.currentState) {
+    state.parserPending = true;
+  }
+  const pjs = parser?.precedingJoinState;
   if (typeof pjs === "number") {
     state.precedingJoinState = pjs;
   }
@@ -18148,6 +18305,7 @@ function buildTabStopSequence(stops) {
 }
 
 // src/shared/terminal/replay/terminal-serialize-absolute-cursor.ts
+var CLOSE_OSC_LINK = "\x1B]8;;\x1B\\";
 function readSavedCursorRegister(terminal) {
   const core = terminal._core?.buffer;
   if (typeof core?.savedX !== "number" || typeof core.savedY !== "number" || typeof core.ybase !== "number") {
@@ -18156,28 +18314,30 @@ function readSavedCursorRegister(terminal) {
   const y = Math.min(Math.max(core.savedY - core.ybase, 0), terminal.rows - 1);
   const x = Math.min(Math.max(core.savedX, 0), terminal.cols - 1);
   const originMode = core.savedOriginMode === true;
-  if (x === 0 && y === 0 && !originMode) {
+  const wraparoundMode = core.savedWraparoundMode !== false;
+  const pen = core.savedCurAttrData;
+  const defaultPen = !pen?.fg && !pen?.bg && !pen?.extended?.underlineColor;
+  if (x === 0 && y === 0 && !originMode && wraparoundMode && defaultPen) {
     return null;
   }
-  return { x, y, originMode };
+  return { x, y, originMode, wraparoundMode };
 }
 function serializeWithAbsoluteCursor(serializer, terminal, opts, savedCursor, {
   replaysAtCaptureWidth = true,
   flattenOutput = false
 } = {}) {
   const serialized = serializer.serialize(opts);
-  if (serialized.length === 0) {
+  if (serialized.length === 0 && (!savedCursor || !isFullSnapshot(opts, terminal))) {
     return serialized;
   }
   const mouseEncodingRestore = serializesModes(opts) ? buildMouseEncodingRestoreSequence(readTerminalMouseEncoding(terminal)) : "";
   const restoresFullScreen = replaysAtCaptureWidth && isFullSnapshot(opts, terminal);
-  const cursorRestore = buildAbsoluteCursorRestoreSequence(
-    terminal,
-    savedCursor,
-    restoresFullScreen ? {
+  const cursorRestore = buildAbsoluteCursorRestoreSequence(terminal, savedCursor, {
+    cursorSave: savedCursor ? serializer.serializeCursorSave?.() : void 0,
+    ...restoresFullScreen && {
       pendingWrapRestore: (cupCursorY, pinOriginRow) => buildPendingWrapRestore(serializer, terminal, cupCursorY, pinOriginRow)
-    } : {}
-  );
+    }
+  });
   const tabStopRestore = cursorRestore !== "" && restoresFullScreen ? buildTabStopRestoreSequence(terminal) : "";
   if (flattenOutput) {
     return [serialized, mouseEncodingRestore, tabStopRestore, cursorRestore].join("");
@@ -18222,7 +18382,7 @@ function buildPendingWrapRestore(serializer, terminal, cupCursorY, pinOriginRow)
     return null;
   }
   const insertMode = terminal.modes.insertMode;
-  return `${insertMode ? "\x1B[4l" : ""}\x1B]8;;\x1B\\${repaint}${insertMode ? "\x1B[4h" : ""}`;
+  return `${insertMode ? "\x1B[4l" : ""}${CLOSE_OSC_LINK}${repaint}${insertMode ? "\x1B[4h" : ""}`;
 }
 function buildBlankEdgeRepaint(line, edge, cols, cupCursorY) {
   const moveToEdge = `\x1B[${cupCursorY + 1};${cols}H`;
@@ -18260,6 +18420,10 @@ function buildColorSgr(cell, layer) {
 function serializesModes(opts) {
   return !(typeof opts === "object" && opts !== null && "excludeModes" in opts && opts.excludeModes === true);
 }
+function saveCursorSequence(saved, liveWrap, cursorSave = "\x1B7") {
+  const save = `\x1B[r\x1B[?6${saved.originMode ? "h" : "l"}\x1B[${saved.y + 1};${saved.x + 1}H${cursorSave}`;
+  return saved.wraparoundMode === liveWrap ? save : `\x1B[?7${saved.wraparoundMode ? "h" : "l"}${save}\x1B[?7${liveWrap ? "h" : "l"}`;
+}
 function buildAbsoluteCursorRestoreSequence(terminal, savedCursor, options = {}) {
   const { cursorX, cursorY } = terminal.buffer.active;
   const terminalWithCore = terminal;
@@ -18275,7 +18439,11 @@ function buildAbsoluteCursorRestoreSequence(terminal, savedCursor, options = {})
   if (!canRestoreCurrentCursor && options.restoreModesWithoutCursor !== true) {
     return "";
   }
-  const savedRestore = savedCursor ? `\x1B[r\x1B[?6${savedCursor.originMode ? "h" : "l"}\x1B[${savedCursor.y + 1};${savedCursor.x + 1}H\x1B7` : "";
+  const savedRestore = savedCursor ? saveCursorSequence(
+    savedCursor,
+    terminalWithCore.modes?.wraparoundMode !== false,
+    options.cursorSave
+  ) : "";
   const mustRestoreModes = savedCursor != null || options.restoreModesWithoutCursor === true;
   const scrollRegionRestore = mustRestoreModes && (scrollTop !== 0 || scrollBottom !== terminal.rows - 1) ? `\x1B[${scrollTop + 1};${scrollBottom + 1}r` : "";
   const originModeRestore = mustRestoreModes ? `\x1B[?6${originMode ? "h" : "l"}` : "";
@@ -18306,7 +18474,7 @@ function collectOscLinkRangesInRows(terminal, buffer, startRow, endRow, restored
     const scratchCell = buffer.getNullCell();
     for (let row = startRow; row < endRow; row += 1) {
       const line = buffer.getLine(row);
-      if (!line) {
+      if (!line || line.mayHaveExtendedAttrs?.() === false) {
         continue;
       }
       const lineLength = Math.min(terminal.cols, line.length);
@@ -18344,7 +18512,7 @@ function collectOscLinkRangesInRows(terminal, buffer, startRow, endRow, restored
       uri: link.uri
     });
   }
-  return dedupeOscLinkRanges(ranges);
+  return restoredLinks.length === 0 ? ranges : dedupeOscLinkRanges(ranges);
 }
 function dedupeOscLinkRanges(ranges) {
   const seen2 = /* @__PURE__ */ new Set();
@@ -18358,6 +18526,9 @@ function dedupeOscLinkRanges(ranges) {
   });
 }
 function getOscLinkIdAtCell(line, col, scratchCell) {
+  if (line.getExtended) {
+    return line.getExtended(col).urlId ?? 0;
+  }
   const cell = line.getCell(col, scratchCell);
   return cell?.hasExtendedAttrs?.() && cell.extended?.urlId ? cell.extended.urlId : 0;
 }
@@ -18397,14 +18568,17 @@ var PROCESS_BOUNDARY_GROUND = buildProcessBoundaryGround({ keepFocusReporting: f
 var RESET_AFTER_BYTE_GAP = `${ABORT_TRUNCATED_CONTROL_STRING}${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}`;
 var REPLAY_BASELINE_IN_PLACE_RESET = `${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x1B(B\x1B[?7h\x1B[?45l\x1B[4l`;
 var REPLAY_BASELINE_TERMINAL_RESET = `${REPLAY_BASELINE_IN_PLACE_RESET}\x1B[?6l`;
-var REPLAY_BASELINE_BUFFER_RESET = "\x1B[r";
-var ENTER_ALTERNATE_SCREEN_KEEPING_NORMAL_CURSOR = `${REPLAY_BASELINE_IN_PLACE_RESET}${SAVE_GROUNDED_CURSOR}${REPLAY_BASELINE_BUFFER_RESET}\x1B8\x1B[?1049h`;
+function hasSavedNormalCursor(normalBuffer) {
+  return normalBuffer?.endsWith(SAVE_GROUNDED_CURSOR) === true;
+}
 
 // src/main/daemon/emulation/terminal-mode-rehydrate-sequences.ts
-function buildRehydrateSequences(modes) {
+function buildRehydrateSequences(modes, normalBuffer) {
   const seqs = [];
   if (modes.alternateScreen) {
-    seqs.push(`${RESET_GRAPHIC_RENDITION}\x1B[?1049h`);
+    seqs.push(
+      hasSavedNormalCursor(normalBuffer) ? `\x1B[?1049h${RESET_GRAPHIC_RENDITION}\x1B[2J` : `${RESET_GRAPHIC_RENDITION}\x1B[?1049h`
+    );
   }
   if (modes.bracketedPaste) {
     seqs.push("\x1B[?2004h");
@@ -18455,7 +18629,8 @@ function buildFrameRestoreSnapshotFields(serializer, terminal, modes) {
 }
 function buildTerminalFrameRestoreSequences(serializer, terminal, modes, savedCursor) {
   const terminalModes = terminal.modes;
-  const seqs = ["\x1B[0m\x1B[?1049h", serializeCurrentPenState(serializer, terminal)];
+  const livePen = serializeCurrentPenState(serializer, terminal);
+  const seqs = [CLOSE_OSC_LINK, "\x1B[0m\x1B[?1049h", livePen];
   if (terminalModes.applicationCursorKeysMode) {
     seqs.push("\x1B[?1h");
   }
@@ -18504,7 +18679,8 @@ function buildTerminalFrameRestoreSequences(serializer, terminal, modes, savedCu
   seqs.push(buildTabStopRestoreSequence(terminal));
   seqs.push(
     buildAbsoluteCursorRestoreSequence(terminal, savedCursor, {
-      restoreModesWithoutCursor: true
+      restoreModesWithoutCursor: true,
+      cursorSave: savedCursor ? serializer.serializeCursorSave() : void 0
     })
   );
   return seqs.join("");
@@ -18524,12 +18700,18 @@ function splitAtAlternateScreenEntry(ansi) {
 }
 
 // src/main/daemon/emulation/terminal-snapshot-ansi-buffers.ts
+function resetLink(ansi) {
+  return ansi ? `${CLOSE_OSC_LINK}${ansi}` : "";
+}
 function splitTerminalSnapshotAnsi(snapshotAnsi, modes) {
   const split = modes.alternateScreen ? splitAtAlternateScreenEntry(snapshotAnsi) : null;
   if (!split) {
-    return { snapshotAnsi, scrollbackAnsi: "" };
+    return { snapshotAnsi: resetLink(snapshotAnsi), scrollbackAnsi: "" };
   }
-  return { scrollbackAnsi: split.normalAnsi, snapshotAnsi: split.alternateAnsi };
+  return {
+    scrollbackAnsi: resetLink(split.normalAnsi),
+    snapshotAnsi: resetLink(split.alternateAnsi)
+  };
 }
 
 // src/main/daemon/emulation/headless-emulator-snapshot.ts
@@ -18551,10 +18733,11 @@ function buildHeadlessTerminalSnapshot(terminal, serializer, cwd, lastTitle, res
     { scrollback: opts.scrollbackRows },
     readSavedCursorRegister(terminal)
   );
+  const buffers = splitTerminalSnapshotAnsi(serializedAnsi, modes);
   return {
-    ...splitTerminalSnapshotAnsi(serializedAnsi, modes),
+    ...buffers,
     oscLinks: collectHeadlessOscLinkRanges(terminal, opts.scrollbackRows, restoredOscLinks),
-    rehydrateSequences: buildRehydrateSequences(modes),
+    rehydrateSequences: buildRehydrateSequences(modes, buffers.scrollbackAnsi),
     ...buildFrameRestoreSnapshotFields(serializer, terminal, modes),
     ...metadata,
     scrollbackLines: terminal.buffer.normal.length - terminal.rows,
@@ -18639,6 +18822,44 @@ function extractLastOscTitle(data) {
   return last;
 }
 
+// src/shared/agent-status/title/osc-title-scan-tail.ts
+var OSC_TITLE_SCAN_TAIL_LIMIT = 4096;
+var OSC_TITLE_PREFIX_LENGTH = 4;
+var OSC_TITLE_PREFIX_CHARS = Math.ceil(MAX_OSC_TITLE_CHARS / 2);
+var OSC_TITLE_CODES = /* @__PURE__ */ new Set(["0", "1", "2"]);
+function extractOscTitleScanTail(input) {
+  const lastOsc = input.lastIndexOf("\x1B]");
+  if (lastOsc !== -1) {
+    const suffix = input.slice(lastOsc);
+    if (!suffix.includes("\x07") && !suffix.includes("\x1B\\")) {
+      return ownRetainedString(extractIncompleteTitleOscTail(suffix));
+    }
+    return input.endsWith("\x1B") ? "\x1B" : "";
+  }
+  return input.endsWith("\x1B") ? "\x1B" : "";
+}
+function extractIncompleteTitleOscTail(suffix) {
+  const parameterEnd = suffix.indexOf(";", 2);
+  if (parameterEnd === -1) {
+    const partialParameter = suffix.slice(2);
+    return ["", "0", "1", "2"].includes(partialParameter) ? trimOscTitleScanTail(suffix) : "";
+  }
+  const parameter = suffix.slice(2, parameterEnd);
+  return OSC_TITLE_CODES.has(parameter) ? trimOscTitleScanTail(suffix) : "";
+}
+function trimOscTitleScanTail(value) {
+  if (value.length <= OSC_TITLE_SCAN_TAIL_LIMIT) {
+    return value;
+  }
+  const escape = value.indexOf("\x1B", OSC_TITLE_PREFIX_LENGTH);
+  if (escape !== -1 && escape !== value.length - 1) {
+    return value.endsWith("\x1B") ? "\x1B" : "";
+  }
+  const prefixLength = OSC_TITLE_PREFIX_LENGTH + OSC_TITLE_PREFIX_CHARS;
+  const suffixBudget = OSC_TITLE_SCAN_TAIL_LIMIT - prefixLength;
+  return value.slice(0, prefixLength) + value.slice(-suffixBudget);
+}
+
 // src/shared/file-access/wsl-paths.ts
 var SLASH_CHAR_CODE = "/".charCodeAt(0);
 var BACKSLASH_CHAR_CODE = "\\".charCodeAt(0);
@@ -18685,6 +18906,17 @@ function toWindowsWslDrivePath(linuxPath) {
   const match = linuxPath.match(/^\/mnt\/([a-z])(\/.*)?$/);
   if (!match) {
     return null;
+  }
+  let depth = 0;
+  for (const segment of (match[2] ?? "").split("/")) {
+    if (segment === "..") {
+      if (depth === 0) {
+        return null;
+      }
+      depth -= 1;
+    } else if (segment && segment !== ".") {
+      depth += 1;
+    }
   }
   const tail = toWindowsWslNameChars(match[2] ?? "").replace(/\//g, "\\");
   return `${match[1].toUpperCase()}:${tail || "\\"}`;
@@ -18893,7 +19125,6 @@ function extractOscScanTail(input, nonOsc7Limit) {
 }
 
 // src/main/daemon/emulation/terminal-osc-cwd-title-scanner.ts
-var OSC_SCAN_TAIL_LIMIT = 4096;
 var TerminalOscCwdTitleScanner = class {
   scanTail = "";
   parseOptions;
@@ -18920,11 +19151,13 @@ var TerminalOscCwdTitleScanner = class {
   }
   scan(data) {
     if (this.scanTail.length === 0 && !data.includes("\x1B]")) {
-      this.scanTail = data.endsWith("\x1B") ? extractOscScanTail(data, OSC_SCAN_TAIL_LIMIT) : "";
+      this.scanTail = data.endsWith("\x1B") ? "\x1B" : "";
       return;
     }
     const input = this.scanTail.length === 0 ? data : this.scanTail + data;
-    this.scanTail = extractOscScanTail(input, OSC_SCAN_TAIL_LIMIT);
+    const tail = extractOscScanTail(input, OSC_TITLE_SCAN_TAIL_LIMIT);
+    const titleTail = tail.length === OSC_TITLE_SCAN_TAIL_LIMIT ? extractOscTitleScanTail(input) : "";
+    this.scanTail = titleTail.length === OSC_TITLE_SCAN_TAIL_LIMIT ? titleTail : tail;
     scanOsc7Uris(input, (uri) => {
       const parsed = parseFileUriPath(uri, {
         pathFlavor: this.parseOptions.pathFlavor,
@@ -18936,6 +19169,9 @@ var TerminalOscCwdTitleScanner = class {
         this.cwd = parsed;
       }
     });
+    if (!input.includes("\x1B]0;") && !input.includes("\x1B]1;") && !input.includes("\x1B]2;")) {
+      return;
+    }
     const lastTitle = extractLastOscTitle(input);
     if (lastTitle !== null) {
       this.lastTitle = lastTitle;
@@ -19922,10 +20158,17 @@ var HeadlessEmulator = class {
     return readHeadlessTerminalLines(this.terminal, limit);
   }
   captureExtraSuspendState() {
-    return readHeadlessExtraSuspendState(this.terminal);
+    const state = readHeadlessExtraSuspendState(this.terminal);
+    if (this.oscText.scanTail) {
+      state.oscScanTail = this.oscText.scanTail;
+    }
+    return state;
   }
   restoreExtraSuspendState(state) {
     restoreHeadlessExtraSuspendState(this.terminal, state);
+    if (state?.oscScanTail !== void 0) {
+      this.oscText.scanTail = state.oscScanTail;
+    }
   }
   getCwd() {
     return this.oscText.cwd;
@@ -20392,6 +20635,15 @@ function writeLengthExtension(out, op, extra) {
   out[op] = rem;
   return op + 1;
 }
+function copyLiterals(src, start, out, dest, length) {
+  if (length > 8) {
+    out.set(src.subarray(start, start + length), dest);
+    return;
+  }
+  for (let i = 0; i < length; i += 1) {
+    out[dest + i] = src[start + i];
+  }
+}
 function lz4CompressBlock(src) {
   const n = src.length;
   if (n === 0) {
@@ -20419,7 +20671,7 @@ function lz4CompressBlock(src) {
     if (litLen >= 15) {
       op = writeLengthExtension(out, op, litLen - 15);
     }
-    out.set(src.subarray(anchor, ip), op);
+    copyLiterals(src, anchor, out, op, litLen);
     op += litLen;
     const offset = ip - ref;
     out[op] = offset & 255;
@@ -20483,7 +20735,7 @@ function lz4DecompressBlock(src, expectedLength) {
     if (ip + litLen > n || op + litLen > expectedLength) {
       throw new Error("LZ4 literal exceeds bounds");
     }
-    out.set(src.subarray(ip, ip + litLen), op);
+    copyLiterals(src, ip, out, op, litLen);
     ip += litLen;
     op += litLen;
     if (ip >= n) {
@@ -20569,8 +20821,18 @@ function projectResidentVisibleProjection(emulator) {
     visibleProjection: projectTerminalVisibleLines(emulator, { clipToGrid: true })
   };
 }
+function canResumeParserTail(tail) {
+  if (!tail?.startsWith("\x1B") || mayBeCappedPartialEscapeTail(tail)) {
+    return false;
+  }
+  return !tail.includes("\x7F") && !tail.includes("\uFEFF") && !(tail[1] === "[" && tail.charCodeAt(2) < 32);
+}
 function captureSuspendedEmulatorCheckpoint(emulator) {
   const snapshot = emulator.getSnapshot();
+  const extraState = emulator.captureExtraSuspendState();
+  if (extraState.parserPending && !canResumeParserTail(snapshot.pendingEscapeTailAnsi)) {
+    return null;
+  }
   const visibleProjection = {
     cols: snapshot.cols,
     rows: snapshot.rows,
@@ -20579,10 +20841,7 @@ function captureSuspendedEmulatorCheckpoint(emulator) {
     lastTitle: snapshot.lastTitle,
     visibleProjection: projectTerminalVisibleLines(emulator, { clipToGrid: true })
   };
-  const payload = {
-    snapshot,
-    extraState: emulator.captureExtraSuspendState()
-  };
+  const payload = { snapshot, extraState };
   const rawBytes = Buffer.from(JSON.stringify(payload), "utf8");
   const compressed = lz4CompressBlock(rawBytes);
   return {
@@ -20682,6 +20941,21 @@ function createFallbackEmulatorFromCheckpoint(checkpoint, recreateOptions) {
   }
   return emulator;
 }
+function resumeParserTail(tail) {
+  let pending = "\x1B";
+  let inEscape = true;
+  for (let i = 1; i < tail.length; i += 1) {
+    const code = tail.charCodeAt(i);
+    if (inEscape && "]PX^_".includes(tail[i])) {
+      return pending + tail.slice(i);
+    }
+    pending += code < 32 ? "\x7F" : tail[i];
+    if (code >= 32 && code !== 127) {
+      inEscape = false;
+    }
+  }
+  return pending;
+}
 function rehydrateHeadlessEmulatorFromCheckpoint(checkpoint, recreateOptions) {
   const { snapshot, extraState } = decompressCheckpointPayload(checkpoint);
   const emulator = new HeadlessEmulator({
@@ -20708,6 +20982,9 @@ function rehydrateHeadlessEmulatorFromCheckpoint(checkpoint, recreateOptions) {
     emulator.setCwd(snapshot.cwd);
     if (snapshot.lastTitle !== void 0) {
       emulator.setLastTitle(snapshot.lastTitle);
+    }
+    if (extraState?.parserPending && snapshot.pendingEscapeTailAnsi?.startsWith("\x1B")) {
+      writeRequired(resumeParserTail(snapshot.pendingEscapeTailAnsi));
     }
     emulator.restoreExtraSuspendState(extraState);
     return emulator;
@@ -21698,10 +21975,14 @@ var PRIVATE_MODE = /\x1b\[\?([0-9;]*)([hl])|\x9b\?([0-9;]*)([hl])/;
 var KITTY_KEYBOARD = /\x1b\[([<>=])([0-9;]*)u|\x9b([<>=])([0-9;]*)u/;
 var FULL_RESET = /\x1bc/;
 var MODIFY_OTHER_KEYS = /\x1b\[>4(?:;([0-9]*))?m|\x9b>4(?:;([0-9]*))?m/;
-var SEQUENCE_RE = new RegExp(
-  [LIFECYCLE_OSC, PRIVATE_MODE, KITTY_KEYBOARD, FULL_RESET, MODIFY_OTHER_KEYS].map((re) => re.source).join("|"),
-  "g"
-);
+function lifecyclePattern(privateModes, flags = "") {
+  return new RegExp(
+    [LIFECYCLE_OSC, privateModes, KITTY_KEYBOARD, FULL_RESET, MODIFY_OTHER_KEYS].map((re) => re.source).join("|"),
+    flags
+  );
+}
+var SEQUENCE_RE = lifecyclePattern(PRIVATE_MODE, "g");
+var MAY_CHANGE_STATE = lifecyclePattern(/(?:\x1b\[|\x9b)\?(?!2026[hl]|25[hl])/);
 var TerminalShellLifecycleScanner = class {
   constructor(shellMarksSeenState = false) {
     this.shellMarksSeenState = shellMarksSeenState;
@@ -21776,6 +22057,9 @@ var TerminalShellLifecycleScanner = class {
     const previousTailLength = this.scanTail.length;
     const input = previousTailLength === 0 ? chunk : this.scanTail + chunk;
     this.scanTail = this.extractScanTail(input);
+    if (!this.adjacentMarkers && !MAY_CHANGE_STATE.test(input)) {
+      return events;
+    }
     SEQUENCE_RE.lastIndex = 0;
     let match;
     let outputEnd = 0;
@@ -21952,6 +22236,9 @@ var TerminalShellRecoveryBarrier = class {
       return;
     }
     this.scanAndRelease(emission);
+  }
+  get hasHeldOutput() {
+    return this.pending;
   }
   /** The barrier scans every byte before any consumer, so this is the host's view of ?1004. */
   get focusReportingArming() {
@@ -22228,8 +22515,8 @@ function createWslGuestRootObserver(onRoot) {
       return;
     }
     seen2 += data.length;
-    const window = tail + data;
-    const match = MARKER_RE.exec(window);
+    const window2 = tail + data;
+    const match = MARKER_RE.exec(window2);
     if (match) {
       seen2 = LAUNCH_WINDOW_BYTES;
       const pid = Number(match[1]);
@@ -22238,7 +22525,7 @@ function createWslGuestRootObserver(onRoot) {
       }
       return;
     }
-    tail = window.slice(-MARKER_MAX_LENGTH);
+    tail = window2.slice(-MARKER_MAX_LENGTH);
   };
 }
 
@@ -22634,11 +22921,14 @@ function agentSuppressesOscColorQueryReplies(agent) {
 var KITTY_QUERY = "\x1B[?u";
 var COLOR_SCHEME_QUERY = "\x1B[?996n";
 var OSC3 = "\x1B]";
-var ESC3 = 27;
+var ESC2 = 27;
 var OSC_INTRODUCER = 93;
 var CSI_INTRODUCER = 91;
 var PRIVATE_MARKER = 63;
 function parsePtyStartupQuery(data, offset, scope) {
+  if (data.startsWith("\x1B]8;", offset)) {
+    return { kind: "none" };
+  }
   const csi = matchCsiQuery(data, offset, scope.kitty, "kitty", KITTY_QUERY) ?? matchCsiQuery(data, offset, scope.appearance, "color-scheme", COLOR_SCHEME_QUERY);
   if (csi) {
     return csi;
@@ -22665,7 +22955,7 @@ function nextQueryCandidate(data, from, scope) {
       return osc;
     }
     const last = data.length - 1;
-    return last >= from && data.charCodeAt(last) === ESC3 ? last : -1;
+    return last >= from && data.charCodeAt(last) === ESC2 ? last : -1;
   }
   for (let index = data.indexOf("\x1B", from); index !== -1; index = data.indexOf("\x1B", index + 1)) {
     const next = data.charCodeAt(index + 1);
@@ -24748,6 +25038,9 @@ var PtyStartupIngress = class {
   get acceptedRawSequence() {
     return this.rawHighWater;
   }
+  get hasHeldOutput() {
+    return this.askerWait.waiting || this.torn.query.span !== null || this.torn.echo.span !== null;
+  }
   accept(data) {
     if (this.closed || data.length === 0) {
       return;
@@ -26318,7 +26611,17 @@ var Session = class extends SessionProcessInspection {
   handleSubprocessExit(code, cause) {
     handleSessionSubprocessExit(this.teardownContext(), code, cause);
   }
-  exportHandoverRecord = () => exportSessionHandoverRecord(this, this.subprocess.rustPtyMeta, this._disposed, this.output);
+  exportHandoverRecord = () => {
+    if (this.shellReady.hasQueuedInput || this.shellReady.hasHeldOutput || this.startupIngress.hasHeldOutput || this.recoveryBarrier.hasHeldOutput) {
+      return Promise.resolve(null);
+    }
+    return exportSessionHandoverRecord(
+      this,
+      this.subprocess.rustPtyMeta,
+      this._disposed,
+      this.output
+    );
+  };
   detachForHandover = () => {
     this.focusReport.finishGain();
     if (this._disposed) {
@@ -26435,6 +26738,10 @@ void (async () => {
  */
 /**
  * Copyright (c) 2017 The xterm.js authors. All rights reserved.
+ * @license MIT
+ */
+/**
+ * Orca: one spare for large replays, checked out until the parser finishes.
  * @license MIT
  */
 /**

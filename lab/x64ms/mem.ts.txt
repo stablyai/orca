@@ -1,0 +1,28 @@
+import { Session } from './src/main/daemon/sessions/session'
+const kind = process.argv[2]
+const E = '\x1b'
+const line: Record<string, (i: number) => string> = {
+  seq: (i) => `${1000000 + i}\r\n`,
+  logs: (i) => `${E}[3${(i % 6) + 1}m${i % 9 ? 'PASS' : 'WARN'}${E}[0m src/main/task-${i % 200}.ts ${E}[36m${(i % 200) * 7}${E}[0m ms\r\n`,
+  marks: (i) => `${i} caf e\u0301 ${E}]8;;https://example.org/${i % 50}\x07docs${E}]8;;\x07 done\r\n`
+}
+let text = ''
+for (let i = 0; i < 6000; i++) text += line[kind](i)
+const all: unknown[] = []
+const used = () => { for (let i = 0; i < 4; i++) (globalThis as any).gc(); const m = process.memoryUsage(); return [m.rss, m.heapUsed + m.external] }
+const make = () => {
+  let cb: (s: string) => void = () => {}
+  const sub: any = { pid: 99999999, write() {}, resize() {}, kill() {}, forceKill() {}, signal() {}, onData(f: any) { cb = f }, onExit() {}, pause() {}, resume() {}, dispose() {}, getForegroundProcess: () => null }
+  all.push(new Session({ sessionId: `s${all.length}`, cols: 120, rows: 40, scrollback: 5000, subprocess: sub, shellReadySupported: false } as any))
+  for (let i = 0; i < text.length; i += 1000) cb(text.slice(i, i + 1000))
+}
+const tick = () => new Promise((r) => setTimeout(r, 0))
+void (async () => {
+  make(); await tick()
+  const a = used()
+  for (let i = 0; i < 200; i++) { make(); await tick() }
+  await new Promise((r) => setTimeout(r, 200))
+  const b = used()
+  console.log(((b[0] - a[0]) / 1048576).toFixed(1), ((b[1] - a[1]) / 1048576).toFixed(1), all.length - 1)
+  process.exit(0)
+})()

@@ -19,9 +19,9 @@ var __commonJS = (cb, mod) => function __require() {
     throw mod = 0, e;
   }
 };
-var __export = (target, all) => {
-  for (var name in all)
-    __defProp(target, name, { get: all[name], enumerable: true });
+var __export = (target, all2) => {
+  for (var name in all2)
+    __defProp(target, name, { get: all2[name], enumerable: true });
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
@@ -40,12 +40,12 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
-var __decorateClass = (decorators, target, key, kind) => {
-  var result = kind > 1 ? void 0 : kind ? __getOwnPropDesc(target, key) : target;
+var __decorateClass = (decorators, target, key, kind2) => {
+  var result = kind2 > 1 ? void 0 : kind2 ? __getOwnPropDesc(target, key) : target;
   for (var i = decorators.length - 1, decorator; i >= 0; i--)
     if (decorator = decorators[i])
-      result = (kind ? decorator(target, key, result) : decorator(result)) || result;
-  if (kind && result) __defProp(target, key, result);
+      result = (kind2 ? decorator(target, key, result) : decorator(result)) || result;
+  if (kind2 && result) __defProp(target, key, result);
   return result;
 };
 var __decorateParam = (index, decorator) => (target, key) => decorator(target, key, index);
@@ -341,15 +341,15 @@ var init_TextDecoder = __esm({
         if (!length) {
           return 0;
         }
-        let size2 = 0;
+        let size = 0;
         let startPos = 0;
         if (this._interim) {
           const second = input.charCodeAt(startPos++);
           if (56320 <= second && second <= 57343) {
-            target[size2++] = (this._interim - 55296) * 1024 + second - 56320 + 65536;
+            target[size++] = (this._interim - 55296) * 1024 + second - 56320 + 65536;
           } else {
-            target[size2++] = this._interim;
-            target[size2++] = second;
+            target[size++] = this._interim;
+            target[size++] = second;
           }
           this._interim = 0;
         }
@@ -358,23 +358,23 @@ var init_TextDecoder = __esm({
           if (55296 <= code && code <= 56319) {
             if (++i >= length) {
               this._interim = code;
-              return size2;
+              return size;
             }
             const second = input.charCodeAt(i);
             if (56320 <= second && second <= 57343) {
-              target[size2++] = (code - 55296) * 1024 + second - 56320 + 65536;
+              target[size++] = (code - 55296) * 1024 + second - 56320 + 65536;
             } else {
-              target[size2++] = code;
-              target[size2++] = second;
+              target[size++] = code;
+              target[size++] = second;
             }
             continue;
           }
           if (code === 65279) {
             continue;
           }
-          target[size2++] = code;
+          target[size++] = code;
         }
-        return size2;
+        return size;
       }
     };
     Utf8ToUtf32 = class {
@@ -400,7 +400,7 @@ var init_TextDecoder = __esm({
         if (!length) {
           return 0;
         }
-        let size2 = 0;
+        let size = 0;
         let byte1;
         let byte2;
         let byte3;
@@ -439,17 +439,17 @@ var init_TextDecoder = __esm({
               if (cp < 128) {
                 startPos--;
               } else {
-                target[size2++] = cp;
+                target[size++] = cp;
               }
             } else if (type === 3) {
               if (cp < 2048 || cp >= 55296 && cp <= 57343 || cp === 65279) {
               } else {
-                target[size2++] = cp;
+                target[size++] = cp;
               }
             } else {
               if (cp < 65536 || cp > 1114111) {
               } else {
-                target[size2++] = cp;
+                target[size++] = cp;
               }
             }
           }
@@ -459,19 +459,19 @@ var init_TextDecoder = __esm({
         let i = startPos;
         while (i < length) {
           while (i < fourStop && !((byte1 = input[i]) & 128) && !((byte2 = input[i + 1]) & 128) && !((byte3 = input[i + 2]) & 128) && !((byte4 = input[i + 3]) & 128)) {
-            target[size2++] = byte1;
-            target[size2++] = byte2;
-            target[size2++] = byte3;
-            target[size2++] = byte4;
+            target[size++] = byte1;
+            target[size++] = byte2;
+            target[size++] = byte3;
+            target[size++] = byte4;
             i += 4;
           }
           byte1 = input[i++];
           if (byte1 < 128) {
-            target[size2++] = byte1;
+            target[size++] = byte1;
           } else if ((byte1 & 224) === 192) {
             if (i >= length) {
               this.interim[0] = byte1;
-              return size2;
+              return size;
             }
             byte2 = input[i++];
             if ((byte2 & 192) !== 128) {
@@ -483,11 +483,11 @@ var init_TextDecoder = __esm({
               i--;
               continue;
             }
-            target[size2++] = codepoint;
+            target[size++] = codepoint;
           } else if ((byte1 & 240) === 224) {
             if (i >= length) {
               this.interim[0] = byte1;
-              return size2;
+              return size;
             }
             byte2 = input[i++];
             if ((byte2 & 192) !== 128) {
@@ -497,7 +497,7 @@ var init_TextDecoder = __esm({
             if (i >= length) {
               this.interim[0] = byte1;
               this.interim[1] = byte2;
-              return size2;
+              return size;
             }
             byte3 = input[i++];
             if ((byte3 & 192) !== 128) {
@@ -508,11 +508,11 @@ var init_TextDecoder = __esm({
             if (codepoint < 2048 || codepoint >= 55296 && codepoint <= 57343 || codepoint === 65279) {
               continue;
             }
-            target[size2++] = codepoint;
+            target[size++] = codepoint;
           } else if ((byte1 & 248) === 240) {
             if (i >= length) {
               this.interim[0] = byte1;
-              return size2;
+              return size;
             }
             byte2 = input[i++];
             if ((byte2 & 192) !== 128) {
@@ -522,7 +522,7 @@ var init_TextDecoder = __esm({
             if (i >= length) {
               this.interim[0] = byte1;
               this.interim[1] = byte2;
-              return size2;
+              return size;
             }
             byte3 = input[i++];
             if ((byte3 & 192) !== 128) {
@@ -533,7 +533,7 @@ var init_TextDecoder = __esm({
               this.interim[0] = byte1;
               this.interim[1] = byte2;
               this.interim[2] = byte3;
-              return size2;
+              return size;
             }
             byte4 = input[i++];
             if ((byte4 & 192) !== 128) {
@@ -544,11 +544,11 @@ var init_TextDecoder = __esm({
             if (codepoint < 65536 || codepoint > 1114111) {
               continue;
             }
-            target[size2++] = codepoint;
+            target[size++] = codepoint;
           } else {
           }
         }
-        return size2;
+        return size;
       }
     };
   }
@@ -968,8 +968,8 @@ var init_BufferApiView = __esm({
         return this._buffer.lines.length;
       }
       getLine(y) {
-        const line = this._buffer.lines.get(y);
-        return line && line;
+        const line2 = this._buffer.lines.get(y);
+        return line2 && line2;
       }
       getNullCell() {
         return new CellData();
@@ -1379,8 +1379,8 @@ function sameStyleEnd(data, from, to) {
 function isWideRun() {
   return ($runBits & 65280) !== 0;
 }
-function packUniform(line, cols, noData) {
-  const data = line._data;
+function packUniform(line2, cols, noData) {
+  const data = line2._data;
   if (!isFastPathOn || cols > MAX_TEXT_COLS || data[2] & 268435456 /* HAS_EXTENDED */) {
     return 0;
   }
@@ -1388,24 +1388,24 @@ function packUniform(line, cols, noData) {
   if (end < cols) {
     return end;
   }
-  line._compactChars = isWideRun() ? utf16Text(data, cols) : latin1Text(data, cols);
-  line._compactFg = data[1];
-  line._compactBg = data[2];
-  line._data = noData;
-  line._combined = void 0;
-  line._extendedAttrs = void 0;
-  line._cache = "";
-  line._cacheValid = false;
+  line2._compactChars = isWideRun() ? utf16Text(data, cols) : latin1Text(data, cols);
+  line2._compactFg = data[1];
+  line2._compactBg = data[2];
+  line2._data = noData;
+  line2._combined = void 0;
+  line2._extendedAttrs = void 0;
+  line2._cache = "";
+  line2._cacheValid = false;
   return cols;
 }
-function fillCells(line, from, to, cell) {
+function fillCells(line2, from, to, cell) {
   const content = cell.content;
   const bg = cell.bg;
   if (!isFastPathOn || from >= to || (content & 2097152 /* IS_COMBINED_MASK */) !== 0 || (bg & 268435456 /* HAS_EXTENDED */) !== 0) {
     return from;
   }
-  line._ensureUnpacked();
-  fillPlainCells(line._data, from * 3, to * 3, content, cell.fg, bg);
+  line2._ensureUnpacked();
+  fillPlainCells(line2._data, from * 3, to * 3, content, cell.fg, bg);
   return to;
 }
 function fillPlainCells(data, from, to, content, fg, bg) {
@@ -1415,12 +1415,12 @@ function fillPlainCells(data, from, to, content, fg, bg) {
     data[i + 2] = bg;
   }
 }
-function movePlainCells(line, to, from, count) {
-  if (!isFastPathOn || line._combined !== void 0 || line._extendedAttrs !== void 0) {
+function movePlainCells(line2, to, from, count) {
+  if (!isFastPathOn || line2._combined !== void 0 || line2._extendedAttrs !== void 0) {
     return false;
   }
-  line._ensureUnpacked();
-  line._data.copyWithin(to * 3, from * 3, (from + count) * 3);
+  line2._ensureUnpacked();
+  line2._data.copyWithin(to * 3, from * 3, (from + count) * 3);
   return true;
 }
 var EMPTY_CONTENT, MAX_TEXT_COLS, $latin1, $utf16Codes, $utf16, $runBits, $indices, $styleHash, indexCache, paletteCache;
@@ -1593,21 +1593,16 @@ var init_BufferLine = __esm({
           }
         }
         const usedCols = lastUsed + 1;
+        if (usedCols !== 0 && packUniform(this, usedCols, EMPTY_LINE_DATA) === usedCols) {
+          return;
+        }
         if (usedCols === 0) {
           this._data = EMPTY_LINE_DATA;
           this._combined = void 0;
           this._extendedAttrs = void 0;
         } else {
-          const last = lastUsed * 3 /* CELL_INDICIES */;
-          let canPack = (this._data[last + 0 /* CONTENT */] & ~65535) === DEFAULT_EMPTY_CONTENT && !(this._data[last + 2 /* BG */] & 268435456 /* HAS_EXTENDED */);
+          let canPack = true;
           let firstRunEnd = 0;
-          if (canPack) {
-            firstRunEnd = packUniform(this, usedCols, EMPTY_LINE_DATA);
-            if (firstRunEnd === usedCols) {
-              return;
-            }
-            canPack = (this._data[firstRunEnd * 3 /* CELL_INDICIES */] & ~65535) === DEFAULT_EMPTY_CONTENT;
-          }
           let needsU16 = false;
           let paletteCount = 0;
           let lastPalIdx = -1;
@@ -2244,20 +2239,20 @@ var init_BufferLine = __esm({
         this.copyFrom(blank, true);
       }
       /** alter to a full copy of line  */
-      copyFrom(line, blank) {
-        if (line._compactChars !== null) {
-          this._compactChars = line._compactChars;
-          this._compactAttrIdx = line._compactAttrIdx !== null ? new Uint8Array(line._compactAttrIdx) : null;
-          this._compactPalette = line._compactPalette !== null ? new Uint32Array(line._compactPalette) : null;
-          this._compactFg = line._compactFg;
-          this._compactBg = line._compactBg;
+      copyFrom(line2, blank) {
+        if (line2._compactChars !== null) {
+          this._compactChars = line2._compactChars;
+          this._compactAttrIdx = line2._compactAttrIdx !== null ? new Uint8Array(line2._compactAttrIdx) : null;
+          this._compactPalette = line2._compactPalette !== null ? new Uint32Array(line2._compactPalette) : null;
+          this._compactFg = line2._compactFg;
+          this._compactBg = line2._compactBg;
           this._data = EMPTY_LINE_DATA;
-          this.length = line.length;
+          this.length = line2.length;
           this._combined = void 0;
           this._extendedAttrs = void 0;
           this._cache = "";
           this._cacheValid = false;
-          this._isWrapped = line._isWrapped;
+          this._isWrapped = line2._isWrapped;
           return;
         }
         this._compactChars = null;
@@ -2265,21 +2260,21 @@ var init_BufferLine = __esm({
         this._compactPalette = null;
         this._compactFg = 0;
         this._compactBg = 0;
-        if (this._data.length !== line._data.length) {
-          this._data = line._data.length === 0 ? EMPTY_LINE_DATA : new Uint32Array(line._data);
+        if (this._data.length !== line2._data.length) {
+          this._data = line2._data.length === 0 ? EMPTY_LINE_DATA : new Uint32Array(line2._data);
         } else if (this._data.length > 0) {
-          this._data.set(line._data);
+          this._data.set(line2._data);
         }
-        this.length = line.length;
+        this.length = line2.length;
         if (blank) {
           this._combined = void 0;
           this._extendedAttrs = void 0;
         } else {
-          this._copySparseMapsFrom(line);
+          this._copySparseMapsFrom(line2);
         }
         this._cache = "";
         this._cacheValid = false;
-        this._isWrapped = line._isWrapped;
+        this._isWrapped = line2._isWrapped;
       }
       /** create a new clone */
       clone(blank) {
@@ -2564,15 +2559,15 @@ var init_BufferLine = __esm({
         }
       }
       /** Rebuild sparse maps from another line, keyed only by `_data` flags. */
-      _copySparseMapsFrom(line) {
+      _copySparseMapsFrom(line2) {
         this._combined = void 0;
         this._extendedAttrs = void 0;
-        if (line._combined === void 0 && line._extendedAttrs === void 0) {
+        if (line2._combined === void 0 && line2._extendedAttrs === void 0) {
           return;
         }
-        const limit = Math.min(line.length, line._data.length / 3 /* CELL_INDICIES */ | 0);
+        const limit = Math.min(line2.length, line2._data.length / 3 /* CELL_INDICIES */ | 0);
         for (let i = 0; i < limit; i++) {
-          this._copyCellMapsFrom(line, i, i);
+          this._copyCellMapsFrom(line2, i, i);
         }
       }
     };
@@ -3221,8 +3216,8 @@ var init_Marker = __esm({
     init_Lifecycle();
     init_Event();
     Marker = class _Marker {
-      constructor(line) {
-        this.line = line;
+      constructor(line2) {
+        this.line = line2;
         this.isDisposed = false;
         this._disposables = [];
         this._id = _Marker._nextId++;
@@ -3545,8 +3540,8 @@ var init_Buffer = __esm({
         return correctBufferLength > MAX_BUFFER_SIZE ? MAX_BUFFER_SIZE : correctBufferLength;
       }
       setWrapped(absrow, value) {
-        const line = this.lines.get(absrow);
-        if (line) line._isWrapped = value;
+        const line2 = this.lines.get(absrow);
+        if (line2) line2._isWrapped = value;
       }
       /**
        * Fills the buffer's viewport with blank lines.
@@ -3868,11 +3863,11 @@ var init_Buffer = __esm({
        * @param endCol The column to end at.
        */
       translateBufferLineToString(lineIndex, trimRight, startCol = 0, endCol) {
-        const line = this.lines.get(lineIndex);
-        if (!line) {
+        const line2 = this.lines.get(lineIndex);
+        if (!line2) {
           return "";
         }
-        return line.translateToString(trimRight, startCol, endCol);
+        return line2.translateToString(trimRight, startCol, endCol);
       }
       getWrappedRangeForLine(y) {
         let first = y;
@@ -5069,8 +5064,8 @@ var init_CharsetService = __esm({
 
 // src/packages/xterm/headless/source/src/common/WindowsMode.ts
 function updateWindowsModeWrappedState(bufferService) {
-  const line = bufferService.buffer.lines.get(bufferService.buffer.ybase + bufferService.buffer.y - 1);
-  const lastChar = line?.get(bufferService.cols - 1);
+  const line2 = bufferService.buffer.lines.get(bufferService.buffer.ybase + bufferService.buffer.y - 1);
+  const lastChar = line2?.get(bufferService.cols - 1);
   if (lastChar) {
     bufferService.buffer.setWrapped(bufferService.buffer.ybase + bufferService.buffer.y, lastChar[CHAR_DATA_CODE_INDEX] !== NULL_CELL_CODE && lastChar[CHAR_DATA_CODE_INDEX] !== WHITESPACE_CELL_CODE);
   }
@@ -5090,13 +5085,13 @@ var init_EscapeSequences = __esm({
 });
 
 // src/packages/xterm/headless/source/src/common/fast/ParseBuffer.ts
-function borrowParseBuffer(size2) {
-  if (isFastPathOn && size2 > LOCAL_LIMIT && spare.length >= size2) {
+function borrowParseBuffer(size) {
+  if (isFastPathOn && size > LOCAL_LIMIT && spare.length >= size) {
     const buffer = spare;
     spare = EMPTY;
     return buffer;
   }
-  return new Uint32Array(Math.max(4096, size2));
+  return new Uint32Array(Math.max(4096, size));
 }
 function releaseParseBuffer(buffer) {
   if (!isFastPathOn || buffer.length <= LOCAL_LIMIT) {
@@ -6445,7 +6440,7 @@ var init_EscapeSequenceParser = __esm({
         }
         for (let i = start; i < length; ++i) {
           code = data[i];
-          if (isFastPathOn && this.currentState === 0 /* GROUND */ && (code >= 32 || code === 27) && this.groundRun) {
+          if (isFastPathOn && this.currentState === 0 /* GROUND */ && this.groundRun && (code >= 32 || code === 27 && i + 2 < length && (data[i + 1] !== 91 || data[i + 2] !== 63))) {
             const next = this.groundRun(data, i, length);
             if (next > i) {
               i = next - 1;
@@ -6465,6 +6460,16 @@ var init_EscapeSequenceParser = __esm({
             if (ch >= 60 && ch <= 63) {
               this._collect = ch;
               k++;
+            }
+            if (isFastPathOn) {
+              const end = Math.min(k + 4, length);
+              let value = 0;
+              for (; k < end; k++) {
+                const digit = data[k] - 48;
+                if (digit < 0 || digit > 9) break;
+                value = value * 10 + digit;
+              }
+              this._params.params[0] = value;
             }
             let csiDone = false;
             for (; k < length; k++) {
@@ -7060,9 +7065,9 @@ var init_InputHandler = __esm({
         return this._curAttrData.extended.urlId;
       }
       _decode(data) {
-        const size2 = data.length + (typeof data === "string" && this._stringDecoder.hasPendingHighSurrogate ? 1 : 0);
-        if (this._parseBuffer.length < size2) {
-          this._parseBuffer = true ? borrowParseBuffer(size2) : new Uint32Array(size2);
+        const size = data.length + (typeof data === "string" && this._stringDecoder.hasPendingHighSurrogate ? 1 : 0);
+        if (this._parseBuffer.length < size) {
+          this._parseBuffer = true ? borrowParseBuffer(size) : new Uint32Array(size);
         }
         return typeof data === "string" ? this._stringDecoder.decode(data, this._parseBuffer) : this._utf8Decoder.decode(data, this._parseBuffer);
       }
@@ -7389,8 +7394,8 @@ var init_InputHandler = __esm({
             this._activeBuffer.setWrapped(this._activeBuffer.ybase + this._activeBuffer.y, false);
             this._activeBuffer.y--;
             this._activeBuffer.x = this._bufferService.cols - 1;
-            const line = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y);
-            if (line.hasWidth(this._activeBuffer.x) && !line.hasContent(this._activeBuffer.x)) {
+            const line2 = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y);
+            if (line2.hasWidth(this._activeBuffer.x) && !line2.hasContent(this._activeBuffer.x)) {
               this._activeBuffer.x--;
             }
           }
@@ -7699,11 +7704,11 @@ var init_InputHandler = __esm({
        * @param respectProtect Whether to respect the protection attribute (DECSCA).
        */
       _eraseInBufferLine(y, start, end, clearWrap = false, respectProtect = false) {
-        const line = this._activeBuffer.lines.get(this._activeBuffer.ybase + y);
-        if (!line) {
+        const line2 = this._activeBuffer.lines.get(this._activeBuffer.ybase + y);
+        if (!line2) {
           return;
         }
-        line.replaceCells(
+        line2.replaceCells(
           start,
           end,
           this._activeBuffer.getNullCell(this._eraseAttrData()),
@@ -7719,9 +7724,9 @@ var init_InputHandler = __esm({
        * @param y row index
        */
       _resetBufferLine(y, respectProtect = false) {
-        const line = this._activeBuffer.lines.get(this._activeBuffer.ybase + y);
-        if (line) {
-          line.fill(this._activeBuffer.getNullCell(this._eraseAttrData()), respectProtect);
+        const line2 = this._activeBuffer.lines.get(this._activeBuffer.ybase + y);
+        if (line2) {
+          line2.fill(this._activeBuffer.getNullCell(this._eraseAttrData()), respectProtect);
           this._bufferService.buffer.clearMarkers(this._activeBuffer.ybase + y);
           this._activeBuffer.setWrapped(this._activeBuffer.ybase + y, false);
         }
@@ -7917,9 +7922,9 @@ var init_InputHandler = __esm({
        */
       insertChars(params) {
         this._restrictCursor();
-        const line = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y);
-        if (line) {
-          line.insertCells(
+        const line2 = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y);
+        if (line2) {
+          line2.insertCells(
             this._activeBuffer.x,
             params.params[0] || 1,
             this._activeBuffer.getNullCell(this._eraseAttrData())
@@ -7942,9 +7947,9 @@ var init_InputHandler = __esm({
        */
       deleteChars(params) {
         this._restrictCursor();
-        const line = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y);
-        if (line) {
-          line.deleteCells(
+        const line2 = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y);
+        if (line2) {
+          line2.deleteCells(
             this._activeBuffer.x,
             params.params[0] || 1,
             this._activeBuffer.getNullCell(this._eraseAttrData())
@@ -8009,8 +8014,8 @@ var init_InputHandler = __esm({
         const param = params.params[0] || 1;
         for (let y = this._activeBuffer.scrollTop; y <= this._activeBuffer.scrollBottom; ++y) {
           const row = this._activeBuffer.ybase + y;
-          const line = this._activeBuffer.lines.get(row);
-          line.deleteCells(0, param, this._activeBuffer.getNullCell(this._eraseAttrData()));
+          const line2 = this._activeBuffer.lines.get(row);
+          line2.deleteCells(0, param, this._activeBuffer.getNullCell(this._eraseAttrData()));
           this._activeBuffer.setWrapped(row, false);
         }
         this._dirtyRowTracker.markRangeDirty(this._activeBuffer.scrollTop, this._activeBuffer.scrollBottom);
@@ -8042,9 +8047,9 @@ var init_InputHandler = __esm({
         const param = params.params[0] || 1;
         for (let y = this._activeBuffer.scrollTop; y <= this._activeBuffer.scrollBottom; ++y) {
           const row = this._activeBuffer.ybase + y;
-          const line = this._activeBuffer.lines.get(row);
+          const line2 = this._activeBuffer.lines.get(row);
           this._activeBuffer.setWrapped(row, false);
-          line.insertCells(0, param, this._activeBuffer.getNullCell(this._eraseAttrData()));
+          line2.insertCells(0, param, this._activeBuffer.getNullCell(this._eraseAttrData()));
         }
         this._dirtyRowTracker.markRangeDirty(this._activeBuffer.scrollTop, this._activeBuffer.scrollBottom);
         return true;
@@ -8066,8 +8071,8 @@ var init_InputHandler = __esm({
         for (let y = this._activeBuffer.scrollTop; y <= this._activeBuffer.scrollBottom; ++y) {
           const row = this._activeBuffer.ybase + y;
           this._activeBuffer.setWrapped(row, false);
-          const line = this._activeBuffer.lines.get(row);
-          line.insertCells(this._activeBuffer.x, param, this._activeBuffer.getNullCell(this._eraseAttrData()));
+          const line2 = this._activeBuffer.lines.get(row);
+          line2.insertCells(this._activeBuffer.x, param, this._activeBuffer.getNullCell(this._eraseAttrData()));
         }
         this._dirtyRowTracker.markRangeDirty(this._activeBuffer.scrollTop, this._activeBuffer.scrollBottom);
         return true;
@@ -8088,9 +8093,9 @@ var init_InputHandler = __esm({
         const param = params.params[0] || 1;
         for (let y = this._activeBuffer.scrollTop; y <= this._activeBuffer.scrollBottom; ++y) {
           const row = this._activeBuffer.ybase + y;
-          const line = this._activeBuffer.lines.get(row);
+          const line2 = this._activeBuffer.lines.get(row);
           this._activeBuffer.setWrapped(row, false);
-          line.deleteCells(this._activeBuffer.x, param, this._activeBuffer.getNullCell(this._eraseAttrData()));
+          line2.deleteCells(this._activeBuffer.x, param, this._activeBuffer.getNullCell(this._eraseAttrData()));
         }
         this._dirtyRowTracker.markRangeDirty(this._activeBuffer.scrollTop, this._activeBuffer.scrollBottom);
         return true;
@@ -8105,9 +8110,9 @@ var init_InputHandler = __esm({
        */
       eraseChars(params) {
         this._restrictCursor();
-        const line = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y);
-        if (line) {
-          line.replaceCells(
+        const line2 = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y);
+        if (line2) {
+          line2.replaceCells(
             this._activeBuffer.x,
             this._activeBuffer.x + (params.params[0] || 1),
             this._activeBuffer.getNullCell(this._eraseAttrData())
@@ -8861,12 +8866,12 @@ var init_InputHandler = __esm({
       /**
        * Helper to write color information packed with color mode.
        */
-      _updateAttrColor(color, mode2, c1, c2, c3) {
-        if (mode2 === 2) {
+      _updateAttrColor(color, mode, c1, c2, c3) {
+        if (mode === 2) {
           color |= 50331648 /* CM_RGB */;
           color &= ~16777215 /* RGB_MASK */;
           color |= AttributeData.fromColorRGB([c1, c2, c3]);
-        } else if (mode2 === 5) {
+        } else if (mode === 5) {
           color &= ~(50331648 /* CM_MASK */ | 16777215 /* RGB_MASK */);
           color |= 33554432 /* CM_P256 */ | c1 & 255;
         }
@@ -9886,9 +9891,9 @@ var init_InputHandler = __esm({
           return true;
         }
         const flags = params.params[0] || 0;
-        const mode2 = params.length > 1 ? params.params[1] || 1 : 1;
+        const mode = params.length > 1 ? params.params[1] || 1 : 1;
         const state = this._coreService.kittyKeyboard;
-        switch (mode2) {
+        switch (mode) {
           case 1:
             state.flags = flags;
             break;
@@ -10394,12 +10399,12 @@ var init_OscLinkService = __esm({
         const { normal, alt } = this._bufferService.buffers;
         const live = /* @__PURE__ */ new Set([normal.savedCurAttrData.extended.urlId, alt.savedCurAttrData.extended.urlId]);
         for (let row = 0; row < alt.lines.length; row++) {
-          const line = alt.lines.get(row);
-          if (line.mayHaveExtendedAttrs?.() === false) {
+          const line2 = alt.lines.get(row);
+          if (line2.mayHaveExtendedAttrs?.() === false) {
             continue;
           }
-          for (let col = 0; col < line.length; col++) {
-            const id = line.getExtended(col).urlId;
+          for (let col = 0; col < line2.length; col++) {
+            const id = line2.getExtended(col).urlId;
             if (id) {
               live.add(id);
             }
@@ -10592,8 +10597,8 @@ var init_CoreTerminal = __esm({
       scrollToBottom(disableSmoothScroll) {
         this.scrollLines(this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp);
       }
-      scrollToLine(line) {
-        const scrollAmount = line - this._bufferService.buffer.ydisp;
+      scrollToLine(line2) {
+        const scrollAmount = line2 - this._bufferService.buffer.ydisp;
         if (scrollAmount !== 0) {
           this.scrollLines(scrollAmount);
         }
@@ -10787,7 +10792,7 @@ var init_GroundRun = __esm({
         let x = buffer.x;
         let table2 = charsetTable(this._charsetService.charset);
         const parser = this._parser;
-        let line = null;
+        let line2 = null;
         let cells = NO_CELLS;
         let i = start;
         let segment = i;
@@ -10797,14 +10802,14 @@ var init_GroundRun = __esm({
           if (table2 !== null && code >= 32 && code < 127) {
             code = table2[code];
           }
-          if (line === null && code >= 32) {
+          if (line2 === null && code >= 32) {
             const target = buffer.lines.get(buffer.ybase + buffer.y);
             if (!target || !isPrintable(code) || x > 0 && target.getWidth(x - 1) === 2) {
               break;
             }
             target._ensureUnpacked();
             cells = target._data;
-            line = target;
+            line2 = target;
           }
           if (table2 === null && code >= 32 && code < 127) {
             const room = cols - x;
@@ -10814,11 +10819,11 @@ var init_GroundRun = __esm({
               }
               attr.fg = fg;
               attr.bg = bg;
-              line = this._wrapGroundRun(line, x, fg, bg);
-              if (line === null) {
+              line2 = this._wrapGroundRun(line2, x, fg, bg);
+              if (line2 === null) {
                 break;
               }
-              cells = line._data;
+              cells = line2._data;
               x = 0;
               continue;
             }
@@ -10851,11 +10856,11 @@ var init_GroundRun = __esm({
               }
               attr.fg = fg;
               attr.bg = bg;
-              line = this._wrapGroundRun(line, x, fg, bg);
-              if (line === null) {
+              line2 = this._wrapGroundRun(line2, x, fg, bg);
+              if (line2 === null) {
                 break;
               }
-              cells = line._data;
+              cells = line2._data;
               x = 0;
             }
             const at = x * 3;
@@ -10873,7 +10878,7 @@ var init_GroundRun = __esm({
           }
           if (code === 10 || code === 13 || code === 9 && x < cols) {
             if (i > segment) {
-              line._cacheValid = false;
+              line2._cacheValid = false;
               if (x < cols && cells[x * 3] === 0) {
                 clearSplitCell(cells, x, fg, bg);
               }
@@ -10888,7 +10893,7 @@ var init_GroundRun = __esm({
               buffer.x = code === 13 ? 0 : buffer.nextStop(x);
             }
             x = buffer.x;
-            line = null;
+            line2 = null;
             i++;
             segment = i;
             continue;
@@ -10898,7 +10903,7 @@ var init_GroundRun = __esm({
           }
           if (data[i + 1] === 40 && i + 2 < length && (data[i + 2] === 48 || data[i + 2] === 66)) {
             if (i > segment) {
-              line._cacheValid = false;
+              line2._cacheValid = false;
               if (x < cols && cells[x * 3] === 0) {
                 clearSplitCell(cells, x, fg, bg);
               }
@@ -10914,7 +10919,7 @@ var init_GroundRun = __esm({
             break;
           }
           if (i > segment) {
-            line._cacheValid = false;
+            line2._cacheValid = false;
             if (x < cols && cells[x * 3] === 0) {
               clearSplitCell(cells, x, fg, bg);
             }
@@ -10927,27 +10932,27 @@ var init_GroundRun = __esm({
             buffer.x = x;
             buffer.y = Math.min(this._bufferService.rows - 1, this._cupY);
             this._dirtyRows.markDirty(buffer.y);
-            line = null;
+            line2 = null;
           } else if (this._csi === 2 /* CURSOR_MOVE */) {
             this._dirtyRows.markDirty(buffer.y);
             x = this._movePlainCursor(x, cols);
             buffer.x = x;
             this._dirtyRows.markDirty(buffer.y);
-            line = null;
+            line2 = null;
           } else if (this._csi === 3 /* ERASE_CELLS */) {
             this._dirtyRows.markDirty(buffer.y);
             attr.fg = fg;
             attr.bg = bg;
             x = this._erasePlainCells(x, cols);
             buffer.x = x;
-            line = null;
+            line2 = null;
           } else {
             fg = this._sgrFg;
             bg = this._sgrBg;
           }
         }
         if (i > segment) {
-          line._cacheValid = false;
+          line2._cacheValid = false;
           const last = table2 !== null && data[i - 1] < 127 ? table2[data[i - 1]] : data[i - 1];
           join3 = unicode.charProperties(last, 0);
           if (x < cols && cells[x * 3] === 0 && !(i < length && isPrintable(data[i]))) {
@@ -10960,7 +10965,7 @@ var init_GroundRun = __esm({
           this._parser.precedingJoinState = join3;
           attr.fg = fg;
           attr.bg = bg;
-          if (line !== null) {
+          if (line2 !== null) {
             buffer.x = x;
             this._dirtyRows.markDirty(buffer.y);
           }
@@ -10968,15 +10973,15 @@ var init_GroundRun = __esm({
         return i;
       }
       /** Moves to the start of the next line as print() does at the right edge. */
-      _wrapGroundRun(line, x, fg, bg) {
+      _wrapGroundRun(line2, x, fg, bg) {
         const buffer = this._bufferService.buffer;
         const cols = this._bufferService.cols;
         for (let column = x; column < cols; column++) {
-          line._data[column * 3] = 4194304;
-          line._data[column * 3 + 1] = fg;
-          line._data[column * 3 + 2] = bg;
+          line2._data[column * 3] = 4194304;
+          line2._data[column * 3 + 1] = fg;
+          line2._data[column * 3 + 2] = bg;
         }
-        line._cacheValid = false;
+        line2._cacheValid = false;
         this._dirtyRows.markDirty(buffer.y);
         buffer.x = 0;
         buffer.y++;
@@ -11023,19 +11028,19 @@ var init_GroundRun = __esm({
       /** Runs the CSI K or X last read and returns the column it leaves the cursor in. */
       _erasePlainCells(x, cols) {
         const buffer = this._bufferService.buffer;
-        const line = buffer.lines.get(buffer.ybase + buffer.y);
+        const line2 = buffer.lines.get(buffer.ybase + buffer.y);
         const blank = buffer.getNullCell(this._handler._eraseAttrData());
         if (this._csiFinal === 88) {
           const column = x < cols ? x : cols - 1;
-          line.replaceCells(column, column + this._csiCount, blank);
+          line2.replaceCells(column, column + this._csiCount, blank);
           return column;
         }
         if (this._csiCount === 1) {
-          line.replaceCells(0, x + 1, blank);
+          line2.replaceCells(0, x + 1, blank);
           return x;
         }
         const start = this._csiCount === 2 ? 0 : x;
-        line.replaceCells(start, cols, blank);
+        line2.replaceCells(start, cols, blank);
         if (start === 0) {
           buffer.setWrapped(buffer.ybase + buffer.y, false);
         }
@@ -11453,9 +11458,9 @@ var init_Terminal2 = __esm({
       scrollToBottom() {
         this._core.scrollToBottom();
       }
-      scrollToLine(line) {
-        this._verifyIntegers(line);
-        this._core.scrollToLine(line);
+      scrollToLine(line2) {
+        this._verifyIntegers(line2);
+        this._core.scrollToLine(line2);
       }
       clear() {
         this._core.clear();
@@ -12639,11 +12644,11 @@ var LaunchPromptCommandMarks = class {
     }
     const input = this.carry + data;
     this.carry = this.state === "idle" ? "" : PARTIAL_COMMAND_MARK.exec(input)?.[0] ?? "";
-    return input.slice(0, input.length - this.carry.length).replace(COMMAND_MARK, (mark, kind) => {
-      if (this.state === "prompt-drawing" && kind !== "D") {
+    return input.slice(0, input.length - this.carry.length).replace(COMMAND_MARK, (mark, kind2) => {
+      if (this.state === "prompt-drawing" && kind2 !== "D") {
         this.state = "idle";
       }
-      return this.state === "idle" || kind === "A" ? mark : "";
+      return this.state === "idle" || kind2 === "A" ? mark : "";
     });
   }
   drain() {
@@ -12831,7 +12836,7 @@ function isPlainRelativePath(spelled) {
   return !UNSAFE_SHIM_PATH.test(spelled) && !import_node_path.win32.isAbsolute(spelled);
 }
 function canonicalize(contents) {
-  return contents.replace(/^\uFEFF/, "").split(/\r?\n/).map((line) => line.trim()).filter((line) => line.length > 0).join("\n");
+  return contents.replace(/^\uFEFF/, "").split(/\r?\n/).map((line2) => line2.trim()).filter((line2) => line2.length > 0).join("\n");
 }
 function parseWindowsCmdShim(contents) {
   const canonical = canonicalize(contents);
@@ -13228,20 +13233,20 @@ function normalizeWindowsDirKey(dir) {
 }
 function searchWindowsPathDirectories(pathValue, env) {
   const dirs = [];
-  const seen2 = /* @__PURE__ */ new Set();
+  const seen = /* @__PURE__ */ new Set();
   for (const rawEntry of pathValue.split(";")) {
     const trimmed = rawEntry.trim().replace(/^"(.*)"$/, "$1");
     if (!trimmed || !import_node_path5.win32.isAbsolute(trimmed)) {
       continue;
     }
     const key = normalizeWindowsDirKey(trimmed);
-    if (!seen2.has(key)) {
-      seen2.add(key);
+    if (!seen.has(key)) {
+      seen.add(key);
       dirs.push(trimmed);
     }
   }
   const system32Dir = import_node_path5.win32.join(windowsSystemRoot(env), "System32");
-  if (!seen2.has(normalizeWindowsDirKey(system32Dir))) {
+  if (!seen.has(normalizeWindowsDirKey(system32Dir))) {
     dirs.push(system32Dir);
   }
   return dirs;
@@ -13720,7 +13725,7 @@ function notifySpawnObserver(command, args, blockMs) {
       Error.stackTraceLimit = 60;
       const raw = new Error("spawn-log caller").stack ?? "";
       Error.stackTraceLimit = limit;
-      const stack = raw.split("\n").slice(2).map((line) => line.trim()).filter((line) => !/\((node:|<anonymous>)|^at (new Promise|process\.)/.test(line)).slice(0, 30);
+      const stack = raw.split("\n").slice(2).map((line2) => line2.trim()).filter((line2) => !/\((node:|<anonymous>)|^at (new Promise|process\.)/.test(line2)).slice(0, 30);
       (0, import_node_fs4.appendFileSync)(log, `${JSON.stringify({ file: command, args, at: Date.now(), stack })}
 `);
     } catch {
@@ -14132,8 +14137,8 @@ function indexGroupStates(output) {
     return null;
   }
   const groups = /* @__PURE__ */ new Map();
-  for (const line of output.split("\n")) {
-    const row = line.trim();
+  for (const line2 of output.split("\n")) {
+    const row = line2.trim();
     if (!row) {
       continue;
     }
@@ -14423,10 +14428,10 @@ var GrowingByteBuffer = class {
 
 // ../../../../projects/orca/.claude/worktrees/bun-server-wsl/src/packages/process-host/src/bounded-output-sink.ts
 function createOutputSink(maxBytes, outputCapture = "head") {
-  const chunks2 = [];
+  const chunks = [];
   const tail = outputCapture === "tail" ? new GrowingByteBuffer() : void 0;
   let bytes = 0;
-  const buffer = () => tail ? tail.toBuffer() : chunks2.length === 0 ? import_node_buffer.Buffer.alloc(0) : chunks2.length === 1 ? chunks2[0] : import_node_buffer.Buffer.concat(chunks2);
+  const buffer = () => tail ? tail.toBuffer() : chunks.length === 0 ? import_node_buffer.Buffer.alloc(0) : chunks.length === 1 ? chunks[0] : import_node_buffer.Buffer.concat(chunks);
   return {
     buffer,
     write(raw) {
@@ -14440,7 +14445,7 @@ function createOutputSink(maxBytes, outputCapture = "head") {
       if (remaining <= 0) {
         return;
       }
-      chunks2.push(chunk.length > remaining ? chunk.subarray(0, remaining) : chunk);
+      chunks.push(chunk.length > remaining ? chunk.subarray(0, remaining) : chunk);
     },
     text: () => tail?.toString() ?? buffer().toString("utf8"),
     // Truncated JSONL can still parse as a valid, incomplete result.
@@ -14932,10 +14937,10 @@ var ROW_FIXED_BYTES = 44;
 var ProcessQueryError = class extends Error {
   kind;
   atOrphanCap;
-  constructor(kind, message, options) {
+  constructor(kind2, message, options) {
     super(message, options);
     this.name = "ProcessQueryError";
-    this.kind = kind;
+    this.kind = kind2;
     this.atOrphanCap = options?.atOrphanCap === true;
   }
 };
@@ -14991,13 +14996,13 @@ function encodeReadTableRequest(reqId, query) {
   let selectorBuf;
   if (selectPids && query.pids) {
     const uniquePids = [];
-    const seen2 = /* @__PURE__ */ new Set();
+    const seen = /* @__PURE__ */ new Set();
     for (const pid of query.pids) {
       if (!Number.isInteger(pid) || pid < 1 || pid > 2147483647) {
         throw new TypeError("readProcessTable: pids must be positive integers");
       }
-      if (!seen2.has(pid)) {
-        seen2.add(pid);
+      if (!seen.has(pid)) {
+        seen.add(pid);
         uniquePids.push(pid);
       }
     }
@@ -15122,12 +15127,12 @@ function decodeTableBody(body) {
   return rows;
 }
 function createFrameReader() {
-  let chunks2 = [];
+  let chunks = [];
   let buffered = 0;
   let expectedLen = null;
   return {
     push: (chunk) => {
-      chunks2.push(chunk);
+      chunks.push(chunk);
       buffered += chunk.length;
       const frames = [];
       for (; ; ) {
@@ -15135,23 +15140,23 @@ function createFrameReader() {
           if (buffered < 4) {
             return frames;
           }
-          const combined2 = chunks2.length === 1 ? chunks2[0] : Buffer.concat(chunks2);
+          const combined2 = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks);
           const payloadLen = combined2.readUInt32BE(0);
           if (payloadLen < HEADER_BYTES || payloadLen > MAX_RESP_PAYLOAD) {
             throw new ProcessQueryError("error", `Invalid process-query frame length ${payloadLen}`);
           }
           expectedLen = payloadLen;
           const rest2 = combined2.subarray(4);
-          chunks2 = rest2.length > 0 ? [rest2] : [];
+          chunks = rest2.length > 0 ? [rest2] : [];
           buffered = rest2.length;
         }
         if (buffered < expectedLen) {
           return frames;
         }
-        const combined = chunks2.length === 1 ? chunks2[0] : Buffer.concat(chunks2);
+        const combined = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks);
         const payload = combined.subarray(0, expectedLen);
         const rest = combined.subarray(expectedLen);
-        chunks2 = rest.length > 0 ? [rest] : [];
+        chunks = rest.length > 0 ? [rest] : [];
         buffered = rest.length;
         expectedLen = null;
         frames.push(decodeResponseFrame(payload));
@@ -15837,14 +15842,14 @@ function loadLibprocAddon() {
   if (process.platform !== "darwin" || process.env.VITEST === "true") {
     return null;
   }
-  const mode2 = parseReaderMode();
-  if (mode2 === "off") {
+  const mode = parseReaderMode();
+  if (mode === "off") {
     return null;
   }
   if (cachedAddon !== void 0) {
     return cachedAddon;
   }
-  if (mode2 === "addon") {
+  if (mode === "addon") {
     cachedAddon = loadLegacyPtyAddon();
     if (cachedAddon === null) {
       console.warn("[process-table] node-pty lacks the libproc reader; falling back to ps and lsof");
@@ -16298,14 +16303,14 @@ var COLUMN_ALIASES = {
 };
 function parsePsQuery(args) {
   const columns = [];
-  let all = false;
+  let all2 = false;
   let pids = null;
   let tty = null;
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     const value = () => args[++index];
     if (arg === "-axo" || arg === "-o") {
-      all ||= arg === "-axo";
+      all2 ||= arg === "-axo";
       const spec = value();
       if (spec === void 0) {
         return null;
@@ -16319,7 +16324,7 @@ function parsePsQuery(args) {
         columns.push(column);
       }
     } else if (arg === "-ax" || arg === "-A") {
-      all = true;
+      all2 = true;
     } else if (arg === "-ww") {
       continue;
     } else if (arg === "-p") {
@@ -16338,7 +16343,7 @@ function parsePsQuery(args) {
       return null;
     }
   }
-  const selections = Number(all) + Number(pids !== null) + Number(tty !== null);
+  const selections = Number(all2) + Number(pids !== null) + Number(tty !== null);
   return columns.length > 0 && selections === 1 ? { columns, pids, tty } : null;
 }
 function compareLikePs(a, b) {
@@ -16594,8 +16599,8 @@ async function readCommands(pids, env, deadline, background) {
       return null;
     }
     const commands = /* @__PURE__ */ new Map();
-    for (const line of result.stdout.split("\n")) {
-      const match = /^\s*(\d+) (.*)$/.exec(line);
+    for (const line2 of result.stdout.split("\n")) {
+      const match = /^\s*(\d+) (.*)$/.exec(line2);
       if (match) {
         commands.set(Number(match[1]), match[2]);
       }
@@ -16929,7 +16934,7 @@ async function readShellProcessReadiness(pid) {
 }
 async function listChildProcessIds(pid) {
   const stdout = await readPs(["-axo", "pid=,ppid="]);
-  return stdout.split("\n").map((line) => line.trim().split(/\s+/)).filter(([childPid, parentPid]) => childPid && parentPid === String(pid)).map(([childPid]) => Number(childPid));
+  return stdout.split("\n").map((line2) => line2.trim().split(/\s+/)).filter(([childPid, parentPid]) => childPid && parentPid === String(pid)).map(([childPid]) => Number(childPid));
 }
 function shellExecutableCandidates(shellPath, cwd, pathEnv) {
   return shellPath.includes("/") ? [(0, import_node_path10.isAbsolute)(shellPath) ? shellPath : (0, import_node_path10.resolve)(cwd, shellPath)] : (pathEnv ?? (process.platform === "win32" ? process.env.PATH ?? "" : DEFAULT_POSIX_EXEC_PATH)).split(import_node_path10.delimiter).map((entry) => (0, import_node_path10.resolve)((0, import_node_path10.isAbsolute)(entry) ? entry : (0, import_node_path10.resolve)(cwd, entry), shellPath));
@@ -17664,9 +17669,9 @@ function buildFreshShellViewportSequence(rows, ownerIsConpty) {
   return ownerIsConpty ? buildFreshShellViewportBlankingSequence(rows) : `${groundAtRow(viewportRows(rows))}\r
 `;
 }
-function rowHasVisibleStyling(line, cols, cell) {
+function rowHasVisibleStyling(line2, cols, cell) {
   for (let col = 0; col < cols; col++) {
-    const attr = line.getCell(col, cell);
+    const attr = line2.getCell(col, cell);
     if (attr && (!attr.isBgDefault() || attr.isInverse() || attr.isUnderline() || attr.isOverline() || attr.isStrikethrough())) {
       return true;
     }
@@ -17681,8 +17686,8 @@ function buildFreshShellAfterHistorySequence(terminal) {
   } = terminal;
   const cell = normal.getNullCell();
   for (let row = rows; row >= 1; row--) {
-    const line = normal.getLine(normal.baseY + row - 1);
-    if (line && (line.translateToString(true).trim() || rowHasVisibleStyling(line, cols, cell))) {
+    const line2 = normal.getLine(normal.baseY + row - 1);
+    if (line2 && (line2.translateToString(true).trim() || rowHasVisibleStyling(line2, cols, cell))) {
       return `${groundAtRow(row)}\r
 `;
     }
@@ -17865,16 +17870,16 @@ function liveBuffer(terminal) {
     }
   };
 }
-function isWrapped(line) {
-  return typeof line === "object" && line !== null && "isWrapped" in line && line.isWrapped === true;
+function isWrapped(line2) {
+  return typeof line2 === "object" && line2 !== null && "isWrapped" in line2 && line2.isWrapped === true;
 }
 var BG_COLOR_MODE_MASK = 50331648;
-function isBlank(line, cols) {
-  if (typeof line !== "object" || line === null || !("getTrimmedLength" in line) || typeof line.getTrimmedLength !== "function" || !("getBg" in line) || typeof line.getBg !== "function" || isWrapped(line) || line.getTrimmedLength() !== 0) {
+function isBlank(line2, cols) {
+  if (typeof line2 !== "object" || line2 === null || !("getTrimmedLength" in line2) || typeof line2.getTrimmedLength !== "function" || !("getBg" in line2) || typeof line2.getBg !== "function" || isWrapped(line2) || line2.getTrimmedLength() !== 0) {
     return false;
   }
   for (let column = 0; column < cols; column++) {
-    if ((line.getBg(column) & BG_COLOR_MODE_MASK) !== 0) {
+    if ((line2.getBg(column) & BG_COLOR_MODE_MASK) !== 0) {
       return false;
     }
   }
@@ -18020,12 +18025,12 @@ function bufferHasClippedColumns(buf, cols, scratchCell) {
     return false;
   }
   for (let i = 0; i < lines.length; i += 1) {
-    const line = lines.get(i);
-    if (!line || line.length <= cols) {
+    const line2 = lines.get(i);
+    if (!line2 || line2.length <= cols) {
       continue;
     }
-    for (let x = cols; x < line.length; x += 1) {
-      const cell = line.getCell(x, scratchCell);
+    for (let x = cols; x < line2.length; x += 1) {
+      const cell = line2.getCell(x, scratchCell);
       if (cell && (cell.getChars() !== "" || cell.getWidth() === 0 || !cell.isAttributeDefault())) {
         return true;
       }
@@ -18039,12 +18044,12 @@ function bufferHasProtectedCells(buf, scratchCell) {
     return false;
   }
   for (let i = 0; i < lines.length; i += 1) {
-    const line = lines.get(i);
-    if (!line) {
+    const line2 = lines.get(i);
+    if (!line2) {
       continue;
     }
-    for (let x = 0; x < line.length; x += 1) {
-      const cell = line.getCell(x, scratchCell);
+    for (let x = 0; x < line2.length; x += 1) {
+      const cell = line2.getCell(x, scratchCell);
       if (cell?.isProtected?.()) {
         return true;
       }
@@ -18343,15 +18348,15 @@ function serializeCurrentPenState(serializer, _terminal) {
 function buildPendingWrapRestore(serializer, terminal, cupCursorY, pinOriginRow) {
   const buffer = terminal.buffer.active;
   const row = buffer.baseY + buffer.cursorY;
-  const line = buffer.getLine(row);
-  const edge = line?.getCell(terminal.cols - 1);
-  if (!line || !edge) {
+  const line2 = buffer.getLine(row);
+  const edge = line2?.getCell(terminal.cols - 1);
+  if (!line2 || !edge) {
     return null;
   }
   const penState = serializeCurrentPenState(serializer, terminal);
   let repaint;
   if (edge.getChars() === "" && edge.getWidth() !== 0) {
-    repaint = `${buildBlankEdgeRepaint(line, edge, terminal.cols, cupCursorY)}\x1B[0m${penState}`;
+    repaint = `${buildBlankEdgeRepaint(line2, edge, terminal.cols, cupCursorY)}\x1B[0m${penState}`;
   } else if (typeof serializer._serializeBufferByRange === "function") {
     const rowAnsi = serializer._serializeBufferByRange(
       terminal,
@@ -18370,17 +18375,17 @@ function buildPendingWrapRestore(serializer, terminal, cupCursorY, pinOriginRow)
   const insertMode = terminal.modes.insertMode;
   return `${insertMode ? "\x1B[4l" : ""}${CLOSE_OSC_LINK}${repaint}${insertMode ? "\x1B[4h" : ""}`;
 }
-function buildBlankEdgeRepaint(line, edge, cols, cupCursorY) {
+function buildBlankEdgeRepaint(line2, edge, cols, cupCursorY) {
   const moveToEdge = `\x1B[${cupCursorY + 1};${cols}H`;
   if (edge.isInverse()) {
     return `${moveToEdge}\x1B[0;7${buildColorSgr(edge, "fg")}${buildColorSgr(edge, "bg")}m `;
   }
   const background = `\x1B[0${buildColorSgr(edge, "bg")}m`;
-  return isUniformlyErasedRow(line, edge, cols) ? `${moveToEdge}${background} \x1B[1K` : `${moveToEdge}${background} `;
+  return isUniformlyErasedRow(line2, edge, cols) ? `${moveToEdge}${background} \x1B[1K` : `${moveToEdge}${background} `;
 }
-function isUniformlyErasedRow(line, edge, cols) {
+function isUniformlyErasedRow(line2, edge, cols) {
   for (let x = 0; x < cols; x++) {
-    const cell = line.getCell(x);
+    const cell = line2.getCell(x);
     if (!cell || cell.getChars() !== "" || cell.getWidth() !== 1 || cell.isInverse() || cell.isBgRGB() !== edge.isBgRGB() || cell.isBgPalette() !== edge.isBgPalette() || cell.getBgColor() !== edge.getBgColor()) {
       return false;
     }
@@ -18459,15 +18464,15 @@ function collectOscLinkRangesInRows(terminal, buffer, startRow, endRow, restored
   if (hasLiveLinks) {
     const scratchCell = buffer.getNullCell();
     for (let row = startRow; row < endRow; row += 1) {
-      const line = buffer.getLine(row);
-      if (!line || line.mayHaveExtendedAttrs?.() === false) {
+      const line2 = buffer.getLine(row);
+      if (!line2 || line2.mayHaveExtendedAttrs?.() === false) {
         continue;
       }
-      const lineLength = Math.min(terminal.cols, line.length);
+      const lineLength = Math.min(terminal.cols, line2.length);
       let currentUrlId = 0;
       let currentStart = -1;
       for (let col = 0; col <= lineLength; col += 1) {
-        const urlId = col < lineLength ? getOscLinkIdAtCell(line, col, scratchCell) : 0;
+        const urlId = col < lineLength ? getOscLinkIdAtCell(line2, col, scratchCell) : 0;
         if (urlId === currentUrlId) {
           continue;
         }
@@ -18501,21 +18506,21 @@ function collectOscLinkRangesInRows(terminal, buffer, startRow, endRow, restored
   return restoredLinks.length === 0 ? ranges : dedupeOscLinkRanges(ranges);
 }
 function dedupeOscLinkRanges(ranges) {
-  const seen2 = /* @__PURE__ */ new Set();
+  const seen = /* @__PURE__ */ new Set();
   return ranges.filter((range) => {
     const key = `${range.row}:${range.startCol}:${range.endCol}:${range.uri}`;
-    if (seen2.has(key)) {
+    if (seen.has(key)) {
       return false;
     }
-    seen2.add(key);
+    seen.add(key);
     return true;
   });
 }
-function getOscLinkIdAtCell(line, col, scratchCell) {
-  if (line.getExtended) {
-    return line.getExtended(col).urlId ?? 0;
+function getOscLinkIdAtCell(line2, col, scratchCell) {
+  if (line2.getExtended) {
+    return line2.getExtended(col).urlId ?? 0;
   }
-  const cell = line.getCell(col, scratchCell);
+  const cell = line2.getCell(col, scratchCell);
   return cell?.hasExtendedAttrs?.() && cell.extended?.urlId ? cell.extended.urlId : 0;
 }
 
@@ -19469,22 +19474,22 @@ function installTerminalViewAttributeResponder(deps) {
 }
 
 // src/shared/terminal/viewport/terminal-line-applied-columns.ts
-function isWideGlyphWrapPadding(line, next, end) {
-  const last = line.getCell(end - 1);
+function isWideGlyphWrapPadding(line2, next, end) {
+  const last = line2.getCell(end - 1);
   return next.getCell(0)?.getWidth() === 2 && last?.getWidth() === 1 && last.getChars() === "";
 }
-function getClippedTerminalLineColumns(line, cols, reusableCell) {
-  const overhang = line.length - cols;
+function getClippedTerminalLineColumns(line2, cols, reusableCell) {
+  const overhang = line2.length - cols;
   if (overhang <= 0) {
     return void 0;
   }
-  const splitWideCell = (line.getCell(cols - 1, reusableCell)?.getWidth() ?? 0) > 1;
+  const splitWideCell = (line2.getCell(cols - 1, reusableCell)?.getWidth() ?? 0) > 1;
   const clipped = { textEnd: splitWideCell ? cols - 1 : cols, splitWideCell, blankOverhang: 0 };
   if (splitWideCell || overhang > cols) {
     return clipped;
   }
-  for (let x = cols; x < line.length; x += 1) {
-    const cell = line.getCell(x, reusableCell);
+  for (let x = cols; x < line2.length; x += 1) {
+    const cell = line2.getCell(x, reusableCell);
     if (cell?.getChars() !== "" || cell.getWidth() > 1) {
       return clipped;
     }
@@ -19492,23 +19497,23 @@ function getClippedTerminalLineColumns(line, cols, reusableCell) {
   clipped.blankOverhang = overhang;
   return clipped;
 }
-function translateClippedTerminalLine(line, { textEnd, splitWideCell, blankOverhang }, trimRight, reusableCell, startColumn = 0, endColumn = textEnd + Number(splitWideCell)) {
+function translateClippedTerminalLine(line2, { textEnd, splitWideCell, blankOverhang }, trimRight, reusableCell, startColumn = 0, endColumn = textEnd + Number(splitWideCell)) {
   if (blankOverhang > 0 && startColumn === 0 && endColumn >= textEnd) {
-    const text3 = line.translateToString(trimRight);
+    const text3 = line2.translateToString(trimRight);
     return trimRight ? text3 : text3.slice(0, -blankOverhang);
   }
   let end = textEnd;
   if (trimRight) {
     end = startColumn;
     for (let x = textEnd - 1; x >= startColumn; x -= 1) {
-      const cell = line.getCell(x, reusableCell);
+      const cell = line2.getCell(x, reusableCell);
       if (cell?.getChars()) {
         end = x + cell.getWidth();
         break;
       }
     }
   }
-  const text2 = line.translateToString(false, startColumn, Math.min(end, endColumn));
+  const text2 = line2.translateToString(false, startColumn, Math.min(end, endColumn));
   return !trimRight && splitWideCell && startColumn <= textEnd && endColumn > textEnd ? `${text2} ` : text2;
 }
 
@@ -19516,12 +19521,12 @@ function translateClippedTerminalLine(line, { textEnd, splitWideCell, blankOverh
 function isPlaceholderStyledGlyph(cell) {
   return !cell.isFgDefault() && !cell.isBold();
 }
-function undimmedText(line, clipped, fromX, trimRight, reusableCell) {
+function undimmedText(line2, clipped, fromX, trimRight, reusableCell) {
   let text2 = "";
   let placeholderStyle;
-  const end = clipped?.textEnd ?? line.length;
+  const end = clipped?.textEnd ?? line2.length;
   for (let x = fromX; x < end; x += 1) {
-    const cell = line.getCell(x, reusableCell);
+    const cell = line2.getCell(x, reusableCell);
     if (!cell || cell.isDim() || cell.getWidth() === 0) {
       continue;
     }
@@ -19536,13 +19541,13 @@ function undimmedText(line, clipped, fromX, trimRight, reusableCell) {
   }
   return { text: trimRight ? text2.trimEnd() : text2, placeholderStyle: placeholderStyle === true };
 }
-function readUndimmedTextAndFirstVisibleStyle(line, clipped, trimRight, style, reusableCell) {
+function readUndimmedTextAndFirstVisibleStyle(line2, clipped, trimRight, style, reusableCell) {
   let text2 = "";
   let firstVisibleStyle = false;
   let foundVisibleCell = false;
-  const end = clipped?.textEnd ?? line.length;
+  const end = clipped?.textEnd ?? line2.length;
   for (let x = 0; x < end; x += 1) {
-    const cell = line.getCell(x, reusableCell);
+    const cell = line2.getCell(x, reusableCell);
     if (!cell || cell.getWidth() === 0) {
       continue;
     }
@@ -19582,16 +19587,16 @@ function readTerminalGridCursorLineContext(terminal, rowsAroundCursor) {
   const rowRadius = Math.max(0, Math.floor(rowsAroundCursor));
   const start = Math.max(buffer.baseY, cursorRow - rowRadius);
   for (let row = start; row <= cursorRow; row += 1) {
-    const line = buffer.getLine(row);
+    const line2 = buffer.getLine(row);
     const trimRight = !(buffer.getLine(row + 1)?.isWrapped ?? false);
-    const clipped = row === cursorRow ? cursorColumns : line && getClippedTerminalLineColumns(line, cols, reusableCell);
+    const clipped = row === cursorRow ? cursorColumns : line2 && getClippedTerminalLineColumns(line2, cols, reusableCell);
     rows.push(
-      line && clipped ? translateClippedTerminalLine(line, clipped, trimRight, reusableCell) : line?.translateToString(trimRight) ?? ""
+      line2 && clipped ? translateClippedTerminalLine(line2, clipped, trimRight, reusableCell) : line2?.translateToString(trimRight) ?? ""
     );
-    const scan = line ? readUndimmedTextAndFirstVisibleStyle(line, clipped, trimRight, "bold", reusableCell) : void 0;
+    const scan = line2 ? readUndimmedTextAndFirstVisibleStyle(line2, clipped, trimRight, "bold", reusableCell) : void 0;
     typedRows.push(scan?.text ?? "");
     promptGlyphBoldRows.push(scan?.firstVisibleStyle ?? false);
-    rowsWrapped.push(line?.isWrapped ?? false);
+    rowsWrapped.push(line2?.isWrapped ?? false);
   }
   const rowsBelow = [];
   const typedRowsBelow = [];
@@ -19600,23 +19605,23 @@ function readTerminalGridCursorLineContext(terminal, rowsAroundCursor) {
   const rowsBelowFilled = [];
   const end = Math.min(buffer.baseY + terminal.rows - 1, cursorRow + rowRadius);
   for (let row = cursorRow + 1; row <= end; row += 1) {
-    const line = buffer.getLine(row);
+    const line2 = buffer.getLine(row);
     const trimRight = !(buffer.getLine(row + 1)?.isWrapped ?? false);
-    const clipped = line && getClippedTerminalLineColumns(line, cols, reusableCell);
+    const clipped = line2 && getClippedTerminalLineColumns(line2, cols, reusableCell);
     rowsBelow.push(
-      line && clipped ? translateClippedTerminalLine(line, clipped, trimRight, reusableCell) : line?.translateToString(trimRight) ?? ""
+      line2 && clipped ? translateClippedTerminalLine(line2, clipped, trimRight, reusableCell) : line2?.translateToString(trimRight) ?? ""
     );
-    const scan = line ? readUndimmedTextAndFirstVisibleStyle(
-      line,
+    const scan = line2 ? readUndimmedTextAndFirstVisibleStyle(
+      line2,
       clipped,
       trimRight,
       "customForeground",
       reusableCell
     ) : void 0;
     typedRowsBelow.push(scan?.text ?? "");
-    rowsBelowWrapped.push(line?.isWrapped ?? false);
+    rowsBelowWrapped.push(line2?.isWrapped ?? false);
     rowsBelowCustomForeground.push(scan?.firstVisibleStyle ?? false);
-    rowsBelowFilled.push(line?.getCell(0, reusableCell)?.isBgDefault() === false);
+    rowsBelowFilled.push(line2?.getCell(0, reusableCell)?.isBgDefault() === false);
   }
   const trimAfterCursor = !(buffer.getLine(cursorRow + 1)?.isWrapped ?? false);
   const afterCursor = undimmedText(
@@ -19661,11 +19666,11 @@ function readTerminalGridCursorLineContext(terminal, rowsAroundCursor) {
 }
 
 // src/shared/terminal/input/terminal-cursor-line-context.ts
-function undimmedText2(line, fromX = 0, trimRight = true, reusableCell) {
+function undimmedText2(line2, fromX = 0, trimRight = true, reusableCell) {
   let text2 = "";
   let placeholderStyle;
-  for (let x = fromX; x < line.length; x += 1) {
-    const cell = line.getCell(x, reusableCell);
+  for (let x = fromX; x < line2.length; x += 1) {
+    const cell = line2.getCell(x, reusableCell);
     if (!cell || cell.isDim() || cell.getWidth() === 0) {
       continue;
     }
@@ -19677,12 +19682,12 @@ function undimmedText2(line, fromX = 0, trimRight = true, reusableCell) {
   }
   return { text: trimRight ? text2.trimEnd() : text2, placeholderStyle: placeholderStyle === true };
 }
-function readUndimmedTextAndFirstVisibleStyle2(line, trimRight, style, reusableCell) {
+function readUndimmedTextAndFirstVisibleStyle2(line2, trimRight, style, reusableCell) {
   let text2 = "";
   let firstVisibleStyle = false;
   let foundVisibleCell = false;
-  for (let x = 0; x < line.length; x += 1) {
-    const cell = line.getCell(x, reusableCell);
+  for (let x = 0; x < line2.length; x += 1) {
+    const cell = line2.getCell(x, reusableCell);
     if (!cell || cell.getWidth() === 0) {
       continue;
     }
@@ -19720,13 +19725,13 @@ function readTerminalCursorLineContext(terminal, rowsAroundCursor, options) {
   const rowRadius = Math.max(0, Math.floor(rowsAroundCursor));
   const start = Math.max(buffer.baseY, cursorRow - rowRadius);
   for (let row = start; row <= cursorRow; row += 1) {
-    const line = buffer.getLine(row);
+    const line2 = buffer.getLine(row);
     const nextLineIsWrapped = buffer.getLine(row + 1)?.isWrapped ?? false;
-    rows.push(line?.translateToString(!nextLineIsWrapped) ?? "");
-    const scan = line ? readUndimmedTextAndFirstVisibleStyle2(line, !nextLineIsWrapped, "bold", reusableCell) : void 0;
+    rows.push(line2?.translateToString(!nextLineIsWrapped) ?? "");
+    const scan = line2 ? readUndimmedTextAndFirstVisibleStyle2(line2, !nextLineIsWrapped, "bold", reusableCell) : void 0;
     typedRows.push(scan?.text ?? "");
     promptGlyphBoldRows.push(scan?.firstVisibleStyle ?? false);
-    rowsWrapped.push(line?.isWrapped ?? false);
+    rowsWrapped.push(line2?.isWrapped ?? false);
   }
   const rowsBelow = [];
   const typedRowsBelow = [];
@@ -19735,19 +19740,19 @@ function readTerminalCursorLineContext(terminal, rowsAroundCursor, options) {
   const rowsBelowFilled = [];
   const end = Math.min(buffer.baseY + terminal.rows - 1, cursorRow + rowRadius);
   for (let row = cursorRow + 1; row <= end; row += 1) {
-    const line = buffer.getLine(row);
+    const line2 = buffer.getLine(row);
     const nextLineIsWrapped = buffer.getLine(row + 1)?.isWrapped ?? false;
-    rowsBelow.push(line?.translateToString(!nextLineIsWrapped) ?? "");
-    const scan = line ? readUndimmedTextAndFirstVisibleStyle2(
-      line,
+    rowsBelow.push(line2?.translateToString(!nextLineIsWrapped) ?? "");
+    const scan = line2 ? readUndimmedTextAndFirstVisibleStyle2(
+      line2,
       !nextLineIsWrapped,
       "customForeground",
       reusableCell
     ) : void 0;
     typedRowsBelow.push(scan?.text ?? "");
-    rowsBelowWrapped.push(line?.isWrapped ?? false);
+    rowsBelowWrapped.push(line2?.isWrapped ?? false);
     rowsBelowCustomForeground.push(scan?.firstVisibleStyle ?? false);
-    rowsBelowFilled.push(line?.getCell(0, reusableCell)?.isBgDefault() === false);
+    rowsBelowFilled.push(line2?.getCell(0, reusableCell)?.isBgDefault() === false);
   }
   const afterCursor = undimmedText2(
     cursorLine,
@@ -19825,14 +19830,14 @@ function readHeadlessTerminalRows(terminal, limit, options) {
   const { buffer, start, end } = terminalRowRange(terminal, limit);
   const rows = [];
   for (let row = start; row < end; row += 1) {
-    const line = buffer.getLine(row);
+    const line2 = buffer.getLine(row);
     const nextLine = buffer.getLine(row + 1);
-    const text2 = line?.translateToString(true) ?? "";
+    const text2 = line2?.translateToString(true) ?? "";
     rows.push({
       text: text2,
       metadata: {
-        wrapped: line?.isWrapped ?? false,
-        trailingSpaces: line && nextLine?.isWrapped ? line.translateToString(false).length - text2.length - Number(isWideGlyphWrapPadding(line, nextLine, line.length)) : 0
+        wrapped: line2?.isWrapped ?? false,
+        trailingSpaces: line2 && nextLine?.isWrapped ? line2.translateToString(false).length - text2.length - Number(isWideGlyphWrapPadding(line2, nextLine, line2.length)) : 0
       }
     });
   }
@@ -19840,13 +19845,13 @@ function readHeadlessTerminalRows(terminal, limit, options) {
 }
 function createGridLineTranslator(terminal) {
   let reusableCell;
-  return (line, trimRight) => {
-    if (!line || line.length <= terminal.cols) {
-      return line?.translateToString(trimRight) ?? "";
+  return (line2, trimRight) => {
+    if (!line2 || line2.length <= terminal.cols) {
+      return line2?.translateToString(trimRight) ?? "";
     }
     reusableCell ??= terminal.buffer.active.getNullCell();
-    const clipped = getClippedTerminalLineColumns(line, terminal.cols, reusableCell);
-    return clipped ? translateClippedTerminalLine(line, clipped, trimRight, reusableCell) : line.translateToString(trimRight);
+    const clipped = getClippedTerminalLineColumns(line2, terminal.cols, reusableCell);
+    return clipped ? translateClippedTerminalLine(line2, clipped, trimRight, reusableCell) : line2.translateToString(trimRight);
   };
 }
 function readHeadlessTerminalGridRows(terminal) {
@@ -19854,16 +19859,16 @@ function readHeadlessTerminalGridRows(terminal) {
   const translateGridLine = createGridLineTranslator(terminal);
   const rows = [];
   for (let row = start; row < end; row += 1) {
-    const line = buffer.getLine(row);
+    const line2 = buffer.getLine(row);
     const nextLine = buffer.getLine(row + 1);
-    const text2 = translateGridLine(line, true);
+    const text2 = translateGridLine(line2, true);
     rows.push({
       text: text2,
       metadata: {
-        wrapped: line?.isWrapped ?? false,
-        trailingSpaces: line && nextLine?.isWrapped ? translateGridLine(line, false).length - text2.length - // A row wider than the grid had its wrap padding cell clipped away already.
+        wrapped: line2?.isWrapped ?? false,
+        trailingSpaces: line2 && nextLine?.isWrapped ? translateGridLine(line2, false).length - text2.length - // A row wider than the grid had its wrap padding cell clipped away already.
         Number(
-          line.length <= terminal.cols && isWideGlyphWrapPadding(line, nextLine, line.length)
+          line2.length <= terminal.cols && isWideGlyphWrapPadding(line2, nextLine, line2.length)
         ) : 0
       }
     });
@@ -19872,12 +19877,12 @@ function readHeadlessTerminalGridRows(terminal) {
 }
 function isHeadlessCursorOnEmptyPromptLine(terminal) {
   const buffer = terminal.buffer.active;
-  const line = buffer.getLine(buffer.baseY + buffer.cursorY);
-  if (!line) {
+  const line2 = buffer.getLine(buffer.baseY + buffer.cursorY);
+  if (!line2) {
     return false;
   }
-  const upToCursor = line.translateToString(true, 0, buffer.cursorX).trimEnd();
-  const fullLine = line.translateToString(true).trimEnd();
+  const upToCursor = line2.translateToString(true, 0, buffer.cursorX).trimEnd();
+  const fullLine = line2.translateToString(true).trimEnd();
   return fullLine === upToCursor && upToCursor.endsWith(">") && !upToCursor.endsWith(">>");
 }
 
@@ -20421,11 +20426,11 @@ function detectTerminalComposer(context, typedOnly = false) {
         ...continuationRows
       ];
       const layoutPadding = typedOnly ? row.match(COMPOSER_PROMPT_PREFIX)?.[0].length ?? 0 : 0;
-      const text2 = lines.map((line, lineIndex) => {
-        const continuesPrevious = lineIndex > 0 && line.wrapped;
+      const text2 = lines.map((line2, lineIndex) => {
+        const continuesPrevious = lineIndex > 0 && line2.wrapped;
         const continuesNext = lines[lineIndex + 1]?.wrapped ?? false;
         const start = continuesPrevious ? "" : lineIndex > 0 ? "\n" : "";
-        const content = continuesPrevious ? line.text : typedOnly && lineIndex > 0 ? line.text.slice(Math.min(layoutPadding, line.text.search(/\S|$/))) : line.text.trimStart();
+        const content = continuesPrevious ? line2.text : typedOnly && lineIndex > 0 ? line2.text.slice(Math.min(layoutPadding, line2.text.search(/\S|$/))) : line2.text.trimStart();
         return `${start}${continuesNext ? content : content.trimEnd()}`;
       }).join("").trim();
       if (!text2 && !placeholder && !typedOnly) {
@@ -21231,15 +21236,15 @@ function createSeededHeadlessEmulator(params) {
     rows: params.rows,
     ...params.recreateOptions
   });
-  const chunks2 = params.historySeedChunks;
+  const chunks = params.historySeedChunks;
   const legacyPosition = buildFreshShellViewportSequence(params.rows, false);
-  const replacePosition = params.historySeedAfterContent && chunks2?.at(-1)?.endsWith(legacyPosition);
+  const replacePosition = params.historySeedAfterContent && chunks?.at(-1)?.endsWith(legacyPosition);
   let historySeeded;
   let historySeedShellPosition;
-  if (chunks2) {
+  if (chunks) {
     let seeded = true;
-    for (let i = 0; i < chunks2.length && seeded; i += 1) {
-      const chunk = replacePosition && i === chunks2.length - 1 ? chunks2[i].slice(0, -legacyPosition.length) : chunks2[i];
+    for (let i = 0; i < chunks.length && seeded; i += 1) {
+      const chunk = replacePosition && i === chunks.length - 1 ? chunks[i].slice(0, -legacyPosition.length) : chunks[i];
       seeded = emulator.writeSync(chunk);
     }
     historySeeded = seeded;
@@ -21322,8 +21327,8 @@ var SessionPendingOutputBuffer = class {
     if (this.overflowed) {
       return;
     }
-    const size2 = entry.kind === "output" ? entry.data.length : 8;
-    if (this.bytes + size2 > PENDING_OUTPUT_MAX_BYTES) {
+    const size = entry.kind === "output" ? entry.data.length : 8;
+    if (this.bytes + size > PENDING_OUTPUT_MAX_BYTES) {
       this.records = [];
       this.bytes = 0;
       this.overflowed = true;
@@ -21335,7 +21340,7 @@ var SessionPendingOutputBuffer = class {
     } else {
       this.records.push(entry);
     }
-    this.bytes += size2;
+    this.bytes += size;
   }
   take(includeSnapshot, releasedHeldBytes, takeSnapshot) {
     const snapshot = includeSnapshot ? takeSnapshot() : null;
@@ -21377,7 +21382,7 @@ var SessionOutputPlane = class {
   deviceAttributesQueryFilter = null;
   disposed = false;
   constructor(opts) {
-    const size2 = normalizePtySize(opts.cols, opts.rows);
+    const size = normalizePtySize(opts.cols, opts.rows);
     const recreateOptions = {
       scrollback: opts.scrollback,
       wslDistro: opts.wslDistro,
@@ -21402,8 +21407,8 @@ var SessionOutputPlane = class {
       return;
     }
     const seeded = createSeededHeadlessEmulator({
-      cols: size2.cols,
-      rows: size2.rows,
+      cols: size.cols,
+      rows: size.rows,
       recreateOptions,
       historySeedChunks: opts.historySeedChunks,
       historySeedAfterContent: opts.historySeedAfterContent
@@ -21837,8 +21842,8 @@ var TerminalArmedInputModes = class {
       stack.push(this.kittyFlags);
       this.kittyFlags = first;
     } else {
-      const mode2 = separator === -1 ? 1 : Number(params.slice(separator + 1)) || 1;
-      this.kittyFlags = mode2 === 2 ? this.kittyFlags | first : mode2 === 3 ? this.kittyFlags & ~first : first;
+      const mode = separator === -1 ? 1 : Number(params.slice(separator + 1)) || 1;
+      this.kittyFlags = mode === 2 ? this.kittyFlags | first : mode === 3 ? this.kittyFlags & ~first : first;
     }
     if (this.kittyFlags === 0) {
       this.owners.delete(this.kittyKey());
@@ -22494,17 +22499,17 @@ function wslGuestRootMarkerCommand(procRoot = "/proc") {
 }
 var WSL_GUEST_ROOT_MARKER_COMMAND = wslGuestRootMarkerCommand();
 function createWslGuestRootObserver(onRoot) {
-  let seen2 = 0;
+  let seen = 0;
   let tail = "";
   return (data) => {
-    if (seen2 >= LAUNCH_WINDOW_BYTES) {
+    if (seen >= LAUNCH_WINDOW_BYTES) {
       return;
     }
-    seen2 += data.length;
+    seen += data.length;
     const window2 = tail + data;
     const match = MARKER_RE.exec(window2);
     if (match) {
-      seen2 = LAUNCH_WINDOW_BYTES;
+      seen = LAUNCH_WINDOW_BYTES;
       const pid = Number(match[1]);
       if (pid > 1) {
         onRoot({ pid, startTime: `${match[2]}:${match[3]}` });
@@ -22925,12 +22930,12 @@ function parsePtyStartupQuery(data, offset, scope) {
   }
   return parseTerminalOscAppearanceQuery(data, offset);
 }
-function matchCsiQuery(data, offset, owned, kind, query) {
+function matchCsiQuery(data, offset, owned, kind2, query) {
   if (!owned) {
     return null;
   }
   if (data.startsWith(query, offset)) {
-    return { kind, endIndex: offset + query.length };
+    return { kind: kind2, endIndex: offset + query.length };
   }
   return data.length - offset < query.length && query.startsWith(data.slice(offset)) ? { kind: "partial" } : null;
 }
@@ -23930,10 +23935,10 @@ var DEFAULT_TERMINAL_THEME_LIGHT = "Builtin Tango Light";
 
 // src/shared/terminal-themes/terminal-theme-selection.ts
 function selectTerminalTheme(settings, systemPrefersDark) {
-  const mode2 = settings.theme === "system" ? systemPrefersDark ? "dark" : "light" : settings.theme;
-  const useLightVariant = mode2 === "light" && settings.terminalUseSeparateLightTheme;
+  const mode = settings.theme === "system" ? systemPrefersDark ? "dark" : "light" : settings.theme;
+  const useLightVariant = mode === "light" && settings.terminalUseSeparateLightTheme;
   const themeName = useLightVariant ? settings.terminalThemeLight || DEFAULT_TERMINAL_THEME_LIGHT : settings.terminalThemeDark || DEFAULT_TERMINAL_THEME_DARK;
-  return { mode: mode2, useLightVariant, themeName };
+  return { mode, useLightVariant, themeName };
 }
 function lookupTerminalTheme(settings, selection) {
   if (selection.startsWith("plugin:")) {
@@ -24511,14 +24516,14 @@ var TerminalKittyKeyboardModeTracker = class {
       return;
     }
     const flags = parsed[0] || 0;
-    const mode2 = parsed.length > 1 && parsed[1] ? parsed[1] : 1;
-    if (mode2 === 1) {
+    const mode = parsed.length > 1 && parsed[1] ? parsed[1] : 1;
+    if (mode === 1) {
       this.currentFlags = flags;
       this.currentKnown = true;
       this.baselineProven = true;
-    } else if (mode2 === 2) {
+    } else if (mode === 2) {
       this.currentFlags |= flags;
-    } else if (mode2 === 3) {
+    } else if (mode === 3) {
       this.currentFlags &= ~flags;
     }
   }
@@ -24983,7 +24988,7 @@ var PtyStartupIngress = class {
   scope;
   kittyModes = new TerminalKittyKeyboardModeTracker();
   torn = new PtyIngressTornHolds(
-    (kind) => this.enqueue({ kind }),
+    (kind2) => this.enqueue({ kind: kind2 }),
     (span) => this.emit(span, false)
   );
   rawHighWater = 0;
@@ -25207,11 +25212,11 @@ var PtyStartupIngress = class {
       if (query.kind === "kitty" && replacement !== null) {
         this.scope.kitty = false;
       }
-      const seen2 = query.kind === "appearance";
+      const seen = query.kind === "appearance";
       if (replacement !== null || suppressConptyQuery && query.kind !== "kitty") {
-        this.emit(querySpan, true, replacement ?? this.colorQueries.forwardedSets(query), seen2);
+        this.emit(querySpan, true, replacement ?? this.colorQueries.forwardedSets(query), seen);
       } else {
-        this.emit(querySpan, false, querySpan.data, seen2);
+        this.emit(querySpan, false, querySpan.data, seen);
       }
       scanOffset = query.endIndex;
       emittedOffset = query.endIndex;
@@ -25240,11 +25245,11 @@ var PtyStartupIngress = class {
     );
   }
   /** `seen`: the owner already recorded these bytes' colour SETs while answering them in order. */
-  emit(span, transformed, data = span.data, seen2 = false) {
+  emit(span, transformed, data = span.data, seen = false) {
     if (this.scope.kitty) {
       this.kittyModes.scan(data);
     }
-    if (!seen2) {
+    if (!seen) {
       this.colorQueries.observe(data);
     }
     this.onEmission({ data, rawStartSeq: span.rawStartSeq, rawEndSeq: span.rawEndSeq, transformed });
@@ -26624,17 +26629,26 @@ var Session = class extends SessionProcessInspection {
   closeStartupQueryAuthority = () => this.startupIngress.closeQueryAuthority();
 };
 
-// entry.ts
-var [, , mode, size, mb] = process.argv;
+// mem.ts
+var kind = process.argv[2];
+var E = "\x1B";
+var line = {
+  seq: (i) => `${1e6 + i}\r
+`,
+  logs: (i) => `${E}[3${i % 6 + 1}m${i % 9 ? "PASS" : "WARN"}${E}[0m src/main/task-${i % 200}.ts ${E}[36m${i % 200 * 7}${E}[0m ms\r
+`,
+  marks: (i) => `${i} caf e\u0301 ${E}]8;;https://example.org/${i % 50}\x07docs${E}]8;;\x07 done\r
+`
+};
 var text = "";
-for (let i = 1e6; text.length < 4e6; i++) text += `${i}\r
-`;
-var chunks = [];
-for (let i = 0; i < text.length; i += +size) chunks.push(text.slice(i, i + +size));
-var tick = () => new Promise((r) => setImmediate(r));
-var feed;
-var seen = 0;
-if (mode === "session") {
+for (let i = 0; i < 6e3; i++) text += line[kind](i);
+var all = [];
+var used = () => {
+  for (let i = 0; i < 4; i++) globalThis.gc();
+  const m = process.memoryUsage();
+  return [m.rss, m.heapUsed + m.external];
+};
+var make = () => {
   let cb = () => {
   };
   const sub = { pid: 99999999, write() {
@@ -26649,33 +26663,21 @@ if (mode === "session") {
   }, resume() {
   }, dispose() {
   }, getForegroundProcess: () => null };
-  const s = new Session({ sessionId: "s", cols: 120, rows: 40, subprocess: sub, shellReadySupported: false });
-  s.attachClient?.({ onData: (d) => {
-    seen += d.length;
-  }, onExit() {
-  } });
-  feed = (d) => cb(d);
-} else {
-  const e = new HeadlessEmulator({ cols: 120, rows: 40, scrollback: 5e3 });
-  feed = (d) => {
-    if (!e.writeSync(d)) throw new Error("sync");
-  };
-}
+  all.push(new Session({ sessionId: `s${all.length}`, cols: 120, rows: 40, scrollback: 5e3, subprocess: sub, shellReadySupported: false }));
+  for (let i = 0; i < text.length; i += 1e3) cb(text.slice(i, i + 1e3));
+};
+var tick = () => new Promise((r) => setTimeout(r, 0));
 void (async () => {
-  const pass = async () => {
-    let k = 0;
-    for (const c2 of chunks) {
-      feed(c2);
-      if (++k % 64 === 0) await tick();
-    }
+  make();
+  await tick();
+  const a = used();
+  for (let i = 0; i < 200; i++) {
+    make();
     await tick();
-  };
-  for (let i = 0; i < 5; i++) await pass();
-  const c0 = process.cpuUsage();
-  const n = Math.round(+mb / 4);
-  for (let i = 0; i < n; i++) await pass();
-  const c = process.cpuUsage(c0);
-  console.log(((c.user + c.system) / 1e3 / (n * 4)).toFixed(3), seen > 0 ? "delivered" : "-");
+  }
+  await new Promise((r) => setTimeout(r, 200));
+  const b = used();
+  console.log(((b[0] - a[0]) / 1048576).toFixed(1), ((b[1] - a[1]) / 1048576).toFixed(1), all.length - 1);
   process.exit(0);
 })();
 /**

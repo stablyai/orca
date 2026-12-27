@@ -26,7 +26,7 @@ jobs:
         with: { node-version: 24.22.3 }
       - run: |
           cd lab/x64ms; mkdir ~/w ~/w/out; cp run.py ~/w; for f in bundles/*.txt; do b=$(basename "$f" .txt); cp "$f" ~/w/out/"$b"; done
-          cp ~/w/out/after.cjs ~/w/out/same.cjs; cd ~/w; sha256sum out/*; python3 run.py 30 "cpu-${{ matrix.arch }}-${{ matrix.n }}.json"
+          cp ~/w/out/after.cjs ~/w/out/same.cjs; cp ~/w/out/after.mem.cjs ~/w/out/same.mem.cjs; cd ~/w; sha256sum out/*; python3 run.py 30 "cpu-${{ matrix.arch }}-${{ matrix.n }}.json"
       - uses: actions/upload-artifact@v7
         with:
           {

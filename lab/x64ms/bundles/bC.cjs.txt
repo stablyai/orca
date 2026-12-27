@@ -1593,21 +1593,16 @@ var init_BufferLine = __esm({
           }
         }
         const usedCols = lastUsed + 1;
+        if (usedCols !== 0 && packUniform(this, usedCols, EMPTY_LINE_DATA) === usedCols) {
+          return;
+        }
         if (usedCols === 0) {
           this._data = EMPTY_LINE_DATA;
           this._combined = void 0;
           this._extendedAttrs = void 0;
         } else {
-          const last = lastUsed * 3 /* CELL_INDICIES */;
-          let canPack = (this._data[last + 0 /* CONTENT */] & ~65535) === DEFAULT_EMPTY_CONTENT && !(this._data[last + 2 /* BG */] & 268435456 /* HAS_EXTENDED */);
+          let canPack = true;
           let firstRunEnd = 0;
-          if (canPack) {
-            firstRunEnd = packUniform(this, usedCols, EMPTY_LINE_DATA);
-            if (firstRunEnd === usedCols) {
-              return;
-            }
-            canPack = (this._data[firstRunEnd * 3 /* CELL_INDICIES */] & ~65535) === DEFAULT_EMPTY_CONTENT;
-          }
           let needsU16 = false;
           let paletteCount = 0;
           let lastPalIdx = -1;
@@ -12633,6 +12628,9 @@ var PARTIAL_COMMAND_MARK = /\x1b(?:\](?:1(?:3(?:3(?:;(?:[ACD][^\x07\x1b]{0,256}\
 var LaunchPromptCommandMarks = class {
   state = "idle";
   carry = "";
+  get hasHeldOutput() {
+    return this.carry.length > 0;
+  }
   launchQueued() {
     this.state = "launch-queued";
   }
@@ -17162,6 +17160,9 @@ var SessionShellReadyBarrier = class {
   get hasQueuedInput() {
     return this.preReadyStdinQueue.length > 0;
   }
+  get hasHeldOutput() {
+    return this.promptMarks.hasHeldOutput;
+  }
   /** Queues `data` when the gate is closed; false means the caller must write it through. */
   tryEnqueue(data) {
     if (!this.isGatingWrites) {
@@ -17437,6 +17438,223 @@ function dequeuePacedSuspend(target) {
   }
 }
 
+// src/shared/text/owned-utf16-suffix.ts
+var COPY_BLOCK_CODE_UNITS = 4 * 1024;
+function copyUtf16SuffixToOwnedString(value, suffixCodeUnits) {
+  const suffixLength = Math.max(0, Math.min(value.length, suffixCodeUnits));
+  const start = value.length - suffixLength;
+  const blocks = [];
+  const codeUnits = [];
+  codeUnits.length = Math.min(COPY_BLOCK_CODE_UNITS, suffixLength);
+  for (let offset = start; offset < value.length; offset += COPY_BLOCK_CODE_UNITS) {
+    const blockLength = Math.min(COPY_BLOCK_CODE_UNITS, value.length - offset);
+    codeUnits.length = blockLength;
+    for (let index = 0; index < blockLength; index += 1) {
+      codeUnits[index] = value.charCodeAt(offset + index);
+    }
+    blocks.push(String.fromCharCode(...codeUnits));
+  }
+  return blocks.join("");
+}
+
+// src/shared/text/own-retained-string.ts
+var MIN_SLICED_STRING_LENGTH = 13;
+var SCRATCH_MAX_CODE_UNITS = 4096;
+var ROUND_TRIP_PROBE = "\uD800a\uDFFF\0\u6F22";
+var copyString = null;
+function detectBufferCopier() {
+  const buffer = globalThis.Buffer;
+  if (typeof buffer?.from !== "function" || typeof buffer?.allocUnsafe !== "function") {
+    return null;
+  }
+  let scratch;
+  try {
+    scratch = buffer.allocUnsafe(SCRATCH_MAX_CODE_UNITS * 2);
+    const probeBytes = ROUND_TRIP_PROBE.length * 2;
+    scratch.write(ROUND_TRIP_PROBE, 0, probeBytes, "utf16le");
+    if (scratch.toString("utf16le", 0, probeBytes) !== ROUND_TRIP_PROBE || buffer.from(ROUND_TRIP_PROBE, "utf16le").toString("utf16le") !== ROUND_TRIP_PROBE) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+  return (value) => {
+    if (value.length <= SCRATCH_MAX_CODE_UNITS) {
+      const bytes = value.length * 2;
+      scratch.write(value, 0, bytes, "utf16le");
+      return scratch.toString("utf16le", 0, bytes);
+    }
+    return buffer.from(value, "utf16le").toString("utf16le");
+  };
+}
+function resolveCopyString() {
+  if (!copyString) {
+    copyString = detectBufferCopier() ?? ((value) => copyUtf16SuffixToOwnedString(value, value.length));
+  }
+  return copyString;
+}
+function ownRetainedString(value) {
+  if (value.length < MIN_SLICED_STRING_LENGTH) {
+    return value;
+  }
+  return resolveCopyString()(value);
+}
+
+// src/shared/terminal/protocol/escape/terminal-escape-introducer.ts
+function classifyTerminalEscapeIntroducer(code) {
+  if (code === 91) {
+    return "csi";
+  }
+  if (code === 93) {
+    return "osc";
+  }
+  if (code === 80 || code === 88 || code === 94 || code === 95) {
+    return "string";
+  }
+  if (code >= 32 && code <= 47) {
+    return "intermediate";
+  }
+  if (code < 32 || code === 127) {
+    return "execute";
+  }
+  return "final";
+}
+
+// src/shared/terminal/protocol/escape/terminal-mode-scan-tail.ts
+function terminalModeScanTail(input, limit) {
+  const last = input.charCodeAt(input.length - 1);
+  if (last === 27 || last === 155) {
+    return input.slice(-1);
+  }
+  if (last < 32 || last > 63 && last !== 91) {
+    return "";
+  }
+  const window2 = input.length > limit ? input.slice(-limit) : input;
+  const start = Math.max(window2.lastIndexOf("\x1B"), window2.lastIndexOf("\x9B"));
+  return start === -1 ? "" : window2.slice(start);
+}
+function shouldDetachTerminalTail(input, tail, normalizedLength = tail.length) {
+  if (tail.length < 13 || input.length < 300 * (normalizedLength + 80)) {
+    return false;
+  }
+  return tail.length >= 15 || input.endsWith(tail);
+}
+
+// src/shared/terminal/protocol/escape/terminal-partial-escape-tail.ts
+var CAN = 24;
+var SUB = 26;
+var BEL2 = 7;
+var MAX_PARTIAL_ESCAPE_TAIL_LENGTH = 4096;
+var INERT_OSC_PREFIX = "\x1B]x;";
+var INERT_DCS_PREFIX = "\x1BP0<";
+var INERT_CSI_PREFIX = "\x1B[0<";
+var INERT_PREFIX_BY_STATE_PREFIX = {
+  "\x1B]": INERT_OSC_PREFIX,
+  "\x1BP": INERT_DCS_PREFIX,
+  "\x1B[": INERT_CSI_PREFIX
+};
+var INERT_STRING_PREFIXES = /* @__PURE__ */ new Set([INERT_OSC_PREFIX, INERT_DCS_PREFIX]);
+var STRING_END_BYTE = /[\x07\x18\x1a\x1b\u0080-\u009f]/;
+var C1_TO_7BIT_PREFIX = {
+  144: "\x1BP",
+  152: "\x1BX",
+  155: "\x1B[",
+  157: "\x1B]",
+  158: "\x1B^",
+  159: "\x1B_"
+};
+function stateAfterC1Byte(code) {
+  return code === 155 ? "csi" : code === 157 ? "osc" : code === 144 || code === 152 || code === 158 || code === 159 ? "string" : "ground";
+}
+var ESC_STATE_BY_CLASS = {
+  csi: "csi",
+  osc: "osc",
+  string: "string",
+  intermediate: "escIntermediate",
+  execute: "esc",
+  final: "ground"
+};
+function stateAfterEscByte(code) {
+  return ESC_STATE_BY_CLASS[classifyTerminalEscapeIntroducer(code)];
+}
+var STATE_PREFIX = {
+  ground: "",
+  esc: "\x1B",
+  escIntermediate: "\x1B ",
+  csi: "\x1B[",
+  osc: "\x1B]",
+  string: "\x1BP"
+};
+function mayBeCappedPartialEscapeTail(tail) {
+  return tail.startsWith(INERT_OSC_PREFIX) || tail.startsWith(INERT_DCS_PREFIX) || tail.startsWith(INERT_CSI_PREFIX) || tail.startsWith(STATE_PREFIX.escIntermediate);
+}
+var GROUND_PARTIAL_ESCAPE_TAIL_STATE = {
+  tail: "",
+  statePrefix: ""
+};
+var ESC_PARTIAL_ESCAPE_TAIL_STATE = { tail: "\x1B", statePrefix: "\x1B" };
+var INERT_OSC_TAIL_STATE = {
+  tail: INERT_OSC_PREFIX,
+  statePrefix: "\x1B]"
+};
+var INERT_DCS_TAIL_STATE = {
+  tail: INERT_DCS_PREFIX,
+  statePrefix: "\x1BP"
+};
+function scanPartialEscapeTailWithState(stream) {
+  let start = stream.lastIndexOf("\x1B");
+  if (start < 0) {
+    return GROUND_PARTIAL_ESCAPE_TAIL_STATE;
+  }
+  if (start === stream.length - 1) {
+    return ESC_PARTIAL_ESCAPE_TAIL_STATE;
+  }
+  let state = "esc";
+  for (let i = start + 1; i < stream.length; i++) {
+    const code = stream.charCodeAt(i);
+    if (code === CAN || code === SUB) {
+      return GROUND_PARTIAL_ESCAPE_TAIL_STATE;
+    }
+    if (code >= 128 && code <= 159) {
+      state = stateAfterC1Byte(code);
+      start = i;
+    } else if (state === "esc") {
+      state = stateAfterEscByte(code);
+    } else if (state === "escIntermediate" && code >= 48 && code <= 126 || state === "csi" && code >= 64 && code <= 126 || state === "osc" && code === BEL2) {
+      return GROUND_PARTIAL_ESCAPE_TAIL_STATE;
+    }
+    if (state === "ground") {
+      return GROUND_PARTIAL_ESCAPE_TAIL_STATE;
+    }
+  }
+  const statePrefix = STATE_PREFIX[state];
+  const c1Prefix = C1_TO_7BIT_PREFIX[stream.charCodeAt(start)];
+  const tail = c1Prefix ? c1Prefix + stream.slice(start + 1) : stream.slice(start);
+  return { tail, statePrefix };
+}
+function advancePartialEscapeTailWithState(pendingTail, chunk) {
+  if (pendingTail.length === 0 && !chunk.includes("\x1B")) {
+    return GROUND_PARTIAL_ESCAPE_TAIL_STATE;
+  }
+  if (INERT_STRING_PREFIXES.has(pendingTail) && !STRING_END_BYTE.test(chunk)) {
+    return pendingTail === INERT_OSC_PREFIX ? INERT_OSC_TAIL_STATE : INERT_DCS_TAIL_STATE;
+  }
+  const result = scanPartialEscapeTailWithState(pendingTail ? pendingTail + chunk : chunk);
+  if (result.tail.length <= MAX_PARTIAL_ESCAPE_TAIL_LENGTH) {
+    return shouldDetachTerminalTail(chunk, result.tail) ? { tail: ownRetainedString(result.tail), statePrefix: result.statePrefix } : result;
+  }
+  return {
+    tail: INERT_PREFIX_BY_STATE_PREFIX[result.statePrefix] ?? result.statePrefix,
+    statePrefix: result.statePrefix
+  };
+}
+function advancePartialEscapeTail(pendingTail, chunk) {
+  return advancePartialEscapeTailWithState(pendingTail, chunk).tail;
+}
+function advancePreScannedPartialEscapeTail(pendingTail, chunk, preScanned) {
+  return preScanned !== void 0 && pendingTail === preScanned.before ? preScanned.after : advancePartialEscapeTail(pendingTail, chunk);
+}
+
 // src/shared/terminal/viewport/terminal-fresh-shell-viewport.ts
 function viewportRows(rows) {
   return Math.max(1, Math.floor(Number.isFinite(rows) ? rows : 24));
@@ -17607,287 +17825,6 @@ function activateOrcaTerminalUnicodeProvider(terminal) {
     unicode.register(new OrcaUnicodeProvider(baseProvider));
   }
   unicode.activeVersion = ORCA_UNICODE_VERSION;
-}
-
-// src/shared/text/owned-utf16-suffix.ts
-var COPY_BLOCK_CODE_UNITS = 4 * 1024;
-function copyUtf16SuffixToOwnedString(value, suffixCodeUnits) {
-  const suffixLength = Math.max(0, Math.min(value.length, suffixCodeUnits));
-  const start = value.length - suffixLength;
-  const blocks = [];
-  const codeUnits = [];
-  codeUnits.length = Math.min(COPY_BLOCK_CODE_UNITS, suffixLength);
-  for (let offset = start; offset < value.length; offset += COPY_BLOCK_CODE_UNITS) {
-    const blockLength = Math.min(COPY_BLOCK_CODE_UNITS, value.length - offset);
-    codeUnits.length = blockLength;
-    for (let index = 0; index < blockLength; index += 1) {
-      codeUnits[index] = value.charCodeAt(offset + index);
-    }
-    blocks.push(String.fromCharCode(...codeUnits));
-  }
-  return blocks.join("");
-}
-
-// src/shared/text/own-retained-string.ts
-var MIN_SLICED_STRING_LENGTH = 13;
-var SCRATCH_MAX_CODE_UNITS = 4096;
-var ROUND_TRIP_PROBE = "\uD800a\uDFFF\0\u6F22";
-var copyString = null;
-function detectBufferCopier() {
-  const buffer = globalThis.Buffer;
-  if (typeof buffer?.from !== "function" || typeof buffer?.allocUnsafe !== "function") {
-    return null;
-  }
-  let scratch;
-  try {
-    scratch = buffer.allocUnsafe(SCRATCH_MAX_CODE_UNITS * 2);
-    const probeBytes = ROUND_TRIP_PROBE.length * 2;
-    scratch.write(ROUND_TRIP_PROBE, 0, probeBytes, "utf16le");
-    if (scratch.toString("utf16le", 0, probeBytes) !== ROUND_TRIP_PROBE || buffer.from(ROUND_TRIP_PROBE, "utf16le").toString("utf16le") !== ROUND_TRIP_PROBE) {
-      return null;
-    }
-  } catch {
-    return null;
-  }
-  return (value) => {
-    if (value.length <= SCRATCH_MAX_CODE_UNITS) {
-      const bytes = value.length * 2;
-      scratch.write(value, 0, bytes, "utf16le");
-      return scratch.toString("utf16le", 0, bytes);
-    }
-    return buffer.from(value, "utf16le").toString("utf16le");
-  };
-}
-function resolveCopyString() {
-  if (!copyString) {
-    copyString = detectBufferCopier() ?? ((value) => copyUtf16SuffixToOwnedString(value, value.length));
-  }
-  return copyString;
-}
-function ownRetainedString(value) {
-  if (value.length < MIN_SLICED_STRING_LENGTH) {
-    return value;
-  }
-  return resolveCopyString()(value);
-}
-
-// src/shared/terminal/protocol/escape/terminal-escape-introducer.ts
-function classifyTerminalEscapeIntroducer(code) {
-  if (code === 91) {
-    return "csi";
-  }
-  if (code === 93) {
-    return "osc";
-  }
-  if (code === 80 || code === 88 || code === 94 || code === 95) {
-    return "string";
-  }
-  if (code >= 32 && code <= 47) {
-    return "intermediate";
-  }
-  if (code < 32 || code === 127) {
-    return "execute";
-  }
-  return "final";
-}
-
-// src/shared/terminal/protocol/escape/terminal-mode-scan-tail.ts
-function terminalModeScanTail(input, limit) {
-  const last = input.charCodeAt(input.length - 1);
-  if (last === 27 || last === 155) {
-    return input.slice(-1);
-  }
-  if (last < 32 || last > 63 && last !== 91) {
-    return "";
-  }
-  const window2 = input.length > limit ? input.slice(-limit) : input;
-  const start = Math.max(window2.lastIndexOf("\x1B"), window2.lastIndexOf("\x9B"));
-  return start === -1 ? "" : window2.slice(start);
-}
-function shouldDetachTerminalTail(input, tail, normalizedLength = tail.length) {
-  if (tail.length < 13 || input.length < 300 * (normalizedLength + 80)) {
-    return false;
-  }
-  return tail.length >= 15 || input.endsWith(tail);
-}
-
-// src/shared/terminal/protocol/escape/terminal-partial-escape-tail.ts
-var ESC2 = 27;
-var CAN = 24;
-var SUB = 26;
-var BEL2 = 7;
-var MAX_PARTIAL_ESCAPE_TAIL_LENGTH = 4096;
-var INERT_OSC_PREFIX = "\x1B]x;";
-var INERT_DCS_PREFIX = "\x1BP0<";
-var INERT_PREFIX_BY_STATE_PREFIX = {
-  "\x1B]": INERT_OSC_PREFIX,
-  "\x1BP": INERT_DCS_PREFIX,
-  "\x1B[": "\x1B[0<"
-  // the same marker enters CSI_IGNORE until the final byte
-};
-var INERT_STRING_PREFIXES = /* @__PURE__ */ new Set([INERT_OSC_PREFIX, INERT_DCS_PREFIX]);
-var STRING_END_BYTE = /[\x07\x18\x1a\x1b\u0080-\u009f]/;
-var C1_TO_7BIT_PREFIX = {
-  144: "\x1BP",
-  152: "\x1BX",
-  155: "\x1B[",
-  157: "\x1B]",
-  158: "\x1B^",
-  159: "\x1B_"
-};
-function stateAfterC1Byte(code) {
-  return code === 155 ? "csi" : code === 157 ? "osc" : code === 144 || code === 152 || code === 158 || code === 159 ? "string" : "ground";
-}
-var ESC_STATE_BY_CLASS = {
-  csi: "csi",
-  osc: "osc",
-  string: "string",
-  intermediate: "escIntermediate",
-  execute: "esc",
-  final: "ground"
-};
-function stateAfterEscByte(code) {
-  return ESC_STATE_BY_CLASS[classifyTerminalEscapeIntroducer(code)];
-}
-var STATE_PREFIX = {
-  ground: "",
-  esc: "\x1B",
-  escIntermediate: "\x1B ",
-  csi: "\x1B[",
-  osc: "\x1B]",
-  oscEsc: "\x1B",
-  string: "\x1BP",
-  stringEsc: "\x1B"
-};
-var GROUND_PARTIAL_ESCAPE_TAIL_STATE = {
-  tail: "",
-  statePrefix: ""
-};
-var ESC_PARTIAL_ESCAPE_TAIL_STATE = { tail: "\x1B", statePrefix: "\x1B" };
-var INERT_OSC_TAIL_STATE = {
-  tail: INERT_OSC_PREFIX,
-  statePrefix: "\x1B]"
-};
-var INERT_DCS_TAIL_STATE = {
-  tail: INERT_DCS_PREFIX,
-  statePrefix: "\x1BP"
-};
-function scanPartialEscapeTailWithState(stream) {
-  let state = "ground";
-  let start = 0;
-  let restartFrom = stream.length - 128;
-  for (let i = 0; i < stream.length; i++) {
-    if (state === "ground") {
-      const escape = stream.charCodeAt(i) === ESC2 ? i : stream.indexOf("\x1B", i);
-      if (escape === -1) {
-        return GROUND_PARTIAL_ESCAPE_TAIL_STATE;
-      }
-      start = escape;
-      if (escape < restartFrom && i > 0) {
-        start = Math.max(escape, stream.indexOf("\x1B", restartFrom));
-        restartFrom = 0;
-      }
-      i = start;
-      state = "esc";
-      continue;
-    }
-    const code = stream.charCodeAt(i);
-    if (code >= 128 && code <= 159) {
-      state = stateAfterC1Byte(code);
-      if (state !== "ground") {
-        start = i;
-      }
-      continue;
-    }
-    if (code === ESC2 && state !== "osc" && state !== "string" && state !== "oscEsc" && state !== "stringEsc") {
-      start = i;
-      state = "esc";
-      continue;
-    }
-    if ((code === CAN || code === SUB) && (state === "esc" || state === "escIntermediate")) {
-      state = "ground";
-      continue;
-    }
-    switch (state) {
-      case "esc":
-        state = stateAfterEscByte(code);
-        break;
-      case "escIntermediate":
-        if (code >= 48 && code <= 126) {
-          state = "ground";
-        }
-        break;
-      case "csi":
-        if (code === CAN || code === SUB) {
-          state = "ground";
-        } else if (code >= 64 && code <= 126) {
-          state = "ground";
-        }
-        break;
-      case "osc":
-        if (code === BEL2 || code === CAN || code === SUB) {
-          state = "ground";
-        } else if (code === ESC2) {
-          state = "oscEsc";
-        }
-        break;
-      case "oscEsc":
-        if (code === 92) {
-          state = "ground";
-        } else {
-          start = code === ESC2 ? i : i - 1;
-          state = code === ESC2 ? "esc" : code === CAN || code === SUB ? "ground" : stateAfterEscByte(code);
-        }
-        break;
-      case "string":
-        if (code === CAN || code === SUB) {
-          state = "ground";
-        } else if (code === ESC2) {
-          state = "stringEsc";
-        }
-        break;
-      case "stringEsc":
-        if (code === 92) {
-          state = "ground";
-        } else {
-          start = code === ESC2 ? i : i - 1;
-          state = code === ESC2 ? "esc" : code === CAN || code === SUB ? "ground" : stateAfterEscByte(code);
-        }
-        break;
-    }
-  }
-  if (state === "oscEsc" || state === "stringEsc") {
-    return ESC_PARTIAL_ESCAPE_TAIL_STATE;
-  }
-  if (state === "ground") {
-    return GROUND_PARTIAL_ESCAPE_TAIL_STATE;
-  }
-  const statePrefix = STATE_PREFIX[state];
-  const c1Prefix = C1_TO_7BIT_PREFIX[stream.charCodeAt(start)];
-  const tail = c1Prefix ? c1Prefix + stream.slice(start + 1) : stream.slice(start);
-  return { tail, statePrefix };
-}
-function advancePartialEscapeTailWithState(pendingTail, chunk) {
-  if (pendingTail.length === 0 && !chunk.includes("\x1B")) {
-    return GROUND_PARTIAL_ESCAPE_TAIL_STATE;
-  }
-  if (INERT_STRING_PREFIXES.has(pendingTail) && !STRING_END_BYTE.test(chunk)) {
-    return pendingTail === INERT_OSC_PREFIX ? INERT_OSC_TAIL_STATE : INERT_DCS_TAIL_STATE;
-  }
-  const result = scanPartialEscapeTailWithState(pendingTail ? pendingTail + chunk : chunk);
-  if (result.tail.length <= MAX_PARTIAL_ESCAPE_TAIL_LENGTH) {
-    return shouldDetachTerminalTail(chunk, result.tail) ? { tail: ownRetainedString(result.tail), statePrefix: result.statePrefix } : result;
-  }
-  return {
-    tail: INERT_PREFIX_BY_STATE_PREFIX[result.statePrefix] ?? result.statePrefix,
-    statePrefix: result.statePrefix
-  };
-}
-function advancePartialEscapeTail(pendingTail, chunk) {
-  return advancePartialEscapeTailWithState(pendingTail, chunk).tail;
-}
-function advancePreScannedPartialEscapeTail(pendingTail, chunk, preScanned) {
-  return preScanned !== void 0 && pendingTail === preScanned.before ? preScanned.after : advancePartialEscapeTail(pendingTail, chunk);
 }
 
 // src/shared/terminal/protocol/queries/conpty-device-attributes.ts
@@ -18256,7 +18193,11 @@ function readHeadlessExtraSuspendState(terminal) {
   if (terminal.options.convertEol) {
     state.convertEol = true;
   }
-  const pjs = core?._inputHandler?._parser?.precedingJoinState;
+  const parser = core?._inputHandler?._parser;
+  if (parser?.currentState) {
+    state.parserPending = true;
+  }
+  const pjs = parser?.precedingJoinState;
   if (typeof pjs === "number") {
     state.precedingJoinState = pjs;
   }
@@ -18524,7 +18465,7 @@ function collectOscLinkRangesInRows(terminal, buffer, startRow, endRow, restored
     const scratchCell = buffer.getNullCell();
     for (let row = startRow; row < endRow; row += 1) {
       const line = buffer.getLine(row);
-      if (!line) {
+      if (!line || line.mayHaveExtendedAttrs?.() === false) {
         continue;
       }
       const lineLength = Math.min(terminal.cols, line.length);
@@ -18562,7 +18503,7 @@ function collectOscLinkRangesInRows(terminal, buffer, startRow, endRow, restored
       uri: link.uri
     });
   }
-  return dedupeOscLinkRanges(ranges);
+  return restoredLinks.length === 0 ? ranges : dedupeOscLinkRanges(ranges);
 }
 function dedupeOscLinkRanges(ranges) {
   const seen2 = /* @__PURE__ */ new Set();
@@ -18576,6 +18517,9 @@ function dedupeOscLinkRanges(ranges) {
   });
 }
 function getOscLinkIdAtCell(line, col, scratchCell) {
+  if (line.getExtended) {
+    return line.getExtended(col).urlId ?? 0;
+  }
   const cell = line.getCell(col, scratchCell);
   return cell?.hasExtendedAttrs?.() && cell.extended?.urlId ? cell.extended.urlId : 0;
 }
@@ -19216,6 +19160,9 @@ var TerminalOscCwdTitleScanner = class {
         this.cwd = parsed;
       }
     });
+    if (!input.includes("\x1B]0;") && !input.includes("\x1B]1;") && !input.includes("\x1B]2;")) {
+      return;
+    }
     const lastTitle = extractLastOscTitle(input);
     if (lastTitle !== null) {
       this.lastTitle = lastTitle;
@@ -20202,10 +20149,17 @@ var HeadlessEmulator = class {
     return readHeadlessTerminalLines(this.terminal, limit);
   }
   captureExtraSuspendState() {
-    return readHeadlessExtraSuspendState(this.terminal);
+    const state = readHeadlessExtraSuspendState(this.terminal);
+    if (this.oscText.scanTail) {
+      state.oscScanTail = this.oscText.scanTail;
+    }
+    return state;
   }
   restoreExtraSuspendState(state) {
     restoreHeadlessExtraSuspendState(this.terminal, state);
+    if (state?.oscScanTail !== void 0) {
+      this.oscText.scanTail = state.oscScanTail;
+    }
   }
   getCwd() {
     return this.oscText.cwd;
@@ -20672,6 +20626,15 @@ function writeLengthExtension(out, op, extra) {
   out[op] = rem;
   return op + 1;
 }
+function copyLiterals(src, start, out, dest, length) {
+  if (length > 8) {
+    out.set(src.subarray(start, start + length), dest);
+    return;
+  }
+  for (let i = 0; i < length; i += 1) {
+    out[dest + i] = src[start + i];
+  }
+}
 function lz4CompressBlock(src) {
   const n = src.length;
   if (n === 0) {
@@ -20699,7 +20662,7 @@ function lz4CompressBlock(src) {
     if (litLen >= 15) {
       op = writeLengthExtension(out, op, litLen - 15);
     }
-    out.set(src.subarray(anchor, ip), op);
+    copyLiterals(src, anchor, out, op, litLen);
     op += litLen;
     const offset = ip - ref;
     out[op] = offset & 255;
@@ -20763,7 +20726,7 @@ function lz4DecompressBlock(src, expectedLength) {
     if (ip + litLen > n || op + litLen > expectedLength) {
       throw new Error("LZ4 literal exceeds bounds");
     }
-    out.set(src.subarray(ip, ip + litLen), op);
+    copyLiterals(src, ip, out, op, litLen);
     ip += litLen;
     op += litLen;
     if (ip >= n) {
@@ -20849,8 +20812,18 @@ function projectResidentVisibleProjection(emulator) {
     visibleProjection: projectTerminalVisibleLines(emulator, { clipToGrid: true })
   };
 }
+function canResumeParserTail(tail) {
+  if (!tail?.startsWith("\x1B") || mayBeCappedPartialEscapeTail(tail)) {
+    return false;
+  }
+  return !tail.includes("\x7F") && !tail.includes("\uFEFF") && !(tail[1] === "[" && tail.charCodeAt(2) < 32);
+}
 function captureSuspendedEmulatorCheckpoint(emulator) {
   const snapshot = emulator.getSnapshot();
+  const extraState = emulator.captureExtraSuspendState();
+  if (extraState.parserPending && !canResumeParserTail(snapshot.pendingEscapeTailAnsi)) {
+    return null;
+  }
   const visibleProjection = {
     cols: snapshot.cols,
     rows: snapshot.rows,
@@ -20859,10 +20832,7 @@ function captureSuspendedEmulatorCheckpoint(emulator) {
     lastTitle: snapshot.lastTitle,
     visibleProjection: projectTerminalVisibleLines(emulator, { clipToGrid: true })
   };
-  const payload = {
-    snapshot,
-    extraState: emulator.captureExtraSuspendState()
-  };
+  const payload = { snapshot, extraState };
   const rawBytes = Buffer.from(JSON.stringify(payload), "utf8");
   const compressed = lz4CompressBlock(rawBytes);
   return {
@@ -20962,6 +20932,21 @@ function createFallbackEmulatorFromCheckpoint(checkpoint, recreateOptions) {
   }
   return emulator;
 }
+function resumeParserTail(tail) {
+  let pending = "\x1B";
+  let inEscape = true;
+  for (let i = 1; i < tail.length; i += 1) {
+    const code = tail.charCodeAt(i);
+    if (inEscape && "]PX^_".includes(tail[i])) {
+      return pending + tail.slice(i);
+    }
+    pending += code < 32 ? "\x7F" : tail[i];
+    if (code >= 32 && code !== 127) {
+      inEscape = false;
+    }
+  }
+  return pending;
+}
 function rehydrateHeadlessEmulatorFromCheckpoint(checkpoint, recreateOptions) {
   const { snapshot, extraState } = decompressCheckpointPayload(checkpoint);
   const emulator = new HeadlessEmulator({
@@ -20988,6 +20973,9 @@ function rehydrateHeadlessEmulatorFromCheckpoint(checkpoint, recreateOptions) {
     emulator.setCwd(snapshot.cwd);
     if (snapshot.lastTitle !== void 0) {
       emulator.setLastTitle(snapshot.lastTitle);
+    }
+    if (extraState?.parserPending && snapshot.pendingEscapeTailAnsi?.startsWith("\x1B")) {
+      writeRequired(resumeParserTail(snapshot.pendingEscapeTailAnsi));
     }
     emulator.restoreExtraSuspendState(extraState);
     return emulator;
@@ -21978,10 +21966,14 @@ var PRIVATE_MODE = /\x1b\[\?([0-9;]*)([hl])|\x9b\?([0-9;]*)([hl])/;
 var KITTY_KEYBOARD = /\x1b\[([<>=])([0-9;]*)u|\x9b([<>=])([0-9;]*)u/;
 var FULL_RESET = /\x1bc/;
 var MODIFY_OTHER_KEYS = /\x1b\[>4(?:;([0-9]*))?m|\x9b>4(?:;([0-9]*))?m/;
-var SEQUENCE_RE = new RegExp(
-  [LIFECYCLE_OSC, PRIVATE_MODE, KITTY_KEYBOARD, FULL_RESET, MODIFY_OTHER_KEYS].map((re) => re.source).join("|"),
-  "g"
-);
+function lifecyclePattern(privateModes, flags = "") {
+  return new RegExp(
+    [LIFECYCLE_OSC, privateModes, KITTY_KEYBOARD, FULL_RESET, MODIFY_OTHER_KEYS].map((re) => re.source).join("|"),
+    flags
+  );
+}
+var SEQUENCE_RE = lifecyclePattern(PRIVATE_MODE, "g");
+var MAY_CHANGE_STATE = lifecyclePattern(/(?:\x1b\[|\x9b)\?(?!2026[hl]|25[hl])/);
 var TerminalShellLifecycleScanner = class {
   constructor(shellMarksSeenState = false) {
     this.shellMarksSeenState = shellMarksSeenState;
@@ -22056,6 +22048,9 @@ var TerminalShellLifecycleScanner = class {
     const previousTailLength = this.scanTail.length;
     const input = previousTailLength === 0 ? chunk : this.scanTail + chunk;
     this.scanTail = this.extractScanTail(input);
+    if (!this.adjacentMarkers && !MAY_CHANGE_STATE.test(input)) {
+      return events;
+    }
     SEQUENCE_RE.lastIndex = 0;
     let match;
     let outputEnd = 0;
@@ -22232,6 +22227,9 @@ var TerminalShellRecoveryBarrier = class {
       return;
     }
     this.scanAndRelease(emission);
+  }
+  get hasHeldOutput() {
+    return this.pending;
   }
   /** The barrier scans every byte before any consumer, so this is the host's view of ?1004. */
   get focusReportingArming() {
@@ -22914,11 +22912,14 @@ function agentSuppressesOscColorQueryReplies(agent) {
 var KITTY_QUERY = "\x1B[?u";
 var COLOR_SCHEME_QUERY = "\x1B[?996n";
 var OSC3 = "\x1B]";
-var ESC3 = 27;
+var ESC2 = 27;
 var OSC_INTRODUCER = 93;
 var CSI_INTRODUCER = 91;
 var PRIVATE_MARKER = 63;
 function parsePtyStartupQuery(data, offset, scope) {
+  if (data.startsWith("\x1B]8;", offset)) {
+    return { kind: "none" };
+  }
   const csi = matchCsiQuery(data, offset, scope.kitty, "kitty", KITTY_QUERY) ?? matchCsiQuery(data, offset, scope.appearance, "color-scheme", COLOR_SCHEME_QUERY);
   if (csi) {
     return csi;
@@ -22945,7 +22946,7 @@ function nextQueryCandidate(data, from, scope) {
       return osc;
     }
     const last = data.length - 1;
-    return last >= from && data.charCodeAt(last) === ESC3 ? last : -1;
+    return last >= from && data.charCodeAt(last) === ESC2 ? last : -1;
   }
   for (let index = data.indexOf("\x1B", from); index !== -1; index = data.indexOf("\x1B", index + 1)) {
     const next = data.charCodeAt(index + 1);
@@ -25028,6 +25029,9 @@ var PtyStartupIngress = class {
   get acceptedRawSequence() {
     return this.rawHighWater;
   }
+  get hasHeldOutput() {
+    return this.askerWait.waiting || this.torn.query.span !== null || this.torn.echo.span !== null;
+  }
   accept(data) {
     if (this.closed || data.length === 0) {
       return;
@@ -26598,7 +26602,17 @@ var Session = class extends SessionProcessInspection {
   handleSubprocessExit(code, cause) {
     handleSessionSubprocessExit(this.teardownContext(), code, cause);
   }
-  exportHandoverRecord = () => exportSessionHandoverRecord(this, this.subprocess.rustPtyMeta, this._disposed, this.output);
+  exportHandoverRecord = () => {
+    if (this.shellReady.hasQueuedInput || this.shellReady.hasHeldOutput || this.startupIngress.hasHeldOutput || this.recoveryBarrier.hasHeldOutput) {
+      return Promise.resolve(null);
+    }
+    return exportSessionHandoverRecord(
+      this,
+      this.subprocess.rustPtyMeta,
+      this._disposed,
+      this.output
+    );
+  };
   detachForHandover = () => {
     this.focusReport.finishGain();
     if (this._disposed) {

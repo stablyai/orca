@@ -11,3 +11,17 @@ Written before any measured job. The daemon's own `Session` (scanners plus termi
 - A part **is the cause** when putting it back lowers the time with its whole interval, by at least half of the step `before` to `after`.
 
 This finds the cost inside the daemon. It does not prove that this cost is the whole of the ~1 ms.
+
+## Second step: what in the line storage, and what does it cost in memory?
+
+Written after the first run (line storage is the cause on x64) and before this one. Processor time: same method and rules, 4 x64 jobs and 2 arm64.
+
+- `noB`: all of the line storage back, as in the first run.
+- `bW`: only the shared cell writer back in its old file.
+- `bC`: only the old order of the checks when a line is packed.
+- `bS`: an empty marker object instead of `undefined` in the two sparse fields.
+- `bF`: only the two sparse fields set to `undefined` when a line is created. Without that, the built code leaves them out and adds them later, so lines have two different layouts.
+
+Memory: 200 terminals in one process, each with a full scrollback of 5000 rows, three times per variant in every job. `seq` (plain), `logs` (coloured) and `marks` (accents and links). Number: growth of heap plus external memory after garbage collection, median; resident memory is reported too. Against `after`, more than 1% is a real difference.
+
+A **candidate fix** meets the "is the cause" rule for processor time and is at most 1% above `after` in all three memory rows. This run does not measure typing delay.
