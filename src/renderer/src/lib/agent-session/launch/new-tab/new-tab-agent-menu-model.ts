@@ -1,3 +1,4 @@
+import { selectedClaudeAccount } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type {
@@ -82,6 +83,7 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
       x?.settings?.agentPermissionDefault,
       x?.settings?.agentPermissionOverrides,
       x?.settings?.nativeChatSessionOptions,
+      selectedClaudeAccount(x?.settings),
       x?.settings?.nativeChatPermissionMode,
       a.detection.detectionFailed,
       a.detection.needsServerUpdate,
@@ -116,6 +118,7 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
       y?.settings?.agentPermissionDefault,
       y?.settings?.agentPermissionOverrides,
       y?.settings?.nativeChatSessionOptions,
+      selectedClaudeAccount(y?.settings),
       y?.settings?.nativeChatPermissionMode,
       b.detection.detectionFailed,
       b.detection.needsServerUpdate,

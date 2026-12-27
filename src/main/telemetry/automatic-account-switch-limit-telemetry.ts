@@ -6,6 +6,7 @@ import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/ag
 import type { HostUsageLimitCut } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type {
+  AutomaticSwitchAdapter,
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
   AutomaticAccountSwitchSkip,
@@ -28,6 +29,7 @@ import {
 import { track } from './client'
 
 export function trackAutomaticAccountSwitchLimitReached(args: {
+  repeatAccount?: () => boolean | undefined
   provider: string | undefined
   surface: AutomaticAccountSwitchSurface
   runtime: AutomaticAccountSwitchRuntime
@@ -42,6 +44,7 @@ export function trackAutomaticAccountSwitchLimitReached(args: {
       provider,
       surface: args.surface,
       runtime: args.runtime,
+      ...(args.repeatAccount?.() && { repeat_account: true as const }),
       automatic_switching_enabled: args.automaticSwitchingEnabled
     })
   } catch {
@@ -50,6 +53,7 @@ export function trackAutomaticAccountSwitchLimitReached(args: {
 }
 
 type Limit = {
+  repeatAccount?: () => boolean | undefined
   provider: string | undefined
   runtime: AutomaticAccountSwitchRuntime
   reported?: boolean
@@ -97,6 +101,7 @@ export class AutomaticSwitchLimitReachedDeduper {
       trackAutomaticAccountSwitchLimitReached(
         limit.surface === 'terminal' ? limit : { ...limit, automaticSwitchingEnabled: true }
       )
+      limit.repeatAccount = undefined
     }
     return true
   }
@@ -228,7 +233,8 @@ export function noteChatUsageLimitReached(
     hostId: string
     getRecord(id: string): AgentSessionRecord | null
   },
-  switchingOn: () => boolean
+  switchingOn: () => boolean,
+  adapters?: ReadonlyMap<AgentSessionRecord['provider'], AutomaticSwitchAdapter>
 ): void {
   const record = store.getRecord(id)
   if (!record || record.location.executionHostId !== store.hostId) {
@@ -241,11 +247,16 @@ export function noteChatUsageLimitReached(
   if (resetAt <= now) {
     return
   }
+  const hit = usageLimitCutLaunch(record, cut.fence, cut.launchAccount)
+  const payer = hit.route === 'system' ? null : hit.accountId
   deduper.emitOnce(`chat:${id}:${cut.turnItemId}`, {
     resetAt,
-    external: usageLimitCutLaunch(record, cut.fence, cut.launchAccount).accountId?.startsWith(
-      'auth:'
-    ),
+    external: hit.accountId?.startsWith('auth:'),
+    repeatAccount: () =>
+      !!cut.refused &&
+      payer !== undefined &&
+      cut.refused[0]?.id !== payer &&
+      adapters?.get(record.provider)?.standing?.(cut.refused, now).has(payer),
     provider: record.provider,
     surface: 'chat',
     runtime: record.location.executionHostId === LOCAL_EXECUTION_HOST_ID ? 'local' : 'remote',

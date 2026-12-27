@@ -13,8 +13,10 @@ import {
 export type AgentCatalogEntry = {
   id: TuiAgent
   label: string
-  /** Default CLI binary name used for PATH detection. */
+  /** Default command shown in Settings; an override equal to it is not saved. */
   cmd: string
+  /** Text agent pickers match instead of `cmd`, so its flags never match a typed query. */
+  searchCmd?: string
   searchAliases?: readonly string[]
   /** Direct or bundled image URL for agents whose project identity is not represented by a favicon service. */
   iconUrl?: string

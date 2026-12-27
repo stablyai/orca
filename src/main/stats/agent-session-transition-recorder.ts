@@ -3,6 +3,7 @@
 import type { StructuredHostStatus } from '../../shared/agent-hook-listener/listener-event'
 import { isAgentTimeAccruing } from '../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import type { AgentStatusPayload } from '../../shared/agent-status/contracts/agent-status-types'
+import { isOwnerFiled } from '../runtime/terminal/records/pty-audience'
 
 export type AgentSessionStatusEvent = {
   paneKey: string
@@ -34,6 +35,8 @@ export type AgentSessionClearEvent =
 export type AgentSessionSink = {
   onAgentStart(sessionKey: string, at: number, repoId?: string, worktreeId?: string): void
   onAgentStop(sessionKey: string, at: number): void
+  /** Reopens a stopped session as one agent; `countedMs` of the time since `startAt` is already counted. */
+  onAgentResume(sessionKey: string, startAt: number, countedMs: number): void
 }
 
 export type AgentSessionTransition = 'start' | 'stop' | 'none'
@@ -47,6 +50,13 @@ type MirroredSession = {
   connectionId: string | null
   /** True while this recorder has an unmatched onAgentStart out to the sink. */
   open: boolean
+  ownedWorkspace: string | undefined
+  /** When the open or released session began, moved later by any time it spent released. */
+  startedAt?: number
+  /** Set while the host holds a still-working row without an agent. */
+  releasedAt?: number
+  /** Release this session resumed from, and how long that took. */
+  resumed?: { releasedAt: number; gapMs: number }
 }
 
 /** Snapshots never count transitions. Only live evidence may open a session; any event may close one we opened, including completions missed while disconnected (#14610). Restored main-agent facts are historical too. */
@@ -78,16 +88,39 @@ export function agentExecutionEdgeAt(event: AgentSessionStatusEvent): number {
 /** Mirror all accepted events, including non-counting replays, so live transitions compare against current hook truth. */
 export class AgentSessionTransitionRecorder {
   private sessions = new Map<string, MirroredSession>()
+  private readonly chatDrops = new Map<string, number>()
+  private drainScheduled = false
 
   constructor(private readonly sink: AgentSessionSink) {}
 
   onStatus(event: AgentSessionStatusEvent): void {
-    if (event.providerSessionOnly) {
+    const accepted = isOwnerFiled(event.worktreeId) && !event.providerSessionOnly
+    const ownedWorkspace =
+      event.structuredHost === 'owned' && !event.isReplay && !event.restoredUnconfirmed
+        ? event.worktreeId
+        : undefined
+    if (this.chatDrops.size > 0 && this.chatDrops.has(event.paneKey)) {
+      if (
+        accepted &&
+        ownedWorkspace &&
+        ownedWorkspace !== this.sessions.get(event.paneKey)?.ownedWorkspace &&
+        isAgentTimeAccruing(event.payload)
+      ) {
+        this.chatDrops.delete(event.paneKey)
+      } else {
+        this.closeAndForget(event.paneKey, event.receivedAt)
+      }
+    }
+    if (!accepted) {
       return
     }
     // A released chat can retain its last working row and journal clock after execution ends.
     if (event.structuredHost === 'held' && event.payload.state === 'working') {
-      this.closeAndForget(event.paneKey, event.receivedAt)
+      if (isAgentTimeAccruing(event.payload)) {
+        this.release(event)
+      } else {
+        this.closeAndForget(event.paneKey, event.receivedAt)
+      }
       return
     }
     const previous = this.sessions.get(event.paneKey)
@@ -95,30 +128,67 @@ export class AgentSessionTransitionRecorder {
     const executing = isAgentTimeAccruing(event.payload)
     if (transition === 'none' && previous?.executing === executing) {
       // Refresh recency without changing state so long-running panes are not evicted ahead of idle ones.
-      this.touch(event.paneKey, previous)
+      this.touch(event.paneKey, { ...previous, ownedWorkspace, releasedAt: undefined })
+      return
+    }
+
+    if (transition === 'start' && previous && this.resume(previous, event, ownedWorkspace)) {
       return
     }
 
     let open = previous?.open ?? false
+    let startedAt = previous?.startedAt
     if (transition === 'start') {
-      this.sink.onAgentStart(
-        event.paneKey,
-        agentExecutionEdgeAt(event),
-        undefined,
-        event.worktreeId
-      )
+      startedAt = agentExecutionEdgeAt(event)
+      this.sink.onAgentStart(event.paneKey, startedAt, undefined, event.worktreeId)
       open = true
     } else if (transition === 'stop') {
-      this.sink.onAgentStop(event.paneKey, agentExecutionEdgeAt(event))
+      const at = agentExecutionEdgeAt(event)
+      const resumed = previous?.resumed
+      this.sink.onAgentStop(
+        event.paneKey,
+        resumed && at < resumed.releasedAt ? at + resumed.gapMs : at
+      )
       open = false
     }
 
     this.touch(event.paneKey, {
       executing,
       connectionId: event.connectionId,
-      open
+      ownedWorkspace,
+      open,
+      startedAt
     })
     this.evictOldest()
+  }
+
+  onChatDrop(paneKey: string): void {
+    const session = this.sessions.get(paneKey)
+    const at = Date.now()
+    if (
+      !session?.open ||
+      !session.executing ||
+      !session.ownedWorkspace ||
+      this.chatDrops.has(paneKey)
+    ) {
+      this.closeAndForget(paneKey, at)
+      return
+    }
+    // A workspace rekey forgets the old subject and publishes the same chat without yielding.
+    this.chatDrops.set(paneKey, at)
+    if (!this.drainScheduled) {
+      this.drainScheduled = true
+      queueMicrotask(() => {
+        this.drainScheduled = false
+        this.flushChatDrops()
+      })
+    }
+  }
+
+  flushChatDrops(): void {
+    for (const [paneKey, at] of this.chatDrops) {
+      this.closeAndForget(paneKey, at)
+    }
   }
 
   onCleared(clear: AgentSessionClearEvent): void {
@@ -137,15 +207,52 @@ export class AgentSessionTransitionRecorder {
     return this.sessions.size
   }
 
+  private release({ paneKey, receivedAt }: AgentSessionStatusEvent): void {
+    const session = this.sessions.get(paneKey)
+    if (session?.open) {
+      this.sink.onAgentStop(paneKey, receivedAt)
+      this.touch(paneKey, { ...session, executing: false, open: false, releasedAt: receivedAt })
+    } else if (session?.releasedAt === undefined) {
+      this.sessions.delete(paneKey)
+    }
+  }
+
+  /** Replacing a chat's agent (an account switch) releases a row that never stops working. */
+  private resume(
+    session: MirroredSession,
+    event: AgentSessionStatusEvent,
+    ownedWorkspace: string | undefined
+  ): boolean {
+    const { startedAt, releasedAt } = session
+    if (startedAt === undefined || releasedAt === undefined) {
+      return false
+    }
+    const gapMs = Math.max(0, event.receivedAt - releasedAt)
+    this.sink.onAgentResume(event.paneKey, startedAt + gapMs, Math.max(0, releasedAt - startedAt))
+    this.touch(event.paneKey, {
+      executing: true,
+      connectionId: event.connectionId,
+      ownedWorkspace,
+      open: true,
+      startedAt: startedAt + gapMs,
+      resumed: { releasedAt, gapMs }
+    })
+    return true
+  }
+
   private closeAndForget(paneKey: string, at: number): void {
     const session = this.sessions.get(paneKey)
     if (!session) {
       return
     }
-    if (session.open) {
-      this.sink.onAgentStop(paneKey, at)
-    }
     this.sessions.delete(paneKey)
+    const droppedAt = this.chatDrops.get(paneKey)
+    if (droppedAt !== undefined) {
+      this.chatDrops.delete(paneKey)
+    }
+    if (session.open) {
+      this.sink.onAgentStop(paneKey, droppedAt ?? at)
+    }
   }
 
   private touch(paneKey: string, session: MirroredSession): void {

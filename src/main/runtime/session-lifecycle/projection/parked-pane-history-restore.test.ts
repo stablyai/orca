@@ -232,7 +232,7 @@ describe('parked terminal history restoration through the terminal host', () => 
           ...(alreadyLive ? { isReattach: true, snapshot } : {}),
           ...(!alreadyLive && coldRestore ? { coldRestore } : {})
         }
-        seedHeadlessTerminalFromSpawnResult(runtime, result)
+        seedHeadlessTerminalFromSpawnResult(runtime.parts.screens, result)
         return result
       },
       write: () => true,
@@ -417,7 +417,7 @@ describe('parked terminal history restoration through the terminal host', () => 
     expect(attachSpawns[0]?.attachOnly).toBe(true)
     expect(rt2.spawnedCalls).toHaveLength(0)
     const hostSerialized = await serializeBudgetedMobileSnapshot(
-      rt2.runtime,
+      rt2.runtime.parts.screens,
       expectedId,
       undefined,
       5000

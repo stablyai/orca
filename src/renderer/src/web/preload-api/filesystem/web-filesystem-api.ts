@@ -198,6 +198,7 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
     abortAgentSessionAttachmentUpload: abortWebAgentSessionAttachmentUpload,
     onAgentSessionAttachmentUploadProgress: onWebAgentSessionAttachmentUploadProgress,
     // Why: the paired web client watches nothing, so there is no symlinked folder to add a watch for.
+    canWatchLinkedFolder: () => Promise.resolve(false),
     findSymlinkBelowRoot: () => Promise.resolve(null),
     resolveSymlinkedFiles: ({ filePaths }) => Promise.resolve(filePaths.map(() => null)),
     watchWorktree: () => Promise.resolve(undefined),
