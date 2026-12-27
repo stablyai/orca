@@ -30,7 +30,8 @@ export async function readLinkedWorkerPrintsOffThread(
 export async function readLinkedWorkerReportsAndReasonsOffThread(
   db: OrchestrationDb,
   reportDispatchIds: string[],
-  reasonDispatchIds: string[]
+  reasonDispatchIds: string[],
+  includeReportBody = true
 ): Promise<{
   reports: Map<string, LinkedWorkerState['report']>
   reasons: Map<string, string>
@@ -43,7 +44,8 @@ export async function readLinkedWorkerReportsAndReasonsOffThread(
   }
   return orchestrationReader().read(db, 'linkedWorkerReportsAndReasons', {
     reportDispatchIds,
-    reasonDispatchIds
+    reasonDispatchIds,
+    includeReportBody
   })
 }
 

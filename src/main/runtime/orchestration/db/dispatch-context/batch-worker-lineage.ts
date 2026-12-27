@@ -93,6 +93,32 @@ const DISPATCH_RESULTS_BY_ID_SQL = `SELECT d.id, ${DISPATCH_WORKER_RESULT_SQL} A
   FROM dispatch_contexts d LEFT JOIN tasks t ON t.id = d.task_id
   WHERE d.id IN (SELECT value FROM json_each(?))`
 
+// Project only structured report subjects in SQLite so large report bodies never cross into JS or IPC.
+const COMPACT_DISPATCH_RESULTS_BY_ID_SQL = `WITH resolved AS (
+  SELECT d.id, ${DISPATCH_WORKER_RESULT_SQL} AS raw
+    FROM dispatch_contexts d LEFT JOIN tasks t ON t.id = d.task_id
+   WHERE d.id IN (SELECT value FROM json_each(?))
+)
+SELECT id,
+  CASE
+    WHEN raw IS NOT NULL AND json_valid(raw) AND json_type(raw) = 'object'
+      THEN json_type(raw, '$.subject')
+    ELSE NULL
+  END AS subject_type,
+  CASE
+    WHEN raw IS NOT NULL AND json_valid(raw) AND json_type(raw) = 'object'
+      AND json_type(raw, '$.subject') IN ('text', 'integer', 'real', 'array', 'object')
+      THEN json_extract(raw, '$.subject')
+    ELSE NULL
+  END AS subject_value,
+  CASE
+    WHEN raw IS NOT NULL AND json_valid(raw) AND json_type(raw) = 'object'
+      AND json_type(raw, '$.subject') IS NOT NULL
+      THEN NULL
+    ELSE raw
+  END AS plain_result
+  FROM resolved`
+
 /**
  * Batch-resolves worker lineages for many Dispatches using a recursive CTE for follow-up chains
  * plus batched owned/formerly-owned resource lookups, then feeds the exact `resolveWorkerLineageFacts`.
@@ -321,6 +347,40 @@ export function batchReadDispatchResults(
   }[]
   for (const row of rows) {
     results.set(row.id, row.result)
+  }
+  return results
+}
+
+export type CompactDispatchResultRow = {
+  subjectType: string | null
+  subjectValue: string | number | null
+  plainResult: string | null
+}
+
+export function batchReadCompactDispatchResults(
+  connection: OrchestrationDbConnection,
+  dispatchIds: readonly string[]
+): Map<string, CompactDispatchResultRow> {
+  const unique = [...new Set(dispatchIds)]
+  const results = new Map<string, CompactDispatchResultRow>()
+  if (unique.length === 0) {
+    return results
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQLite json_type returns TEXT/NULL, json_extract returns TEXT/REAL/INTEGER/NULL for the filtered types, and plain_result is TEXT/NULL.
+  const rows = connection.db
+    .prepare(COMPACT_DISPATCH_RESULTS_BY_ID_SQL)
+    .all(JSON.stringify(unique)) as {
+    id: string
+    subject_type: string | null
+    subject_value: string | number | null
+    plain_result: string | null
+  }[]
+  for (const row of rows) {
+    results.set(row.id, {
+      subjectType: row.subject_type,
+      subjectValue: row.subject_value,
+      plainResult: row.plain_result
+    })
   }
   return results
 }

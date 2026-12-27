@@ -250,7 +250,7 @@ export function collectReadStatesAndFinished(args: {
     const reason = args.reasons.get(worker.dispatchId) ?? null
     states.set(ref, { worker, report: project(read) ?? null, reason })
     const fits = (size: number) => args.keptChars + pendingChars + size <= args.maxReportChars
-    const omitBody = read?.body != null && (compact || !fits(reportLength(read)))
+    const omitBody = read != null && (compact || (read.body != null && !fits(reportLength(read))))
     const candidate = omitBody ? { subject: read.subject, body: null } : read
     const kept = !omitReport && fits(reportLength(candidate)) ? candidate : undefined
     const item =

@@ -9,7 +9,8 @@ import {
   botItemReaches,
   botItemsClosedDepth,
   botItemsClosedLoaded,
-  mergeNamedBotItems
+  mergeNamedBotItems,
+  preserveTimedOutBotItemDispatchLinks
 } from './bot-item-merge'
 import { reuseEqualJson } from '../../reuse-equal-json'
 import { BOT_ITEMS_WORKER_LINKED } from './bot-items-notice-parts'
@@ -44,17 +45,24 @@ export async function loadBotItemsList(
   ask: BotItemsListAsk,
   options: BotItemsListLoadOptions = {}
 ): Promise<BotItemsListRead> {
+  const reconciledCall: BotItemsListCall = async (params) =>
+    preserveTimedOutBotItemDispatchLinks(await call(params), previous)
   const from = previous && !ask.whole ? unread.get(previous) : undefined
   // Named reads beyond a whole read's calls (one per loaded page) read every loaded page instead:
   // each call costs the host a read of its workers, however few rows it answers.
   if (previous && !ask.whole && namedCostsMore(previous, ask.parts, from)) {
-    return loadAsked(call, previous, { ...ask, whole: true }, { ...options, pageUnmoved: true })
+    return loadAsked(
+      reconciledCall,
+      previous,
+      { ...ask, whole: true },
+      { ...options, pageUnmoved: true }
+    )
   }
   if (!from) {
-    return loadAsked(call, previous, ask, options)
+    return loadAsked(reconciledCall, previous, ask, options)
   }
-  const value = await loadAsked(call, previous, { ...ask, more: false }, options)
-  return readOwedThenMore(call, value, from, ask.more, options)
+  const value = await loadAsked(reconciledCall, previous, { ...ask, more: false }, options)
+  return readOwedThenMore(reconciledCall, value, from, ask.more, options)
 }
 
 /** A read that stopped for a newer ask goes on below where it stopped (`from`) once that ask is in,

@@ -94,7 +94,11 @@ export type OrchestrationReads = {
     value: Map<string, LinkedWorkerPrintEntry>
   }
   linkedWorkerReportsAndReasons: {
-    args: { reportDispatchIds: readonly string[]; reasonDispatchIds: readonly string[] }
+    args: {
+      reportDispatchIds: readonly string[]
+      reasonDispatchIds: readonly string[]
+      includeReportBody?: boolean
+    }
     value: {
       reports: Map<string, LinkedWorkerState['report']>
       reasons: Map<string, string>

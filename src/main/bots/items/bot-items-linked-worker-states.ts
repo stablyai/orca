@@ -172,7 +172,8 @@ export class LinkedWorkerStates {
     const { reports, reasons } = await readLinkedWorkerReportsAndReasonsOffThread(
       db,
       reportDispatchIds,
-      ids
+      ids,
+      includeReportBody
     )
     if (reports.size > 0) {
       for (const [ref, kept] of used) {
@@ -185,7 +186,8 @@ export class LinkedWorkerStates {
         }
         const remaining = KEPT_REPORT_MAX_CHARS - this.keptChars + kept.chars
         const omitBody =
-          report?.body != null && (!includeReportBody || reportLength(report) > remaining)
+          report !== null &&
+          (!includeReportBody || (report.body !== null && reportLength(report) > remaining))
         const candidate = omitBody ? { subject: report.subject, body: null } : report
         const chars = reportLength(candidate)
         if (chars <= remaining) {

@@ -17,7 +17,8 @@ import { botItemsFileExists, botItemsStoreFile } from './bot-items-input'
 import {
   BotItemLinkJoin,
   type BotItemAutomations,
-  type BotItemGitHubCache
+  type BotItemGitHubCache,
+  type ReadLinkedWorkersOptions
 } from './bot-items-link-join'
 import {
   readBotNeedsYouCounts,
@@ -304,14 +305,24 @@ export class BotItemsHost {
     /** Whose unseen marks `othersLastEventId` carries (`botItemAuthorViewer`): the owner's by default. */
     viewer?: string,
     includeLinks = true,
-    includeDescriptionSnippet = false
+    includeDescriptionSnippet = false,
+    workerOptions?: ReadLinkedWorkersOptions
   ): Promise<BotItem[]> {
     if (items.length === 0) {
       return []
     }
+    workerOptions?.signal?.throwIfAborted()
     const uids = items.map((item) => item.uid)
     const rows = await this.store().viewRows(uids, withWaitingAsks, viewer, includeLinks)
-    return botItemViewsFromRows(this.viewDeps(), items, rows, summary, includeDescriptionSnippet)
+    workerOptions?.signal?.throwIfAborted()
+    return botItemViewsFromRows(
+      this.viewDeps(),
+      items,
+      rows,
+      summary,
+      includeDescriptionSnippet,
+      workerOptions
+    )
   }
 
   async showView(item: BotItemRecord, afterId: number, limit: number): Promise<BotItemShown> {

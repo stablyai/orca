@@ -1,7 +1,7 @@
 // Joining item reads: Closed pages onto the list, the changed items a notice named onto it, and newer
 // Activity pages onto an open item's.
 import { reuseEqualJson } from '../../reuse-equal-json'
-import { BOT_ITEM_LIMITS, type BotItem, type BotItemEvent } from './bot-items'
+import { BOT_ITEM_LIMITS, type BotItem, type BotItemEvent, type BotItemLinkView } from './bot-items'
 import type { BotItemsListRead } from './bot-item-schema'
 
 /** Each item once: a later read's copy (a reopened item) over a loaded page's. */
@@ -140,4 +140,73 @@ export function botItemReaches(item: BotItem, place: { at: number; number: numbe
 
 function isClosedItem(item: BotItem): boolean {
   return item.status === 'done' || item.status === 'canceled'
+}
+
+type DispatchLinkView = Extract<BotItemLinkView, { kind: 'dispatch' }>
+
+function isBetterPriorDispatchLink(
+  candidate: DispatchLinkView,
+  existing: DispatchLinkView | undefined
+): boolean {
+  if (!existing) {
+    return candidate.state !== 'unknown' || candidate.pr !== null
+  }
+  if (existing.state === 'unknown' && candidate.state !== 'unknown') {
+    return true
+  }
+  return existing.pr === null && candidate.pr !== null && candidate.state !== 'unknown'
+}
+
+/** When a summary list refresh hits the host worker/PR enrichment deadline, preserve previously
+ *  known dispatch link fields (or PR state) so rows and Needs-you asks never flicker to unknown. */
+export function preserveTimedOutBotItemDispatchLinks(
+  reply: BotItemsListRead,
+  previous: BotItemsListRead | null
+): BotItemsListRead {
+  if (reply.workersTimedOut !== true) {
+    return reply
+  }
+  const { workersTimedOut: _timedOut, ...rest } = reply
+  if (!previous) {
+    return rest
+  }
+  const priorByRef = new Map<string, DispatchLinkView>()
+  for (const item of previous.items) {
+    for (const link of item.links) {
+      if (link.kind === 'dispatch' && isBetterPriorDispatchLink(link, priorByRef.get(link.ref))) {
+        priorByRef.set(link.ref, link)
+      }
+    }
+  }
+  if (priorByRef.size === 0) {
+    return rest
+  }
+  let anyChanged = false
+  const items = rest.items.map((item) => {
+    let linksChanged = false
+    const links = item.links.map((link) => {
+      if (link.kind !== 'dispatch') {
+        return link
+      }
+      const prior = priorByRef.get(link.ref)
+      if (!prior) {
+        return link
+      }
+      if (link.state === 'unknown' && prior.state !== 'unknown') {
+        linksChanged = true
+        return prior
+      }
+      if (link.pr === null && prior.pr !== null) {
+        linksChanged = true
+        return { ...link, pr: prior.pr }
+      }
+      return link
+    })
+    if (!linksChanged) {
+      return item
+    }
+    anyChanged = true
+    return { ...item, links }
+  })
+  return anyChanged ? { ...rest, items } : rest
 }

@@ -14,6 +14,7 @@ import { botItemListScope, botItemsOfPeople } from '../../../../../bots/items/bo
 import type { BotItemRecord } from '../../../../../bots/items/bot-items-schema'
 import type { BotItemListQuery } from '../../../../../bots/items/bot-items-reads'
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
+import type { ReadLinkedWorkersOptions } from '../../../../../bots/items/bot-items-link-join'
 import type { RpcContext } from '../../../core'
 import { itemsAccess } from './items-caller'
 import { itemsSeenOf, itemsViewerOf, ownerActor } from './owner-person'
@@ -26,17 +27,31 @@ export async function ownerViews(
   botId: string,
   records: readonly BotItemRecord[],
   summary: boolean | undefined,
-  includeLinks = true
+  includeLinks = true,
+  onWorkersDeadlineExpired?: () => void
 ): Promise<BotItem[]> {
+  context.signal?.throwIfAborted()
   const includeDescriptionSnippet =
     summary === true && includeLinks && context.clientKind !== 'mobile'
+  const workerOptions: ReadLinkedWorkersOptions | undefined =
+    summary === true && includeLinks
+      ? {
+          ownerList: true,
+          includeReportBody: false,
+          ...(context.signal ? { signal: context.signal } : {}),
+          ...(onWorkersDeadlineExpired ? { onDeadlineExpired: onWorkersDeadlineExpired } : {})
+        }
+      : context.signal
+        ? { signal: context.signal }
+        : undefined
   const views = await context.runtime.botItems.views(
     records,
     summary,
     false,
     itemsViewerOf(context),
     includeLinks,
-    includeDescriptionSnippet
+    includeDescriptionSnippet,
+    workerOptions
   )
   const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
   return views.map((view, index) => {
@@ -52,11 +67,13 @@ export async function allOpenItems(
   store: BotItemsRemote,
   botId: string,
   chat: Pick<BotItemListQuery, 'chatIds' | 'viaHandoff' | 'actsForAccounts'>,
-  statuses: readonly BotItemStatus[] = BOT_ITEM_OPEN_STATUSES
+  statuses: readonly BotItemStatus[] = BOT_ITEM_OPEN_STATUSES,
+  signal?: AbortSignal
 ): Promise<BotItemRecord[]> {
   const open: BotItemRecord[] = []
   let cursor: { at: number; number: number } | undefined
   for (;;) {
+    signal?.throwIfAborted()
     const page = await store.list({
       botId,
       ...chat,
@@ -79,6 +96,7 @@ export async function listOwnerItems(
   context: RpcContext
 ): Promise<BotItemsListRead> {
   ownerActor(context)
+  context.signal?.throwIfAborted()
   const { botItems } = context.runtime
   const store = botItems.store()
   // An older client names one chat; a group's panel names its rooms' member sessions.
@@ -108,12 +126,16 @@ export async function listOwnerItems(
       uids: params.uids,
       limit: params.uids.length
     })
+    let workersTimedOut = false
     const views = await ownerViews(
       context,
       params.botId,
       named.items,
       params.summary,
-      !params.needsYouOnly
+      !params.needsYouOnly,
+      () => {
+        workersTimedOut = true
+      }
     )
     return {
       items: botItemsForClient(
@@ -121,11 +143,12 @@ export async function listOwnerItems(
         context
       ),
       counts: params.needsYouOnly ? {} : botItemCountsForClient(named.counts, context),
-      seenEventId: seenEventId()
+      seenEventId: seenEventId(),
+      ...(workersTimedOut ? { workersTimedOut: true as const } : {})
     }
   }
   if (params.needsYouOnly) {
-    const needsYou = await allOpenItems(store, params.botId, chat, ['needs_you'])
+    const needsYou = await allOpenItems(store, params.botId, chat, ['needs_you'], context.signal)
     const views = await ownerViews(context, params.botId, needsYou, params.summary, false)
     return {
       items: botItemsForClient(
@@ -139,7 +162,10 @@ export async function listOwnerItems(
   // Every open item, then closed ones a page at a time; a Closed page asked alone skips the open.
   const closedCursor = parseCursor(params.closedCursor)
   const open =
-    closedCursor && params.closedOnly ? [] : await allOpenItems(store, params.botId, chat)
+    closedCursor && params.closedOnly
+      ? []
+      : await allOpenItems(store, params.botId, chat, BOT_ITEM_OPEN_STATUSES, context.signal)
+  context.signal?.throwIfAborted()
   const pageSize = params.closedLimit ?? BOT_ITEM_LIMITS.listPage
   const closed = await store.list({
     botId: params.botId,
@@ -153,15 +179,24 @@ export async function listOwnerItems(
   // An item closed between the two reads is in both: once, as Closed.
   const closedUids = new Set(closedRows.map((item) => item.uid))
   const stillOpen = open.filter((item) => !closedUids.has(item.uid))
+  let workersTimedOut = false
+  const views = await ownerViews(
+    context,
+    params.botId,
+    [...stillOpen, ...closedRows],
+    params.summary,
+    true,
+    () => {
+      workersTimedOut = true
+    }
+  )
   return {
-    items: botItemsForClient(
-      await ownerViews(context, params.botId, [...stillOpen, ...closedRows], params.summary),
-      context
-    ),
+    items: botItemsForClient(views, context),
     counts: botItemCountsForClient(closed.counts, context),
     seenEventId: seenEventId(),
     ...(closed.items.length > pageSize && lastClosed
       ? { nextClosedCursor: `${lastClosed.lastActivityAt}:${lastClosed.number}` }
-      : {})
+      : {}),
+    ...(workersTimedOut ? { workersTimedOut: true as const } : {})
   }
 }

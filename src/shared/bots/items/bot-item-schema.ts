@@ -217,6 +217,7 @@ export type BotItemsListRead = {
   /** The newest event the owner had seen when the tab was last opened. */
   seenEventId: string
   nextClosedCursor?: string
+  workersTimedOut?: true
 }
 
 export const BotItemsListReadSchema: z.ZodType<BotItemsListRead, unknown> = lazyZodSchema(() =>
@@ -224,7 +225,8 @@ export const BotItemsListReadSchema: z.ZodType<BotItemsListRead, unknown> = lazy
     items: salvagingArray(BotItemSchema),
     counts: z.partialRecord(statusSchema, z.number()).catch({}),
     seenEventId: z.string(),
-    nextClosedCursor: salvagedOptional('nextClosedCursor', z.string())
+    nextClosedCursor: salvagedOptional('nextClosedCursor', z.string()),
+    workersTimedOut: salvagedOptional('workersTimedOut', z.literal(true))
   })
 )
 
