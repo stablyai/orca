@@ -38,7 +38,7 @@ export async function prepareBrowserClientHostPlacement(
   const pairingRevision = requireCurrentPairing(initialEnvironment, options.expectedPairingRevision)
   const response = await options.getStatus(initialEnvironment.id)
   if (!response.ok) {
-    // A failed capability probe allows server placement; tab creation will report link failures.
+    // Callers that can't use a server page throw from getStatus; tab creation reports link failures.
     return SERVER_PLACEMENT
   }
   const status = response.result
