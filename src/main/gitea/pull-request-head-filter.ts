@@ -122,8 +122,8 @@ export async function findPullRequestByHeadFilter(
     return undefined
   }
   if (recent.status === 'complete') {
-    // Forgejo filters on the head branch alone, so no fork or AGit PR is missing from an empty list.
-    return recent.pullRequests.length === 0 ? null : findVisible(recent.pullRequests)
+    // Forgejo filters on the head branch alone, so no fork or AGit PR is missing from a complete list.
+    return (await findVisible(recent.pullRequests)) ?? null
   }
   const open = await readPullRequestsByHead(target, 'open')
   if (open?.status !== 'complete' || open.pullRequests.length === 0) {

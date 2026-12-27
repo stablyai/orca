@@ -226,17 +226,20 @@ export async function getGiteaPullRequestForBranch(
       options
     })
   const scanKey = giteaPullRequestScanKey(repo, apiBase)
+  const findByHeadFilter = () =>
+    findPullRequestByHeadFilter(
+      { apiBase, pullsPath, scanKey, branchName },
+      linkedPRNumber,
+      findVisible
+    )
   let direct: RawGiteaPullRequest | null | undefined
   if (branchName && creationBase) {
     const byHead = await findPullRequestByHead(apiBase, pullsPath, branchName)
     // A stranger's fork PR can hide this branch's own one behind the one-item limit.
     direct = byHead ? await findVisible([byHead]) : byHead
-  } else if (branchName) {
-    direct = await findPullRequestByHeadFilter(
-      { apiBase, pullsPath, scanKey, branchName },
-      linkedPRNumber,
-      findVisible
-    )
+  } else if (branchName && (options.active || options.userRefresh)) {
+    // Background cards share the one bounded scan instead of sending a request per branch.
+    direct = await findByHeadFilter()
   }
   const scan =
     branchName && direct === undefined
@@ -301,6 +304,12 @@ export async function getGiteaPullRequestForBranch(
       throw new Error('Gitea returned an invalid pull request')
     }
     return (await findVisible([exact])) ? review : null
+  }
+  if (scan?.status === 'capped' && raw === undefined) {
+    const beyondScan = await findByHeadFilter()
+    if (beyondScan !== undefined) {
+      return beyondScan && normalizePullRequest(repo, beyondScan)
+    }
   }
   if (throwOnFailure && raw === undefined && scan && scan.status !== 'complete') {
     throw new Error('Gitea pull request scan is incomplete')

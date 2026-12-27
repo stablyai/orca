@@ -80,7 +80,8 @@ function serve(pulls: ReturnType<typeof review>[], server: Server): void {
 }
 
 const lookup = async (branch: string) =>
-  (await getGiteaPullRequestForBranchOrThrow('/repo', branch))?.number ?? null
+  (await getGiteaPullRequestForBranchOrThrow('/repo', branch, null, null, { active: true }))
+    ?.number ?? null
 
 beforeEach(() => {
   vi.stubEnv('ORCA_GITEA_API_BASE_URL', repo.apiBaseUrl)
