@@ -18,13 +18,13 @@ import {
   subscribePierreHighlightsReady
 } from '../syntax-highlighting/pierre-highlights-loader'
 
-type HighlightableCodeBlockTarget = {
+export type HighlightableCodeBlockTarget = {
   readonly element: HTMLElement
   readonly language: string | null | undefined
   readonly readCode: () => string
 }
 
-type MarkdownCodeCssHighlightController = {
+export type MarkdownCodeCssHighlightController = {
   /** Recompute visible ranges immediately (e.g. after mount, content update, or ProseMirror edit). */
   syncNow: (force?: boolean) => void
   /** Coalesce a sync into the next animation frame (e.g. on scroll or resize). */
@@ -34,7 +34,7 @@ type MarkdownCodeCssHighlightController = {
   destroy: () => void
 }
 
-function findScrollContainer(element: HTMLElement | null): HTMLElement | null {
+export function findScrollContainer(element: HTMLElement | null): HTMLElement | null {
   let current = element?.parentElement ?? null
   while (current) {
     const style = window.getComputedStyle(current)
@@ -172,7 +172,7 @@ function collectVisibleBlockWindows({
   return { activeElements, activeWindows, changed, needsWasm }
 }
 
-function createMarkdownCodeCssHighlightController({
+export function createMarkdownCodeCssHighlightController({
   getBlocks,
   getScrollRoot,
   getObservedElement
