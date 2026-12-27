@@ -3614,7 +3614,7 @@
           "windowsPathTimedOut": "El comando del PATH de Windows agotó el tiempo de espera tras {{ms}} ms.",
           "wslCommandTimedOut": "El comando de WSL agotó el tiempo de espera tras {{ms}} ms.",
           "wslDistroUnreachable": "No se pudo contactar con la distribución de WSL. Inténtalo de nuevo.",
-          "wslHomeUnresolved": "No se pudo resolver el directorio personal de WSL.",
+          "wslHomeUnresolved": "No se pudo resolver el directorio principal de WSL.",
           "wslInteropUnavailable": "La interoperabilidad de WSL con Windows no está disponible; Orca no puede iniciar la CLI de Windows desde WSL.",
           "wslRegistrationUnavailable": "El registro de la CLI de WSL no está disponible.",
           "wslWindowsOnly": "El registro de la CLI de WSL solo está disponible en Windows.",
