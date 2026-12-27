@@ -128,9 +128,10 @@ it('takes a token out of the picked label before it is cut to a card', async () 
       tool: 'Write',
       summary: 'Write',
       options: [{ id: 'o-1', label: 'Use' }],
+      raisedBy: 'conversation',
       open: { sessionId: 's-1' }
     }
-  } as ConversationEvent)
+  })
   answered.settle('chat:s-1')
   await vi.waitFor(() => expect(heard).toHaveLength(1))
   expect(heard[0]).toMatchObject({ answered: true, answeredWith: `Use ${GONE}` })
