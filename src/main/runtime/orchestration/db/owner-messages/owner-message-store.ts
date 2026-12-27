@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS owner_messages (
   body             TEXT NOT NULL DEFAULT '',
   created_at       INTEGER NOT NULL,
   closed_at        INTEGER,
+  agent            TEXT,
+  model            TEXT,
   closed_by        TEXT CHECK(closed_by IN ('agent', 'owner'))
 );
 CREATE INDEX IF NOT EXISTS idx_owner_messages_open ON owner_messages(created_at)
@@ -37,9 +39,12 @@ type OwnerMessageRow = {
   title: string
   body: string
   created_at: number
+  agent: string | null
+  model: string | null
 }
 
-const COLUMNS = 'id, kind, worktree_id, pane_key, orca_session_id, title, body, created_at'
+const COLUMNS =
+  'id, kind, worktree_id, pane_key, orca_session_id, title, body, created_at, agent, model'
 
 /** Who writes: a chat by its session, a terminal agent by its pane. */
 export type OwnerMessageAuthor = Pick<OwnerMessage, 'worktreeId' | 'paneKey' | 'orcaSessionId'>
@@ -53,14 +58,16 @@ function toMessage(row: OwnerMessageRow): OwnerMessage {
     orcaSessionId: row.orca_session_id,
     title: row.title,
     body: row.body,
-    createdAt: row.created_at
+    createdAt: row.created_at,
+    agent: row.agent,
+    model: row.model
   }
 }
 
 export class OwnerMessageStore extends OrchestrationStore {
   add(
     author: OwnerMessageAuthor,
-    message: Pick<OwnerMessage, 'kind' | 'title' | 'body'>
+    message: Pick<OwnerMessage, 'kind' | 'title' | 'body' | 'agent' | 'model'>
   ): OwnerMessage {
     const added: OwnerMessage = {
       id: generateId(message.kind),
@@ -70,10 +77,12 @@ export class OwnerMessageStore extends OrchestrationStore {
       orcaSessionId: author.orcaSessionId,
       title: message.title,
       body: message.body,
-      createdAt: Date.now()
+      createdAt: Date.now(),
+      agent: message.agent,
+      model: message.model
     }
     this.db
-      .prepare(`INSERT INTO owner_messages (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .prepare(`INSERT INTO owner_messages (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(
         added.id,
         added.kind,
@@ -82,7 +91,9 @@ export class OwnerMessageStore extends OrchestrationStore {
         added.orcaSessionId,
         added.title,
         added.body,
-        added.createdAt
+        added.createdAt,
+        added.agent,
+        added.model
       )
     return added
   }

@@ -27,4 +27,7 @@ export type OwnerMessage = {
   /** Markdown; empty for none. */
   body: string
   createdAt: number
+  /** The agent and model that wrote it, as raw ids noted when it did; display only. */
+  agent: string | null
+  model: string | null
 }

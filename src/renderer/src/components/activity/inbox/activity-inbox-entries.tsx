@@ -182,7 +182,6 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
       return (
         <ActivityInboxMessageRow
           entry={entry}
-          isFirst={isFirst}
           selected={selected}
           onOpened={onOpened}
           onOpenThread={onOpenThread}

@@ -219,7 +219,9 @@ const MESSAGES: OwnerMessage[] = [
     orcaSessionId: null,
     title: 'Merge the relay fix without a Windows check?',
     body: 'The fix passes on macOS and Linux. The Windows machine is down until Monday.\n\n- **Merge now:** users get the fix today; a Windows problem would show up only after release.\n- **Wait:** the release moves to Tuesday.\n\nI suggest waiting.',
-    createdAt: now - 2 * MIN
+    createdAt: now - 2 * MIN,
+    agent: 'claude',
+    model: 'claude-opus-5-5'
   },
   {
     id: 'note_1',
@@ -229,7 +231,9 @@ const MESSAGES: OwnerMessage[] = [
     orcaSessionId: null,
     title: 'The nightly export works again',
     body: 'The access token had expired. I renewed it and re-ran the three missed exports, so no data is missing.',
-    createdAt: now - 18 * MIN
+    createdAt: now - 18 * MIN,
+    agent: 'codex',
+    model: null
   }
 ]
 

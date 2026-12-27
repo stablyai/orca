@@ -7,7 +7,10 @@ import {
 } from '@/runtime/files/workspace-file-host-routing'
 import { getRuntimeTargetForWorktreeOwner } from '@/lib/files/access/file-owner-runtime-target'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import {
   parseWslUncPath,
   toWindowsWslPath,
@@ -30,9 +33,19 @@ export function shouldOpenTerminalFileWithSystemDefault(fileContext: TerminalFil
 export function getTerminalFileContext(
   worktreeId: string,
   worktreePath: string,
-  runtimeEnvironmentId?: string | null
+  runtimeEnvironmentId?: string | null,
+  /** The computer the caller knows the files are on; it is never given another host's SSH connection. */
+  hostId?: ExecutionHostId
 ): TerminalFileContext {
   const state = useAppStore.getState()
+  const named = parseExecutionHostId(hostId)
+  if (named && named.kind !== 'runtime') {
+    return {
+      ...buildWorkspaceFileContext(worktreeId, worktreePath, runtimeEnvironmentId ?? null),
+      connectionId: named.kind === 'ssh' ? named.targetId : undefined,
+      sourceHostResolved: true
+    }
+  }
   if (
     runtimeEnvironmentId === undefined &&
     worktreeId &&

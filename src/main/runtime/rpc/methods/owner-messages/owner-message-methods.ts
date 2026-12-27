@@ -14,6 +14,7 @@ import { sessionCallerOf } from '../../../orchestration/addressing/orchestration
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '../../core'
 import { ownerOnly } from '../bots/access/caller-gates'
+import { authorAgentOf } from './owner-message-author-agent'
 
 const CALLERS = { phone: 'refused', teammate: 'refused' } as const
 const OWNER_ONLY = 'Only your owner reads and clears these, in Orca.'
@@ -60,9 +61,14 @@ export const OWNER_MESSAGE_METHODS = [
           { effectsApplied: false }
         )
       }
-      const message = context.runtime
-        .getOrchestrationDb()
-        .ownerMessages.add(author, { kind, title, body: body ?? '' })
+      const writer = authorAgentOf(context.runtime, author)
+      const message = context.runtime.getOrchestrationDb().ownerMessages.add(author, {
+        kind,
+        title,
+        // A body file written on Windows reads the same as any other.
+        body: (body ?? '').replace(/\r\n?/g, '\n'),
+        ...writer
+      })
       context.runtime.parts.mail.notifyOwnerMessagesChanged()
       return { message }
     }

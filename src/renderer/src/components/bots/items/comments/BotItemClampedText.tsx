@@ -21,9 +21,11 @@ export function BotItemClampedText({
   clampClassName,
   clampLines = DEFAULT_CLAMP_LINES,
   onToggle,
-  variant = 'default'
+  variant = 'default',
+  markdownClassName
 }: {
   text: string
+  markdownClassName?: string
   /** The cut's max height. */
   clampClassName: string
   /** How many lines `clampClassName` leaves. */
@@ -85,7 +87,7 @@ export function BotItemClampedText({
         }
         className={clamped && !open ? cn('overflow-hidden', clampClassName) : undefined}
       >
-        <BotItemMarkdown text={text} />
+        <BotItemMarkdown text={text} className={markdownClassName} />
       </div>
       {clamped || open ? (
         variant === 'underlined' ? (
