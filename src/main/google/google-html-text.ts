@@ -28,6 +28,10 @@ const HIDDEN = new Set(['script', 'style', 'head'])
 
 const BLOCK_END = /^(?:p|div|li|tr|h[1-6]|blockquote)$/
 
+// Other elements a browser shows on lines of their own. Unlike the ones above, they add no blank line.
+const OWN_LINE =
+  /^(?:address|article|aside|caption|center|dd|details|dl|dt|fieldset|figcaption|figure|footer|form|header|main|nav|pre|section|summary|table)$/
+
 function tagToText(tagName: string, isEndTag: boolean): string {
   if (tagName === 'br' || tagName === 'hr') {
     return '\n'
@@ -119,8 +123,9 @@ function readTextRuns(html: string): TextRun[] {
       }
       continue
     }
-    const startsLine = !slash && midLine && tagName !== 'li' && BLOCK_END.test(tagName)
-    const tagText = startsLine ? '\n' : tagToText(tagName, Boolean(slash))
+    const breaksLine =
+      midLine && (OWN_LINE.test(tagName) || (!slash && tagName !== 'li' && BLOCK_END.test(tagName)))
+    const tagText = breaksLine ? '\n' : tagToText(tagName, Boolean(slash))
     text += tagText
     if (tagText) {
       midLine = false
