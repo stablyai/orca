@@ -32,6 +32,10 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
     name: 'agentSession.reveal',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'callerNavigation' }
+    },
     params: RevealParams,
     handler: async (params, ctx) => {
       const caller = params.navigation === 'caller' ? ctx.caller : undefined
@@ -160,7 +164,7 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
         }
         if (
           caller?.kind === 'paired-device' &&
-          !(await ctx.runtime.clientTabNavigation.reopenChat(
+          !(await ctx.runtime.parts.tabEdits.clientTabNavigation.reopenChat(
             personList ?? revealed.workspaceId,
             revealed.sessionId,
             caller.deviceId

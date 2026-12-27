@@ -9,6 +9,7 @@ import { chatPaneKey } from '../../../../../shared/agent-session/view/structured
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { ConnectorReplyJournal } from '../../../../connector-cloud/connector-reply-outbox'
 import { connectorPostAttempts } from '../../../../external-conversations/connector-post-attempts'
+import { ConnectorPromptCards } from '../../../../external-conversations/connector-prompt-cards'
 import type { EndedChatTurn } from '../../../../external-conversations/external-conversation-ended-turn'
 import type { ConversationWatchListener } from '../../../../external-conversations/external-conversation-events'
 import type { LinkedConversation } from '../../../../external-conversations/external-conversation-links'
@@ -188,8 +189,8 @@ async function larkRig(): Promise<Rig> {
     getClient: () => (online.value ? client : null),
     listConnectedAppIds: () => [app],
     getBotNameForApp: () => 'Wren',
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no inbound message reaches the router here
-    getRouter: () => ({}) as LarkRouter,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no inbound message reaches the router here; stopping clears its cards
+    getRouter: () => ({ promptCards: new ConnectorPromptCards(() => '') }) as unknown as LarkRouter,
     replyJournal: () => journal
   })
   wake = () => void bridge.drainReplies()

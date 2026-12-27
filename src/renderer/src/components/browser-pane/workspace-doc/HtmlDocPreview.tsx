@@ -8,6 +8,8 @@ import type { HtmlDocPreviewProps } from './html-doc-preview-props'
 import { BrowserGuestAnnotateOverlays } from '@/components/browser-pane/annotate/browser-guest-annotate-overlays'
 import { attachDocPreviewWebview } from './doc-preview-webview-attach'
 import { setBrowserGuestVisible } from '@/lib/browser/guest/browser-guest-activity'
+import { registerDocumentPreview } from '@/lib/browser/navigation/reopen-file-preview'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { isBrowserPageRendererRecoveryPending } from '@/lib/browser/guest/webview-registry'
 import {
   ensureDocPreviewGrant,
@@ -121,6 +123,16 @@ export function HtmlDocPreview({
     reloadRef,
     onHardReload: recovery.triggerManualRemint
   })
+
+  const readPreview = useLatestHandler(() => ({
+    webview: webviewRef.current,
+    entryUrl: grant?.url,
+    currentUrl: history.currentUrl,
+    reload: handleReload,
+    ready: state === 'ready' && !needsFreshGrant,
+    failed: needsFreshGrant && isActive
+  }))
+  useLayoutEffect(() => registerDocumentPreview(previewId, readPreview), [previewId, readPreview])
 
   const guestTools = useDocPreviewGuestTools({
     documentGeneration,

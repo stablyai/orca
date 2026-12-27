@@ -285,6 +285,7 @@ function AgentSwitchDetails({ agent }: { agent: BotAgent }) {
             agent: label
           })
         )}
+        {bullet(t('bots.agentSwitch.groupsSwitchToo', 'Groups switch too'))}
       </View>
       <View>
         <Text style={styles.label}>{t('bots.agentSwitch.staysSameHeading', 'Stays the same')}</Text>

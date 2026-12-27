@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
 import { Store } from '../../loading-store/store'
 import { exportWslMoveManifest } from './wsl-move-manifest-export'
 

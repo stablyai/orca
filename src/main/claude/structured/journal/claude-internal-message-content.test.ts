@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { claudeMessageWithoutSyntheticText } from './claude-internal-message-content'
 import { claudeTranscriptRowFrame } from '../../transcripts/claude-local-command-reply'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const ZERO_USAGE = {
   input_tokens: 0,

@@ -1,5 +1,5 @@
-import { canonicalPeer } from '../../shared/imessage-address'
-import type { Bot } from '../../shared/bot-types'
+import { canonicalPeer } from '#shared/imessage-address'
+import type { Bot } from '#shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -9,6 +9,7 @@ import { LocalConnectorAdmission } from '../local-connectors/admission'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { sendIMessageFiles } from './imessage-bridge-files'
 import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-chat-prompts'
+import { imessagePlainText } from './imessage-plain-text'
 import { clipIMessage, IMessagePromptSlot, isIMessageStop } from './imessage-prompt'
 import {
   drainLocalReplies,
@@ -230,10 +231,11 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       if (!current() || !same(row.conversation)) {
         return false
       }
-      const text = localReplyText(row.fill, current()?.name)
-      if (text === null) {
+      const markdown = localReplyText(row.fill, current()?.name)
+      if (markdown === null) {
         return true
       }
+      const text = imessagePlainText(markdown)
       const id = row.fill.answerDeliveryId
       const isPost = id.startsWith(LOCAL_POST_DELIVERY_PREFIX)
       const request = isLocalDirectDeliveryId(id) ? undefined : id
