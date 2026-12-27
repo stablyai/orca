@@ -4,6 +4,7 @@ import type { NativeChatComposerProps } from '../native-chat-composer-types'
 import type { NativeChatSendHandle } from '../../session/terminal/send/native-chat-runtime-send'
 import type { NativeChatPtySessionOptionsSurface } from '../../../../../../shared/native-chat/input/session-options/native-chat-pty-session-options'
 import { nativeChatCommandOpensTerminal } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useCallback } from 'react'
 import type {
   SessionOptionDescriptor,
@@ -66,6 +67,11 @@ export function useNativeChatComposerSessionOptions({
     paneKey
   })
   const surface = pty.surface
+  // The surface can be rebuilt before Enter; a stale one would record without updating the shown pills.
+  const recordOutgoingCommand = useLatestHandler(
+    (command: string, sentPtyId: string | null, sentSurface: typeof surface) =>
+      (sentPtyId === targetPtyId ? surface : sentSurface)?.recordOutgoingCommand(command)
+  )
   const onCommandSent = useCallback(
     (command: string, delivery: NativeChatSendHandle) => {
       // Why: leaving the chat cancels pending writes, and a cancelled /clear must not hide history the agent keeps.
@@ -74,13 +80,13 @@ export function useNativeChatComposerSessionOptions({
           return
         }
         onSlashCommand?.(command)
-        surface?.recordOutgoingCommand(command)
+        recordOutgoingCommand(command, targetPtyId, surface)
         if (onSwitchToTerminal && nativeChatCommandOpensTerminal(agent, command)) {
           onSwitchToTerminal()
         }
       })
     },
-    [agent, onSlashCommand, onSwitchToTerminal, surface]
+    [agent, onSlashCommand, onSwitchToTerminal, recordOutgoingCommand, surface, targetPtyId]
   )
   return {
     ptyCommandRouting: {
