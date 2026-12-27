@@ -5,7 +5,6 @@ import {
   GUEST_RUN_CLAIM_ENV,
   GUEST_RUN_REFUSED_EXIT_CODE,
   guestHelpersIdentity,
-  type GuestHelperName,
   type GuestHistoryTaskName,
   type GuestTaskName
 } from '../../../shared/runtime/guest-program'
@@ -37,35 +36,6 @@ const UNUSED_DAYS = 14
 
 function assignPaths(homeDir: string, file: GuestHelpersFile): string {
   return `d="$HOME"/${quotePosixShell(homeDir)}; f="$d/${GUEST_HELPERS_PROGRAM}-${file.unpackedSha256.slice(0, 16)}"`
-}
-
-/** Runs the program in place of `fallback` when it is installed, in the same single command. */
-export function guestHelperCommand(options: {
-  homeDir: string
-  file: GuestHelpersFile
-  helper: GuestHelperName
-  fallback: string
-}): string {
-  return [
-    assignPaths(options.homeDir, options.file),
-    // The date tells the cleanup that this version is in use.
-    `if [ -x "$f" ]; then touch -c "$f" 2>/dev/null; echo "${STARTED} $$"; unset BUN_OPTIONS BUN_BE_BUN; exec "$f" ${options.helper}; fi`,
-    options.fallback
-  ].join('; ')
-}
-
-/** Ends a hung program first, or it could keep the port its replacement needs. */
-export function afterHungGuestHelperCommand(options: {
-  homeDir: string
-  file: GuestHelpersFile
-  pid: number
-  fallback: string
-}): string {
-  return [
-    assignPaths(options.homeDir, options.file),
-    `[ "/proc/${options.pid}/exe" -ef "$f" ] && kill -9 ${options.pid}`,
-    options.fallback
-  ].join('; ')
 }
 
 export const GUEST_HELPERS_ABSENT_EXIT_CODE = 70
