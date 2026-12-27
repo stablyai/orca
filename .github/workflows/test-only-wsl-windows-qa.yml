@@ -103,6 +103,30 @@ jobs:
           name: stop-exit-round1
           path: qa-out/r1
           retention-days: 3
+  gitexit:
+    name: git-exit
+    if: contains(github.event.head_commit.message, '[git-exit]')
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      QA_OUT: ${{ github.workspace }}\qa-out\r1
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Runner facts and WSL2 distros
+        run: ./qa/distros.ps1
+      - name: Exit code of git worktree remove
+        run: node qa/git-exit.mjs
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: git-exit-round1
+          path: qa-out/r1
+          retention-days: 3
   mainpack:
     needs: [plan, server]
     if: ${{ !cancelled() && contains(github.event.head_commit.message, '[mainpack]') && needs.server.result == 'success' }}
@@ -929,9 +953,11 @@ jobs:
           path: qa-out/r16
           retention-days: 3
           if-no-files-found: warn
-      - name: Red when a verdict is FAIL
+      - name: Red when a verdict is FAIL or there is no result
         if: ${{ !cancelled() }}
         shell: pwsh
         run: |
-          $l = Get-ChildItem qa-out -Recurse -Filter log.txt -ErrorAction SilentlyContinue | Select-String -CaseSensitive 'VERDICT FAIL|RESULT .*: FAILED ' | ForEach-Object { $_.Line -replace '^[\d:.]+ ', '' } | Sort-Object -Unique
+          $l = Get-ChildItem qa-out -Recurse -Filter log.txt -ErrorAction SilentlyContinue | Select-String -CaseSensitive 'VERDICT FAIL|VERDICT NO RESULT|RESULT .*: (FAILED|SETUP)' | ForEach-Object { $_.Line -replace '^[\d:.]+ ', '' } | Sort-Object -Unique
+          $none = Get-ChildItem qa-out -Directory -ErrorAction SilentlyContinue | Where-Object { -not (Select-String -CaseSensitive -Quiet 'VERDICT |RESULT |REPORT ' (Join-Path $_.FullName 'log.txt') -ErrorAction SilentlyContinue) } | ForEach-Object { "$($_.Name): no verdict in its log" }
+          if ($none) { $none; exit 1 }
           if ($l) { $l; exit 1 }
