@@ -55,7 +55,7 @@ export function usesModelSpecificAcpEfforts(agent: string): boolean {
 /** Its listing's efforts stay unconfirmed until a chat runs the model, so a send refuses one the
  *  model lacks rather than running at the agent's default. */
 export function confirmsListedEffortAtSend(agent: string): boolean {
-  return agent === 'kiro' || agent === 'dsh'
+  return agent === 'kiro' || agent === 'dsh' || agent === 'devin'
 }
 
 /** Custom providers name their own levels. Only the selected model's live menu can validate one. */
