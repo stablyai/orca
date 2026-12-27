@@ -1,3 +1,4 @@
+import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
 import { pickedSkillsInText } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -101,6 +102,32 @@ export function returnMobileNativeChatDraftAttachments(
     files: [...current.files, ...files]
   }))
 }
+export function returnMobileNativeChatDraftImages(
+  destination: MobileNativeChatDraftDestination,
+  images: readonly PendingNativeChatImage[],
+  text: string
+): string {
+  if (images.length === 0) {
+    return text
+  }
+  const held = readMobileNativeChatDraftInputs(destination.scope).images
+  const byId = new Map(held.map((image) => [image.id, image]))
+  for (const image of images) {
+    if (!byId.has(image.id)) {
+      byId.set(image.id, image)
+    }
+  }
+  updateMobileNativeChatDraftInputs(destination, (current) => ({
+    ...current,
+    images: [...byId.values()]
+  }))
+  return queuedEditTextForKeptImages(
+    text,
+    images.map((image) => image.id),
+    [...byId.keys()]
+  )
+}
+
 export function subscribeMobileNativeChatDraftInputs(
   scope: string | null,
   listener: () => void

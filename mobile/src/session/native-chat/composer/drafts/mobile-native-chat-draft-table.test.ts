@@ -15,9 +15,14 @@ import {
 import {
   mobileNativeChatDraftDestination,
   readMobileNativeChatDraftInputs,
+  returnMobileNativeChatDraftImages,
   updateMobileNativeChatDraftInputs
 } from './mobile-native-chat-draft-inputs'
-import { beginMobileNativeChatInFlightSend } from '../delivery/mobile-native-chat-in-flight-sends'
+import {
+  beginMobileNativeChatInFlightSend,
+  countMobileNativeChatDraftImagesWithRecoverableSends,
+  settleMobileNativeChatInFlightSend
+} from '../delivery/mobile-native-chat-in-flight-sends'
 
 const chat = 'host\0workspace\0tab'
 
@@ -61,33 +66,66 @@ it('takes the outgoing photo before delivery and restores only that photo after 
   const sent = { id: 'sent', path: '/tmp/sent.png', previewUri: 'file:///sent.png' }
   const next = { id: 'next', path: '/tmp/next.png', previewUri: 'file:///next.png' }
   const imagePaths = () => readMobileNativeChatDraftInputs(scope).images.map((image) => image.path)
-  editMobileNativeChatDraft(scope, 'describe this')
+  editMobileNativeChatDraft(scope, 'describe [Image #1]')
   updateMobileNativeChatDraftInputs(destination, (draft) => ({ ...draft, images: [sent] }))
   const editGeneration = readMobileNativeChatDraftEditGeneration(scope)
-  clearMobileNativeChatDraftForSend(destination, editGeneration, 'describe this')
+  clearMobileNativeChatDraftForSend(destination, editGeneration, 'describe [Image #1]')
   const id = beginMobileNativeChatInFlightSend(
     {
       draftKey: scope,
       draftDestination: destination,
       draftEditGeneration: editGeneration,
       pendingKey: null,
-      normalizedText: 'describe this',
+      normalizedText: 'describe [Image #1]',
       boundary: {},
       sentAt: 0
     },
     'structured',
-    'describe this',
+    'describe [Image #1]',
     { clientMessageId: 'photo-send', intent: { carried: { images: [sent], files: [] } } }
   )!
   expect(readMobileNativeChatDraftText(scope)).toBe('')
   expect(imagePaths()).toEqual([])
 
-  editMobileNativeChatDraft(scope, 'new draft')
+  editMobileNativeChatDraft(scope, 'new draft [Image #1]')
   updateMobileNativeChatDraftInputs(destination, (draft) => ({ ...draft, images: [next] }))
   expect(returnMobileNativeChatInFlightSend(id)).toBe(true)
-  expect(readMobileNativeChatDraftText(scope)).toContain('new draft')
-  expect(readMobileNativeChatDraftText(scope)).toContain('describe this')
+  expect(readMobileNativeChatDraftText(scope)).toBe('new draft [Image #1]\n\ndescribe [Image #2]')
   expect(imagePaths()).toEqual(['/tmp/next.png', '/tmp/sent.png'])
   expect(returnMobileNativeChatInFlightSend(id)).toBe(false)
   expect(imagePaths()).toEqual(['/tmp/next.png', '/tmp/sent.png'])
+})
+
+it('reserves a full pending photo batch only in its own composer until delivery settles', () => {
+  const scope = 'host\0workspace\0full-photo-send'
+  const draftDestination = mobileNativeChatDraftDestination(scope)
+  const images = Array.from({ length: 20 }, (_, index) => ({
+    id: `image-${index}`,
+    path: `/tmp/image-${index}.png`,
+    previewUri: ''
+  }))
+  updateMobileNativeChatDraftInputs(draftDestination, (draft) => ({ ...draft, images }))
+  const id = beginMobileNativeChatInFlightSend(
+    {
+      draftKey: scope,
+      draftDestination,
+      draftEditGeneration: 0,
+      pendingKey: null,
+      normalizedText: '',
+      boundary: {},
+      sentAt: 0
+    },
+    'structured',
+    '',
+    { intent: { carried: { images, files: [] } } }
+  )
+  expect(readMobileNativeChatDraftInputs(scope).images).toEqual([])
+  expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(20)
+  expect(countMobileNativeChatDraftImagesWithRecoverableSends(chat)).toBe(0)
+  returnMobileNativeChatDraftImages(draftDestination, images, '')
+  expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(20)
+  settleMobileNativeChatInFlightSend(id, 'kept')
+  expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(20)
+  updateMobileNativeChatDraftInputs(draftDestination, (draft) => ({ ...draft, images: [] }))
+  expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(0)
 })

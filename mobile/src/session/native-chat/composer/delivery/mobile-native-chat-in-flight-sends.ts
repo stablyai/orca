@@ -25,6 +25,7 @@ type InFlightEntry = {
   held: boolean
   // Chip ids this send took; a sent send drops them in the same write that forgets it.
   carriedIds?: ReadonlySet<string>
+  carriedImages?: readonly PendingNativeChatImage[]
 }
 const inFlightSends = new Map<string, InFlightEntry>()
 // Bumped when saved sends become claimable (a load brought them back or a hold let go).
@@ -75,6 +76,7 @@ export function beginMobileNativeChatInFlightSend(
         (chip) => chip.id
       )
     ),
+    carriedImages: extra.intent?.carried?.images ?? [],
     send: {
       id,
       kind,
@@ -133,6 +135,33 @@ export function settleMobileNativeChatInFlightSend(
     }))
   }
   saveMobileNativeChatDraft(entry.scope, 'immediate')
+}
+
+export function countMobileNativeChatDraftImagesWithRecoverableSends(scope: string): number {
+  const { images } = readMobileNativeChatDraftInputs(scope)
+  const ids = new Set(images.map((image) => image.id))
+  const paths = new Set(images.map((image) => image.path))
+  const savedPaths = new Set<string>()
+  for (const entry of inFlightSends.values()) {
+    const { send, carriedImages } = entry
+    if (entry.scope !== scope || send.kind !== 'structured') {
+      continue
+    }
+    if (carriedImages) {
+      for (const { id, path } of carriedImages) {
+        ids.add(id)
+        paths.add(path)
+      }
+    } else if (!send.targetSelection && !send.alternate && !send.goal) {
+      for (const image of send.images) {
+        savedPaths.add(image.path)
+      }
+    }
+  }
+  for (const path of paths) {
+    savedPaths.delete(path)
+  }
+  return ids.size + savedPaths.size
 }
 
 /** Saved sends nobody is waiting on yet; the caller now holds them until it settles or releases them. */
