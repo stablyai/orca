@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import * as q from './lib.mjs'
 const { log } = q
-export async function run() {
+export async function run(short = false) {
   const here = join(q.here, 'f41'), out = join(q.tmp, 'f41'), guest = join(q.root, 'out', 'orcad-template', 'guest')
   log('app sha ' + q.sh('git', ['-C', q.root, 'rev-parse', 'HEAD'])); const helper = join(guest, 'orca-guest-helpers'); if (!existsSync(helper)) return log('VERDICT NO RESULT SETUP: no guest program from the Linux job')
   const { mkdirSync, copyFileSync, readFileSync, writeFileSync } = await import('node:fs'); mkdirSync(out, { recursive: true })
@@ -23,6 +23,13 @@ export async function run() {
   for (const [what, d] of [['own server', plain], ['--attach', att]]) { const ok = d.sum && d.sum.sent1 === 12 && d.sum.text === 12 && d.sum.viaNode === 0; log(`VERDICT ${ok ? 'PASS' : 'NO RESULT'} control ${what}: 12 texts, each sent once by the guest program`); if (d.sum && isFix) log(`VERDICT ${d.sum.markWritten === 12 ? 'PASS' : 'FAIL'} mark written before the prompt, ${what}: ${d.sum.markWritten} of 12`); if (!ok) return }
   const req = Number(plain.r.match(/REQ-AFTER-PID \[\d+,(\d+)/)?.[1] ?? NaN); log('REQUEST AFTER PID LINE ' + req + ' ms')
   if (!(req > 0)) return log('VERDICT NO RESULT: no time of the prompt')
+  const rc = (which) => log('BASHRC ' + q.wsl('-d', 'qarun', '-u', 'u', '--exec', 'bash', '--noprofile', q.wp(join(out, 'rc.sh')), which))
+  if (short) {
+    judge('wsl.exe killed around the prompt', drive(120, 4, 'pid', req + 60, Math.max(0, req - 100)))
+    judge('wsl.exe killed at 0 to 2.5 s', drive(120, 6, 'kill', 2500, 0))
+    judge('stdout closed at 0 to 2.5 s', drive(60, 6, 'close', 2500, 0))
+    rc('null'); judge('.bashrc with "exec >/dev/null", --attach', drive(12, 4, 'none', 0, 0, 'attach'), false); rc('restore'); return log('TOTAL ' + JSON.stringify(total))
+  }
   judge('guest frozen at its pid line for 3.5 s', drive(120, 6, 'freeze', 3500))
   judge('wsl.exe silent from the start, killed after 4 s', drive(120, 6, 'silent', 4000))
   judge('wsl.exe silent after the pid line, killed after 4 s', drive(120, 6, 'silentpid', 4000))
@@ -32,7 +39,6 @@ export async function run() {
   judge('wsl.exe killed around the prompt', drive(500, 4, 'pid', req + 60, Math.max(0, req - 100)))
   judge('wsl.exe killed close to the prompt', drive(400, 4, 'pid', req + 15, Math.max(0, req - 30)))
   judge('wsl.exe killed around the prompt, --attach', drive(300, 4, 'pid', 250, 0, 'attach'))
-  const rc = (which) => log('BASHRC ' + q.wsl('-d', 'qarun', '-u', 'u', '--exec', 'bash', '--noprofile', q.wp(join(out, 'rc.sh')), which))
   for (const line of ['exec >/dev/null', 'exec >$HOME/x.out']) { rc(line.includes('null') ? 'null' : 'file'); for (const how of ['', 'attach']) judge(`.bashrc with "${line}", ${how ? '--attach' : 'own server'}`, drive(12, 4, 'none', 0, 0, how), false) }
   rc('restore')
   log('TOTAL ' + JSON.stringify(total))

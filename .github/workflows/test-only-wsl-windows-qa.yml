@@ -148,7 +148,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 9562a9e377787f6adf6e6c5ab216d4bf74560417
+          ref: 883a0f6f2569d203c33d8efaafa7694a233fdc6b
           persist-credentials: false
       - uses: ./.github/actions/setup-pnpm
       - uses: actions/setup-node@v6
