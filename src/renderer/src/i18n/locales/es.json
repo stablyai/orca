@@ -28103,15 +28103,15 @@
       "saveFailed": "No se pudo guardar el orden de las cuentas"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} se quedó sin uso. Solo tienes una cuenta de {{agent}} guardada, así que no hay otra a la que cambiar.",
-      "noOtherCodexAccount": "{{agent}} se quedó sin uso y no hay otra cuenta de {{agent}} guardada a la que cambiar. El cambio automático solo pasa a cuentas guardadas en Orca, no a «Predeterminado del sistema».",
-      "allCoolingDown": "Todas las cuentas guardadas de {{agent}} se quedaron sin uso. Este chat continuará cuando una se reinicie.",
-      "allCoolingDownModel": "Todas las cuentas guardadas de {{agent}} se quedaron sin uso de {{model}}. Este chat continuará cuando una se reinicie.",
-      "allCoolingDownUnnamedModel": "Todas las cuentas guardadas de {{agent}} se quedaron sin uso de este modelo. Este chat continuará cuando una se reinicie.",
-      "allPaused": "{{agent}} se quedó sin uso y tus otras cuentas están en pausa. Reanuda una en Configuración para cambiar.",
-      "notSignedIn": "{{agent}} se quedó sin uso. Tus otras cuentas necesitan volver a iniciar sesión antes de que Orca pueda cambiar.",
+      "noOtherAccount": "{{agent}} alcanzó su límite de uso. Solo tienes una cuenta de {{agent}} guardada, así que no hay otra a la que cambiar.",
+      "noOtherCodexAccount": "{{agent}} alcanzó su límite de uso y no hay otra cuenta de {{agent}} guardada a la que cambiar. El cambio automático solo pasa a cuentas guardadas en Orca, no a «Predeterminado del sistema».",
+      "allCoolingDown": "Todas las cuentas guardadas de {{agent}} alcanzaron su límite de uso. Este chat continuará cuando se reinicie el límite de una de ellas.",
+      "allCoolingDownModel": "Todas las cuentas guardadas de {{agent}} alcanzaron su límite de uso de {{model}}. Este chat continuará cuando se reinicie el límite de una de ellas.",
+      "allCoolingDownUnnamedModel": "Todas las cuentas guardadas de {{agent}} alcanzaron su límite de uso de este modelo. Este chat continuará cuando se reinicie el límite de una de ellas.",
+      "allPaused": "{{agent}} alcanzó su límite de uso y tus otras cuentas están en pausa. Reanuda una en Ajustes para cambiar.",
+      "notSignedIn": "{{agent}} alcanzó su límite de uso. Tienes que volver a iniciar sesión en tus otras cuentas para que Orca pueda cambiar.",
       "couldNotCheck": "No se pudieron comprobar las otras cuentas de {{agent}}, así que este chat sigue en la cuenta actual.",
-      "historyCannotMove": "{{agent}} se quedó sin uso, pero este chat no puede continuar en otra cuenta. Inicia un chat nuevo para usar otra.",
+      "historyCannotMove": "{{agent}} alcanzó su límite de uso, pero este chat no puede continuar en otra cuenta. Inicia un chat nuevo para usar otra.",
       "onwardMoved": "{{from}} tiene la sesión cerrada. Se cambió a {{to}}.",
       "onwardStopped": "{{from}} tiene la sesión cerrada y no hay otra cuenta de {{agent}} lista. Inicia sesión en {{from}} para continuar.",
       "staysOnProfile": "Este chat permanece en {{from}}. Los chats nuevos usan {{to}}."
@@ -32597,6 +32597,15 @@
       "handOver": "Traspasar",
       "menu": "Traspasar a un bot…"
     },
+    "sendTask": {
+      "menu": "Enviar a un bot…",
+      "title": "Enviar a un bot en un chat nuevo",
+      "note": "¿Qué debe hacer?",
+      "send": "Enviar",
+      "moreWorkspaceActions": "Más acciones del espacio de trabajo",
+      "notSent": "No se pudo enviar esto a {{bot}}. Inténtalo de nuevo.",
+      "unavailable": "{{bot}} no puede aceptar esto ahora. Elige otro bot."
+    },
     "palette": {
       "description": "Busca bots, chats, terminales, espacios de trabajo, tareas, ajustes y acciones",
       "scopedPlaceholder": "Buscar bots...",
@@ -34756,7 +34765,6 @@
       "whoAnswers": "Quién responde por defecto",
       "peerAsked": "{{from}} preguntó a {{to}}",
       "peerTold": "{{from}} avisó a {{to}}",
-      "peerFollowedUp": "{{bot}} hizo un seguimiento",
       "peerReadItems": "{{bot}} leyó una actualización de sus elementos",
       "handoffsPaused": "En pausa tras {{count}} traspasos. Responde para continuar.",
       "peerReplyRead": "{{reader}} leyó la respuesta de {{peer}}",
