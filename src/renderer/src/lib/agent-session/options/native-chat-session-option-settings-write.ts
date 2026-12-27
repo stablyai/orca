@@ -1,6 +1,6 @@
 import {
   AGENT_SESSION_EXPLICIT_CODEX_SPEED_CAPABILITY,
-  includesCodexSpeedPick,
+  codexSpeedPick,
   type NativeChatSessionOptionSettingsMutation
 } from '#shared/native-chat/input/native-chat-session-options'
 import { chosenModelOptionPicks } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
@@ -24,22 +24,24 @@ export function rememberChosenModel(
 export function enqueueSessionOptionSettingsWrite(
   target: RuntimeClientTarget,
   mutation: NativeChatSessionOptionSettingsMutation,
-  {
-    implicitSpeed,
-    ...options
-  }: { expectedEnvironmentPairingRevision?: number; implicitSpeed?: boolean } = {}
+  options: {
+    expectedEnvironmentPairingRevision?: number
+    implicitSpeed?: boolean
+    fastServiceTier?: string
+  } = {}
 ): Promise<void> {
+  const { implicitSpeed, fastServiceTier, expectedEnvironmentPairingRevision } = options
   if (mutation.type !== 'apply-picks' || !mutation.sessionId) {
     return Promise.resolve()
   }
   return callRuntimeRpc(target, 'settings.mutateNativeChatSessionOptions', mutation, {
-    ...options,
+    expectedEnvironmentPairingRevision,
     paramsForStatus:
-      !implicitSpeed && includesCodexSpeedPick(mutation)
+      !implicitSpeed && codexSpeedPick(mutation)
         ? (status) =>
             target.kind === 'local' ||
             status?.capabilities?.includes(AGENT_SESSION_EXPLICIT_CODEX_SPEED_CAPABILITY)
-              ? { ...mutation, explicitSpeed: true }
+              ? { ...mutation, explicitSpeed: true, ...(fastServiceTier && { fastServiceTier }) }
               : mutation
         : undefined
   })

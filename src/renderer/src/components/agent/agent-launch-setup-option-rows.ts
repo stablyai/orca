@@ -1,6 +1,9 @@
 import { defaultFilter } from 'cmdk'
 import { modelPickerSections } from '../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
-import { listedOptionDefault } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
+import {
+  listedOptionDefault,
+  listedOptionValue
+} from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { savedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
 import { nativeChatModelDuplicateNameDetails } from '../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
@@ -172,7 +175,7 @@ export function agentLaunchSetupOptionRows(
                       !option.kind.choices.some((choice) => choice.value === current)
                     ? [...option.kind.choices, { value: current, label: current }]
                     : option.kind.choices,
-                currentValue: effortInArguments ? 'arguments' : current
+                currentValue: effortInArguments ? 'arguments' : listedOptionValue(option, current)
               },
         valueSource: valueKnown ? 'default' : 'unknown',
         transport: 'agent-session',

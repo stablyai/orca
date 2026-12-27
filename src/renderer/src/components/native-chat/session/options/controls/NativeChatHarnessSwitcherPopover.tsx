@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { isFastServiceTier } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
@@ -42,7 +43,7 @@ import {
   buildHarnessSwitcherChatEntries,
   harnessSwitcherValue,
   liveHarnessPick,
-  switchModelLabel,
+  switchModel,
   switchOptionsFromChoices
 } from './native-chat-harness-switcher-options'
 
@@ -281,8 +282,10 @@ function HarnessSwitcherBody({
       const picked = choices
         ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...shownOptions } })
         : undefined
-      const label = entry && choices ? switchModelLabel(entry, choices) : undefined
-      lastSwitch.current = harnessSwitch.switchTo(agent, picked, label)
+      const listed = entry && choices ? switchModel(entry, choices) : undefined
+      const tier = listed?.serviceTiers?.find((item) => item.value === picked?.serviceTier)
+      const fast = tier && isFastServiceTier(tier)
+      lastSwitch.current = harnessSwitch.switchTo(agent, picked, listed?.label, fast)
       return
     }
     const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices

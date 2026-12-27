@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react'
 import type { AgentSessionModelCatalogResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { listedOptionValue } from '../../../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { listedModelDescribing } from '../../../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
 import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
 import { keptSetupCatalog } from '../../../../../../src/shared/agent-launch/picker/agent-launch-kept-setup-catalog'
@@ -106,11 +107,13 @@ export function buildTargetSessionOptions(args: {
           }
         ]
       : []
-  for (const opt of agentPickerEntryOptions(entry, modelId, 'chat')) {
+  const seed = !p.model ? host?.seed : undefined
+  const tier = p.serviceTier ?? seed?.serviceTier
+  for (const opt of agentPickerEntryOptions(entry, modelId, 'chat', tier)) {
     if (!TARGET_IDS.has(opt.id)) {
       continue
     }
-    const seeded = !p.model ? host?.seed?.[opt.id] : undefined
+    const seeded = listedOptionValue(opt, seed?.[opt.id])
     const picked =
       opt.id === 'fastMode' ? p.fastMode : opt.id === 'effort' ? p.effort : p.serviceTier
     const base = {
@@ -139,7 +142,7 @@ export function buildTargetSessionOptions(args: {
         candidate !== undefined && choices.some((choice) => choice.value === candidate)
           ? candidate
           : undefined
-      const validPicked = validChoice(picked)
+      const validPicked = validChoice(listedOptionValue(opt, picked))
       const currentValue =
         validPicked ?? validChoice(seeded) ?? (opt.kind.defaultValue || undefined)
       descriptors.push({
@@ -175,6 +178,10 @@ export function buildTargetSwitchPatch(args: {
   const entry = host ? targetEntry(pending.agent, host.catalog) : null
   const models = entry ? agentPickerModels(entry, 'chat') : []
   if (descriptorId === 'model') {
+    const tier = !pending.model && !host?.seed?.model ? host?.seed?.serviceTier : undefined
+    if (pending.agent === 'codex' && !options.fastMode && (tier === 'fast' || tier === 'default')) {
+      options.serviceTier ??= tier
+    }
     options.model = String(value)
     const nextOptions = entry
       ? new Map(agentPickerEntryOptions(entry, options.model, 'chat').map((o) => [o.id, o]))
@@ -185,12 +192,15 @@ export function buildTargetSwitchPatch(args: {
         continue
       }
       const next = nextOptions.get(id)
+      const mapped = next && listedOptionValue(next, current)
       if (
         !next ||
         (next.kind.type === 'select' &&
-          !next.kind.choices.some((choice) => choice.value === current))
+          !next.kind.choices.some((choice) => choice.value === mapped))
       ) {
         delete options[id]
+      } else if (mapped) {
+        options[id] = mapped
       }
     }
   } else {

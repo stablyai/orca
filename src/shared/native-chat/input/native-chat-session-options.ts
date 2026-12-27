@@ -137,6 +137,7 @@ export type NativeChatSessionOptionSettingsMutation =
   | {
       type: 'apply-picks'
       explicitSpeed?: true
+      fastServiceTier?: string
       agent: AgentType
       picks: readonly {
         modelId: string
@@ -149,12 +150,12 @@ export type NativeChatSessionOptionSettingsMutation =
     }
   | { type: 'clear-model-if-missing'; agent: AgentType; availableModelIds: readonly string[] }
 
-export function includesCodexSpeedPick(
+export function codexSpeedPick(
   mutation: Extract<NativeChatSessionOptionSettingsMutation, { type: 'apply-picks' }>
-): boolean {
+) {
   return (
     mutation.agent === 'codex' &&
-    mutation.picks.some(({ optionId }) => optionId === 'serviceTier' || optionId === 'fastMode')
+    mutation.picks.findLast(({ optionId }) => optionId === 'serviceTier' || optionId === 'fastMode')
   )
 }
 

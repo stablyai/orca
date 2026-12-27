@@ -36,14 +36,8 @@ export function structuredAgentSessionOptionView(
     seed = undefined
     explicit = undefined
   }
-  const requested =
-    explicit &&
-    structuredLaunchRequestedOptions({
-      agent: state.record.agent,
-      explicit,
-      seed,
-      held
-    })
+  const agent = state.record.agent
+  const requested = explicit && structuredLaunchRequestedOptions({ agent, explicit, seed, held })
   // Only a requested model replaces the shown selection; other requested choices overlay it.
   if (requested?.model !== undefined) {
     return withCarriedEffort(
@@ -129,7 +123,8 @@ export function structuredAgentSessionShownSnapshot(
 ): SessionOptionDescriptor[] {
   const view = structuredAgentSessionOptionView(state, undefined, {})
   const snapshot = structuredAgentSessionOptionSnapshot(view)
-  const model = snapshot.find((descriptor) => descriptor.id === 'model')?.kind.currentValue
+  const modelOption = snapshot.find((descriptor) => descriptor.id === 'model')
+  const model = modelOption?.kind.currentValue
   if (typeof model !== 'string') {
     return snapshot
   }
@@ -141,10 +136,10 @@ export function structuredAgentSessionShownSnapshot(
     !view.record.values.serviceTier
       ? snapshot.find((entry) => entry.id === 'serviceTier')
       : undefined
-  const described = speed && structuredAgentSessionDescribedModel(view, model)
+  const speedModel = speed && structuredAgentSessionDescribedModel(view, model)
   // Show the speed the workspace would run without making it a pick.
   if (speed?.kind.type === 'select') {
-    const option = described?.options.find((entry) => entry.id === 'serviceTier')
+    const option = speedModel?.options.find((entry) => entry.id === 'serviceTier')
     const tier = option && listedOptionDefault(option, fastMode)
     if (tier) {
       speed.kind.currentValue = tier
@@ -163,9 +158,9 @@ export function structuredAgentSessionShownSnapshot(
   ) {
     return snapshot
   }
-  const listed = described ?? structuredAgentSessionDescribedModel(view, model)
-  const effort = listed?.options.find((option) => option.id === 'effort')?.kind
-  const declaration = listed?.declaredDefaultEffort
+  const described = speedModel ?? structuredAgentSessionDescribedModel(view, model)
+  const effort = described?.options.find((option) => option.id === 'effort')?.kind
+  const declaration = described?.declaredDefaultEffort
   const fallback =
     declaration !== undefined
       ? declaration

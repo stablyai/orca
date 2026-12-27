@@ -26,6 +26,7 @@ export type SelectionOperation = {
   /** False when remembering must leave the new-chat model alone. */
   adoptsModel?: false
   implicitSpeed?: boolean
+  fastServiceTier?: string
   saveWithModel?: boolean
   modelPicks?: Map<string, SelectionOperation>
   transmitted: boolean
@@ -37,7 +38,10 @@ export type SelectionOperation = {
   nextPending?: SelectionOperation
 }
 
-type RememberSelection = (picks: RememberedPicks, implicitSpeed?: boolean) => Promise<void> | void
+type RememberSelection = (
+  picks: RememberedPicks,
+  speed: Pick<SelectionOperation, 'implicitSpeed' | 'fastServiceTier'>
+) => Promise<void> | void
 
 function createSelectionMemory(
   remember: RememberSelection,
@@ -79,7 +83,7 @@ function createSelectionMemory(
       choices.push(...group.values())
     }
     const picks: RememberedPicks[number][] = []
-    let implicitSpeed = false
+    const speed: Pick<SelectionOperation, 'implicitSpeed' | 'fastServiceTier'> = {}
     for (const op of choices) {
       if (
         op.outcome?.kind !== 'accepted' ||
@@ -97,9 +101,12 @@ function createSelectionMemory(
         continue
       }
       if (op.implicitSpeed) {
-        implicitSpeed = true
+        speed.implicitSpeed = true
       } else {
         remembered.set(key, op.identity)
+        if (op.key === 'serviceTier' && op.value === value && value === op.fastServiceTier) {
+          speed.fastServiceTier = value
+        }
       }
       const adopt = op === operation && adopted <= op.identity
       if (adopt) {
@@ -114,7 +121,7 @@ function createSelectionMemory(
     }
     if (picks.length) {
       // A bot compares each edit against its saved launch before deciding to write it.
-      const write = () => (isCurrent() ? remember(picks, implicitSpeed) : undefined)
+      const write = () => (isCurrent() ? remember(picks, speed) : undefined)
       if (agent === 'codex') {
         pending = (pending ? pending.then(write) : Promise.resolve(write())).catch(() => undefined)
       } else {
@@ -221,7 +228,7 @@ export function createStructuredSessionSelectionController(
       model: string | null,
       offers?: (key: string, value: string) => boolean,
       onIssue?: (operation: SelectionOperation) => void,
-      source?: Pick<SelectionOperation, 'adoptsModel' | 'implicitSpeed'>
+      source?: Pick<SelectionOperation, 'adoptsModel' | 'implicitSpeed' | 'fastServiceTier'>
     ): SelectionOperation {
       if (!isCurrent()) {
         const outcome = { kind: 'superseded' } as const

@@ -212,7 +212,8 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         },
         {
           adoptsModel: pick?.adoptModelAsLaunchDefault === false ? false : undefined,
-          implicitSpeed: options?.implicitSpeed
+          implicitSpeed: options?.implicitSpeed,
+          fastServiceTier: pick?.fastServiceTier
         }
       )
       context.flush(isCurrent)

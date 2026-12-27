@@ -106,12 +106,12 @@ export function structuredSessionSelectionController(
   const isCurrent = () => controllers.get(key)?.controller === controller
   const controller: SessionSelectionController = {
     ...createStructuredSessionSelectionController(
-      (picks, implicitSpeed) =>
+      (picks, speed) =>
         controller.request((options) =>
           enqueueSessionOptionSettingsWrite(
             target,
             { type: 'apply-picks', agent, picks, sessionId },
-            { ...options, implicitSpeed }
+            { ...options, ...speed }
           )
         ),
       isCurrent,

@@ -14,6 +14,7 @@ import {
   sessionOptionValueIsValid
 } from '../../../agent-session/options/agent-session-option-catalog'
 import {
+  codexSpeedPick,
   remembersInteractiveChatPicks,
   type NativeChatSessionOptionSettingsMutation,
   type PersistedNativeChatSessionOptions,
@@ -247,12 +248,7 @@ export function applyNativeChatSessionOptionSettingsMutation(
         (optionId === 'effort' &&
           !(agent === 'claude' && CLAUDE_SESSION_ONLY_EFFORTS.includes(value)))
     )
-    const speed =
-      agent === 'codex' &&
-      mutation.explicitSpeed &&
-      mutation.picks.findLast(
-        ({ optionId }) => optionId === 'serviceTier' || optionId === 'fastMode'
-      )
+    const speed = mutation.explicitSpeed && codexSpeedPick(mutation)
     if (!picks.length && !speed) {
       return null
     }
@@ -268,10 +264,13 @@ export function applyNativeChatSessionOptionSettingsMutation(
       const interactiveByAccount = { ...saved?.interactiveByAccount, [key]: next[agent]! }
       return { ...persisted, claude: { ...saved, interactiveByAccount } }
     }
+    // Keep the native tier on the bot. Only the new-chat preference crosses model catalogs.
+    const tier = speed && typeof speed.value === 'string' ? speed.value : undefined
     const interactive = speed
       ? {
           ...next.codex,
-          serviceTier: typeof speed.value === 'string' ? speed.value : undefined,
+          serviceTier:
+            tier && tier !== 'default' && tier === mutation.fastServiceTier ? 'fast' : tier,
           fastMode: typeof speed.value === 'boolean' ? speed.value : undefined
         }
       : next.codex

@@ -1,4 +1,4 @@
-import { structuredAgentSessionDescribedModel } from '../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
+import { structuredAgentSessionDescribedModel } from '#shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import { codexLaunchOptions } from '#shared/native-chat/input/session-options/codex-chat-speed'
 import { StructuredAgentSessionCreateUnknownOutcomeError } from './structured-agent-session-launch-errors'
 import {

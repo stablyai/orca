@@ -10,6 +10,7 @@ import {
   independentAgentModelCatalog,
   usesModelSpecificAcpEfforts
 } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   SessionOptionDescriptor,
@@ -18,17 +19,22 @@ import type {
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
   nativeChatSessionChoiceLabel,
+  nativeChatSessionChoiceShortLabel,
   type NativeChatSessionOptionSay
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import {
-  codexPickerOffersEffort,
-  type NativeChatComposerPickedSwitch
-} from './native-chat-harness-switcher-effort'
+import { codexPickerOffersEffort } from './native-chat-harness-switcher-effort'
 
-export { harnessSwitchOptionsLabel } from './native-chat-harness-switcher-effort'
-export type { NativeChatComposerPickedSwitch }
+/** Composer-side summary of a picked target agent before the next send commits the switch. */
+export type NativeChatComposerPickedSwitch = {
+  agent: StructuredAgentId
+  model?: string
+  effort?: string
+  fastMode?: string
+  serviceTier?: string
+  fastTier?: boolean
+}
 
 export function switchOptionsFromChoices(
   choices: AgentDedicatedChoices
@@ -42,16 +48,14 @@ export function switchOptionsFromChoices(
   return Object.keys(result).length > 0 ? result : undefined
 }
 
-export function switchModelLabel(
-  entry: AgentPickerEntry,
-  choices: AgentDedicatedChoices
-): string | undefined {
+export function switchModel(entry: AgentPickerEntry, choices: AgentDedicatedChoices) {
   if (typeof choices.model !== 'string' || !entry.catalog || !('models' in entry.catalog)) {
     return undefined
   }
-  return entry.catalog.models.find((item) => item.id === choices.model)?.label
+  return entry.catalog.models.find((item) => item.id === choices.model)
 }
 
+// What a pick carries; other live rows (permission, mode) keep their own controls.
 const PICKED_IDS = new Set(['model', 'effort', 'fastMode', 'serviceTier'])
 
 const descriptorValue = (row: SessionOptionDescriptor): string | undefined =>
@@ -260,6 +264,26 @@ export function buildHarnessSwitcherChatEntries(
       structured: options ? { ...structured, options } : structured
     }
   })
+}
+
+/** The pill's options label; space-joined without dots, skipping a CLI-default pending effort. */
+export function harnessSwitchOptionsLabel(
+  pendingSwitch: NativeChatComposerPickedSwitch | null,
+  liveOptionsLabel: string,
+  say: NativeChatSessionOptionSay
+): string {
+  if (!pendingSwitch) {
+    return liveOptionsLabel.replaceAll(' · ', ' ')
+  }
+  const { effort, fastMode, serviceTier, fastTier } = pendingSwitch
+  const level =
+    effort && effort !== 'default'
+      ? nativeChatSessionChoiceShortLabel({ value: effort, label: effort }, say, 'effort')
+      : ''
+  const fast =
+    fastTier ??
+    (serviceTier ? serviceTier === 'fast' || serviceTier === 'priority' : fastMode === 'true')
+  return [level, fast && say('fast')].filter(Boolean).join(' ')
 }
 
 // Keep visible value text inside the accessible name for voice control (WCAG 2.5.3).

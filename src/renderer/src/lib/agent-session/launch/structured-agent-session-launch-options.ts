@@ -111,7 +111,8 @@ export function holdStructuredAgentSessionLaunchOption(
   const model = picker ? (pick?.modelId ?? null) : (state.selection.seed?.model ?? null)
   const operation = selectionController(state).issue(id, encoded, model, undefined, undefined, {
     adoptsModel: pick?.adoptModelAsLaunchDefault === false ? false : undefined,
-    implicitSpeed
+    implicitSpeed,
+    fastServiceTier: pick?.fastServiceTier
   })
   const receipt = receipts.get(state)
   if (receipt) {

@@ -61,7 +61,8 @@ export type NativeChatHarnessSwitchControl = {
   switchTo: (
     agent: string,
     options?: Readonly<Record<string, string>>,
-    modelLabel?: string
+    modelLabel?: string,
+    fastTier?: boolean
   ) => Promise<boolean>
   /** What each send carries while switching is released: the pick, or the chat's own agent. */
   targetSelection?: StructuredAgentSessionTargetSelection
@@ -170,7 +171,8 @@ export function useNativeChatHarnessSwitch(args: {
     async (
       agent: string,
       options?: Readonly<Record<string, string>>,
-      modelLabel?: string
+      modelLabel?: string,
+      fastTier?: boolean
     ): Promise<boolean> => {
       if (unavailable) {
         return agent === activeAgent
@@ -186,6 +188,7 @@ export function useNativeChatHarnessSwitch(args: {
               agent,
               ...(options ? { options } : {}),
               ...(modelLabel ? { modelLabel } : {}),
+              fastTier,
               pickedFromAgent: activeAgent
             }
       if (!setNativeChatComposerTargetSelection(scopeKey, nextDraft)) {

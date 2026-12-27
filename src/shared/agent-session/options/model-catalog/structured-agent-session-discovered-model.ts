@@ -7,10 +7,6 @@ import type { AgentSessionOptionChoice } from '../../agent-session-wire'
 import type { AgentSessionOptionsResult } from '../protocol/agent-session-options-result'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import { usesModelSpecificAcpEfforts } from './agent-model-catalog-ownership'
-import {
-  isFastServiceTier,
-  STANDARD_SERVICE_TIER
-} from '../reconciliation/structured-agent-session-effective-tier'
 import { unlistedModelLabel } from './model-id-label'
 
 export function structuredModelEfforts(
@@ -52,7 +48,16 @@ function fastModeOption(defaultValue: boolean): CatalogOption {
   }
 }
 
-export { isFastServiceTier }
+/** The tier Codex names Fast, by label or id; the only one the single Fast toggle stands for. */
+export function isFastServiceTier(
+  tier: Pick<AgentSessionOptionChoice, 'label' | 'value'>
+): boolean {
+  return tier.label.toLowerCase() === 'fast' || tier.value.toLowerCase() === 'fast'
+}
+
+export function listedOptionValue(option: CatalogOption, value?: string): string | undefined {
+  return option.id === 'serviceTier' && value === 'fast' ? listedOptionDefault(option, true) : value
+}
 
 export function listedOptionDefault(
   option: CatalogOption,
@@ -64,7 +69,7 @@ export function listedOptionDefault(
   }
   if (option.id === 'serviceTier' && fastMode !== undefined) {
     const fast = fastMode === true || fastMode === 'true'
-    return (fast && kind.choices.find(isFastServiceTier)?.value) || STANDARD_SERVICE_TIER
+    return (fast && kind.choices.find(isFastServiceTier)?.value) || 'default'
   }
   return kind.defaultIsCliDefault ? kind.defaultValue : undefined
 }
@@ -81,8 +86,8 @@ export function serviceTierOption(
     category: 'mode',
     kind: {
       type: 'select',
-      choices: [{ value: STANDARD_SERVICE_TIER, label: 'Standard' }, ...tiers],
-      defaultValue: fast?.value ?? STANDARD_SERVICE_TIER,
+      choices: [{ value: 'default', label: 'Standard' }, ...tiers],
+      defaultValue: fast?.value ?? 'default',
       ...(fast ? { defaultIsCliDefault: true as const } : {})
     },
     apply: {}
