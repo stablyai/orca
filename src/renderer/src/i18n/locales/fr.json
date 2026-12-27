@@ -16174,9 +16174,9 @@
           "noServers": "Aucun serveur",
           "makeLocalDefault": "Ouvrir les nouveaux projets sur cet ordinateur",
           "updateArrow": "→ {{version}}",
-          "wslProjectsMoved": "Certains projets WSL ne s’ouvrent que dans son application Orca.",
+          "wslProjectsMoved": "Certains projets WSL ne s’ouvrent que dans son application Orca",
           "wslProjectsMovedHelp": "L’application Orca sur cet ordinateur a déplacé certains projets vers un hôte WSL, et orca serve ne peut pas les ouvrir. Arrêtez orca serve sur cet ordinateur et ouvrez l’application Orca pour les utiliser.",
-          "wslProjectsNeedApp": "Ses projets WSL nécessitent l’application Orca.",
+          "wslProjectsNeedApp": "Ses projets WSL nécessitent l’application Orca",
           "wslProjectsNeedAppHelp": "Ce serveur a des projets dans une distribution WSL. Les hôtes WSL ne fonctionnent que dans l’application Orca ; pour ces projets, utilisez l’application Orca de cet ordinateur comme serveur plutôt qu’orca serve.",
           "sharedLinks_one": "Partagé · {{count}} lien",
           "sharedLinks_many": "Partagé · {{count}} liens",
@@ -23452,7 +23452,10 @@
         "uploadNotSent": "Non envoyé : impossible de joindre {{host}}.",
         "uploadHostUnreachable": "Impossible de joindre {{host}}.",
         "uploadIncomplete": "Le téléversement de {{name}} n’a pas abouti. {{reason}}",
-        "searchBotChats": "Rechercher un chat"
+        "searchBotChats": "Rechercher un chat",
+        "preparingDrop": "Préparation des fichiers déposés…",
+        "imageReorderHint": "Faites glisser pour réorganiser, ou appuyez sur Maj avec la flèche gauche ou droite.",
+        "imageMoved": "Image déplacée à la position {{position}} sur {{total}}."
       },
       "tool": {
         "result": "Résultat",
