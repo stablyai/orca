@@ -30614,7 +30614,7 @@
   "wslDriveProject": {
     "label": "Git",
     "converted": "Orca ejecuta Git en Windows para este proyecto. Los terminales y agentes siguen ejecutándose en {{distro}}.",
-    "convertedWslWorktrees": "Git for Windows no puede leer estos espacios de trabajo, que Git de WSL vinculó: {{paths}}. Elige «Reparar» para que apunten a rutas de Windows: los que están en la misma unidad que el proyecto siguen funcionando con git en las terminales de WSL, y los de otra unidad solo funcionarán con Git for Windows. La limpieza de worktrees del propio Git de WSL puede eliminarlos después. O quita uno con git worktree remove en una terminal de WSL.",
+    "convertedWslWorktrees": "Git for Windows no puede leer estos espacios de trabajo, que Git de WSL vinculó: {{paths}}. Selecciona «Reparar» para que apunten a rutas de Windows: los que están en la misma unidad que el proyecto siguen funcionando con git en las terminales de WSL, y los de otra unidad solo funcionarán con Git for Windows. La limpieza de worktrees del propio Git de WSL puede eliminarlos después. O quita uno con git worktree remove en una terminal de WSL.",
     "checkFailed": "Orca no pudo comprobar este proyecto.",
     "convertFailed": "Orca no pudo cambiar Git.",
     "description": "Este proyecto está en una unidad de Windows, donde Git en WSL es lento y no detecta los cambios hechos en Windows. Usa Git para Windows en su lugar; los terminales y agentes se quedan en {{distro}}.",
@@ -30632,7 +30632,7 @@
       "worktreeFolder": "Los espacios de trabajo nuevos de este proyecto están configurados para crearse dentro de WSL. Elige primero una carpeta en una unidad de Windows en los ajustes de este proyecto.",
       "worktreeLinksUnreadable": "Orca no pudo leer los registros de worktrees de este repositorio en {{path}}, así que no se realizó la conversión. Comprueba que se pueda acceder a la carpeta y vuelve a intentarlo."
     },
-    "wslWorktreesOnWindows": "Git for Windows no puede leer estos espacios de trabajo, que Git de WSL vinculó: {{paths}}. Elige «Reparar» para que apunten a rutas de Windows. Si todavía usas Git en WSL, seguirá funcionando en los que estén en la misma unidad que el proyecto, pero no en los de otra unidad. La limpieza de worktrees del propio Git de WSL puede eliminarlos después.",
+    "wslWorktreesOnWindows": "Git para Windows no puede leer estos espacios de trabajo, que Git de WSL vinculó: {{paths}}. Selecciona «Reparar» para que apunten a rutas de Windows. Si todavía usas Git en WSL, seguirá funcionando en los que estén en la misma unidad que el proyecto, pero no en los de otra unidad. La limpieza de worktrees del propio Git de WSL puede eliminarlos después.",
     "legacyDescription": "Orca ejecuta Git para este proyecto en Windows, salvo los comandos del espacio de trabajo, que se ejecutan en {{distro}}. Elige un solo Git para todo; las terminales y los agentes permanecen en {{distro}}.",
     "useWslGit": "Usar Git de WSL"
   },
@@ -31130,7 +31130,7 @@
     "repair": {
       "action": "Reparar",
       "running": "Reparando…",
-      "startFirst": "Inícialo y vuelve a elegir «Reparar».",
+      "startFirst": "Inicia el host WSL y vuelve a elegir «Reparar».",
       "confirm": "La reparación hace que los enlaces de estos worktrees apunten a rutas de Linux antes del traslado. Hasta que el proyecto se mueva al host {{distro}}, Git para Windows y Orca en este equipo no podrán usarlos. Git para Windows podría depurar sus registros más adelante. Ahora no se elimina nada.",
       "confirmAction": "Reparar para el traslado",
       "gitTooOld": "Actualiza Git en {{distro}} a la versión 2.31 o posterior (la instalada es {{version}}) y vuelve a elegir «Reparar».",
@@ -31142,7 +31142,7 @@
       "blockedOtherRepo": "{{path}} (su carpeta contiene ahora un worktree de otro repositorio)",
       "blockedWindowsGit": "Todos los worktrees deben poder repararse. Estos no se pueden reparar: {{list}}. Si falta la carpeta de uno de ellos, ejecuta git worktree remove --force seguido de su ruta en el proyecto con Git para Windows. Para los demás, consulta allí la salida de git worktree list. Luego vuelve a elegir «Reparar».",
       "blockedWslGit": "Todos los worktrees deben poder repararse. Estos no se pueden reparar: {{list}}. Si falta la carpeta de uno de ellos, ejecuta git worktree remove --force seguido de su ruta en el proyecto desde WSL. Para los demás, consulta allí la salida de git worktree list. Luego vuelve a elegir «Reparar».",
-      "recordsUnreadable": "Orca no pudo leer los registros de worktrees de este repositorio en {{path}}. Comprueba que se pueda acceder a la carpeta y vuelve a elegir «Reparar».",
+      "recordsUnreadable": "Orca no pudo leer los registros de worktrees de este repositorio en {{path}}. Comprueba que se pueda acceder a la carpeta y elige Reparar de nuevo.",
       "partial": "Se repararon algunos enlaces de worktrees, pero estos no: {{paths}}. Vuelve a elegir «Reparar».",
       "done": "Se repararon los enlaces de los worktrees.",
       "failed": "Orca no pudo reparar estos worktrees. No se eliminó nada. Revísalos con git worktree list e inténtalo de nuevo.",
@@ -31372,13 +31372,13 @@
         "attemptsExhausted": "no se completó después de varios intentos"
       },
       "finishPending": "Un traslado anterior al host {{distro}} ya terminó allí. Orca lo termina aquí cuando se reinicie, o ahora con «Verificar de nuevo».",
-      "pathConflict": "El traslado de proyectos al host {{distro}} está en pausa: en el host, {{path}} ya corresponde a otro proyecto. Quita uno de ellos y luego elige «Verificar de nuevo».",
-      "pathConflictUnnamed": "El traslado de proyectos al host {{distro}} está en pausa: en el host, la carpeta de uno de los proyectos ya corresponde a otro proyecto. Quita uno de ellos y luego elige «Verificar de nuevo».",
+      "pathConflict": "El traslado de proyectos al host {{distro}} está en pausa: en el host, {{path}} ya corresponde a otro proyecto. Quita uno de ellos y luego selecciona «Verificar de nuevo».",
+      "pathConflictUnnamed": "El traslado de proyectos al host {{distro}} está en pausa: en el host, la carpeta de uno de los proyectos ya corresponde a otro proyecto. Quita uno de ellos y luego selecciona «Verificar de nuevo».",
       "autoMovedNotice": "Orca movió tus proyectos de {{distro}} a su host de WSL mientras no estabas.",
       "autoMovedNoticeDetail": "Ahora se abren desde el host. La barra lateral los muestra en Movidos a hosts de WSL.",
       "autoMovedNoticeOk": "Aceptar",
       "autoStoppedNotice": "Orca dejó de mover tus proyectos de {{distro}} por su cuenta.",
-      "autoStoppedNoticeDetail": "Revisa el host {{distro}} en Ajustes y luego elige «Verificar de nuevo».",
+      "autoStoppedNoticeDetail": "Revisa el host {{distro}} en Ajustes y luego selecciona «Verificar de nuevo».",
       "pausedStep": {
         "exportIncomplete": "Para ver qué los retiene aquí, elige Mover proyectos de esta distro en el menú del host {{distro}} en Ajustes.",
         "manifestTooLarge": "Cierra las pestañas que no necesites o mueve menos proyectos cada vez: elige Mover proyectos de esta distro en el menú del host {{distro}} en Ajustes."
