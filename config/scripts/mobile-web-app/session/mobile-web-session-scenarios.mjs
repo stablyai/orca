@@ -261,9 +261,11 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       'bots.access.list',
       'bots.activity',
       'bots.chatTree',
+      'bots.chats',
       'folderWorkspace.list',
       'orchestration.workerDockRead',
-      'skills.discover'
+      'skills.discover',
+      'worktree.lineageList'
     ],
     async run(ctx) {
       const { page, post } = ctx
