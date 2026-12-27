@@ -257,8 +257,14 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
   }
 
   async closeStaleForwards(connectionId: string, conn: TConnection): Promise<PortForwardEntry[]> {
-    const stale = [...this.forwards.entries()]
-      .filter(([, forward]) => forward.entry.connectionId === connectionId)
+    const owned = () =>
+      [...this.forwards].filter(([, { entry }]) => entry.connectionId === connectionId)
+    const moves = () => owned().flatMap(([, forward]) => forward.replacing?.() ?? [])
+    // A forward moving to another login is not stale. Each moves once, but another can start meanwhile.
+    while (moves().length > 0) {
+      await Promise.all(moves())
+    }
+    const stale = owned()
       .filter(([, forward]) => forward.isLive?.(conn) === false)
       .map(([id]) => id)
     const removed = await Promise.all(stale.map((id) => this.removeForwardAsync(id)))

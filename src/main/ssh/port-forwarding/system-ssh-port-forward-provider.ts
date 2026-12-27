@@ -15,7 +15,6 @@ import {
 } from '../system-transport/forwarding/system-ssh-muxed-forward'
 import type {
   ForwardChannelOpenFailure,
-  PortForwardCloseReason,
   PortForwardStartOptions,
   SshPortForwardProvider,
   StartedPortForward
@@ -130,17 +129,9 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
     let closed = false
     let replacing: Promise<void> | undefined
     // A jump host can refuse the silent login long after start() returned it.
-    const replaceLogin = async (
-      entry: StartedPortForward['entry'],
-      reason: PortForwardCloseReason
-    ): Promise<void> => {
+    const replaceLogin = async (entry: StartedPortForward['entry']): Promise<void> => {
       const liveMaster = await findCommandMaster(conn)
       if (closed) {
-        return
-      }
-      if (!liveMaster) {
-        // The link may be down, where a new login would hang and still count as live.
-        options.onUnexpectedClose?.(entry, reason)
         return
       }
       const samePort: PortForwardStartOptions = {
@@ -148,7 +139,7 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
         localPort: entry.localPort,
         onUnexpectedClose: (_, laterReason) => options.onUnexpectedClose?.(entry, laterReason)
       }
-      const joined = await joinMaster(liveMaster, samePort)
+      const joined = liveMaster && (await joinMaster(liveMaster, samePort))
       if (joined) {
         current = joined
       } else if (!closed) {
@@ -160,11 +151,11 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
         conn,
         options,
         silentSystemSshForwardBuildArgsOptions(conn),
-        (entry, reason) => {
+        (entry) => {
           if (closed) {
             return
           }
-          replacing = replaceLogin(entry, reason)
+          replacing = replaceLogin(entry)
             .catch((error: unknown) =>
               options.onUnexpectedClose?.(entry, {
                 kind: 'unexpected-exit',
@@ -207,7 +198,11 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
 
 /** Whether commands may ride a live login, judged without starting ssh. */
 async function mayShareLogin(conn: SshConnection): Promise<boolean> {
-  const userSocket = conn.getSystemSshBuildArgsOptions().resolvedConfig?.controlPath
+  const { disableControlMaster, resolvedConfig } = conn.getSystemSshBuildArgsOptions()
+  if (disableControlMaster) {
+    return false
+  }
+  const userSocket = resolvedConfig?.controlPath
   const socket = conn.sharedLoginSocketPath()
   if (socket !== null && socket !== userSocket) {
     return controlSocketExists(socket)
