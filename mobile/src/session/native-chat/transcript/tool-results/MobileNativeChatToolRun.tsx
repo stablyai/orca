@@ -19,6 +19,7 @@ import { nativeChatToolRunWords } from './native-chat-tool-run-words'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { nativeChatToolLineIdentity } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-identity'
+import { isShellActivityToolCall } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-icon'
 import { pairNativeChatToolResults } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-pairing'
 import { nativeChatToolRunHeader } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-header'
 import { nativeChatToolRunSentence } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
@@ -213,7 +214,7 @@ export const ToolRun = memo(function ToolRun({
       fontScale={fontScale}
     />
   )
-  if (flat) {
+  if (flat && (calls.length < 2 || !calls.some(isShellActivityToolCall))) {
     const interruptedCopy =
       header.interruptedCallCount > 0
         ? nativeChatToolActivityCopy(t, { value0: header.interruptedCallCount })

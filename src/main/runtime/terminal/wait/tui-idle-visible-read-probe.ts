@@ -13,6 +13,7 @@ import {
   buildPtyTerminalWaitBlockedResult,
   buildPtyTerminalWaitResult
 } from './terminal-wait-results'
+import { askingText } from './wait-text-questions'
 import { outputClockOf, type TuiIdleEvidenceSource } from './tui-idle-evidence-source'
 import type { RuntimeTerminalWaiterRegistry } from './terminal-waiter-registry'
 import type { RuntimeTerminalRead } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -85,7 +86,7 @@ export class TuiIdleVisibleReadProbe {
           hasTerminalAgentPainted(pty, agent) &&
           (screenRule
             ? isKnownReadyPromptBody(
-                snapshotText,
+                askingText(() => snapshotText),
                 agent,
                 () => restoreProjectedComposerDraft(projection.tail, projection.draft),
                 // Why read now: output since the probe started makes the pane clocked.

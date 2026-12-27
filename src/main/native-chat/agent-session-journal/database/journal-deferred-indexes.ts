@@ -1,6 +1,7 @@
 import type Database from '../../../sqlite/sync-database'
 import { JOURNAL_PRODUCER_ORDINAL_INDEX } from './journal-producer-ordinal-index'
 import {
+  AGENT_SESSION_ATTACHMENT_CLAIMS_SESSION_INDEX,
   JOURNAL_ITEMS_PREDICTION_DENIED_STATUS_INDEX,
   JOURNAL_QUEUE_CONSUMED_AS_INDEX,
   JOURNAL_SUBMISSION_ACCEPTED_FENCE_INDEX,
@@ -32,6 +33,10 @@ const JOURNAL_DEFERRED_INDEX_SPECS = [
   {
     name: 'journal_items_prediction_denied_status',
     sql: JOURNAL_ITEMS_PREDICTION_DENIED_STATUS_INDEX
+  },
+  {
+    name: 'agent_session_attachment_claims_session',
+    sql: AGENT_SESSION_ATTACHMENT_CLAIMS_SESSION_INDEX
   }
 ] as const
 

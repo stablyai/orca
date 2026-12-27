@@ -8,6 +8,7 @@ import {
 } from '../connector-bot-slack-contract'
 import { GITHUB_ID_PATTERN, GITHUB_LOGIN_PATTERN } from '../connector-bot-github-contract'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
+import { TeamsId } from '../connector-bot-teams-contract'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../connector-bot-telegram-contract'
 import { LarkRegionSchema } from '../connector-bot-lark-contract'
 import { CONNECTOR_CONNECT_SOURCES } from '../connectors/connector-cloud-contract'
@@ -75,6 +76,8 @@ export const BotGitHubDefaultBot = lazyZodSchema(() =>
 export const BotGitHubUnlink = lazyZodSchema(() => z.object({ userId: GitHubUserId }))
 
 const DiscordSnowflake = lazyZodSchema(() => z.string().regex(DISCORD_SNOWFLAKE_PATTERN))
+export const BotTeamsBot = lazyZodSchema(() => z.object({ botId: Id }))
+export const BotTeamsCompany = lazyZodSchema(() => z.object({ botId: Id, companyId: TeamsId }))
 export const BotDiscordGuild = lazyZodSchema(() => z.object({ guildId: DiscordSnowflake }))
 export const BotDiscordUnlink = lazyZodSchema(() => z.object({ userId: DiscordSnowflake }))
 export const BotDiscordPeople = lazyZodSchema(() =>

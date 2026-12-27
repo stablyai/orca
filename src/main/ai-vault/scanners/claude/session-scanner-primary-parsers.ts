@@ -252,7 +252,10 @@ export async function finalizeClaudeSessionParseState(
   const snapshot = cloneClaudeSessionParseState(state)
   // Explicit custom titles win, then generated names, real prompts and injected-context fallbacks.
   snapshot.accumulator.fallbackTitle =
-    snapshot.generatedTitle ?? snapshot.firstUserTitle ?? snapshot.metaTitle
+    snapshot.generatedTitle ??
+    snapshot.accumulator.fallbackTitle ??
+    snapshot.firstUserTitle ??
+    snapshot.metaTitle
   // Count only on the transcript-owning host; runtime hosts stamp identity after parsing, while SSH walks supply counts.
   const ownsTranscriptDisk =
     !options.executionHostId || options.executionHostId === LOCAL_EXECUTION_HOST_ID

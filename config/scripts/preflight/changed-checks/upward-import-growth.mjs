@@ -53,7 +53,8 @@ function upwardImports(file, source, { lower, upper }) {
   const imports = new Map()
   const lines = source.split(/\r?\n/)
   for (const { fileName: specifier, pos } of ts.preProcessFile(source, true, true).importedFiles) {
-    const target = sourceImportPath(file, specifier)
+    // `x` and `x.ts` are one module; `x.cts` is another, which `x` never names.
+    const target = sourceImportPath(file, specifier)?.replace(/\.[jt]sx?$/, '')
     const line = source.slice(0, pos).split('\n').length - 1
     if (target && upper.test(target) && !imports.has(target) && !hasWayOut(lines, line)) {
       imports.set(target, { file, specifier, target, line: line + 1 })

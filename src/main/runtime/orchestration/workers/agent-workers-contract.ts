@@ -97,27 +97,3 @@ export type AgentWorkersDeps = {
   usageLimits: Late<AgentUsageLimits, 'terminalUsageLimit'>
   ingestion: Late<PtyOutputIngestion, 'applyTrackedPtyTitle' | 'clearAgentTitleAtShell'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const AGENT_WORKERS_API = [
-  'activeWorkspaceContext',
-  'disposeChatWorkerModelWaits',
-  'getExactWorkerProviderSession',
-  'interruptTerminalWorkerAndNudge',
-  'isSetupTerminalRunning',
-  'isWorkerAgentInTurn',
-  'observeWorkerAgentExit',
-  'observeWorkerModelWait',
-  'probeOrchestrationOpenCodeModelLaunchSupport',
-  'releaseUsageLimitStalls',
-  'reportUnconfirmedWorkerStart',
-  'resolveActiveWorktreeContext',
-  'resolveOrchestrationAgentLauncher',
-  'resolveOrchestrationAgentLauncherForTarget',
-  'startsOrchestrationAgentOnNativeHost',
-  'stopLegacyWorkerTerminalRecovery',
-  'terminalWorkerApprovals',
-  'terminalWorkerTurnStops',
-  'validateOrchestrationAgentLauncher',
-  'workerStopInput'
-] as const
