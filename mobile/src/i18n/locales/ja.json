@@ -10073,7 +10073,9 @@
         "pushesOnHost": "{{name}} は {{host}} 上の git ログインを使ってコードをプッシュします。"
       },
       "connection": {
+        "removeLastNote": "GitHub でこのボットに質問できなくなり、このボットの GitHub ユーザーの一覧は消去されます。GitHub を元に戻せるのは所有者だけです。",
         "removeNote": "GitHub でこのボットに質問できなくなり、このボットの GitHub ユーザーの一覧は消去されます。Orca アプリはインストールされたままです。",
+        "removeOrgNote": "{{org}} のユーザーは GitHub でこのボットに質問できなくなり、その組織の GitHub ユーザーの一覧は消去されます。Orca アプリはそこにインストールされたままです。",
         "removeConfirm": "削除",
         "finishSetup": "セットアップを完了",
         "refresh": "更新",

@@ -14,11 +14,11 @@ const NEVER_HOLDS: ReadonlySet<string> = new Set([
   'wsl_move_distro_unverified'
 ])
 
-/** Refused before anything ran, so a later check that passes ends these even after Move. */
+/** Always refused before anything ran, so a later check that passes ends these even after Move. */
 const CHECK_TELLS: ReadonlySet<string> = new Set([
   'wsl_move_already_in_flight',
-  'wsl_move_host_update_required',
-  'wsl_move_manifest_too_large'
+  'wsl_move_host_unavailable',
+  'wsl_move_host_update_required'
 ])
 
 function failed(result: WslMovePreview | WslMoveResult): boolean {
